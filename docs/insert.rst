@@ -11,6 +11,7 @@ Syntax
   INSERT INTO <table_name> [ ( <column_name> , ... ) ]
   [ OVERRIDING { SYSTEM | USER } VALUE ]
   { VALUES ( <value> , ... ) , ... | <query> }
+  [ RETURNING { * | <expression> [ AS <name> ] } , ... ]
 
   INSERT INTO <table_name> DEFAULT VALUES
 
@@ -91,6 +92,26 @@ The errors are:
 The result (such as ``INSERT 2``) contains the number of rows that the
 ``INSERT`` inserted. A query without rows gives ``INSERT 0`` with a warning
 ``02000`` (no data).
+
+RETURNING
+---------
+
+With ``RETURNING``, the result is each inserted row, like a query, and not the
+number of rows. This includes the values of defaults and identity columns. The list is the same as the list of a ``SELECT``, and a column
+can be qualified with the name of the table:
+
+.. code-block:: sql
+
+  CREATE TABLE products (id INT GENERATED ALWAYS AS IDENTITY, title VARCHAR(50));
+  INSERT INTO products (title) VALUES ('Kettle'), ('Toaster') RETURNING id, products.title;
+  -- msg: CREATE TABLE 1
+  -- ID: 1 TITLE: Kettle
+  -- ID: 2 TITLE: Toaster
+
+It is the same as ``SELECT ... FROM NEW TABLE (INSERT ...)`` (see
+:doc:`select`). ``UPDATE`` and ``DELETE`` can also have a ``RETURNING`` (see
+:doc:`update` and :doc:`delete`). ``RETURNING`` is an extension (``V129-01``).
+See :doc:`sql-flagging`.
 
 Examples
 --------

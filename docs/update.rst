@@ -11,6 +11,7 @@ Syntax
   UPDATE <table_name> [ [ AS ] <correlation_name> ]
   SET <column_name> = <value> , ...
   [ WHERE <condition> ]
+  [ RETURNING { * | <expression> [ AS <name> ] } , ... ]
 
   UPDATE <table_name>
   SET <column_name> = <value> , ...
@@ -33,6 +34,12 @@ The result (such as ``UPDATE 8``) contains the number of rows that match. This
 includes rows that already had the new values. If no rows match, the result is
 ``UPDATE 0`` with the completion condition ``02000`` (no data). See
 :doc:`sqlstate`.
+
+With ``RETURNING``, the result is the new values of each matched row instead,
+like ``SELECT ... FROM NEW TABLE (UPDATE ...)`` (see :doc:`select`). A column
+can be qualified with the correlation name. Without a correlation name, use the
+name of the table. ``RETURNING`` is an extension (``V113-02``). See
+:doc:`insert` and :doc:`sql-flagging`.
 
 Examples
 --------

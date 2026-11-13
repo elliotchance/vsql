@@ -10,6 +10,7 @@ Syntax
 
   DELETE FROM <table_name> [ [ AS ] <correlation_name> ]
   [ WHERE <condition> ]
+  [ RETURNING { * | <expression> [ AS <name> ] } , ... ]
 
   DELETE FROM <table_name> WHERE CURRENT OF <cursor_name>
 
@@ -23,6 +24,12 @@ reads the same table.
 The result (such as ``DELETE 3``) contains the number of rows that the
 ``DELETE`` deleted. If it deletes no rows, the result is ``DELETE 0`` with the
 completion condition ``02000`` (no data). See :doc:`sqlstate`.
+
+With ``RETURNING``, the result is each deleted row (as it was) instead, like
+``SELECT ... FROM OLD TABLE (DELETE ...)`` (see :doc:`select`). A column can be
+qualified with the correlation name. Without a correlation name, use the name
+of the table. ``RETURNING`` is an extension (``V112-02``). See :doc:`insert` and
+:doc:`sql-flagging`.
 
 Examples
 --------

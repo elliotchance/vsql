@@ -174,9 +174,11 @@ import arrays
 //
 // V112: DELETE.
 // - V112-01: DELETE WHERE CURRENT OF outside of an SQL-client module.
+// - V112-02: DELETE with RETURNING.
 //
 // V113: UPDATE.
 // - V113-01: UPDATE WHERE CURRENT OF outside of an SQL-client module.
+// - V113-02: UPDATE with RETURNING.
 //
 // V114: START TRANSACTION.
 // - V114-01: BEGIN instead of START TRANSACTION.
@@ -228,6 +230,9 @@ import arrays
 //
 // V128: CREATE TRANSLATION.
 // - V128-01: CREATE TEMPORARY TRANSLATION.
+//
+// V129: INSERT.
+// - V129-01: INSERT with RETURNING.
 //
 // V201: FROM.
 // - V201-01: SELECT without a FROM clause.
@@ -559,7 +564,9 @@ const vsql_open_cursor = 'V109-01'
 const vsql_fetch_without_into = 'V110-01'
 const vsql_close_cursor = 'V111-01'
 const vsql_delete_positioned = 'V112-01'
+const vsql_delete_returning = 'V112-02'
 const vsql_update_positioned = 'V113-01'
+const vsql_update_returning = 'V113-02'
 const vsql_begin = 'V114-01'
 const vsql_commit_transaction = 'V115-01'
 const vsql_end = 'V115-02'
@@ -581,6 +588,7 @@ const vsql_create_temporary_character_set = 'V126-01'
 const vsql_set_domain_not_null = 'V127-01'
 const vsql_drop_domain_not_null = 'V127-02'
 const vsql_create_temporary_translation = 'V128-01'
+const vsql_insert_returning = 'V129-01'
 const vsql_select_without_from = 'V201-01'
 const vsql_derived_table_without_name = 'V201-02'
 const vsql_sort_key_without_column = 'V202-01'

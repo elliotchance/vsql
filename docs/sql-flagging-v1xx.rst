@@ -106,11 +106,17 @@ for how the language is flagged.
    * - ``V112-01``
      - ``DELETE ... WHERE CURRENT OF`` outside of an SQL-client module.
 
+   * - ``V112-02``
+     - ``DELETE`` with ``RETURNING`` (see :doc:`delete`).
+
    * - ``V113``
      - ``UPDATE`` (see :doc:`update`).
 
    * - ``V113-01``
      - ``UPDATE ... WHERE CURRENT OF`` outside of an SQL-client module.
+
+   * - ``V113-02``
+     - ``UPDATE`` with ``RETURNING`` (see :doc:`update`).
 
    * - ``V114``
      - ``START TRANSACTION`` (see :doc:`start-transaction`).
@@ -153,6 +159,12 @@ for how the language is flagged.
 
    * - ``V119-01``
      - ``DROP VIEW`` without ``CASCADE`` or ``RESTRICT`` (it's ``RESTRICT``).
+
+   * - ``V120``
+     - ``INSERT`` (see :doc:`insert`).
+
+   * - ``V120-01``
+     - ``INSERT`` with ``RETURNING``.
 
 V101: CREATE SCHEMA
 -------------------
@@ -414,7 +426,7 @@ V112: DELETE
 
 A ``DELETE`` with ``WHERE CURRENT OF`` uses a cursor. In direct SQL, it's an
 extension, the same as ``DECLARE CURSOR`` (see V108). A ``DELETE`` with a
-search condition isn't flagged with V112.
+search condition and without ``RETURNING`` isn't flagged with V112.
 
 **Conformance Rules**
 
@@ -427,12 +439,20 @@ search condition isn't flagged with V112.
 
       DELETE FROM products WHERE CURRENT OF c;
 
+2. Without Feature V112-02, "``DELETE`` with ``RETURNING``", conforming SQL
+   language shall not contain a ``<delete statement: searched>`` that contains
+   ``RETURNING``.
+
+   .. code-block:: sql
+
+      DELETE FROM products WHERE price > 10 RETURNING id;
+
 V113: UPDATE
 ------------
 
 An ``UPDATE`` with ``WHERE CURRENT OF`` uses a cursor. In direct SQL, it's an
 extension, the same as ``DECLARE CURSOR`` (see V108). An ``UPDATE`` with a
-search condition isn't flagged with V113.
+search condition and without ``RETURNING`` isn't flagged with V113.
 
 **Conformance Rules**
 
@@ -444,6 +464,14 @@ search condition isn't flagged with V113.
    .. code-block:: sql
 
       UPDATE products SET price = 0 WHERE CURRENT OF c;
+
+2. Without Feature V113-02, "``UPDATE`` with ``RETURNING``", conforming SQL
+   language shall not contain an ``<update statement: searched>`` that contains
+   ``RETURNING``.
+
+   .. code-block:: sql
+
+      UPDATE products SET price = price * 2 WHERE price > 10 RETURNING id, price;
 
 V114: START TRANSACTION
 -----------------------
@@ -585,3 +613,18 @@ The ``DROP VIEW`` of the standard always needs ``CASCADE`` or ``RESTRICT``.
       DROP VIEW cheap_products;
 
    ``DROP VIEW cheap_products RESTRICT`` is the same in standard SQL.
+
+V120: INSERT
+------------
+
+An ``INSERT`` without ``RETURNING`` isn't flagged with V120.
+
+**Conformance Rules**
+
+1. Without Feature V120-01, "``INSERT`` with ``RETURNING``", conforming SQL
+   language shall not contain an ``<insert statement>`` that contains
+   ``RETURNING``.
+
+   .. code-block:: sql
+
+      INSERT INTO products (id, price) VALUES (1, 9.99) RETURNING *;

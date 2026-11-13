@@ -2822,6 +2822,19 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`27000 <sqlstate:\`\`27000\`\` triggered data change violation>` for when it's raised.
 
+.. vtype:: pub struct SQLState27001
+
+   .. code-block:: v
+
+      pub struct SQLState27001 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState27001` is SQLSTATE 27001, modify table modified by data change delta
+   table: a referential action changes the table of a FINAL TABLE.
+
+   See :ref:`27001 <sqlstate:\`\`27001\`\` modify table modified by data change delta table>` for when it's raised.
+
 .. vtype:: pub struct SQLState28000
 
    .. code-block:: v

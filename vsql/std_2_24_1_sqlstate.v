@@ -1308,6 +1308,19 @@ fn sqlstate_27000(msg string) IError {
 	}
 }
 
+// SQLState27001 is SQLSTATE 27001, modify table modified by data change delta
+// table: a referential action changes the table of a FINAL TABLE.
+pub struct SQLState27001 {
+	SQLState
+}
+
+fn sqlstate_27001(table Identifier) IError {
+	return SQLState27001{
+		code: sqlstate_to_int('27001')
+		msg:  'triggered data change violation: modify table modified by data change delta table: ${table}'
+	}
+}
+
 // SQLState0B000 is SQLSTATE 0B000, invalid transaction initiation.
 pub struct SQLState0B000 {
 	SQLState

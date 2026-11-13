@@ -431,7 +431,12 @@ fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, 
 fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, indexes []int, mut inner_matched []bool, mut condition []BoundExpr) ![]Row {
 	mut rows := []Row{}
 	for i, inner_row in inner_rows {
+		// The row keeps the id of the row of the inner side. Thus, a MERGE can
+		// change the row of its target table that it matched (see
+		// MergeStatement). A row that did not match has no id.
 		mut row := Row{
+			id:   inner_row.id
+			tid:  inner_row.tid
 			data: o.merger.merge(outer_row.data, inner_row.data)
 		}
 

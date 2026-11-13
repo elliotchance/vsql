@@ -90,5 +90,6 @@ See Also
 
 - :doc:`create-table`
 - :doc:`delete`
+- :doc:`merge`
 - :doc:`update`
 - :doc:`values`

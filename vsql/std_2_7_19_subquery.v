@@ -356,7 +356,7 @@ fn eval_scalar_subquery(mut conn Connection, e &BoundExpr, data Row, params map[
 	d := &(e.data as ScalarSubqueryData)
 	values := subquery_values(mut conn, d.plan, data)!
 	if values.len > 1 {
-		return sqlstate_21000()
+		return sqlstate_21000('more than one row returned by a subquery used as an expression')
 	}
 
 	if values.len == 0 {
@@ -443,7 +443,7 @@ fn eval_row_subquery_field(mut conn Connection, e &BoundExpr, data Row, params m
 fn row_subquery_values(mut conn Connection, plan SubqueryPlan, data Row) ![]Value {
 	rows := subquery_rows(mut conn, plan, data)!
 	if rows.len > 1 {
-		return sqlstate_21000()
+		return sqlstate_21000('more than one row returned by a subquery used as an expression')
 	}
 
 	if rows.len == 0 {

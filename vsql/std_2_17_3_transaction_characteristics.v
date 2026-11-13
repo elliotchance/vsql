@@ -322,6 +322,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		DropTableStatement { 'DROP TABLE' }
 		DropViewStatement { 'DROP VIEW' }
 		InsertStatement { 'INSERT' }
+		MergeStatement { 'MERGE' }
 		SchemaDefinition { 'CREATE SCHEMA' }
 		SequenceGeneratorDefinition { 'CREATE SEQUENCE' }
 		TableDefinition { 'CREATE TABLE' }

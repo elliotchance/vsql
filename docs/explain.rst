@@ -1,9 +1,9 @@
 EXPLAIN
 =======
 
-Put ``EXPLAIN`` before a ``SELECT``, ``VALUES``, ``UPDATE`` or ``DELETE`` to see
-the plan that the query planner selected. ``EXPLAIN`` does not run the
-statement. Use it to find why a query is slow.
+Put ``EXPLAIN`` before a ``SELECT``, ``VALUES``, ``UPDATE``, ``DELETE`` or
+``MERGE`` to see the plan that the query planner selected. ``EXPLAIN`` does not
+run the statement. Use it to find why a query is slow.
 
 .. contents::
 

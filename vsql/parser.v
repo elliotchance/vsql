@@ -269,6 +269,9 @@ fn (mut p Parser) start() !Stmt {
 		token_call {
 			p.call_statement()!
 		}
+		token_merge {
+			p.merge_statement()!
+		}
 		token_select, token_values, token_table, token_with, token_operator_left_paren {
 			p.cursor_specification()!
 		}

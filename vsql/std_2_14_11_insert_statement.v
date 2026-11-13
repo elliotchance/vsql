@@ -131,7 +131,8 @@ fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Val
 	mut rows := []Row{}
 	for values in row_values {
 		conn.begin_row()
-		mut row := new_row(stmt.insert_row(mut conn, params, table, columns, values)!)
+		mut row := new_row(stmt.insert_row(mut conn, params, table, columns, values, map[string]&Table{},
+			Row{})!)
 		generated_columns.apply(mut conn, mut row)!
 		check_constraints.verify(mut conn, row)!
 		rows << row
@@ -262,8 +263,10 @@ fn check_insert_degree(columns int, values int) ! {
 	}
 }
 
-// insert_row returns the values for a new row from one row of the source.
-fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Value, table Table, columns []Identifier, values []ContextuallyTypedRowValueConstructorElement) !map[string]Value {
+// insert_row returns the values for a new row from one row of the source. The
+// values can refer to the columns of source, which has the tables (only a
+// MERGE has tables, see MergeStatement).
+fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Value, table Table, columns []Identifier, values []ContextuallyTypedRowValueConstructorElement, tables map[string]&Table, source Row) !map[string]Value {
 	// Each row must have a value for each column, so all of the rows have the
 	// same degree.
 	//
@@ -307,7 +310,7 @@ fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Valu
 		}
 
 		row[column.sub_entity_name] = insert_value(mut conn, params, table, table_column,
-			value)!
+			value, tables, source)!
 	}
 
 	// A column that is not in the list gets its default.
@@ -316,7 +319,7 @@ fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Valu
 	for col in table.columns {
 		if col.name.sub_entity_name !in row && col.generated == none {
 			row[col.name.sub_entity_name] = insert_value(mut conn, params, table, col,
-				ContextuallyTypedValueSpecification(DefaultSpecification{}))!
+				ContextuallyTypedValueSpecification(DefaultSpecification{}), tables, source)!
 		}
 	}
 
@@ -454,7 +457,7 @@ fn (stmt InsertStatement) check_insert_values(mut conn Connection, table Table, 
 			}
 		}
 		compiled := compile_insert_value(mut conn, map[string]Value{}, table, table_column,
-			value)!
+			value, map[string]&Table{})!
 		conn.check_body_assignment(compiled.typ, table_column.typ)!
 	}
 }
@@ -478,10 +481,10 @@ fn (mut conn Connection) check_body_assignment(from Type, to Type) ! {
 //
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 14 and 16
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.c
-fn insert_value(mut conn Connection, params map[string]Value, table Table, column Column, element ContextuallyTypedRowValueConstructorElement) !Value {
+fn insert_value(mut conn Connection, params map[string]Value, table Table, column Column, element ContextuallyTypedRowValueConstructorElement, tables map[string]&Table, source Row) !Value {
 	column_name := column.name.sub_entity_name
-	compiled := compile_insert_value(mut conn, params, table, column, element)!
-	raw_value := assignable_value(mut conn, compiled.eval(mut conn, Row{}, params)!, column.typ)!
+	compiled := compile_insert_value(mut conn, params, table, column, element, tables)!
+	raw_value := assignable_value(mut conn, compiled.eval(mut conn, source, params)!, column.typ)!
 	value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
 
 	if value.is_null && column.not_null {
@@ -493,10 +496,11 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 
 // compile_insert_value compiles an element of the VALUES for a column of the
 // table.
-fn compile_insert_value(mut conn Connection, params map[string]Value, table Table, column Column, element ContextuallyTypedRowValueConstructorElement) !BoundExpr {
+fn compile_insert_value(mut conn Connection, params map[string]Value, table Table, column Column, element ContextuallyTypedRowValueConstructorElement, tables map[string]&Table) !BoundExpr {
 	mut c := Compiler{
 		conn:          conn
 		params:        params
+		tables:        tables
 		null_type:     column.typ
 		default_value: column.default_value
 		identity:      identity_of(table, column)

@@ -37,6 +37,7 @@ The statements that are only used in an SQL-client module, such as
    explain.rst
    fetch.rst
    insert.rst
+   merge.rst
    open.rst
    rollback.rst
    savepoint.rst

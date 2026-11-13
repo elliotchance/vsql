@@ -1221,14 +1221,15 @@ fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
 
 	stmt, mut features := parse_statement(tokens, sql_stmt, sql_stmt)!
 	features << lexical_features
-	// EXPLAIN is possible only for a query, searched DELETE or searched
-	// UPDATE. EXPLAIN of all other statements is an error when it executes, so
+	// EXPLAIN is possible only for a query, searched DELETE, searched UPDATE or
+	// MERGE. EXPLAIN of all other statements is an error when it executes, so
 	// vsql does not flag it.
 	if explain {
 		match stmt {
 			QueryExpression { features << vsql_explain_query }
 			DeleteStatementSearched { features << vsql_explain_delete }
 			UpdateStatementSearched { features << vsql_explain_update }
+			MergeStatement { features << vsql_explain_merge }
 			else {}
 		}
 	}

@@ -27,6 +27,9 @@ A statement that isn't in the standard, such as ``EXPLAIN``. See
    * - ``V001-03``
      - ``EXPLAIN`` before a searched ``UPDATE`` (see :doc:`explain`).
 
+   * - ``V001-04``
+     - ``EXPLAIN`` before a ``MERGE`` (see :doc:`explain`).
+
    * - ``V002``
      - ``CREATE INDEX``.
 
@@ -203,6 +206,14 @@ flagged. The ``EXPLAIN`` table function isn't flagged with V001, and
    .. code-block:: sql
 
       EXPLAIN UPDATE products SET price = price * 2 WHERE price > 10;
+
+4. Without Feature V001-04, "``EXPLAIN`` before a ``MERGE``", conforming SQL
+   language shall not contain ``EXPLAIN`` followed by a ``<merge statement>``.
+
+   .. code-block:: sql
+
+      EXPLAIN MERGE INTO products USING new_products ON products.id = new_products.id
+      WHEN MATCHED THEN UPDATE SET price = new_products.price;
 
 V002: CREATE INDEX
 ------------------

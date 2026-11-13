@@ -16,6 +16,8 @@ struct DeleteStatementSearched {
 	// current_of is the cursor of a positioned DELETE, which deletes only the
 	// current row of the cursor (see DeleteStatementPositioned).
 	current_of ?&Cursor
+	// returning is the select list of a RETURNING, see returning_query.
+	returning ?SelectList
 }
 
 fn (stmt DeleteStatementSearched) explain(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
@@ -31,6 +33,10 @@ fn (stmt DeleteStatementSearched) explain(mut conn Connection, params map[string
 }
 
 fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
+	if query := returning_query(stmt) {
+		return query.execute(mut conn, params, elapsed_parse, true)
+	}
+
 	t := start_timer()
 
 	conn.open_write_connection()!
@@ -107,7 +113,7 @@ fn (mut p Parser) delete_statement_searched() !Stmt {
 	table_name := p.table_name()!
 	correlation_name := p.target_correlation_name()!
 	if !p.accept(token_where) {
-		return Stmt(DeleteStatementSearched{table_name, correlation_name, none, none})
+		return Stmt(DeleteStatementSearched{table_name, correlation_name, none, none, none})
 	}
 	if p.accept(token_current) {
 		p.expect(token_of)!
@@ -115,5 +121,5 @@ fn (mut p Parser) delete_statement_searched() !Stmt {
 		return Stmt(DeleteStatementPositioned{table_name, correlation_name, p.cursor_name()!})
 	}
 
-	return Stmt(DeleteStatementSearched{table_name, correlation_name, p.search_condition()!, none})
+	return Stmt(DeleteStatementSearched{table_name, correlation_name, p.search_condition()!, none, none})
 }

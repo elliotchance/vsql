@@ -17,6 +17,8 @@ struct UpdateStatementSearched {
 	// current_of is the cursor of a positioned UPDATE, which updates only the
 	// current row of the cursor (see UpdateStatementPositioned).
 	current_of ?&Cursor
+	// returning is the select list of a RETURNING, see returning_query.
+	returning ?SelectList
 }
 
 // With MVCC, an UPDATE of a row expires the visible version of the row and
@@ -30,6 +32,10 @@ struct UpdateStatementSearched {
 // - If the current transaction created the version, the UPDATE replaces only
 //   that version, and does not expire it.
 fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
+	if query := returning_query(stmt) {
+		return query.execute(mut conn, params, elapsed_parse, true)
+	}
+
 	t := start_timer()
 
 	conn.open_write_connection()!
@@ -356,7 +362,7 @@ fn (mut p Parser) update_statement_searched() !Stmt {
 	p.expect(token_set)!
 	set := p.set_clause_list()!
 	if !p.accept(token_where) {
-		return Stmt(UpdateStatementSearched{table_name, correlation_name, set, none, none})
+		return Stmt(UpdateStatementSearched{table_name, correlation_name, set, none, none, none})
 	}
 	if p.accept(token_current) {
 		p.expect(token_of)!
@@ -364,5 +370,5 @@ fn (mut p Parser) update_statement_searched() !Stmt {
 		return Stmt(UpdateStatementPositioned{table_name, correlation_name, set, p.cursor_name()!})
 	}
 
-	return Stmt(UpdateStatementSearched{table_name, correlation_name, set, p.search_condition()!, none})
+	return Stmt(UpdateStatementSearched{table_name, correlation_name, set, p.search_condition()!, none, none})
 }

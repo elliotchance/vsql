@@ -523,6 +523,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		if is_limit_clause(tokens, s, pos) {
 			tokens[pos].token = token_limit
 		}
+		if is_returning_clause(tokens, pos) {
+			tokens[pos].token = token_operator_returning
+		}
 	}
 
 	return tokens, features
@@ -539,6 +542,26 @@ fn word_token(s string, start int, end int) int {
 	}
 
 	return token_literal_identifier
+}
+
+// is_returning_clause reports whether the word RETURNING at tokens[i] starts the
+// RETURNING of an INSERT, UPDATE or DELETE (a vsql extension). If not, it is a
+// name, such as the correlation name in "DELETE FROM t returning WHERE ...".
+//
+// As for ILIKE, it is the RETURNING only if it comes after the end of a value,
+// and before the start of a value. Here, a name, NULL or DEFAULT can end a
+// value, and an asterisk can start a value. A name never comes before the start
+// of a value.
+fn is_returning_clause(tokens []Token, i int) bool {
+	if tokens[i].token != token_returning || i == 0 || i + 1 == tokens.len
+		|| !tokens.any(it.token in [token_insert, token_update, token_delete]) {
+		return false
+	}
+
+	reserved := reserved_word_names
+
+	return (ends_value(tokens[i - 1], reserved) || tokens[i - 1].token in [token_null, token_default])
+		&& (starts_value(tokens[i + 1], reserved) || tokens[i + 1].token == token_operator_asterisk)
 }
 
 // decode_rune_at returns the character that starts at s[i], and its length in

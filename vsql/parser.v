@@ -174,6 +174,7 @@ fn token_display_name(token int) string {
 		token_literal_number { 'number' }
 		token_literal_binary { 'binary string' }
 		token_operator_ilike { 'ILIKE' }
+		token_operator_returning { 'RETURNING' }
 		token_operator_period_asterisk { '".*"' }
 		token_operator_left_paren_asterisk { '"(*"' }
 		token_is_true { 'IS TRUE' }
@@ -244,13 +245,13 @@ fn (mut p Parser) start() !Stmt {
 			p.release_savepoint_statement()!
 		}
 		token_update {
-			p.update_statement_searched()!
+			p.returning(p.update_statement_searched()!, vsql_update_returning)!
 		}
 		token_insert {
-			p.insert_statement()!
+			p.returning(p.insert_statement()!, vsql_insert_returning)!
 		}
 		token_delete {
-			p.delete_statement_searched()!
+			p.returning(p.delete_statement_searched()!, vsql_delete_returning)!
 		}
 		token_merge {
 			p.merge_statement()!

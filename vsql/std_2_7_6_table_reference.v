@@ -426,6 +426,118 @@ fn (conn &Connection) cursor_data_change_name(name string) string {
 	return cursor.query.data_change_name()
 }
 
+// returning is stmt (an INSERT, UPDATE or DELETE) with its RETURNING, if it
+// has one. RETURNING is a vsql extension, which feature flags (see
+// returning_query). A positioned UPDATE or DELETE cannot have a RETURNING.
+fn (mut p Parser) returning(stmt Stmt, feature string) !Stmt {
+	if p.peek() != token_operator_returning || stmt is UpdateStatementPositioned
+		|| stmt is DeleteStatementPositioned {
+		return stmt
+	}
+	p.pos++
+	p.flag(feature)
+	exprs := p.select_sublist_list()!
+	for item in exprs {
+		if item is QualifiedAsteriskExpr && item.is_bare() {
+			if exprs.len == 1 {
+				return with_returning(stmt, AsteriskExpr(true))
+			}
+			p.flag(vsql_asterisk_with_other_items)
+		}
+	}
+
+	return with_returning(stmt, exprs)
+}
+
+// with_returning adds a RETURNING to an INSERT, UPDATE or DELETE.
+fn with_returning(stmt Stmt, returning SelectList) Stmt {
+	return match stmt {
+		DeleteStatementSearched {
+			Stmt(DeleteStatementSearched{
+				...stmt
+				returning: returning
+			})
+		}
+		UpdateStatementSearched {
+			Stmt(UpdateStatementSearched{
+				...stmt
+				returning: returning
+			})
+		}
+		else {
+			Stmt(InsertStatement{
+				...stmt as InsertStatement
+				returning: returning
+			})
+		}
+	}
+}
+
+// returning_query is the query that is the same as an INSERT, UPDATE or DELETE
+// with a RETURNING (a vsql extension, as in PostgreSQL). It is none if the
+// statement does not have a RETURNING. "INSERT INTO t ... RETURNING x" is
+// "SELECT x FROM NEW TABLE (INSERT INTO t ...) AS t". An UPDATE is the same. A
+// DELETE uses OLD TABLE.
+//
+// The correlation name is the correlation name of the statement, or if there
+// is none, the name of the table. Thus, a column can have the same qualifier as
+// in the WHERE.
+fn returning_query(stmt Stmt) ?QueryExpression {
+	mut result_option := 'NEW'
+	mut correlation_name := Identifier{}
+	mut returning := SelectList(AsteriskExpr(true))
+	mut change := DataChangeStatement(InsertStatement{})
+	match stmt {
+		DeleteStatementSearched {
+			returning = stmt.returning or { return none }
+			result_option = 'OLD'
+			correlation_name = stmt.correlation_name
+			change = DeleteStatementSearched{
+				...stmt
+				returning: none
+			}
+		}
+		InsertStatement {
+			returning = stmt.returning or { return none }
+			change = InsertStatement{
+				...stmt
+				returning: none
+			}
+		}
+		UpdateStatementSearched {
+			returning = stmt.returning or { return none }
+			correlation_name = stmt.correlation_name
+			change = UpdateStatementSearched{
+				...stmt
+				returning: none
+			}
+		}
+		else {
+			return none
+		}
+	}
+
+	if correlation_name.sub_entity_name == '' {
+		correlation_name = Identifier{
+			sub_entity_name: change.table_name().entity_name
+		}
+	}
+
+	return QueryExpression{
+		body: SimpleTable(QuerySpecification{
+			exprs:            returning
+			table_expression: &TableExpression{
+				from_clause: TablePrimary{
+					body:        DataChangeDeltaTable{result_option, change}
+					correlation: Correlation{
+						name: correlation_name
+					}
+				}
+			}
+		})
+	}
+}
+
 // A DataChange is the rows that an INSERT, UPDATE or DELETE changed, in the
 // order of the changes. Each row is as the storage keeps it (see
 // Row.for_storage):

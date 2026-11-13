@@ -40,7 +40,7 @@ fn (stmt OpenStatement) execute(mut conn Connection, _ map[string]Value, elapsed
 	// through the cursor.
 	//
 	// ISO/IEC 9075-2:2023, 15.1, Effect of opening a cursor, General Rules, 5.a, 5.g and 5.h
-	mut plan := create_plan(cursor.query, cursor.params, mut conn)!
+	mut plan := create_statement_query_plan(cursor.query, cursor.params, mut conn)!
 	conn.set_last_explain(plan)
 	cursor.rows = plan.execute([]Row{})!
 	cursor.row_states = []CursorRowState{len: cursor.rows.len}

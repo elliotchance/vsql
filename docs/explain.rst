@@ -46,7 +46,8 @@ meaning, so programs can read them:
   table), ``PK_RANGE``, ``INDEX_RANGE``, ``KEY_UNION`` (the keys of the
   sides of an ``OR``), ``FILTER``, ``PROJECT``, ``SORT``,
   ``LIMIT``, ``AGGREGATE``, ``HASH_AGGREGATE``, ``DISTINCT``, ``NL_JOIN``,
-  ``INDEX_NL_JOIN``, ``HASH_BUILD`` or ``HASH_JOIN``.
+  ``INDEX_NL_JOIN``, ``HASH_BUILD``, ``HASH_JOIN`` or ``DATA_CHANGE`` (the
+  statement of a ``FINAL``, ``NEW`` or ``OLD TABLE``).
 - ``INPUT_1 INTEGER`` and ``INPUT_2 INTEGER``: the steps whose rows it uses, or
   ``NULL``.
 - ``JOIN_TYPE VARCHAR``: ``INNER``, ``LEFT``, ``RIGHT`` or ``FULL`` for a join.

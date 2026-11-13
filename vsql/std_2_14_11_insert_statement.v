@@ -31,6 +31,19 @@ struct InsertStatement {
 fn (stmt InsertStatement) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
+	conn.open_write_connection()!
+	defer {
+		conn.release_write_connection()
+	}
+
+	change := stmt.change(mut conn, params)!
+
+	return new_result_msg('INSERT ${change.new.len}', elapsed_parse, t.elapsed())
+}
+
+// change inserts the rows, and returns them as new rows, with the values that
+// it wrote to the base table. The write connection of the caller must be open.
+fn (stmt InsertStatement) change(mut conn Connection, params map[string]Value) !DataChange {
 	// A column can be in the list only one time.
 	//
 	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 8
@@ -42,25 +55,6 @@ fn (stmt InsertStatement) execute(mut conn Connection, params map[string]Value, 
 		insert_columns[column.sub_entity_name] = true
 	}
 
-	conn.open_write_connection()!
-	defer {
-		conn.release_write_connection()
-	}
-
-	count := stmt.insert(mut conn, params)!
-
-	return new_result_msg('INSERT ${count}', elapsed_parse, t.elapsed())
-}
-
-// insert inserts the rows and returns the number of rows. The write connection
-// of the caller must be open.
-fn (stmt InsertStatement) insert(mut conn Connection, params map[string]Value) !int {
-	return stmt.insert_rows(mut conn, params)!.len
-}
-
-// insert_rows inserts the rows and returns them, with the values that it wrote
-// to the base table.
-fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Value) ![]Row {
 	// An INSERT into a view inserts the rows into its base table. Each column
 	// of the view is a column of the table, and the other columns of the table
 	// get their default.
@@ -82,16 +76,16 @@ fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Val
 			}
 		}
 
-		rows := InsertStatement{
+		change := InsertStatement{
 			...stmt
 			table_name: target.table
 			columns:    columns
-		}.insert_rows(mut conn, params)!
+		}.change(mut conn, params)!
 
 		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 8.b.ii
-		conn.check_view_option(target, rows)!
+		conn.check_view_option(target, change.new)!
 
-		return rows
+		return change
 	}
 
 	mut table_name := conn.resolve_table_identifier(stmt.table_name, false)!
@@ -150,7 +144,9 @@ fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Val
 		conn.add_warning(sqlstate_02000())
 	}
 
-	return rows
+	return DataChange{
+		new: rows
+	}
 }
 
 // row_elements returns each value of one row of the VALUES. A row with more than
@@ -208,7 +204,7 @@ fn row_value_constructors(rows []ContextuallyTypedRowValueConstructor) ![]RowVal
 //
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.b, 15 and 16
 fn (stmt InsertStatement) query_rows(mut conn Connection, params map[string]Value, table Table, columns []Identifier, query QueryExpression) ![][]ContextuallyTypedRowValueConstructorElement {
-	mut plan := create_plan(query, params, mut conn)!
+	mut plan := create_query_expression_plan(query, params, mut conn, Correlation{})!
 	conn.set_last_explain(plan)
 	query_columns := plan.columns()
 	check_insert_degree(columns.len, query_columns.len)!

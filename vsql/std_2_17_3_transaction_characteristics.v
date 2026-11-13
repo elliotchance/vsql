@@ -333,6 +333,8 @@ fn (p PreparedStmt) changes_database_name() string {
 		DropViewStatement { 'DROP VIEW' }
 		InsertStatement { 'INSERT' }
 		MergeStatement { 'MERGE' }
+		OpenStatement { p.c.cursor_data_change_name(p.stmt.name) }
+		QueryExpression { p.stmt.data_change_name() }
 		SchemaDefinition { 'CREATE SCHEMA' }
 		// A CREATE FUNCTION with EXTERNAL cannot be executed (see
 		// SchemaFunction.execute).

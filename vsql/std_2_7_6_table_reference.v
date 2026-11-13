@@ -42,6 +42,7 @@ fn (e TableReference) pstr(params map[string]Value) string {
 				TableFunction { e.body.pstr(params) }
 				JsonTable { e.body.pstr(params) }
 				RecursiveQueryReference { e.body.query.name.str() }
+				DataChangeDeltaTable { e.body.str() }
 			}
 
 			if e.correlation.name.sub_entity_name != '' {
@@ -265,10 +266,42 @@ fn (mut p Parser) table_primary() !TablePrimary {
 		}
 	}
 
+	// A data change delta table can have a correlation name or not.
+	if p.peek() in [token_final, token_new, token_old] && p.peek_at(1) == token_table {
+		return TablePrimary{
+			body:        p.data_change_delta_table()!
+			correlation: p.correlation_or_recognition()!
+		}
+	}
+
 	name := p.table_name()!
 	correlation := p.correlation_or_recognition()!
 
 	return p.table_or_query_name_primary(name, correlation)
+}
+
+// data_change_delta_table is a <data change delta table>: the rows that an
+// INSERT, UPDATE or DELETE changes. A MERGE is not possible.
+fn (mut p Parser) data_change_delta_table() !DataChangeDeltaTable {
+	result_option := match p.peek() {
+		token_final { 'FINAL' }
+		token_new { 'NEW' }
+		else { 'OLD' }
+	}
+	p.pos++
+	p.expect(token_table)!
+	p.expect(token_operator_left_paren)!
+	stmt := match p.peek() {
+		token_delete { p.delete_statement_searched()! }
+		token_insert { p.insert_statement()! }
+		token_update { p.update_statement_searched()! }
+		else { return unhandled() }
+	}
+	p.expect(token_operator_right_paren)!
+	// ISO/IEC 9075-2:2023, 7.6, <table reference>, Conformance Rules, 11
+	p.flag('T495')
+
+	return new_data_change_delta_table(result_option, stmt)
 }
 
 // correlation_or_recognition is the correlation name of a table (if there is
@@ -298,4 +331,185 @@ fn (mut p Parser) correlation_or_recognition() !Correlation {
 		name:    name
 		columns: columns
 	}
+}
+
+// A DataChangeDeltaTable is the rows that an INSERT, UPDATE or DELETE changes,
+// such as "FINAL TABLE (INSERT INTO t VALUES 1)". result_option is 'FINAL',
+// 'NEW' or 'OLD'. The statement runs when vsql reads the rows (see
+// DataChangeOperation).
+struct DataChangeDeltaTable {
+	result_option string
+	stmt          DataChangeStatement
+}
+
+type DataChangeStatement = DeleteStatementSearched | InsertStatement | UpdateStatementSearched
+
+fn new_data_change_delta_table(result_option string, stmt Stmt) DataChangeDeltaTable {
+	return DataChangeDeltaTable{
+		result_option: result_option
+		stmt:          match stmt {
+			DeleteStatementSearched { DataChangeStatement(stmt) }
+			UpdateStatementSearched { DataChangeStatement(stmt) }
+			else { DataChangeStatement(stmt as InsertStatement) }
+		}
+	}
+}
+
+fn (d DataChangeDeltaTable) str() string {
+	return '${d.result_option} TABLE (${d.stmt.name()} ${d.stmt.table_name()})'
+}
+
+// name is the keywords that the statement starts with.
+fn (stmt DataChangeStatement) name() string {
+	return match stmt {
+		DeleteStatementSearched { 'DELETE FROM' }
+		InsertStatement { 'INSERT INTO' }
+		UpdateStatementSearched { 'UPDATE' }
+	}
+}
+
+// table_name is the table that the statement changes (its subject table).
+fn (stmt DataChangeStatement) table_name() Identifier {
+	return match stmt {
+		DeleteStatementSearched { stmt.table_name }
+		InsertStatement { stmt.table_name }
+		UpdateStatementSearched { stmt.table_name }
+	}
+}
+
+// change runs the statement and returns the rows that it changed.
+fn (stmt DataChangeStatement) change(mut conn Connection, params map[string]Value) !DataChange {
+	return match stmt {
+		DeleteStatementSearched { stmt.change(mut conn, params)! }
+		InsertStatement { stmt.change(mut conn, params)! }
+		UpdateStatementSearched { stmt.change(mut conn, params)! }
+	}
+}
+
+// data_change_name is the name of the statement ('INSERT', 'UPDATE' or
+// 'DELETE') of the data change delta table that the query reads. It is empty
+// if the query does not read a data change delta table. Such a query changes
+// the database. Thus, it is an SQL-data change statement.
+//
+// ISO/IEC 9075-2:2023, 4.41.2.3, SQL-data change statements
+fn (q QueryExpression) data_change_name() string {
+	body := q.body
+	if body is QuerySpecification {
+		from_clause := body.table_expression.from_clause
+		if from_clause is TablePrimary {
+			table_body := from_clause.body
+			if table_body is DataChangeDeltaTable {
+				return table_body.stmt.name().all_before(' ')
+			}
+		}
+	}
+
+	return ''
+}
+
+// data_change_name is the data_change_name of a query, or of the query of a
+// DECLARE CURSOR, see QueryExpression.data_change_name.
+fn data_change_name(stmt Stmt) string {
+	return match stmt {
+		DeclareCursor { stmt.query.data_change_name() }
+		QueryExpression { stmt.data_change_name() }
+		else { '' }
+	}
+}
+
+// cursor_data_change_name is the data_change_name of the query of a cursor.
+// When it is not empty, an OPEN of the cursor changes the database. It is
+// empty if there is no cursor.
+fn (conn &Connection) cursor_data_change_name(name string) string {
+	cursor := conn.cursors[name] or { return '' }
+
+	return cursor.query.data_change_name()
+}
+
+// A DataChange is the rows that an INSERT, UPDATE or DELETE changed, in the
+// order of the changes. Each row is as the storage keeps it (see
+// Row.for_storage):
+//
+// - old has each row that an UPDATE or DELETE identified, before the change.
+// - new has each row that an INSERT or UPDATE identified, after the change.
+//
+// A row that an UPDATE does not change is in old and in new.
+struct DataChange {
+	old []Row
+	new []Row
+}
+
+// A DataChangeOperation runs the statement of a data change delta table, then
+// returns its old or new rows. Its columns are the columns of the table that
+// the statement changes.
+//
+// ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 11.c
+struct DataChangeOperation {
+	delta  DataChangeDeltaTable
+	table  Table
+	params map[string]Value
+mut:
+	conn &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &DataChangeOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
+}
+
+// new_data_change_operation returns an error if the statement cannot have the
+// result option. An INSERT has no old rows, and a DELETE has no new rows.
+//
+// ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 11, 11.a.i and 11.a.ii
+fn new_data_change_operation(delta DataChangeDeltaTable, params map[string]Value, mut conn Connection) !DataChangeOperation {
+	if (delta.stmt is InsertStatement && delta.result_option == 'OLD')
+		|| (delta.stmt is DeleteStatementSearched && delta.result_option != 'OLD') {
+		return sqlstate_42601('${delta.result_option} TABLE cannot be used with ${delta.stmt.name().all_before(' ')}')
+	}
+
+	return DataChangeOperation{
+		delta:  delta
+		table:  conn.resolved_table(delta.stmt.table_name())!
+		params: params
+		conn:   conn
+	}
+}
+
+fn (o DataChangeOperation) str() string {
+	columns := o.columns().map(Column{
+		name:     Identifier{
+			sub_entity_name: it.name.sub_entity_name
+		}
+		typ:      it.typ
+		not_null: it.not_null
+	})
+
+	return '${o.delta} (${Columns(columns)})'
+}
+
+fn (o DataChangeOperation) columns() Columns {
+	return o.table.result_columns()
+}
+
+// execute runs the statement. While the statement of a FINAL TABLE runs, no
+// other part of the statement (such as a referential action) can change its
+// table.
+//
+// ISO/IEC 9075-2:2023, 7.6, <table reference>, General Rules, 5, 5.a and 5.c
+fn (mut o DataChangeOperation) execute(_ []Row) ![]Row {
+	mut conn := o.conn
+	if o.delta.result_option == 'FINAL' {
+		conn.restricted_tables << o.table.name.storage_id()
+	}
+	defer {
+		if o.delta.result_option == 'FINAL' {
+			conn.restricted_tables.delete_last()
+		}
+	}
+
+	change := o.delta.stmt.change(mut conn, o.params)!
+
+	// ISO/IEC 9075-2:2023, 7.6, <table reference>, General Rules, 5.b
+	return if o.delta.result_option == 'OLD' { change.old } else { change.new }
 }

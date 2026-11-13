@@ -258,6 +258,14 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 				description: 'Remove the duplicate rows${of}'
 			}
 		}
+		DataChangeOperation {
+			return PlanStep{
+				operator:    'DATA_CHANGE'
+				object_name: operation.table.name.str()
+				blocking:    true
+				description: 'Run the ${operation.delta.stmt.name()} ${short_name(operation.table.name)} and use its ${operation.delta.result_option.to_lower()} rows'
+			}
+		}
 		SingleRowOperation {
 			return PlanStep{
 				operator:    'SINGLE_ROW'

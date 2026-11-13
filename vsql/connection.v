@@ -205,6 +205,16 @@ mut:
 	// in_derived_table is set while vsql plans a derived table, but not a
 	// subquery in it, see values_aggregation_query.
 	in_derived_table bool
+	// query_is_statement is true just before vsql plans the query that is a
+	// whole statement. delta_table_allowed is true while vsql plans that query
+	// (but not a query in it). Only that query can contain a data change delta
+	// table (see create_statement_query_plan).
+	query_is_statement  bool
+	delta_table_allowed bool
+	// restricted_tables has the storage id of the table of each FINAL TABLE
+	// that runs now. No other part of the statement can change that table (see
+	// apply_referential_actions).
+	restricted_tables []string
 	// direct_query_transaction is true when a query in direct (see
 	// Connection.direct) started an SQL-transaction that did not change
 	// anything.
@@ -1197,6 +1207,7 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		stmt:               stmt
 		explain:            explain
 		writes:             has_next_value(tokens)
+			|| data_change_name(stmt) != ''
 		dynamic_parameters: count_dynamic_parameters(tokens)
 		features:           features
 	}

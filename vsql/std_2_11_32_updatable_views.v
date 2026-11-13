@@ -145,7 +145,7 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 			base_columns = updatable.columns.clone()
 			checked_views << updatable.checked_views
 		}
-		RecursiveQueryReference, TableFunction, JsonTable {}
+		DataChangeDeltaTable, RecursiveQueryReference, TableFunction, JsonTable {}
 	}
 
 	// A derived column list renames the columns.

@@ -213,6 +213,9 @@ The operators are:
   * - ``UNION``, ``EXCEPT``, ``INTERSECT``
     - Combines the rows of two steps.
 
+  * - ``DATA_CHANGE``
+    - Runs the statement of a ``FINAL``, ``NEW`` or ``OLD TABLE``.
+
 Other steps, such as ``VALUES``, have the first word of their description as
 their operator.
 

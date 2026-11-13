@@ -25,7 +25,7 @@ Syntax
                   | CROSS JOIN <table_reference>
                   | NATURAL [ INNER | { LEFT | RIGHT | FULL } [ OUTER ] ] JOIN <table_reference> ] ...
 
-  <table_reference> ::= { <table_name> | ( <query> ) }
+  <table_reference> ::= { <table_name> | ( <query> ) | <data_change_delta_table> }
                         [ [ AS ] <name> [ ( <column_name> , ... ) ] ]
 
   TABLE <table_name>
@@ -263,6 +263,51 @@ join a table to itself, use correlation names:
   SELECT child.name, parent.name
   FROM categories AS child
   JOIN categories AS parent ON child.parent_id = parent.id;
+
+FINAL TABLE, NEW TABLE and OLD TABLE
+------------------------------------
+
+A *data change delta table* runs an :doc:`insert`, :doc:`update` or
+:doc:`delete`, and returns the rows that it changed. Thus, one statement can
+change rows and return them:
+
+.. code-block:: text
+
+  <data_change_delta_table> ::=
+    { FINAL | NEW | OLD } TABLE ( { <insert> | <update> | <delete> } )
+
+.. code-block:: sql
+
+  CREATE TABLE products (
+    id INT GENERATED ALWAYS AS IDENTITY,
+    name VARCHAR(50),
+    price INT DEFAULT 0
+  );
+
+  SELECT id, price FROM FINAL TABLE (INSERT INTO products (name) VALUES ('Bread'));
+  -- ID: 1 PRICE: 0
+
+  SELECT p.name FROM OLD TABLE (DELETE FROM products WHERE price = 0) AS p;
+  -- NAME: Bread
+
+The columns are the columns of the table that changes. ``OLD TABLE`` is each
+row as it was before an ``UPDATE`` or ``DELETE``, and ``NEW TABLE`` is each row
+as it is after an ``INSERT`` or ``UPDATE``. A row that an ``UPDATE`` identifies
+is included even if none of its values change. Thus, ``OLD TABLE`` cannot have
+an ``INSERT``, and ``NEW TABLE`` cannot have a ``DELETE``.
+
+``FINAL TABLE`` is the same as ``NEW TABLE``, except that nothing else can
+change the table while the statement runs. The only thing that could is a
+referential action of a ``FOREIGN KEY`` that references the same table (such
+as ``ON UPDATE CASCADE``, see :doc:`create-table`), which is then an error
+(``27001``).
+
+It must be the only item in the ``FROM`` of a query that is a whole statement,
+or of the query of a cursor (see :doc:`cursors`). It cannot be joined to a
+different table. It also cannot be in a subquery, a ``UNION`` (or ``EXCEPT`` or
+``INTERSECT``), or the query of an ``INSERT``. The query changes the database,
+so it cannot be in a ``READ ONLY`` transaction. A cursor runs the statement each
+time that it opens. ``MERGE`` is not supported.
 
 WHERE
 -----

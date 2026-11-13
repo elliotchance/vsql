@@ -32,20 +32,18 @@ struct UpdateStatementSearched {
 fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	stmt.check_set_columns()!
-
 	conn.open_write_connection()!
 	defer {
 		conn.release_write_connection()
 	}
 
-	count := stmt.update(mut conn, params)!
+	change := stmt.change(mut conn, params)!
 
 	// The count is all of the rows that the UPDATE identified, also when their
 	// values did not change.
 	//
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.f.iii
-	return new_result_msg('UPDATE ${count}', elapsed_parse, t.elapsed())
+	return new_result_msg('UPDATE ${change.old.len}', elapsed_parse, t.elapsed())
 }
 
 // check_set_columns returns an error if the SET changes a column more than one
@@ -62,9 +60,12 @@ fn (stmt UpdateStatementSearched) check_set_columns() ! {
 	}
 }
 
-// update updates the rows and returns the number of rows that it identified. The
-// caller must have the write connection open.
-fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]Value) !int {
+// change updates the rows. Each row that the UPDATE identifies is an old row,
+// and also a new row (also when its values do not change). The write
+// connection of the caller must be open.
+fn (stmt UpdateStatementSearched) change(mut conn Connection, params map[string]Value) !DataChange {
+	stmt.check_set_columns()!
+
 	outer_running := conn.kept_plan_scope()
 	defer {
 		conn.end_kept_plan_scope(outer_running)
@@ -110,6 +111,8 @@ fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 10, 11 and 13
 	// ISO/IEC 9075-2:2023, 15.5, Evaluating a <set clause list>, General Rules, 3.b.ii
 	mut changes := [][]Row{}
+	mut old_rows := []Row{cap: rows.len}
+	mut new_rows := []Row{cap: rows.len}
 	// vsql compiles the value of each <set clause> for the first row. Then it
 	// keeps the result (by its position) for the rows after it.
 	mut compiled_set := map[int]BoundExpr{}
@@ -192,15 +195,18 @@ fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]
 		}
 
 		// vsql does not write a row that does not change, but it counts the
-		// row.
+		// row. Remove the table names from the column names, so that the
+		// storage can write the row.
+		before := base.for_storage()
+		old_rows << before
 		if did_modify {
-			// Remove the table names from the column names, so that the storage
-			// can write the row.
-			before := base.for_storage()
 			mut after := row2.for_storage()
 			generated_columns.apply(mut conn, mut after)!
 			check_constraints.verify(mut conn, after)!
 			changes << [before, after]
+			new_rows << after
+		} else {
+			new_rows << before
 		}
 	}
 	conn.leave_step(previous_step)
@@ -277,7 +283,10 @@ fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]
 
 	conn.note_row_changes(table, base_rows, row_changes, stmt.current_of)!
 
-	return rows.len
+	return DataChange{
+		old: old_rows
+		new: new_rows
+	}
 }
 
 // UpdateSet compiles the <set clause list> of an UPDATE.

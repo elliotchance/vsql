@@ -38,14 +38,14 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 		conn.release_write_connection()
 	}
 
-	count := stmt.delete(mut conn, params)!
+	change := stmt.change(mut conn, params)!
 
-	return new_result_msg('DELETE ${count}', elapsed_parse, t.elapsed())
+	return new_result_msg('DELETE ${change.old.len}', elapsed_parse, t.elapsed())
 }
 
-// delete deletes the rows and returns the number of rows. The caller must have
-// the write connection open.
-fn (stmt DeleteStatementSearched) delete(mut conn Connection, params map[string]Value) !int {
+// change deletes the rows, and returns them as old rows. The write connection
+// of the caller must be open.
+fn (stmt DeleteStatementSearched) change(mut conn Connection, params map[string]Value) !DataChange {
 	// A DELETE from a view deletes the rows from its base table.
 	//
 	// ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, General Rules, 8.b
@@ -98,7 +98,9 @@ fn (stmt DeleteStatementSearched) delete(mut conn Connection, params map[string]
 		conn.add_warning(sqlstate_02000())
 	}
 
-	return rows.len
+	return DataChange{
+		old: deleted
+	}
 }
 
 // check_delete checks the target and the search condition of a DELETE that is

@@ -32,7 +32,7 @@ fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !PlanId 
 			return create_delete_plan(stmt, params, mut conn)
 		}
 		QueryExpression {
-			return create_query_expression_plan(stmt, params, mut conn, Correlation{})
+			return create_statement_query_plan(stmt, params, mut conn)
 		}
 		UpdateStatementSearched {
 			return create_update_plan(stmt, params, mut conn)
@@ -100,6 +100,16 @@ fn (mut conn Connection) new_operation_plan(operation PlanOperation) &Plan {
 // vsql.last_explain keeps the plan that it shows.
 fn (mut conn Connection) end_plans() {
 	conn.memory = &PlanMemory{}
+}
+
+// create_statement_query_plan plans a query that is a whole statement (a
+// <direct select statement: multiple rows>), or the query of a cursor. Only
+// this query can contain a data change delta table. A query in it, or the query
+// of an INSERT, cannot (vsql plans these with create_query_expression_plan).
+fn create_statement_query_plan(stmt QueryExpression, params map[string]Value, mut conn Connection) !PlanId {
+	conn.query_is_statement = true
+
+	return create_query_expression_plan(stmt, params, mut conn, Correlation{})
 }
 
 fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connection, allow_virtual bool, correlation Correlation) !(PlanId, map[string]&Table) {
@@ -659,7 +669,9 @@ fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[stri
 	for reference in references {
 		name := match reference.body {
 			Identifier { reference.body }
-			QueryExpression, TableFunction, RecursiveQueryReference, JsonTable { return none }
+			DataChangeDeltaTable, QueryExpression, TableFunction, RecursiveQueryReference, JsonTable {
+				return none
+			}
 		}
 		if _, _ := conn.find_view(name) {
 			return none
@@ -763,7 +775,9 @@ fn join_lookup(inner_reference TableReference, inner_names []string, outer_names
 	}
 	name := match inner.body {
 		Identifier { inner.body }
-		QueryExpression, TableFunction, RecursiveQueryReference, JsonTable { return none }
+		DataChangeDeltaTable, QueryExpression, TableFunction, RecursiveQueryReference, JsonTable {
+			return none
+		}
 	}
 
 	inner_name := conn.resolve_table_identifier(name, allow_virtual) or { return none }
@@ -1130,6 +1144,37 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 		RecursiveQueryReference {
 			table = add_recursive_query_plan(mut plan, body, from_clause, from_clause.body,
 				params, mut conn, filter)!
+		}
+		DataChangeDeltaTable {
+			// A data change delta table must be the only table in the FROM. The
+			// query must be a whole statement, or the query of a cursor (see
+			// create_statement_query_plan). It cannot be in a join, a subquery
+			// (or derived table), a set operation or the query of an INSERT.
+			//
+			// ISO/IEC 9075-2:2023, 4.41.2.3, SQL-data change statements
+			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 1.b and 2.b
+			// ISO/IEC 9075-2:2023, 7.5, <from clause>, Syntax Rules, 3
+			// ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 2
+			// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 2
+			// ISO/IEC 9075-2:2023, 7.19, <subquery>, Syntax Rules, 1
+			if !filter || !conn.delta_table_allowed {
+				return sqlstate_42601('${from_clause.body.result_option} TABLE can only be the only table in the FROM of a query that is a statement or cursor')
+			}
+
+			// Without a correlation name, a column can only be referenced by
+			// its name.
+			mut table_name := Identifier{
+				custom_id: '\$1'
+			}
+			if from_clause.correlation.name.sub_entity_name != '' {
+				table_name = from_clause.correlation.name
+			}
+
+			subplan := conn.new_operation_plan(new_data_change_operation(from_clause.body,
+				params, mut conn)!)
+			table = add_correlation_plan(mut plan, table_name, subplan, from_clause.correlation,
+				params, mut conn)!
+			add_only_table_where_plan(mut plan, body, table, params, conn, [])!
 		}
 	}
 
@@ -1694,6 +1739,15 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		if fetch.with_ties && stmt.order.len == 0 {
 			return sqlstate_42601('FETCH FIRST WITH TIES requires an ORDER BY')
 		}
+	}
+
+	// A query in this query (such as a subquery, a derived table or one side of
+	// a UNION) cannot contain a data change delta table.
+	delta_table_allowed := conn.delta_table_allowed
+	conn.delta_table_allowed = conn.query_is_statement
+	conn.query_is_statement = false
+	defer {
+		conn.delta_table_allowed = delta_table_allowed
 	}
 
 	recursive_query := conn.recursive_query

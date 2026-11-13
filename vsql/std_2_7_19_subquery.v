@@ -5,7 +5,8 @@ module vsql
 // This file contains the subqueries, which are a value, a row or a table from a
 // <query expression>.
 
-type TablePrimaryBody = Identifier
+type TablePrimaryBody = DataChangeDeltaTable
+	| Identifier
 	| JsonTable
 	| QueryExpression
 	| RecursiveQueryReference

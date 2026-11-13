@@ -3622,6 +3622,19 @@ such as ``err is vsql.SQLState42P01``. All of the types embed
 
    See :ref:`27000 <sqlstate:\`\`27000\`\` triggered data change violation>` for its causes.
 
+.. vtype:: pub struct SQLState27001
+
+   .. code-block:: v
+
+      pub struct SQLState27001 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState27001` is SQLSTATE 27001: a referential action changes the table of a
+   FINAL TABLE.
+
+   See :ref:`27001 <sqlstate:\`\`27001\`\` modify table modified by data change delta table>` for its causes.
+
 .. vtype:: pub struct SQLState28000
 
    .. code-block:: v

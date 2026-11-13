@@ -72,6 +72,11 @@ fn test_plan_operation_str() ! {
 			'EXPR (ID INTEGER)',
 			'UNION DISTINCT (ID INTEGER)',
 		]
+		'SELECT * FROM NEW TABLE (UPDATE t SET x = 1)':  [
+			'NEW TABLE (UPDATE T) ${t_columns}',
+			'TABLE $1 ${t_columns}',
+			'EXPR ($1.ID INTEGER NOT NULL, $1.X INTEGER, $1.Y CHARACTER VARYING(10))',
+		]
 		'SELECT 1':                                      [
 			'SINGLE ROW',
 			'EXPR (COL1 INTEGER)',

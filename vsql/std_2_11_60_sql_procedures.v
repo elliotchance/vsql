@@ -74,9 +74,9 @@ fn (body SqlProcedureBody) run(mut conn Connection) ! {
 	params := map[string]Value{}
 	match body {
 		CallStatement { body.call(mut conn, params)! }
-		DeleteStatementSearched { body.delete(mut conn, params)! }
-		InsertStatement { body.insert(mut conn, params)! }
-		UpdateStatementSearched { body.update(mut conn, params)! }
+		DeleteStatementSearched { body.change(mut conn, params)! }
+		InsertStatement { body.change(mut conn, params)! }
+		UpdateStatementSearched { body.change(mut conn, params)! }
 	}
 }
 

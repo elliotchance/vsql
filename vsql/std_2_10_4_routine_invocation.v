@@ -495,6 +495,9 @@ fn builtin_arg_names(name string) ?[]string {
 	if names := binary_arg_names[name] {
 		return names
 	}
+	if names := hash_arg_names[name] {
+		return names
+	}
 	if names := uuid_arg_names[name] {
 		return names
 	}
@@ -533,6 +536,7 @@ fn register_builtin_funcs(mut conn Connection) ! {
 	register_string_funcs(mut conn)!
 	register_decfloat_funcs(mut conn)!
 	register_binary_funcs(mut conn)!
+	register_hash_funcs(mut conn)!
 	register_uuid_funcs(mut conn)!
 	register_size_funcs(mut conn)!
 	register_build_funcs(mut conn)!

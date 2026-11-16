@@ -81,10 +81,13 @@ There is no ``CAST`` between a binary string and a character string.
 ``BASE64_TO_BINARY`` do the same with base64, and ``UUID_TO_BINARY`` and
 ``BINARY_TO_UUID`` store a UUID as a ``BINARY(16)`` (see :doc:`functions`).
 ``IP_TO_BINARY`` and ``BINARY_TO_IP`` store an IPv4 or IPv6 address as 4 or 16
-octets (see :doc:`functions-ip`). ``COMPRESS`` and ``DECOMPRESS`` compress a
-binary string with gzip, and back (see :doc:`functions-compression`).
+octets (see :doc:`functions-ip`).
+
+``COMPRESS`` and ``DECOMPRESS`` compress a binary string with gzip, and back
+(see :doc:`functions-compression`).
 ``TEXT_TO_BINARY`` converts text to its UTF-8 octets, and ``BINARY_TO_TEXT``
-converts them back.
+converts them back. ``HASH`` returns the digest of a value as a binary string
+(see :doc:`functions-hash`).
 
 .. code-block:: sql
 

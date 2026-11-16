@@ -699,6 +699,24 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V407-04``
      - ``BINARY_TO_UUID``.
 
+   * - ``V408``
+     - Hash functions (see :doc:`functions-hash`).
+
+   * - ``V408-01``
+     - ``HASH``.
+
+   * - ``V408-02``
+     - ``MD5``.
+
+   * - ``V408-03``
+     - ``SHA1``.
+
+   * - ``V408-04``
+     - ``SHA256``.
+
+   * - ``V408-05``
+     - ``SHA512``.
+
    * - ``V410``
      - Size functions (see :doc:`functions-string`).
 

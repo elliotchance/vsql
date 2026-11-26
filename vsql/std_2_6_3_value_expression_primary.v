@@ -247,6 +247,11 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 			}
 			return p.column_reference_or_routine_invocation()!
 		}
+		token_left, token_right {
+			// LEFT and RIGHT (V404-16 and V404-17) are functions as well as
+			// joins (see routine_name). Without a "(" it's a syntax error.
+			return NonparenthesizedValueExpressionPrimary(new_ref(p.routine_invocation()!))
+		}
 		token_null {
 			// ISO/IEC 9075-2:2023, 6.13, <cast specification> (V302-01)
 			p.pos++

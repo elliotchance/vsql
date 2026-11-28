@@ -32,6 +32,9 @@ struct ParsedStmt {
 struct StatementSlot {
 	sql_stmt string
 	parsed   ParsedStmt
+	// arena is the arena the statement was parsed in, if any (see
+	// cache_arena_begin), which is freed when the slot is replaced.
+	arena voidptr
 mut:
 	used bool
 }
@@ -48,24 +51,39 @@ mut:
 	hand    int
 }
 
+// find and add copy the statement in and out of the cache, so that the cache
+// and the caller never free the same statement. That works around
+// https://github.com/vlang/v/issues/32949 (-autofree), where a copy of the
+// element of an array (or the parameter that's stored in one) is freed while
+// the array still holds it.
+@[manualfree]
 fn (mut c StatementCache) find(sql_stmt string) ?ParsedStmt {
 	i := c.slot_of[sql_stmt] or { return none }
 	c.slots[i].used = true
 
-	return c.slots[i].parsed
+	return own_copy(&c.slots[i].parsed)
 }
 
-fn (mut c StatementCache) add(sql_stmt string, parsed ParsedStmt) {
-	if sql_stmt.len > statement_cache_max_length {
+@[manualfree]
+fn (mut c StatementCache) add(sql_stmt string, parsed &ParsedStmt, arena voidptr) {
+	// Only a statement that was parsed in an arena of its own is cached (see
+	// cache_arena_begin), so that removing it frees all of it.
+	if sql_stmt.len > statement_cache_max_length || isnil(arena) {
 		return
 	}
 
+	// The copies are made in the statement's own arena, if it has one, so
+	// they're freed with it (see cache_arena_begin).
+	arena_resume(arena)
 	slot := StatementSlot{
-		sql_stmt: sql_stmt
-		parsed:   parsed
+		sql_stmt: own_string(sql_stmt)
+		parsed:   own_copy(parsed)
+		arena:    arena
 	}
+	cache_arena_end(arena)
 	if c.slots.len < statement_cache_size {
 		c.slot_of[sql_stmt] = c.slots.len
+		free_when_grown(mut c.slots)
 		c.slots << slot
 		return
 	}
@@ -75,7 +93,19 @@ fn (mut c StatementCache) add(sql_stmt string, parsed ParsedStmt) {
 		c.hand = (c.hand + 1) % c.slots.len
 	}
 	c.slot_of.delete(c.slots[c.hand].sql_stmt)
+	arena_free_handle(c.slots[c.hand].arena)
 	c.slot_of[sql_stmt] = c.hand
-	c.slots[c.hand] = slot
+	// The slot is moved, since -autofree would clone it.
+	unsafe { vmemcpy(&c.slots[c.hand], &slot, int(sizeof(StatementSlot))) }
 	c.hand = (c.hand + 1) % c.slots.len
+}
+
+// arena_handles is the arena of each statement in the cache, for
+// Connection.arena_close.
+fn (c &StatementCache) arena_handles() []voidptr {
+	mut handles := []voidptr{cap: c.slots.len}
+	for i in 0 .. c.slots.len {
+		handles << c.slots[i].arena
+	}
+	return handles
 }

@@ -82,7 +82,7 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 			continue
 		}
 		if cs[i] == `"` || cs[i] == `'` {
-			quote := cs[i]
+			quote := own_elem(cs, i)
 			i++
 			for i < cs.len && cs[i] != quote && cs[i] != `\n` {
 				i += if cs[i] == `\\` { 2 } else { 1 }
@@ -281,7 +281,7 @@ fn embedded_procedure(mut procedure_lines []int, line int, text string, names []
 	mut parameters := ['SQLSTATE']
 	mut args := ['SQLSTATE']
 	for name in names {
-		variable := variables[name] or {
+		variable := map_value(variables, name) or {
 			return sqlstate_42601('host variable :${name} is not defined')
 		}
 		parameters << ':${name} ${variable.typ}'
@@ -344,10 +344,12 @@ fn embedded_variable_names(text string) ![]string {
 }
 
 // embedded_open_call is the call of the procedure that opens the cursor of
-// an OPEN statement at line, or empty if the cursor has no procedure.
+// an OPEN statement at line, or empty if the cursor has no procedure. It's a
+// separate function to work around https://github.com/vlang/v/issues/32973
+// (-autofree).
 fn embedded_open_call(mut t ModuleTokens, cursors map[string]string, line int) !string {
 	name := t.identifier('a cursor name') or { return embedded_error(line, err) }
-	call := cursors[name] or {
+	call := map_value(cursors, name) or {
 		return embedded_error(line, sqlstate_42601('cursor ${name} must be declared before it is opened'))
 	}
 	// The arguments are the host variables of the cursor, so the statement
@@ -359,8 +361,11 @@ fn embedded_open_call(mut t ModuleTokens, cursors map[string]string, line int) !
 	return call
 }
 
+// embedded_error is an error at a line of the program.
 // embedded_procedure_error reports an error in a procedure of the module at
 // the line of the program it came from.
+// It's a separate function to work around
+// https://github.com/vlang/v/issues/32931 (-autofree).
 fn embedded_procedure_error(procedure_lines []int, err IError) IError {
 	mut message := err.msg()
 	for j := procedure_lines.len - 1; j >= 0; j-- {
@@ -369,7 +374,6 @@ fn embedded_procedure_error(procedure_lines []int, err IError) IError {
 	return error_with_code(message, err.code())
 }
 
-// embedded_error is an error at a line of the program.
 fn embedded_error(line int, err IError) IError {
 	return error_with_code(err.msg().replace_once('syntax error: ', 'syntax error: line ${line}: '),
 		err.code())

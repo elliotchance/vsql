@@ -1,0 +1,16 @@
+# LeakSanitizer suppressions for "make leak-test": memory that V's own runtime
+# keeps (or leaks) rather than vsql. Each one is a function of V, so a leak in
+# vsql isn't hidden unless it's in a stack with one of these.
+
+# The registry of arenas: a full one is replaced by a bigger one, and the old
+# one is kept on purpose, for threads that may still be reading it.
+leak:arena_registry_add
+
+# The bookkeeping of closures, whose arrays leak their old memory as they grow
+# (https://github.com/vlang/v/issues/32977), and a lifetime's frame.
+leak:closure__closure_lifetime_track_no_lock
+leak:closure__Lifetime__begin_frame
+
+# Made once, when the program starts or reads its environment.
+leak:rand__new_default
+leak:os__getenv_opt

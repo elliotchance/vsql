@@ -57,6 +57,11 @@ fn (stmt RollbackStatement) execute(mut conn Connection, _ map[string]Value, ela
 }
 
 fn (mut catalog CatalogConnection) rollback_transaction() ! {
+	// What this changes outlives the statement (see arena_pause).
+	arena_h := arena_pause()
+	defer {
+		arena_resume(arena_h)
+	}
 	// There's nothing to undo for an SQL-transaction that hasn't changed
 	// anything, so the file isn't locked.
 	if catalog.storage.transaction_state == .reading {

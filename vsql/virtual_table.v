@@ -95,7 +95,27 @@ fn (o VirtualTableOperation) columns() Columns {
 	return o.table.table().columns
 }
 
+// execute reads the rows of the virtual table. It has an arena of its own (see
+// scratch_arena_begin), so a virtual table that's read for each row of a
+// query (in a correlated subquery) doesn't keep everything that each read
+// allocated until the statement ends. Only the rows are copied out of it.
 fn (mut o VirtualTableOperation) execute(_ []Row) ![]Row {
+	mut conn := o.conn
+	sh := conn.scratch_arena_begin()
+	rows := o.read_rows() or {
+		conn.scratch_arena_pop(sh)
+		cond := condition_of(err)
+		conn.scratch_arena_release(sh)
+		return cond.ierror()
+	}
+	conn.scratch_arena_pop(sh)
+	copies := detached_rows(sh, rows)
+	conn.scratch_arena_release(sh)
+
+	return copies
+}
+
+fn (mut o VirtualTableOperation) read_rows() ![]Row {
 	mut vt := o.table
 	vt.reset()
 	vt.conn = o.conn

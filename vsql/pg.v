@@ -341,7 +341,7 @@ fn (mut c PGConn) write_row_description(columns []Column, formats []int) ! {
 	msg_len += 2 // cols
 	mut names := []string{}
 	for column in columns {
-		mut name := column.name.sub_entity_name
+		mut name := own_string(column.name.sub_entity_name)
 		if c.lower_case_names && name == name.to_upper() {
 			name = name.to_lower()
 		}
@@ -533,9 +533,11 @@ fn register_pg_functions(mut db Connection, database string) ! {
 }
 
 // pg_database_name is the name of the only database (see pg_database): the one
-// that the client connected with, which is ignored (see Server.connect).
+// that the client connected with, which is ignored (see Server.connect). It's a
+// copy, because each closure that captures it frees it with -autofree
+// (https://github.com/vlang/v/issues/32934).
 fn pg_database_name(database string) string {
-	return if database == '' { 'vsql' } else { database }
+	return if database == '' { 'vsql' } else { own_string(database) }
 }
 
 struct PGFunction {

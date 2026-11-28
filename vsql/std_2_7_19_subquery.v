@@ -56,6 +56,11 @@ mut:
 	varies bool
 }
 
+// free stops -autofree from freeing a scope, which is a copy (sharing its tables
+// and context) of the scope of a SubqueryPlan. Scopes leak with -autofree for
+// now.
+fn (mut s SubqueryScope) free() {}
+
 // SubqueryResult is the rows of a subquery that has been evaluated in the
 // statement, or varies is set if it must be evaluated each time.
 struct SubqueryResult {
@@ -121,15 +126,23 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	// An aggregate function of a query that contains this subquery is a value of
 	// that query's row (or group), see Compiler.aggregation_scope.
 	outer_aggregates := c.conn.subquery_scopes.map(it.aggregates.len)
+	// The stack outlives the statement, even though each scope is popped (see
+	// arena_pause). A pop can also shrink it.
+	h := arena_pause()
 	c.conn.subquery_scopes << scope
+	arena_resume(h)
 	plan := create_query_expression_plan(*e.query, c.params, mut c.conn, Correlation{}) or {
+		eh := arena_pause()
 		c.conn.subquery_scopes.pop()
+		arena_resume(eh)
 		return err
 	}
 
 	// The aggregate functions of this query are calculated with its other
 	// aggregate functions (see GroupOperation).
+	ph := arena_pause()
 	planned := c.conn.subquery_scopes.pop()
+	arena_resume(ph)
 	aggregates := planned.aggregates
 	c.aggregates << aggregates
 
@@ -177,22 +190,33 @@ fn (e Subquery) plan_row(mut c Compiler, degree int) !SubqueryPlan {
 // A subquery that doesn't refer to the queries that contain it (and doesn't
 // have a non-deterministic function) has the same result every time, so it's
 // only executed the first time it's evaluated in each statement.
+//
+// It's manualfree because -autofree would free the plan's operations with the
+// copy of the plan (no small repro yet). The rows that are returned are a copy
+// of the cached rows, because the caller frees them
+// (https://github.com/vlang/v/issues/32937).
+@[manualfree]
 fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 	cache := plan.query != unsafe { nil }
 	if cache {
 		if result := conn.subquery_results[plan.query] {
 			if !result.varies {
-				return result.rows
+				return own_array(result.rows)
 			}
 		}
 	}
 
+	// The stack outlives the statement (see arena_pause).
+	h := arena_pause()
 	conn.subquery_scopes << SubqueryScope{
 		...plan.scope
 		row: data
 	}
+	arena_resume(h)
 	defer {
+		dh := arena_pause()
 		conn.subquery_scopes.pop()
+		arena_resume(dh)
 	}
 
 	mut p := plan.plan
@@ -205,9 +229,12 @@ fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 	// compiled again. If nothing marked it, the result didn't depend on anything
 	// that can change, so it's the same every time.
 	if cache {
-		previous := conn.subquery_results[plan.query] or { SubqueryResult{} }
-		conn.subquery_results[plan.query] = SubqueryResult{rows, previous.varies
+		// The previous result isn't kept in a variable, because -autofree frees
+		// the variable before it's declared when there isn't one.
+		previous_varies := (conn.subquery_results[plan.query] or { SubqueryResult{} }).varies
+		conn.subquery_results[plan.query] = SubqueryResult{rows, previous_varies
 			|| conn.subquery_scopes.last().varies}
+		return own_array(rows)
 	}
 
 	return rows
@@ -250,11 +277,16 @@ fn (e Subquery) compile(mut c Compiler) !CompileResult {
 }
 
 fn compile_scalar_subquery(plan SubqueryPlan) CompileResult {
+	// A pointer to a copy is captured instead of the value to work around
+	// https://github.com/vlang/v/issues/32934 (-autofree).
+	plan_ref := &SubqueryPlan{
+		...plan
+	}
 	typ := plan.plan.columns()[0].typ
 
 	return CompileResult{
-		run:          fn [plan, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			values := subquery_values(mut conn, plan, data)!
+		run:          fn [plan_ref, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
+			values := subquery_values(mut conn, *plan_ref, data)!
 			if values.len > 1 {
 				return sqlstate_21000()
 			}

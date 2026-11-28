@@ -16,6 +16,11 @@
 # commit builds is the only way to tell.
 #
 # V is in ~/vlang (or $V_DIR).
+#
+# V_COMMIT builds that commit of V instead of the one that the vc commit was
+# generated from (V's build compiles V again from its own source, so a vc from
+# before it works). V_PATCHES is a folder of patches (*.patch, in name order)
+# that are applied to V before it's built, for fixes that aren't in V yet.
 
 dir="${V_DIR:-$HOME/vlang}"
 tries=10
@@ -50,8 +55,14 @@ for vc in $(git -C "$dir/vc" rev-list --max-count=$tries "$first"); do
   [ -n "$v" ] || continue
 
   git -C "$dir/vc" checkout -q -B master "$vc" || exit 1
-  git -C "$dir" checkout -q -f "$v" || exit 1
+  git -C "$dir" checkout -q -f "${V_COMMIT:-$v}" || exit 1
   git -C "$dir" clean -qfdx -e /vc/
+  if [ -n "$V_PATCHES" ]; then
+    for patch in "$V_PATCHES"/*.patch; do
+      echo "Applying $patch"
+      git -C "$dir" apply "$(cd "$(dirname "$patch")" && pwd)/$(basename "$patch")" || exit 1
+    done
+  fi
 
   # The first commit is built twice before giving up on it, since a build
   # sometimes fails for reasons that have nothing to do with V (such as

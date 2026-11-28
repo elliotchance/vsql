@@ -49,8 +49,10 @@ struct DecFloat {
 
 // box_decfloat is d on the heap, for InternalValue.decfloat_value.
 fn box_decfloat(d DecFloat) voidptr {
+	// The coefficient is copied with -autofree, see own_integer.
 	return voidptr(&DecFloat{
-		...d
+		coefficient: own_integer(d.coefficient)
+		exponent:    d.exponent
 	})
 }
 
@@ -145,7 +147,8 @@ fn (d DecFloat) str() string {
 		return '${sign}0.${'0'.repeat(places - digits.len)}${digits}'
 	}
 
-	mantissa := if digits.len > 1 { '${digits[..1]}.${digits[1..]}' } else { digits }
+	// The clone works around https://github.com/vlang/v/issues/32932 (-autofree).
+	mantissa := if digits.len > 1 { '${digits[..1]}.${digits[1..]}' } else { digits.clone() }
 	exponent_sign := if adjusted >= 0 { '+' } else { '' }
 
 	return '${sign}${mantissa}E${exponent_sign}${adjusted}'
@@ -525,7 +528,8 @@ fn func_sqrt_decfloat(_ FunctionContext, args []Value) !Value {
 }
 
 // power_decfloat_integer is base raised to exponent, which is n or -n, with p
-// digits.
+// digits. It's a separate function to work around
+// https://github.com/vlang/v/issues/32973 (-autofree).
 fn power_decfloat_integer(base DecFloat, exponent DecFloat, n u32, p int) !DecFloat {
 	mut result := round_decfloat(base.coefficient.pow(n), base.exponent * int(n), false,
 		p) or {

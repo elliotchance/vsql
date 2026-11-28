@@ -28,7 +28,7 @@ mut:
 fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup) &JoinOperation {
 	mut names := map[string]string{}
 	mut operation := ?&KeyOperation(none)
-	if l := lookup {
+	if l := opt_copy(lookup) {
 		if l.table.name.id() != l.base_table.name.id() {
 			for i, column in l.base_table.columns {
 				names[column.name.id()] = l.table.columns[i].name.id()
@@ -72,15 +72,17 @@ fn (o &JoinOperation) columns() Columns {
 		hidden[common.right.name.id()] = true
 	}
 
+	// The clone works around https://github.com/vlang/v/issues/32932 (-autofree).
 	left_columns := if o.join_type in [.right, .full] {
 		possibly_nullable_columns(o.left_columns)
 	} else {
-		o.left_columns
+		o.left_columns.clone()
 	}
+	// The clone works around https://github.com/vlang/v/issues/32932 (-autofree).
 	right_columns := if o.join_type in [.left, .full] {
 		possibly_nullable_columns(o.right_columns)
 	} else {
-		o.right_columns
+		o.right_columns.clone()
 	}
 	for column in left_columns {
 		if column.name.id() !in hidden {
@@ -138,20 +140,22 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 	mut inner_matched := []bool{len: all_inner_rows.len}
 	for outer_row in outer_rows {
 		inner_rows := o.inner_rows(outer_row, all_inner_rows)!
-		mut matched := false
-		for i, inner_row in inner_rows {
-			mut row := new_row(map[string]Value{})
-			row.data = row.data.merged(outer_row.data)
-			row.data = row.data.merged(inner_row.data)
 
-			if eval_as_bool(mut o.conn, row, o.specification, o.params, o.tables, mut condition)! {
-				rows << row
-				matched = true
-				if o.join_type == .full {
-					inner_matched[i] = true
-				}
+		// The condition is compiled for the first row that's compared (as
+		// eval_as_bool would).
+		if condition.len == 0 && inner_rows.len > 0 {
+			mut compiler := Compiler{
+				conn:   o.conn
+				params: o.params
+				tables: o.tables
 			}
+			condition << o.specification.compile(mut compiler)!
 		}
+
+		matches := o.match_inner_rows(outer_row, inner_rows, mut inner_matched, mut
+			condition)!
+		matched := matches.len > 0
+		rows << matches
 
 		if !matched && o.join_type != .inner {
 			mut row := new_row(map[string]Value{})
@@ -193,6 +197,27 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 	return rows
 }
 
+// match_inner_rows joins outer_row with each of inner_rows, and returns the
+// rows that match the join condition. inner_matched is set for each one that
+// matches (for a FULL join).
+fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, mut inner_matched []bool, mut condition []CompileResult) ![]Row {
+	mut rows := []Row{}
+	for i, inner_row in inner_rows {
+		mut row := new_row(map[string]Value{})
+		row.data = row.data.merged(outer_row.data)
+		row.data = row.data.merged(inner_row.data)
+
+		if eval_as_bool(mut o.conn, row, o.specification, o.params, o.tables, mut condition)! {
+			rows << row
+			if o.join_type == .full {
+				inner_matched[i] = true
+			}
+		}
+	}
+
+	return rows
+}
+
 // inner_rows are the rows of the inner side that might match outer_row, which
 // is all of them without a lookup.
 fn (mut o JoinOperation) inner_rows(outer_row Row, all_inner_rows []Row) ![]Row {
@@ -204,7 +229,7 @@ fn (mut o JoinOperation) inner_rows(outer_row Row, all_inner_rows []Row) ![]Row 
 
 	for mut row in rows {
 		row.data = RowData{
-			keys:   row.data.keys.map(o.names[it] or { it })
+			keys:   row.data.keys.map(map_value(o.names, it) or { it })
 			values: row.data.values
 		}
 	}
@@ -253,7 +278,9 @@ fn new_common_columns(names []Identifier, join_type JoinType, left_columns Colum
 
 	mut common_columns := []CommonColumn{}
 	for left in left_columns {
-		name := left.name.sub_entity_name
+		// The copy works around https://github.com/vlang/v/issues/32949
+		// (-autofree).
+		name := own_string(left.name.sub_entity_name)
 		if name !in seen {
 			continue
 		}
@@ -310,7 +337,9 @@ fn natural_join_columns(left_columns Columns, right_columns Columns) []Identifie
 	mut names := []Identifier{}
 	mut seen := map[string]bool{}
 	for left in left_columns {
-		name := left.name.sub_entity_name
+		// The copy works around https://github.com/vlang/v/issues/32949
+		// (-autofree).
+		name := own_string(left.name.sub_entity_name)
 		if name !in seen && right_columns.any(it.name.sub_entity_name == name) {
 			names << Identifier{
 				sub_entity_name: name
@@ -346,5 +375,5 @@ fn join_equalities(common_columns []CommonColumn) BooleanValueExpression {
 }
 
 fn new_boolean_and(term BooleanTerm, factor BooleanTest) BooleanTerm {
-	return BooleanTerm{&term, factor}
+	return BooleanTerm{heap_copy(&term), factor}
 }

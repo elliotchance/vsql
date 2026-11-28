@@ -19,23 +19,26 @@ module vsql
 struct SqlPart {
 	id   string
 	name string
-	// rst is the docs/sql-compliance-9075-*.rst page of the part, or empty if
-	// it doesn't have one.
-	rst string
+}
+
+// rst is the docs/sql-compliance-9075-*.rst page of the part, or empty if it
+// doesn't have one.
+fn (p SqlPart) rst() string {
+	return sql_compliance_rst(p.id)
 }
 
 const sql_parts = [
-	SqlPart{'1', 'Framework (SQL/Framework)', ''},
-	SqlPart{'2', 'Foundation (SQL/Foundation)', $embed_file('../docs/sql-compliance-9075-2.rst').to_string()},
-	SqlPart{'3', 'Call-Level Interface (SQL/CLI)', $embed_file('../docs/sql-compliance-9075-3.rst').to_string()},
-	SqlPart{'4', 'Persistent Stored Modules (SQL/PSM)', ''},
-	SqlPart{'9', 'Management of External Data (SQL/MED)', ''},
-	SqlPart{'10', 'Object Language Bindings (SQL/OLB)', ''},
-	SqlPart{'11', 'Information and Definition Schemas (SQL/Schemata)', $embed_file('../docs/sql-compliance-9075-11.rst').to_string()},
-	SqlPart{'13', 'SQL Routines and Types Using the Java Programming Language (SQL/JRT)', ''},
-	SqlPart{'14', 'XML-Related Specifications (SQL/XML)', ''},
-	SqlPart{'15', 'Multidimensional Arrays (SQL/MDA)', ''},
-	SqlPart{'16', 'Property Graph Queries (SQL/PGQ)', ''},
+	SqlPart{'1', 'Framework (SQL/Framework)'},
+	SqlPart{'2', 'Foundation (SQL/Foundation)'},
+	SqlPart{'3', 'Call-Level Interface (SQL/CLI)'},
+	SqlPart{'4', 'Persistent Stored Modules (SQL/PSM)'},
+	SqlPart{'9', 'Management of External Data (SQL/MED)'},
+	SqlPart{'10', 'Object Language Bindings (SQL/OLB)'},
+	SqlPart{'11', 'Information and Definition Schemas (SQL/Schemata)'},
+	SqlPart{'13', 'SQL Routines and Types Using the Java Programming Language (SQL/JRT)'},
+	SqlPart{'14', 'XML-Related Specifications (SQL/XML)'},
+	SqlPart{'15', 'Multidimensional Arrays (SQL/MDA)'},
+	SqlPart{'16', 'Property Graph Queries (SQL/PGQ)'},
 ]
 
 // mandatory_features_supported returns the number of mandatory features that a
@@ -61,7 +64,7 @@ fn all_mandatory_features_supported(rst string) bool {
 // Part 11 are supported, which are Core SQL (ISO/IEC 9075-1:2023, 9.2,
 // Minimum conformance).
 fn is_core_sql_supported() bool {
-	return sql_parts.filter(it.id in ['2', '11']).all(all_mandatory_features_supported(it.rst))
+	return sql_parts.filter(it.id in ['2', '11']).all(all_mandatory_features_supported(it.rst()))
 }
 
 // sql_parts_view_row is a row of the SQL_PARTS view. Nothing is verified by a
@@ -71,9 +74,10 @@ fn is_core_sql_supported() bool {
 fn sql_parts_view_row(part SqlPart) []Value {
 	mut is_supported := false
 	mut comments := new_null_value(.is_varchar)
-	if part.rst != '' {
-		supported, total := mandatory_features_supported(part.rst)
-		is_supported = all_mandatory_features_supported(part.rst)
+	rst := part.rst()
+	if rst != '' {
+		supported, total := mandatory_features_supported(rst)
+		is_supported = all_mandatory_features_supported(rst)
 		comments = new_varchar_value('${supported} of the ${total} mandatory features are supported.')
 	}
 

@@ -14,17 +14,17 @@ import strings
 // ISO/IEC 9075-1:2023, 4.7.1, Sites
 // ISO/IEC 9075-1:2023, 4.7.2, Assignment
 
-const min_smallint = new_numeric_from_string('-32768')
+const min_smallint = new_numeric_from_i64(-32768)
 
-const max_smallint = new_numeric_from_string('32767')
+const max_smallint = new_numeric_from_i64(32767)
 
-const min_integer = new_numeric_from_string('-2147483648')
+const min_integer = new_numeric_from_i64(-2147483648)
 
-const max_integer = new_numeric_from_string('2147483647')
+const max_integer = new_numeric_from_i64(2147483647)
 
-const min_bigint = new_numeric_from_string('-9223372036854775808')
+const min_bigint = new_numeric_from_i64(i64(-9223372036854775808))
 
-const max_bigint = new_numeric_from_string('9223372036854775807')
+const max_bigint = new_numeric_from_i64(9223372036854775807)
 
 type CastFunc = fn (conn &Connection, v Value, to Type) !Value
 
@@ -159,6 +159,8 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 }
 
 // cast_character is the store assignment of v to a CHARACTER(L) t, see cast.
+// It's a separate function to work around
+// https://github.com/vlang/v/issues/32973 (-autofree).
 fn cast_character(v Value, t Type) !Value {
 	// - GR 3.b.i. A CHARACTER(L) is set to V when it has L characters.
 	//
@@ -199,7 +201,8 @@ fn cast_character(v Value, t Type) !Value {
 }
 
 // cast_varchar is the store assignment of v to a CHARACTER VARYING(L) t, see
-// cast.
+// cast. It's a separate function to work around
+// https://github.com/vlang/v/issues/32973 (-autofree).
 fn cast_varchar(v Value, t Type) !Value {
 	// - GR 3.b.iv. A CHARACTER VARYING(L) is set to V when it isn't longer
 	// than L.
@@ -231,8 +234,9 @@ fn cast_varchar(v Value, t Type) !Value {
 	return sqlstate_22001(t)
 }
 
-// cast_binary is the store assignment of v to a BINARY(L), BINARY VARYING(L) or
-// BINARY LARGE OBJECT(L) t, see cast.
+// cast_binary is the store assignment of v to a BINARY(L), BINARY VARYING(L)
+// or BINARY LARGE OBJECT(L) t, see cast. It's a separate function to work
+// around https://github.com/vlang/v/issues/32973 (-autofree).
 fn cast_binary(v Value, t Type) !Value {
 	// - GR 3.b.viii-3.b.xiv. A binary string is set to V when it's not
 	// longer than L (a BINARY LARGE OBJECT without a length has the maximum
@@ -263,7 +267,8 @@ fn cast_binary(v Value, t Type) !Value {
 }
 
 // cast_clob is the store assignment of v to a CHARACTER LARGE OBJECT(L) t, see
-// cast.
+// cast. It's a separate function to work around
+// https://github.com/vlang/v/issues/32973 (-autofree).
 fn cast_clob(v Value, t Type) !Value {
 	// - GR 3.b.vi. A CHARACTER LARGE OBJECT(L) is set to V when it isn't
 	// longer than L, which is its maximum length.
@@ -341,7 +346,7 @@ fn exact_character_string(s string, l int) string {
 		}
 	}
 
-	return s
+	return own_string(s)
 }
 
 // approximate_character_string converts the shortest representation of an
@@ -818,7 +823,7 @@ fn check_numeric_range(x Numeric, typ SQLType) ! {
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 3.b.i to 3.b.vii
 fn store_octets(s string, t Type) !Value {
 	l := t.size
-	mut result := s
+	mut result := own_string(s)
 	if s.len > l {
 		if !s[l..].bytes().all(it == ` `) {
 			return sqlstate_22001(t)

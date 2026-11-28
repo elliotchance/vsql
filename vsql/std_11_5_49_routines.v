@@ -337,10 +337,11 @@ fn (mut catalog CatalogConnection) register_parameters_view() ! {
 				parameters := f.arg_types.len + if f.is_variadic { 1 } else { 0 }
 				for i in 0 .. parameters {
 					is_variadic := i == f.arg_types.len
+					// The copy works around https://github.com/vlang/v/issues/32932 (-autofree).
 					name := if is_variadic {
 						variadic_parameter_name
 					} else if i < f.arg_names.len && f.arg_names[i] != '' {
-						f.arg_names[i]
+						own_string(f.arg_names[i])
 					} else {
 						''
 					}

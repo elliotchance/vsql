@@ -27,37 +27,6 @@ fn yy_as[T](sym YYSym) T {
 	panic('expected ${T.name}')
 }
 
-// yy_append adds v to the end of the list in the box of sym (the $1 of a rule
-// that builds a list) and returns that box, for $$. The list grows in place,
-// rather than being copied for each item, which made a list of n items take
-// O(n^2) time.
-fn yy_append[T](sym YYSym, v T) YYBox {
-	if sym is YYBox {
-		if sym.typ == typeof[[]T]().idx {
-			mut list := unsafe { &[]T(sym.ptr) }
-			list << v
-			return sym
-		}
-	}
-
-	panic('expected []${T.name}')
-}
-
-// yy_concat is yy_append for each item of values.
-fn yy_concat[T](sym YYSym, values []T) YYBox {
-	if sym is YYBox {
-		if sym.typ == typeof[[]T]().idx {
-			mut list := unsafe { &[]T(sym.ptr) }
-			for v in values {
-				list << v
-			}
-			return sym
-		}
-	}
-
-	panic('expected []${T.name}')
-}
-
 // YYBox holds a node of the syntax tree on the heap. A sum type is as big as
 // its biggest type, and the parser copies a YYSymType for every token and every
 // rule it reduces, so every node (even a small one, so that no one has to decide
@@ -70,7 +39,15 @@ struct YYBox {
 }
 
 fn yy_box[T](v T) YYBox {
-	mut ptr := unsafe { &T(voidptr(malloc(int(sizeof(T))))) }
+	// The memory is zeroed because -autofree frees the old value when v is
+	// assigned to it, and freeing a zeroed value does nothing.
+	//
+	// The value isn't copied, and yy_unbox doesn't copy it either: the actions
+	// are @[manualfree], so nothing frees a value between the stack and the
+	// syntax tree, and the constructors of the syntax tree copy what they keep
+	// (with -autofree). A copy at each step was never freed. Only the values of
+	// tokens are copied, see Token.sym.
+	mut ptr := unsafe { &T(voidptr(vcalloc(int(sizeof(T))))) }
 	unsafe {
 		*ptr = v
 	}
@@ -86,6 +63,65 @@ fn yy_unbox[T](sym YYSym) T {
 
 	panic('expected ${T.name}')
 }
+
+// yy_append adds v to the end of the list in the box of sym (the $1 of a rule
+// that builds a list) and returns that box, for $$. The list grows in place,
+// rather than being copied for each item, since nothing frees the copies (the
+// actions are @[manualfree]), so a list of n items leaked n copies of it.
+@[manualfree]
+fn yy_append[T](sym YYSym, v T) YYBox {
+	if sym is YYBox {
+		if sym.typ == typeof[[]T]().idx {
+			mut list := unsafe { &[]T(sym.ptr) }
+			list << v
+			return sym
+		}
+	}
+
+	panic('expected []${T.name}')
+}
+
+// yy_concat is yy_append for each item of values.
+@[manualfree]
+fn yy_concat[T](sym YYSym, values []T) YYBox {
+	if sym is YYBox {
+		if sym.typ == typeof[[]T]().idx {
+			mut list := unsafe { &[]T(sym.ptr) }
+			for v in values {
+				list << v
+			}
+			return sym
+		}
+	}
+
+	panic('expected []${T.name}')
+}
+
+// own_copy is a deep copy of *v for -autofree. A struct or sum type is copied
+// through an array, because only an array has a clone() for every type. The
+// arrays themselves are freed (but not what's in them: the first shares it
+// with v, and the second has the copy), since they'd leak outside of an arena.
+@[manualfree]
+fn own_copy[T](v &T) T {
+	$if T is $array {
+		return v.clone()
+	} $else $if T is string {
+		return v.clone()
+	} $else $if T is $struct || T is $sumtype {
+		one := [*v]
+		copies := one.clone()
+		defer {
+			unsafe {
+				C.array__free(&one)
+				C.array__free(&copies)
+			}
+		}
+		return copies[0]
+	}
+	return *v
+}
+
+fn C.array__free(a voidptr)
 
 // yy_stmt returns the statement that was parsed. It isn't generic so that the
 // result is known to be a Stmt (V doesn't always know that the result of
@@ -123,6 +159,10 @@ mut:
 	at_end bool
 }
 
+// lex is @[manualfree] because the parser has copies of the value that lval
+// had (see YYParserImpl.parse), so -autofree mustn't free it when it's
+// replaced.
+@[manualfree]
 fn (mut l Lexer) lex(mut lval YYSymType) int {
 	if l.pos >= l.tokens.len {
 		l.at_end = true
@@ -164,7 +204,7 @@ fn (mut l Lexer) error(s string) IError {
 }
 
 fn cleanup_yacc_error(s string) string {
-	mut msg := s
+	mut msg := own_string(s)
 
 	msg = msg.replace('OPERATOR_ILIKE', 'ILIKE')
 	msg = msg.replace('OPERATOR_COMMA', '","')
@@ -218,11 +258,21 @@ mut:
 fn (t Token) sym() YYSymType {
 	return YYSymType{
 		v: match t.value {
-			IdentifierChain { YYSym(yy_box[IdentifierChain](t.value)) }
-			Value { YYSym(yy_box[Value](t.value)) }
-			string { YYSym(t.value) }
+			// The tokens own their values, which are freed with them, so the
+			// syntax tree has its own copy.
+			IdentifierChain {
+				YYSym(yy_box[IdentifierChain](IdentifierChain{t.value.identifier.clone()}))
+			}
+			Value { YYSym(yy_box[Value](token_value_copy(t.value))) }
+			string { YYSym(own_string(t.value)) }
 		}
 	}
+}
+
+// token_value_copy is a copy of a value of a token for the syntax tree (with
+// -autofree), since the token still owns its value. yy_box doesn't copy.
+fn token_value_copy(v Value) Value {
+	return own_copy(&v)
 }
 
 fn tokenize(sql_stmt string) ![]Token {
@@ -265,6 +315,7 @@ fn count_dynamic_parameters(tokens []Token) int {
 
 fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 	mut tokens := []Token{}
+	free_when_grown(mut tokens)
 	mut features := []string{}
 	text := sql_stmt.trim(';')
 	cs := statement_runes(text)
@@ -548,7 +599,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		if length > 0 {
 			start := tokens[tokens.len - length].start
 			end := tokens[tokens.len - 1].end
-			tokens = tokens[..tokens.len - length].clone()
+			// The array is shortened in place, rather than replaced by a copy
+			// (the old one isn't freed with -autofree).
+			tokens.trim(tokens.len - length)
 			tokens << Token{new_token, '', start, end}
 		}
 	}
@@ -565,7 +618,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		}
 	}
 
-	return tokens, features
+	// A clone is returned because -autofree also frees tokens when they're
+	// returned.
+	return tokens.clone(), features
 }
 
 // statement_runes is text.runes(), but an ASCII statement is copied straight
@@ -620,7 +675,7 @@ fn is_ilike_operator(tokens []Token, i int) bool {
 // Neither do the only non-reserved words that are before a name in the grammar,
 // so a column that's called one of those needs quotes to be the left of ILIKE.
 fn ends_value(token Token, reserved []string) bool {
-	name := yy_toknames[token.token - 57343]
+	name := own_elem(yy_toknames, token.token - 57343)
 	if name.starts_with('OPERATOR_') {
 		return name in ['OPERATOR_RIGHT_PAREN', 'OPERATOR_QUESTION_MARK']
 	}
@@ -637,7 +692,7 @@ fn ends_value(token Token, reserved []string) bool {
 // names and literals do, but only the reserved words that can be a character
 // string. A pattern of any other type is an error anyway.
 fn starts_value(token Token, reserved []string) bool {
-	name := yy_toknames[token.token - 57343]
+	name := own_elem(yy_toknames, token.token - 57343)
 	if name.starts_with('OPERATOR_') {
 		return name in ['OPERATOR_LEFT_PAREN', 'OPERATOR_QUESTION_MARK']
 	}
@@ -645,6 +700,33 @@ fn starts_value(token Token, reserved []string) bool {
 	return name !in reserved || name in ['CASE', 'CAST', 'COALESCE', 'CURRENT_CATALOG', 'CURRENT_SCHEMA',
 		'ANY_VALUE', 'BTRIM', 'GREATEST', 'LEAST', 'LOWER', 'LPAD', 'LTRIM', 'MAX', 'MIN', 'NULLIF',
 		'RPAD', 'RTRIM', 'SUBSTRING', 'TRIM', 'UPPER']
+}
+
+// token_is_word is true if t is an identifier that's word (in upper case) in
+// any case. It reads the identifier through t without copying the value or
+// making it upper case, since it's called for every token, and a copy of a
+// value in an array (to work around https://github.com/vlang/v/issues/32949)
+// isn't freed.
+fn token_is_word(t &Token, word string) bool {
+	if t.token != token_literal_identifier {
+		return false
+	}
+	if t.value is IdentifierChain {
+		if t.value.identifier.len != word.len {
+			return false
+		}
+		for j in 0 .. word.len {
+			c := t.value.identifier[j]
+			upper := if c >= `a` && c <= `z` { c - 32 } else { c }
+			if upper != word[j] {
+				return false
+			}
+		}
+
+		return true
+	}
+
+	return false
 }
 
 // is_limit_clause returns true if tokens[i] is the regular identifier LIMIT and
@@ -660,9 +742,7 @@ fn starts_value(token Token, reserved []string) bool {
 // is one that an expression can directly follow in the grammar, or a period for
 // "t.limit - 1".
 fn is_limit_clause(tokens []Token, i int) bool {
-	sym := tokens[i].value
-	if tokens[i].token != token_literal_identifier || sym !is IdentifierChain
-		|| (sym as IdentifierChain).identifier.to_upper() != 'LIMIT' || i + 1 >= tokens.len {
+	if i + 1 >= tokens.len || !token_is_word(&tokens[i], 'LIMIT') {
 		return false
 	}
 
@@ -905,7 +985,7 @@ fn read_unicode_escape_specifier(cs []rune, start int) !(rune, int) {
 		return sqlstate_42601('UESCAPE must be followed by a single character in quotes')
 	}
 
-	escape := cs[i + 1]
+	escape := own_elem(cs, i + 1)
 	if is_hexit(escape) || escape in [`+`, `'`, `"`] || is_white_space(escape) {
 		return sqlstate_42601("invalid Unicode escape character: '${escape}'")
 	}

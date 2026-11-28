@@ -39,10 +39,19 @@ fn (stmt OpenStatement) execute(mut conn Connection, _ map[string]Value, elapsed
 	// visible through the cursor.
 	//
 	// ISO/IEC 9075-2:2023, 15.1, Effect of opening a cursor, General Rules, 5.a, 5.g and 5.h
-	mut plan := create_plan(cursor.query, cursor.params, mut conn)!
-	cursor.rows = plan.execute([]Row{})!
+	//
+	// With -d vsql_arena, the rows are kept in an arena of the cursor's own
+	// until it's closed (see kept_arena_begin and Cursor.close).
+	h, paused := kept_arena_begin()
+	mut plan := create_plan(cursor.query, cursor.params, mut conn) or {
+		return conn.kept_arena_fail(h, paused, err)
+	}
+	rows := plan.execute([]Row{}) or { return conn.kept_arena_fail(h, paused, err) }
+	cursor.rows = rows
 	cursor.row_states = []CursorRowState{len: cursor.rows.len}
 	cursor.columns = plan.columns()
+	kept_arena_end(h, paused)
+	cursor.rows_arena = h
 	cursor.is_open = true
 	cursor.isolation_level = conn.isolation_level
 	cursor.position = -1

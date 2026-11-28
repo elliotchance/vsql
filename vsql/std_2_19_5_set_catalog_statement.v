@@ -35,7 +35,7 @@ fn (stmt SetCatalogStatement) execute(mut conn Connection, params map[string]Val
 	}
 
 	// ISO/IEC 9075-2:2023, 19.5, <set catalog statement>, General Rules, 3
-	conn.current_catalog = new_catalog
+	conn.set_current_names(new_catalog, conn.current_schema)
 
 	return new_result_msg('SET CATALOG 1', elapsed_parse, t.elapsed())
 }
@@ -65,7 +65,7 @@ fn session_name_value(mut conn Connection, mut c Compiler, value ValueSpecificat
 // is that catalog, otherwise it's an identifier.
 fn (conn Connection) catalog_named(value string) ?string {
 	if value in conn.catalogs {
-		return value
+		return own_string(value)
 	}
 
 	name := normalize_identifier(value) or { return none }

@@ -112,8 +112,12 @@ fn (h Header) is_writable() bool {
 	return h.write_version <= file_format_version
 }
 
+@[manualfree]
 fn init_database_file(path string, page_size int) ! {
 	header := new_header(page_size)
+	defer {
+		unsafe { header.reserved.free() }
+	}
 
 	mut tmpf := os.create(path) or { return sqlstate_58030('cannot create file ${path}: ${err}') }
 	write_header(mut tmpf, header)!
@@ -193,8 +197,16 @@ fn read_header(mut file os.File) !Header {
 	return new_header_from_bytes(data[..n])
 }
 
+// write_header frees the bytes it writes, since -autofree doesn't free an
+// array that's passed straight to another function
+// (https://github.com/vlang/v/issues/32980).
+@[manualfree]
 fn write_header(mut file os.File, header Header) ! {
 	file.seek(0, .start) or { return sqlstate_58030('unable seek start: ${err}') }
 
-	file.write(header.bytes()) or { return sqlstate_58030('unable to write header: ${err}') }
+	data := header.bytes()
+	defer {
+		unsafe { data.free() }
+	}
+	file.write(data) or { return sqlstate_58030('unable to write header: ${err}') }
 }

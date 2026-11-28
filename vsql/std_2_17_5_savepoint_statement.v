@@ -29,6 +29,9 @@ struct Savepoint {
 	name string
 mut:
 	catalogs map[string]SavepointState
+	// arena has the savepoint (-d vsql_arena, see kept_arena_begin), which is
+	// freed when it's destroyed (see Connection.drop_savepoints), or is nil.
+	arena voidptr
 }
 
 // SavepointState is where a catalog was when the savepoint was established.
@@ -55,16 +58,22 @@ fn (stmt SavepointStatement) execute(mut conn Connection, _ map[string]Value, el
 		// A savepoint that is destroyed doesn't destroy the ones after it.
 		//
 		// ISO/IEC 9075-2:2023, 17.5, <savepoint statement>, General Rules, 1 and 2
-		conn.savepoints = conn.savepoints.filter(it.name != stmt.name)
+		conn.drop_savepoint(stmt.name)
 
 		// ISO/IEC 9075-2:2023, 17.5, <savepoint statement>, General Rules, 4
+		h, paused := kept_arena_begin()
 		mut savepoint := Savepoint{
-			name: stmt.name
+			name:  stmt.name.clone()
+			arena: h
 		}
 		for name, mut catalog in conn.catalogs {
-			savepoint.catalogs[name] = catalog.storage.savepoint_state()
+			savepoint.catalogs[name.clone()] = catalog.storage.savepoint_state()
 		}
+		kept_arena_end(h, paused)
+		// The list of savepoints outlives the statement (see arena_pause).
+		list_h := arena_pause()
 		conn.savepoints << savepoint
+		arena_resume(list_h)
 	}
 
 	return new_result_msg('SAVEPOINT', elapsed_parse, t.elapsed())
@@ -105,34 +114,69 @@ fn (mut conn Connection) rollback_to_savepoint(name string) ! {
 		conn.release_write_connection()
 	}
 
-	savepoint := conn.savepoints[index]
+	savepoint := own_elem(conn.savepoints, index)
 	for catalog_name, mut catalog in conn.catalogs {
-		catalog.rollback_to(savepoint.catalogs[catalog_name] or { SavepointState{} })!
+		catalog.rollback_to(map_value(savepoint.catalogs, catalog_name) or { SavepointState{} })!
 	}
-	conn.savepoints.trim(index + 1)
+	conn.drop_savepoints(index + 1)
 	for _, mut cursor in conn.cursors {
 		if !cursor.hold {
-			cursor.close()
+			cursor.close(mut conn)
 		}
 	}
 }
 
+// The undo log, the pages and the schema outlive the statement, so the
+// functions this calls pause the arena (see arena_pause) around what they
+// change.
 fn (mut catalog CatalogConnection) rollback_to(state SavepointState) ! {
 	// A table (T), schema (S) or index (N) that's changed means the schema must be
-	// loaded again.
-	schema_changed := catalog.storage.undo.entries[state.undo_length..].any(it.obj.key[0] in [
-		`T`,
-		`S`,
-		`N`,
-	])
+	// loaded again. The entries are read by index, since a slice of them would
+	// stop -autofree from freeing them (see array.free).
+	mut schema_changed := false
+	for i in state.undo_length .. catalog.storage.undo.entries.len {
+		if catalog.storage.undo.entries[i].obj.key[0] in [`T`, `S`, `N`] {
+			schema_changed = true
+			break
+		}
+	}
 
 	catalog.storage.isolation_start()!
 	catalog.storage.keep_undo_log()
 	catalog.storage.btree.undo_to(state.undo_length)!
 	catalog.storage.isolation_end()!
-	catalog.storage.deferred_checks = state.deferred_checks.clone()
+	catalog.storage.set_deferred_checks(state.deferred_checks)
 
 	if schema_changed {
 		catalog.storage.load_schema(catalog.catalog_name)!
 	}
+}
+
+// drop_savepoint destroys the savepoint with the name, if there is one. Its
+// arena is freed after it's removed from the list, which (with -autofree)
+// frees what it has.
+fn (mut conn Connection) drop_savepoint(name string) {
+	for i in 0 .. conn.savepoints.len {
+		if conn.savepoints[i].name == name {
+			h := conn.savepoints[i].arena
+			conn.savepoints.delete(i)
+			arena_free_handle(h)
+			return
+		}
+	}
+}
+
+// drop_savepoints destroys the savepoints from the one at index on (see
+// drop_savepoint).
+@[manualfree]
+fn (mut conn Connection) drop_savepoints(index int) {
+	mut handles := []voidptr{}
+	for i in index .. conn.savepoints.len {
+		handles << conn.savepoints[i].arena
+	}
+	conn.savepoints.trim(index)
+	for h in handles {
+		arena_free_handle(h)
+	}
+	unsafe { handles.free() }
 }

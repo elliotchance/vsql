@@ -38,7 +38,7 @@ fn new_declare_cursor(name string, properties CursorProperties, query QueryExpre
 		name:         name
 		hold:         properties.hold
 		scroll:       properties.scroll
-		query:        query
+		query:        own_copy(&query)
 		updatability: updatability
 	}
 }
@@ -57,7 +57,7 @@ struct UpdatabilityClause {
 fn new_cursor_specification(query QueryExpression, updatability UpdatabilityClause) QueryExpression {
 	return QueryExpression{
 		...query
-		updatability: updatability
+		updatability: own_copy(&updatability)
 	}
 }
 
@@ -89,6 +89,13 @@ struct Cursor {
 	update_columns []string
 	sort_columns   []string
 mut:
+	// arena has the declaration of the cursor (-d vsql_arena, see
+	// PreparedStmt.declare_cursor), and rows_arena has its rows while it's open
+	// (see OpenStatement.execute). They're freed when it's removed (see
+	// Connection.remove_cursor) or closed (see Cursor.close). Either can be
+	// nil.
+	arena      voidptr
+	rows_arena voidptr
 	// While the cursor is open, rows are all of the rows of the result (they
 	// are found when it's opened) and position is the current row, which is -1
 	// before the first row, and rows.len after the last row. on_row is false
@@ -154,7 +161,7 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 	// ISO/IEC 9075-2:2023, 14.3, <cursor specification>, Syntax Rules, 4 to 9
 	mut table := ?Identifier(none)
 	mut update_columns := []string{}
-	if updatability := stmt.updatability {
+	if updatability := opt_copy(stmt.updatability) {
 		if updatability.for_update {
 			if !simply_updatable {
 				return sqlstate_42601('cursor ${stmt.name} is not updatable')
@@ -173,11 +180,11 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 	}
 
 	mut sort_columns := []string{}
-	if cursor_table := table {
+	if cursor_table := opt_copy(table) {
 		sort_columns = stmt.sort_columns(cursor_table, params, mut conn)!
 	}
 
-	conn.cursors[stmt.name] = &Cursor{
+	cursor := &Cursor{
 		name:           stmt.name
 		hold:           stmt.hold
 		scroll:         stmt.scroll
@@ -188,8 +195,57 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 		update_columns: update_columns
 		sort_columns:   sort_columns
 	}
+	// The map of cursors outlives the statement (see arena_pause).
+	h := arena_pause()
+	conn.cursors[stmt.name] = cursor
+	arena_resume(h)
 
 	return new_result_msg('DECLARE CURSOR', elapsed_parse, t.elapsed())
+}
+
+// declare_cursor executes a DECLARE CURSOR (or the one that open_cursor makes
+// for a query). The cursor keeps its query until it's removed, so with
+// -d vsql_arena the statement is parsed again (without the statement cache,
+// whose copies share memory with the statements it has) and declared in an
+// arena of the cursor's own (see kept_arena_begin), with copies of the
+// parameters.
+fn (mut p PreparedStmt) declare_cursor(stmt DeclareCursor, params map[string]Value) !Result {
+	h, paused := kept_arena_begin()
+	if isnil(h) || p.sql == '' {
+		kept_arena_end(h, paused)
+		arena_free_handle(h)
+		return stmt.execute(mut p.c, params, p.elapsed_parse, p.writes)
+	}
+	reparsed := p.c.parse_uncached(p.sql) or { return p.c.kept_arena_fail(h, paused, err) }
+	declare := match reparsed {
+		DeclareCursor {
+			reparsed
+		}
+		QueryExpression {
+			DeclareCursor{
+				name:         stmt.name.clone()
+				hold:         stmt.hold
+				query:        reparsed
+				updatability: reparsed.updatability
+			}
+		}
+		else {
+			return p.c.kept_arena_fail(h, paused, sqlstate_42601('not a cursor: ${p.sql}'))
+		}
+	}
+	mut copied_params := map[string]Value{}
+	for name, value in params {
+		copied_params[name.clone()] = value.detached()
+	}
+	result := declare.execute(mut p.c, copied_params, p.elapsed_parse, p.writes) or {
+		return p.c.kept_arena_fail(h, paused, err)
+	}
+	kept_arena_end(h, paused)
+	if mut cursor := p.c.cursors[declare.name] {
+		cursor.arena = h
+	}
+
+	return result
 }
 
 // simply_updatable is true if the query is a simply updatable <query
@@ -314,15 +370,18 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 	conn.collect_columns = true
 	defer {
 		conn.collect_columns = false
-		conn.collected_columns = map[string]bool{}
-		conn.correlated_columns = map[string][]string{}
+		conn.clear_collected_columns()
 	}
 
 	// The tables are planned again because they aren't kept in the plan. This also
 	// finds where the columns of a correlation name come from. Nothing that's
 	// compiled by this (such as the WHERE) is a sort key.
 	_, tables := create_basic_plan(stmt.query.body, params, mut conn, true, Correlation{})!
-	conn.collected_columns = map[string]bool{}
+	// The map outlives the statement (see arena_pause), so it's cleared rather
+	// than replaced.
+	h := arena_pause()
+	conn.collected_columns.clear()
+	arena_resume(h)
 
 	mut c := Compiler{
 		conn:   conn
@@ -379,7 +438,10 @@ fn (mut conn Connection) collect_column(e Identifier, tables map[string]&Table) 
 // there can be more than one, and they can refer to each other.
 fn (mut conn Connection) collect_column_id(id string) {
 	if id !in conn.collected_columns {
+		// The map outlives the statement (see arena_pause).
+		h := arena_pause()
 		conn.collected_columns[id] = true
+		arena_resume(h)
 		for source in conn.correlated_columns[id] {
 			conn.collect_column_id(source)
 		}
@@ -481,12 +543,17 @@ pub fn (mut conn Connection) position_cursor(name string, row int) ! {
 // ISO/IEC 9075-2:2023, 15.4, Effect of closing a cursor, General Rules, 4-6
 pub fn (mut conn Connection) close_cursor(name string) {
 	mut cursor := conn.cursors[name] or { return }
-	cursor.close()
+	cursor.close(mut conn)
 }
 
 // remove_cursor closes and removes a cursor, if there is one with the name.
 // Another cursor can then be declared (or opened) with the name.
 pub fn (mut conn Connection) remove_cursor(name string) {
+	if mut cursor := conn.cursors[name] {
+		cursor.close(mut conn)
+		conn.free_kept_arena(cursor.arena)
+		cursor.arena = unsafe { nil }
+	}
 	conn.cursors.delete(name)
 }
 
@@ -498,11 +565,11 @@ pub fn (mut conn Connection) remove_cursor(name string) {
 fn (mut conn Connection) end_transaction(commit bool) {
 	// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 7
 	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.c
-	conn.savepoints = []Savepoint{}
+	conn.drop_savepoints(0)
 
 	for _, mut cursor in conn.cursors {
 		if !commit || !cursor.hold {
-			cursor.close()
+			cursor.close(mut conn)
 		}
 		cursor.fetched = false
 	}
@@ -511,10 +578,16 @@ fn (mut conn Connection) end_transaction(commit bool) {
 // close puts the cursor into the closed state, and destroys its result.
 //
 // ISO/IEC 9075-2:2023, 15.4, Effect of closing a cursor, General Rules, 4-6
-fn (mut cursor Cursor) close() {
+fn (mut cursor Cursor) close(mut conn Connection) {
 	cursor.is_open = false
+	// The rows are in their own arena (see OpenStatement.execute), and the
+	// cursor outlives the statement (see arena_pause).
+	h := arena_pause()
 	cursor.rows = []Row{}
 	cursor.row_states = []CursorRowState{}
+	arena_resume(h)
+	conn.free_kept_arena(cursor.rows_arena)
+	cursor.rows_arena = unsafe { nil }
 	cursor.on_row = false
 }
 
@@ -549,7 +622,7 @@ fn (mut conn Connection) current_row(name string, table_name Identifier) !&Curso
 	// The SQL/CLI can scroll back to a row that was deleted through the cursor.
 	// Another statement deleting the row isn't an exception, it's a warning (see
 	// note_row_changes).
-	state := cursor.row_states[cursor.position]
+	state := own_elem(cursor.row_states, cursor.position)
 	if state.deleted && !state.changed {
 		return sqlstate_24000(name, 'the current row of cursor ${name} has been deleted')
 	}
@@ -568,11 +641,12 @@ fn (mut conn Connection) current_row(name string, table_name Identifier) !&Curso
 // ISO/IEC 9075-2:2023, 15.6, Effect of a positioned delete, General Rules, 9
 // ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 16
 fn current_rows(rows []Row, current_of ?&Cursor) []Row {
-	cursor := current_of or { return rows }
+	cursor := current_of or { return own_array(rows) }
 	if cursor.row_states[cursor.position].deleted {
 		return []Row{}
 	}
-	id := cursor.rows[cursor.position].id
+	// The copy works around https://github.com/vlang/v/issues/32949 (-autofree).
+	id := own_copy(&cursor.rows[cursor.position].id)
 
 	return rows.filter(it.id == id)
 }
@@ -611,8 +685,13 @@ fn (conn &Connection) has_open_cursor() bool {
 // ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 9
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 14
 fn (mut conn Connection) note_row_changes(table Table, rows []Row, changes []RowChange, current_of ?&Cursor) ! {
+	// The cursors outlive the statement (see arena_pause).
+	h := arena_pause()
+	defer {
+		arena_resume(h)
+	}
 	mut own_cursor := ''
-	if cursor := current_of {
+	if cursor := opt_copy(current_of) {
 		own_cursor = cursor.name
 		if rows.len == 0 || cursor.row_states[cursor.position].changed
 			|| rows[0].tid != cursor.rows[cursor.position].tid {
@@ -658,16 +737,23 @@ fn (mut conn Connection) note_row_changes(table Table, rows []Row, changes []Row
 
 			// The rows of the cursor follow the row, so that a change to a
 			// PRIMARY KEY doesn't lose it, even if two rows swap their keys.
-			change := changed[id] or { continue }
+			change := map_value(changed, id) or { continue }
 			if change.is_delete {
 				cursor.row_states[i].deleted = true
 				if is_own {
 					cursor.row_states[i].changed = false
 				}
 			} else {
-				mut new_row := change.new
+				// The copies work around https://github.com/vlang/v/issues/32949
+				// (-autofree): new_row and its id are freed at the end of the
+				// iteration.
+				mut new_row := own_copy(&change.new)
 				new_row.object_key(table)!
-				cursor.rows[i].id = new_row.id
+				// The id is kept with the cursor's rows (see
+				// OpenStatement.execute).
+				rows_h := kept_arena_push(cursor.rows_arena)
+				cursor.rows[i].id = own_copy(&new_row.id)
+				kept_arena_pop(cursor.rows_arena, rows_h)
 				cursor.rows[i].tid = tid
 			}
 		}
@@ -735,8 +821,9 @@ fn declare_module_cursor(text string, index int) !ModuleCursor {
 	if q.tokens.len == 1 {
 		statement = q.identifier('statement name')!
 	}
+	// The clone works around https://github.com/vlang/v/issues/32932 (-autofree).
 	declaration_text := if statement == '' {
-		text
+		text.clone()
 	} else {
 		text.runes()[..text.runes().len - query.runes().len].string() + ' SELECT 1 FROM t'
 	}

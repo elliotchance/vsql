@@ -443,8 +443,13 @@ fn (p ExternallyInvokedProcedure) reference(name string) !HostParameterDeclarati
 //
 // ISO/IEC 9075-2:2023, 9.8, Host parameter mode determination, Syntax Rules, 3.b.ii and 3.b.iv
 fn rewrite_host_parameters(text string, p ExternallyInvokedProcedure) !(string, []HostParameterReference) {
-	return replace_host_parameters(text, fn [p] (name string) !string {
-		typ := p.reference(name)!.typ or { HostParameterType{} }
+	// A pointer to a copy is captured instead of the value to work around
+	// https://github.com/vlang/v/issues/32934 (-autofree).
+	p_ref := &ExternallyInvokedProcedure{
+		...p
+	}
+	return replace_host_parameters(text, fn [p_ref] (name string) !string {
+		typ := p_ref.reference(name)!.typ or { HostParameterType{} }
 		return 'CAST(? AS ${typ.sql()})'
 	})
 }

@@ -25,6 +25,17 @@ pub:
 	msg string
 mut:
 	idx int
+	// arena has the rows, columns and values of a result that a statement
+	// returned (-d vsql_arena, see Result.detached), or is nil.
+	arena voidptr
+}
+
+// free releases a result that a statement returned, with -d vsql_arena: its
+// rows, columns and values are in an arena of their own (see Result.detached),
+// which is freed. It does nothing otherwise.
+pub fn (mut r Result) free() {
+	arena_free_handle(r.arena)
+	r.arena = unsafe { nil }
 }
 
 pub fn new_result(columns Columns, rows []Row, elapsed_parse time.Duration, elapsed_exec time.Duration) Result {
@@ -47,6 +58,10 @@ fn new_result_msg(msg string, elapsed_parse time.Duration, elapsed_exec time.Dur
 // next provides the iteration for V, use it like:
 //
 //   for row in result { }
+//
+// A row is part of the result, so it can only be used until the result is
+// freed (see free). It isn't a copy: -autofree would copy each row, but never
+// free the copies (https://github.com/vlang/v/issues/32980).
 pub fn (mut r Result) next() ?Row {
 	if r.idx >= r.rows.len {
 		return none
@@ -55,5 +70,7 @@ pub fn (mut r Result) next() ?Row {
 		r.idx++
 	}
 
-	return r.rows[r.idx]
+	mut row := Row{}
+	unsafe { vmemcpy(&row, &r.rows[r.idx], int(sizeof(Row))) }
+	return row
 }

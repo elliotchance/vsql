@@ -2,7 +2,7 @@
 
 routine_invocation:
   routine_name sql_argument_list {
-    flag_if(mut yylex, ($2.v as []ValueExpression).any(is_dynamic_parameter(it)), 'B033')
+    flag_if(mut yylex, any_dynamic_parameter($2.v as []ValueExpression), 'B033')
     flag_if(mut yylex, ($1.v as Identifier).entity_name == 'NOW', vsql_now)
     parsed_routine_name(mut yylex, ($1.v as Identifier).entity_name)
     $$.v = yy_box(RoutineInvocation{

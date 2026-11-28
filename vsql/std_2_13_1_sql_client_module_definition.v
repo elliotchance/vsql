@@ -51,21 +51,24 @@ fn require(mut sections []string, section string) {
 		return
 	}
 	sections << section
-	for other in c_runtime_requires[section] or { []string{} } {
+	for other in map_value(c_runtime_requires, section) or { []string{} } {
 		require(mut sections, other)
 	}
 }
 
 // The C runtime that the generated source file uses, in sections that are only
 // included when a procedure needs them, otherwise the C compiler warns that a
-// static function isn't used.
-const c_module_runtime = $embed_file('std_2_13_1_sql_client_module_definition.c').to_string() +
-	$embed_file('std_2_14_7_select_statement_single_row.c').to_string() +
-	$embed_file('std_2_14_1_declare_cursor.c').to_string() +
-	$embed_file('std_2_23_1_get_diagnostics_statement.c').to_string() +
-	$embed_file('std_2_20_1_description_of_sql_descriptor_areas.c').to_string() +
-	$embed_file('std_2_20_7_prepare_statement.c').to_string() +
-	$embed_file('std_2_21_2_embedded_exception_declaration.c').to_string()
+// static function isn't used. The files are only made into strings when
+// they're used (see sql_compliance_rst).
+const c_module_runtime_files = [
+	$embed_file('std_2_13_1_sql_client_module_definition.c'),
+	$embed_file('std_2_14_7_select_statement_single_row.c'),
+	$embed_file('std_2_14_1_declare_cursor.c'),
+	$embed_file('std_2_23_1_get_diagnostics_statement.c'),
+	$embed_file('std_2_20_1_description_of_sql_descriptor_areas.c'),
+	$embed_file('std_2_20_7_prepare_statement.c'),
+	$embed_file('std_2_21_2_embedded_exception_declaration.c'),
+]
 
 // The other sections that a section of the C runtime uses, which are also
 // included.
@@ -392,7 +395,7 @@ fn (m SQLClientModule) c_source(name string, embedded bool, runtime []string) st
 		s += 'static const char *const vsql_m_cursor_statements[] = {${statements.join(', ')}};\n\n'
 	}
 	// Git may check out the runtime with CRLF line endings (on Windows).
-	for section in c_module_runtime.replace('\r\n', '\n').split('/* section ')[1..] {
+	for section in c_module_runtime_files.map(it.to_string()).join('').replace('\r\n', '\n').split('/* section ')[1..] {
 		section_name := section.all_before(' ')
 		if section_name in sections {
 			s += section.all_after('*/\n') + '\n'
@@ -504,7 +507,7 @@ fn (mut t ModuleTokens) next_word() string {
 		return ''
 	}
 
-	tok := t.tokens[t.pos - 1]
+	tok := own_elem(t.tokens, t.pos - 1)
 	return match tok.kind {
 		.word { tok.text.to_upper() }
 		.other { tok.text }

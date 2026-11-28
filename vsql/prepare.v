@@ -83,11 +83,28 @@ pub struct PreparedStmt {
 mut:
 	c             &Connection
 	elapsed_parse time.Duration
+	// arena has the statement that Connection.prepare parsed (-d vsql_arena),
+	// or is nil.
+	arena voidptr
+	// sql is the text of the statement that was parsed, which a DECLARE CURSOR
+	// parses again (see declare_cursor).
+	sql string
+}
+
+// free releases a statement that Connection.prepare returned, with
+// -d vsql_arena: it was parsed in an arena of its own, which is freed. It does
+// nothing otherwise. The statement can't be executed after it's freed.
+pub fn (mut p PreparedStmt) free() {
+	arena_free_handle(p.arena)
+	p.arena = unsafe { nil }
 }
 
 // Execute the prepared statement.
 pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	mut c := p.c
+	if c.arena_begin() {
+		return p.query_in_arena(params)
+	}
 
 	// The outermost statement can be canceled (see Connection.cancel) until it
 	// ends. A statement that's run by another one is part of it.
@@ -106,11 +123,42 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 		return p.query_statement(params)
 	}
 
-	if c.frame_err !is none {
-		return c.frame_err
+	if err := opt_copy(c.frame_err) {
+		return err.ierror()
 	}
 
 	return c.frame_result
+}
+
+// query_in_arena runs a statement in the statement arena (see arena_begin), or
+// in the connection's arena if it changes the schema (see changes_schema), and
+// copies its result (or error) out of it.
+fn (mut p PreparedStmt) query_in_arena(params map[string]Value) !Result {
+	mut c := p.c
+	in_connection_arena := changes_schema(p.stmt)
+	if in_connection_arena {
+		c.arena_pop()
+		c.connection_arena_push()
+	}
+	result := p.query(params) or {
+		if in_connection_arena {
+			c.connection_arena_pop()
+		} else {
+			c.arena_pop()
+		}
+		e := c.error_copy(err)
+		c.arena_release()
+		return e
+	}
+	if in_connection_arena {
+		c.connection_arena_pop()
+	} else {
+		c.arena_pop()
+	}
+	copy := result.detached()
+	c.arena_release()
+
+	return copy
 }
 
 // run_frame runs frame_work in a frame of the lifetime, so the closures it
@@ -360,7 +408,11 @@ pub fn (mut p PreparedStmt) resolve_names() ! {
 
 	mut c := p.c
 	c.open_read_connection()!
+	// The warnings are put back on the connection, which outlives the
+	// statement (see arena_pause).
+	h := arena_pause()
 	warnings := c.warnings.clone()
+	arena_resume(h)
 	defer {
 		c.release_read_connection()
 		c.warnings = warnings
@@ -394,19 +446,27 @@ fn resolve_statement_names(stmt Stmt, params map[string]Value, mut conn Connecti
 	}
 }
 
-// resolve_insert_names checks the table, columns and query of an INSERT.
+// resolve_insert_names checks the table, columns and query of an INSERT. It's
+// separate from resolve_statement_names so that -autofree only cleans up its
+// own variables.
+// It's manualfree because -autofree frees the query (no small repro yet), and
+// for the same reason as the planner (see planner.v).
+@[manualfree]
 fn resolve_insert_names(stmt InsertStatement, params map[string]Value, mut conn Connection) ! {
 	table := conn.resolved_table(stmt.table_name)!
 	for column in stmt.columns {
 		table.column(column.sub_entity_name)!
 	}
-	if query := stmt.query {
+	if query := opt_copy(stmt.query) {
 		create_plan(query, params, mut conn)!
 	}
 }
 
 // resolve_update_names checks the table and columns of an UPDATE, and compiles
 // the value of each <set clause>.
+// resolve_update_names is manualfree for the same reason as the planner (see
+// planner.v).
+@[manualfree]
 fn resolve_update_names(stmt UpdateStatementSearched, params map[string]Value, mut conn Connection) ! {
 	table := conn.resolved_table(stmt.table_name)!
 	for clause in stmt.set {
@@ -607,7 +667,7 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}
 
-			return stmt.execute(mut p.c, all_params, p.elapsed_parse, p.writes)
+			return p.declare_cursor(stmt, all_params)
 		}
 		DeleteStatementPositioned {
 			if p.explain {

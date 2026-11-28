@@ -65,6 +65,10 @@ fn (c ConstraintCharacteristics) str() string {
 // of the elements, which is a column followed by the constraints of the column
 // (see add_column_constraint), or a single table constraint. A column without a
 // constraint can't have one.
+//
+// It's manualfree because -autofree frees the last element, which is still in
+// new_elements (no small repro yet).
+@[manualfree]
 fn with_constraint_characteristic(elements []TableElement, clause string) ![]TableElement {
 	mut new_elements := elements.clone()
 	element := elements.last()
@@ -112,6 +116,11 @@ fn constraint_key(t Table, name string) string {
 //
 // ISO/IEC 9075-2:2023, 17.4, <set constraints mode statement>, Syntax Rules, 2
 fn (mut f Storage) set_constraint_mode(t Table, name string, characteristics ConstraintCharacteristics, is_deferred bool) ! {
+	// What this changes outlives the statement (see arena_pause).
+	arena_h := arena_pause()
+	defer {
+		arena_resume(arena_h)
+	}
 	if !characteristics.is_deferrable() {
 		return sqlstate_42601('constraint ${name} is not DEFERRABLE')
 	}
@@ -151,8 +160,13 @@ fn (mut f Storage) set_all_constraint_modes(is_deferred bool) {
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 13.n
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 6.b.ii.2.C.II
 fn (mut f Storage) end_constraint_modes() {
-	f.constraint_modes = map[string]bool{}
-	f.deferred_checks = map[string]string{}
+	// What this changes outlives the statement (see arena_pause).
+	arena_h := arena_pause()
+	defer {
+		arena_resume(arena_h)
+	}
+	f.constraint_modes.clear()
+	f.deferred_checks.clear()
 }
 
 // is_deferred is true if the constraint mode of a constraint of t is deferred.
@@ -163,7 +177,7 @@ fn (f Storage) is_deferred(t Table, name string, characteristics ConstraintChara
 		return false
 	}
 
-	return f.constraint_modes[constraint_key(t, name)] or {
+	return map_value(f.constraint_modes, constraint_key(t, name)) or {
 		characteristics.is_initially_deferred()
 	}
 }
@@ -172,6 +186,11 @@ fn (f Storage) is_deferred(t Table, name string, characteristics ConstraintChara
 // check it. It's remembered so that it's checked once it's immediate (see
 // check_deferred_constraints).
 fn (mut f Storage) defer_check(t Table, name string, characteristics ConstraintCharacteristics) bool {
+	// What this changes outlives the statement (see arena_pause).
+	arena_h := arena_pause()
+	defer {
+		arena_resume(arena_h)
+	}
 	if !f.is_deferred(t, name, characteristics) {
 		return false
 	}
@@ -191,7 +210,7 @@ fn (mut conn Connection) check_deferred_constraints() ! {
 		for key in keys {
 			storage_id := catalog.storage.deferred_checks[key]
 			catalog.storage.deferred_checks.delete(key)
-			table := catalog.storage.tables[storage_id] or { continue }
+			table := catalog.storage.find_table(storage_id) or { continue }
 
 			mut deferrable_not_nulls := map[string]ConstraintCharacteristics{}
 			for column_name, characteristics in table.deferrable_not_nulls {
@@ -200,7 +219,7 @@ fn (mut conn Connection) check_deferred_constraints() ! {
 				}
 			}
 			constraint := Table{
-				...table
+				...table.copy()
 				deferrable_not_nulls: deferrable_not_nulls
 				foreign_keys:         table.foreign_keys.filter(constraint_key(table, it.name) == key)
 				check_constraints:    table.check_constraints.filter(constraint_key(table,

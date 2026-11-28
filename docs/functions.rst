@@ -15,7 +15,7 @@ Unless the function says otherwise:
   ``UPPER(123)``, returns a ``42883`` error (function does not exist). Numbers
   and strings are not converted to each other.
 
-Functions that aren't listed here can be added with :doc:`custom-functions`.
+Functions that aren't listed here can be added with :ref:`v-api:Custom Functions`.
 
 Each function also has a **Compatibility** section:
 

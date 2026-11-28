@@ -734,8 +734,8 @@ error). It's also a function, not a datetime value function like
 
 ``NOW`` is a vsql extension flagged by ``V402-01`` (see :doc:`sql-flagging`).
 It isn't a reserved word, so it can still be the name of a table or a
-column. A custom function (see :doc:`custom-functions`) can't be registered as
-``now()``, because that function already exists.
+column. A custom function (see :ref:`v-api:Custom Functions`) can't be
+registered as ``now()``, because that function already exists.
 
 **Compatibility**
 

@@ -281,6 +281,18 @@ jobs:
       # here. They use the Google Chrome that's already on the runner, rather
       # than "playwright install --with-deps chromium", which needs apt and
       # fails whenever the Ubuntu mirrors can't be reached.
+      # Runs the Zig example (see docs/language-zig.rst). Zig isn't on the
+      # runner, so the release that the example is written for is downloaded,
+      # and its checksum (from https://ziglang.org/download/index.json) is
+      # checked.
+      - name: Run Zig example
+        if: matrix.arch == 'x86-64'
+        run: |
+          .github/workflows/retry.sh curl -fsSL -o "$RUNNER_TEMP/zig.tar.xz" https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c
+          tar xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          make zig-example ZIG="$RUNNER_TEMP/zig-x86_64-linux-0.17.1/zig"
+
       - name: Run app tests
         if: matrix.arch == 'x86-64'
         run: |

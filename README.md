@@ -208,6 +208,7 @@ includes the whole database, so there's nothing else to install:
 | Rust | [elliotchance/vsql-rust](https://github.com/elliotchance/vsql-rust) | An API like rusqlite |
 | Node.js | [elliotchance/vsql-node](https://github.com/elliotchance/vsql-node) | An API like better-sqlite3 |
 | Swift | [elliotchance/vsql-swift](https://github.com/elliotchance/vsql-swift) | A Swift package, with Codable rows |
+| Zig | [libvsql](https://vsql.readthedocs.io/en/latest/language-zig.html) | The SQL/CLI, from `libvsql.h` with `zig translate-c` |
 
 Any other language that can connect to PostgreSQL can use
 [`vsql server`](https://vsql.readthedocs.io/en/latest/server.html) instead.

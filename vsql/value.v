@@ -90,6 +90,13 @@ mut:
 // need the copy.
 fn own_string(s string) string {
 	$if autofree {
+		// A copy of a string in the current arena is in the same arena. Thus,
+		// the copy and the string are freed at the same time, and the copy is
+		// not necessary. Only long strings are examined, because it is faster
+		// to copy a short string.
+		if s.len >= 1024 && in_current_arena(s.str) {
+			return s
+		}
 		return s.clone()
 	}
 	return s

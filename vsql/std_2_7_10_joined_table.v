@@ -141,7 +141,8 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 		inner_rows := o.inner_rows(outer_row, all_inner_rows)!
 
 		// The condition is compiled for the first row that is compared (as
-		// eval_as_bool would).
+		// eval_as_bool would), but not in the arena of a row (refer to the
+		// code below).
 		if condition.len == 0 && inner_rows.len > 0 {
 			mut compiler := Compiler{
 				conn:   o.conn
@@ -151,10 +152,23 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 			condition << o.specification.compile(mut compiler)!
 		}
 
+		// Each row of the outer side has an arena of its own (refer to
+		// scratch_arena_begin). Thus, vsql frees the rows that do not match
+		// (and their copies for the comparison) after each outer row, not at
+		// the end of the statement. Only the rows that match are copied out of
+		// the arena.
+		sh := o.conn.scratch_arena_begin()
 		matches := o.match_inner_rows(outer_row, inner_rows, mut inner_matched, mut
-			condition)!
+			condition) or {
+			o.conn.scratch_arena_pop(sh)
+			e := copy_error(err)
+			o.conn.scratch_arena_release(sh)
+			return e
+		}
+		o.conn.scratch_arena_pop(sh)
 		matched := matches.len > 0
-		rows << matches
+		rows << detached_rows(sh, matches)
+		o.conn.scratch_arena_release(sh)
 
 		if !matched && o.join_type != .inner {
 			mut row := new_row(map[string]Value{})

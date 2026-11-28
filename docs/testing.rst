@@ -8,8 +8,8 @@ vsql is tested in a variety of ways, but most functional tests are SQL files
 ``make`` target that runs it.
 
 ``make test`` runs all of them except ``app-test``, since the app isn't needed
-for the database itself (and its tests need Python and a browser), and
-``amalgamation-test``, which CI runs at the end on the released amalgamation. See
+for the database itself (and its tests need Python and a browser),
+``zig-example``, since it needs Zig, and ``amalgamation-test``, which CI runs at the end on the released amalgamation. See
 `Continuous Integration`_ for what CI runs on each platform.
 
 The V tests in ``vsql/`` are optimized like the binaries that are released,
@@ -1214,6 +1214,17 @@ covered.
 The tests must cover every line of ``vorm/``, so ``make vorm-test`` fails if
 they don't (unless ``$COVERAGE`` is ``0``).
 
+zig-example
+-----------
+
+``make zig-example`` runs ``libvsql/example.zig`` (see :doc:`language-zig`)
+against libvsql. It makes ``libvsql.zig`` from ``libvsql.h`` with ``zig
+translate-c``, both in ``bin/zig-example/``. ``ZIG`` is the ``zig`` to use:
+
+.. code-block:: sh
+
+   make zig-example ZIG=~/zig-aarch64-macos-0.17.1/zig
+
 Continuous Integration
 ----------------------
 
@@ -1229,7 +1240,8 @@ Linux, macOS and Windows, each on x86-64 and ARM64, with V master:
   ``make check-standard-index``, ``make check-function-index``,
   ``make grammar`` (``vsql/y.v`` must not change, see :doc:`contributing`),
   ``make clean-docs docs`` (warnings are errors, and
-  ``docs/v-client-library-docs.rst`` must not change) and ``make app-test``.
+  ``docs/v-client-library-docs.rst`` must not change), ``make app-test`` and
+  ``make zig-example`` (with the Zig release that the example is written for).
 - **Windows** on ARM64 builds V and everything else with llvm-mingw's native
   toolchain.
 

@@ -13,6 +13,7 @@ languages (except V) are built on it:
 - :doc:`Rust <language-rust>`: a crate with an API like rusqlite.
 - :doc:`Swift <language-swift>`: a package that can decode rows as ``Decodable``.
 - :doc:`V <language-v>`: the ``vsql`` module (with V's ORM).
+- :doc:`Zig <language-zig>`: libvsql's SQL/CLI routines, from its C header.
 
 From V, you can also add your own SQL functions (see :doc:`custom-functions`)
 and tables backed by your own code (see :doc:`virtual-tables`). From C, SQL can
@@ -30,3 +31,4 @@ in the C source (see :doc:`embedded-sql-c`).
    language-rust.rst
    language-swift.rst
    language-v.rst
+   language-zig.rst

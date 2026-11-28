@@ -1,4 +1,4 @@
-.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify check-standard-index check-function-index test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test clean-grammar grammar sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify check-standard-index check-function-index test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test clean-grammar grammar sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used, otherwise it would try to make the
 # vsql/*.c files with yacc from the vsql/*.y files of the same name, such as
@@ -467,6 +467,17 @@ libvsql-example: $(LIBVSQL)
 	bin/libvsql-example
 	$(LIBVSQL_CXX) libvsql/example.c -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-example-cpp
 	bin/libvsql-example-cpp
+
+# zig-example runs libvsql/example.zig (see docs/language-zig.rst), with
+# libvsql.zig made from libvsql.h by "zig translate-c". It isn't part of "make
+# test", since it needs Zig (ZIG).
+ZIG ?= zig
+
+zig-example: $(LIBVSQL)
+	mkdir -p bin/zig-example
+	$(ZIG) translate-c -lc libvsql/libvsql.h > bin/zig-example/libvsql.zig
+	cp libvsql/example.zig bin/zig-example/
+	cd bin/zig-example && $(ZIG) run example.zig -L$(CURDIR)/bin -lvsql -lc -rpath $(CURDIR)/bin
 
 # module-example compiles libvsql/module/example.mod (see
 # docs/sql-client-modules.rst) and runs example_main.c with it. The generated C

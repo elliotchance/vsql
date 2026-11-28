@@ -128,6 +128,10 @@ fn (v Value) detached() Value {
 	return v
 }
 
+fn in_current_arena(p voidptr) bool {
+	return false
+}
+
 fn (mut f Storage) free_file_pager() {
 }
 

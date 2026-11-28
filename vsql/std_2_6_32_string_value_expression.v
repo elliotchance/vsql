@@ -82,6 +82,11 @@ fn (e Concatenation) compile(mut c Compiler) !CompileResult {
 					return new_null_value(.is_varchar).with_type(typ)
 				}
 
+				if !left.is_large && !right.is_large
+					&& left.string_len() + right.string_len() <= character_limit(typ) {
+					return concat_values(left, right, typ)
+				}
+
 				return new_varchar_value(limit_concatenation(left.string_value() +
 					right.string_value(), typ)!).with_type(typ)
 			}

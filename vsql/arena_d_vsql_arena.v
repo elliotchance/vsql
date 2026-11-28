@@ -707,6 +707,14 @@ fn (mut f Storage) chunk_arena_free() {
 	}
 }
 
+// in_current_arena is true if p is memory of the arena that's being allocated
+// from, so a copy of it would live exactly as long as it does (see
+// own_string).
+fn in_current_arena(p voidptr) bool {
+	h := unsafe { v_arena_current() }
+	return !isnil(h) && unsafe { v_arena_owns(h, p) }
+}
+
 // arena_close frees every arena that the connection keeps between statements,
 // when it's closed (unless it's closed by a statement that's running).
 //

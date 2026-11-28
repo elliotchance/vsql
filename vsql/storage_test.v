@@ -220,6 +220,14 @@ fn test_panics() ! {
 	assert code in panic_exit_codes
 	assert stderr.contains('V panic: expected string')
 
+	code, stderr = run_in_child('yy_append')!
+	assert code in panic_exit_codes
+	assert stderr.contains('V panic: expected []string')
+
+	code, stderr = run_in_child('yy_concat')!
+	assert code in panic_exit_codes
+	assert stderr.contains('V panic: expected []string')
+
 	code, stderr = run_in_child('yy_unbox')!
 	assert code in panic_exit_codes
 	assert stderr.contains('V panic: expected vsql.Stmt')

@@ -10,10 +10,18 @@ fn main() {
 fn example() ! {
 	mut db := vsql.open('test.vsql')!
 
-	// no_pennies will round to 0.05 denominations.
-	db.register_function('no_pennies(float) float', fn (_ vsql.FunctionContext, a []vsql.Value) !vsql.Value {
-		amount := math.round(a[0].f64_value() / 0.05) * 0.05
-		return vsql.new_double_precision_value(amount)
+	// no_pennies rounds an amount to 0.05. It's NULL for NULL, and a negative
+	// amount is an error.
+	db.register_function('no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION', fn (_ vsql.FunctionContext, a []vsql.Value) !vsql.Value {
+		if a[0].is_null {
+			return vsql.new_null_value(.is_double_precision)
+		}
+		amount := a[0].f64_value()
+		if amount < 0 {
+			return error_with_code('amount is negative', vsql.sqlstate_to_int('22003'))
+		}
+
+		return vsql.new_double_precision_value(math.round(amount / 0.05) * 0.05)
 	})!
 
 	db.query('CREATE TABLE products (product_name VARCHAR(100), price FLOAT)')!
@@ -25,5 +33,9 @@ fn example() ! {
 	for row in result {
 		total := row.get_f64('TOTAL')!
 		println('${row.get_string('PRODUCT_NAME')!} $${total:.2f}')
+	}
+
+	db.query('VALUES no_pennies(-1.0)') or {
+		println('${vsql.sqlstate_from_int(err.code())}: ${err.msg()}')
 	}
 }

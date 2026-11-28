@@ -11,7 +11,6 @@ code, or run a PostgreSQL-compatible server:
 
    v-api.rst
    v-reference.rst
-   custom-functions.rst
    v-orm.rst
    v-server.rst
    virtual-tables.rst

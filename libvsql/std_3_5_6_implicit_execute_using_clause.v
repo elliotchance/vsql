@@ -353,13 +353,22 @@ fn parameter_value(stmt &Stmt, prepared vsql.PreparedStmt, i int, sv vsql.Value,
 // (and the other way around): dynamic SQL error — restricted data type
 // attribute violation.
 fn cast_parameter(stmt &Stmt, sv vsql.Value, tdt vsql.Type) !vsql.Value {
+	mut conn := stmt_connection(stmt)!
+
+	return cast_host_value(mut conn, sv, tdt)
+}
+
+// cast_host_value is CAST ( SV AS TDT ) for a value from a host variable, which
+// can only be a character string for a datetime, interval or BOOLEAN, and a
+// binary string for a binary string: dynamic SQL error — restricted data type
+// attribute violation.
+fn cast_host_value(mut conn vsql.Connection, sv vsql.Value, tdt vsql.Type) !vsql.Value {
 	if !sv.is_null && ((sv.typ.typ != .is_varchar && tdt.typ in [.is_date, .is_time_without_time_zone,
 		.is_time_with_time_zone, .is_timestamp_without_time_zone, .is_timestamp_with_time_zone,
 		.is_boolean, .is_interval_year_month, .is_interval_day_time])
 		|| is_binary_string(sv.typ.typ) != is_binary_string(tdt.typ)) {
 		return cli_error('07006', 'restricted data type attribute violation')
 	}
-	mut conn := stmt_connection(stmt)!
 
 	return conn.cast(sv, tdt)!
 }

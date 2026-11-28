@@ -172,6 +172,32 @@ fn test_custom_function_bad_prototype() ! {
 	assert register_function_error(mut db, '"foo(integer) integer') == '42602 invalid identifier chain: "foo'
 }
 
+// A CHARACTER or BINARY parameter is the same as a CHARACTER VARYING or BINARY
+// VARYING parameter when choosing the function, so it can be called.
+fn test_custom_function_character_parameter() ! {
+	mut db := open(':memory:')!
+	db.register_function('fixed(s character(5), b binary(2)) integer', fn (_ FunctionContext, a []Value) !Value {
+		return new_integer_value(a[0].string_value().len + a[1].string_value().len)
+	})!
+	result := db.query("VALUES fixed('ab', X'0102'), fixed(CAST('ab' AS CHARACTER(5)), CAST(X'01' AS BINARY(2)))")!
+	assert result.rows.map(it.get_int('COL1')!) == [i64(4), 7]
+}
+
+// A type in a prototype can have a size, such as NUMERIC(5,2), including the
+// return type.
+fn test_custom_function_sized_types() ! {
+	mut db := open(':memory:')!
+	db.register_function('pad(s varchar(10), n numeric(5,2)) varchar(20)', fn (_ FunctionContext, a []Value) !Value {
+		return new_varchar_value(a[0].string_value() + '!')
+	})!
+	param_types, return_type := prototype_types('pad(s varchar(10), n numeric(5,2)) varchar(20)')!
+	assert param_types.map(it.str()) == ['CHARACTER VARYING(10)', 'NUMERIC(5, 2)']
+	assert return_type.str() == 'CHARACTER VARYING(20)'
+	result := db.query("VALUES pad('a', 1.5)")!
+	assert result.rows[0].get_string('COL1')! == 'a!'
+	assert register_function_error(mut db, 'foo(numeric(5,2) integer') == '42601 syntax error: invalid function prototype: foo(numeric(5,2) integer'
+}
+
 // An SQL argument of a routine invocation that's a dynamic parameter needs
 // B033, as well as B031 for the dynamic parameter itself (see
 // tests/std_1_9_6_flagging.sql).

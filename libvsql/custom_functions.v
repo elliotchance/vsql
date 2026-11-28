@@ -1,0 +1,319 @@
+module main
+
+import encoding.utf8
+import sync
+import vsql
+
+// Custom functions aren't part of the SQL/CLI, so their routines start with
+// VSQL instead of SQL. VSQLCreateFunction registers a C function as an SQL
+// function of an established connection (see vsql.Connection.register_function).
+// Each time the SQL function is called, the C function is called with a handle
+// (a VSQLHFUNC) for the call, which it uses to get the arguments
+// (VSQLGetArgument), set the result (VSQLSetResult) or raise an exception
+// condition (VSQLSetError). The handle is only valid until the C function
+// returns.
+//
+// The C function is called by the routine that's executing the statement, on
+// the same thread, which still holds the mutex of the SQL-environment (see
+// threads.v). So the C function can only use the VSQL routines, which only
+// lock function_calls_mutex. Any other routine with a handle of the same
+// SQL-environment would wait for that mutex forever.
+
+// CFunctionPtr is a VSQLFUNCTION.
+type CFunctionPtr = fn (call SQLInteger, argument_count i16, user_data voidptr) i16
+
+// A CFunction is a C function that's registered by VSQLCreateFunction. It's
+// kept by the closure that's registered for it, so it doesn't refer to the
+// connection (which would keep it from being freed, since a closure that's
+// registered on a connection is never freed). return_type is the type of the
+// result, since vsql doesn't cast the result of a custom function.
+@[heap]
+struct CFunction {
+	dbc       i64
+	func      CFunctionPtr = unsafe { nil }
+	user_data voidptr
+mut:
+	param_types []vsql.Type
+	return_type vsql.Type
+}
+
+// A FunctionCall is a call of a CFunction, while the C function runs. nts is
+// the NULL TERMINATION of the SQL-environment. result is set by VSQLSetResult,
+// and err is the exception condition that the call raises if the C function
+// returns SQL_ERROR.
+@[heap]
+struct FunctionCall {
+	args        []vsql.Value
+	param_types []vsql.Type
+	return_type vsql.Type
+	nts         bool
+mut:
+	conn   &vsql.Connection = unsafe { nil }
+	result ?vsql.Value
+	err    IError = none
+	diag   Diagnostics
+}
+
+// The calls that are running, by their handles. They're protected by
+// function_calls_mutex rather than the registry, since the routine that
+// executes the statement doesn't hold the registry while the C function runs
+// (see release).
+__global function_calls = map[i64]&FunctionCall{}
+__global function_calls_mutex = sync.new_mutex()
+__global last_function_call = i64(0)
+
+@[export: 'VSQLCreateFunction']
+fn vsql_create_function(connection_handle SQLInteger, prototype &char, prototype_length i16, func CFunctionPtr, user_data voidptr) i16 {
+	entry := enter(sql_handle_dbc, i64(connection_handle))
+	defer {
+		entry.leave()
+	}
+	mut dbc := dbcs[i64(connection_handle)] or { return sql_invalid_handle }
+	dbc.diag.clear()
+
+	return create_function(mut dbc, prototype, prototype_length, func, user_data) or {
+		dbc.diag.error(err)
+	}
+}
+
+fn create_function(mut dbc Dbc, prototype &char, prototype_length i16, func CFunctionPtr, user_data voidptr) !i16 {
+	mut conn := dbc.conn or { return cli_error('08003', 'connection does not exist') }
+	if prototype == unsafe { nil } || func == unsafe { nil } {
+		return cli_error('HY009', 'invalid use of null pointer')
+	}
+	text := input_string(prototype, i64(prototype_length))!
+
+	mut f := &CFunction{
+		dbc:       dbc.handle
+		func:      func
+		user_data: user_data
+	}
+	conn.register_function(text, fn [f] (_ vsql.FunctionContext, args []vsql.Value) !vsql.Value {
+		return call_function(f, args)
+	})!
+
+	f.param_types, f.return_type = vsql.prototype_types(text)!
+
+	return sql_success
+}
+
+// call_function calls the C function with the arguments, and returns its
+// result.
+fn call_function(f &CFunction, args []vsql.Value) !vsql.Value {
+	conn, nts := function_connection(f.dbc)!
+	mut call := &FunctionCall{
+		args:        args
+		param_types: f.param_types
+		return_type: f.return_type
+		nts:         nts
+		conn:        conn
+	}
+
+	function_calls_mutex.lock()
+	for {
+		last_function_call = if last_function_call >= max_i32 { 1 } else { last_function_call + 1 }
+		if last_function_call !in function_calls {
+			break
+		}
+	}
+	h := last_function_call
+	function_calls[h] = call
+	function_calls_mutex.unlock()
+
+	rc := f.func(SQLInteger(h), i16(args.len), f.user_data)
+
+	function_calls_mutex.lock()
+	function_calls.delete(h)
+	function_calls_mutex.unlock()
+
+	if rc == sql_success || rc == sql_success_with_info {
+		return call.result or { vsql.new_null_value(f.return_type.typ) }
+	}
+
+	// The C function failed without raising an exception condition with
+	// VSQLSetError: external routine exception.
+	err := if call.err is none {
+		cli_error('38000', 'external routine exception')
+	} else {
+		call.err
+	}
+
+	// The error is raised by the statement, which gets the SQLSTATE from its
+	// code (see Diagnostics.error).
+	if err is CLIError {
+		return error_with_code(err.message, vsql.sqlstate_to_int(err.sqlstate))
+	}
+
+	return err
+}
+
+// function_connection is the connection of the SQL-connection, and the NULL
+// TERMINATION of its SQL-environment.
+fn function_connection(h i64) !(&vsql.Connection, bool) {
+	entry := enter(0, 0)
+	defer {
+		entry.leave()
+	}
+	dbc := dbcs[h] or { return cli_error('08003', 'connection does not exist') }
+	conn := dbc.conn or { return cli_error('08003', 'connection does not exist') }
+
+	return conn, null_termination(dbc.env)
+}
+
+// find_call is the call that's running with the handle, or none.
+fn find_call(h SQLInteger) ?&FunctionCall {
+	function_calls_mutex.lock()
+	defer {
+		function_calls_mutex.unlock()
+	}
+
+	return function_calls[i64(h)] or { return none }
+}
+
+// fail makes the call raise the exception condition if the C function returns
+// SQL_ERROR.
+fn (mut call FunctionCall) fail(err IError) i16 {
+	call.err = err
+
+	return sql_error
+}
+
+@[export: 'VSQLGetArgument']
+fn vsql_get_argument(call_handle SQLInteger, argument_number i16, target_type i16, target_value voidptr, buffer_length SQLInteger, str_len_or_ind &SQLInteger) i16 {
+	registered := register_thread()
+	defer {
+		unregister_thread(registered)
+	}
+	mut call := find_call(call_handle) or { return sql_invalid_handle }
+	call.diag.clear()
+
+	return get_argument(mut call, argument_number, target_type, target_value, i64(buffer_length),
+		str_len_or_ind) or { call.fail(err) }
+}
+
+// get_argument is GetData for an argument, which is converted to the target
+// type in the same way.
+fn get_argument(mut call FunctionCall, argument_number i16, target_type i16, target_value voidptr, buffer_length i64, str_len_or_ind &SQLInteger) !i16 {
+	if argument_number < 1 || argument_number > call.args.len {
+		return cli_error('07009', 'invalid descriptor index')
+	}
+	if target_value == unsafe { nil } {
+		return cli_error('HY009', 'invalid use of null pointer')
+	}
+	if target_type != sql_default && c_type(target_type) == none {
+		return cli_error('HY003', 'invalid data type in application descriptor')
+	}
+
+	// SQL_DEFAULT is the type of the parameter, which must have a C data type.
+	value := call.args[argument_number - 1]
+	tt := if target_type == sql_default {
+		data_type_code(call.param_types[argument_number - 1])
+	} else {
+		target_type
+	}
+	typ := c_type(tt) or {
+		return cli_error('07002', 'using clause does not match target specifications')
+	}
+
+	if value.is_null {
+		if str_len_or_ind == unsafe { nil } {
+			return cli_error('22002', 'null value, no indicator parameter')
+		}
+		unsafe {
+			*str_len_or_ind = sql_null_data
+		}
+		return sql_success
+	}
+
+	tv := cast_to_host_type(mut call.conn, value, value.typ.typ, typ)!
+
+	// A string that doesn't fit is truncated with a warning, and its length
+	// is set, so it can be retrieved again with a larger buffer.
+	if typ == .is_varchar {
+		retrieve_string(mut call.diag, call.nts, unsafe { &char(target_value) }, tv.string_value(),
+			buffer_length, str_len_or_ind, int(sizeof(SQLInteger)))!
+		return call.diag.result()
+	}
+	if typ == .is_varbinary {
+		retrieve_octets(mut call.diag, unsafe { &char(target_value) }, tv.string_value(), buffer_length,
+			str_len_or_ind)!
+		return call.diag.result()
+	}
+
+	if str_len_or_ind != unsafe { nil } {
+		unsafe {
+			*str_len_or_ind = 0
+		}
+	}
+	assign_number(tv, typ, target_value)
+
+	return sql_success
+}
+
+@[export: 'VSQLSetResult']
+fn vsql_set_result(call_handle SQLInteger, value_type i16, value voidptr, str_len_or_ind SQLInteger) i16 {
+	registered := register_thread()
+	defer {
+		unregister_thread(registered)
+	}
+	mut call := find_call(call_handle) or { return sql_invalid_handle }
+	call.diag.clear()
+
+	return set_result(mut call, value_type, value, i64(str_len_or_ind)) or { call.fail(err) }
+}
+
+// set_result sets the result to the value of a host variable, which is CAST
+// to the return type, in the same way as a dynamic parameter (see
+// BindParameter).
+fn set_result(mut call FunctionCall, value_type i16, value voidptr, str_len_or_ind i64) !i16 {
+	if str_len_or_ind == sql_null_data {
+		call.result = vsql.new_null_value(call.return_type.typ)
+		return sql_success
+	}
+	if value == unsafe { nil } {
+		return cli_error('HY009', 'invalid use of null pointer')
+	}
+	typ := c_type(value_type) or {
+		return cli_error('HY003', 'invalid data type in application descriptor')
+	}
+	if typ in [.is_varchar, .is_varbinary] && str_len_or_ind < 0 && str_len_or_ind != sql_nts {
+		return cli_error('HY090', 'invalid string length or buffer length')
+	}
+
+	sv := read_c_value(typ, value, str_len_or_ind)!
+	if typ == .is_varchar && !utf8.validate_str(sv.string_value()) {
+		return cli_error('22021', 'character not in repertoire')
+	}
+	call.result = cast_host_value(mut call.conn, sv, call.return_type)!
+
+	return sql_success
+}
+
+@[export: 'VSQLSetError']
+fn vsql_set_error(call_handle SQLInteger, sqlstate &char, message &char, message_length i16) i16 {
+	registered := register_thread()
+	defer {
+		unregister_thread(registered)
+	}
+	mut call := find_call(call_handle) or { return sql_invalid_handle }
+	call.diag.clear()
+
+	return set_error(mut call, sqlstate, message, i64(message_length)) or { call.fail(err) }
+}
+
+// set_error makes the call raise an exception condition, which can't be in the
+// classes of successful completion (00), warning (01) or no data (02).
+fn set_error(mut call FunctionCall, sqlstate &char, message &char, message_length i64) !i16 {
+	if sqlstate == unsafe { nil } {
+		return cli_error('HY009', 'invalid use of null pointer')
+	}
+	state := unsafe { cstring_to_vstring(sqlstate) }
+	if state.len != 5 || !state.bytes().all(it.is_digit() || (it >= `A` && it <= `Z`))
+		|| state[..2] in ['00', '01', '02'] {
+		return cli_error('HY024', 'invalid attribute value')
+	}
+
+	call.err = cli_error(state, input_string(message, message_length)!)
+
+	return sql_success
+}

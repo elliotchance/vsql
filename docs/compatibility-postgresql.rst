@@ -75,7 +75,7 @@ statement and example. These are the other differences to watch for:
   ``bytea`` have equivalent types (``INTERVAL``, and ``BINARY VARYING`` or
   ``BINARY LARGE OBJECT``), but few functions for them yet, so most of the
   ``interval`` and ``bytea`` forms below still have no equivalent. Functions
-  that aren't built in can be added with :doc:`custom-functions`.
+  that aren't built in can be added with :ref:`v-api:Custom Functions`.
 
 ``vsql server`` (see :doc:`server`) lets PostgreSQL clients connect to vsql.
 To list the schemas and tables, it gives them a few of PostgreSQL's system

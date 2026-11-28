@@ -195,6 +195,297 @@ Attribute                              Value
                                        (the default).
 ====================================== ======================================================
 
+Custom Functions
+----------------
+
+A C function can be registered as an SQL function with
+``VSQLCreateFunction``, which isn't part of the standard (so it starts with
+``VSQL``). It's the same as a custom function in V (see
+:ref:`v-api:Custom Functions`), so the prototype, how the function is chosen
+for its arguments, and the errors for a prototype that isn't valid
+(``42601``) or a function that already exists (``42723``) are the same. A
+function is registered on a connection after ``SQLConnect``, and lasts until
+``SQLDisconnect``.
+
+The macros in ``libvsql.h`` (see `Custom Function Macros`_) keep a function
+short:
+
+.. code-block:: c
+
+   #include <math.h>
+
+   /* no_pennies rounds an amount to 0.05. */
+   static VSQL_FUNCTION(no_pennies) {
+     VSQL_ARG_DOUBLE_PRECISION(1, amount);
+
+     if (amount_is_null) {
+       VSQL_RETURN_NULL();
+     }
+     if (amount < 0) {
+       VSQL_RETURN_ERROR("22003", "amount is negative");
+     }
+
+     VSQL_RETURN_DOUBLE_PRECISION(round(amount / 0.05) * 0.05);
+   }
+
+Then, after ``SQLConnect``:
+
+.. code-block:: c
+
+   VSQL_CREATE_FUNCTION(dbc, "no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION",
+                        no_pennies);
+
+   SQLExecDirect(stmt, (SQLCHAR *)"SELECT name, no_pennies(price) FROM products", SQL_NTS);
+
+With the products of the V example, the query returns ``6.00``, ``3.45`` and
+``1.25``, and ``VALUES no_pennies(-1.0)`` fails with ``22003: amount is
+negative``.
+
+Custom Function Routines
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Each time the SQL function is called (even when an argument is ``NULL``), the
+C function is called with:
+
+- ``Call``, a ``VSQLHFUNC`` handle for the call. It's only valid until the C
+  function returns.
+- ``ArgumentCount``, the number of arguments.
+- ``UserData``, the pointer that was given to ``VSQLCreateFunction``, such as a
+  struct with the function's state.
+
+It uses these routines with ``Call`` (which the macros call for it):
+
+- ``VSQLGetArgument(Call, ArgumentNumber, TargetType, TargetValue,
+  BufferLength, StrLen_or_Ind)`` gets an argument (from 1), converted to
+  ``TargetType`` in the same way as ``SQLGetData`` converts a column.
+  ``SQL_DEFAULT`` is the type of the parameter. ``StrLen_or_Ind`` is set to
+  ``SQL_NULL_DATA`` for a ``NULL`` (it can only be ``NULL`` if the argument
+  isn't, otherwise it's ``22002``). A string that doesn't fit in
+  ``BufferLength`` is truncated with ``SQL_SUCCESS_WITH_INFO``, and
+  ``StrLen_or_Ind`` is its whole length, so it can be got again with a larger
+  buffer.
+- ``VSQLSetResult(Call, ValueType, Value, StrLen_or_Ind)`` sets the result,
+  which is cast to the return type in the same way as a parameter of
+  ``SQLBindParameter``. ``StrLen_or_Ind`` is the length of a string (or
+  ``SQL_NTS``), or ``SQL_NULL_DATA`` for ``NULL``. The result is ``NULL`` if
+  it's never set.
+- ``VSQLSetError(Call, Sqlstate, MessageText, TextLength)`` sets the exception
+  condition that the statement fails with. The SQLSTATE is 5 digits or upper
+  case letters, and can't start with ``00``, ``01`` or ``02`` (which aren't
+  errors), otherwise it's ``HY024``.
+
+The C function returns ``SQL_SUCCESS``, or ``SQL_ERROR`` to make the statement
+fail. The error is the one from ``VSQLSetError``, or from the last of these
+routines that failed (such as ``07009`` for an argument that doesn't exist),
+or ``38000`` (external routine exception) if there isn't one. The statement's
+diagnostics have its SQLSTATE and message, as for any other error.
+
+The C function is called on the thread that's executing the statement, while
+it's still executing. So it must not call any other routine with a handle of
+the same environment (including a different connection or statement), which
+would wait forever for the statement to finish.
+
+Without the macros, ``no_pennies`` is:
+
+.. code-block:: c
+
+   SQLRETURN no_pennies(VSQLHFUNC Call, SQLSMALLINT ArgumentCount,
+                        SQLPOINTER UserData) {
+     SQLDOUBLE amount;
+     SQLINTEGER ind;
+
+     (void)ArgumentCount;
+     (void)UserData;
+     if (VSQLGetArgument(Call, 1, SQL_DOUBLE, &amount, 0, &ind) != SQL_SUCCESS) {
+       return SQL_ERROR;
+     }
+     if (ind == SQL_NULL_DATA) {
+       return SQL_SUCCESS; /* the result is NULL */
+     }
+     if (amount < 0) {
+       VSQLSetError(Call, (SQLCHAR *)"22003", (SQLCHAR *)"amount is negative",
+                    SQL_NTS);
+       return SQL_ERROR;
+     }
+
+     amount = round(amount / 0.05) * 0.05;
+     return VSQLSetResult(Call, SQL_DOUBLE, &amount, 0);
+   }
+
+   VSQLCreateFunction(dbc,
+                      (SQLCHAR *)"no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION",
+                      SQL_NTS, no_pennies, NULL);
+
+Custom Function Macros
+^^^^^^^^^^^^^^^^^^^^^^
+
+``VSQL_FUNCTION(Name)`` declares a function called ``Name`` with the
+parameters ``Call``, ``ArgumentCount`` and ``UserData``. They're marked as
+maybe unused, so there are no ``-Wunused-parameter`` warnings for the ones
+that aren't used. It can be ``static``, or not if the function is registered
+from another file.
+
+``VSQL_CREATE_FUNCTION(ConnectionHandle, Prototype, Function)`` is
+``VSQLCreateFunction`` with a null terminated prototype and no ``UserData``.
+
+The other macros can only be used in a ``VSQL_FUNCTION``, since they use its
+``Call``. They're named after the SQL types, and each one uses the simplest C
+type for its SQL type, which won't change. If a better C type is added for an
+SQL type, it will be a new macro.
+
+Each ``VSQL_ARG_`` macro declares a variable called ``X`` (the name that's given
+to it), gets argument ``N`` (from 1) into it, and declares ``X_is_null``, which
+is ``1`` if the argument is ``NULL``, otherwise ``0``. A ``NULL`` argument
+leaves ``X`` as ``0`` (or an empty string), so ``X_is_null`` only needs to be
+checked when ``NULL`` matters, and it's fine not to use it. The argument is
+converted from the type of the parameter, so a macro doesn't have to match the
+parameter exactly (such as ``VSQL_ARG_DOUBLE_PRECISION`` for an ``INTEGER``
+parameter, or ``VSQL_ARG_VARCHAR`` for any type that can be cast to a string).
+If the argument can't be got (such as an argument number that doesn't exist,
+or a value that can't be converted), the C function returns ``SQL_ERROR``, so
+the statement fails with that error. They declare variables, so each name can
+only be used once, and they can't be the only statement of an ``if`` without
+braces.
+
+The strings (the exact numbers, character strings, binary strings and
+datetimes) are arrays on the stack, which also declare ``SQLINTEGER X_len``,
+the length of the value in octets (not including the null terminator). A value
+that doesn't fit is an error ``22001`` (string data, right truncation), rather
+than being cut short. Call ``VSQLGetArgument`` directly for a value that's too
+big for the stack, or has no maximum length.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Macro
+     - Declares
+   * - ``VSQL_ARG_SMALLINT(N, X)``
+     - ``SQLSMALLINT X``
+   * - ``VSQL_ARG_INTEGER(N, X)``
+     - ``SQLINTEGER X``
+   * - ``VSQL_ARG_BIGINT(N, X)``
+     - ``SQLBIGINT X``
+   * - ``VSQL_ARG_REAL(N, X)``
+     - ``SQLREAL X``
+   * - ``VSQL_ARG_DOUBLE_PRECISION(N, X)``
+     - ``SQLDOUBLE X``
+   * - ``VSQL_ARG_DECIMAL(N, X, Precision)``
+
+       ``VSQL_ARG_NUMERIC(N, X, Precision)``
+     - ``char X[Precision + 3]``, such as ``"-123.45"``
+   * - ``VSQL_ARG_DECFLOAT(N, X)``
+     - ``char X[64]``, such as ``"1.5"``
+   * - ``VSQL_ARG_BOOLEAN(N, X)``
+     - ``SQLSMALLINT X``, which is ``1`` for ``TRUE`` and ``0`` for ``FALSE``
+       (``UNKNOWN`` is ``NULL``)
+   * - ``VSQL_ARG_CHARACTER(N, X, Length)``
+
+       ``VSQL_ARG_VARCHAR(N, X, Length)``
+
+       ``VSQL_ARG_CLOB(N, X, Length)``
+     - ``char X[(Length + 1) * 4]``
+   * - ``VSQL_ARG_BINARY(N, X, Length)``
+
+       ``VSQL_ARG_VARBINARY(N, X, Length)``
+
+       ``VSQL_ARG_BLOB(N, X, Length)``
+     - ``unsigned char X[Length]``
+   * - ``VSQL_ARG_DATE(N, X)``
+     - ``char X[32]``, such as ``"2026-11-28"``
+   * - ``VSQL_ARG_TIME(N, X)``
+     - ``char X[48]``, such as ``"10:20:30.5"``
+   * - ``VSQL_ARG_TIME_WITH_TIME_ZONE(N, X)``
+     - ``char X[48]``, such as ``"10:20:30+05:30"``
+   * - ``VSQL_ARG_TIMESTAMP(N, X)``
+     - ``char X[64]``, such as ``"2026-11-28 10:20:30.123456"``
+   * - ``VSQL_ARG_TIMESTAMP_WITH_TIME_ZONE(N, X)``
+     - ``char X[64]``, such as ``"2026-11-28 10:20:30-08:00"``
+
+- ``Precision`` is the precision of the ``DECIMAL`` or ``NUMERIC`` parameter,
+  and the array has room for that many digits, a sign, a decimal point and the
+  null terminator.
+- A character string is null terminated (unless the ``SQL_ATTR_OUTPUT_NTS``
+  environment attribute is ``SQL_FALSE``), and ``Length`` is the length of the
+  parameter in characters. A character is up to 4 octets in UTF-8, so the
+  array has room for ``Length`` characters of 4 octets and the null terminator,
+  which is (L+1)×k in the standard (ISO/IEC 9075-3:2003, 5.15, SQL/CLI data
+  type correspondences, Table 45). A ``CHARACTER`` value keeps the spaces it's
+  padded with.
+- A binary string isn't null terminated, since it can have ``0x00`` octets, so
+  use ``X_len`` for its length. ``Length`` is the length of the parameter in
+  octets.
+- A datetime is its value without the literal around it (``"2026-11-28"``
+  rather than ``"DATE '2026-11-28'"``). ``WITH TIME ZONE`` values end with
+  their time zone.
+- A ``BOOLEAN`` is a ``SQLSMALLINT``, since Table 45 makes it a ``short``
+  (libvsql's other routines only get a ``BOOLEAN`` as a string, ``TRUE`` or
+  ``FALSE``).
+- There are no macros for an ``INTERVAL`` yet, since a prototype can't have an
+  interval type
+  (`#1929 <https://github.com/elliotchance/vsql/issues/1929>`_).
+
+Each ``VSQL_RETURN_`` macro returns from the C function, after it sets the
+result or the error. The value is cast to the return type of the function, in
+the same way as a parameter of ``SQLBindParameter``, so it doesn't have to be
+the same type (such as ``VSQL_RETURN_VARCHAR("2026-11-28")`` from a function
+that returns a ``DATE``, or ``VSQL_RETURN_DOUBLE_PRECISION`` from one that
+returns a ``NUMERIC(5,2)``):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Macro
+     - Returns
+   * - ``VSQL_RETURN_SMALLINT(Value)``
+     - ``Value`` as an ``SQLSMALLINT``
+   * - ``VSQL_RETURN_INTEGER(Value)``
+     - ``Value`` as an ``SQLINTEGER``
+   * - ``VSQL_RETURN_BIGINT(Value)``
+     - ``Value`` as an ``SQLBIGINT``
+   * - ``VSQL_RETURN_REAL(Value)``
+     - ``Value`` as an ``SQLREAL``
+   * - ``VSQL_RETURN_DOUBLE_PRECISION(Value)``
+     - ``Value`` as an ``SQLDOUBLE``
+   * - ``VSQL_RETURN_DECIMAL(Value)``
+
+       ``VSQL_RETURN_NUMERIC(Value)``
+
+       ``VSQL_RETURN_DECFLOAT(Value)``
+     - ``Value``, a null terminated string, such as ``"-123.45"``
+   * - ``VSQL_RETURN_BOOLEAN(Value)``
+     - ``TRUE`` if ``Value`` isn't ``0``, otherwise ``FALSE``
+   * - ``VSQL_RETURN_CHARACTER(Value)``
+
+       ``VSQL_RETURN_VARCHAR(Value)``
+
+       ``VSQL_RETURN_CLOB(Value)``
+     - ``Value``, a null terminated string
+   * - ``VSQL_RETURN_BINARY(Value, Length)``
+
+       ``VSQL_RETURN_VARBINARY(Value, Length)``
+
+       ``VSQL_RETURN_BLOB(Value, Length)``
+     - ``Length`` octets from ``Value``
+   * - ``VSQL_RETURN_DATE(Value)``
+
+       ``VSQL_RETURN_TIME(Value)``
+
+       ``VSQL_RETURN_TIME_WITH_TIME_ZONE(Value)``
+
+       ``VSQL_RETURN_TIMESTAMP(Value)``
+
+       ``VSQL_RETURN_TIMESTAMP_WITH_TIME_ZONE(Value)``
+     - ``Value``, a null terminated string, such as ``"2026-11-28"`` or
+       ``"2026-11-28 10:20:30"``
+   * - ``VSQL_RETURN_NULL()``
+     - ``NULL``
+   * - ``VSQL_RETURN_ERROR(Sqlstate, Message)``
+     - ``SQL_ERROR``, so the statement fails with the SQLSTATE and message (null
+       terminated strings)
+
+For anything the macros don't cover, such as getting an argument into a field
+of a struct, call the routines directly, which can be mixed with the macros.
+
 Example
 -------
 

@@ -63,7 +63,7 @@ A string of any type that's longer than a quarter of a page (1024 bytes, with
 the default page size) is stored outside of its row, so that reading the row
 doesn't read it. A long ``CHARACTER LARGE OBJECT`` is only read when it's used,
 such as when the result is read, and an application can read part of it at a
-time instead (see :ref:`language-v:Large Objects`). Other
+time instead (see :ref:`v-api:Large Objects`). Other
 string types are read with the row.
 
 A ``CHARACTER LARGE OBJECT`` can't be in a ``PRIMARY KEY``, a ``UNIQUE`` or

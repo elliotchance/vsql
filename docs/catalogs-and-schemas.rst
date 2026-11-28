@@ -29,7 +29,7 @@ More files are attached:
      $ vsql cli main.vsql archive.vsql
 
 - In V, with ``Connection.add_catalog()``, which names the catalog itself (see
-  :ref:`language-v:Catalogs`):
+  :ref:`v-api:Catalogs`):
 
   .. code-block:: v
 

@@ -105,7 +105,7 @@ Handling Errors
 
 In V, an error is an ``SQLState``, which can be checked by its type (such as
 ``vsql.SQLState42P01``) or by its ``code()`` (see
-:ref:`language-v:Errors and Warnings`).
+:ref:`v-api:Errors and Warnings`).
 
 This includes errors that aren't caused by the SQL itself, such as reading a
 file (``58030``) or a file that isn't a vsql database (``XX001``). The only

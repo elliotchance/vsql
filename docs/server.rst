@@ -121,7 +121,7 @@ Embedding the Server
 --------------------
 
 The server can also be started from your own V application with
-``vsql.new_server()`` (see :ref:`language-v:Running a Server`).
+``vsql.new_server()`` (see :doc:`v-server`).
 
 Unlike ``vsql server``, the server doesn't add ``FROM singlerow`` to a ``SELECT``
 without a ``FROM`` unless ``select_without_from`` is set, and doesn't ignore PostgreSQL's ``SET``

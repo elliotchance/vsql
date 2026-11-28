@@ -58,7 +58,7 @@ image, and ``v install elliotchance.vsql`` for V programs. See :doc:`install`.
 Which languages can use it?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-V (see :doc:`language-v`) and C or C++ (see :doc:`language-c`). There are also
+:doc:`V <language-v>` and :doc:`C or C++ <language-c>`. There are also
 libraries for Go, Python, Java, Rust, Node.js and Swift (see
 :doc:`embedding`).
 Any other language that can connect to PostgreSQL can use :doc:`server`.

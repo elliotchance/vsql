@@ -79,7 +79,7 @@ How the warnings of a statement reach you depends on how it's run:
 - :doc:`cli` prints a ``Warning`` line for each warning (and a ``Notice`` line
   for ``02000``) before the result. ``vsql in`` prints a ``WARNING`` line for
   each one (and a ``NOTICE`` line with ``-verbose``).
-- In V (see :doc:`language-v`), ``Connection.warnings`` has the warnings, and
+- In :doc:`V <language-v>`, ``Connection.warnings`` has the warnings, and
   ``Connection.more_conditions`` is true when some were dropped because of the
   limit. They aren't cleared before each statement, so call
   ``clear_warnings()`` before the statements that you want the warnings of.

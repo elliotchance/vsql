@@ -1,5 +1,5 @@
-Language: Node.js
-=================
+Node.js
+=======
 
 `vsql-node <https://github.com/elliotchance/vsql-node>`_ is a Node.js driver.
 It's built on libvsql (see :doc:`language-c`), which is compiled into the

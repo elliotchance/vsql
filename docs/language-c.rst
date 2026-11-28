@@ -1,10 +1,19 @@
-Language: C/C++
-===============
+C/C++
+=====
 
 C and C++ programs use libvsql, a shared library that provides the routines of
 the SQL/CLI (ISO/IEC 9075-3, the "Call-Level Interface"). Since it's a C
 library, it can also be used from any other language that can call C
 functions.
+
+A C program can also have its SQL embedded in its source, or written in
+SQL-client modules:
+
+.. toctree::
+   :maxdepth: 1
+
+   embedded-sql-c.rst
+   sql-client-modules.rst
 
 .. contents::
 
@@ -189,7 +198,7 @@ Attribute                              Value
 Example
 -------
 
-``example.c`` is ``examples/simple.v`` (a V program, see :doc:`language-v`),
+``example.c`` is ``examples/simple.v`` (a :doc:`V <language-v>` program),
 written against libvsql:
 
 .. literalinclude:: ../libvsql/example.c

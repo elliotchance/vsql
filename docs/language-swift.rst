@@ -1,5 +1,5 @@
-Language: Swift
-===============
+Swift
+=====
 
 `vsql-swift <https://github.com/elliotchance/vsql-swift>`_ is a Swift package
 (the ``VSQL`` library). It's built on libvsql (see :doc:`language-c`), which is

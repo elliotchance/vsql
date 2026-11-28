@@ -80,8 +80,8 @@ For example:
    	return vsql.new_varchar_value(ctx.current_timestamp()!.str())
    })!
 
-A function must return a value to match the return type. See the full list of
-``Value`` constructors in :doc:`language-v`.
+A function must return a value to match the return type. The ``new_*``
+functions that make a ``Value`` are in :ref:`language-v:Reading Rows`.
 
 See also
 `examples/custom-functions.v <https://github.com/elliotchance/vsql/blob/main/examples/custom-functions.v>`_.

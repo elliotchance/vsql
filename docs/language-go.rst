@@ -1,5 +1,5 @@
-Language: Go
-============
+Go
+==
 
 `vsql-go <https://github.com/elliotchance/vsql-go>`_ is a driver for Go's
 `database/sql <https://pkg.go.dev/database/sql>`_ package. It's built on

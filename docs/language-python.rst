@@ -1,5 +1,5 @@
-Language: Python
-================
+Python
+======
 
 `vsql-python <https://github.com/elliotchance/vsql-python>`_ is a
 `DB-API 2.0 (PEP 249) <https://peps.python.org/pep-0249/>`_ driver. It's built

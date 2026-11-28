@@ -13,7 +13,7 @@ Part 3 (SQL/CLI) defines routines for using SQL from another programming
 language. ``make libvsql`` builds ``bin/libvsql.so`` (``bin/libvsql.dylib`` on
 macOS, ``bin/libvsql.dll`` on Windows), a shared library that provides them for
 C (Feature C002, "CLI routine invocation in C"). The declarations are in
-``libvsql/libvsql.h``, which is C99, and :doc:`language-c` shows how to use
+``libvsql/libvsql.h``, which is C99, and the :doc:`C/C++ page <language-c>` shows how to use
 them. The ``ServerName`` for ``SQLConnect`` is the path to the database file
 (or ``:memory:``), and an empty ``ServerName`` connects to a new in-memory
 database. A ``ServerName`` can be at most 128 bytes (otherwise it's ``HY090``),

@@ -322,7 +322,7 @@ the path):
 (``examples/all/main.v``, see ``scripts/all-examples.sh``), so vsql is only
 built once for them. Each example has a ``main()`` and an ``example()``, and
 they can't have the same names as each other at the top level otherwise. It
-also runs the C examples in :doc:`language-c`, :doc:`sql-client-modules` and
+also runs the C examples in the :doc:`C/C++ page <language-c>`, :doc:`sql-client-modules` and
 :doc:`embedded-sql-c`, with ``make libvsql-example``, ``make module-example``
 and ``make embed-example``.
 
@@ -379,7 +379,7 @@ depends on.
 
 The tests, ``libvsql/example.c`` and ``libvsql/libvsql.h`` must be C99, so
 they're compiled with ``-std=c99 -pedantic-errors -Wall -Wextra -Werror``.
-``make examples-test`` runs the example in :doc:`language-c`, and also compiles
+``make examples-test`` runs the example in the :doc:`C/C++ page <language-c>`, and also compiles
 ``libvsql/example.c`` as C++ (``-std=c++11``).
 
 module-test

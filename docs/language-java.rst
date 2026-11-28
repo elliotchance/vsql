@@ -1,5 +1,5 @@
-Language: Java
-==============
+Java
+====
 
 `vsql-java <https://github.com/elliotchance/vsql-java>`_ is a JDBC driver. It's
 built on libvsql (see :doc:`language-c`), which is in the jar for Linux, macOS

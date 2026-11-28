@@ -1,5 +1,5 @@
-Virtual Tables
-==============
+V Virtual Tables
+================
 
 Virtual tables allow you to register tables that have their rows provided at the
 time of a ``SELECT``:

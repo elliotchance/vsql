@@ -1,5 +1,5 @@
-Custom Functions
-================
+V Custom Functions
+==================
 
 You can create custom functions to use in expressions:
 
@@ -81,7 +81,7 @@ For example:
    })!
 
 A function must return a value to match the return type. The ``new_*``
-functions that make a ``Value`` are in :ref:`language-v:Reading Rows`.
+functions that make a ``Value`` are in :ref:`v-api:Reading Rows`.
 
 See also
 `examples/custom-functions.v <https://github.com/elliotchance/vsql/blob/main/examples/custom-functions.v>`_.

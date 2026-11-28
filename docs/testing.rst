@@ -1199,7 +1199,7 @@ Coverage in `sql-test`_.
 vorm-test
 ---------
 
-``vorm/vorm_test.v`` tests the ORM driver (see :doc:`language-v`) with V's
+``vorm/vorm_test.v`` tests the ORM driver (see :doc:`v-orm`) with V's
 ``sql db { ... }`` syntax. It's run as part of ``make test``, or on its own
 with:
 

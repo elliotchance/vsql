@@ -56,7 +56,7 @@ resolved when it's executed (which is what ``query()`` on the ``Connection``
 does).
 
 A statement can have many dynamic parameters. This is also what
-:doc:`language-c` uses for ``SQLPrepare`` and ``SQLBindParameter``:
+the :doc:`C library <language-c>` uses for ``SQLPrepare`` and ``SQLBindParameter``:
 
 .. code-block:: v
 

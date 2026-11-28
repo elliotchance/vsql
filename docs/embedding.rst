@@ -5,14 +5,14 @@ vsql can be embedded in a program, so there's no server to run. C and C++
 programs use libvsql, the SQL/CLI library, and the libraries for the other
 languages (except V) are built on it:
 
-- :doc:`V <language-v>`: the ``vsql`` module (with V's ORM).
 - :doc:`C/C++ <language-c>`: the SQL/CLI routines.
 - :doc:`Go <language-go>`: a ``database/sql`` driver.
-- :doc:`Python <language-python>`: a DB-API 2.0 (PEP 249) driver.
 - :doc:`Java <language-java>`: a JDBC driver.
-- :doc:`Rust <language-rust>`: a crate with an API like rusqlite.
 - :doc:`Node.js <language-node>`: a synchronous driver like better-sqlite3.
+- :doc:`Python <language-python>`: a DB-API 2.0 (PEP 249) driver.
+- :doc:`Rust <language-rust>`: a crate with an API like rusqlite.
 - :doc:`Swift <language-swift>`: a package that can decode rows as ``Decodable``.
+- :doc:`V <language-v>`: the ``vsql`` module (with V's ORM).
 
 From V, you can also add your own SQL functions (see :doc:`custom-functions`)
 and tables backed by your own code (see :doc:`virtual-tables`). From C, SQL can
@@ -22,15 +22,11 @@ in the C source (see :doc:`embedded-sql-c`).
 .. toctree::
    :maxdepth: 1
 
-   language-v.rst
-   custom-functions.rst
-   virtual-tables.rst
    language-c.rst
-   sql-client-modules.rst
-   embedded-sql-c.rst
    language-go.rst
-   language-python.rst
    language-java.rst
-   language-rust.rst
    language-node.rst
+   language-python.rst
+   language-rust.rst
    language-swift.rst
+   language-v.rst

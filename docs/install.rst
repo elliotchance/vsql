@@ -96,8 +96,8 @@ See :doc:`docker` for more information.
 V Package Manager
 -----------------
 
-This is the best method if you intend to build V applications using it as a
-library (see :doc:`language-v`):
+This is the best method if you intend to build :doc:`V applications <language-v>` using it
+as a library:
 
 .. code-block:: sh
 

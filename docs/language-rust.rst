@@ -1,5 +1,5 @@
-Language: Rust
-==============
+Rust
+====
 
 `vsql-rust <https://github.com/elliotchance/vsql-rust>`_ is the ``vsql`` crate,
 with an API that follows `rusqlite <https://docs.rs/rusqlite>`_. It's built on

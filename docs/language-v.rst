@@ -1,10 +1,19 @@
-Language: V
-===========
+V
+=
 
 vsql is written in V, so a V program uses it directly as the ``vsql`` module,
 with no other library or SDK. It can run SQL statements, or use V's built-in ORM
 (see `ORM`_). This page explains the whole API, and every function and type is
 listed in the reference at the end.
+
+A V program can also add its own SQL functions and tables backed by its own
+code:
+
+.. toctree::
+   :maxdepth: 1
+
+   custom-functions.rst
+   virtual-tables.rst
 
 .. contents::
 

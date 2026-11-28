@@ -12,7 +12,7 @@ the core SQL language. It's also the most relevant part for this project.
 
 vsql works against **SQL:2023** (ISO/IEC 9075-2:2023), as well as
 `Part 3: Call-Level Interface (SQL/CLI) <https://www.iso.org/standard/63557.html>`_
-for :doc:`language-c`, and
+for the :doc:`C library <language-c>`, and
 `Part 11: Information and Definition Schemas (SQL/Schemata) <https://www.iso.org/standard/63565.html>`_
 for the ``INFORMATION_SCHEMA``. Each part is pinned to one edition (Part 2 is
 ISO/IEC 9075-2:2023, Part 1 is ISO/IEC 9075-1:2023, Part 3 is the SQL:2003

@@ -174,8 +174,6 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 			}
 		}
 
-		// The columns of the filter are also aggregated, so they're used to find
-		// the query that it's an aggregate of.
 		compile_filter(mut c, e.filter, e.pstr(c.params))!
 
 		typ := if func_name in binary_set_functions {

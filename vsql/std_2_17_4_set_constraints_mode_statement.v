@@ -27,11 +27,9 @@ struct SetConstraintsModeStatement {
 // ISO/IEC 9075-2:2023, 4.25.2, Checking of constraints
 // ISO/IEC 9075-2:2023, 17.4, <set constraints mode statement>, General Rules, 2 and 3
 fn (stmt SetConstraintsModeStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
-	// What this changes outlives the statement (see arena_pause).
-	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
-	}
+	// The modes and checks outlive the statement, so the functions that change
+	// them pause the arena (see arena_pause). The copies that are kept to undo
+	// them are in the statement's arena.
 	t := start_timer()
 
 	conn.open_write_connection()!
@@ -59,9 +57,17 @@ fn (stmt SetConstraintsModeStatement) execute(mut conn Connection, _ map[string]
 
 	if !stmt.is_deferred {
 		conn.check_deferred_constraints() or {
+			// The map that's replaced is freed, since -autofree doesn't free a
+			// field that's replaced (https://github.com/vlang/v/issues/32943).
+			// The loop copies each name, so only the map is copied with the
+			// arena paused.
 			for catalog_name, mut catalog in conn.catalogs {
-				catalog.storage.constraint_modes = old_modes[catalog_name].clone()
-				catalog.storage.deferred_checks = old_checks[catalog_name].clone()
+				modes := old_modes[catalog_name]
+				arena_h := arena_pause()
+				unsafe { free_map(&catalog.storage.constraint_modes) }
+				catalog.storage.constraint_modes = modes.clone()
+				arena_resume(arena_h)
+				catalog.storage.set_deferred_checks(old_checks[catalog_name])
 			}
 			return err
 		}

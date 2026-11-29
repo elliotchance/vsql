@@ -309,7 +309,8 @@ leak-test:
 
 # autofree-test runs the SQL tests with AUTOFREE_OPTIONS, and a new arena for
 # each statement that's freed when the statement ends (-d vsql_arena_debug),
-# so that AddressSanitizer fails on memory that's used after it's freed. They
+# so that AddressSanitizer fails on memory that's used after it's freed (and,
+# on Linux, LeakSanitizer fails on memory that isn't freed). They
 # run as AUTOFREE_SHARDS processes, AUTOFREE_JOBS at a time (see
 # scripts/autofree-test.sh).
 AUTOFREE_SHARDS = 300

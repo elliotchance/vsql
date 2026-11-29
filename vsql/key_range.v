@@ -216,19 +216,22 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 	}
 
 	// Without the scopes of the queries that contain this one, a column of
-	// another query is an unknown column rather than an outer reference.
-	// The copy works around https://github.com/vlang/v/issues/32944
-	// (-autofree): the assignment below would free the scopes.
+	// another query is an unknown column rather than an outer reference. They're
+	// moved aside, and put back afterwards (see push_subquery_scope).
+	scopes := conn.subquery_scopes.len
+	moved := unsafe { C.malloc(uint(if scopes > 0 { scopes } else { 1 }) * sizeof(SubqueryScope)) }
+	if scopes > 0 {
+		unsafe { vmemcpy(moved, &conn.subquery_scopes[0], scopes * int(sizeof(SubqueryScope))) }
+	}
+	conn.subquery_scopes.trim(0)
 	// What's put back on the connection outlives the statement (see
 	// arena_pause).
 	h := arena_pause()
-	subquery_scopes := own_array(conn.subquery_scopes)
 	subquery_tables := conn.subquery_tables.clone()
-	conn.subquery_scopes = []
 	arena_resume(h)
 	defer {
+		conn.restore_subquery_scopes(0, moved, scopes)
 		dh := arena_pause()
-		conn.subquery_scopes = subquery_scopes
 		conn.subquery_tables = subquery_tables
 		arena_resume(dh)
 	}

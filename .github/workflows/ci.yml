@@ -305,7 +305,7 @@ jobs:
   # vsql built without a garbage collector (-autofree, with the statement
   # arena), under AddressSanitizer: "make leak-test" fails if anything that
   # vsql allocates isn't freed, and "make autofree-test" runs the SQL tests and
-  # fails if memory is used after it's freed. It needs fixes to V that aren't in
+  # fails if memory is used after it's freed, or isn't freed. It needs fixes to V that aren't in
   # V master yet, so V is pinned (V_COMMIT, built from the generated C of VC,
   # see setup-v.sh) and the patches in v-patches/ are applied to it. When a
   # patch is merged into V, it's removed, and the pin moves forward to a V that

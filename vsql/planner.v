@@ -674,9 +674,22 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 			features:       own_array(col.features)
 		}
 		if conn.collect_columns {
-			// The map outlives the statement (see arena_pause).
+			// The map outlives the statement (see arena_pause). The key is made
+			// in the statement's arena, and the map keeps a copy.
+			key := columns[i].name.id()
+			source := col.name.id()
 			ch := arena_pause()
-			conn.correlated_columns[columns[i].name.id()] << col.name.id()
+			if key !in conn.correlated_columns {
+				conn.correlated_columns[key] = []string{}
+			}
+			mut sources := unsafe { &conn.correlated_columns[key] }
+			$if autofree {
+				// The list frees the memory it outgrows (see free_when_grown).
+				unsafe {
+					sources.flags |= .noslices
+				}
+			}
+			sources << source.clone()
 			arena_resume(ch)
 		}
 	}
@@ -1088,11 +1101,10 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 	mut conn := table.conn
 	// What's put back on the connection outlives the statement (see
 	// arena_pause).
-	// The map is cleared rather than replaced, and the warnings that compiling
-	// added are freed when the copy is put back, since -autofree doesn't free a
+	// The map is cleared rather than replaced, since -autofree doesn't free a
 	// field that's replaced (https://github.com/vlang/v/issues/32943).
+	warnings := conn.save_warnings()
 	h := arena_pause()
-	warnings := conn.warnings.clone()
 	conn.collect_columns = true
 	conn.collected_columns.clear()
 	arena_resume(h)
@@ -1102,10 +1114,8 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 		conn.collect_columns = false
 		conn.collected_columns.clear()
 		conn.collected_subquery = false
-		conn.warnings.trim(0)
-		unsafe { conn.warnings.free() }
-		conn.warnings = warnings
 		arena_resume(dh)
+		conn.restore_warnings(warnings)
 	}
 
 	for i in 1 .. end {

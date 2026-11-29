@@ -41,6 +41,17 @@ fn sql_test_dir() string {
 	return os.join_path(os.temp_dir(), 'vsql-sql-test-${os.getpid()}')
 }
 
+// sql_test_page_size is the page size of sql_test_options.
+const sql_test_page_size = 256
+
+// free_sql_test_options frees the mutex of options (see sql_test_options), once
+// every connection that used them is closed.
+fn free_sql_test_options(options ConnectionOptions) {
+	mut mutex := options.mutex
+	mutex.destroy()
+	unsafe { free(mutex) }
+}
+
 // sql_test_options are the connection options for every test. Small pages make
 // even small tests split pages and store large values across several pages. A
 // test runs its connections one statement at a time, so CREATE INDEX can't wait
@@ -48,7 +59,7 @@ fn sql_test_dir() string {
 // it and read again.
 fn sql_test_options() ConnectionOptions {
 	mut options := default_connection_options()
-	options.page_size = 256
+	options.page_size = sql_test_page_size
 	options.create_index_timeout = 0
 	options.cache_size = 4
 

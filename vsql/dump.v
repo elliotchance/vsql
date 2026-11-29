@@ -223,6 +223,23 @@ fn (s DumpSchema) names() []string {
 // statement from split_statements. A pattern of include that doesn't match
 // anything is an error, and INFORMATION_SCHEMA can't be included.
 pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
+	// It runs in the statement arena (with -d vsql_arena), like a statement,
+	// except for what it writes to w (see write_line).
+	if conn.arena_begin() {
+		conn.dump_objects(mut w, options) or {
+			conn.arena_pop()
+			e := conn.error_copy(err)
+			conn.arena_release()
+			return e
+		}
+		conn.arena_pop()
+		conn.arena_release()
+		return
+	}
+	conn.dump_objects(mut w, options)!
+}
+
+fn (mut conn Connection) dump_objects(mut w io.Writer, options DumpOptions) ! {
 	if options.data_only && options.schema_only {
 		return error('data_only and schema_only cannot be used together')
 	}
@@ -490,7 +507,13 @@ fn write_indexes(mut w io.Writer, indexes []Index, options DumpOptions) !bool {
 }
 
 fn write_line(mut w io.Writer, line string) ! {
-	w.write('${line}\n'.bytes())!
+	bytes := '${line}\n'.bytes()
+	// What w keeps is outside of the statement arena (see Connection.dump).
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	w.write(bytes)!
 }
 
 // split_statements splits a SQL script into its statements, which are separated

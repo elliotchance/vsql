@@ -835,17 +835,19 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
 		tables:  scope.tables
 		context: scope.context
 	}
-	// The scopes are put back on the connection, which outlives the statement
-	// (see arena_pause).
-	h := arena_pause()
-	scopes := c.conn.subquery_scopes.clone()
-	c.conn.subquery_scopes = scopes[..i].clone()
-	arena_resume(h)
+	// The scopes of the queries inside that one are moved aside while it's
+	// compiled, and put back afterwards (see push_subquery_scope).
+	inner := c.conn.subquery_scopes.len - i
+	moved := unsafe { C.malloc(uint(inner) * sizeof(SubqueryScope)) }
+	unsafe {
+		vmemcpy(moved, &c.conn.subquery_scopes[i], inner * int(sizeof(SubqueryScope)))
+	}
+	c.conn.subquery_scopes.trim(i)
 	compiled := e.compile_column(mut outer) or {
-		c.conn.subquery_scopes = scopes
+		c.conn.restore_subquery_scopes(i, moved, inner)
 		return err
 	}
-	c.conn.subquery_scopes = scopes
+	c.conn.restore_subquery_scopes(i, moved, inner)
 	c.conn.vary_subqueries(i)
 
 	return CompileResult{
@@ -855,6 +857,18 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
 		typ:          compiled.typ
 		contains_agg: false
 	}
+}
+
+// restore_subquery_scopes puts back the scopes that Identifier.compile_outer
+// moved aside, on top of the first len.
+fn (mut conn Connection) restore_subquery_scopes(len int, moved voidptr, inner int) {
+	h := arena_pause()
+	conn.subquery_scopes.trim(len)
+	unsafe {
+		conn.subquery_scopes.push_many(moved, inner)
+		C.free(moved)
+	}
+	arena_resume(h)
 }
 
 // id is the internal canonical name. How it is represented in memory during

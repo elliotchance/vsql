@@ -72,6 +72,7 @@ fn (mut c Connection) free_kept_arena(h voidptr) {
 		return
 	}
 	list_h := arena_pause()
+	free_when_grown(mut c.deferred_arenas)
 	c.deferred_arenas << h
 	arena_resume(list_h)
 }
@@ -460,6 +461,7 @@ fn (mut c Connection) scratch_arena_begin() voidptr {
 	} $else {
 		if c.scratch_depth >= c.scratch_arenas.len {
 			ph := arena_pause()
+			free_when_grown(mut c.scratch_arenas)
 			c.scratch_arenas << voidptr(0)
 			arena_resume(ph)
 		}
@@ -470,6 +472,7 @@ fn (mut c Connection) scratch_arena_begin() voidptr {
 	}
 	c.scratch_depth++
 	ph := arena_pause()
+	free_when_grown(mut c.scratch_closures)
 	c.scratch_closures << tracked_closures(&c.lifetime)
 	arena_resume(ph)
 	unsafe { v_arena_push(h) }
@@ -500,6 +503,7 @@ fn (mut c Connection) scratch_arena_release(h voidptr) {
 	// Connection.run_frame), so the arena is kept until then.
 	if tracked_closures(&c.lifetime) > closures {
 		ah := arena_pause()
+		free_when_grown(mut c.deferred_arenas)
 		c.deferred_arenas << h
 		arena_resume(ah)
 		$if !vsql_arena_debug ? {
@@ -631,6 +635,8 @@ fn (mut f Storage) free_heap() {
 		}
 		f.snapshot.free_saved()
 		f.free_file_pager()
+		free_sequence_values(mut f.sequence_values)
+		unsafe { f.transaction_snapshot.active.free() }
 		unsafe {
 			free_map(&f.log.synced_pages)
 			free_map(&f.log.unsynced_pages)
@@ -640,7 +646,6 @@ fn (mut f Storage) free_heap() {
 			free_map(&f.btree.written_keys)
 			free_map(&f.transaction_pages)
 			free_map(&f.transaction_keys)
-			free_map(&f.sequence_values)
 			free_map(&f.constraint_modes)
 			free_map(&f.deferred_checks)
 		}
@@ -739,6 +744,7 @@ fn (mut c Connection) arena_close() {
 		handles << c.savepoints[i].arena
 	}
 	handles << c.error_arena
+	handles << c.warnings_arena
 	handles << c.last_vacuum_arena
 	handles << c.last_vacuum_analyze_arena
 	for _, cursor in c.cursors {
@@ -748,6 +754,7 @@ fn (mut c Connection) arena_close() {
 	for _, catalog in c.catalogs {
 		handles << catalog.storage.chunk_arena
 		handles << catalog.storage.definitions_arena
+		handles << catalog.storage.checks_arena
 	}
 	$if autofree {
 		for _, mut catalog in c.catalogs {
@@ -779,6 +786,11 @@ fn (mut c Connection) arena_close() {
 			c.scratch_closures.free()
 			c.deferred_arenas.free()
 			c.statement_cache.slots.free()
+			// Each scope is in the arena of a statement (see
+			// push_subquery_scope).
+			c.subquery_scopes.free()
+			// What the warnings have is in warnings_arena (see push_warning).
+			c.warnings.free()
 		}
 	}
 	for h in handles {

@@ -62,11 +62,8 @@ fn (stmt StartTransactionStatement) execute(mut conn Connection, params map[stri
 // That also unlocks the file, and if the next one can't start then the last one
 // has still ended.
 fn (mut conn Connection) chain_transaction(characteristics TransactionCharacteristics, constraint_modes map[string]map[string]bool) ! {
-	// What this changes outlives the statement (see arena_pause).
-	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
-	}
+	// The functions that it calls pause the arena for what they keep (see
+	// arena_pause).
 	conn.take_isolation_error()!
 	conn.finish_write(true)!
 	if !characteristics.isolation_level.locks_transaction() {
@@ -74,8 +71,15 @@ fn (mut conn Connection) chain_transaction(characteristics TransactionCharacteri
 	}
 	conn.start_transaction(characteristics.isolation_level)!
 	conn.initiate_transaction(characteristics)
+	// The map that's replaced is freed, since -autofree doesn't free a field
+	// that's replaced (https://github.com/vlang/v/issues/32943). The loop copies
+	// each name, so only the map is copied with the arena paused.
 	for name, mut catalog in conn.catalogs {
-		catalog.storage.constraint_modes = constraint_modes[name].clone()
+		modes := constraint_modes[name]
+		arena_h := arena_pause()
+		unsafe { free_map(&catalog.storage.constraint_modes) }
+		catalog.storage.constraint_modes = modes.clone()
+		arena_resume(arena_h)
 	}
 }
 
@@ -132,11 +136,9 @@ fn (mut catalog CatalogConnection) start_transaction(level IsolationLevel) ! {
 // (see TransactionState) active, so that it can write. It must be called with
 // the write connection open.
 fn (mut f Storage) begin_transaction() ! {
-	// What this changes outlives the statement (see arena_pause).
-	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
-	}
+	// It isn't paused (see arena_pause): what it changes that outlives the
+	// statement is in place, or written by functions that pause for it (see
+	// take_snapshot).
 	// isolation_start registers the transaction, then transaction_state ensures
 	// that future calls to isolation_start for individual operations use the
 	// same isolation scope (the transaction).

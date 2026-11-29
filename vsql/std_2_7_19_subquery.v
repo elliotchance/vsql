@@ -128,9 +128,7 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	outer_aggregates := c.conn.subquery_scopes.map(it.aggregates.len)
 	// The stack outlives the statement, even though each scope is popped (see
 	// arena_pause). A pop can also shrink it.
-	h := arena_pause()
-	c.conn.subquery_scopes << scope
-	arena_resume(h)
+	c.conn.push_subquery_scope(scope)
 	plan := create_query_expression_plan(*e.query, c.params, mut c.conn, Correlation{}) or {
 		eh := arena_pause()
 		c.conn.subquery_scopes.pop()
@@ -206,13 +204,10 @@ fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 		}
 	}
 
-	// The stack outlives the statement (see arena_pause).
-	h := arena_pause()
-	conn.subquery_scopes << SubqueryScope{
+	conn.push_subquery_scope(SubqueryScope{
 		...plan.scope
 		row: data
-	}
-	arena_resume(h)
+	})
 	defer {
 		dh := arena_pause()
 		conn.subquery_scopes.pop()
@@ -372,4 +367,15 @@ fn row_subquery_values(mut conn Connection, plan SubqueryPlan, data Row) ![]Valu
 	}
 
 	return rows[0]
+}
+
+// push_subquery_scope puts a scope on top of Connection.subquery_scopes. The
+// stack outlives the statement (see arena_pause), but the scope is only used
+// while it's on the stack, so it's moved there rather than copied (which would
+// copy everything that it has, and -autofree wouldn't free it).
+fn (mut conn Connection) push_subquery_scope(scope SubqueryScope) {
+	h := arena_pause()
+	free_when_grown(mut conn.subquery_scopes)
+	unsafe { conn.subquery_scopes.push_many(&scope, 1) }
+	arena_resume(h)
 }

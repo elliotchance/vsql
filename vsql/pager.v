@@ -192,8 +192,10 @@ fn (mut p MemoryPager) replace_pages(pages []Page, root int) ! {
 		arena_resume(h)
 	}
 	free_dirty_pages(mut p.dirty)
-	for i, page in pages {
-		p.dirty[i] = page.clone()
+	// The pages are indexed, since "for page in" would copy each one (with
+	// -autofree), which isn't freed while the arena is paused.
+	for i in 0 .. pages.len {
+		p.dirty[i] = pages[i].clone()
 	}
 	p.total = pages.len
 	p.root_page = root
@@ -384,6 +386,7 @@ fn (mut p FilePager) retire_cached(page_number int) {
 		retired := unsafe { &[]u8(C.malloc(sizeof([]u8))) }
 		unsafe { vmemcpy(retired, data, int(sizeof([]u8))) }
 		data.flags.set(.nofree)
+		free_when_grown(mut p.retired)
 		p.retired << voidptr(retired)
 	}
 }
@@ -538,7 +541,9 @@ fn (mut p FilePager) drop_dirty(root_page int, free_page int) {
 			p.undo[page_number] = data
 		}
 	}
-	p.dirty = map[int][]u8{}
+	// The map is cleared rather than replaced, since -autofree doesn't free a
+	// field that's replaced (https://github.com/vlang/v/issues/32943).
+	p.dirty.clear()
 	p.total_pages = p.file_total_pages
 	p.root_page = root_page
 	p.free = free_page
@@ -578,12 +583,14 @@ fn (mut p FilePager) set_root_page(page_number int) ! {
 }
 
 fn (mut p FilePager) free_page(page_number int) ! {
+	// The page is made in the statement's arena, and store_page copies it.
+	page := new_free_page(p.free, p.page_size)
 	// What this changes outlives the statement (see arena_pause).
 	arena_h := arena_pause()
 	defer {
 		arena_resume(arena_h)
 	}
-	p.store_page(page_number, new_free_page(p.free, p.page_size))!
+	p.store_page(page_number, page)!
 	p.free = page_number
 }
 
@@ -620,11 +627,8 @@ fn (mut p FilePager) truncate(total_pages int) {
 }
 
 fn (mut p FilePager) replace_pages(pages []Page, root int) ! {
-	// What this changes outlives the statement (see arena_pause).
-	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
-	}
+	// It isn't paused (see arena_pause): store_page pauses for what it keeps,
+	// and the copies that the loop makes are freed with the statement.
 	for i, page in pages {
 		p.store_page(i, page)!
 	}

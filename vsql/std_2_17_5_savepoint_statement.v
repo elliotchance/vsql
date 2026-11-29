@@ -70,9 +70,12 @@ fn (stmt SavepointStatement) execute(mut conn Connection, _ map[string]Value, el
 			savepoint.catalogs[name.clone()] = catalog.storage.savepoint_state()
 		}
 		kept_arena_end(h, paused)
-		// The list of savepoints outlives the statement (see arena_pause).
+		// The list of savepoints outlives the statement (see arena_pause). The
+		// savepoint is moved there as it is (what it has is in its own arena),
+		// since << would copy what it has.
 		list_h := arena_pause()
-		conn.savepoints << savepoint
+		free_when_grown(mut conn.savepoints)
+		unsafe { conn.savepoints.push_many(&savepoint, 1) }
 		arena_resume(list_h)
 	}
 

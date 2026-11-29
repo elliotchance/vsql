@@ -232,6 +232,11 @@ pub mut:
 	// arbitrary process defined by the application. Instead, you should call
 	// clear_warnings() before starting a block of work.
 	warnings []Condition
+	// warnings_arena has what the conditions of warnings have (-d vsql_arena,
+	// see add_warning), and dropped_warnings is how many of them have been
+	// dropped from warnings since the arena was made.
+	warnings_arena   voidptr
+	dropped_warnings int
 	// more_conditions is true if a warning has been dropped from warnings since
 	// the last clear_warnings(), because there were more than the limit.
 	//
@@ -303,9 +308,13 @@ fn open_database_named(path string, catalog_name string, options ConnectionOptio
 	if init_schema {
 		// The file is kept, but the connection must release its session lock.
 		conn.query('CREATE SCHEMA public') or {
-			// The error is in the connection's error arena, which close frees.
+			// The error is in the connection's error arena, which close frees,
+			// so it's copied to the heap. The condition that it's copied
+			// through isn't kept.
 			h := arena_pause()
-			e := condition_of(err).ierror()
+			c := condition_of(err)
+			e := c.ierror()
+			unsafe { free_condition_message(&c) }
 			arena_resume(h)
 			conn.close()
 			return e
@@ -1001,9 +1010,31 @@ pub fn (mut conn Connection) prepare(sql_stmt string) !PreparedStmt {
 	mut prepared := conn.parse(sql_stmt) or {
 		return conn.prepared_arena_fail(h, err)
 	}
+	// A schema change keeps parts of the statement in the definitions that it
+	// makes (such as the search condition of a CHECK), which outlive the
+	// statement, so it's parsed again in the connection's arena, like a schema
+	// change that's run by query (see changes_schema).
+	if !isnil(h) && changes_schema(prepared.stmt) {
+		prepared_arena_end(h)
+		arena_free_handle(h)
+		return conn.prepare_in_connection_arena(sql_stmt)
+	}
 	prepared.resolve_names() or { return conn.prepared_arena_fail(h, err) }
 	prepared_arena_end(h)
 	prepared.arena = h
+
+	return prepared
+}
+
+// prepare_in_connection_arena prepares a statement in the connection's arena,
+// which is kept until the connection is closed (see prepare).
+fn (mut conn Connection) prepare_in_connection_arena(sql_stmt string) !PreparedStmt {
+	conn.connection_arena_push()
+	defer {
+		conn.connection_arena_pop()
+	}
+	mut prepared := conn.parse(sql_stmt)!
+	prepared.resolve_names()!
 
 	return prepared
 }
@@ -1308,6 +1339,22 @@ fn (mut conn Connection) rollback_after_error() ! {
 		return
 	}
 
+	// It runs in the statement arena (with -d vsql_arena), like a statement.
+	if conn.arena_begin() {
+		conn.rollback_now() or {
+			conn.arena_pop()
+			e := conn.error_copy(err)
+			conn.arena_release()
+			return e
+		}
+		conn.arena_pop()
+		conn.arena_release()
+		return
+	}
+	conn.rollback_now()!
+}
+
+fn (mut conn Connection) rollback_now() ! {
 	RollbackStatement{}.execute(mut conn, map[string]Value{}, time.Duration(0))!
 	conn.finish_write(true)!
 }
@@ -1664,6 +1711,12 @@ pub fn (mut conn Connection) register_virtual_table(create_table string, data Vi
 // create_table and the parsed statement (https://github.com/vlang/v/issues/32943).
 @[manualfree]
 fn (mut conn Connection) register_flagged_virtual_table(create_table string, data VirtualTableProviderFn, features []string) ! {
+	// The table is kept until the connection is closed, so (unless another
+	// arena is running) it's made in the setup arena (see setup_arena_begin).
+	h := conn.setup_arena_begin()
+	defer {
+		setup_arena_end(h)
+	}
 	// Registering virtual tables does not need use query cache.
 	mut tokens := tokenize(create_table)!
 	mut lexer := Lexer{
@@ -1996,7 +2049,18 @@ pub fn default_connection_options() ConnectionOptions {
 // defined by the application. Instead, you should call clear_warnings() before
 // starting a block of work.
 pub fn (mut conn Connection) clear_warnings() {
-	conn.warnings = []Condition{}
+	$if autofree {
+		// The list is emptied rather than replaced, since -autofree doesn't
+		// free a field that's replaced (https://github.com/vlang/v/issues/32943).
+		h := arena_pause()
+		conn.warnings.trim(0)
+		arena_resume(h)
+		conn.free_kept_arena(conn.warnings_arena)
+		conn.warnings_arena = unsafe { nil }
+		conn.dropped_warnings = 0
+	} $else {
+		conn.warnings = []Condition{}
+	}
 	conn.more_conditions = false
 }
 
@@ -2106,22 +2170,126 @@ fn (mut conn Connection) begin_row() {
 }
 
 fn (mut conn Connection) add_warning(warning IError) {
-	// The warnings are read after the statement (see arena_pause).
-	h := arena_pause()
-	defer {
-		arena_resume(h)
-	}
-	conn.warnings << condition_of(warning)
-	if conn.warnings.len > conn.condition_area_limit {
-		conn.warnings = conn.warnings[conn.warnings.len - conn.condition_area_limit..].clone()
-		conn.more_conditions = true
+	$if autofree {
+		cond := conn.warning_copy(warning)
+		conn.push_warning(cond)
+	} $else {
+		conn.warnings << condition_of(warning)
+		if conn.warnings.len > conn.condition_area_limit {
+			conn.warnings = conn.warnings[conn.warnings.len - conn.condition_area_limit..].clone()
+			conn.more_conditions = true
+		}
 	}
 }
 
-// flag adds features that a statement uses to flagged_features, which outlives
-// the statement (see arena_pause).
-fn (mut conn Connection) flag(features ...string) {
+// warning_copy copies a warning into the warnings arena (with -autofree),
+// which outlives the statement, until clear_warnings. The conditions aren't
+// copied to the heap, since -autofree wouldn't free what they have.
+fn (mut conn Connection) warning_copy(warning IError) Condition {
+	mut paused := unsafe { nil }
+	if isnil(conn.warnings_arena) {
+		h, p := kept_arena_begin()
+		conn.warnings_arena = h
+		paused = p
+	} else {
+		paused = kept_arena_push(conn.warnings_arena)
+	}
+	cond := condition_of(warning)
+	kept_arena_pop(conn.warnings_arena, paused)
+	return cond
+}
+
+// push_warning adds a condition (that warning_copy made) to the warnings
+// (with -autofree). The list is on the heap, and changed in place: it's
+// copied as bytes, since << would copy what the condition has. When more than
+// the limit have been dropped, the rest are copied into a new arena, so that
+// the arena doesn't grow forever if the warnings aren't cleared.
+@[manualfree]
+fn (mut conn Connection) push_warning(cond Condition) {
 	h := arena_pause()
-	conn.flagged_features << features
+	free_when_grown(mut conn.warnings)
+	unsafe { conn.warnings.push_many(&cond, 1) }
+	limit := conn.condition_area_limit
+	if conn.warnings.len > limit {
+		drop := conn.warnings.len - limit
+		size := int(sizeof(Condition))
+		unsafe {
+			C.memmove(conn.warnings.data, &u8(conn.warnings.data) + drop * size, limit * size)
+		}
+		conn.warnings.trim(limit)
+		conn.more_conditions = true
+		conn.dropped_warnings += drop
+	}
 	arena_resume(h)
+
+	if conn.dropped_warnings > limit {
+		old := conn.warnings_arena
+		conn.warnings_arena = unsafe { nil }
+		for i in 0 .. conn.warnings.len {
+			copied := conn.warning_copy(conn.warnings[i].ierror())
+			unsafe { C.memcpy(&conn.warnings[i], &copied, sizeof(Condition)) }
+		}
+		conn.free_kept_arena(old)
+		conn.dropped_warnings = 0
+	}
+}
+
+// SavedWarnings are the warnings of a connection, so that what's added while
+// a statement is compiled can be undone (see save_warnings).
+struct SavedWarnings {
+	data voidptr
+	len  int
+	list []Condition
+}
+
+// save_warnings saves the warnings, and restore_warnings puts them back.
+// With -autofree, they're saved as bytes (they're in the warnings arena, which
+// isn't freed while they're saved), and copied again when they're put back,
+// since the arena may have been replaced (see push_warning).
+@[manualfree]
+fn (mut conn Connection) save_warnings() SavedWarnings {
+	$if autofree {
+		if conn.warnings.len == 0 {
+			return SavedWarnings{}
+		}
+		size := conn.warnings.len * int(sizeof(Condition))
+		data := unsafe { C.malloc(size) }
+		unsafe { C.memcpy(data, conn.warnings.data, size) }
+		return SavedWarnings{
+			data: data
+			len:  conn.warnings.len
+		}
+	} $else {
+		return SavedWarnings{
+			list: conn.warnings.clone()
+		}
+	}
+}
+
+@[manualfree]
+fn (mut conn Connection) restore_warnings(saved SavedWarnings) {
+	$if autofree {
+		h := arena_pause()
+		conn.warnings.trim(0)
+		arena_resume(h)
+		if saved.len == 0 {
+			return
+		}
+		conds := unsafe { &Condition(saved.data) }
+		for i in 0 .. saved.len {
+			cond := conn.warning_copy(unsafe { conds[i] }.ierror())
+			conn.push_warning(cond)
+		}
+		unsafe { C.free(saved.data) }
+	} $else {
+		conn.warnings = saved.list
+	}
+}
+
+// flag adds features that a statement uses to flagged_features, while it's
+// flagged (see PreparedStmt.features, which has its own arena).
+fn (mut conn Connection) flag(features ...string) {
+	if conn.flagging {
+		conn.flagged_features << features
+	}
 }

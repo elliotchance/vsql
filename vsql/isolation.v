@@ -292,11 +292,9 @@ fn (mut conn Connection) unlock_transactions() {
 // unlock_transactions. It's only called while commit_locked is false, so that a
 // page isn't read to find out if it needs the lock when it's already held.
 fn (mut f Storage) lock_commit() ! {
-	// What this changes outlives the statement (see arena_pause).
-	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
-	}
+	// It isn't paused (see arena_pause), like lock_transaction: what the lock
+	// keeps is in place (the state and the open file), and its error is the
+	// statement's.
 	f.commit_locked = true
 
 	if f.isolation.file.is_opened || os.exists(f.isolation.path) {

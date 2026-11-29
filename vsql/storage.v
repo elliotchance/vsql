@@ -135,6 +135,10 @@ mut:
 	// Each is checked against every row of its table once it's immediate (see
 	// check_deferred_constraints).
 	deferred_checks map[string]string
+	// checks_arena has the storage IDs of deferred_checks (-d vsql_arena),
+	// which only live as long as the transaction (see defer_check and
+	// end_constraint_modes).
+	checks_arena voidptr
 	// isolation is locked by REPEATABLE READ and SERIALIZABLE transactions, and
 	// when committing changes, see isolation.v.
 	isolation IsolationLock
@@ -214,8 +218,8 @@ mut:
 
 // free_saved frees what the snapshot owns before it's replaced, since -autofree
 // doesn't free a struct field that's replaced
-// (https://github.com/vlang/v/issues/32943). transaction_snapshot isn't freed,
-// because it shares its arrays with Storage.transaction_snapshot.
+// (https://github.com/vlang/v/issues/32943). Its transaction_snapshot has its
+// own copy of the list of active transactions, since begin_statement copies it.
 @[manualfree]
 fn (mut s StatementSnapshot) free_saved() {
 	$if autofree {
@@ -258,6 +262,63 @@ fn free_map(m voidptr) {
 	}
 }
 
+// clear_sequence_values empties sequence_values (with the arena paused, see
+// arena_pause), and free_sequence_values frees a copy of it: the key and value
+// of each one are copies (see sequence_next_value), which neither clear() nor
+// free_map frees.
+//
+// The map is freed and replaced, rather than cleared, since clear() doesn't
+// free its keys either.
+fn (mut f Storage) clear_sequence_values() {
+	$if autofree {
+		if f.sequence_values.len > 0 {
+			free_sequence_values(mut f.sequence_values)
+			f.sequence_values = map[string]PageObject{}
+		}
+	} $else {
+		f.sequence_values.clear()
+	}
+}
+
+// set_sequence_value remembers the new value of a sequence (or of an identity
+// column) that the statement issued. It outlives the statement (see
+// arena_pause), so the key and value are copied with the arena paused. The key
+// of the map is made in the statement's arena, and the map keeps a copy. A
+// value that the statement already issued is replaced, and freed.
+fn (mut f Storage) set_sequence_value(object PageObject, value []u8) {
+	key := '${object.key.bytestr()}:${object.tid}'
+	// The old value is freed through a pointer into the map, since "for k, mut
+	// old in" may give a copy of it (with -autofree).
+	$if autofree {
+		if key in f.sequence_values {
+			mut old := unsafe { &f.sequence_values[key] }
+			unsafe {
+				old.key.free()
+				old.value.free()
+			}
+		}
+	}
+	arena_h := arena_pause()
+	f.sequence_values[key] = PageObject{
+		...object
+		key:   object.key.clone()
+		value: value.clone()
+	}
+	arena_resume(arena_h)
+}
+
+fn free_sequence_values(mut values map[string]PageObject) {
+	$if autofree {
+		for _, mut obj in values {
+			unsafe {
+				obj.key.free()
+				obj.value.free()
+			}
+		}
+		unsafe { free_map(&values) }
+	}
+}
+
 // begin_statement must be called at the start of a statement that changes the
 // database, once the file is locked. The statement must end with either
 // commit_statement or discard_statement.
@@ -284,7 +345,7 @@ fn (mut f Storage) begin_statement() {
 	}
 	f.btree.written_pages.clear()
 	f.btree.written_keys.clear()
-	f.sequence_values.clear()
+	f.clear_sequence_values()
 	if f.file_pager != unsafe { nil } {
 		f.file_pager.begin()
 	}
@@ -416,16 +477,17 @@ fn (mut f Storage) transaction_leaf_pages() ![]int {
 // set_deferred_checks replaces the deferred constraints that are checked at the
 // end of the transaction (see deferred_checks) with a copy of checks, since
 // they outlive the statement (see arena_pause). The map it replaces is freed
-// (https://github.com/vlang/v/issues/32943).
-@[manualfree]
+// (https://github.com/vlang/v/issues/32943), and each storage ID is copied
+// into checks_arena (see add_deferred_check).
 fn (mut f Storage) set_deferred_checks(checks map[string]string) {
 	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
-	}
-	copy := checks.clone()
 	unsafe { free_map(&f.deferred_checks) }
-	f.deferred_checks = copy
+	f.deferred_checks = map[string]string{}
+	arena_resume(arena_h)
+	keys := checks.keys()
+	for key in keys {
+		f.add_deferred_check(key, checks[key])
+	}
 }
 
 // keep_undo_log must be called before the current statement removes anything from
@@ -639,14 +701,23 @@ fn (mut f Storage) finish_commit(path string) ! {
 // SQL-transactions" (ISO/IEC 9075-2:2023, 4.29.2).
 @[manualfree]
 fn (mut f Storage) discard_statement(path string) ! {
-	// What this changes outlives the statement (see arena_pause).
+	// What this changes outlives the statement (see arena_pause), up to the
+	// sequence values that are written again at the end, which is done in the
+	// statement's arena (the functions it calls pause for what they keep).
 	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
+	// The sequence values are swapped out for an empty map (clone() would copy
+	// each value, and the ones in the map would leak), and they're freed once
+	// they're written again.
+	mut sequence_values := map[string]PageObject{}
+	unsafe {
+		mut tmp := [128]u8{}
+		n := int(sizeof(map[string]PageObject))
+		vmemcpy(&tmp[0], &sequence_values, n)
+		vmemcpy(&sequence_values, &f.sequence_values, n)
+		vmemcpy(&f.sequence_values, &tmp[0], n)
 	}
-	sequence_values := f.sequence_values.clone()
 	defer {
-		unsafe { free_map(&sequence_values) }
+		free_sequence_values(mut sequence_values)
 	}
 
 	// The frames already in the log are ignored without a commit frame, and
@@ -659,24 +730,25 @@ fn (mut f Storage) discard_statement(path string) ! {
 	}
 
 	f.set_header(&f.snapshot.header)
-	// The maps that are put back are freed, since -autofree doesn't free a
-	// field that's replaced (https://github.com/vlang/v/issues/32943).
+	// The definitions that are put back live as long as the catalog, like the
+	// ones they replace (see definitions_begin).
 	if f.snapshot.schema_saved {
-		unsafe {
-			free_map(&f.tables)
-			free_map(&f.views)
-			free_map(&f.schemas)
-			free_map(&f.indexes)
-		}
+		definitions_h := f.definitions_begin()
 		f.tables = f.snapshot.tables.clone()
 		f.views = f.snapshot.views.clone()
 		f.schemas = f.snapshot.schemas.clone()
 		f.indexes = f.snapshot.indexes.clone()
+		f.definitions_end(definitions_h)
 	}
 	f.transaction_state = f.snapshot.transaction_state
 	f.transaction_id = f.snapshot.transaction_id
 	f.isolation_depth = f.snapshot.isolation_depth
 	f.snapshot_isolation = f.snapshot.snapshot_isolation
+	// The list of active transactions that it replaces is freed (see
+	// take_snapshot), and the snapshot keeps its own (see free_saved).
+	$if autofree {
+		unsafe { f.transaction_snapshot.active.free() }
+	}
 	f.transaction_snapshot = f.snapshot.transaction_snapshot
 	// A transaction that still hasn't changed anything has no rows for a
 	// deferred constraint to check, and COMMIT doesn't lock its file to check
@@ -696,8 +768,10 @@ fn (mut f Storage) discard_statement(path string) ! {
 	for page_number in f.snapshot.added_pages {
 		f.transaction_pages.delete(page_number)
 	}
-	for key in f.snapshot.added_keys {
-		f.transaction_keys.delete(key)
+	// It's indexed, since "for key in" would copy each key (with -autofree),
+	// which isn't freed while the arena is paused.
+	for i in 0 .. f.snapshot.added_keys.len {
+		f.transaction_keys.delete(f.snapshot.added_keys[i])
 	}
 	f.snapshot.in_statement = false
 	f.undo.recording = f.snapshot.undo_recording
@@ -716,7 +790,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 	f.btree.pager.discard()
 	f.btree.written_pages.clear()
 	f.btree.written_keys.clear()
-	f.sequence_values.clear()
+	arena_resume(arena_h)
 
 	if sequence_values.len > 0 {
 		for _, obj in sequence_values {
@@ -737,20 +811,20 @@ fn new_storage(btree Btree) Storage {
 // open_file must be called before the file is locked, since the lock is placed
 // on the file that is opened. It does nothing if the file is already open.
 fn (mut f Storage) open_file(path string) ! {
-	// What this changes outlives the statement (see arena_pause).
-	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
-	}
 	fault_point('open')!
 	if f.file.is_opened {
 		return
 	}
 
 	// The "b" is needed on Windows, otherwise the file is opened in text mode.
-	f.file = os.open_file(path, 'rb+') or { return sqlstate_58030('unable to open ${path}: ${err}') }
+	// An error is made in the statement's arena, and what's kept outlives the
+	// statement (see arena_pause).
+	file := os.open_file(path, 'rb+') or { return sqlstate_58030('unable to open ${path}: ${err}') }
+	arena_h := arena_pause()
+	f.file = file
 	f.file.set_unbuffered()
 	f.file_identity = open_file_identity(f.file)
+	arena_resume(arena_h)
 }
 
 // reset_btree makes the B-tree use the file pager for the statement. The
@@ -845,11 +919,9 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	f.reset_btree(header.page_size)
 
 	if exclusive && f.other_transaction_ids(header).len > 0 {
-		// Recovering changes what outlives the statement (see arena_pause).
-		arena_h := arena_pause()
-		defer {
-			arena_resume(arena_h)
-		}
+		// It isn't paused (see arena_pause): recovering stores the pages it
+		// changes (the pager keeps its own copies), and the header is put back
+		// by the caller.
 		if f.session.try_exclusive()! {
 			// The session lock must go back to shared even if recovering fails,
 			// otherwise no other connection can open the database.
@@ -1325,18 +1397,10 @@ fn (mut f Storage) sequence_next_value(name Identifier) !i64 {
 	new_value := next_sequence.value_bytes()
 	f.btree.replace_value(value_object, new_value)!
 	f.rollback_needs_pages = true
-	// The values that were issued outlive the statement (see arena_pause), and
-	// the pages are kept by the pager. The definition is read (and parsed) in
-	// the statement's arena.
-	// The key is made in the statement's arena, and the map keeps a copy.
-	key := '${value_object.key.bytestr()}:${value_object.tid}'
-	arena_h := arena_pause()
-	f.sequence_values[key] = PageObject{
-		...value_object
-		key:   value_object.key.clone()
-		value: new_value.clone()
-	}
-	arena_resume(arena_h)
+	// The values that were issued outlive the statement (see
+	// set_sequence_value), and the pages are kept by the pager. The definition
+	// is read (and parsed) in the statement's arena.
+	f.set_sequence_value(value_object, new_value)
 
 	return next_sequence.current_value
 }
@@ -1425,11 +1489,6 @@ fn (mut f Storage) identity_sequence(table Table) !Sequence {
 // identity_next_value returns the next value of the identity column of a table,
 // the same way as NEXT VALUE FOR (see sequence_next_value).
 fn (mut f Storage) identity_next_value(table Table) !i64 {
-	// What this changes outlives the statement (see arena_pause).
-	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
-	}
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -1440,10 +1499,9 @@ fn (mut f Storage) identity_next_value(table Table) !i64 {
 	new_value := next_sequence.value_bytes()
 	f.btree.replace_value(value_object, new_value)!
 	f.rollback_needs_pages = true
-	f.sequence_values['${value_object.key.bytestr()}:${value_object.tid}'] = PageObject{
-		...value_object
-		value: new_value
-	}
+	// Like sequence_next_value, only the value that was issued outlives the
+	// statement (see set_sequence_value).
+	f.set_sequence_value(value_object, new_value)
 
 	return next_sequence.current_value
 }

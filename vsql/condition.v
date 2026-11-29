@@ -216,6 +216,22 @@ fn condition_of(err IError) Condition {
 	}
 }
 
+// free_condition_message frees the message of a condition that's a copy (see
+// condition_of) and isn't kept, with -autofree. It's the first field of every
+// kind of condition (each SQLSTATE error starts with SQLState), which a sum type
+// keeps after the type, and the condition owns nothing else that's on the heap
+// (other than the constraint or cursor name of a few). free() leaves alone what's
+// in an arena.
+@[unsafe]
+fn free_condition_message(c &Condition) {
+	$if autofree {
+		unsafe {
+			mut msg := &string(&u8(voidptr(c)) + sizeof(voidptr))
+			msg.free()
+		}
+	}
+}
+
 // ierror is the condition as an error, so it can be returned.
 pub fn (c Condition) ierror() IError {
 	return match c {

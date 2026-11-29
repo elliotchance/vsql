@@ -137,3 +137,6 @@ fn (mut f Storage) free_file_pager() {
 
 fn (mut c Connection) arena_close() {
 }
+
+fn (mut p MemoryPager) free_pages() {
+}

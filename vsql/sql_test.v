@@ -1,6 +1,7 @@
 module vsql
 
 import math
+import io
 import os
 import regex
 import runtime
@@ -40,7 +41,18 @@ fn get_test_filter() (string, int) {
 	return parts[0], parts[1].int()
 }
 
+// get_tests reads every SQL test. The tests are kept until the process ends, so
+// they're read in an arena that's never freed (with -d vsql_arena), rather than
+// leaking the lines and strings that reading them makes.
 fn get_tests() ![]SQLTest {
+	h, paused := kept_arena_begin()
+	defer {
+		kept_arena_end(h, paused)
+	}
+	return read_tests()!
+}
+
+fn read_tests() ![]SQLTest {
 	filter_test, filter_line := get_test_filter()
 
 	mut tests := []SQLTest{}
@@ -227,8 +239,22 @@ fn is_vsql_extension(id string) bool {
 }
 
 // sql_test_extensions returns the vsql extensions that a statement uses, if it
-// can be parsed.
+// can be parsed. It's parsed in an arena (with -d vsql_arena) that's freed
+// afterwards, since it isn't run by a connection, which would free it.
+@[manualfree]
 fn sql_test_extensions(stmt string) []string {
+	h, paused := kept_arena_begin()
+	extensions := parsed_extensions(stmt)
+	kept_arena_end(h, paused)
+	mut copied := []string{cap: extensions.len}
+	for id in extensions {
+		copied << id.clone()
+	}
+	arena_free_handle(h)
+	return copied
+}
+
+fn parsed_extensions(stmt string) []string {
 	mut stack := []YYSymType{}
 	_, _, _, features := parse_sql(stmt, mut stack) or { return [] }
 
@@ -427,24 +453,38 @@ fn (test SQLTest) through_server() bool {
 // It's done here, rather than in test_all, so that no other test runs in it
 // when the SQL tests are built with the other tests (see
 // scripts/all-tests.sh).
+@[manualfree]
 fn testsuite_begin() {
 	shard := os.getenv('SQL_TEST_SHARD')
 	if shard == '' {
 		return
 	}
 	install_sql_test_crash_report()
+	// What the shard makes is in an arena (with -d vsql_arena) that's freed
+	// before it exits, so that a leak checker only reports what vsql leaked.
+	h, paused := kept_arena_begin()
+	write_sql_test_shard_outcome(shard)
+	kept_arena_end(h, paused)
+	arena_free_handle(h)
+	unsafe { shard.free() }
+	// The other tests are run by the process that started this one. The
+	// coverage is still written, when the process exits.
+	exit(0)
+}
+
+fn write_sql_test_shard_outcome(shard string) {
 	parts := shard.split('/')
 	// An error stops this process's tests, but the process that started it
 	// still needs to know about it.
-	outcome := run_sql_test_shard(parts[0].int(), parts[1].int()) or {
+	mut outcome := run_sql_test_shard(parts[0].int(), parts[1].int()) or {
 		SQLTestOutcome{
 			failed: [err.msg()]
 		}
 	}
 	os.write_file(os.getenv('SQL_TEST_OUTCOME'), outcome.encode()) or { panic(err) }
-	// The other tests are run by the process that started this one. The
-	// coverage is still written, when the process exits.
-	exit(0)
+	// The flagged features are kept outside of the arenas of the tests (see
+	// sql_test_flagged).
+	unsafe { free_map(&outcome.flagged) }
 }
 
 fn run_sql_test_shard(shard int, jobs int) !SQLTestOutcome {
@@ -479,7 +519,7 @@ fn test_all() ! {
 	} else {
 		os.mkdir_all(sql_test_dir())!
 		defer {
-			os.rmdir_all(sql_test_dir()) or {}
+			sql_test_rmdir_all(sql_test_dir())
 		}
 		mut processes := []&os.Process{}
 		for i in 0 .. jobs {
@@ -559,56 +599,84 @@ mut:
 // mode.
 fn run_sql_tests(tests []SQLTest, first int, jobs int, verbose bool, filter_line int) !SQLTestOutcome {
 	// One server is shared by all of the tests, see through_server.
+	// It's stopped, and its thread is waited for, before what it has is freed
+	// (see testsuite_begin).
 	mut server := &Server(unsafe { nil })
+	mut serving := []thread{}
 	mut port := 0
 	if $env('SERVER') != '0' {
 		server = start_sql_test_server()!
+		serving << spawn fn (mut server Server) {
+			server.serve() or { eprintln('server stopped: ${err}') }
+		}(mut server)
 		port = server.port()!
 	}
 	defer {
 		if server != unsafe { nil } {
 			server.stop() or {}
+			serving.wait()
+			server.wait_for_clients()
+			unsafe {
+				server.mutex.destroy()
+				free(server.mutex)
+			}
 		}
 	}
 	defer {
-		os.rmdir_all(sql_test_dir()) or {}
+		sql_test_rmdir_all(sql_test_dir())
 	}
 
 	mut outcome := SQLTestOutcome{}
 	for i := first; i < tests.len; i += jobs {
-		test := tests[i]
-		modes := test.modes()
-		if modes.len == 0 {
-			continue
+		// What the test itself makes is in an arena (with -d vsql_arena) that's
+		// freed when it ends, so that only what vsql leaks is left: everything
+		// that vsql does is run with the arena paused, as an application would
+		// run it (see sql_test_query).
+		h, paused := kept_arena_begin()
+		run_sql_test(tests[i], verbose, filter_line, port, mut outcome) or {
+			kept_arena_end(h, paused)
+			msg := err.msg().clone()
+			arena_free_handle(h)
+			return error(msg)
 		}
-		through_server := test.through_server()
-		mut failed_modes := []string{}
-		mut skipped := false
-		for mode in modes {
-			set_sql_test_location('${test.file_name}:${test.line_number} (${sql_test_mode_str(mode, through_server)})')
-			// An error (rather than a failed assertion) still says which test it
-			// was.
-			result := run_single_test(test, verbose, filter_line, mode, through_server, port, mut
-				outcome) or {
-				return error('${test.file_name}:${test.line_number} (${sql_test_mode_str(mode, through_server)}): ${err}')
-			}
-			match result {
-				.passed {}
-				.failed { failed_modes << sql_test_mode_str(mode, through_server) }
-				.skipped { skipped = true }
-			}
-		}
-
-		if skipped {
-			continue
-		}
-		if failed_modes.len > 0 {
-			outcome.failed << '${test.file_name}:${test.line_number} (${failed_modes.join(', ')})'
-		}
+		kept_arena_end(h, paused)
+		arena_free_handle(h)
 	}
 	set_sql_test_location('the end of the tests (stopping the server)')
 
 	return outcome
+}
+
+// run_sql_test runs a test in each of its modes, in the arena of the test (see
+// run_sql_tests).
+fn run_sql_test(test SQLTest, verbose bool, filter_line int, port int, mut outcome SQLTestOutcome) ! {
+	modes := test.modes()
+	if modes.len == 0 {
+		return
+	}
+	through_server := test.through_server()
+	mut failed_modes := []string{}
+	mut skipped := false
+	for mode in modes {
+		set_sql_test_location('${test.file_name}:${test.line_number} (${sql_test_mode_str(mode, through_server)})')
+		// An error (rather than a failed assertion) still says which test it
+		// was.
+		result := run_single_test(test, verbose, filter_line, mode, through_server, port, mut
+			outcome) or {
+			return error('${test.file_name}:${test.line_number} (${sql_test_mode_str(mode, through_server)}): ${err}')
+		}
+		match result {
+			.passed {}
+			.failed { failed_modes << sql_test_mode_str(mode, through_server) }
+			.skipped { skipped = true }
+		}
+	}
+
+	if !skipped && failed_modes.len > 0 {
+		paused := arena_pause()
+		outcome.failed << '${test.file_name}:${test.line_number} (${failed_modes.join(', ')})'
+		arena_resume(paused)
+	}
 }
 
 // encode is how a process that ran some of the tests gives its outcome to the
@@ -690,13 +758,13 @@ fn start_sql_test_server() !&Server {
 		}
 	})
 	server.listen()!
-	spawn fn (mut server Server) {
-		server.serve() or { eprintln('server stopped: ${err}') }
-	}(mut server)
 
 	return server
 }
 
+// run_single_test runs a test in one mode, in the arena of the test (see
+// run_sql_tests): everything that vsql does is run with it paused (see
+// sql_test_query).
 @[assert_continues]
 fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode, through_server bool, port int, mut outcome SQLTestOutcome) !SQLTestResult {
 	if filter_line != 0 && test.line_number != filter_line {
@@ -718,6 +786,10 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 	mut options := sql_test_options()
 	if test.page_size > 0 {
 		options.page_size = test.page_size
+	}
+	// This is before the connections are closed (below), so it runs after.
+	defer {
+		free_sql_test_options(options)
 	}
 
 	// Connections are never closed (and so keep their locks), so each test
@@ -771,7 +843,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 	mut restores := 0
 	mut params := map[string]Value{}
 	defer {
-		disarm_faults()
+		sql_test_disarm_faults()
 	}
 	for stmt in test.stmts {
 		if stmt.starts_with('include ') {
@@ -793,7 +865,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 		// fails the nth time.
 		if stmt.starts_with('fault ') {
 			parts := stmt.split(' ')
-			arm_fault(parts[1], if parts.len > 2 { parts[2].int() } else { 1 })!
+			sql_test_arm_fault(parts[1], if parts.len > 2 { parts[2].int() } else { 1 })!
 			continue
 		}
 
@@ -826,7 +898,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 		}
 
 		if stmt.starts_with('create_catalog ') {
-			db.db.add_catalog(stmt[15..], ':memory:', options)!
+			sql_test_add_catalog(mut db.db, stmt[15..], options)!
 			continue
 		}
 
@@ -846,9 +918,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			if connections.len > 0 {
 				return error('out cannot be used with connection')
 			}
-			mut sb := strings.new_builder(1024)
-			db.db.dump(mut sb)!
-			dumped := sb.str()
+			dumped := sql_test_dump(mut db.db)!
 			last_dump = dumped
 			for line in dumped.split_into_lines() {
 				if line != '' {
@@ -872,7 +942,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			db = new_sql_test_conn(false, path, options, port, test.postgresql)!
 			opened << db
 			for dump_stmt in split_statements(last_dump) {
-				db.db.query(dump_stmt) or {
+				sql_test_query(mut db.db, dump_stmt) or {
 					actual += 'error ${sqlstate_from_int(err.code())}: ${err.msg()}\n'
 				}
 			}
@@ -920,11 +990,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 		output := db.run(stmt, params, test.show_types, test.show_flags)!
 		if output.flags != '' {
 			actual += '${prefix}${output.flags}\n'
-			for id in output.flags.all_after('flags:').split(',') {
-				if id.trim_space() != '' {
-					outcome.flagged[id.trim_space()] = true
-				}
-			}
+			sql_test_flagged(mut outcome, output.flags)
 		}
 
 		if output.error != '' {
@@ -965,7 +1031,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 	// values of the row. The files are opened again, because the test may have
 	// used them through the server. A database that can't be opened anymore
 	// (such as after a fault) is left to the test.
-	disarm_faults()
+	sql_test_disarm_faults()
 	mut checked := []&Connection{}
 	if mode == .on_disk {
 		// The copies work around https://github.com/vlang/v/issues/32947 (-autofree).
@@ -973,20 +1039,15 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			if os.exists(path) {
 				// The copy works around https://github.com/vlang/v/issues/32930
 				// (-autofree): the connection keeps its path.
-				checked << open_database(own_string(path), options) or { continue }
+				checked << sql_test_open(own_string(path), options) or { continue }
 			}
 		}
 	} else if db.db != unsafe { nil } {
 		checked << db.db
 	}
 	for mut conn in checked {
-		conn.check_indexes() or {
-			if err is SQLStateXX001 {
-				problems << err.msg()
-			}
-		}
-		if mode == .on_disk {
-			conn.close()
+		if problem := sql_test_check_indexes(mut conn, mode == .on_disk) {
+			problems << problem
 		}
 	}
 
@@ -1005,10 +1066,20 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 // directive, such as "CREATE TABLE t (x INT) AS VALUES 1, 2". The query is run
 // once, and then each call of the provider function adds the next row, so that
 // it's called once for each row (and once more to finish).
+@[manualfree]
 fn register_test_virtual_table(mut db Connection, directive string) ! {
 	i := directive.index(') AS ') or { panic('bad virtual_table directive: ${directive}') }
 	create_table := directive[..i + 1]
-	result := db.query(directive[i + 5..])!
+	query := directive[i + 5..]
+	paused := arena_pause()
+	mut result := db.query(query) or {
+		arena_resume(paused)
+		return err
+	}
+	arena_resume(paused)
+	defer {
+		result.free()
+	}
 
 	mut rows := [][]Value{}
 	for row in result {
@@ -1021,13 +1092,168 @@ fn register_test_virtual_table(mut db Connection, directive string) ! {
 		rows << values
 	}
 
-	db.register_virtual_table(create_table, fn [rows] (mut t VirtualTable) ! {
+	provider := fn [rows] (mut t VirtualTable) ! {
 		if t.rows.len < rows.len {
 			t.next_values(rows[t.rows.len])
 		} else {
 			t.done()
 		}
-	})!
+	}
+	pause := arena_pause()
+	defer {
+		arena_resume(pause)
+	}
+	db.register_virtual_table(create_table, provider)!
+}
+
+// sql_test_dump dumps a database for an "out" directive, with the arena of the
+// test paused (see run_single_test).
+@[manualfree]
+fn sql_test_dump(mut db Connection) !string {
+	// The builder is on the heap, so that the writer points to it (a writer of
+	// a local would be a copy of it on the heap, which isn't freed).
+	paused := arena_pause()
+	mut sb := &strings.Builder{}
+	unsafe {
+		*sb = strings.new_builder(1024)
+	}
+	arena_resume(paused)
+	defer {
+		unsafe {
+			sb.free()
+			free(sb)
+		}
+	}
+	mut w := io.Writer(sb)
+	sql_test_dump_into(mut db, mut w)!
+	return sb.str()
+}
+
+// sql_test_dump_into dumps with the arena paused. The result is returned as it
+// is, since unwrapping it while the arena is paused would leak V's copy.
+fn sql_test_dump_into(mut db Connection, mut w io.Writer) ! {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	return db.dump(mut w)
+}
+
+// sql_test_query runs a statement with the arena of the test paused (see
+// run_single_test), and frees its result.
+@[manualfree]
+fn sql_test_query(mut db Connection, stmt string) ! {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	mut result := db.query(stmt)!
+	result.free()
+}
+
+// sql_test_prepare prepares a statement with the arena of the test paused (see
+// run_single_test).
+fn sql_test_prepare(mut db Connection, stmt string) !PreparedStmt {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	return db.prepare(stmt)
+}
+
+// sql_test_execute runs a prepared statement with the arena of the test paused
+// (see run_single_test).
+fn sql_test_execute(mut db Connection, mut prepared PreparedStmt, params map[string]Value) !Result {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	db.clear_warnings()
+	return prepared.query(params)
+}
+
+// sql_test_open opens a database with the arena of the test paused (see
+// run_single_test).
+fn sql_test_open(path string, options ConnectionOptions) !&Connection {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	return open_database(path, options)
+}
+
+// sql_test_check_indexes checks the indexes of a database (and closes it if
+// close is true), with the arena of the test paused (see run_single_test). It's
+// the problem that was found, if any.
+fn sql_test_check_indexes(mut conn Connection, close bool) ?string {
+	paused := arena_pause()
+	conn.check_indexes() or {
+		if close {
+			conn.close()
+		}
+		arena_resume(paused)
+		if err is SQLStateXX001 {
+			return err.msg()
+		}
+		return none
+	}
+	if close {
+		conn.close()
+	}
+	arena_resume(paused)
+	return none
+}
+
+// sql_test_flagged adds the features of a "flags:" line to the outcome, which
+// is kept outside of the arena of a test (see run_single_test).
+fn sql_test_flagged(mut outcome SQLTestOutcome, flags string) {
+	for id in flags.all_after('flags:').split(',') {
+		// The ID is made in the test's arena, and the map keeps a copy.
+		trimmed := id.trim_space()
+		if trimmed != '' {
+			paused := arena_pause()
+			outcome.flagged[trimmed] = true
+			arena_resume(paused)
+		}
+	}
+}
+
+// sql_test_rmdir_all removes a folder and everything in it. It's done in an
+// arena (with -d vsql_arena) that's freed afterwards, since os.rmdir_all leaks
+// the names that it lists.
+fn sql_test_rmdir_all(path string) {
+	h, paused := kept_arena_begin()
+	os.rmdir_all(path) or {}
+	kept_arena_end(h, paused)
+	arena_free_handle(h)
+}
+
+// sql_test_arm_fault arms a fault, which is kept outside of the arena of a test
+// (see run_single_test).
+fn sql_test_arm_fault(name string, nth int) ! {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	arm_fault(name, nth)!
+}
+
+// sql_test_add_catalog adds a catalog for a "create_catalog" directive, with
+// the arena of the test paused (see run_single_test).
+fn sql_test_add_catalog(mut db Connection, name string, options ConnectionOptions) ! {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	db.add_catalog(name, ':memory:', options)!
+}
+
+// sql_test_disarm_faults disarms the faults, which are kept outside of the
+// arena of a test (see run_single_test).
+fn sql_test_disarm_faults() {
+	paused := arena_pause()
+	disarm_faults()
+	arena_resume(paused)
 }
 
 // set_sql_test_clock sets the clock of db for a "clock" directive.
@@ -1074,7 +1300,7 @@ const sql_test_main_file = 'memory.vsql'
 // open_sql_test_database opens the database at path for a test, which is
 // ":memory:" or a file. The catalog of sql_test_main_file is called ":memory:".
 fn open_sql_test_database(path string, options ConnectionOptions) !&Connection {
-	if os.base(path) == sql_test_main_file {
+	if path.ends_with(sql_test_main_file) {
 		return open_database_named(path, ':memory:', options)
 	}
 
@@ -1090,7 +1316,7 @@ const sql_test_page_size_suffix = '?page_size='
 // https://github.com/vlang/v/issues/32973 (-autofree).
 fn new_sql_test_client(path string, options ConnectionOptions, port int) !&SQLTestConn {
 	// The copy works around https://github.com/vlang/v/issues/32932 (-autofree).
-	database := if options.page_size == sql_test_options().page_size {
+	database := if options.page_size == sql_test_page_size {
 		own_string(path)
 	} else {
 		'${path}${sql_test_page_size_suffix}${options.page_size}'
@@ -1109,6 +1335,47 @@ fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions
 		return new_sql_test_client(path, options, port)!
 	}
 
+	return &SQLTestConn{
+		db: open_sql_test_conn(path, options, postgresql)!
+	}
+}
+
+// open_sql_test_conn opens a connection (that isn't through the server) for a
+// test, with the arena of the test paused (see run_single_test). An error that
+// opening it returns is on the heap, like any value that vsql returns to an
+// application without an arena, so it's copied into the test's arena and freed.
+fn open_sql_test_conn(path string, options ConnectionOptions, postgresql bool) !&Connection {
+	return open_sql_test_conn_paused(path, options, postgresql) or {
+		e := error_with_code(err.msg(), err.code())
+		unsafe { sql_test_free_error(err) }
+		return e
+	}
+}
+
+// sql_test_free_error frees an error that vsql returned on the heap (with
+// -autofree): its message and the error itself. Every error of vsql starts with
+// SQLState, which starts with the message (and so does the error of error() and
+// error_with_code()). free() leaves alone what's in an arena.
+@[unsafe]
+fn sql_test_free_error(err IError) {
+	$if autofree {
+		unsafe {
+			object := (&C.IError(&err))._object
+			mut state := &SQLState(object)
+			state.msg.free()
+			free(object)
+		}
+	}
+}
+
+// open_sql_test_conn_paused is open_sql_test_conn with the arena of the test
+// paused. Its result is returned as it is, since unwrapping it while the arena
+// is paused would leak V's copy.
+fn open_sql_test_conn_paused(path string, options ConnectionOptions, postgresql bool) !&Connection {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
 	mut db := open_sql_test_database(path, options)!
 	db.now = sql_test_now
 	if postgresql {
@@ -1118,9 +1385,7 @@ fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions
 		}
 	}
 
-	return &SQLTestConn{
-		db: db
-	}
+	return db
 }
 
 fn (mut c SQLTestConn) close() {
@@ -1131,10 +1396,16 @@ fn (mut c SQLTestConn) close() {
 	if c.client != unsafe { nil } {
 		c.client.close()
 	} else {
+		paused := arena_pause()
 		c.db.close()
+		arena_resume(paused)
 	}
 }
 
+// run runs a statement for a test. The statement is prepared and run with the
+// arena of the test paused (see run_single_test), and both it and its result
+// are freed, like an application would.
+@[manualfree]
 fn (mut c SQLTestConn) run(stmt string, params map[string]Value, show_types bool, show_flags bool) !SQLTestOutput {
 	c.statements++
 	if c.client != unsafe { nil } {
@@ -1142,24 +1413,29 @@ fn (mut c SQLTestConn) run(stmt string, params map[string]Value, show_types bool
 	}
 
 	mut output := SQLTestOutput{}
-	mut prepared := c.db.prepare(stmt) or {
+	mut prepared := sql_test_prepare(mut c.db, stmt) or {
 		output.error = 'error ${sqlstate_from_int(err.code())}: ${err.msg()}'
 		return output
+	}
+	defer {
+		prepared.free()
 	}
 	if show_flags {
 		output.flags = 'flags: ${prepared.features().join(', ')}'.trim_space()
 	}
-	c.db.clear_warnings()
-	result := prepared.query(params) or {
+	mut result := sql_test_execute(mut c.db, mut prepared, params) or {
 		output.error = 'error ${sqlstate_from_int(err.code())}: ${err.msg()}'
 		return output
+	}
+	defer {
+		result.free()
 	}
 
 	for err in c.db.warnings {
 		output.warnings << 'warning ${sqlstate_from_int(err.code())}: ${err.msg()}'
 	}
 
-	output.msg = result.msg
+	output.msg = result.msg.clone()
 
 	for row in result {
 		mut line := ''

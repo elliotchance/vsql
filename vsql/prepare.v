@@ -408,14 +408,11 @@ pub fn (mut p PreparedStmt) resolve_names() ! {
 
 	mut c := p.c
 	c.open_read_connection()!
-	// The warnings are put back on the connection, which outlives the
-	// statement (see arena_pause).
-	h := arena_pause()
-	warnings := c.warnings.clone()
-	arena_resume(h)
+	// The warnings that resolving the names adds are undone.
+	warnings := c.save_warnings()
 	defer {
 		c.release_read_connection()
-		c.warnings = warnings
+		c.restore_warnings(warnings)
 	}
 
 	resolve_statement_names(p.stmt, params, mut c) or {

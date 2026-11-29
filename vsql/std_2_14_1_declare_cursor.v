@@ -685,11 +685,10 @@ fn (conn &Connection) has_open_cursor() bool {
 // ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 9
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 14
 fn (mut conn Connection) note_row_changes(table Table, rows []Row, changes []RowChange, current_of ?&Cursor) ! {
-	// The cursors outlive the statement (see arena_pause).
-	h := arena_pause()
-	defer {
-		arena_resume(h)
-	}
+	// The cursors outlive the statement, but only their states (in place) and
+	// the IDs of their rows (in the cursor's arena, see OpenStatement.execute)
+	// are changed, so the maps and copies this makes are in the statement's
+	// arena.
 	mut own_cursor := ''
 	if cursor := opt_copy(current_of) {
 		own_cursor = cursor.name

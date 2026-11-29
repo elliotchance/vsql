@@ -89,7 +89,7 @@ fn c_arm_fault(name &char, nth int) int {
 // disarm_faults removes any faults that haven't been reached.
 fn disarm_faults() {
 	mut f := unsafe { &FaultPoints(fault_points) }
-	f.armed = map[string]int{}
+	f.armed.clear()
 }
 
 // fault_reached returns true when an armed fault is reached for the nth time.

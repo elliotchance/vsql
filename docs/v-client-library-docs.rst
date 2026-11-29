@@ -1016,6 +1016,11 @@ struct Connection
    	// arbitrary process defined by the application. Instead, you should call
    	// clear_warnings() before starting a block of work.
    	warnings []Condition
+   	// warnings_arena has what the conditions of warnings have (-d vsql_arena,
+   	// see add_warning), and dropped_warnings is how many of them have been
+   	// dropped from warnings since the arena was made.
+   	warnings_arena   voidptr
+   	dropped_warnings int
    	// more_conditions is true if a warning has been dropped from warnings since
    	// the last clear_warnings(), because there were more than the limit.
    	//
@@ -1490,6 +1495,9 @@ struct Server
    	mutex    &sync.Mutex = sync.new_mutex()
    	stopping bool
    	serving  bool
+   	// clients is how many clients are being handled (each in its own thread),
+   	// see wait_for_clients. It's changed with the mutex held.
+   	clients int
    }
 
 Server accepts connections from PostgreSQL clients, see new_server.

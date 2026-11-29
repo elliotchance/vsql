@@ -627,6 +627,22 @@ fn (mut f Storage) has_concurrent_changes(t Table) !bool {
 // one entry for each row that's visible, with the values of the row. It's used
 // by the tests, after each test, to find an index that wasn't kept up to date.
 fn (mut conn Connection) check_indexes() ! {
+	// It runs in the statement arena (with -d vsql_arena), like a statement.
+	if conn.arena_begin() {
+		conn.check_indexes_in_arena() or {
+			conn.arena_pop()
+			e := conn.error_copy(err)
+			conn.arena_release()
+			return e
+		}
+		conn.arena_pop()
+		conn.arena_release()
+		return
+	}
+	conn.check_indexes_in_arena()!
+}
+
+fn (mut conn Connection) check_indexes_in_arena() ! {
 	conn.open_read_connection()!
 	defer {
 		conn.release_read_connection()

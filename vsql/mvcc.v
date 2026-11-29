@@ -221,13 +221,19 @@ fn retained_key(xid u64, key []u8) []u8 {
 // remove_expired. It's created by the transaction, so it's removed if the
 // process stops (see recover), as well as by end_snapshot.
 fn (mut f Storage) take_snapshot() ! {
-	// What this changes outlives the statement (see arena_pause).
+	// The snapshot outlives the statement (see arena_pause), but what adding
+	// its object makes is freed with the statement (the pager keeps its own
+	// copy of the pages, see Pager.store_page).
+	// The list of active transactions that it replaces is freed, since
+	// -autofree doesn't free a field that's replaced
+	// (https://github.com/vlang/v/issues/32943).
+	others := f.other_transaction_ids(f.header)
 	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
+	$if autofree {
+		unsafe { f.transaction_snapshot.active.free() }
 	}
-	f.transaction_snapshot = new_transaction_snapshot(f.transaction_id, f.other_transaction_ids(f.header),
-		f.header.schema_version)
+	f.transaction_snapshot = new_transaction_snapshot(f.transaction_id, others.clone(), f.header.schema_version)
+	arena_resume(arena_h)
 	f.snapshot_isolation = true
 
 	// The Write Version is never lowered.

@@ -270,11 +270,22 @@ fn release_info(s string) ?string {
 
 // uname_machine is the hardware that vsql is running on. os.uname allocates
 // its C struct with V and frees it with C, so it must not be in the statement's
-// arena (see arena_pause).
+// arena (see arena_pause). The strings it returns are freed (with -autofree),
+// and the machine is copied into the statement's arena.
+@[manualfree]
 fn uname_machine() string {
 	h := arena_pause()
-	defer {
-		arena_resume(h)
+	u := os.uname()
+	arena_resume(h)
+	machine := u.machine.clone()
+	$if autofree {
+		unsafe {
+			u.sysname.free()
+			u.nodename.free()
+			u.release.free()
+			u.version.free()
+			u.machine.free()
+		}
 	}
-	return os.uname().machine
+	return machine
 }

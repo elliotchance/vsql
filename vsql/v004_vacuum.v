@@ -635,7 +635,19 @@ fn (mut run VacuumRun) shrink_batch(mut conn Connection, mut target VacuumTarget
 // packed any closer.
 fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
 	mut pager := new_memory_pager()
+	// replace_pages copies the pages it keeps.
+	defer {
+		pager.free_pages()
+	}
 	mut btree := new_btree(pager, f.btree.page_size)
+	// What it remembers writing is kept with the arena paused (see
+	// Btree.mark_written_key), like the B-tree of the storage.
+	defer {
+		unsafe {
+			free_map(&btree.written_pages)
+			free_map(&btree.written_keys)
+		}
+	}
 	mut iter := f.btree.new_range_iterator([u8(0)], [u8(255)])
 	for {
 		if run.timed_out() {

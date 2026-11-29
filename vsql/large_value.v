@@ -156,8 +156,8 @@ fn (mut f Storage) read_large_value(table_id u64, value_id u64, first int, last 
 // with the next value ID (the same counter as row IDs). The first one raises
 // the Read Version and the Write Version, since older versions can't read it.
 fn (mut f Storage) write_large_value(table_id u64, s string, characters int) !&LargeValue {
-	// What this changes outlives the statement (see arena_pause).
-	arena_h := arena_pause()
+	// The header's counters outlive the statement, but the value is made in
+	// the statement's arena, like the octets it has.
 	f.header.row_id++
 	if f.header.read_version < data_types_file_format_version {
 		f.header.read_version = data_types_file_format_version
@@ -177,7 +177,6 @@ fn (mut f Storage) write_large_value(table_id u64, s string, characters int) !&L
 		loaded:     true
 		data:       s
 	}
-	arena_resume(arena_h)
 
 	// What Btree.add keeps is allocated with the arena paused, so the rest
 	// can be released after each chunk, rather than with the statement (a

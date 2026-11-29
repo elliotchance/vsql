@@ -116,16 +116,18 @@ fn constraint_key(t Table, name string) string {
 //
 // ISO/IEC 9075-2:2023, 17.4, <set constraints mode statement>, Syntax Rules, 2
 fn (mut f Storage) set_constraint_mode(t Table, name string, characteristics ConstraintCharacteristics, is_deferred bool) ! {
-	// What this changes outlives the statement (see arena_pause).
-	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
-	}
 	if !characteristics.is_deferrable() {
 		return sqlstate_42601('constraint ${name} is not DEFERRABLE')
 	}
 
-	f.constraint_modes[constraint_key(t, name)] = is_deferred
+	// What this changes outlives the statement (see arena_pause). The key is
+	// made in the statement's arena, and the map keeps a copy.
+	key := constraint_key(t, name)
+	arena_h := arena_pause()
+	defer {
+		arena_resume(arena_h)
+	}
+	f.constraint_modes[key] = is_deferred
 }
 
 // set_all_constraint_modes sets the constraint mode of every deferrable
@@ -167,6 +169,8 @@ fn (mut f Storage) end_constraint_modes() {
 	}
 	f.constraint_modes.clear()
 	f.deferred_checks.clear()
+	arena_free_handle(f.checks_arena)
+	f.checks_arena = unsafe { nil }
 }
 
 // is_deferred is true if the constraint mode of a constraint of t is deferred.
@@ -186,17 +190,39 @@ fn (f Storage) is_deferred(t Table, name string, characteristics ConstraintChara
 // check it. It's remembered so that it's checked once it's immediate (see
 // check_deferred_constraints).
 fn (mut f Storage) defer_check(t Table, name string, characteristics ConstraintCharacteristics) bool {
-	// What this changes outlives the statement (see arena_pause).
-	arena_h := arena_pause()
-	defer {
-		arena_resume(arena_h)
-	}
 	if !f.is_deferred(t, name, characteristics) {
 		return false
 	}
 
-	f.deferred_checks[constraint_key(t, name)] = t.name.storage_id()
+	// A constraint is always of the same table.
+	key := constraint_key(t, name)
+	if key in f.deferred_checks {
+		return true
+	}
+
+	f.add_deferred_check(key, t.name.storage_id())
 	return true
+}
+
+// add_deferred_check remembers the storage ID of the table of a deferred
+// constraint (see defer_check). The map outlives the statement (see
+// arena_pause), and keeps a copy of the key. The storage ID is copied into
+// checks_arena, since it's shared by the copies of the map (such as a
+// savepoint's), which all end with the transaction.
+fn (mut f Storage) add_deferred_check(key string, storage_id string) {
+	mut paused := unsafe { nil }
+	if isnil(f.checks_arena) {
+		h, p := kept_arena_begin()
+		f.checks_arena = h
+		paused = p
+	} else {
+		paused = kept_arena_push(f.checks_arena)
+	}
+	id := storage_id.clone()
+	kept_arena_pop(f.checks_arena, paused)
+	arena_h := arena_pause()
+	f.deferred_checks[key] = id
+	arena_resume(arena_h)
 }
 
 // check_deferred_constraints checks each constraint that a statement didn't

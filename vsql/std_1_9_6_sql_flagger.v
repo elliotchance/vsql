@@ -1752,8 +1752,26 @@ fn (mut c Compiler) flag_column_reference(e Identifier) {
 //
 // IDs that start with "V" are features that only vsql has, such as "V001-01"
 // for EXPLAIN.
+//
+// The statement is planned in an arena (with -d vsql_arena) that's freed
+// afterwards, and the IDs are copied out of it.
 @[manualfree]
 pub fn (p PreparedStmt) features() []string {
+	h, paused := kept_arena_begin()
+	ids := p.features_in_arena()
+	kept_arena_end(h, paused)
+	if isnil(h) {
+		return ids
+	}
+	mut copied := []string{cap: ids.len}
+	for id in ids {
+		copied << id.clone()
+	}
+	arena_free_handle(h)
+	return copied
+}
+
+fn (p PreparedStmt) features_in_arena() []string {
 	mut conn := unsafe { p.c }
 
 	return unique_features(p.features, ...conn.resolved_features(p.stmt, p.params))

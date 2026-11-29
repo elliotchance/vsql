@@ -1263,6 +1263,1199 @@ A Result contains zero or more rows returned from a query.
 
 See next() for an example on iterating rows in a Result.
 
+struct SQLState
+---------------
+
+
+.. code-block:: v
+
+   pub struct SQLState {
+   	msg  string
+   	code int
+   }
+
+SQLState is a compatible V error. It contains a human-readable message and the SQLSTATE code.
+
+struct SQLState01001
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState01001 {
+   	SQLState
+   	cursor_name string
+   }
+
+SQLState01001 is SQLSTATE 01001, cursor operation conflict (warning): the row that a statement changes has also been changed by another statement while a cursor is open. cursor_name is the cursor that caused it.
+
+ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.e
+
+struct SQLState01003
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState01003 {
+   	SQLState
+   }
+
+SQLState01003 is SQLSTATE 01003, null value eliminated in set function (warning).
+
+struct SQLState01004
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState01004 {
+   	SQLState
+   }
+
+SQLState01004 is SQLSTATE 01004, warning: string data, right truncation. A CAST removed characters that weren't spaces.
+
+struct SQLState01012
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState01012 {
+   	SQLState
+   }
+
+SQLState01012 is SQLSTATE 01012, warning: invalid number of conditions.
+
+struct SQLState02000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState02000 {
+   	SQLState
+   }
+
+SQLState02000 is SQLSTATE 02000, no data (a completion condition, not an error): an UPDATE or DELETE didn't match any rows.
+
+struct SQLState07006
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState07006 {
+   	SQLState
+   }
+
+SQLState07006 is SQLSTATE 07006, restricted data type attribute violation: the value of a dynamic parameter can't be cast to the data type of the dynamic parameter.
+
+ISO/IEC 9075-2:2023, 20.11, <input using clause>, General Rules, 6.c.ii.2.A
+
+struct SQLState08001
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState08001 {
+   	SQLState
+   }
+
+SQLState08001 is SQLSTATE 08001, sql-client unable to establish sql-connection.
+
+struct SQLState08002
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState08002 {
+   	SQLState
+   }
+
+SQLState08002 is SQLSTATE 08002, connection name in use.
+
+struct SQLState08003
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState08003 {
+   	SQLState
+   }
+
+SQLState08003 is SQLSTATE 08003, connection does not exist.
+
+struct SQLState0A000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState0A000 {
+   	SQLState
+   }
+
+SQLState0A000 is SQLSTATE 0A000, feature not supported, such as a file that needs a different version of vsql to be opened.
+
+struct SQLState0B000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState0B000 {
+   	SQLState
+   }
+
+SQLState0B000 is SQLSTATE 0B000, invalid transaction initiation.
+
+struct SQLState0F001
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState0F001 {
+   	SQLState
+   }
+
+SQLState0F001 is SQLSTATE 0F001, invalid LOB locator: a large value can't be read, because the version of the row that had it was removed after a transaction that changed the row committed.
+
+struct SQLState21000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState21000 {
+   	SQLState
+   }
+
+SQLState21000 is SQLSTATE 21000, cardinality violation: a scalar subquery returned more than one row.
+
+struct SQLState22001
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22001 {
+   	SQLState
+   	to Type
+   }
+
+SQLState22001 is SQLSTATE 22001, string data right truncation - the character value is too long for the destination.
+
+struct SQLState22003
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22003 {
+   	SQLState
+   }
+
+SQLState22003 is SQLSTATE 22003, numeric value out of range.
+
+struct SQLState22006
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22006 {
+   	SQLState
+   }
+
+SQLState22006 is SQLSTATE 22006, invalid interval format: a character string that's cast to an interval isn't an interval literal or an <unquoted interval string> of its type.
+
+struct SQLState22007
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22007 {
+   	SQLState
+   }
+
+SQLState22007 is SQLSTATE 22007, invalid datetime format.
+
+struct SQLState22008
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22008 {
+   	SQLState
+   }
+
+SQLState22008 is SQLSTATE 22008, datetime field overflow: datetime arithmetic gives a date that doesn't exist (such as 2021-02-31), or a year that isn't between 1 and 9999.
+
+struct SQLState22009
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22009 {
+   	SQLState
+   }
+
+SQLState22009 is SQLSTATE 22009, invalid time zone displacement value: a time zone is out of range (see min_time_zone_displacement).
+
+struct SQLState2200B
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2200B {
+   	SQLState
+   }
+
+SQLState2200B is SQLSTATE 2200B, escape character conflict: the ESCAPE of a SIMILAR TO is ":" and the pattern has a character class such as "[:ALPHA:]".
+
+struct SQLState2200C
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2200C {
+   	SQLState
+   }
+
+SQLState2200C is SQLSTATE 2200C, invalid use of escape character: the ESCAPE of a SIMILAR TO is a special character, and the pattern uses it other than to escape a character.
+
+struct SQLState2200D
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2200D {
+   	SQLState
+   }
+
+SQLState2200D is SQLSTATE 2200D, invalid escape octet: the ESCAPE of a LIKE of binary strings isn't one octet.
+
+struct SQLState2200H
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2200H {
+   	SQLState
+   	generator_name string
+   }
+
+SQLState2200H is SQLSTATE 2200H, sequence generator limit exceeded.
+
+struct SQLState2200P
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2200P {
+   	SQLState
+   }
+
+SQLState2200P is SQLSTATE 2200P, interval value out of range: the SUM or AVG of intervals doesn't fit in an interval.
+
+struct SQLState22011
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22011 {
+   	SQLState
+   }
+
+SQLState22011 is SQLSTATE 22011, substring error.
+
+struct SQLState22012
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22012 {
+   	SQLState
+   }
+
+SQLState22012 is SQLSTATE 22012, divide by zero.
+
+struct SQLState22015
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22015 {
+   	SQLState
+   }
+
+SQLState22015 is SQLSTATE 22015, interval field overflow: an interval has more digits in its leading field than the leading field precision of its type.
+
+struct SQLState22018
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22018 {
+   	SQLState
+   }
+
+SQLState22018 is SQLSTATE 22018, invalid character value for cast.
+
+struct SQLState22019
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22019 {
+   	SQLState
+   }
+
+SQLState22019 is SQLSTATE 22019, invalid escape character: the ESCAPE of a LIKE isn't exactly one character.
+
+struct SQLState2201B
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2201B {
+   	SQLState
+   }
+
+SQLState2201B is SQLSTATE 2201B, invalid regular expression.
+
+struct SQLState2201E
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2201E {
+   	SQLState
+   }
+
+SQLState2201E is SQLSTATE 2201E, invalid argument for natural logarithm.
+
+struct SQLState2201F
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2201F {
+   	SQLState
+   }
+
+SQLState2201F is SQLSTATE 2201F, invalid argument for power function.
+
+struct SQLState2201G
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2201G {
+   	SQLState
+   }
+
+SQLState2201G is SQLSTATE 2201G, invalid argument for width bucket function.
+
+struct SQLState2201W
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2201W {
+   	SQLState
+   }
+
+SQLState2201W is SQLSTATE 2201W, invalid row count in fetch first clause.
+
+struct SQLState2201X
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2201X {
+   	SQLState
+   }
+
+SQLState2201X is SQLSTATE 2201X, invalid row count in result offset clause.
+
+struct SQLState22023
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22023 {
+   	SQLState
+   }
+
+SQLState22023 is SQLSTATE 22023, invalid parameter value: an argument of a function isn't one it accepts, such as CHR of a number that isn't a Unicode code point.
+
+struct SQLState22025
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22025 {
+   	SQLState
+   }
+
+SQLState22025 is SQLSTATE 22025, invalid escape sequence: the escape character in a LIKE pattern isn't followed by "%", "_" or itself.
+
+struct SQLState22027
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22027 {
+   	SQLState
+   }
+
+SQLState22027 is SQLSTATE 22027, trim error.
+
+struct SQLState22029
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState22029 {
+   	SQLState
+   }
+
+SQLState22029 is SQLSTATE 22029, non-character in character string.
+
+struct SQLState23001
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState23001 {
+   	SQLState
+   	constraint Identifier
+   	table      Identifier
+   }
+
+SQLState23001 is SQLSTATE 23001, restrict violation.
+
+struct SQLState23502
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState23502 {
+   	SQLState
+   	constraint Identifier
+   	table      Identifier
+   }
+
+SQLState23502 is SQLSTATE 23502, violates non-null constraint.
+
+struct SQLState23503
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState23503 {
+   	SQLState
+   	constraint Identifier
+   	table      Identifier
+   }
+
+SQLState23503 is SQLSTATE 23503, violates foreign key constraint.
+
+struct SQLState23505
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState23505 {
+   	SQLState
+   	constraint Identifier
+   	table      Identifier
+   }
+
+SQLState23505 is SQLSTATE 23505, violates unique constraint.
+
+struct SQLState23514
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState23514 {
+   	SQLState
+   	constraint Identifier
+   	table      Identifier
+   }
+
+SQLState23514 is SQLSTATE 23514, violates check constraint.
+
+struct SQLState24000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState24000 {
+   	SQLState
+   	cursor_name string
+   }
+
+SQLState24000 is SQLSTATE 24000, invalid cursor state: a cursor isn't in the right state for a statement, such as a FETCH of a cursor that isn't open. cursor_name is that cursor.
+
+struct SQLState25001
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState25001 {
+   	SQLState
+   }
+
+SQLState25001 is SQLSTATE 25001, invalid transaction state: active sql transaction.
+
+struct SQLState25002
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState25002 {
+   	SQLState
+   }
+
+SQLState25002 is SQLSTATE 25002, invalid transaction state: branch transaction already active.
+
+struct SQLState25003
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState25003 {
+   	SQLState
+   }
+
+SQLState25003 is SQLSTATE 25003, invalid transaction state: inappropriate access mode for branch transaction.
+
+struct SQLState25004
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState25004 {
+   	SQLState
+   }
+
+SQLState25004 is SQLSTATE 25004, invalid transaction state: inappropriate isolation level for branch transaction.
+
+struct SQLState25005
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState25005 {
+   	SQLState
+   }
+
+SQLState25005 is SQLSTATE 25005, invalid transaction state: no active sql transaction for branch transaction.
+
+struct SQLState25006
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState25006 {
+   	SQLState
+   }
+
+SQLState25006 is SQLSTATE 25006, read-only sql transaction.
+
+struct SQLState25008
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState25008 {
+   	SQLState
+   }
+
+SQLState25008 is SQLSTATE 25008, held cursor requires same isolation level.
+
+struct SQLState27000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState27000 {
+   	SQLState
+   }
+
+SQLState27000 is SQLSTATE 27000, triggered data change violation: a referential action changes a column of a row that the same statement already changed to a different value, or deletes a row that it changed.
+
+struct SQLState28000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState28000 {
+   	SQLState
+   }
+
+SQLState28000 is SQLSTATE 28000, invalid authorization specification.
+
+struct SQLState2BP01
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2BP01 {
+   	SQLState
+   pub:
+   	object_name string
+   }
+
+SQLState2BP01 is SQLSTATE 2BP01, dependent objects still exist.
+
+struct SQLState2C000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2C000 {
+   	SQLState
+   }
+
+SQLState2C000 is SQLSTATE 2C000, invalid authorization specification.
+
+struct SQLState2E000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState2E000 {
+   	SQLState
+   }
+
+SQLState2E000 is SQLSTATE 2E000, invalid connection name.
+
+struct SQLState34000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState34000 {
+   	SQLState
+   }
+
+SQLState34000 is SQLSTATE 34000, invalid cursor name: there isn't a cursor with the name, or it can't be used by a statement (such as a positioned DELETE of a cursor that isn't updatable).
+
+struct SQLState35000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState35000 {
+   	SQLState
+   }
+
+SQLState35000 is SQLSTATE 35000, invalid condition number.
+
+struct SQLState3B001
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState3B001 {
+   	SQLState
+   }
+
+SQLState3B001 is SQLSTATE 3B001, savepoint exception: invalid specification.
+
+struct SQLState3D000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState3D000 {
+   	SQLState
+   pub:
+   	catalog_name string
+   }
+
+SQLState3D000 is SQLSTATE 3D000, catalog name is invalid.
+
+struct SQLState3F000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState3F000 {
+   	SQLState
+   pub:
+   	schema_name string
+   }
+
+SQLState3F000 is SQLSTATE 3F000, schema name is invalid.
+
+struct SQLState40001
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState40001 {
+   	SQLState
+   }
+
+SQLState40001 is SQLSTATE 40001, serialization failure.
+
+struct SQLState40002
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState40002 {
+   	SQLState
+   	constraint Identifier
+   	table      Identifier
+   }
+
+SQLState40002 is SQLSTATE 40002, transaction rollback: integrity constraint violation.
+
+struct SQLState40V01
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState40V01 {
+   	SQLState
+   }
+
+SQLState40V01 is SQLSTATE 40V01, transaction rollback: an error other than a constraint that isn't satisfied prevented a COMMIT. The subclass is implementation-defined, and a subclass that starts with V isn't reserved by the standard.
+
+struct SQLState42501
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42501 {
+   	SQLState
+   }
+
+SQLState42501 is SQLSTATE 42501, insufficient privilege, such as changing the INFORMATION_SCHEMA.
+
+struct SQLState42601
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42601 {
+   	SQLState
+   	table Identifier
+   }
+
+SQLState42601 is SQLSTATE 42601, syntax error. table is the table that caused it (see condition_table).
+
+struct SQLState42602
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42602 {
+   	SQLState
+   }
+
+SQLState42602 is SQLSTATE 42602, invalid name, such as an identifier passed to the API that can't be parsed.
+
+struct SQLState42702
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42702 {
+   	SQLState
+   pub:
+   	column_name string
+   }
+
+SQLState42702 is SQLSTATE 42702, ambiguous column.
+
+struct SQLState42703
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42703 {
+   	SQLState
+   	table Identifier
+   pub:
+   	column_name string
+   }
+
+SQLState42703 is SQLSTATE 42703, column does not exist. table is the table (if it's a table in a schema) that doesn't have the column, with the column as its sub_entity_name (see condition_table).
+
+struct SQLState42704
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42704 {
+   	SQLState
+   pub:
+   	// entity_type is 'constraint'
+   	entity_type string
+   	// entity_name is the name of the object
+   	entity_name string
+   }
+
+SQLState42704 is SQLSTATE 42704, no such object, such as a constraint.
+
+struct SQLState42710
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42710 {
+   	SQLState
+   pub:
+   	// entity_type is 'constraint'
+   	entity_type string
+   	// entity_name is the name of the object
+   	entity_name string
+   }
+
+SQLState42710 is SQLSTATE 42710, duplicate object, such as a constraint.
+
+struct SQLState42723
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42723 {
+   	SQLState
+   }
+
+SQLState42723 is SQLSTATE 42723, a function with the same name and argument types already exists.
+
+struct SQLState42803
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42803 {
+   	SQLState
+   pub:
+   	column_name string
+   }
+
+SQLState42803 is SQLSTATE 42803, grouping error.
+
+struct SQLState42804
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42804 {
+   	SQLState
+   	expected string
+   	actual   string
+   }
+
+SQLState42804 is SQLSTATE 42804, data type mismatch.
+
+struct SQLState42830
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42830 {
+   	SQLState
+   }
+
+SQLState42830 is SQLSTATE 42830, invalid foreign key.
+
+struct SQLState42846
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42846 {
+   	SQLState
+   	from Type
+   	to   Type
+   }
+
+SQLState42846 is SQLSTATE 42846, cannot coerce.
+
+struct SQLState42883
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42883 {
+   	SQLState
+   }
+
+SQLState42883 is SQLSTATE 42883, no such function or operator (since operators are functions).
+
+struct SQLState428C9
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState428C9 {
+   	SQLState
+   pub:
+   	column_name string
+   }
+
+SQLState428C9 is SQLSTATE 428C9, generated always (an identity column that is GENERATED ALWAYS can only be assigned DEFAULT).
+
+struct SQLState42P01
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42P01 {
+   	SQLState
+   	// table is the table that doesn't exist, or empty for another type of
+   	// object (see condition_table).
+   	table Identifier
+   pub:
+   	// entity_type is 'table' or 'sequence'
+   	entity_type string
+   	// entity_name is the table name, sequence name, etc
+   	entity_name string
+   }
+
+SQLState42P01 is SQLSTATE 42P01, no such table.
+
+struct SQLState42P02
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42P02 {
+   	SQLState
+   pub:
+   	parameter_name string
+   }
+
+SQLState42P02 is SQLSTATE 42P02, undefined parameter.
+
+struct SQLState42P03
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42P03 {
+   	SQLState
+   pub:
+   	cursor_name string
+   }
+
+SQLState42P03 is SQLSTATE 42P03, duplicate cursor: a cursor has already been declared with the name.
+
+struct SQLState42P04
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42P04 {
+   	SQLState
+   pub:
+   	catalog_name string
+   }
+
+SQLState42P04 is SQLSTATE 42P04, duplicate catalog.
+
+struct SQLState42P06
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42P06 {
+   	SQLState
+   pub:
+   	schema_name string
+   }
+
+SQLState42P06 is SQLSTATE 42P06, duplicate schema.
+
+struct SQLState42P07
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42P07 {
+   	SQLState
+   	// table is the table that already exists, or empty for another type of
+   	// object (see condition_table).
+   	table Identifier
+   pub:
+   	// entity_type is 'table' or 'sequence'
+   	entity_type string
+   	// entity_name is the table name, sequence name, etc
+   	entity_name string
+   }
+
+SQLState42P07 is SQLSTATE 42P07, duplicate table or sequence.
+
+struct SQLState42P10
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState42P10 {
+   	SQLState
+   pub:
+   	column_name string
+   }
+
+SQLState42P10 is SQLSTATE 42P10, invalid column reference.
+
+struct SQLState54000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState54000 {
+   	SQLState
+   }
+
+SQLState54000 is SQLSTATE 54000, program limit exceeded, such as a key that doesn't fit in a page.
+
+struct SQLState55P03
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState55P03 {
+   	SQLState
+   }
+
+SQLState55P03 is SQLSTATE 55P03, lock not available: CREATE INDEX waited too long for other transactions to finish.
+
+struct SQLState57014
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState57014 {
+   	SQLState
+   }
+
+SQLState57014 is SQLSTATE 57014, query canceled: the statement was stopped by Connection.cancel.
+
+struct SQLState58030
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLState58030 {
+   	SQLState
+   }
+
+SQLState58030 is SQLSTATE 58030, io error: reading, writing or locking a file failed.
+
+struct SQLStateXX000
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLStateXX000 {
+   	SQLState
+   }
+
+SQLStateXX000 is SQLSTATE XX000, internal error: something that can't happen, unless there's a bug in vsql.
+
+struct SQLStateXX001
+--------------------
+
+
+.. code-block:: v
+
+   pub struct SQLStateXX001 {
+   	SQLState
+   }
+
+SQLStateXX001 is SQLSTATE XX001, data corrupted: a file isn't a vsql database, or its contents are not valid.
+
 struct Schema
 -------------
 

@@ -10,8 +10,8 @@ from_clause:
 table_reference_list:
   table_reference { $$.v = $1.v }
 | table_reference_list comma table_reference {
-    $$.v = yy_box(TableReference(new_cross_join($1.v as TableReference,
-      $3.v as TableReference)))
+    $$.v = yy_box(TableReference(new_cross_join(yy_ref[TableReference]($1.v),
+      yy_ref[TableReference]($3.v))))
   }
 
 %%

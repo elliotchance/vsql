@@ -47,7 +47,7 @@ time_zone_specifier:
     $$.v = yy_box(TimeZoneSpecifier{zone: new_ref(NumericPrimary($3.v as ValueExpressionPrimary))})
   }
 | TIME ZONE interval_qualified_primary {
-    $$.v = yy_box(TimeZoneSpecifier{zone: new_ref($3.v as NumericPrimary)})
+    $$.v = yy_box(TimeZoneSpecifier{zone: yy_ref[NumericPrimary]($3.v)})
   }
 
 %%

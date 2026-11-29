@@ -38,9 +38,9 @@ struct CastSpecification {
 	template ?DatetimeTemplate
 }
 
-fn new_cast_specification(expr CastOperand, target Type) CastSpecification {
+fn new_cast_specification(expr &CastOperand, target Type) CastSpecification {
 	return CastSpecification{
-		expr:   &expr
+		expr:   expr
 		target: target
 	}
 }

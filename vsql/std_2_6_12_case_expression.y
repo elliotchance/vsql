@@ -10,8 +10,8 @@ case_expression:
 
 case_abbreviation:
   NULLIF left_paren value_expression comma value_expression right_paren {
-    $$.v = yy_box(CaseExpression(new_case_expression_null_if($3.v as ValueExpression,
-      $5.v as ValueExpression)))
+    $$.v = yy_box(CaseExpression(new_case_expression_null_if(yy_ref[ValueExpression]($3.v),
+      yy_ref[ValueExpression]($5.v))))
   }
 | COALESCE left_paren value_expression comma value_expression_list right_paren {
     $$.v = yy_box(CaseExpression(CaseExpressionCoalesce{
@@ -32,24 +32,26 @@ simple_case:
   CASE case_operand simple_when_clause_list END {
     flag_simple_case(mut yylex, $2.v as RowValueConstructorPredicand,
       $3.v as []CaseExpressionSimpleWhen)
-    $$.v = yy_box(new_case_expression_simple($2.v as RowValueConstructorPredicand,
-      $3.v as []CaseExpressionSimpleWhen, CaseResult(NullSpecification{})))
+    else_result := new_ref(CaseResult(NullSpecification{}))
+    $$.v = yy_box(new_case_expression_simple(yy_ref[RowValueConstructorPredicand]($2.v),
+      $3.v as []CaseExpressionSimpleWhen, else_result))
   }
 | CASE case_operand simple_when_clause_list else_clause END {
     flag_simple_case(mut yylex, $2.v as RowValueConstructorPredicand,
       $3.v as []CaseExpressionSimpleWhen)
-    $$.v = yy_box(new_case_expression_simple($2.v as RowValueConstructorPredicand,
-      $3.v as []CaseExpressionSimpleWhen, $4.v as CaseResult))
+    $$.v = yy_box(new_case_expression_simple(yy_ref[RowValueConstructorPredicand]($2.v),
+      $3.v as []CaseExpressionSimpleWhen, yy_ref[CaseResult]($4.v)))
   }
 
 searched_case:
   CASE searched_when_clause_list END {
+    else_result := new_ref(CaseResult(NullSpecification{}))
     $$.v = yy_box(new_case_expression_searched($2.v as []CaseExpressionSearchedWhen,
-      CaseResult(NullSpecification{})))
+      else_result))
   }
 | CASE searched_when_clause_list else_clause END {
     $$.v = yy_box(new_case_expression_searched($2.v as []CaseExpressionSearchedWhen,
-      $3.v as CaseResult))
+      yy_ref[CaseResult]($3.v)))
   }
 
 // IF(condition, then_value, else_value) isn't part of the standard (V401-01).
@@ -61,7 +63,7 @@ if_function:
     flag(mut yylex, vsql_if)
     $$.v = yy_box(new_case_expression_searched([
       CaseExpressionSearchedWhen{$3.v as BooleanValueExpression, $5.v as CaseResult},
-    ], $7.v as CaseResult))
+    ], yy_ref[CaseResult]($7.v)))
   }
 
 simple_when_clause:

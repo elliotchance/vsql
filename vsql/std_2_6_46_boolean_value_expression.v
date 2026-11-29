@@ -182,8 +182,8 @@ struct BooleanTest {
 	inverse bool
 }
 
-fn new_boolean_test(expr BooleanPrimary, not bool, value ?Value, inverse bool) BooleanTest {
-	return BooleanTest{&expr, not, value, inverse}
+fn new_boolean_test(expr &BooleanPrimary, not bool, value ?Value, inverse bool) BooleanTest {
+	return BooleanTest{expr, not, value, inverse}
 }
 
 fn (e BooleanTest) pstr(params map[string]Value) string {

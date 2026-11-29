@@ -185,7 +185,7 @@ fn (e NumericPrimary) value() ?Value {
 	return none
 }
 
-fn parse_factor_2(sign string, expr NumericPrimary) !NumericPrimary {
+fn parse_factor_2(sign string, expr &NumericPrimary) !NumericPrimary {
 	// Due to the graph nature of the parser, a negative number might end up be
 	// parsed as an <unsigned numeric literal> and take the sign from this stage
 	// instead.
@@ -212,7 +212,7 @@ fn parse_factor_2(sign string, expr NumericPrimary) !NumericPrimary {
 		}
 	}
 
-	return SignedValueExpressionPrimary{sign, &expr}
+	return SignedValueExpressionPrimary{sign, expr}
 }
 
 // arithmetic_type is the declared type of a binary arithmetic expression. Two

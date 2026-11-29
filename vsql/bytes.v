@@ -102,7 +102,16 @@ fn (mut b Bytes) read_i16() i16 {
 }
 
 fn (mut b Bytes) write_u16(data u16) {
-	b.write_u8s(binary.big_endian_get_u16(data))
+	b.write_big_endian(u64(data), 2)
+}
+
+// write_big_endian writes the low size bytes of data, most significant first,
+// without making an array of them.
+fn (mut b Bytes) write_big_endian(data u64, size int) {
+	for i := size - 1; i >= 0; i-- {
+		b.data << u8(data >> (8 * i))
+	}
+	b.at += size
 }
 
 fn (mut b Bytes) read_u16() u16 {
@@ -113,7 +122,7 @@ fn (mut b Bytes) read_u16() u16 {
 }
 
 fn (mut b Bytes) write_i32(data int) {
-	b.write_u8s(binary.big_endian_get_u32(u32(i32(data))))
+	b.write_big_endian(u64(u32(i32(data))), 4)
 }
 
 fn (mut b Bytes) read_i32() int {
@@ -132,7 +141,7 @@ fn (mut b Bytes) read_i64() i64 {
 }
 
 fn (mut b Bytes) write_u64(data u64) {
-	b.write_u8s(binary.big_endian_get_u64(data))
+	b.write_big_endian(data, 8)
 }
 
 fn (mut b Bytes) read_u64() u64 {
@@ -143,7 +152,7 @@ fn (mut b Bytes) read_u64() u64 {
 }
 
 fn (mut b Bytes) write_f32(data f32) {
-	b.write_u8s(binary.big_endian_get_u32(math.f32_bits(data)))
+	b.write_big_endian(u64(math.f32_bits(data)), 4)
 }
 
 fn (mut b Bytes) read_f32() f32 {

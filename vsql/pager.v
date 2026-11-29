@@ -347,14 +347,14 @@ fn (mut p FilePager) discard() {
 // committed is called once the dirty pages are in the file, so they're cached
 // as they are now.
 fn (mut p FilePager) committed() {
-	for page_number, data in p.dirty {
+	for page_number, _ in p.dirty {
 		if page_number in p.cache {
-			p.cache[page_number] = data
+			p.cache[page_number] = p.dirty[page_number]
 		} else {
-			p.cache_page(page_number, data)
+			p.cache_page(page_number, p.dirty[page_number])
 		}
 	}
-	p.dirty = map[int][]u8{}
+	p.dirty.clear()
 	p.file_total_pages = p.total_pages
 }
 

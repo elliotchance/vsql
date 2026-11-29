@@ -138,20 +138,10 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 	mut inner_matched := []bool{len: all_inner_rows.len}
 	for outer_row in outer_rows {
 		inner_rows := o.inner_rows(outer_row, all_inner_rows)!
-		mut matched := false
-		for i, inner_row in inner_rows {
-			mut row := new_row(map[string]Value{})
-			row.data = row.data.merged(outer_row.data)
-			row.data = row.data.merged(inner_row.data)
-
-			if eval_as_bool(mut o.conn, row, o.specification, o.params, o.tables, mut condition)! {
-				rows << row
-				matched = true
-				if o.join_type == .full {
-					inner_matched[i] = true
-				}
-			}
-		}
+		matches := o.match_inner_rows(outer_row, inner_rows, mut inner_matched, mut
+			condition)!
+		matched := matches.len > 0
+		rows << matches
 
 		if !matched && o.join_type != .inner {
 			mut row := new_row(map[string]Value{})
@@ -193,6 +183,27 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 	return rows
 }
 
+// match_inner_rows joins outer_row with each of inner_rows, and returns the
+// rows that match the join condition. inner_matched is set for each one that
+// matches (for a FULL join).
+fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, mut inner_matched []bool, mut condition []CompileResult) ![]Row {
+	mut rows := []Row{}
+	for i, inner_row in inner_rows {
+		mut row := new_row(map[string]Value{})
+		row.data = row.data.merged(outer_row.data)
+		row.data = row.data.merged(inner_row.data)
+
+		if eval_as_bool(mut o.conn, row, o.specification, o.params, o.tables, mut condition)! {
+			rows << row
+			if o.join_type == .full {
+				inner_matched[i] = true
+			}
+		}
+	}
+
+	return rows
+}
+
 // inner_rows are the rows of the inner side that might match outer_row, which
 // is all of them without a lookup.
 fn (mut o JoinOperation) inner_rows(outer_row Row, all_inner_rows []Row) ![]Row {
@@ -228,7 +239,8 @@ fn (c CommonColumn) value() ValueExpression {
 }
 
 fn (c CommonColumn) equality() BooleanTest {
-	return new_boolean_test(BooleanPrimary(Predicate(ComparisonPredicate{RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(c.left.name)))), ComparisonOperator.equal, RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(c.right.name))))})), false, none, false)
+	primary := new_ref(BooleanPrimary(Predicate(ComparisonPredicate{RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(c.left.name)))), ComparisonOperator.equal, RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(c.right.name))))})))
+	return new_boolean_test(primary, false, none, false)
 }
 
 // new_common_columns finds the columns of a named columns join (or a NATURAL
@@ -337,7 +349,7 @@ fn join_equalities(common_columns []CommonColumn) BooleanValueExpression {
 		factor: common_columns[0].equality()
 	}
 	for common in common_columns[1..] {
-		term = new_boolean_and(term, common.equality())
+		term = new_boolean_and(new_ref(term), common.equality())
 	}
 
 	return BooleanValueExpression{
@@ -345,6 +357,6 @@ fn join_equalities(common_columns []CommonColumn) BooleanValueExpression {
 	}
 }
 
-fn new_boolean_and(term BooleanTerm, factor BooleanTest) BooleanTerm {
-	return BooleanTerm{&term, factor}
+fn new_boolean_and(term &BooleanTerm, factor BooleanTest) BooleanTerm {
+	return BooleanTerm{term, factor}
 }

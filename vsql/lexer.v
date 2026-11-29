@@ -87,6 +87,18 @@ fn yy_unbox[T](sym YYSym) T {
 	panic('expected ${T.name}')
 }
 
+// yy_ref is the value in the box of sym itself, rather than a copy of it (see
+// yy_unbox), for a node of the syntax tree that keeps a reference to it. A box
+// is popped off the stack when its rule is reduced, so the node is the only
+// thing that has it after that.
+fn yy_ref[T](sym YYSym) &T {
+	if sym is YYBox && sym.typ == typeof[T]().idx {
+		return unsafe { &T(sym.ptr) }
+	}
+
+	panic('expected ${T.name}')
+}
+
 // yy_stmt returns the statement that was parsed. It isn't generic so that the
 // result is known to be a Stmt (V doesn't always know that the result of
 // yy_unbox[Stmt] is a sum type).
@@ -214,9 +226,9 @@ type TokenValue = IdentifierChain | Value | string
 // that was tokenized, as the positions of its first character and the
 // character after it (see syntax_error_position).
 struct Token {
+mut:
 	token int
 	value TokenValue
-mut:
 	start int
 	end   int
 }
@@ -522,12 +534,11 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			i++
 			is_not_first = true
 		}
-		word := substring(text, cs, ascii, word_start, i)
 
 		// A character that doesn't start a token must be a separator.
 		//
 		// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 3
-		if word == '' {
+		if i == word_start {
 			if !is_white_space(cs[i]) {
 				return sqlstate_42601('invalid character: ${cs[i]}')
 			}
@@ -535,17 +546,7 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			continue
 		}
 
-		upper_word := word.to_upper()
-		// E is only a token directly after a number (see above), otherwise it's a
-		// regular identifier. LIMIT is the same (see is_limit_clause).
-		tok_number := keyword_tokens[upper_word] or { 0 }
-		if tok_number != 0 && upper_word != 'E' && upper_word != 'LIMIT' {
-			tokens << Token{tok_number, upper_word, 0, 0}
-		} else {
-			tokens << Token{token_literal_identifier, IdentifierChain{
-				identifier: word
-			}, 0, 0}
-		}
+		tokens << word_token(text, cs, ascii, word_start, i)
 
 		next: for j in start_tokens .. tokens.len {
 			tokens[j].start = first_position
@@ -555,14 +556,14 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		if length > 0 {
 			start := tokens[tokens.len - length].start
 			end := tokens[tokens.len - 1].end
-			tokens = tokens[..tokens.len - length].clone()
+			tokens.trim(tokens.len - length)
 			tokens << Token{new_token, '', start, end}
 		}
 	}
 
-	for position, token in tokens {
-		if token.token == token_ilike && is_ilike_operator(tokens, position) {
-			tokens[position] = Token{token_operator_ilike, token.value, token.start, token.end}
+	for position in 0 .. tokens.len {
+		if tokens[position].token == token_ilike && is_ilike_operator(tokens, position) {
+			tokens[position].token = token_operator_ilike
 		}
 	}
 
@@ -573,6 +574,23 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 	}
 
 	return tokens, features
+}
+
+// word_token is the token of the keyword or regular identifier from start to
+// end (see substring). E is only a token directly after a number (see
+// tokenize_with_features), otherwise it's a regular identifier. LIMIT is the
+// same (see is_limit_clause).
+fn word_token(text string, cs []rune, ascii bool, start int, end int) Token {
+	word := substring(text, cs, ascii, start, end)
+	upper_word := word.to_upper()
+	tok_number := keyword_tokens[upper_word] or { 0 }
+	if tok_number != 0 && upper_word != 'E' && upper_word != 'LIMIT' {
+		return Token{tok_number, upper_word, 0, 0}
+	}
+
+	return Token{token_literal_identifier, IdentifierChain{
+		identifier: word
+	}, 0, 0}
 }
 
 // statement_runes is text.runes(), but an ASCII statement is copied straight

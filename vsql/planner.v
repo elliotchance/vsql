@@ -420,6 +420,16 @@ fn add_common_columns_range_variable(tables map[string]&Table, first_table int, 
 	return new_tables
 }
 
+// reads_stored_table is true when op reads the rows of a table (rather than a
+// view, which is read from a subplan).
+fn reads_stored_table(op PlanOperation) bool {
+	if op is TableOperation {
+		return !op.table_is_subplan
+	}
+
+	return false
+}
+
 fn create_table_reference_plan(body QuerySpecification, table_reference TableReference, params map[string]Value, mut conn Connection, allow_virtual bool, mut tables map[string]&Table, preserved bool) !Plan {
 	match table_reference {
 		TablePrimary {
@@ -430,13 +440,7 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 			// read only the rows of the table that it can be true for, when they
 			// can't be NULL-extended (see create_join_plan). A view is read from
 			// a subplan, so it has no key.
-			mut reads_table := false
-			if plan.operations.len == 1 {
-				first := plan.operations[0]
-				if first is TableOperation {
-					reads_table = !first.table_is_subplan
-				}
-			}
+			reads_table := plan.operations.len == 1 && reads_stored_table(plan.operations[0])
 			if preserved && reads_table && table_reference.correlation.name.sub_entity_name == '' {
 				if key := key_operation(body, table, table, params, mut conn) {
 					plan.operations = [PlanOperation(key)]
@@ -876,11 +880,11 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 
 	mut order := []SortSpecification{}
 	for col in group_clause {
+		primary := new_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(col)))))
 		order << SortSpecification{
 			expr:        ValueExpression(BooleanValueExpression{
 				term: BooleanTerm{
-					factor: new_boolean_test(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(col)))),
-						false, none, false)
+					factor: new_boolean_test(primary, false, none, false)
 				}
 			})
 			is_asc:      true
@@ -1463,10 +1467,10 @@ fn star_columns(table Table) []Column {
 }
 
 fn column_derived_column(column Column) DerivedColumn {
+	primary := new_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(column.name)))))
 	return DerivedColumn{ValueExpression(BooleanValueExpression{
 		term: BooleanTerm{
-			factor: new_boolean_test(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(column.name)))),
-				false, none, false)
+			factor: new_boolean_test(primary, false, none, false)
 		}
 	}), Identifier{
 		sub_entity_name: column.name.sub_entity_name

@@ -49,8 +49,8 @@ struct Concatenation {
 	right &CharacterValueExpression
 }
 
-fn new_concatenation(left CharacterValueExpression, right CharacterValueExpression) Concatenation {
-	return Concatenation{&left, &right}
+fn new_concatenation(left &CharacterValueExpression, right &CharacterValueExpression) Concatenation {
+	return Concatenation{left, right}
 }
 
 fn (e Concatenation) pstr(params map[string]Value) string {

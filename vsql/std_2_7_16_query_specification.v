@@ -256,7 +256,7 @@ fn duplicate_key(values []Value) string {
 		} else if value.typ.typ.is_string() {
 			key << value.string_value().trim_right(' ')
 		} else if value.typ.typ == .is_boolean {
-			key << unsafe { value.v.bool_value }.str()
+			key << value.bool_value().str()
 		} else {
 			key << ''
 		}

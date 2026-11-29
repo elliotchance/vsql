@@ -41,7 +41,10 @@ fn (e ParenthesizedValueExpression) compile(mut c Compiler) !CompileResult {
 	return e.e.compile(mut c)!
 }
 
-// new_ref copies v to the heap.
+// new_ref copies v to the heap. A new_ref of a sum type that's passed to a
+// function is put in a local first: passed straight to a parameter that's a
+// reference, V passes the address of the reference instead
+// (https://github.com/vlang/v/issues/33103).
 fn new_ref[T](v T) &T {
 	mut ptr := unsafe { &T(voidptr(malloc(int(sizeof(T))))) }
 	unsafe {

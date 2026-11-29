@@ -24,10 +24,6 @@ struct CharacterLikePredicatePart2 {
 	insensitive bool
 }
 
-fn ref_character_value_expression(e CharacterValueExpression) &CharacterValueExpression {
-	return &e
-}
-
 // check_string_operands returns an error if either operand of LIKE or SIMILAR
 // TO isn't a character string.
 fn check_string_operands(op string, left CompileResult, right CompileResult) ! {

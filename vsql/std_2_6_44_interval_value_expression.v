@@ -341,8 +341,8 @@ struct IntervalQualifiedPrimary {
 	qualifier IntervalQualifier
 }
 
-fn new_interval_qualified_primary(expr ValueExpressionPrimary, qualifier IntervalQualifier) IntervalQualifiedPrimary {
-	return IntervalQualifiedPrimary{&expr, qualifier}
+fn new_interval_qualified_primary(expr &ValueExpressionPrimary, qualifier IntervalQualifier) IntervalQualifiedPrimary {
+	return IntervalQualifiedPrimary{expr, qualifier}
 }
 
 fn (e IntervalQualifiedPrimary) pstr(params map[string]Value) string {
@@ -363,7 +363,8 @@ fn (e IntervalQualifiedPrimary) compile(mut c Compiler) !CompileResult {
 			if expr is GeneralValueSpecification {
 				if expr is DynamicParameterSpecification {
 					operand := ValueExpression(CommonValueExpression(DatetimePrimary(expr)))
-					return new_cast_specification(CastOperand(operand), typ).compile(mut c)!
+					cast_operand := new_ref(CastOperand(operand))
+					return new_cast_specification(cast_operand, typ).compile(mut c)!
 				}
 			}
 		}

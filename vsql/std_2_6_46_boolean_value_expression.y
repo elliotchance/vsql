@@ -31,35 +31,35 @@ boolean_factor:
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Conformance Rules, 2
 
 boolean_test:
-  boolean_primary { $$.v = yy_box(new_boolean_test($1.v as BooleanPrimary, false, none, false)) }
+  boolean_primary { $$.v = yy_box(new_boolean_test(yy_ref[BooleanPrimary]($1.v), false, none, false)) }
 | boolean_primary IS_TRUE {
     flag(mut yylex, 'F571')
-    $$.v = yy_box(new_boolean_test($1.v as BooleanPrimary, false, new_boolean_value(true),
+    $$.v = yy_box(new_boolean_test(yy_ref[BooleanPrimary]($1.v), false, new_boolean_value(true),
       false))
   }
 | boolean_primary IS_FALSE {
     flag(mut yylex, 'F571')
-    $$.v = yy_box(new_boolean_test($1.v as BooleanPrimary, false, new_boolean_value(false),
+    $$.v = yy_box(new_boolean_test(yy_ref[BooleanPrimary]($1.v), false, new_boolean_value(false),
       false))
   }
 | boolean_primary IS_UNKNOWN {
     flag(mut yylex, 'F571')
-    $$.v = yy_box(new_boolean_test($1.v as BooleanPrimary, false, new_unknown_value(),
+    $$.v = yy_box(new_boolean_test(yy_ref[BooleanPrimary]($1.v), false, new_unknown_value(),
       false))
   }
 | boolean_primary IS_NOT_TRUE {
     flag(mut yylex, 'F571')
-    $$.v = yy_box(new_boolean_test($1.v as BooleanPrimary, true, new_boolean_value(true),
+    $$.v = yy_box(new_boolean_test(yy_ref[BooleanPrimary]($1.v), true, new_boolean_value(true),
       false))
   }
 | boolean_primary IS_NOT_FALSE {
     flag(mut yylex, 'F571')
-    $$.v = yy_box(new_boolean_test($1.v as BooleanPrimary, true, new_boolean_value(false),
+    $$.v = yy_box(new_boolean_test(yy_ref[BooleanPrimary]($1.v), true, new_boolean_value(false),
       false))
   }
 | boolean_primary IS_NOT_UNKNOWN {
     flag(mut yylex, 'F571')
-    $$.v = yy_box(new_boolean_test($1.v as BooleanPrimary, true, new_unknown_value(),
+    $$.v = yy_box(new_boolean_test(yy_ref[BooleanPrimary]($1.v), true, new_unknown_value(),
       false))
   }
 

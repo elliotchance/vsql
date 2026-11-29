@@ -24,13 +24,13 @@ nonparenthesized_value_expression_primary:
     $$.v = yy_box(NonparenthesizedValueExpressionPrimary($1.v as ValueSpecification))
   }
 | column_reference {
-    $$.v = yy_box(NonparenthesizedValueExpressionPrimary(new_ref($1.v as Identifier)))
+    $$.v = yy_box(NonparenthesizedValueExpressionPrimary(yy_ref[Identifier]($1.v)))
   }
 | set_function_specification {
-    $$.v = yy_box(NonparenthesizedValueExpressionPrimary(new_ref($1.v as AggregateFunction)))
+    $$.v = yy_box(NonparenthesizedValueExpressionPrimary(yy_ref[AggregateFunction]($1.v)))
   }
 | routine_invocation {
-    $$.v = yy_box(NonparenthesizedValueExpressionPrimary(new_ref($1.v as RoutineInvocation)))
+    $$.v = yy_box(NonparenthesizedValueExpressionPrimary(yy_ref[RoutineInvocation]($1.v)))
   }
 | case_expression {
     $$.v = yy_box(NonparenthesizedValueExpressionPrimary($1.v as CaseExpression))
@@ -42,10 +42,10 @@ nonparenthesized_value_expression_primary:
     $$.v = yy_box(NonparenthesizedValueExpressionPrimary($1.v as CastSpecification))
   }
 | greatest_or_least_function {
-    $$.v = yy_box(NonparenthesizedValueExpressionPrimary(new_ref($1.v as GreatestOrLeastFunction)))
+    $$.v = yy_box(NonparenthesizedValueExpressionPrimary(yy_ref[GreatestOrLeastFunction]($1.v)))
   }
 | next_value_expression {
-    $$.v = yy_box(NonparenthesizedValueExpressionPrimary(new_ref($1.v as NextValueExpression)))
+    $$.v = yy_box(NonparenthesizedValueExpressionPrimary(yy_ref[NextValueExpression]($1.v)))
   }
 | scalar_subquery {
     $$.v = yy_box(NonparenthesizedValueExpressionPrimary($1.v as Subquery))

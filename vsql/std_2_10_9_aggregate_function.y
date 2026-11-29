@@ -164,26 +164,26 @@ listagg_set_function:
   LISTAGG left_paren character_value_expression comma listagg_separator
   right_paren within_group_specification {
     flag(mut yylex, 'T625')
-    $$.v = yy_box(new_listagg_set_function(false, $3.v as CharacterValueExpression,
+    $$.v = yy_box(new_listagg_set_function(false, yy_ref[CharacterValueExpression]($3.v),
       $5.v as Value, ListaggOverflow{}, $7.v as []SortSpecification))
   }
 | LISTAGG left_paren character_value_expression comma listagg_separator
   listagg_overflow_clause right_paren within_group_specification {
     flag(mut yylex, 'T625')
-    $$.v = yy_box(new_listagg_set_function(false, $3.v as CharacterValueExpression,
+    $$.v = yy_box(new_listagg_set_function(false, yy_ref[CharacterValueExpression]($3.v),
       $5.v as Value, $6.v as ListaggOverflow, $8.v as []SortSpecification))
   }
 | LISTAGG left_paren set_quantifier character_value_expression comma
   listagg_separator right_paren within_group_specification {
     flag(mut yylex, 'T625')
-    $$.v = yy_box(new_listagg_set_function($3.v as bool, $4.v as CharacterValueExpression,
+    $$.v = yy_box(new_listagg_set_function($3.v as bool, yy_ref[CharacterValueExpression]($4.v),
       $6.v as Value, ListaggOverflow{}, $8.v as []SortSpecification))
   }
 | LISTAGG left_paren set_quantifier character_value_expression comma
   listagg_separator listagg_overflow_clause right_paren
   within_group_specification {
     flag(mut yylex, 'T625')
-    $$.v = yy_box(new_listagg_set_function($3.v as bool, $4.v as CharacterValueExpression,
+    $$.v = yy_box(new_listagg_set_function($3.v as bool, yy_ref[CharacterValueExpression]($4.v),
       $6.v as Value, $7.v as ListaggOverflow, $9.v as []SortSpecification))
   }
 

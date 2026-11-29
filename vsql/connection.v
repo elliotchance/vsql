@@ -257,7 +257,8 @@ pub fn open(path string) !&Connection {
 //
 // See ConnectionOptions and default_connection_options().
 pub fn open_database(path string, options ConnectionOptions) !&Connection {
-	return open_database_named(path, catalog_name_from_path(path), options)
+	catalog_name := catalog_name_from_path(path)
+	return open_database_named(path, catalog_name, options)
 }
 
 // open_database_named is open_database with a catalog name that doesn't come

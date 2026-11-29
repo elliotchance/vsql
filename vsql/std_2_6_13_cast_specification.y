@@ -2,7 +2,7 @@
 
 cast_specification:
   CAST left_paren cast_operand AS cast_target right_paren {
-	  $$.v = yy_box(new_cast_specification($3.v as CastOperand, $5.v as Type))
+	  $$.v = yy_box(new_cast_specification(yy_ref[CastOperand]($3.v), $5.v as Type))
   }
 // A <cast template> (FORMAT) is T839.
 //
@@ -14,7 +14,7 @@ cast_specification:
       flag(mut yylex, feature)
     }
     $$.v = yy_box(CastSpecification{
-      ...new_cast_specification($3.v as CastOperand, $5.v as Type)
+      ...new_cast_specification(yy_ref[CastOperand]($3.v), $5.v as Type)
       template: template
     })
   }
@@ -38,12 +38,13 @@ cast_template:
 pg_cast:
   value_expression_primary OPERATOR_DOUBLE_COLON cast_target {
     flag(mut yylex, vsql_double_colon_cast)
-    $$.v = yy_box(new_cast_specification(CastOperand(ValueExpression(CommonValueExpression(DatetimePrimary($1.v as ValueExpressionPrimary)))),
-      $3.v as Type))
+    operand := new_ref(CastOperand(ValueExpression(CommonValueExpression(DatetimePrimary($1.v as ValueExpressionPrimary)))))
+    $$.v = yy_box(new_cast_specification(operand, $3.v as Type))
   }
 | null_specification OPERATOR_DOUBLE_COLON cast_target {
     flag(mut yylex, vsql_double_colon_cast)
-    $$.v = yy_box(new_cast_specification(CastOperand($1.v as NullSpecification), $3.v as Type))
+    operand := new_ref(CastOperand($1.v as NullSpecification))
+    $$.v = yy_box(new_cast_specification(operand, $3.v as Type))
   }
 
 %%

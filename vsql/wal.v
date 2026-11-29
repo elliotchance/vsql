@@ -159,8 +159,8 @@ fn (l WalLog) knows(prepared WalPrepared) bool {
 fn (mut l WalLog) finished(prepared WalPrepared) {
 	if !l.knows(prepared) {
 		l.known = false
-		l.synced_pages = map[int]bool{}
-		l.unsynced_pages = map[int]bool{}
+		l.synced_pages.clear()
+		l.unsynced_pages.clear()
 		l.synced_total_pages = 0
 	}
 

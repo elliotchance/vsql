@@ -30,18 +30,17 @@ fn new_crc32_tables() []u32 {
 // of one, since every page that's written is checked (see wal_checksum).
 @[direct_array_access]
 fn crc32_update(crc u32, data []u8) u32 {
-	t := crc32_tables
 	mut c := ~crc
 	mut i := 0
 	for i + 8 <= data.len {
 		lo := c ^ (u32(data[i]) | (u32(data[i + 1]) << 8) | (u32(data[i + 2]) << 16) | (u32(data[i + 3]) << 24))
 		hi := u32(data[i + 4]) | (u32(data[i + 5]) << 8) | (u32(data[i + 6]) << 16) | (u32(data[i + 7]) << 24)
-		c = t[7 * 256 + int(lo & 0xff)] ^ t[6 * 256 + int((lo >> 8) & 0xff)] ^ t[5 * 256 +
-			int((lo >> 16) & 0xff)] ^ t[4 * 256 + int(lo >> 24)] ^ t[3 * 256 + int(hi & 0xff)] ^ t[2 * 256 + int((hi >> 8) & 0xff)] ^ t[256 + int((hi >> 16) & 0xff)] ^ t[int(hi >> 24)]
+		c = crc32_tables[7 * 256 + int(lo & 0xff)] ^ crc32_tables[6 * 256 + int((lo >> 8) & 0xff)] ^ crc32_tables[5 * 256 +
+			int((lo >> 16) & 0xff)] ^ crc32_tables[4 * 256 + int(lo >> 24)] ^ crc32_tables[3 * 256 + int(hi & 0xff)] ^ crc32_tables[2 * 256 + int((hi >> 8) & 0xff)] ^ crc32_tables[256 + int((hi >> 16) & 0xff)] ^ crc32_tables[int(hi >> 24)]
 		i += 8
 	}
 	for i < data.len {
-		c = t[int(u8(c) ^ data[i])] ^ (c >> 8)
+		c = crc32_tables[int(u8(c) ^ data[i])] ^ (c >> 8)
 		i++
 	}
 

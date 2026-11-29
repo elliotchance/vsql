@@ -579,6 +579,11 @@ fn child_function(name string) fn () {
 				_ := yy_unbox[Stmt](YYSym(yy_box(Table{})))
 			}
 		}
+		'yy_ref' {
+			fn () {
+				_ := yy_ref[Stmt](YYSym(yy_box(Table{})))
+			}
+		}
 		'page_add' {
 			fn () {
 				mut page := new_page(kind_leaf, 64)

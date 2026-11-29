@@ -13,7 +13,7 @@
 interval_qualified_primary:
   value_expression_primary interval_qualifier {
     flag(mut yylex, 'F052')
-    $$.v = yy_box(NumericPrimary(new_interval_qualified_primary($1.v as ValueExpressionPrimary, $2.v as IntervalQualifier)))
+    $$.v = yy_box(NumericPrimary(new_interval_qualified_primary(yy_ref[ValueExpressionPrimary]($1.v), $2.v as IntervalQualifier)))
   }
 
 %%

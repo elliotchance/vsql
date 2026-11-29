@@ -49,8 +49,8 @@ fn new_row_data_from_map(data map[string]Value) RowData {
 
 // index is the position of key, or -1 if the row doesn't have it.
 fn (d RowData) index(key string) int {
-	for i, k in d.keys {
-		if k == key {
+	for i in 0 .. d.keys.len {
+		if d.keys[i] == key {
 			return i
 		}
 	}
@@ -552,7 +552,7 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 						if b == 0 {
 							is_null = true
 						} else {
-							iv.bool_value = Boolean(b)
+							iv.bool_value = b
 						}
 					}
 				}

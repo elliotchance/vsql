@@ -1700,3 +1700,26 @@ pub fn (p PreparedStmt) features() []string {
 
 	return unique_features(p.features, ...conn.resolved_features(p.stmt, p.params))
 }
+
+// any_dynamic_parameter is true if any of values is a dynamic parameter.
+fn any_dynamic_parameter(values []ValueExpression) bool {
+	for i in 0 .. values.len {
+		if is_dynamic_parameter(values[i]) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// all_value_specifications is true if each of values is a value
+// specification.
+fn all_value_specifications(values []RowValueConstructorPredicand) bool {
+	for i in 0 .. values.len {
+		if !is_value_specification(values[i]) {
+			return false
+		}
+	}
+
+	return true
+}

@@ -60,10 +60,12 @@ UPDATE t2 SET y = DEFAULT;
 -- msg: INSERT 1
 -- error 23502: violates non-null constraint: column Y
 
+-- # With no rows to update, a NULL default doesn't break a NOT NULL column.
 CREATE TABLE t2 (x INT, y VARCHAR(10) NOT NULL);
 UPDATE t2 SET y = DEFAULT;
 -- msg: CREATE TABLE 1
--- error 23502: violates non-null constraint: column Y
+-- warning 02000: no data
+-- msg: UPDATE 0
 
 -- # With no rows to update, a nullable column is fine.
 UPDATE t1 SET x = DEFAULT;

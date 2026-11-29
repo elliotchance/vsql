@@ -165,13 +165,32 @@ UPDATE foo.bar SET baz = baz * 4.2e0;
 -- warning 02000: no data
 -- msg: UPDATE 0
 
--- # NULL can't be set in a NOT NULL column, even when the table has no rows,
--- # which is a bug (#1101).
+-- # NOT NULL is only checked for the rows that are updated, so setting NULL
+-- # when the table has no rows is no data.
 CREATE TABLE foo (baz FLOAT NOT NULL);
 UPDATE foo SET baz = NULL;
 SELECT * FROM foo;
 -- msg: CREATE TABLE 1
--- error 23502: violates non-null constraint: column BAZ
+-- warning 02000: no data
+-- msg: UPDATE 0
+
+-- # The same when the table has rows, but none of them match. A correlated
+-- # subquery in the set clause would be NULL for every row (#1954).
+CREATE TABLE src (k VARCHAR(10) NOT NULL, v VARCHAR(10) NOT NULL);
+CREATE TABLE dst (k VARCHAR(10) NOT NULL, v VARCHAR(10) NOT NULL);
+INSERT INTO dst (k, v) VALUES ('a', 'old');
+UPDATE dst SET v = (SELECT s.v FROM src s WHERE s.k = dst.k)
+WHERE EXISTS (SELECT 1 FROM src s WHERE s.k = dst.k);
+UPDATE dst SET v = NULL WHERE k = 'b';
+SELECT * FROM dst;
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- warning 02000: no data
+-- msg: UPDATE 0
+-- warning 02000: no data
+-- msg: UPDATE 0
+-- K: a V: old
 
 -- # A string that's too long for its VARCHAR is an error, rather than being cut
 -- # short (9.2, General Rules, 3.b.v.2), and the row keeps its old value.

@@ -114,10 +114,12 @@ VALUES CAST(? AS DATE);
 -- sql: VALUES CAST(2.0e0 AS DATE)
 -- error 07006: restricted data type attribute violation: cannot cast DOUBLE PRECISION to DATE
 
+-- # With no rows to update, a NULL parameter doesn't break a NOT NULL column.
 CREATE TABLE t2 (x INT NOT NULL);
 /* params NULL INT */
 UPDATE t2 SET x = ?;
 SELECT * FROM t2;
 -- msg: CREATE TABLE 1
 -- sql: UPDATE t2 SET x = CAST(NULL AS INTEGER)
--- error 23502: violates non-null constraint: column X
+-- warning 02000: no data
+-- msg: UPDATE 0

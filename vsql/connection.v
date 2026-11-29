@@ -997,11 +997,9 @@ fn parse_sql(sql_stmt string, mut stack []YYSymType) !(Stmt, bool, []Token, []st
 	// treat it as a prefix that is trimmed off before parsing. A statement that
 	// is only white space and comments has no tokens, which is a syntax error.
 	mut explain := false
-	if tokens.len > 0 && tokens[0].value is IdentifierChain {
-		if tokens[0].value.identifier.to_upper() == 'EXPLAIN' {
-			explain = true
-			tokens = tokens[1..].clone()
-		}
+	if tokens.len > 0 && tokens[0].is_word(sql_stmt, 'EXPLAIN') {
+		explain = true
+		tokens = tokens[1..].clone()
 	}
 
 	stmt, mut features := parse_statement(tokens, sql_stmt, sql_stmt, mut stack)!

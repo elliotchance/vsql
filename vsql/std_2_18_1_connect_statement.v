@@ -104,19 +104,19 @@ fn normalize_identifier(s string) !string {
 		return error('not an identifier')
 	}
 
-	sym := tokens[0].value
-	if sym is IdentifierChain {
-		if sym.identifier.starts_with('"') {
-			return sym.identifier[1..sym.identifier.len - 1].replace('""', '"')
+	if tokens[0].token == token_literal_identifier {
+		identifier := tokens[0].identifier(s)
+		if identifier.starts_with('"') {
+			return identifier[1..identifier.len - 1].replace('""', '"')
 		}
 
-		return sym.identifier.to_upper()
+		return identifier.to_upper()
 	}
 
 	// A non-reserved word is a regular identifier, but a reserved word isn't
 	// (5.2, Syntax Rule 26).
 	if tokens[0].token >= token_a && tokens[0].token <= token_zone {
-		return sym as string
+		return tokens[0].string_value()
 	}
 
 	return error('not an identifier')

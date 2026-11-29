@@ -343,7 +343,6 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 //
 // ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.6.A and 9.b.iv.6.B
 fn like_generated_column(table_name Identifier, text string) !Column {
-	runes := text.runes()
 	tokens := tokenize(text)!
 	mut new_text := ''
 	mut from := 0
@@ -353,11 +352,11 @@ fn like_generated_column(table_name Identifier, text string) !Column {
 		// followed by a period (such as "1.e5"), but that's part of the number.
 		if token.token != token_literal_number && i + 2 < tokens.len
 			&& tokens[i + 1].token == token_operator_period {
-			new_text += runes[from..token.start].string()
+			new_text += text[from..token.start]
 			from = tokens[i + 2].start
 		}
 	}
-	new_text += runes[from..].string()
+	new_text += text[from..]
 
 	stmt := parse_definition('CREATE TABLE ${table_name.storage_sql()} (c INTEGER GENERATED ALWAYS AS ${new_text})'.bytes())!
 

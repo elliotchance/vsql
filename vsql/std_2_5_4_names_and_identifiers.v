@@ -289,15 +289,14 @@ fn without_catalog_qualifiers(stmt string) !string {
 // string that must not be changed. Those are found by the tokens.
 fn without_qualifiers(stmt string, qualifiers fn ([]string) int) !string {
 	tokens := tokenize(stmt)!
-	cs := stmt.runes()
-	mut result := []rune{cap: cs.len}
+	mut result := []u8{cap: stmt.len}
 	mut copied := 0
 	mut i := 0
 	for i < tokens.len {
 		mut parts := []string{}
 		mut j := i
 		for j < tokens.len {
-			parts << name_part(tokens[j]) or { break }
+			parts << name_part(stmt, tokens[j]) or { break }
 			j++
 			if j + 1 >= tokens.len || tokens[j].token != token_operator_period {
 				break
@@ -306,34 +305,36 @@ fn without_qualifiers(stmt string, qualifiers fn ([]string) int) !string {
 		}
 		n := qualifiers(parts)
 		if n > 0 {
-			result << cs[copied..tokens[i].start]
+			result << stmt[copied..tokens[i].start].bytes()
 			copied = tokens[i + 2 * n].start
 		}
 		i = if j > i { j } else { i + 1 }
 	}
-	result << cs[copied..]
+	result << stmt[copied..].bytes()
 
-	return result.string()
+	return result.bytestr()
 }
 
 // name_part is a token that's a part of a name, as the name is stored: a
 // regular identifier or a non-reserved word is upper case, and a delimited
 // identifier is without its quotes. It's none if the token can't be a name.
-fn name_part(t Token) ?string {
-	match t.value {
-		IdentifierChain {
-			if t.value.identifier.starts_with('"') {
-				return t.value.identifier#[1..-1].replace('""', '"')
+fn name_part(text string, t Token) ?string {
+	match t.token {
+		token_literal_identifier {
+			identifier := t.identifier(text)
+			if identifier.starts_with('"') {
+				return identifier#[1..-1].replace('""', '"')
 			}
 
-			return t.value.identifier.to_upper()
+			return identifier.to_upper()
 		}
-		string {
-			if keyword_tokens[t.value] or { 0 } == t.token {
-				return t.value
+		token_literal_string, token_literal_binary {}
+		else {
+			name := t.string_value()
+			if keyword_token(name, 0, name.len) == t.token {
+				return name
 			}
 		}
-		Value {}
 	}
 
 	return none

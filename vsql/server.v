@@ -738,24 +738,23 @@ fn pg_prepare(mut db Connection, query string, oids []int) !PreparedStmt {
 // pg_cast_parameters puts each parameter ("$1", etc) that has a type in oids
 // into a CAST to that type.
 fn pg_cast_parameters(query string, oids []int) !string {
-	runes := query.runes()
 	mut out := ''
 	mut at := 0
 	for token in tokenize(query)! {
 		if token.token != token_operator_question_mark {
 			continue
 		}
-		oid := oids[(token.value as string)[1..].int() - 1] or { 0 }
+		oid := oids[token.str[1..].int() - 1] or { 0 }
 		name := if oid in [25, 1042] { 'character varying' } else { pg_format_type(oid, -1) }
 		if name == '???' {
 			continue
 		}
-		out += runes[at..token.start].string()
-		out += 'CAST(${runes[token.start..token.end].string()} AS ${name.to_upper()})'
+		out += query[at..token.start]
+		out += 'CAST(${query[token.start..token.end]} AS ${name.to_upper()})'
 		at = token.end
 	}
 
-	return out + runes[at..].string()
+	return out + query[at..]
 }
 
 // pg_parameter is the value of a parameter of a Bind message, in a format (0

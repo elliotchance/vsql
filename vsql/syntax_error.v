@@ -25,14 +25,13 @@ fn describe_syntax_error(msg string, source string, tokens []Token, index int) s
 		return msg
 	}
 
-	cs := source.runes()
 	at_end := index >= tokens.len
 	position := if at_end { tokens.last().end } else { tokens[index].start }
-	line, column := syntax_error_position(cs, position)
+	line, column := syntax_error_position(source, position)
 	unexpected := msg.all_before(', expecting ')
 	expecting := msg[unexpected.len..]
-	mut result := '${unexpected} at line ${line}, column ${column} near "${syntax_error_context(cs, tokens, index)}"${expecting}'
-	hint := syntax_error_hint(cs, tokens, index)
+	mut result := '${unexpected} at line ${line}, column ${column} near "${syntax_error_context(source, tokens, index)}"${expecting}'
+	hint := syntax_error_hint(source, tokens, index)
 	if hint != '' {
 		result += '; hint: ${hint}'
 	}
@@ -41,17 +40,20 @@ fn describe_syntax_error(msg string, source string, tokens []Token, index int) s
 }
 
 // syntax_error_position returns the line and column (both start at 1) of a
-// position in the text. The column counts characters, not bytes.
-fn syntax_error_position(cs []rune, position int) (int, int) {
+// position (in bytes) in the text. The column counts characters, not bytes.
+fn syntax_error_position(source string, position int) (int, int) {
 	mut line := 1
 	mut column := 1
-	for i in 0 .. position {
-		if cs[i] == `\n` {
+	mut i := 0
+	for i < position {
+		if source[i] == `\n` {
 			line++
 			column = 1
 		} else {
 			column++
 		}
+		_, size := decode_rune_at(source, i)
+		i += size
 	}
 
 	return line, column
@@ -61,12 +63,12 @@ fn syntax_error_position(cs []rune, position int) (int, int) {
 // tokens before it and one after it that are on the same line. White space
 // (including new lines in a string) is shown as one space, and it's at most
 // syntax_error_context_length characters.
-fn syntax_error_context(cs []rune, tokens []Token, index int) string {
+fn syntax_error_context(source string, tokens []Token, index int) string {
 	target := if index < tokens.len { index } else { tokens.len - 1 }
-	line, _ := syntax_error_position(cs, tokens[target].start)
+	line, _ := syntax_error_position(source, tokens[target].start)
 	mut first := target
 	for first > 0 && target - first < 3 {
-		previous_line, _ := syntax_error_position(cs, tokens[first - 1].start)
+		previous_line, _ := syntax_error_position(source, tokens[first - 1].start)
 		if previous_line != line {
 			break
 		}
@@ -74,21 +76,21 @@ fn syntax_error_context(cs []rune, tokens []Token, index int) string {
 	}
 	mut last := target
 	if index < tokens.len - 1 {
-		next_line, _ := syntax_error_position(cs, tokens[index + 1].start)
+		next_line, _ := syntax_error_position(source, tokens[index + 1].start)
 		if next_line == line {
 			last++
 		}
 	}
 
 	// The tokens furthest from the error are left out first if it's too long.
-	mut text := syntax_error_text(cs, tokens[first].start, tokens[last].end)
+	mut text := syntax_error_text(source, tokens[first].start, tokens[last].end)
 	for text.runes().len > syntax_error_context_length && first < target {
 		first++
-		text = syntax_error_text(cs, tokens[first].start, tokens[last].end)
+		text = syntax_error_text(source, tokens[first].start, tokens[last].end)
 	}
 	if text.runes().len > syntax_error_context_length && last > target {
 		last--
-		text = syntax_error_text(cs, tokens[first].start, tokens[last].end)
+		text = syntax_error_text(source, tokens[first].start, tokens[last].end)
 	}
 
 	return syntax_error_shorten(text)
@@ -104,26 +106,26 @@ fn syntax_error_shorten(text string) string {
 	return text
 }
 
-// syntax_error_text is the text from start to end, with each run of white
-// space as one space.
-fn syntax_error_text(cs []rune, start int, end int) string {
-	return cs[start..end].string().fields().join(' ')
+// syntax_error_text is the text from start to end (in bytes), with each run of
+// white space as one space.
+fn syntax_error_text(source string, start int, end int) string {
+	return replace_invalid_utf8(source[start..end]).fields().join(' ')
 }
 
 // syntax_error_hint returns a hint for a common mistake that causes the syntax
 // error at index, or an empty string.
-fn syntax_error_hint(cs []rune, tokens []Token, index int) string {
+fn syntax_error_hint(source string, tokens []Token, index int) string {
 	previous := if index > 0 { tokens[index - 1].token } else { 0 }
 
 	// A list that ends with a comma, if the statement is correct without it.
 	if previous == token_operator_comma {
 		mut without_comma := tokens[..index - 1].clone()
 		without_comma << tokens[index..]
-		if parses(without_comma) {
+		if parses(without_comma, source) {
 			return if index >= tokens.len {
 				'remove the "," at the end'
 			} else {
-				'remove the "," before ${syntax_error_text(cs, tokens[index].start, tokens[index].end)}'
+				'remove the "," before ${syntax_error_text(source, tokens[index].start, tokens[index].end)}'
 			}
 		}
 	}
@@ -133,7 +135,7 @@ fn syntax_error_hint(cs []rune, tokens []Token, index int) string {
 	}
 
 	token := tokens[index]
-	text := syntax_error_shorten(syntax_error_text(cs, token.start, token.end))
+	text := syntax_error_shorten(syntax_error_text(source, token.start, token.end))
 	before_previous := if index > 1 { tokens[index - 2].token } else { 0 }
 
 	// MySQL and SQLite number a column with AUTO_INCREMENT or AUTOINCREMENT, and
@@ -145,7 +147,7 @@ fn syntax_error_hint(cs []rune, tokens []Token, index int) string {
 
 	// SQL Server limits the rows with SELECT TOP n.
 	if before_previous == token_select && previous == token_literal_identifier
-		&& cs[tokens[index - 1].start..tokens[index - 1].end].string().to_upper() == 'TOP'
+		&& tokens[index - 1].is_word(source, 'TOP')
 		&& token.token == token_literal_number {
 		return 'TOP is not supported, use FETCH FIRST ${text} ROWS ONLY at the end of the query'
 	}
@@ -156,13 +158,11 @@ fn syntax_error_hint(cs []rune, tokens []Token, index int) string {
 	// The word must also be in the statement (it's not CURRENT_TIMESTAMP for
 	// NOW()).
 	name := yy_toknames[token.token - 57343]
-	if name in reserved_words() && text.to_upper() == name
+	if name in reserved_word_names && text.to_upper() == name
 		&& name !in ['ALL', 'DEFAULT', 'DISTINCT', 'FALSE', 'NULL', 'TRUE', 'UNKNOWN'] {
 		mut quoted := tokens.clone()
-		quoted[index] = Token{token_literal_identifier, IdentifierChain{
-			identifier: '"${name}"'
-		}, token.start, token.end}
-		if parses(quoted) {
+		quoted[index] = Token{token_literal_identifier, token.start, token.end, '"${name}"'}
+		if parses(quoted, source) {
 			return '${name} is a reserved word, so it must be quoted to be used as a name, such as "${name}" (see https://vsql.readthedocs.io/en/latest/keywords.html)'
 		}
 	}
@@ -170,7 +170,7 @@ fn syntax_error_hint(cs []rune, tokens []Token, index int) string {
 	// Two values or names that are only separated by white space are usually a
 	// list that's missing a comma, if the statement is then correct.
 	if token.token in [token_literal_identifier, token_literal_number, token_literal_string]
-		&& index > 0 && tokens[index - 1].end < token.start && is_missing_comma(tokens, index) {
+		&& index > 0 && tokens[index - 1].end < token.start && is_missing_comma(tokens, source, index) {
 		return 'is a "," missing before ${text}?'
 	}
 
@@ -198,20 +198,21 @@ fn syntax_error_hint(cs []rune, tokens []Token, index int) string {
 
 // is_missing_comma reports whether a "," before the token at index would let
 // the statement be parsed.
-fn is_missing_comma(tokens []Token, index int) bool {
+fn is_missing_comma(tokens []Token, source string, index int) bool {
 	mut with_comma := tokens[..index].clone()
-	with_comma << Token{token_operator_comma, ',', 0, 0}
+	with_comma << Token{token_operator_comma, 0, 0, ''}
 	with_comma << tokens[index..]
 
-	return parses(with_comma)
+	return parses(with_comma, source)
 }
 
 // parses reports whether the tokens are a statement that can be parsed. It's
 // only used to find a hint for a syntax error, so it doesn't say where an error
-// is.
-fn parses(tokens []Token) bool {
+// is. source is the text of the tokens.
+fn parses(tokens []Token, source string) bool {
 	mut lexer := Lexer{
 		tokens: tokens
+		text:   source
 	}
 	mut parser := yy_new_parser()
 	parser.parse(mut lexer) or { return false }

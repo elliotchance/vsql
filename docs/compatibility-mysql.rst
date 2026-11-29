@@ -917,7 +917,18 @@ FROM_UNIXTIME
 
 Converts a number of seconds since 1970-01-01 00:00:00 UTC into a date and time.
 
-No equivalent.
+.. code-block:: sql
+
+  -- FROM_UNIXTIME(unix_timestamp)
+  VALUES TO_TIMESTAMP(/*unix_timestamp*/);
+  -- FROM_UNIXTIME(1700000000)
+  VALUES TO_TIMESTAMP(1700000000);
+  -- COL1: 2023-11-14T22:13:20.000000+0000
+
+The result is a ``TIMESTAMP WITH TIME ZONE`` at UTC, rather than in the time
+zone of the session (use ``AT LOCAL`` for that). A negative number is before
+1970, rather than NULL. The format argument has no equivalent, but the result
+can be formatted with ``CAST(... AS VARCHAR(30) FORMAT ...)``.
 
 GET_FORMAT
 ^^^^^^^^^^

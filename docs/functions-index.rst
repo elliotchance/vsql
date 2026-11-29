@@ -435,6 +435,9 @@ Every function, in alphabetical order:
    * - :ref:`TANH <functions-trigonometric:TANH>`
      - Hyperbolic tangent
      - Trigonometric
+   * - :ref:`TO_TIMESTAMP <functions-date-and-time:TO_TIMESTAMP>`
+     - Timestamp from a Unix epoch
+     - Date and Time
    * - :ref:`TRANSLATE <functions-string:TRANSLATE>`
      - Replace or remove single characters
      - String

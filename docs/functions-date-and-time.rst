@@ -9,12 +9,62 @@ These functions return the current date and time (see :doc:`dates-times` for
 the types), build one from its fields (``MAKE_DATE``, ``MAKE_TIME``,
 ``MAKE_TIMESTAMP`` and ``MAKE_TIMESTAMPTZ``, and ``MAKE_INTERVAL`` for an
 interval), return a part of one (``EXTRACT``), round one down to the start of
-a unit (``DATE_TRUNC``), find the last day of its month (``LAST_DAY``), or
-convert a Unix epoch to one (``TO_TIMESTAMP``). The current time is taken once for each statement, so every use in the same
+a unit (``DATE_TRUNC``), find the last day of its month (``LAST_DAY``),
+convert a Unix epoch to one (``TO_TIMESTAMP``), or count the years and months
+between two (``AGE``). The current time is taken once for each statement, so every use in the same
 statement has the same value, even if the statement takes a while (except
 ``NOW()``). Each execution of a prepared statement has a new time.
 
 The time zone is the time zone of the session.
+
+AGE
+^^^
+
+.. code-block:: sql
+
+   AGE(a TIMESTAMP(p), b TIMESTAMP(p)) INTERVAL YEAR(8) TO MONTH
+   AGE(a TIMESTAMP(p)) INTERVAL YEAR(8) TO MONTH
+
+Returns the whole years and months from ``b`` to ``a``, such as a person's age
+from their date of birth. A month is only counted once the day and time of
+``b`` is reached in the month of ``a``, so from ``2024-01-31`` to
+``2024-02-29`` is 0 months. It's negative when ``a`` is before ``b``. ``AGE(a)``
+is ``AGE(CURRENT_DATE, a)``, from midnight today, so it's not deterministic
+and can't be in a ``CHECK``.
+
+The arguments can be a ``DATE`` or a ``TIMESTAMP`` (both with or both without
+a time zone). Values ``WITH TIME ZONE`` are compared in the time zone of the
+session. A NULL argument is NULL.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES AGE(DATE '2024-03-15', DATE '1990-01-20');
+  -- COL1: 34-01
+
+  VALUES AGE(DATE '1990-01-20', DATE '2024-03-15');
+  -- COL1: -34-01
+
+  VALUES AGE(DATE '2024-02-29', DATE '2024-01-31');
+  -- COL1: 0-00
+
+Subtracting two timestamps (``a - b``) is a day-time interval instead, so it
+can't have months.
+
+**Compatibility**
+
+- **SQL standard:** not standard.
+- **vsql:** ``AGE`` is ``V402-23`` (see :doc:`sql-flagging`).
+- **Other databases:**
+
+  - PostgreSQL: ``age``, which also has the days (``34 years 1 mon 24
+    days``), since a PostgreSQL ``interval`` can have both months and days.
+    The SQL standard's (and vsql's) year-month and day-time intervals can't
+    be mixed, so ``AGE`` leaves out the days. The years and months are the
+    same.
+  - MySQL and MariaDB: ``TIMESTAMPDIFF(MONTH, b, a)``, as a number.
+  - Spreadsheets: ``DATEDIF(b, a, "M")``, as a number.
 
 CURRENT_DATE
 ^^^^^^^^^^^^

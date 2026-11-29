@@ -429,6 +429,9 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V402-22``
      - ``LAST_DAY``.
 
+   * - ``V402-23``
+     - ``AGE``.
+
    * - ``V402-24``
      - ``TO_TIMESTAMP``.
 

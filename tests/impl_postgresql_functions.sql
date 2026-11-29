@@ -525,6 +525,11 @@ VALUES CAST('15/03/2024 10:30' AS TIMESTAMP(0) FORMAT 'DD/MM/YYYY HH24:MI');
 VALUES TO_TIMESTAMP(1700000000.25);
 -- COL1: 2023-11-14T22:13:20.250000+0000
 
+-- # age
+-- # age(timestamp '2024-03-15', timestamp '1990-01-20')
+VALUES AGE(TIMESTAMP '2024-03-15 00:00:00', TIMESTAMP '1990-01-20 00:00:00');
+-- COL1: 34-01
+
 -- # clock_timestamp
 /* extensions V402-01 */
 -- # clock_timestamp() > '2020-01-01'

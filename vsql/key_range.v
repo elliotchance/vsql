@@ -134,6 +134,10 @@ fn key_score(conditions []KeyCondition) int {
 
 // key_conditions are the conditions of one part of an AND. BETWEEN is the same
 // as two conditions.
+//
+// It's manualfree, and the predicate is a copy, because -autofree would free
+// the predicate of the statement (no small repro yet).
+@[manualfree]
 fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, params map[string]Value, mut conn Connection) []KeyCondition {
 	if _ := test.value {
 		return []
@@ -142,7 +146,7 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 		return []
 	}
 
-	primary := *test.expr
+	primary := own_copy(test.expr)
 	predicate := match primary {
 		Predicate { primary }
 		else { return [] }
@@ -378,6 +382,8 @@ fn (o &KeyOperation) covered_factors(factors []BooleanTest) []bool {
 
 // key_conditions_len is how many conditions key_conditions has for a factor when
 // all of it is a condition of the key: two for BETWEEN, otherwise one.
+// It's manualfree for the same reason as key_conditions.
+@[manualfree]
 fn key_conditions_len(test BooleanTest) int {
 	primary := *test.expr
 	predicate := match primary {

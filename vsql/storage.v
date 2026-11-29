@@ -144,7 +144,7 @@ mut:
 	statement_deferral bool
 	// wal_prepared is the current statement once it has been added to the
 	// write-ahead log, but not committed yet, see prepare_commit.
-	wal_prepared ?WalPrepared
+	wal_prepared ?&WalPrepared
 	// snapshot_isolation is true while a REPEATABLE READ transaction is active,
 	// which sees transaction_snapshot (see take_snapshot).
 	snapshot_isolation   bool
@@ -349,6 +349,8 @@ fn (mut f Storage) commit_statement(path string) ! {
 // that's likely to fail without committing anything, see wal_prepare. It must
 // be followed by finish_commit, or by discard_statement to give up.
 fn (mut f Storage) prepare_commit(path string) ! {
+	// The log that this writes is only kept until finish_commit, in the same
+	// statement, so it's not paused (see arena_pause), except to lock.
 	if path == ':memory:' {
 		return
 	}
@@ -765,9 +767,35 @@ fn (mut f Storage) close_files() {
 // (in the search condition of a CHECK constraint), so V would otherwise need an
 // "or" block that's never used.
 fn (f Storage) table(storage_id string) Table {
-	// With "or", an empty Table is only made when there's no table, rather
-	// than for every lookup.
-	return f.tables[storage_id] or { Table{} }
+	return f.find_table(storage_id) or { Table{} }
+}
+
+// find_table returns a copy of the table with storage_id (see
+// Identifier.storage_id), or none.
+//
+// Tables and indexes are read from the maps with these functions, because
+// reading a map value into a local or returning it with "or" doesn't copy it
+// with -autofree, so the map's value is freed:
+// https://github.com/vlang/v/issues/32937. The copy is a clone, because the
+// caller may free it.
+fn (f Storage) find_table(storage_id string) ?Table {
+	if storage_id in f.tables {
+		table := unsafe { &f.tables[storage_id] }
+		return table.clone()
+	}
+
+	return none
+}
+
+// find_index returns a copy of the index with storage_id, or none. See
+// find_table.
+fn (f Storage) find_index(storage_id string) ?Index {
+	if storage_id in f.indexes {
+		index := unsafe { &f.indexes[storage_id] }
+		return index.clone()
+	}
+
+	return none
 }
 
 // is_referenced is true if a foreign key of any table (including the table
@@ -788,7 +816,7 @@ fn (f &Storage) is_referenced(referenced_id string) bool {
 // table with referenced_id (see Identifier.storage_id). It doesn't copy the
 // table, so it's cheaper than looking at the foreign keys of table().
 fn (f &Storage) references(storage_id string, referenced_id string) bool {
-	foreign_keys := (f.tables[storage_id] or { return false }).foreign_keys
+	foreign_keys := (f.find_table(storage_id) or { return false }).foreign_keys
 	for key in foreign_keys {
 		if key.referenced_table.storage_id() == referenced_id {
 			return true
@@ -1305,7 +1333,7 @@ fn (mut f Storage) check_concurrent_rows(t Table) ! {
 fn (mut f Storage) check_concurrent_referenced_tables(definition Table, old_keys []ForeignKey) ! {
 	old := old_keys.map(it.str())
 	for key in definition.foreign_keys {
-		referenced := f.tables[key.referenced_table.storage_id()] or { continue }
+		referenced := f.find_table(key.referenced_table.storage_id()) or { continue }
 		if key.str() !in old {
 			f.check_concurrent_definition(referenced)!
 			f.check_concurrent_rows(referenced)!
@@ -1583,6 +1611,10 @@ fn (mut f Storage) take_isolation_error() ! {
 // state of the active or implicit transaction state is expected to be
 // maintained.
 fn (mut f Storage) isolation_end() ! {
+	// It isn't paused (see arena_pause): what it changes that outlives the
+	// statement is written by functions that pause for it (the pager copies
+	// the pages that it stores, see Pager.store_page).
+	//
 	// The implicit transaction ends with the outermost isolation block. This
 	// is counted before anything can fail, so that the next statement still
 	// starts its own transaction.

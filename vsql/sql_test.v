@@ -109,9 +109,12 @@ fn get_tests() ![]SQLTest {
 					defines[define_name] = []string{}
 				} else if contents.starts_with('include ') {
 					for name in contents[8..].fields() {
-						included_stmts := defines[name] or {
+						if name !in defines {
 							panic('${test_file_path}:${line_number + 1}: define ${name} must be before it is included')
 						}
+						// The copy works around https://github.com/vlang/v/issues/32937
+						// (-autofree): "or" would move the statements out of defines.
+						included_stmts := unsafe { &defines[name] }.clone()
 						if name == define_name {
 							panic('${test_file_path}:${line_number + 1}: define ${name} includes itself')
 						}
@@ -963,7 +966,8 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 	disarm_faults()
 	mut checked := []&Connection{}
 	if mode == .on_disk {
-		for path in [main_path, file_name] {
+		// The copies work around https://github.com/vlang/v/issues/32947 (-autofree).
+		for path in [own_string(main_path), own_string(file_name)] {
 			if os.exists(path) {
 				checked << open_database(path, options) or { continue }
 			}
@@ -1050,6 +1054,9 @@ mut:
 	client &PGTestClient = unsafe { nil }
 	// statements is how many statements this connection has run.
 	statements int
+	// closed is true once it's closed (by a "disconnect"), since a connection
+	// is freed when it's closed (with -autofree).
+	closed bool
 }
 
 // sql_test_main_file is the name of the file of a test that's run on disk.
@@ -1102,6 +1109,10 @@ fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions
 }
 
 fn (mut c SQLTestConn) close() {
+	if c.closed {
+		return
+	}
+	c.closed = true
 	if c.client != unsafe { nil } {
 		c.client.close()
 	} else {

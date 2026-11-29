@@ -245,6 +245,10 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 // are all converted to the combined type of the results that are not NULL.
 //
 // ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 3 and 5
+//
+// -autofree pushes else_result into results without a copy and then frees it
+// with results, which frees the parsed statement (no small repro yet).
+@[manualfree]
 fn compile_case_results(mut c Compiler, thens []CaseResult, else_result CaseResult) !([]CompileResult, bool) {
 	mut results := thens.clone()
 	results << else_result

@@ -56,13 +56,18 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 
 	for option in options {
 		match option {
-			SequenceGeneratorStartWithOption, SequenceGeneratorDataTypeOption {
+			// The branches don't have variables (such as if v := ...), and each
+			// type has its own branch, to work around
+			// https://github.com/vlang/v/issues/32454 (-autofree).
+			SequenceGeneratorStartWithOption {
+				// Not possible.
+			}
+			SequenceGeneratorDataTypeOption {
 				// Not possible.
 			}
 			SequenceGeneratorRestartOption {
-				if v := option.restart_value {
-					value := (v.compile(mut c)!.run(mut conn, Row{}, map[string]Value{})!).as_int()
-					restart_value = value
+				if option.restart_value != none {
+					restart_value = sequence_option_value(mut c, mut conn, option.restart_value or { Value{} })!
 					restart_name = 'RESTART WITH'
 				} else {
 					restart_value = sequence.start_value

@@ -48,9 +48,13 @@ fn new_row_data_from_map(data map[string]Value) RowData {
 }
 
 // index is the position of key, or -1 if the row doesn't have it.
+//
+// The keys are read by index, since "for k in d.keys" copies each one with
+// -autofree, which isn't freed outside of an arena
+// (https://github.com/vlang/v/issues/32980).
 fn (d RowData) index(key string) int {
-	for i, k in d.keys {
-		if k == key {
+	for i in 0 .. d.keys.len {
+		if d.keys[i] == key {
 			return i
 		}
 	}
@@ -72,8 +76,21 @@ fn (d RowData) value(key string) Value {
 	return d.get(key) or { Value{} }
 }
 
+// free stops -autofree from freeing the keys, which are shared by rows (see
+// RowData). Rows leak with -autofree for now.
+fn (mut d RowData) free() {}
+
+// free stops -autofree from freeing a row, which is copied (sharing its id and
+// data) wherever rows are collected, such as by key for referential actions.
+// Rows leak with -autofree for now.
+fn (mut r Row) free() {}
+
 // set replaces the value of key, or adds it after the others. Adding a key
 // copies the keys and values, since they may be shared with other rows.
+//
+// It's manualfree because -autofree would free the old keys, which are still in
+// the new ones.
+@[manualfree]
 fn (mut d RowData) set(key string, value Value) {
 	i := d.index(key)
 	if i >= 0 {
@@ -552,7 +569,7 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 						if b == 0 {
 							is_null = true
 						} else {
-							iv.bool_value = Boolean(b)
+							iv.bool_value = b
 						}
 					}
 				}

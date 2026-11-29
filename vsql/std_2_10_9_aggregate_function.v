@@ -111,9 +111,11 @@ fn with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunc
 	}
 
 	f := e as RoutineInvocation
+	// The copies work around https://github.com/vlang/v/issues/32453
+	// (-autofree): the parser frees e.
 	return RoutineInvocation{
-		function_name: f.function_name
-		args:          f.args
+		function_name: own_string(f.function_name)
+		args:          own_array(f.args)
 		distinct:      f.distinct
 		filter:        &BooleanValueExpression{
 			...filter
@@ -417,7 +419,7 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 3.a
 	if typ.typ.is_interval() {
-		mut sum := big.zero_int
+		mut sum := own_integer(big.zero_int)
 		for value in values {
 			sum += big.integer_from_i64(value.int_value())
 		}
@@ -810,11 +812,11 @@ fn eval_decfloat_binary_set_function(mut conn Connection, name string, ys []Valu
 
 	cy, ey := decfloat_coefficients(mut conn, name, ys)!
 	cx, ex := decfloat_coefficients(mut conn, name, xs)!
-	mut sx := big.zero_int
-	mut sy := big.zero_int
-	mut sxx := big.zero_int
-	mut syy := big.zero_int
-	mut sxy := big.zero_int
+	mut sx := own_integer(big.zero_int)
+	mut sy := own_integer(big.zero_int)
+	mut sxx := own_integer(big.zero_int)
+	mut syy := own_integer(big.zero_int)
+	mut sxy := own_integer(big.zero_int)
 	for i, x in cx {
 		y := cy[i]
 		sx += x
@@ -1554,7 +1556,7 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 					arg_types:   [arg]
 					is_agg:      true
 					return_type: set_function_type(name, arg)
-					features:    named_aggregate_features[name] or { []string{} }
+					features:    map_value(named_aggregate_features, name) or { []string{} }
 				})!
 			}
 		}

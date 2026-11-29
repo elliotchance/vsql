@@ -25,9 +25,12 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !CompileResult {
 	typed := c.with_row_types([e.left.compile_fields(mut c)!, e.right.compile_fields(mut c)!])
 	compiled_left := typed[0]
 	compiled_right := typed[1]
+	// The array literal has copies to work around
+	// https://github.com/vlang/v/issues/32947 (-autofree).
+	rows := [own_array(compiled_left), own_array(compiled_right)]
 
 	// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, Syntax Rules, 1
-	for compiled in [compiled_left, compiled_right] {
+	for compiled in rows {
 		if compiled.len != 2 {
 			return sqlstate_42601('OVERLAPS needs a row of degree 2, not ${compiled.len}')
 		}
@@ -43,7 +46,7 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !CompileResult {
 			return sqlstate_42804('in OVERLAPS', 'DATE, TIME or TIMESTAMP', field.typ.str())
 		}
 	}
-	for row in [compiled_left, compiled_right] {
+	for row in rows {
 		if row[1].typ.typ.is_interval() {
 			datetime_plus_interval_type(row[0].typ, row[1].typ) or {
 				return sqlstate_42804('in OVERLAPS', 'an interval that can be added to ${row[0].typ}',
@@ -55,7 +58,7 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !CompileResult {
 		}
 	}
 	mut pairs := [[compiled_left[0], compiled_right[0]]]
-	for row in [compiled_left, compiled_right] {
+	for row in rows {
 		if !row[1].typ.typ.is_interval() {
 			pairs << row
 		}

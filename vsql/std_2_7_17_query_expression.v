@@ -201,6 +201,10 @@ fn new_order_operation(order []SortSpecification, params map[string]Value, conn 
 //
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 9.a.i and 9.c
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26
+// set_result_columns is manualfree because each expression is put into
+// c.result_columns without a copy, and -autofree frees it with exprs (no small
+// repro yet).
+@[manualfree]
 fn (mut c Compiler) set_result_columns(body SimpleTable, columns Columns) ! {
 	mut exprs := columns.map(column_derived_column(Column{
 		name: Identifier{
@@ -576,10 +580,12 @@ fn new_set_operation_operation(op SetOperation, left Plan, right Plan, mut conn 
 		// T.A, but the result only has the column name (and the key of a
 		// duplicate name, see new_expr_operation), which is what each row of the
 		// result is read with (#716).
+		// The copies work around https://github.com/vlang/v/issues/32453
+		// (-autofree).
 		columns << Column{
 			name: Identifier{
-				custom_id:       column.name.custom_id
-				sub_entity_name: column.name.sub_entity_name
+				custom_id:       own_string(column.name.custom_id)
+				sub_entity_name: own_string(column.name.sub_entity_name)
 			}
 			typ:  typ
 		}

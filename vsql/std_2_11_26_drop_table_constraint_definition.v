@@ -28,7 +28,7 @@ fn (d DropTableConstraintDefinition) execute(mut conn Connection, mut catalog Ca
 	kind, i := table.find_constraint(d.name)!
 
 	mut new_table := Table{
-		...table
+		...table.clone()
 	}
 	match kind {
 		.not_null {
@@ -50,7 +50,7 @@ fn (d DropTableConstraintDefinition) execute(mut conn Connection, mut catalog Ca
 			mut deferrable_not_nulls := table.deferrable_not_nulls.clone()
 			deferrable_not_nulls.delete(column.name.sub_entity_name)
 			new_table = Table{
-				...table
+				...table.clone()
 				columns:              columns
 				not_null_names:       not_null_names
 				deferrable_not_nulls: deferrable_not_nulls
@@ -58,7 +58,7 @@ fn (d DropTableConstraintDefinition) execute(mut conn Connection, mut catalog Ca
 		}
 		.primary_key {
 			new_table = Table{
-				...table
+				...table.clone()
 				primary_key:                 []string{}
 				primary_key_name:            ''
 				primary_key_characteristics: ConstraintCharacteristics{}
@@ -66,19 +66,19 @@ fn (d DropTableConstraintDefinition) execute(mut conn Connection, mut catalog Ca
 		}
 		.unique {
 			new_table = Table{
-				...table
+				...table.clone()
 				unique_constraints: table.unique_constraints.filter(it.name != table.unique_constraints[i].name)
 			}
 		}
 		.foreign_key {
 			new_table = Table{
-				...table
+				...table.clone()
 				foreign_keys: table.foreign_keys.filter(it.name != table.foreign_keys[i].name)
 			}
 		}
 		.check {
 			new_table = Table{
-				...table
+				...table.clone()
 				check_constraints: table.check_constraints.filter(it.name.entity_name != table.check_constraints[i].name.entity_name)
 			}
 		}

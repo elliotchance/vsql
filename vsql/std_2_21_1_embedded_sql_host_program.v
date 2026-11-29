@@ -281,7 +281,7 @@ fn embedded_procedure(mut procedure_lines []int, line int, text string, names []
 	mut parameters := ['SQLSTATE']
 	mut args := ['SQLSTATE']
 	for name in names {
-		variable := variables[name] or {
+		variable := map_value(variables, name) or {
 			return sqlstate_42601('host variable :${name} is not defined')
 		}
 		parameters << ':${name} ${variable.typ}'
@@ -347,7 +347,7 @@ fn embedded_variable_names(text string) ![]string {
 // an OPEN statement at line, or empty if the cursor has no procedure.
 fn embedded_open_call(mut t ModuleTokens, cursors map[string]string, line int) !string {
 	name := t.identifier('a cursor name') or { return embedded_error(line, err) }
-	call := cursors[name] or {
+	call := map_value(cursors, name) or {
 		return embedded_error(line, sqlstate_42601('cursor ${name} must be declared before it is opened'))
 	}
 	// The arguments are the host variables of the cursor, so the statement

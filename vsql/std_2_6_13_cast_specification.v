@@ -373,7 +373,7 @@ fn cast_character_to_character(mut conn Connection, v Value, to Type) Value {
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 16.b.i and 16.b.ii
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11 and 12
 fn cast_character_to_octets(mut conn Connection, s string, to Type) Value {
-	mut result := s
+	mut result := own_string(s)
 	if s.len > to.size {
 		mut end := to.size
 		for end > 0 && (s[end] & 0xC0) == 0x80 {

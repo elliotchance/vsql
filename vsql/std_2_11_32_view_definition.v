@@ -147,19 +147,32 @@ fn (stmt ViewDefinition) explain(mut _ Connection, _ map[string]Value, _ time.Du
 
 // view_query_plan plans the query of the view called name. Its names are
 // resolved in the schema of the view.
+//
+// The names of the connection are saved and put back as they were, byte for
+// byte. -autofree would copy each one into a local, put the copy back, and
+// free it when this returns (no small repro yet). It's @[manualfree] so that
+// nothing frees the saved names.
+@[manualfree]
 fn view_query_plan(mut conn Connection, name Identifier, query QueryExpression) !Plan {
-	current_catalog := conn.current_catalog
-	current_schema := conn.current_schema
-	next_value_not_allowed := conn.next_value_not_allowed
+	mut saved := SavedNames{}
+	unsafe {
+		vmemcpy(&saved.current_catalog, &conn.current_catalog, int(sizeof(string)))
+		vmemcpy(&saved.current_schema, &conn.current_schema, int(sizeof(string)))
+		vmemcpy(&saved.next_value_not_allowed, &conn.next_value_not_allowed, int(sizeof(string)))
+	}
 	in_derived_table := conn.in_derived_table
-	conn.current_catalog = if name.catalog_name != '' { name.catalog_name } else { current_catalog }
+	if name.catalog_name != '' {
+		conn.current_catalog = name.catalog_name
+	}
 	conn.current_schema = name.schema_name
 	conn.next_value_not_allowed = 'a view'
 	conn.in_derived_table = true
 	defer {
-		conn.current_catalog = current_catalog
-		conn.current_schema = current_schema
-		conn.next_value_not_allowed = next_value_not_allowed
+		unsafe {
+			vmemcpy(&conn.current_catalog, &saved.current_catalog, int(sizeof(string)))
+			vmemcpy(&conn.current_schema, &saved.current_schema, int(sizeof(string)))
+			vmemcpy(&conn.next_value_not_allowed, &saved.next_value_not_allowed, int(sizeof(string)))
+		}
 		conn.in_derived_table = in_derived_table
 	}
 
@@ -202,6 +215,14 @@ fn view_table(mut conn Connection, catalog_name string, view View) Table {
 	}
 }
 
+// SavedNames are the names of a connection that view_query_plan changes.
+struct SavedNames {
+mut:
+	current_catalog        string
+	current_schema         string
+	next_value_not_allowed string
+}
+
 // find_view returns the view that a table name refers to, if it is one, and the
 // name of its catalog.
 fn (mut conn Connection) find_view(identifier Identifier) ?(View, string) {
@@ -239,24 +260,23 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 		return sqlstate_42601('view ${name} has ${view.columns.len} columns, but its query has ${subplan.columns().len}')
 	}
 
-	mut correlation := Correlation{
-		name:    view.name
-		columns: view.columns.map(Identifier{
-			sub_entity_name: it
-		})
+	// The correlation is made once, rather than replaced with "x = T{...x}":
+	// -autofree frees the fields that it copies
+	// (https://github.com/vlang/v/issues/32929).
+	correlation := Correlation{
+		name:    if from_clause.correlation.name.sub_entity_name != '' {
+			from_clause.correlation.name
+		} else {
+			view.name
+		}
+		columns: if from_clause.correlation.columns.len > 0 {
+			from_clause.correlation.columns
+		} else {
+			view.columns.map(Identifier{
+				sub_entity_name: it
+			})
+		}
 		degree:  view.columns.len
-	}
-	if from_clause.correlation.name.sub_entity_name != '' {
-		correlation = Correlation{
-			...correlation
-			name: from_clause.correlation.name
-		}
-	}
-	if from_clause.correlation.columns.len > 0 {
-		correlation = Correlation{
-			...correlation
-			columns: from_clause.correlation.columns
-		}
 	}
 
 	mut plan := Plan{}
@@ -297,13 +317,15 @@ fn (v View) query_expression() !QueryExpression {
 fn new_view_from_bytes(data []u8, tid u64) !View {
 	stmt := parse_definition(data)! as ViewDefinition
 
+	// The strings are copies, because -autofree frees stmt (and the strings it
+	// has) when this returns (https://github.com/vlang/v/issues/32453).
 	return View{
 		name:    Identifier{
-			schema_name: stmt.table_name.schema_name
-			entity_name: stmt.table_name.entity_name
+			schema_name: own_string(stmt.table_name.schema_name)
+			entity_name: own_string(stmt.table_name.entity_name)
 		}
-		columns: stmt.columns.map(it.sub_entity_name)
-		query:   stmt.text
+		columns: stmt.columns.map(own_string(it.sub_entity_name))
+		query:   own_string(stmt.text)
 		tid:     tid
 	}
 }

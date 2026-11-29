@@ -139,7 +139,7 @@ fn new_timestamp_from_string(s string) !Time {
 	}
 
 	mut time_zone := i16(0)
-	mut to_parse := s
+	mut to_parse := own_string(s)
 	if expects_time_zone {
 		// A <time zone interval> of a literal must be a valid time zone
 		// displacement, so it's a syntax error rather than 22009.

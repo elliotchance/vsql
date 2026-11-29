@@ -394,7 +394,12 @@ fn resolve_statement_names(stmt Stmt, params map[string]Value, mut conn Connecti
 	}
 }
 
-// resolve_insert_names checks the table, columns and query of an INSERT.
+// resolve_insert_names checks the table, columns and query of an INSERT. It's
+// separate from resolve_statement_names so that -autofree only cleans up its
+// own variables.
+// It's manualfree because -autofree frees the query (no small repro yet), and
+// for the same reason as the planner (see planner.v).
+@[manualfree]
 fn resolve_insert_names(stmt InsertStatement, params map[string]Value, mut conn Connection) ! {
 	table := conn.resolved_table(stmt.table_name)!
 	for column in stmt.columns {
@@ -407,6 +412,9 @@ fn resolve_insert_names(stmt InsertStatement, params map[string]Value, mut conn 
 
 // resolve_update_names checks the table and columns of an UPDATE, and compiles
 // the value of each <set clause>.
+// resolve_update_names is manualfree for the same reason as the planner (see
+// planner.v).
+@[manualfree]
 fn resolve_update_names(stmt UpdateStatementSearched, params map[string]Value, mut conn Connection) ! {
 	table := conn.resolved_table(stmt.table_name)!
 	for clause in stmt.set {

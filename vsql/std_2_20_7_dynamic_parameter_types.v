@@ -336,7 +336,8 @@ fn (mut c Compiler) with_boolean_type(r CompileResult) CompileResult {
 // with_pair_types is with_types for two operands, such as the sides of a
 // comparison.
 fn (mut c Compiler) with_pair_types(a CompileResult, b CompileResult, derive fn (Type) Type) (CompileResult, CompileResult) {
-	typed := c.with_types([a, b], derive)
+	// The copies work around https://github.com/vlang/v/issues/32947 (-autofree).
+	typed := c.with_types([own_copy(&a), own_copy(&b)], derive)
 
 	return typed[0], typed[1]
 }
@@ -396,18 +397,20 @@ fn (mut c Compiler) with_field_types(fields []CompileResult, types []Type) []Com
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxv
 fn (mut c Compiler) with_pattern_types(value CompileResult, pattern CompileResult, escape CompileResult, has_escape bool) (CompileResult, CompileResult, CompileResult) {
-	mut operands := [value, pattern]
+	// The copies work around https://github.com/vlang/v/issues/32947, and the
+	// new variable https://github.com/vlang/v/issues/32944 (-autofree).
+	mut operands := [own_copy(&value), own_copy(&pattern)]
 	if has_escape {
 		operands << escape
 	}
 
-	operands = if operands.all(c.is_untyped(it)) {
+	typed := if operands.all(c.is_untyped(it)) {
 		operands.map(c.with_type(it, character_type(untyped_parameter_type)))
 	} else {
 		c.with_types(operands, character_type)
 	}
 
-	return operands[0], operands[1], if has_escape { operands[2] } else { escape }
+	return typed[0], typed[1], if has_escape { typed[2] } else { escape }
 }
 
 // with_similar_substring_types gives the dynamic parameters of a SUBSTRING ...
@@ -417,7 +420,9 @@ fn (mut c Compiler) with_pattern_types(value CompileResult, pattern CompileResul
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.vii, 5.a.vii.1.A-D, 5.a.vii.2, 5.a.vii.2.A and 5.a.vii.2.B
 fn (mut c Compiler) with_similar_substring_types(value CompileResult, pattern CompileResult, escape CompileResult) (CompileResult, CompileResult, CompileResult) {
-	if ![value, pattern, escape].any(!c.is_untyped(it) && it.typ.typ.is_string()) {
+	// The copies work around https://github.com/vlang/v/issues/32947 (-autofree).
+	if ![own_copy(&value), own_copy(&pattern), own_copy(&escape)].any(!c.is_untyped(it)
+		&& it.typ.typ.is_string()) {
 		return value, pattern, escape
 	}
 

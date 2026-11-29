@@ -76,7 +76,7 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 	mut dependent := [][]string{}
 
 	mut primary_key := table.primary_key.clone()
-	mut primary_key_name := table.primary_key_name
+	mut primary_key_name := own_string(table.primary_key_name)
 	if name in table.primary_key {
 		if table.primary_key.len > 1 {
 			dependent << [table.name.str(), table.primary_key_name]
@@ -163,7 +163,7 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 	mut deferrable_not_nulls := table.deferrable_not_nulls.clone()
 	deferrable_not_nulls.delete(name)
 	new_table := Table{
-		...table
+		...table.clone()
 		columns:              columns
 		primary_key:          primary_key
 		primary_key_name:     primary_key_name

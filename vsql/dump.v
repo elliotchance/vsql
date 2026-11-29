@@ -391,7 +391,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 					write_line(mut w, 'SET SCHEMA ${new_varchar_value(delimited).literal()};')!
 				}
 				write_line(mut w, options.output_definition(without_catalog_qualifiers(Table{
-					...table
+					...table.clone()
 					name:         options.output_name(table.name)
 					foreign_keys: dump_table.foreign_keys.map(options.output_foreign_key(it))
 				}.str())!, table.name)! + '\n')!

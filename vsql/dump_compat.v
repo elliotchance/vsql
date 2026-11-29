@@ -509,7 +509,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 					[]ForeignKey{}
 				}
 				definition := c.create_table_sql(Table{
-					...table
+					...table.clone()
 					name: options.output_name(table.name)
 				}, keys.map(options.output_foreign_key(it))).join('\n')
 				write_line(mut w, options.output_compat_definition(definition, table.name))!
@@ -546,7 +546,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 					if c.is_kept_identity(table, column)
 						&& (!sequence.unused || next_value != sequence.start_value) {
 						write_line(mut w, c.identity_restart_sql(Table{
-							...table
+							...table.clone()
 							name: options.output_name(table.name)
 						}, column, next_value).join('\n'))!
 					}
@@ -556,7 +556,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 			if !options.data_only {
 				for index in object.table_indexes(table) {
 					write_line(mut w, c.create_index_sql(Table{
-						...table
+						...table.clone()
 						name: options.output_name(table.name)
 					}, index))!
 				}
@@ -597,8 +597,9 @@ fn (o DumpOptions) output_compat_definition(definition string, name Identifier) 
 	}
 
 	mut prefixes := map[string]string{}
-	for schema in [name.schema_name, delimit_identifier(name.schema_name)] {
-		for table in [name.entity_name, delimit_identifier(name.entity_name)] {
+	// The copies work around https://github.com/vlang/v/issues/32947 (-autofree).
+	for schema in [own_string(name.schema_name), delimit_identifier(name.schema_name)] {
+		for table in [own_string(name.entity_name), delimit_identifier(name.entity_name)] {
 			prefixes['${schema}.${table}.'] = '${table}.'
 		}
 	}

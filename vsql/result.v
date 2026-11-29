@@ -47,6 +47,10 @@ fn new_result_msg(msg string, elapsed_parse time.Duration, elapsed_exec time.Dur
 // next provides the iteration for V, use it like:
 //
 //   for row in result { }
+//
+// A row is part of the result, so it can only be used until the result is
+// freed (see free). It isn't a copy: -autofree would copy each row, but never
+// free the copies (https://github.com/vlang/v/issues/32980).
 pub fn (mut r Result) next() ?Row {
 	if r.idx >= r.rows.len {
 		return none

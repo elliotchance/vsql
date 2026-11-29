@@ -161,7 +161,7 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 	check_new_check_constraints(mut conn, table, 0)!
 
 	catalog.storage.create_table(Table{
-		...table
+		...table.clone()
 		foreign_keys: if defer_foreign_keys { []ForeignKey{} } else { table.foreign_keys }
 	})!
 
@@ -277,7 +277,8 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.5
 				if identity := column.identity {
 					if include_identity {
-						new_column = Column{
+						// A new variable works around https://github.com/vlang/v/issues/32929 (-autofree).
+						updated_column := Column{
 							...new_column
 							identity: &IdentityColumn{
 								always:  identity.always
@@ -290,27 +291,32 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 								]
 							}
 						}
+						new_column = updated_column
 					}
 				}
 
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.6
 				if generated := column.generated {
 					if include_generated {
-						new_column = Column{
+						// A new variable works around https://github.com/vlang/v/issues/32929 (-autofree).
+						updated_column := Column{
 							...new_column
 							generated: like_generated_column(table_name, generated.text)!.generated
 						}
+						new_column = updated_column
 					}
 				}
 
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.7
 				if default_value := column.default_value {
 					if include_defaults {
-						new_column = Column{
+						// A new variable works around https://github.com/vlang/v/issues/32929 (-autofree).
+						updated_column := Column{
 							...new_column
 							default_value: default_value
 							default_text:  column.default_text
 						}
+						new_column = updated_column
 					}
 				}
 
@@ -363,7 +369,7 @@ fn (mut conn Connection) like_table(name Identifier) !Table {
 	table_name := conn.resolve_table_identifier(name, true)!
 	catalog := conn.catalog_for(table_name)
 	id := table_name.storage_id()
-	if table := catalog.storage.tables[id] {
+	if table := catalog.storage.find_table(id) {
 		return table
 	}
 
@@ -427,7 +433,8 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 					{
 						return sqlstate_42601_table('table ${table_name} has more than one identity column', table_name)
 					}
-					column = Column{
+					// A new variable works around https://github.com/vlang/v/issues/32929 (-autofree).
+					new_column := Column{
 						...column
 						not_null: true
 						identity: &IdentityColumn{
@@ -435,6 +442,7 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 							sequence: new_identity_sequence(column, identity.options)!
 						}
 					}
+					column = new_column
 				}
 				columns << column
 			}

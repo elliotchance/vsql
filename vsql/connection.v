@@ -281,7 +281,28 @@ fn session_path(path string) string {
 }
 
 pub fn catalog_name_from_path(path string) string {
-	return os.base(path).split('.')[0]
+	// It's the same as os.base(path).split('.')[0], without the strings and
+	// the array that -autofree wouldn't free (it's called before the
+	// connection has an arena).
+	mut stop := path.len
+	for stop > 1 && (path[stop - 1] == `/` || path[stop - 1] == `\\`) {
+		stop--
+	}
+	mut start := 0
+	for i in 0 .. stop {
+		if path[i] == `/` || path[i] == `\\` {
+			start = i + 1
+		}
+	}
+	mut end := stop
+	for i in start .. stop {
+		if path[i] == `.` {
+			end = i
+			break
+		}
+	}
+
+	return path[start..end]
 }
 
 // open_connection initiates an SQL-session. Its SQL-session context starts
@@ -1666,22 +1687,25 @@ pub fn (mut conn CatalogConnection) schema_tables(schema string) ![]Table {
 // resolve_identifier returns a new identifier that would represent the
 // canonical (fully qualified) form.
 fn (conn Connection) resolve_identifier(identifier Identifier) Identifier {
+	// Each string is copied with -autofree, because the caller owns the result,
+	// and frees it when it's replaced (see own_string).
 	return Identifier{
-		custom_id:       identifier.custom_id
+		custom_id:       own_string(identifier.custom_id)
 		custom_typ:      identifier.custom_typ
-		catalog_name:    if identifier.catalog_name == ''
+		catalog_name:    own_string(if identifier.catalog_name == ''
 			&& !identifier.entity_name.starts_with('$') {
 			conn.current_catalog
 		} else {
 			identifier.catalog_name
-		}
-		schema_name:     if identifier.schema_name == '' && !identifier.entity_name.starts_with('$') {
+		})
+		schema_name:     own_string(if identifier.schema_name == ''
+			&& !identifier.entity_name.starts_with('$') {
 			conn.current_schema
 		} else {
 			identifier.schema_name
-		}
-		entity_name:     identifier.entity_name
-		sub_entity_name: identifier.sub_entity_name
+		})
+		entity_name:     own_string(identifier.entity_name)
+		sub_entity_name: own_string(identifier.sub_entity_name)
 	}
 }
 

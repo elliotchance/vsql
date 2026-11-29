@@ -140,6 +140,9 @@ mut:
 	exprs []DerivedColumn
 }
 
+// It's manualfree because -autofree frees the select list twice (no small repro
+// yet). The plan leaks with -autofree, like the rest of the planner.
+@[manualfree]
 fn new_distinct_operation(mut conn Connection, params map[string]Value, select_list SelectList, tables map[string]&Table, columns Columns) !&DistinctOperation {
 	expr_operation := new_expr_operation(mut conn, params, select_list, tables)!
 
@@ -219,7 +222,7 @@ fn (mut s RowSet) add(values []Value) {
 // that could be duplicates of values. Each one must still be checked with
 // is_duplicate_row.
 fn (s &RowSet) candidates(values []Value) []int {
-	return s.buckets[duplicate_key(values)] or { []int{} }
+	return map_value(s.buckets, duplicate_key(values)) or { []int{} }
 }
 
 // find returns the position of the first row that's a duplicate of values, or
@@ -256,7 +259,7 @@ fn duplicate_key(values []Value) string {
 		} else if value.typ.typ.is_string() {
 			key << value.string_value().trim_right(' ')
 		} else if value.typ.typ == .is_boolean {
-			key << unsafe { value.v.bool_value }.str()
+			key << value.bool_value().str()
 		} else {
 			key << ''
 		}

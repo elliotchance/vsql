@@ -53,8 +53,10 @@ fn (e Value) compile(mut _ Compiler) !CompileResult {
 
 union InternalValue {
 mut:
-	// BOOLEAN
-	bool_value Boolean
+	// BOOLEAN, a Boolean. It's a u8 rather than a Boolean so that a NULL (which
+	// doesn't set any field of the union) has 0, which isn't TRUE or FALSE. V
+	// sets an enum field of a union that isn't set to its first value (FALSE).
+	bool_value u8
 	// DOUBLE PRECISION and REAL
 	f64_value f64
 	// BIGINT, INTEGER and SMALLINT
@@ -90,6 +92,57 @@ fn own_string(s string) string {
 		return s.clone()
 	}
 	return s
+}
+
+// map_value is the value of key in m (a copy), or none. It's used instead of
+// "m[key] or { ... }", which -autofree doesn't copy, so the caller frees the
+// value that's still in m (https://github.com/vlang/v/issues/32937).
+@[manualfree]
+fn map_value[K, V](m map[K]V, key K) ?V {
+	if key in m {
+		v := m[key]
+		$if autofree {
+			return own_copy(&v)
+		}
+		return v
+	}
+	return none
+}
+
+// own_elem is a[i], which is a copy with -autofree, for a variable that's
+// reassigned (see own_string).
+@[inline]
+fn own_elem[T](a []T, i int) T {
+	$if autofree {
+		return own_copy(unsafe { &a[i] })
+	}
+	return a[i]
+}
+
+// heap_copy is a copy of *v on the heap, which is a deep copy (see own_copy)
+// with -autofree. It's used instead of &v for a parameter v that's kept, since
+// -autofree frees what the parameter has when it's copied with "*p = v" (no
+// small repro yet).
+fn heap_copy[T](v &T) &T {
+	mut p := unsafe { &T(voidptr(vcalloc(int(sizeof(T))))) }
+	$if autofree {
+		unsafe {
+			*p = own_copy(v)
+		}
+	} $else {
+		unsafe {
+			*p = *v
+		}
+	}
+	return p
+}
+
+// own_array is a copy of a with -autofree, and a without it, like own_string.
+fn own_array[T](a []T) []T {
+	$if autofree {
+		return a.clone()
+	}
+	return a
 }
 
 // box_time is t on the heap, for InternalValue.time_value.
@@ -133,7 +186,7 @@ pub fn new_boolean_value(b bool) Value {
 	return Value{
 		typ: Type{.is_boolean, 0, 0, false, false}
 		v:   InternalValue{
-			bool_value: if b { .is_true } else { .is_false }
+			bool_value: u8(if b { Boolean.is_true } else { Boolean.is_false })
 		}
 	}
 }
@@ -580,7 +633,7 @@ pub fn (v Value) str() string {
 
 pub fn (v Value) bool_value() Boolean {
 	unsafe {
-		return v.v.bool_value
+		return Boolean(v.v.bool_value)
 	}
 }
 

@@ -204,7 +204,7 @@ fn (mut l Lexer) error(s string) IError {
 }
 
 fn cleanup_yacc_error(s string) string {
-	mut msg := s
+	mut msg := own_string(s)
 
 	msg = msg.replace('OPERATOR_ILIKE', 'ILIKE')
 	msg = msg.replace('OPERATOR_COMMA', '","')
@@ -315,6 +315,7 @@ fn count_dynamic_parameters(tokens []Token) int {
 
 fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 	mut tokens := []Token{}
+	free_when_grown(mut tokens)
 	mut features := []string{}
 	text := sql_stmt.trim(';')
 	cs := statement_runes(text)
@@ -598,7 +599,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		if length > 0 {
 			start := tokens[tokens.len - length].start
 			end := tokens[tokens.len - 1].end
-			tokens = tokens[..tokens.len - length].clone()
+			// The array is shortened in place, rather than replaced by a copy
+			// (the old one isn't freed with -autofree).
+			tokens.trim(tokens.len - length)
 			tokens << Token{new_token, '', start, end}
 		}
 	}
@@ -615,7 +618,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		}
 	}
 
-	return tokens, features
+	// A clone is returned because -autofree also frees tokens when they're
+	// returned.
+	return tokens.clone(), features
 }
 
 // statement_runes is text.runes(), but an ASCII statement is copied straight

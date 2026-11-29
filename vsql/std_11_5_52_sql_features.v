@@ -14,9 +14,28 @@ module vsql
 // of the standard) is only supported if it's supported in all of them, and has
 // the name from the first table. There are no packages or parts in the view.
 
-const sql_compliance_rst = $embed_file('../docs/sql-compliance-9075-2.rst').to_string() +
-	$embed_file('../docs/sql-compliance-9075-3.rst').to_string() +
-	$embed_file('../docs/sql-compliance-9075-11.rst').to_string()
+// sql_compliance_rst is the compliance page of a part of the standard, or empty
+// if it doesn't have one. The pages are kept as embedded files, and only made
+// into strings when they're read: with -autofree, a string that a constant
+// makes from an embedded file (or joins with +) leaks what it was made from.
+// The embedded file isn't freed (and the string is a
+// copy of it): -autofree would free the data of a copy of an embedded file,
+// which only a debug build allocates (and leaks, since it reads the file).
+@[manualfree]
+fn sql_compliance_rst(part string) string {
+	page := match part {
+		'2' { $embed_file('../docs/sql-compliance-9075-2.rst') }
+		'3' { $embed_file('../docs/sql-compliance-9075-3.rst') }
+		'11' { $embed_file('../docs/sql-compliance-9075-11.rst') }
+		else { return '' }
+	}
+	return page.to_string().clone()
+}
+
+// sql_compliance_rsts is every compliance page, one after the other.
+fn sql_compliance_rsts() string {
+	return sql_compliance_rst('2') + sql_compliance_rst('3') + sql_compliance_rst('11')
+}
 
 // SqlFeature is a feature ("E011") or subfeature ("E011-01") from the
 // compliance tables.
@@ -77,7 +96,7 @@ fn sql_features_view_rows(features []SqlFeature) [][]Value {
 	mut feature_names := map[string]string{}
 	mut rows := [][]Value{}
 	for feature in features {
-		mut feature_id := feature.id
+		mut feature_id := own_string(feature.id)
 		mut sub_feature_id := ' '
 		mut sub_feature_name := ' '
 		if feature.id.len == 4 {
@@ -89,7 +108,7 @@ fn sql_features_view_rows(features []SqlFeature) [][]Value {
 		}
 		rows << [
 			new_varchar_value(feature_id), // FEATURE_ID
-			new_varchar_value(feature_names[feature_id] or { '' }), // FEATURE_NAME
+			new_varchar_value(map_value(feature_names, feature_id) or { '' }), // FEATURE_NAME
 			new_varchar_value(sub_feature_id), // SUB_FEATURE_ID
 			new_varchar_value(sub_feature_name), // SUB_FEATURE_NAME
 			yes_or_no(feature.is_supported), // IS_SUPPORTED
@@ -116,7 +135,7 @@ fn (mut catalog CatalogConnection) register_sql_features_view() ! {
 		COMMENTS ${cd}
 	)',
 		fn (mut t VirtualTable) ! {
-			for row in sql_features_view_rows(parse_sql_features(sql_compliance_rst)) {
+			for row in sql_features_view_rows(parse_sql_features(sql_compliance_rsts())) {
 				t.next_values(row)
 			}
 			t.done()

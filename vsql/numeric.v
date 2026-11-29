@@ -30,10 +30,42 @@ fn new_numeric(typ Type, numerator big.Integer, denominator big.Integer) Numeric
 	}
 }
 
+// own_integer is a copy of x with -autofree, and x without it. It's used for a
+// variable that's reassigned, since -autofree frees the original
+// (https://github.com/vlang/v/issues/32944).
+fn own_integer(x big.Integer) big.Integer {
+	$if autofree {
+		// Adding zero returns a clone (clone() isn't public).
+		return x + big.zero_int
+	}
+	return x
+}
+
 // new_numeric_from_f64 is the exact value of the shortest decimal that is x,
 // such as 0.000015 for 1.5e-5.
 fn new_numeric_from_f64(x f64) Numeric {
 	return new_numeric_from_string(x.strlong())
+}
+
+// new_numeric_from_i64 is the same as new_numeric_from_string(x.str()): x with
+// as many digits as it has, and no scale. It's used for constants, which are
+// made before there's an arena (see arena_begin), because parsing a string
+// leaks the temporary values of math.big with -autofree.
+fn new_numeric_from_i64(x i64) Numeric {
+	// The digits are counted without making a string (which would leak too).
+	mut rest := if x < 0 { u64(-(x + 1)) + 1 } else { u64(x) }
+	mut digits := 1
+	for rest >= 10 {
+		rest /= 10
+		digits++
+	}
+
+	// The integers are new, so they aren't copied (see own_integer).
+	return Numeric{
+		typ:         Type{.is_numeric, digits, 0, false, false}
+		numerator:   big.integer_from_i64(x)
+		denominator: big.integer_from_i64(1)
+	}
 }
 
 // NOTE: numeric value is expected to be well formed.
@@ -50,7 +82,7 @@ fn shift_exponent(x string) string {
 
 	sign := if x[0] == `-` { '-' } else { '' }
 	mantissa := x[sign.len..at].split('.')
-	mut digits := mantissa[0]
+	mut digits := own_elem(mantissa, 0)
 	if mantissa.len == 2 {
 		digits += mantissa[1]
 	}
@@ -75,7 +107,8 @@ fn new_numeric_from_string(x string) Numeric {
 	// period, and its type must hold the value exactly (ISO/IEC 9075-2:2023,
 	// 5.3, <literal>, Syntax Rules, 29).
 
-	mut n := if x.contains('e') || x.contains('E') { shift_exponent(x) } else { x }
+	// The copy works around https://github.com/vlang/v/issues/32944 (-autofree).
+	mut n := if x.contains('e') || x.contains('E') { shift_exponent(x) } else { own_string(x) }
 
 	is_negative := n[0] == `-`
 	if is_negative {
@@ -94,7 +127,7 @@ fn new_numeric_from_string(x string) Numeric {
 	}
 
 	mut numerator := big.integer_from_string(parts[0]) or { big.zero_int }
-	mut denominator := big.one_int
+	mut denominator := own_integer(big.one_int)
 
 	if parts.len == 2 {
 		denominator = big.integer_from_int(10).pow(u32(parts[1].len))

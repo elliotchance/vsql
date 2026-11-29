@@ -56,6 +56,11 @@ mut:
 	varies bool
 }
 
+// free stops -autofree from freeing a scope, which is a copy (sharing its tables
+// and context) of the scope of a SubqueryPlan. Scopes leak with -autofree for
+// now.
+fn (mut s SubqueryScope) free() {}
+
 // SubqueryResult is the rows of a subquery that has been evaluated in the
 // statement, or varies is set if it must be evaluated each time.
 struct SubqueryResult {

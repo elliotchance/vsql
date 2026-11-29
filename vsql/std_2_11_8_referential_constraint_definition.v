@@ -644,7 +644,7 @@ fn (mut s ChangedSites) add(conn &Connection, table Table, changes []RowChange, 
 	for change in changes {
 		before := changed_site_key(table, change.old)!
 		before_keys << before
-		mut sites := (s.updated[before] or { map[string]Value{} }).clone()
+		mut sites := (map_value(s.updated, before) or { map[string]Value{} }).clone()
 		if change.is_delete {
 			if sites.len > 0 {
 				return sqlstate_27000('a row of ${table.name} that was updated is deleted')
@@ -708,6 +708,9 @@ fn is_distinct(conn &Connection, a Value, b Value) !bool {
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 9, 10 and 17
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 12 and 13
+// It's manualfree because -autofree frees one of its maps of rows while it's
+// still used (no small repro yet).
+@[manualfree]
 fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, changes []RowChange) ! {
 	if changes.len == 0 {
 		return
@@ -809,7 +812,7 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 
 				if restricted.len > 0 {
 					f.check_restrict(mut conn, key, referencing, table, types, restricted,
-						old[table_name] or { []Row{} }, time_zone)!
+						map_value(old, table_name) or { []Row{} }, time_zone)!
 				}
 				if actions.len == 0 {
 					continue
@@ -832,7 +835,7 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 				} else {
 					[]Row{}
 				}
-				for m in key.referential_matches(sites.deleted[table_name] or { []Row{} }, referenced_rows,
+				for m in key.referential_matches(map_value(sites.deleted, table_name) or { []Row{} }, referenced_rows,
 					actions, changes_by_key, types, time_zone) {
 					if !m.referenced.is_delete || key.delete_rule != 'CASCADE' {
 						return sqlstate_27000('a row of ${referencing.name} that was deleted is updated')
@@ -948,15 +951,18 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 		}
 
 		table := f.table(table_name)
-		rows := (written[table_name] or { map[string]Row{} }).values()
+		// The local stops V from panicking ("map method `values` should be
+		// lowered", no small repro yet).
+		written_rows := map_value(written, table_name) or { map[string]Row{} }
+		rows := written_rows.values()
 		f.check_unique_indexes(table, rows)!
 		f.check_unique_constraints(table, rows)!
 		f.check_foreign_keys(mut conn, table, rows)!
-		f.check_referencing_rows(mut conn, table, old[table_name] or { []Row{} }, rows, time_zone)!
+		f.check_referencing_rows(mut conn, table, map_value(old, table_name) or { []Row{} }, rows, time_zone)!
 	}
 
 	for table_name in table_names {
-		table_changes := action_changes[table_name] or { []RowChange{} }
+		table_changes := map_value(action_changes, table_name) or { []RowChange{} }
 		conn.note_row_changes(f.table(table_name), table_changes.map(it.old), table_changes,
 			none)!
 	}
@@ -1177,7 +1183,7 @@ fn (mut f Storage) matching_rows(mut conn Connection, key ForeignKey, referencin
 	mut row_keys := matching.keys()
 	row_keys.sort()
 
-	return row_keys.map(matching[it] or { Row{} })
+	return row_keys.map(map_value(matching, it) or { Row{} })
 }
 
 // read_existing_objects are the objects (index entries or rows) from start to

@@ -658,7 +658,7 @@ fn (mut conn Connection) note_row_changes(table Table, rows []Row, changes []Row
 
 			// The rows of the cursor follow the row, so that a change to a
 			// PRIMARY KEY doesn't lose it, even if two rows swap their keys.
-			change := changed[id] or { continue }
+			change := map_value(changed, id) or { continue }
 			if change.is_delete {
 				cursor.row_states[i].deleted = true
 				if is_own {

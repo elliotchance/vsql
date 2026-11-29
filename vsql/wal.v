@@ -135,7 +135,7 @@ fn (mut l WalLog) position(page_size int) ?WalPosition {
 // its number of pages). So every page must already have a frame that has been
 // synced in this log, or be past the number of pages at the last sync. (The
 // file never gets smaller, so a page past that can only be a new one.)
-fn (l WalLog) can_skip_sync(prepared WalPrepared) bool {
+fn (l WalLog) can_skip_sync(prepared &WalPrepared) bool {
 	if !l.knows(prepared) {
 		return false
 	}
@@ -151,16 +151,16 @@ fn (l WalLog) can_skip_sync(prepared WalPrepared) bool {
 
 // knows returns true if what this connection knows about the log is still for
 // the log that the statement was added to.
-fn (l WalLog) knows(prepared WalPrepared) bool {
+fn (l WalLog) knows(prepared &WalPrepared) bool {
 	return l.known && !prepared.new_log && prepared.salt == l.salt && prepared.tail >= l.tail
 }
 
 // finished records a statement that wal_finish added to the log.
-fn (mut l WalLog) finished(prepared WalPrepared) {
+fn (mut l WalLog) finished(prepared &WalPrepared) {
 	if !l.knows(prepared) {
 		l.known = false
-		l.synced_pages = map[int]bool{}
-		l.unsynced_pages = map[int]bool{}
+		l.synced_pages.clear()
+		l.unsynced_pages.clear()
 		l.synced_total_pages = 0
 	}
 
@@ -230,11 +230,13 @@ mut:
 //
 // It must be followed by wal_finish, or the WalPrepared can be dropped to give
 // up. Frames without a commit frame are ignored by wal_read.
-fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pager &FilePager, in_transaction bool) !WalPrepared {
+fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pager &FilePager, in_transaction bool) !&WalPrepared {
 	mut page_numbers := pager.dirty.keys().filter(it < pager.total_pages)
 	page_numbers.sort()
 
-	mut prepared := WalPrepared{
+	// It's a reference, so that it isn't copied (with every page) by -autofree
+	// when it's kept in Storage.wal_prepared.
+	mut prepared := &WalPrepared{
 		log_path:     wal.path
 		page_size:    pager.page_size
 		header_bytes: header.bytes()
@@ -418,10 +420,12 @@ fn wal_corrupt_fault(mut log os.File, header []u8, salt u32) ! {
 fn wal_checkpoint(mut file os.File, path string, page_size int, pages map[int][]u8, header_bytes []u8, total_pages int) ! {
 	fault_point('checkpoint')!
 
-	for page_number, data in pages {
+	// The pages are read by key, because -autofree copies each value of a
+	// "for k, v in" loop over a map.
+	for page_number in pages.keys() {
 		crash_point()
 		file.seek(i64(header_size) + i64(page_size) * page_number, .start)!
-		file.write(data)!
+		file.write(pages[page_number])!
 	}
 
 	crash_point()
@@ -633,6 +637,14 @@ fn wal_put_frame(mut frame []u8, kind u8, number int, data []u8, previous_checks
 	frame << data
 
 	return checksum
+}
+
+// share_page puts data in pages without copying it, which -autofree does when
+// a value of one map is assigned to another. The pages of a WalPrepared are
+// the dirty pages of the pager, which are only released after wal_finish (see
+// FilePager.committed), and are only read until then.
+fn share_page(mut pages map[int][]u8, page_number int, data []u8) {
+	pages[page_number] = data
 }
 
 // wal_checksum is the CRC-32 of the previous checksum, the frame header and the

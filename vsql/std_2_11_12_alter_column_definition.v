@@ -87,7 +87,7 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 	}
 
 	mut new_table := Table{
-		...table
+		...table.clone()
 		columns: table.columns.map(if it.name.sub_entity_name == column.name.sub_entity_name {
 			new_column
 		} else {

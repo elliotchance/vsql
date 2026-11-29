@@ -23,18 +23,24 @@ mut:
 }
 
 // new_empty_bytes creates a new zero-length buffer that can be used for reading
-// or writing.
+// or writing. The data is freed as it grows (see free_when_grown), so it's
+// only used through bytes once it's written. That's the same for
+// new_bytes_with_capacity.
 fn new_empty_bytes() Bytes {
-	return Bytes{}
+	mut b := Bytes{}
+	free_when_grown(mut b.data)
+	return b
 }
 
 // new_bytes_with_capacity creates a new zero-length buffer for writing, which
 // has room for capacity bytes before it needs to grow. A long value would
 // otherwise be copied each time the buffer doubles in size.
 fn new_bytes_with_capacity(capacity int) Bytes {
-	return Bytes{
+	mut b := Bytes{
 		data: []u8{cap: capacity}
 	}
+	free_when_grown(mut b.data)
+	return b
 }
 
 // new_bytes creates a read and write buffer from some existing data. The data
@@ -102,7 +108,26 @@ fn (mut b Bytes) read_i16() i16 {
 }
 
 fn (mut b Bytes) write_u16(data u16) {
-	b.write_u8s(binary.big_endian_get_u16(data))
+	b.write_big_endian(u64(data), 2)
+}
+
+// write_big_endian writes the low size bytes of data, most significant first.
+// It's used rather than encoding.binary, whose functions return an array that
+// -autofree doesn't free when it's passed straight to another function
+// (https://github.com/vlang/v/issues/32980).
+fn (mut b Bytes) write_big_endian(data u64, size int) {
+	for i := size - 1; i >= 0; i-- {
+		b.data << u8(data >> (8 * i))
+	}
+	b.at += size
+}
+
+// write_zeros writes n zero bytes.
+fn (mut b Bytes) write_zeros(n int) {
+	for _ in 0 .. n {
+		b.data << 0
+	}
+	b.at += n
 }
 
 fn (mut b Bytes) read_u16() u16 {
@@ -113,7 +138,7 @@ fn (mut b Bytes) read_u16() u16 {
 }
 
 fn (mut b Bytes) write_i32(data int) {
-	b.write_u8s(binary.big_endian_get_u32(u32(i32(data))))
+	b.write_big_endian(u64(u32(i32(data))), 4)
 }
 
 fn (mut b Bytes) read_i32() int {
@@ -132,7 +157,7 @@ fn (mut b Bytes) read_i64() i64 {
 }
 
 fn (mut b Bytes) write_u64(data u64) {
-	b.write_u8s(binary.big_endian_get_u64(data))
+	b.write_big_endian(data, 8)
 }
 
 fn (mut b Bytes) read_u64() u64 {
@@ -143,7 +168,7 @@ fn (mut b Bytes) read_u64() u64 {
 }
 
 fn (mut b Bytes) write_f32(data f32) {
-	b.write_u8s(binary.big_endian_get_u32(math.f32_bits(data)))
+	b.write_big_endian(u64(math.f32_bits(data)), 4)
 }
 
 fn (mut b Bytes) read_f32() f32 {

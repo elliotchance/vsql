@@ -209,10 +209,11 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 	// like SUBSTRING, and CHR (V404-05) is a CHARACTER VARYING(1). REVERSE
 	// (V404-11) has the same type as its argument, which is always the same
 	// length. MAKE_INTERVAL (V402-21) has the interval type of its arguments.
-	is_text := func_name in ['SPLIT_PART', 'CHR', 'REVERSE', 'MAKE_INTERVAL']
+	// TRANSLATE (V404-18) is never longer than its string, like SPLIT_PART.
+	is_text := func_name in ['SPLIT_PART', 'CHR', 'REVERSE', 'MAKE_INTERVAL', 'TRANSLATE']
 	mut return_type := if is_fold || func_name == 'REVERSE' {
 		Type{arg_types[0].typ, arg_types[0].size, 0, false, false}
-	} else if func_name == 'SPLIT_PART' {
+	} else if func_name in ['SPLIT_PART', 'TRANSLATE'] {
 		Type{.is_varchar, arg_types[0].size, 0, false, false}
 	} else if func_name == 'RANDOM' && arg_types.len == 2 {
 		random_range_type(arg_types[0], arg_types[1])

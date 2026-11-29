@@ -435,6 +435,9 @@ Every function, in alphabetical order:
    * - :ref:`TANH <functions-trigonometric:TANH>`
      - Hyperbolic tangent
      - Trigonometric
+   * - :ref:`TRANSLATE <functions-string:TRANSLATE>`
+     - Replace or remove single characters
+     - String
    * - :ref:`TRIM <functions-string:TRIM>`
      - Remove a character from the ends of a string
      - String

@@ -1472,6 +1472,50 @@ its own (a ``2201B`` error).
   A negative ``START`` counts from the end of the string in MySQL, SQLite and
   Oracle, so ``SUBSTR('hello', -3)`` is ``'llo'`` there.
 
+TRANSLATE
+^^^^^^^^^
+
+.. code-block:: sql
+
+   TRANSLATE(string CHARACTER VARYING, from CHARACTER VARYING, to CHARACTER VARYING) CHARACTER VARYING
+
+``TRANSLATE(STRING, FROM, TO)`` replaces each character of ``STRING`` that's in
+``FROM`` with the character at the same position in ``TO``. A character of
+``FROM`` that has no partner in ``TO`` (because ``TO`` is shorter) is removed,
+and extra characters in ``TO`` aren't used. If a character is in ``FROM`` more
+than once, its first position is used. Characters are compared exactly, so
+it's case-sensitive.
+
+It works on characters, not octets, so a multibyte character (such as ``😊``)
+is replaced as one character. The result is a ``CHARACTER VARYING`` with the
+length of ``STRING``, because it can't be longer. If any argument is ``NULL``,
+the result is ``NULL``.
+
+``TRANSLATE`` with three arguments is a vsql extension flagged by ``V404-18``
+(see :doc:`sql-flagging`). It's a different function from the standard's
+``TRANSLATE(string USING transliteration)`` (F695), which vsql doesn't support
+yet. They're told apart by the comma.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES TRANSLATE('12345', '143', 'ax');
+  -- COL1: a2x5
+
+  VALUES TRANSLATE('a-b_c', '-_', '  ');
+  -- COL1: a b c
+
+**Compatibility**
+
+- **SQL standard:** not standard.
+- **Other databases:**
+
+  - PostgreSQL, Oracle and DuckDB: ``TRANSLATE``, the same as vsql.
+  - SQL Server: ``TRANSLATE``, but ``FROM`` and ``TO`` must have the same
+    length, otherwise it's an error.
+  - MySQL and SQLite: no equivalent, nested ``REPLACE`` calls can be used.
+
 TRIM
 ^^^^
 

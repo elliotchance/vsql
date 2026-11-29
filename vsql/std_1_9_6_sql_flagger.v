@@ -1684,8 +1684,35 @@ fn (mut c Compiler) flag_column_reference(e Identifier) {
 //
 // IDs that start with "V" are features that only vsql has, such as "V001-01"
 // for EXPLAIN.
+@[manualfree]
 pub fn (p PreparedStmt) features() []string {
 	mut conn := unsafe { p.c }
 
 	return unique_features(p.features, ...conn.resolved_features(p.stmt, p.params))
+}
+
+// any_dynamic_parameter is true if any of values is a dynamic parameter. It's a
+// loop rather than values.any(), because -autofree frees the array that any()
+// is called on when it's a value from the parser's stack, which the syntax tree
+// still uses.
+fn any_dynamic_parameter(values []ValueExpression) bool {
+	for i in 0 .. values.len {
+		if is_dynamic_parameter(values[i]) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// all_value_specifications is true if each of values is a value
+// specification, see any_dynamic_parameter.
+fn all_value_specifications(values []RowValueConstructorPredicand) bool {
+	for i in 0 .. values.len {
+		if !is_value_specification(values[i]) {
+			return false
+		}
+	}
+
+	return true
 }

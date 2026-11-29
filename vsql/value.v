@@ -81,6 +81,17 @@ mut:
 	large_value voidptr
 }
 
+// own_string is a copy of s with -autofree, and s without it. It's used for a
+// variable that's reassigned, since -autofree frees the original
+// (https://github.com/vlang/v/issues/32944). The garbage collector doesn't
+// need the copy.
+fn own_string(s string) string {
+	$if autofree {
+		return s.clone()
+	}
+	return s
+}
+
 // box_time is t on the heap, for InternalValue.time_value.
 fn box_time(t Time) voidptr {
 	return voidptr(&Time{

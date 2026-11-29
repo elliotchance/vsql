@@ -123,6 +123,38 @@ SELECT x FROM t1 GROUP BY x HAVING EXISTS (SELECT * FROM t2 WHERE t2.x = t1.x);
 -- X: 2
 -- X: 3
 
+-- # In a grouped subquery, a column of the outer query has one value each time
+-- # the subquery is evaluated, so it doesn't need to be a grouping column of
+-- # the subquery (6.7, Conformance Rules, 2).
+SELECT x, (SELECT t1.x + COUNT(*) FROM t2) AS c FROM t1;
+SELECT x, (SELECT t1.x FROM t2 GROUP BY t2.x FETCH FIRST 1 ROW ONLY) AS c FROM t1;
+SELECT x, (SELECT COUNT(*) FROM t2 GROUP BY t2.x HAVING t2.x = t1.x) AS c FROM t1;
+SELECT x, (SELECT RANK(t1.x * 10) WITHIN GROUP (ORDER BY t2.z) FROM t2) AS r FROM t1 WHERE x IS NOT NULL;
+-- X: 1 C: 4
+-- X: 2 C: 5
+-- X: 3 C: 6
+-- X: NULL C: NULL
+-- X: 1 C: 1
+-- X: 2 C: 2
+-- X: 3 C: 3
+-- X: NULL C: NULL
+-- X: 1 C: NULL
+-- X: 2 C: 1
+-- X: 3 C: 2
+-- X: NULL C: NULL
+-- X: 1 R: 1
+-- X: 2 R: 1
+-- X: 3 R: 2
+
+-- # It must still be a grouping column of its own query when that's grouped.
+SELECT y, (SELECT t1.x + COUNT(*) FROM t2) AS c FROM t1 GROUP BY y;
+SELECT x, (SELECT t1.x FROM t2 GROUP BY t2.x FETCH FIRST 1 ROW ONLY) AS c FROM t1 GROUP BY x;
+-- error 42803: column T1.X must be in the GROUP BY clause or used in an aggregate function
+-- X: NULL C: NULL
+-- X: 1 C: 1
+-- X: 2 C: 2
+-- X: 3 C: 3
+
 -- # An aggregate function of only outer columns belongs to the outer query
 -- # (6.9, Syntax Rules, 6.b), which is then grouped, so it can't be used in
 -- # that query's WHERE (6.9, Syntax Rules, 7).

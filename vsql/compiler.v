@@ -47,6 +47,9 @@ mut:
 	// aggregate function being compiled, to find the query that it's an
 	// aggregate of (see aggregation_scope).
 	aggregated_columns []AggregatedColumn
+	// outer_references counts the outer references that have been compiled (see
+	// Identifier.compile_outer).
+	outer_references int
 	// aggregation_query is set when compiling a VALUES, which isn't a query
 	// specification, see values_aggregation_query.
 	aggregation_query ?int

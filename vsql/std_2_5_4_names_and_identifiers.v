@@ -404,7 +404,9 @@ fn (e Identifier) compile(mut c Compiler) !CompileResult {
 	// The column must exist before it can be checked against the grouping
 	// columns, otherwise an unknown column would be reported as not grouped.
 	aggregated_columns := c.aggregated_columns.len
+	outer_references := c.outer_references
 	compiled := e.compile_column(mut c)!
+	is_outer_reference := c.outer_references > outer_references
 	c.flag_column_reference(e)
 	c.record_column_usage(e)
 
@@ -427,15 +429,20 @@ fn (e Identifier) compile(mut c Compiler) !CompileResult {
 	}
 
 	// A group-invariant column reference must be a grouping column, since there
-	// are no functional dependencies (Feature T301).
+	// are no functional dependencies (Feature T301). An outer reference isn't a
+	// column of this query, so it has one value for each evaluation of it, and
+	// compile_outer has already checked it against the grouping columns of its
+	// own query.
 	//
 	// ISO/IEC 9075-2:2023, 6.7, <column reference>, Conformance Rules, 2
+	// ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 15
 	//
 	// A column of a derived table with a duplicated name (see
 	// add_correlation_plan) is still a column reference, from "SELECT *".
 	is_column_reference := e.custom_id == '' || e.is_position_key()
 	if grouping_columns := c.grouping_columns {
-		if is_column_reference && !c.in_aggregate && !e.is_grouping_column(grouping_columns) {
+		if is_column_reference && !c.in_aggregate && !is_outer_reference
+			&& !e.is_grouping_column(grouping_columns) {
 			return sqlstate_42803(e.column_str())
 		}
 	}
@@ -804,6 +811,7 @@ fn (e Identifier) is_column_of_table(conn &Connection, table Table) bool {
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 8
 fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
 	scope := c.conn.subquery_scopes[i]
+	c.outer_references++
 
 	// ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 15
 	// ISO/IEC 9075-2:2023, 7.14, <having clause>, Syntax Rules, 4

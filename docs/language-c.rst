@@ -496,6 +496,209 @@ returns a ``NUMERIC(5,2)``):
 For anything the macros don't cover, such as getting an argument into a field
 of a struct, call the routines directly, which can be mixed with the macros.
 
+Virtual Tables
+--------------
+
+A C function can provide the rows of a virtual table with
+``VSQLCreateVirtualTable``, which isn't part of the standard either. It's the
+same as a virtual table in V (see :ref:`v-api:Virtual Tables`), so the
+``CREATE TABLE`` (where only the names and types are used), the errors for one
+that isn't valid (``42601``), a table that already exists (``42P07``) or a
+table in ``INFORMATION_SCHEMA`` (``42501``), and when the rows are read are the
+same. A virtual table is registered on a connection after ``SQLConnect``, and
+lasts until ``SQLDisconnect``.
+
+With the macros (see `Virtual Table Macros`_), the table of the V example is:
+
+.. code-block:: c
+
+   static VSQL_TABLE(foo) {
+     VSQL_COLUMN_INTEGER(1, 1);
+     VSQL_COLUMN_VARCHAR(2, "hi");
+     VSQL_ADD_ROW();
+
+     VSQL_COLUMN_INTEGER(1, 2);
+     VSQL_COLUMN_VARCHAR(2, "there");
+     VSQL_ADD_ROW();
+
+     VSQL_END_TABLE();
+   }
+
+Then, after ``SQLConnect``:
+
+.. code-block:: c
+
+   VSQL_CREATE_VIRTUAL_TABLE(dbc, "CREATE TABLE foo ( \"num\" INT, word VARCHAR (32) )",
+                             foo);
+
+   SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
+
+The query returns the rows ``1, hi`` and ``2, there``.
+
+Virtual Table Routines
+^^^^^^^^^^^^^^^^^^^^^^
+
+Each time the table is read, the C function is called again and again until it
+ends the table, with:
+
+- ``Table``, a ``VSQLHTABLE`` handle for the read. It's only valid until the C
+  function returns.
+- ``Batch``, the number of the call, from ``0`` for each read. So the rows can
+  be provided in batches (such as a page of rows for each call), without
+  keeping any state between the calls.
+- ``UserData``, the pointer that was given to ``VSQLCreateVirtualTable``.
+
+It uses these routines with ``Table`` (which the macros call for it):
+
+- ``VSQLSetColumn(Table, ColumnNumber, ValueType, Value, StrLen_or_Ind)`` sets
+  a column (from 1) of the row that's being built, which is cast to the type of
+  the column in the same way as ``VSQLSetResult``. So, unlike in V, a string
+  such as ``'12'`` can be set for an ``INTEGER`` column. ``StrLen_or_Ind`` is
+  the length of a string (or ``SQL_NTS``), or ``SQL_NULL_DATA`` for ``NULL``. A
+  column that isn't set is ``NULL``.
+- ``VSQLAddRow(Table)`` adds the row to the table, and starts a new row where
+  every column is ``NULL``.
+- ``VSQLEndTable(Table)`` ends the table, so the C function isn't called again
+  until the table is read again.
+- ``VSQLSetError(Table, Sqlstate, MessageText, TextLength)`` is the same as for
+  a custom function.
+
+The C function returns ``SQL_SUCCESS`` (even if it didn't add any rows), or
+``SQL_ERROR`` to make the statement that reads the table fail, with the error
+from ``VSQLSetError``, or from the last of these routines that failed, or
+``38000`` (external routine exception). Like a custom function, it must not
+call any other routine with a handle of the same environment.
+
+Without the macros, ``foo`` is:
+
+.. code-block:: c
+
+   SQLRETURN foo(VSQLHTABLE Table, SQLINTEGER Batch, SQLPOINTER UserData) {
+     static const char *words[] = {"hi", "there"};
+     SQLINTEGER i;
+
+     (void)Batch;
+     (void)UserData;
+     for (i = 0; i < 2; i++) {
+       SQLINTEGER num = i + 1;
+
+       if (VSQLSetColumn(Table, 1, SQL_INTEGER, &num, 0) != SQL_SUCCESS ||
+           VSQLSetColumn(Table, 2, SQL_CHAR, (SQLPOINTER)words[i], SQL_NTS) !=
+               SQL_SUCCESS ||
+           VSQLAddRow(Table) != SQL_SUCCESS) {
+         return SQL_ERROR;
+       }
+     }
+
+     return VSQLEndTable(Table);
+   }
+
+   VSQLCreateVirtualTable(dbc,
+                          (SQLCHAR *)"CREATE TABLE foo ( \"num\" INT, word VARCHAR (32) )",
+                          SQL_NTS, foo, NULL);
+
+Virtual Table Macros
+^^^^^^^^^^^^^^^^^^^^
+
+``VSQL_TABLE(Name)`` declares a function called ``Name`` with the parameters
+``Table``, ``Batch`` and ``UserData``, which are marked as maybe unused.
+
+``VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle, CreateTable, Function)`` is
+``VSQLCreateVirtualTable`` with a null terminated ``CREATE TABLE`` and no
+``UserData``.
+
+The other macros can only be used in a ``VSQL_TABLE``, since they use its
+``Table``. If a routine fails, the C function returns ``SQL_ERROR``, so the
+statement fails with that error.
+
+There's a ``VSQL_COLUMN_`` macro for each ``VSQL_RETURN_`` macro (see
+`Custom Function Macros`_), with the same name and C type, which sets column
+``N`` (from 1) to ``Value``:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Macro
+     - Sets column ``N`` to
+   * - ``VSQL_COLUMN_SMALLINT(N, Value)``
+
+       ``VSQL_COLUMN_INTEGER(N, Value)``
+
+       ``VSQL_COLUMN_BIGINT(N, Value)``
+
+       ``VSQL_COLUMN_REAL(N, Value)``
+
+       ``VSQL_COLUMN_DOUBLE_PRECISION(N, Value)``
+     - ``Value``, a number
+   * - ``VSQL_COLUMN_DECIMAL(N, Value)``
+
+       ``VSQL_COLUMN_NUMERIC(N, Value)``
+
+       ``VSQL_COLUMN_DECFLOAT(N, Value)``
+     - ``Value``, a null terminated string, such as ``"-123.45"``
+   * - ``VSQL_COLUMN_BOOLEAN(N, Value)``
+     - ``TRUE`` if ``Value`` isn't ``0``, otherwise ``FALSE``
+   * - ``VSQL_COLUMN_CHARACTER(N, Value)``
+
+       ``VSQL_COLUMN_VARCHAR(N, Value)``
+
+       ``VSQL_COLUMN_CLOB(N, Value)``
+     - ``Value``, a null terminated string
+   * - ``VSQL_COLUMN_BINARY(N, Value, Length)``
+
+       ``VSQL_COLUMN_VARBINARY(N, Value, Length)``
+
+       ``VSQL_COLUMN_BLOB(N, Value, Length)``
+     - ``Length`` octets from ``Value``
+   * - ``VSQL_COLUMN_DATE(N, Value)``
+
+       ``VSQL_COLUMN_TIME(N, Value)``
+
+       ``VSQL_COLUMN_TIME_WITH_TIME_ZONE(N, Value)``
+
+       ``VSQL_COLUMN_TIMESTAMP(N, Value)``
+
+       ``VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE(N, Value)``
+     - ``Value``, a null terminated string, such as ``"2026-11-28"`` or
+       ``"2026-11-28 10:20:30"``
+   * - ``VSQL_COLUMN_NULL(N)``
+     - ``NULL``
+
+The rest are statements:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Macro
+     - Does
+   * - ``VSQL_ADD_ROW()``
+     - Adds the row (``VSQLAddRow``).
+   * - ``VSQL_END_TABLE()``
+     - Ends the table (``VSQLEndTable``), and returns from the C function.
+   * - ``VSQL_TABLE_ERROR(Sqlstate, Message)``
+     - Returns ``SQL_ERROR``, so the statement fails with the SQLSTATE and
+       message (null terminated strings).
+
+For a batch, the C function checks ``Batch``:
+
+.. code-block:: c
+
+   /* The numbers from 1 to 1000, 100 for each call. */
+   static VSQL_TABLE(thousand) {
+     SQLINTEGER i;
+
+     if (Batch == 10) {
+       VSQL_END_TABLE();
+     }
+
+     for (i = 1; i <= 100; i++) {
+       VSQL_COLUMN_INTEGER(1, Batch * 100 + i);
+       VSQL_ADD_ROW();
+     }
+
+     return SQL_SUCCESS;
+   }
+
 Example
 -------
 

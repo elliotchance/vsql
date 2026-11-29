@@ -2052,7 +2052,8 @@ SQLRETURN VSQLSetResult(
 
 /*
  * VSQLSetError sets the exception condition that the statement fails with when
- * the C function returns SQL_ERROR. Sqlstate is 5 digits or upper case letters
+ * the C function returns SQL_ERROR. Call can also be a VSQLHTABLE (see
+ * VSQLCreateVirtualTable). Sqlstate is 5 digits or upper case letters
  * (it can't be a successful completion, warning or no data, which start with
  * 00, 01 or 02), otherwise it returns SQL_ERROR (HY024, invalid attribute
  * value).
@@ -2267,6 +2268,186 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
 #define VSQL_RETURN_ERROR(Sqlstate, Message)                                   \
   do {                                                                         \
     VSQLSetError(Call, (SQLCHAR *)(Sqlstate), (SQLCHAR *)(Message), SQL_NTS);  \
+    return SQL_ERROR;                                                          \
+  } while (0)
+
+/*
+ * Virtual tables
+ *
+ * VSQLCreateVirtualTable registers a C function that provides the rows of a
+ * virtual table on an established connection, until it's disconnected.
+ * CreateTable is a CREATE TABLE statement, where only the name of the table and
+ * the name and type of each column are used (see
+ * https://vsql.readthedocs.io/en/latest/language-c.html#virtual-tables):
+ *
+ *   SQLRETURN numbers(VSQLHTABLE Table, SQLINTEGER Batch, SQLPOINTER UserData);
+ *
+ *   VSQLCreateVirtualTable(dbc,
+ *                          (SQLCHAR *)"CREATE TABLE numbers (n INTEGER, word VARCHAR(10))",
+ *                          SQL_NTS, numbers, NULL);
+ *
+ * A CREATE TABLE that isn't valid is an error 42601, a table that already
+ * exists is an error 42P07, and a table in INFORMATION_SCHEMA is an error
+ * 42501.
+ *
+ * Each time the table is read, the C function is called on the same thread
+ * again and again until it calls VSQLEndTable, with a VSQLHTABLE for the read,
+ * the number of the call (Batch, from 0 for each read), and the UserData that
+ * was registered with it. The VSQLHTABLE is only valid until the C function
+ * returns. The C function sets the columns of a row with VSQLSetColumn, adds
+ * the row with VSQLAddRow, and returns SQL_SUCCESS. Or it returns SQL_ERROR,
+ * and the statement that reads the table fails with the exception condition
+ * from VSQLSetError (which takes a VSQLHTABLE as well as a VSQLHFUNC), or from
+ * a VSQL routine that failed, or 38000 (external routine exception).
+ *
+ * Like a custom function, it must not call any other routine with a handle of
+ * the same SQL-environment.
+ */
+typedef SQLINTEGER VSQLHTABLE;
+typedef SQLRETURN (*VSQLTABLEFUNCTION)(
+    VSQLHTABLE   Table,
+    SQLINTEGER   Batch,
+    SQLPOINTER   UserData
+);
+
+SQLRETURN VSQLCreateVirtualTable(
+    SQLHDBC           ConnectionHandle,
+    SQLCHAR          *CreateTable,
+    SQLSMALLINT       CreateTableLength,
+    VSQLTABLEFUNCTION Function,
+    SQLPOINTER        UserData
+);
+
+/*
+ * VSQLSetColumn sets column ColumnNumber (from 1) of the row that's being
+ * built to a value of ValueType, which is cast to the type of the column in
+ * the same way as VSQLSetResult. A column that isn't set is NULL.
+ *
+ *   SQLINTEGER n = 1;
+ *   VSQLSetColumn(table, 1, SQL_INTEGER, &n, 0);
+ */
+SQLRETURN VSQLSetColumn(
+    VSQLHTABLE   Table,
+    SQLSMALLINT  ColumnNumber,
+    SQLSMALLINT  ValueType,
+    SQLPOINTER   Value,
+    SQLINTEGER   StrLen_or_Ind
+);
+
+/*
+ * VSQLAddRow adds the row that's being built to the table, and starts a new
+ * row where every column is NULL.
+ */
+SQLRETURN VSQLAddRow(VSQLHTABLE Table);
+
+/*
+ * VSQLEndTable ends the read, so the C function isn't called again until the
+ * table is read again. The rows that were added are still used, including
+ * rows that are added after VSQLEndTable by the same call.
+ */
+SQLRETURN VSQLEndTable(VSQLHTABLE Table);
+
+/*
+ * Macros for virtual tables. They're documented in
+ * https://vsql.readthedocs.io/en/latest/language-c.html#virtual-table-macros
+ *
+ *   static VSQL_TABLE(numbers) {
+ *     SQLINTEGER i;
+ *
+ *     for (i = 1; i <= 3; i++) {
+ *       VSQL_COLUMN_INTEGER(1, i);
+ *       VSQL_COLUMN_VARCHAR(2, i == 2 ? "two" : "other");
+ *       VSQL_ADD_ROW();
+ *     }
+ *
+ *     VSQL_END_TABLE();
+ *   }
+ *
+ *   VSQL_CREATE_VIRTUAL_TABLE(dbc, "CREATE TABLE numbers (n INTEGER, word VARCHAR(10))",
+ *                             numbers);
+ */
+#define VSQL_TABLE(Name)                                                       \
+  SQLRETURN Name(VSQL_MAYBE_UNUSED VSQLHTABLE Table,                           \
+                 VSQL_MAYBE_UNUSED SQLINTEGER Batch,                           \
+                 VSQL_MAYBE_UNUSED SQLPOINTER UserData)
+
+#define VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle, CreateTable, Function)   \
+  VSQLCreateVirtualTable((ConnectionHandle), (SQLCHAR *)(CreateTable),       \
+                         SQL_NTS, (Function), (SQLPOINTER)0)
+
+#define VSQL_COLUMN_NUMBER_(CType, SqlType, N, Value)                          \
+  do {                                                                         \
+    CType vsql_value_ = (Value);                                               \
+    if (VSQLSetColumn(Table, (N), (SqlType), &vsql_value_, 0) !=               \
+        SQL_SUCCESS) {                                                         \
+      return SQL_ERROR;                                                        \
+    }                                                                          \
+  } while (0)
+
+#define VSQL_COLUMN_STRING_(N, Value)                                          \
+  do {                                                                         \
+    if (VSQLSetColumn(Table, (N), SQL_CHAR, (SQLPOINTER)(Value), SQL_NTS) !=   \
+        SQL_SUCCESS) {                                                         \
+      return SQL_ERROR;                                                        \
+    }                                                                          \
+  } while (0)
+
+#define VSQL_COLUMN_BINARY_(N, Value, Length)                                  \
+  do {                                                                         \
+    if (VSQLSetColumn(Table, (N), SQL_BINARY, (SQLPOINTER)(Value),             \
+                      (SQLINTEGER)(Length)) != SQL_SUCCESS) {                  \
+      return SQL_ERROR;                                                        \
+    }                                                                          \
+  } while (0)
+
+#define VSQL_COLUMN_SMALLINT(N, Value) VSQL_COLUMN_NUMBER_(SQLSMALLINT, SQL_SMALLINT, N, Value)
+#define VSQL_COLUMN_INTEGER(N, Value) VSQL_COLUMN_NUMBER_(SQLINTEGER, SQL_INTEGER, N, Value)
+#define VSQL_COLUMN_BIGINT(N, Value) VSQL_COLUMN_NUMBER_(SQLBIGINT, SQL_BIGINT, N, Value)
+#define VSQL_COLUMN_REAL(N, Value) VSQL_COLUMN_NUMBER_(SQLREAL, SQL_REAL, N, Value)
+#define VSQL_COLUMN_DOUBLE_PRECISION(N, Value)                                 \
+  VSQL_COLUMN_NUMBER_(SQLDOUBLE, SQL_DOUBLE, N, Value)
+#define VSQL_COLUMN_DECIMAL(N, Value) VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_NUMERIC(N, Value) VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_DECFLOAT(N, Value) VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_BOOLEAN(N, Value)                                          \
+  VSQL_COLUMN_STRING_(N, (Value) ? "TRUE" : "FALSE")
+#define VSQL_COLUMN_CHARACTER(N, Value) VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_VARCHAR(N, Value) VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_CLOB(N, Value) VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_BINARY(N, Value, Length) VSQL_COLUMN_BINARY_(N, Value, Length)
+#define VSQL_COLUMN_VARBINARY(N, Value, Length)                                \
+  VSQL_COLUMN_BINARY_(N, Value, Length)
+#define VSQL_COLUMN_BLOB(N, Value, Length) VSQL_COLUMN_BINARY_(N, Value, Length)
+#define VSQL_COLUMN_DATE(N, Value) VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_TIME(N, Value) VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_TIME_WITH_TIME_ZONE(N, Value) VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_TIMESTAMP(N, Value) VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE(N, Value)                         \
+  VSQL_COLUMN_STRING_(N, Value)
+
+#define VSQL_COLUMN_NULL(N)                                                    \
+  do {                                                                         \
+    if (VSQLSetColumn(Table, (N), SQL_INTEGER, (SQLPOINTER)0,                  \
+                      SQL_NULL_DATA) != SQL_SUCCESS) {                         \
+      return SQL_ERROR;                                                        \
+    }                                                                          \
+  } while (0)
+
+#define VSQL_ADD_ROW()                                                         \
+  do {                                                                         \
+    if (VSQLAddRow(Table) != SQL_SUCCESS) {                                    \
+      return SQL_ERROR;                                                        \
+    }                                                                          \
+  } while (0)
+
+#define VSQL_END_TABLE()                                                       \
+  do {                                                                         \
+    return VSQLEndTable(Table);                                                \
+  } while (0)
+
+#define VSQL_TABLE_ERROR(Sqlstate, Message)                                    \
+  do {                                                                         \
+    VSQLSetError(Table, (SQLCHAR *)(Sqlstate), (SQLCHAR *)(Message), SQL_NTS); \
     return SQL_ERROR;                                                          \
   } while (0)
 

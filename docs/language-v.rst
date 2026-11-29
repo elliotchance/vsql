@@ -13,7 +13,6 @@ code, or run a PostgreSQL-compatible server:
    v-reference.rst
    v-orm.rst
    v-server.rst
-   virtual-tables.rst
 
 .. contents::
 

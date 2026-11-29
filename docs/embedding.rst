@@ -17,7 +17,7 @@ languages (except V) are built on it:
 
 From V, you can also add your own SQL functions (see
 :ref:`v-api:Custom Functions`) and tables backed by your own code (see
-:doc:`virtual-tables`). From C, SQL can also be written in :doc:`SQL-client modules <sql-client-modules>` or embedded
+:ref:`v-api:Virtual Tables`). From C, SQL can also be written in :doc:`SQL-client modules <sql-client-modules>` or embedded
 in the C source (see :doc:`embedded-sql-c`).
 
 .. toctree::

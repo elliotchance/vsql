@@ -1151,7 +1151,7 @@ Directive: virtual_table
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
 A ``virtual_table`` directive registers a virtual table (see
-:doc:`virtual-tables`) on the current connection. It's a ``CREATE TABLE``,
+:ref:`v-api:Virtual Tables`) on the current connection. It's a ``CREATE TABLE``,
 followed by ``AS`` and a query for its rows:
 
 .. code-block:: sql

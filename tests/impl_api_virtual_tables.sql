@@ -1,5 +1,5 @@
 -- # A "virtual_table" directive registers a virtual table, which has its rows
--- # provided when it's read (see docs/v-api.rst, Virtual Tables).
+-- # provided when it's read (see docs/language-v.rst, Virtual Tables).
 /* virtual_table CREATE TABLE fruits (id INT, name VARCHAR(10)) AS VALUES ROW(1, 'kiwi'), ROW(2, 'pear') */
 /* extensions V001-01 */
 SELECT * FROM fruits;

@@ -13,9 +13,9 @@ import time
 const index_file_format_version = u16(2)
 
 // An Index is a copy of the values of some columns of a table, kept in order of
-// those values, with the row ID of each row. It's stored as an Index Object (the
-// definition) and an Index Entry Object for each row, see "File Format" in the
-// docs.
+// those values, with the row ID of each row. It's stored as an index object
+// (the definition) and an index entry object for each row, see "File Format" in
+// the docs.
 pub struct Index {
 mut:
 	// tid is the transaction ID that created this index.
@@ -48,6 +48,8 @@ pub:
 	desc bool
 }
 
+// str returns the column as it's written in CREATE INDEX: its name (delimited),
+// and DESC if it's in descending order.
 pub fn (c IndexColumn) str() string {
 	return if c.desc {
 		'${delimit_identifier(c.name)} DESC'

@@ -13,11 +13,12 @@ pub struct Result {
 	// You should use V iteration to read the rows.
 	rows []Row
 pub:
-	// The columns provided for each row (even if there are zero rows.)
+	// columns are the columns of each row (even if there are no rows).
 	columns []Column
-	// The time it took to parse/compile the query before running it.
+	// elapsed_parse is how long it took to parse (and compile) the statement
+	// before it was run.
 	elapsed_parse time.Duration
-	// The time is took to execute the query.
+	// elapsed_exec is how long it took to execute the statement.
 	elapsed_exec time.Duration
 	// msg is the status of a statement that doesn't return rows, such as
 	// "CREATE TABLE 1" or "INSERT 3". It is empty for a query, and a statement
@@ -27,6 +28,8 @@ mut:
 	idx int
 }
 
+// new_result creates a Result with the columns and rows, and how long the
+// statement took to parse and to execute.
 pub fn new_result(columns Columns, rows []Row, elapsed_parse time.Duration, elapsed_exec time.Duration) Result {
 	return Result{
 		columns:       columns
@@ -44,7 +47,7 @@ fn new_result_msg(msg string, elapsed_parse time.Duration, elapsed_exec time.Dur
 	}
 }
 
-// next provides the iteration for V, use it like:
+// next provides the iteration for V, use it like::
 //
 //   for row in result { }
 pub fn (mut r Result) next() ?Row {

@@ -3646,7 +3646,7 @@ These aren't part of the SQL/CLI, so they start with VSQL instead of SQL.
 established connection, until it's disconnected. Prototype is
 "name(type, ...) type", where each parameter can have a name before its type
 (the same as a custom function in V, see
-https://vsql.readthedocs.io/en/latest/v-api.html#custom-functions).
+https://vsql.readthedocs.io/en/latest/language-v.html#custom-functions).
 
 For example (or see Custom function macros for a shorter way)::
 
@@ -4100,7 +4100,7 @@ Virtual tables
 virtual table on an established connection, until it's disconnected.
 CreateTable is a CREATE TABLE statement, where only the name of the table and
 the name and type of each column are used (see
-https://vsql.readthedocs.io/en/latest/v-api.html#virtual-tables, which is the
+https://vsql.readthedocs.io/en/latest/language-v.html#virtual-tables, which is the
 same as a virtual table in V)::
 
   SQLRETURN numbers(VSQLHTABLE Table, SQLINTEGER Batch, SQLPOINTER UserData);

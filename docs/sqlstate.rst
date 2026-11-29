@@ -1063,7 +1063,7 @@ A column name without a table is in more than one table of the ``FROM`` clause.
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A function with the same name and argument types has already been registered,
-see :ref:`v-api:Custom Functions`.
+see :ref:`language-v:Custom Functions`.
 
 ``42803`` grouping error
 ^^^^^^^^^^^^^^^^^^^^^^^^

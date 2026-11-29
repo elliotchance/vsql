@@ -55,9 +55,9 @@ pub fn sqlstate_from_int(code int) string {
 	return b.bytestr()
 }
 
-// SQLState is a compatible V error. It contains a human-readable message and'
+// SQLState is a compatible V error. It contains a human-readable message and
 // the SQLSTATE code.
-struct SQLState {
+pub struct SQLState {
 	msg  string
 	code int
 }
@@ -132,12 +132,12 @@ fn (err SQLState) code() int {
 	return err.code
 }
 
-// cursor operation conflict (warning): the row that a statement changes has
-// also been changed by another statement while a cursor is open. cursor_name is
-// the cursor that caused it.
+// SQLState01001 is SQLSTATE 01001, cursor operation conflict (warning): the row
+// that a statement changes has also been changed by another statement while a
+// cursor is open. cursor_name is the cursor that caused it.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.e
-struct SQLState01001 {
+pub struct SQLState01001 {
 	SQLState
 	cursor_name string
 }
@@ -160,8 +160,9 @@ pub fn conflicting_cursor(err IError) ?string {
 	return none
 }
 
-// null value eliminated in set function (warning)
-struct SQLState01003 {
+// SQLState01003 is SQLSTATE 01003, null value eliminated in set function
+// (warning).
+pub struct SQLState01003 {
 	SQLState
 }
 
@@ -172,9 +173,9 @@ fn sqlstate_01003() IError {
 	}
 }
 
-// No data (a completion condition, not an error): an UPDATE or DELETE didn't
-// match any rows.
-struct SQLState02000 {
+// SQLState02000 is SQLSTATE 02000, no data (a completion condition, not an
+// error): an UPDATE or DELETE didn't match any rows.
+pub struct SQLState02000 {
 	SQLState
 }
 
@@ -185,9 +186,9 @@ fn sqlstate_02000() IError {
 	}
 }
 
-// Warning: string data, right truncation. A CAST removed characters that
-// weren't spaces.
-struct SQLState01004 {
+// SQLState01004 is SQLSTATE 01004, warning: string data, right truncation. A
+// CAST removed characters that weren't spaces.
+pub struct SQLState01004 {
 	SQLState
 }
 
@@ -198,8 +199,9 @@ fn sqlstate_01004() IError {
 	}
 }
 
-// Cardinality violation: a scalar subquery returned more than one row.
-struct SQLState21000 {
+// SQLState21000 is SQLSTATE 21000, cardinality violation: a scalar subquery
+// returned more than one row.
+pub struct SQLState21000 {
 	SQLState
 }
 
@@ -210,9 +212,10 @@ fn sqlstate_21000() IError {
 	}
 }
 
-// Invalid cursor state: a cursor isn't in the right state for a statement, such
-// as a FETCH of a cursor that isn't open. cursor_name is that cursor.
-struct SQLState24000 {
+// SQLState24000 is SQLSTATE 24000, invalid cursor state: a cursor isn't in the
+// right state for a statement, such as a FETCH of a cursor that isn't open.
+// cursor_name is that cursor.
+pub struct SQLState24000 {
 	SQLState
 	cursor_name string
 }
@@ -225,10 +228,10 @@ fn sqlstate_24000(cursor_name string, msg string) IError {
 	}
 }
 
-// Invalid cursor name: there isn't a cursor with the name, or it can't be used
-// by a statement (such as a positioned DELETE of a cursor that isn't
-// updatable).
-struct SQLState34000 {
+// SQLState34000 is SQLSTATE 34000, invalid cursor name: there isn't a cursor
+// with the name, or it can't be used by a statement (such as a positioned
+// DELETE of a cursor that isn't updatable).
+pub struct SQLState34000 {
 	SQLState
 }
 
@@ -239,10 +242,10 @@ fn sqlstate_34000(msg string) IError {
 	}
 }
 
-// Invalid LOB locator: a large value can't be read, because the version of the
-// row that had it was removed after a transaction that changed the row
-// committed.
-struct SQLState0F001 {
+// SQLState0F001 is SQLSTATE 0F001, invalid LOB locator: a large value can't be
+// read, because the version of the row that had it was removed after a
+// transaction that changed the row committed.
+pub struct SQLState0F001 {
 	SQLState
 }
 
@@ -253,9 +256,9 @@ fn sqlstate_0f001() IError {
 	}
 }
 
-// string data right truncation - the character value is too long for the
-// destination.
-struct SQLState22001 {
+// SQLState22001 is SQLSTATE 22001, string data right truncation - the character
+// value is too long for the destination.
+pub struct SQLState22001 {
 	SQLState
 	to Type
 }
@@ -268,8 +271,8 @@ fn sqlstate_22001(to Type) IError {
 	}
 }
 
-// Numeric value out of range.
-struct SQLState22003 {
+// SQLState22003 is SQLSTATE 22003, numeric value out of range.
+pub struct SQLState22003 {
 	SQLState
 }
 
@@ -280,8 +283,8 @@ fn sqlstate_22003() IError {
 	}
 }
 
-// Invalid datetime format.
-struct SQLState22007 {
+// SQLState22007 is SQLSTATE 22007, invalid datetime format.
+pub struct SQLState22007 {
 	SQLState
 }
 
@@ -292,9 +295,10 @@ fn sqlstate_22007() IError {
 	}
 }
 
-// Invalid interval format: a character string that's cast to an interval
-// isn't an interval literal or an <unquoted interval string> of its type.
-struct SQLState22006 {
+// SQLState22006 is SQLSTATE 22006, invalid interval format: a character string
+// that's cast to an interval isn't an interval literal or an <unquoted interval
+// string> of its type.
+pub struct SQLState22006 {
 	SQLState
 }
 
@@ -305,9 +309,10 @@ fn sqlstate_22006() IError {
 	}
 }
 
-// Datetime field overflow: datetime arithmetic gives a date that doesn't exist
-// (such as 2021-02-31), or a year that isn't between 1 and 9999.
-struct SQLState22008 {
+// SQLState22008 is SQLSTATE 22008, datetime field overflow: datetime arithmetic
+// gives a date that doesn't exist (such as 2021-02-31), or a year that isn't
+// between 1 and 9999.
+pub struct SQLState22008 {
 	SQLState
 }
 
@@ -318,9 +323,9 @@ fn sqlstate_22008() IError {
 	}
 }
 
-// Interval value out of range: the SUM or AVG of intervals doesn't fit in an
-// interval.
-struct SQLState2200P {
+// SQLState2200P is SQLSTATE 2200P, interval value out of range: the SUM or AVG
+// of intervals doesn't fit in an interval.
+pub struct SQLState2200P {
 	SQLState
 }
 
@@ -331,9 +336,10 @@ fn sqlstate_2200p() IError {
 	}
 }
 
-// Interval field overflow: an interval has more digits in its leading field
-// than the leading field precision of its type.
-struct SQLState22015 {
+// SQLState22015 is SQLSTATE 22015, interval field overflow: an interval has
+// more digits in its leading field than the leading field precision of its
+// type.
+pub struct SQLState22015 {
 	SQLState
 }
 
@@ -344,9 +350,9 @@ fn sqlstate_22015() IError {
 	}
 }
 
-// Invalid time zone displacement value: a time zone is out of range (see
-// min_time_zone_displacement).
-struct SQLState22009 {
+// SQLState22009 is SQLSTATE 22009, invalid time zone displacement value: a time
+// zone is out of range (see min_time_zone_displacement).
+pub struct SQLState22009 {
 	SQLState
 }
 
@@ -357,9 +363,9 @@ fn sqlstate_22009() IError {
 	}
 }
 
-// Escape character conflict: the ESCAPE of a SIMILAR TO is ":" and the pattern
-// has a character class such as "[:ALPHA:]".
-struct SQLState2200B {
+// SQLState2200B is SQLSTATE 2200B, escape character conflict: the ESCAPE of a
+// SIMILAR TO is ":" and the pattern has a character class such as "[:ALPHA:]".
+pub struct SQLState2200B {
 	SQLState
 }
 
@@ -370,9 +376,10 @@ fn sqlstate_2200b() IError {
 	}
 }
 
-// Invalid use of escape character: the ESCAPE of a SIMILAR TO is a special
-// character, and the pattern uses it other than to escape a character.
-struct SQLState2200C {
+// SQLState2200C is SQLSTATE 2200C, invalid use of escape character: the ESCAPE
+// of a SIMILAR TO is a special character, and the pattern uses it other than to
+// escape a character.
+pub struct SQLState2200C {
 	SQLState
 }
 
@@ -383,8 +390,9 @@ fn sqlstate_2200c() IError {
 	}
 }
 
-// Invalid escape octet: the ESCAPE of a LIKE of binary strings isn't one octet.
-struct SQLState2200D {
+// SQLState2200D is SQLSTATE 2200D, invalid escape octet: the ESCAPE of a LIKE
+// of binary strings isn't one octet.
+pub struct SQLState2200D {
 	SQLState
 }
 
@@ -395,8 +403,8 @@ fn sqlstate_2200d() IError {
 	}
 }
 
-// Sequence generator limit exceeded.
-struct SQLState2200H {
+// SQLState2200H is SQLSTATE 2200H, sequence generator limit exceeded.
+pub struct SQLState2200H {
 	SQLState
 	generator_name string
 }
@@ -408,8 +416,8 @@ fn sqlstate_2200h(generator_name string) IError {
 	}
 }
 
-// Substring error.
-struct SQLState22011 {
+// SQLState22011 is SQLSTATE 22011, substring error.
+pub struct SQLState22011 {
 	SQLState
 }
 
@@ -420,8 +428,8 @@ fn sqlstate_22011() IError {
 	}
 }
 
-// Divide by zero.
-struct SQLState22012 {
+// SQLState22012 is SQLSTATE 22012, divide by zero.
+pub struct SQLState22012 {
 	SQLState
 }
 
@@ -432,8 +440,8 @@ fn sqlstate_22012() IError {
 	}
 }
 
-// Invalid argument for natural logarithm.
-struct SQLState2201E {
+// SQLState2201E is SQLSTATE 2201E, invalid argument for natural logarithm.
+pub struct SQLState2201E {
 	SQLState
 }
 
@@ -444,8 +452,8 @@ fn sqlstate_2201e() IError {
 	}
 }
 
-// Invalid argument for power function.
-struct SQLState2201F {
+// SQLState2201F is SQLSTATE 2201F, invalid argument for power function.
+pub struct SQLState2201F {
 	SQLState
 }
 
@@ -456,8 +464,8 @@ fn sqlstate_2201f() IError {
 	}
 }
 
-// Invalid argument for width bucket function.
-struct SQLState2201G {
+// SQLState2201G is SQLSTATE 2201G, invalid argument for width bucket function.
+pub struct SQLState2201G {
 	SQLState
 }
 
@@ -468,8 +476,8 @@ fn sqlstate_2201g() IError {
 	}
 }
 
-// Invalid character value for cast.
-struct SQLState22018 {
+// SQLState22018 is SQLSTATE 22018, invalid character value for cast.
+pub struct SQLState22018 {
 	SQLState
 }
 
@@ -480,8 +488,9 @@ fn sqlstate_22018() IError {
 	}
 }
 
-// Invalid escape character: the ESCAPE of a LIKE isn't exactly one character.
-struct SQLState22019 {
+// SQLState22019 is SQLSTATE 22019, invalid escape character: the ESCAPE of a
+// LIKE isn't exactly one character.
+pub struct SQLState22019 {
 	SQLState
 }
 
@@ -492,8 +501,8 @@ fn sqlstate_22019() IError {
 	}
 }
 
-// Invalid regular expression.
-struct SQLState2201B {
+// SQLState2201B is SQLSTATE 2201B, invalid regular expression.
+pub struct SQLState2201B {
 	SQLState
 }
 
@@ -504,8 +513,8 @@ fn sqlstate_2201b() IError {
 	}
 }
 
-// Invalid row count in fetch first clause.
-struct SQLState2201W {
+// SQLState2201W is SQLSTATE 2201W, invalid row count in fetch first clause.
+pub struct SQLState2201W {
 	SQLState
 }
 
@@ -516,8 +525,8 @@ fn sqlstate_2201w() IError {
 	}
 }
 
-// Invalid row count in result offset clause.
-struct SQLState2201X {
+// SQLState2201X is SQLSTATE 2201X, invalid row count in result offset clause.
+pub struct SQLState2201X {
 	SQLState
 }
 
@@ -528,9 +537,10 @@ fn sqlstate_2201x() IError {
 	}
 }
 
-// Invalid parameter value: an argument of a function isn't one it accepts, such
-// as CHR of a number that isn't a Unicode code point.
-struct SQLState22023 {
+// SQLState22023 is SQLSTATE 22023, invalid parameter value: an argument of a
+// function isn't one it accepts, such as CHR of a number that isn't a Unicode
+// code point.
+pub struct SQLState22023 {
 	SQLState
 }
 
@@ -541,9 +551,9 @@ fn sqlstate_22023(msg string) IError {
 	}
 }
 
-// Invalid escape sequence: the escape character in a LIKE pattern isn't
-// followed by "%", "_" or itself.
-struct SQLState22025 {
+// SQLState22025 is SQLSTATE 22025, invalid escape sequence: the escape
+// character in a LIKE pattern isn't followed by "%", "_" or itself.
+pub struct SQLState22025 {
 	SQLState
 }
 
@@ -554,8 +564,8 @@ fn sqlstate_22025() IError {
 	}
 }
 
-// Trim error.
-struct SQLState22027 {
+// SQLState22027 is SQLSTATE 22027, trim error.
+pub struct SQLState22027 {
 	SQLState
 }
 
@@ -566,8 +576,8 @@ fn sqlstate_22027() IError {
 	}
 }
 
-// Non-character in character string.
-struct SQLState22029 {
+// SQLState22029 is SQLSTATE 22029, non-character in character string.
+pub struct SQLState22029 {
 	SQLState
 }
 
@@ -578,8 +588,8 @@ fn sqlstate_22029() IError {
 	}
 }
 
-// restrict violation
-struct SQLState23001 {
+// SQLState23001 is SQLSTATE 23001, restrict violation.
+pub struct SQLState23001 {
 	SQLState
 	constraint Identifier
 	table      Identifier
@@ -594,8 +604,8 @@ fn sqlstate_23001(msg string, constraint Identifier, table Identifier) IError {
 	}
 }
 
-// violates non-null constraint
-struct SQLState23502 {
+// SQLState23502 is SQLSTATE 23502, violates non-null constraint.
+pub struct SQLState23502 {
 	SQLState
 	constraint Identifier
 	table      Identifier
@@ -610,8 +620,8 @@ fn sqlstate_23502(t Table, column_name string) IError {
 	}
 }
 
-// violates foreign key constraint
-struct SQLState23503 {
+// SQLState23503 is SQLSTATE 23503, violates foreign key constraint.
+pub struct SQLState23503 {
 	SQLState
 	constraint Identifier
 	table      Identifier
@@ -626,8 +636,8 @@ fn sqlstate_23503(msg string, constraint Identifier, table Identifier) IError {
 	}
 }
 
-// violates unique constraint
-struct SQLState23505 {
+// SQLState23505 is SQLSTATE 23505, violates unique constraint.
+pub struct SQLState23505 {
 	SQLState
 	constraint Identifier
 	table      Identifier
@@ -642,8 +652,8 @@ fn sqlstate_23505(msg string, constraint Identifier, table Identifier) IError {
 	}
 }
 
-// violates check constraint
-struct SQLState23514 {
+// SQLState23514 is SQLSTATE 23514, violates check constraint.
+pub struct SQLState23514 {
 	SQLState
 	constraint Identifier
 	table      Identifier
@@ -658,8 +668,8 @@ fn sqlstate_23514(msg string, constraint Identifier, table Identifier) IError {
 	}
 }
 
-// dependent objects still exist
-struct SQLState2BP01 {
+// SQLState2BP01 is SQLSTATE 2BP01, dependent objects still exist.
+pub struct SQLState2BP01 {
 	SQLState
 pub:
 	object_name string
@@ -673,8 +683,8 @@ fn sqlstate_2bp01(object_name string) IError {
 	}
 }
 
-// savepoint exception: invalid specification
-struct SQLState3B001 {
+// SQLState3B001 is SQLSTATE 3B001, savepoint exception: invalid specification.
+pub struct SQLState3B001 {
 	SQLState
 }
 
@@ -685,8 +695,8 @@ fn sqlstate_3b001(name string) IError {
 	}
 }
 
-// catalog name is invalid
-struct SQLState3D000 {
+// SQLState3D000 is SQLSTATE 3D000, catalog name is invalid.
+pub struct SQLState3D000 {
 	SQLState
 pub:
 	catalog_name string
@@ -700,8 +710,8 @@ fn sqlstate_3d000(catalog_name string) IError {
 	}
 }
 
-// schema name is invalid
-struct SQLState3F000 {
+// SQLState3F000 is SQLSTATE 3F000, schema name is invalid.
+pub struct SQLState3F000 {
 	SQLState
 pub:
 	schema_name string
@@ -715,8 +725,9 @@ fn sqlstate_3f000(schema_name string) IError {
 	}
 }
 
-// syntax error. table is the table that caused it (see condition_table).
-struct SQLState42601 {
+// SQLState42601 is SQLSTATE 42601, syntax error. table is the table that caused
+// it (see condition_table).
+pub struct SQLState42601 {
 	SQLState
 	table Identifier
 }
@@ -742,8 +753,9 @@ fn sqlstate_42601_table(message string, table Identifier) IError {
 	}
 }
 
-// Duplicate cursor: a cursor has already been declared with the name.
-struct SQLState42P03 {
+// SQLState42P03 is SQLSTATE 42P03, duplicate cursor: a cursor has already been
+// declared with the name.
+pub struct SQLState42P03 {
 	SQLState
 pub:
 	cursor_name string
@@ -757,8 +769,8 @@ fn sqlstate_42p03(cursor_name string) IError {
 	}
 }
 
-// ambiguous column
-struct SQLState42702 {
+// SQLState42702 is SQLSTATE 42702, ambiguous column.
+pub struct SQLState42702 {
 	SQLState
 pub:
 	column_name string
@@ -772,10 +784,10 @@ fn sqlstate_42702(column_name string) IError {
 	}
 }
 
-// column does not exist. table is the table (if it's a table in a schema) that
-// doesn't have the column, with the column as its sub_entity_name (see
-// condition_table).
-struct SQLState42703 {
+// SQLState42703 is SQLSTATE 42703, column does not exist. table is the table
+// (if it's a table in a schema) that doesn't have the column, with the column
+// as its sub_entity_name (see condition_table).
+pub struct SQLState42703 {
 	SQLState
 	table Identifier
 pub:
@@ -820,8 +832,8 @@ fn column_of(table Identifier, column_name string) Identifier {
 	}
 }
 
-// no such object, such as a constraint
-struct SQLState42704 {
+// SQLState42704 is SQLSTATE 42704, no such object, such as a constraint.
+pub struct SQLState42704 {
 	SQLState
 pub:
 	// entity_type is 'constraint'
@@ -839,8 +851,8 @@ fn sqlstate_42704(entity_type string, entity_name string) IError {
 	}
 }
 
-// duplicate object, such as a constraint
-struct SQLState42710 {
+// SQLState42710 is SQLSTATE 42710, duplicate object, such as a constraint.
+pub struct SQLState42710 {
 	SQLState
 pub:
 	// entity_type is 'constraint'
@@ -858,8 +870,8 @@ fn sqlstate_42710(entity_type string, entity_name string) IError {
 	}
 }
 
-// grouping error
-struct SQLState42803 {
+// SQLState42803 is SQLSTATE 42803, grouping error.
+pub struct SQLState42803 {
 	SQLState
 pub:
 	column_name string
@@ -873,8 +885,8 @@ fn sqlstate_42803(column_name string) IError {
 	}
 }
 
-// data type mismatch
-struct SQLState42804 {
+// SQLState42804 is SQLSTATE 42804, data type mismatch.
+pub struct SQLState42804 {
 	SQLState
 	expected string
 	actual   string
@@ -889,8 +901,8 @@ fn sqlstate_42804(msg string, expected string, actual string) IError {
 	}
 }
 
-// invalid foreign key
-struct SQLState42830 {
+// SQLState42830 is SQLSTATE 42830, invalid foreign key.
+pub struct SQLState42830 {
 	SQLState
 }
 
@@ -901,8 +913,8 @@ fn sqlstate_42830(msg string) IError {
 	}
 }
 
-// cannot coerce
-struct SQLState42846 {
+// SQLState42846 is SQLSTATE 42846, cannot coerce.
+pub struct SQLState42846 {
 	SQLState
 	from Type
 	to   Type
@@ -917,9 +929,9 @@ fn sqlstate_42846(from Type, to Type) IError {
 	}
 }
 
-// generated always (an identity column that is GENERATED ALWAYS can only be
-// assigned DEFAULT)
-struct SQLState428C9 {
+// SQLState428C9 is SQLSTATE 428C9, generated always (an identity column that is
+// GENERATED ALWAYS can only be assigned DEFAULT).
+pub struct SQLState428C9 {
 	SQLState
 pub:
 	column_name string
@@ -933,8 +945,8 @@ fn sqlstate_428c9(column_name string) IError {
 	}
 }
 
-// no such table
-struct SQLState42P01 {
+// SQLState42P01 is SQLSTATE 42P01, no such table.
+pub struct SQLState42P01 {
 	SQLState
 	// table is the table that doesn't exist, or empty for another type of
 	// object (see condition_table).
@@ -971,8 +983,8 @@ fn sqlstate_42p01_table(name Identifier) IError {
 	}
 }
 
-// duplicate schema
-struct SQLState42P06 {
+// SQLState42P06 is SQLSTATE 42P06, duplicate schema.
+pub struct SQLState42P06 {
 	SQLState
 pub:
 	schema_name string
@@ -986,8 +998,8 @@ fn sqlstate_42p06(schema_name string) IError {
 	}
 }
 
-// duplicate table or sequence
-struct SQLState42P07 {
+// SQLState42P07 is SQLSTATE 42P07, duplicate table or sequence.
+pub struct SQLState42P07 {
 	SQLState
 	// table is the table that already exists, or empty for another type of
 	// object (see condition_table).
@@ -1024,8 +1036,8 @@ fn sqlstate_42p07_table(name Identifier) IError {
 	}
 }
 
-// invalid column reference
-struct SQLState42P10 {
+// SQLState42P10 is SQLSTATE 42P10, invalid column reference.
+pub struct SQLState42P10 {
 	SQLState
 pub:
 	column_name string
@@ -1039,8 +1051,9 @@ fn sqlstate_42p10(column_name string) IError {
 	}
 }
 
-// A function with the same name and argument types already exists.
-struct SQLState42723 {
+// SQLState42723 is SQLSTATE 42723, a function with the same name and argument
+// types already exists.
+pub struct SQLState42723 {
 	SQLState
 }
 
@@ -1051,8 +1064,9 @@ fn sqlstate_42723(msg string) IError {
 	}
 }
 
-// No such function or operator (since operators are functions).
-struct SQLState42883 {
+// SQLState42883 is SQLSTATE 42883, no such function or operator (since
+// operators are functions).
+pub struct SQLState42883 {
 	SQLState
 }
 
@@ -1063,8 +1077,8 @@ fn sqlstate_42883(msg string) IError {
 	}
 }
 
-// Undefined parameter
-struct SQLState42P02 {
+// SQLState42P02 is SQLSTATE 42P02, undefined parameter.
+pub struct SQLState42P02 {
 	SQLState
 pub:
 	parameter_name string
@@ -1078,11 +1092,12 @@ fn sqlstate_42p02(parameter_name string) IError {
 	}
 }
 
-// restricted data type attribute violation: the value of a dynamic parameter
-// can't be cast to the data type of the dynamic parameter.
+// SQLState07006 is SQLSTATE 07006, restricted data type attribute violation:
+// the value of a dynamic parameter can't be cast to the data type of the
+// dynamic parameter.
 //
 // ISO/IEC 9075-2:2023, 20.11, <input using clause>, General Rules, 6.c.ii.2.A
-struct SQLState07006 {
+pub struct SQLState07006 {
 	SQLState
 }
 
@@ -1093,8 +1108,9 @@ fn sqlstate_07006(from Type, to Type) IError {
 	}
 }
 
-// sql-client unable to establish sql-connection
-struct SQLState08001 {
+// SQLState08001 is SQLSTATE 08001, sql-client unable to establish
+// sql-connection.
+pub struct SQLState08001 {
 	SQLState
 }
 
@@ -1105,8 +1121,8 @@ fn sqlstate_08001(msg string) IError {
 	}
 }
 
-// connection name in use
-struct SQLState08002 {
+// SQLState08002 is SQLSTATE 08002, connection name in use.
+pub struct SQLState08002 {
 	SQLState
 }
 
@@ -1117,8 +1133,8 @@ fn sqlstate_08002(msg string) IError {
 	}
 }
 
-// connection does not exist
-struct SQLState08003 {
+// SQLState08003 is SQLSTATE 08003, connection does not exist.
+pub struct SQLState08003 {
 	SQLState
 }
 
@@ -1129,8 +1145,8 @@ fn sqlstate_08003(msg string) IError {
 	}
 }
 
-// invalid authorization specification
-struct SQLState2C000 {
+// SQLState2C000 is SQLSTATE 2C000, invalid authorization specification.
+pub struct SQLState2C000 {
 	SQLState
 }
 
@@ -1141,8 +1157,8 @@ fn sqlstate_2c000(name string) IError {
 	}
 }
 
-// invalid authorization specification
-struct SQLState28000 {
+// SQLState28000 is SQLSTATE 28000, invalid authorization specification.
+pub struct SQLState28000 {
 	SQLState
 }
 
@@ -1153,8 +1169,8 @@ fn sqlstate_28000(msg string) IError {
 	}
 }
 
-// invalid connection name
-struct SQLState2E000 {
+// SQLState2E000 is SQLSTATE 2E000, invalid connection name.
+pub struct SQLState2E000 {
 	SQLState
 }
 
@@ -1165,8 +1181,8 @@ fn sqlstate_2e000(msg string) IError {
 	}
 }
 
-// warning: invalid number of conditions
-struct SQLState01012 {
+// SQLState01012 is SQLSTATE 01012, warning: invalid number of conditions.
+pub struct SQLState01012 {
 	SQLState
 }
 
@@ -1177,8 +1193,8 @@ fn sqlstate_01012() IError {
 	}
 }
 
-// invalid condition number
-struct SQLState35000 {
+// SQLState35000 is SQLSTATE 35000, invalid condition number.
+pub struct SQLState35000 {
 	SQLState
 }
 
@@ -1189,8 +1205,9 @@ fn sqlstate_35000() IError {
 	}
 }
 
-// invalid transaction state: active sql transaction
-struct SQLState25001 {
+// SQLState25001 is SQLSTATE 25001, invalid transaction state: active sql
+// transaction.
+pub struct SQLState25001 {
 	SQLState
 }
 
@@ -1201,8 +1218,9 @@ fn sqlstate_25001() IError {
 	}
 }
 
-// invalid transaction state: branch transaction already active
-struct SQLState25002 {
+// SQLState25002 is SQLSTATE 25002, invalid transaction state: branch
+// transaction already active.
+pub struct SQLState25002 {
 	SQLState
 }
 
@@ -1213,8 +1231,9 @@ fn sqlstate_25002() IError {
 	}
 }
 
-// invalid transaction state: inappropriate access mode for branch transaction
-struct SQLState25003 {
+// SQLState25003 is SQLSTATE 25003, invalid transaction state: inappropriate
+// access mode for branch transaction.
+pub struct SQLState25003 {
 	SQLState
 }
 
@@ -1225,8 +1244,9 @@ fn sqlstate_25003() IError {
 	}
 }
 
-// invalid transaction state: inappropriate isolation level for branch transaction
-struct SQLState25004 {
+// SQLState25004 is SQLSTATE 25004, invalid transaction state: inappropriate
+// isolation level for branch transaction.
+pub struct SQLState25004 {
 	SQLState
 }
 
@@ -1237,8 +1257,9 @@ fn sqlstate_25004() IError {
 	}
 }
 
-// invalid transaction state: no active sql transaction for branch transaction
-struct SQLState25005 {
+// SQLState25005 is SQLSTATE 25005, invalid transaction state: no active sql
+// transaction for branch transaction.
+pub struct SQLState25005 {
 	SQLState
 }
 
@@ -1249,8 +1270,8 @@ fn sqlstate_25005() IError {
 	}
 }
 
-// read-only sql transaction
-struct SQLState25006 {
+// SQLState25006 is SQLSTATE 25006, read-only sql transaction.
+pub struct SQLState25006 {
 	SQLState
 }
 
@@ -1261,8 +1282,8 @@ fn sqlstate_25006(msg string) IError {
 	}
 }
 
-// held cursor requires same isolation level
-struct SQLState25008 {
+// SQLState25008 is SQLSTATE 25008, held cursor requires same isolation level.
+pub struct SQLState25008 {
 	SQLState
 }
 
@@ -1273,10 +1294,10 @@ fn sqlstate_25008() IError {
 	}
 }
 
-// triggered data change violation: a referential action changes a column of
-// a row that the same statement already changed to a different value, or
-// deletes a row that it changed.
-struct SQLState27000 {
+// SQLState27000 is SQLSTATE 27000, triggered data change violation: a
+// referential action changes a column of a row that the same statement already
+// changed to a different value, or deletes a row that it changed.
+pub struct SQLState27000 {
 	SQLState
 }
 
@@ -1287,8 +1308,8 @@ fn sqlstate_27000(msg string) IError {
 	}
 }
 
-// invalid transaction initiation
-struct SQLState0B000 {
+// SQLState0B000 is SQLSTATE 0B000, invalid transaction initiation.
+pub struct SQLState0B000 {
 	SQLState
 }
 
@@ -1299,8 +1320,8 @@ fn sqlstate_0b000(msg string) IError {
 	}
 }
 
-// serialization failure
-struct SQLState40001 {
+// SQLState40001 is SQLSTATE 40001, serialization failure.
+pub struct SQLState40001 {
 	SQLState
 }
 
@@ -1311,8 +1332,9 @@ fn sqlstate_40001(message string) IError {
 	}
 }
 
-// transaction rollback: integrity constraint violation
-struct SQLState40002 {
+// SQLState40002 is SQLSTATE 40002, transaction rollback: integrity constraint
+// violation.
+pub struct SQLState40002 {
 	SQLState
 	constraint Identifier
 	table      Identifier
@@ -1327,10 +1349,11 @@ fn sqlstate_40002(message string, constraint Identifier, table Identifier) IErro
 	}
 }
 
-// transaction rollback: an error other than a constraint that isn't satisfied
-// prevented a COMMIT. The subclass is implementation-defined, and a subclass
-// that starts with V isn't reserved by the standard.
-struct SQLState40V01 {
+// SQLState40V01 is SQLSTATE 40V01, transaction rollback: an error other than a
+// constraint that isn't satisfied prevented a COMMIT. The subclass is
+// implementation-defined, and a subclass that starts with V isn't reserved by
+// the standard.
+pub struct SQLState40V01 {
 	SQLState
 }
 
@@ -1341,9 +1364,9 @@ fn sqlstate_40v01(message string) IError {
 	}
 }
 
-// feature not supported, such as a file that needs a different version of vsql
-// to be opened.
-struct SQLState0A000 {
+// SQLState0A000 is SQLSTATE 0A000, feature not supported, such as a file that
+// needs a different version of vsql to be opened.
+pub struct SQLState0A000 {
 	SQLState
 }
 
@@ -1354,8 +1377,9 @@ fn sqlstate_0a000(msg string) IError {
 	}
 }
 
-// insufficient privilege, such as changing the INFORMATION_SCHEMA.
-struct SQLState42501 {
+// SQLState42501 is SQLSTATE 42501, insufficient privilege, such as changing the
+// INFORMATION_SCHEMA.
+pub struct SQLState42501 {
 	SQLState
 }
 
@@ -1366,8 +1390,8 @@ fn sqlstate_42501(msg string) IError {
 	}
 }
 
-// duplicate catalog
-struct SQLState42P04 {
+// SQLState42P04 is SQLSTATE 42P04, duplicate catalog.
+pub struct SQLState42P04 {
 	SQLState
 pub:
 	catalog_name string
@@ -1381,8 +1405,9 @@ fn sqlstate_42p04(catalog_name string) IError {
 	}
 }
 
-// invalid name, such as an identifier passed to the API that can't be parsed.
-struct SQLState42602 {
+// SQLState42602 is SQLSTATE 42602, invalid name, such as an identifier passed
+// to the API that can't be parsed.
+pub struct SQLState42602 {
 	SQLState
 }
 
@@ -1393,9 +1418,9 @@ fn sqlstate_42602(msg string) IError {
 	}
 }
 
-// lock not available: CREATE INDEX waited too long for other transactions to
-// finish.
-struct SQLState55P03 {
+// SQLState55P03 is SQLSTATE 55P03, lock not available: CREATE INDEX waited too
+// long for other transactions to finish.
+pub struct SQLState55P03 {
 	SQLState
 }
 
@@ -1406,8 +1431,9 @@ fn sqlstate_55p03(msg string) IError {
 	}
 }
 
-// program limit exceeded, such as a key that doesn't fit in a page.
-struct SQLState54000 {
+// SQLState54000 is SQLSTATE 54000, program limit exceeded, such as a key that
+// doesn't fit in a page.
+pub struct SQLState54000 {
 	SQLState
 }
 
@@ -1418,8 +1444,9 @@ fn sqlstate_54000(msg string) IError {
 	}
 }
 
-// query canceled: the statement was stopped by Connection.cancel.
-struct SQLState57014 {
+// SQLState57014 is SQLSTATE 57014, query canceled: the statement was stopped by
+// Connection.cancel.
+pub struct SQLState57014 {
 	SQLState
 }
 
@@ -1430,8 +1457,9 @@ fn sqlstate_57014() IError {
 	}
 }
 
-// io error: reading, writing or locking a file failed.
-struct SQLState58030 {
+// SQLState58030 is SQLSTATE 58030, io error: reading, writing or locking a file
+// failed.
+pub struct SQLState58030 {
 	SQLState
 }
 
@@ -1453,8 +1481,9 @@ fn io_error(err IError) IError {
 	return sqlstate_58030(err.msg())
 }
 
-// internal error: something that can't happen, unless there's a bug in vsql.
-struct SQLStateXX000 {
+// SQLStateXX000 is SQLSTATE XX000, internal error: something that can't happen,
+// unless there's a bug in vsql.
+pub struct SQLStateXX000 {
 	SQLState
 }
 
@@ -1465,8 +1494,9 @@ fn sqlstate_xx000(msg string) IError {
 	}
 }
 
-// data corrupted: a file isn't a vsql database, or its contents are not valid.
-struct SQLStateXX001 {
+// SQLStateXX001 is SQLSTATE XX001, data corrupted: a file isn't a vsql
+// database, or its contents are not valid.
+pub struct SQLStateXX001 {
 	SQLState
 }
 

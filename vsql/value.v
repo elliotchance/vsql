@@ -8,7 +8,7 @@ import math
 
 // The concept is described by ISO/IEC 9075-1:2023, 4.6.2, Null value.
 
-// Possible values for a BOOLEAN.
+// Boolean is the value of a BOOLEAN (see Value.bool_value).
 pub enum Boolean {
 	// These must not be negative values because they are encoded as u8 on disk.
 	// 0 is resevered for encoding NULL on disk, but is not a valid value in
@@ -17,7 +17,7 @@ pub enum Boolean {
 	is_true  = 2
 }
 
-// Returns ``TRUE``, ``FALSE`` or ``UNKNOWN``.
+// str returns ``TRUE``, ``FALSE`` or ``UNKNOWN``.
 pub fn (b Boolean) str() string {
 	return match b {
 		.is_false { 'FALSE' }
@@ -25,18 +25,19 @@ pub fn (b Boolean) str() string {
 	}
 }
 
-// A single value. It contains it's type information in ``typ``.
+// A Value is a single SQL value (which may be NULL), with its Type in ``typ``.
 pub struct Value {
 	// is_large is true for a string that's stored outside of its row, see
 	// LargeValue.
 	is_large bool
 pub:
-	// The type of this Value.
+	// typ is the type of the value.
 	typ Type
-	// Used by all types (including those that have NULL built in like BOOLEAN).
+	// is_null is true for NULL, for every type (including BOOLEAN, where NULL is
+	// UNKNOWN).
 	is_null bool
-	// v packs the actual value. You need to use one of the methods to get the
-	// actual value safely.
+	// v is the value. Use one of the methods to read it, such as int_value() or
+	// string_value().
 	v InternalValue
 }
 
@@ -114,7 +115,7 @@ fn (v Value) with_type(typ Type) Value {
 }
 
 // new_boolean_value creates a ``TRUE`` or ``FALSE`` value. For ``UNKNOWN`` (the
-// ``BOOLEAN`` equivilent of NULL) you will need to use ``new_unknown_value``.
+// ``BOOLEAN`` equivalent of NULL) you will need to use new_unknown_value().
 // It's also the value of a <boolean literal>, which is a BOOLEAN.
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 47
@@ -272,7 +273,7 @@ fn new_binary_string_value(typ SQLType, x string) Value {
 }
 
 // new_numeric_value expects a value to be valid and the size and scale are
-// determined from the value as:
+// determined from the value as::
 //
 //   123     -> NUMERIC(3, 0)
 //   123.    -> NUMERIC(3, 0)
@@ -292,7 +293,7 @@ pub fn new_numeric_value(x string) Value {
 }
 
 // new_decimal_value expects a value to be valid and the size and scale are
-// determined from the value as:
+// determined from the value as::
 //
 //   123     -> DECIMAL(3, 0)
 //   123.    -> DECIMAL(3, 0)
@@ -514,9 +515,9 @@ fn approximate_numeric_literal(s string) string {
 	return if s.contains('e') { s } else { s + 'e0' }
 }
 
-// The string representation of this value. Different types will have different
-// formatting. The null value is NULL (or UNKNOWN for a BOOLEAN), which is how
-// "vsql cli" shows it.
+// str is the string representation of the value. Different types will have
+// different formatting. The null value is NULL (or UNKNOWN for a BOOLEAN),
+// which is how "vsql cli" shows it.
 pub fn (v Value) str() string {
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>
 	if v.is_null {
@@ -567,18 +568,23 @@ pub fn (v Value) str() string {
 	}
 }
 
+// bool_value is the value of a BOOLEAN.
 pub fn (v Value) bool_value() Boolean {
 	unsafe {
 		return v.v.bool_value
 	}
 }
 
+// int_value is the value of a type that's stored as an integer (see
+// Type.uses_int), such as an INTEGER.
 pub fn (v Value) int_value() i64 {
 	unsafe {
 		return v.v.int_value
 	}
 }
 
+// f64_value is the value of a type that's stored as an f64 (see Type.uses_f64),
+// such as a DOUBLE PRECISION.
 pub fn (v Value) f64_value() f64 {
 	unsafe {
 		return v.v.f64_value
@@ -586,9 +592,10 @@ pub fn (v Value) f64_value() f64 {
 }
 
 // string_value is the value of a character string or binary string. A large
-// value (see LargeValue) is read the first time, and is empty if it can't be
-// read, such as when the row was changed by another transaction that committed
-// before it was read. Row.get_string and Row.get_lob return that error instead.
+// value (see ``LargeValue``) is read the first time, and is empty if it can't
+// be read, such as when the row was changed by another transaction that
+// committed before it was read. Row.get_string and Row.get_lob return that
+// error instead.
 pub fn (v Value) string_value() string {
 	if v.is_large {
 		mut lv := v.large_value()
@@ -600,6 +607,8 @@ pub fn (v Value) string_value() string {
 	}
 }
 
+// time_value is the value of a DATE, TIME or TIMESTAMP, or the zero Time for
+// NULL.
 pub fn (v Value) time_value() Time {
 	// A NULL has the zero Time.
 	p := unsafe { v.v.time_value }
@@ -612,6 +621,7 @@ fn (v Value) decfloat_value() DecFloat {
 	return if isnil(p) { DecFloat{} } else { unsafe { *(&DecFloat(p)) } }
 }
 
+// numeric_value is the value of a NUMERIC or DECIMAL, or zero for NULL.
 pub fn (v Value) numeric_value() Numeric {
 	// A NULL has the zero Numeric.
 	p := unsafe { v.v.numeric_value }

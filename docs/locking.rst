@@ -79,7 +79,7 @@ next to the database file (see :doc:`transactions`):
 - A transaction that can't start yet waits for up to the ``lock_timeout`` of
   the connection, and then fails with a ``40001`` serialization failure. It's 5
   seconds by default, and can be changed with ``ConnectionOptions.lock_timeout``
-  in V (see :ref:`v-api:Opening a Connection`). The CLI, ``vsql server`` and the C
+  in V (see :ref:`language-v:Opening a Connection`). The CLI, ``vsql server`` and the C
   library (see :doc:`language-c`) always use the default.
 
 - A ``READ COMMITTED`` or ``REPEATABLE READ`` transaction doesn't wait. If a

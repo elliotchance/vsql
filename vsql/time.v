@@ -82,14 +82,14 @@ fn matches_datetime_pattern(s string, pattern string) bool {
 }
 
 // Time is the internal way that time is represented and provides other
-// conversions such as to/from storage and to/from V's native time.Time.
+// conversions such as to/from storage and to/from V's native ``time.Time``.
 pub struct Time {
 pub mut:
-	// typ.size is the precision (0 to 6)
+	// typ is the type, where ``typ.size`` is the precision (0 to 6).
 	typ Type
-	// Number of minutes from 00:00 (positive or negative)
+	// time_zone is the offset from UTC in minutes (positive or negative).
 	time_zone i16
-	// Internal V time represenation.
+	// t is the date and time as a V ``time.Time``.
 	t time.Time
 }
 

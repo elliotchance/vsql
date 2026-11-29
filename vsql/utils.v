@@ -3,6 +3,8 @@
 
 module vsql
 
+// pluralize returns word with an "s" on the end, unless n is 1, such as
+// ``pluralize(2, 'row')`` for ``rows``.
 pub fn pluralize(n int, word string) string {
 	if n == 1 {
 		return word

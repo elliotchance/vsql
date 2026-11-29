@@ -89,5 +89,120 @@ class VLexer(GoLexer):
     }
 
 
+# The entries of the V API reference (docs/v-api.rst, generated
+# by scripts/generate-v-client-library-docs.vsh). Sphinx has no V domain, so
+# these are object types with a V signature, such as
+# ".. vfunc:: pub fn (mut c Connection) query(stmt string) !Result", which can
+# be linked with :vconst:, :vfunc: (such as :vfunc:`Connection.query`),
+# :vtype: and :vfield: (such as :vfield:`Connection.warnings`).
+import re
+
+from docutils import nodes
+from sphinx import addnodes
+from sphinx.util import logging
+
+V_NAME = re.compile(
+    r'\b(?:fn\s+(?:\((?P<receiver>[^)]*)\)\s*)?|struct\s+|enum\s+|type\s+'
+    r'|interface\s+|const\s+)(?P<name>[A-Za-z_]\w*)')
+
+
+def add_annotation(signode, text):
+    # A space at the start or end of an annotation would be lost, so it's a
+    # desc_sig_space instead.
+    if text.startswith(' '):
+        signode += addnodes.desc_sig_space()
+    if text.strip():
+        signode += addnodes.desc_annotation(text.strip(), text.strip())
+    if text.endswith(' ') and text.strip():
+        signode += addnodes.desc_sig_space()
+
+
+def parse_v_signature(env, sig, signode):
+    m = V_NAME.search(sig)
+    if not m:
+        signode += addnodes.desc_name(sig, sig)
+        return sig
+    name = m.group('name')
+    add_annotation(signode, sig[:m.start('name')])
+    signode += addnodes.desc_name(name, name)
+    add_annotation(signode, sig[m.end('name'):])
+    if m.group('receiver'):
+        return m.group('receiver').split()[-1].lstrip('&*') + '.' + name
+    return name
+
+
+def parse_v_field(env, sig, signode):
+    # ".. vfield:: Connection.warnings []IError" shows "warnings []IError".
+    target, _, rest = sig.partition(' ')
+    name = target.rpartition('.')[2]
+    signode += addnodes.desc_name(name, name)
+    add_annotation(signode, ' ' + rest if rest else '')
+    return target
+
+
+# Inline literals in the docs that name something in the V API (such as
+# ``vsql.open()``, ``Connection.query()`` or ``page_size``) are linked to its
+# entry, so the hand-written docs don't need roles. "vsql." and the arguments
+# are ignored. A qualified name (such as ``Connection.query()`` or
+# ``vsql.open()``) is linked on any page. On the V pages, a function, type or
+# constant can also be named on its own, and so can a field or method with "_"
+# in its name, but only if just one entry has that name (so ``query`` and
+# ``name`` aren't linked). Elsewhere a name on its own is too often something
+# else, such as the PostgreSQL function ``current_schema()`` or a type of
+# another language. A call that starts with "vsql."
+# (such as ``vsql.open()``) but isn't in the V API is a warning (an error with
+# -W). Other literals (such as ``vsql.c``) are left as they are.
+V_OBJECT_TYPES = ('vconst', 'vfunc', 'vtype', 'vfield')
+V_PAGES = ('language-v', 'v-api', 'v-orm')
+V_LITERAL = re.compile(
+    r'^(?:vsql\.)?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)(?:\(.*\))?[!?]?$')
+logger = logging.getLogger(__name__)
+
+
+def link_v_literals(app, doctree, fromdocname):
+    if fromdocname in ('libvsql.h', 'embedded-sql-c', 'sql-client-modules') or (
+            fromdocname.startswith('language-') and fromdocname not in V_PAGES):
+        return
+    qualified_only = fromdocname not in V_PAGES
+    targets = {}
+    short = {}
+    for (objtype, name), (docname, anchor) in app.env.get_domain('std').objects.items():
+        if objtype not in V_OBJECT_TYPES:
+            continue
+        targets[name] = (docname, anchor)
+        member = name.rpartition('.')[2]
+        if '.' not in name or '_' in member:
+            short.setdefault(member, []).append(name)
+    for literal in list(doctree.findall(nodes.literal)):
+        if isinstance(literal.parent, nodes.reference) or 'xref' in literal['classes']:
+            continue
+        text = literal.astext()
+        m = V_LITERAL.match(text)
+        if not m:
+            continue
+        name = m.group(1)
+        if qualified_only and not text.startswith('vsql.') and '.' not in name:
+            continue
+        if name not in targets:
+            found = short.get(name, [])
+            if len(found) != 1:
+                if text.startswith('vsql.') and '(' in text:
+                    logger.warning('%s isn\'t in the V API', text, location=literal)
+                continue
+            name = found[0]
+        docname, anchor = targets[name]
+        uri = app.builder.get_relative_uri(fromdocname, docname) + '#' + anchor
+        ref = nodes.reference('', '', internal=True, refuri=uri)
+        literal.replace_self(ref)
+        ref.append(literal)
+
+
 def setup(app):
     app.add_lexer('v', VLexer)
+    for objtype, label in [('vconst', 'V constant'), ('vfunc', 'V function'),
+                           ('vtype', 'V type')]:
+        app.add_object_type(objtype, objtype, 'single: %s (' + label + ')',
+                            parse_node=parse_v_signature)
+    app.add_object_type('vfield', 'vfield', 'single: %s (V field)',
+                        parse_node=parse_v_field)
+    app.connect('doctree-resolved', link_v_literals)

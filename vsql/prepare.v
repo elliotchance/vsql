@@ -85,7 +85,8 @@ mut:
 	elapsed_parse time.Duration
 }
 
-// Execute the prepared statement.
+// query executes the prepared statement, with a value in params for each
+// dynamic parameter (see dynamic_parameter_count).
 pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	mut c := p.c
 
@@ -329,11 +330,12 @@ fn is_name_resolution_error(err IError) bool {
 // error, if it's gone).
 //
 // Each dynamic parameter is a NULL here, of its type if that's been determined
-// (see describe_parameters), or otherwise CHARACTER VARYING. Any other error
-// (such as for a type) may depend on the values of the dynamic parameters, so
-// it's left for when the statement is executed. A schema statement
-// (such as CREATE TABLE or DROP TABLE) is only checked when it's executed. A
-// positioned UPDATE or DELETE also uses a cursor, which may not be open yet.
+// (see ``describe_parameters``), or otherwise CHARACTER VARYING. Any other
+// error (such as for a type) may depend on the values of the dynamic
+// parameters, so it's left for when the statement is executed. A schema
+// statement (such as CREATE TABLE or DROP TABLE) is only checked when it's
+// executed. A positioned UPDATE or DELETE also uses a cursor, which may not be
+// open yet.
 //
 // prepare does this, but not parse.
 //

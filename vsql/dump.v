@@ -5,6 +5,7 @@ module vsql
 
 import io
 
+// DumpOptions are the options for Connection.dump.
 @[params]
 pub struct DumpOptions {
 pub:
@@ -13,8 +14,8 @@ pub:
 	create_public_schema bool
 	// include only includes the objects (sequences, tables, foreign keys and views)
 	// that match one of these "schema.name" patterns. Each part can have the
-	// wildcards of string.match_glob, and case is ignored. Without any it's the
-	// same as "*.*".
+	// wildcards of ``string.match_glob``, and case is ignored. Without any it's the
+	// same as ``*.*``.
 	include []string
 	// exclude leaves out the objects that match one of these "schema.name"
 	// patterns, even if they were in include. A foreign key isn't left out because
@@ -595,10 +596,10 @@ pub fn split_terminated_statements(script string) ([]string, string) {
 // StatementRange is where a statement is in a script.
 pub struct StatementRange {
 pub:
-	// start is the position after the semicolon before it, and end is the position
-	// of its semicolon.
+	// start is the position after the semicolon before the statement.
 	start int
-	end   int
+	// end is the position of the semicolon of the statement.
+	end int
 	// first is the position of the first thing that isn't white space or a comment.
 	first int
 }

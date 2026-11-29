@@ -30,7 +30,7 @@ pub:
 // 02000 (no data). A schema statement and a data statement can be in the same
 // SQL-transaction. EXPLAIN is transaction-initiating, like the statement it
 // explains, but with autocommit it doesn't use up a SET TRANSACTION. A query can't have an <updatability clause> (see
-// check_direct_query).
+// ``check_direct_query``).
 //
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2, 6.b.i and 8.a; ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 13.a and 22
 pub fn (mut conn Connection) direct(sql_stmt string, options DirectOptions) !Result {

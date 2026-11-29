@@ -28,7 +28,7 @@ transaction until it's committed.
 The ``INFORMATION_SCHEMA`` can't be changed. Creating, changing or dropping
 anything in it (or the schema itself) is a ``42501`` error. It isn't stored in
 the database file, and isn't part of a dump. Virtual tables (see
-:ref:`v-api:Virtual Tables`) aren't described because they're part of a connection,
+:ref:`language-v:Virtual Tables`) aren't described because they're part of a connection,
 not the catalog. Views created with :doc:`create-view` aren't described yet.
 
 ``SCHEMATA``
@@ -687,7 +687,7 @@ functions, so it's an ``ARRAY`` without any other type information:
       the function. It's ``VARIADIC`` for the rest of the arguments of a
       variadic function. A function that's registered with
       ``register_function`` only has names if its prototype has them (see
-      :ref:`v-api:Custom Functions`), otherwise it's ``NULL``.
+      :ref:`language-v:Custom Functions`), otherwise it's ``NULL``.
 
   * - ``DATA_TYPE`` to ``INTERVAL_PRECISION``
     - The data type of the parameter, the same as in ``ROUTINES``. It's

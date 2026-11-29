@@ -111,14 +111,20 @@ fn c_type(code i16) ?vsql.SQLType {
 // ISO/IEC 9075-3:2003, 5.8, General Rules, 3.h.iii.1
 // ISO/IEC 9075-3:2003, 6.30, General Rules, 24.a
 fn cast_value(stmt &Stmt, value vsql.Value, column vsql.Column, typ vsql.SQLType) !vsql.Value {
-	if (typ != .is_varchar && column.typ.typ in [.is_date, .is_time_without_time_zone,
-		.is_time_with_time_zone, .is_timestamp_without_time_zone, .is_timestamp_with_time_zone,
-		.is_boolean, .is_interval_year_month, .is_interval_day_time])
-		|| (typ == .is_varbinary) != is_binary_string(column.typ.typ) {
-		return cli_error('07006', 'restricted data type attribute violation')
-	}
 	mut conn := dbcs[stmt.dbc] or { return cli_error('08003', 'connection does not exist') }.conn or {
 		return cli_error('08003', 'connection does not exist')
+	}
+
+	return cast_to_host_type(mut conn, value, column.typ.typ, typ)
+}
+
+// cast_to_host_type is cast_value for a value of the from type.
+fn cast_to_host_type(mut conn vsql.Connection, value vsql.Value, from vsql.SQLType, typ vsql.SQLType) !vsql.Value {
+	if (typ != .is_varchar && from in [.is_date, .is_time_without_time_zone, .is_time_with_time_zone,
+		.is_timestamp_without_time_zone, .is_timestamp_with_time_zone, .is_boolean,
+		.is_interval_year_month, .is_interval_day_time])
+		|| (typ == .is_varbinary) != is_binary_string(from) {
+		return cli_error('07006', 'restricted data type attribute violation')
 	}
 
 	return conn.store_assignment(value, vsql.Type{ typ: typ })!

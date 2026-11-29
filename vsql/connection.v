@@ -1196,9 +1196,11 @@ fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_rout
 		mut cost := 0
 		for i, t in arg_types {
 			// All CHARACTER types are considered to be CHARACTER VARYING, and
-			// BINARY types are BINARY VARYING. Only compare the SQLType so that
-			// the precision/scale/null isn't part of the comparison.
-			c := implicit_cast_cost(function_arg_type(t), f.arg_types[i].typ) or {
+			// BINARY types are BINARY VARYING, for both the argument and the
+			// parameter (so a function with a CHARACTER parameter can be
+			// called). Only compare the SQLType so that the precision/scale/null
+			// isn't part of the comparison.
+			c := implicit_cast_cost(function_arg_type(t), function_arg_type(f.arg_types[i])) or {
 				cost = -1
 				break
 			}
@@ -1337,7 +1339,8 @@ pub fn (ctx FunctionContext) in_transaction() bool {
 
 // register_function will register a function that can be used in SQL
 // expressions. The prototype is "name(type, ...) type", and each parameter can
-// have a name before its type, such as "no_pennies(amount float) float".
+// have a name before its type, such as
+// "no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION".
 pub fn (mut conn Connection) register_function(prototype string, func fn (FunctionContext, []Value) !Value) ! {
 	conn.register_flagged_function(prototype, func, [])!
 }
@@ -1345,17 +1348,11 @@ pub fn (mut conn Connection) register_function(prototype string, func fn (Functi
 // register_flagged_function is register_function for a function that the SQL
 // Flagger flags with features, such as the PostgreSQL functions (see pg.v).
 fn (mut conn Connection) register_flagged_function(prototype string, func fn (FunctionContext, []Value) !Value, features []string) ! {
-	// The prototype is "name(type, ...) type".
-	open_paren := prototype.index('(') or { -1 }
-	close_paren := prototype.last_index(')') or { -1 }
-	if open_paren < 1 || close_paren < open_paren || prototype[close_paren + 1..].trim_space() == '' {
-		return sqlstate_42601('invalid function prototype: ${prototype}')
-	}
-
-	function_name := new_function_identifier(prototype[..open_paren].trim_space())!.entity_name
+	prototype_name, params, return_name := prototype_parts(prototype)!
+	function_name := new_function_identifier(prototype_name)!.entity_name
 	mut arg_types := []Type{}
 	mut arg_names := []string{}
-	for arg in prototype[open_paren + 1..close_paren].split(',') {
+	for arg in params {
 		if arg.trim_space() != '' {
 			name, typ := prototype_parameter(arg.trim_space())!
 			arg_names << name
@@ -1363,7 +1360,7 @@ fn (mut conn Connection) register_flagged_function(prototype string, func fn (Fu
 		}
 	}
 
-	return_type := type_from_name(prototype[close_paren + 1..].trim_space().to_upper(), 0, 0)!
+	return_type := prototype_type(return_name)!
 	conn.register_func(Func{
 		name:                 function_name
 		arg_types:            arg_types
@@ -1375,6 +1372,74 @@ fn (mut conn Connection) register_flagged_function(prototype string, func fn (Fu
 	})!
 }
 
+// prototype_parts splits a function prototype, "name(type, ...) type", into
+// the name, the parameters and the return type. A type can have parentheses,
+// such as "NUMERIC(5,2)", so the parameters end at the parenthesis that
+// matches the first one, and they're split at the commas that aren't inside
+// parentheses.
+fn prototype_parts(prototype string) !(string, []string, string) {
+	open_paren := prototype.index('(') or { -1 }
+	mut close_paren := -1
+	mut params := []string{}
+	if open_paren >= 1 {
+		mut depth := 0
+		mut start := open_paren + 1
+		for i := open_paren + 1; i < prototype.len; i++ {
+			if prototype[i] == `(` {
+				depth++
+			} else if prototype[i] == `)` {
+				if depth == 0 {
+					close_paren = i
+					break
+				}
+				depth--
+			} else if prototype[i] == `,` && depth == 0 {
+				params << prototype[start..i]
+				start = i + 1
+			}
+		}
+		if close_paren > 0 {
+			params << prototype[start..close_paren]
+		}
+	}
+	if open_paren < 1 || close_paren < 0 || prototype[close_paren + 1..].trim_space() == '' {
+		return sqlstate_42601('invalid function prototype: ${prototype}')
+	}
+
+	return prototype[..open_paren].trim_space(), params, prototype[close_paren + 1..].trim_space()
+}
+
+// prototype_type is a type in a function prototype, such as "integer" or
+// "NUMERIC(5,2)", which can have a size (or precision) and a scale.
+fn prototype_type(name string) !Type {
+	upper := name.trim_space().to_upper()
+	if !upper.contains('(') {
+		return type_from_name(upper, 0, 0)
+	}
+
+	args := upper.all_after('(').all_before(')').split(',').map(it.trim_space())
+	if args.len > 2 || !upper.contains(')') || args.any(it == '' || !it.bytes().all(it.is_digit())) {
+		return sqlstate_42601('unknown type: ${upper}')
+	}
+
+	return type_from_name(upper, args[0].int(), if args.len > 1 { i16(args[1].int()) } else { 0 })
+}
+
+// prototype_types are the parameter types and the return type of a function
+// prototype (see Connection.register_function).
+pub fn prototype_types(prototype string) !([]Type, Type) {
+	_, params, return_name := prototype_parts(prototype)!
+	mut param_types := []Type{}
+	for param in params {
+		if param.trim_space() != '' {
+			_, typ := prototype_parameter(param.trim_space())!
+			param_types << typ
+		}
+	}
+
+	return param_types, prototype_type(return_name)!
+}
+
 // prototype_parameter is the name and type of a parameter of a function
 // prototype, which is a type (such as "INTEGER"), or a name then a type (such
 // as "n INTEGER"). The name is an identifier, so it's upper case unless it's
@@ -1383,9 +1448,9 @@ fn prototype_parameter(param string) !(string, Type) {
 	// A parameter without a name is only a type, and an unknown type is an
 	// error.
 	if !param.starts_with('"') && !param.contains(' ') {
-		return '', type_from_name(param.to_upper(), 0, 0)!
+		return '', prototype_type(param)!
 	}
-	if typ := type_from_name(param.to_upper(), 0, 0) {
+	if typ := prototype_type(param) {
 		return '', typ
 	}
 
@@ -1404,7 +1469,7 @@ fn prototype_parameter(param string) !(string, Type) {
 		rest = param[space..]
 	}
 
-	return name, type_from_name(rest.trim_space().to_upper(), 0, 0)!
+	return name, prototype_type(rest)!
 }
 
 // register_virtual_table will register a function that can provide data at

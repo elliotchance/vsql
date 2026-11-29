@@ -498,7 +498,7 @@ contain (an error ``42601``):
   parameter.
 - ``CURRENT_DATE``, ``CURRENT_TIME``, ``CURRENT_TIMESTAMP``, ``LOCALTIME``,
   ``LOCALTIMESTAMP``, ``CURRENT_CATALOG`` or ``CURRENT_SCHEMA``.
-- A :doc:`custom function <custom-functions>`.
+- A :ref:`custom function <v-api:Custom Functions>`.
 - Anything that depends on the time zone of the session: comparing a date or
   time without a time zone with one that has a time zone, a ``CAST`` to a type
   ``WITH TIME ZONE`` from one without a time zone, or a ``CAST`` from a

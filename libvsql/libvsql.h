@@ -1965,6 +1965,312 @@ SQLRETURN SQLTables(
 );
 
 /*
+ * Custom functions
+ *
+ * These aren't part of the SQL/CLI, so they start with VSQL instead of SQL.
+ * VSQLCreateFunction registers a C function as an SQL function on an
+ * established connection, until it's disconnected. Prototype is
+ * "name(type, ...) type", where each parameter can have a name before its type
+ * (see https://vsql.readthedocs.io/en/latest/language-c.html#custom-functions):
+ *
+ *   SQLRETURN no_pennies(VSQLHFUNC Call, SQLSMALLINT ArgumentCount,
+ *                        SQLPOINTER UserData);
+ *
+ *   VSQLCreateFunction(dbc,
+ *                      (SQLCHAR *)"no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION",
+ *                      SQL_NTS, no_pennies, NULL);
+ *
+ * A function with the same name and parameter types as one that already exists
+ * is an error 42723, and a prototype that isn't valid is an error 42601.
+ *
+ * Each time the SQL function is called (even when an argument is NULL), the C
+ * function is called on the same thread with a VSQLHFUNC for the call, the
+ * number of arguments, and the UserData that was registered with it. The
+ * VSQLHFUNC is only valid until the C function returns. The C function gets
+ * the arguments with VSQLGetArgument, and sets the result with VSQLSetResult
+ * (it's NULL if it doesn't) before it returns SQL_SUCCESS. Or it returns
+ * SQL_ERROR, and the statement fails with the exception condition from
+ * VSQLSetError, or from a VSQL routine that failed, or 38000 (external routine
+ * exception).
+ *
+ * While the C function runs, the statement that called it is still running, so
+ * it must not call any other routine with a handle of the same
+ * SQL-environment, which would wait for that statement forever.
+ */
+typedef SQLINTEGER VSQLHFUNC;
+typedef SQLRETURN (*VSQLFUNCTION)(
+    VSQLHFUNC    Call,
+    SQLSMALLINT  ArgumentCount,
+    SQLPOINTER   UserData
+);
+
+SQLRETURN VSQLCreateFunction(
+    SQLHDBC      ConnectionHandle,
+    SQLCHAR     *Prototype,
+    SQLSMALLINT  PrototypeLength,
+    VSQLFUNCTION Function,
+    SQLPOINTER   UserData
+);
+
+/*
+ * VSQLGetArgument gets argument ArgumentNumber (from 1) of the call, converted
+ * to TargetType in the same way as SQLGetData converts a column (SQL_DEFAULT
+ * is the type of the parameter). StrLen_or_Ind is set to SQL_NULL_DATA for a
+ * NULL. A string that doesn't fit in BufferLength octets is truncated, which
+ * returns SQL_SUCCESS_WITH_INFO, and StrLen_or_Ind is set to its whole length,
+ * so it can be got again with a larger buffer.
+ *
+ *   SQLDOUBLE amount;
+ *   SQLINTEGER ind;
+ *   VSQLGetArgument(call, 1, SQL_DOUBLE, &amount, 0, &ind);
+ */
+SQLRETURN VSQLGetArgument(
+    VSQLHFUNC    Call,
+    SQLSMALLINT  ArgumentNumber,
+    SQLSMALLINT  TargetType,
+    SQLPOINTER   TargetValue,
+    SQLINTEGER   BufferLength,
+    SQLINTEGER  *StrLen_or_Ind
+);
+
+/*
+ * VSQLSetResult sets the result of the call to a value of ValueType, which is
+ * cast to the return type of the function in the same way as a parameter of
+ * SQLBindParameter. StrLen_or_Ind is the length of a string in octets (or
+ * SQL_NTS), or SQL_NULL_DATA for a NULL (then Value isn't used). It's ignored
+ * for the other types.
+ *
+ *   SQLDOUBLE result = 3.45;
+ *   VSQLSetResult(call, SQL_DOUBLE, &result, 0);
+ */
+SQLRETURN VSQLSetResult(
+    VSQLHFUNC    Call,
+    SQLSMALLINT  ValueType,
+    SQLPOINTER   Value,
+    SQLINTEGER   StrLen_or_Ind
+);
+
+/*
+ * VSQLSetError sets the exception condition that the statement fails with when
+ * the C function returns SQL_ERROR. Sqlstate is 5 digits or upper case letters
+ * (it can't be a successful completion, warning or no data, which start with
+ * 00, 01 or 02), otherwise it returns SQL_ERROR (HY024, invalid attribute
+ * value).
+ *
+ *   VSQLSetError(call, (SQLCHAR *)"22003", (SQLCHAR *)"amount is negative", SQL_NTS);
+ *   return SQL_ERROR;
+ */
+SQLRETURN VSQLSetError(
+    VSQLHFUNC    Call,
+    SQLCHAR     *Sqlstate,
+    SQLCHAR     *MessageText,
+    SQLSMALLINT  TextLength
+);
+
+/*
+ * Macros for custom functions. They're documented in
+ * https://vsql.readthedocs.io/en/latest/language-c.html#custom-function-macros
+ *
+ *   static VSQL_FUNCTION(no_pennies) {
+ *     VSQL_ARG_DOUBLE_PRECISION(1, amount);
+ *
+ *     if (amount_is_null) {
+ *       VSQL_RETURN_NULL();
+ *     }
+ *     if (amount < 0) {
+ *       VSQL_RETURN_ERROR("22003", "amount is negative");
+ *     }
+ *
+ *     VSQL_RETURN_DOUBLE_PRECISION(round(amount / 0.05) * 0.05);
+ *   }
+ *
+ *   VSQL_CREATE_FUNCTION(dbc, "no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION",
+ *                        no_pennies);
+ */
+#if defined(__GNUC__) || defined(__clang__)
+#define VSQL_MAYBE_UNUSED __attribute__((unused))
+#else
+#define VSQL_MAYBE_UNUSED
+#endif
+
+#define VSQL_FUNCTION(Name)                                                    \
+  SQLRETURN Name(VSQL_MAYBE_UNUSED VSQLHFUNC Call,                             \
+                 VSQL_MAYBE_UNUSED SQLSMALLINT ArgumentCount,                  \
+                 VSQL_MAYBE_UNUSED SQLPOINTER UserData)
+
+#define VSQL_CREATE_FUNCTION(ConnectionHandle, Prototype, Function)        \
+  VSQLCreateFunction((ConnectionHandle), (SQLCHAR *)(Prototype), SQL_NTS, \
+                     (Function), (SQLPOINTER)0)
+
+/* vsql_literal_value_ removes the literal around a datetime string, such as
+ * "DATE '2026-11-28'", leaving the value between the quotes. */
+static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
+  SQLINTEGER i, start = -1, end = -1;
+
+  for (i = 0; i < *Length; i++) {
+    if (Value[i] == '\'') {
+      if (start < 0) {
+        start = i + 1;
+      } else {
+        end = i;
+      }
+    }
+  }
+  if (start < 0 || end < start) {
+    return;
+  }
+  for (i = start; i < end; i++) {
+    Value[i - start] = Value[i];
+  }
+  Value[end - start] = 0;
+  *Length = end - start;
+}
+
+#define VSQL_ARG_NUMBER_(CType, SqlType, N, Var)                               \
+  CType Var = 0;                                                               \
+  int Var##_is_null = 0;                                                       \
+  do {                                                                         \
+    SQLINTEGER vsql_ind_;                                                      \
+    if (VSQLGetArgument(Call, (N), (SqlType), &Var, 0, &vsql_ind_) !=          \
+        SQL_SUCCESS) {                                                         \
+      return SQL_ERROR;                                                        \
+    }                                                                          \
+    Var##_is_null = vsql_ind_ == SQL_NULL_DATA;                                \
+    (void)Var##_is_null;                                                       \
+  } while (0)
+
+/* VSQL_GET_STRING_ gets argument N into the buffer Var (of Size octets), and
+ * sets Var##_len and Var##_is_null. A value that doesn't fit is 22001. */
+#define VSQL_GET_STRING_(CType, SqlType, N, Var, Size)                         \
+  CType Var[Size];                                                             \
+  SQLINTEGER Var##_len = 0;                                                    \
+  int Var##_is_null = 0;                                                       \
+  do {                                                                         \
+    SQLRETURN vsql_rc_ = VSQLGetArgument(Call, (N), (SqlType), Var,            \
+                                         (SQLINTEGER)(Size), &Var##_len);      \
+    if (vsql_rc_ == SQL_SUCCESS_WITH_INFO) {                                   \
+      VSQLSetError(Call, (SQLCHAR *)"22001",                                   \
+                   (SQLCHAR *)"string data, right truncation", SQL_NTS);       \
+      return SQL_ERROR;                                                        \
+    }                                                                          \
+    if (vsql_rc_ != SQL_SUCCESS) {                                             \
+      return SQL_ERROR;                                                        \
+    }                                                                          \
+    if (Var##_len == SQL_NULL_DATA) {                                          \
+      Var##_is_null = 1;                                                       \
+      Var##_len = 0;                                                           \
+      Var[0] = 0;                                                              \
+    }                                                                          \
+    (void)Var##_is_null;                                                       \
+    (void)Var##_len;                                                           \
+  } while (0)
+
+/* A datetime is a string without its literal. */
+#define VSQL_ARG_LITERAL_(N, Var, Size)                                        \
+  VSQL_GET_STRING_(char, SQL_CHAR, N, Var, Size);                              \
+  vsql_literal_value_(Var, &Var##_len)
+
+/* Numbers. */
+#define VSQL_ARG_SMALLINT(N, Var) VSQL_ARG_NUMBER_(SQLSMALLINT, SQL_SMALLINT, N, Var)
+#define VSQL_ARG_INTEGER(N, Var) VSQL_ARG_NUMBER_(SQLINTEGER, SQL_INTEGER, N, Var)
+#define VSQL_ARG_BIGINT(N, Var) VSQL_ARG_NUMBER_(SQLBIGINT, SQL_BIGINT, N, Var)
+#define VSQL_ARG_REAL(N, Var) VSQL_ARG_NUMBER_(SQLREAL, SQL_REAL, N, Var)
+#define VSQL_ARG_DOUBLE_PRECISION(N, Var)                                      \
+  VSQL_ARG_NUMBER_(SQLDOUBLE, SQL_DOUBLE, N, Var)
+
+/* Exact numbers are strings, such as "-123.45" (a sign, Precision digits, a
+ * point and a null terminator). */
+#define VSQL_ARG_DECIMAL(N, Var, Precision)                                    \
+  VSQL_GET_STRING_(char, SQL_CHAR, N, Var, (Precision) + 3)
+#define VSQL_ARG_NUMERIC(N, Var, Precision)                                    \
+  VSQL_GET_STRING_(char, SQL_CHAR, N, Var, (Precision) + 3)
+#define VSQL_ARG_DECFLOAT(N, Var) VSQL_GET_STRING_(char, SQL_CHAR, N, Var, 64)
+
+/* A BOOLEAN is a SQLSMALLINT that's 1 (TRUE) or 0 (FALSE), and UNKNOWN is
+ * NULL. */
+#define VSQL_ARG_BOOLEAN(N, Var)                                               \
+  VSQL_GET_STRING_(char, SQL_CHAR, N, Var##_text_, 8);                         \
+  SQLSMALLINT Var = Var##_text_[0] == 'T';                                     \
+  int Var##_is_null = Var##_text__is_null;                                     \
+  (void)Var##_text__len;                                                       \
+  (void)Var##_is_null
+
+/* Character strings are null terminated, with room for Length characters of up
+ * to 4 octets each (UTF-8). */
+#define VSQL_ARG_CHARACTER(N, Var, Length)                                     \
+  VSQL_GET_STRING_(char, SQL_CHAR, N, Var, ((Length) + 1) * 4)
+#define VSQL_ARG_VARCHAR(N, Var, Length)                                       \
+  VSQL_GET_STRING_(char, SQL_CHAR, N, Var, ((Length) + 1) * 4)
+#define VSQL_ARG_CLOB(N, Var, Length)                                          \
+  VSQL_GET_STRING_(char, SQL_CHAR, N, Var, ((Length) + 1) * 4)
+
+/* Binary strings are Length octets, without a null terminator. */
+#define VSQL_ARG_BINARY(N, Var, Length)                                        \
+  VSQL_GET_STRING_(unsigned char, SQL_BINARY, N, Var, Length)
+#define VSQL_ARG_VARBINARY(N, Var, Length)                                     \
+  VSQL_GET_STRING_(unsigned char, SQL_BINARY, N, Var, Length)
+#define VSQL_ARG_BLOB(N, Var, Length)                                          \
+  VSQL_GET_STRING_(unsigned char, SQL_BINARY, N, Var, Length)
+
+/* Datetimes are strings, such as "2026-11-28". The buffer has room for the
+ * literal that's got first, such as "DATE '2026-11-28'". */
+#define VSQL_ARG_DATE(N, Var) VSQL_ARG_LITERAL_(N, Var, 32)
+#define VSQL_ARG_TIME(N, Var) VSQL_ARG_LITERAL_(N, Var, 48)
+#define VSQL_ARG_TIME_WITH_TIME_ZONE(N, Var) VSQL_ARG_LITERAL_(N, Var, 48)
+#define VSQL_ARG_TIMESTAMP(N, Var) VSQL_ARG_LITERAL_(N, Var, 64)
+#define VSQL_ARG_TIMESTAMP_WITH_TIME_ZONE(N, Var) VSQL_ARG_LITERAL_(N, Var, 64)
+
+#define VSQL_RETURN_NUMBER_(CType, SqlType, Value)                             \
+  do {                                                                         \
+    CType vsql_result_ = (Value);                                              \
+    return VSQLSetResult(Call, (SqlType), &vsql_result_, 0);                   \
+  } while (0)
+
+#define VSQL_RETURN_STRING_(Value)                                             \
+  do {                                                                         \
+    return VSQLSetResult(Call, SQL_CHAR, (SQLPOINTER)(Value), SQL_NTS);        \
+  } while (0)
+
+#define VSQL_RETURN_BINARY_(Value, Length)                                     \
+  do {                                                                         \
+    return VSQLSetResult(Call, SQL_BINARY, (SQLPOINTER)(Value),                \
+                         (SQLINTEGER)(Length));                                \
+  } while (0)
+
+#define VSQL_RETURN_SMALLINT(Value) VSQL_RETURN_NUMBER_(SQLSMALLINT, SQL_SMALLINT, Value)
+#define VSQL_RETURN_INTEGER(Value) VSQL_RETURN_NUMBER_(SQLINTEGER, SQL_INTEGER, Value)
+#define VSQL_RETURN_BIGINT(Value) VSQL_RETURN_NUMBER_(SQLBIGINT, SQL_BIGINT, Value)
+#define VSQL_RETURN_REAL(Value) VSQL_RETURN_NUMBER_(SQLREAL, SQL_REAL, Value)
+#define VSQL_RETURN_DOUBLE_PRECISION(Value)                                    \
+  VSQL_RETURN_NUMBER_(SQLDOUBLE, SQL_DOUBLE, Value)
+#define VSQL_RETURN_DECIMAL(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_NUMERIC(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_DECFLOAT(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_BOOLEAN(Value) VSQL_RETURN_STRING_((Value) ? "TRUE" : "FALSE")
+#define VSQL_RETURN_CHARACTER(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_VARCHAR(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_CLOB(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_BINARY(Value, Length) VSQL_RETURN_BINARY_(Value, Length)
+#define VSQL_RETURN_VARBINARY(Value, Length) VSQL_RETURN_BINARY_(Value, Length)
+#define VSQL_RETURN_BLOB(Value, Length) VSQL_RETURN_BINARY_(Value, Length)
+#define VSQL_RETURN_DATE(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_TIME(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_TIME_WITH_TIME_ZONE(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_TIMESTAMP(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_TIMESTAMP_WITH_TIME_ZONE(Value) VSQL_RETURN_STRING_(Value)
+
+#define VSQL_RETURN_NULL()                                                     \
+  do {                                                                         \
+    return VSQLSetResult(Call, SQL_INTEGER, (SQLPOINTER)0, SQL_NULL_DATA);     \
+  } while (0)
+
+#define VSQL_RETURN_ERROR(Sqlstate, Message)                                   \
+  do {                                                                         \
+    VSQLSetError(Call, (SQLCHAR *)(Sqlstate), (SQLCHAR *)(Message), SQL_NTS);  \
+    return SQL_ERROR;                                                          \
+  } while (0)
+
+/*
  * vsql_module_agent isn't part of the SQL/CLI. It's used by the C that "vsql
  * module" generates, so that the SQL-client modules linked into a program share
  * the same SQL-agent (Feature F181, "Multiple module support"). It's a pointer

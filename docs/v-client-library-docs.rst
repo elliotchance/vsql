@@ -423,6 +423,16 @@ fn precompile_c
 
 precompile_c precompiles an <embedded SQL C program>. file_name is used for the #line of the C, so that the C compiler reports the lines of the program.
 
+fn prototype_types
+------------------
+
+
+.. code-block:: v
+
+   pub fn prototype_types(prototype string) !([]Type, Type)
+
+prototype_types are the parameter types and the return type of a function prototype (see Connection.register_function).
+
 fn reserved_words
 -----------------
 

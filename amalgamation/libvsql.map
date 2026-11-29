@@ -1,4 +1,4 @@
 {
-  global: SQL*; vsql_*;
+  global: SQL*; vsql_*; VSQL*;
   local: *;
 };

@@ -110,8 +110,8 @@ In V, an error is an ``SQLState``, which can be checked by its type (such as
 This includes errors that aren't caused by the SQL itself, such as reading a
 file (``58030``) or a file that isn't a vsql database (``XX001``). The only
 exception is an error returned by your own code, such as a custom function (see
-:doc:`custom-functions`) or a virtual table (see :doc:`virtual-tables`), which
-is returned as it is.
+:ref:`v-api:Custom Functions`) or a virtual table (see :doc:`virtual-tables`),
+which is returned as it is.
 
 An error can also be handled by its class (the first two characters):
 

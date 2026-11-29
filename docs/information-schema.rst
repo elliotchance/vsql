@@ -687,7 +687,7 @@ functions, so it's an ``ARRAY`` without any other type information:
       the function. It's ``VARIADIC`` for the rest of the arguments of a
       variadic function. A function that's registered with
       ``register_function`` only has names if its prototype has them (see
-      :doc:`custom-functions`), otherwise it's ``NULL``.
+      :ref:`v-api:Custom Functions`), otherwise it's ``NULL``.
 
   * - ``DATA_TYPE`` to ``INTERVAL_PRECISION``
     - The data type of the parameter, the same as in ``ROUTINES``. It's

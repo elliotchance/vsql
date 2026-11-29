@@ -3894,6 +3894,8 @@ big for the stack, or has no maximum length.
      - char X[64], such as "2026-11-28 10:20:30.123456"
    * - :c:macro:`VSQL_ARG_TIMESTAMP_WITH_TIME_ZONE`\ (N, X)
      - char X[64], such as "2026-11-28 10:20:30-08:00"
+   * - :c:macro:`VSQL_ARG_INTERVAL`\ (N, X)
+     - char X[64], such as "1-02" or "-3 04:05:06.5"
 
 - Precision is the precision of the DECIMAL or NUMERIC parameter, and the
   array has room for that many digits, a sign, a decimal point and the null
@@ -3911,8 +3913,8 @@ big for the stack, or has no maximum length.
   than "DATE '2026-11-28'"). WITH TIME ZONE values end with their time zone.
 - A BOOLEAN is a :c:type:`SQLSMALLINT`, since Table 45 makes it a short (libvsql's
   other routines only get a BOOLEAN as a string, TRUE or FALSE).
-- There are no macros for an INTERVAL yet
-  (https://github.com/elliotchance/vsql/issues/1929).
+- An interval is its value without the literal around it, in the format
+  of its qualifier ("1-02" rather than "INTERVAL '1-02' YEAR(2) TO MONTH").
 
 Each ``VSQL_RETURN_*`` macro returns from the C function, after it sets the
 result or the error. The value is cast to the return type of the function, in
@@ -3966,6 +3968,8 @@ NUMERIC(5,2)):
      - Value, a null terminated string, such as "2026-11-28" or "2026-11-28 10:20:30"
    * - :c:macro:`VSQL_RETURN_TIMESTAMP_WITH_TIME_ZONE`\ (Value)
      - Value, a null terminated string, such as "2026-11-28" or "2026-11-28 10:20:30"
+   * - :c:macro:`VSQL_RETURN_INTERVAL`\ (Value)
+     - Value, a null terminated string, such as "1-2" or "INTERVAL '1-2' YEAR TO MONTH"
    * - :c:macro:`VSQL_RETURN_NULL`\ ()
      - NULL
    * - :c:macro:`VSQL_RETURN_ERROR`\ (Sqlstate, Message)
@@ -4080,6 +4084,12 @@ literal that's got first, such as "DATE '2026-11-28'".
 .. c:macro:: VSQL_ARG_TIMESTAMP_WITH_TIME_ZONE(N, Var)
 
 
+An interval is a string, such as "1-02". The buffer has room for the longest
+literal, such as "INTERVAL '-99999999 23:59:59.999999' DAY(8) TO SECOND(6)".
+
+.. c:macro:: VSQL_ARG_INTERVAL(N, Var)
+
+
 
 
 
@@ -4142,6 +4152,9 @@ literal that's got first, such as "DATE '2026-11-28'".
 
 
 .. c:macro:: VSQL_RETURN_TIMESTAMP_WITH_TIME_ZONE(Value)
+
+
+.. c:macro:: VSQL_RETURN_INTERVAL(Value)
 
 
 

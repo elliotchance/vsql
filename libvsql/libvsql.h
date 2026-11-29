@@ -2566,6 +2566,8 @@ SQLRETURN VSQLSetError(
  *                                          10:20:30.123456"
  * VSQL_ARG_TIMESTAMP_WITH_TIME_ZONE(N, X)  char X[64], such as "2026-11-28
  *                                          10:20:30-08:00"
+ * VSQL_ARG_INTERVAL(N, X)                  char X[64], such as "1-02" or
+ *                                          "-3 04:05:06.5"
  * =======================================  ====================================
  *
  * - Precision is the precision of the DECIMAL or NUMERIC parameter, and the
@@ -2584,8 +2586,8 @@ SQLRETURN VSQLSetError(
  *   than "DATE '2026-11-28'"). WITH TIME ZONE values end with their time zone.
  * - A BOOLEAN is a SQLSMALLINT, since Table 45 makes it a short (libvsql's
  *   other routines only get a BOOLEAN as a string, TRUE or FALSE).
- * - There are no macros for an INTERVAL yet
- *   (https://github.com/elliotchance/vsql/issues/1929).
+ * - An interval is its value without the literal around it, in the format
+ *   of its qualifier ("1-02" rather than "INTERVAL '1-02' YEAR(2) TO MONTH").
  *
  * Each ``VSQL_RETURN_*`` macro returns from the C function, after it sets the
  * result or the error. The value is cast to the return type of the function, in
@@ -2631,6 +2633,9 @@ SQLRETURN VSQLSetError(
  * VSQL_RETURN_TIMESTAMP_WITH_TIME_ZONE(Value)  Value, a null terminated string,
  *                                              such as "2026-11-28" or
  *                                              "2026-11-28 10:20:30"
+ * VSQL_RETURN_INTERVAL(Value)                  Value, a null terminated string,
+ *                                              such as "1-2" or
+ *                                              "INTERVAL '1-2' YEAR TO MONTH"
  * VSQL_RETURN_NULL()                           NULL
  * VSQL_RETURN_ERROR(Sqlstate, Message)         SQL_ERROR, so the statement
  *                                              fails with the SQLSTATE and
@@ -2676,8 +2681,8 @@ SQLRETURN VSQLSetError(
   VSQLCreateFunction((ConnectionHandle), (SQLCHAR *)(CreateFunction), SQL_NTS, \
                      (Function), (SQLPOINTER)0)
 
-/* vsql_literal_value_ removes the literal around a datetime string, such as
- * "DATE '2026-11-28'", leaving the value between the quotes. */
+/* vsql_literal_value_ removes the literal around a datetime or interval
+ * string, such as "DATE '2026-11-28'", leaving the value between the quotes. */
 static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
   SQLINTEGER i, start = -1, end = -1;
 
@@ -2739,7 +2744,8 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
     (void)Var##_len;                                                           \
   } while (0)
 
-/* VSQL_ARG_LITERAL_ gets a datetime as a string without its literal. */
+/* VSQL_ARG_LITERAL_ gets a datetime or interval as a string without its
+ * literal. */
 #define VSQL_ARG_LITERAL_(N, Var, Size)                                        \
   VSQL_GET_STRING_(char, SQL_CHAR, N, Var, Size);                              \
   vsql_literal_value_(Var, &Var##_len)
@@ -2794,6 +2800,10 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
 #define VSQL_ARG_TIMESTAMP(N, Var) VSQL_ARG_LITERAL_(N, Var, 64)
 #define VSQL_ARG_TIMESTAMP_WITH_TIME_ZONE(N, Var) VSQL_ARG_LITERAL_(N, Var, 64)
 
+/* An interval is a string, such as "1-02". The buffer has room for the longest
+ * literal, such as "INTERVAL '-99999999 23:59:59.999999' DAY(8) TO SECOND(6)". */
+#define VSQL_ARG_INTERVAL(N, Var) VSQL_ARG_LITERAL_(N, Var, 64)
+
 #define VSQL_RETURN_NUMBER_(CType, SqlType, Value)                             \
   do {                                                                         \
     CType vsql_result_ = (Value);                                              \
@@ -2832,6 +2842,7 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
 #define VSQL_RETURN_TIME_WITH_TIME_ZONE(Value) VSQL_RETURN_STRING_(Value)
 #define VSQL_RETURN_TIMESTAMP(Value) VSQL_RETURN_STRING_(Value)
 #define VSQL_RETURN_TIMESTAMP_WITH_TIME_ZONE(Value) VSQL_RETURN_STRING_(Value)
+#define VSQL_RETURN_INTERVAL(Value) VSQL_RETURN_STRING_(Value)
 
 #define VSQL_RETURN_NULL()                                                     \
   do {                                                                         \

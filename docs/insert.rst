@@ -11,7 +11,14 @@ Syntax
   INSERT INTO <table_name> [ ( <column_name> , ... ) ]
   [ OVERRIDING { SYSTEM | USER } VALUE ]
   { VALUES ( <value> , ... ) , ... | <query> }
+  [ ON CONFLICT [ <conflict_target> ] DO NOTHING
+  | ON CONFLICT <conflict_target> DO UPDATE SET <column_name> = <value> , ...
+    [ WHERE <condition> ] ]
   [ RETURNING { * | <expression> [ AS <name> ] } , ... ]
+
+  <conflict_target> ::=
+      ( <column_name> , ... )
+    | ON CONSTRAINT <constraint_name>
 
   INSERT INTO <table_name> DEFAULT VALUES
 
@@ -112,6 +119,64 @@ It is the same as ``SELECT ... FROM NEW TABLE (INSERT ...)`` (see
 :doc:`select`). ``UPDATE`` and ``DELETE`` can also have a ``RETURNING`` (see
 :doc:`update` and :doc:`delete`). ``RETURNING`` is an extension (``V129-01``).
 See :doc:`sql-flagging`.
+
+ON CONFLICT
+-----------
+
+A new row can have the same values as an existing row in a ``PRIMARY KEY``,
+``UNIQUE`` constraint or ``UNIQUE`` index. This is an error ``23505``, but
+``ON CONFLICT`` (an "upsert") does something different, like PostgreSQL and
+SQLite:
+
+- ``DO NOTHING`` skips the new row.
+- ``DO UPDATE SET ...`` updates the existing row instead, like an
+  :doc:`update`. ``EXCLUDED`` is the row that would have been inserted
+  (including its defaults), and the name of the table is the existing row. A
+  column must be qualified with one of them, because it is in both. A ``WHERE``
+  updates only the rows where it is true, and skips the others.
+
+.. code-block:: sql
+
+  CREATE TABLE pages (slug VARCHAR(20) NOT NULL PRIMARY KEY, title VARCHAR(50), views INT DEFAULT 0);
+  INSERT INTO pages (slug, title) VALUES ('home', 'Home');
+  INSERT INTO pages (slug, title) VALUES ('home', 'Welcome'), ('about', 'About')
+    ON CONFLICT (slug) DO UPDATE SET title = EXCLUDED.title, views = pages.views + 1;
+  SELECT * FROM pages;
+  -- msg: CREATE TABLE 1
+  -- msg: INSERT 1
+  -- msg: INSERT 2
+  -- SLUG: about TITLE: About VIEWS: 0
+  -- SLUG: home TITLE: Welcome VIEWS: 1
+
+The conflict target is the constraints that ``ON CONFLICT`` is for:
+
+- A list of columns is each ``PRIMARY KEY``, ``UNIQUE`` constraint or ``UNIQUE``
+  index with exactly those columns (in any order). It is an error ``42601`` if
+  there is none, or if one of them is ``DEFERRABLE``.
+- ``ON CONSTRAINT`` is the ``PRIMARY KEY`` or ``UNIQUE`` constraint with that
+  name. It is an error ``42704`` if the constraint does not exist.
+
+A conflict in a different constraint is still an error ``23505``. Without a
+conflict target, ``DO NOTHING`` is for all of the constraints. ``DO UPDATE``
+must have a conflict target.
+
+vsql checks the rows in order, so a row also conflicts with an earlier row of
+the same ``INSERT`` (``DO NOTHING`` keeps the first one). It is an error
+``21000`` if ``DO UPDATE`` changes the same row more than once, because the
+result would depend on the order of the rows. A row with a ``NULL`` in one of
+the columns never conflicts, unless the constraint is ``NULLS NOT DISTINCT``.
+
+vsql does not wait for a row that a different open transaction inserted or
+deleted. This is an error ``40001`` (serialization failure).
+
+The count (such as ``INSERT 2``) and the rows of ``RETURNING`` (or
+``NEW TABLE``) are the inserted and updated rows. This includes a row that was
+updated to the same values, but not a row that was skipped.
+
+``ON CONFLICT`` is an extension (``V129-02``). See :doc:`sql-flagging`. The
+standard way to do the same thing is :doc:`merge`.
+``CONFLICT``, ``DO``, ``NOTHING`` and ``EXCLUDED`` are not key words, so they can
+still be names.
 
 Examples
 --------

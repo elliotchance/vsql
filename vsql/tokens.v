@@ -715,6 +715,9 @@ const token_operator_right_bracket = 703
 const token_occurrence = 704
 const token_sample = 705
 const token_operator_returning = 706
+const token_operator_on_conflict = 707
+const token_operator_do = 708
+const token_operator_nothing = 709
 
 // token_labels are the names of the tokens, by their number. A key word is its
 // own name, in upper case (see keyword_token).
@@ -1426,6 +1429,9 @@ const token_labels = [
 	'OCCURRENCE',
 	'SAMPLE',
 	'OPERATOR_RETURNING',
+	'OPERATOR_ON_CONFLICT',
+	'OPERATOR_DO',
+	'OPERATOR_NOTHING',
 ]
 
 // non_reserved_word_names are the key words that are a <non-reserved word>, so

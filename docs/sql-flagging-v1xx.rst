@@ -241,6 +241,9 @@ for how the language is flagged.
    * - ``V129-01``
      - ``INSERT`` with ``RETURNING``.
 
+   * - ``V129-02``
+     - ``INSERT`` with ``ON CONFLICT``.
+
 V101: CREATE SCHEMA
 -------------------
 
@@ -906,7 +909,7 @@ connections.
 V129: INSERT
 ------------
 
-An ``INSERT`` without ``RETURNING`` is not flagged with V129.
+An ``INSERT`` without ``RETURNING`` or ``ON CONFLICT`` is not flagged with V129.
 
 **Conformance Rules**
 
@@ -917,3 +920,12 @@ An ``INSERT`` without ``RETURNING`` is not flagged with V129.
    .. code-block:: sql
 
       INSERT INTO products (id, price) VALUES (1, 9.99) RETURNING *;
+
+2. Without Feature V129-02, "``INSERT`` with ``ON CONFLICT``", conforming SQL
+   language shall not contain an ``<insert statement>`` that contains
+   ``ON CONFLICT``.
+
+   .. code-block:: sql
+
+      INSERT INTO products (id, price) VALUES (1, 9.99)
+      ON CONFLICT (id) DO UPDATE SET price = EXCLUDED.price;

@@ -1,7 +1,6 @@
 module main
 
 import cli
-import os
 import time
 import vsql
 
@@ -42,15 +41,13 @@ fn cli_command(cmd cli.Command) ! {
 	//
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>
 	mut unfinished := ''
+	mut reader := new_line_reader()
 	for {
-		print(if unfinished == '' { 'vsql> ' } else { '   -> ' })
-		os.flush()
-
 		// An empty string means there is no more input. This happens when the
 		// statements are being fed through a pipe like:
 		//
 		//   echo "VALUES CURRENT_CATALOG;" | vsql cli
-		line := os.get_raw_line()
+		line := reader.read_line(if unfinished == '' { 'vsql> ' } else { '   -> ' })
 		if line == '' {
 			println('')
 			break
@@ -64,6 +61,9 @@ fn cli_command(cmd cli.Command) ! {
 
 		statements, rest := vsql.split_terminated_statements(unfinished + line)
 		unfinished = rest
+		if unfinished == '' {
+			reader.end_statement()
+		}
 		for stmt in statements {
 			run_direct(mut agent, stmt + ';', autocommit)
 		}

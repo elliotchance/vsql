@@ -194,7 +194,8 @@ UPDATE d AS u SET y = NULL WHERE u.id = 2;
 -- msg: UPDATE 1
 -- ID: 1 X: NULL Y: 1
 -- error 23502: violates non-null constraint: column Y
--- error 23502: violates non-null constraint: column Y
+-- warning 02000: no data
+-- msg: UPDATE 0
 
 -- # A column can't be set more than once, and a generated column can't be set
 -- # (14.15, Syntax Rules, 8 and 5).

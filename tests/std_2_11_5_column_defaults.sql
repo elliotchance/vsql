@@ -131,10 +131,12 @@ INSERT INTO t (x) VALUES (1);
 -- msg: CREATE TABLE 1
 -- error 23502: violates non-null constraint: column A
 
+-- # There's no row to update, so NOT NULL isn't checked (#1101).
 CREATE TABLE t (a INT DEFAULT NULL NOT NULL, x INT);
 UPDATE t SET a = DEFAULT;
 -- msg: CREATE TABLE 1
--- error 23502: violates non-null constraint: column A
+-- warning 02000: no data
+-- msg: UPDATE 0
 
 -- # A PRIMARY KEY column can have a default, but only one row can use it.
 CREATE TABLE t (id INT DEFAULT 1 PRIMARY KEY, x INT);

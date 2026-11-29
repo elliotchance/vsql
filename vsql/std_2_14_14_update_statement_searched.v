@@ -258,6 +258,12 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	//
 	// We could do this before the UPDATE to catch the error earlier, but that
 	// comes at the cost of evaulating the row when we might not need to.
+	//
+	// NOT NULL isn't checked, since there's no row that could break it. Every
+	// column of the dummy row is NULL, so a value such as a correlated subquery
+	// would be NULL even though it never would be for a real row.
+	//
+	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 15
 	if rows.len == 0 {
 		// A positioned UPDATE of a row that has been deleted isn't no data.
 		//
@@ -290,11 +296,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			c.identity = identity_of(table, table_column)
 			raw_value := clause.source.compile(mut c)!.run(mut conn, empty_row, params)!
 			check_store_assignment(raw_value, table_column.typ)!
-			value := cast(mut conn, 'for column ${column_name}', raw_value, table_column.typ)!
-
-			if table_column.not_null && value.is_null {
-				return sqlstate_23502(table, column_name)
-			}
+			cast(mut conn, 'for column ${column_name}', raw_value, table_column.typ)!
 		}
 	}
 

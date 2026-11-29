@@ -337,7 +337,7 @@ TRANSACTION``) and ended by ``COMMIT`` or ``ROLLBACK``. ``SET TRANSACTION``
 (even in ``EXECUTE IMMEDIATE`` or a prepared statement) doesn't start one. The
 access mode, isolation level and ``DIAGNOSTICS SIZE`` of a ``START
 TRANSACTION`` are used. A transaction can span more than one SQL-connection, in
-the same way as for the SQL/CLI (see :ref:`language-c:Transactions`), so a
+the same way as for the SQL/CLI (see :c:func:`SQLEndTran`), so a
 connection statement can be used while there's a transaction, except that a
 connection with a transaction can't be disconnected (``25001``).
 

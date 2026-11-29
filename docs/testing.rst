@@ -1240,7 +1240,8 @@ Linux, macOS and Windows, each on x86-64 and ARM64, with V master:
   ``make check-standard-index``, ``make check-function-index``,
   ``make grammar`` (``vsql/y.v`` must not change, see :doc:`contributing`),
   ``make clean-docs docs`` (warnings are errors, and
-  ``docs/v-client-library-docs.rst`` must not change), ``make app-test`` and
+  ``docs/v-client-library-docs.rst`` and ``docs/libvsql.h.rst`` must not
+  change), ``make app-test`` and
   ``make zig-example`` (with the Zig release that the example is written for).
 - **Windows** on ARM64 builds V and everything else with llvm-mingw's native
   toolchain.

@@ -9,12 +9,12 @@
  *
  * This header is C99, and also works with C++11.
  *
- *   Project:   https://github.com/elliotchance/vsql
- *   Releases:  https://github.com/elliotchance/vsql/releases
- *   Docs:      https://vsql.readthedocs.io/en/latest/language-c.html
- *   Issues:    https://github.com/elliotchance/vsql/issues
+ * :Project:  https://github.com/elliotchance/vsql
+ * :Releases: https://github.com/elliotchance/vsql/releases
+ * :Docs:     https://vsql.readthedocs.io/en/latest/language-c.html
+ * :Issues:   https://github.com/elliotchance/vsql/issues
  *
- * A complete program (error handling is left out, see SQLGetDiagRec):
+ * A complete program (error handling is left out, see SQLGetDiagRec)::
  *
  *   #include <stdio.h>
  *
@@ -56,45 +56,60 @@
  * From the folder of a release, build it with (on Windows, use gcc from MinGW,
  * -Lbin instead of -Llib and leave out the -rpath):
  *
+ * .. code-block:: sh
+ *
  *   cc example.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib" -o example
  *
  * Threads
+ * -------
  *
  * The routines can be called from any thread, including threads that weren't
- * created by libvsql (such as the threads of a Go program). Each environment
- * (SQL_HANDLE_ENV) is its own SQL-agent: its routines run one at a time, and it
- * has its own current connection, so a connection in one environment can have
- * an active transaction while a connection in another environment is used. Use
- * an environment for each thread (or each connection) that's used at the same
- * time as the others. Connections to the same file share a lock, so they can
- * be used at the same time.
+ * created by libvsql (such as the threads of a Go program). libvsql initializes
+ * itself when it's loaded, so threads can make their first calls at the same
+ * time. Any thread can load it, and that thread can exit while the others use
+ * it.
  *
+ * Each environment (SQL_HANDLE_ENV) is its own SQL-agent. Its routines run one
+ * at a time, and it has its own current connection. So a connection in one
+ * environment can have an active transaction while a connection in another
+ * environment is used, and a routine that waits for a lock doesn't stop the
+ * other environments from committing. Use an environment for each thread (or
+ * each connection) that's used at the same time as the others. SQLCancel is the
+ * exception: it doesn't wait for the routine that's running on the statement.
+ *
+ * Connections to the same file share a lock, so they can be used at the same
+ * time.
  * Data types
+ * ----------
  *
  * Each vsql data type, the DataType from SQLDescribeCol, and the TargetTypes
  * that SQLGetData can retrieve it as:
  *
- *   SMALLINT                 SQL_SMALLINT                     numbers, SQL_CHAR
- *   INTEGER                  SQL_INTEGER                      numbers, SQL_CHAR
- *   BIGINT                   SQL_BIGINT                       numbers, SQL_CHAR
- *   REAL                     SQL_REAL                         numbers, SQL_CHAR
- *   DOUBLE PRECISION, FLOAT  SQL_DOUBLE                       numbers, SQL_CHAR
- *   DECIMAL                  SQL_DECIMAL                      numbers, SQL_CHAR
- *   NUMERIC                  SQL_NUMERIC                      numbers, SQL_CHAR
- *   DECFLOAT                 SQL_DECFLOAT                     numbers, SQL_CHAR
- *   BINARY                   SQL_BINARY                       binary strings
- *   BINARY VARYING           SQL_VARBINARY                    binary strings
- *   BINARY LARGE OBJECT      SQL_BLOB                         binary strings
- *   CHARACTER                SQL_CHAR                         SQL_CHAR
- *   CHARACTER VARYING        SQL_VARCHAR                      SQL_CHAR
- *   CHARACTER LARGE OBJECT   SQL_CLOB                         SQL_CHAR, SQL_CLOB
- *   BOOLEAN                  SQL_BOOLEAN                      SQL_CHAR
- *   DATE                     SQL_TYPE_DATE                    SQL_CHAR
- *   TIME                     SQL_TYPE_TIME                    SQL_CHAR
- *   TIME WITH TIME ZONE      SQL_TYPE_TIME_WITH_TIMEZONE      SQL_CHAR
- *   TIMESTAMP                SQL_TYPE_TIMESTAMP               SQL_CHAR
- *   TIMESTAMP WITH TIME ZONE SQL_TYPE_TIMESTAMP_WITH_TIMEZONE SQL_CHAR
- *   INTERVAL ...             SQL_INTERVAL_YEAR, ...           SQL_CHAR
+ * ======================== ================================ ==================
+ * Data type                DataType                         TargetTypes
+ * ======================== ================================ ==================
+ * SMALLINT                 SQL_SMALLINT                     numbers, SQL_CHAR
+ * INTEGER                  SQL_INTEGER                      numbers, SQL_CHAR
+ * BIGINT                   SQL_BIGINT                       numbers, SQL_CHAR
+ * REAL                     SQL_REAL                         numbers, SQL_CHAR
+ * DOUBLE PRECISION, FLOAT  SQL_DOUBLE                       numbers, SQL_CHAR
+ * DECIMAL                  SQL_DECIMAL                      numbers, SQL_CHAR
+ * NUMERIC                  SQL_NUMERIC                      numbers, SQL_CHAR
+ * DECFLOAT                 SQL_DECFLOAT                     numbers, SQL_CHAR
+ * BINARY                   SQL_BINARY                       binary strings
+ * BINARY VARYING           SQL_VARBINARY                    binary strings
+ * BINARY LARGE OBJECT      SQL_BLOB                         binary strings
+ * CHARACTER                SQL_CHAR                         SQL_CHAR
+ * CHARACTER VARYING        SQL_VARCHAR                      SQL_CHAR
+ * CHARACTER LARGE OBJECT   SQL_CLOB                         SQL_CHAR, SQL_CLOB
+ * BOOLEAN                  SQL_BOOLEAN                      SQL_CHAR
+ * DATE                     SQL_TYPE_DATE                    SQL_CHAR
+ * TIME                     SQL_TYPE_TIME                    SQL_CHAR
+ * TIME WITH TIME ZONE      SQL_TYPE_TIME_WITH_TIMEZONE      SQL_CHAR
+ * TIMESTAMP                SQL_TYPE_TIMESTAMP               SQL_CHAR
+ * TIMESTAMP WITH TIME ZONE SQL_TYPE_TIMESTAMP_WITH_TIMEZONE SQL_CHAR
+ * INTERVAL ...             SQL_INTERVAL_YEAR, ...           SQL_CHAR
+ * ======================== ================================ ==================
  *
  * An interval is retrieved as its literal, such as
  * "INTERVAL '1-02' YEAR(2) TO MONTH", and bound from a literal or a string such
@@ -123,6 +138,9 @@ extern "C" {
 #endif
 
 /*
+ * Types
+ * -----
+ *
  * The standard makes SQLINTEGER a C long, but a long is 64 bits on macOS and
  * Linux and 32 bits on Windows. These have the same width on every platform
  * instead (the same as ODBC), so a binding from another language (such as Go)
@@ -145,12 +163,23 @@ typedef SQLINTEGER SQLHDBC;
 typedef SQLINTEGER SQLHSTMT;
 typedef SQLINTEGER SQLHDESC;
 
-/* Special length/indicator values. */
+/*
+ * Constants
+ * ---------
+ */
+
+/*
+ * Special length/indicator values
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ */
 #define SQL_NULL_DATA    (-1) /* the value is NULL */
 #define SQL_NTS          (-3) /* a null terminated string */
 #define SQL_DATA_AT_EXEC (-2) /* given with SQLPutData */
 
-/* Return codes. */
+/*
+ * Return codes
+ * ~~~~~~~~~~~~
+ */
 #define SQL_SUCCESS           0    /* completed */
 #define SQL_SUCCESS_WITH_INFO 1    /* completed with a warning */
 #define SQL_NEED_DATA         99   /* see SQLParamData */
@@ -158,14 +187,20 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_ERROR             (-1) /* failed, see SQLGetDiagRec */
 #define SQL_INVALID_HANDLE    (-2) /* not an allocated handle */
 
-/* Handle types. */
+/*
+ * Handle types
+ * ~~~~~~~~~~~~
+ */
 #define SQL_HANDLE_ENV  1  /* an environment */
 #define SQL_HANDLE_DBC  2  /* a connection */
 #define SQL_HANDLE_STMT 3  /* a statement */
 #define SQL_HANDLE_DESC 4  /* a descriptor */
 #define SQL_NULL_HANDLE 0L /* no handle */
 
-/* Data type codes. */
+/*
+ * Data type codes
+ * ~~~~~~~~~~~~~~~
+ */
 #define SQL_CHAR     1  /* CHARACTER, or a C string */
 #define SQL_NUMERIC  2  /* NUMERIC */
 #define SQL_DECIMAL  3  /* DECIMAL */
@@ -183,32 +218,54 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_BLOB     30 /* BINARY LARGE OBJECT, or an array of unsigned char */
 #define SQL_CLOB     40 /* CHARACTER LARGE OBJECT, or a C string */
 
-/* BINARY and BINARY VARYING aren't in SQL/CLI 2003, so these are their codes
- * in dynamic SQL (Part 2, Table 30). The C data type of each is an array of
- * unsigned char, with a length in octets. */
+/*
+ * Binary data type codes
+ * ~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * BINARY and BINARY VARYING aren't in SQL/CLI 2003, so these are their codes in
+ * dynamic SQL (Part 2, Table 30). The C data type of each is an array of
+ * unsigned char, with a length in octets.
+ */
 #define SQL_BINARY    60 /* BINARY */
 #define SQL_VARBINARY 61 /* BINARY VARYING */
 
-/* Large object locator types, for the LocatorType of SQLGetLength,
- * SQLGetPosition and SQLGetSubString. */
+/*
+ * Large object locator types
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The LocatorType of SQLGetLength, SQLGetPosition and SQLGetSubString.
+ */
 #define SQL_BLOB_LOCATOR 31 /* BINARY LARGE OBJECT LOCATOR */
 #define SQL_CLOB_LOCATOR 41 /* CHARACTER LARGE OBJECT LOCATOR */
 
-/* SQL_DESC_DATETIME_INTERVAL_CODEs of SQL_DATETIME. */
+/*
+ * Datetime interval codes
+ * ~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The SQL_DESC_DATETIME_INTERVAL_CODEs of SQL_DATETIME.
+ */
 #define SQL_CODE_DATE           1 /* DATE */
 #define SQL_CODE_TIME           2 /* TIME */
 #define SQL_CODE_TIMESTAMP      3 /* TIMESTAMP */
 #define SQL_CODE_TIME_ZONE      4 /* TIME WITH TIME ZONE */
 #define SQL_CODE_TIMESTAMP_ZONE 5 /* TIMESTAMP WITH TIME ZONE */
 
-/* Concise codes for datetime data types. */
+/*
+ * Concise datetime type codes
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ */
 #define SQL_TYPE_DATE                    91 /* DATE */
 #define SQL_TYPE_TIME                    92 /* TIME */
 #define SQL_TYPE_TIMESTAMP               93 /* TIMESTAMP */
 #define SQL_TYPE_TIME_WITH_TIMEZONE      94 /* TIME WITH TIME ZONE */
 #define SQL_TYPE_TIMESTAMP_WITH_TIMEZONE 95 /* TIMESTAMP WITH TIME ZONE */
 
-/* SQL_DESC_DATETIME_INTERVAL_CODEs of SQL_INTERVAL. */
+/*
+ * Interval codes
+ * ~~~~~~~~~~~~~~
+ *
+ * The SQL_DESC_DATETIME_INTERVAL_CODEs of SQL_INTERVAL.
+ */
 #define SQL_CODE_YEAR                 1  /* YEAR */
 #define SQL_CODE_MONTH                2  /* MONTH */
 #define SQL_CODE_DAY                  3  /* DAY */
@@ -223,8 +280,12 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_CODE_HOUR_TO_SECOND       12 /* HOUR TO SECOND */
 #define SQL_CODE_MINUTE_TO_SECOND     13 /* MINUTE TO SECOND */
 
-/* Concise codes for interval data types, which are the DATA_TYPE of
- * SQLDescribeCol (and the ParameterType of SQLBindParameter). */
+/*
+ * Concise interval type codes
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The DATA_TYPE of SQLDescribeCol (and the ParameterType of SQLBindParameter).
+ */
 #define SQL_INTERVAL_YEAR             101 /* INTERVAL YEAR */
 #define SQL_INTERVAL_MONTH            102 /* INTERVAL MONTH */
 #define SQL_INTERVAL_DAY              103 /* INTERVAL DAY */
@@ -239,11 +300,21 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_INTERVAL_HOUR_TO_SECOND   112 /* INTERVAL HOUR TO SECOND */
 #define SQL_INTERVAL_MINUTE_TO_SECOND 113 /* INTERVAL MINUTE TO SECOND */
 
-/* Special TargetType values for SQLGetData. */
+/*
+ * Special target types
+ * ~~~~~~~~~~~~~~~~~~~~
+ *
+ * Special TargetType values for SQLGetData.
+ */
 #define SQL_ARD_TYPE (-99) /* the type in the ARD */
 #define SQL_DEFAULT  99    /* the type of the column */
 
-/* Header fields for SQLGetDiagField. */
+/*
+ * Diagnostic header fields
+ * ~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The header fields for SQLGetDiagField.
+ */
 #define SQL_DIAG_RETURNCODE               1  /* the return code */
 #define SQL_DIAG_NUMBER                   2  /* the number of records */
 #define SQL_DIAG_ROW_COUNT                3  /* see SQLRowCount */
@@ -254,7 +325,12 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_DIAG_TRANSACTIONS_ROLLED_BACK 35 /* transactions rolled back */
 #define SQL_DIAG_TRANSACTION_ACTIVE       36 /* 1 if one is active */
 
-/* Record fields for SQLGetDiagField. */
+/*
+ * Diagnostic record fields
+ * ~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The record fields for SQLGetDiagField.
+ */
 #define SQL_DIAG_SQLSTATE                   4       /* the SQLSTATE */
 #define SQL_DIAG_NATIVE_CODE                5       /* always 0 */
 #define SQL_DIAG_MESSAGE_TEXT               6       /* the message */
@@ -287,10 +363,15 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_DIAG_ROW_NUMBER                 (-1248) /* the row, or 0 */
 #define SQL_DIAG_COLUMN_NUMBER              (-1247) /* the column, or 0 */
 
-/* SQL_DIAG_DYNAMIC_FUNCTION_CODEs. The other statements have the codes from
+/*
+ * Dynamic function codes
+ * ~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The SQL_DIAG_DYNAMIC_FUNCTION_CODEs. The other statements have the codes from
  * ISO/IEC 9075-2: ALTER SEQUENCE (134), COMMIT WORK (11), CREATE SEQUENCE
  * (133), DROP SEQUENCE (135), ROLLBACK WORK (62) and START TRANSACTION (111).
- * EXPLAIN is -1. */
+ * EXPLAIN is -1.
+ */
 #define SQL_DIAG_UNKNOWN_STATEMENT 0  /* no statement */
 #define SQL_DIAG_ALTER_TABLE       4  /* ALTER TABLE */
 #define SQL_DIAG_DELETE_WHERE      19 /* DELETE */
@@ -304,20 +385,34 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_DIAG_UPDATE_WHERE      82 /* UPDATE */
 #define SQL_DIAG_SELECT_CURSOR     85 /* a query */
 
-/* Boolean values. */
+/*
+ * Boolean values
+ * ~~~~~~~~~~~~~~
+ */
 #define SQL_FALSE 0 /* false */
 #define SQL_TRUE  1 /* true */
 
-/* Environment attributes. */
+/*
+ * Environment attributes
+ * ~~~~~~~~~~~~~~~~~~~~~~
+ */
 #define SQL_ATTR_OUTPUT_NTS 10001 /* null terminate strings */
 
-/* Connection attributes. */
+/*
+ * Connection attributes
+ * ~~~~~~~~~~~~~~~~~~~~~
+ */
 #define SQL_ATTR_AUTO_IPD       10001 /* always SQL_TRUE */
 #define SQL_ATTR_SAVEPOINT_NAME 10027 /* a savepoint for SQLEndTran */
 #define SQL_ATTR_AUTOCOMMIT     102   /* see SQLSetConnectAttr */
 
-/* Connection attributes for vsql's connection options, see SQLSetConnectAttr.
- * Each is an SQLINTEGER. */
+/*
+ * Connection options
+ * ~~~~~~~~~~~~~~~~~~
+ *
+ * Connection attributes for vsql's connection options, see SQLSetConnectAttr.
+ * Each is an SQLINTEGER.
+ */
 #define SQL_ATTR_VSQL_LOCK_TIMEOUT         11100 /* milliseconds, 5000 */
 #define SQL_ATTR_VSQL_CREATE_INDEX_TIMEOUT 11101 /* milliseconds, 60000 */
 #define SQL_ATTR_VSQL_ISOLATION_LEVEL      11102 /* SQL_TRANSACTION_SERIALIZABLE */
@@ -325,11 +420,21 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_ATTR_VSQL_PAGE_SIZE            11104 /* octets, 4096 */
 #define SQL_ATTR_VSQL_FULL_FSYNC           11105 /* SQL_FALSE */
 
-/* SQL_ATTR_AUTOCOMMIT values. */
+/*
+ * Autocommit values
+ * ~~~~~~~~~~~~~~~~~
+ *
+ * The values of SQL_ATTR_AUTOCOMMIT.
+ */
 #define SQL_AUTOCOMMIT_OFF 0 /* the default */
 #define SQL_AUTOCOMMIT_ON  1 /* commit each statement */
 
-/* SQLEndTran CompletionTypes. */
+/*
+ * Completion types
+ * ~~~~~~~~~~~~~~~~
+ *
+ * The CompletionType of SQLEndTran.
+ */
 #define SQL_COMMIT                  0 /* commit */
 #define SQL_ROLLBACK                1 /* roll back */
 #define SQL_SAVEPOINT_NAME_ROLLBACK 2 /* roll back to a savepoint */
@@ -337,17 +442,32 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_COMMIT_AND_CHAIN        6 /* commit and start another */
 #define SQL_ROLLBACK_AND_CHAIN      7 /* roll back and start another */
 
-/* SQLStartTran AccessModes. */
+/*
+ * Access modes
+ * ~~~~~~~~~~~~
+ *
+ * The AccessMode of SQLStartTran.
+ */
 #define SQL_TRANSACTION_READ_ONLY  0x00000001L /* only read */
 #define SQL_TRANSACTION_READ_WRITE 0x00000002L /* read and write */
 
-/* SQLStartTran IsolationLevels. */
+/*
+ * Isolation levels
+ * ~~~~~~~~~~~~~~~~
+ *
+ * The IsolationLevel of SQLStartTran.
+ */
 #define SQL_TRANSACTION_READ_UNCOMMITTED 0x00000001L /* READ COMMITTED */
 #define SQL_TRANSACTION_READ_COMMITTED   0x00000002L /* READ COMMITTED */
 #define SQL_TRANSACTION_REPEATABLE_READ  0x00000004L /* SERIALIZABLE */
 #define SQL_TRANSACTION_SERIALIZABLE     0x00000008L /* SERIALIZABLE */
 
-/* SQLGetSessionInfo InfoTypes. */
+/*
+ * Session information types
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The InfoType of SQLGetSessionInfo.
+ */
 #define SQL_CURRENT_USER                    47    /* CURRENT_USER */
 #define SQL_CURRENT_DEFAULT_TRANSFORM_GROUP 20004 /* the default transform group */
 #define SQL_CURRENT_PATH                    20005 /* CURRENT_PATH */
@@ -355,25 +475,45 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_SESSION_USER                    20007 /* SESSION_USER */
 #define SQL_SYSTEM_USER                     20008 /* SYSTEM_USER */
 
-/* Special values for the catalog routines. */
+/*
+ * Catalog routine values
+ * ~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * Special values for the catalog routines.
+ */
 #define SQL_ALL_CATALOGS    "%" /* every catalog (SQLTables) */
 #define SQL_ALL_SCHEMAS     "%" /* every schema (SQLTables) */
 #define SQL_ALL_TABLE_TYPES "%" /* every table type (SQLTables) */
 #define SQL_ALL_TYPES       0   /* every data type (SQLGetTypeInfo) */
 
-/* UPDATE_RULE and DELETE_RULE of SQLForeignKeys. */
+/*
+ * Foreign key rules
+ * ~~~~~~~~~~~~~~~~~
+ *
+ * The UPDATE_RULE and DELETE_RULE of SQLForeignKeys.
+ */
 #define SQL_CASCADE     0 /* CASCADE */
 #define SQL_RESTRICT    1 /* RESTRICT */
 #define SQL_SET_NULL    2 /* SET NULL */
 #define SQL_NO_ACTION   3 /* NO ACTION */
 #define SQL_SET_DEFAULT 4 /* SET DEFAULT */
 
-/* DEFERABILITY of SQLForeignKeys. */
+/*
+ * Foreign key deferrability
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The DEFERABILITY of SQLForeignKeys.
+ */
 #define SQL_INITIALLY_DEFERRED  5 /* DEFERRABLE INITIALLY DEFERRED */
 #define SQL_INITIALLY_IMMEDIATE 6 /* DEFERRABLE INITIALLY IMMEDIATE */
 #define SQL_NOT_DEFERRABLE      7 /* NOT DEFERRABLE */
 
-/* SQLSpecialColumns IdentifierType, Scope and PSEUDO_COLUMN. */
+/*
+ * Special column values
+ * ~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The IdentifierType, Scope and PSEUDO_COLUMN of SQLSpecialColumns.
+ */
 #define SQL_BEST_ROWID        1 /* the columns that identify a row */
 #define SQL_SCOPE_CURROW      0 /* valid for the current row */
 #define SQL_SCOPE_TRANSACTION 1 /* valid for the transaction */
@@ -382,32 +522,37 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_PC_NOT_PSEUDO     1 /* a real column */
 #define SQL_PC_PSEUDO         2 /* not used */
 
-/* SQLGetInfo InfoTypes. */
+/*
+ * Information types
+ * ~~~~~~~~~~~~~~~~~
+ *
+ * The InfoType of SQLGetInfo.
+ */
 #define SQL_MAXIMUM_DRIVER_CONNECTIONS    0     /* SMALLINT, 0 (no limit) */
 #define SQL_MAXIMUM_CONCURRENT_ACTIVITIES 1     /* SMALLINT, 0 (no limit) */
 #define SQL_DATA_SOURCE_NAME              2     /* the ServerName */
-#define SQL_FETCH_DIRECTION               8     /* INTEGER, SQL_FD_FETCH_* */
+#define SQL_FETCH_DIRECTION               8     /* INTEGER, ``SQL_FD_FETCH_*`` */
 #define SQL_SERVER_NAME                   13    /* the ServerName */
 #define SQL_SEARCH_PATTERN_ESCAPE         14    /* "\\" */
 #define SQL_DBMS_NAME                     17    /* "vsql" */
 #define SQL_DBMS_VERSION                  18    /* "01.02.0003" */
-#define SQL_CURSOR_COMMIT_BEHAVIOR        23    /* SMALLINT, SQL_CB_* */
+#define SQL_CURSOR_COMMIT_BEHAVIOR        23    /* SMALLINT, ``SQL_CB_*`` */
 #define SQL_DATA_SOURCE_READ_ONLY         25    /* "N" */
-#define SQL_DEFAULT_TRANSACTION_ISOLATION 26    /* INTEGER, SQL_TRANSACTION_* */
-#define SQL_IDENTIFIER_CASE               28    /* SMALLINT, SQL_IC_* */
+#define SQL_DEFAULT_TRANSACTION_ISOLATION 26    /* INTEGER, ``SQL_TRANSACTION_*`` */
+#define SQL_IDENTIFIER_CASE               28    /* SMALLINT, ``SQL_IC_*`` */
 #define SQL_MAXIMUM_COLUMN_NAME_LENGTH    30    /* SMALLINT, 128 */
 #define SQL_MAXIMUM_CURSOR_NAME_LENGTH    31    /* SMALLINT, 128 */
 #define SQL_MAXIMUM_SCHEMA_NAME_LENGTH    32    /* SMALLINT, 128 */
 #define SQL_MAXIMUM_CATALOG_NAME_LENGTH   34    /* SMALLINT, 128 */
 #define SQL_MAXIMUM_TABLE_NAME_LENGTH     35    /* SMALLINT, 128 */
-#define SQL_SCROLL_CONCURRENCY            43    /* INTEGER, SQL_SCCO_* */
-#define SQL_TRANSACTION_CAPABLE           46    /* SMALLINT, SQL_TC_* */
+#define SQL_SCROLL_CONCURRENCY            43    /* INTEGER, ``SQL_SCCO_*`` */
+#define SQL_TRANSACTION_CAPABLE           46    /* SMALLINT, ``SQL_TC_*`` */
 #define SQL_USER_NAME                     47    /* "" (no users) */
-#define SQL_TRANSACTION_ISOLATION_OPTION  72    /* INTEGER, SQL_TRANSACTION_* */
+#define SQL_TRANSACTION_ISOLATION_OPTION  72    /* INTEGER, ``SQL_TRANSACTION_*`` */
 #define SQL_INTEGRITY                     73    /* "Y" */
-#define SQL_GETDATA_EXTENSIONS            81    /* INTEGER, SQL_GD_* */
-#define SQL_NULL_COLLATION                85    /* SMALLINT, SQL_NC_* */
-#define SQL_ALTER_TABLE                   86    /* INTEGER, SQL_AT_* */
+#define SQL_GETDATA_EXTENSIONS            81    /* INTEGER, ``SQL_GD_*`` */
+#define SQL_NULL_COLLATION                85    /* SMALLINT, ``SQL_NC_*`` */
+#define SQL_ALTER_TABLE                   86    /* INTEGER, ``SQL_AT_*`` */
 #define SQL_ORDER_BY_COLUMNS_IN_SELECT    90    /* "N" */
 #define SQL_SPECIAL_CHARACTERS            94    /* "" */
 #define SQL_MAXIMUM_COLUMNS_IN_GROUP_BY   97    /* SMALLINT, 0 (no limit) */
@@ -416,7 +561,7 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_MAXIMUM_COLUMNS_IN_TABLE      101   /* SMALLINT, 1600 */
 #define SQL_MAXIMUM_TABLES_IN_SELECT      106   /* SMALLINT, 0 (no limit) */
 #define SQL_MAXIMUM_USER_NAME_LENGTH      107   /* SMALLINT, 0 (no limit) */
-#define SQL_OUTER_JOIN_CAPABILITIES       115   /* INTEGER, SQL_OUTER_JOIN_* */
+#define SQL_OUTER_JOIN_CAPABILITIES       115   /* INTEGER, ``SQL_OUTER_JOIN_*`` */
 #define SQL_CURSOR_SENSITIVITY            10001 /* INTEGER, SQL_INSENSITIVE */
 #define SQL_DESCRIBE_PARAMETER            10002 /* "N" */
 #define SQL_CATALOG_NAME                  10003 /* "Y" */
@@ -436,7 +581,12 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_MAXIMUM_STMT_OCTETS_DATA      20001 /* SMALLINT, 0 (no limit) */
 #define SQL_MAXIMUM_STMT_OCTETS_SCHEMA    20002 /* SMALLINT, 0 (no limit) */
 
-/* SQLGetInfo values. */
+/*
+ * Information values
+ * ~~~~~~~~~~~~~~~~~~
+ *
+ * The values that SQLGetInfo returns.
+ */
 #define SQL_AT_ADD_COLUMN                 0x00000001L /* ADD COLUMN */
 #define SQL_AT_DROP_COLUMN                0x00000002L /* DROP COLUMN */
 #define SQL_AT_ALTER_COLUMN               0x00000004L /* ALTER COLUMN */
@@ -476,7 +626,12 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_TC_DDL_COMMIT                 3           /* DDL commits */
 #define SQL_TC_DDL_IGNORE                 4           /* DDL is ignored */
 
-/* SQLGetFunctions FunctionIds. */
+/*
+ * Function identifiers
+ * ~~~~~~~~~~~~~~~~~~~~
+ *
+ * The FunctionId of SQLGetFunctions.
+ */
 #define SQL_API_SQLALLOCCONNECT     1    /* supported */
 #define SQL_API_SQLALLOCENV         2    /* supported */
 #define SQL_API_SQLALLOCHANDLE      1001 /* supported */
@@ -541,12 +696,22 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_API_SQLTABLEPRIVILEGES  70   /* not supported */
 #define SQL_API_SQLTABLES           54   /* supported */
 
-/* SQLBindParameter InputOutputModes. */
+/*
+ * Parameter modes
+ * ~~~~~~~~~~~~~~~
+ *
+ * The InputOutputMode of SQLBindParameter.
+ */
 #define SQL_PARAM_MODE_IN    1 /* an input parameter */
 #define SQL_PARAM_MODE_INOUT 2 /* the same as an input parameter */
 #define SQL_PARAM_MODE_OUT   4 /* not supported */
 
-/* SQLFetchScroll FetchOrientations. */
+/*
+ * Fetch orientations
+ * ~~~~~~~~~~~~~~~~~~
+ *
+ * The FetchOrientation of SQLFetchScroll.
+ */
 #define SQL_FETCH_NEXT     1 /* the next rowset */
 #define SQL_FETCH_FIRST    2 /* the first rowset */
 #define SQL_FETCH_LAST     3 /* the last rowset */
@@ -554,13 +719,21 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_FETCH_ABSOLUTE 5 /* from the first (or last) row */
 #define SQL_FETCH_RELATIVE 6 /* from the first row of the rowset */
 
-/* The status of each row of a rowset (SQL_DESC_ARRAY_STATUS_POINTER). */
+/*
+ * Row status values
+ * ~~~~~~~~~~~~~~~~~
+ *
+ * The status of each row of a rowset (SQL_DESC_ARRAY_STATUS_POINTER).
+ */
 #define SQL_ROW_SUCCESS           0 /* fetched */
 #define SQL_ROW_NO_ROW            3 /* there isn't a row */
 #define SQL_ROW_ERROR             5 /* couldn't be fetched */
 #define SQL_ROW_SUCCESS_WITH_INFO 6 /* fetched with a warning */
 
-/* Statement attributes. */
+/*
+ * Statement attributes
+ * ~~~~~~~~~~~~~~~~~~~~
+ */
 #define SQL_ATTR_CURSOR_HOLDABLE     (-3)  /* SQL_HOLDABLE (the default) */
 #define SQL_ATTR_CURSOR_SENSITIVITY  (-2)  /* SQL_ASENSITIVE (the default) */
 #define SQL_ATTR_CURSOR_SCROLLABLE   (-1)  /* SQL_NONSCROLLABLE (the default) */
@@ -572,7 +745,12 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_ATTR_CURRENT_OF_POSITION 10027 /* the row of the rowset */
 #define SQL_ATTR_NEST_DESCRIPTOR     10029 /* SQL_FALSE (the default) */
 
-/* Values of the cursor statement attributes. */
+/*
+ * Cursor attribute values
+ * ~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The values of the cursor statement attributes.
+ */
 #define SQL_NONSCROLLABLE 0 /* only SQL_FETCH_NEXT */
 #define SQL_SCROLLABLE    1 /* any fetch orientation */
 #define SQL_ASENSITIVE    0 /* may see changes (but doesn't) */
@@ -581,10 +759,13 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_NONHOLDABLE   0 /* closed by a commit */
 #define SQL_HOLDABLE      1 /* stays open after a commit */
 
-/* Descriptor header fields. */
+/*
+ * Descriptor header fields
+ * ~~~~~~~~~~~~~~~~~~~~~~~~
+ */
 #define SQL_DESC_ARRAY_SIZE             20   /* the number of rows */
 #define SQL_DESC_ARRAY_STATUS_POINTER   21   /* SQLINTEGER[] row statuses */
-#define SQL_DESC_ROWS_PROCESSED_POINTER 34   /* SQLINTEGER * rows fetched */
+#define SQL_DESC_ROWS_PROCESSED_POINTER 34   /* ``SQLINTEGER *`` rows fetched */
 #define SQL_DESC_COUNT                  1001 /* the number of records */
 #define SQL_DESC_KEY_TYPE               1029
 #define SQL_DESC_DYNAMIC_FUNCTION       1031 /* the statement */
@@ -592,16 +773,19 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_DESC_TOP_LEVEL_COUNT        1044 /* the number of columns */
 #define SQL_DESC_ALLOC_TYPE             1099 /* SQL_DESC_ALLOC_AUTO or USER */
 
-/* Descriptor record fields. */
+/*
+ * Descriptor record fields
+ * ~~~~~~~~~~~~~~~~~~~~~~~~
+ */
 #define SQL_DESC_DATETIME_INTERVAL_PRECISION  26   /* SQLINTEGER leading precision */
 #define SQL_DESC_TYPE                         1002 /* the data type */
 #define SQL_DESC_LENGTH                       1003 /* in characters */
-#define SQL_DESC_OCTET_LENGTH_POINTER         1004 /* SQLINTEGER *length */
+#define SQL_DESC_OCTET_LENGTH_POINTER         1004 /* ``SQLINTEGER *`` length */
 #define SQL_DESC_PRECISION                    1005 /* the precision */
 #define SQL_DESC_SCALE                        1006 /* the scale */
 #define SQL_DESC_DATETIME_INTERVAL_CODE       1007 /* such as SQL_CODE_DATE */
 #define SQL_DESC_NULLABLE                     1008 /* SQL_NULLABLE */
-#define SQL_DESC_INDICATOR_POINTER            1009 /* SQLINTEGER * indicator */
+#define SQL_DESC_INDICATOR_POINTER            1009 /* ``SQLINTEGER *`` indicator */
 #define SQL_DESC_DATA_POINTER                 1010 /* the value */
 #define SQL_DESC_NAME                         1011 /* the name of the column */
 #define SQL_DESC_UNNAMED                      1012 /* SQL_UNNAMED or SQL_NAMED */
@@ -634,13 +818,21 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_DESC_RETURNED_CARDINALITY_POINTER 1043 /* not used */
 #define SQL_DESC_USER_DEFINED_TYPE_CODE       1045 /* not used */
 
-/* Other descriptor values. */
+/*
+ * Other descriptor values
+ * ~~~~~~~~~~~~~~~~~~~~~~~
+ */
 #define SQL_DESC_ALLOC_AUTO 1 /* allocated with a statement */
 #define SQL_DESC_ALLOC_USER 2 /* allocated with SQLAllocHandle */
 #define SQL_NAMED           0 /* the column has a name */
 #define SQL_UNNAMED         1 /* the column doesn't have a name */
 
-/* SQLFreeStmt options (and their ODBC names). */
+/*
+ * Free statement options
+ * ~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The Option of SQLFreeStmt (and their ODBC names).
+ */
 #define SQL_CLOSE_CURSOR      0 /* close the cursor */
 #define SQL_FREE_HANDLE       1 /* free the statement */
 #define SQL_UNBIND_COLUMNS    2 /* unbind every column */
@@ -651,9 +843,17 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_UNBIND            2 /* SQL_UNBIND_COLUMNS */
 #define SQL_RESET_PARAMS      3 /* SQL_UNBIND_PARAMETERS */
 
-/* Nullability. */
+/*
+ * Nullability
+ * ~~~~~~~~~~~
+ */
 #define SQL_NO_NULLS 0 /* the column is never NULL */
 #define SQL_NULLABLE 1 /* the column may be NULL */
+
+/*
+ * Routines
+ * --------
+ */
 
 /*
  * SQLAllocConnect is the same as SQLAllocHandle(SQL_HANDLE_DBC,
@@ -679,6 +879,8 @@ SQLRETURN SQLAllocEnv(
  * connection. InputHandle is SQL_NULL_HANDLE for an environment, otherwise
  * it's the environment or connection to allocate it for. Each handle must be
  * freed with SQLFreeHandle.
+ *
+ * For example::
  *
  *   SQLHENV env;
  *   SQLHDBC dbc;
@@ -729,20 +931,20 @@ SQLRETURN SQLBindCol(
  * ValueType, see SQLGetData) is cast to that type, and then to the type of the
  * dynamic parameter (see SQLPrepare).
  *
- * For a SQL_INTERVAL_* ParameterType, ColumnSize is the length in characters of
- * the whole value as it's written: the digits of the leading field, plus the
- * rest of its fields with their separators (3 for each of "-MM", " HH" and
- * ":MM", so 9 for " HH:MM:SS"), plus the fractional seconds (DecimalDigits and
- * 1 for the period), plus 1 if the value starts with a sign. For example,
- * "1000-02" is 7 for SQL_INTERVAL_YEAR_TO_MONTH, and "-1000-02" is 8. The
- * leading field precision is what's left of ColumnSize, and it can be at most
- * 8. So ColumnSize can be anything from the length of the value up to the
+ * For a ``SQL_INTERVAL_*`` ParameterType, ColumnSize is the length in
+ * characters of the whole value as it's written: the digits of the leading
+ * field, plus the rest of its fields with their separators (3 for each of
+ * "-MM", " HH" and ":MM", so 9 for " HH:MM:SS"), plus the fractional seconds
+ * (DecimalDigits and 1 for the period), plus 1 if the value starts with a sign.
+ * For example, "1000-02" is 7 for SQL_INTERVAL_YEAR_TO_MONTH, and "-1000-02" is
+ * 8. The leading field precision is what's left of ColumnSize, and it can be at
+ * most 8. So ColumnSize can be anything from the length of the value up to the
  * length of the largest value of the type: 11 for YEAR(8) TO MONTH or 24 for
- * DAY(8) TO SECOND(6), and 1 more if the value has a sign. A smaller
- * ColumnSize is 22006 and a larger one (or 0) is 07001, both from SQLExecute
- * since SQLBindParameter always succeeds. SQLDescribeCol reports the largest
- * length with a sign (12 and 25 here), which can be passed to
- * SQLBindParameter for a value with a sign, or reduced by 1 for one without.
+ * DAY(8) TO SECOND(6), and 1 more if the value has a sign. A smaller ColumnSize
+ * is 22006 and a larger one (or 0) is 07001, both from SQLExecute since
+ * SQLBindParameter always succeeds. SQLDescribeCol reports the largest length
+ * with a sign (12 and 25 here), which can be passed to SQLBindParameter for a
+ * value with a sign, or reduced by 1 for one without.
  *
  * Like any CAST, a character or binary string that's too long for either type
  * is cut to its length with a warning (SQL_SUCCESS_WITH_INFO and 01004, string
@@ -762,6 +964,8 @@ SQLRETURN SQLBindCol(
  * SQLParamData and SQLPutData. BufferLength is the size of ParameterValue.
  * InputOutputMode must be SQL_PARAM_MODE_IN (or SQL_PARAM_MODE_INOUT, which is
  * the same).
+ *
+ * For example::
  *
  *   SQLINTEGER x = 123;
  *
@@ -784,10 +988,16 @@ SQLRETURN SQLBindParameter(
 );
 
 /*
- * SQLCancel cancels a routine that's running on the statement. libvsql isn't
- * thread safe, so there's never one running and SQLCancel only clears the
- * diagnostics of the statement. It also ends a statement that's waiting for
- * the values of its SQL_DATA_AT_EXEC parameters (see SQLParamData).
+ * SQLCancel cancels a routine that's running on the statement on another
+ * thread, without waiting for it. If that routine is executing a statement
+ * (such as with SQLExecDirect), the statement stops soon after, even when it's
+ * waiting for another connection's transaction to finish, and the routine
+ * returns SQL_ERROR with HY008 (operation canceled). The statement has no
+ * effect, and the transaction it's in continues.
+ *
+ * Otherwise, SQLCancel clears the diagnostics of the statement, and ends a
+ * statement that's waiting for the values of its SQL_DATA_AT_EXEC parameters
+ * (see SQLParamData).
  */
 SQLRETURN SQLCancel(
     SQLHSTMT StatementHandle
@@ -796,6 +1006,8 @@ SQLRETURN SQLCancel(
 /*
  * SQLCloseCursor closes the cursor opened by SQLExecDirect so that the
  * statement can be used to execute another statement.
+ *
+ * For example::
  *
  *   SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
  *   SQLFetch(stmt);
@@ -813,6 +1025,8 @@ SQLRETURN SQLCloseCursor(
  * SQL_CHAR), and any other field in NumericAttribute. SQL_DESC_TYPE is the
  * same as the DataType of SQLDescribeCol (such as SQL_TYPE_DATE). It returns
  * SQL_NO_DATA for a column after the last one.
+ *
+ * For example::
  *
  *   SQLINTEGER nullable;
  *
@@ -861,6 +1075,8 @@ SQLRETURN SQLColumnPrivileges(
  * SQL_ATTR_METADATA_ID is SQL_TRUE, they are identifiers instead: they can't
  * be null pointers, and they're case insensitive unless they're quoted.
  *
+ * For example::
+ *
  *   SQLColumns(stmt, NULL, 0, NULL, 0, (SQLCHAR *)"FOO", SQL_NTS, NULL, 0);
  *   while (SQLFetch(stmt) == SQL_SUCCESS) {
  *     SQLGetData(stmt, 4, SQL_CHAR, name, sizeof(name), NULL);
@@ -892,6 +1108,8 @@ SQLRETURN SQLColumns(
  * statement on another connection starts a branch of it there, and SQLEndTran
  * with any of them ends every branch.
  *
+ * For example::
+ *
  *   SQLConnect(dbc, (SQLCHAR *)"test.vsql", SQL_NTS, NULL, 0, NULL, 0);
  */
 SQLRETURN SQLConnect(
@@ -919,6 +1137,8 @@ SQLRETURN SQLCopyDesc(
  * file path: "DEFAULT" and ":memory:" (both are new in-memory databases).
  * Direction is SQL_FETCH_FIRST or SQL_FETCH_NEXT, and SQL_NO_DATA is returned
  * after the last one.
+ *
+ * For example::
  *
  *   SQLCHAR name[129], description[256];
  *
@@ -948,6 +1168,8 @@ SQLRETURN SQLDataSources(
  * or NUMERIC, or the fractional seconds of a datetime. Nullable is SQL_NO_NULLS
  * or SQL_NULLABLE. These are from the IRD, see SQLGetDescField.
  *
+ * For example::
+ *
  *   SQLCHAR name[128];
  *   SQLSMALLINT type, digits, nullable;
  *   SQLINTEGER size;
@@ -973,6 +1195,8 @@ SQLRETURN SQLDescribeCol(
  * connection. A transaction must be committed or rolled back with SQLEndTran
  * first. The connection can then be freed, or connected again.
  *
+ * For example::
+ *
  *   SQLDisconnect(dbc);
  *   SQLFreeHandle(SQL_HANDLE_DBC, dbc);
  */
@@ -987,12 +1211,29 @@ SQLRETURN SQLDisconnect(
  * SQL_ROLLBACK_AND_CHAIN also start a new transaction. A rollback closes every
  * cursor of the connection, but a commit doesn't.
  *
+ * A transaction can span more than one connection of an environment: while one
+ * connection has a transaction, the first statement on another one starts a
+ * part of it there, with the same access mode and isolation level (unless SET
+ * LOCAL TRANSACTION changes them first). SQLEndTran with any of those
+ * connections (or with the environment) ends every part. A commit checks the
+ * deferred constraints of every part first, and if any of them fail, every part
+ * is rolled back. Committing more than one database isn't atomic, though: if
+ * committing one of them fails after that (such as because of a disk error),
+ * the ones before it stay committed.
+ *
+ * A statement that fails with a transaction rollback (class 40, such as a 40001
+ * serialization failure) rolls back the whole transaction straight away.
+ * SQL_COMMIT (or SQL_COMMIT_AND_CHAIN) after it fails with the same SQLSTATE,
+ * rather than succeeding without committing anything. SQL_ROLLBACK succeeds,
+ * and so does starting another transaction.
  * SQL_SAVEPOINT_NAME_ROLLBACK and SQL_SAVEPOINT_NAME_RELEASE use the savepoint in
  * SQL_ATTR_SAVEPOINT_NAME, of a connection (SQL_HANDLE_DBC) only. It's 3B001 if it
  * doesn't exist. A savepoint is made by SQLExecDirect with SAVEPOINT. A rollback
  * closes every cursor of the connection that isn't holdable. This is the only way
  * to roll back to a savepoint, since SQLExecDirect can't execute ROLLBACK TO
  * SAVEPOINT (42000).
+ *
+ * For example::
  *
  *   SQLExecDirect(stmt, (SQLCHAR *)"SAVEPOINT a", SQL_NTS);
  *   SQLSetConnectAttr(dbc, SQL_ATTR_SAVEPOINT_NAME, (SQLPOINTER) "a", SQL_NTS);
@@ -1015,6 +1256,8 @@ SQLRETURN SQLEndTran(
  * otherwise EnvironmentHandle if ConnectionHandle is SQL_NULL_HANDLE. It
  * returns SQL_NO_DATA (and Sqlstate is "00000") after the last record. The
  * other arguments are the same as SQLGetDiagRec.
+ *
+ * For example::
  *
  *   SQLCHAR sqlstate[6], msg[256];
  *
@@ -1049,6 +1292,8 @@ SQLRETURN SQLError(
  * UPDATE that doesn't change any rows returns SQL_NO_DATA (with no status
  * record).
  *
+ * For example::
+ *
  *   SQLExecDirect(stmt, (SQLCHAR *)"CREATE TABLE foo (x DOUBLE PRECISION)",
  *                 SQL_NTS);
  *   SQLExecDirect(stmt, (SQLCHAR *)"INSERT INTO foo (x) VALUES (1.23)",
@@ -1082,6 +1327,8 @@ SQLRETURN SQLExecute(
  * (such as a number that's out of range) is SQL_ROW_ERROR and returns
  * SQL_SUCCESS_WITH_INFO (or SQL_ERROR if no rows could be fetched), and its
  * diagnostics have the SQL_DIAG_ROW_NUMBER and SQL_DIAG_COLUMN_NUMBER.
+ *
+ * For example::
  *
  *   SQLRETURN rc;
  *   SQLDOUBLE x;
@@ -1155,6 +1402,8 @@ SQLRETURN SQLFreeEnv(
  * disconnected first, and an environment can only be freed after its
  * connections. Freeing a statement closes its cursor.
  *
+ * For example::
+ *
  *   SQLFreeHandle(SQL_HANDLE_STMT, stmt);
  *   SQLDisconnect(dbc);
  *   SQLFreeHandle(SQL_HANDLE_DBC, dbc);
@@ -1168,11 +1417,17 @@ SQLRETURN SQLFreeHandle(
 /*
  * SQLFreeStmt does one of the following, depending on Option:
  *
- *   SQL_CLOSE_CURSOR       closes the cursor, if there is one
- *   SQL_FREE_HANDLE        the same as SQLFreeHandle(SQL_HANDLE_STMT, ...)
- *   SQL_UNBIND_COLUMNS     unbinds every column
- *   SQL_UNBIND_PARAMETERS  unbinds every parameter
- *   SQL_REALLOCATE         closes the cursor and forgets the statement
+ * =====================  ===============================================
+ * Option                 What it does
+ * =====================  ===============================================
+ * SQL_CLOSE_CURSOR       closes the cursor, if there is one
+ * SQL_FREE_HANDLE        the same as SQLFreeHandle(SQL_HANDLE_STMT, ...)
+ * SQL_UNBIND_COLUMNS     unbinds every column
+ * SQL_UNBIND_PARAMETERS  unbinds every parameter
+ * SQL_REALLOCATE         closes the cursor and forgets the statement
+ * =====================  ===============================================
+ *
+ * For example::
  *
  *   SQLFreeStmt(stmt, SQL_CLOSE_CURSOR);
  */
@@ -1184,10 +1439,14 @@ SQLRETURN SQLFreeStmt(
 /*
  * SQLGetConnectAttr reads an attribute of a connection:
  *
- *   SQL_ATTR_AUTO_IPD        SQLINTEGER, always SQL_TRUE
- *   SQL_ATTR_SAVEPOINT_NAME  string, see SQLGetData for SQL_CHAR
- *   SQL_ATTR_AUTOCOMMIT      SQLINTEGER, SQL_AUTOCOMMIT_OFF or _ON
- *   SQL_ATTR_VSQL_...        SQLINTEGER, see SQLSetConnectAttr
+ * =======================  ===================================================
+ * Attribute                Value
+ * =======================  ===================================================
+ * SQL_ATTR_AUTO_IPD        SQLINTEGER, always SQL_TRUE
+ * SQL_ATTR_SAVEPOINT_NAME  string, see SQLGetData for SQL_CHAR
+ * SQL_ATTR_AUTOCOMMIT      SQLINTEGER, SQL_AUTOCOMMIT_OFF or SQL_AUTOCOMMIT_ON
+ * ``SQL_ATTR_VSQL_*``      SQLINTEGER, see SQLSetConnectAttr
+ * =======================  ===================================================
  *
  * BufferLength and StringLength are only used for a string.
  */
@@ -1215,14 +1474,18 @@ SQLRETURN SQLGetCursorName(
  * SQLGetData reads a column (starting at 1) of the fetched row, converted to
  * TargetType:
  *
- *   SQL_CHAR      char[BufferLength], null terminated
- *   SQL_SMALLINT  SQLSMALLINT
- *   SQL_INTEGER   SQLINTEGER
- *   SQL_BIGINT    SQLBIGINT
- *   SQL_REAL      SQLREAL
- *   SQL_DOUBLE    SQLDOUBLE
- *   SQL_DEFAULT   the type of the column
- *   SQL_ARD_TYPE  the SQL_DESC_TYPE of the column in the ARD
+ * ============  ==========================================
+ * TargetType    C type
+ * ============  ==========================================
+ * SQL_CHAR      char[BufferLength], null terminated
+ * SQL_SMALLINT  SQLSMALLINT
+ * SQL_INTEGER   SQLINTEGER
+ * SQL_BIGINT    SQLBIGINT
+ * SQL_REAL      SQLREAL
+ * SQL_DOUBLE    SQLDOUBLE
+ * SQL_DEFAULT   the type of the column
+ * SQL_ARD_TYPE  the SQL_DESC_TYPE of the column in the ARD
+ * ============  ==========================================
  *
  * The SQL_DESC_TYPE of the column in the ARD (if it has a record for the
  * column) is set to TargetType. A column that's bound in the ARD can't be read
@@ -1233,6 +1496,8 @@ SQLRETURN SQLGetCursorName(
  * NULL), otherwise it's set to the length of the string still to be read (or
  * 0 for a number). A string that doesn't fit returns SQL_SUCCESS_WITH_INFO,
  * and calling SQLGetData again for the same column reads the next piece.
+ *
+ * For example::
  *
  *   char buf[6];
  *   SQLINTEGER ind;
@@ -1269,10 +1534,16 @@ SQLRETURN SQLGetData(
  *
  * Each statement has four descriptors, which are its attributes:
  *
- *   SQL_ATTR_APP_ROW_DESC    the ARD, which binds the columns
- *   SQL_ATTR_APP_PARAM_DESC  the APD, which binds the parameters
- *   SQL_ATTR_IMP_ROW_DESC    the IRD, which describes the columns
- *   SQL_ATTR_IMP_PARAM_DESC  the IPD, which describes the parameters
+ * =======================  =======================================
+ * Attribute                Descriptor
+ * =======================  =======================================
+ * SQL_ATTR_APP_ROW_DESC    the ARD, which binds the columns
+ * SQL_ATTR_APP_PARAM_DESC  the APD, which binds the parameters
+ * SQL_ATTR_IMP_ROW_DESC    the IRD, which describes the columns
+ * SQL_ATTR_IMP_PARAM_DESC  the IPD, which describes the parameters
+ * =======================  =======================================
+ *
+ * For example::
  *
  *   SQLHDESC ird;
  *   SQLSMALLINT type;
@@ -1324,34 +1595,44 @@ SQLRETURN SQLGetDescRec(
  * BufferLength. StringLength may be a null pointer, otherwise it's set to the
  * length of the whole string. The fields are:
  *
- *   SQL_DIAG_NUMBER                    the number of records
- *   SQL_DIAG_RETURNCODE                what the routine returned
- *   SQL_DIAG_ROW_COUNT                 see SQLRowCount (only for statements)
- *   SQL_DIAG_DYNAMIC_FUNCTION          such as "INSERT", or "" if the routine
- *                                      didn't execute a statement
- *   SQL_DIAG_DYNAMIC_FUNCTION_CODE     such as SQL_DIAG_INSERT, or 0
- *   SQL_DIAG_TRANSACTIONS_COMMITTED    transactions committed by the routine
- *   SQL_DIAG_TRANSACTIONS_ROLLED_BACK  transactions rolled back by the routine
- *   SQL_DIAG_TRANSACTION_ACTIVE        1 if a transaction is active, or 0
- *   SQL_DIAG_MORE                      1 if the statement raised more conditions
- *                                      than DIAGNOSTICS SIZE, or 0
+ * =================================  =========================================
+ * Header field                       Value
+ * =================================  =========================================
+ * SQL_DIAG_NUMBER                    the number of records
+ * SQL_DIAG_RETURNCODE                what the routine returned
+ * SQL_DIAG_ROW_COUNT                 see SQLRowCount (only for statements)
+ * SQL_DIAG_DYNAMIC_FUNCTION          such as "INSERT", or "" if the routine
+ *                                    didn't execute a statement
+ * SQL_DIAG_DYNAMIC_FUNCTION_CODE     such as SQL_DIAG_INSERT, or 0
+ * SQL_DIAG_TRANSACTIONS_COMMITTED    transactions committed by the routine
+ * SQL_DIAG_TRANSACTIONS_ROLLED_BACK  transactions rolled back by the routine
+ * SQL_DIAG_TRANSACTION_ACTIVE        1 if a transaction is active, or 0
+ * SQL_DIAG_MORE                      1 if the statement raised more conditions
+ *                                    than DIAGNOSTICS SIZE, or 0
+ * =================================  =========================================
  *
- *   SQL_DIAG_SQLSTATE                  the SQLSTATE
- *   SQL_DIAG_MESSAGE_TEXT              the message
- *   SQL_DIAG_MESSAGE_LENGTH            the length of the message in characters
- *   SQL_DIAG_MESSAGE_OCTET_LENGTH      the length of the message in octets
- *   SQL_DIAG_CLASS_ORIGIN              "ISO 9075" if the class of the SQLSTATE
- *                                      is from the standard, otherwise "vsql"
- *   SQL_DIAG_SUBCLASS_ORIGIN           the same, for the subclass
- *   SQL_DIAG_SERVER_NAME               the ServerName of the connection
- *   SQL_DIAG_CONNECTION_NAME           the same as SQL_DIAG_SERVER_NAME
- *   SQL_DIAG_CONDITION_NUMBER          the record number
- *   SQL_DIAG_COLUMN_NUMBER             the column, or 0
- *   SQL_DIAG_ROW_NUMBER                the row, or 0
- *   SQL_DIAG_NATIVE_CODE               always 0
+ * =============================  ==========================================
+ * Record field                   Value
+ * =============================  ==========================================
+ * SQL_DIAG_SQLSTATE              the SQLSTATE
+ * SQL_DIAG_MESSAGE_TEXT          the message
+ * SQL_DIAG_MESSAGE_LENGTH        the length of the message in characters
+ * SQL_DIAG_MESSAGE_OCTET_LENGTH  the length of the message in octets
+ * SQL_DIAG_CLASS_ORIGIN          "ISO 9075" if the class of the SQLSTATE is
+ *                                from the standard, otherwise "vsql"
+ * SQL_DIAG_SUBCLASS_ORIGIN       the same, for the subclass
+ * SQL_DIAG_SERVER_NAME           the ServerName of the connection
+ * SQL_DIAG_CONNECTION_NAME       the same as SQL_DIAG_SERVER_NAME
+ * SQL_DIAG_CONDITION_NUMBER      the record number
+ * SQL_DIAG_COLUMN_NUMBER         the column, or 0
+ * SQL_DIAG_ROW_NUMBER            the row, or 0
+ * SQL_DIAG_NATIVE_CODE           always 0
+ * =============================  ==========================================
  *
  * Every other record field is "" (or 0 for
  * SQL_DIAG_PARAMETER_ORDINAL_POSITION).
+ *
+ * For example::
  *
  *   SQLINTEGER rows;
  *
@@ -1375,6 +1656,8 @@ SQLRETURN SQLGetDiagField(
  * more records. Sqlstate needs room for 6 octets. The message is null
  * terminated and truncated to fit in BufferLength. Sqlstate, NativeError,
  * MessageText and TextLength may each be a null pointer.
+ *
+ * For example::
  *
  *   SQLCHAR sqlstate[6], msg[256];
  *
@@ -1402,6 +1685,8 @@ SQLRETURN SQLGetDiagRec(
  * SQL_ATTR_OUTPUT_NTS (an SQLINTEGER), see SQLSetEnvAttr. BufferLength and
  * StringLength are not used.
  *
+ * For example::
+ *
  *   SQLINTEGER nts;
  *
  *   SQLGetEnvAttr(env, SQL_ATTR_OUTPUT_NTS, &nts, 0, NULL);
@@ -1421,6 +1706,8 @@ SQLRETURN SQLGetEnvAttr(
  * from the INFORMATION_SCHEMA.SQL_FEATURES view. See
  * https://vsql.readthedocs.io/en/latest/sql-compliance.html
  *
+ * For example::
+ *
  *   SQLSMALLINT supported;
  *
  *   SQLGetFeatureInfo(dbc, (SQLCHAR *)"FEATURE", SQL_NTS, (SQLCHAR *)"E011",
@@ -1438,8 +1725,10 @@ SQLRETURN SQLGetFeatureInfo(
 );
 
 /*
- * SQLGetFunctions sets Supported to 1 if a routine (one of the SQL_API_*
+ * SQLGetFunctions sets Supported to 1 if a routine (one of the ``SQL_API_*``
  * FunctionIds) is supported, otherwise 0.
+ *
+ * For example::
  *
  *   SQLSMALLINT supported;
  *
@@ -1456,6 +1745,8 @@ SQLRETURN SQLGetFunctions(
  * of the SQLGetInfo InfoTypes, and each one is a string (written like
  * SQLGetData, with BufferLength and StringLength), an SQLSMALLINT or an
  * SQLINTEGER (see the constants).
+ *
+ * For example::
  *
  *   SQLCHAR version[64];
  *   SQLSMALLINT max_name;
@@ -1606,6 +1897,8 @@ SQLRETURN SQLNextResult(
  * SQLNumResultCols sets ColumnCount to the number of columns of the cursor, or
  * 0 for a statement that isn't a query.
  *
+ * For example::
+ *
  *   SQLSMALLINT columns;
  *
  *   SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
@@ -1628,6 +1921,8 @@ SQLRETURN SQLNumResultCols(
  * still waiting for its parameters, so every other routine on it fails with
  * HY010 until SQLCancel is called. A failure when the statement is executed
  * (after the last parameter) ends it.
+ *
+ * For example::
  *
  *   SQLPOINTER p;
  *   SQLINTEGER at_exec = SQL_DATA_AT_EXEC;
@@ -1698,6 +1993,8 @@ SQLRETURN SQLPutData(
  * SQLRowCount sets RowCount to the number of rows inserted, updated or deleted
  * by the last statement that was executed, or 0 for any other statement.
  *
+ * For example::
+ *
  *   SQLINTEGER rows;
  *
  *   SQLExecDirect(stmt, (SQLCHAR *)"DELETE FROM foo", SQL_NTS);
@@ -1711,8 +2008,12 @@ SQLRETURN SQLRowCount(
 /*
  * SQLSetConnectAttr sets an attribute of a connection:
  *
- *   SQL_ATTR_SAVEPOINT_NAME  a string of StringLength octets, or SQL_NTS
- *   SQL_ATTR_AUTOCOMMIT      SQLINTEGER, SQL_AUTOCOMMIT_OFF or _ON
+ * =======================  ===================================================
+ * Attribute                Value
+ * =======================  ===================================================
+ * SQL_ATTR_SAVEPOINT_NAME  a string of StringLength octets, or SQL_NTS
+ * SQL_ATTR_AUTOCOMMIT      SQLINTEGER, SQL_AUTOCOMMIT_OFF or SQL_AUTOCOMMIT_ON
+ * =======================  ===================================================
  *
  * SQL_ATTR_AUTOCOMMIT isn't in the standard (it's the same as in ODBC). With
  * the default (SQL_AUTOCOMMIT_OFF), the first statement starts a transaction
@@ -1724,27 +2025,38 @@ SQLRETURN SQLRowCount(
  * by SQLStartTran isn't committed until SQLEndTran. Turning it on commits the
  * active transaction, if there is one.
  *
- * The SQL_ATTR_VSQL_ attributes aren't in the standard either. They're the
+ * The ``SQL_ATTR_VSQL_*`` attributes aren't in the standard either. They're the
  * options that SQLConnect opens the connection with, so they can only be set
  * before SQLConnect (or after SQLDisconnect), otherwise it's HY011. Each is an
  * SQLINTEGER (an invalid value is HY024):
  *
- *   SQL_ATTR_VSQL_LOCK_TIMEOUT          how long (in milliseconds) a
- *       SERIALIZABLE transaction (including a statement outside of a
- *       transaction) waits for another connection's SERIALIZABLE transaction
- *       to finish, before it fails with 40001. 0 doesn't wait.
- *   SQL_ATTR_VSQL_CREATE_INDEX_TIMEOUT  how long (in milliseconds) CREATE
- *       INDEX waits for transactions that changed the table, before 55P03.
- *   SQL_ATTR_VSQL_ISOLATION_LEVEL       the isolation level (one of the
- *       SQLStartTran IsolationLevels) of a transaction that isn't given one by
- *       SQLStartTran, START TRANSACTION or SET TRANSACTION.
- *   SQL_ATTR_VSQL_CACHE_SIZE            the number of pages of the file that
- *       are kept in memory (0 for none).
- *   SQL_ATTR_VSQL_PAGE_SIZE             the size of a page (17 to 65535
- *       octets), only for :memory: and a new file.
- *   SQL_ATTR_VSQL_FULL_FSYNC            SQL_TRUE to sync with F_FULLFSYNC on
- *       macOS (it does nothing elsewhere), so that commits survive a power
- *       failure.
+ * ==================================  =========================================
+ * Attribute                           Value
+ * ==================================  =========================================
+ * SQL_ATTR_VSQL_LOCK_TIMEOUT          how long (in milliseconds) a SERIALIZABLE
+ *                                     transaction (including a statement
+ *                                     outside of a transaction) waits for
+ *                                     another connection's SERIALIZABLE
+ *                                     transaction to finish, before it fails
+ *                                     with 40001. 0 doesn't wait.
+ * SQL_ATTR_VSQL_CREATE_INDEX_TIMEOUT  how long (in milliseconds) CREATE INDEX
+ *                                     waits for transactions that changed the
+ *                                     table, before 55P03.
+ * SQL_ATTR_VSQL_ISOLATION_LEVEL       the isolation level (one of the
+ *                                     SQLStartTran IsolationLevels) of a
+ *                                     transaction that isn't given one by
+ *                                     SQLStartTran, START TRANSACTION or SET
+ *                                     TRANSACTION.
+ * SQL_ATTR_VSQL_CACHE_SIZE            the number of pages of the file that are
+ *                                     kept in memory (0 for none).
+ * SQL_ATTR_VSQL_PAGE_SIZE             the size of a page (17 to 65535 octets),
+ *                                     only for :memory: and a new file.
+ * SQL_ATTR_VSQL_FULL_FSYNC            SQL_TRUE to sync with F_FULLFSYNC on
+ *                                     macOS (it does nothing elsewhere), so
+ *                                     that commits survive a power failure.
+ * ==================================  =========================================
+ *
+ * For example::
  *
  *   SQLINTEGER timeout = 0;
  *   SQLSetConnectAttr(dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, &timeout, 0);
@@ -1762,7 +2074,7 @@ SQLRETURN SQLSetConnectAttr(
  * (that doesn't start with SQL_CUR or SQLCUR), and two statements of a
  * connection can't have the same name. Another statement of the connection
  * can change the current row of the cursor (the CURRENT OF POSITION row of the
- * rowset) with a positioned DELETE or UPDATE:
+ * rowset) with a positioned DELETE or UPDATE::
  *
  *   SQLSetCursorName(stmt, (SQLCHAR *)"c", SQL_NTS);
  *   SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM t", SQL_NTS);
@@ -1789,6 +2101,8 @@ SQLRETURN SQLSetCursorName(
  * length, precision and scale for the type, and SQL_DESC_DATA_POINTER (which
  * must have a C type, otherwise it's HY021). The fields of an IRD can't be set
  * (HY091).
+ *
+ * For example::
  *
  *   SQLHDESC ard;
  *   SQLDOUBLE x;
@@ -1838,6 +2152,14 @@ SQLRETURN SQLSetDescRec(
  * null terminates every string that's returned, and SQL_FALSE doesn't. Value
  * points to an SQLINTEGER, and StringLength isn't used.
  *
+ * With SQL_FALSE, a routine that returns a string accepts a buffer length of 0:
+ * nothing is copied, the length is still returned, and a value that isn't empty
+ * is 01004 (string data, right truncation). So a program can ask for the length
+ * first. The standard makes a buffer length that isn't greater than zero HY090,
+ * which it still is with null termination. A null pointer for the string is
+ * still HY009, unless the routine allows one.
+ * For example::
+ *
  *   SQLINTEGER nts = SQL_FALSE;
  *
  *   SQLSetEnvAttr(env, SQL_ATTR_OUTPUT_NTS, &nts, 0);
@@ -1854,17 +2176,25 @@ SQLRETURN SQLSetEnvAttr(
  * SQLINTEGER (or an SQLHDESC), and StringLength isn't used. The attributes
  * are:
  *
- *   SQL_ATTR_APP_ROW_DESC         a descriptor from SQLAllocHandle, or the
- *   SQL_ATTR_APP_PARAM_DESC       statement's own one
- *   SQL_ATTR_CURSOR_SCROLLABLE    SQL_NONSCROLLABLE or SQL_SCROLLABLE
- *   SQL_ATTR_CURSOR_SENSITIVITY   SQL_ASENSITIVE or SQL_INSENSITIVE
- *   SQL_ATTR_CURSOR_HOLDABLE      SQL_NONHOLDABLE or SQL_HOLDABLE
- *   SQL_ATTR_METADATA_ID          SQL_FALSE or SQL_TRUE
- *   SQL_ATTR_NEST_DESCRIPTOR      SQL_FALSE or SQL_TRUE
- *   SQL_ATTR_CURRENT_OF_POSITION  the row of the rowset
+ * ============================  ========================================
+ * Attribute                     Value
+ * ============================  ========================================
+ * SQL_ATTR_APP_ROW_DESC         a descriptor from SQLAllocHandle, or the
+ *                               statement's own one
+ * SQL_ATTR_APP_PARAM_DESC       a descriptor from SQLAllocHandle, or the
+ *                               statement's own one
+ * SQL_ATTR_CURSOR_SCROLLABLE    SQL_NONSCROLLABLE or SQL_SCROLLABLE
+ * SQL_ATTR_CURSOR_SENSITIVITY   SQL_ASENSITIVE or SQL_INSENSITIVE
+ * SQL_ATTR_CURSOR_HOLDABLE      SQL_NONHOLDABLE or SQL_HOLDABLE
+ * SQL_ATTR_METADATA_ID          SQL_FALSE or SQL_TRUE
+ * SQL_ATTR_NEST_DESCRIPTOR      SQL_FALSE or SQL_TRUE
+ * SQL_ATTR_CURRENT_OF_POSITION  the row of the rowset
+ * ============================  ========================================
  *
  * The cursor attributes can't be changed while a cursor is open. Every cursor
  * is a copy of the result, so a SQL_SENSITIVE cursor can't be opened (36001).
+ *
+ * For example::
  *
  *   SQLINTEGER holdable = SQL_NONHOLDABLE;
  *
@@ -1910,6 +2240,14 @@ SQLRETURN SQLSpecialColumns(
  * otherwise it's 42601. The DIAGNOSTICS SIZE of the transaction is the one
  * that a SET TRANSACTION before it set, if there was one.
  *
+ * Once a connection has taken an environment's transaction, the other
+ * connections can't be used until it's ended with SQLEndTran. Until then, any
+ * connection can be used, SQLEndTran doesn't end it (none of the connections
+ * has a transaction to end), and another SQLStartTran (for the environment or
+ * one of its connections) replaces it. SQLStartTran with a connection while the
+ * transaction is active on another one is 25001.
+ * For example::
+ *
  *   SQLStartTran(SQL_HANDLE_DBC, dbc, SQL_TRANSACTION_READ_WRITE,
  *                SQL_TRANSACTION_READ_COMMITTED);
  */
@@ -1949,6 +2287,8 @@ SQLRETURN SQLTablePrivileges(
  * SQL_ALL_SCHEMAS (with no CatalogName or TableName) returns the schemas, and
  * SQL_ALL_TABLE_TYPES (with no other names) returns the table types.
  *
+ * For example::
+ *
  *   SQLTables(stmt, NULL, 0, (SQLCHAR *)"PUBLIC", SQL_NTS, NULL, 0,
  *             (SQLCHAR *)"TABLE", SQL_NTS);
  */
@@ -1966,15 +2306,39 @@ SQLRETURN SQLTables(
 
 /*
  * Custom functions
+ * ----------------
  *
  * These aren't part of the SQL/CLI, so they start with VSQL instead of SQL.
  * VSQLCreateFunction registers a C function as an SQL function on an
  * established connection, until it's disconnected. Prototype is
  * "name(type, ...) type", where each parameter can have a name before its type
- * (see https://vsql.readthedocs.io/en/latest/language-c.html#custom-functions):
+ * (the same as a custom function in V, see
+ * https://vsql.readthedocs.io/en/latest/v-api.html#custom-functions).
+ *
+ * For example (or see Custom function macros for a shorter way)::
  *
  *   SQLRETURN no_pennies(VSQLHFUNC Call, SQLSMALLINT ArgumentCount,
- *                        SQLPOINTER UserData);
+ *                        SQLPOINTER UserData) {
+ *     SQLDOUBLE amount;
+ *     SQLINTEGER ind;
+ *
+ *     (void)ArgumentCount;
+ *     (void)UserData;
+ *     if (VSQLGetArgument(Call, 1, SQL_DOUBLE, &amount, 0, &ind) != SQL_SUCCESS) {
+ *       return SQL_ERROR;
+ *     }
+ *     if (ind == SQL_NULL_DATA) {
+ *       return SQL_SUCCESS; // the result is NULL
+ *     }
+ *     if (amount < 0) {
+ *       VSQLSetError(Call, (SQLCHAR *)"22003", (SQLCHAR *)"amount is negative",
+ *                    SQL_NTS);
+ *       return SQL_ERROR;
+ *     }
+ *
+ *     amount = round(amount / 0.05) * 0.05;
+ *     return VSQLSetResult(Call, SQL_DOUBLE, &amount, 0);
+ *   }
  *
  *   VSQLCreateFunction(dbc,
  *                      (SQLCHAR *)"no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION",
@@ -2016,9 +2380,12 @@ SQLRETURN VSQLCreateFunction(
  * VSQLGetArgument gets argument ArgumentNumber (from 1) of the call, converted
  * to TargetType in the same way as SQLGetData converts a column (SQL_DEFAULT
  * is the type of the parameter). StrLen_or_Ind is set to SQL_NULL_DATA for a
- * NULL. A string that doesn't fit in BufferLength octets is truncated, which
+ * NULL (it can only be a null pointer if the argument isn't NULL, otherwise
+ * it's 22002). A string that doesn't fit in BufferLength octets is truncated, which
  * returns SQL_SUCCESS_WITH_INFO, and StrLen_or_Ind is set to its whole length,
  * so it can be got again with a larger buffer.
+ *
+ * For example::
  *
  *   SQLDOUBLE amount;
  *   SQLINTEGER ind;
@@ -2040,6 +2407,8 @@ SQLRETURN VSQLGetArgument(
  * SQL_NTS), or SQL_NULL_DATA for a NULL (then Value isn't used). It's ignored
  * for the other types.
  *
+ * For example::
+ *
  *   SQLDOUBLE result = 3.45;
  *   VSQLSetResult(call, SQL_DOUBLE, &result, 0);
  */
@@ -2058,6 +2427,8 @@ SQLRETURN VSQLSetResult(
  * 00, 01 or 02), otherwise it returns SQL_ERROR (HY024, invalid attribute
  * value).
  *
+ * For example::
+ *
  *   VSQLSetError(call, (SQLCHAR *)"22003", (SQLCHAR *)"amount is negative", SQL_NTS);
  *   return SQL_ERROR;
  */
@@ -2069,8 +2440,147 @@ SQLRETURN VSQLSetError(
 );
 
 /*
- * Macros for custom functions. They're documented in
- * https://vsql.readthedocs.io/en/latest/language-c.html#custom-function-macros
+ * Custom function macros
+ * ~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The macros keep a custom function short. VSQL_FUNCTION(Name) declares a
+ * function called Name with the parameters Call, ArgumentCount and UserData.
+ * They're marked as maybe unused, so there are no ``-Wunused-parameter``
+ * warnings for the ones that aren't used. It can be static, or not if the
+ * function is registered from another file.
+ *
+ * VSQL_CREATE_FUNCTION(ConnectionHandle, Prototype, Function) is
+ * VSQLCreateFunction with a null terminated prototype and no UserData.
+ *
+ * The other macros can only be used in a VSQL_FUNCTION, since they use its
+ * Call. They're named after the SQL types, and each one uses the simplest C
+ * type for its SQL type, which won't change. If a better C type is added for an
+ * SQL type, it will be a new macro.
+ *
+ * Each ``VSQL_ARG_*`` macro declares a variable called X (the name that's given
+ * to it), gets argument N (from 1) into it, and declares X_is_null, which is 1
+ * if the argument is NULL, otherwise 0. A NULL argument leaves X as 0 (or an
+ * empty string), so X_is_null only needs to be checked when NULL matters, and
+ * it's fine not to use it. The argument is converted from the type of the
+ * parameter, so a macro doesn't have to match the parameter exactly (such as
+ * VSQL_ARG_DOUBLE_PRECISION for an INTEGER parameter, or VSQL_ARG_VARCHAR for
+ * any type that can be cast to a string). If the argument can't be got (such as
+ * an argument number that doesn't exist, or a value that can't be converted),
+ * the C function returns SQL_ERROR, so the statement fails with that error.
+ * They declare variables, so each name can only be used once, and they can't be
+ * the only statement of an if without braces.
+ *
+ * The strings (the exact numbers, character strings, binary strings and
+ * datetimes) are arrays on the stack, which also declare SQLINTEGER X_len, the
+ * length of the value in octets (not including the null terminator). A value
+ * that doesn't fit is an error 22001 (string data, right truncation), rather
+ * than being cut short. Call VSQLGetArgument directly for a value that's too
+ * big for the stack, or has no maximum length.
+ *
+ * =======================================  ====================================
+ * Macro                                    Declares
+ * =======================================  ====================================
+ * VSQL_ARG_SMALLINT(N, X)                  SQLSMALLINT X
+ * VSQL_ARG_INTEGER(N, X)                   SQLINTEGER X
+ * VSQL_ARG_BIGINT(N, X)                    SQLBIGINT X
+ * VSQL_ARG_REAL(N, X)                      SQLREAL X
+ * VSQL_ARG_DOUBLE_PRECISION(N, X)          SQLDOUBLE X
+ * VSQL_ARG_DECIMAL(N, X, Precision)        char X[Precision + 3], such as
+ *                                          "-123.45"
+ * VSQL_ARG_NUMERIC(N, X, Precision)        char X[Precision + 3], such as
+ *                                          "-123.45"
+ * VSQL_ARG_DECFLOAT(N, X)                  char X[64], such as "1.5"
+ * VSQL_ARG_BOOLEAN(N, X)                   SQLSMALLINT X, which is 1 for TRUE
+ *                                          and 0 for FALSE (UNKNOWN is NULL)
+ * VSQL_ARG_CHARACTER(N, X, Length)         char X[(Length + 1) * 4]
+ * VSQL_ARG_VARCHAR(N, X, Length)           char X[(Length + 1) * 4]
+ * VSQL_ARG_CLOB(N, X, Length)              char X[(Length + 1) * 4]
+ * VSQL_ARG_BINARY(N, X, Length)            unsigned char X[Length]
+ * VSQL_ARG_VARBINARY(N, X, Length)         unsigned char X[Length]
+ * VSQL_ARG_BLOB(N, X, Length)              unsigned char X[Length]
+ * VSQL_ARG_DATE(N, X)                      char X[32], such as "2026-11-28"
+ * VSQL_ARG_TIME(N, X)                      char X[48], such as "10:20:30.5"
+ * VSQL_ARG_TIME_WITH_TIME_ZONE(N, X)       char X[48], such as "10:20:30+05:30"
+ * VSQL_ARG_TIMESTAMP(N, X)                 char X[64], such as "2026-11-28
+ *                                          10:20:30.123456"
+ * VSQL_ARG_TIMESTAMP_WITH_TIME_ZONE(N, X)  char X[64], such as "2026-11-28
+ *                                          10:20:30-08:00"
+ * =======================================  ====================================
+ *
+ * - Precision is the precision of the DECIMAL or NUMERIC parameter, and the
+ *   array has room for that many digits, a sign, a decimal point and the null
+ *   terminator.
+ * - A character string is null terminated (unless the SQL_ATTR_OUTPUT_NTS
+ *   environment attribute is SQL_FALSE), and Length is the length of the
+ *   parameter in characters. A character is up to 4 octets in UTF-8, so the
+ *   array has room for Length characters of 4 octets and the null terminator,
+ *   which is (L+1)×k in the standard (ISO/IEC 9075-3:2003, 5.15, SQL/CLI data
+ *   type correspondences, Table 45). A CHARACTER value keeps the spaces it's
+ *   padded with.
+ * - A binary string isn't null terminated, since it can have X'00' octets, so
+ *   use X_len for its length. Length is the length of the parameter in octets.
+ * - A datetime is its value without the literal around it ("2026-11-28" rather
+ *   than "DATE '2026-11-28'"). WITH TIME ZONE values end with their time zone.
+ * - A BOOLEAN is a SQLSMALLINT, since Table 45 makes it a short (libvsql's
+ *   other routines only get a BOOLEAN as a string, TRUE or FALSE).
+ * - There are no macros for an INTERVAL yet, since a prototype can't have an
+ *   interval type (https://github.com/elliotchance/vsql/issues/1929).
+ *
+ * Each ``VSQL_RETURN_*`` macro returns from the C function, after it sets the
+ * result or the error. The value is cast to the return type of the function, in
+ * the same way as a parameter of SQLBindParameter, so it doesn't have to be the
+ * same type (such as VSQL_RETURN_VARCHAR("2026-11-28") from a function that
+ * returns a DATE, or VSQL_RETURN_DOUBLE_PRECISION from one that returns a
+ * NUMERIC(5,2)):
+ *
+ * ===========================================  ================================
+ * Macro                                        Returns
+ * ===========================================  ================================
+ * VSQL_RETURN_SMALLINT(Value)                  Value as an SQLSMALLINT
+ * VSQL_RETURN_INTEGER(Value)                   Value as an SQLINTEGER
+ * VSQL_RETURN_BIGINT(Value)                    Value as an SQLBIGINT
+ * VSQL_RETURN_REAL(Value)                      Value as an SQLREAL
+ * VSQL_RETURN_DOUBLE_PRECISION(Value)          Value as an SQLDOUBLE
+ * VSQL_RETURN_DECIMAL(Value)                   Value, a null terminated string,
+ *                                              such as "-123.45"
+ * VSQL_RETURN_NUMERIC(Value)                   Value, a null terminated string,
+ *                                              such as "-123.45"
+ * VSQL_RETURN_DECFLOAT(Value)                  Value, a null terminated string,
+ *                                              such as "-123.45"
+ * VSQL_RETURN_BOOLEAN(Value)                   TRUE if Value isn't 0, otherwise
+ *                                              FALSE
+ * VSQL_RETURN_CHARACTER(Value)                 Value, a null terminated string
+ * VSQL_RETURN_VARCHAR(Value)                   Value, a null terminated string
+ * VSQL_RETURN_CLOB(Value)                      Value, a null terminated string
+ * VSQL_RETURN_BINARY(Value, Length)            Length octets from Value
+ * VSQL_RETURN_VARBINARY(Value, Length)         Length octets from Value
+ * VSQL_RETURN_BLOB(Value, Length)              Length octets from Value
+ * VSQL_RETURN_DATE(Value)                      Value, a null terminated string,
+ *                                              such as "2026-11-28" or
+ *                                              "2026-11-28 10:20:30"
+ * VSQL_RETURN_TIME(Value)                      Value, a null terminated string,
+ *                                              such as "2026-11-28" or
+ *                                              "2026-11-28 10:20:30"
+ * VSQL_RETURN_TIME_WITH_TIME_ZONE(Value)       Value, a null terminated string,
+ *                                              such as "2026-11-28" or
+ *                                              "2026-11-28 10:20:30"
+ * VSQL_RETURN_TIMESTAMP(Value)                 Value, a null terminated string,
+ *                                              such as "2026-11-28" or
+ *                                              "2026-11-28 10:20:30"
+ * VSQL_RETURN_TIMESTAMP_WITH_TIME_ZONE(Value)  Value, a null terminated string,
+ *                                              such as "2026-11-28" or
+ *                                              "2026-11-28 10:20:30"
+ * VSQL_RETURN_NULL()                           NULL
+ * VSQL_RETURN_ERROR(Sqlstate, Message)         SQL_ERROR, so the statement
+ *                                              fails with the SQLSTATE and
+ *                                              message (null terminated
+ *                                              strings)
+ * ===========================================  ================================
+ *
+ * For anything the macros don't cover, such as getting an argument into a field
+ * of a struct, call the routines directly, which can be mixed with the macros.
+ *
+ * For example::
  *
  *   static VSQL_FUNCTION(no_pennies) {
  *     VSQL_ARG_DOUBLE_PRECISION(1, amount);
@@ -2166,7 +2676,7 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
     (void)Var##_len;                                                           \
   } while (0)
 
-/* A datetime is a string without its literal. */
+/* VSQL_ARG_LITERAL_ gets a datetime as a string without its literal. */
 #define VSQL_ARG_LITERAL_(N, Var, Size)                                        \
   VSQL_GET_STRING_(char, SQL_CHAR, N, Var, Size);                              \
   vsql_literal_value_(Var, &Var##_len)
@@ -2273,12 +2783,14 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
 
 /*
  * Virtual tables
+ * --------------
  *
  * VSQLCreateVirtualTable registers a C function that provides the rows of a
  * virtual table on an established connection, until it's disconnected.
  * CreateTable is a CREATE TABLE statement, where only the name of the table and
  * the name and type of each column are used (see
- * https://vsql.readthedocs.io/en/latest/language-c.html#virtual-tables):
+ * https://vsql.readthedocs.io/en/latest/v-api.html#virtual-tables, which is the
+ * same as a virtual table in V)::
  *
  *   SQLRETURN numbers(VSQLHTABLE Table, SQLINTEGER Batch, SQLPOINTER UserData);
  *
@@ -2292,10 +2804,12 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
  *
  * Each time the table is read, the C function is called on the same thread
  * again and again until it calls VSQLEndTable, with a VSQLHTABLE for the read,
- * the number of the call (Batch, from 0 for each read), and the UserData that
- * was registered with it. The VSQLHTABLE is only valid until the C function
+ * the number of the call (Batch, from 0 for each read, so the rows can be
+ * provided in batches without keeping any state between the calls), and the
+ * UserData that was registered with it. The VSQLHTABLE is only valid until the C function
  * returns. The C function sets the columns of a row with VSQLSetColumn, adds
- * the row with VSQLAddRow, and returns SQL_SUCCESS. Or it returns SQL_ERROR,
+ * the row with VSQLAddRow, and returns SQL_SUCCESS (even if it didn't add any
+ * rows). Or it returns SQL_ERROR,
  * and the statement that reads the table fails with the exception condition
  * from VSQLSetError (which takes a VSQLHTABLE as well as a VSQLHFUNC), or from
  * a VSQL routine that failed, or 38000 (external routine exception).
@@ -2321,7 +2835,10 @@ SQLRETURN VSQLCreateVirtualTable(
 /*
  * VSQLSetColumn sets column ColumnNumber (from 1) of the row that's being
  * built to a value of ValueType, which is cast to the type of the column in
- * the same way as VSQLSetResult. A column that isn't set is NULL.
+ * the same way as VSQLSetResult. So, unlike in V, a string such as '12' can be
+ * set for an INTEGER column. A column that isn't set is NULL.
+ *
+ * For example::
  *
  *   SQLINTEGER n = 1;
  *   VSQLSetColumn(table, 1, SQL_INTEGER, &n, 0);
@@ -2348,8 +2865,80 @@ SQLRETURN VSQLAddRow(VSQLHTABLE Table);
 SQLRETURN VSQLEndTable(VSQLHTABLE Table);
 
 /*
- * Macros for virtual tables. They're documented in
- * https://vsql.readthedocs.io/en/latest/language-c.html#virtual-table-macros
+ * Virtual table macros
+ * ~~~~~~~~~~~~~~~~~~~~
+ *
+ * VSQL_TABLE(Name) declares a function called Name with the parameters Table,
+ * Batch and UserData, which are marked as maybe unused.
+ *
+ * VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle, CreateTable, Function) is
+ * VSQLCreateVirtualTable with a null terminated CREATE TABLE and no UserData.
+ *
+ * The other macros can only be used in a VSQL_TABLE, since they use its Table.
+ * If a routine fails, the C function returns SQL_ERROR, so the statement fails
+ * with that error.
+ *
+ * There's a ``VSQL_COLUMN_*`` macro for each ``VSQL_RETURN_*`` macro (see
+ * Custom function macros), with the same name and C type, which sets column N
+ * (from 1) to Value:
+ *
+ * ==============================================  =============================
+ * Macro                                           Sets column N to
+ * ==============================================  =============================
+ * VSQL_COLUMN_SMALLINT(N, Value)                  Value, a number
+ * VSQL_COLUMN_INTEGER(N, Value)                   Value, a number
+ * VSQL_COLUMN_BIGINT(N, Value)                    Value, a number
+ * VSQL_COLUMN_REAL(N, Value)                      Value, a number
+ * VSQL_COLUMN_DOUBLE_PRECISION(N, Value)          Value, a number
+ * VSQL_COLUMN_DECIMAL(N, Value)                   Value, a null terminated
+ *                                                 string, such as "-123.45"
+ * VSQL_COLUMN_NUMERIC(N, Value)                   Value, a null terminated
+ *                                                 string, such as "-123.45"
+ * VSQL_COLUMN_DECFLOAT(N, Value)                  Value, a null terminated
+ *                                                 string, such as "-123.45"
+ * VSQL_COLUMN_BOOLEAN(N, Value)                   TRUE if Value isn't 0,
+ *                                                 otherwise FALSE
+ * VSQL_COLUMN_CHARACTER(N, Value)                 Value, a null terminated
+ *                                                 string
+ * VSQL_COLUMN_VARCHAR(N, Value)                   Value, a null terminated
+ *                                                 string
+ * VSQL_COLUMN_CLOB(N, Value)                      Value, a null terminated
+ *                                                 string
+ * VSQL_COLUMN_BINARY(N, Value, Length)            Length octets from Value
+ * VSQL_COLUMN_VARBINARY(N, Value, Length)         Length octets from Value
+ * VSQL_COLUMN_BLOB(N, Value, Length)              Length octets from Value
+ * VSQL_COLUMN_DATE(N, Value)                      Value, a null terminated
+ *                                                 string, such as "2026-11-28"
+ *                                                 or "2026-11-28 10:20:30"
+ * VSQL_COLUMN_TIME(N, Value)                      Value, a null terminated
+ *                                                 string, such as "2026-11-28"
+ *                                                 or "2026-11-28 10:20:30"
+ * VSQL_COLUMN_TIME_WITH_TIME_ZONE(N, Value)       Value, a null terminated
+ *                                                 string, such as "2026-11-28"
+ *                                                 or "2026-11-28 10:20:30"
+ * VSQL_COLUMN_TIMESTAMP(N, Value)                 Value, a null terminated
+ *                                                 string, such as "2026-11-28"
+ *                                                 or "2026-11-28 10:20:30"
+ * VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE(N, Value)  Value, a null terminated
+ *                                                 string, such as "2026-11-28"
+ *                                                 or "2026-11-28 10:20:30"
+ * VSQL_COLUMN_NULL(N)                             NULL
+ * ==============================================  =============================
+ *
+ * The rest are statements:
+ *
+ * ====================================  =======================================
+ * Macro                                 Does
+ * ====================================  =======================================
+ * VSQL_ADD_ROW()                        Adds the row (VSQLAddRow).
+ * VSQL_END_TABLE()                      Ends the table (VSQLEndTable), and
+ *                                       returns from the C function.
+ * VSQL_TABLE_ERROR(Sqlstate, Message)   Returns SQL_ERROR, so the statement
+ *                                       fails with the SQLSTATE and message
+ *                                       (null terminated strings).
+ * ====================================  =======================================
+ *
+ * For example::
  *
  *   static VSQL_TABLE(numbers) {
  *     SQLINTEGER i;
@@ -2365,6 +2954,24 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *
  *   VSQL_CREATE_VIRTUAL_TABLE(dbc, "CREATE TABLE numbers (n INTEGER, word VARCHAR(10))",
  *                             numbers);
+ *
+ * For a batch, the C function checks Batch::
+ *
+ *   // The numbers from 1 to 1000, 100 for each call.
+ *   static VSQL_TABLE(thousand) {
+ *     SQLINTEGER i;
+ *
+ *     if (Batch == 10) {
+ *       VSQL_END_TABLE();
+ *     }
+ *
+ *     for (i = 1; i <= 100; i++) {
+ *       VSQL_COLUMN_INTEGER(1, Batch * 100 + i);
+ *       VSQL_ADD_ROW();
+ *     }
+ *
+ *     return SQL_SUCCESS;
+ *   }
  */
 #define VSQL_TABLE(Name)                                                       \
   SQLRETURN Name(VSQL_MAYBE_UNUSED VSQLHTABLE Table,                           \

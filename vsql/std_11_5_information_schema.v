@@ -6,8 +6,8 @@ module vsql
 // of the Information Schema are defined on the base tables of the Definition
 // Schema (6), which "need do no more than simulate the existence of the
 // Definition Schema, as viewed through the Information Schema views" (4.1).
-// vsql doesn't have views, so each view is a virtual table that's built from
-// the table definitions when it's read. The INFORMATION_SCHEMA can't be
+// Each view of the Information Schema is a virtual table that's built from the
+// table and view definitions when it's read. The INFORMATION_SCHEMA can't be
 // changed, and isn't stored in the file.
 //
 // The concept is described by ISO/IEC 9075-1:2023, 4.4.9.3, Information

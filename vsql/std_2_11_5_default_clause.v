@@ -99,10 +99,12 @@ fn check_default_clause(mut conn Connection, column Column) ! {
 // default or lose any significant digits, and a datetime must have the same
 // fields and time zone fields, and can't have more fractional seconds than the
 // column. A binary string column must have a binary string literal that isn't
-// longer than its length.
+// longer than its length. An interval must have the same interval qualifier,
+// including its precisions.
 //
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, Syntax Rules, 4.a
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, Syntax Rules, 4.a.ii
+// ISO/IEC 9075-2:2023, 11.5, <default clause>, Syntax Rules, 4.a.vi
 fn is_valid_default_literal(mut conn Connection, v Value, t Type) bool {
 	return match t.typ {
 		.is_boolean {
@@ -132,7 +134,8 @@ fn is_valid_default_literal(mut conn Connection, v Value, t Type) bool {
 			v.typ.typ.is_number() || v.typ.typ == .is_decfloat
 		}
 		.is_interval_year_month, .is_interval_day_time {
-			v.typ.typ == t.typ
+			// The size and scale hold the whole interval qualifier.
+			v.typ.typ == t.typ && v.typ.size == t.size && v.typ.scale == t.scale
 		}
 	}
 }

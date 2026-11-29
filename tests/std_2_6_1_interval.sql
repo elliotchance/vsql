@@ -182,6 +182,27 @@ INSERT INTO t (a) VALUES (INTERVAL '24' HOUR);
 CREATE TABLE t (a INTERVAL YEAR DEFAULT INTERVAL '1' DAY);
 -- error 42601: syntax error: DEFAULT INTERVAL '1' DAY(2) is not valid for column A INTERVAL YEAR(2)
 
+-- # The default of an interval column must have the same interval qualifier,
+-- # including its precisions (11.5, Syntax Rules, 4.a.vi).
+CREATE TABLE t (a INTERVAL DAY DEFAULT INTERVAL '3' HOUR);
+-- error 42601: syntax error: DEFAULT INTERVAL '3' HOUR(2) is not valid for column A INTERVAL DAY(2)
+
+CREATE TABLE t (a INTERVAL DAY DEFAULT INTERVAL '3' DAY(3));
+-- error 42601: syntax error: DEFAULT INTERVAL '3' DAY(3) is not valid for column A INTERVAL DAY(2)
+
+CREATE TABLE t (a INTERVAL YEAR TO MONTH DEFAULT INTERVAL '3' YEAR);
+-- error 42601: syntax error: DEFAULT INTERVAL '3' YEAR(2) is not valid for column A INTERVAL YEAR(2) TO MONTH
+
+CREATE TABLE t (a INTERVAL SECOND DEFAULT INTERVAL '1.5' SECOND(2, 1));
+-- error 42601: syntax error: DEFAULT INTERVAL '1.5' SECOND(2, 1) is not valid for column A INTERVAL SECOND(2, 6)
+
+CREATE TABLE t (a INTEGER, b INTERVAL DAY(3) TO SECOND(1) DEFAULT INTERVAL '1 02:03:04.5' DAY(3) TO SECOND(1));
+INSERT INTO t (a) VALUES (1);
+SELECT * FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- A: 1 B: 1 02:03:04.5
+
 -- # A CAST can be to another interval with the same kind of fields (see
 -- # std_2_6_13_cast_interval.sql for the other types).
 /* types */

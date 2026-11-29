@@ -12,6 +12,10 @@ import vsql
 // Each serial field gets a sequence called "<table>_<field>_seq", rather than
 // being an identity column, because insert gets the next value itself so that
 // last_id knows it.
+//
+// The fields with @[index] (and the fields named by @[index: 'a, b'] on the
+// struct) get one index called "idx_<table>" on those columns, in the same way
+// that V's ORM does for PostgreSQL and SQLite.
 pub fn (mut db DB) create(table orm.Table, fields []orm.TableField) ! {
 	if table.name in db.tables()! {
 		return
@@ -26,6 +30,54 @@ pub fn (mut db DB) create(table orm.Table, fields []orm.TableField) ! {
 			db.conn.query('CREATE SEQUENCE ${serial_name(table.name, field.name)}')!
 		}
 	}
+
+	columns := index_columns(db.tables()![table.name].column_names(), table, fields)
+	if columns.len > 0 {
+		db.conn.query('CREATE INDEX ${quote}idx_${table.name}${quote} ON ${quote}${table.name}${quote} (${columns.map(quote + it + quote).join(', ')})')!
+	}
+}
+
+// index_columns returns the columns of the table that are indexed, in the order
+// that they are named. A field is matched to its column in the created table, so
+// that a skipped field is left out and a struct field uses its "_id" column.
+fn index_columns(table_columns []string, table orm.Table, fields []orm.TableField) []string {
+	mut names := []string{}
+	for attr in table.attrs {
+		if attr.name == 'index' {
+			for name in attr.arg.split(',') {
+				names << name.trim_space()
+			}
+		}
+	}
+	for field in fields {
+		if field.attrs.any(it.name == 'index') {
+			names << column_name(field)
+		}
+	}
+
+	mut columns := []string{}
+	for name in names {
+		for column in [name, '${name}_id'] {
+			if column in table_columns && column !in columns {
+				columns << column
+				break
+			}
+		}
+	}
+
+	return columns
+}
+
+// column_name is the name of the column for a field, which can be changed with
+// @[sql: 'name'].
+fn column_name(field orm.TableField) string {
+	for attr in field.attrs {
+		if attr.name == 'sql' && attr.has_arg && attr.kind == .string {
+			return attr.arg.trim_space().trim('\'"').trim_space()
+		}
+	}
+
+	return field.name
 }
 
 // drop is used internally by V's ORM for processing table destroying queries

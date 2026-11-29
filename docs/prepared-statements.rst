@@ -13,7 +13,7 @@ every dynamic parameter.
 
 In V, the ``Connection`` provides a ``prepare()`` function, and the statement
 it returns is executed with ``query()`` (see
-:ref:`v-api:Prepared Statements`):
+:ref:`language-v:Prepared Statements`):
 
 .. code-block:: v
 

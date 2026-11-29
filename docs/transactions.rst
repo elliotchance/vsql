@@ -123,7 +123,7 @@ asks for. vsql has three ways of running a transaction:
 
 - ``SERIALIZABLE`` is the default (it can be changed with the
   ``isolation_level`` of the connection's options, see
-  :ref:`v-api:Opening a Connection`). No other connection can commit changes until
+  :ref:`language-v:Opening a Connection`). No other connection can commit changes until
   the transaction ends, so nothing it reads can change (other than by itself).
   See below.
 
@@ -148,7 +148,7 @@ same time, but not at the same time as a ``READ WRITE`` one.
 
 A transaction that can't start yet waits for the other one to finish. It waits
 for up to the ``lock_timeout`` of the connection (5 seconds by default, see
-:ref:`v-api:Opening a Connection`), and then fails with a ``40001`` serialization
+:ref:`language-v:Opening a Connection`), and then fails with a ``40001`` serialization
 failure. It waits before it reads anything, so it sees all of the changes that
 the other transaction committed. Connections that are waiting take turns, in no
 particular order, and a connection that has just finished a transaction has to

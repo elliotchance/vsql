@@ -10,15 +10,15 @@ module vsql
 // ISO/IEC 9075-1:2023, 4.8.1, General SQL-schema object information
 // ISO/IEC 9075-2:2023, 4.17.5, Unique identification of tables
 
-// Represents a schema.
+// A Schema is a schema of a catalog, see CatalogConnection.schemas.
 pub struct Schema {
 	// The tid is the transaction ID that created this table.
 	tid u64
 pub:
-	// The name of the schema is case-sensitive.
+	// name is the name of the schema, which is case-sensitive.
 	name string
-	// A virtual schema, such as INFORMATION_SCHEMA, only has virtual tables.
-	// It is not persisted to disk.
+	// is_virtual is true for a virtual schema, such as INFORMATION_SCHEMA, which
+	// only has virtual tables. It isn't stored in the file.
 	is_virtual bool
 }
 

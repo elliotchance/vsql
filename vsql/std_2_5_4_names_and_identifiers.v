@@ -4,13 +4,13 @@ module vsql
 //
 // Specify names.
 
-// Identifier is used to describe a object within a schema (such as a table
+// Identifier is used to describe an object within a schema (such as a table
 // name) or a property of an object (like a column name of a table). You should
-// not instantiate this directly, instead use the appropriate new_*_identifier()
-// function.
+// not instantiate this directly, instead use the appropriate
+// ``new_*_identifier()`` function.
 //
-// If you need the fully qualified (canonical) form of an identified you can use
-// Connection.resolve_schema_identifier().
+// If you need the fully qualified (canonical) form of an identifier, use
+// ``Connection.resolve_schema_identifier()``.
 pub struct Identifier {
 pub:
 	// catalog_name is optional. If not provided, the CURRENT_CATALOG will be
@@ -25,7 +25,9 @@ pub:
 	sub_entity_name string
 	// custom_id is a way to override the behavior of rendering and storage. This
 	// is only used for internal identifiers.
-	custom_id  string
+	custom_id string
+	// custom_typ is the type of an internal identifier (see custom_id), such as
+	// the result of an aggregate function.
 	custom_typ Type
 }
 
@@ -915,6 +917,9 @@ fn (e Identifier) pstr(_ map[string]Value) string {
 	return e.str()
 }
 
+// str returns the identifier as it's written in SQL, with each part (catalog,
+// schema, name and column) that's set delimited if it needs to be, such as
+// ``PUBLIC."foo"``.
 pub fn (e Identifier) str() string {
 	if e.custom_id != '' {
 		return e.custom_id

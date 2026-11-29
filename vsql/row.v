@@ -6,7 +6,7 @@ module vsql
 import math
 import math.big
 
-// Represents a single row which may contain one or more columns.
+// A Row is a row of a Result, with a value for each column, see Result.next.
 struct Row {
 mut:
 	// id is the unique row identifier within the table. If the table has a
@@ -207,8 +207,6 @@ pub fn (r Row) get_bool(name string) !Boolean {
 	}
 }
 
-// get returns the underlying Value. It will return an error if the column does
-// not exist.
 // get_column returns the value of a column in a Result. Unlike get, this works
 // when the result has more than one column with the same name.
 pub fn (r Row) get_column(column Column) !Value {
@@ -219,6 +217,8 @@ pub fn (r Row) get_column(column Column) !Value {
 	return r.get(column.name.sub_entity_name)
 }
 
+// get returns the value of a column. It's an error if the column doesn't exist,
+// which suggests a column with the same name in a different case.
 pub fn (r Row) get(name string) !Value {
 	return r.data.get(name) or {
 		// Be helpful and look for silly mistakes.

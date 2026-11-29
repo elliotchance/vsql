@@ -14,10 +14,12 @@ import time
 // ISO/IEC 9075-1:2023, 4.4.3, SQL-implementations
 // ISO/IEC 9075-1:2023, 4.4.3.3, SQL-servers
 
+// default_schema_name is the schema that a connection starts with (its
+// CURRENT_SCHEMA), which every catalog has.
 pub const default_schema_name = 'PUBLIC'
 
-// A Connection allows querying and other introspection for a database file. Use
-// open() or open_database() to create a Connection.
+// A CatalogConnection is a catalog of a Connection: a database file, or
+// ``:memory:``. The current one is Connection.catalog.
 @[heap]
 pub struct CatalogConnection {
 	// path is the file name of the database. It can be the special name
@@ -195,7 +197,7 @@ mut:
 pub mut:
 	// condition_area_limit is the most warnings that are kept during the current
 	// SQL-transaction, which is set by DIAGNOSTICS SIZE (see
-	// initiate_transaction).
+	// ``initiate_transaction``).
 	condition_area_limit int = max_conditions
 	// now allows you to override the wall clock that is used. The Time must be
 	// in UTC with a separate offset for the current local timezone (in positive
@@ -280,6 +282,9 @@ fn session_path(path string) string {
 	return '${path}.session'
 }
 
+// catalog_name_from_path is the name of the catalog of a database file: its
+// file name up to the first period, without the folder, such as ``foo`` for
+// ``/data/foo.vsql``.
 pub fn catalog_name_from_path(path string) string {
 	return os.base(path).split('.')[0]
 }
@@ -407,9 +412,9 @@ fn (mut conn Connection) make_frame_work() {
 }
 
 // close releases the session lock of each file catalog, closes its files, and
-// releases the closures it kept (see keep). The last connection to a file also
-// removes its write-ahead log and lock files, see remove_log and
-// remove_lock_files. The connection must not be used after it's closed.
+// releases the closures it kept (see ``keep``). The last connection to a file
+// also removes its write-ahead log and lock files, see ``remove_log`` and
+// ``remove_lock_files``. The connection must not be used after it's closed.
 pub fn (mut conn Connection) close() {
 	conn.kept.dispose() or {}
 	for _, mut catalog in conn.catalogs {
@@ -433,6 +438,12 @@ pub fn (mut conn Connection) close() {
 	}
 }
 
+// add_catalog adds another database file (path) to the connection, as the
+// catalog catalog_name. The file must already exist (only open() creates a new
+// file), or be ``:memory:``. Every catalog is in the same SQL-transaction. A
+// table in another catalog is named with the catalog, or the catalog can be
+// selected with SET CATALOG. It's an error 42P04 if the connection already has
+// a catalog with the name.
 pub fn (mut conn Connection) add_catalog(catalog_name string, path string, options ConnectionOptions) ! {
 	mut work := &KeptWork{
 		catalog_name: catalog_name
@@ -1150,6 +1161,8 @@ fn function_arg_type(t Type) SQLType {
 	}
 }
 
+// catalog is the current catalog (see current_catalog_name), which can be
+// changed with SET CATALOG.
 pub fn (mut conn Connection) catalog() &CatalogConnection {
 	return conn.catalogs[conn.current_catalog] or {
 		panic('unknown catalog: ${conn.current_catalog}')
@@ -1302,10 +1315,10 @@ fn implicit_numeric_cast_cost(from SQLType, to SQLType) ?int {
 	return none
 }
 
-// A FunctionContext is passed to every function (including one registered
-// with register_function) when it's called. It gives the function what it can
-// know besides its arguments: the statement that's executing, the session and
-// transaction it's in, and the database itself.
+// A FunctionContext is passed to every function (including one registered with
+// Connection.register_function) when it's called. It gives the function what it
+// can know besides its arguments: the statement that's executing, the session
+// and transaction it's in, and the database itself.
 pub struct FunctionContext {
 	conn &Connection
 }
@@ -1551,7 +1564,7 @@ fn (mut conn Connection) register_flagged_virtual_table(create_table string, dat
 
 // schemas returns the schemas in this catalog (database). This includes the
 // INFORMATION_SCHEMA and VSQL schemas (and the schema of any other virtual
-// table), which have is_virtual set.
+// table), which have ``is_virtual`` set.
 pub fn (mut conn CatalogConnection) schemas() ![]Schema {
 	conn.open_read_connection()!
 	defer {
@@ -1580,8 +1593,8 @@ pub fn (mut conn CatalogConnection) schemas() ![]Schema {
 	return schemas
 }
 
-// schema_tables returns tables for the provided schema. If the schema does not
-// exist and empty list will be returned.
+// sequences returns the sequences in the provided schema. If the schema does
+// not exist an empty list will be returned.
 pub fn (mut conn CatalogConnection) sequences(schema string) ![]Sequence {
 	conn.open_read_connection()!
 	defer {
@@ -1638,8 +1651,8 @@ fn (mut conn CatalogConnection) identity_sequence(table Table) !Sequence {
 
 // schema_tables returns tables for the provided schema. This includes virtual
 // tables (such as the views of the INFORMATION_SCHEMA, or one registered with
-// register_virtual_table()), which have is_virtual set. If the schema does not
-// exist and empty list will be returned.
+// Connection.register_virtual_table()), which have ``is_virtual`` set. If the
+// schema does not exist an empty list will be returned.
 pub fn (mut conn CatalogConnection) schema_tables(schema string) ![]Table {
 	conn.open_read_connection()!
 	defer {
@@ -1745,28 +1758,27 @@ fn (mut conn Connection) resolve_table_identifier(identifier Identifier, allow_v
 pub struct ConnectionOptions {
 pub mut:
 	// page_size is the size of each page in bytes, which must be more than 16
-	// and at most 65535. It's only used for :memory: databases and new files, a
+	// and at most 65535. It's only used for ``:memory:`` databases and new files, a
 	// file always uses the page size it was created with.
 	page_size int
-	// In short, vsql (with default options) when dealing with concurrent
-	// read/write access to single file provides the following protections:
+	// mutex protects a file that's opened by more than one connection in the same
+	// process. vsql (with the default options) provides these protections for
+	// concurrent reads and writes of a file:
 	//
 	// - Fine: Multiple processes open() the same file.
-	//
 	// - Fine: Multiple goroutines sharing an open() on the same file.
-	//
 	// - Bad: Multiple goroutines open() the same file.
 	//
-	// The mutex option will protect against the third Bad case if you
-	// provide the same mutex instance to all open() calls:
+	// The mutex option protects against the third (Bad) case if the same mutex is
+	// given to every open_database() of the file::
 	//
 	//   mutex := sync.new_rwmutex() // only create one of these
 	//
 	//   mut options := default_connection_options()
 	//   options.mutex = mutex
 	//
-	// Since locking all database isn't ideal. You could provide a consistent
-	// RwMutex that belongs to each file - such as from a map.
+	// Since locking every database isn't ideal, it can be a mutex for each file
+	// instead, such as from a map.
 	mutex &sync.RwMutex = unsafe { nil }
 	// create_index_timeout is how long CREATE INDEX waits for other
 	// transactions that have changed the table to finish (the index can't
@@ -1789,7 +1801,7 @@ pub mut:
 	// have one from START TRANSACTION or SET TRANSACTION, including a statement
 	// outside of a transaction. The default is SERIALIZABLE, like the standard.
 	// A READ COMMITTED or REPEATABLE READ transaction doesn't stop other
-	// connections from committing while it runs (see isolation.v), but it fails
+	// connections from committing while it runs (see ``isolation.v``), but it fails
 	// with 40001 if it commits while another connection has a SERIALIZABLE
 	// transaction. Only the options that the connection is opened with are
 	// used, not the ones given to add_catalog.

@@ -16,8 +16,8 @@ languages (except V) are built on it:
 - :doc:`Zig <language-zig>`: libvsql's SQL/CLI routines, from its C header.
 
 From V, you can also add your own SQL functions (see
-:ref:`v-api:Custom Functions`) and tables backed by your own code (see
-:ref:`v-api:Virtual Tables`). From C, SQL can also be written in :doc:`SQL-client modules <sql-client-modules>` or embedded
+:ref:`language-v:Custom Functions`) and tables backed by your own code (see
+:ref:`language-v:Virtual Tables`). From C, SQL can also be written in :doc:`SQL-client modules <sql-client-modules>` or embedded
 in the C source (see :doc:`embedded-sql-c`).
 
 .. toctree::

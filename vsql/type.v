@@ -13,13 +13,14 @@ import math
 // Type is a fully-qualified SQL type, such as the type of a column or a value.
 pub struct Type {
 pub mut:
-	// Base SQL type.
+	// typ is the base SQL type.
 	typ SQLType
-	// The size specified for the type.
+	// size is the size of the type, such as the length of a string or the
+	// precision of a number.
 	size int
-	// The scale is only for numeric types.
+	// scale is the scale of a numeric type.
 	scale i16
-	// Is NOT NULL?
+	// not_null is true for a NOT NULL type.
 	not_null bool
 	// octets is true when the size of a character string type is in octets
 	// (such as CHARACTER VARYING(10 OCTETS)) rather than characters.

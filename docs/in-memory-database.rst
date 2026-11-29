@@ -41,7 +41,7 @@ database, which is gone when it disconnects. ``vsql app`` can't use ``:memory:``
 at all, since it opens the files again for each request (see :doc:`app`).
 
 The database is gone when the connection is closed (or the program ends). Use
-``dump()`` (see :ref:`v-api:Dumping a Database`) to save it as SQL first, if it's needed.
+``dump()`` (see :ref:`language-v:Dumping a Database`) to save it as SQL first, if it's needed.
 
 Transactions
 ------------
@@ -54,7 +54,7 @@ another one.
 Options
 -------
 
-The ``page_size`` of the ``ConnectionOptions`` (see :ref:`v-api:Opening a Connection`) is used
+The ``page_size`` of the ``ConnectionOptions`` (see :ref:`language-v:Opening a Connection`) is used
 for an in-memory database, and it's checked when it's opened: a size that's 16
 or less, or more than 65535, is an error ``54000``, and so is a page that's too
 small for what's stored in it (such as 17 bytes). The options that are about the

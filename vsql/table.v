@@ -4,7 +4,7 @@ module vsql
 
 // The concept is described by ISO/IEC 9075-1:2023, 4.5, Tables.
 
-// A column definition.
+// A Column is a column of a Table, or a column of a Result.
 struct Column {
 pub:
 	// name resolves to the actual canonical location. If you only need the column
@@ -66,13 +66,13 @@ fn (c Column) is_generated_always() bool {
 	return c.generated != none
 }
 
-// str returns the column definition like:
+// str returns the column definition like::
 //
 //   "foo" INT
 //   BAR DOUBLE PRECISION NOT NULL
 //
 // The DEFAULT isn't included, it's only part of the table definition (see
-// Table.bytes).
+// ``Table.bytes``).
 pub fn (c Column) str() string {
 	// A column with the same name as another column in a result has a
 	// custom_id (see new_expr_operation), which isn't part of its name.
@@ -103,7 +103,7 @@ fn (c Columns) str() string {
 	return s.join(', ')
 }
 
-// Represents the structure of a table.
+// A Table is the definition of a table, see CatalogConnection.schema_tables.
 pub struct Table {
 mut:
 	// The tid is the transaction ID that created this table.
@@ -134,18 +134,19 @@ mut:
 	// A REFERENCES on a column is the same as a FOREIGN KEY on the table.
 	foreign_keys []ForeignKey
 pub mut:
-	// The name of the table including the schema.
+	// name is the name of the table, including the schema.
 	name Identifier
-	// The column definitions for the table.
+	// columns are the columns of the table, in order.
 	columns Columns
-	// If the table has a PRIMARY KEY defined the column (or columns) will be
-	// defined here in order.
+	// primary_key are the names of the columns of the PRIMARY KEY, in order, or
+	// empty if the table doesn't have one.
 	primary_key []string
-	// When the table is virtual it is not persisted to disk.
+	// is_virtual is true for a virtual table (such as the views of the
+	// INFORMATION_SCHEMA), which isn't stored in the file.
 	is_virtual bool
 }
 
-// Convenience method for returning the ordered list of column names.
+// column_names returns the names of the columns, in order.
 pub fn (t Table) column_names() []string {
 	mut names := []string{}
 	for col in t.columns {
@@ -167,7 +168,7 @@ fn (t Table) identity_column() ?Column {
 	return none
 }
 
-// Find a column by name, or return a SQLSTATE 42703 error.
+// column finds a column by name, or returns an error 42703.
 pub fn (t Table) column(name string) !Column {
 	// The columns are looked at by index so that only the one returned is
 	// copied.
@@ -608,8 +609,8 @@ fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string) !Tabl
 	return sqlstate_xx001('not a table definition: ${data.bytestr()}')
 }
 
-// Returns the CREATE TABLE statement, including the ';'. It's the same as the
-// definition that's stored in the file.
+// str returns the CREATE TABLE statement, including the ';'. It's the same as
+// the definition that's stored in the file.
 pub fn (t Table) str() string {
 	return t.bytes().bytestr() + ';'
 }

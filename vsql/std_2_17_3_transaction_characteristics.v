@@ -27,7 +27,7 @@ enum TransactionAccessMode {
 // IsolationLevel is the <level of isolation>. An SQL-implementation may use a
 // stricter level than the one that is asked for, so READ UNCOMMITTED runs as READ
 // COMMITTED. REPEATABLE READ uses snapshot isolation (see
-// Storage.take_snapshot). See isolation.v.
+// ``Storage.take_snapshot``). See ``isolation.v``.
 //
 // ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, General Rules, 6
 pub enum IsolationLevel {

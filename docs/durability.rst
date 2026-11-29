@@ -78,7 +78,7 @@ macOS by default:
   operating system stops, and the database file may even be left corrupt.
 
 The ``full_fsync`` connection option (see ``ConnectionOptions`` in
-:ref:`v-api:Opening a Connection`) syncs with ``fcntl(F_FULLFSYNC)`` instead, which
+:ref:`language-v:Opening a Connection`) syncs with ``fcntl(F_FULLFSYNC)`` instead, which
 also waits for the drive to write its cache:
 
 .. code-block:: v

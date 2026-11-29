@@ -46,20 +46,20 @@ pub mut:
 	// is not enabled.
 	cycle bool
 	// has_min_value is true when a MINVALUE is set. Otherwise, the minimum
-	// value is implicit, see min.
+	// value is implicit, see ``min``.
 	has_min_value bool
 	// min_value is the smallest inclusive value allowed for the sequence. The
 	// MINVALUE is optional.
 	min_value i64
 	// has_max_value is true when a MAXVALUE is set. Otherwise, the maximum
-	// value is implicit, see max.
+	// value is implicit, see ``max``.
 	has_max_value bool
 	// max_value is the largest inclusive value allowed for the sequence. The
 	// MAXVALUE is optional.
 	max_value i64
 }
 
-// str returns the CREATE SEQUENCE definition (including the ';') like:
+// str returns the CREATE SEQUENCE definition (including the ';') like::
 //
 //   CREATE SEQUENCE "PUBLIC"."foo" START WITH 12 MINVALUE 10;
 pub fn (s Sequence) str() string {

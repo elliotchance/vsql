@@ -17,7 +17,9 @@ module vsql
 // CompiledModule is the C header (.h) and source (.c) of an SQL-client module.
 pub struct CompiledModule {
 pub:
+	// header is the C header (``.h``) of the module.
 	header string
+	// source is the C source (``.c``) of the module, which includes the header.
 	source string
 	// features are the Feature IDs outside of Core SQL that the module uses
 	// (see the SQL Flagging docs), sorted and without duplicates.

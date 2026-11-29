@@ -12,21 +12,22 @@ import sync
 // database name that the client connected with, which may be empty.
 pub type ConnectFn = fn (database string) !&Connection
 
+// ServerOptions are the options for new_server.
 pub struct ServerOptions {
 pub:
 	// db_file is opened for every client, unless connect is set.
 	db_file string
-	// host is the address to listen on. If it's empty, 127.0.0.1 is used, which
-	// only accepts clients on the same machine. Use 0.0.0.0 (every IPv4
-	// interface) or :: (every interface) to accept clients from other machines.
-	// An IPv6 address doesn't need brackets.
+	// host is the address to listen on. If it's empty, ``127.0.0.1`` is used,
+	// which only accepts clients on the same machine. Use ``0.0.0.0`` (every IPv4
+	// interface) or ``::`` (every interface) to accept clients from other
+	// machines. An IPv6 address doesn't need brackets.
 	host string
 	// port to listen on. If it's 0, any free port is used, see Server.port().
 	port int
 	// verbose prints every message in and out of the server.
 	verbose bool
 	// connect opens the database for each client, instead of db_file. This can
-	// be used to configure the connection (such as with register_function), or
+	// be used to configure the connection (such as with Connection.register_function), or
 	// to choose the database from the name the client connected with. The
 	// server closes the connection when the client disconnects.
 	connect ConnectFn = unsafe { nil }
@@ -39,9 +40,8 @@ pub:
 	// aren't valid SQL but are sent by many PostgreSQL clients. A SET of
 	// anything in the SQL standard (such as SET SCHEMA) still runs.
 	ignore_pg_set bool
-	// rewrite_pg_syntax changes the PostgreSQL syntax that clients use to read
-	// the system catalog (such as pg_class, see register_pg_virtual_tables)
-	// into SQL before it's run, see rewrite_pg_syntax.
+	// rewrite_pg_syntax changes the PostgreSQL syntax that clients use to read the
+	// system catalog (such as ``pg_class``) into SQL before it's run.
 	rewrite_pg_syntax bool
 	// lower_case_names sends the name of a column in lower case if it has no
 	// lower case letters (such as a name that wasn't quoted), like PostgreSQL

@@ -507,8 +507,8 @@ fn compare_binary_strings(x string, y string) CompareResult {
 fn compare_booleans(xv Value, yv Value) CompareResult {
 	// compare_booleans is only invoked when both sides are known to use
 	// bool_value.
-	x := unsafe { xv.v.bool_value }
-	y := unsafe { yv.v.bool_value }
+	x := xv.bool_value()
+	y := yv.bool_value()
 
 	if x == .is_true && y == .is_false {
 		return .is_greater

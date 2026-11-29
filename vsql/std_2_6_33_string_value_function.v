@@ -50,16 +50,8 @@ struct CharacterSubstringFunction {
 	using string
 }
 
-fn new_character_substring_function(value CharacterValueExpression, from NumericValueExpression, @for ?NumericValueExpression, using string) CharacterSubstringFunction {
-	mut for_ref := ?&NumericValueExpression(none)
-	if f := @for {
-		for_ref = ref_numeric_value_expression(f)
-	}
-	return CharacterSubstringFunction{&value, &from, for_ref, using}
-}
-
-fn ref_numeric_value_expression(e NumericValueExpression) &NumericValueExpression {
-	return &e
+fn new_character_substring_function(value &CharacterValueExpression, from &NumericValueExpression, @for ?&NumericValueExpression, using string) CharacterSubstringFunction {
+	return CharacterSubstringFunction{value, from, @for, using}
 }
 
 fn (e CharacterSubstringFunction) pstr(params map[string]Value) string {
@@ -335,12 +327,9 @@ struct OverlayFunction {
 	using   string // CHARACTERS, OCTETS or '' (see CharacterSubstringFunction)
 }
 
-fn new_overlay_function(value CharacterValueExpression, placing CharacterValueExpression, from NumericValueExpression, @for ?NumericValueExpression, using string) OverlayFunction {
-	mut for_ref := ?&NumericValueExpression(none)
-	if f := @for {
-		for_ref = ref_numeric_value_expression(f)
-	}
-	return OverlayFunction{&value, &placing, &from, for_ref, using}
+fn new_overlay_function(value &CharacterValueExpression, placing &CharacterValueExpression, from &NumericValueExpression, @for ?&NumericValueExpression, using string) OverlayFunction {
+	// from is the parser's box (see yy_ref) or a new_ref, so it's on the heap.
+	return unsafe { OverlayFunction{value, placing, from, @for, using} }
 }
 
 fn (e OverlayFunction) pstr(params map[string]Value) string {
@@ -545,8 +534,8 @@ struct RegularExpressionSubstringFunction {
 	escape  &CharacterValueExpression
 }
 
-fn new_regular_expression_substring_function(value CharacterValueExpression, pattern CharacterValueExpression, escape CharacterValueExpression) RegularExpressionSubstringFunction {
-	return RegularExpressionSubstringFunction{&value, &pattern, &escape}
+fn new_regular_expression_substring_function(value &CharacterValueExpression, pattern &CharacterValueExpression, escape &CharacterValueExpression) RegularExpressionSubstringFunction {
+	return RegularExpressionSubstringFunction{value, pattern, escape}
 }
 
 fn (e RegularExpressionSubstringFunction) pstr(params map[string]Value) string {
@@ -671,13 +660,8 @@ struct TrimFunction {
 	source    &CharacterValueExpression
 }
 
-fn new_trim_function(specification string, character ?CharacterValueExpression, source CharacterValueExpression) TrimFunction {
-	mut character_ref := ?&CharacterValueExpression(none)
-	if ch := character {
-		character_ref = ref_character_value_expression(ch)
-	}
-
-	return TrimFunction{specification, character_ref, &source}
+fn new_trim_function(specification string, character ?&CharacterValueExpression, source &CharacterValueExpression) TrimFunction {
+	return TrimFunction{specification, character, source}
 }
 
 fn (e TrimFunction) pstr(params map[string]Value) string {
@@ -834,12 +818,8 @@ struct MultiCharacterTrimFunction {
 	character ?&CharacterValueExpression
 }
 
-fn new_multi_character_trim_function(name string, source CharacterValueExpression, character ?CharacterValueExpression) MultiCharacterTrimFunction {
-	return MultiCharacterTrimFunction{name.to_upper(), &source, if c := character {
-		&c
-	} else {
-		none
-	}}
+fn new_multi_character_trim_function(name string, source &CharacterValueExpression, character ?&CharacterValueExpression) MultiCharacterTrimFunction {
+	return MultiCharacterTrimFunction{name.to_upper(), source, character}
 }
 
 fn (e MultiCharacterTrimFunction) pstr(params map[string]Value) string {
@@ -928,12 +908,9 @@ struct PadFunction {
 	padding ?&CharacterValueExpression
 }
 
-fn new_pad_function(name string, source CharacterValueExpression, length NumericValueExpression, padding ?CharacterValueExpression) PadFunction {
-	return PadFunction{name.to_upper(), &source, &length, if p := padding {
-		&p
-	} else {
-		none
-	}}
+fn new_pad_function(name string, source &CharacterValueExpression, length &NumericValueExpression, padding ?&CharacterValueExpression) PadFunction {
+	// length is the parser's box (see yy_ref) or a new_ref, so it's on the heap.
+	return unsafe { PadFunction{name.to_upper(), source, length, padding} }
 }
 
 fn (e PadFunction) pstr(params map[string]Value) string {

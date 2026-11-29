@@ -54,8 +54,10 @@ fn (e Value) compile(mut _ Compiler) !CompileResult {
 
 union InternalValue {
 mut:
-	// BOOLEAN
-	bool_value Boolean
+	// BOOLEAN, a Boolean. It's a u8 rather than a Boolean so that a NULL (which
+	// doesn't set any field of the union) has 0, which isn't TRUE or FALSE. V
+	// sets an enum field of a union that isn't set to its first value (FALSE).
+	bool_value u8
 	// DOUBLE PRECISION and REAL
 	f64_value f64
 	// BIGINT, INTEGER and SMALLINT
@@ -123,7 +125,7 @@ pub fn new_boolean_value(b bool) Value {
 	return Value{
 		typ: Type{.is_boolean, 0, 0, false, false}
 		v:   InternalValue{
-			bool_value: if b { .is_true } else { .is_false }
+			bool_value: u8(if b { Boolean.is_true } else { Boolean.is_false })
 		}
 	}
 }
@@ -571,7 +573,7 @@ pub fn (v Value) str() string {
 // bool_value is the value of a BOOLEAN.
 pub fn (v Value) bool_value() Boolean {
 	unsafe {
-		return v.v.bool_value
+		return Boolean(v.v.bool_value)
 	}
 }
 

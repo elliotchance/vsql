@@ -14,17 +14,17 @@ import strings
 // ISO/IEC 9075-1:2023, 4.7.1, Sites
 // ISO/IEC 9075-1:2023, 4.7.2, Assignment
 
-const min_smallint = new_numeric_from_string('-32768')
+const min_smallint = new_numeric_from_i64(-32768)
 
-const max_smallint = new_numeric_from_string('32767')
+const max_smallint = new_numeric_from_i64(32767)
 
-const min_integer = new_numeric_from_string('-2147483648')
+const min_integer = new_numeric_from_i64(-2147483648)
 
-const max_integer = new_numeric_from_string('2147483647')
+const max_integer = new_numeric_from_i64(2147483647)
 
-const min_bigint = new_numeric_from_string('-9223372036854775808')
+const min_bigint = new_numeric_from_i64(i64(-9223372036854775808))
 
-const max_bigint = new_numeric_from_string('9223372036854775807')
+const max_bigint = new_numeric_from_i64(9223372036854775807)
 
 type CastFunc = fn (conn &Connection, v Value, to Type) !Value
 

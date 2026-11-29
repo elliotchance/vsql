@@ -27,7 +27,7 @@ column_definition:
       TableElement(Column{
         name:     $1.v as Identifier
         typ:      $2.v as Type
-        identity: new_ref($3.v as IdentityColumn)
+        identity: yy_ref[IdentityColumn]($3.v)
       }),
     ])
   }
@@ -37,7 +37,7 @@ column_definition:
       TableElement(Column{
         name:      $1.v as Identifier
         typ:       $2.v as Type
-        generated: new_ref($3.v as GenerationClause)
+        generated: yy_ref[GenerationClause]($3.v)
       }),
     ])
   }

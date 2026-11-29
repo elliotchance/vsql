@@ -35,23 +35,23 @@ character_value_function:
 character_substring_function:
   SUBSTRING left_paren character_value_expression FROM start_position
   right_paren {
-    $$.v = yy_box(new_character_substring_function($3.v as CharacterValueExpression,
-      $5.v as NumericValueExpression, none, ''))
+    $$.v = yy_box(new_character_substring_function(yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[NumericValueExpression]($5.v), none, ''))
   }
 | SUBSTRING left_paren character_value_expression FROM start_position FOR
   string_length right_paren {
-    $$.v = yy_box(new_character_substring_function($3.v as CharacterValueExpression,
-      $5.v as NumericValueExpression, $7.v as NumericValueExpression, ''))
+    $$.v = yy_box(new_character_substring_function(yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[NumericValueExpression]($5.v), yy_ref[NumericValueExpression]($7.v), ''))
   }
 | SUBSTRING left_paren character_value_expression FROM start_position USING
   char_length_units right_paren {
-    $$.v = yy_box(new_character_substring_function($3.v as CharacterValueExpression,
-      $5.v as NumericValueExpression, none, $7.v as string))
+    $$.v = yy_box(new_character_substring_function(yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[NumericValueExpression]($5.v), none, $7.v as string))
   }
 | SUBSTRING left_paren character_value_expression FROM start_position FOR
   string_length USING char_length_units right_paren {
-    $$.v = yy_box(new_character_substring_function($3.v as CharacterValueExpression,
-      $5.v as NumericValueExpression, $7.v as NumericValueExpression,
+    $$.v = yy_box(new_character_substring_function(yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[NumericValueExpression]($5.v), yy_ref[NumericValueExpression]($7.v),
       $9.v as string))
   }
 
@@ -61,8 +61,8 @@ regular_expression_substring_function:
   character_value_expression ESCAPE escape_character right_paren {
     flag(mut yylex, 'T581')
     $$.v = yy_box(new_regular_expression_substring_function(
-      $3.v as CharacterValueExpression, $5.v as CharacterValueExpression,
-      $7.v as CharacterValueExpression))
+      yy_ref[CharacterValueExpression]($3.v), yy_ref[CharacterValueExpression]($5.v),
+      yy_ref[CharacterValueExpression]($7.v)))
   }
 
 fold:
@@ -83,30 +83,30 @@ fold:
 character_overlay_function:
   OVERLAY left_paren character_value_expression PLACING
   character_value_expression FROM start_position right_paren {
-    $$.v = yy_box(new_overlay_function($3.v as CharacterValueExpression,
-      $5.v as CharacterValueExpression, $7.v as NumericValueExpression, none,
+    $$.v = yy_box(new_overlay_function(yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[CharacterValueExpression]($5.v), yy_ref[NumericValueExpression]($7.v), none,
       ''))
   }
 | OVERLAY left_paren character_value_expression PLACING
   character_value_expression FROM start_position FOR string_length
   right_paren {
-    $$.v = yy_box(new_overlay_function($3.v as CharacterValueExpression,
-      $5.v as CharacterValueExpression, $7.v as NumericValueExpression,
-      $9.v as NumericValueExpression, ''))
+    $$.v = yy_box(new_overlay_function(yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[CharacterValueExpression]($5.v), yy_ref[NumericValueExpression]($7.v),
+      yy_ref[NumericValueExpression]($9.v), ''))
   }
 | OVERLAY left_paren character_value_expression PLACING
   character_value_expression FROM start_position USING char_length_units
   right_paren {
-    $$.v = yy_box(new_overlay_function($3.v as CharacterValueExpression,
-      $5.v as CharacterValueExpression, $7.v as NumericValueExpression, none,
+    $$.v = yy_box(new_overlay_function(yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[CharacterValueExpression]($5.v), yy_ref[NumericValueExpression]($7.v), none,
       $9.v as string))
   }
 | OVERLAY left_paren character_value_expression PLACING
   character_value_expression FROM start_position FOR string_length USING
   char_length_units right_paren {
-    $$.v = yy_box(new_overlay_function($3.v as CharacterValueExpression,
-      $5.v as CharacterValueExpression, $7.v as NumericValueExpression,
-      $9.v as NumericValueExpression, $11.v as string))
+    $$.v = yy_box(new_overlay_function(yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[CharacterValueExpression]($5.v), yy_ref[NumericValueExpression]($7.v),
+      yy_ref[NumericValueExpression]($9.v), $11.v as string))
   }
 
 trim_function:
@@ -120,20 +120,20 @@ trim_function:
 
 trim_operands:
   trim_source {
-    $$.v = yy_box(new_trim_function('BOTH', none, $1.v as CharacterValueExpression))
+    $$.v = yy_box(new_trim_function('BOTH', none, yy_ref[CharacterValueExpression]($1.v)))
   }
 | FROM trim_source {
     flag(mut yylex, vsql_trim_only_from)
-    $$.v = yy_box(new_trim_function('BOTH', none, $2.v as CharacterValueExpression))
+    $$.v = yy_box(new_trim_function('BOTH', none, yy_ref[CharacterValueExpression]($2.v)))
   }
 | trim_specification FROM trim_source {
-    $$.v = yy_box(new_trim_function($1.v as string, none, $3.v as CharacterValueExpression))
+    $$.v = yy_box(new_trim_function($1.v as string, none, yy_ref[CharacterValueExpression]($3.v)))
   }
 | trim_character FROM trim_source {
-    $$.v = yy_box(new_trim_function('BOTH', $1.v as CharacterValueExpression, $3.v as CharacterValueExpression))
+    $$.v = yy_box(new_trim_function('BOTH', yy_ref[CharacterValueExpression]($1.v), yy_ref[CharacterValueExpression]($3.v)))
   }
 | trim_specification trim_character FROM trim_source   {
-    $$.v = yy_box(new_trim_function($1.v as string, $2.v as CharacterValueExpression, $4.v as CharacterValueExpression))
+    $$.v = yy_box(new_trim_function($1.v as string, yy_ref[CharacterValueExpression]($2.v), yy_ref[CharacterValueExpression]($4.v)))
   }
 
 trim_source:
@@ -146,13 +146,13 @@ trim_source:
 multi_character_trim_function:
   multi_character_trim left_paren trim_source right_paren {
     flag(mut yylex, 'T056')
-    $$.v = yy_box(new_multi_character_trim_function($1.v as string, $3.v as CharacterValueExpression,
+    $$.v = yy_box(new_multi_character_trim_function($1.v as string, yy_ref[CharacterValueExpression]($3.v),
       none))
   }
 | multi_character_trim left_paren trim_source comma trim_character right_paren {
     flag(mut yylex, 'T056')
-    $$.v = yy_box(new_multi_character_trim_function($1.v as string, $3.v as CharacterValueExpression,
-      $5.v as CharacterValueExpression))
+    $$.v = yy_box(new_multi_character_trim_function($1.v as string, yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[CharacterValueExpression]($5.v)))
   }
 
 multi_character_trim:
@@ -168,14 +168,14 @@ pad_function:
   pad left_paren character_value_expression comma numeric_value_expression
   right_paren {
     flag(mut yylex, 'T055')
-    $$.v = yy_box(new_pad_function($1.v as string, $3.v as CharacterValueExpression,
-      $5.v as NumericValueExpression, none))
+    $$.v = yy_box(new_pad_function($1.v as string, yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[NumericValueExpression]($5.v), none))
   }
 | pad left_paren character_value_expression comma numeric_value_expression comma
   character_value_expression right_paren {
     flag(mut yylex, 'T055')
-    $$.v = yy_box(new_pad_function($1.v as string, $3.v as CharacterValueExpression,
-      $5.v as NumericValueExpression, $7.v as CharacterValueExpression))
+    $$.v = yy_box(new_pad_function($1.v as string, yy_ref[CharacterValueExpression]($3.v),
+      yy_ref[NumericValueExpression]($5.v), yy_ref[CharacterValueExpression]($7.v)))
   }
 
 pad:

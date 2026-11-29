@@ -930,10 +930,10 @@ struct ListaggOverflow {
 	with_count bool
 }
 
-fn new_listagg_set_function(distinct bool, value CharacterValueExpression, separator Value, overflow ListaggOverflow, order []SortSpecification) ListaggSetFunction {
+fn new_listagg_set_function(distinct bool, value &CharacterValueExpression, separator Value, overflow ListaggOverflow, order []SortSpecification) ListaggSetFunction {
 	return ListaggSetFunction{
 		distinct:  distinct
-		value:     &value
+		value:     value
 		separator: separator
 		overflow:  overflow
 		order:     order

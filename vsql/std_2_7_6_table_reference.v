@@ -100,24 +100,24 @@ fn (e JoinSpecification) pstr(params map[string]Value) string {
 	}
 }
 
-fn new_qualified_join(left_table TableReference, join_type JoinType, right_table TableReference, specification JoinSpecification) QualifiedJoin {
-	return QualifiedJoin{&left_table, join_type, &right_table, specification}
+fn new_qualified_join(left_table &TableReference, join_type JoinType, right_table &TableReference, specification JoinSpecification) QualifiedJoin {
+	return QualifiedJoin{left_table, join_type, right_table, specification}
 }
 
 // new_cross_join is a comma in FROM: the same as an inner join with a condition
 // that's always true.
 //
 // ISO/IEC 9075-2:2023, 7.5, <from clause>, General Rules, 1.b
-fn new_cross_join(left_table TableReference, right_table TableReference) QualifiedJoin {
+fn new_cross_join(left_table &TableReference, right_table &TableReference) QualifiedJoin {
 	return new_qualified_join(left_table, .inner, right_table, true_condition())
 }
 
 // true_condition is a search condition that's always TRUE.
 fn true_condition() BooleanValueExpression {
+	primary := new_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_boolean_value(true))))))
 	return BooleanValueExpression{
 		term: BooleanTerm{
-			factor: new_boolean_test(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_boolean_value(true))))),
-				false, none, false)
+			factor: new_boolean_test(primary, false, none, false)
 		}
 	}
 }

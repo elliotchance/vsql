@@ -317,8 +317,8 @@ struct CaseExpressionNullIf {
 	b &ValueExpression
 }
 
-fn new_case_expression_null_if(a ValueExpression, b ValueExpression) CaseExpressionNullIf {
-	return CaseExpressionNullIf{&a, &b}
+fn new_case_expression_null_if(a &ValueExpression, b &ValueExpression) CaseExpressionNullIf {
+	return CaseExpressionNullIf{a, b}
 }
 
 struct CaseExpressionCoalesce {
@@ -485,8 +485,8 @@ fn (operand &CaseOperandValues) field(compiled_field CompileResult, index int) C
 	}
 }
 
-fn new_case_expression_simple(operand RowValueConstructorPredicand, whens []CaseExpressionSimpleWhen, else_result CaseResult) CaseExpressionSimple {
-	return CaseExpressionSimple{&operand, whens, &else_result}
+fn new_case_expression_simple(operand &RowValueConstructorPredicand, whens []CaseExpressionSimpleWhen, else_result &CaseResult) CaseExpressionSimple {
+	return CaseExpressionSimple{operand, whens, else_result}
 }
 
 // CaseExpressionSearched is "CASE WHEN condition THEN result ... END". When
@@ -501,8 +501,8 @@ struct CaseExpressionSearchedWhen {
 	result    CaseResult
 }
 
-fn new_case_expression_searched(whens []CaseExpressionSearchedWhen, else_result CaseResult) CaseExpressionSearched {
-	return CaseExpressionSearched{whens, &else_result}
+fn new_case_expression_searched(whens []CaseExpressionSearchedWhen, else_result &CaseResult) CaseExpressionSearched {
+	return CaseExpressionSearched{whens, else_result}
 }
 
 // comparable_types is true when values of the types can be compared, such as

@@ -42,7 +42,7 @@ character_like_predicate_part_2:
     flag_if(mut yylex, !is_character_value_specification($4.v as CharacterValueExpression),
       'F281')
     $$.v = yy_box(CharacterLikePredicatePart2{$2.v as CharacterValueExpression,
-      ref_character_value_expression($4.v as CharacterValueExpression), false, $1.v as bool})
+      yy_ref[CharacterValueExpression]($4.v), false, $1.v as bool})
   }
 | NOT like_operator character_pattern ESCAPE escape_character {
     flag_if(mut yylex, !is_character_value_specification($3.v as CharacterValueExpression),
@@ -50,7 +50,7 @@ character_like_predicate_part_2:
     flag_if(mut yylex, !is_character_value_specification($5.v as CharacterValueExpression),
       'F281')
     $$.v = yy_box(CharacterLikePredicatePart2{$3.v as CharacterValueExpression,
-      ref_character_value_expression($5.v as CharacterValueExpression), true, $2.v as bool})
+      yy_ref[CharacterValueExpression]($5.v), true, $2.v as bool})
   }
 
 // The value is true for ILIKE, which is an extension of the standard. The lexer

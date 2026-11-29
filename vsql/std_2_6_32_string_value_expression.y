@@ -9,8 +9,8 @@ character_value_expression:
 
 concatenation:
   character_value_expression concatenation_operator character_factor {
-    $$.v = yy_box(new_concatenation($1.v as CharacterValueExpression,
-      $3.v as CharacterPrimary))
+    right := new_ref(CharacterValueExpression($3.v as CharacterPrimary))
+    $$.v = yy_box(new_concatenation(yy_ref[CharacterValueExpression]($1.v), right))
   }
 
 character_factor:

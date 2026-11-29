@@ -36,6 +36,23 @@ fn new_numeric_from_f64(x f64) Numeric {
 	return new_numeric_from_string(x.strlong())
 }
 
+// new_numeric_from_i64 is the same as new_numeric_from_string(x.str()): x with
+// as many digits as it has, and no scale, without parsing a string.
+fn new_numeric_from_i64(x i64) Numeric {
+	mut rest := if x < 0 { u64(-(x + 1)) + 1 } else { u64(x) }
+	mut digits := 1
+	for rest >= 10 {
+		rest /= 10
+		digits++
+	}
+
+	return Numeric{
+		typ:         Type{.is_numeric, digits, 0, false, false}
+		numerator:   big.integer_from_i64(x)
+		denominator: big.integer_from_i64(1)
+	}
+}
+
 // NOTE: numeric value is expected to be well formed.
 // shift_exponent is the same number as x without its exponent, by moving the
 // decimal point so that no digits are lost. A value can't have more digits than

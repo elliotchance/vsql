@@ -26,7 +26,7 @@ operator_term:
 
 operator_factor:
   sign numeric_primary {
-    $$.v = yy_box(parse_factor_2($1.v as string, $2.v as NumericPrimary)!)
+    $$.v = yy_box(parse_factor_2($1.v as string, yy_ref[NumericPrimary]($2.v))!)
   }
 | numeric_value_function { $$.v = $1.v }
 | interval_qualified_primary { $$.v = $1.v }
@@ -56,7 +56,7 @@ term:
 factor:
   numeric_primary { $$.v = $1.v }
 | sign numeric_primary {
-    $$.v = yy_box(parse_factor_2($1.v as string, $2.v as NumericPrimary)!)
+    $$.v = yy_box(parse_factor_2($1.v as string, yy_ref[NumericPrimary]($2.v))!)
   }
 
 numeric_primary:

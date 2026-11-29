@@ -232,6 +232,10 @@ fn test_panics() ! {
 	assert code in panic_exit_codes
 	assert stderr.contains('V panic: expected vsql.Stmt')
 
+	code, stderr = run_in_child('yy_ref')!
+	assert code in panic_exit_codes
+	assert stderr.contains('V panic: expected vsql.Stmt')
+
 	code, stderr = run_in_child('page_add')!
 	assert code in panic_exit_codes
 	assert stderr.contains('page cannot fit object of 124 b in page using 16 b')

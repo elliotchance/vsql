@@ -20,11 +20,11 @@ similar_predicate_part_2:
   }
 | SIMILAR TO similar_pattern ESCAPE escape_character {
     $$.v = yy_box(SimilarPredicatePart2{$3.v as CharacterValueExpression,
-      ref_character_value_expression($5.v as CharacterValueExpression), false})
+      yy_ref[CharacterValueExpression]($5.v), false})
   }
 | NOT SIMILAR TO similar_pattern ESCAPE escape_character {
     $$.v = yy_box(SimilarPredicatePart2{$4.v as CharacterValueExpression,
-      ref_character_value_expression($6.v as CharacterValueExpression), true})
+      yy_ref[CharacterValueExpression]($6.v), true})
   }
 
 similar_pattern:

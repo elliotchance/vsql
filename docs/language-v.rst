@@ -700,14 +700,15 @@ Outputs:
 Custom Functions
 ----------------
 
-You can create custom functions to use in expressions (a C program can too,
-see :ref:`libvsql.h:Custom functions`):
+You can create custom functions to use in expressions with a
+``CREATE FUNCTION`` statement, whose body is your function (a C program can
+too, see :ref:`libvsql.h:Custom functions`, which has the same statements):
 
 .. code-block:: v
 
    // no_pennies rounds an amount to 0.05. It's NULL for NULL, and a negative
    // amount is an error.
-   db.register_function('no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION', fn (_ vsql.FunctionContext, a []vsql.Value) !vsql.Value {
+   db.create_function('CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL', fn (_ vsql.FunctionContext, a []vsql.Value) !vsql.Value {
    	if a[0].is_null {
    		return vsql.new_null_value(.is_double_precision)
    	}
@@ -743,20 +744,30 @@ Outputs:
    Bagel $1.25
    22003: amount is negative
 
+The statement is ``CREATE FUNCTION`` from the SQL standard, with an
+``EXTERNAL`` body. It must have ``LANGUAGE C`` (without a ``LANGUAGE`` it would
+be ``LANGUAGE SQL``, which can't be ``EXTERNAL``, and the standard doesn't have
+a language for V) and ``NO SQL``. The other characteristics, the errors and
+what isn't supported are the same as for a C program (see
+:ref:`libvsql.h:Custom functions`).
+
 Unlike the builtin functions (which return ``NULL`` if any argument is
-``NULL``), a custom function is always called. Use ``is_null`` on the argument
-values to handle ``NULL`` yourself, such as ``no_pennies`` returning ``NULL``
-for ``NULL``, the same as a built-in function. An error with an SQLSTATE as its
-code (``error_with_code`` with ``sqlstate_to_int``) fails the statement with
-that SQLSTATE and message.
+``NULL``), a custom function is always called (``CALLED ON NULL INPUT``), so it
+uses ``is_null`` on the argument values to handle ``NULL`` itself, such as
+``no_pennies`` returning ``NULL`` for ``NULL``. With
+``RETURNS NULL ON NULL INPUT``, it isn't called when any argument is ``NULL``,
+and the result is ``NULL``. An error with an SQLSTATE as
+its code (``error_with_code`` with ``sqlstate_to_int``) fails the statement
+with that SQLSTATE and message.
 
 A function is identified by its name and argument types, so a function with the
 same name can be registered more than once with different argument types. A
 function with the same name and argument types as one that already exists (a
 custom or builtin function) is an error ``42723``, even if the return type is
 different, because only the arguments choose which function is called.
-A prototype that isn't ``name(type, ...) type``, or has a type that doesn't
-exist, is an error ``42601``.
+``create_function`` returns the function's definition (an
+``ExternalFunction``), with the names and types of its parameters and its
+return type.
 
 An argument doesn't have to have exactly the type of the parameter. A number
 can be passed to a wider numeric parameter (such as an ``INTEGER`` to a
@@ -768,9 +779,9 @@ with the closest parameter types is called, so a function with a ``DATE``
 parameter is chosen over one with a ``TIMESTAMP`` parameter for a ``DATE``.
 
 A parameter can have a name before its type, such as
-``'no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION'``. The name is only shown by the
+``no_pennies(amount DOUBLE PRECISION)``. The name is only shown by the
 ``PARAMETERS`` view (see :doc:`information-schema`), where it's in upper case
-unless it's quoted (``"amount" float``). A parameter without a name is ``NULL``
+unless it's quoted (``"amount" FLOAT``). A parameter without a name is ``NULL``
 there.
 
 A function is called with a ``FunctionContext`` before its arguments. It has
@@ -792,7 +803,7 @@ For example:
 
 .. code-block:: v
 
-   db.register_function('started() varchar', fn (ctx vsql.FunctionContext, _ []vsql.Value) !vsql.Value {
+   db.create_function('CREATE FUNCTION started() RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (ctx vsql.FunctionContext, _ []vsql.Value) !vsql.Value {
    	return vsql.new_varchar_value(ctx.current_timestamp()!.str())
    })!
 
@@ -811,7 +822,7 @@ each time they're read (a C program can too, see
 
 .. code-block:: v
 
-   db.register_virtual_table('CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), organic BOOLEAN, picked DATE)',
+   db.create_virtual_table('CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), organic BOOLEAN, picked DATE)',
    	fn (mut t vsql.VirtualTable) ! {
    		t.next_values([
    			vsql.new_varchar_value('Apple'),
@@ -858,7 +869,7 @@ See also
 Registering a Virtual Table
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The first argument of ``register_virtual_table`` must be a
+The first argument of ``create_virtual_table`` must be a
 ``CREATE VIRTUAL TABLE`` statement, which only has the name of the table and the
 name and type of each column:
 
@@ -1013,7 +1024,7 @@ itself when it opens ``db_file``:
    	mut server := vsql.new_server(
    		connect: fn [options] (database string) !&vsql.Connection {
    			mut db := vsql.open_database('shop.vsql', options)!
-   			db.register_function('double(x INTEGER) INTEGER', fn (_ vsql.FunctionContext, args []vsql.Value) !vsql.Value {
+   			db.create_function('CREATE FUNCTION double(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL', fn (_ vsql.FunctionContext, args []vsql.Value) !vsql.Value {
    				return vsql.new_integer_value(int(args[0].int_value() * 2))
    			})!
    			return db

@@ -609,24 +609,26 @@ vsql has beyond the SQL standard. A function of the SQL standard (such as
       ``PARAMETER_STYLE``
     - ``EXTERNAL``, the name of the function, ``C`` and ``GENERAL``. Each
       function is an external routine that's built into vsql (which is
-      compiled to C), and its arguments are only the values.
+      compiled to C), and its arguments are only the values. A function that's
+      registered with ``create_function`` has the ``EXTERNAL NAME`` of its
+      ``CREATE FUNCTION`` (or its name), and ``SQL``.
 
   * - ``IS_DETERMINISTIC``
     - ``NO`` for a function that can return a different result for the same
       arguments, such as ``NOW`` or ``RANDOM``, otherwise ``YES``. A function
-      that's registered with ``register_function`` is always ``NO``.
+      that's registered with ``create_function`` is always ``NO``.
 
   * - ``SQL_DATA_ACCESS``
-    - ``NO SQL``, except for a function that's registered with
-      ``register_function``, which is ``MODIFIES SQL DATA`` because it can use
-      its connection for anything.
+    - ``NO SQL``. A function that's registered with ``create_function`` must be
+      ``NO SQL``.
 
   * - ``IS_NULL_CALL``
     - ``YES`` for a function that returns ``NULL`` when any argument is
       ``NULL`` (every built-in function except ``CONCAT``, ``CONCAT_WS`` and
       ``QUOTE``), ``NO`` for a function that's always called (``CONCAT``,
       ``CONCAT_WS``, ``QUOTE``, a function that's registered with
-      ``register_function``, or a PostgreSQL function).
+      ``create_function`` without ``RETURNS NULL ON NULL INPUT``, or a
+      PostgreSQL function).
 
   * - ``SCHEMA_LEVEL_ROUTINE``, ``MAX_DYNAMIC_RESULT_SETS``,
       ``IS_USER_DEFINED_CAST``, ``AS_LOCATOR``, ``IS_UDT_DEPENDENT``
@@ -689,7 +691,7 @@ functions, so it's an ``ARRAY`` without any other type information:
     - The name of the parameter, which is the same as in the documentation of
       the function. It's ``VARIADIC`` for the rest of the arguments of a
       variadic function. A function that's registered with
-      ``register_function`` only has names if its prototype has them (see
+      ``create_function`` only has names if its ``CREATE FUNCTION`` has them (see
       :ref:`language-v:Custom Functions`), otherwise it's ``NULL``.
 
   * - ``DATA_TYPE`` to ``INTERVAL_PRECISION``

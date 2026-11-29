@@ -260,11 +260,6 @@ Functions
    :vfunc:`precompile_c` precompiles an <embedded SQL C program>. file_name is used for
    the #line of the C, so that the C compiler reports the lines of the program.
 
-.. vfunc:: pub fn prototype_types(prototype string) !([]Type, Type)
-
-   :vfunc:`prototype_types` are the parameter types and the return type of a function
-   prototype (see :vfunc:`Connection.register_function`).
-
 .. vfunc:: pub fn reserved_words() []string
 
    :vfunc:`reserved_words` are the key words of the grammar that can't be used as a
@@ -466,7 +461,7 @@ CatalogConnection
 
       :vfunc:`schema_tables <CatalogConnection.schema_tables>` returns tables for the provided schema. This includes virtual
       tables (such as the views of the INFORMATION_SCHEMA, or one registered with
-      :vfunc:`Connection.register_virtual_table`\ ()), which have ``is_virtual`` set. If the
+      :vfunc:`Connection.create_virtual_table`\ ()), which have ``is_virtual`` set. If the
       schema does not exist an empty list will be returned.
 
 Column
@@ -629,16 +624,9 @@ Connection
       catalog is the current catalog (see :vfunc:`current_catalog_name <Connection.current_catalog_name>`), which can be
       changed with SET CATALOG.
 
-   .. vfunc:: pub fn (mut conn Connection) register_function(prototype string, func fn (FunctionContext, []Value) !Value) !
+   .. vfunc:: pub fn (mut conn Connection) create_virtual_table(create_table string, data VirtualTableProviderFn) !
 
-      :vfunc:`register_function <Connection.register_function>` will register a function that can be used in SQL
-      expressions. The prototype is "name(type, ...) type", and each parameter can
-      have a name before its type, such as
-      "no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION".
-
-   .. vfunc:: pub fn (mut conn Connection) register_virtual_table(create_table string, data VirtualTableProviderFn) !
-
-      :vfunc:`register_virtual_table <Connection.register_virtual_table>` will register a function that can provide data at
+      :vfunc:`create_virtual_table <Connection.create_virtual_table>` will register a function that can provide data at
       runtime to a virtual table. create_table is a CREATE VIRTUAL TABLE, which
       only has the name and type of each column, such as
       "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2))".
@@ -659,6 +647,24 @@ Connection
       as SQL. The output can be loaded into a new database by running each
       statement from :vfunc:`split_statements`. A pattern of include that doesn't match
       anything is an error, and INFORMATION_SCHEMA can't be included.
+
+   .. vfunc:: pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction
+
+      :vfunc:`create_function <Connection.create_function>` registers func as the body of a function that's defined by a
+      CREATE FUNCTION, such as:
+
+        CREATE FUNCTION no_pennies(amount DOUBLE PRECISION)
+          RETURNS DOUBLE PRECISION LANGUAGE C NO SQL RETURNS NULL ON NULL INPUT
+          EXTERNAL
+
+      The body is EXTERNAL (func), and the statement must have LANGUAGE C (without
+      a LANGUAGE it would be LANGUAGE SQL, and the standard doesn't have a language
+      for V) and NO SQL. It returns the function's definition, which libvsql uses
+      for VSQLCreateFunction.
+
+      A statement that isn't valid is an error 42601, a function with the same name
+      and parameter types as one that already exists is 42723, and a valid
+      statement that isn't supported is 0A000.
 
    .. vfunc:: pub fn (mut conn Connection) position_cursor(name string, row int) !
 
@@ -959,6 +965,53 @@ DumpOptions
       the same name in different schemas will have the same name in the output.
       It can't be used with :vfield:`create_public_schema <DumpOptions.create_public_schema>`.
 
+ExternalFunction
+~~~~~~~~~~~~~~~~
+
+.. vtype:: pub struct ExternalFunction
+
+   .. code-block:: v
+
+      pub struct ExternalFunction {
+      pub:
+      	name string
+      	parameter_names []string
+      	parameter_types []Type
+      	return_type Type
+      	called_on_null_input bool
+      	external_name string
+      }
+
+   An :vtype:`ExternalFunction` is a function that's registered by a CREATE FUNCTION
+   (see :vfunc:`Connection.create_function`).
+
+   .. vfield:: ExternalFunction.name string
+
+      name is the name of the function, such as NO_PENNIES.
+
+   .. vfield:: ExternalFunction.parameter_names []string
+
+      :vfield:`parameter_names <ExternalFunction.parameter_names>` are the names of the parameters, in the same order as
+      :vfield:`parameter_types <ExternalFunction.parameter_types>`. A parameter without a name has an empty name.
+
+   .. vfield:: ExternalFunction.parameter_types []Type
+
+      :vfield:`parameter_types <ExternalFunction.parameter_types>` are the types of the parameters.
+
+   .. vfield:: ExternalFunction.return_type Type
+
+      :vfield:`return_type <ExternalFunction.return_type>` is the type of the result.
+
+   .. vfield:: ExternalFunction.called_on_null_input bool
+
+      :vfield:`called_on_null_input <ExternalFunction.called_on_null_input>` is false for RETURNS NULL ON NULL INPUT, when the
+      function isn't called if any argument is NULL (the result is NULL).
+
+   .. vfield:: ExternalFunction.external_name string
+
+      :vfield:`external_name <ExternalFunction.external_name>` is the name of the external routine, which is the name of
+      the function unless it has EXTERNAL NAME.
+
 FunctionContext
 ~~~~~~~~~~~~~~~
 
@@ -971,7 +1024,7 @@ FunctionContext
       }
 
    A :vtype:`FunctionContext` is passed to every function (including one registered with
-   :vfunc:`Connection.register_function`) when it's called. It gives the function what it
+   :vfunc:`Connection.create_function`) when it's called. It gives the function what it
    can know besides its arguments: the statement that's executing, the session
    and transaction it's in, and the database itself.
 
@@ -1725,7 +1778,7 @@ ServerOptions
    .. vfield:: ServerOptions.connect ConnectFn = unsafe { nil }
 
       connect opens the database for each client, instead of :vfield:`db_file <ServerOptions.db_file>`. This can
-      be used to configure the connection (such as with :vfunc:`Connection.register_function`), or
+      be used to configure the connection (such as with :vfunc:`Connection.create_function`), or
       to choose the database from the name the client connected with. The
       server closes the connection when the client disconnects.
 
@@ -2054,7 +2107,7 @@ VirtualTable
       }
 
    A :vtype:`VirtualTable` is what the function that provides the rows of a virtual table
-   (see :vfunc:`Connection.register_virtual_table`) is called with. It adds the rows with
+   (see :vfunc:`Connection.create_virtual_table`) is called with. It adds the rows with
    :vfunc:`next_values <VirtualTable.next_values>`, and ends the table with :vfunc:`done <VirtualTable.done>`\ ().
 
    .. vfunc:: pub fn (mut v VirtualTable) next_values(values []Value)

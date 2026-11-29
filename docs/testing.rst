@@ -464,10 +464,10 @@ The statements are sent through the PostgreSQL server, which is embedded in the
 test like an application would (see :doc:`server`), by a PostgreSQL client over
 TCP. One server is shared by all of the tests. A PostgreSQL client can't use
 some of the directives, so tests with ``types``, ``flags``, ``params``,
-``fault``, ``disconnect``, ``create_catalog``, ``virtual_table``, ``out``, ``in``
-or ``clock`` use the database directly instead. When the database is used
-directly, every value is also read with the getters of a row (such as
-``get_int``), which must give the same value.
+``fault``, ``disconnect``, ``create_catalog``, ``virtual_table``,
+``external_function``, ``out``, ``in`` or ``clock`` use the database directly
+instead. When the database is used directly, every value is also read with the
+getters of a row (such as ``get_int``), which must give the same value.
 
 A failure shows which one failed, such as ``(on disk through server)``.
 
@@ -1163,6 +1163,23 @@ followed by ``AS`` and a query for its rows:
 
 The query is run when the virtual table is registered. If it can't be
 registered, the error is in the output.
+
+Directive: external_function
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An ``external_function`` directive registers a function from a
+``CREATE FUNCTION`` (the same as ``VSQLCreateFunction`` in
+:doc:`libvsql.h`) on the current connection. It must return an ``INTEGER``,
+which is the number of its arguments that are ``NULL``, so a test can tell
+whether it was called:
+
+.. code-block:: sql
+
+   /* external_function CREATE FUNCTION count_nulls(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL RETURNS NULL ON NULL INPUT EXTERNAL */
+   VALUES ROW(count_nulls(1), count_nulls(CAST(NULL AS INTEGER)));
+   -- COL1: 0 COL2: NULL
+
+If it can't be registered, the error is in the output.
 
 unit-test
 ---------

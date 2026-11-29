@@ -27,7 +27,7 @@ pub:
 	// verbose prints every message in and out of the server.
 	verbose bool
 	// connect opens the database for each client, instead of db_file. This can
-	// be used to configure the connection (such as with Connection.register_function), or
+	// be used to configure the connection (such as with Connection.create_function), or
 	// to choose the database from the name the client connected with. The
 	// server closes the connection when the client disconnects.
 	connect ConnectFn = unsafe { nil }

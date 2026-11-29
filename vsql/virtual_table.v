@@ -4,14 +4,14 @@ module vsql
 type VirtualTableProviderFn = fn (mut t VirtualTable) !
 
 // A VirtualTable is what the function that provides the rows of a virtual table
-// (see Connection.register_virtual_table) is called with. It adds the rows with
+// (see Connection.create_virtual_table) is called with. It adds the rows with
 // next_values, and ends the table with done().
 pub struct VirtualTable {
 	create_table_sql  string
 	create_table_stmt TableDefinition
 	data              VirtualTableProviderFn @[required]
 	// features are flagged when the table is read (see
-	// register_flagged_virtual_table). It's only used by the SQL Flagger.
+	// create_flagged_virtual_table). It's only used by the SQL Flagger.
 	features []string
 mut:
 	// conn is the connection that's reading the table, which is set before

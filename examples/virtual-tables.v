@@ -9,7 +9,7 @@ fn main() {
 fn example() ! {
 	mut db := vsql.open('test.vsql')!
 
-	db.register_virtual_table('CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), organic BOOLEAN, picked DATE)',
+	db.create_virtual_table('CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), organic BOOLEAN, picked DATE)',
 		fn (mut t vsql.VirtualTable) ! {
 			t.next_values([
 				vsql.new_varchar_value('Apple'),

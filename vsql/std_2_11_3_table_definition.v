@@ -31,7 +31,7 @@ struct TableDefinition {
 	as_subquery    ?AsSubqueryClause
 	if_not_exists  bool // V103-01, a table that already exists isn't an error
 	// is_virtual is a CREATE VIRTUAL TABLE (V005-01), which can only register a
-	// virtual table (see Connection.register_virtual_table).
+	// virtual table (see Connection.create_virtual_table).
 	is_virtual bool
 }
 

@@ -12,7 +12,7 @@ fn example() ! {
 
 	// no_pennies rounds an amount to 0.05. It's NULL for NULL, and a negative
 	// amount is an error.
-	db.register_function('no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION', fn (_ vsql.FunctionContext, a []vsql.Value) !vsql.Value {
+	db.create_function('CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL', fn (_ vsql.FunctionContext, a []vsql.Value) !vsql.Value {
 		if a[0].is_null {
 			return vsql.new_null_value(.is_double_precision)
 		}

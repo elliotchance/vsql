@@ -33,7 +33,7 @@ Functions
 
 The functions that vsql has beyond the SQL standard, such as ``GCD``, ``NOW``
 and ``SPLIT_PART``, are the routines of the ``VSQL`` schema. So are the
-functions that are registered with ``register_function`` (see
+functions that are registered with ``create_function`` (see
 :ref:`language-v:Custom Functions`), and the PostgreSQL functions that a PostgreSQL
 client gets (see :doc:`compatibility-postgresql`). They're described by the
 ``ROUTINES`` and ``PARAMETERS`` views of the ``INFORMATION_SCHEMA``, as if each

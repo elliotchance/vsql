@@ -355,7 +355,7 @@ fn using_function(f Func, using string, arg_types []Type) !Func {
 	}
 }
 
-// A Func is a built-in function, or one registered with register_function.
+// A Func is a built-in function, or one registered with create_function.
 // They aren't SQL-invoked routines (there's no CREATE FUNCTION), but they have
 // some of their characteristics (ISO/IEC 9075-2:2023, 4.35, SQL-invoked
 // routines).

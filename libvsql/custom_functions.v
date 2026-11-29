@@ -4,11 +4,12 @@ import sync
 import vsql
 
 // Custom functions aren't part of the SQL/CLI, so their routines start with
-// VSQL instead of SQL. VSQLCreateFunction registers a C function as an SQL
-// function of an established connection (see vsql.Connection.register_function).
+// VSQL instead of SQL. VSQLCreateFunction registers a C function as the body of
+// a CREATE FUNCTION on an established connection (see
+// vsql.Connection.create_function).
 // Each time the SQL function is called, the C function is called with a handle
-// (a VSQLHFUNC) for the call, which it uses to get the arguments
-// (VSQLGetArgument), set the result (VSQLSetResult) or raise an exception
+// (a VSQLHFUNC) for the call, which it uses to describe (VSQLDescribeArgument)
+// and get (VSQLGetArgument) the arguments, set the result (VSQLSetResult) or raise an exception
 // condition (VSQLSetError). The handle is only valid until the C function
 // returns.
 //
@@ -62,7 +63,7 @@ __global function_calls_mutex = sync.new_mutex()
 __global last_function_call = i64(0)
 
 @[export: 'VSQLCreateFunction']
-fn vsql_create_function(connection_handle SQLInteger, prototype &char, prototype_length i16, func CFunctionPtr, user_data voidptr) i16 {
+fn vsql_create_function(connection_handle SQLInteger, statement &char, statement_length i16, func CFunctionPtr, user_data voidptr) i16 {
 	entry := enter(sql_handle_dbc, i64(connection_handle))
 	defer {
 		entry.leave()
@@ -70,28 +71,30 @@ fn vsql_create_function(connection_handle SQLInteger, prototype &char, prototype
 	mut dbc := dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
-	return create_function(mut dbc, prototype, prototype_length, func, user_data) or {
+	return create_function(mut dbc, statement, statement_length, func, user_data) or {
 		dbc.diag.error(err)
 	}
 }
 
-fn create_function(mut dbc Dbc, prototype &char, prototype_length i16, func CFunctionPtr, user_data voidptr) !i16 {
+// create_function registers the C function as the body of the CREATE FUNCTION
+// (see vsql.Connection.create_function).
+fn create_function(mut dbc Dbc, statement &char, statement_length i16, func CFunctionPtr, user_data voidptr) !i16 {
 	mut conn := dbc.conn or { return cli_error('08003', 'connection does not exist') }
-	if prototype == unsafe { nil } || func == unsafe { nil } {
+	if statement == unsafe { nil } || func == unsafe { nil } {
 		return cli_error('HY009', 'invalid use of null pointer')
 	}
-	text := input_string(prototype, i64(prototype_length))!
+	text := input_string(statement, i64(statement_length))!
 
 	mut f := &CFunction{
 		dbc:       dbc.handle
 		func:      func
 		user_data: user_data
 	}
-	conn.register_function(text, fn [f] (_ vsql.FunctionContext, args []vsql.Value) !vsql.Value {
+	external := conn.create_function(text, fn [f] (_ vsql.FunctionContext, args []vsql.Value) !vsql.Value {
 		return call_function(f, args)
 	})!
-
-	f.param_types, f.return_type = vsql.prototype_types(text)!
+	f.param_types = external.parameter_types
+	f.return_type = external.return_type
 
 	return sql_success
 }
@@ -256,6 +259,52 @@ fn get_argument(mut call FunctionCall, argument_number i16, target_type i16, tar
 		}
 	}
 	assign_number(tv, typ, target_value)
+
+	return sql_success
+}
+
+@[export: 'VSQLDescribeArgument']
+fn vsql_describe_argument(call_handle SQLInteger, argument_number i16, data_type &i16, argument_size &SQLInteger, decimal_digits &i16) i16 {
+	registered := register_thread()
+	defer {
+		unregister_thread(registered)
+	}
+	mut call := find_call(call_handle) or { return sql_invalid_handle }
+	call.diag.clear()
+
+	return describe_argument(call, argument_number, data_type, argument_size, decimal_digits) or {
+		call.fail(err)
+	}
+}
+
+// describe_argument is DescribeCol (without the name and nullability) for the
+// type of a parameter of the function.
+fn describe_argument(call &FunctionCall, argument_number i16, data_type &i16, argument_size &SQLInteger, decimal_digits &i16) !i16 {
+	if argument_number < 1 || argument_number > call.param_types.len {
+		return cli_error('07009', 'invalid descriptor index')
+	}
+	if data_type == unsafe { nil } || argument_size == unsafe { nil }
+		|| decimal_digits == unsafe { nil } {
+		return cli_error('HY009', 'invalid use of null pointer')
+	}
+
+	ird := Desc{
+		records: [describe_type(call.param_types[argument_number - 1], '')]
+	}
+	typ := ird.record_int(1, sql_desc_type)
+	unsafe {
+		*data_type = i16(concise_type_code(typ, ird.record_int(1, sql_desc_datetime_interval_code)))
+		*argument_size = SQLInteger(describe_column_size(&ird, 1))
+		*decimal_digits = i16(if typ in [i64(sql_numeric), sql_decimal, sql_datetime, sql_interval] {
+			ird.record_int(1, if typ in [i64(sql_datetime), sql_interval] {
+				sql_desc_precision
+			} else {
+				sql_desc_scale
+			})
+		} else {
+			0
+		})
+	}
 
 	return sql_success
 }

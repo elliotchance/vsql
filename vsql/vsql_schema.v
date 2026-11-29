@@ -7,7 +7,7 @@ module vsql
 //
 // The functions that vsql has beyond the standard (such as GCD, NOW and the
 // PostgreSQL functions), and the ones that are registered with
-// register_function, are the external routines of the VSQL schema. They're
+// create_function, are the external routines of the VSQL schema. They're
 // described by the ROUTINES and PARAMETERS views as if each one had been made
 // with CREATE FUNCTION. A standard function (such as ABS or UPPER) isn't a
 // routine, it's part of the grammar, so it isn't in any schema.
@@ -29,6 +29,9 @@ const system_schema_names = [information_schema_name, vsql_schema_name]
 struct VsqlRoutine {
 	specific_name string
 	func          Func
+	// external is the CREATE FUNCTION of a function that was registered by
+	// create_function.
+	external ?ExternalFunction
 }
 
 // is_vsql_routine is true for a function that's a routine of the VSQL schema.
@@ -36,8 +39,9 @@ struct VsqlRoutine {
 // (see Func.features), which always starts with V. A standard function can
 // also be flagged with a standard feature, such as POSITION of a BINARY LARGE
 // OBJECT (T047), but it isn't a routine. A function that's registered with
-// register_function is always called on a NULL argument, unlike a built-in
-// function. Aggregate functions aren't routines.
+// create_function is always called on a NULL argument, unlike a built-in
+// function (see Connection.create_function for RETURNS NULL ON NULL INPUT).
+// Aggregate functions aren't routines.
 fn (f Func) is_vsql_routine() bool {
 	return !f.is_agg && (f.features.any(it.starts_with('V')) || f.called_on_null_input)
 }
@@ -54,7 +58,7 @@ fn (conn &Connection) vsql_routines() []VsqlRoutine {
 	for f in conn.funcs {
 		if f.is_vsql_routine() {
 			overloads[f.name]++
-			routines << VsqlRoutine{'${f.name}_${overloads[f.name]}', f}
+			routines << VsqlRoutine{'${f.name}_${overloads[f.name]}', f, conn.external_function(f)}
 		}
 	}
 	routines.sort_with_compare(fn (a &VsqlRoutine, b &VsqlRoutine) int {

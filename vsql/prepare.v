@@ -486,6 +486,9 @@ fn resolve_insert_names(stmt InsertStatement, params map[string]Value, mut conn 
 	if query := stmt.query {
 		create_query_expression_plan(query, params, mut conn, Correlation{})!
 	}
+	if on_conflict := stmt.on_conflict {
+		on_conflict.check(table)!
+	}
 }
 
 // resolve_update_names checks the table and columns of an UPDATE, and compiles

@@ -166,6 +166,9 @@ for how the language is flagged.
    * - ``V120-01``
      - ``INSERT`` with ``RETURNING``.
 
+   * - ``V120-02``
+     - ``INSERT`` with ``ON CONFLICT``.
+
 V101: CREATE SCHEMA
 -------------------
 
@@ -617,7 +620,7 @@ The ``DROP VIEW`` of the standard always needs ``CASCADE`` or ``RESTRICT``.
 V120: INSERT
 ------------
 
-An ``INSERT`` without ``RETURNING`` isn't flagged with V120.
+An ``INSERT`` without ``RETURNING`` or ``ON CONFLICT`` isn't flagged with V120.
 
 **Conformance Rules**
 
@@ -628,3 +631,12 @@ An ``INSERT`` without ``RETURNING`` isn't flagged with V120.
    .. code-block:: sql
 
       INSERT INTO products (id, price) VALUES (1, 9.99) RETURNING *;
+
+2. Without Feature V120-02, "``INSERT`` with ``ON CONFLICT``", conforming SQL
+   language shall not contain an ``<insert statement>`` that contains
+   ``ON CONFLICT``.
+
+   .. code-block:: sql
+
+      INSERT INTO products (id, price) VALUES (1, 9.99)
+      ON CONFLICT (id) DO UPDATE SET price = EXCLUDED.price;

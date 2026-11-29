@@ -527,6 +527,7 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			tokens[pos].token = token_operator_returning
 		}
 	}
+	tokens = on_conflict_tokens(tokens, s)
 
 	return tokens, features
 }
@@ -542,6 +543,67 @@ fn word_token(s string, start int, end int) int {
 	}
 
 	return token_literal_identifier
+}
+
+// on_conflict_tokens replaces the words of the ON CONFLICT of an INSERT (a
+// vsql extension, like PostgreSQL) with their own tokens, because CONFLICT, DO
+// and NOTHING are not key words. Thus, they can be names. "ON CONFLICT"
+// becomes one token_operator_on_conflict. The DO after its conflict target (if
+// there is one) is token_operator_do, and the NOTHING of DO NOTHING is
+// token_operator_nothing. A join condition cannot be a name before DO, "(" or
+// ON. Thus, "ON conflict" is the ON of a join in all other cases.
+fn on_conflict_tokens(tokens []Token, text string) []Token {
+	if !tokens.any(it.token == token_insert) {
+		return tokens
+	}
+
+	for i := 0; i + 2 < tokens.len; i++ {
+		if tokens[i].token != token_on || !tokens[i + 1].is_word(text, 'CONFLICT')
+			|| !(tokens[i + 2].is_word(text, 'DO') || tokens[i + 2].token in [
+				token_operator_left_paren,
+				token_on,
+			]) {
+			continue
+		}
+
+		mut result := tokens[..i].clone()
+		result << Token{token_operator_on_conflict, tokens[i].start, tokens[i + 1].end, ''}
+
+		// The DO is after the "(" column list ")" or ON CONSTRAINT name, if
+		// there is one. The name of the constraint can be DO.
+		mut do_at := i + 2
+		if tokens[do_at].token == token_operator_left_paren {
+			mut depth := 0
+			for do_at < tokens.len {
+				if tokens[do_at].token == token_operator_left_paren {
+					depth++
+				} else if tokens[do_at].token == token_operator_right_paren {
+					depth--
+					if depth == 0 {
+						break
+					}
+				}
+				do_at++
+			}
+			do_at++
+		} else if tokens[do_at].token == token_on {
+			do_at += 3
+		}
+		for j in i + 2 .. tokens.len {
+			if j == do_at && tokens[j].is_word(text, 'DO') {
+				result << Token{token_operator_do, tokens[j].start, tokens[j].end, ''}
+			} else if j == do_at + 1 && tokens[j].is_word(text, 'NOTHING')
+				&& result.last().token == token_operator_do {
+				result << Token{token_operator_nothing, tokens[j].start, tokens[j].end, ''}
+			} else {
+				result << tokens[j]
+			}
+		}
+
+		return result
+	}
+
+	return tokens
 }
 
 // is_returning_clause reports whether the word RETURNING at tokens[i] starts the

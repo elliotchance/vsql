@@ -175,6 +175,9 @@ fn token_display_name(token int) string {
 		token_literal_binary { 'binary string' }
 		token_operator_ilike { 'ILIKE' }
 		token_operator_returning { 'RETURNING' }
+		token_operator_on_conflict { 'ON CONFLICT' }
+		token_operator_do { 'DO' }
+		token_operator_nothing { 'NOTHING' }
 		token_operator_period_asterisk { '".*"' }
 		token_operator_left_paren_asterisk { '"(*"' }
 		token_is_true { 'IS TRUE' }

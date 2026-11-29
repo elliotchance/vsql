@@ -517,16 +517,29 @@ fn (mut f Storage) check_unique_indexes(t Table, rows []Row) ! {
 
 // has_duplicate_entry is true when a different row of t (also a different new
 // row) has an entry in the index with the same values as row. vsql already
-// wrote row.
+// wrote row (see find_entry).
+fn (mut f Storage) has_duplicate_entry(index Index, t Table, row Row, nulls_distinct bool) !bool {
+	mut r := row
+	if !nulls_distinct || !index.has_null(r) {
+		r.object_key(t)!
+	}
+	_, found := f.find_entry(index, t, r, nulls_distinct, r.id)!
+
+	return found
+}
+
+// find_entry is the key of an entry in the index with the same values as row,
+// if there is one. The entry of the row whose id is except is not such an
+// entry.
 //
 // It is an error if a different active transaction created or deleted such an
 // entry, because the entry exists only if that transaction commits. If
 // nulls_distinct is true, a row with a NULL in one of the columns never has a
 // duplicate. If not, a NULL is the same as a different NULL. It reads only the
 // entries with the same values.
-fn (mut f Storage) has_duplicate_entry(index Index, t Table, row Row, nulls_distinct bool) !bool {
+fn (mut f Storage) find_entry(index Index, t Table, row Row, nulls_distinct bool, except []u8) !([]u8, bool) {
 	if nulls_distinct && index.has_null(row) {
-		return false
+		return []u8{}, false
 	}
 
 	f.isolation_start()!
@@ -534,15 +547,13 @@ fn (mut f Storage) has_duplicate_entry(index Index, t Table, row Row, nulls_dist
 		f.end_isolation()
 	}
 
-	mut r := row
-	r.object_key(t)!
-	values := index.entry_values(t, r)!
+	values := index.entry_values(t, row)!
 	mut iter := f.btree.new_range_iterator(values, next_key(values))
 	for {
 		object := iter.next() or { break }
 
 		// The entry of the row itself is not a duplicate.
-		if object.key[values.len..] == r.id {
+		if object.key[values.len..] == except {
 			continue
 		}
 
@@ -551,14 +562,14 @@ fn (mut f Storage) has_duplicate_entry(index Index, t Table, row Row, nulls_dist
 		}
 
 		if object.xid == 0 {
-			return true
+			return object.key, true
 		}
 	}
 	if err := iter.err {
 		return err
 	}
 
-	return false
+	return []u8{}, false
 }
 
 // is_constraint_index is true when the index is the index of a UNIQUE

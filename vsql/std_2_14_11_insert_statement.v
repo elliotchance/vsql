@@ -28,6 +28,8 @@ struct InsertStatement {
 	from_default bool
 	// returning is the select list of a RETURNING, see returning_query.
 	returning ?SelectList
+	// on_conflict is the ON CONFLICT (a vsql extension), if there is one.
+	on_conflict ?OnConflict
 }
 
 fn (stmt InsertStatement) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
@@ -136,6 +138,10 @@ fn (stmt InsertStatement) change(mut conn Connection, params map[string]Value) !
 		generated_columns.apply(mut conn, mut row)!
 		check_constraints.verify(mut conn, row)!
 		rows << row
+	}
+
+	if on_conflict := stmt.on_conflict {
+		return on_conflict.change(mut conn, params, table_name, table, rows)
 	}
 
 	for mut row in rows {
@@ -423,6 +429,67 @@ fn (mut p Parser) override_clause() !string {
 // If a set operator or a clause comes after a VALUES, the VALUES is the first
 // query_primary of the query (F661).
 fn (mut p Parser) insert_statement() !Stmt {
+	stmt := p.insert_statement_without_on_conflict()!
+	if p.peek() != token_operator_on_conflict {
+		return stmt
+	}
+	insert := stmt as InsertStatement
+	if insert.from_default {
+		return unhandled()
+	}
+	p.flag(vsql_insert_on_conflict)
+
+	return Stmt(InsertStatement{
+		...insert
+		on_conflict: p.on_conflict_clause()!
+	})
+}
+
+// on_conflict_clause is the ON CONFLICT of an INSERT, which is a vsql extension
+// (V120-02, see OnConflict). DO UPDATE must have a conflict target.
+fn (mut p Parser) on_conflict_clause() !OnConflict {
+	p.expect(token_operator_on_conflict)!
+	mut on_conflict := OnConflict{}
+	if p.accept(token_operator_left_paren) {
+		on_conflict = OnConflict{
+			columns: p.column_name_list()!
+		}
+		p.expect(token_operator_right_paren)!
+	} else if p.accept(token_on) {
+		p.expect(token_constraint)!
+		on_conflict = OnConflict{
+			constraint_name: new_table_identifier(p.identifier()!.identifier)!.entity_name
+		}
+	}
+	p.expect(token_operator_do)!
+	if p.accept(token_operator_nothing) {
+		return on_conflict
+	}
+	if on_conflict.columns.len == 0 && on_conflict.constraint_name == '' {
+		return unhandled()
+	}
+	p.expect(token_update)!
+	p.expect(token_set)!
+	set := p.set_clause_list()!
+	if !p.accept(token_where) {
+		return OnConflict{
+			...on_conflict
+			do_update: true
+			set:       set
+		}
+	}
+
+	return OnConflict{
+		...on_conflict
+		do_update: true
+		set:       set
+		condition: p.search_condition()!
+	}
+}
+
+// insert_statement_without_on_conflict is an insert_statement, without its ON
+// CONFLICT.
+fn (mut p Parser) insert_statement_without_on_conflict() !Stmt {
 	p.expect(token_insert)!
 	p.expect(token_into)!
 	table_name := p.table_name()!

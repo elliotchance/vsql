@@ -371,8 +371,15 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 		tables: tables
 	}
 	for spec in stmt.query.order {
-		spec.expr.compile(mut c)!
-		stmt.compile_result_column(spec, mut c)!
+		// A name that's only the alias of a column of the result isn't a column of
+		// the table.
+		is_alias := stmt.compile_result_column(spec, mut c)!
+		spec.expr.compile(mut c) or {
+			if !is_alias || err !is SQLState42703 {
+				return err
+			}
+			continue
+		}
 	}
 
 	// The columns of a view are named like the columns of a table (see
@@ -392,20 +399,26 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 }
 
 // compile_result_column compiles the <derived column> that a sort key is the
-// name of, if any.
-fn (stmt DeclareCursor) compile_result_column(spec SortSpecification, mut c Compiler) ! {
+// name of, if any. It returns true when there's one.
+//
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26.d.ii
+fn (stmt DeclareCursor) compile_result_column(spec SortSpecification, mut c Compiler) !bool {
 	name := DerivedColumn{
 		expr: spec.expr
-	}.column_reference() or { return }
+	}.column_reference() or { return false }
 
 	exprs := (stmt.query.body as QuerySpecification).exprs
+	mut found := false
 	if name.entity_name == '' && exprs is []SelectSublist {
 		for item in exprs {
 			if item is DerivedColumn && item.as_clause.sub_entity_name == name.sub_entity_name {
 				item.expr.compile(mut c)!
+				found = true
 			}
 		}
 	}
+
+	return found
 }
 
 // collect_column adds the column that a column reference identifies to the

@@ -4098,21 +4098,21 @@ Virtual tables
 
 :c:func:`VSQLCreateVirtualTable` registers a C function that provides the rows of a
 virtual table on an established connection, until it's disconnected.
-CreateTable is a CREATE TABLE statement, where only the name of the table and
-the name and type of each column are used (see
+CreateTable is a CREATE VIRTUAL TABLE statement, which only has the name of
+the table and the name and type of each column (see
 https://vsql.readthedocs.io/en/latest/language-v.html#virtual-tables, which is the
 same as a virtual table in V)::
 
   SQLRETURN produce(VSQLHTABLE Table, SQLINTEGER Batch, SQLPOINTER UserData);
 
   VSQLCreateVirtualTable(dbc,
-                         (SQLCHAR *)"CREATE TABLE produce (name VARCHAR(50), "
+                         (SQLCHAR *)"CREATE VIRTUAL TABLE produce (name VARCHAR(50), "
                                     "price NUMERIC(5, 2), organic BOOLEAN, picked DATE)",
                          SQL_NTS, produce, NULL);
 
-A CREATE TABLE that isn't valid is an error 42601, a table that already
-exists is an error 42P07, and a table in INFORMATION_SCHEMA is an error
-42501.
+Anything else is an error 42601, including a CREATE TABLE, a constraint
+(such as NOT NULL or PRIMARY KEY) and a DEFAULT. A table that already exists
+is an error 42P07, and a table in INFORMATION_SCHEMA is an error 42501.
 
 Each time the table is read, the C function is called on the same thread
 again and again until it calls :c:func:`VSQLEndTable`, with a :c:type:`VSQLHTABLE` for the read,
@@ -4177,7 +4177,8 @@ Virtual table macros
 Batch and UserData, which are marked as maybe unused.
 
 :c:macro:`VSQL_CREATE_VIRTUAL_TABLE`\ (ConnectionHandle, CreateTable, Function) is
-:c:func:`VSQLCreateVirtualTable` with a null terminated CREATE TABLE and no UserData.
+:c:func:`VSQLCreateVirtualTable` with a null terminated CREATE VIRTUAL TABLE and no
+UserData.
 
 The other macros can only be used in a :c:macro:`VSQL_TABLE`, since they use its Table.
 If a routine fails, the C function returns :c:macro:`SQL_ERROR`, so the statement fails
@@ -4274,7 +4275,7 @@ For example::
   }
 
   VSQL_CREATE_VIRTUAL_TABLE(dbc,
-                            "CREATE TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), "
+                            "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), "
                             "organic BOOLEAN, picked DATE)",
                             produce);
 

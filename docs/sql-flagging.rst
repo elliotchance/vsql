@@ -135,6 +135,12 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V004-03``
      - ``VSQL.LAST_VACUUM_ANALYZE`` (see :doc:`vacuum`).
 
+   * - ``V005``
+     - ``CREATE VIRTUAL TABLE``.
+
+   * - ``V005-01``
+     - ``CREATE VIRTUAL TABLE`` (see :ref:`language-v:Registering a Virtual Table`).
+
    * - ``V101``
      - ``CREATE SCHEMA``.
 

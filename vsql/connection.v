@@ -1512,7 +1512,9 @@ fn prototype_parameter(param string) !(string, Type) {
 }
 
 // register_virtual_table will register a function that can provide data at
-// runtime to a virtual table.
+// runtime to a virtual table. create_table is a CREATE VIRTUAL TABLE, which
+// only has the name and type of each column, such as
+// "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2))".
 pub fn (mut conn Connection) register_virtual_table(create_table string, data VirtualTableProviderFn) ! {
 	conn.register_flagged_virtual_table(create_table, data, [])!
 }
@@ -1521,54 +1523,38 @@ pub fn (mut conn Connection) register_virtual_table(create_table string, data Vi
 // SQL Flagger flags with features when it's read, such as the PostgreSQL system
 // catalog (see pg.v).
 fn (mut conn Connection) register_flagged_virtual_table(create_table string, data VirtualTableProviderFn, features []string) ! {
-	// Registering virtual tables does not need use query cache.
-	mut tokens := tokenize(create_table)!
-	mut lexer := Lexer{
-		tokens: tokens
-		source: create_table
-		text:   create_table
-	}
-	mut parser := yy_new_parser()
-	parser.parse(mut lexer)!
-	stmt := yy_stmt((parser as YYParserImpl).lval.v)
+	stmt := parse_virtual_table(create_table)!
+	stmt.check_limits(stmt.table_name)!
 
-	if stmt is TableDefinition {
-		stmt.check_limits(stmt.table_name)!
-
-		// The schemas aren't loaded until the connection reads the file.
-		conn.open_read_connection()!
-		table_name := conn.resolve_schema_identifier(stmt.table_name) or {
-			conn.release_read_connection()
-			return err
-		}
-		check_writable_schema(table_name) or {
-			conn.release_read_connection()
-			return err
-		}
-
-		// A virtual table would hide a table with the same name.
-		mut catalog := conn.catalog_for(table_name)
-		id := table_name.storage_id()
-		exists := id in catalog.storage.tables || id in catalog.virtual_tables
+	// The schemas aren't loaded until the connection reads the file.
+	conn.open_read_connection()!
+	table_name := conn.resolve_schema_identifier(stmt.table_name) or {
 		conn.release_read_connection()
-		if exists {
-			return sqlstate_42p07_table(table_name) // duplicate table
-		}
-
-		catalog.virtual_tables[id] = VirtualTable{
-			create_table_sql:  create_table
-			create_table_stmt: TableDefinition{
-				...stmt
-				table_name: table_name
-			}
-			data:              data
-			features:          features
-		}
-
-		return
+		return err
+	}
+	check_writable_schema(table_name) or {
+		conn.release_read_connection()
+		return err
 	}
 
-	return sqlstate_42601('must provide a CREATE TABLE statement')
+	// A virtual table would hide a table with the same name.
+	mut catalog := conn.catalog_for(table_name)
+	id := table_name.storage_id()
+	exists := id in catalog.storage.tables || id in catalog.virtual_tables
+	conn.release_read_connection()
+	if exists {
+		return sqlstate_42p07_table(table_name) // duplicate table
+	}
+
+	catalog.virtual_tables[id] = VirtualTable{
+		create_table_sql:  create_table
+		create_table_stmt: TableDefinition{
+			...stmt
+			table_name: table_name
+		}
+		data:              data
+		features:          features
+	}
 }
 
 // schemas returns the schemas in this catalog (database). This includes the

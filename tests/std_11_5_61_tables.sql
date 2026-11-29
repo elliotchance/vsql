@@ -30,6 +30,6 @@ EXPLAIN SELECT table_name FROM information_schema.tables;
 -- EXPLAIN: EXPR (TABLE_NAME CHARACTER VARYING(128) NOT NULL)
 
 -- # Virtual tables registered on a connection aren't part of the catalog.
-/* virtual_table CREATE TABLE fruits (id INT) AS VALUES 1 */
+/* virtual_table CREATE VIRTUAL TABLE fruits (id INT) AS VALUES 1 */
 SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'PUBLIC';
 -- COL1: 0

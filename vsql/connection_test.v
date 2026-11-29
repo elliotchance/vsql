@@ -265,7 +265,7 @@ fn test_split_into_three_pages() ! {
 
 fn test_virtual_table_where() ! {
 	mut db := open(':memory:')!
-	db.register_virtual_table('CREATE TABLE foo (num INT, word VARCHAR(32))', fn (mut t VirtualTable) ! {
+	db.register_virtual_table('CREATE VIRTUAL TABLE foo (num INT, word VARCHAR(32))', fn (mut t VirtualTable) ! {
 		t.next_values([new_integer_value(1), new_varchar_value('hi')])
 		t.next_values([new_integer_value(2), new_varchar_value('there')])
 		t.done()
@@ -324,7 +324,7 @@ fn test_virtual_table_on_new_connection() ! {
 
 	// A new connection to an existing file hasn't read the schemas yet.
 	mut db2 := open(file_name)!
-	db2.register_virtual_table('CREATE TABLE foo (num INT)', fn (mut t VirtualTable) ! {
+	db2.register_virtual_table('CREATE VIRTUAL TABLE foo (num INT)', fn (mut t VirtualTable) ! {
 		t.next_values([new_integer_value(1)])
 		t.done()
 	})!
@@ -341,7 +341,7 @@ fn test_open_during_statement() ! {
 	// connection is running are made in that statement's frame (see
 	// Connection.keep), so the new connection works until the statement ends.
 	mut db := open(':memory:')!
-	db.register_virtual_table('CREATE TABLE foo (num INT)', fn (mut t VirtualTable) ! {
+	db.register_virtual_table('CREATE VIRTUAL TABLE foo (num INT)', fn (mut t VirtualTable) ! {
 		mut db2 := open(':memory:')!
 		db2.query('CREATE TABLE bar (x INT)')!
 		mut tables := 0

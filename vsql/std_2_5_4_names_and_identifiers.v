@@ -422,6 +422,7 @@ fn (e Identifier) compile(mut c Compiler) !CompileResult {
 	if c.in_aggregate && e.custom_id == '' && c.aggregated_columns.len == aggregated_columns {
 		c.aggregated_columns << AggregatedColumn{
 			scope: -1
+			name:  e.str()
 		}
 	}
 

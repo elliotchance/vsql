@@ -171,29 +171,43 @@ fn filter_pstr(filter ?&BooleanValueExpression, params map[string]Value) string 
 // compile_filter checks the <search condition> of the <filter clause> of the
 // aggregate function agg. Like the argument of an aggregate function, it can use
 // any column of a grouped query, and it can't contain an aggregate function or
-// a subquery (see Subquery.plan). There are no window functions.
+// a subquery (see Subquery.plan). There are no window functions. It's called
+// after the arguments are compiled.
 //
-// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 5
+// Only the columns of the arguments are aggregated column references, so the
+// filter doesn't change the query that agg is an aggregate of. The filter is
+// evaluated on the rows of that query, so it can only use its columns.
+//
+// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 4 and 5
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 8
 fn compile_filter(mut c Compiler, filter ?&BooleanValueExpression, agg string) ! {
 	f := filter or { return }
 
 	in_aggregate := c.in_aggregate
 	c.in_aggregate = true
+	columns := c.aggregated_columns.len
 	defer {
 		c.in_aggregate = in_aggregate
+		c.aggregated_columns = c.aggregated_columns[..columns]
 	}
 
-	columns := c.aggregated_columns.len
+	scope := c.aggregation_scope()!
 	compiled := f.compile(mut c)!
 	if compiled.contains_agg {
 		return sqlstate_42601('nested set function: ${agg}')
 	}
 
 	for column in c.aggregated_columns[columns..] {
-		if column.scope >= 0 {
+		if column.scope == scope {
+			continue
+		}
+
+		// Outer queries have lower scopes, and this query is -1.
+		if scope < 0 || (column.scope >= 0 && column.scope < scope) {
 			return sqlstate_42601('outer reference in FILTER: ${column.name}')
 		}
+
+		return sqlstate_42601('inner reference in FILTER: ${column.name}')
 	}
 
 	if compiled.typ.typ != .is_boolean {

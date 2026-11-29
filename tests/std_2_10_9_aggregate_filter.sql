@@ -54,20 +54,25 @@ SELECT g, SUM(x) FILTER (WHERE g > 1) FROM t GROUP BY g;
 -- G: 1 COL2: NULL
 -- G: 2 COL2: 2
 
--- # In a subquery, the filter can use the subquery's columns. Its columns are
--- # aggregated like the argument's, so SUM(t1.x) with a filter on t2 is
--- # computed over the rows of t2: two rows pass, so it's twice t1.x.
+-- # In a subquery, the filter can use the subquery's columns.
 SELECT g, (SELECT COUNT(*) FILTER (WHERE t2.x > t2.g) FROM t t2) FROM t t1 GROUP BY g;
 -- G: 1 COL2: 2
 -- G: 2 COL2: 2
 
-SELECT (SELECT SUM(t1.x) FILTER (WHERE t2.x > 1) FROM t t2) FROM t t1;
--- warning 01003: null value eliminated in set function
+-- # Only the argument's columns are aggregated (6.9, Syntax Rules, 4), so
+-- # SUM(t1.x) is an aggregate of the outer query even with a filter, and the
+-- # filter is evaluated on the rows of t1. The outer query is grouped, so it has
+-- # one row.
+SELECT (SELECT SUM(t1.x) FILTER (WHERE t1.x > 1) FROM t t2 WHERE t2.x = 5) FROM t t1;
+-- COL1: 7
+
+SELECT (SELECT COUNT(t1.x) FILTER (WHERE t1.g = 2) FROM t t2 WHERE t2.x = 5) FROM t t1;
 -- COL1: 2
--- COL1: 4
--- COL1: NULL
--- COL1: 10
--- COL1: -6
+
+-- # COUNT(*) in a VALUES is an aggregate of the outer query, so its filter can
+-- # use the outer query's columns.
+SELECT (VALUES (COUNT(*) FILTER (WHERE t.x > 1))) FROM t;
+-- COL1: 2
 
 -- # A NULL price is in neither filter.
 /* include products */
@@ -83,19 +88,24 @@ EXPLAIN SELECT COUNT(*) FILTER (WHERE x > 1), SUM(x) FILTER (WHERE x > 1) FROM t
 -- EXPLAIN: EXPR (COL1 INTEGER, COL2 BIGINT)
 
 -- # The filter must be a boolean, and can't contain an aggregate function (6.9,
--- # Syntax Rules, 5), a subquery or an outer reference (Syntax Rules, 8).
+-- # Syntax Rules, 5), a subquery or an outer reference (Syntax Rules, 8). The filter of an
+-- # aggregate function of an outer query can't use the subquery's columns.
 SELECT COUNT(*) FILTER (WHERE x) FROM t;
 SELECT SUM(x) FILTER (WHERE COUNT(*) > 1) FROM t;
 SELECT COUNT(*) FILTER (WHERE SUM(x) > 1) FROM t;
 SELECT SUM(x) FILTER (WHERE x IN (SELECT x FROM t)) FROM t;
 SELECT (SELECT COUNT(*) FILTER (WHERE t1.x > 1) FROM t t2) FROM t t1;
 SELECT (SELECT MAX(t2.x) FILTER (WHERE t1.x > 1) FROM t t2) FROM t t1;
+SELECT (SELECT (SELECT SUM(t2.x) FILTER (WHERE t1.x > 1) FROM t t3) FROM t t2) FROM t t1;
+SELECT (SELECT SUM(t1.x) FILTER (WHERE t2.x > 1) FROM t t2) FROM t t1;
 -- error 42804: data type mismatch in FILTER: expected BOOLEAN but got INTEGER
 -- error 42601: syntax error: nested set function: SUM(X) FILTER (WHERE COUNT(*) > 1)
 -- error 42601: syntax error: nested set function: COUNT(*) FILTER (WHERE SUM(X) > 1)
 -- error 42601: syntax error: a subquery cannot be used in an aggregate function
 -- error 42601: syntax error: outer reference in FILTER: T1.X
 -- error 42601: syntax error: outer reference in FILTER: T1.X
+-- error 42601: syntax error: outer reference in FILTER: T1.X
+-- error 42601: syntax error: inner reference in FILTER: T2.X
 
 -- # Only an aggregate function can have a FILTER, and it needs WHERE.
 SELECT x FILTER (WHERE x > 1) FROM t;

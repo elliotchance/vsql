@@ -1,4 +1,4 @@
-.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify check-standard-index check-function-index test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test clean-grammar grammar sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory parse-bench fmt fmt-verify check-standard-index check-function-index test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test clean-grammar grammar sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used, otherwise it would try to make the
 # vsql/*.c files with yacc from the vsql/*.y files of the same name, such as
@@ -553,3 +553,13 @@ bench-on-disk: bin/vsql
 
 bench-memory: bin/vsql
 	./bin/vsql bench -memory
+
+# parse-bench times the lexer and the parser on every statement of the SQL tests
+# (see docs/benchmark.rst). PARSE_BENCH_ROUNDS is how many times each statement
+# is parsed, and PARSE_BENCH_DIR is where the .sql files are.
+PARSE_BENCH_ROUNDS ?= 20
+PARSE_BENCH_DIR ?= tests
+
+parse-bench: oldv
+	$(V) $(V3_OPTIONS) $(BUILD_OPTIONS) $(PROD) -d parsebench -o bin/parse-bench cmd/parse-bench
+	./bin/parse-bench $(PARSE_BENCH_ROUNDS) $(PARSE_BENCH_DIR)

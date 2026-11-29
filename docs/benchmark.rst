@@ -341,3 +341,32 @@ and ``--journal wal`` (vsql also commits through a log):
 
 To compare two versions of vsql, compare each test that ran in both, with the
 same ``-size``. Don't compare the total if the skipped tests aren't the same.
+
+Parsing
+-------
+
+``make parse-bench`` times the lexer and the parser on their own, without
+running any statements. It parses every statement of the SQL tests
+(``tests/*.sql``) 20 times, and prints the average time and the bytes allocated
+for each statement:
+
+- ``lex``: only the lexer (``tokenize_with_features``).
+- ``parse (tokens given)``: only the parser, given the tokens that the lexer
+  already made.
+- ``lex + parse (parse_sql)``: both, which is what a connection does for a
+  statement that isn't in its statement cache.
+- ``syntax errors (parse_sql)``: the statements that are a syntax error, which
+  take longer since the parser runs again to describe the error.
+
+``PARSE_BENCH_ROUNDS`` changes the number of rounds, and ``PARSE_BENCH_DIR``
+reads the ``.sql`` files of another folder, such as one with only the
+statements of a workload:
+
+.. code-block:: sh
+
+   make parse-bench PARSE_BENCH_ROUNDS=1000 PARSE_BENCH_DIR=my-statements
+
+A connection keeps the statements that it has parsed (see
+``vsql/statement_cache.v``), so parsing only matters for statements that are
+different each time, such as the TPC-B suite, which puts its values in the text
+of each statement rather than using parameters.

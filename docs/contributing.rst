@@ -112,8 +112,9 @@ rebuild the entire docs you can use:
    make clean-docs docs
 
 ``make docs`` also generates ``docs/v-client-library-docs.rst`` from the doc
-comments of the V client library. CI runs ``make clean-docs docs`` and fails if
-it changed, so commit it with your change.
+comments of the V client library, and ``docs/libvsql.h.rst`` from the comments
+of ``libvsql/libvsql.h``. CI runs ``make clean-docs docs`` and fails if they
+changed, so commit them with your change.
 
 Parser & SQL Grammar
 --------------------

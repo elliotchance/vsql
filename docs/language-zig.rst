@@ -47,7 +47,7 @@ Using the SQL/CLI
 -----------------
 
 Every routine, type and constant of the SQL/CLI is in ``libvsql.zig`` with the
-same name as in C (see :doc:`language-c`), so the C documentation applies.
+same name as in C (see :doc:`libvsql.h`), so the C documentation applies.
 These are the differences in Zig:
 
 - A routine returns an ``SQLRETURN`` instead of a Zig error. The example's

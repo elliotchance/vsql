@@ -624,7 +624,7 @@ Custom Functions
 ----------------
 
 You can create custom functions to use in expressions (a C program can too,
-see :ref:`language-c:Custom Functions`):
+see :ref:`libvsql.h:Custom functions`):
 
 .. code-block:: v
 
@@ -730,7 +730,7 @@ Virtual Tables
 
 You can register virtual tables that have their rows provided by your own code
 each time they're read (a C program can too, see
-:ref:`language-c:Virtual Tables`):
+:ref:`libvsql.h:Virtual tables`):
 
 .. code-block:: v
 

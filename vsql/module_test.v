@@ -205,7 +205,7 @@ fn test_module_errors() ! {
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a VARCHAR); COMMIT;') == 'syntax error: host parameter :a: CHARACTER VARYING must have a length'
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a CHAR(0)); COMMIT;') == 'syntax error: expected a length near 0'
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a DOUBLE); COMMIT;') == 'syntax error: expected PRECISION near )'
-	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a DATE); COMMIT;') == 'syntax error: host parameter :a: the data type must be CHARACTER, CHARACTER VARYING, CHARACTER LARGE OBJECT, BINARY, BINARY VARYING, BINARY LARGE OBJECT, SMALLINT, INTEGER, BIGINT, REAL, DOUBLE PRECISION or BOOLEAN'
+	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a DATE); COMMIT;') == 'syntax error: host parameter :a: the data type must be CHARACTER, CHARACTER VARYING, CHARACTER LARGE OBJECT, NATIONAL CHARACTER, NATIONAL CHARACTER VARYING, NATIONAL CHARACTER LARGE OBJECT, BINARY, BINARY VARYING, BINARY LARGE OBJECT, SMALLINT, INTEGER, BIGINT, REAL, DOUBLE PRECISION or BOOLEAN'
 
 	// 13.4 <SQL procedure statement>
 	assert module_error(module_header + "PROCEDURE p (SQLSTATE); VALUES 'a;") == "syntax error: unterminated string: 'a;"
@@ -799,6 +799,55 @@ EXEC SQL INSERT INTO t VALUES (:b, :b2, :v, :w, :c);
 		'SQL TYPE IS VARBINARY(3) 1b;':    'unsupported host variable definition: SQL TYPE IS VARBINARY(3) 1b'
 		'SQL TYPE IS VARBINARY(3) b[2];':  'unsupported host variable definition: SQL TYPE IS VARBINARY(3) b[2]'
 		'SQL TYPE IS BINARY(3) SQLSTATE;': 'host variable SQLSTATE is defined more than once'
+	} {
+		assert embed_error(h + definition + ' EXEC SQL END DECLARE SECTION;') == 'syntax error: line 1: ${expected}', definition
+	}
+}
+
+// NATIONAL CHARACTER, NATIONAL CHARACTER VARYING and NATIONAL CHARACTER LARGE
+// OBJECT host parameters are the same as CHARACTER, CHARACTER VARYING and
+// CHARACTER LARGE OBJECT, but they need F421.
+fn test_module_national() ! {
+	m := compile_module(module_header + 'PROCEDURE p (SQLSTATE, :a NATIONAL CHARACTER(3), :b NATIONAL CHAR VARYING(4),
+    :c NCHAR(2), :d nchar varying(5), :e NATIONAL CHARACTER LARGE OBJECT(6), :f NCHAR LARGE OBJECT(7),
+    :g NCLOB(8), :h NCHAR);
+  SELECT a, g INTO :a, :g FROM t WHERE a = :b AND a = :c AND a = :d AND a = :e AND a = :f AND a = :h;', 'm')!
+	assert m.header.contains('void p(char SQLSTATE[6], char a[16], char b[20], char c[12], char d[24], void *e, void *f, void *g, char h[8]);')
+	assert m.source.contains('WHERE a = CAST(? AS NATIONAL CHARACTER VARYING(4)) AND a = CAST(? AS NATIONAL CHARACTER(2)) AND a = CAST(? AS NATIONAL CHARACTER VARYING(5)) AND a = CAST(? AS NATIONAL CHARACTER LARGE OBJECT(6)) AND a = CAST(? AS NATIONAL CHARACTER LARGE OBJECT(7)) AND a = CAST(? AS NATIONAL CHARACTER(1))')
+	assert m.source.contains('{SQL_CHAR, SQL_VARCHAR, 4, b, SQL_NTS},')
+	assert m.source.contains('{SQL_CLOB, SQL_CLOB, 6, vsql_m_clob_data(e), vsql_m_clob_octets(e, 24)},')
+	assert m.source.contains('    {SQL_CHAR, 3, a, 0, 0},\n    {SQL_CLOB, 8, g, 0, 0}};')
+	assert m.features == ['B112', 'F421', 'T046']
+
+	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a NATIONAL DATE); COMMIT;') == 'syntax error: expected CHAR near DATE'
+	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a NCHAR VARYING); COMMIT;') == 'syntax error: host parameter :a: CHARACTER VARYING must have a length'
+	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a NCLOB); COMMIT;') == 'syntax error: host parameter :a: CHARACTER LARGE OBJECT must have a length'
+}
+
+// <C NCHAR variable>s, <C NCHAR VARYING variable>s and <C NCLOB variable>s
+// (21.4, Syntax Rules 4.b.ii, 5.e and 5.f).
+fn test_embed_national() ! {
+	p := precompile_c('EXEC SQL BEGIN DECLARE SECTION;
+char SQLSTATE[6];
+NCHAR a[4], a2[3] = "x";
+nchar /* c */ varying b[5];
+NCHAR varying[3];
+SQL TYPE IS NCLOB(3) c;
+EXEC SQL END DECLARE SECTION;
+EXEC SQL INSERT INTO t VALUES (:a, :a2, :b, :c);
+', 'x.sqc')!
+	assert p.implied_module.contains('PROCEDURE vsql_e1 (SQLSTATE, :a NATIONAL CHARACTER(3), :a2 NATIONAL CHARACTER(2), :b NATIONAL CHARACTER VARYING(4), :c NATIONAL CHARACTER LARGE OBJECT(3));')
+	assert p.source.contains('char a[16], a2[12] = "x";\nchar b[20];\nchar varying[12];\nstruct { long c_reserved; unsigned long c_length; char c_data[12]; } c;\n')
+	assert p.source.contains('vsql_e1(SQLSTATE, a, a2, b, &c);')
+	assert p.features == ['B012', 'F421', 'T046']
+
+	h := 'EXEC SQL BEGIN DECLARE SECTION; char SQLSTATE[6]; '
+	for definition, expected in {
+		'NCHAR a;':                        'host variable a must be an array of at least 2 characters'
+		'NCHAR VARYING a[1];':             'host variable a must be an array of at least 2 characters'
+		'NCHAR CHARACTER SET UTF8 a[3];':  'unsupported host variable definition: NCHAR CHARACTER SET UTF8 a[3]'
+		'SQL TYPE IS NCLOB(3K) c;':        'unsupported host variable definition: SQL TYPE IS NCLOB(3K) c'
+		'SQL TYPE IS NCLOB AS LOCATOR c;': 'unsupported host variable definition: SQL TYPE IS NCLOB AS LOCATOR c'
 	} {
 		assert embed_error(h + definition + ' EXEC SQL END DECLARE SECTION;') == 'syntax error: line 1: ${expected}', definition
 	}

@@ -31,6 +31,10 @@ int main(void) {
    * whose data has 4 octets for each character). */
   SQL TYPE IS CLOB(3) clob3;
   SQL TYPE IS BLOB(4) blob4, blob4b = {0, 2, {7, 0}};
+  /* NCHAR, NCHAR VARYING and NCLOB are the same as char, VARCHAR and CLOB. */
+  NCHAR nc3[4];
+  NCHAR VARYING ncv3[4] = "\xc3\xa9";
+  SQL TYPE IS NCLOB(3) nclob3;
   EXEC SQL END DECLARE SECTION;
 
   EXEC SQL CONNECT TO ':memory:' AS 'test';
@@ -133,6 +137,19 @@ int main(void) {
   CHECK(sizeof(clob3.clob3_data) == 12);
   CHECK(blob4.blob4_length == 2);
   CHECK(memcmp(blob4.blob4_data, "\x07\x00", 2) == 0);
+
+  /* National character strings. */
+  EXEC SQL CREATE TABLE nationals (x INTEGER, n NCHAR VARYING(10));
+  EXEC SQL INSERT INTO nationals (x, n) VALUES (1, :ncv3);
+  CHECK(strcmp(SQLSTATE, "00000") == 0);
+  memset(nc3, 9, sizeof(nc3));
+  memset(&nclob3, 9, sizeof(nclob3));
+  EXEC SQL SELECT n, n INTO :nc3, :nclob3 FROM nationals WHERE x = 1;
+  CHECK(strcmp(SQLSTATE, "00000") == 0);
+  CHECK(sizeof(nc3) == 16);
+  CHECK(strcmp(nc3, "\xc3\xa9  ") == 0);
+  CHECK(nclob3.nclob3_length == 1);
+  CHECK(memcmp(nclob3.nclob3_data, "\xc3\xa9", 2) == 0);
 
   EXEC SQL ROLLBACK;
   EXEC SQL DISCONNECT ALL;

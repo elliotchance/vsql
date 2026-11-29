@@ -218,7 +218,7 @@
 21.3/CR/13               n/a          - - Embedded Ada (B011)
 21.3/CR/14               n/a          - - Embedded Ada (B011)
 # 21.4, <embeddedSQLCprogram>
-21.4                     partial      vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v only numeric, char, VARCHAR, BINARY and VARBINARY host variables
+21.4                     partial      vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v no CHARACTER SET and no locators
 21.4/SR/1                implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v the C compiler checks the C
 21.4/SR/2                implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v the C compiler checks where it is
 21.4/SR/3                implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
@@ -231,11 +231,11 @@
 21.4/SR/4.a.v            implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
 21.4/SR/4.b              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
 21.4/SR/4.b.i            impl-defined vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v UTF8, since there's no <character set specification>
-21.4/SR/4.b.ii           missing      - - #1757 there are no NCHAR host variables
+21.4/SR/4.b.ii           implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
 21.4/SR/4.b.iii          implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
 21.4/SR/4.b.iv           implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
 21.4/SR/4.b.v            implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v without a <character set specification>
-21.4/SR/4.c              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v the <C derived variable>s are <C VARCHAR variable>, <C BINARY variable>, <C VARBINARY variable>, <C CLOB variable> and <C BLOB variable>
+21.4/SR/4.c              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v the <C derived variable>s are <C VARCHAR variable>, <C NCHAR VARYING variable>, <C BINARY variable>, <C VARBINARY variable>, <C CLOB variable>, <C NCLOB variable> and <C BLOB variable>
 21.4/SR/4.c.i            implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
 21.4/SR/4.c.ii           implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
 21.4/SR/4.c.iii          implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
@@ -254,8 +254,8 @@
 21.4/SR/5.b              n/a          - - there's no <char length units>
 21.4/SR/5.c              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
 21.4/SR/5.d              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v other than SQLSTATE, which is always char SQLSTATE[6]
-21.4/SR/5.e              missing      - - #1757 there are no NCHAR host variables
-21.4/SR/5.f              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v only CLOB, without a <character set specification>
+21.4/SR/5.e              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
+21.4/SR/5.f              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v without a <character set specification>
 21.4/SR/5.g              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
 21.4/SR/5.h              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v
 21.4/SR/5.i              implemented  vsql/std_2_21_4_embedded_sql_c_program.v vsql/module_test.v

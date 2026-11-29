@@ -16,25 +16,26 @@ module vsql
 // That is:
 //
 // - The external name is the name of the function, and the language is C,
-//   which is what vsql is compiled to (Description, 12.a). The arguments are
-//   passed as values, without indicators or an SQLSTATE, which is PARAMETER
-//   STYLE GENERAL.
+//   which is what vsql is compiled to (Description, 12.a). The arguments of a
+//   built-in function are passed as values, without indicators or an SQLSTATE,
+//   which is PARAMETER STYLE GENERAL. A function that's registered with
+//   create_function is described by its CREATE FUNCTION: its EXTERNAL NAME (if
+//   it has one) and PARAMETER STYLE SQL (the implicit style).
 //
 // - IS_DETERMINISTIC is NO for a function that can return a different result
 //   for the same arguments, such as NOW (Description, 9). A function that's
-//   registered with register_function (or a PostgreSQL function) is never
+//   registered with create_function (or a PostgreSQL function) is never
 //   deterministic.
 //
-// - A built-in function (including a PostgreSQL function) doesn't read or
-//   change any data (NO SQL). A function that's registered with
-//   register_function can use its connection for anything, so it's MODIFIES
-//   SQL DATA (Description, 8).
+// - Every function is NO SQL: a built-in function (including a PostgreSQL
+//   function) doesn't read or change any data, and a function that's
+//   registered with create_function must be NO SQL (Description, 8).
 //
 // - IS_NULL_CALL is YES for a function that returns NULL when any of its
 //   arguments is NULL, which is every built-in function except CONCAT,
 //   CONCAT_WS and the PostgreSQL ones, and NO for a function that's always
-//   called, such as one that's registered with register_function
-//   (Description, 10).
+//   called, such as one that's registered with create_function, unless it's
+//   RETURNS NULL ON NULL INPUT (Description, 10).
 //
 // - The security characteristic is IMPLEMENTATION DEFINED, since vsql doesn't
 //   have authorization identifiers yet (#732), so a routine runs the same for
@@ -159,10 +160,17 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 
 fn routines_view_row(catalog_name string, routine VsqlRoutine) []Value {
 	f := routine.func
-	// A function that's registered with register_function is called on a NULL
-	// argument, unlike a built-in function, and isn't flagged, unlike a
-	// PostgreSQL function (see is_vsql_routine).
-	is_registered := f.called_on_null_input && f.features.len == 0
+	// A function that's registered by create_function is described by its
+	// CREATE FUNCTION: PARAMETER STYLE SQL (the implicit style), RETURNS NULL ON
+	// NULL INPUT or not, and its EXTERNAL NAME.
+	mut external_name := f.name
+	mut parameter_style := 'GENERAL'
+	mut called_on_null_input := f.called_on_null_input
+	if external := routine.external {
+		external_name = external.external_name
+		parameter_style = 'SQL'
+		called_on_null_input = external.called_on_null_input
+	}
 	null_varchar := new_null_value(.is_varchar)
 	null_integer := new_null_value(.is_integer)
 	mut row := [
@@ -192,12 +200,12 @@ fn routines_view_row(catalog_name string, routine VsqlRoutine) []Value {
 		new_varchar_value('0'), // DTD_IDENTIFIER
 		new_varchar_value('EXTERNAL'), // ROUTINE_BODY
 		null_varchar, // ROUTINE_DEFINITION
-		new_varchar_value(f.name), // EXTERNAL_NAME
+		new_varchar_value(external_name), // EXTERNAL_NAME
 		new_varchar_value('C'), // EXTERNAL_LANGUAGE
-		new_varchar_value('GENERAL'), // PARAMETER_STYLE
+		new_varchar_value(parameter_style), // PARAMETER_STYLE
 		yes_or_no(f.is_deterministic), // IS_DETERMINISTIC
-		new_varchar_value(if is_registered { 'MODIFIES SQL DATA' } else { 'NO SQL' }), // SQL_DATA_ACCESS
-		yes_or_no(!f.called_on_null_input), // IS_NULL_CALL
+		new_varchar_value('NO SQL'), // SQL_DATA_ACCESS
+		yes_or_no(!called_on_null_input), // IS_NULL_CALL
 		null_varchar, // SQL_PATH
 		yes_or_no(true), // SCHEMA_LEVEL_ROUTINE
 		new_integer_value(0), // MAX_DYNAMIC_RESULT_SETS

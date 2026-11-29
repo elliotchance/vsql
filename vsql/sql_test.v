@@ -131,7 +131,8 @@ fn get_tests() ![]SQLTest {
 				} else if contents.starts_with('fault ') || contents.starts_with('disconnect ') {
 					stmts << replace_unicode(contents)
 				} else if contents.starts_with('create_catalog ')
-					|| contents.starts_with('virtual_table ') {
+					|| contents.starts_with('virtual_table ')
+					|| contents.starts_with('external_function ') {
 					stmts << replace_unicode(contents)
 				} else if contents == 'out' || contents == 'in' {
 					stmts << contents
@@ -413,7 +414,7 @@ fn (test SQLTest) through_server() bool {
 		&& !test.stmts.any(it.starts_with('params '))
 		&& !test.stmts.any(it.starts_with('fault ') || it.starts_with('disconnect ')
 			|| it.starts_with('create_catalog ') || it.starts_with('virtual_table ')
-			|| it == 'out' || it == 'in' || it.starts_with('clock '))
+			|| it.starts_with('external_function ') || it == 'out' || it == 'in' || it.starts_with('clock '))
 		&& !test.stmts.any(is_empty_query(it))
 }
 
@@ -825,6 +826,15 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			continue
 		}
 
+		// "external_function CREATE FUNCTION ..." registers a function, whose
+		// result is the number of arguments that are NULL.
+		if stmt.starts_with('external_function ') {
+			register_test_external_function(mut db.db, stmt[18..]) or {
+				actual += 'error ${sqlstate_from_int(err.code())}: ${err.msg()}\n'
+			}
+			continue
+		}
+
 		// "virtual_table CREATE TABLE ... AS <query>" registers a virtual table
 		// on the current connection, with the rows of the query.
 		if stmt.starts_with('virtual_table ') {
@@ -993,6 +1003,16 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 	}
 }
 
+// register_test_external_function registers a function from an
+// "external_function" directive, which is a CREATE FUNCTION that returns an
+// INTEGER. Its result is the number of arguments that are NULL, so a test can
+// tell whether it was called for a NULL argument.
+fn register_test_external_function(mut db Connection, create_function string) ! {
+	db.create_function(create_function, fn (_ FunctionContext, args []Value) !Value {
+		return new_integer_value(args.filter(it.is_null).len)
+	})!
+}
+
 // register_test_virtual_table registers a virtual table from a "virtual_table"
 // directive, such as "CREATE TABLE t (x INT) AS VALUES 1, 2". The query is run
 // once, and then each call of the provider function adds the next row, so that
@@ -1011,7 +1031,7 @@ fn register_test_virtual_table(mut db Connection, directive string) ! {
 		rows << values
 	}
 
-	db.register_virtual_table(create_table, fn [rows] (mut t VirtualTable) ! {
+	db.create_virtual_table(create_table, fn [rows] (mut t VirtualTable) ! {
 		if t.rows.len < rows.len {
 			t.next_values(rows[t.rows.len])
 		} else {

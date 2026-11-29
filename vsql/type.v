@@ -331,7 +331,7 @@ fn new_type(name string, size int, scale i16) Type {
 }
 
 // type_from_name returns an error if there's no type with the name, such as for
-// register_function.
+// a prototype of a PostgreSQL function (see register_flagged_function).
 fn type_from_name(name string, size int, scale i16) !Type {
 	// The size may appear in the middle of the name, such as
 	// "TIME(6) WITH TIME ZONE".

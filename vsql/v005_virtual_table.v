@@ -1,6 +1,6 @@
 // v005_virtual_table.v contains CREATE VIRTUAL TABLE, which isn't part of the
 // standard. It defines the columns of a virtual table, whose rows are provided
-// by a function when it's read (see Connection.register_virtual_table).
+// by a function when it's read (see Connection.create_virtual_table).
 
 module vsql
 

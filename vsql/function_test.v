@@ -1,6 +1,6 @@
 module vsql
 
-// function_test.v tests custom functions (register_function) and the clock.
+// function_test.v tests custom functions (create_function) and the clock.
 
 import time
 
@@ -8,10 +8,10 @@ import time
 // even if it has the name of a builtin numeric function, and it may return NULL.
 fn test_custom_function_returns_numeric() ! {
 	mut db := open(':memory:')!
-	db.register_function('half(numeric) numeric', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION half(numeric) RETURNS numeric LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_numeric_value('${a[0].numeric_value().f64() / 2}')
 	})!
-	db.register_function('abs(varchar) numeric', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION "ABS"(varchar) RETURNS numeric LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_null_value(.is_numeric)
 	})!
 
@@ -24,7 +24,7 @@ fn test_custom_function_returns_numeric() ! {
 // themselves.
 fn test_custom_function_receives_null() ! {
 	mut db := open(':memory:')!
-	db.register_function('is_missing(float) float', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION is_missing(float) RETURNS float LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_double_precision_value(if a[0].is_null { 1 } else { 0 })
 	})!
 
@@ -42,7 +42,7 @@ fn test_custom_function_receives_null() ! {
 
 fn test_custom_function_with_two_arguments() ! {
 	mut db := open(':memory:')!
-	db.register_function('add_both(float, float) float', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION add_both(float, float) RETURNS float LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_double_precision_value(a[0].f64_value() + a[1].f64_value())
 	})!
 
@@ -58,7 +58,7 @@ fn test_custom_function_with_two_arguments() ! {
 // constraint.
 fn test_custom_function_in_check_constraint() ! {
 	mut db := open(':memory:')!
-	db.register_function('double_it(integer) integer', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION double_it(integer) RETURNS integer LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_integer_value(int(a[0].int_value() * 2))
 	})!
 
@@ -80,7 +80,7 @@ mut:
 fn test_custom_function_in_subquery() ! {
 	mut db := open(':memory:')!
 	mut counter := &SQLTestCallCounter{}
-	db.register_function('next_call(integer) integer', fn [mut counter] (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION next_call(integer) RETURNS integer LANGUAGE C NO SQL EXTERNAL', fn [mut counter] (_ FunctionContext, a []Value) !Value {
 		counter.calls++
 		return new_integer_value(counter.calls)
 	})!
@@ -108,10 +108,10 @@ fn test_custom_function_in_subquery() ! {
 // ISO/IEC 9075-11:2006, 6.31, PARAMETERS base table, Description, 7
 fn test_custom_function_parameter_names() ! {
 	mut db := open(':memory:')!
-	db.register_function('named(amount double precision, "Places" integer, varchar) varchar', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION named(amount double precision, "Places" integer, varchar) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_varchar_value('')
 	})!
-	db.register_function('unnamed(integer) integer', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION unnamed(integer) RETURNS integer LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_integer_value(0)
 	})!
 
@@ -122,27 +122,26 @@ fn test_custom_function_parameter_names() ! {
 	assert names == ['NAMED_1 AMOUNT DOUBLE PRECISION', 'NAMED_1 Places INTEGER',
 		'NAMED_1 NULL CHARACTER VARYING', 'UNNAMED_1 NULL INTEGER']
 
-	assert register_function_error(mut db, 'foo(n nosuchtype) integer') == '42601 syntax error: unknown type: NOSUCHTYPE'
-	assert register_function_error(mut db, 'foo("n integer) integer') == '42601 syntax error: invalid function parameter: "n integer'
+	assert create_function_error(mut db, 'CREATE FUNCTION foo(n nosuchtype) RETURNS integer LANGUAGE C NO SQL EXTERNAL') == '42601 syntax error: unexpected identifier at line 1, column 23 near "foo(n nosuchtype)"'
 }
 
 // A function is identified by its name and argument types, so another function
 // with the same ones can't be registered, even if it returns a different type.
 fn test_custom_function_already_exists() ! {
 	mut db := open(':memory:')!
-	db.register_function('foo(integer) integer', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION foo(integer) RETURNS integer LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_integer_value(1)
 	})!
 
-	assert register_function_error(mut db, 'foo(integer) varchar') == '42723 duplicate function: FOO(INTEGER)'
+	assert create_function_error(mut db, 'CREATE FUNCTION foo(integer) RETURNS varchar LANGUAGE C NO SQL EXTERNAL') == '42723 duplicate function: FOO(INTEGER)'
 
 	// The same for a builtin function, and for CHARACTER, which is the same as
 	// CHARACTER VARYING.
-	assert register_function_error(mut db, 'abs(double precision) double precision') == '42723 duplicate function: ABS(DOUBLE PRECISION)'
-	assert register_function_error(mut db, 'char_length(character) integer') == '42723 duplicate function: CHAR_LENGTH(CHARACTER)'
+	assert create_function_error(mut db, 'CREATE FUNCTION "ABS"(double precision) RETURNS double precision LANGUAGE C NO SQL EXTERNAL') == '42723 duplicate function: ABS(DOUBLE PRECISION)'
+	assert create_function_error(mut db, 'CREATE FUNCTION "CHAR_LENGTH"(character) RETURNS integer LANGUAGE C NO SQL EXTERNAL') == '42723 duplicate function: CHAR_LENGTH(CHARACTER(1))'
 
 	// A function with the same name and different argument types is fine.
-	db.register_function('foo(varchar) varchar', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION foo(varchar) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_varchar_value('three')
 	})!
 
@@ -150,52 +149,62 @@ fn test_custom_function_already_exists() ! {
 	assert db.query("VALUES foo('x')")!.rows[0].get_string('COL1')! == 'three'
 }
 
-fn register_function_error(mut db Connection, prototype string) string {
-	db.register_function(prototype, fn (_ FunctionContext, a []Value) !Value {
+// create_function_error is the error of registering a function, or an empty
+// string.
+fn create_function_error(mut db Connection, statement string) string {
+	db.create_function(statement, fn (_ FunctionContext, a []Value) !Value {
 		return new_integer_value(0)
 	}) or { return '${sqlstate_from_int(err.code())} ${err.msg()}' }
 
 	return ''
 }
 
-// A prototype that can't be parsed, or has a type that doesn't exist, is an
-// error.
+// prototype_error is the error of the prototypes of the PostgreSQL functions
+// (see register_flagged_function), or an empty string.
+fn prototype_error(mut db Connection, prototype string) string {
+	db.register_flagged_function(prototype, fn (_ FunctionContext, a []Value) !Value {
+		return new_integer_value(0)
+	}, []) or { return '${sqlstate_from_int(err.code())} ${err.msg()}' }
+
+	return ''
+}
+
+// A prototype of a PostgreSQL function (see register_flagged_function) that
+// can't be parsed, or has a type that doesn't exist, is an error.
 fn test_custom_function_bad_prototype() ! {
 	mut db := open(':memory:')!
-	assert register_function_error(mut db, 'foo(nosuchtype) integer') == '42601 syntax error: unknown type: NOSUCHTYPE'
-	assert register_function_error(mut db, 'foo(integer) nosuchtype') == '42601 syntax error: unknown type: NOSUCHTYPE'
-	assert register_function_error(mut db, 'foo') == '42601 syntax error: invalid function prototype: foo'
-	assert register_function_error(mut db, 'foo(integer)') == '42601 syntax error: invalid function prototype: foo(integer)'
-	assert register_function_error(mut db, 'foo integer) integer') == '42601 syntax error: invalid function prototype: foo integer) integer'
-	assert register_function_error(mut db, '(integer) integer') == '42601 syntax error: invalid function prototype: (integer) integer'
-	assert register_function_error(mut db, 'a.b.c.d(integer) integer') == '42602 invalid identifier: a.b.c.d'
-	assert register_function_error(mut db, '"foo(integer) integer') == '42602 invalid identifier chain: "foo'
+	assert prototype_error(mut db, 'foo(nosuchtype) integer') == '42601 syntax error: unknown type: NOSUCHTYPE'
+	assert prototype_error(mut db, 'foo(integer) nosuchtype') == '42601 syntax error: unknown type: NOSUCHTYPE'
+	assert prototype_error(mut db, 'foo') == '42601 syntax error: invalid function prototype: foo'
+	assert prototype_error(mut db, 'foo(integer)') == '42601 syntax error: invalid function prototype: foo(integer)'
+	assert prototype_error(mut db, 'foo integer) integer') == '42601 syntax error: invalid function prototype: foo integer) integer'
+	assert prototype_error(mut db, '(integer) integer') == '42601 syntax error: invalid function prototype: (integer) integer'
+	assert prototype_error(mut db, 'a.b.c.d(integer) integer') == '42602 invalid identifier: a.b.c.d'
+	assert prototype_error(mut db, '"foo(integer) integer') == '42602 invalid identifier chain: "foo'
 }
 
 // A CHARACTER or BINARY parameter is the same as a CHARACTER VARYING or BINARY
 // VARYING parameter when choosing the function, so it can be called.
 fn test_custom_function_character_parameter() ! {
 	mut db := open(':memory:')!
-	db.register_function('fixed(s character(5), b binary(2)) integer', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION fixed(s character(5), b binary(2)) RETURNS integer LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_integer_value(a[0].string_value().len + a[1].string_value().len)
 	})!
 	result := db.query("VALUES fixed('ab', X'0102'), fixed(CAST('ab' AS CHARACTER(5)), CAST(X'01' AS BINARY(2)))")!
 	assert result.rows.map(it.get_int('COL1')!) == [i64(4), 7]
 }
 
-// A type in a prototype can have a size, such as NUMERIC(5,2), including the
-// return type.
+// A type can have a size, such as NUMERIC(5,2), including the return type.
 fn test_custom_function_sized_types() ! {
 	mut db := open(':memory:')!
-	db.register_function('pad(s varchar(10), n numeric(5,2)) varchar(20)', fn (_ FunctionContext, a []Value) !Value {
+	f := db.create_function('CREATE FUNCTION pad(s varchar(10), n numeric(5,2)) RETURNS varchar(20) LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_varchar_value(a[0].string_value() + '!')
 	})!
-	param_types, return_type := prototype_types('pad(s varchar(10), n numeric(5,2)) varchar(20)')!
-	assert param_types.map(it.str()) == ['CHARACTER VARYING(10)', 'NUMERIC(5, 2)']
-	assert return_type.str() == 'CHARACTER VARYING(20)'
+	assert f.parameter_names == ['S', 'N']
+	assert f.parameter_types.map(it.str()) == ['CHARACTER VARYING(10)', 'NUMERIC(5, 2)']
+	assert f.return_type.str() == 'CHARACTER VARYING(20)'
 	result := db.query("VALUES pad('a', 1.5)")!
 	assert result.rows[0].get_string('COL1')! == 'a!'
-	assert register_function_error(mut db, 'foo(numeric(5,2) integer') == '42601 syntax error: invalid function prototype: foo(numeric(5,2) integer'
 }
 
 // An SQL argument of a routine invocation that's a dynamic parameter needs
@@ -207,7 +216,7 @@ fn test_custom_function_sized_types() ! {
 // duplicate.
 fn test_registered_now_function() ! {
 	mut db := open(':memory:')!
-	assert register_function_error(mut db, 'now() float') == '42723 duplicate function: NOW()'
+	assert create_function_error(mut db, 'CREATE FUNCTION now() RETURNS float LANGUAGE C NO SQL EXTERNAL') == '42723 duplicate function: NOW()'
 	assert db.query('VALUES NOW()')!.columns[0].typ.str() == 'TIMESTAMP(6) WITH TIME ZONE'
 }
 
@@ -234,7 +243,7 @@ fn test_now_reads_the_clock() ! {
 fn test_function_context() ! {
 	mut db := open(':memory:')!
 	db.now = sql_test_now
-	db.register_function('context_values() varchar', fn (ctx FunctionContext, _ []Value) !Value {
+	db.create_function('CREATE FUNCTION context_values() RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (ctx FunctionContext, _ []Value) !Value {
 		now, offset := ctx.statement_timestamp()
 		return new_varchar_value('${ctx.current_timestamp()!.str()} ${now.unix()} ${offset} ${ctx.current_catalog()} ${ctx.current_schema()} ${ctx.in_transaction()} ${ctx.version() == build_version()}')
 	})!
@@ -252,19 +261,19 @@ fn test_function_context() ! {
 // passed to a DATE parameter.
 fn test_custom_function_date_to_timestamp() ! {
 	mut db := open(':memory:')!
-	db.register_function('describe_ts(timestamp) varchar', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION describe_ts(timestamp(0)) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_varchar_value('${a[0].typ} ${a[0].str()}')
 	})!
-	db.register_function('describe_tstz(timestamp with time zone) varchar', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION describe_tstz(timestamp(0) with time zone) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_varchar_value('${a[0].typ} ${a[0].str()}')
 	})!
-	db.register_function('pick(date) varchar', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION pick(date) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_varchar_value('date')
 	})!
-	db.register_function('pick(timestamp) varchar', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION pick(timestamp) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_varchar_value('timestamp')
 	})!
-	db.register_function('only_date(date) varchar', fn (_ FunctionContext, a []Value) !Value {
+	db.create_function('CREATE FUNCTION only_date(date) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_varchar_value('date')
 	})!
 

@@ -3642,11 +3642,42 @@ Custom functions
 ----------------
 
 These aren't part of the SQL/CLI, so they start with VSQL instead of SQL.
-:c:func:`VSQLCreateFunction` registers a C function as an SQL function on an
-established connection, until it's disconnected. Prototype is
-"name(type, ...) type", where each parameter can have a name before its type
-(the same as a custom function in V, see
-https://vsql.readthedocs.io/en/latest/language-v.html#custom-functions).
+:c:func:`VSQLCreateFunction` registers a C function as the body of an SQL function on
+an established connection, until it's disconnected. CreateFunction is a
+CREATE FUNCTION statement (ISO/IEC 9075-2:2023, 11.60, <SQL-invoked
+routine>) whose body is EXTERNAL, which must have LANGUAGE C and NO SQL::
+
+  CREATE FUNCTION <name> ( [ [ <parameter name> ] <data type> [ , ... ] ] )
+    RETURNS <data type>
+    <routine characteristic>...
+    EXTERNAL [ NAME <external routine name> ] [ PARAMETER STYLE SQL ]
+    [ EXTERNAL SECURITY { DEFINER | INVOKER | IMPLEMENTATION DEFINED } ]
+
+The <routine characteristic>s can be in any order, and each one can only be
+given once:
+
+.. list-table::
+   :widths: auto
+
+   * - Characteristic
+     - Meaning
+   * - LANGUAGE C
+     - Required (without it, it's LANGUAGE SQL, which can't be EXTERNAL).
+   * - NO SQL
+     - Required, since the C function can't use the database.
+   * - CALLED ON NULL INPUT
+     - The default: the C function is called even when an argument is NULL.
+   * - RETURNS NULL ON NULL INPUT
+     - The C function isn't called when any argument is NULL, and the result is NULL.
+   * - NOT DETERMINISTIC
+     - The default.
+   * - PARAMETER STYLE SQL
+     - The default.
+
+The name can be qualified by the VSQL schema, where every function is. The
+external routine name is only for the INFORMATION_SCHEMA.ROUTINES view, and
+it's the name of the function if it isn't given. EXTERNAL SECURITY doesn't
+do anything, since vsql doesn't have privileges.
 
 For example (or see Custom function macros for a shorter way)::
 
@@ -3674,17 +3705,25 @@ For example (or see Custom function macros for a shorter way)::
   }
 
   VSQLCreateFunction(dbc,
-                     (SQLCHAR *)"no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION",
+                     (SQLCHAR *)"CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) "
+                                "RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
                      SQL_NTS, no_pennies, NULL);
 
 A function with the same name and parameter types as one that already exists
-is an error 42723, and a prototype that isn't valid is an error 42601.
+is an error 42723. A statement that isn't valid SQL is an error 42601, such
+as one without LANGUAGE C or NO SQL, or with a characteristic twice. A valid
+statement that isn't supported is an error 0A000, such as another LANGUAGE,
+CONTAINS SQL, READS SQL DATA, MODIFIES SQL DATA, PARAMETER STYLE GENERAL,
+DETERMINISTIC, SPECIFIC, or a schema other than VSQL. CREATE FUNCTION can't
+be run as a statement (0A000), since there's no C function for it.
 
-Each time the SQL function is called (even when an argument is NULL), the C
-function is called on the same thread with a :c:type:`VSQLHFUNC` for the call, the
-number of arguments, and the UserData that was registered with it. The
-:c:type:`VSQLHFUNC` is only valid until the C function returns. The C function gets
-the arguments with :c:func:`VSQLGetArgument`, and sets the result with :c:func:`VSQLSetResult`
+Each time the SQL function is called (unless it's RETURNS NULL ON NULL INPUT
+and an argument is NULL), the C function is called on the same thread with a
+:c:type:`VSQLHFUNC` for the call, the number of arguments, and the UserData that was
+registered with it. The :c:type:`VSQLHFUNC` is only valid until the C function returns.
+The C function can describe the type of each parameter with
+:c:func:`VSQLDescribeArgument`, gets the arguments with :c:func:`VSQLGetArgument`, and sets the
+result with :c:func:`VSQLSetResult`
 (it's NULL if it doesn't) before it returns :c:macro:`SQL_SUCCESS`. Or it returns
 :c:macro:`SQL_ERROR`, and the statement fails with the exception condition from
 :c:func:`VSQLSetError`, or from a VSQL routine that failed, or 38000 (external routine
@@ -3709,8 +3748,26 @@ SQL-environment, which would wait for that statement forever.
 
 
 
-.. c:function:: SQLRETURN VSQLCreateFunction(SQLHDBC ConnectionHandle, SQLCHAR *Prototype, SQLSMALLINT PrototypeLength, VSQLFUNCTION Function, SQLPOINTER UserData)
+.. c:function:: SQLRETURN VSQLCreateFunction(SQLHDBC ConnectionHandle, SQLCHAR *CreateFunction, SQLSMALLINT CreateFunctionLength, VSQLFUNCTION Function, SQLPOINTER UserData)
 
+
+.. c:function:: SQLRETURN VSQLDescribeArgument(VSQLHFUNC Call, SQLSMALLINT ArgumentNumber, SQLSMALLINT *DataType, SQLINTEGER *ArgumentSize, SQLSMALLINT *DecimalDigits)
+
+   :c:func:`VSQLDescribeArgument` describes the type of parameter ArgumentNumber (from 1)
+   of the function, in the same way as :c:func:`SQLDescribeCol` describes a column:
+   DataType is the concise type code (such as :c:macro:`SQL_INTEGER` or :c:macro:`SQL_TYPE_DATE`),
+   ArgumentSize is its column size (such as the length of a VARCHAR, or the
+   precision of a NUMERIC), and DecimalDigits is the scale of a NUMERIC or
+   DECIMAL, or the fractional seconds precision of a datetime or interval
+   (otherwise 0). An ArgumentNumber that the function doesn't have is an error
+   07009.
+
+   For example, for a NUMERIC(5, 2) parameter::
+
+     SQLSMALLINT type, digits;
+     SQLINTEGER size;
+     VSQLDescribeArgument(call, 1, &type, &size, &digits);
+     // type is SQL_NUMERIC, size is 5 and digits is 2
 
 .. c:function:: SQLRETURN VSQLGetArgument(VSQLHFUNC Call, SQLSMALLINT ArgumentNumber, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
 
@@ -3764,8 +3821,8 @@ They're marked as maybe unused, so there are no ``-Wunused-parameter``
 warnings for the ones that aren't used. It can be static, or not if the
 function is registered from another file.
 
-:c:macro:`VSQL_CREATE_FUNCTION`\ (ConnectionHandle, Prototype, Function) is
-:c:func:`VSQLCreateFunction` with a null terminated prototype and no UserData.
+:c:macro:`VSQL_CREATE_FUNCTION`\ (ConnectionHandle, CreateFunction, Function) is
+:c:func:`VSQLCreateFunction` with a null terminated CREATE FUNCTION and no UserData.
 
 The other macros can only be used in a :c:macro:`VSQL_FUNCTION`, since they use its
 Call. They're named after the SQL types, and each one uses the simplest C
@@ -3854,8 +3911,8 @@ big for the stack, or has no maximum length.
   than "DATE '2026-11-28'"). WITH TIME ZONE values end with their time zone.
 - A BOOLEAN is a :c:type:`SQLSMALLINT`, since Table 45 makes it a short (libvsql's
   other routines only get a BOOLEAN as a string, TRUE or FALSE).
-- There are no macros for an INTERVAL yet, since a prototype can't have an
-  interval type (https://github.com/elliotchance/vsql/issues/1929).
+- There are no macros for an INTERVAL yet
+  (https://github.com/elliotchance/vsql/issues/1929).
 
 Each ``VSQL_RETURN_*`` macro returns from the C function, after it sets the
 result or the error. The value is cast to the return type of the function, in
@@ -3932,7 +3989,9 @@ For example::
     VSQL_RETURN_DOUBLE_PRECISION(round(amount / 0.05) * 0.05);
   }
 
-  VSQL_CREATE_FUNCTION(dbc, "no_pennies(amount DOUBLE PRECISION) DOUBLE PRECISION",
+  VSQL_CREATE_FUNCTION(dbc,
+                       "CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) "
+                       "RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
                        no_pennies);
 
 
@@ -3940,7 +3999,7 @@ For example::
 
 
 
-.. c:macro:: VSQL_CREATE_FUNCTION(ConnectionHandle, Prototype, Function)
+.. c:macro:: VSQL_CREATE_FUNCTION(ConnectionHandle, CreateFunction, Function)
 
 
 

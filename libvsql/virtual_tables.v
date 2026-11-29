@@ -5,7 +5,7 @@ import vsql
 
 // Virtual tables aren't part of the SQL/CLI either (see custom_functions.v).
 // VSQLCreateVirtualTable registers a C function that provides the rows of a
-// virtual table (see vsql.Connection.register_virtual_table). Each time the
+// virtual table (see vsql.Connection.create_virtual_table). Each time the
 // table is read, the C function is called again and again (with a batch
 // number from 0) until it calls VSQLEndTable. Each call gets a handle (a
 // VSQLHTABLE) for the read, which it uses to set the columns of a row
@@ -82,7 +82,7 @@ fn create_virtual_table(mut dbc Dbc, create_table &char, create_table_length i16
 		func:      func
 		user_data: user_data
 	}
-	conn.register_virtual_table(text, fn [mut t] (mut vt vsql.VirtualTable) ! {
+	conn.create_virtual_table(text, fn [mut t] (mut vt vsql.VirtualTable) ! {
 		read_table(mut t, mut vt)!
 	})!
 

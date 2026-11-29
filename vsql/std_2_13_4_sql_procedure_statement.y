@@ -25,6 +25,7 @@ sql_schema_definition_statement:
 | view_definition { $$.v = yy_box(Stmt($1.v as ViewDefinition)) }
 | create_index_statement { $$.v = $1.v }
 | virtual_table_definition { $$.v = $1.v }
+| schema_function { $$.v = $1.v }
 
 sql_schema_manipulation_statement:
   drop_schema_statement { $$.v = $1.v }

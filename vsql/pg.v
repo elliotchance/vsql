@@ -818,7 +818,7 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 	}
 	for create_table, data in pg_tables {
 		name := create_table.all_after('CREATE VIRTUAL TABLE ').all_before(' ')
-		db.register_flagged_virtual_table(create_table, data, [
+		db.create_flagged_virtual_table(create_table, data, [
 			pg_table_features[name],
 		]) or {
 			if err !is SQLState42P07 {

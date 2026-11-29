@@ -27,6 +27,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| QueryExpression
 	| RollbackStatement
 	| SchemaDefinition
+	| SchemaFunction
 	| SequenceGeneratorDefinition
 	| SetCatalogStatement
 	| SetConnectionStatement
@@ -243,6 +244,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		QueryExpression { 'SELECT CURSOR', 85 }
 		RollbackStatement { 'ROLLBACK WORK', 62 }
 		SchemaDefinition { 'CREATE SCHEMA', 64 }
+		SchemaFunction { 'CREATE ROUTINE', 14 }
 		SequenceGeneratorDefinition { 'CREATE SEQUENCE', 133 }
 		SetCatalogStatement { 'SET CATALOG', 66 }
 		SetConnectionStatement { 'SET CONNECTION', 67 }
@@ -577,6 +579,13 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		SchemaDefinition {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		SchemaFunction {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

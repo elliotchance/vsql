@@ -1183,7 +1183,7 @@ pub fn reserved_words() []string {
 // quotes.
 pub fn extension_keywords() []string {
 	return ['ANALYZE', 'COMPACT', 'IF', 'ILIKE', 'INDEX', 'INDEXES', 'LIMIT', 'OBJECTS', 'PAGES',
-		'TIMEOUT', 'VACUUM']
+		'TIMEOUT', 'VACUUM', 'VIRTUAL']
 }
 
 // multi_operator_token returns the token of an operator with two characters, or

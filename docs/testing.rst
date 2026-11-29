@@ -1151,12 +1151,12 @@ Directive: virtual_table
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
 A ``virtual_table`` directive registers a virtual table (see
-:ref:`language-v:Virtual Tables`) on the current connection. It's a ``CREATE TABLE``,
+:ref:`language-v:Virtual Tables`) on the current connection. It's a ``CREATE VIRTUAL TABLE``,
 followed by ``AS`` and a query for its rows:
 
 .. code-block:: sql
 
-   /* virtual_table CREATE TABLE fruits (id INT, name VARCHAR(10)) AS VALUES ROW(1, 'kiwi'), ROW(2, 'pear') */
+   /* virtual_table CREATE VIRTUAL TABLE fruits (id INT, name VARCHAR(10)) AS VALUES ROW(1, 'kiwi'), ROW(2, 'pear') */
    SELECT * FROM fruits;
    -- ID: 1 NAME: kiwi
    -- ID: 2 NAME: pear

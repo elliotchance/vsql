@@ -639,7 +639,9 @@ Connection
    .. vfunc:: pub fn (mut conn Connection) register_virtual_table(create_table string, data VirtualTableProviderFn) !
 
       :vfunc:`register_virtual_table <Connection.register_virtual_table>` will register a function that can provide data at
-      runtime to a virtual table.
+      runtime to a virtual table. create_table is a CREATE VIRTUAL TABLE, which
+      only has the name and type of each column, such as
+      "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2))".
 
    .. vfunc:: pub fn (mut conn Connection) clear_warnings()
 

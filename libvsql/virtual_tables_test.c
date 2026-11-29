@@ -29,7 +29,7 @@ static VSQL_TABLE(numbers) {
 UTEST_F(db, virtual_table) {
   ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(
                 utest_fixture->dbc,
-                "CREATE TABLE numbers (n INTEGER, word VARCHAR(10))", numbers),
+                "CREATE VIRTUAL TABLE numbers (n INTEGER, word VARCHAR(10))", numbers),
             SQL_SUCCESS);
 
   EXPECT_STREQ(column(utest_fixture->stmt, "SELECT n, word FROM numbers", 1),
@@ -69,7 +69,7 @@ UTEST_F(db, virtual_table_routines) {
 
   ASSERT_EQ(VSQLCreateVirtualTable(
                 utest_fixture->dbc,
-                (SQLCHAR *)"CREATE TABLE countdown (n BIGINT, word CHAR(3))",
+                (SQLCHAR *)"CREATE VIRTUAL TABLE countdown (n BIGINT, word CHAR(3))",
                 SQL_NTS, countdown, &start),
             SQL_SUCCESS);
 
@@ -103,7 +103,7 @@ static VSQL_TABLE(batches) {
 
 UTEST_F(db, virtual_table_batches) {
   ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(utest_fixture->dbc,
-                                      "CREATE TABLE batches (b INTEGER)",
+                                      "CREATE VIRTUAL TABLE batches (b INTEGER)",
                                       batches),
             SQL_SUCCESS);
 
@@ -135,7 +135,7 @@ static VSQL_TABLE(nulls) {
 
 UTEST_F(db, virtual_table_nulls) {
   ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(
-                utest_fixture->dbc, "CREATE TABLE nulls (x INTEGER, y VARCHAR(5))",
+                utest_fixture->dbc, "CREATE VIRTUAL TABLE nulls (x INTEGER, y VARCHAR(5))",
                 nulls),
             SQL_SUCCESS);
 
@@ -181,7 +181,7 @@ UTEST_F(db, virtual_table_types) {
   ASSERT_EQ(
       VSQL_CREATE_VIRTUAL_TABLE(
           utest_fixture->dbc,
-          "CREATE TABLE all_types (a SMALLINT, b INTEGER, c BIGINT, d REAL, "
+          "CREATE VIRTUAL TABLE all_types (a SMALLINT, b INTEGER, c BIGINT, d REAL, "
           "e DOUBLE PRECISION, f DECIMAL(5, 2), g NUMERIC(4, 1), h DECFLOAT, "
           "i BOOLEAN, j CHARACTER(3), k VARCHAR(5), l CLOB(10), m BINARY(2), "
           "n VARBINARY(4), o BLOB(4), p DATE, q TIME(1), "
@@ -233,7 +233,7 @@ static VSQL_TABLE(failing) {
 
 UTEST_F(db, virtual_table_error) {
   ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(utest_fixture->dbc,
-                                      "CREATE TABLE failing (x INTEGER)",
+                                      "CREATE VIRTUAL TABLE failing (x INTEGER)",
                                       failing),
             SQL_SUCCESS);
 
@@ -252,7 +252,7 @@ static VSQL_TABLE(failing_quietly) { return SQL_ERROR; }
 
 UTEST_F(db, virtual_table_external_routine_exception) {
   ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(utest_fixture->dbc,
-                                      "CREATE TABLE quiet (x INTEGER)",
+                                      "CREATE VIRTUAL TABLE quiet (x INTEGER)",
                                       failing_quietly),
             SQL_SUCCESS);
 
@@ -307,7 +307,7 @@ UTEST_F(db, virtual_table_bad_values) {
   int i;
 
   for (i = 0; i < 8; i++) {
-    snprintf(sql, sizeof(sql), "CREATE TABLE %s (x INTEGER)", names[i]);
+    snprintf(sql, sizeof(sql), "CREATE VIRTUAL TABLE %s (x INTEGER)", names[i]);
     ASSERT_EQ(VSQLCreateVirtualTable(utest_fixture->dbc, (SQLCHAR *)sql,
                                      SQL_NTS, bad_values, &cases[i]),
               SQL_SUCCESS);
@@ -327,22 +327,36 @@ UTEST(virtual_tables, invalid_handle) {
   EXPECT_EQ(VSQLEndTable(12345), SQL_INVALID_HANDLE);
 }
 
-/* The CREATE TABLE has the same errors as in V. */
+/* The CREATE VIRTUAL TABLE has the same errors as in V. */
 UTEST_F(db, virtual_table_create_errors) {
   ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(utest_fixture->dbc, "SELECT 1", numbers),
             SQL_ERROR);
   EXPECT_STREQ(sqlstate(SQL_HANDLE_DBC, utest_fixture->dbc), "42601");
 
+  /* A CREATE TABLE isn't a CREATE VIRTUAL TABLE. */
+  ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(utest_fixture->dbc,
+                                      "CREATE TABLE v (x INTEGER)", numbers),
+            SQL_ERROR);
+  EXPECT_STREQ(sqlstate(SQL_HANDLE_DBC, utest_fixture->dbc), "42601");
+
+  /* It only has the name and type of each column. */
+  ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(
+                utest_fixture->dbc,
+                "CREATE VIRTUAL TABLE v (x INTEGER NOT NULL)", numbers),
+            SQL_ERROR);
+  EXPECT_STREQ(sqlstate(SQL_HANDLE_DBC, utest_fixture->dbc), "42601");
+
   ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INTEGER)"),
             SQL_SUCCESS);
-  ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(utest_fixture->dbc,
-                                      "CREATE TABLE t (x INTEGER)", numbers),
+  ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(
+                utest_fixture->dbc, "CREATE VIRTUAL TABLE t (x INTEGER)",
+                numbers),
             SQL_ERROR);
   EXPECT_STREQ(sqlstate(SQL_HANDLE_DBC, utest_fixture->dbc), "42P07");
 
   ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(
                 utest_fixture->dbc,
-                "CREATE TABLE information_schema.t (x INTEGER)", numbers),
+                "CREATE VIRTUAL TABLE information_schema.t (x INTEGER)", numbers),
             SQL_ERROR);
   EXPECT_STREQ(sqlstate(SQL_HANDLE_DBC, utest_fixture->dbc), "42501");
 

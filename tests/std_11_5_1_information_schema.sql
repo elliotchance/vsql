@@ -66,7 +66,7 @@ DROP SEQUENCE information_schema.seq RESTRICT;
 -- error 42501: insufficient privilege: INFORMATION_SCHEMA is read-only
 
 -- # A virtual table can't be put in the INFORMATION_SCHEMA, so it isn't there.
-/* virtual_table CREATE TABLE information_schema.fruits (id INT) AS VALUES 1 */
+/* virtual_table CREATE VIRTUAL TABLE information_schema.fruits (id INT) AS VALUES 1 */
 SELECT * FROM information_schema.fruits;
 -- error 42501: insufficient privilege: INFORMATION_SCHEMA is read-only
 -- error 42P01: no such table: ":memory:".INFORMATION_SCHEMA.FRUITS

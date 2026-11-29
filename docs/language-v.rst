@@ -811,7 +811,7 @@ each time they're read (a C program can too, see
 
 .. code-block:: v
 
-   db.register_virtual_table('CREATE TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), organic BOOLEAN, picked DATE)',
+   db.register_virtual_table('CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), organic BOOLEAN, picked DATE)',
    	fn (mut t vsql.VirtualTable) ! {
    		t.next_values([
    			vsql.new_varchar_value('Apple'),
@@ -858,11 +858,24 @@ See also
 Registering a Virtual Table
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The first argument of ``register_virtual_table`` must be a ``CREATE TABLE``
-statement (see :doc:`create-table`), otherwise it's an error ``42601``. Only the
-name of the table and the name and type of each column are used. The table
-is in the current schema, unless the name has a schema, which must already
-exist. A virtual table can't be in ``INFORMATION_SCHEMA`` (an error ``42501``).
+The first argument of ``register_virtual_table`` must be a
+``CREATE VIRTUAL TABLE`` statement, which only has the name of the table and the
+name and type of each column:
+
+.. code-block:: text
+
+   CREATE VIRTUAL TABLE <table name> ( <column name> <data type> [ , ... ] )
+
+Anything else is an error ``42601``, including a ``CREATE TABLE``, a constraint
+(such as ``NOT NULL`` or ``PRIMARY KEY``), a ``DEFAULT``, a generated or identity
+column, ``LIKE`` and ``AS`` with a query. ``CREATE VIRTUAL TABLE`` isn't a
+statement that can be run with ``query``, since there's no function to provide
+the rows (an error ``42601``). It isn't the same as ``CREATE VIRTUAL TABLE`` in
+SQLite, which has ``USING`` and a module instead of the columns.
+
+The table is in the current schema, unless the name has a schema, which must
+already exist. A virtual table can't be in ``INFORMATION_SCHEMA`` (an error
+``42501``).
 
 A virtual table can't have the same name as a table (or another virtual table),
 and a table can't be created with the name of a virtual table. Both are an error
@@ -911,9 +924,8 @@ A string that's too long for a ``VARCHAR(n)`` column is ``22001`` (string data
 right truncation), and a number for a string column is ``42846``. A ``NULL``
 (of any type) is ``NULL``.
 
-The constraints of the ``CREATE TABLE`` (such as ``NOT NULL``, ``CHECK`` and
-``PRIMARY KEY``) aren't checked, since the rows can't be changed, so the
-function must provide the rows the way they should be.
+A virtual table doesn't have constraints (such as ``NOT NULL``, ``CHECK`` and
+``PRIMARY KEY``), so the function must provide the rows the way they should be.
 
 Queries
 ^^^^^^^

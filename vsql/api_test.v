@@ -388,7 +388,7 @@ fn test_table_column_names() ! {
 // can be listed like any other schema and table.
 fn test_catalog_virtual_tables() ! {
 	mut db := open(':memory:')!
-	db.register_virtual_table('CREATE TABLE v (x INTEGER)', fn (mut t VirtualTable) ! {
+	db.register_virtual_table('CREATE VIRTUAL TABLE v (x INTEGER)', fn (mut t VirtualTable) ! {
 		t.done()
 	})!
 	mut catalog := db.catalog()

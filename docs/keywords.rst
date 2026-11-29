@@ -720,3 +720,4 @@ Extension Key Words
    * ``PAGES``
    * ``TIMEOUT``
    * ``VACUUM``
+   * ``VIRTUAL``

@@ -71,7 +71,7 @@ SELECT * FROM other.t;
 -- X: 1
 
 -- # A virtual table is an existing table, so it's left alone.
-/* virtual_table CREATE TABLE fruits (id INT) AS VALUES 1 */
+/* virtual_table CREATE VIRTUAL TABLE fruits (id INT) AS VALUES 1 */
 /* extensions V103-01 */
 CREATE TABLE IF NOT EXISTS fruits (x INT);
 SELECT * FROM fruits;

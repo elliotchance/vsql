@@ -40,7 +40,7 @@ DROP TABLE IF EXISTS information_schema.nosuch;
 -- error 42501: insufficient privilege: INFORMATION_SCHEMA is read-only
 
 -- # A virtual table can't be dropped, it's not a table for DROP TABLE.
-/* virtual_table CREATE TABLE fruits (id INT) AS VALUES 1 */
+/* virtual_table CREATE VIRTUAL TABLE fruits (id INT) AS VALUES 1 */
 /* extensions V104-01 V104-02 */
 DROP TABLE IF EXISTS fruits;
 SELECT * FROM fruits;

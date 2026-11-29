@@ -30,6 +30,9 @@ struct TableDefinition {
 	table_elements []TableElement
 	as_subquery    ?AsSubqueryClause
 	if_not_exists  bool // V103-01, a table that already exists isn't an error
+	// is_virtual is a CREATE VIRTUAL TABLE (V005-01), which can only register a
+	// virtual table (see Connection.register_virtual_table).
+	is_virtual bool
 }
 
 // AsSubqueryClause is an <as subquery clause>, which defines the columns of the
@@ -103,6 +106,10 @@ fn (s TableDefinition) check_limits(table_name Identifier) ! {
 }
 
 fn (stmt TableDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
+	if stmt.is_virtual {
+		return virtual_table_not_a_statement()
+	}
+
 	t := start_timer()
 
 	conn.open_write_connection()!

@@ -311,6 +311,7 @@ non_reserved_word:
 | UTF8
 | VACUUM
 | VIEW
+| VIRTUAL
 | WORK
 | WRAPPER
 | WRITE

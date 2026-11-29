@@ -24,6 +24,13 @@ VALUES ROW(qualified(), vsql.qualified());
 VALUES unnamed(1, CAST(NULL AS VARCHAR(10)));
 -- COL1: 1
 
+-- # A character string can be passed to a CHARACTER LARGE OBJECT parameter,
+-- # and a binary string to a BINARY LARGE OBJECT parameter.
+/* external_function CREATE FUNCTION lobs(CLOB, BLOB) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL */
+VALUES lobs('xyz', X'0304'), lobs(CAST('xyz' AS VARCHAR(10)), CAST(NULL AS VARBINARY(5)));
+-- COL1: 0
+-- COL1: 1
+
 -- # The routines view describes the CREATE FUNCTION.
 /* external_function CREATE FUNCTION named(x INTEGER) RETURNS INTEGER LANGUAGE C PARAMETER STYLE SQL NO SQL RETURNS NULL ON NULL INPUT EXTERNAL NAME c_named */
 /* external_function CREATE FUNCTION quoted(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL NAME 'quoted_fn' PARAMETER STYLE SQL EXTERNAL SECURITY DEFINER */

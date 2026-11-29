@@ -568,6 +568,12 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V405-06``
      - ``BIT_XOR``.
 
+   * - ``V405-07``
+     - ``ARG_MIN``.
+
+   * - ``V405-08``
+     - ``ARG_MAX``.
+
    * - ``V406``
      - Binary string functions (see :doc:`functions-string`).
 

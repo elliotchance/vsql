@@ -123,6 +123,110 @@ that has the same value in every row of a group, without adding it to the
 - **Other databases:** ``ANY_VALUE`` in PostgreSQL (16 and later), MySQL and
   Oracle. SQLite returns a value from any row for a column that isn't grouped.
 
+ARG_MAX
+^^^^^^^
+
+.. code-block:: sql
+
+   ARG_MAX(ANY, ANY) ANY
+
+``ARG_MAX(VALUE, KEY)`` returns the ``VALUE`` of the row with the highest
+``KEY`` in the group. It's useful to get another column of the row that has the
+maximum, which ``MAX(KEY)`` alone can't do.
+
+``VALUE`` can be any type, and the result has the same type. ``KEY`` can be any
+type except a large object (``CLOB`` or ``BLOB``, a ``42601`` error), and keys
+are compared like ``MAX``.
+
+A row with a ``NULL`` key is ignored, with a ``01003`` warning. A ``NULL``
+value isn't ignored: if it's the value of the row with the highest key, the
+result is ``NULL``. If there are no rows with a key, the result is ``NULL``.
+
+If several rows have the highest key, the value of any one of them is returned,
+like ``ANY_VALUE``. Which one isn't defined, so the result may not be the same
+each time.
+
+``DISTINCT`` and ``ALL`` can't be used (a ``42601`` error), because there are
+two arguments. See also ``ARG_MIN``.
+
+``ARG_MAX`` is a vsql extension flagged by ``V405-08`` (see
+:doc:`sql-flagging`). It isn't a reserved word.
+
+**Examples**
+
+.. code-block:: sql
+
+  -- The product of each customer's latest order.
+  SELECT customer, ARG_MAX(product, ordered_at)
+  FROM (VALUES ('ann', 'apple', DATE '2024-01-05'), ('ann', 'pear', DATE '2024-03-01'), ('bob', 'plum', DATE '2023-12-31')) AS orders (customer, product, ordered_at)
+  GROUP BY customer ORDER BY customer;
+  -- CUSTOMER: ann COL2: pear
+  -- CUSTOMER: bob COL2: plum
+
+**Compatibility**
+
+- **SQL standard:** not standard. The same result needs a subquery, such as
+  ``(SELECT value FROM t WHERE key IS NOT NULL ORDER BY key DESC FETCH FIRST 1
+  ROW ONLY)``.
+- **Other databases:**
+
+  - DuckDB: ``ARG_MAX(value, key)``, or ``MAX_BY(value, key)``.
+  - ClickHouse: ``argMax(value, key)``.
+  - Spark, BigQuery, Trino and Snowflake: ``MAX_BY(value, key)``.
+  - PostgreSQL, MySQL, SQLite, SQL Server and Oracle don't have it.
+
+ARG_MIN
+^^^^^^^
+
+.. code-block:: sql
+
+   ARG_MIN(ANY, ANY) ANY
+
+``ARG_MIN(VALUE, KEY)`` returns the ``VALUE`` of the row with the lowest
+``KEY`` in the group. It's useful to get another column of the row that has the
+minimum, which ``MIN(KEY)`` alone can't do.
+
+``VALUE`` can be any type, and the result has the same type. ``KEY`` can be any
+type except a large object (``CLOB`` or ``BLOB``, a ``42601`` error), and keys
+are compared like ``MIN``.
+
+A row with a ``NULL`` key is ignored, with a ``01003`` warning. A ``NULL``
+value isn't ignored: if it's the value of the row with the lowest key, the
+result is ``NULL``. If there are no rows with a key, the result is ``NULL``.
+
+If several rows have the lowest key, the value of any one of them is returned,
+like ``ANY_VALUE``. Which one isn't defined, so the result may not be the same
+each time.
+
+``DISTINCT`` and ``ALL`` can't be used (a ``42601`` error), because there are
+two arguments. See also ``ARG_MAX``.
+
+``ARG_MIN`` is a vsql extension flagged by ``V405-07`` (see
+:doc:`sql-flagging`). It isn't a reserved word.
+
+**Examples**
+
+.. code-block:: sql
+
+  -- The store with the cheapest price for each item.
+  SELECT item, ARG_MIN(store, price)
+  FROM (VALUES ('milk', 'north', 1.25), ('milk', 'south', 0.99), ('eggs', 'north', 3.10)) AS prices (item, store, price)
+  GROUP BY item ORDER BY item;
+  -- ITEM: eggs COL2: north
+  -- ITEM: milk COL2: south
+
+**Compatibility**
+
+- **SQL standard:** not standard. The same result needs a subquery, such as
+  ``(SELECT value FROM t WHERE key IS NOT NULL ORDER BY key FETCH FIRST 1
+  ROW ONLY)``.
+- **Other databases:**
+
+  - DuckDB: ``ARG_MIN(value, key)``, or ``MIN_BY(value, key)``.
+  - ClickHouse: ``argMin(value, key)``.
+  - Spark, BigQuery, Trino and Snowflake: ``MIN_BY(value, key)``.
+  - PostgreSQL, MySQL, SQLite, SQL Server and Oracle don't have it.
+
 AVG
 ^^^
 

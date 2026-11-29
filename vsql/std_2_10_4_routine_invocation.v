@@ -122,6 +122,10 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 			if e.function_name in ['MAX', 'MIN'] {
 				check_ordering_operand(arg_types[0], 'argument of ${e.function_name}')!
 			}
+			// The key of ARG_MIN or ARG_MAX is compared like MAX and MIN.
+			if e.function_name in arg_extreme_functions && arg_types.len == 2 {
+				check_ordering_operand(arg_types[1], 'key of ${e.function_name}')!
+			}
 		}
 	}
 

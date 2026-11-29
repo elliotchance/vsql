@@ -73,9 +73,12 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 // be in either unit). A BINARY or BINARY VARYING must have room for the most
 // octets of t (a BINARY LARGE OBJECT, Feature T041, can only become another
 // one). An integer type is compared to a NUMERIC or DECIMAL by the
-// number of decimal digits that it can always hold (see whole_digits).
+// number of decimal digits that it can always hold (see whole_digits). An
+// interval must keep the same fields of the same kind of interval, with at
+// least the same leading and fractional seconds precisions.
 //
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 15.a, 15.b, 15.c, 15.d, 15.e, 15.f, 15.g, 15.j and 15.k
+// ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 15.h, 15.h.i, 15.h.ii, 15.h.iii, 15.i, 15.i.i, 15.i.ii, 15.i.iii and 15.i.iv
 fn (t Type) can_widen_to(to Type) bool {
 	integers := [SQLType.is_smallint, .is_integer, .is_bigint]
 	exact := [SQLType.is_smallint, .is_integer, .is_bigint, .is_numeric, .is_decimal]
@@ -102,6 +105,15 @@ fn (t Type) can_widen_to(to Type) bool {
 	}
 	if t.typ in datetimes && to.typ == t.typ {
 		return to.size >= t.size
+	}
+	if t.typ.is_interval() && to.typ == t.typ {
+		from_q := t.interval_qualifier()
+		to_q := to.interval_qualifier()
+		// The fractional seconds precision is 0 unless the end field is
+		// SECOND, so it only matters when both end with SECOND.
+		return to_q.start == from_q.start && to_q.end == from_q.end
+			&& to_q.leading_precision >= from_q.leading_precision
+			&& to_q.fractional_precision >= from_q.fractional_precision
 	}
 
 	return to.typ == t.typ

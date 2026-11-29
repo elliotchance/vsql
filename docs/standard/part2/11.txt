@@ -712,14 +712,14 @@
 11.19/SR/15.g.ii         implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/15.g.iii        implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/15.h            implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
-11.19/SR/15.h.i          missing      - - #1753 any interval of the same kind is accepted
-11.19/SR/15.h.ii         missing      - - #1753 any interval of the same kind is accepted
-11.19/SR/15.h.iii        missing      - - #1753 any interval of the same kind is accepted
+11.19/SR/15.h.i          implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
+11.19/SR/15.h.ii         implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
+11.19/SR/15.h.iii        implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/15.i            implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
-11.19/SR/15.i.i          missing      - - #1753 any interval of the same kind is accepted
-11.19/SR/15.i.ii         missing      - - #1753 any interval of the same kind is accepted
-11.19/SR/15.i.iii        missing      - - #1753 any interval of the same kind is accepted
-11.19/SR/15.i.iv         missing      - - #1753 any interval of the same kind is accepted
+11.19/SR/15.i.i          implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
+11.19/SR/15.i.ii         implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
+11.19/SR/15.i.iii        implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
+11.19/SR/15.i.iv         implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/15.j            implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/15.k            implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/GR/1               implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql

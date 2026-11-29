@@ -4103,11 +4103,12 @@ the name and type of each column are used (see
 https://vsql.readthedocs.io/en/latest/language-v.html#virtual-tables, which is the
 same as a virtual table in V)::
 
-  SQLRETURN numbers(VSQLHTABLE Table, SQLINTEGER Batch, SQLPOINTER UserData);
+  SQLRETURN produce(VSQLHTABLE Table, SQLINTEGER Batch, SQLPOINTER UserData);
 
   VSQLCreateVirtualTable(dbc,
-                         (SQLCHAR *)"CREATE TABLE numbers (n INTEGER, word VARCHAR(10))",
-                         SQL_NTS, numbers, NULL);
+                         (SQLCHAR *)"CREATE TABLE produce (name VARCHAR(50), "
+                                    "price NUMERIC(5, 2), organic BOOLEAN, picked DATE)",
+                         SQL_NTS, produce, NULL);
 
 A CREATE TABLE that isn't valid is an error 42601, a table that already
 exists is an error 42P07, and a table in INFORMATION_SCHEMA is an error
@@ -4250,20 +4251,32 @@ The rest are statements:
 
 For example::
 
-  static VSQL_TABLE(numbers) {
-    SQLINTEGER i;
+  static VSQL_TABLE(produce) {
+    VSQL_COLUMN_VARCHAR(1, "Apple");
+    VSQL_COLUMN_NUMERIC(2, "0.42");
+    VSQL_COLUMN_BOOLEAN(3, 1);
+    VSQL_COLUMN_DATE(4, "2026-11-20");
+    VSQL_ADD_ROW();
 
-    for (i = 1; i <= 3; i++) {
-      VSQL_COLUMN_INTEGER(1, i);
-      VSQL_COLUMN_VARCHAR(2, i == 2 ? "two" : "other");
-      VSQL_ADD_ROW();
-    }
+    VSQL_COLUMN_VARCHAR(1, "Banana");
+    VSQL_COLUMN_NUMERIC(2, "0.28");
+    VSQL_COLUMN_BOOLEAN(3, 0);
+    VSQL_COLUMN_DATE(4, "2026-11-25");
+    VSQL_ADD_ROW();
+
+    VSQL_COLUMN_VARCHAR(1, "Avocado");
+    VSQL_COLUMN_NUMERIC(2, "1.67");
+    VSQL_COLUMN_BOOLEAN(3, 1);
+    VSQL_COLUMN_NULL(4);
+    VSQL_ADD_ROW();
 
     VSQL_END_TABLE();
   }
 
-  VSQL_CREATE_VIRTUAL_TABLE(dbc, "CREATE TABLE numbers (n INTEGER, word VARCHAR(10))",
-                            numbers);
+  VSQL_CREATE_VIRTUAL_TABLE(dbc,
+                            "CREATE TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), "
+                            "organic BOOLEAN, picked DATE)",
+                            produce);
 
 For a batch, the C function checks Batch::
 

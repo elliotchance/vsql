@@ -811,33 +811,46 @@ each time they're read (a C program can too, see
 
 .. code-block:: v
 
-   db.register_virtual_table('CREATE TABLE foo ( "num" INT, word VARCHAR (32) )', fn (mut t vsql.VirtualTable) ! {
-   	t.next_values([
-   		vsql.new_integer_value(1),
-   		vsql.new_varchar_value('hi'),
-   	])
+   db.register_virtual_table('CREATE TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), organic BOOLEAN, picked DATE)',
+   	fn (mut t vsql.VirtualTable) ! {
+   		t.next_values([
+   			vsql.new_varchar_value('Apple'),
+   			vsql.new_numeric_value('0.42'),
+   			vsql.new_boolean_value(true),
+   			vsql.new_date_value('2026-11-20')!,
+   		])
 
-   	t.next_values([
-   		vsql.new_integer_value(2),
-   		vsql.new_varchar_value('there'),
-   	])
+   		t.next_values([
+   			vsql.new_varchar_value('Banana'),
+   			vsql.new_numeric_value('0.28'),
+   			vsql.new_boolean_value(false),
+   			vsql.new_date_value('2026-11-25')!,
+   		])
 
-   	t.done()
-   })!
+   		t.next_values([
+   			vsql.new_varchar_value('Avocado'),
+   			vsql.new_numeric_value('1.67'),
+   			vsql.new_boolean_value(true),
+   			vsql.new_null_value(.is_date),
+   		])
 
-   result := db.query('SELECT * FROM foo')!
+   		t.done()
+   	})!
+
+   result := db.query('SELECT name, price, picked FROM produce WHERE organic ORDER BY price')!
    for row in result {
-   	num := row.get_int('num')!
-   	word := row.get_string('WORD')!
-   	println('${num} ${word}')
+   	name := row.get_string('NAME')!
+   	price := row.get_string('PRICE')!
+   	picked := row.get_string('PICKED')!
+   	println('${name} ${price} ${picked}')
    }
 
 Outputs:
 
 .. code-block:: text
 
-   1 hi
-   2 there
+   Apple 0.42 2026-11-20
+   Avocado 1.67 NULL
 
 See also
 `examples/virtual-tables.v <https://github.com/elliotchance/vsql/blob/main/examples/virtual-tables.v>`_.
@@ -914,7 +927,7 @@ connection that has registered it. ``EXPLAIN`` shows it as a
 
 .. code-block:: text
 
-   VIRTUAL TABLE PUBLIC.FOO ("num" INTEGER, WORD CHARACTER VARYING(32))
+   VIRTUAL TABLE PUBLIC.PRODUCE (NAME CHARACTER VARYING(50), PRICE NUMERIC(5, 2), ORGANIC BOOLEAN, PICKED DATE)
 
 A virtual table can't be changed. An ``INSERT``, ``UPDATE`` or ``DELETE``, or a
 ``CREATE INDEX`` on it, is an error ``42P01`` (no such table).

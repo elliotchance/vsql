@@ -4387,16 +4387,16 @@ Returns the arccosine of a number, in radians.
 ACOSH
 ^^^^^
 
-🔧 vsql has no ``ACOSH`` function, but an expression does the same thing.
+✅ vsql has the same function: ``ACOSH``.
 
 Returns the inverse hyperbolic cosine of a number.
 
 .. code-block:: sql
 
   -- =ACOSH(number)
-  VALUES LN(/*number*/ + SQRT(/*number*/ * /*number*/ - 1));
+  VALUES ACOSH(/*number*/);
   -- =ACOSH(2)
-  VALUES LN(2e0 + SQRT(2e0 * 2 - 1));
+  VALUES ACOSH(2e0);
   -- COL1: 1.316957896925e0
 
 ACOT
@@ -4477,16 +4477,16 @@ Returns the arcsine of a number, in radians.
 ASINH
 ^^^^^
 
-🔧 vsql has no ``ASINH`` function, but an expression does the same thing.
+✅ vsql has the same function: ``ASINH``.
 
 Returns the inverse hyperbolic sine of a number.
 
 .. code-block:: sql
 
   -- =ASINH(number)
-  VALUES LN(/*number*/ + SQRT(/*number*/ * /*number*/ + 1));
+  VALUES ASINH(/*number*/);
   -- =ASINH(2)
-  VALUES LN(2e0 + SQRT(2e0 * 2 + 1));
+  VALUES ASINH(2e0);
   -- COL1: 1.443635475179e0
 
 ATAN
@@ -4524,16 +4524,16 @@ The arguments are the other way around: vsql takes y first, then x.
 ATANH
 ^^^^^
 
-🔧 vsql has no ``ATANH`` function, but an expression does the same thing.
+✅ vsql has the same function: ``ATANH``.
 
 Returns the inverse hyperbolic tangent of a number.
 
 .. code-block:: sql
 
   -- =ATANH(number)
-  VALUES 0.5e0 * LN((1 + /*number*/) / (1 - /*number*/));
+  VALUES ATANH(/*number*/);
   -- =ATANH(0.5)
-  VALUES 0.5e0 * LN((1 + 0.5e0) / (1 - 0.5e0));
+  VALUES ATANH(0.5e0);
   -- COL1: 0.549306144334e0
 
 BASE

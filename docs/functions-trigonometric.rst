@@ -6,7 +6,8 @@ Trigonometric Functions
    :depth: 1
 
 The trigonometric functions, including the hyperbolic functions (``SINH``,
-``COSH`` and ``TANH``), use radians. ``DEGREES`` and ``RADIANS`` convert between
+``COSH`` and ``TANH``) and their inverses (``ASINH``, ``ACOSH`` and ``ATANH``),
+use radians. ``DEGREES`` and ``RADIANS`` convert between
 radians and degrees. They accept any number, which is converted to a
 ``DOUBLE PRECISION`` (so ``SIN(1)`` is the same as ``SIN(1e0)``), and they
 return a ``DOUBLE PRECISION``. A function that has a ``DECFLOAT`` version
@@ -42,6 +43,41 @@ between -1 and 1, otherwise it's a ``22003`` error.
 - **Other databases:** ``ACOS`` in all of them. MySQL and SQLite return
   ``NULL`` for an argument outside of -1 to 1.
 
+ACOSH
+^^^^^
+
+.. code-block:: sql
+
+   ACOSH(DOUBLE PRECISION) DOUBLE PRECISION
+   ACOSH(DECFLOAT(p)) DECFLOAT(p)
+
+Inverse hyperbolic cosine. The result is at least 0. The argument must be at
+least 1, otherwise it's a ``22003`` error, like ``ACOS``.
+
+``ACOSH`` is a vsql extension flagged by ``V403-28`` (see :doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES ACOSH(1);
+  -- COL1: 0e0
+
+  VALUES ACOSH(2);
+  -- COL1: 1.316957896925e0
+
+  VALUES ACOSH(0.5);
+  -- error 22003: numeric value out of range
+
+**Compatibility**
+
+- **SQL standard:** not standard.
+- **Other databases:**
+
+  - PostgreSQL and SQLite: ``ACOSH``. SQLite returns ``NULL`` for an argument
+    less than 1.
+  - MySQL, SQL Server and Oracle: ``LN(x + SQRT(x * x - 1))``.
+
 ASIN
 ^^^^
 
@@ -68,6 +104,36 @@ between -1 and 1, otherwise it's a ``22003`` error.
 - **SQL standard:** T622 (trigonometric functions).
 - **Other databases:** ``ASIN`` in all of them. MySQL and SQLite return
   ``NULL`` for an argument outside of -1 to 1.
+
+ASINH
+^^^^^
+
+.. code-block:: sql
+
+   ASINH(DOUBLE PRECISION) DOUBLE PRECISION
+   ASINH(DECFLOAT(p)) DECFLOAT(p)
+
+Inverse hyperbolic sine, for any argument.
+
+``ASINH`` is a vsql extension flagged by ``V403-27`` (see :doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES ASINH(1);
+  -- COL1: 0.88137358702e0
+
+  VALUES ASINH(-2);
+  -- COL1: -1.443635475179e0
+
+**Compatibility**
+
+- **SQL standard:** not standard.
+- **Other databases:**
+
+  - PostgreSQL and SQLite: ``ASINH``.
+  - MySQL, SQL Server and Oracle: ``LN(x + SQRT(x * x + 1))``.
 
 ATAN
 ^^^^
@@ -122,6 +188,38 @@ axis. It's the inverse tangent of ``Y / X``, but the result is between -π and
 - **SQL standard:** not standard.
 - **Other databases:** ``ATAN2(y, x)`` in all of them, except SQL Server, which
   calls it ``ATN2(y, x)``.
+
+ATANH
+^^^^^
+
+.. code-block:: sql
+
+   ATANH(DOUBLE PRECISION) DOUBLE PRECISION
+   ATANH(DECFLOAT(p)) DECFLOAT(p)
+
+Inverse hyperbolic tangent. The argument must be between -1 and 1, but not -1
+or 1 (where the result would be infinite), otherwise it's a ``22003`` error.
+
+``ATANH`` is a vsql extension flagged by ``V403-29`` (see :doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES ATANH(0.5);
+  -- COL1: 0.549306144334e0
+
+  VALUES ATANH(1);
+  -- error 22003: numeric value out of range
+
+**Compatibility**
+
+- **SQL standard:** not standard.
+- **Other databases:**
+
+  - PostgreSQL and SQLite: ``ATANH``. PostgreSQL returns infinity for -1 and 1,
+    and SQLite returns ``NULL`` outside of -1 to 1.
+  - MySQL, SQL Server and Oracle: ``LN((1 + x) / (1 - x)) / 2``.
 
 COS
 ^^^

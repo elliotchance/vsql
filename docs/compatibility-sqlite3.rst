@@ -1438,10 +1438,13 @@ Returns the inverse hyperbolic cosine of a number.
 .. code-block:: sql
 
   -- acosh(X)
-  VALUES LN(/*X*/ + SQRT(/*X*/ * /*X*/ - 1));
+  VALUES ACOSH(/*X*/);
   -- SELECT acosh(2);
-  VALUES LN(2e0 + SQRT(2e0 * 2e0 - 1));
+  VALUES ACOSH(2);
   -- COL1: 1.316957896925e0
+
+SQLite returns ``NULL`` for a number less than 1, but vsql returns a ``22003``
+error.
 
 asin
 ^^^^
@@ -1464,9 +1467,9 @@ Returns the inverse hyperbolic sine of a number.
 .. code-block:: sql
 
   -- asinh(X)
-  VALUES LN(/*X*/ + SQRT(/*X*/ * /*X*/ + 1));
+  VALUES ASINH(/*X*/);
   -- SELECT asinh(1);
-  VALUES LN(1e0 + SQRT(1e0 * 1e0 + 1));
+  VALUES ASINH(1);
   -- COL1: 0.88137358702e0
 
 atan
@@ -1503,10 +1506,13 @@ Returns the inverse hyperbolic tangent of a number.
 .. code-block:: sql
 
   -- atanh(X)
-  VALUES 0.5e0 * LN((1 + /*X*/) / (1 - /*X*/));
+  VALUES ATANH(/*X*/);
   -- SELECT atanh(0.5);
-  VALUES 0.5e0 * LN((1 + 0.5e0) / (1 - 0.5e0));
+  VALUES ATANH(0.5);
   -- COL1: 0.549306144334e0
+
+SQLite returns ``NULL`` for -1, 1 and anything outside of them, but vsql
+returns a ``22003`` error.
 
 ceil
 ^^^^

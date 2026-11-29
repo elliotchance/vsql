@@ -174,9 +174,9 @@ Returns the inverse hyperbolic cosine of a number.
 .. code-block:: sql
 
   -- acosh(double precision) → double precision
-  VALUES LN(/*x*/ + SQRT(/*x*/ * /*x*/ - 1));
+  VALUES ACOSH(/*x*/);
   -- acosh(2)
-  VALUES LN(2e0 + SQRT(2e0 * 2e0 - 1));
+  VALUES ACOSH(2e0);
   -- COL1: 1.316957896925e0
 
 asin
@@ -213,9 +213,9 @@ Returns the inverse hyperbolic sine of a number.
 .. code-block:: sql
 
   -- asinh(double precision) → double precision
-  VALUES LN(/*x*/ + SQRT(/*x*/ * /*x*/ + 1));
+  VALUES ASINH(/*x*/);
   -- asinh(1)
-  VALUES LN(1e0 + SQRT(1e0 * 1e0 + 1));
+  VALUES ASINH(1e0);
   -- COL1: 0.88137358702e0
 
 atan
@@ -278,10 +278,13 @@ Returns the inverse hyperbolic tangent of a number.
 .. code-block:: sql
 
   -- atanh(double precision) → double precision
-  VALUES LN((1 + /*x*/) / (1 - /*x*/)) / 2;
+  VALUES ATANH(/*x*/);
   -- atanh(0.5)
-  VALUES LN((1 + 0.5e0) / (1 - 0.5e0)) / 2;
+  VALUES ATANH(0.5e0);
   -- COL1: 0.549306144334e0
+
+PostgreSQL returns ``Infinity`` and ``-Infinity`` for 1 and -1, but vsql
+returns a ``22003`` error.
 
 cbrt
 ^^^^

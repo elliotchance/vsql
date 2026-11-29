@@ -1,6 +1,5 @@
 module main
 
-import encoding.utf8
 import sync
 import vsql
 
@@ -110,13 +109,7 @@ fn call_function(f &CFunction, args []vsql.Value) !vsql.Value {
 	}
 
 	function_calls_mutex.lock()
-	for {
-		last_function_call = if last_function_call >= max_i32 { 1 } else { last_function_call + 1 }
-		if last_function_call !in function_calls {
-			break
-		}
-	}
-	h := last_function_call
+	h := new_routine_handle()
 	function_calls[h] = call
 	function_calls_mutex.unlock()
 
@@ -130,12 +123,29 @@ fn call_function(f &CFunction, args []vsql.Value) !vsql.Value {
 		return call.result or { vsql.new_null_value(f.return_type.typ) }
 	}
 
-	// The C function failed without raising an exception condition with
-	// VSQLSetError: external routine exception.
-	err := if call.err is none {
-		cli_error('38000', 'external routine exception')
-	} else {
-		call.err
+	return routine_error(call.err)
+}
+
+// new_routine_handle is a handle for a function call or a table read that isn't used
+// by another one. function_calls_mutex must be locked.
+fn new_routine_handle() i64 {
+	for {
+		last_function_call = if last_function_call >= max_i32 { 1 } else { last_function_call + 1 }
+		if last_function_call !in function_calls && last_function_call !in table_reads {
+			break
+		}
+	}
+
+	return last_function_call
+}
+
+// routine_error is the error that the statement fails with when a C function
+// returns SQL_ERROR, which is the exception condition it raised. If it didn't
+// raise one with VSQLSetError (or a VSQL routine that failed), it's an external
+// routine exception.
+fn routine_error(err IError) IError {
+	if err is none {
+		return error_with_code('external routine exception', vsql.sqlstate_to_int('38000'))
 	}
 
 	// The error is raised by the statement, which gets the SQLSTATE from its
@@ -270,40 +280,40 @@ fn set_result(mut call FunctionCall, value_type i16, value voidptr, str_len_or_i
 		call.result = vsql.new_null_value(call.return_type.typ)
 		return sql_success
 	}
-	if value == unsafe { nil } {
-		return cli_error('HY009', 'invalid use of null pointer')
-	}
-	typ := c_type(value_type) or {
-		return cli_error('HY003', 'invalid data type in application descriptor')
-	}
-	if typ in [.is_varchar, .is_varbinary] && str_len_or_ind < 0 && str_len_or_ind != sql_nts {
-		return cli_error('HY090', 'invalid string length or buffer length')
-	}
-
-	sv := read_c_value(typ, value, str_len_or_ind)!
-	if typ == .is_varchar && !utf8.validate_str(sv.string_value()) {
-		return cli_error('22021', 'character not in repertoire')
-	}
-	call.result = cast_host_value(mut call.conn, sv, call.return_type)!
+	call.result = host_value(mut call.conn, value_type, value, str_len_or_ind, call.return_type)!
 
 	return sql_success
 }
 
+// VSQLSetError also takes the handle of a table read (see virtual_tables.v).
 @[export: 'VSQLSetError']
-fn vsql_set_error(call_handle SQLInteger, sqlstate &char, message &char, message_length i16) i16 {
+fn vsql_set_error(handle SQLInteger, sqlstate &char, message &char, message_length i16) i16 {
 	registered := register_thread()
 	defer {
 		unregister_thread(registered)
 	}
-	mut call := find_call(call_handle) or { return sql_invalid_handle }
+	if mut read := find_table_read(handle) {
+		state, text := routine_exception(sqlstate, message, i64(message_length)) or {
+			return read.fail(err)
+		}
+		read.err = cli_error(state, text)
+		return sql_success
+	}
+	mut call := find_call(handle) or { return sql_invalid_handle }
 	call.diag.clear()
 
-	return set_error(mut call, sqlstate, message, i64(message_length)) or { call.fail(err) }
+	state, text := routine_exception(sqlstate, message, i64(message_length)) or {
+		return call.fail(err)
+	}
+	call.err = cli_error(state, text)
+
+	return sql_success
 }
 
-// set_error makes the call raise an exception condition, which can't be in the
-// classes of successful completion (00), warning (01) or no data (02).
-fn set_error(mut call FunctionCall, sqlstate &char, message &char, message_length i64) !i16 {
+// routine_exception is the SQLSTATE and message of an exception condition
+// that's raised by a C function, which can't be in the classes of successful
+// completion (00), warning (01) or no data (02).
+fn routine_exception(sqlstate &char, message &char, message_length i64) !(string, string) {
 	if sqlstate == unsafe { nil } {
 		return cli_error('HY009', 'invalid use of null pointer')
 	}
@@ -313,7 +323,5 @@ fn set_error(mut call FunctionCall, sqlstate &char, message &char, message_lengt
 		return cli_error('HY024', 'invalid attribute value')
 	}
 
-	call.err = cli_error(state, input_string(message, message_length)!)
-
-	return sql_success
+	return state, input_string(message, message_length)!
 }

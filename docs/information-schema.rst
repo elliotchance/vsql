@@ -28,7 +28,7 @@ transaction until it's committed.
 The ``INFORMATION_SCHEMA`` can't be changed. Creating, changing or dropping
 anything in it (or the schema itself) is a ``42501`` error. It isn't stored in
 the database file, and isn't part of a dump. Virtual tables (see
-:doc:`virtual-tables`) aren't described because they're part of a connection,
+:ref:`v-api:Virtual Tables`) aren't described because they're part of a connection,
 not the catalog. Views created with :doc:`create-view` aren't described yet.
 
 ``SCHEMATA``

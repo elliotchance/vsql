@@ -178,6 +178,7 @@ pub fn new_bigint_value(x i64) Value {
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 6
 fn approximate_value(x f64, typ SQLType) !Value {
+	finite_f64(x)!
 	if typ == .is_real {
 		if math.is_inf(f32(x), 0) || (x != 0 && f32(x) == 0) {
 			return sqlstate_22003()
@@ -186,11 +187,27 @@ fn approximate_value(x f64, typ SQLType) !Value {
 		return new_real_value(f32(x))
 	}
 
-	if math.is_inf(x, 0) {
+	return new_double_precision_value(x)
+}
+
+// finite_f64 is x, unless it's infinity or NaN. Neither is an SQL value, so
+// they're out of range (22003), the same as a calculation that overflows.
+fn finite_f64(x f64) !f64 {
+	if math.is_nan(x) || math.is_inf(x, 0) {
 		return sqlstate_22003()
 	}
 
-	return new_double_precision_value(x)
+	return x
+}
+
+// check_finite is 22003 (numeric value out of range) for a REAL or DOUBLE
+// PRECISION that's infinity or NaN. SQL can't make one, but it can come from
+// outside, such as a value from new_double_precision_value that's bound to a
+// parameter, or returned by a custom function.
+fn check_finite(v Value) ! {
+	if !v.is_null && v.typ.typ in approximate_types {
+		finite_f64(v.f64_value())!
+	}
 }
 
 // approximate_nonzero_value is approximate_value for a calculation where the
@@ -410,14 +427,13 @@ fn (v Value) as_f64() !f64 {
 		return sqlstate_22003()
 	}
 
+	// A NUMERIC or DECFLOAT may be too large for a DOUBLE PRECISION.
 	if v.typ.typ == .is_numeric || v.typ.typ == .is_decimal {
-		// This will always be valid because the SQL parser wouldn't allow it
-		// otherwise.
-		return v.numeric_value().f64()
+		return finite_f64(v.numeric_value().f64())
 	}
 
 	if v.typ.typ == .is_decfloat {
-		return v.decfloat_value().str().f64()
+		return finite_f64(v.decfloat_value().str().f64())
 	}
 
 	if v.typ.uses_int() {

@@ -289,6 +289,9 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 			}
 
 			result := found_func.func(FunctionContext{ conn: conn }, args)!
+			// A custom function can return infinity or NaN, which aren't SQL
+			// values (see check_finite).
+			check_finite(result)!
 			// The bucket after the range (count + 1) may not fit in the type of
 			// the count, which is a 22003 error.
 			//

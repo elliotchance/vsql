@@ -84,7 +84,10 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 		}
 		.is_numeric, .is_decimal, .is_smallint, .is_integer, .is_bigint, .is_real,
 		.is_double_precision {
-			// - GR 3.b.xv. A number:
+			// - GR 3.b.xv. A number. Infinity and NaN aren't numbers, so they're
+			// out of range (see check_finite).
+			check_finite(v)!
+
 			// - GR 3.b.xv.1. V is already of the type of T.
 			if v.typ == t {
 				return v

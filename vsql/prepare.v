@@ -186,10 +186,15 @@ pub fn (p PreparedStmt) dynamic_parameter_type(position int) ?Type {
 // statement, where each dynamic parameter is cast to its type (see
 // parameter_types). A value whose type can't be cast to that type at all is a
 // restricted data type attribute violation, otherwise a value that can't be
-// cast has the error of the CAST.
+// cast has the error of the CAST. A REAL or DOUBLE PRECISION that's infinity
+// or NaN is out of range (see check_finite).
 //
 // ISO/IEC 9075-2:2023, 20.11, <input using clause>, General Rules, 6.a, 6.c.ii, 6.c.ii.2.A and 6.c.ii.2.B
 fn (mut p PreparedStmt) with_parameters(params map[string]Value) !map[string]Value {
+	for _, v in params {
+		check_finite(v)!
+	}
+
 	mut all_params := params.clone()
 	for k, v in p.params {
 		if k !in all_params {

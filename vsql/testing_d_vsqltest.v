@@ -168,25 +168,30 @@ fn (mut c PGTestClient) query(stmt string) !SQLTestOutput {
 
 	mut output := SQLTestOutput{}
 	mut columns := []string{}
-	mut booleans := []bool{}
+	mut oids := []int{}
+	mut typmods := []int{}
 	for {
 		msg_type, msg := c.read_message()!
 		match msg_type {
 			// RowDescription: the name of each column, the table and column
-			// (6 bytes), the type oid, then 8 bytes that aren't needed.
+			// (6 bytes), the type oid, the type length (2 bytes), the type
+			// modifier, then the format (2 bytes).
 			`T` {
 				columns = []
-				booleans = []
+				oids = []
+				typmods = []
 				mut at := 2
 				for _ in 0 .. pg_test_read_int16(msg, 0) {
 					end := pg_test_string_end(msg, at)
 					columns << msg[at..end].bytestr()
-					booleans << (pg_test_read_int32(msg, end + 7) == 16)
+					oids << pg_test_read_int32(msg, end + 7)
+					typmods << pg_test_read_int32(msg, end + 13)
 					at = end + 1 + 18
 				}
 			}
 			// DataRow: the length and text of each value. A length of -1 is a
-			// NULL (UNKNOWN for a BOOLEAN), and a BOOLEAN is "t" or "f".
+			// NULL (UNKNOWN for a BOOLEAN), a BOOLEAN is "t" or "f", and a TIME
+			// or TIMESTAMP is in PostgreSQL's format (see pg_test_time).
 			`D` {
 				mut line := ''
 				mut at := 2
@@ -198,12 +203,15 @@ fn (mut c PGTestClient) query(stmt string) !SQLTestOutput {
 						text = msg[at..at + len].bytestr()
 						at += len
 					}
-					if booleans[i] {
+					if oids[i] == 16 {
 						text = match text {
 							't' { 'TRUE' }
 							'f' { 'FALSE' }
 							else { 'UNKNOWN' }
 						}
+					}
+					if len >= 0 && oids[i] in [1083, 1114, 1184, 1266] {
+						text = pg_test_time(text, oids[i], typmods[i])
 					}
 					line += '${column}: ${text} '
 				}
@@ -385,6 +393,32 @@ fn (mut c PGTestClient) replies(n int) ![]string {
 	}
 
 	return replies
+}
+
+// pg_test_time is a TIME or TIMESTAMP that the server sent in PostgreSQL's
+// format (such as "2024-01-02 03:04:05.5+05:30") as the library shows it: a "T"
+// between the date and the time, fractional seconds to the precision (the type
+// modifier) and a time zone such as "+0530".
+fn pg_test_time(text string, oid int, typmod int) string {
+	mut s := text.replace(' ', 'T')
+	mut zone := ''
+	if oid in [1184, 1266] {
+		mut at := s.len - 1
+		for s[at] != `+` && s[at] != `-` {
+			at--
+		}
+		zone = s[at..]
+		zone = if zone.len == 3 { zone + '00' } else { zone.replace(':', '') }
+		s = s[..at]
+	}
+	if typmod > 0 {
+		if !s.contains('.') {
+			s += '.'
+		}
+		s += '0'.repeat(typmod - (s.len - s.index_u8(`.`) - 1))
+	}
+
+	return s + zone
 }
 
 // pg_test_text is the parameters of a Bind in text, where "NULL" is a NULL.

@@ -54,7 +54,11 @@ parameters, such as ``server_version`` (``9.3.10``, the same as ``version()``)
 and ``client_encoding`` (``UTF8``), which some clients (such as JDBC) need.
 Results are sent like PostgreSQL: each column has its PostgreSQL type (or
 ``text`` for a type that PostgreSQL doesn't have), a ``NULL`` is a null value
-(not the text ``NULL``), and a ``BOOLEAN`` is ``t`` or ``f``.
+(not the text ``NULL``), a ``BOOLEAN`` is ``t`` or ``f``, and a ``TIME`` or
+``TIMESTAMP`` is in PostgreSQL's format, such as ``2024-01-02 03:04:05.5+05:30``
+(a space rather than a ``T``, no trailing zeros, and a time zone such as
+``+05:30``, or ``+05`` for whole hours). A ``TIME`` or ``TIMESTAMP`` column has
+its precision as the type modifier.
 
 Clients can send their queries with the simple query protocol, or with the
 extended query protocol (which JDBC, and so DBeaver, uses by default), where a

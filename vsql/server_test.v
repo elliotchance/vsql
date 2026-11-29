@@ -749,3 +749,24 @@ fn test_server_extended_query_binary() ! {
 	assert client.sync()! == ['ParseComplete',
 		'ErrorResponse 0A000 binary format of parameter type 1082 is not supported', 'ReadyForQuery']
 }
+
+// A TIME or TIMESTAMP is sent in PostgreSQL's text format: a space between the
+// date and time, no trailing zeros in the fractional seconds, and a time zone
+// such as "+05:30", or "+05" for whole hours.
+fn test_server_time_format() ! {
+	mut server, mut client := start_extended_query_test()!
+	defer {
+		client.close()
+		server.stop() or {}
+	}
+
+	client.parse('', "VALUES ROW(TIMESTAMP '2024-01-02 03:04:05', CAST(TIMESTAMP '2024-01-02 03:04:05.12' AS TIMESTAMP(3)), TIMESTAMP '2024-01-02 03:04:05.000001+05:30', TIMESTAMP '2024-01-02 03:04:05-08:00', TIME '03:04:05.5', TIME '03:04:05-02:30', DATE '2024-01-02')",
+		[])!
+	client.bind('', '', [], [], [])!
+	client.describe(`P`, '')!
+	client.execute('', 0)!
+	assert client.sync()! == ['ParseComplete', 'BindComplete',
+		'RowDescription COL1 1114 0, COL2 1114 0, COL3 1184 0, COL4 1184 0, COL5 1083 0, COL6 1266 0, COL7 1082 0',
+		'DataRow 2024-01-02 03:04:05, 2024-01-02 03:04:05.12, 2024-01-02 03:04:05.000001+05:30, 2024-01-02 03:04:05-08, 03:04:05.5, 03:04:05-02:30, 2024-01-02',
+		'CommandComplete SELECT 1', 'ReadyForQuery']
+}

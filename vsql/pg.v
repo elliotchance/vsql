@@ -426,8 +426,39 @@ fn pg_text(v Value) ?string {
 	if v.typ.typ == .is_boolean {
 		return if v.bool_value() == .is_true { 't' } else { 'f' }
 	}
+	if v.typ.typ in [.is_time_without_time_zone, .is_time_with_time_zone,
+		.is_timestamp_without_time_zone, .is_timestamp_with_time_zone] {
+		return pg_time_text(v.time_value())
+	}
 
 	return v.str()
+}
+
+// pg_time_text is a TIME or TIMESTAMP in PostgreSQL's text format (DateStyle
+// ISO): a space between the date and the time, fractional seconds without
+// trailing zeros, and a time zone such as "+05:30", or "+05" for whole hours.
+fn pg_time_text(t Time) string {
+	mut s := t.str_time()
+	fraction := t.str_fractional_seconds(t.typ.size).trim_right('0')
+	if fraction.len > 1 {
+		s += fraction
+	}
+	if t.typ.typ in [.is_time_with_time_zone, .is_timestamp_with_time_zone] {
+		mut time_zone := int(t.time_zone)
+		s += if time_zone < 0 { '-' } else { '+' }
+		if time_zone < 0 {
+			time_zone = -time_zone
+		}
+		s += '${time_zone / 60:02}'
+		if time_zone % 60 != 0 {
+			s += ':${time_zone % 60:02}'
+		}
+	}
+	if t.typ.typ in [.is_timestamp_without_time_zone, .is_timestamp_with_time_zone] {
+		s = t.str_date() + ' ' + s
+	}
+
+	return s
 }
 
 // pg_value is a value as it's sent to a client in a format (see pg_format), or
@@ -886,9 +917,14 @@ fn pg_type_of(t SQLType) PGType {
 }
 
 // pg_typmod is the type modifier of a column: the length of a character string
-// or the precision and scale of a number (each plus 4), otherwise -1.
+// or the precision and scale of a number (each plus 4), the precision of a TIME
+// or TIMESTAMP, otherwise -1.
 fn pg_typmod(t Type) int {
 	return match t.typ {
+		.is_time_without_time_zone, .is_time_with_time_zone, .is_timestamp_without_time_zone,
+		.is_timestamp_with_time_zone {
+			t.size
+		}
 		.is_character, .is_varchar {
 			if t.size > 0 { t.size + 4 } else { -1 }
 		}
@@ -919,6 +955,11 @@ fn pg_format_type(oid int, typmod int) string {
 		1266 { 'time with time zone' }
 		1700 { 'numeric' }
 		else { '???' }
+	}
+	if oid in [1083, 1114, 1184, 1266] && typmod >= 0 {
+		// The precision goes before "with/without time zone", and isn't plus 4.
+		words := name.split_nth(' ', 2)
+		return '${words[0]}(${typmod}) ${words[1]}'
 	}
 	if typmod < 4 {
 		return name

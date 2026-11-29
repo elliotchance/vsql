@@ -773,10 +773,13 @@ An argument doesn't have to have exactly the type of the parameter. A number
 can be passed to a wider numeric parameter (such as an ``INTEGER`` to a
 ``FLOAT``), and a ``DATE`` can be passed to a ``TIMESTAMP`` (or
 ``TIMESTAMP WITH TIME ZONE``) parameter, where it's midnight at the start of
-that day (this is feature F054, "TIMESTAMP in DATE type precedence list"). If
-there's more than one function that the arguments can be passed to, the one
-with the closest parameter types is called, so a function with a ``DATE``
-parameter is chosen over one with a ``TIMESTAMP`` parameter for a ``DATE``.
+that day (this is feature F054, "TIMESTAMP in DATE type precedence list"). A
+character string can be passed to a ``CHARACTER LARGE OBJECT`` parameter, and
+a binary string to a ``BINARY LARGE OBJECT`` parameter. If there's more than
+one function that the arguments can be passed to, the one with the closest
+parameter types is called, so a function with a ``DATE`` parameter is chosen
+over one with a ``TIMESTAMP`` parameter for a ``DATE``, and one with a
+``VARCHAR`` parameter over one with a ``CLOB`` parameter for a ``VARCHAR``.
 
 A parameter can have a name before its type, such as
 ``no_pennies(amount DOUBLE PRECISION)``. The name is only shown by the

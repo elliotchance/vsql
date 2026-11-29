@@ -194,6 +194,42 @@ fn test_custom_function_character_parameter() ! {
 	assert result.rows.map(it.get_int('COL1')!) == [i64(4), 7]
 }
 
+// CHARACTER LARGE OBJECT is in the type precedence list of the other character
+// strings, so they can be passed to a CHARACTER LARGE OBJECT parameter (and
+// likewise for binary strings), where they're cast to the large object. A
+// function with a CHARACTER VARYING or BINARY VARYING parameter is still
+// preferred.
+fn test_custom_function_large_object_parameter() ! {
+	mut db := open(':memory:')!
+	db.create_function('CREATE FUNCTION describe_clob(clob(2)) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
+		return new_varchar_value('${a[0].typ} ${a[0].str()}')
+	})!
+	db.create_function('CREATE FUNCTION describe_blob(blob) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
+		return new_varchar_value('${a[0].typ} ${a[0].str()}')
+	})!
+	db.create_function('CREATE FUNCTION pick(clob) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
+		return new_varchar_value('clob')
+	})!
+	db.create_function('CREATE FUNCTION pick(varchar) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
+		return new_varchar_value('varchar')
+	})!
+	db.create_function('CREATE FUNCTION only_varchar(varchar) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
+		return new_varchar_value('varchar')
+	})!
+
+	assert db.query("VALUES describe_clob('xyz')")!.rows[0].get_string('COL1')! == 'CHARACTER LARGE OBJECT(3) xyz'
+	assert db.query("VALUES describe_clob(CAST('xyz' AS VARCHAR(10)))")!.rows[0].get_string('COL1')! == 'CHARACTER LARGE OBJECT(3) xyz'
+	assert db.query("VALUES describe_blob(X'0304')")!.rows[0].get_string('COL1')! == 'BINARY LARGE OBJECT(2) 0304'
+	assert db.query("VALUES describe_blob(CAST(X'0304' AS VARBINARY(5)))")!.rows[0].get_string('COL1')! == 'BINARY LARGE OBJECT(2) 0304'
+	assert db.query("VALUES pick('xyz')")!.rows[0].get_string('COL1')! == 'varchar'
+	assert db.query("VALUES pick(CAST('xyz' AS CLOB))")!.rows[0].get_string('COL1')! == 'clob'
+	db.query("VALUES only_varchar(CAST('xyz' AS CLOB))") or {
+		assert err.msg() == 'function does not exist: ONLY_VARCHAR(CHARACTER LARGE OBJECT)'
+		return
+	}
+	assert false
+}
+
 // A type can have a size, such as NUMERIC(5,2), including the return type.
 fn test_custom_function_sized_types() ! {
 	mut db := open(':memory:')!

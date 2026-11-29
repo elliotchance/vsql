@@ -1276,9 +1276,18 @@ fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_rout
 // in the type precedence list of DATE (F054), so a DATE argument can be passed
 // to a TIMESTAMP parameter, which it's cast to (see RoutineInvocation).
 //
+// A CHARACTER VARYING (or CHARACTER, see function_arg_type) can likewise be
+// passed to a CHARACTER LARGE OBJECT parameter, and a BINARY VARYING to a
+// BINARY LARGE OBJECT, so a function with a CHARACTER VARYING or BINARY
+// VARYING version is still preferred.
+//
+// ISO/IEC 9075-2:2023, 9.7, Type precedence list determination, Syntax Rules, 5-8
 // ISO/IEC 9075-2:2023, 9.7, Type precedence list determination, Syntax Rules, 12
 fn implicit_cast_cost(from SQLType, to SQLType) ?int {
 	if from == .is_date && to in [.is_timestamp_without_time_zone, .is_timestamp_with_time_zone] {
+		return 1
+	}
+	if (from == .is_varchar && to == .is_clob) || (from == .is_varbinary && to == .is_blob) {
 		return 1
 	}
 

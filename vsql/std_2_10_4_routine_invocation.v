@@ -272,6 +272,13 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 					//
 					// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 4.b
 					target = param_typ
+				} else if param_typ.typ.is_lob() && !typ.typ.is_lob() {
+					// A shorter string of a large object parameter (see
+					// implicit_cast_cost) is cast to the large object. The length is
+					// stripped, like a number, so the value isn't truncated.
+					//
+					// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 4.b
+					target = Type{param_typ.typ, 0, 0, false, false}
 				}
 
 				args << cast(mut conn, 'argument ${i + 1} in ${func_name}', arg, target)!

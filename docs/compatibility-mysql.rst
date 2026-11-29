@@ -2711,13 +2711,20 @@ No equivalent.
 ROW_COUNT
 ^^^^^^^^^
 
-.. code-block:: text
-
-  ROW_COUNT()
-
 Returns how many rows the last statement changed.
 
-No equivalent.
+.. code-block:: sql
+
+  -- ROW_COUNT()
+  VALUES ROW_COUNT();
+  -- UPDATE products SET qty = qty + 1 WHERE qty < 20; SELECT ROW_COUNT();
+  UPDATE products SET qty = qty + 1 WHERE qty < 20;
+  VALUES ROW_COUNT();
+  -- msg: UPDATE 2
+  -- COL1: 2
+
+See :ref:`ROW_COUNT <functions-session:ROW_COUNT>`. It's 0 after a query,
+where MySQL has -1.
 
 SCHEMA
 ^^^^^^

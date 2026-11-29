@@ -100,6 +100,26 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 			cancel_state.store(statement_idle)
 		}
 	}
+	result := p.query_frame(params) or {
+		if outermost {
+			c.row_count = 0
+		}
+		return err
+	}
+
+	// The row count of the outermost statement is what ROW_COUNT() returns
+	// (see func_row_count), and a statement that fails has no rows.
+	if outermost {
+		c.row_count = result.row_count()
+	}
+
+	return result
+}
+
+// query_frame runs the statement in a frame of the lifetime when it can (see
+// run_frame).
+fn (mut p PreparedStmt) query_frame(params map[string]Value) !Result {
+	mut c := p.c
 	c.frame_stmt = unsafe { p }
 	c.frame_params = params
 	ran := c.run_frame()

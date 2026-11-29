@@ -6,7 +6,7 @@ Session Functions
    :depth: 1
 
 Session functions return information about the current connection. There are
-no parentheses after their names.
+no parentheses after the names of the standard ones.
 
 CURRENT_CATALOG
 ^^^^^^^^^^^^^^^
@@ -67,3 +67,46 @@ can be changed with :doc:`set-schema`.
   - SQL Server: ``SCHEMA_NAME()``.
   - Oracle: ``SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')``.
   - SQLite has no schemas.
+
+ROW_COUNT
+^^^^^^^^^
+
+.. code-block:: sql
+
+   ROW_COUNT() BIGINT
+
+``ROW_COUNT()`` is the number of rows that the previous statement of the
+connection inserted, updated or deleted. It's the same value as
+:c:func:`SQLRowCount` in libvsql and the ``ROW_COUNT`` of ``GET DIAGNOSTICS``
+(see :doc:`sql-client-modules`), so it's ``0`` before the first statement and
+after any other statement, such as DDL, a query (including one that calls
+``ROW_COUNT()``) or a statement that fails while it runs.
+
+While a statement runs, ``ROW_COUNT()`` is still the row count of the statement
+before it. It depends on the connection, so it's ``NOT DETERMINISTIC`` and can't
+be in a ``CHECK`` constraint or a generated column.
+
+``ROW_COUNT`` is a vsql extension flagged by ``V413-03`` (see
+:doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  UPDATE t SET x = 1 WHERE x IS NULL;
+  VALUES ROW_COUNT();
+  -- msg: UPDATE 3
+  -- COL1: 3
+
+**Compatibility**
+
+- **SQL standard:** not standard. ``GET DIAGNOSTICS ... = ROW_COUNT`` gets the
+  same value in an SQL-client module.
+- **Other databases:**
+
+  - MySQL: ``ROW_COUNT()``, which is -1 after a query.
+  - SQLite: ``changes()``, which isn't changed by a query or DDL.
+  - SQL Server: ``@@ROWCOUNT``, which is also the number of rows a query
+    returned.
+  - PostgreSQL: only ``GET DIAGNOSTICS ... = ROW_COUNT`` in PL/pgSQL.
+  - Oracle: only ``SQL%ROWCOUNT`` in PL/SQL.

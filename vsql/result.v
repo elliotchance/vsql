@@ -47,6 +47,20 @@ fn new_result_msg(msg string, elapsed_parse time.Duration, elapsed_exec time.Dur
 	}
 }
 
+// row_count is the number of rows that an INSERT, UPDATE or DELETE inserted,
+// updated or deleted, which is the number at the end of its msg (such as
+// "INSERT 3"). It's 0 (zero) for any other statement, which is the same as
+// SQLRowCount in libvsql.
+fn (r Result) row_count() i64 {
+	for prefix in ['INSERT ', 'UPDATE ', 'DELETE '] {
+		if r.msg.starts_with(prefix) {
+			return r.msg.all_after(prefix).i64()
+		}
+	}
+
+	return 0
+}
+
 // next provides the iteration for V, use it like::
 //
 //   for row in result { }

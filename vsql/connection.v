@@ -202,6 +202,9 @@ mut:
 	// last_vacuum_analyze are the rows of VSQL.LAST_VACUUM_ANALYZE, from the
 	// last VACUUM ANALYZE of this connection (see VacuumStatement.analyze).
 	last_vacuum_analyze [][]Value
+	// row_count is the number of rows that the last statement of this
+	// connection inserted, updated or deleted (see ROW_COUNT).
+	row_count i64
 	// cancel_state is whether a statement is executing (statement_running) and
 	// whether it's been asked to stop (statement_canceled), see cancel. It's
 	// changed by other threads, so it's only used atomically.

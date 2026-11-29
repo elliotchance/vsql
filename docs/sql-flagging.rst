@@ -634,6 +634,12 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V412-01``
      - ``GENERATE_SERIES``.
 
+   * - ``V413``
+     - Session functions (see :doc:`functions-session`).
+
+   * - ``V413-03``
+     - ``ROW_COUNT``.
+
    * - ``V501``
      - PostgreSQL functions (see :doc:`server`).
 

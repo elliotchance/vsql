@@ -390,6 +390,9 @@ Every function, in alphabetical order:
    * - :ref:`ROUND <functions-rounding:ROUND>`
      - Round to the nearest integer or decimal place
      - Rounding
+   * - :ref:`ROW_COUNT <functions-session:ROW_COUNT>`
+     - Rows changed by the previous statement
+     - Session
    * - :ref:`RPAD <functions-string:RPAD>`
      - Pad the end of a string
      - String

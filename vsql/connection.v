@@ -1035,6 +1035,22 @@ fn parse_tokens(tokens []Token, text string) !Stmt {
 // stack is the stack of the parser, which is kept by a connection so that it's
 // only made once.
 fn parse_statement(tokens []Token, text string, source string, mut stack []YYSymType) !(Stmt, []string) {
+	// The hand-written parser is tried first, see parser.v.
+	if stmt, features := rd_parse_statement(tokens, text) {
+		$if vsqltest ? {
+			check_parsers(stmt, features, tokens, text)
+		}
+		mut all_features := features.clone()
+		all_features << token_features(tokens)
+		return stmt, all_features
+	}
+
+	return lalr_parse_statement(tokens, text, source, mut stack)
+}
+
+// lalr_parse_statement parses a statement with the LALR parser, which is
+// generated from the grammar (vsql/*.y).
+fn lalr_parse_statement(tokens []Token, text string, source string, mut stack []YYSymType) !(Stmt, []string) {
 	mut lexer := Lexer{
 		tokens: tokens
 		source: source

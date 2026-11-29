@@ -134,6 +134,16 @@ After making changes to grammar file(s) you will need to run:
 runs ``make grammar`` and fails if ``vsql/y.v`` changed, so commit it with your
 change.
 
+The grammar is being replaced by a hand-written recursive-descent parser
+(``vsql/parser.v``). Each production that it has is a method of ``Parser``,
+named after the production, in the file of the production (such as
+``Parser.commit_statement`` in ``vsql/std_2_17_7_commit_statement.v``). A
+statement is parsed by it first, and by the grammar if it doesn't handle the
+statement yet, or the statement is a syntax error. A change to a production
+that's in both must be made to both: the tests parse every statement that the
+hand-written parser handles with the grammar too, and fail unless they make the
+same statement with the same features (see ``vsql/parser_check_d_vsqltest.v``).
+
 Grammar Conflicts
 ^^^^^^^^^^^^^^^^^
 

@@ -1375,13 +1375,9 @@ fn tail_substitution(tokens []Token) (int, int) {
 // key words, such as NAME, can be used as an identifier so they aren't
 // included.
 pub fn reserved_words() []string {
-	// The non-reserved words come from the grammar so that they are always the
-	// same as the parser.
-	// A word can have a precedence, such as "IF %prec IF_WORD".
-	grammar := $embed_file('std_2_5_2_token_and_separator.y').to_string()
 	mut non_reserved := map[string]bool{}
-	for line in grammar.all_after('\nnon_reserved_word:\n').all_before('\n\n').split_into_lines() {
-		non_reserved[line.trim_left('| ').all_before('%prec').trim_space()] = true
+	for name in grammar_non_reserved_words() {
+		non_reserved[name] = true
 	}
 
 	// A name that's only used for a precedence, such as SUBQUERY, isn't
@@ -1409,6 +1405,19 @@ pub fn reserved_words() []string {
 	words.sort()
 
 	return words
+}
+
+// grammar_non_reserved_words are the names of the <non-reserved word>s, from
+// the grammar so that they are always the same as the LALR parser.
+fn grammar_non_reserved_words() []string {
+	// A word can have a precedence, such as "IF %prec IF_WORD".
+	grammar := $embed_file('std_2_5_2_token_and_separator.y').to_string()
+	mut names := []string{}
+	for line in grammar.all_after('\nnon_reserved_word:\n').all_before('\n\n').split_into_lines() {
+		names << line.trim_left('| ').all_before('%prec').trim_space()
+	}
+
+	return names
 }
 
 // extension_keywords are the key words of vsql extensions that can still be used

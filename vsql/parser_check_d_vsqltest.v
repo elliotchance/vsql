@@ -1,0 +1,28 @@
+module vsql
+
+// parser_check_d_vsqltest.v checks the hand-written parser (see parser.v)
+// against the LALR parser, for every statement that's parsed by the tests. It's
+// only compiled with "-d vsqltest" (see testing_d_vsqltest.v), so it's left out
+// of the coverage.
+
+// check_parsers panics unless the LALR parser parses the tokens into the same
+// statement, with the same features, as the hand-written parser did. The
+// statements are compared by their str(), which has every field of every node.
+// The features are compared without their order or duplicates, the same as
+// they're used (see unique_features).
+fn check_parsers(stmt Stmt, features []string, tokens []Token, text string) {
+	mut stack := []YYSymType{}
+	lalr_stmt, lalr_features := lalr_parse_statement(tokens, text, '', mut stack) or {
+		panic('the hand-written parser parsed a statement that the LALR parser did not (${err}): ${text}')
+	}
+	want := '${lalr_stmt}'
+	got := '${stmt}'
+	if got != want {
+		panic('the parsers made different statements for: ${text}\nLALR: ${want}\nhand-written: ${got}')
+	}
+	got_features := unique_features(features, ...token_features(tokens))
+	want_features := unique_features(lalr_features)
+	if got_features != want_features {
+		panic('the parsers found different features for: ${text}\nLALR: ${want_features}\nhand-written: ${got_features}')
+	}
+}

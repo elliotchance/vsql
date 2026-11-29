@@ -4,6 +4,10 @@
 SET TRANSACTION;
 -- msg: SET TRANSACTION
 
+-- # SET on its own isn't a statement.
+SET;
+-- error 42601: syntax error: unexpected $end at line 1, column 4 near "SET"
+
 /* flags */
 SET TRANSACTION DIAGNOSTICS SIZE 1;
 -- flags: F124

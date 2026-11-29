@@ -69,6 +69,10 @@ one file for each (``vsql.c`` and ``libvsql.c``), ``libvsql.h`` and a
 ``example.c`` with the library. ``CC``, ``CFLAGS`` and ``LDFLAGS`` can be set as
 usual. On Windows it needs MinGW (``gcc`` and ``make``).
 
+The folder also has ``VSQL_VERSION``, which has only the release version, such
+as ``v1.8.43``, with no newline. It's next to the other files, so it stays with
+them when they're copied into another project.
+
 ``vsql.c`` and ``libvsql.c`` don't need any other C files, so they can also be
 built without the ``Makefile``, such as:
 

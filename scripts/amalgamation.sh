@@ -34,7 +34,9 @@
 #
 # Makes vsql-VERSION-amalgamation.zip from amalgamation/ (once it has been
 # tested, see "make amalgamation-test"), with only the files that assemble puts
-# there (not what's left from building and testing it).
+# there (not what's left from building and testing it), and VSQL_VERSION, which
+# has VERSION with no newline. They're all in the folder
+# vsql-VERSION-amalgamation/, so VSQL_VERSION is copied around with the rest.
 
 set -euo pipefail
 
@@ -251,6 +253,7 @@ package() {
   for file in $amalgamation_files; do
     cp "amalgamation/$file" "$name/"
   done
+  printf '%s' "$1" > "$name/VSQL_VERSION"
   zip -qr "$name.zip" "$name"
   rm -rf "$name"
 }

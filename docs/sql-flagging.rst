@@ -295,6 +295,9 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V120-01``
      - ``INSERT`` with ``RETURNING``.
 
+   * - ``V120-02``
+     - ``INSERT`` with ``ON CONFLICT``.
+
    * - ``V201``
      - ``FROM``.
 

@@ -118,6 +118,7 @@ import arrays
 //
 // V120: INSERT.
 // V120-01: INSERT with RETURNING.
+// V120-02: INSERT with ON CONFLICT.
 //
 // V201: FROM.
 // V201-01: SELECT without a FROM clause.
@@ -336,6 +337,7 @@ const vsql_prepare_literal = 'V117-01'
 const vsql_execute_immediate_literal = 'V118-01'
 const vsql_drop_view_behavior = 'V119-01'
 const vsql_insert_returning = 'V120-01'
+const vsql_insert_on_conflict = 'V120-02'
 const vsql_select_without_from = 'V201-01'
 const vsql_derived_table_without_name = 'V201-02'
 const vsql_sort_key_without_column = 'V202-01'

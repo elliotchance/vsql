@@ -194,6 +194,41 @@ SELECT '[' || a || ']' AS a, b, c FROM t;
 -- msg: ALTER TABLE 1
 -- A: [ab ] B: 1-02 C: 3 04:05:06.000000
 
+-- # An interval must keep its fields, and its leading and fractional seconds
+-- # precisions can only grow (Syntax Rules, 15.h and 15.i).
+CREATE TABLE t (y INTERVAL YEAR TO MONTH, m INTERVAL MONTH(4), d INTERVAL DAY(3) TO SECOND(4), s INTERVAL SECOND(2, 3));
+INSERT INTO t (y, m, d, s) VALUES (INTERVAL '1-2' YEAR TO MONTH, INTERVAL '1234' MONTH(4), INTERVAL '123 04:05:06.7891' DAY(3) TO SECOND(4), INTERVAL '12.345' SECOND(2, 3));
+ALTER TABLE t ALTER COLUMN y SET DATA TYPE INTERVAL YEAR;
+ALTER TABLE t ALTER COLUMN y SET DATA TYPE INTERVAL MONTH;
+ALTER TABLE t ALTER COLUMN m SET DATA TYPE INTERVAL MONTH(3);
+ALTER TABLE t ALTER COLUMN d SET DATA TYPE INTERVAL DAY(3) TO MINUTE;
+ALTER TABLE t ALTER COLUMN d SET DATA TYPE INTERVAL HOUR(3) TO SECOND(4);
+ALTER TABLE t ALTER COLUMN d SET DATA TYPE INTERVAL DAY(2) TO SECOND(4);
+ALTER TABLE t ALTER COLUMN d SET DATA TYPE INTERVAL DAY(3) TO SECOND(2);
+ALTER TABLE t ALTER COLUMN s SET DATA TYPE INTERVAL SECOND(2, 2);
+ALTER TABLE t ALTER COLUMN s SET DATA TYPE INTERVAL MINUTE TO SECOND(3);
+ALTER TABLE t ALTER COLUMN y SET DATA TYPE INTERVAL YEAR(4) TO MONTH;
+ALTER TABLE t ALTER COLUMN m SET DATA TYPE INTERVAL MONTH(5);
+ALTER TABLE t ALTER COLUMN d SET DATA TYPE INTERVAL DAY(4) TO SECOND(6);
+ALTER TABLE t ALTER COLUMN s SET DATA TYPE INTERVAL SECOND(3, 6);
+SELECT * FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- error 42601: syntax error: cannot change the data type of column Y from INTERVAL YEAR(2) TO MONTH to INTERVAL YEAR(2)
+-- error 42601: syntax error: cannot change the data type of column Y from INTERVAL YEAR(2) TO MONTH to INTERVAL MONTH(2)
+-- error 42601: syntax error: cannot change the data type of column M from INTERVAL MONTH(4) to INTERVAL MONTH(3)
+-- error 42601: syntax error: cannot change the data type of column D from INTERVAL DAY(3) TO SECOND(4) to INTERVAL DAY(3) TO MINUTE
+-- error 42601: syntax error: cannot change the data type of column D from INTERVAL DAY(3) TO SECOND(4) to INTERVAL HOUR(3) TO SECOND(4)
+-- error 42601: syntax error: cannot change the data type of column D from INTERVAL DAY(3) TO SECOND(4) to INTERVAL DAY(2) TO SECOND(4)
+-- error 42601: syntax error: cannot change the data type of column D from INTERVAL DAY(3) TO SECOND(4) to INTERVAL DAY(3) TO SECOND(2)
+-- error 42601: syntax error: cannot change the data type of column S from INTERVAL SECOND(2, 3) to INTERVAL SECOND(2, 2)
+-- error 42601: syntax error: cannot change the data type of column S from INTERVAL SECOND(2, 3) to INTERVAL MINUTE(2) TO SECOND(3)
+-- msg: ALTER TABLE 1
+-- msg: ALTER TABLE 1
+-- msg: ALTER TABLE 1
+-- msg: ALTER TABLE 1
+-- Y: 1-02 M: 1234 D: 123 04:05:06.789100 S: 12.345000
+
 -- # The flagger.
 /* flags */
 CREATE TABLE t (a SMALLINT);

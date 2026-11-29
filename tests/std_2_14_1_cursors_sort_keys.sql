@@ -80,14 +80,28 @@ UPDATE t SET x = 5 WHERE CURRENT OF c;
 -- X: 1 Y: 10
 -- msg: UPDATE 1
 
--- # An updatable cursor can't yet use the alias of a column of the result as a
--- # sort key: it's an unknown column. A SELECT allows it (7.17, Syntax Rules,
--- # 28.d.ii), so this is a bug (#1100).
+-- # A sort key can be the alias of a column of the result (7.17, Syntax Rules,
+-- # 26.d.ii), so it uses the column the alias is for (#1100).
+/* extensions V108-01 V109-01 V110-01 V113-01 */
+START TRANSACTION;
+DECLARE c CURSOR FOR SELECT x AS a, y FROM t ORDER BY a DESC FOR UPDATE;
+OPEN c;
+FETCH c;
+UPDATE t SET x = 5 WHERE CURRENT OF c;
+UPDATE t SET y = 5 WHERE CURRENT OF c;
+-- msg: START TRANSACTION
+-- msg: DECLARE CURSOR
+-- msg: OPEN
+-- A: 2 Y: 20
+-- error 42601: syntax error: column X is used by a sort key of cursor C
+-- msg: UPDATE 1
+
+-- # A name that's neither an alias nor a column is still an unknown column.
 /* extensions V108-01 */
 START TRANSACTION;
-DECLARE c CURSOR FOR SELECT x AS a FROM t ORDER BY a FOR UPDATE;
+DECLARE c CURSOR FOR SELECT x AS a FROM t ORDER BY b FOR UPDATE;
 -- msg: START TRANSACTION
--- error 42703: no such column: ":memory:".PUBLIC.A
+-- error 42703: no such column: ":memory:".PUBLIC.B
 
 -- # When an alias is also the name of a column of the table, the sort key uses
 -- # both the column the alias is for (Z) and the column of the table (X).

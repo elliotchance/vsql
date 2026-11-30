@@ -1304,6 +1304,21 @@ fn test_cancel() ! {
 	assert db.query('SELECT * FROM t')!.rows.len == 1024
 }
 
+// SLEEP stops soon after its statement is canceled, rather than waiting for
+// all of its seconds.
+fn test_cancel_sleep() ! {
+	mut db := open(':memory:')!
+	sw := time.new_stopwatch()
+	t := spawn fn (mut db Connection) string {
+		return query_error(mut db, 'VALUES SLEEP(60)')
+	}(mut db)
+	for !db.cancel() {
+		time.sleep(time.millisecond)
+	}
+	assert t.wait() == '57014 query canceled'
+	assert sw.elapsed() < 30 * time.second
+}
+
 // The maximum length of the result of LISTAGG is too long to reach in a test, so
 // a much smaller one is used to test ON OVERFLOW.
 fn test_listagg_overflow() ! {

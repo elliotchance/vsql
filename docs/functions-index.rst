@@ -441,6 +441,9 @@ Every function, in alphabetical order:
    * - :ref:`SINH <functions-trigonometric:SINH>`
      - Hyperbolic sine
      - Trigonometric
+   * - :ref:`SLEEP <functions-utility:SLEEP>`
+     - Wait for a number of seconds
+     - Utility
    * - :ref:`SOME <functions-aggregate:SOME>`
      - Same as ``ANY``
      - Aggregate

@@ -50,4 +50,5 @@ The functions are in these categories:
    functions-string.rst
    functions-table.rst
    functions-trigonometric.rst
+   functions-utility.rst
    functions-uuid.rst

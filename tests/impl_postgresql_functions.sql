@@ -601,6 +601,11 @@ VALUES MAKE_TIMESTAMPTZ(2013, 7, 15, 8, 15, 23.5, '-08:00');
 VALUES CURRENT_TIMESTAMP > TIMESTAMP '2020-01-01 00:00:00+00:00';
 -- COL1: TRUE
 
+-- # pg_sleep
+-- # pg_sleep(0.01)
+VALUES SLEEP(0.01);
+-- COL1: NULL
+
 -- # statement_timestamp
 -- # statement_timestamp() > '2020-01-01'
 VALUES CURRENT_TIMESTAMP > TIMESTAMP '2020-01-01 00:00:00+00:00';

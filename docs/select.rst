@@ -10,7 +10,7 @@ Syntax
 
 .. code-block:: text
 
-  SELECT [ ALL | DISTINCT ] { * | { <expression> [ AS <name> ] | <table_name>.* } , ... }
+  SELECT [ ALL | DISTINCT ] { * | <expression> [ AS <name> ] | <table_name>.* } , ...
   [ FROM <from_item> , ...
     [ WHERE <condition> ]
     [ GROUP BY <column_name> , ... ]
@@ -109,14 +109,28 @@ For each *expression*, the naming convention follows:
 3. Otherwise, the name ``COL<number>`` will be used where *number* is the
    position of the column (starting at 1).
 
-``*`` selects every column of every table in the ``FROM`` clause. It must be
-the only item in the list, so use ``<table_name>.*`` to select every column of a
-table along with other expressions:
+``*`` selects every column of every table in the ``FROM`` clause.
+``<table_name>.*`` selects every column of one table, and can be used along with
+other expressions:
 
 .. code-block:: sql
 
   SELECT products.*, price * (1 + tax) AS total
   FROM products;
+
+``*`` can also be used with other items, anywhere in the list and more than once.
+Its columns are in the place of the ``*``:
+
+.. code-block:: sql
+
+  SELECT price * (1 + tax) AS total, *
+  FROM products;
+
+This is a vsql extension and not standard SQL, where ``*`` must be the only item
+in the list. It's flagged as ``V204-01`` (see :doc:`sql-flagging`). The standard
+form is ``<table_name>.*`` for each table in ``FROM``. Two columns with the same
+name, such as a column of ``*`` and an expression ``AS`` that name, follow the
+same rules as any other two columns with the same name.
 
 JOIN
 ----

@@ -127,6 +127,9 @@ import arrays
 // V203-02: OFFSET without ROW or ROWS.
 // V203-03: LIMIT offset, count.
 //
+// V204: Select list.
+// V204-01: An asterisk with other items in the select list.
+//
 // V301: Comparison operators.
 // V301-01: != as an alias for <>.
 //
@@ -387,6 +390,7 @@ const vsql_sort_key_aggregate = 'V202-03'
 const vsql_limit = 'V203-01'
 const vsql_offset_without_rows = 'V203-02'
 const vsql_limit_offset_count = 'V203-03'
+const vsql_asterisk_with_other_items = 'V204-01'
 const vsql_bang_equals = 'V301-01'
 const vsql_ilike = 'V302-01'
 const vsql_double_colon_cast = 'V303-01'

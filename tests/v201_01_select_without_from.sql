@@ -74,9 +74,9 @@ SELECT NEXT VALUE FOR seq;
 SELECT *;
 SELECT DISTINCT *;
 SELECT *, 1;
--- error 42601: syntax error: unexpected end of statement at line 1, column 9 near "SELECT *", expecting FROM
--- error 42601: syntax error: unexpected end of statement at line 1, column 18 near "SELECT DISTINCT *", expecting FROM
--- error 42601: syntax error: unexpected "," at line 1, column 9 near "SELECT *, 1", expecting FROM
+-- error 42601: syntax error: unexpected end of statement at line 1, column 9 near "SELECT *", expecting "," or FROM
+-- error 42601: syntax error: unexpected end of statement at line 1, column 18 near "SELECT DISTINCT *", expecting "," or FROM
+-- error 42601: syntax error: unexpected end of statement at line 1, column 12 near "SELECT *, 1"
 
 /* include t */
 /* extensions V201-01 */

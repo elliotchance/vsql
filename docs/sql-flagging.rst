@@ -315,6 +315,13 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V203-03``
      - ``LIMIT <offset>, <count>``.
 
+   * - ``V204``
+     - Select list (see :doc:`select`).
+
+   * - ``V204-01``
+     - ``*`` with other items in the select list, such as
+       ``SELECT *, price * 2 FROM t``.
+
    * - ``V301``
      - Comparison operators (see :doc:`operators`).
 

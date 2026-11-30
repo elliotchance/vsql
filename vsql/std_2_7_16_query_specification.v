@@ -15,8 +15,16 @@ type SelectSublist = DerivedColumn | QualifiedAsteriskExpr
 
 type AsteriskExpr = bool
 
+// QualifiedAsteriskExpr is "t.*" in a select list. A bare "*" with other items
+// in the select list (V204-01) is one without a table_name, and it's every
+// column of every table, the same as AsteriskExpr.
 struct QualifiedAsteriskExpr {
 	table_name Identifier
+}
+
+// is_bare is true for a "*" with other items in the select list (V204-01).
+fn (e QualifiedAsteriskExpr) is_bare() bool {
+	return e.table_name.entity_name == ''
 }
 
 // table_expression is a reference because it can contain a subquery, which is a
@@ -67,7 +75,7 @@ fn (e QuerySpecification) pstr(params map[string]Value) string {
 						}
 					}
 					QualifiedAsteriskExpr {
-						'${item.table_name}.*'
+						if item.is_bare() { '*' } else { '${item.table_name}.*' }
 					}
 				}
 			}
@@ -319,7 +327,9 @@ fn (mut c Compiler) set_distinct_columns(body SimpleTable, sort_key ValueExpress
 						}
 					}
 					QualifiedAsteriskExpr {
-						columns << qualified_asterisk_table(item, mut c.conn, c.tables)!.columns
+						for table in qualified_asterisk_tables(item, mut c.conn, c.tables)! {
+							columns << table.columns
+						}
 					}
 				}
 			}
@@ -359,20 +369,35 @@ fn (mut p Parser) at_qualified_asterisk() bool {
 }
 
 // query_specification is a <query specification>. A query without a FROM isn't
-// in the standard (V201-01), and can't have a bare asterisk.
+// in the standard (V201-01), and can't have a bare asterisk. A bare asterisk
+// with other items isn't in the standard either (V204-01).
 fn (mut p Parser) query_specification() !QuerySpecification {
 	p.expect(token_select)!
 	distinct := p.set_quantifier() or { false }
 
-	if p.accept(token_operator_asterisk) {
-		return QuerySpecification{
-			exprs:            SelectList(AsteriskExpr(true))
-			table_expression: new_ref(p.table_expression()!)
-			distinct:         distinct
+	exprs := p.select_sublist_list()!
+	if exprs.len == 1 {
+		item := exprs[0]
+		if item is QualifiedAsteriskExpr && item.is_bare() {
+			return QuerySpecification{
+				exprs:            SelectList(AsteriskExpr(true))
+				table_expression: new_ref(p.table_expression()!)
+				distinct:         distinct
+			}
 		}
 	}
 
-	exprs := p.select_sublist_list()!
+	for item in exprs {
+		if item is QualifiedAsteriskExpr && item.is_bare() {
+			p.flag(vsql_asterisk_with_other_items)
+			return QuerySpecification{
+				exprs:            SelectList(exprs)
+				table_expression: new_ref(p.table_expression()!)
+				distinct:         distinct
+			}
+		}
+	}
+
 	if p.peek() != token_from {
 		p.flag(vsql_select_without_from)
 		return new_query_specification_without_from(exprs, distinct)
@@ -387,8 +412,13 @@ fn (mut p Parser) query_specification() !QuerySpecification {
 
 // select_sublist is a <select sublist>: a <derived column>, or a <qualified
 // asterisk> (an identifier chain followed by ".*"). A <derived column> can have
-// a name, with AS or without it.
+// a name, with AS or without it. A bare "*" is also accepted here, see
+// query_specification.
 fn (mut p Parser) select_sublist() !SelectSublist {
+	if p.accept(token_operator_asterisk) {
+		return SelectSublist(QualifiedAsteriskExpr{})
+	}
+
 	if p.at_qualified_asterisk() {
 		chain := p.identifier_chain()!
 		p.expect(token_operator_period_asterisk)!

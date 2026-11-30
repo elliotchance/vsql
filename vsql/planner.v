@@ -152,10 +152,11 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 						select_exprs << item
 					}
 					QualifiedAsteriskExpr {
-						table := qualified_asterisk_table(item, mut conn, tables)!
-						conn.flag_asterisk(table)
-						for column in table.columns {
-							select_exprs << column_derived_column(column)
+						for table in qualified_asterisk_tables(item, mut conn, tables)! {
+							conn.flag_asterisk(table)
+							for column in table.columns {
+								select_exprs << column_derived_column(column)
+							}
 						}
 					}
 				}
@@ -1340,10 +1341,11 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 			for item in select_list {
 				match item {
 					QualifiedAsteriskExpr {
-						table := qualified_asterisk_table(item, mut conn, tables)!
-						columns << star_columns(table)
-						for column in table.columns {
-							exprs << column_derived_column(column)
+						for table in qualified_asterisk_tables(item, mut conn, tables)! {
+							columns << star_columns(table)
+							for column in table.columns {
+								exprs << column_derived_column(column)
+							}
 						}
 					}
 					DerivedColumn {
@@ -1449,6 +1451,22 @@ fn column_not_null(reference Identifier, conn &Connection, tables map[string]&Ta
 	}
 
 	return false
+}
+
+// qualified_asterisk_tables returns the tables of a "t.*", which is only t, or
+// of a bare "*" with other items in the select list (V204-01), which is every
+// table, the same as AsteriskExpr.
+fn qualified_asterisk_tables(e QualifiedAsteriskExpr, mut conn Connection, tables map[string]&Table) ![]Table {
+	if e.is_bare() {
+		mut all := []Table{}
+		for _, table in tables {
+			all << *table
+		}
+
+		return all
+	}
+
+	return [qualified_asterisk_table(e, mut conn, tables)!]
 }
 
 // qualified_asterisk_table returns the table that "t.*" refers to.

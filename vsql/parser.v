@@ -122,6 +122,9 @@ fn (mut p Parser) start() !Stmt {
 		token_release {
 			p.release_savepoint_statement()!
 		}
+		token_update {
+			p.update_statement_searched()!
+		}
 		token_set {
 			if p.peek_at(1) == token_transaction
 				|| (p.peek_at(1) == token_local && p.peek_at(2) == token_transaction) {

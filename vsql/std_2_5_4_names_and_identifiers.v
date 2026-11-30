@@ -947,3 +947,33 @@ pub fn (e Identifier) str() string {
 
 	return parts.join('.')
 }
+
+// table_name is a <table name>: a local_or_schema_qualified_name.
+fn (mut p Parser) table_name() !Identifier {
+	return new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+}
+
+// local_or_schema_qualified_name is a <local or schema qualified name>: an
+// identifier that can be qualified by a schema, and a catalog (F651).
+fn (mut p Parser) local_or_schema_qualified_name() !IdentifierChain {
+	mut parts := []string{}
+	parts << p.identifier()!.identifier
+	for parts.len < 3 && p.accept(token_operator_period) {
+		parts << p.identifier()!.identifier
+	}
+	if parts.len == 3 {
+		p.flag('F651')
+	}
+
+	return IdentifierChain{parts.join('.')}
+}
+
+// column_name is a <column name>.
+fn (mut p Parser) column_name() !Identifier {
+	return new_column_identifier(p.identifier()!.identifier)!
+}
+
+// correlation_name is a <correlation name>.
+fn (mut p Parser) correlation_name() !Identifier {
+	return new_column_identifier(p.identifier()!.identifier)!
+}

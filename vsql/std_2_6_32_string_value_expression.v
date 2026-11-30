@@ -256,3 +256,18 @@ fn limit_binary_concatenation(s string, typ Type) !string {
 
 	return s[..limit]
 }
+
+// concatenation is a <concatenation> that starts with the primary first. The
+// concatenations are left associative, so each one has the character value
+// expression before it.
+fn (mut p Parser) concatenation(first ValueExpressionPrimary) !Concatenation {
+	mut left := new_ref[CharacterValueExpression](CharacterValueExpression(CharacterPrimary(first)))
+	p.expect(token_operator_double_pipe)!
+	mut right := new_ref[CharacterValueExpression](CharacterValueExpression(CharacterPrimary(p.value_expression_primary()!)))
+	for p.accept(token_operator_double_pipe) {
+		left = new_ref[CharacterValueExpression](CharacterValueExpression(new_concatenation(left, right)))
+		right = new_ref[CharacterValueExpression](CharacterValueExpression(CharacterPrimary(p.value_expression_primary()!)))
+	}
+
+	return new_concatenation(left, right)
+}

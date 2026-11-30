@@ -520,3 +520,35 @@ fn compare_booleans(xv Value, yv Value) CompareResult {
 
 	return .is_equal
 }
+
+// comparison_predicate is a <comparison predicate> whose left operand is first.
+fn (mut p Parser) comparison_predicate(first Operand) !ComparisonPredicate {
+	left := p.row_value_predicand(first)!
+	op := match p.peek() {
+		token_operator_equals {
+			ComparisonOperator.equal
+		}
+		token_operator_not_equals {
+			ComparisonOperator.not_equal
+		}
+		token_operator_bang_equals {
+			p.flag(vsql_bang_equals)
+			ComparisonOperator.not_equal
+		}
+		token_operator_less_than {
+			ComparisonOperator.less_than
+		}
+		token_operator_greater_than {
+			ComparisonOperator.greater_than
+		}
+		token_operator_less_equals {
+			ComparisonOperator.less_than_or_equal
+		}
+		else {
+			ComparisonOperator.greater_than_or_equal
+		}
+	}
+	p.pos++
+
+	return ComparisonPredicate{left, op, p.row_value_predicand(p.operand()!)!}
+}

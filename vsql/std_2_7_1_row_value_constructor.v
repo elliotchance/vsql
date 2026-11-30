@@ -180,3 +180,25 @@ fn (e ExplicitRowValueConstructor) compile(mut _ Compiler) !CompileResult {
 	// be reformatted into a ValuesOperation.
 	return sqlstate_42601('missing or invalid expression provided')
 }
+
+// row_value_predicand is a <row value predicand> (a <row value constructor
+// predicand>) of an operand. An <explicit row value constructor> isn't handled
+// yet.
+//
+// ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Conformance Rules, 5
+fn (mut p Parser) row_value_predicand(operand Operand) !RowValueConstructorPredicand {
+	if common := operand.common {
+		return RowValueConstructorPredicand(common)
+	}
+	if primary := operand.primary {
+		if common := parenthesized_common_value_expression(primary) {
+			return RowValueConstructorPredicand(common)
+		}
+	}
+	predicand := boolean_predicand(operand)!
+	if is_boolean_operation_predicand(predicand) {
+		p.flag('T031')
+	}
+
+	return RowValueConstructorPredicand(predicand)
+}

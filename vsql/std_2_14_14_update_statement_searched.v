@@ -319,3 +319,21 @@ fn (stmt UpdateStatementSearched) explain(mut conn Connection, params map[string
 
 	return plan.explain(elapsed_parse)
 }
+
+// update_statement_searched is an <update statement: searched>. Without WHERE,
+// every row is updated. A positioned UPDATE (WHERE CURRENT OF) is left to the
+// LALR parser.
+//
+// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, Syntax Rules, 5
+fn (mut p Parser) update_statement_searched() !Stmt {
+	p.expect(token_update)!
+	table_name := p.table_name()!
+	correlation_name := p.target_correlation_name()!
+	p.expect(token_set)!
+	set := p.set_clause_list()!
+	if !p.accept(token_where) {
+		return Stmt(UpdateStatementSearched{table_name, correlation_name, set, none, none})
+	}
+
+	return Stmt(UpdateStatementSearched{table_name, correlation_name, set, p.search_condition()!, none})
+}

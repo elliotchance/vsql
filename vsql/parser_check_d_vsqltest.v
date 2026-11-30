@@ -18,11 +18,25 @@ fn check_parsers(stmt Stmt, features []string, tokens []Token, text string) {
 	want := '${lalr_stmt}'
 	got := '${stmt}'
 	if got != want {
-		panic('the parsers made different statements for: ${text}\nLALR: ${want}\nhand-written: ${got}')
+		panic('the parsers made different statements for: ${text}\n${first_difference(want, got)}')
 	}
 	got_features := unique_features(features, ...token_features(tokens))
 	want_features := unique_features(lalr_features)
 	if got_features != want_features {
 		panic('the parsers found different features for: ${text}\nLALR: ${want_features}\nhand-written: ${got_features}')
 	}
+}
+
+// first_difference is the lines around the first line that's different in the
+// str() of the statements.
+fn first_difference(want string, got string) string {
+	want_lines := want.split_into_lines()
+	got_lines := got.split_into_lines()
+	mut i := 0
+	for i < want_lines.len && i < got_lines.len && want_lines[i] == got_lines[i] {
+		i++
+	}
+	start := if i > 8 { i - 8 } else { 0 }
+
+	return 'LALR:\n${want_lines#[start..i + 4].join('\n')}\nhand-written:\n${got_lines#[start..i + 4].join('\n')}'
 }

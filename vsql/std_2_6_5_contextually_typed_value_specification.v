@@ -95,3 +95,14 @@ fn is_default_specification(e ContextuallyTypedRowValueConstructorElement) bool 
 
 	return false
 }
+
+// contextually_typed_value_specification is a <contextually typed value
+// specification>, which the caller has seen is NULL or DEFAULT.
+fn (mut p Parser) contextually_typed_value_specification() ContextuallyTypedValueSpecification {
+	p.pos++
+	if p.tokens[p.pos - 1].token == token_null {
+		return ContextuallyTypedValueSpecification(NullSpecification{})
+	}
+
+	return ContextuallyTypedValueSpecification(DefaultSpecification{})
+}

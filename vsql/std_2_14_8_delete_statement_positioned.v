@@ -32,3 +32,21 @@ fn (stmt DeleteStatementPositioned) execute(mut conn Connection, params map[stri
 fn (stmt DeleteStatementPositioned) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN DELETE WHERE CURRENT OF')
 }
+
+// target_correlation_name is the optional [ [ AS ] <correlation name> ] of the
+// target table of a DELETE or UPDATE. It's an empty Identifier without one.
+//
+// ISO/IEC 9075-2:2023, 14.8, <delete statement: positioned>, Format
+// ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, Format
+// ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>, Format
+// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, Format
+fn (mut p Parser) target_correlation_name() !Identifier {
+	if p.accept(token_as) {
+		return p.correlation_name()!
+	}
+	if p.peek() == token_literal_identifier || is_non_reserved_word(p.peek()) {
+		return p.correlation_name()!
+	}
+
+	return Identifier{}
+}

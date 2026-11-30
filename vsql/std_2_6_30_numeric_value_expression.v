@@ -315,3 +315,48 @@ fn decfloat_precision(types []Type) int {
 
 	return if p == 0 { max_decfloat_precision } else { p }
 }
+
+// numeric_value_expression is a <numeric value expression> that starts with
+// the factor first. The terms are left associative, so each one has the
+// expression before it.
+fn (mut p Parser) numeric_value_expression(first NumericPrimary) !NumericValueExpression {
+	mut left := ?&NumericValueExpression(none)
+	mut op := ''
+	mut term := new_ref(p.term(first)!)
+	for p.peek() in [token_operator_plus, token_operator_minus] {
+		left = new_ref(NumericValueExpression{left, op, *term})
+		op = if p.peek() == token_operator_plus { '+' } else { '-' }
+		p.pos++
+		term = new_ref(p.term(p.factor()!)!)
+	}
+
+	return NumericValueExpression{left, op, *term}
+}
+
+// term is a <term> that starts with the factor first. The factors are left
+// associative, so each one has the term before it.
+fn (mut p Parser) term(first NumericPrimary) !Term {
+	mut left := ?&Term(none)
+	mut op := ''
+	mut factor := new_ref(first)
+	for p.peek() in [token_operator_asterisk, token_operator_solidus] {
+		left = new_ref(Term{left, op, *factor})
+		op = if p.peek() == token_operator_asterisk { '*' } else { '/' }
+		p.pos++
+		factor = new_ref(p.factor()!)
+	}
+
+	return Term{left, op, *factor}
+}
+
+// factor is a <factor>: a numeric_primary, with a sign before it or not. A
+// numeric_primary is only a value_expression_primary so far.
+fn (mut p Parser) factor() !NumericPrimary {
+	if p.peek() in [token_operator_plus, token_operator_minus] {
+		sign := if p.peek() == token_operator_plus { '+' } else { '-' }
+		p.pos++
+		return parse_factor_2(sign, new_ref[NumericPrimary](NumericPrimary(p.value_expression_primary()!)))!
+	}
+
+	return NumericPrimary(p.value_expression_primary()!)
+}

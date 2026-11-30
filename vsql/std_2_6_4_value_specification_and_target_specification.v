@@ -114,3 +114,67 @@ fn (e GeneralValueSpecification) compile(mut c Compiler) !CompileResult {
 		}
 	}
 }
+
+// unsigned_value_specification is an <unsigned value specification>: an
+// <unsigned literal>, or a <general value specification>.
+fn (mut p Parser) unsigned_value_specification() !ValueSpecification {
+	match p.peek() {
+		token_operator_question_mark {
+			// A <dynamic parameter specification> is named by its position (see
+			// tokenize_with_features).
+			p.flag('B031')
+			p.pos++
+			return ValueSpecification(GeneralValueSpecification(DynamicParameterSpecification{p.tokens[p.pos - 1].str.clone()}))
+		}
+		token_current_catalog {
+			p.flag('F762')
+			p.pos++
+			return ValueSpecification(GeneralValueSpecification(CurrentCatalog{}))
+		}
+		token_current_schema {
+			p.flag('F763')
+			p.pos++
+			return ValueSpecification(GeneralValueSpecification(CurrentSchema{}))
+		}
+		else {
+			return ValueSpecification(p.unsigned_literal()!)
+		}
+	}
+}
+
+// unsigned_literal is an <unsigned literal>. A <datetime literal> and an
+// <interval literal> aren't handled yet.
+fn (mut p Parser) unsigned_literal() !Value {
+	match p.peek() {
+		token_literal_number, token_operator_period {
+			return p.unsigned_numeric_literal()!
+		}
+		token_literal_string {
+			p.pos++
+			return new_character_value(p.tokens[p.pos - 1].str.clone())
+		}
+		token_literal_binary {
+			p.flag('T021')
+			p.pos++
+			return new_binary_string_value(.is_binary, p.tokens[p.pos - 1].str.clone())
+		}
+		token_true {
+			p.flag('T031')
+			p.pos++
+			return new_boolean_value(true)
+		}
+		token_false {
+			p.flag('T031')
+			p.pos++
+			return new_boolean_value(false)
+		}
+		token_unknown {
+			p.flag('T031')
+			p.pos++
+			return new_unknown_value()
+		}
+		else {
+			return unhandled()
+		}
+	}
+}

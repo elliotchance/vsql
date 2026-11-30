@@ -45,3 +45,14 @@ fn (e NullPredicate) compile(mut c Compiler) !CompileResult {
 		contains_agg: compiled.any(it.contains_agg)
 	}
 }
+
+// null_predicate is a <null predicate> (IS NULL or IS NOT NULL) whose operand
+// is first.
+fn (mut p Parser) null_predicate(first Operand) !NullPredicate {
+	expr := p.row_value_predicand(first)!
+	p.expect(token_is)!
+	not := p.accept(token_not)
+	p.expect(token_null)!
+
+	return NullPredicate{expr, not}
+}

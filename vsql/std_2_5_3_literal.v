@@ -84,3 +84,50 @@ fn numeric_literal(x string) !Value {
 
 	return new_numeric_value(x)
 }
+
+// unsigned_numeric_literal is an <unsigned numeric literal>: an <exact numeric
+// literal>, or an <approximate numeric literal> (one followed by E and a signed
+// integer). The lexer makes each part a token (see tokenize_with_features).
+fn (mut p Parser) unsigned_numeric_literal() !Value {
+	mantissa := p.exact_numeric_literal()!
+	if !p.accept(token_e) {
+		return mantissa
+	}
+
+	// The exponent is a <signed integer>.
+	negative := p.accept(token_operator_minus)
+	if !negative {
+		p.accept(token_operator_plus)
+	}
+	digits := p.unsigned_integer()!
+	exponent := if negative { new_numeric_value('-' + digits) } else { new_numeric_value(digits) }
+
+	return approximate_numeric_literal_value(mantissa.str() + 'e' + exponent.str())!
+}
+
+// exact_numeric_literal is an <exact numeric literal>: "1", "1.", "1.5" or ".5".
+fn (mut p Parser) exact_numeric_literal() !Value {
+	if p.accept(token_operator_period) {
+		return numeric_literal('0.' + p.unsigned_integer()!)!
+	}
+
+	integer := p.unsigned_integer()!
+	if !p.accept(token_operator_period) {
+		return numeric_literal(integer)!
+	}
+	if p.peek() != token_literal_number {
+		return numeric_literal(integer + '.')!
+	}
+
+	return numeric_literal(integer + '.' + p.unsigned_integer()!)!
+}
+
+// unsigned_integer is the digits of an <unsigned integer>.
+fn (mut p Parser) unsigned_integer() !string {
+	if p.peek() != token_literal_number {
+		return unhandled()
+	}
+	p.pos++
+
+	return p.tokens[p.pos - 1].str.clone()
+}

@@ -285,3 +285,133 @@ fn (e BooleanTest) compile(mut c Compiler) !CompileResult {
 
 	return compiled
 }
+
+// boolean_value_expression is a <boolean value expression>.
+fn (mut p Parser) boolean_value_expression() !BooleanValueExpression {
+	return p.boolean_value_expression_from(none)!
+}
+
+// boolean_value_expression_from is a <boolean value expression> whose first
+// operand is first, if it has already been read. The boolean terms are left
+// associative (and the boolean factors in each), so each one has the
+// expression (or term) before it.
+fn (mut p Parser) boolean_value_expression_from(first ?Operand) !BooleanValueExpression {
+	mut left := ?&BooleanValueExpression(none)
+	mut term := new_ref(p.boolean_term(first)!)
+	for p.accept(token_or) {
+		left = new_ref(BooleanValueExpression{left, *term})
+		term = new_ref(p.boolean_term(none)!)
+	}
+
+	return BooleanValueExpression{left, *term}
+}
+
+// boolean_term is a <boolean term> whose first operand is first, if it has
+// already been read (see boolean_value_expression_from).
+fn (mut p Parser) boolean_term(first ?Operand) !BooleanTerm {
+	mut left := ?&BooleanTerm(none)
+	mut factor := new_ref(p.boolean_factor(first)!)
+	for p.accept(token_and) {
+		left = new_ref(BooleanTerm{left, *factor})
+		factor = new_ref(p.boolean_factor(none)!)
+	}
+
+	return BooleanTerm{left, *factor}
+}
+
+// boolean_factor is a <boolean factor>: a boolean_test, with NOT before it or
+// not. first is its operand, if it has already been read (so it can't have
+// NOT).
+fn (mut p Parser) boolean_factor(first ?Operand) !BooleanTest {
+	if operand := first {
+		return p.boolean_test(operand)!
+	}
+	if !p.accept(token_not) {
+		return p.boolean_test(p.operand()!)!
+	}
+
+	b := p.boolean_test(p.operand()!)!
+
+	return BooleanTest{b.expr, b.not, b.value, !b.inverse}
+}
+
+// boolean_test is a <boolean test>, with the operand of its boolean_primary.
+// "BP IS NOT TV" is "NOT (BP IS TV)". A truth value is flagged with F571.
+//
+// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 4
+// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Conformance Rules, 2
+fn (mut p Parser) boolean_test(operand Operand) !BooleanTest {
+	primary := new_ref(p.boolean_primary(operand)!)
+	match p.peek() {
+		token_is_true {
+			p.pos++
+			p.flag('F571')
+			return new_boolean_test(primary, false, new_boolean_value(true), false)
+		}
+		token_is_false {
+			p.pos++
+			p.flag('F571')
+			return new_boolean_test(primary, false, new_boolean_value(false), false)
+		}
+		token_is_unknown {
+			p.pos++
+			p.flag('F571')
+			return new_boolean_test(primary, false, new_unknown_value(), false)
+		}
+		token_is_not_true {
+			p.pos++
+			p.flag('F571')
+			return new_boolean_test(primary, true, new_boolean_value(true), false)
+		}
+		token_is_not_false {
+			p.pos++
+			p.flag('F571')
+			return new_boolean_test(primary, true, new_boolean_value(false), false)
+		}
+		token_is_not_unknown {
+			p.pos++
+			p.flag('F571')
+			return new_boolean_test(primary, true, new_unknown_value(), false)
+		}
+		else {
+			return new_boolean_test(primary, false, none, false)
+		}
+	}
+}
+
+// boolean_primary is a <boolean primary>: a predicate, if the operand is
+// followed by one, or a boolean_predicand.
+fn (mut p Parser) boolean_primary(operand Operand) !BooleanPrimary {
+	match p.peek() {
+		token_operator_equals, token_operator_not_equals, token_operator_bang_equals,
+		token_operator_less_than, token_operator_greater_than, token_operator_less_equals,
+		token_operator_greater_equals {
+			return BooleanPrimary(Predicate(p.comparison_predicate(operand)!))
+		}
+		token_is {
+			return BooleanPrimary(Predicate(p.null_predicate(operand)!))
+		}
+		else {
+			return BooleanPrimary(boolean_predicand(operand)!)
+		}
+	}
+}
+
+// boolean_predicand is a <boolean predicand>: a boolean_value_expression in
+// parentheses, or a nonparenthesized_value_expression_primary.
+fn boolean_predicand(operand Operand) !BooleanPredicand {
+	if primary := operand.primary {
+		match primary {
+			NonparenthesizedValueExpressionPrimary {
+				return BooleanPredicand(primary)
+			}
+			ParenthesizedValueExpression {
+				if primary.e is BooleanValueExpression {
+					return BooleanPredicand(primary.e)
+				}
+			}
+		}
+	}
+
+	return unhandled()
+}

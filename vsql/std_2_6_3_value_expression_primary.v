@@ -85,3 +85,41 @@ fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !CompileRe
 		}
 	}
 }
+
+// value_expression_primary is a <value expression primary>: a
+// nonparenthesized_value_expression_primary, or a value expression in
+// parentheses. A query in parentheses (a subquery) or a row isn't handled yet.
+//
+// What it is part of depends on what follows it, which the caller decides (see
+// Operand): a nonparenthesized one, or a boolean_value_expression in
+// parentheses, on its own is a boolean_predicand.
+fn (mut p Parser) value_expression_primary() !ValueExpressionPrimary {
+	if p.peek() != token_operator_left_paren {
+		return ValueExpressionPrimary(p.nonparenthesized_value_expression_primary()!)
+	}
+
+	if p.peek_at(1) in [token_select, token_values, token_table, token_with] {
+		return unhandled()
+	}
+	p.pos++
+	e := p.common_or_boolean_value_expression()!
+	p.expect(token_operator_right_paren)!
+
+	return ValueExpressionPrimary(new_parenthesized_value_expression(e))
+}
+
+// nonparenthesized_value_expression_primary is a <nonparenthesized value
+// expression primary>. Only an <unsigned value specification> and a <column
+// reference> are handled so far.
+fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedValueExpressionPrimary {
+	token := p.peek()
+	if token == token_literal_identifier || is_non_reserved_word(token) {
+		// A name followed by "(" is a <routine invocation>.
+		if p.peek_at(1) == token_operator_left_paren {
+			return unhandled()
+		}
+		return NonparenthesizedValueExpressionPrimary(new_ref(p.column_reference()!))
+	}
+
+	return NonparenthesizedValueExpressionPrimary(p.unsigned_value_specification()!)
+}

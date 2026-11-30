@@ -102,17 +102,17 @@ check_out 'ID,NAME~
 3,~' -format csv -query 'SELECT * FROM foo.parent ORDER BY id'
 check_out '1	a,b
 2	""
-3	' -format tsv -no-header -query 'SELECT * FROM foo.parent ORDER BY id'
+3	' -format tsv -no-column-names -query 'SELECT * FROM foo.parent ORDER BY id'
 check_out 'X	B	S
 7	TRUE	"q""t"' -format tsv -query 'SELECT * FROM baz'
-check_out '1,"a,b"~' -format csv -no-header -query 'SELECT * FROM foo.parent WHERE id = 1'
+check_out '1,"a,b"~' -format csv -no-column-names -query 'SELECT * FROM foo.parent WHERE id = 1'
 
 # -null changes how NULL is written, a string with the same value is quoted.
 check_out 'ID,NAME~
 2,""~
 3,\N~' -format csv -null '\N' -query 'SELECT * FROM foo.parent WHERE id > 1 ORDER BY id'
-check_out '3	NULL' -format tsv -no-header -null NULL -query 'SELECT * FROM foo.parent WHERE id = 3'
-check_out '"\N",\N~' -format csv -no-header -null "\\N" -query "SELECT '\\N' AS a, name FROM foo.parent WHERE id = 3"
+check_out '3	NULL' -format tsv -no-column-names -null NULL -query 'SELECT * FROM foo.parent WHERE id = 3'
+check_out '"\N",\N~' -format csv -no-column-names -null "\\N" -query "SELECT '\\N' AS a, name FROM foo.parent WHERE id = 3"
 
 # Each value of JSON is on its own line.
 check_out '[
@@ -123,6 +123,11 @@ check_out '[
   }
 ]' -format json -query 'SELECT * FROM baz'
 check_out '[]' -format json -query 'SELECT * FROM baz WHERE x = 0'
+
+# Without column names, each row of JSON is an array on its own line.
+check_out '[
+  [7, true, "q\"t"]
+]' -format json -no-column-names -query 'SELECT * FROM baz'
 
 # Each "?" is an environment variable. \N is NULL and an empty one is a string.
 export P1='a,b'
@@ -138,7 +143,7 @@ check_out '[
   }
 ]' -format json -query 'SELECT CAST(? AS VARCHAR(10)) AS v FROM baz'
 export P1=7
-check_out '7~' -format csv -no-header -query 'SELECT x FROM baz WHERE x = CAST(? AS INT)'
+check_out '7~' -format csv -no-column-names -query 'SELECT x FROM baz WHERE x = CAST(? AS INT)'
 unset P1
 check_error 'environment variables are not set: P1, P2' -format csv -query 'SELECT x FROM baz WHERE s = ? AND s = ?'
 export P2=a
@@ -153,8 +158,7 @@ check_error '-query needs -format' -query 'SELECT * FROM baz'
 check_error '-query needs -format' -format sql -query 'SELECT * FROM baz'
 check_error 'cannot be used with -include' -format csv -include 'a.b' -query 'SELECT * FROM baz'
 check_error 'cannot be used with -include' -format csv -exclude 'a.b' -query 'SELECT * FROM baz'
-check_error '-no-header needs' -no-header
-check_error '-no-header needs' -format json -no-header -query 'SELECT * FROM baz'
+check_error '-no-column-names needs' -no-column-names
 check_error '-null needs' -null x
 check_error '-null needs' -format json -null x -query 'SELECT * FROM baz'
 check_error '-no-transaction needs' -format csv -no-transaction -query 'SELECT * FROM baz'

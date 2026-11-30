@@ -42,8 +42,8 @@ fn register_out_command(mut cmd cli.Command) {
 	})
 	out_cmd.add_flag(cli.Flag{
 		flag:        .bool
-		name:        'no-header'
-		description: 'Leave out the line of column names of csv or tsv'
+		name:        'no-column-names'
+		description: 'Leave out the column names: the first line of csv or tsv, and each row of json is an array instead of an object'
 	})
 	out_cmd.add_flag(cli.Flag{
 		flag:        .string
@@ -92,7 +92,7 @@ struct OutOptions {
 	include              []string
 	exclude              []string
 	query                string
-	no_header            bool
+	no_column_names      bool
 	null_value           string
 	no_transaction       bool
 	create_public_schema bool
@@ -119,8 +119,8 @@ fn (o OutOptions) check() ! {
 			return error('-query cannot be used with -include or -exclude')
 		}
 	}
-	if o.no_header && o.format !in ['csv', 'tsv'] {
-		return error('-no-header needs -format csv or tsv')
+	if o.no_column_names && o.format !in ['csv', 'tsv', 'json'] {
+		return error('-no-column-names needs -format csv, tsv or json')
 	}
 	if o.null_value != '' && o.format !in ['csv', 'tsv'] {
 		return error('-null needs -format csv or tsv')
@@ -171,7 +171,7 @@ fn out_command(cmd cli.Command) ! {
 		include:              cmd.flags.get_strings('include') or { [] }
 		exclude:              cmd.flags.get_strings('exclude') or { [] }
 		query:                query
-		no_header:            cmd.flags.get_bool('no-header') or { false }
+		no_column_names:      cmd.flags.get_bool('no-column-names') or { false }
 		null_value:           cmd.flags.get_string('null') or { '' }
 		no_transaction:       cmd.flags.get_bool('no-transaction') or { false }
 		create_public_schema: cmd.flags.get_bool('create-public-schema') or { false }
@@ -227,9 +227,9 @@ fn (o OutOptions) write(mut db vsql.Connection, mut w os.File) ! {
 	names := result.columns.map(it.name.sub_entity_name)
 	mut sb := strings.new_builder(4096)
 	match o.format {
-		'csv' { write_delimited(mut sb, result, names, `,`, !o.no_header, o.null_value)! }
-		'tsv' { write_delimited(mut sb, result, names, `\t`, !o.no_header, o.null_value)! }
-		else { write_json(mut sb, result, names)! }
+		'csv' { write_delimited(mut sb, result, names, `,`, !o.no_column_names, o.null_value)! }
+		'tsv' { write_delimited(mut sb, result, names, `\t`, !o.no_column_names, o.null_value)! }
+		else { write_json(mut sb, result, names, true, !o.no_column_names)! }
 	}
 	w.write(sb)!
 }
@@ -270,10 +270,11 @@ fn run_out_query(mut db vsql.Connection, query string) !vsql.Result {
 // write_delimited writes CSV or TSV (RFC 4180, with \r\n for CSV and \n for TSV).
 // A string that's the same as null_value (or empty) is quoted to tell it apart
 // from NULL.
-fn write_delimited(mut sb strings.Builder, result vsql.Result, names []string, delimiter u8, header bool, null_value string) ! {
+fn write_delimited(mut sb strings.Builder, result vsql.Result, names []string, delimiter u8, column_names bool, null_value string) !int {
 	eol := if delimiter == `,` { '\r\n' } else { '\n' }
 	sep := delimiter.ascii_str()
-	if header {
+	mut total_rows := 0
+	if column_names {
 		sb.write_string(names.map(delimited_field(it, sep, null_value)).join(sep) + eol)
 	}
 	for row in result {
@@ -287,7 +288,10 @@ fn write_delimited(mut sb strings.Builder, result vsql.Result, names []string, d
 			}
 		}
 		sb.write_string(fields.join(sep) + eol)
+		total_rows++
 	}
+
+	return total_rows
 }
 
 // delimited_field is quoted if it's empty or the same as null_value, or has the
@@ -300,18 +304,40 @@ fn delimited_field(s string, delimiter string, null_value string) string {
 	return s
 }
 
-// write_json writes an array with an object for each row, and each value on its
-// own line.
-fn write_json(mut sb strings.Builder, result vsql.Result, names []string) ! {
+// write_json writes an array with an object for each row, and returns the number
+// of rows. When pretty is true, each value is on its own line (indented),
+// otherwise the array is on one line. When column_names is false, each row is an
+// array of its values instead, which is on its own line when pretty is true.
+fn write_json(mut sb strings.Builder, result vsql.Result, names []string, pretty bool, column_names bool) !int {
 	mut rows := []string{}
 	for row in result {
 		mut fields := []string{}
 		for i, column in result.columns {
-			fields << '    ${json2.encode(names[i])}: ${json_value(row.get_column(column)!)}'
+			value := json_value(row.get_column(column)!)
+			if !column_names {
+				fields << value
+				continue
+			}
+			key := json2.encode(names[i])
+			fields << if pretty { '    ${key}: ${value}' } else { '${key}:${value}' }
 		}
-		rows << '  {\n${fields.join(',\n')}\n  }'
+		rows << if !column_names {
+			if pretty { '  [${fields.join(', ')}]' } else { '[${fields.join(',')}]' }
+		} else if pretty {
+			'  {\n${fields.join(',\n')}\n  }'
+		} else {
+			'{${fields.join(',')}}'
+		}
 	}
-	sb.write_string(if rows.len == 0 { '[]\n' } else { '[\n${rows.join(',\n')}\n]\n' })
+	if !pretty {
+		sb.write_string('[${rows.join(',')}]\n')
+	} else if rows.len == 0 {
+		sb.write_string('[]\n')
+	} else {
+		sb.write_string('[\n${rows.join(',\n')}\n]\n')
+	}
+
+	return rows.len
 }
 
 // json_value is a number for an integer, true or false for a BOOLEAN (UNKNOWN

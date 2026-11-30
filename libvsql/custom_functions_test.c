@@ -692,6 +692,68 @@ UTEST_F(db, custom_function_macro_return_datetimes) {
                "TIMESTAMP '2026-11-28 10:20:30-08:00'");
 }
 
+/* Intervals are strings without their literals. */
+static VSQL_FUNCTION(macro_intervals) {
+  VSQL_ARG_INTERVAL(1, ym);
+  VSQL_ARG_INTERVAL(2, ds);
+  VSQL_ARG_INTERVAL(3, h);
+  char result[256];
+
+  snprintf(result, sizeof(result), "%s|%s|%s:%d:%d", ym, ds, h, (int)ym_len,
+           h_is_null);
+  VSQL_RETURN_VARCHAR(result);
+}
+
+UTEST_F(db, custom_function_macro_intervals) {
+  ASSERT_EQ(VSQL_CREATE_FUNCTION(
+                utest_fixture->dbc,
+                "CREATE FUNCTION macro_intervals(INTERVAL YEAR TO MONTH, "
+                "INTERVAL DAY(2) TO SECOND(3), INTERVAL HOUR) RETURNS "
+                "VARCHAR(200) LANGUAGE C NO SQL EXTERNAL",
+                macro_intervals),
+            SQL_SUCCESS);
+
+  ASSERT_EQ(run_sql(utest_fixture->stmt,
+                    "VALUES macro_intervals(INTERVAL '1-2' YEAR TO MONTH, "
+                    "INTERVAL '-3 04:05:06.5' DAY TO SECOND(3), "
+                    "CAST(NULL AS INTERVAL HOUR))"),
+            SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1),
+               "1-02|-3 04:05:06.500|:4:1");
+}
+
+static VSQL_FUNCTION(macro_return_intervals) {
+  VSQL_ARG_INTEGER(1, which);
+
+  if (which == 1) {
+    VSQL_RETURN_INTERVAL("1-2");
+  }
+  VSQL_RETURN_INTERVAL("INTERVAL '3 04:05:06.5' DAY TO SECOND");
+}
+
+UTEST_F(db, custom_function_macro_return_intervals) {
+  ASSERT_EQ(VSQL_CREATE_FUNCTION(utest_fixture->dbc,
+                                 "CREATE FUNCTION r_ym(INTEGER) RETURNS "
+                                 "INTERVAL YEAR TO MONTH LANGUAGE C NO SQL "
+                                 "EXTERNAL",
+                                 macro_return_intervals),
+            SQL_SUCCESS);
+  ASSERT_EQ(VSQL_CREATE_FUNCTION(utest_fixture->dbc,
+                                 "CREATE FUNCTION r_ds(INTEGER) RETURNS "
+                                 "INTERVAL DAY TO SECOND(1) LANGUAGE C NO SQL "
+                                 "EXTERNAL",
+                                 macro_return_intervals),
+            SQL_SUCCESS);
+
+  ASSERT_EQ(run_sql(utest_fixture->stmt,
+                    "VALUES CAST(r_ym(1) AS VARCHAR(50)) || ' ' || "
+                    "CAST(r_ds(2) AS VARCHAR(50))"),
+            SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1),
+               "INTERVAL '1-02' YEAR(2) TO MONTH "
+               "INTERVAL '3 04:05:06.5' DAY(2) TO SECOND(1)");
+}
+
 static VSQL_FUNCTION(macro_results) {
   VSQL_ARG_INTEGER(1, which);
 

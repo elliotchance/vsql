@@ -656,11 +656,131 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V412-01``
      - ``GENERATE_SERIES``.
 
-   * - ``V413``
-     - Session functions (see :doc:`functions-session`).
+   * - ``V415``
+     - Diagnostics functions (see :doc:`functions-diagnostics`).
 
-   * - ``V413-03``
+   * - ``V415-01``
      - ``ROW_COUNT``.
+
+   * - ``V415-02``
+     - ``TRANSACTION_ACTIVE``.
+
+   * - ``V415-03``
+     - ``RETURNED_SQLSTATE``.
+
+   * - ``V415-04``
+     - ``MESSAGE_TEXT``.
+
+   * - ``V415-05``
+     - ``DIAGNOSTICS(COMMAND_FUNCTION)``.
+
+   * - ``V415-06``
+     - ``DIAGNOSTICS(COMMAND_FUNCTION_CODE)``.
+
+   * - ``V415-07``
+     - ``DIAGNOSTICS(DYNAMIC_FUNCTION)``.
+
+   * - ``V415-08``
+     - ``DIAGNOSTICS(DYNAMIC_FUNCTION_CODE)``.
+
+   * - ``V415-09``
+     - ``DIAGNOSTICS(MORE)``.
+
+   * - ``V415-10``
+     - ``DIAGNOSTICS(NUMBER)``.
+
+   * - ``V415-11``
+     - ``DIAGNOSTICS(ROW_COUNT)``.
+
+   * - ``V415-12``
+     - ``DIAGNOSTICS(TRANSACTION_ACTIVE)``.
+
+   * - ``V415-13``
+     - ``DIAGNOSTICS(TRANSACTIONS_COMMITTED)``.
+
+   * - ``V415-14``
+     - ``DIAGNOSTICS(TRANSACTIONS_ROLLED_BACK)``.
+
+   * - ``V415-15``
+     - ``DIAGNOSTICS(CATALOG_NAME, n)``.
+
+   * - ``V415-16``
+     - ``DIAGNOSTICS(CLASS_ORIGIN, n)``.
+
+   * - ``V415-17``
+     - ``DIAGNOSTICS(COLUMN_NAME, n)``.
+
+   * - ``V415-18``
+     - ``DIAGNOSTICS(CONDITION_NUMBER, n)``.
+
+   * - ``V415-19``
+     - ``DIAGNOSTICS(CONNECTION_NAME, n)``.
+
+   * - ``V415-20``
+     - ``DIAGNOSTICS(CONSTRAINT_CATALOG, n)``.
+
+   * - ``V415-21``
+     - ``DIAGNOSTICS(CONSTRAINT_NAME, n)``.
+
+   * - ``V415-22``
+     - ``DIAGNOSTICS(CONSTRAINT_SCHEMA, n)``.
+
+   * - ``V415-23``
+     - ``DIAGNOSTICS(CURSOR_NAME, n)``.
+
+   * - ``V415-24``
+     - ``DIAGNOSTICS(MESSAGE_LENGTH, n)``.
+
+   * - ``V415-25``
+     - ``DIAGNOSTICS(MESSAGE_OCTET_LENGTH, n)``.
+
+   * - ``V415-26``
+     - ``DIAGNOSTICS(MESSAGE_TEXT, n)``.
+
+   * - ``V415-27``
+     - ``DIAGNOSTICS(PARAMETER_MODE, n)``.
+
+   * - ``V415-28``
+     - ``DIAGNOSTICS(PARAMETER_NAME, n)``.
+
+   * - ``V415-29``
+     - ``DIAGNOSTICS(PARAMETER_ORDINAL_POSITION, n)``.
+
+   * - ``V415-30``
+     - ``DIAGNOSTICS(RETURNED_SQLSTATE, n)``.
+
+   * - ``V415-31``
+     - ``DIAGNOSTICS(ROUTINE_CATALOG, n)``.
+
+   * - ``V415-32``
+     - ``DIAGNOSTICS(ROUTINE_NAME, n)``.
+
+   * - ``V415-33``
+     - ``DIAGNOSTICS(ROUTINE_SCHEMA, n)``.
+
+   * - ``V415-34``
+     - ``DIAGNOSTICS(SCHEMA_NAME, n)``.
+
+   * - ``V415-35``
+     - ``DIAGNOSTICS(SERVER_NAME, n)``.
+
+   * - ``V415-36``
+     - ``DIAGNOSTICS(SPECIFIC_NAME, n)``.
+
+   * - ``V415-37``
+     - ``DIAGNOSTICS(SUBCLASS_ORIGIN, n)``.
+
+   * - ``V415-38``
+     - ``DIAGNOSTICS(TABLE_NAME, n)``.
+
+   * - ``V415-39``
+     - ``DIAGNOSTICS(TRIGGER_CATALOG, n)``.
+
+   * - ``V415-40``
+     - ``DIAGNOSTICS(TRIGGER_NAME, n)``.
+
+   * - ``V415-41``
+     - ``DIAGNOSTICS(TRIGGER_SCHEMA, n)``.
 
    * - ``V501``
      - PostgreSQL functions (see :doc:`server`).

@@ -330,6 +330,9 @@ The other condition items (``PARAMETER_MODE``, ``PARAMETER_NAME``,
 ``ROUTINE_SCHEMA``, ``SPECIFIC_NAME``, ``TRIGGER_CATALOG``, ``TRIGGER_NAME``
 and ``TRIGGER_SCHEMA``) are always empty (or ``0``).
 
+Outside of a module, the same items are returned by ``DIAGNOSTICS`` and the
+other diagnostics functions (see :doc:`functions-diagnostics`).
+
 A number must be put in a ``SMALLINT``, ``INTEGER`` or ``BIGINT`` parameter, and
 a string in a ``CHARACTER`` or ``CHARACTER VARYING`` parameter (a string that
 doesn't fit is cut, and the ``SQLSTATE`` is ``01004``). ``GET DIAGNOSTICS ... =

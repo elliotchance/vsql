@@ -40,6 +40,7 @@ The functions are in these categories:
    functions-build.rst
    functions-conditional.rst
    functions-date-and-time.rst
+   functions-diagnostics.rst
    functions-error-and-gamma.rst
    functions-exponent-and-logarithm.rst
    functions-random.rst

@@ -57,6 +57,7 @@ fn new_ref[T](v T) &T {
 // contains it) is small. The parser copies each node of the syntax tree several
 // times as it's built.
 type NonparenthesizedValueExpressionPrimary = &AggregateFunction
+	| &DiagnosticsFunction
 	| &GreatestOrLeastFunction
 	| &Identifier
 	| &NextValueExpression
@@ -70,7 +71,8 @@ type NonparenthesizedValueExpressionPrimary = &AggregateFunction
 fn (e NonparenthesizedValueExpressionPrimary) pstr(params map[string]Value) string {
 	return match e {
 		ValueSpecification, &Identifier, &AggregateFunction, &RoutineInvocation, CaseExpression,
-		CaseOperand, CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, Subquery {
+		CaseOperand, CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, Subquery,
+		&DiagnosticsFunction {
 			e.pstr(params)
 		}
 	}
@@ -80,7 +82,7 @@ fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !CompileRe
 	match e {
 		ValueSpecification, &Identifier, &AggregateFunction, CaseExpression, CaseOperand,
 		CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, &RoutineInvocation,
-		Subquery {
+		Subquery, &DiagnosticsFunction {
 			return e.compile(mut c)!
 		}
 	}
@@ -251,6 +253,14 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 			// LEFT and RIGHT (V404-16 and V404-17) are functions as well as
 			// joins (see routine_name). Without a "(" it's a syntax error.
 			return NonparenthesizedValueExpressionPrimary(new_ref(p.routine_invocation()!))
+		}
+		token_diagnostics {
+			// "DIAGNOSTICS (" is always the DIAGNOSTICS function, rather than a
+			// routine named DIAGNOSTICS, which is a <non-reserved word>.
+			if p.peek_at(1) == token_operator_left_paren {
+				return NonparenthesizedValueExpressionPrimary(new_ref(p.diagnostics_function()!))
+			}
+			return p.column_reference_or_routine_invocation()!
 		}
 		token_null {
 			// ISO/IEC 9075-2:2023, 6.13, <cast specification> (V302-01)

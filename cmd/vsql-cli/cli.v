@@ -17,6 +17,12 @@ fn register_cli_command(mut cmd cli.Command) {
 		default_value: ['true']
 		description:   'Commit each statement that is not inside a START TRANSACTION (default true). The SQL standard has no autocommit, which is the same as -autocommit=false'
 	})
+	cli_cmd.add_flag(cli.Flag{
+		flag:          .string
+		name:          'history'
+		default_value: [default_history_path()]
+		description:   'The file that keeps the history of the statements entered in a terminal, which is shared by every session that uses it (default ~/.vsql_history). Up starts with its last statement, and each statement entered is appended to it'
+	})
 	cmd.add_command(cli_cmd)
 }
 
@@ -31,6 +37,7 @@ fn cli_command(cmd cli.Command) ! {
 	catalogs := if cmd.args.len > 1 { cmd.args[1..] } else { []string{} }
 	mut agent := vsql.new_agent(file, catalogs: catalogs)
 	autocommit := cmd.flags.get_bool('autocommit')!
+	history_path := cmd.flags.get_string('history')!
 
 	// Connecting before the first statement shows a problem with the file
 	// straight away.
@@ -41,7 +48,10 @@ fn cli_command(cmd cli.Command) ! {
 	//
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>
 	mut unfinished := ''
-	mut reader := new_line_reader()
+	mut reader := new_line_reader(history_path)
+	defer {
+		reader.close()
+	}
 	for {
 		// An empty string means there is no more input. This happens when the
 		// statements are being fed through a pipe like:

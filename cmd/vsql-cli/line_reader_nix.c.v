@@ -22,7 +22,9 @@ fn can_edit_lines() bool {
 	return columns > 0
 }
 
-fn (mut t Terminal) read_line(prompt string) !string {
+// init sets up readline the first time the terminal is used, which may be to
+// add the entries of the history file before the first line is read.
+fn (mut t Terminal) init() {
 	if t.rl.previous_lines.len == 0 {
 		// readline uses the first and last entries itself, the history is
 		// between them.
@@ -30,6 +32,10 @@ fn (mut t Terminal) read_line(prompt string) !string {
 		t.rl.skip_empty = true
 		os.signal_opt(.int, restore_terminal_and_exit) or {}
 	}
+}
+
+fn (mut t Terminal) read_line(prompt string) !string {
+	t.init()
 
 	// Raw mode without catching signals, so that ctrl+c still stops the shell
 	// (and rolls back an active transaction) instead of ending the input.
@@ -55,6 +61,7 @@ fn (mut t Terminal) read_line(prompt string) !string {
 }
 
 fn (mut t Terminal) add_history(entry string) {
+	t.init()
 	if t.rl.previous_lines.len > 2 && t.rl.previous_lines[1].string() == entry {
 		return
 	}

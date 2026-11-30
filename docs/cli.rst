@@ -96,12 +96,29 @@ In a terminal, the line being typed can be edited:
   line.
 - Up and down go through the statements entered before in the same session. A
   statement over many lines is one entry, with its lines joined by a space.
-  The history isn't kept after the shell stops.
+  The history is kept in a file, so it's shared with other sessions (see
+  below).
 - ctrl+d on an empty line ends the input, like ``exit``.
 
 When the input isn't a terminal (such as ``echo "VALUES 1;" | vsql cli``, or a
 script), plain lines are read, so the keys aren't interpreted. On Windows, the
 console's own line editing and history are used.
+
+In a terminal, the history is kept in ``~/.vsql_history``, so every session
+shares it. The history starts with the statements in the file, so up starts
+with the last one, and each statement entered is appended to the file as one
+line. A statement that's the same as the one before it isn't added again, and
+``exit`` isn't added. ``-history`` uses another file (which is created if it
+doesn't exist), and ``-history ''`` doesn't use a file:
+
+.. code-block:: text
+
+   $ vsql cli -history ./project_history test.vsql
+
+If the file can't be written, a warning is shown when the shell starts and the
+statements aren't saved for the rest of the session, so the shell has to be
+restarted after fixing it. The file isn't used when the input isn't a terminal,
+so scripts don't add to it, or on Windows.
 
 The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
 "Direct invocation of SQL"):

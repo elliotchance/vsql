@@ -1948,14 +1948,20 @@ no equivalent, and neither does adding a number of days to a ``DATE``.
 age
 ^^^
 
-.. code-block:: text
-
-  age(timestamp, timestamp) → interval
-  age(timestamp) → interval
-
 Returns the interval between two timestamps (or from a timestamp to midnight today) in years, months and days.
 
-No equivalent.
+.. code-block:: sql
+
+  -- age(timestamp, timestamp) → interval
+  VALUES AGE(/*timestamp*/, /*timestamp*/);
+  -- age(timestamp '2024-03-15', timestamp '1990-01-20')
+  VALUES AGE(TIMESTAMP '2024-03-15 00:00:00', TIMESTAMP '1990-01-20 00:00:00');
+  -- COL1: 34-01
+
+  -- age(timestamp) → interval
+  VALUES AGE(/*timestamp*/);
+
+The result is an ``INTERVAL YEAR(8) TO MONTH``, without the days (PostgreSQL gives ``34 years 1 mon 24 days``), since vsql has a year-month and a day-time interval (as in the SQL standard) that can't be mixed. The years and months are the same as PostgreSQL's.
 
 ``age(xid)`` (see System Information Functions) has no equivalent either.
 

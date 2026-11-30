@@ -33,6 +33,9 @@ Every function, in alphabetical order:
    * - :ref:`ACOS <functions-trigonometric:ACOS>`
      - Inverse (arc) cosine
      - Trigonometric
+   * - :ref:`AGE <functions-date-and-time:AGE>`
+     - Years and months between two timestamps
+     - Date and Time
    * - :ref:`ANY <functions-aggregate:ANY>`
      - ``TRUE`` if any value is ``TRUE``
      - Aggregate

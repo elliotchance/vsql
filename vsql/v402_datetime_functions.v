@@ -69,6 +69,18 @@ fn register_datetime_funcs(mut conn Connection) ! {
 			vsql_to_timestamp,
 		], [], false})!
 	}
+
+	// AGE (V402-23) is the whole years and months between two timestamps, or
+	// from a timestamp to midnight today. A DATE is implicitly cast to a
+	// TIMESTAMP. AGE(a) depends on the current date, so it's NOT DETERMINISTIC.
+	for source in [timestamp6, timestamptz6] {
+		conn.register_func(Func{'AGE', [source, source], false, func_age, age_type, false, true, [
+			vsql_age,
+		], [], false})!
+		conn.register_func(Func{'AGE', [source], false, func_age, age_type, false, false, [
+			vsql_age,
+		], [], false})!
+	}
 }
 
 // The range of TO_TIMESTAMP, in microseconds since 1970-01-01 00:00:00 UTC. It's
@@ -118,6 +130,52 @@ fn func_to_timestamp(_ FunctionContext, args []Value) !Value {
 			time_value: box_time(time_from_micros(typ, 0, big_integer_to_i64(micros)))
 		}
 	}
+}
+
+// age_type is the type of AGE. PostgreSQL's age is one interval of years,
+// months and days, but a vsql (and SQL standard) interval can't have both
+// months and days, so the days are left out.
+const age_type = new_interval_type(IntervalQualifier{.year, .month, max_interval_leading_precision, 0})
+
+// func_age is the number of whole months from b to a (or from a to midnight
+// today) as an INTERVAL YEAR TO MONTH. It's the difference of the years and
+// months, less one when the rest of a (its day and time) is before the rest of
+// b. That's the same as the years and months of PostgreSQL's age. When a is
+// before b it's negative, the same as -AGE(b, a). Values WITH TIME ZONE are
+// compared in the session's time zone, like PostgreSQL.
+fn func_age(ctx FunctionContext, args []Value) !Value {
+	_, session_time_zone := ctx.statement_timestamp()
+	mut times := []time.Time{}
+	if args.len == 1 {
+		today := ctx.current_timestamp()!.time_value().t
+		times << new_lenient_time(today.year, today.month, today.day, 0, 0, 0, 0)
+	}
+	for arg in args {
+		v := arg.time_value()
+		times << if v.typ.typ == .is_timestamp_with_time_zone {
+			v.t.add(time.minute * i64(session_time_zone - v.time_zone))
+		} else {
+			v.t
+		}
+	}
+
+	a, b := times[0], times[1]
+	months := if a.unix_nano() < b.unix_nano() { -age_months(b, a) } else { age_months(a, b) }
+
+	return new_interval_value(age_type, interval_from_big(big.integer_from_i64(months),
+		age_type.interval_qualifier())!)
+}
+
+// age_months is the number of whole months from b to a, where a isn't before b.
+fn age_months(a time.Time, b time.Time) i64 {
+	mut months := i64(a.year - b.year) * 12 + a.month - b.month
+	a_rest := ((i64(a.day) * 24 + a.hour) * 60 + a.minute) * 60 + a.second
+	b_rest := ((i64(b.day) * 24 + b.hour) * 60 + b.minute) * 60 + b.second
+	if a_rest < b_rest || (a_rest == b_rest && a.nanosecond < b.nanosecond) {
+		months--
+	}
+
+	return months
 }
 
 // func_last_day is the last day of the month of a DATE or TIMESTAMP, as a DATE.
@@ -234,6 +292,7 @@ fn make_datetime_microseconds(second Value) !i64 {
 // datetime_arg_names are the names of the parameters of the functions in this
 // file (see builtin_arg_names).
 const datetime_arg_names = {
+	'AGE':              ['A', 'B']
 	'LAST_DAY':         ['SOURCE']
 	'MAKE_DATE':        ['YEARS', 'MONTHS', 'DAYS']
 	'MAKE_TIME':        ['HOURS', 'MINUTES', 'SECONDS']

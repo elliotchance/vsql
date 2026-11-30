@@ -158,6 +158,7 @@ import arrays
 // V402-20: DATE_TRUNC.
 // V402-21: MAKE_INTERVAL.
 // V402-22: LAST_DAY.
+// V402-23: AGE.
 // V402-24: TO_TIMESTAMP.
 //
 // V403: Mathematical functions.
@@ -379,6 +380,7 @@ const vsql_make_timestamptz = 'V402-12'
 const vsql_date_trunc = 'V402-20'
 const vsql_make_interval = 'V402-21'
 const vsql_last_day = 'V402-22'
+const vsql_age = 'V402-23'
 const vsql_to_timestamp = 'V402-24'
 const vsql_mod_not_integer = 'V403-01'
 const vsql_round = 'V403-02'

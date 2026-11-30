@@ -1235,6 +1235,11 @@ fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_rout
 			|| f.is_vsql_routine() != vsql_routine {
 			continue
 		}
+		// The value and key of ARG_MIN and ARG_MAX can be any type, so only the
+		// number of arguments is used to find them (V405-07 and V405-08).
+		if f.is_agg && f.name in arg_extreme_functions {
+			return f
+		}
 
 		mut cost := 0
 		for i, t in arg_types {

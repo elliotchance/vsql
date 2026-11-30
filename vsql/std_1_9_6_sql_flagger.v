@@ -208,6 +208,8 @@ import arrays
 // V405-04: BIT_AND.
 // V405-05: BIT_OR.
 // V405-06: BIT_XOR.
+// V405-07: ARG_MIN.
+// V405-08: ARG_MAX.
 //
 // V406: Binary string functions.
 // V406-01: BINARY_TO_HEX.
@@ -415,6 +417,8 @@ const vsql_median = 'V405-03'
 const vsql_bit_and = 'V405-04'
 const vsql_bit_or = 'V405-05'
 const vsql_bit_xor = 'V405-06'
+const vsql_arg_min = 'V405-07'
+const vsql_arg_max = 'V405-08'
 const vsql_binary_to_hex = 'V406-01'
 const vsql_hex_to_binary = 'V406-02'
 const vsql_binary_to_base64 = 'V406-03'

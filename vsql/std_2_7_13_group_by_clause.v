@@ -231,6 +231,27 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 					set := filter_rows(mut c, aggregate.filter, group)!
 					arg := aggregate.args[0].compile(mut c)!
 
+					// A row of ARG_MIN or ARG_MAX is eliminated if its key is
+					// NULL, but not if only its value is (V405-07 and V405-08).
+					if aggregate.function_name in arg_extreme_functions {
+						key_arg := aggregate.args[1].compile(mut c)!
+						mut values := []Value{}
+						mut keys := []Value{}
+						for row in set {
+							k := key_arg.run(mut o.conn, row, o.params)!
+							if k.is_null {
+								null_eliminated = true
+								continue
+							}
+							values << arg.run(mut o.conn, row, o.params)!
+							keys << k
+						}
+
+						final_rows[i].data.set(key, eval_arg_extreme(o.conn, aggregate.function_name,
+							values, keys, arg.typ)!)
+						continue
+					}
+
 					// A row of a binary set function is eliminated if either of its
 					// values is NULL (GR 8.a).
 					if aggregate.args.len == 2 {

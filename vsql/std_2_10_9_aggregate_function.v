@@ -473,7 +473,8 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 
 // named_aggregate_functions are the general set functions that are named by an
 // identifier rather than a reserved word, so they're a routine_invocation.
-const named_aggregate_functions = ['PRODUCT', 'MEDIAN', 'BIT_AND', 'BIT_OR', 'BIT_XOR']
+const named_aggregate_functions = ['PRODUCT', 'MEDIAN', 'BIT_AND', 'BIT_OR', 'BIT_XOR', 'ARG_MIN',
+	'ARG_MAX']
 
 // named_aggregate_features are the vsql extensions that flag each of the
 // named_aggregate_functions.
@@ -483,6 +484,37 @@ const named_aggregate_features = {
 	'BIT_AND': [vsql_bit_and]
 	'BIT_OR':  [vsql_bit_or]
 	'BIT_XOR': [vsql_bit_xor]
+	'ARG_MIN': [vsql_arg_min]
+	'ARG_MAX': [vsql_arg_max]
+}
+
+// arg_extreme_functions are ARG_MIN and ARG_MAX (V405-07 and V405-08), which
+// have a value and a key of any type (see best_function).
+const arg_extreme_functions = ['ARG_MIN', 'ARG_MAX']
+
+// eval_arg_extreme is ARG_MIN or ARG_MAX of the values and keys of one group,
+// which are the rows where the key isn't NULL, and typ is the type of the
+// value. The result is the value of the row with the lowest (or highest) key,
+// even if that value is NULL. When several rows have that key, it's the first
+// of them, which depends on how the rows were read, like ANY_VALUE.
+fn eval_arg_extreme(conn &Connection, name string, values []Value, keys []Value, typ Type) !Value {
+	if keys.len == 0 {
+		return Value{
+			typ:     set_function_type(name, typ)
+			is_null: true
+		}
+	}
+
+	// The keys are compared like MAX and MIN.
+	want := if name == 'ARG_MAX' { CompareResult.is_greater } else { CompareResult.is_less }
+	mut best := 0
+	for i in 1 .. keys.len {
+		if compare(conn, keys[i], keys[best])! == want {
+			best = i
+		}
+	}
+
+	return values[best]
 }
 
 // eval_bitwise is BIT_AND, BIT_OR or BIT_XOR of the (non-null) integer values,
@@ -1537,7 +1569,8 @@ fn eval_decfloat_set_function(name string, values []Value, typ Type) !Value {
 }
 
 // register_aggregate_funcs registers the aggregate functions, including the
-// vsql extensions PRODUCT, MEDIAN, BIT_AND, BIT_OR and BIT_XOR (V405).
+// vsql extensions PRODUCT, MEDIAN, BIT_AND, BIT_OR, BIT_XOR, ARG_MIN and
+// ARG_MAX (V405).
 fn register_aggregate_funcs(mut conn Connection) ! {
 	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
 
@@ -1597,6 +1630,20 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 			arg_types:   [double_precision, double_precision]
 			is_agg:      true
 			return_type: set_function_type(name, double_precision)
+		})!
+	}
+
+	// ARG_MIN and ARG_MAX accept a value and a key of any type, so they're
+	// registered once with two arguments, which are only used for the number of
+	// arguments (see best_function). The result has the type of the value (see
+	// set_function_type).
+	for name in arg_extreme_functions {
+		conn.register_func(Func{
+			name:        name
+			arg_types:   [double_precision, double_precision]
+			is_agg:      true
+			return_type: double_precision
+			features:    named_aggregate_features[name]
 		})!
 	}
 }

@@ -39,6 +39,12 @@ Every function, in alphabetical order:
    * - :ref:`ANY_VALUE <functions-aggregate:ANY_VALUE>`
      - Any one value of the group
      - Aggregate
+   * - :ref:`ARG_MAX <functions-aggregate:ARG_MAX>`
+     - Value of the row with the highest key
+     - Aggregate
+   * - :ref:`ARG_MIN <functions-aggregate:ARG_MIN>`
+     - Value of the row with the lowest key
+     - Aggregate
    * - :ref:`ASIN <functions-trigonometric:ASIN>`
      - Inverse (arc) sine
      - Trigonometric

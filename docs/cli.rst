@@ -156,6 +156,67 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
    vsql> COMMIT;
    COMMIT (0 ms)
 
+``-format`` changes how the rows of a result are shown:
+
+- ``table`` is the default.
+- ``json`` is an array of objects with the column names as keys, with each
+  value on its own line (the same as ``vsql out -format json``).
+- ``compactjson`` is the same as ``json`` on one line.
+- ``csv`` and ``tsv`` are the same as ``vsql out -format csv`` and
+  ``vsql out -format tsv``.
+- ``sqlite`` is the values separated by ``|``, without padding or quotes, like
+  the list mode of ``sqlite3``. It's shorter than a ``table``, but a value with
+  a ``|`` in it can't be told apart.
+
+The JSON values are the same as ``vsql out`` (see :ref:`cli:out`): integers are
+numbers, booleans are ``true`` or ``false``, ``NULL`` and ``UNKNOWN`` are
+``null``, and everything else is a string:
+
+.. code-block:: text
+
+   $ vsql cli -format json test.vsql
+   vsql> SELECT * FROM foo;
+   [
+     {
+       "A": 1234
+     },
+     {
+       "A": 5678
+     }
+   ]
+   2 rows (0 ms)
+
+   $ vsql cli -format compactjson test.vsql
+   vsql> SELECT * FROM foo;
+   [{"A":1234},{"A":5678}]
+   2 rows (0 ms)
+
+``-no-column-names`` leaves out the column names. For a ``table``, that's the
+first two lines. For ``csv``, ``tsv`` and ``sqlite``, it's the first line. For
+``json`` and ``compactjson``, each row is an array of its values instead of an
+object:
+
+.. code-block:: text
+
+   $ vsql cli -format sqlite -no-column-names test.vsql
+   vsql> SELECT * FROM foo;
+   1234|a
+   5678|b
+   2 rows (0 ms)
+
+   $ vsql cli -format compactjson -no-column-names test.vsql
+   vsql> SELECT * FROM foo;
+   [[1234,"a"],[5678,"b"]]
+   2 rows (0 ms)
+
+``-null`` changes how a ``NULL`` is shown in a ``table``, ``csv``, ``tsv`` or
+``sqlite``, which is ``NULL`` by default. In JSON it's always ``null``, so
+``-null`` is an error with ``json`` or ``compactjson``:
+
+.. code-block:: text
+
+   $ vsql cli -format csv -null '' test.vsql
+
 Any other files after the first one are attached as more catalogs (see
 :doc:`catalogs-and-schemas`). Each catalog is named after its file, up to the
 first ``.``, and the name needs double quotes if it isn't upper case:
@@ -487,11 +548,11 @@ Options must be before the file. These can be used with each ``-format``:
      -
      -
      -
-   * - ``-no-header``
+   * - ``-no-column-names``
      -
      - ✅
      - ✅
-     -
+     - ✅
    * - ``-no-schema``
      - ✅
      -
@@ -540,8 +601,9 @@ The options are:
 - ``-include``: Only include the objects that match this pattern. It can be used
   more than once. Without it, all objects are included, which is the same as
   ``*.*``. It's an error if a pattern doesn't match anything.
-- ``-no-header``: With ``csv`` or ``tsv``, leave out the first line of column
-  names.
+- ``-no-column-names``: With ``csv`` or ``tsv``, leave out the first line of
+  column names. With ``json``, each row is an array of its values instead of an
+  object.
 - ``-no-schema``: With ``sql``, leave the schema out of every name and don't write
   ``CREATE SCHEMA``, so everything is loaded into the current schema. Tables or
   sequences with the same name in different schemas will have the same name in

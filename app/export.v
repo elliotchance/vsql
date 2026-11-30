@@ -23,7 +23,7 @@ struct ExportPayload {
 	// query and params (P1, P2, etc) are for the other formats.
 	query                string
 	params               []string
-	no_header            bool
+	no_column_names      bool
 	null_value           string
 	no_transaction       bool
 	create_public_schema bool
@@ -336,8 +336,8 @@ fn export_command(payload ExportPayload, objects []ExportObject, path string) Ex
 	if payload.format != 'sql' {
 		before << ['-format', payload.format]
 		if payload.format != 'json' {
-			if payload.no_header {
-				after << '-no-header'
+			if payload.no_column_names {
+				after << '-no-column-names'
 			}
 			if payload.null_value != '' {
 				after << ['-null', payload.null_value]
@@ -488,7 +488,7 @@ fn export_form(form urllib.Values, source string) ExportPayload {
 		selected:             form.get_all('export_object')
 		query:                form.get('export_query') or { '' }
 		params:               params
-		no_header:            (form.get('export_no_header') or { '' }) != ''
+		no_column_names:      (form.get('export_no_column_names') or { '' }) != ''
 		null_value:           form.get('export_null') or { '' }
 		no_transaction:       (form.get('export_no_transaction') or { '' }) != ''
 		create_public_schema: (form.get('export_create_public_schema') or { '' }) != ''
@@ -560,8 +560,8 @@ fn (a &App) write_export(mut sb strings.Builder, mut conn vsql.Connection, tab T
 		sb.write_string(export_param_input(i + 1, payload.params[i] or { '' }))
 	}
 	sb.write_string('</div></div>')
-	no_header := if payload.no_header { ' checked' } else { '' }
-	sb.write_string('<div class="export-delimited" data-formats="csv tsv"><label><input type="checkbox" name="export_no_header" value="1"${no_header}>No header</label>')
+	no_column_names := if payload.no_column_names { ' checked' } else { '' }
+	sb.write_string('<div class="export-delimited" data-formats="csv tsv"><label><input type="checkbox" name="export_no_column_names" value="1"${no_column_names}>No column names</label>')
 	sb.write_string('<label>NULL is written as <input name="export_null" spellcheck="false" value="${html_escape(payload.null_value)}" placeholder="empty"></label></div>')
 
 	sb.write_string('<div class="create-actions"><button type="submit" name="export_run" value="1" class="create">Export</button></div></div></form>')

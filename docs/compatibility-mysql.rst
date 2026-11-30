@@ -2738,7 +2738,7 @@ Returns how many rows the last statement changed.
   -- msg: UPDATE 2
   -- COL1: 2
 
-See :ref:`ROW_COUNT <functions-session:ROW_COUNT>`. It's 0 after a query,
+See :ref:`ROW_COUNT <functions-diagnostics:ROW_COUNT>`. It's 0 after a query,
 where MySQL has -1.
 
 SCHEMA

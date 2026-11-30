@@ -200,9 +200,11 @@ mut:
 	// last_vacuum_analyze are the rows of VSQL.LAST_VACUUM_ANALYZE, from the
 	// last VACUUM ANALYZE of this connection (see VacuumStatement.analyze).
 	last_vacuum_analyze [][]Value
-	// row_count is the number of rows that the last statement of this
-	// connection inserted, updated or deleted (see ROW_COUNT).
-	row_count i64
+	// diagnostics is the diagnostics area of the last statement of this
+	// connection, and statement_diagnostics is kept while a statement runs
+	// until it replaces it (see begin_diagnostics).
+	diagnostics           DiagnosticsArea
+	statement_diagnostics StatementDiagnostics
 	// cancel_state is whether a statement is executing (statement_running) and
 	// whether it's been asked to stop (statement_canceled), see cancel. It's
 	// changed by other threads, so it's only used atomically.
@@ -936,7 +938,10 @@ fn has_next_value(tokens []Token) bool {
 // it's executed.
 pub fn (mut conn Connection) prepare(sql_stmt string) !PreparedStmt {
 	mut prepared := conn.parse(sql_stmt)!
-	prepared.resolve_names()!
+	prepared.resolve_names() or {
+		conn.statement_failed(err)
+		return err
+	}
 
 	return prepared
 }
@@ -945,6 +950,13 @@ pub fn (mut conn Connection) prepare(sql_stmt string) !PreparedStmt {
 // resolving the names that it uses. Executing it resolves them, so a statement
 // that's executed straight away (such as by query) doesn't need to do it first.
 pub fn (mut conn Connection) parse(sql_stmt string) !PreparedStmt {
+	return conn.parse_statement(sql_stmt) or {
+		conn.statement_failed(err)
+		return err
+	}
+}
+
+fn (mut conn Connection) parse_statement(sql_stmt string) !PreparedStmt {
 	t := start_timer()
 	parsed := conn.parse_cached(sql_stmt)!
 	elapsed_parse := t.elapsed()

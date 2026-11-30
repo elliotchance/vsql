@@ -34,9 +34,23 @@ pub:
 //
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2, 6.b.i and 8.a; ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 13.a and 22
 pub fn (mut conn Connection) direct(sql_stmt string, options DirectOptions) !Result {
+	// The statement replaces the diagnostics area when it finishes, even when
+	// it can't be parsed (see begin_diagnostics).
+	conn.begin_diagnostics()
+	result := conn.direct_statement(sql_stmt, options) or {
+		conn.end_diagnostics(0, err)
+		return err
+	}
+	conn.end_diagnostics(result.row_count(), none)
+
+	return result
+}
+
+fn (mut conn Connection) direct_statement(sql_stmt string, options DirectOptions) !Result {
 	text := direct_statement_text(sql_stmt)!
 	tokens := tokenize(text)!
 	mut prepared := conn.parse(text)!
+	conn.set_command_function(prepared)
 	check_direct_parameters(tokens)!
 	check_direct_query(prepared.stmt)!
 

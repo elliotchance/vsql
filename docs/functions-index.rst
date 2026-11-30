@@ -183,6 +183,9 @@ Every function, in alphabetical order:
    * - :ref:`DENSE_RANK <functions-aggregate:DENSE_RANK>`
      - Rank of a hypothetical row, without gaps
      - Aggregate
+   * - :ref:`DIAGNOSTICS <functions-diagnostics:DIAGNOSTICS>`
+     - Any item of the diagnostics area of the previous statement
+     - Diagnostics
    * - :ref:`ENDS_WITH <functions-string:ENDS_WITH>`
      - Whether a string ends with a suffix
      - String
@@ -303,6 +306,9 @@ Every function, in alphabetical order:
    * - :ref:`MEDIAN <functions-aggregate:MEDIAN>`
      - Middle value
      - Aggregate
+   * - :ref:`MESSAGE_TEXT <functions-diagnostics:MESSAGE_TEXT>`
+     - Message of an error or warning of the previous statement
+     - Diagnostics
    * - :ref:`MIN <functions-aggregate:MIN>`
      - Minimum value
      - Aggregate
@@ -405,6 +411,9 @@ Every function, in alphabetical order:
    * - :ref:`REPLACE <functions-string:REPLACE>`
      - Replace every occurrence in a string
      - String
+   * - :ref:`RETURNED_SQLSTATE <functions-diagnostics:RETURNED_SQLSTATE>`
+     - SQLSTATE of an error or warning of the previous statement
+     - Diagnostics
    * - :ref:`REVERSE <functions-string:REVERSE>`
      - Characters or octets in the opposite order
      - String
@@ -414,9 +423,9 @@ Every function, in alphabetical order:
    * - :ref:`ROUND <functions-rounding:ROUND>`
      - Round to the nearest integer or decimal place
      - Rounding
-   * - :ref:`ROW_COUNT <functions-session:ROW_COUNT>`
+   * - :ref:`ROW_COUNT <functions-diagnostics:ROW_COUNT>`
      - Rows changed by the previous statement
-     - Session
+     - Diagnostics
    * - :ref:`RPAD <functions-string:RPAD>`
      - Pad the end of a string
      - String
@@ -465,6 +474,9 @@ Every function, in alphabetical order:
    * - :ref:`TO_TIMESTAMP <functions-date-and-time:TO_TIMESTAMP>`
      - Timestamp from a Unix epoch
      - Date and Time
+   * - :ref:`TRANSACTION_ACTIVE <functions-diagnostics:TRANSACTION_ACTIVE>`
+     - Whether a transaction is active after the previous statement
+     - Diagnostics
    * - :ref:`TRANSLATE <functions-string:TRANSLATE>`
      - Replace or remove single characters
      - String

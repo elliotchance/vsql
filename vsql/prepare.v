@@ -100,18 +100,16 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 			cancel_state.store(statement_idle)
 		}
 	}
+
+	// The statement replaces the diagnostics area when it finishes (see
+	// begin_diagnostics).
+	c.begin_diagnostics()
+	c.set_command_function(p)
 	result := p.query_frame(params) or {
-		if outermost {
-			c.row_count = 0
-		}
+		c.end_diagnostics(0, err)
 		return err
 	}
-
-	// The row count of the outermost statement is what ROW_COUNT() returns
-	// (see func_row_count), and a statement that fails has no rows.
-	if outermost {
-		c.row_count = result.row_count()
-	}
+	c.end_diagnostics(result.row_count(), none)
 
 	return result
 }

@@ -108,7 +108,7 @@ Returns the number of rows that the last INSERT, UPDATE or DELETE on the connect
   -- msg: UPDATE 2
   -- COL1: 2
 
-See :ref:`ROW_COUNT <functions-session:ROW_COUNT>`. It's 0 after any other
+See :ref:`ROW_COUNT <functions-diagnostics:ROW_COUNT>`. It's 0 after any other
 statement, where SQLite keeps the count of the last INSERT, UPDATE or DELETE.
 
 char

@@ -854,7 +854,8 @@ The number of diagnostic conditions isn't valid.
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``35000`` is returned when the ``DIAGNOSTICS SIZE`` of :doc:`set-transaction`
-or :doc:`start-transaction` is less than 1.
+or :doc:`start-transaction` is less than 1, or when the condition number of a
+diagnostics function (see :doc:`functions-diagnostics`) is less than 1.
 
 Class ``3B``: Savepoint Exception
 ---------------------------------

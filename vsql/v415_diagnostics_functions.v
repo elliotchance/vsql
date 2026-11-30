@@ -1,0 +1,382 @@
+module vsql
+
+import math
+
+// The diagnostics functions (V415-01 to V415-41) read the diagnostics area of
+// the previous statement of the connection, like a <get diagnostics
+// statement> in an SQL-client module: ROW_COUNT, TRANSACTION_ACTIVE,
+// RETURNED_SQLSTATE, MESSAGE_TEXT and DIAGNOSTICS, which reads any statement or
+// condition information item by its name.
+//
+// The statement that calls one replaces the diagnostics area when it finishes,
+// so they're NOT DETERMINISTIC.
+//
+// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 7
+
+// DiagnosticsArea is the diagnostics area of a statement, which is replaced by
+// each statement of the connection that isn't run by another statement. The
+// conditions are the exception condition (if the statement failed) followed by
+// the warnings: no data (02000) first, then the others in the order that they
+// were raised. ROW_COUNT is the same as SQLRowCount in libvsql.
+//
+// ISO/IEC 9075-2:2023, 4.38, Diagnostics area
+// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.a, 2.b, 2.f, 2.h, 2.i, 2.j and 3
+struct DiagnosticsArea {
+	command_function         string
+	command_function_code    int
+	row_count                i64
+	transactions_committed   int
+	transactions_rolled_back int
+	transaction_active       bool
+	conditions               []IError
+	more                     bool
+}
+
+// StatementDiagnostics is what's needed to make the diagnostics area of the
+// statement that's running. depth is how many statements (or parts of one,
+// such as Connection.direct) are running, so a statement that's run by another
+// one doesn't replace the diagnostics area. The warnings (and more_conditions)
+// of the connection from before the statement are kept until it finishes,
+// since Connection.warnings collects the warnings of every statement until
+// clear_warnings.
+struct StatementDiagnostics {
+mut:
+	depth                 int
+	warnings              []IError
+	more                  bool
+	was_active            bool
+	command_function      string
+	command_function_code int
+	has_command           bool
+	is_rollback           bool
+}
+
+// begin_diagnostics is called when a statement starts, and end_diagnostics when
+// it finishes.
+fn (mut conn Connection) begin_diagnostics() {
+	if conn.statement_diagnostics.depth == 0 {
+		conn.statement_diagnostics = StatementDiagnostics{
+			warnings:   conn.warnings
+			more:       conn.more_conditions
+			was_active: conn.in_transaction()
+		}
+		conn.warnings = []IError{}
+		conn.more_conditions = false
+	}
+	conn.statement_diagnostics.depth++
+}
+
+// set_command_function identifies the statement that's running, for the
+// COMMAND_FUNCTION of its diagnostics area.
+fn (mut conn Connection) set_command_function(p PreparedStmt) {
+	if !conn.statement_diagnostics.has_command {
+		conn.statement_diagnostics.command_function, conn.statement_diagnostics.command_function_code = p.command_function()
+		conn.statement_diagnostics.has_command = true
+		conn.statement_diagnostics.is_rollback = p.rollback_savepoint() == ''
+	}
+}
+
+// statement_failed replaces the diagnostics area for a statement that couldn't
+// be parsed or prepared, unless it's part of another statement.
+fn (mut conn Connection) statement_failed(err IError) {
+	if conn.statement_diagnostics.depth == 0 {
+		conn.begin_diagnostics()
+		conn.end_diagnostics(0, err)
+	}
+}
+
+// end_diagnostics replaces the diagnostics area when the outermost statement
+// finishes, with err when it failed. A COMMIT commits an SQL-transaction, and a
+// ROLLBACK (without TO SAVEPOINT), or an error that ends the SQL-transaction,
+// rolls one back. When there are more conditions than the DIAGNOSTICS SIZE, the
+// most recent warnings are kept.
+fn (mut conn Connection) end_diagnostics(row_count i64, err ?IError) {
+	conn.statement_diagnostics.depth--
+	if conn.statement_diagnostics.depth > 0 {
+		return
+	}
+
+	s := conn.statement_diagnostics
+	warnings := conn.warnings
+	more := conn.more_conditions
+	conn.warnings = s.warnings
+	conn.more_conditions = s.more || more
+	for warning in warnings {
+		conn.add_warning(warning)
+	}
+
+	mut conditions := []IError{}
+	if e := err {
+		conditions << e
+	}
+	mut ordered := warnings.filter(sqlstate_from_int(it.code()).starts_with('02'))
+	ordered << warnings.filter(!sqlstate_from_int(it.code()).starts_with('02'))
+	keep := math.min(ordered.len, conn.condition_area_limit - conditions.len)
+	conditions << ordered[ordered.len - keep..]
+
+	failed := err != none
+	active := conn.in_transaction()
+	conn.diagnostics = DiagnosticsArea{
+		command_function:         s.command_function
+		command_function_code:    s.command_function_code
+		row_count:                row_count
+		transactions_committed:   if !failed && s.command_function_code == 11 { 1 } else { 0 }
+		transactions_rolled_back: if (!failed && s.command_function_code == 62 && s.is_rollback)
+			|| (failed && s.was_active && !active) {
+			1
+		} else {
+			0
+		}
+		transaction_active:       active
+		conditions:               conditions
+		more:                     more || keep < ordered.len
+	}
+	conn.statement_diagnostics = StatementDiagnostics{}
+}
+
+// diagnostics_arg_names are the names of the parameters of the functions in
+// this file (see builtin_arg_names).
+const diagnostics_arg_names = {
+	'MESSAGE_TEXT':      ['N']
+	'RETURNED_SQLSTATE': ['N']
+}
+
+fn register_diagnostics_funcs(mut conn Connection) ! {
+	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
+	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+
+	conn.register_func(Func{'ROW_COUNT', [], false, func_row_count, bigint, false, false, [
+		vsql_row_count,
+	], [], false})!
+	conn.register_func(Func{'TRANSACTION_ACTIVE', [], false, func_transaction_active, bigint, false, false, [
+		vsql_transaction_active,
+	], [], false})!
+	for args in [[]Type{}, [bigint]] {
+		conn.register_func(Func{'RETURNED_SQLSTATE', args, false, func_returned_sqlstate, varchar, false, false, [
+			vsql_returned_sqlstate,
+		], [], false})!
+		conn.register_func(Func{'MESSAGE_TEXT', args, false, func_message_text, varchar, false, false, [
+			vsql_message_text,
+		], [], false})!
+	}
+}
+
+// DiagnosticsFunction is DIAGNOSTICS(item) for a statement information item,
+// or DIAGNOSTICS(item, n) for a condition information item, where the item is
+// its name in a <get diagnostics statement>. Each item is flagged by its own
+// code, from V415-05 (see vsql_diagnostics_items).
+struct DiagnosticsFunction {
+	item   string
+	number ?ValueExpression
+}
+
+// diagnostics_function is DIAGNOSTICS(item) or DIAGNOSTICS(item, n) (V415-05 to
+// V415-41), which reads an item of the diagnostics area of the previous
+// statement, by its name in a <get diagnostics statement>. The item is a name
+// rather than an expression, so its type is known (see new_diagnostics_function).
+fn (mut p Parser) diagnostics_function() !DiagnosticsFunction {
+	p.expect(token_diagnostics)!
+	p.expect(token_operator_left_paren)!
+	item := p.identifier()!
+	mut number := ?ValueExpression(none)
+	if p.accept(token_operator_comma) {
+		number = p.value_expression()!
+	}
+	p.expect(token_operator_right_paren)!
+
+	return new_diagnostics_function(mut p, item, number)!
+}
+
+// new_diagnostics_function is a syntax error when the item isn't the name of a
+// statement or condition information item, or when it has a condition number
+// and it's a statement information item (or the other way around).
+//
+// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, Format
+fn new_diagnostics_function(mut p Parser, item IdentifierChain, number ?ValueExpression) !DiagnosticsFunction {
+	name := item.identifier.to_upper()
+	index := vsql_diagnostics_items.index(name)
+	if index < 0 {
+		return sqlstate_42601('DIAGNOSTICS has no item ${item.identifier}')
+	}
+	is_statement := name in statement_information_items
+	if is_statement && number != none {
+		return sqlstate_42601('DIAGNOSTICS(${name}) is a statement information item, so it cannot have a condition number')
+	}
+	if !is_statement && number == none {
+		return sqlstate_42601('DIAGNOSTICS(${name}, n) is a condition information item, so it needs a condition number')
+	}
+	p.flag('V415-${index + 5:02}')
+
+	return DiagnosticsFunction{name, number}
+}
+
+fn (e DiagnosticsFunction) pstr(params map[string]Value) string {
+	if number := e.number {
+		return 'DIAGNOSTICS(${e.item}, ${number.pstr(params)})'
+	}
+
+	return 'DIAGNOSTICS(${e.item})'
+}
+
+// compile gives the result the type of the item: BIGINT for an exact numeric
+// item, and CHARACTER VARYING for the others. The condition number must be
+// exact numeric with a scale of 0 (zero). It's NOT DETERMINISTIC, like the
+// other diagnostics functions.
+//
+// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, Syntax Rules, 1 and 3
+fn (e DiagnosticsFunction) compile(mut c Compiler) !CompileResult {
+	c.check_deterministic('non-deterministic function DIAGNOSTICS')!
+	c.conn.vary_subqueries(0)
+
+	mut number := CompileResult{
+		run:          fn (mut _ Connection, _ Row, _ map[string]Value) !Value {
+			return new_bigint_value(0)
+		}
+		typ:          Type{.is_bigint, 0, 0, false, false}
+		contains_agg: false
+	}
+	if n := e.number {
+		number = n.compile(mut c)!
+		if number.typ.typ !in [.is_smallint, .is_integer, .is_bigint, .is_numeric, .is_decimal]
+			|| number.typ.scale != 0 {
+			return sqlstate_42804('in the condition number of DIAGNOSTICS(${e.item}, n)',
+				'SMALLINT, INTEGER or BIGINT', number.typ.str())
+		}
+	}
+
+	item := e.item
+	typ := if item in exact_numeric_diagnostics_items {
+		Type{.is_bigint, 0, 0, false, false}
+	} else {
+		Type{.is_varchar, 0, 0, false, false}
+	}
+
+	return CompileResult{
+		run:          fn [item, number, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
+			n := number.run(mut conn, data, params)!
+			if n.is_null {
+				return new_null_value(typ.typ)
+			}
+
+			return diagnostics_item(conn, item, n.as_int())
+		}
+		typ:          typ
+		contains_agg: number.contains_agg
+	}
+}
+
+// condition_number is the number of the condition (from the last argument, or
+// 1 when there isn't one), or 0 (zero) when the diagnostics area doesn't have
+// that condition. A number less than 1 is never a condition.
+//
+// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 3
+fn condition_number(conn &Connection, args []Value) !int {
+	n := if args.len > 0 { args.last().int_value() } else { 1 }
+	if n < 1 {
+		return sqlstate_35000()
+	}
+
+	return if n > conn.diagnostics.conditions.len { 0 } else { int(n) }
+}
+
+// ROW_COUNT() BIGINT
+fn func_row_count(ctx FunctionContext, _ []Value) !Value {
+	return new_bigint_value(ctx.conn.diagnostics.row_count)
+}
+
+// TRANSACTION_ACTIVE() BIGINT
+fn func_transaction_active(ctx FunctionContext, _ []Value) !Value {
+	return new_bigint_value(if ctx.conn.diagnostics.transaction_active { 1 } else { 0 })
+}
+
+// RETURNED_SQLSTATE([n]) CHARACTER VARYING
+fn func_returned_sqlstate(ctx FunctionContext, args []Value) !Value {
+	n := condition_number(ctx.conn, args)!
+	if n == 0 {
+		return new_null_value(.is_varchar)
+	}
+
+	return new_varchar_value(sqlstate_from_int(ctx.conn.diagnostics.conditions[n - 1].code()))
+}
+
+// MESSAGE_TEXT([n]) CHARACTER VARYING
+fn func_message_text(ctx FunctionContext, args []Value) !Value {
+	n := condition_number(ctx.conn, args)!
+	if n == 0 {
+		return new_null_value(.is_varchar)
+	}
+
+	return new_varchar_value(ctx.conn.diagnostics.conditions[n - 1].msg())
+}
+
+// diagnostics_item is an item of the diagnostics area, which is the same as GET
+// DIAGNOSTICS in an SQL-client module. A condition information item is of
+// condition number. The routine, trigger and parameter items
+// are always empty, since vsql doesn't have them, and so are the
+// CONNECTION_NAME and SERVER_NAME, since a connection doesn't know its name.
+//
+// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2 and 4
+fn diagnostics_item(conn &Connection, item string, number i64) !Value {
+	da := conn.diagnostics
+	is_number := item in exact_numeric_diagnostics_items
+	if item in statement_information_items {
+		return match item {
+			'NUMBER' { new_bigint_value(da.conditions.len) }
+			'MORE' { new_varchar_value(if da.more { 'Y' } else { 'N' }) }
+			'COMMAND_FUNCTION' { new_varchar_value(da.command_function) }
+			'COMMAND_FUNCTION_CODE' { new_bigint_value(da.command_function_code) }
+			'ROW_COUNT' { new_bigint_value(da.row_count) }
+			'TRANSACTIONS_COMMITTED' { new_bigint_value(da.transactions_committed) }
+			'TRANSACTIONS_ROLLED_BACK' { new_bigint_value(da.transactions_rolled_back) }
+			'TRANSACTION_ACTIVE' { new_bigint_value(if da.transaction_active { 1 } else { 0 }) }
+			// DYNAMIC_FUNCTION and DYNAMIC_FUNCTION_CODE, since the statement
+			// isn't dynamic SQL.
+			else {
+				if is_number { new_bigint_value(0) } else { new_varchar_value('') }
+			}
+		}
+	}
+
+	n := condition_number(conn, [new_bigint_value(number)])!
+	if n == 0 {
+		return new_null_value(if is_number { .is_bigint } else { .is_varchar })
+	}
+	condition := da.conditions[n - 1]
+	sqlstate := sqlstate_from_int(condition.code())
+	constraint := violated_constraint(condition) or { Identifier{} }
+	table := condition_table(condition) or { Identifier{} }
+
+	return match item {
+		'RETURNED_SQLSTATE' { new_varchar_value(sqlstate) }
+		'MESSAGE_TEXT' { new_varchar_value(condition.msg()) }
+		'MESSAGE_LENGTH' { new_bigint_value(condition.msg().runes().len) }
+		'MESSAGE_OCTET_LENGTH' { new_bigint_value(condition.msg().len) }
+		'CONDITION_NUMBER' { new_bigint_value(n) }
+		'CLASS_ORIGIN' { new_varchar_value(sqlstate_origin(sqlstate[0])) }
+		'SUBCLASS_ORIGIN' { new_varchar_value(sqlstate_origin(sqlstate[2])) }
+		'CONSTRAINT_CATALOG' { new_varchar_value(constraint.catalog_name) }
+		'CONSTRAINT_SCHEMA' { new_varchar_value(constraint.schema_name) }
+		'CONSTRAINT_NAME' { new_varchar_value(constraint.entity_name) }
+		'CATALOG_NAME' { new_varchar_value(table.catalog_name) }
+		'SCHEMA_NAME' { new_varchar_value(table.schema_name) }
+		'TABLE_NAME' { new_varchar_value(table.entity_name) }
+		'COLUMN_NAME' { new_varchar_value(table.sub_entity_name) }
+		'CURSOR_NAME' {
+			new_varchar_value(invalid_cursor(condition) or { conflicting_cursor(condition) or { '' } })
+		}
+		// The routine, trigger and parameter items, CONNECTION_NAME and
+		// SERVER_NAME.
+		else {
+			if is_number { new_bigint_value(0) } else { new_varchar_value('') }
+		}
+	}
+}
+
+// sqlstate_origin is the CLASS_ORIGIN (or SUBCLASS_ORIGIN) of an SQLSTATE that
+// starts with c: a class (or subclass) that starts with 0 to 4 or A to H is
+// defined by the standard, and any other is defined by vsql.
+//
+// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.b and 4.c
+fn sqlstate_origin(c u8) string {
+	return if c in '01234ABCDEFGH'.bytes() { 'ISO 9075' } else { 'vsql' }
+}

@@ -465,4 +465,5 @@ fn register_builtin_funcs(mut conn Connection) ! {
 	register_uuid_funcs(mut conn)!
 	register_size_funcs(mut conn)!
 	register_build_funcs(mut conn)!
+	register_row_count_funcs(mut conn)!
 }

@@ -96,13 +96,20 @@ Returns the absolute value of a number.
 changes
 ^^^^^^^
 
-.. code-block:: text
-
-  changes()
-
 Returns the number of rows that the last INSERT, UPDATE or DELETE on the connection changed.
 
-No equivalent.
+.. code-block:: sql
+
+  -- changes()
+  VALUES ROW_COUNT();
+  -- UPDATE products SET qty = qty + 1 WHERE qty < 20; SELECT changes();
+  UPDATE products SET qty = qty + 1 WHERE qty < 20;
+  VALUES ROW_COUNT();
+  -- msg: UPDATE 2
+  -- COL1: 2
+
+See :ref:`ROW_COUNT <functions-session:ROW_COUNT>`. It's 0 after any other
+statement, where SQLite keeps the count of the last INSERT, UPDATE or DELETE.
 
 char
 ^^^^

@@ -10,6 +10,13 @@ INSERT INTO products VALUES ('A1', 'Apple', 1.50, 10), ('B2', 'Banana', 0.25, 40
 VALUES ABS(-2.5);
 -- COL1: 2.5
 
+-- # changes
+-- # UPDATE products SET qty = qty + 1 WHERE qty < 20; SELECT changes();
+UPDATE products SET qty = qty + 1 WHERE qty < 20;
+VALUES ROW_COUNT();
+-- msg: UPDATE 2
+-- COL1: 2
+
 -- # char
 -- # SELECT char(72, 105);
 VALUES CHR(72) || CHR(105);

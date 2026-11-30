@@ -409,6 +409,15 @@ fn (e Identifier) compile(mut c Compiler) !CompileResult {
 	compiled := e.compile_column(mut c)!
 	is_outer_reference := c.outer_references > outer_references
 	c.flag_column_reference(e)
+	if c.conn.recursive_queries.len > 0 && e.custom_id == '' {
+		for _, table in c.tables {
+			if e.is_column_of_table(c.conn, table) {
+				if (table.column(e.sub_entity_name) or { Column{} }).recursive {
+					c.recursive_refs++
+				}
+			}
+		}
+	}
 	c.record_column_usage(e)
 
 	// A sort key of a grouped query that references a column that isn't a

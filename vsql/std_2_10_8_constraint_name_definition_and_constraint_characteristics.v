@@ -26,7 +26,7 @@ fn (c ConstraintCharacteristics) add(clause string) !ConstraintCharacteristics {
 	clauses << clause
 	deferrable := clauses.filter(it.ends_with('DEFERRABLE')).len
 	if deferrable > 1 || clauses.len - deferrable > 1
-		|| ('INITIALLY DEFERRED' in clauses && 'NOT DEFERRABLE' in clauses) {
+		|| ('INITIALLY DEFERRED' in clauses && clauses.contains('NOT DEFERRABLE')) {
 		return sqlstate_42601('invalid constraint characteristics: ${clauses.join(' ')}')
 	}
 

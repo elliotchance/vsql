@@ -608,8 +608,8 @@ LENGTH
    LENGTH(string BINARY VARYING) INTEGER
    LENGTH(string BINARY LARGE OBJECT) INTEGER
 
-``LENGTH`` is another name for ``CHAR_LENGTH``: the number of characters, where
-a multibyte character counts as one. Spaces at the end are counted, and so is
+``LENGTH`` of a character string is the same as ``CHAR_LENGTH``: the number of
+characters, where a multibyte character counts as one. Spaces at the end are counted, and so is
 the padding of a ``CHARACTER(n)``. The length of an empty string is 0.
 
 The length of a binary string (see :doc:`binary`) is its number of octets, the

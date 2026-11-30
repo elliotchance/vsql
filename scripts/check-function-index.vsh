@@ -5,6 +5,10 @@
 // heading underlined with ^), and the other way around. Each row must link to the function's heading, have a
 // description, have the category of its page (the page's title without
 // " Functions"), and be in alphabetical order.
+//
+// A function whose page says "``X`` is another name for ``Y``" is an alias: its
+// row links with :alias: (shown in italics) instead of :ref:, and its
+// description is "Same as ``Y``". Only an alias uses :alias:.
 import os
 
 struct Row {
@@ -12,12 +16,14 @@ struct Row {
 	page        string
 	description string
 	category    string
+	is_alias    bool
 }
 
 fn main() {
 	// The functions of each page, and the category of each page.
 	mut functions := map[string]string{} // name -> page
 	mut categories := map[string]string{} // page -> category
+	mut aliases := map[string]string{} // name -> the function it's another name for
 	for path in os.glob('docs/functions-*.rst')! {
 		page := os.file_name(path).all_before_last('.rst')
 		if page == 'functions-index' {
@@ -25,9 +31,16 @@ fn main() {
 		}
 		lines := os.read_lines(path)!
 		categories[page] = lines[0].trim_string_right(' Functions')
-		for i := 0; i + 1 < lines.len; i++ {
-			if is_name(lines[i]) && lines[i + 1].len > 0 && lines[i + 1].trim('^') == '' {
-				functions[lines[i]] = page
+		mut current := ''
+		for i := 0; i < lines.len; i++ {
+			if i + 1 < lines.len && is_name(lines[i]) && lines[i + 1].len > 0
+				&& lines[i + 1].trim('^') == '' {
+				current = lines[i]
+				functions[current] = page
+			}
+			prefix := '``${current}`` is another name for ``'
+			if current != '' && lines[i].starts_with(prefix) {
+				aliases[current] = lines[i].all_after(prefix).all_before('``')
 			}
 		}
 	}
@@ -35,7 +48,7 @@ fn main() {
 	mut rows := []Row{}
 	lines := os.read_lines('docs/functions-index.rst')!
 	for i, line in lines {
-		if line.starts_with('   * - :ref:`') {
+		if line.starts_with('   * - :ref:`') || line.starts_with('   * - :alias:`') {
 			target := line.all_after('`').all_before_last('`')
 			rows << Row{
 				name:        target.all_before(' <')
@@ -50,6 +63,7 @@ fn main() {
 				} else {
 					''
 				}
+				is_alias:    line.starts_with('   * - :alias:`')
 			}
 		}
 	}
@@ -74,6 +88,16 @@ fn main() {
 		}
 		if row.category != categories[page] {
 			errors << '${row.name} has the category "${row.category}", but ${page} is "${categories[page]}"'
+		}
+		if row.name in aliases {
+			if !row.is_alias {
+				errors << '${row.name} is another name for ${aliases[row.name]}, so it must use :alias:'
+			}
+			if row.description != 'Same as ``${aliases[row.name]}``' {
+				errors << '${row.name} must have the description "Same as ``${aliases[row.name]}``"'
+			}
+		} else if row.is_alias {
+			errors << '${row.name} uses :alias:, but its page doesn\'t say "``${row.name}`` is another name for ``...``"'
 		}
 		if i > 0 && rows[i - 1].name >= row.name {
 			errors << '${row.name} is not in alphabetical order (after ${rows[i - 1].name})'

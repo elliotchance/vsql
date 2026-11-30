@@ -18,7 +18,8 @@ Functions that aren't built in can be added with :ref:`language-v:Custom Functio
 Function Index
 --------------
 
-Every function, in alphabetical order:
+Every function, in alphabetical order. A function in italics is another name
+for a function, and does exactly the same thing:
 
 .. list-table::
    :header-rows: 1
@@ -117,10 +118,10 @@ Every function, in alphabetical order:
    * - :ref:`CEIL <functions-rounding:CEIL>`
      - Round up to an integer
      - Rounding
-   * - :ref:`CEILING <functions-rounding:CEILING>`
+   * - :alias:`CEILING <functions-rounding:CEILING>`
      - Same as ``CEIL``
      - Rounding
-   * - :ref:`CHARACTER_LENGTH <functions-string:CHARACTER_LENGTH>`
+   * - :alias:`CHARACTER_LENGTH <functions-string:CHARACTER_LENGTH>`
      - Same as ``CHAR_LENGTH``
      - String
    * - :ref:`CHAR_LENGTH <functions-string:CHAR_LENGTH>`
@@ -253,7 +254,7 @@ Every function, in alphabetical order:
      - First characters or octets of a string
      - String
    * - :ref:`LENGTH <functions-string:LENGTH>`
-     - Same as ``CHAR_LENGTH``
+     - Number of characters in a string, or bytes in a binary string
      - String
    * - :ref:`LGAMMA <functions-error-and-gamma:LGAMMA>`
      - Natural logarithm of the gamma function
@@ -444,7 +445,7 @@ Every function, in alphabetical order:
    * - :ref:`SLEEP <functions-utility:SLEEP>`
      - Wait for a number of seconds
      - Utility
-   * - :ref:`SOME <functions-aggregate:SOME>`
+   * - :alias:`SOME <functions-aggregate:SOME>`
      - Same as ``ANY``
      - Aggregate
    * - :ref:`SPLIT_PART <functions-string:SPLIT_PART>`

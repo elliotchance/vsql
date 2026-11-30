@@ -76,13 +76,14 @@ Functions
    (class 23) or a transaction rollback because of one (40002). It's the table
    that doesn't exist, for no such table (42P01), the table that already
    exists, for a duplicate table (42P07), the table (if there's one) and the
-   column, for no such column (42703), or the table being defined, for a syntax error in a CREATE TABLE or
-   ALTER TABLE (such as a column that's defined more than once). It's none for
-   any other error, and its parts are empty if
-   the condition doesn't know them.
+   column, for no such column (42703), or the table being defined, for a syntax
+   error in a CREATE TABLE or ALTER TABLE (such as a column that's defined more
+   than once). It's the view, for a with check option violation (44000). It's
+   none for any other error, and its parts are empty if the condition doesn't
+   know them.
 
-   ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.f.ii.1.B, 4.h.i.1.A and 4.h.ii
-   ISO/IEC 9075-3:2003, 6.33, GetDiagField, General Rules, 12.i.ii.2.A, 12.i.iii.1 and 12.i.iii.2
+   ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.f.ii.1.B, 4.h.i.1.A, 4.h.ii and 4.j
+   ISO/IEC 9075-3:2003, 6.33, GetDiagField, General Rules, 12.i.ii.2.A, 12.i.iii.1, 12.i.iii.2 and 12.i.v
 
 .. vfunc:: pub fn conflicting_cursor(err IError) ?string
 
@@ -3324,6 +3325,24 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
    See :ref:`42P10 <sqlstate:\`\`42P10\`\` invalid column reference>` for when it's raised.
 
    .. vfield:: SQLState42P10.column_name string
+
+.. vtype:: pub struct SQLState44000
+
+   .. code-block:: v
+
+      pub struct SQLState44000 {
+      pub:
+      	table Identifier
+      	// ... private fields
+      }
+
+   :vtype:`SQLState44000` is SQLSTATE 44000, with check option violation: a row that was
+   inserted or changed through a view with CHECK OPTION can't be seen through
+   the view. table is the view.
+
+   See :ref:`44000 <sqlstate:\`\`44000\`\` with check option violation>` for when it's raised.
+
+   .. vfield:: SQLState44000.table Identifier
 
 .. vtype:: pub struct SQLState54000
 

@@ -26,10 +26,11 @@ const view_file_format_version = u16(5)
 // ViewDefinition is a CREATE VIEW. text is its <query expression> as it was
 // written, which is how it's stored in the file (see View.bytes).
 struct ViewDefinition {
-	table_name Identifier
-	columns    []Identifier
-	query      QueryExpression
-	text       string
+	table_name   Identifier
+	columns      []Identifier
+	query        QueryExpression
+	text         string
+	check_option bool
 }
 
 // View is a view that has been created.
@@ -38,7 +39,12 @@ struct View {
 	columns []string
 	// query is the text of the <query expression>, as it was written.
 	query string
-	tid   u64
+	// check_option is true for WITH CHECK OPTION, which is always CASCADED (see
+	// check_view_option).
+	//
+	// ISO/IEC 9075-2:2023, 11.32, <view definition>, General Rules, 1.g
+	check_option bool
+	tid          u64
 }
 
 fn (stmt ViewDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -101,15 +107,26 @@ fn (stmt ViewDefinition) create(mut conn Connection) ! {
 		}
 	}
 
-	// ISO/IEC 9075-2:2023, 11.32, <view definition>, General Rules, 1
-	catalog.storage.create_view(name, View{
-		name:    Identifier{
+	view := View{
+		name:         Identifier{
 			schema_name: name.schema_name
 			entity_name: name.entity_name
 		}
-		columns: columns
-		query:   stmt.text
-	})!
+		columns:      columns
+		query:        stmt.text
+		check_option: stmt.check_option
+	}
+
+	// A view with CHECK OPTION must be updatable, since the check is made when
+	// it's changed.
+	//
+	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 16 and 17
+	if stmt.check_option {
+		conn.updatable_view(view, name.catalog_name, map[string]Value{})!
+	}
+
+	// ISO/IEC 9075-2:2023, 11.32, <view definition>, General Rules, 1
+	catalog.storage.create_view(name, view)!
 }
 
 fn (stmt ViewDefinition) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
@@ -117,14 +134,18 @@ fn (stmt ViewDefinition) explain(mut _ Connection, _ map[string]Value, _ time.Du
 }
 
 // view_query_plan plans the query of the view called name. Its names are
-// resolved in the schema of the view.
+// resolved in the schema of the view, both when it's planned and when it's
+// executed (see Plan.execute).
 fn view_query_plan(mut conn Connection, name Identifier, query QueryExpression) !Plan {
 	scope := conn.enter_view(name)
 	defer {
 		conn.leave_view(scope)
 	}
 
-	return create_query_expression_plan(query, map[string]Value{}, mut conn, Correlation{})
+	mut plan := create_query_expression_plan(query, map[string]Value{}, mut conn, Correlation{})!
+	plan.view = PlanView{name, conn}
+
+	return plan
 }
 
 // ViewScope is how the connection resolved names before it started on the query
@@ -281,7 +302,9 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 fn (v View) bytes() []u8 {
 	columns := v.columns.map(delimit_identifier(it)).join(', ')
 
-	return 'CREATE VIEW ${v.name.storage_sql()} (${columns}) AS ${v.query}'.bytes()
+	check_option := if v.check_option { ' WITH CHECK OPTION' } else { '' }
+
+	return 'CREATE VIEW ${v.name.storage_sql()} (${columns}) AS ${v.query}${check_option}'.bytes()
 }
 
 // query_expression parses the query of the view again.
@@ -296,13 +319,14 @@ fn new_view_from_bytes(data []u8, tid u64) !View {
 	stmt := parse_definition(data)! as ViewDefinition
 
 	return View{
-		name:    Identifier{
+		name:         Identifier{
 			schema_name: stmt.table_name.schema_name
 			entity_name: stmt.table_name.entity_name
 		}
-		columns: stmt.columns.map(it.sub_entity_name)
-		query:   stmt.text
-		tid:     tid
+		columns:      stmt.columns.map(it.sub_entity_name)
+		query:        stmt.text
+		check_option: stmt.check_option
+		tid:          tid
 	}
 }
 
@@ -460,11 +484,23 @@ fn (mut p Parser) view_definition() !ViewDefinition {
 
 	first := p.pos
 	query := p.query_expression()!
+	last := p.pos - 1
+
+	// There's no <levels clause> (F751, #1262), so a CHECK OPTION is always
+	// CASCADED. A RECURSIVE view can't have one.
+	//
+	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 9.c and 16
+	check_option := p.peek() == token_with && p.peek_at(1) == token_check
+	if check_option {
+		p.pos += 2
+		p.expect(token_option)!
+	}
 
 	return ViewDefinition{
-		table_name: table_name
-		columns:    columns
-		query:      query
-		text:       p.written_text(first, p.pos - 1)
+		table_name:   table_name
+		columns:      columns
+		query:        query
+		text:         p.written_text(first, last)
+		check_option: check_option
 	}
 }

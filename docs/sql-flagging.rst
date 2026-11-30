@@ -684,6 +684,9 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V414``
      - Utility functions (see :doc:`functions-utility`).
 
+   * - ``V414-01``
+     - ``ERROR``.
+
    * - ``V414-02``
      - ``SLEEP``.
 

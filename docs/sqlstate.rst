@@ -1255,6 +1255,24 @@ of the condition (for ``GET DIAGNOSTICS``).
   -- msg: CREATE VIEW 1
   -- error 44000: with check option violation: ":memory:".PUBLIC.V
 
+Class ``45``: Unhandled User-Defined Exception
+----------------------------------------------
+
+An error that was raised on purpose by the SQL itself.
+
+``45000`` unhandled user-defined exception
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``45000`` is returned by :ref:`ERROR <functions-utility:ERROR>`, with its
+message.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES ERROR('something went wrong');
+  -- error 45000: something went wrong
+
 Class ``54``: Program Limit Exceeded
 ------------------------------------
 

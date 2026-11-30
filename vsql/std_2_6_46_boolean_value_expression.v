@@ -90,7 +90,15 @@ fn (e BooleanValueExpression) compile(mut c Compiler) !CompileResult {
 
 		return CompileResult{
 			run:          fn [compiled_a, compiled_b] (mut conn Connection, data Row, params map[string]Value) !Value {
+				// When the left side is TRUE, the right side isn't evaluated, so it
+				// can't raise an error (such as ERROR, V414-01). Whether it's
+				// evaluated is implementation-dependent.
+				//
+				// ISO/IEC 9075-1:2023, 6.3.3.3, Rule evaluation order
 				a := compiled_a.run(mut conn, data, params)!
+				if !a.is_null && a.bool_value() == .is_true {
+					return new_boolean_value(true)
+				}
 				b := compiled_b.run(mut conn, data, params)!
 
 				// The truth table for OR (Table 14).
@@ -103,10 +111,6 @@ fn (e BooleanValueExpression) compile(mut c Compiler) !CompileResult {
 					}
 
 					return new_unknown_value()
-				}
-
-				if a.bool_value() == .is_true {
-					return new_boolean_value(true)
 				}
 
 				return b
@@ -141,7 +145,14 @@ fn (e BooleanTerm) compile(mut c Compiler) !CompileResult {
 
 		return CompileResult{
 			run:          fn [compiled_a, compiled_b] (mut conn Connection, data Row, params map[string]Value) !Value {
+				// When the left side is FALSE, the right side isn't evaluated, like
+				// OR.
+				//
+				// ISO/IEC 9075-1:2023, 6.3.3.3, Rule evaluation order
 				a := compiled_a.run(mut conn, data, params)!
+				if !a.is_null && a.bool_value() == .is_false {
+					return new_boolean_value(false)
+				}
 				b := compiled_b.run(mut conn, data, params)!
 
 				// The truth table for AND (Table 13).
@@ -156,11 +167,7 @@ fn (e BooleanTerm) compile(mut c Compiler) !CompileResult {
 					return new_unknown_value()
 				}
 
-				if a.bool_value() == .is_true {
-					return b
-				}
-
-				return new_boolean_value(false)
+				return b
 			}
 			typ:          new_type('BOOLEAN', 0, 0)
 			contains_agg: compiled_a.contains_agg || compiled_b.contains_agg

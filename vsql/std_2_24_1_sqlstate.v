@@ -1468,6 +1468,19 @@ fn sqlstate_44000(view Identifier) IError {
 	}
 }
 
+// SQLState45000 is SQLSTATE 45000, unhandled user-defined exception, which is
+// raised by ERROR (V414-01).
+pub struct SQLState45000 {
+	SQLState
+}
+
+fn sqlstate_45000(msg string) IError {
+	return SQLState45000{
+		code: sqlstate_to_int('45000')
+		msg:  msg
+	}
+}
+
 // SQLState54000 is SQLSTATE 54000, program limit exceeded, such as a key that
 // does not fit in a page.
 pub struct SQLState54000 {

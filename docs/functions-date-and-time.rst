@@ -9,8 +9,8 @@ These functions return the current date and time (see :doc:`dates-times` for
 the types), build one from its fields (``MAKE_DATE``, ``MAKE_TIME``,
 ``MAKE_TIMESTAMP`` and ``MAKE_TIMESTAMPTZ``, and ``MAKE_INTERVAL`` for an
 interval), return a part of one (``EXTRACT``), round one down to the start of
-a unit (``DATE_TRUNC``), or find the last day of its month (``LAST_DAY``). The
-current time is taken once for each statement, so every use in the same
+a unit (``DATE_TRUNC``), find the last day of its month (``LAST_DAY``), or
+convert a Unix epoch to one (``TO_TIMESTAMP``). The current time is taken once for each statement, so every use in the same
 statement has the same value, even if the statement takes a while (except
 ``NOW()``). Each execution of a prepared statement has a new time.
 
@@ -751,3 +751,60 @@ registered as ``now()``, because that function already exists.
   - SQL Server: ``SYSDATETIMEOFFSET()``.
   - SQLite: ``DATETIME('now')``, a string in UTC.
   - Oracle: ``SYSTIMESTAMP``.
+
+TO_TIMESTAMP
+^^^^^^^^^^^^
+
+.. code-block:: sql
+
+   TO_TIMESTAMP(epoch NUMERIC) TIMESTAMP(6) WITH TIME ZONE
+   TO_TIMESTAMP(epoch DOUBLE PRECISION) TIMESTAMP(6) WITH TIME ZONE
+
+Returns the timestamp that is a number of seconds since 1970-01-01 00:00:00 UTC
+(a Unix epoch), as a ``TIMESTAMP(6) WITH TIME ZONE`` at UTC (``+00:00``). It's
+the reverse of ``EXTRACT(EPOCH FROM ...)``. An integer of any size is an exact
+number of seconds. The seconds can have a fraction, which is kept to
+microseconds and rounded down past that, so ``-0.0000001`` is
+``1969-12-31 23:59:59.999999``. A negative number is before 1970. A NULL epoch
+is NULL.
+
+The result must be from 0001-01-01 00:00:00 to 9999-12-31 23:59:59.999999 (the
+range of a ``TIMESTAMP``), otherwise it's a ``22008`` error. The time zone is
+always UTC, not the time zone of the session, so ``TO_TIMESTAMP`` is
+deterministic and can be used in a ``CHECK`` constraint. ``CAST`` the result to
+a ``TIMESTAMP WITHOUT TIME ZONE`` for the UTC time without a time zone, or use
+``AT LOCAL`` for the time in the time zone of the session.
+
+``TO_TIMESTAMP`` is a vsql extension flagged by ``V402-24`` (see
+:doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES TO_TIMESTAMP(1700000000);
+  -- COL1: 2023-11-14T22:13:20.000000+0000
+
+  VALUES TO_TIMESTAMP(1700000000.25);
+  -- COL1: 2023-11-14T22:13:20.250000+0000
+
+  VALUES TO_TIMESTAMP(-86400);
+  -- COL1: 1969-12-31T00:00:00.000000+0000
+
+  VALUES TO_TIMESTAMP(1700000000123 / 1000.0);
+  -- COL1: 2023-11-14T22:13:20.123000+0000
+
+**Compatibility**
+
+- **SQL standard:** not standard. ``TIMESTAMP '1970-01-01 00:00:00+00:00' +
+  epoch * INTERVAL '1' SECOND`` works only for about 3 years, since the leading
+  field of an interval has at most 8 digits (a ``22015`` error).
+- **Other databases:**
+
+  - PostgreSQL: ``TO_TIMESTAMP``, which also accepts infinity.
+  - DuckDB: ``TO_TIMESTAMP``.
+  - MySQL and MariaDB: ``FROM_UNIXTIME``, without a time zone, in the time zone
+    of the session.
+  - SQLite: ``DATETIME(epoch, 'unixepoch')``, a string in UTC.
+  - SQL Server: ``DATEADD(second, epoch, '1970-01-01')``, for an ``int``.
+  - Google Sheets: ``EPOCHTODATE``.

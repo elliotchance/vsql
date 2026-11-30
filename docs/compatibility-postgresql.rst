@@ -1931,7 +1931,13 @@ Converts a string to a timestamp with time zone, using a format pattern, or conv
   VALUES CAST('15/03/2024 10:30' AS TIMESTAMP(0) FORMAT 'DD/MM/YYYY HH24:MI');
   -- COL1: 2024-03-15T10:30:00
 
-The result is a ``TIMESTAMP`` without a time zone. The format is the SQL standard's ``FORMAT`` (see :ref:`to_char <compatibility-postgresql:to_char>`), and the string must match it exactly. ``to_timestamp(double precision)``, from the seconds since 1970, has no equivalent.
+  -- to_timestamp(double precision) → timestamp with time zone
+  VALUES TO_TIMESTAMP(/*double precision*/);
+  -- to_timestamp(1700000000.25)
+  VALUES TO_TIMESTAMP(1700000000.25);
+  -- COL1: 2023-11-14T22:13:20.250000+0000
+
+With a format, the result is a ``TIMESTAMP`` without a time zone. The format is the SQL standard's ``FORMAT`` (see :ref:`to_char <compatibility-postgresql:to_char>`), and the string must match it exactly. From the seconds since 1970, the result is at UTC (``+00:00``), rather than shown in the time zone of the session, and infinity has no equivalent.
 
 Date/Time Functions
 -------------------

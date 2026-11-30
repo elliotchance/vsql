@@ -60,6 +60,64 @@ fn register_datetime_funcs(mut conn Connection) ! {
 			vsql_last_day,
 		], [], false})!
 	}
+
+	// TO_TIMESTAMP (V402-24) takes the seconds as an exact number (any integer
+	// is implicitly cast to a NUMERIC) or a DOUBLE PRECISION. The result is
+	// always at UTC, so it's deterministic.
+	for epoch in [numeric, double_precision] {
+		conn.register_func(Func{'TO_TIMESTAMP', [epoch], false, func_to_timestamp, timestamptz6, false, true, [
+			vsql_to_timestamp,
+		], [], false})!
+	}
+}
+
+// The range of TO_TIMESTAMP, in microseconds since 1970-01-01 00:00:00 UTC. It's
+// from 0001-01-01 00:00:00 to 9999-12-31 23:59:59.999999, the same as a
+// TIMESTAMP.
+const to_timestamp_min_micros = i64(-62135596800) * 1_000_000
+const to_timestamp_max_micros = i64(253402300800) * 1_000_000 - 1
+
+// func_to_timestamp is the TIMESTAMP(6) WITH TIME ZONE at UTC that is a number
+// of seconds since 1970-01-01 00:00:00 UTC (a Unix epoch), like PostgreSQL. A
+// negative number is before 1970. A fraction past 6 digits is rounded down, so
+// it's always the microsecond that the number is in. Out of range (or a NaN or
+// infinity) is a 22008.
+fn func_to_timestamp(_ FunctionContext, args []Value) !Value {
+	mut n := Numeric{}
+	if args[0].typ.typ == .is_double_precision {
+		x := args[0].f64_value()
+
+		// The exact range is checked below. This only keeps out a NaN, the
+		// infinities and huge numbers.
+		if !(x > -1e12 && x < 1e12) {
+			return sqlstate_22008()
+		}
+		n = new_numeric_from_f64(x)
+	} else {
+		n = args[0].numeric_value()
+	}
+
+	mut micros := big.integer_from_int(0)
+	if !n.is_zero() {
+		scaled := n.numerator * big.integer_from_int(1000000)
+		micros = scaled / n.denominator
+		if (scaled - micros * n.denominator).signum < 0 {
+			micros -= big.integer_from_int(1)
+		}
+	}
+
+	if micros < big.integer_from_i64(to_timestamp_min_micros)
+		|| micros > big.integer_from_i64(to_timestamp_max_micros) {
+		return sqlstate_22008()
+	}
+
+	typ := Type{SQLType.is_timestamp_with_time_zone, 6, 0, false, false}
+	return Value{
+		typ: typ
+		v:   InternalValue{
+			time_value: box_time(time_from_micros(typ, 0, big_integer_to_i64(micros)))
+		}
+	}
 }
 
 // func_last_day is the last day of the month of a DATE or TIMESTAMP, as a DATE.
@@ -181,6 +239,7 @@ const datetime_arg_names = {
 	'MAKE_TIME':        ['HOURS', 'MINUTES', 'SECONDS']
 	'MAKE_TIMESTAMP':   ['YEARS', 'MONTHS', 'DAYS', 'HOURS', 'MINUTES', 'SECONDS']
 	'MAKE_TIMESTAMPTZ': ['YEARS', 'MONTHS', 'DAYS', 'HOURS', 'MINUTES', 'SECONDS', 'TIME_ZONE']
+	'TO_TIMESTAMP':     ['EPOCH']
 }
 
 fn func_now(ctx FunctionContext, _ []Value) !Value {

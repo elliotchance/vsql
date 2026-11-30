@@ -1158,13 +1158,21 @@ Returns the last day of the month a number of months before or after a date.
 EPOCHTODATE
 ^^^^^^^^^^^
 
-❌ vsql has no equivalent yet.
-
-.. code-block:: text
-
-  =EPOCHTODATE(timestamp, [unit])
+🔧 vsql has no ``EPOCHTODATE`` function, but an expression does the same thing.
 
 Converts a Unix timestamp into a date and time. Only in Google Sheets.
+
+.. code-block:: sql
+
+  -- =EPOCHTODATE(timestamp)
+  VALUES CAST(TO_TIMESTAMP(/*timestamp*/) AS TIMESTAMP(6));
+  -- =EPOCHTODATE(1700000000)
+  VALUES CAST(TO_TIMESTAMP(1700000000) AS TIMESTAMP(6));
+  -- COL1: 2023-11-14T22:13:20.000000
+
+The result is in UTC, the same as Google Sheets. A ``unit`` of 2
+(milliseconds) or 3 (microseconds) is ``TO_TIMESTAMP(timestamp / 1000.0)`` or
+``TO_TIMESTAMP(timestamp / 1000000.0)``.
 
 HOUR
 ^^^^

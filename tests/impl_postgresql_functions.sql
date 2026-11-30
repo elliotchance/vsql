@@ -520,6 +520,11 @@ VALUES CAST('125.8' AS DECIMAL(10, 1));
 VALUES CAST('15/03/2024 10:30' AS TIMESTAMP(0) FORMAT 'DD/MM/YYYY HH24:MI');
 -- COL1: 2024-03-15T10:30:00
 
+-- # to_timestamp
+-- # to_timestamp(1700000000.25)
+VALUES TO_TIMESTAMP(1700000000.25);
+-- COL1: 2023-11-14T22:13:20.250000+0000
+
 -- # clock_timestamp
 /* extensions V402-01 */
 -- # clock_timestamp() > '2020-01-01'

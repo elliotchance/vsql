@@ -268,13 +268,19 @@ Returns the position of the first place a text is found in another, or 0 when it
 last_insert_rowid
 ^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  last_insert_rowid()
-
 Returns the rowid of the row that the last successful INSERT on the connection added.
 
-No equivalent.
+.. code-block:: sql
+
+  -- last_insert_rowid()
+  VALUES LASTVAL();
+  -- SELECT last_insert_rowid();
+  VALUES LASTVAL();
+  -- COL1: 1
+
+vsql tables don't have a rowid. An ``INTEGER PRIMARY KEY`` that numbers the rows
+is an identity column in vsql (see :doc:`create-table`), and ``LASTVAL`` is the
+last value it was given (see :ref:`LASTVAL <functions-sequences:LASTVAL>`).
 
 length
 ^^^^^^

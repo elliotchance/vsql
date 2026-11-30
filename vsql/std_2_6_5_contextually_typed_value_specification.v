@@ -62,7 +62,10 @@ fn (e DefaultSpecification) compile(mut c Compiler) !CompileResult {
 					return new_bigint_value(start_value)
 				}
 
-				return new_bigint_value(catalog.storage.identity_next_value(table)!)
+				next := catalog.storage.identity_next_value(table)!
+				conn.lastval = next
+
+				return new_bigint_value(next)
 			}
 			typ:          new_type('BIGINT', 0, 0)
 			contains_agg: false

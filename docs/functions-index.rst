@@ -174,6 +174,9 @@ Every function, in alphabetical order:
    * - :ref:`CURRENT_TIMESTAMP <functions-date-and-time:CURRENT_TIMESTAMP>`
      - Current date and time with the time zone
      - Date and Time
+   * - :ref:`CURRVAL <functions-sequences:CURRVAL>`
+     - Last value of a sequence in this session
+     - Sequence
    * - :ref:`DATE_TRUNC <functions-date-and-time:DATE_TRUNC>`
      - Round a datetime down to the start of a unit
      - Date and Time
@@ -240,6 +243,9 @@ Every function, in alphabetical order:
    * - :ref:`INITCAP <functions-string:INITCAP>`
      - Capitalize the first letter of each word
      - String
+   * - :ref:`LASTVAL <functions-sequences:LASTVAL>`
+     - Last value taken from any sequence in this session
+     - Sequence
    * - :ref:`LAST_DAY <functions-date-and-time:LAST_DAY>`
      - Last day of the month of a date
      - Date and Time

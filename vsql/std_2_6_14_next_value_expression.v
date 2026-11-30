@@ -70,6 +70,8 @@ fn (e NextValueExpression) compile(mut c Compiler) !CompileResult {
 
 			next := catalog.storage.sequence_next_value(name)!
 			conn.row_sequence_values[key] = next
+			conn.sequence_currvals[key] = next
+			conn.lastval = next
 
 			return sequence_value(mut conn, next, typ)
 		}

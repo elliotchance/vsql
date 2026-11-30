@@ -665,6 +665,15 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V412-01``
      - ``GENERATE_SERIES``.
 
+   * - ``V413``
+     - Sequence functions (see :doc:`functions-sequences`).
+
+   * - ``V413-01``
+     - ``CURRVAL``.
+
+   * - ``V413-02``
+     - ``LASTVAL``.
+
    * - ``V414``
      - Utility functions (see :doc:`functions-utility`).
 

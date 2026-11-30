@@ -1420,6 +1420,19 @@ fn sqlstate_42602(msg string) IError {
 	}
 }
 
+// SQLState55000 is SQLSTATE 55000, object not in prerequisite state: CURRVAL or
+// LASTVAL was called before this session took a value from the sequence.
+pub struct SQLState55000 {
+	SQLState
+}
+
+fn sqlstate_55000(msg string) IError {
+	return SQLState55000{
+		code: sqlstate_to_int('55000')
+		msg:  msg
+	}
+}
+
 // SQLState55P03 is SQLSTATE 55P03, lock not available: CREATE INDEX waited too
 // long for other transactions to finish.
 pub struct SQLState55P03 {

@@ -448,6 +448,9 @@ fn builtin_arg_names(name string) ?[]string {
 	if names := size_arg_names[name] {
 		return names
 	}
+	if names := currval_lastval_arg_names[name] {
+		return names
+	}
 	if names := math_arg_names[name] {
 		return names
 	}
@@ -475,6 +478,7 @@ fn register_builtin_funcs(mut conn Connection) ! {
 	register_build_funcs(mut conn)!
 	register_diagnostics_funcs(mut conn)!
 	register_utility_funcs(mut conn)!
+	register_currval_lastval_funcs(mut conn)!
 }
 
 // routine_invocation is a <routine invocation>. A dynamic parameter in its

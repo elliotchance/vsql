@@ -506,6 +506,15 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V403-26``
      - ``RANDOM_BINARY``.
 
+   * - ``V403-27``
+     - ``ASINH``.
+
+   * - ``V403-28``
+     - ``ACOSH``.
+
+   * - ``V403-29``
+     - ``ATANH``.
+
    * - ``V404``
      - String functions (see :doc:`functions-string`).
 

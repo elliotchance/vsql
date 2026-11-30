@@ -33,7 +33,7 @@ VALUES DEGREES(ACOS(0.5e0));
 
 -- # acosh
 -- # acosh(2)
-VALUES LN(2e0 + SQRT(2e0 * 2e0 - 1));
+VALUES ACOSH(2e0);
 -- COL1: 1.316957896925e0
 
 -- # asin
@@ -48,7 +48,7 @@ VALUES DEGREES(ASIN(0.5e0));
 
 -- # asinh
 -- # asinh(1)
-VALUES LN(1e0 + SQRT(1e0 * 1e0 + 1));
+VALUES ASINH(1e0);
 -- COL1: 0.88137358702e0
 
 -- # atan
@@ -73,7 +73,7 @@ VALUES DEGREES(ATAN(1e0));
 
 -- # atanh
 -- # atanh(0.5)
-VALUES LN((1 + 0.5e0) / (1 - 0.5e0)) / 2;
+VALUES ATANH(0.5e0);
 -- COL1: 0.549306144334e0
 
 -- # cbrt

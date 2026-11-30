@@ -33,6 +33,9 @@ Every function, in alphabetical order:
    * - :ref:`ACOS <functions-trigonometric:ACOS>`
      - Inverse (arc) cosine
      - Trigonometric
+   * - :ref:`ACOSH <functions-trigonometric:ACOSH>`
+     - Inverse hyperbolic cosine
+     - Trigonometric
    * - :ref:`AGE <functions-date-and-time:AGE>`
      - Years and months between two timestamps
      - Date and Time
@@ -51,11 +54,17 @@ Every function, in alphabetical order:
    * - :ref:`ASIN <functions-trigonometric:ASIN>`
      - Inverse (arc) sine
      - Trigonometric
+   * - :ref:`ASINH <functions-trigonometric:ASINH>`
+     - Inverse hyperbolic sine
+     - Trigonometric
    * - :ref:`ATAN <functions-trigonometric:ATAN>`
      - Inverse (arc) tangent
      - Trigonometric
    * - :ref:`ATAN2 <functions-trigonometric:ATAN2>`
      - Angle of the point (X, Y) from the x axis
+     - Trigonometric
+   * - :ref:`ATANH <functions-trigonometric:ATANH>`
+     - Inverse hyperbolic tangent
      - Trigonometric
    * - :ref:`AVG <functions-aggregate:AVG>`
      - Average value

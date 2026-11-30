@@ -184,6 +184,9 @@ import arrays
 // V403-24: RANDOM with a minimum and maximum.
 // V403-25: RANDOM_NORMAL.
 // V403-26: RANDOM_BINARY.
+// V403-27: ASINH.
+// V403-28: ACOSH.
+// V403-29: ATANH.
 //
 // V404: String functions.
 // V404-01: TRIM with only FROM.
@@ -404,6 +407,9 @@ const vsql_min_scale = 'V403-23'
 const vsql_random_range = 'V403-24'
 const vsql_random_normal = 'V403-25'
 const vsql_random_binary = 'V403-26'
+const vsql_asinh = 'V403-27'
+const vsql_acosh = 'V403-28'
+const vsql_atanh = 'V403-29'
 const vsql_trim_only_from = 'V404-01'
 const vsql_replace = 'V404-02'
 const vsql_repeat = 'V404-03'

@@ -480,7 +480,7 @@ VALUES ACOS(0.5);
 
 -- # acosh
 -- # SELECT acosh(2);
-VALUES LN(2e0 + SQRT(2e0 * 2e0 - 1));
+VALUES ACOSH(2);
 -- COL1: 1.316957896925e0
 
 -- # asin
@@ -490,7 +490,7 @@ VALUES ASIN(0.5);
 
 -- # asinh
 -- # SELECT asinh(1);
-VALUES LN(1e0 + SQRT(1e0 * 1e0 + 1));
+VALUES ASINH(1);
 -- COL1: 0.88137358702e0
 
 -- # atan
@@ -505,7 +505,7 @@ VALUES ATAN2(1, 2);
 
 -- # atanh
 -- # SELECT atanh(0.5);
-VALUES 0.5e0 * LN((1 + 0.5e0) / (1 - 0.5e0));
+VALUES ATANH(0.5);
 -- COL1: 0.549306144334e0
 
 -- # ceil

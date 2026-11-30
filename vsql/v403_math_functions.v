@@ -5,8 +5,9 @@ import math.big
 import rand
 
 // The mathematical functions that the SQL standard doesn't have, but other
-// databases do (V403-02 to V403-17): most of them have ROUND to CBRT, while
-// FACTORIAL, GCD, LCM, ERF, ERFC, GAMMA and LGAMMA come from PostgreSQL. Like the
+// databases do (V403-02 to V403-17 and V403-27 to V403-29): most of them have
+// ROUND to CBRT, ASINH, ACOSH and ATANH, while FACTORIAL, GCD, LCM, ERF, ERFC,
+// GAMMA and LGAMMA come from PostgreSQL. Like the
 // standard ones, an exact number is implicitly cast to a NUMERIC and an
 // approximate number to a DOUBLE PRECISION (see find_function), and the result
 // is NULL when any argument is NULL.
@@ -112,6 +113,23 @@ fn register_math_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'LGAMMA', [double_precision], false, func_lgamma, double_precision, false, true, [
 		vsql_lgamma,
 	], [], false})!
+
+	// The inverse hyperbolic functions have the same overloads as SINH, COSH
+	// and TANH, including a DECFLOAT version (see register_decfloat_funcs).
+	decfloat := Type{.is_decfloat, max_decfloat_precision, 0, false, false}
+	inverse_hyperbolic := {
+		'ASINH': InverseHyperbolic{func_asinh, vsql_asinh}
+		'ACOSH': InverseHyperbolic{func_acosh, vsql_acosh}
+		'ATANH': InverseHyperbolic{func_atanh, vsql_atanh}
+	}
+	for name, h in inverse_hyperbolic {
+		conn.register_func(Func{name, [double_precision], false, h.f, double_precision, false, true, [
+			h.feature,
+		], [], false})!
+		conn.register_func(Func{name, [decfloat], false, with_double_precision(h.f), decfloat, false, true, [
+			h.feature,
+		], [], false})!
+	}
 
 	// TRIM_SCALE and MIN_SCALE come from PostgreSQL. Any exact number is
 	// implicitly cast to a NUMERIC with the same precision and scale. The
@@ -428,6 +446,41 @@ fn func_erfc(_ FunctionContext, args []Value) !Value {
 	return new_double_precision_value(math.erfc(args[0].f64_value()))
 }
 
+struct InverseHyperbolic {
+	f       fn (FunctionContext, []Value) !Value @[required]
+	feature string @[required]
+}
+
+// ASINH(DOUBLE PRECISION) DOUBLE PRECISION
+fn func_asinh(_ FunctionContext, args []Value) !Value {
+	return new_double_precision_value(math.asinh(args[0].f64_value()))
+}
+
+// ACOSH(DOUBLE PRECISION) DOUBLE PRECISION
+//
+// Like ACOS, an argument outside of the domain (less than 1) is out of range.
+fn func_acosh(_ FunctionContext, args []Value) !Value {
+	x := args[0].f64_value()
+	if x < 1 {
+		return sqlstate_22003()
+	}
+
+	return new_double_precision_value(math.acosh(x))
+}
+
+// ATANH(DOUBLE PRECISION) DOUBLE PRECISION
+//
+// The result of -1 or 1 would be infinite, so the argument must be strictly
+// between -1 and 1.
+fn func_atanh(_ FunctionContext, args []Value) !Value {
+	x := args[0].f64_value()
+	if x <= -1 || x >= 1 {
+		return sqlstate_22003()
+	}
+
+	return new_double_precision_value(math.atanh(x))
+}
+
 // is_gamma_pole is true when gamma of x is undefined: 0 and the negative
 // integers. Every DOUBLE PRECISION from -2^52 down is an integer.
 fn is_gamma_pole(x f64) bool {
@@ -461,7 +514,10 @@ fn func_lgamma(_ FunctionContext, args []Value) !Value {
 // math_arg_names are the names of the parameters of the functions in this
 // file (see builtin_arg_names).
 const math_arg_names = {
+	'ACOSH':      ['X']
+	'ASINH':      ['X']
 	'ATAN2':      ['Y', 'X']
+	'ATANH':      ['X']
 	'CBRT':       ['X']
 	'DEGREES':    ['X']
 	'ERF':        ['X']

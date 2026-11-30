@@ -115,7 +115,7 @@ SELECT * FROM (WITH a AS (VALUES 1) SELECT * FROM a) AS d, a;
 -- # (Syntax Rules, 1).
 WITH a AS (VALUES 1) WITH b AS (VALUES 2) SELECT * FROM b;
 WITH a (n) AS (VALUES 1) (WITH b (m) AS (VALUES 2) SELECT n, m FROM a, b);
--- error 42601: syntax error: unexpected WITH at line 1, column 22 near "VALUES 1) WITH b", expecting SELECT or TABLE or VALUES or "("
+-- error 42601: syntax error: unexpected WITH at line 1, column 22 near "VALUES 1) WITH b"
 -- N: 1 M: 2
 
 -- # Every query of a statement can have a WITH, such as a view or an INSERT.

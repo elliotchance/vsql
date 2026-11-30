@@ -54,11 +54,11 @@ VALUES TRANSLATE(123, '1', '2');
 
 -- # It needs three arguments.
 VALUES TRANSLATE('abc', 'b');
--- error 42601: syntax error: unexpected ")" at line 1, column 28 near "'abc', 'b')", expecting "," or "||"
+-- error 42601: syntax error: unexpected ")" at line 1, column 28 near "'abc', 'b')"
 
 -- # The standard's TRANSLATE(s USING name) (F695) isn't supported.
 VALUES TRANSLATE('abc' USING x);
--- error 42601: syntax error: unexpected USING at line 1, column 24 near "TRANSLATE('abc' USING x", expecting "," or "||"
+-- error 42601: syntax error: unexpected USING at line 1, column 24 near "TRANSLATE('abc' USING x"
 
 -- # The flagger.
 /* flags */

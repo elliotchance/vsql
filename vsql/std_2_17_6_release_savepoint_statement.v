@@ -30,3 +30,15 @@ fn (stmt ReleaseSavepointStatement) execute(mut conn Connection, _ map[string]Va
 fn (stmt ReleaseSavepointStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN RELEASE SAVEPOINT')
 }
+
+// release_savepoint_statement is a <release savepoint statement>.
+//
+// ISO/IEC 9075-2:2023, 17.6, <release savepoint statement>, Conformance Rules, 1
+fn (mut p Parser) release_savepoint_statement() !Stmt {
+	p.expect(token_release)!
+	p.expect(token_savepoint)!
+	name := p.savepoint_name()!
+	p.flag('T271')
+
+	return Stmt(ReleaseSavepointStatement{name})
+}

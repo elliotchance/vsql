@@ -1030,3 +1030,132 @@ fn register_numeric_value_funcs(mut conn Connection) ! {
 		}
 	}
 }
+
+// is_numeric_value_function reports whether a token is the start of a
+// <numeric value function>.
+fn is_numeric_value_function(token int) bool {
+	return token in [token_position, token_char_length, token_character_length, token_octet_length,
+		token_abs, token_mod, token_sin, token_cos, token_tan, token_sinh, token_cosh, token_tanh,
+		token_asin, token_acos, token_atan, token_log, token_log10, token_ln, token_exp, token_power,
+		token_sqrt, token_floor, token_ceil, token_ceiling, token_width_bucket, token_extract]
+}
+
+// numeric_value_function is a <numeric value function>. The functions that are
+// in a feature are flagged with it, and EXTRACT is flagged with F052 (and the
+// feature of its field).
+fn (mut p Parser) numeric_value_function() !NumericPrimary {
+	token := p.peek()
+	name := p.keyword()
+	p.pos++
+	p.expect(token_operator_left_paren)!
+	mut args := []ValueExpression{}
+	match token {
+		token_position {
+			a := p.character_value_expression()!
+			p.expect(token_in)!
+			b := p.character_value_expression()!
+			units := if p.accept(token_using) { p.numeric_char_length_units()! } else { '' }
+			p.expect(token_operator_right_paren)!
+			return NumericPrimary(new_position_expression(a, b, units))
+		}
+		token_char_length, token_character_length {
+			e := p.character_value_expression()!
+			units := if p.accept(token_using) { p.numeric_char_length_units()! } else { '' }
+			p.expect(token_operator_right_paren)!
+			return NumericPrimary(new_char_length_expression(e, units))
+		}
+		token_octet_length {
+			args << ValueExpression(CommonValueExpression(p.character_value_expression()!))
+		}
+		token_extract {
+			field := p.extract_field()!
+			p.expect(token_from)!
+			source := p.value_expression()!
+			p.expect(token_operator_right_paren)!
+			p.flag('F052')
+			if field in ['TIMEZONE_HOUR', 'TIMEZONE_MINUTE', 'TIMEZONE'] {
+				p.flag('F411')
+			}
+			if feature := vsql_extract_fields[field] {
+				p.flag(feature)
+			}
+			return NumericPrimary(ExtractExpression{field, &source})
+		}
+		token_mod, token_log, token_power {
+			args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
+			p.expect(token_operator_comma)!
+			args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
+		}
+		token_width_bucket {
+			args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
+			for _ in 0 .. 3 {
+				p.expect(token_operator_comma)!
+				args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
+			}
+		}
+		else {
+			args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
+		}
+	}
+	p.expect(token_operator_right_paren)!
+
+	if token == token_mod {
+		for arg in args {
+			p.flag_mod_argument((arg as CommonValueExpression) as NumericValueExpression)
+		}
+	}
+	feature := match token {
+		token_abs, token_mod { 'T441' }
+		token_sin, token_cos, token_tan, token_sinh, token_cosh, token_tanh, token_asin,
+		token_acos,
+		token_atan {
+			'T622'
+		}
+		token_log { 'T623' }
+		token_log10 { 'T624' }
+		token_ln, token_exp, token_power, token_sqrt, token_floor, token_ceil, token_ceiling {
+			'T621'
+		}
+		token_width_bucket { 'T612' }
+		else { '' }
+	}
+	if feature != '' {
+		p.flag(feature)
+	}
+
+	return NumericPrimary(RoutineInvocation{
+		function_name: if token == token_ceil { 'CEILING' } else { name }
+		args:          args
+	})
+}
+
+// numeric_char_length_units is CHARACTERS or OCTETS, after USING.
+fn (mut p Parser) numeric_char_length_units() !string {
+	if p.peek() !in [token_characters, token_octets] {
+		return unhandled()
+	}
+	p.pos++
+
+	return token_labels[p.tokens[p.pos - 1].token]
+}
+
+// extract_field is the <extract field> of EXTRACT. Other fields are
+// identifiers, which are upper case unless they're delimited.
+fn (mut p Parser) extract_field() !string {
+	match p.peek() {
+		token_year, token_month, token_day, token_hour, token_minute, token_second,
+		token_timezone_hour, token_timezone_minute {
+			name := p.keyword()
+			p.pos++
+			return name
+		}
+		token_literal_identifier {
+			name := p.tokens[p.pos].identifier(p.text)
+			p.pos++
+			return if name.starts_with('"') { name } else { name.to_upper() }
+		}
+		else {
+			return unhandled()
+		}
+	}
+}

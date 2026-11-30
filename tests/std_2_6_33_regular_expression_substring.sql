@@ -114,4 +114,4 @@ VALUES SUBSTRING('123' SIMILAR '%#"2#"%' ESCAPE 1);
 VALUES SUBSTRING('abc' SIMILAR '%#"b#"%');
 -- error 42883: function does not exist: SUBSTRING(CHARACTER(3) SIMILAR INTEGER ESCAPE CHARACTER(1))
 -- error 42883: function does not exist: SUBSTRING(CHARACTER(3) SIMILAR CHARACTER(7) ESCAPE INTEGER)
--- error 42601: syntax error: unexpected ")" at line 1, column 41 near "'abc' SIMILAR '%#"b#"%')", expecting ESCAPE or "||"
+-- error 42601: syntax error: unexpected ")" at line 1, column 41 near "'abc' SIMILAR '%#"b#"%')"

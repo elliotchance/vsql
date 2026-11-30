@@ -16,8 +16,7 @@ fn virtual_table_not_a_statement() IError {
 // USING and a module instead of columns.
 fn parse_virtual_table(create_table string) !TableDefinition {
 	tokens := tokenize(create_table)!
-	mut stack := []YYSymType{}
-	stmt, _ := parse_statement(tokens, create_table, create_table, mut stack) or {
+	stmt, _ := parse_statement(tokens, create_table, create_table) or {
 		if tokens.len > 4 && tokens[0].token == token_create && tokens[1].token == token_virtual
 			&& tokens[2].token == token_table && tokens.any(it.token == token_using) {
 			return sqlstate_42601('CREATE VIRTUAL TABLE has columns rather than USING, such as CREATE VIRTUAL TABLE t (x INTEGER)')
@@ -32,4 +31,33 @@ fn parse_virtual_table(create_table string) !TableDefinition {
 	}
 
 	return sqlstate_42601('must provide a CREATE VIRTUAL TABLE statement')
+}
+
+// virtual_table_definition is a CREATE VIRTUAL TABLE (V005-01), whose columns
+// only have a name and a type.
+fn (mut p Parser) virtual_table_definition() !Stmt {
+	p.expect(token_create)!
+	p.expect(token_virtual)!
+	p.expect(token_table)!
+	table_name := p.table_name()!
+	p.expect(token_operator_left_paren)!
+	mut elements := []TableElement{}
+	for {
+		name := p.column_name()!
+		elements << TableElement(Column{
+			name: name
+			typ:  p.data_type()!
+		})
+		if !p.accept(token_operator_comma) {
+			break
+		}
+	}
+	p.expect(token_operator_right_paren)!
+	p.flag(vsql_create_virtual_table)
+
+	return Stmt(TableDefinition{
+		table_name:     table_name
+		table_elements: elements
+		is_virtual:     true
+	})
 }

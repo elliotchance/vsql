@@ -83,3 +83,20 @@ fn values_are_distinct(conn &Connection, x Value, y Value) !bool {
 	// and 1.c.vi) are not supported.
 	return compare(conn, x, y)! != .is_equal
 }
+
+// distinct_predicate_part_2 is the rest of a <distinct predicate>, which is
+// flagged with T151 (and T152 for IS NOT DISTINCT FROM).
+//
+// ISO/IEC 9075-2:2023, 8.15, <distinct predicate>, Conformance Rules, 1 and 2
+fn (mut p Parser) distinct_predicate_part_2(left RowValueConstructorPredicand) !DistinctPredicate {
+	p.flag('T151')
+	p.expect(token_is)!
+	not := p.accept(token_not)
+	if not {
+		p.flag('T152')
+	}
+	p.expect(token_distinct)!
+	p.expect(token_from)!
+
+	return DistinctPredicate{left, p.row_value_predicand(p.operand()!)!, not}
+}

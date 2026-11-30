@@ -483,7 +483,7 @@ SELECT x FROM t WHERE x ILIKE COALESCE(y, 'c');
 SELECT x FROM t WHERE x ILIKE NULL;
 SELECT x FROM t WHERE x LIKE NULL;
 -- error 42601: syntax error: unexpected ILIKE at line 1, column 25 near "t WHERE x ILIKE NULL"
--- error 42601: syntax error: unexpected $end at line 1, column 34 near "WHERE x LIKE NULL", expecting "::"
+-- error 42601: syntax error: unexpected end of statement at line 1, column 34 near "WHERE x LIKE NULL", expecting "::"
 
 -- # More functions that return a character string.
 /* include t */

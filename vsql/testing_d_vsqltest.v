@@ -593,31 +593,6 @@ fn child_function(name string) fn () {
 				_ := db.catalog_for(Identifier{ catalog_name: 'NOPE' })
 			}
 		}
-		'yy_as' {
-			fn () {
-				_ := yy_as[string](YYSym(true))
-			}
-		}
-		'yy_append' {
-			fn () {
-				_ := yy_append[string](YYSym(true), 'x')
-			}
-		}
-		'yy_concat' {
-			fn () {
-				_ := yy_concat[string](YYSym(true), ['x'])
-			}
-		}
-		'yy_unbox' {
-			fn () {
-				_ := yy_unbox[Stmt](YYSym(yy_box(Table{})))
-			}
-		}
-		'yy_ref' {
-			fn () {
-				_ := yy_ref[Stmt](YYSym(yy_box(Table{})))
-			}
-		}
 		'page_add' {
 			fn () {
 				mut page := new_page(kind_leaf, 64)

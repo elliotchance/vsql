@@ -85,3 +85,203 @@ fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !CompileRe
 		}
 	}
 }
+
+// value_expression_primary is a <value expression primary>: a
+// nonparenthesized_value_expression_primary, a value expression in parentheses
+// or a subquery, any of which can be followed by casts (see cast_suffixes).
+//
+// What it is part of depends on what follows it, which the caller decides (see
+// Operand): a nonparenthesized one, or a boolean_value_expression in
+// parentheses, on its own is a boolean_predicand.
+fn (mut p Parser) value_expression_primary() !ValueExpressionPrimary {
+	if p.peek() != token_operator_left_paren {
+		return p.cast_suffixes(ValueExpressionPrimary(p.nonparenthesized_value_expression_primary()!))!
+	}
+
+	item := p.parenthesized(false)!
+	primary := item.primary or { return unhandled() }
+
+	return p.cast_suffixes(primary)!
+}
+
+// A ParenItem is what's in parentheses where a value is expected (see
+// Parser.parenthesized). Only one of them is set.
+struct ParenItem {
+	// primary is a value expression in parentheses, or a subquery.
+	primary ?ValueExpressionPrimary
+	// elements are the elements of a row, which has more than one.
+	elements []ContextuallyTypedRowValueConstructorElement
+	// specification is a NULL or DEFAULT on its own, which is only allowed in a
+	// row of VALUES.
+	specification ?ContextuallyTypedValueSpecification
+}
+
+// parenthesized is the value, row or subquery in parentheses where a value is
+// expected (see ParenItem).
+//
+// A query in parentheses, even in more parentheses, is a subquery: "((SELECT
+// 1))" is a subquery of the parenthesized query "(SELECT 1)", not the scalar
+// subquery "(SELECT 1)" in parentheses (see %prec SUBQUERY in grammar.y). So a
+// subquery is tried first when the first token after the parentheses starts a
+// query, and if it isn't one, such as "((SELECT 1) + 1)", it's read again as a
+// value.
+//
+// A row is read with the elements of a row of VALUES (which allow NULL and
+// DEFAULT), see new_explicit_row_value_constructor. The first element is read
+// without the T031 of a value_expression, since it might be the
+// boolean_value_expression of a parenthesized_boolean_value_expression.
+//
+// A NULL or DEFAULT on its own in parentheses is only read when
+// allow_specification is true (in a row of VALUES). Otherwise a ")" isn't tried
+// after it, so that it isn't in the expected tokens of the syntax error.
+fn (mut p Parser) parenthesized(allow_specification bool) !ParenItem {
+	if p.at_subquery(0) {
+		mark := p.mark()
+		if subquery := p.table_subquery() {
+			return ParenItem{
+				primary: ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_subquery(subquery.body as QueryExpression)))
+			}
+		} else {
+			if err !is ParseUnhandled {
+				return err
+			}
+		}
+		p.reset(mark)
+	}
+
+	p.expect(token_operator_left_paren)!
+	mut elements := []ContextuallyTypedRowValueConstructorElement{}
+	if p.at_contextually_typed_value_specification() {
+		specification := p.contextually_typed_value_specification()
+		if allow_specification && p.accept(token_operator_right_paren) {
+			return ParenItem{
+				specification: specification
+			}
+		}
+		elements << ContextuallyTypedRowValueConstructorElement(specification)
+	} else {
+		e := p.common_or_boolean_value_expression()!
+		if p.accept(token_operator_right_paren) {
+			return ParenItem{
+				primary: ValueExpressionPrimary(new_parenthesized_value_expression(e))
+			}
+		}
+		if e is BooleanValueExpression && is_boolean_operation(e) {
+			p.flag('T031')
+		}
+		elements << ContextuallyTypedRowValueConstructorElement(e)
+	}
+	p.expect(token_operator_comma)!
+	elements << p.contextually_typed_row_value_constructor_element_list()!
+	p.expect(token_operator_right_paren)!
+
+	return ParenItem{
+		elements: elements
+	}
+}
+
+// at_subquery reports whether the token n tokens after the next one is a left
+// parenthesis that might start a subquery: it's followed by a token that starts
+// a query, after any number of left parentheses.
+fn (mut p Parser) at_subquery(n int) bool {
+	if p.peek_at(n) != token_operator_left_paren {
+		return false
+	}
+	mut i := n + 1
+	for p.peek_at(i) == token_operator_left_paren {
+		i++
+	}
+
+	return p.peek_at(i) in [token_select, token_values, token_table, token_with]
+}
+
+// cast_suffixes is the primary e, followed by any number of PostgreSQL casts
+// (V302-01), such as "x::INT::VARCHAR".
+fn (mut p Parser) cast_suffixes(e ValueExpressionPrimary) !ValueExpressionPrimary {
+	mut primary := e
+	for p.accept(token_operator_double_colon) {
+		p.flag(vsql_double_colon_cast)
+		operand := new_ref[CastOperand](CastOperand(ValueExpression(CommonValueExpression(DatetimePrimary(primary)))))
+		primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_cast_specification(operand,
+			p.data_type()!)))
+	}
+
+	return primary
+}
+
+// nonparenthesized_value_expression_primary is a <nonparenthesized value
+// expression primary>. A cast after it is read by cast_suffixes, except for
+// "NULL::type", since NULL on its own isn't a value.
+fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedValueExpressionPrimary {
+	token := p.peek()
+	match token {
+		token_literal_identifier {
+			return p.column_reference_or_routine_invocation()!
+		}
+		token_count, token_avg, token_max, token_min, token_sum, token_every, token_any_value,
+		token_some, token_any, token_stddev_pop, token_stddev_samp, token_var_samp, token_var_pop,
+		token_covar_pop, token_covar_samp, token_corr, token_regr_slope, token_regr_intercept,
+		token_regr_count, token_regr_r2, token_regr_avgx, token_regr_avgy, token_regr_sxx,
+		token_regr_syy, token_regr_sxy, token_listagg, token_rank, token_dense_rank,
+		token_percent_rank, token_cume_dist, token_percentile_cont, token_percentile_disc {
+			return NonparenthesizedValueExpressionPrimary(new_ref[AggregateFunction](p.aggregate_function()!))
+		}
+		token_case, token_nullif, token_coalesce {
+			return NonparenthesizedValueExpressionPrimary(p.case_expression()!)
+		}
+		token_if {
+			if p.peek_at(1) == token_operator_left_paren {
+				return NonparenthesizedValueExpressionPrimary(p.case_expression()!)
+			}
+			return p.column_reference_or_routine_invocation()!
+		}
+		token_cast {
+			return NonparenthesizedValueExpressionPrimary(p.cast_specification()!)
+		}
+		token_greatest, token_least {
+			return NonparenthesizedValueExpressionPrimary(new_ref(p.greatest_or_least_function()!))
+		}
+		token_next {
+			if p.peek_at(1) == token_value {
+				return NonparenthesizedValueExpressionPrimary(new_ref(p.next_value_expression()!))
+			}
+			return p.column_reference_or_routine_invocation()!
+		}
+		token_null {
+			// ISO/IEC 9075-2:2023, 6.13, <cast specification> (V302-01)
+			p.pos++
+			p.expect(token_operator_double_colon)!
+			p.flag(vsql_double_colon_cast)
+			operand := new_ref[CastOperand](CastOperand(NullSpecification{}))
+			return NonparenthesizedValueExpressionPrimary(new_cast_specification(operand,
+				p.data_type()!))
+		}
+		else {
+			if is_non_reserved_word(token) {
+				return p.column_reference_or_routine_invocation()!
+			}
+			return NonparenthesizedValueExpressionPrimary(p.unsigned_value_specification()!)
+		}
+	}
+}
+
+// column_reference_or_routine_invocation is a <column reference>, or a
+// <routine invocation> if the identifier chain is followed by "(". A routine
+// invocation can also be an <aggregate function>, with a FILTER or WITHIN
+// GROUP after it.
+fn (mut p Parser) column_reference_or_routine_invocation() !NonparenthesizedValueExpressionPrimary {
+	mut i := 1
+	for p.peek_at(i) == token_operator_period {
+		i += 2
+	}
+	if p.peek_at(i) != token_operator_left_paren {
+		return NonparenthesizedValueExpressionPrimary(new_ref(p.column_reference()!))
+	}
+
+	routine := p.routine_invocation()!
+	if p.peek() == token_filter || p.peek() == token_within {
+		return NonparenthesizedValueExpressionPrimary(new_ref[AggregateFunction](p.routine_aggregate_function(routine)!))
+	}
+
+	return NonparenthesizedValueExpressionPrimary(new_ref(routine))
+}

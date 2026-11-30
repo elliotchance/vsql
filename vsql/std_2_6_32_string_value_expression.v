@@ -256,3 +256,40 @@ fn limit_binary_concatenation(s string, typ Type) !string {
 
 	return s[..limit]
 }
+
+// character_value_expression is a <character value expression>: a
+// concatenation, or a character_primary on its own.
+fn (mut p Parser) character_value_expression() !CharacterValueExpression {
+	first := p.character_primary()!
+	if p.peek() == token_operator_double_pipe {
+		return CharacterValueExpression(p.concatenation(first)!)
+	}
+
+	return CharacterValueExpression(first)
+}
+
+// character_primary is a <character primary>: a value_expression_primary, or a
+// string_value_function.
+fn (mut p Parser) character_primary() !CharacterPrimary {
+	if is_string_value_function(p.peek()) {
+		return CharacterPrimary(p.string_value_function()!)
+	}
+
+	return CharacterPrimary(p.value_expression_primary()!)
+}
+
+// concatenation is a <concatenation> that starts with the primary first. The
+// concatenations are left associative, so each one has the character value
+// expression before it.
+fn (mut p Parser) concatenation(first CharacterPrimary) !Concatenation {
+	mut left := new_ref[CharacterValueExpression](CharacterValueExpression(first))
+	p.expect(token_operator_double_pipe)!
+	mut right := new_ref[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
+	for p.accept(token_operator_double_pipe) {
+		left = new_ref[CharacterValueExpression](CharacterValueExpression(new_concatenation(left,
+			right)))
+		right = new_ref[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
+	}
+
+	return new_concatenation(left, right)
+}

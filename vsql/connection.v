@@ -67,8 +67,6 @@ mut:
 	frame_params   map[string]Value
 	frame_result   Result
 	frame_err      IError = none
-	// parser_stack is kept between statements, see parse_statement.
-	parser_stack []YYSymType
 	// statement_cache has the statements that have been parsed, by their text,
 	// see prepare.
 	statement_cache StatementCache
@@ -978,7 +976,7 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		return parsed
 	}
 
-	stmt, explain, tokens, features := parse_sql(sql_stmt, mut conn.parser_stack)!
+	stmt, explain, tokens, features := parse_sql(sql_stmt)!
 	parsed := ParsedStmt{
 		stmt:               stmt
 		explain:            explain
@@ -993,21 +991,19 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 
 // parse_sql parses a statement. It returns the statement, whether it's
 // EXPLAINed, its tokens (without the EXPLAIN) and the features that it uses.
-fn parse_sql(sql_stmt string, mut stack []YYSymType) !(Stmt, bool, []Token, []string) {
+fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
 	mut tokens, lexical_features := tokenize_with_features(sql_stmt)!
 
 	// EXPLAIN is super helpful, but not part of the SQL standard so we only
 	// treat it as a prefix that is trimmed off before parsing. A statement that
 	// is only white space and comments has no tokens, which is a syntax error.
 	mut explain := false
-	if tokens.len > 0 && tokens[0].value is IdentifierChain {
-		if tokens[0].value.identifier.to_upper() == 'EXPLAIN' {
-			explain = true
-			tokens = tokens[1..].clone()
-		}
+	if tokens.len > 0 && tokens[0].is_word(sql_stmt, 'EXPLAIN') {
+		explain = true
+		tokens = tokens[1..].clone()
 	}
 
-	stmt, mut features := parse_statement(tokens, sql_stmt, sql_stmt, mut stack)!
+	stmt, mut features := parse_statement(tokens, sql_stmt, sql_stmt)!
 	features << lexical_features
 	// Only a query, searched DELETE or searched UPDATE can be explained, any
 	// other statement is an error when it's executed (so isn't flagged).
@@ -1026,8 +1022,7 @@ fn parse_sql(sql_stmt string, mut stack []YYSymType) !(Stmt, bool, []Token, []st
 // parse_tokens parses the tokens of text, without saying where a syntax error
 // is.
 fn parse_tokens(tokens []Token, text string) !Stmt {
-	mut stack := []YYSymType{}
-	stmt, _ := parse_statement(tokens, text, '', mut stack)!
+	stmt, _ := parse_statement(tokens, text, '')!
 
 	return stmt
 }
@@ -1036,25 +1031,21 @@ fn parse_tokens(tokens []Token, text string) !Stmt {
 // Core SQL that it uses (see flag). text is the text of the tokens, and source is
 // also the text if a syntax error should say where it is (see
 // describe_syntax_error).
-//
-// stack is the stack of the parser, which is kept by a connection so that it's
-// only made once.
-fn parse_statement(tokens []Token, text string, source string, mut stack []YYSymType) !(Stmt, []string) {
-	mut lexer := Lexer{
+fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string) {
+	mut p := Parser{
 		tokens: tokens
-		source: source
 		text:   text
 	}
-	mut parser := YYParserImpl{
-		stack: stack
+	stmt := p.start() or {
+		if err is ParseUnhandled {
+			return p.syntax_error(source)
+		}
+		return err
 	}
-	defer {
-		stack = parser.stack
-	}
-	parser.parse(mut lexer)!
-	lexer.features << token_features(tokens)
+	mut features := p.features.clone()
+	features << token_features(tokens)
 
-	return yy_stmt(parser.lval.v), lexer.features
+	return stmt, features
 }
 
 // query executes a statement. If there is a result set it will be returned.

@@ -315,3 +315,86 @@ fn decfloat_precision(types []Type) int {
 
 	return if p == 0 { max_decfloat_precision } else { p }
 }
+
+// term is a <term> that starts with the factor first. The factors are left
+// associative, so each one has the term before it.
+fn (mut p Parser) term(first NumericPrimary) !Term {
+	mut left := ?&Term(none)
+	mut op := ''
+	mut factor := new_ref(first)
+	for p.peek() in [token_operator_asterisk, token_operator_solidus] {
+		left = new_ref(Term{left, op, *factor})
+		op = if p.peek() == token_operator_asterisk { '*' } else { '/' }
+		p.pos++
+		factor = new_ref(p.factor()!)
+	}
+
+	return Term{left, op, *factor}
+}
+
+// factor is a <factor>: a numeric_primary, with a sign before it or not.
+fn (mut p Parser) factor() !NumericPrimary {
+	if p.peek() in [token_operator_plus, token_operator_minus] {
+		sign := if p.peek() == token_operator_plus { '+' } else { '-' }
+		p.pos++
+		return parse_factor_2(sign, new_ref[NumericPrimary](p.numeric_primary()!))!
+	}
+
+	return p.numeric_primary()!
+}
+
+// numeric_value_expression is a <numeric value expression>.
+fn (mut p Parser) numeric_value_expression() !NumericValueExpression {
+	return p.numeric_value_expression_from(p.factor()!)!
+}
+
+// numeric_value_expression_from is a <numeric value expression> that starts
+// with the factor first. The terms are left associative, so each one has the
+// expression before it.
+fn (mut p Parser) numeric_value_expression_from(first NumericPrimary) !NumericValueExpression {
+	mut left := ?&NumericValueExpression(none)
+	mut op := ''
+	mut term := new_ref(p.term(first)!)
+	for p.peek() in [token_operator_plus, token_operator_minus] {
+		left = new_ref(NumericValueExpression{left, op, *term})
+		op = if p.peek() == token_operator_plus { '+' } else { '-' }
+		p.pos++
+		term = new_ref(p.term(p.factor()!)!)
+	}
+
+	return NumericValueExpression{left, op, *term}
+}
+
+// numeric_primary is a <numeric primary>: a value_expression_primary, a
+// numeric_value_function, an interval_qualified_primary, or a datetime_factor
+// that isn't only a value_expression_primary (a datetime value function, or
+// anything with a time zone), which is an operand of datetime arithmetic (see
+// numeric_primary_of_datetime and compile_datetime_arithmetic).
+//
+// ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, Format
+fn (mut p Parser) numeric_primary() !NumericPrimary {
+	token := p.peek()
+	if is_numeric_value_function(token) {
+		return p.numeric_value_function()!
+	}
+	if is_datetime_value_function(token) {
+		mut e := DatetimePrimary(p.datetime_value_function()!)
+		if p.peek() == token_at {
+			e = p.time_zone(e)!
+		}
+		return numeric_primary_of_datetime(e)
+	}
+
+	primary := p.value_expression_primary()!
+	match p.peek() {
+		token_year, token_month, token_day, token_hour, token_minute, token_second {
+			return p.interval_qualified_primary(primary)!
+		}
+		token_at {
+			return numeric_primary_of_datetime(p.time_zone(DatetimePrimary(primary))!)
+		}
+		else {
+			return NumericPrimary(primary)
+		}
+	}
+}

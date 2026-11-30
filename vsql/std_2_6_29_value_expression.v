@@ -39,3 +39,226 @@ fn (e CommonValueExpression) compile(mut c Compiler) !CompileResult {
 		}
 	}
 }
+
+// parenthesized_common_value_expression is the common_value_expression of a
+// common_value_expression in parentheses, or none if e isn't one.
+fn parenthesized_common_value_expression(e ValueExpressionPrimary) ?CommonValueExpression {
+	if e is ParenthesizedValueExpression {
+		if e.e is CommonValueExpression {
+			return CommonValueExpression(DatetimePrimary(ValueExpressionPrimary(e)))
+		}
+	}
+
+	return none
+}
+
+// An Operand is an operand of a predicate or a boolean operator, before it's
+// known which: a common_value_expression (with an operator), a
+// value_expression_primary on its own, or a row (an
+// explicit_row_value_constructor), so only one of them is set. See
+// Parser.operand. It isn't a sum type, because a ValueExpressionPrimary can
+// also be inside a CommonValueExpression.
+struct Operand {
+	common  ?CommonValueExpression
+	primary ?ValueExpressionPrimary
+	row     ?ExplicitRowValueConstructor
+}
+
+// value_expression is a <value expression>. A boolean_value_expression with an
+// operator (or a predicate) is flagged with T031.
+//
+// ISO/IEC 9075-2:2023, 6.29, <value expression>, Conformance Rules, 1
+// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Conformance Rules, 1
+fn (mut p Parser) value_expression() !ValueExpression {
+	e := p.common_or_boolean_value_expression()!
+	if e is BooleanValueExpression && is_boolean_operation(e) {
+		p.flag('T031')
+	}
+
+	return e
+}
+
+// common_or_boolean_value_expression is a common_value_expression or a
+// boolean_value_expression, the same as value_expression, but without its flag
+// (which a boolean_value_expression in parentheses doesn't have).
+fn (mut p Parser) common_or_boolean_value_expression() !ValueExpression {
+	if p.peek() in [token_not, token_exists, token_unique] {
+		return ValueExpression(p.boolean_value_expression()!)
+	}
+
+	return p.common_or_boolean_from(p.operand()!)!
+}
+
+// common_or_boolean_from is a common_or_boolean_value_expression whose first
+// operand has been read.
+//
+// A value_expression_primary on its own could be a numeric, string, datetime
+// or boolean expression, its type decides which. The parser can't know the
+// type, so a common_value_expression must have an operator or a function that
+// makes it one of these, and anything else is a boolean_value_expression (see
+// boolean_predicand). The exception is a common_value_expression in
+// parentheses, which can't be a boolean_value_expression. It's a
+// DatetimePrimary because that's how it was parsed before (any type works).
+fn (mut p Parser) common_or_boolean_from(operand Operand) !ValueExpression {
+	if !p.at_boolean_operator() {
+		if common := operand.common {
+			return ValueExpression(common)
+		}
+		if primary := operand.primary {
+			if common := parenthesized_common_value_expression(primary) {
+				return ValueExpression(common)
+			}
+		}
+	}
+
+	return ValueExpression(p.boolean_value_expression_from(operand)!)
+}
+
+// at_boolean_operator reports whether the next token continues an operand as a
+// boolean_value_expression: a predicate, a boolean test, AND or OR.
+fn (mut p Parser) at_boolean_operator() bool {
+	return p.at_predicate()
+		|| p.peek() in [token_is_true, token_is_false, token_is_unknown, token_is_not_true,
+			token_is_not_false, token_is_not_unknown, token_and, token_or]
+}
+
+// at_predicate reports whether the next token is the start of the rest of a
+// predicate, after its row_value_predicand (see predicate_part_2).
+fn (mut p Parser) at_predicate() bool {
+	return match p.peek() {
+		token_operator_equals, token_operator_not_equals, token_operator_bang_equals,
+		token_operator_less_than, token_operator_greater_than, token_operator_less_equals,
+		token_operator_greater_equals, token_is, token_between, token_in, token_like,
+		token_operator_ilike, token_similar, token_match, token_overlaps {
+			true
+		}
+		token_not {
+			p.peek_at(1) in [token_between, token_in, token_like, token_operator_ilike, token_similar]
+		}
+		else {
+			false
+		}
+	}
+}
+
+// operand is an operand of a predicate or a boolean operator (see Operand).
+//
+// An operand with an arithmetic operator (or a <numeric value function>, or an
+// <interval qualifier>) is a numeric_value_expression, and with a
+// concatenation_operator (or a <string value function>) it's a
+// character_value_expression. They can't be mixed without parentheses, since
+// an operand of one is a primary. A <datetime value function>, or anything with
+// a time zone, on its own is a datetime_value_expression, and with an
+// arithmetic operator it's a numeric_primary (see numeric_primary_of_datetime).
+fn (mut p Parser) operand() !Operand {
+	token := p.peek()
+	if token in [token_operator_plus, token_operator_minus] {
+		return Operand{
+			common: CommonValueExpression(p.numeric_value_expression_from(p.factor()!)!)
+		}
+	}
+	if is_numeric_value_function(token) {
+		return Operand{
+			common: CommonValueExpression(p.numeric_value_expression_from(p.numeric_value_function()!)!)
+		}
+	}
+	if is_string_value_function(token) {
+		first := CharacterPrimary(p.string_value_function()!)
+		if p.peek() == token_operator_double_pipe {
+			return Operand{
+				common: CommonValueExpression(CharacterValueExpression(p.concatenation(first)!))
+			}
+		}
+		return Operand{
+			common: CommonValueExpression(CharacterValueExpression(first))
+		}
+	}
+	if is_datetime_value_function(token) {
+		mut e := DatetimePrimary(p.datetime_value_function()!)
+		if p.peek() == token_at {
+			e = p.time_zone(e)!
+		}
+		return p.datetime_operand(e)!
+	}
+	if token == token_row {
+		return Operand{
+			row: p.explicit_row_value_constructor()!
+		}
+	}
+	if token == token_operator_left_paren {
+		item := p.parenthesized(false)!
+		if primary := item.primary {
+			return p.operand_after_primary(primary)!
+		}
+		return Operand{
+			row: new_explicit_row_value_constructor(item.elements)!
+		}
+	}
+
+	return p.operand_after_primary(p.value_expression_primary()!)!
+}
+
+// operand_after_primary is the operand that starts with the primary, which
+// might be followed by an operator (see operand).
+fn (mut p Parser) operand_after_primary(primary ValueExpressionPrimary) !Operand {
+	e := p.cast_suffixes(primary)!
+	match p.peek() {
+		token_year, token_month, token_day, token_hour, token_minute, token_second {
+			return Operand{
+				common: CommonValueExpression(p.numeric_value_expression_from(p.interval_qualified_primary(e)!)!)
+			}
+		}
+		token_at {
+			return p.datetime_operand(p.time_zone(DatetimePrimary(e))!)!
+		}
+		token_operator_plus, token_operator_minus, token_operator_asterisk, token_operator_solidus {
+			return Operand{
+				common: CommonValueExpression(p.numeric_value_expression_from(NumericPrimary(e))!)
+			}
+		}
+		token_operator_double_pipe {
+			return Operand{
+				common: CommonValueExpression(CharacterValueExpression(p.concatenation(CharacterPrimary(e))!))
+			}
+		}
+		else {
+			return Operand{
+				primary: e
+			}
+		}
+	}
+}
+
+// datetime_operand is the operand that starts with a datetime_factor that isn't
+// only a value_expression_primary (see operand).
+fn (mut p Parser) datetime_operand(e DatetimePrimary) !Operand {
+	if p.peek() in [token_operator_plus, token_operator_minus, token_operator_asterisk,
+		token_operator_solidus] {
+		return Operand{
+			common: CommonValueExpression(p.numeric_value_expression_from(numeric_primary_of_datetime(e))!)
+		}
+	}
+
+	return Operand{
+		common: CommonValueExpression(e)
+	}
+}
+
+// value_expression_list is value expressions separated by commas.
+fn (mut p Parser) value_expression_list() ![]ValueExpression {
+	mut list := []ValueExpression{}
+	list << p.value_expression()!
+	for p.accept(token_operator_comma) {
+		list << p.value_expression()!
+	}
+
+	return list
+}
+
+// value_expression_list_of is a list of one value expression.
+fn value_expression_list_of(e ValueExpression) []ValueExpression {
+	mut list := []ValueExpression{cap: 1}
+	list << e
+
+	return list
+}

@@ -5,7 +5,7 @@ SELECT * FROM t WHERE x = = 1;
 
 -- # The end of the statement is after the last token.
 SELECT * FROM t WHERE   ;
--- error 42601: syntax error: unexpected $end at line 1, column 22 near "* FROM t WHERE"
+-- error 42601: syntax error: unexpected end of statement at line 1, column 22 near "* FROM t WHERE"
 
 -- # The column counts characters, not bytes.
 VALUES 'ü€', 'ö' FROM;
@@ -13,7 +13,7 @@ VALUES 'ü€', 'ö' FROM;
 
 -- # Semicolons at the start are counted.
 ;;SELECT * FROM;
--- error 42601: syntax error: unexpected $end at line 1, column 16 near "SELECT * FROM"
+-- error 42601: syntax error: unexpected end of statement at line 1, column 16 near "SELECT * FROM"
 
 -- # The line is counted from the start of the statement, and the text is only
 -- # from the same line.
@@ -24,7 +24,7 @@ CREATE TABLE products (
 );
 SELECT x, FROM
 t;
--- error 42601: syntax error: unexpected identifier at line 4, column 3 near "price NUMERIC", expecting ")" or ","; hint: is a "," missing before price?
+-- error 42601: syntax error: unexpected identifier at line 4, column 3 near "price NUMERIC"; hint: is a "," missing before price?
 -- error 42601: syntax error: unexpected FROM at line 1, column 11 near "SELECT x, FROM"; hint: remove the "," before FROM
 
 -- # White space in the text is one space, and the text is shortened when it's
@@ -57,7 +57,7 @@ CREATE TABLE t (id INT, order INT);
 -- # But not a word that is a value, because it's more likely to be in the
 -- # wrong place.
 VALUES (1 NULL);
--- error 42601: syntax error: unexpected NULL at line 1, column 11 near "VALUES (1 NULL)", expecting ","
+-- error 42601: syntax error: unexpected NULL at line 1, column 11 near "VALUES (1 NULL)"
 
 -- # The hint is only given if it would fix the error.
 SELECT * FROM t ORDER ORDER BY x;
@@ -66,8 +66,8 @@ SELECT * FROM t ORDER ORDER BY x;
 -- # A comma is missing.
 CREATE TABLE t (a INT b INT);
 SELECT * FROM t WHERE x IN (1 2);
--- error 42601: syntax error: unexpected identifier at line 1, column 23 near "(a INT b INT", expecting ")" or ","; hint: is a "," missing before b?
--- error 42601: syntax error: unexpected number at line 1, column 31 near "IN (1 2)", expecting ")" or ","; hint: is a "," missing before 2?
+-- error 42601: syntax error: unexpected identifier at line 1, column 23 near "(a INT b INT"; hint: is a "," missing before b?
+-- error 42601: syntax error: unexpected number at line 1, column 31 near "IN (1 2)"; hint: is a "," missing before 2?
 
 -- # But not if the tokens aren't separated, or the comma doesn't fix it.
 VALUES 1.e;
@@ -81,21 +81,21 @@ CREATE TABLE t (a INT,);
 SELECT * FROM t,;
 -- error 42601: syntax error: unexpected FROM at line 1, column 11 near "SELECT x, FROM t"; hint: remove the "," before FROM
 -- error 42601: syntax error: unexpected ")" at line 1, column 23 near "a INT,)"; hint: remove the "," before )
--- error 42601: syntax error: unexpected $end at line 1, column 17 near "* FROM t,"; hint: remove the "," at the end
+-- error 42601: syntax error: unexpected end of statement at line 1, column 17 near "* FROM t,"; hint: remove the "," at the end
 
 -- # The columns of a PRIMARY KEY or UNIQUE table constraint are in
 -- # parentheses.
 CREATE TABLE t (id INT, PRIMARY KEY id);
 CREATE TABLE t (id INT, code INT, UNIQUE code);
 -- error 42601: syntax error: unexpected identifier at line 1, column 37 near ", PRIMARY KEY id)", expecting "("; hint: the columns of a PRIMARY KEY table constraint must be in parentheses, such as PRIMARY KEY (id), or it can be written on the column, such as id INTEGER PRIMARY KEY (see https://vsql.readthedocs.io/en/latest/create-table.html#primary-keys)
--- error 42601: syntax error: unexpected identifier at line 1, column 42 near "INT, UNIQUE code)", expecting "("; hint: the columns of a UNIQUE table constraint must be in parentheses, such as UNIQUE (code), or it can be written on the column, such as code INTEGER UNIQUE (see https://vsql.readthedocs.io/en/latest/create-table.html#unique-constraints)
+-- error 42601: syntax error: unexpected identifier at line 1, column 42 near "INT, UNIQUE code)", expecting NULLS or "("; hint: the columns of a UNIQUE table constraint must be in parentheses, such as UNIQUE (code), or it can be written on the column, such as code INTEGER UNIQUE (see https://vsql.readthedocs.io/en/latest/create-table.html#unique-constraints)
 
 -- # The DEFAULT must be before the constraints of a column.
 CREATE TABLE t (id INT PRIMARY KEY DEFAULT 1);
 CREATE TABLE t (id INT CHECK (id > 0) DEFAULT 1);
 ALTER TABLE t ADD COLUMN c INT UNIQUE DEFAULT 1;
--- error 42601: syntax error: unexpected DEFAULT at line 1, column 36 near "INT PRIMARY KEY DEFAULT 1", expecting ")" or ","; hint: the DEFAULT of a column must be before its constraints, such as x INTEGER DEFAULT 0 NOT NULL (see https://vsql.readthedocs.io/en/latest/create-table.html#defaults)
--- error 42601: syntax error: unexpected DEFAULT at line 1, column 39 near "> 0) DEFAULT 1", expecting ")" or ","; hint: the DEFAULT of a column must be before its constraints, such as x INTEGER DEFAULT 0 NOT NULL (see https://vsql.readthedocs.io/en/latest/create-table.html#defaults)
+-- error 42601: syntax error: unexpected DEFAULT at line 1, column 36 near "INT PRIMARY KEY DEFAULT 1"; hint: the DEFAULT of a column must be before its constraints, such as x INTEGER DEFAULT 0 NOT NULL (see https://vsql.readthedocs.io/en/latest/create-table.html#defaults)
+-- error 42601: syntax error: unexpected DEFAULT at line 1, column 39 near "> 0) DEFAULT 1"; hint: the DEFAULT of a column must be before its constraints, such as x INTEGER DEFAULT 0 NOT NULL (see https://vsql.readthedocs.io/en/latest/create-table.html#defaults)
 -- error 42601: syntax error: unexpected DEFAULT at line 1, column 39 near "c INT UNIQUE DEFAULT 1"; hint: the DEFAULT of a column must be before its constraints, such as x INTEGER DEFAULT 0 NOT NULL (see https://vsql.readthedocs.io/en/latest/create-table.html#defaults)
 
 -- # But it's not a column anywhere else.
@@ -106,9 +106,9 @@ SELECT * FROM (VALUES 1) AS v (x) DEFAULT;
 CREATE TABLE t (id INT AUTO_INCREMENT PRIMARY KEY);
 CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT);
 CREATE TABLE t (id serial);
--- error 42601: syntax error: unexpected identifier at line 1, column 24 near "(id INT AUTO_INCREMENT PRIMARY", expecting ")" or ","; hint: use GENERATED BY DEFAULT AS IDENTITY for a column that is numbered automatically, such as id INTEGER GENERATED BY DEFAULT AS IDENTITY (see https://vsql.readthedocs.io/en/latest/create-table.html#identity-columns)
--- error 42601: syntax error: unexpected identifier at line 1, column 40 near "INTEGER PRIMARY KEY AUTOINCREMENT)", expecting ")" or ","; hint: use GENERATED BY DEFAULT AS IDENTITY for a column that is numbered automatically, such as id INTEGER GENERATED BY DEFAULT AS IDENTITY (see https://vsql.readthedocs.io/en/latest/create-table.html#identity-columns)
--- error 42601: syntax error: unexpected identifier at line 1, column 20 near "t (id serial)", expecting ")" or ","; hint: use GENERATED BY DEFAULT AS IDENTITY for a column that is numbered automatically, such as id INTEGER GENERATED BY DEFAULT AS IDENTITY (see https://vsql.readthedocs.io/en/latest/create-table.html#identity-columns)
+-- error 42601: syntax error: unexpected identifier at line 1, column 24 near "(id INT AUTO_INCREMENT PRIMARY"; hint: use GENERATED BY DEFAULT AS IDENTITY for a column that is numbered automatically, such as id INTEGER GENERATED BY DEFAULT AS IDENTITY (see https://vsql.readthedocs.io/en/latest/create-table.html#identity-columns)
+-- error 42601: syntax error: unexpected identifier at line 1, column 40 near "INTEGER PRIMARY KEY AUTOINCREMENT)"; hint: use GENERATED BY DEFAULT AS IDENTITY for a column that is numbered automatically, such as id INTEGER GENERATED BY DEFAULT AS IDENTITY (see https://vsql.readthedocs.io/en/latest/create-table.html#identity-columns)
+-- error 42601: syntax error: unexpected identifier at line 1, column 20 near "t (id serial)"; hint: use GENERATED BY DEFAULT AS IDENTITY for a column that is numbered automatically, such as id INTEGER GENERATED BY DEFAULT AS IDENTITY (see https://vsql.readthedocs.io/en/latest/create-table.html#identity-columns)
 
 -- # TOP isn't supported.
 SELECT TOP 5 * FROM t;
@@ -116,4 +116,4 @@ SELECT TOP 5 * FROM t;
 
 -- # A statement without any tokens doesn't have a position.
 EXPLAIN /* nothing */;
--- error 42601: syntax error: unexpected $end
+-- error 42601: syntax error: unexpected end of statement

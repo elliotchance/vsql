@@ -3,5 +3,5 @@
 -- # DELETE doesn't return a row either.
 TABLE;
 SELECT 1; DELETE;
--- error 42601: syntax error: unexpected $end at line 1, column 6 near "TABLE"
+-- error 42601: syntax error: unexpected end of statement at line 1, column 6 near "TABLE"
 -- error 42601: syntax error: unexpected ";" at line 1, column 9 near "SELECT 1; DELETE"

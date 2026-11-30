@@ -494,18 +494,10 @@ const vsql_pg_foreign_server = 'V502-31'
 const vsql_pg_enum = 'V502-06'
 const vsql_pg_proc = 'V502-07'
 
-// flag records that the statement being parsed uses a feature outside of Core
-// SQL, such as "F591". It's called by the grammar actions.
-fn flag(mut yylex YYLexer, feature string) {
-	if mut yylex is Lexer {
-		yylex.features << feature
-	}
-}
-
 // flag_if records a feature if cond is true.
-fn flag_if(mut yylex YYLexer, cond bool, feature string) {
+fn (mut p Parser) flag_if(cond bool, feature string) {
 	if cond {
-		flag(mut yylex, feature)
+		p.flag(feature)
 	}
 }
 
@@ -516,28 +508,18 @@ fn flag_if(mut yylex YYLexer, cond bool, feature string) {
 //
 // ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.k and
 // Conformance Rules, 1
-fn flag_simple_case(mut yylex YYLexer, operand RowValueConstructorPredicand, whens []CaseExpressionSimpleWhen) {
-	flag_if(mut yylex, operand is ExplicitRowValueConstructor, 'F262')
+fn (mut p Parser) flag_simple_case(operand RowValueConstructorPredicand, whens []CaseExpressionSimpleWhen) {
+	p.flag_if(operand is ExplicitRowValueConstructor, 'F262')
 	if !is_column_reference(operand) {
 		for when in whens {
-			flag_if(mut yylex, when.operands.any(it.predicate is CharacterLikePredicate),
+			p.flag_if(when.operands.any(it.predicate is CharacterLikePredicate),
 				'F281')
 		}
 	}
 }
 
-// flag_identifier flags an identifier (a <regular identifier>, or a
-// <delimited identifier> that's in quotes) that is too long for Core SQL
-// (ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 1
-// and 2). "INFORMATION_SCHEMA" has 18 characters, so it isn't flagged, but the
-// views that need F391 are flagged by what they are (see
-// information_schema_features).
-fn flag_identifier(mut yylex YYLexer, identifier string) {
-	flag_if(mut yylex, is_long_identifier(identifier), 'F391')
-}
-
 // is_long_identifier is true if an identifier (with the quotes of a <delimited
-// identifier>) needs F391, see flag_identifier. Either kind can have up to 18
+// identifier>) needs F391, see Parser.identifier. Either kind can have up to 18
 // characters: the body of a <regular identifier> is an <identifier start>
 // followed by fewer than 18 <identifier part>s, and a doubled quote in a
 // <delimited identifier> is one <delimited identifier part>.
@@ -569,14 +551,14 @@ fn name_features(names []string) []string {
 // literal> if is_timestamp) that has a <seconds fraction> or <time zone
 // interval> that Core SQL doesn't allow (ISO/IEC 9075-2:2023, 5.3,
 // <literal>, Conformance Rules, 2, 3 and 7).
-fn flag_datetime_literal(mut yylex YYLexer, value string, is_timestamp bool) {
+fn (mut p Parser) flag_datetime_literal(value string, is_timestamp bool) {
 	time_part := value.trim_space().all_after_last(' ')
 	time_zone := time_part.index_any('+-')
 	time_only := if time_zone >= 0 { time_part[..time_zone] } else { time_part }
 	fraction := time_only.all_after('.')
-	flag_if(mut yylex, time_zone >= 0, 'F411')
+	p.flag_if(time_zone >= 0, 'F411')
 	if fraction != time_only {
-		flag_if(mut yylex, !is_timestamp || fraction.len > 6, 'F555')
+		p.flag_if(!is_timestamp || fraction.len > 6, 'F555')
 	}
 }
 
@@ -599,35 +581,35 @@ enum QueryContext {
 	from_subquery
 }
 
-fn flag_query_expression(mut yylex YYLexer, e QueryExpression, context QueryContext) {
+fn (mut p Parser) flag_query_expression(e QueryExpression, context QueryContext) {
 	has_offset := e.offset != none
 	has_fetch := e.fetch != none
 	match context {
 		.cursor {
-			flag_if(mut yylex, has_offset, 'F861')
-			flag_if(mut yylex, has_fetch, 'F857')
+			p.flag_if(has_offset, 'F861')
+			p.flag_if(has_fetch, 'F857')
 		}
 		.subquery {
-			flag_if(mut yylex, e.with_list.len > 0, 'T122')
-			flag_if(mut yylex, e.with_recursive, 'T132')
-			flag_if(mut yylex, e.order.len > 0, 'F850')
-			flag_if(mut yylex, e.order.len > 0, 'F851')
-			flag_if(mut yylex, has_offset, 'F861')
-			flag_if(mut yylex, has_offset, 'F862')
-			flag_if(mut yylex, has_fetch, 'F857')
-			flag_if(mut yylex, has_fetch, 'F858')
+			p.flag_if(e.with_list.len > 0, 'T122')
+			p.flag_if(e.with_recursive, 'T132')
+			p.flag_if(e.order.len > 0, 'F850')
+			p.flag_if(e.order.len > 0, 'F851')
+			p.flag_if(has_offset, 'F861')
+			p.flag_if(has_offset, 'F862')
+			p.flag_if(has_fetch, 'F857')
+			p.flag_if(has_fetch, 'F858')
 		}
 		.query_primary {
-			flag_if(mut yylex, e.with_list.len > 0, 'T122')
-			flag_if(mut yylex, e.with_recursive, 'T132')
-			flag_if(mut yylex, e.order.len > 0, 'F855')
-			flag_if(mut yylex, has_offset, 'F863')
-			flag_if(mut yylex, has_fetch, 'F856')
+			p.flag_if(e.with_list.len > 0, 'T122')
+			p.flag_if(e.with_recursive, 'T132')
+			p.flag_if(e.order.len > 0, 'F855')
+			p.flag_if(has_offset, 'F863')
+			p.flag_if(has_fetch, 'F856')
 		}
 		.from_subquery {
-			flag_if(mut yylex, e.order.len > 0, 'F850')
-			flag_if(mut yylex, has_offset, 'F861')
-			flag_if(mut yylex, has_fetch, 'F857')
+			p.flag_if(e.order.len > 0, 'F850')
+			p.flag_if(has_offset, 'F861')
+			p.flag_if(has_fetch, 'F857')
 		}
 	}
 }
@@ -640,9 +622,9 @@ fn flag_query_expression(mut yylex YYLexer, e QueryExpression, context QueryCont
 // ISO/IEC 9075-2:2023, 14.1, <declare cursor>, Conformance Rules, 1
 // ISO/IEC 9075-2:2023, 14.3, <cursor specification>, Conformance Rules, 1
 // ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>, Conformance Rules, 1
-fn flag_updatability_clause(mut yylex YYLexer, e QueryExpression, properties CursorProperties, updatability UpdatabilityClause) {
-	flag_if(mut yylex, updatability.for_update && properties.scrollability, 'F832')
-	flag_if(mut yylex, updatability.for_update && e.order.len > 0, 'F833')
+fn (mut p Parser) flag_updatability_clause(e QueryExpression, properties CursorProperties, updatability UpdatabilityClause) {
+	p.flag_if(updatability.for_update && properties.scrollability, 'F832')
+	p.flag_if(updatability.for_update && e.order.len > 0, 'F833')
 }
 
 // SortKeyPart is what a <sort key> must, or can't, contain.
@@ -656,38 +638,32 @@ enum SortKeyPart {
 
 // parsed_sort_key_part records a part that has been parsed, wherever it is,
 // since the actions for it don't know if they're in a sort key.
-fn parsed_sort_key_part(mut yylex YYLexer, part SortKeyPart) {
-	if mut yylex is Lexer {
-		yylex.sort_key_parts << part
-	}
+fn (mut p Parser) parsed_sort_key_part(part SortKeyPart) {
+	p.sort_key_parts << part
 }
 
 // parsed_routine_name is called for each function that's named by an
 // identifier, so that a sort key that contains an aggregate function that isn't
 // a reserved word, such as PRODUCT(x), is flagged like one that contains SUM(x).
-fn parsed_routine_name(mut yylex YYLexer, name string) {
+fn (mut p Parser) parsed_routine_name(name string) {
 	if name in named_aggregate_functions {
-		parsed_sort_key_part(mut yylex, .set_function)
+		p.parsed_sort_key_part(.set_function)
 	}
 }
 
 // start_sort_key is called before a <sort key> is parsed. It can contain a
 // subquery that has its own sort keys, so they're a stack.
-fn start_sort_key(mut yylex YYLexer) {
-	if mut yylex is Lexer {
-		yylex.sort_key_starts << yylex.sort_key_parts.len
-	}
+fn (mut p Parser) start_sort_key() {
+	p.sort_key_starts << p.sort_key_parts.len
 }
 
 // flag_sort_key flags a <sort key> that has just been parsed from the parts
 // since it started.
-fn flag_sort_key(mut yylex YYLexer) {
-	if mut yylex is Lexer {
-		parts := yylex.sort_key_parts[yylex.sort_key_starts.pop()..]
-		flag_if(mut yylex, SortKeyPart.column_reference !in parts, vsql_sort_key_without_column)
-		flag_if(mut yylex, SortKeyPart.query_expression in parts, vsql_sort_key_subquery)
-		flag_if(mut yylex, SortKeyPart.set_function in parts, vsql_sort_key_aggregate)
-	}
+fn (mut p Parser) flag_sort_key() {
+	parts := p.sort_key_parts[p.sort_key_starts.pop()..]
+	p.flag_if(SortKeyPart.column_reference !in parts, vsql_sort_key_without_column)
+	p.flag_if(SortKeyPart.query_expression in parts, vsql_sort_key_subquery)
+	p.flag_if(SortKeyPart.set_function in parts, vsql_sort_key_aggregate)
 }
 
 // flag_mod_argument flags an argument of MOD that contains a literal with a
@@ -695,8 +671,8 @@ fn flag_sort_key(mut yylex YYLexer) {
 // argument of a type like that for any other reason (such as a column) isn't.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 12
-fn flag_mod_argument(mut yylex YYLexer, e NumericValueExpression) {
-	flag_if(mut yylex, numeric_has_non_integer_literal(e), vsql_mod_not_integer)
+fn (mut p Parser) flag_mod_argument(e NumericValueExpression) {
+	p.flag_if(numeric_has_non_integer_literal(e), vsql_mod_not_integer)
 }
 
 fn numeric_has_non_integer_literal(e NumericValueExpression) bool {
@@ -744,13 +720,13 @@ fn is_non_integer_literal(v Value) bool {
 
 // flag_row_count flags a <fetch first row count> (F860) or <offset row count>
 // (F865) that isn't an <unsigned integer>.
-fn flag_row_count(mut yylex YYLexer, count ValueSpecification, feature string) {
+fn (mut p Parser) flag_row_count(count ValueSpecification, feature string) {
 	if count is Value {
 		if count.typ.typ in [.is_smallint, .is_integer, .is_bigint] && count.int_value() >= 0 {
 			return
 		}
 	}
-	flag(mut yylex, feature)
+	p.flag(feature)
 }
 
 // primary_of returns the <nonparenthesized value expression primary> that is
@@ -832,10 +808,10 @@ fn is_column_reference(e RowValueConstructorPredicand) bool {
 // or a single column.
 //
 // ISO/IEC 9075-2:2023, 8.10, <exists predicate>, Conformance Rules, 1
-fn flag_exists(mut yylex YYLexer, e QueryExpression) {
+fn (mut p Parser) flag_exists(e QueryExpression) {
 	if e.body is QuerySpecification {
 		exprs := e.body.exprs
-		flag_if(mut yylex, exprs is []SelectSublist && exprs.len != 1, 'T501')
+		p.flag_if(exprs is []SelectSublist && exprs.len != 1, 'T501')
 	}
 }
 
@@ -843,7 +819,7 @@ fn flag_exists(mut yylex YYLexer, e QueryExpression) {
 // a column of the table definition that isn't NOT NULL.
 //
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Conformance Rules, 2
-fn flag_unique_columns(mut yylex YYLexer, elements []TableElement) {
+fn (mut p Parser) flag_unique_columns(elements []TableElement) {
 	mut not_null := []string{}
 	for element in elements {
 		if element is Column && element.not_null {
@@ -853,7 +829,7 @@ fn flag_unique_columns(mut yylex YYLexer, elements []TableElement) {
 	for element in elements {
 		if element is UniqueConstraintDefinition && !element.is_primary_key {
 			for column in element.columns {
-				flag_if(mut yylex, column.sub_entity_name !in not_null, 'T591')
+				p.flag_if(column.sub_entity_name !in not_null, 'T591')
 			}
 		}
 	}
@@ -976,16 +952,16 @@ fn boolean_predicand_of(e BooleanValueExpression) ?BooleanPredicand {
 // reference needs F561.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Conformance Rules, 4 and 5
-fn flag_set_quantifier(mut yylex YYLexer, function string, distinct bool, e ValueExpression) {
+fn (mut p Parser) flag_set_quantifier(function string, distinct bool, e ValueExpression) {
 	if !distinct {
-		flag_if(mut yylex, function == 'COUNT', 'F441')
+		p.flag_if(function == 'COUNT', 'F441')
 		return
 	}
 	primary := value_primary_of(e) or {
-		flag(mut yylex, 'F561')
+		p.flag('F561')
 		return
 	}
-	flag_if(mut yylex, primary !is &Identifier, 'F561')
+	p.flag_if(primary !is &Identifier, 'F561')
 }
 
 // token_features flags the language that's only allowed without a feature
@@ -1083,8 +1059,7 @@ fn distinct_count(tokens []Token, start int) int {
 // uses. A module can't contain a "?" of its own, so that's not a <dynamic
 // parameter specification> (B031), and a cursor is meant to be in a module.
 fn parse_module_sql(text_sql string) !(Stmt, []string) {
-	mut stack := []YYSymType{}
-	stmt, _, _, features := parse_sql(text_sql, mut stack)!
+	stmt, _, _, features := parse_sql(text_sql)!
 
 	return stmt, features.filter(it !in ['B031', vsql_declare_cursor, vsql_delete_positioned,
 		vsql_update_positioned])

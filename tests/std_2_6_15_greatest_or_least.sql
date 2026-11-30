@@ -36,7 +36,7 @@ SELECT GREATEST(x, CAST(NULL AS INT)), LEAST(CAST(NULL AS SMALLINT), x, 5) FROM 
 -- # There must be at least two arguments, and they must be comparable (Syntax
 -- # Rules, 4).
 VALUES GREATEST(1);
--- error 42601: syntax error: unexpected ")" at line 1, column 18 near "GREATEST(1)", expecting ","
+-- error 42601: syntax error: unexpected ")" at line 1, column 18 near "GREATEST(1)"
 
 SELECT LEAST(x, s) FROM t;
 -- error 42883: cannot compare INTEGER and CHARACTER VARYING(10) in LEAST

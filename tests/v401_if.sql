@@ -59,10 +59,10 @@ VALUES IF(TRUE, 1, 'no');
 
 -- # It needs exactly three arguments.
 VALUES IF(TRUE, 1);
--- error 42601: syntax error: unexpected ")" at line 1, column 18 near "TRUE, 1)", expecting ","
+-- error 42601: syntax error: unexpected ")" at line 1, column 18 near "TRUE, 1)"
 
 VALUES IF(TRUE, 1, 2, 3);
--- error 42601: syntax error: unexpected "," at line 1, column 21 near "1, 2, 3", expecting ")"
+-- error 42601: syntax error: unexpected "," at line 1, column 21 near "1, 2, 3"
 
 -- # IF is still a non-reserved word, so it can be the name of a column or a
 -- # table, and IF NOT EXISTS works as before.

@@ -72,3 +72,13 @@ fn (mut t ModuleTokens) open_statement(p ExternallyInvokedProcedure, cursors []M
 	return ModuleStatement{b.sections, b.used, cursor.begin('OPEN', 53) + b.c +
 		'  vsql_m_open_cursor(SQLSTATE, ${cursor.index}, ${c_string(cursor.sql_name)}, ${hold}, ${c_string(text_sql.trim_space())}, ${b.args()});\n'}
 }
+
+// open_statement is an <open statement>, which is only in a module or embedded
+// SQL (V105-02).
+fn (mut p Parser) open_statement() !Stmt {
+	p.expect(token_open)!
+	name := p.cursor_name()!
+	p.flag(vsql_open_cursor)
+
+	return Stmt(OpenStatement{name})
+}

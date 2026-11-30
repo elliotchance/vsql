@@ -148,6 +148,6 @@ CREATE TABLE c (x VARCHAR(10) CHECK (LISTAGG(x, ',') WITHIN GROUP (ORDER BY x) <
 -- error 42601: syntax error: an aggregate function cannot be used in WHERE
 -- error 42601: syntax error: nested set function: LISTAGG(X, ',') WITHIN GROUP (ORDER BY X ASC) FILTER (WHERE COUNT(*) > 1)
 -- error 42601: syntax error: unexpected FROM at line 1, column 24 near ", ',') FROM t", expecting WITHIN
--- error 42601: syntax error: unexpected ")" at line 1, column 17 near "LISTAGG(x) WITHIN", expecting "," or "||"
--- error 42601: syntax error: unexpected identifier at line 1, column 19 near "(x, x)", expecting string
+-- error 42601: syntax error: unexpected ")" at line 1, column 17 near "LISTAGG(x) WITHIN"
+-- error 42601: syntax error: unexpected identifier at line 1, column 19 near "(x, x)"
 -- error 42601: syntax error: an aggregate function cannot be used in a CHECK constraint

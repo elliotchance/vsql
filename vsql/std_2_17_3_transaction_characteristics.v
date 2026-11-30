@@ -331,3 +331,63 @@ fn (p PreparedStmt) changes_database_name() string {
 		else { '' }
 	}
 }
+
+// transaction_characteristics is the <transaction mode>s of <transaction
+// characteristics>, separated by commas.
+fn (mut p Parser) transaction_characteristics() ![]TransactionMode {
+	mut modes := []TransactionMode{}
+	modes << p.transaction_mode()!
+	for p.accept(token_operator_comma) {
+		modes << p.transaction_mode()!
+	}
+
+	return modes
+}
+
+// level_of_isolation is a <level of isolation>.
+//
+// ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>, Conformance Rules, 1 to 4
+fn (mut p Parser) level_of_isolation() !IsolationLevel {
+	if p.accept(token_serializable) {
+		return IsolationLevel.serializable
+	}
+	if p.accept(token_repeatable) {
+		p.expect(token_read)!
+		p.flag('F111')
+		p.flag('F114')
+		return IsolationLevel.repeatable_read
+	}
+
+	p.expect(token_read)!
+	p.flag('F111')
+	if p.accept(token_uncommitted) {
+		p.flag('F112')
+		return IsolationLevel.read_uncommitted
+	}
+	p.expect(token_committed)!
+	p.flag('F113')
+
+	return IsolationLevel.read_committed
+}
+
+// transaction_mode is a <transaction mode>. A <diagnostics size> is flagged
+// with F124.
+fn (mut p Parser) transaction_mode() !TransactionMode {
+	if p.accept(token_isolation) {
+		p.expect(token_level)!
+		return TransactionMode(p.level_of_isolation()!)
+	}
+	if p.accept(token_diagnostics) {
+		p.expect(token_size)!
+		p.flag('F124')
+		return TransactionMode(DiagnosticsSize{p.simple_value_specification()!})
+	}
+
+	p.expect(token_read)!
+	if p.accept(token_only) {
+		return TransactionMode(TransactionAccessMode.read_only)
+	}
+	p.expect(token_write)!
+
+	return TransactionMode(TransactionAccessMode.read_write)
+}

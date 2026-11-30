@@ -54,3 +54,23 @@ fn (stmt SetSessionCharacteristicsStatement) execute(mut conn Connection, params
 fn (stmt SetSessionCharacteristicsStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN SET SESSION CHARACTERISTICS')
 }
+
+// set_session_characteristics_statement is a <set session characteristics
+// statement>, which is flagged with F761. Each <session characteristic> is a
+// transaction mode, which can start with TRANSACTION.
+fn (mut p Parser) set_session_characteristics_statement() !Stmt {
+	p.expect(token_set)!
+	p.expect(token_session)!
+	p.expect(token_characteristics)!
+	p.expect(token_as)!
+	p.expect(token_transaction)!
+	mut modes := []TransactionMode{}
+	modes << p.transaction_mode()!
+	for p.accept(token_operator_comma) {
+		p.accept(token_transaction)
+		modes << p.transaction_mode()!
+	}
+	p.flag('F761')
+
+	return Stmt(SetSessionCharacteristicsStatement{modes})
+}

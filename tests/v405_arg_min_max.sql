@@ -56,10 +56,10 @@ SELECT customer, ARG_MAX(product, ordered_at), ARG_MIN(product, price) FILTER (W
 -- # DISTINCT and ALL can only be used with one argument, like the binary set
 -- # functions.
 SELECT ARG_MIN(DISTINCT product, qty) FROM orders;
--- error 42601: syntax error: unexpected "," at line 1, column 32 near "(DISTINCT product, qty", expecting ")"
+-- error 42601: syntax error: unexpected "," at line 1, column 32 near "(DISTINCT product, qty"
 
 SELECT ARG_MAX(ALL product, qty) FROM orders;
--- error 42601: syntax error: unexpected "," at line 1, column 27 near "(ALL product, qty", expecting ")"
+-- error 42601: syntax error: unexpected "," at line 1, column 27 near "(ALL product, qty"
 
 -- # In a correlated subquery.
 SELECT customer, (SELECT ARG_MAX(u.product, u.qty) FROM orders AS u WHERE u.customer = o.customer) FROM orders AS o WHERE qty = 2;

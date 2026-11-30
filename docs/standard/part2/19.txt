@@ -9,7 +9,7 @@
 19.1/GR/2                implemented  vsql/std_2_19_1_set_session_characteristics_statement.v tests/std_2_19_1_session_characteristics.sql
 19.1/GR/3                implemented  vsql/std_2_19_1_set_session_characteristics_statement.v tests/std_2_19_1_session_characteristics.sql
 19.1/GR/4                implemented  vsql/std_2_19_1_set_session_characteristics_statement.v tests/std_2_19_1_session_characteristics.sql
-19.1/CR/1                implemented  vsql/std_2_19_1_set_session_characteristics_statement.y tests/std_2_19_1_session_characteristics.sql
+19.1/CR/1                implemented  vsql/std_2_19_1_set_session_characteristics_statement.v tests/std_2_19_1_session_characteristics.sql
 # 19.2, <set session user identifier statement>
 19.2                     n/a          - - authorization identifiers (F321)
 19.2/SR/1                n/a          - - authorization identifiers (F321)
@@ -42,15 +42,15 @@
 19.4/GR/1.b              implemented  vsql/std_2_19_4_set_local_time_zone_statement.v tests/std_2_19_4_set_time_zone.sql
 19.4/GR/1.b.i            implemented  vsql/std_2_19_4_set_local_time_zone_statement.v tests/std_2_19_4_set_time_zone.sql
 19.4/GR/1.b.ii           implemented  vsql/std_2_19_4_set_local_time_zone_statement.v tests/std_2_19_4_set_time_zone.sql
-19.4/CR/1                implemented  vsql/std_2_19_4_set_local_time_zone_statement.y tests/std_2_19_4_set_time_zone.sql
+19.4/CR/1                implemented  vsql/std_2_19_4_set_local_time_zone_statement.v tests/std_2_19_4_set_time_zone.sql
 # 19.5, <set catalog statement>
 19.5                     implemented  vsql/std_2_19_5_set_catalog_statement.v tests/std_2_19_5_set_catalog.sql
 19.5/SR/1                implemented  vsql/std_2_19_5_set_catalog_statement.v tests/std_2_19_7_set_names_schema.sql
 19.5/GR/1                implemented  vsql/std_2_19_5_set_catalog_statement.v tests/std_2_19_7_set_names_schema.sql
 19.5/GR/2                implemented  vsql/std_2_19_5_set_catalog_statement.v tests/std_2_19_7_set_names_schema.sql a value that is exactly the name of a catalog also works, because a name comes from a file path
 19.5/GR/3                implemented  vsql/std_2_19_5_set_catalog_statement.v tests/std_2_19_5_set_catalog.sql
-19.5/CR/1                implemented  vsql/std_2_19_5_set_catalog_statement.y tests/std_1_9_6_flagging.sql
-19.5/CR/2                implemented  vsql/std_2_19_5_set_catalog_statement.y tests/std_1_9_6_flagging.sql
+19.5/CR/1                implemented  vsql/std_2_19_5_set_catalog_statement.v tests/std_1_9_6_flagging.sql
+19.5/CR/2                implemented  vsql/std_2_19_5_set_catalog_statement.v tests/std_1_9_6_flagging.sql
 # 19.6, <set schema statement>
 19.6                     implemented  vsql/std_2_19_6_set_schema_statement.v tests/std_2_19_6_set_schema.sql
 19.6/SR/1                implemented  vsql/std_2_19_6_set_schema_statement.v tests/std_2_19_7_set_names_schema.sql
@@ -59,15 +59,15 @@
 19.6/GR/3                container    - -
 19.6/GR/3.a              implemented  vsql/std_2_19_6_set_schema_statement.v tests/std_2_19_7_set_names_schema.sql a catalog that does not exist is 3D000
 19.6/GR/3.b              implemented  vsql/std_2_19_6_set_schema_statement.v tests/std_2_19_6_set_schema.sql
-19.6/CR/1                implemented  vsql/std_2_19_6_set_schema_statement.y tests/std_1_9_6_flagging.sql
+19.6/CR/1                implemented  vsql/std_2_19_6_set_schema_statement.v tests/std_1_9_6_flagging.sql
 # 19.7, <set names statement>
 19.7                     implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql
 19.7/SR/1                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql
 19.7/GR/1                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql
 19.7/GR/2                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql UTF8 is the only name
 19.7/GR/3                n/a          - - there is only one character set (F461)
-19.7/CR/1                implemented  vsql/std_2_19_7_set_names_statement.y tests/std_2_19_7_set_names_schema.sql
-19.7/CR/2                implemented  vsql/std_2_19_7_set_names_statement.y tests/std_2_19_7_set_names_schema.sql
+19.7/CR/1                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql
+19.7/CR/2                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql
 # 19.8, <set path statement>
 19.8                     n/a          - - SQL-paths (S071)
 19.8/SR/1                n/a          - - SQL-paths (S071)

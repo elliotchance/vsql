@@ -648,7 +648,7 @@ EXPLAIN RELEASE SAVEPOINT s;
 -- msg: ROLLBACK
 -- error 42601: syntax error: AND CHAIN cannot be used with TO SAVEPOINT
 -- error 42601: syntax error: AND CHAIN cannot be used with TO SAVEPOINT
--- error 42601: syntax error: unexpected $end at line 1, column 10 near "SAVEPOINT"
+-- error 42601: syntax error: unexpected end of statement at line 1, column 10 near "SAVEPOINT"
 -- error 42601: syntax error: unexpected identifier at line 1, column 9 near "RELEASE s", expecting SAVEPOINT
 -- error 42601: syntax error: unexpected identifier at line 1, column 13 near "ROLLBACK TO s", expecting SAVEPOINT
 -- error 42601: syntax error: Cannot EXPLAIN SAVEPOINT
@@ -668,6 +668,12 @@ RELEASE SAVEPOINT s;
 ROLLBACK TO SAVEPOINT s;
 -- flags: T271
 -- error 3B001: savepoint exception: invalid specification: S
+
+-- # A savepoint name that's longer than 18 characters needs F391.
+/* flags */
+SAVEPOINT a_long_savepoint_name;
+-- flags: F391, T271
+-- msg: SAVEPOINT
 
 -- # A statement that can't be written doesn't lose the savepoint. A COMMIT that
 -- # can't be written rolls back the SQL-transaction, which destroys it.

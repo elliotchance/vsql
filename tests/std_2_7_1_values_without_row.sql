@@ -120,8 +120,8 @@ VALUES (1, 2;
 VALUES (1 2);
 -- error 42601: syntax error: unexpected ")" at line 1, column 9 near "VALUES ()"
 -- error 42601: syntax error: unexpected ")" at line 1, column 11 near "(1,)"; hint: remove the "," before )
--- error 42601: syntax error: unexpected $end at line 1, column 13 near "(1, 2", expecting ")" or ","
--- error 42601: syntax error: unexpected number at line 1, column 11 near "VALUES (1 2)", expecting ","; hint: is a "," missing before 2?
+-- error 42601: syntax error: unexpected end of statement at line 1, column 13 near "(1, 2"
+-- error 42601: syntax error: unexpected number at line 1, column 11 near "VALUES (1 2)"; hint: is a "," missing before 2?
 
 -- # As a derived table.
 /* extensions V201-02 */

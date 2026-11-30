@@ -84,3 +84,22 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 
 	return new_result_msg('DELETE ${rows.len}', elapsed_parse, t.elapsed())
 }
+
+// delete_statement_searched is a <delete statement: searched>, or a <delete
+// statement: positioned> (V102-01) if its WHERE is CURRENT OF a cursor.
+fn (mut p Parser) delete_statement_searched() !Stmt {
+	p.expect(token_delete)!
+	p.expect(token_from)!
+	table_name := p.table_name()!
+	correlation_name := p.target_correlation_name()!
+	if !p.accept(token_where) {
+		return Stmt(DeleteStatementSearched{table_name, correlation_name, none, none})
+	}
+	if p.accept(token_current) {
+		p.expect(token_of)!
+		p.flag(vsql_delete_positioned)
+		return Stmt(DeleteStatementPositioned{table_name, correlation_name, p.cursor_name()!})
+	}
+
+	return Stmt(DeleteStatementSearched{table_name, correlation_name, p.search_condition()!, none})
+}

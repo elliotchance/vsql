@@ -159,3 +159,47 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 fn sequence_option_value(mut c Compiler, mut conn Connection, value Value) !i64 {
 	return (value.compile(mut c)!.run(mut conn, Row{}, map[string]Value{})!).as_int()
 }
+
+// alter_sequence_generator_statement is an <alter sequence generator
+// statement>, which is flagged with T176. A RESTART without a value is flagged
+// with T177.
+fn (mut p Parser) alter_sequence_generator_statement() !Stmt {
+	p.expect(token_alter)!
+	p.expect(token_sequence)!
+	name := p.sequence_generator_name()!
+	mut options := []SequenceGeneratorOption{}
+	for {
+		if p.peek() == token_restart {
+			option := p.alter_sequence_generator_restart_option()!
+			if option.restart_value == none {
+				p.flag('T177')
+			}
+			options << SequenceGeneratorOption(option)
+		} else {
+			options << p.basic_sequence_generator_option()!
+		}
+		if p.peek() !in [token_restart, token_increment, token_maxvalue, token_minvalue, token_cycle,
+			token_no] {
+			break
+		}
+	}
+	p.flag('T176')
+
+	return Stmt(AlterSequenceGeneratorStatement{
+		name:    name
+		options: options
+	})
+}
+
+// alter_sequence_generator_restart_option is an <alter sequence generator
+// restart option>.
+fn (mut p Parser) alter_sequence_generator_restart_option() !SequenceGeneratorRestartOption {
+	p.expect(token_restart)!
+	if !p.accept(token_with) {
+		return SequenceGeneratorRestartOption{}
+	}
+
+	return SequenceGeneratorRestartOption{
+		restart_value: p.signed_numeric_literal()!
+	}
+}

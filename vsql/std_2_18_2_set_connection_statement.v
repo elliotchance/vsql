@@ -43,3 +43,14 @@ fn (a Agent) connection(object ?ValueSpecification) !&Connection {
 
 	return a.connections[cn] or { return sqlstate_08003(cn) }
 }
+
+// set_connection_statement is a <set connection statement>.
+fn (mut p Parser) set_connection_statement() !Stmt {
+	p.expect(token_set)!
+	p.expect(token_connection)!
+	if p.accept(token_default) {
+		return Stmt(SetConnectionStatement{})
+	}
+
+	return Stmt(SetConnectionStatement{p.simple_value_specification()!})
+}

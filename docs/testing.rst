@@ -1255,7 +1255,6 @@ Linux, macOS and Windows, each on x86-64 and ARM64, with V master:
 - **Linux** also runs the checks that don't depend on the OS:
   ``make fmt-verify`` (the code is formatted with ``make fmt``),
   ``make check-standard-index``, ``make check-function-index``,
-  ``make grammar`` (``vsql/y.v`` must not change, see :doc:`contributing`),
   ``make clean-docs docs`` (warnings are errors, and
   ``docs/v-api.rst`` and ``docs/libvsql.h.rst`` must not
   change), ``make app-test`` and

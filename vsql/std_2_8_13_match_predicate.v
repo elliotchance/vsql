@@ -86,3 +86,32 @@ fn is_partial_match(conn &Connection, expr []Value, row []Value) !bool {
 
 	return true
 }
+
+// match_predicate_part_2 is the rest of a <match predicate>, which is flagged
+// with F741. Without a match type, it's SIMPLE.
+//
+// ISO/IEC 9075-2:2023, 8.13, <match predicate>, Conformance Rules, 1
+fn (mut p Parser) match_predicate_part_2(left RowValueConstructorPredicand) !MatchPredicate {
+	p.flag('F741')
+	p.expect(token_match)!
+	unique := p.accept(token_unique)
+	match_type := p.match_type() or { 'SIMPLE' }
+
+	return MatchPredicate{
+		...new_match_predicate(unique, match_type, p.table_subquery()!)
+		expr: left
+	}
+}
+
+// match_type is a <match type>, or none if there isn't one.
+fn (mut p Parser) match_type() ?string {
+	name := match p.peek() {
+		token_full { 'FULL' }
+		token_partial { 'PARTIAL' }
+		token_simple { 'SIMPLE' }
+		else { return none }
+	}
+	p.pos++
+
+	return name
+}

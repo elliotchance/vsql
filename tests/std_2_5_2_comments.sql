@@ -34,5 +34,5 @@ VALUES 'a' --'b'
  -- a statement that is only a comment
 ;
   ;
--- error 42601: syntax error: unexpected $end
--- error 42601: syntax error: unexpected $end
+-- error 42601: syntax error: unexpected end of statement
+-- error 42601: syntax error: unexpected end of statement

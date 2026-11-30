@@ -205,7 +205,7 @@ EXPLAIN SELECT * FROM t0 WHERE EXISTS (SELECT * FROM t1 FULL JOIN t2 ON f1 = f3)
 
 -- # FULL needs JOIN.
 SELECT * FROM t1 FULL t2 ON TRUE;
--- error 42601: syntax error: unexpected identifier at line 1, column 23 near "FROM t1 FULL t2 ON", expecting JOIN
+-- error 42601: syntax error: unexpected identifier at line 1, column 23 near "FROM t1 FULL t2 ON", expecting OUTER or JOIN
 
 -- # NATURAL FULL JOIN is a FULL JOIN with USING, and CROSS JOIN can be on its
 -- # left.

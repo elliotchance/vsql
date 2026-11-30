@@ -121,19 +121,19 @@
 10.8/SR/2.a.i            implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_10_8_constraint_characteristics.sql
 10.8/SR/2.a.ii           implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_10_8_deferrable_constraints.sql
 10.8/SR/2.b              implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_10_8_constraint_characteristics.sql
-10.8/SR/3                implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.y tests/std_2_10_8_constraint_characteristics.sql <constraint enforcement> isn't supported (F492)
+10.8/SR/3                implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_10_8_constraint_characteristics.sql <constraint enforcement> isn't supported (F492)
 10.8/GR/1                definition   - -
 10.8/GR/2                implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_10_8_deferrable_constraints.sql,tests/std_2_10_8_deferrable_primary_key.sql,tests/std_2_10_8_deferrable_not_null.sql
 10.8/GR/3                implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_10_8_deferrable_constraints.sql,tests/std_2_10_8_deferrable_primary_key.sql,tests/std_2_10_8_deferrable_not_null.sql
-10.8/GR/4                implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.y tests/std_2_10_8_constraint_characteristics.sql every constraint is enforced
-10.8/CR/1                implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.y tests/std_1_9_6_flagging.sql
-10.8/CR/2                implemented  vsql/std_2_5_4_names_and_identifiers.y tests/std_1_9_6_flagging.sql
+10.8/GR/4                implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_10_8_constraint_characteristics.sql every constraint is enforced
+10.8/CR/1                implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_1_9_6_flagging.sql
+10.8/CR/2                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_1_9_6_flagging.sql
 10.8/CR/3                n/a          - - <constraint enforcement> (F492)
 # 10.9, <aggregate function>
 10.9                     implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_set_functions.sql
 10.9/SR/1                definition   - -
-10.9/SR/2                implemented  vsql/std_2_10_9_aggregate_function.y tests/std_2_10_9_statistical_set_functions.sql
-10.9/SR/3                implemented  vsql/std_2_10_9_aggregate_function.y tests/std_2_10_9_set_quantifier.sql
+10.9/SR/2                implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_statistical_set_functions.sql
+10.9/SR/3                implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_set_quantifier.sql
 10.9/SR/4                impl-defined vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_count_expression.sql INTEGER
 10.9/SR/5                n/a          - - row pattern recognition (R010)
 10.9/SR/6                n/a          - - row pattern recognition (R010)
@@ -180,14 +180,14 @@
 10.9/SR/10.d             container    - -
 10.9/SR/10.d.i           impl-defined vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_ordered_set_functions.sql INTEGER
 10.9/SR/10.d.ii          impl-defined vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_ordered_set_functions.sql DOUBLE PRECISION
-10.9/SR/11               implemented  vsql/std_2_10_9_aggregate_function.y,vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_listagg.sql
+10.9/SR/11               implemented  vsql/std_2_10_9_aggregate_function.v,vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_listagg.sql
 10.9/SR/11.a             implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_listagg.sql
 10.9/SR/11.b             implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_listagg.sql
-10.9/SR/11.c             implemented  vsql/std_2_10_9_aggregate_function.y tests/std_2_10_9_listagg.sql
+10.9/SR/11.c             implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_listagg.sql
 10.9/SR/11.d             impl-defined vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_listagg.sql CHARACTER VARYING(10485760), the longest VARCHAR
 10.9/SR/11.e             implemented  vsql/std_2_10_9_aggregate_function.v vsql/api_test.v
-10.9/SR/11.f             implemented  vsql/std_2_10_9_aggregate_function.y tests/std_2_10_9_listagg.sql
-10.9/SR/11.g             implemented  vsql/std_2_10_9_aggregate_function.y,vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_listagg.sql,vsql/api_test.v
+10.9/SR/11.f             implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_listagg.sql
+10.9/SR/11.g             implemented  vsql/std_2_10_9_aggregate_function.v,vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_listagg.sql,vsql/api_test.v
 10.9/SR/12               implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_ordered_set_functions.sql
 10.9/SR/12.a             implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_ordered_set_functions.sql
 10.9/SR/12.b             implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_ordered_set_functions.sql
@@ -349,19 +349,19 @@
 10.9/GR/12.g.i           n/a          - - ARRAY_AGG (S098)
 10.9/GR/12.g.ii          n/a          - - ARRAY_AGG (S098)
 10.9/CR/1                n/a          - - row pattern recognition (R010)
-10.9/CR/2                implemented  vsql/std_2_10_9_aggregate_function.y tests/std_2_10_9_any_value.sql
-10.9/CR/3                implemented  vsql/std_2_10_9_aggregate_function.y tests/std_2_10_9_boolean_set_functions.sql
+10.9/CR/2                implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_any_value.sql
+10.9/CR/3                implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_boolean_set_functions.sql
 10.9/CR/4                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
-10.9/CR/5                implemented  vsql/std_2_10_9_aggregate_function.y tests/std_1_9_6_flagging.sql
+10.9/CR/5                implemented  vsql/std_2_10_9_aggregate_function.v tests/std_1_9_6_flagging.sql
 10.9/CR/6                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql
 10.9/CR/7                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql
 10.9/CR/8                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql
 10.9/CR/9                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql
 10.9/CR/10               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql
-10.9/CR/11               implemented  vsql/std_2_10_9_aggregate_function.y tests/std_2_10_9_statistical_set_functions.sql
-10.9/CR/12               implemented  vsql/std_2_10_9_aggregate_function.y tests/std_2_10_9_statistical_set_functions.sql
-10.9/CR/13               implemented  vsql/std_2_10_9_aggregate_function.y tests/std_1_9_6_flagging.sql
-10.9/CR/14               implemented  vsql/std_2_10_9_aggregate_function.y tests/std_1_9_6_flagging.sql
+10.9/CR/11               implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_statistical_set_functions.sql
+10.9/CR/12               implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_statistical_set_functions.sql
+10.9/CR/13               implemented  vsql/std_2_10_9_aggregate_function.v tests/std_1_9_6_flagging.sql
+10.9/CR/14               implemented  vsql/std_2_10_9_aggregate_function.v tests/std_1_9_6_flagging.sql
 10.9/CR/15               n/a          - - multisets (S271)
 10.9/CR/16               n/a          - - FUSION and INTERSECTION (S275)
 10.9/CR/17               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql
@@ -371,7 +371,7 @@
 10.9/CR/21               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql
 10.9/CR/22               n/a          - - ARRAY_AGG (S098)
 10.9/CR/23               n/a          - - JSON (T811)
-10.9/CR/24               implemented  vsql/std_2_10_9_aggregate_function.y tests/std_1_9_6_flagging.sql
+10.9/CR/24               implemented  vsql/std_2_10_9_aggregate_function.v tests/std_1_9_6_flagging.sql
 # 10.10, <sort specification list>
 10.10                    implemented  vsql/std_2_10_10_sort_specification_list.v tests/std_2_7_17_order.sql
 10.10/SR/1               definition   - -
@@ -396,7 +396,7 @@
 10.10/GR/1.g             n/a          - - user-defined types (S023)
 10.10/GR/1.h             implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_order.sql
 10.10/GR/1.i             implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_order.sql peers keep the order they were read in, since the merge sort is stable
-10.10/CR/1               implemented  vsql/std_2_10_10_sort_specification_list.y tests/std_2_10_10_null_ordering.sql
+10.10/CR/1               implemented  vsql/std_2_10_10_sort_specification_list.v tests/std_2_10_10_null_ordering.sql
 # 10.11, <JSON aggregate function>
 10.11                    n/a          - - JSON aggregate functions (T811)
 10.11/SR/1               n/a          - - JSON aggregate functions (T811)

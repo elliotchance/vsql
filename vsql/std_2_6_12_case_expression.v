@@ -513,3 +513,128 @@ fn comparable_types(t1 SQLType, t2 SQLType) bool {
 		|| (t1.is_interval() && t1 == t2)
 		|| (t1.is_binary_string() && t2.is_binary_string())
 }
+
+// case_expression is a <case expression>: NULLIF, COALESCE, IF (which isn't in
+// the standard, V401-01), or a simple or searched CASE.
+fn (mut p Parser) case_expression() !CaseExpression {
+	match p.peek() {
+		token_nullif {
+			p.pos++
+			p.expect(token_operator_left_paren)!
+			a := p.value_expression()!
+			p.expect(token_operator_comma)!
+			b := p.value_expression()!
+			p.expect(token_operator_right_paren)!
+			return CaseExpression(new_case_expression_null_if(new_ref[ValueExpression](a), new_ref[ValueExpression](b)))
+		}
+		token_coalesce {
+			p.pos++
+			p.expect(token_operator_left_paren)!
+			first := p.value_expression()!
+			p.expect(token_operator_comma)!
+			rest := p.value_expression_list()!
+			p.expect(token_operator_right_paren)!
+			return CaseExpression(CaseExpressionCoalesce{prepend_list(first, rest)})
+		}
+		token_if {
+			p.pos++
+			p.expect(token_operator_left_paren)!
+			condition := p.search_condition()!
+			p.expect(token_operator_comma)!
+			then := p.result()!
+			p.expect(token_operator_comma)!
+			otherwise := p.result()!
+			p.expect(token_operator_right_paren)!
+			p.flag(vsql_if)
+			return CaseExpression(new_case_expression_searched([
+				CaseExpressionSearchedWhen{condition, then},
+			], new_ref[CaseResult](otherwise)))
+		}
+		else {}
+	}
+
+	p.expect(token_case)!
+	if p.peek() == token_when {
+		mut whens := []CaseExpressionSearchedWhen{}
+		for p.accept(token_when) {
+			condition := p.search_condition()!
+			p.expect(token_then)!
+			whens << CaseExpressionSearchedWhen{condition, p.result()!}
+		}
+		else_result := p.else_clause()!
+		return CaseExpression(new_case_expression_searched(whens, else_result))
+	}
+
+	operand := p.row_value_predicand(p.operand()!)!
+	mut whens := []CaseExpressionSimpleWhen{}
+	p.expect(token_when)!
+	whens << p.simple_when_clause()!
+	for p.accept(token_when) {
+		whens << p.simple_when_clause()!
+	}
+	else_result := p.else_clause()!
+	p.flag_simple_case(operand, whens)
+
+	return CaseExpression(new_case_expression_simple(new_ref[RowValueConstructorPredicand](operand), whens, else_result))
+}
+
+// else_clause is the optional <else clause> of a CASE, and its END. Without
+// it, the result is NULL.
+fn (mut p Parser) else_clause() !&CaseResult {
+	mut result := CaseResult(NullSpecification{})
+	if p.accept(token_else) {
+		result = p.result()!
+	}
+	p.expect(token_end)!
+
+	return new_ref[CaseResult](result)
+}
+
+// simple_when_clause is a <simple when clause>, after its WHEN. More than one
+// <when operand> is flagged with F263.
+fn (mut p Parser) simple_when_clause() !CaseExpressionSimpleWhen {
+	mut operands := []CaseWhenOperand{}
+	operands << p.when_operand()!
+	for p.accept(token_operator_comma) {
+		p.flag('F263')
+		operands << p.when_operand()!
+	}
+	p.expect(token_then)!
+
+	return CaseExpressionSimpleWhen{operands, p.result()!}
+}
+
+// when_operand is a <when operand>: a value that's compared to the case operand,
+// or the rest of a predicate whose left is the case operand (see case_operand),
+// which is flagged with F262 (and so is a row). A SIMILAR is flagged with T141
+// (ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Conformance Rules, 1).
+//
+// ISO/IEC 9075-2:2023, 6.12, <case expression>, Conformance Rules, 1
+fn (mut p Parser) when_operand() !CaseWhenOperand {
+	if p.at_predicate() {
+		p.flag('F262')
+		return CaseWhenOperand{
+			predicate: p.predicate_part_2(case_operand(), false)!
+		}
+	}
+
+	value := p.row_value_predicand(p.operand()!)!
+	if value is ExplicitRowValueConstructor {
+		p.flag('F262')
+	}
+
+	return CaseWhenOperand{
+		predicate: ComparisonPredicate{case_operand(), .equal, value}
+		is_value:  true
+	}
+}
+
+// result is a <result>: a value_expression, or NULL.
+fn (mut p Parser) result() !CaseResult {
+	if p.peek() == token_null && p.peek_at(1) != token_operator_double_colon {
+		p.pos++
+		return CaseResult(NullSpecification{})
+	}
+
+	return CaseResult(p.value_expression()!)
+}

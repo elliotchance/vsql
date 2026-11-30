@@ -13,7 +13,7 @@ VALUES ABS();
 VALUES ABS(1, 2);
 -- error 42883: function does not exist: ABS(CHARACTER(5))
 -- error 42601: syntax error: unexpected ")" at line 1, column 12 near "VALUES ABS()"
--- error 42601: syntax error: unexpected "," at line 1, column 13 near "ABS(1, 2", expecting ")" or "+" or "-"
+-- error 42601: syntax error: unexpected "," at line 1, column 13 near "ABS(1, 2"
 
 -- # MOD of numbers with a scale is a vsql extension (V403-01). The result keeps
 -- # the larger scale of the two arguments.

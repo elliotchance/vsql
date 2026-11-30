@@ -31,7 +31,7 @@ else, such as an operand of an operator or an argument of a function, use
   -- COL1: NULL
 
   VALUES NULL;
-  -- error 42601: syntax error: unexpected $end at line 1, column 12 near "VALUES NULL", expecting "::"
+  -- error 42601: syntax error: unexpected end of statement at line 1, column 12 near "VALUES NULL", expecting "::"
 
 ``NULL::INT`` is the same as ``CAST(NULL AS INT)`` (see
 :ref:`expressions:CAST`).

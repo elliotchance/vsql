@@ -328,7 +328,7 @@ struct OverlayFunction {
 }
 
 fn new_overlay_function(value &CharacterValueExpression, placing &CharacterValueExpression, from &NumericValueExpression, @for ?&NumericValueExpression, using string) OverlayFunction {
-	// from is the parser's box (see yy_ref) or a new_ref, so it's on the heap.
+	// from is a new_ref, so it's on the heap.
 	return unsafe { OverlayFunction{value, placing, from, @for, using} }
 }
 
@@ -909,7 +909,7 @@ struct PadFunction {
 }
 
 fn new_pad_function(name string, source &CharacterValueExpression, length &NumericValueExpression, padding ?&CharacterValueExpression) PadFunction {
-	// length is the parser's box (see yy_ref) or a new_ref, so it's on the heap.
+	// length is a new_ref, so it's on the heap.
 	return unsafe { PadFunction{name.to_upper(), source, length, padding} }
 }
 
@@ -1040,4 +1040,144 @@ fn register_string_value_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'UPPER', [clob], false, func_upper, clob, false, true, ['T050'], [], false})!
 	conn.register_func(Func{'LOWER', [varchar], false, func_lower, varchar, false, true, [], [], false})!
 	conn.register_func(Func{'UPPER', [varchar], false, func_upper, varchar, false, true, [], [], false})!
+}
+
+// is_string_value_function reports whether a token is the start of a <string
+// value function>.
+fn is_string_value_function(token int) bool {
+	return token in [token_substring, token_upper, token_lower, token_overlay, token_trim, token_btrim,
+		token_ltrim, token_rtrim, token_lpad, token_rpad, token_translate]
+}
+
+// string_value_function is a <string value function> (a <character value
+// function>).
+fn (mut p Parser) string_value_function() !CharacterValueFunction {
+	token := p.peek()
+	name := p.keyword()
+	p.pos++
+	p.expect(token_operator_left_paren)!
+	match token {
+		token_substring {
+			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			if p.accept(token_similar) {
+				pattern := new_ref[CharacterValueExpression](p.character_value_expression()!)
+				p.expect(token_escape)!
+				escape := new_ref[CharacterValueExpression](p.character_value_expression()!)
+				p.expect(token_operator_right_paren)!
+				p.flag('T581')
+				return CharacterValueFunction(new_regular_expression_substring_function(value,
+					pattern, escape))
+			}
+			p.expect(token_from)!
+			from := new_ref(p.numeric_value_expression()!)
+			mut length := ?&NumericValueExpression(none)
+			if p.accept(token_for) {
+				length = new_ref(p.numeric_value_expression()!)
+			}
+			units := if p.accept(token_using) { p.char_length_units()! } else { '' }
+			p.expect(token_operator_right_paren)!
+			return CharacterValueFunction(new_character_substring_function(value, from, length,
+				units))
+		}
+		token_upper, token_lower {
+			e := p.character_value_expression()!
+			p.expect(token_operator_right_paren)!
+			return CharacterValueFunction(RoutineInvocation{
+				function_name: name
+				args:          [ValueExpression(CommonValueExpression(e))]
+			})
+		}
+		token_overlay {
+			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			p.expect(token_placing)!
+			placing := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			p.expect(token_from)!
+			from := new_ref(p.numeric_value_expression()!)
+			mut length := ?&NumericValueExpression(none)
+			if p.accept(token_for) {
+				length = new_ref(p.numeric_value_expression()!)
+			}
+			units := if p.accept(token_using) { p.char_length_units()! } else { '' }
+			p.expect(token_operator_right_paren)!
+			p.flag('T312')
+			return CharacterValueFunction(new_overlay_function(value, placing, from, length,
+				units))
+		}
+		token_trim {
+			return CharacterValueFunction(p.trim_operands()!)
+		}
+		token_btrim, token_ltrim, token_rtrim {
+			source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			mut character := ?&CharacterValueExpression(none)
+			if p.accept(token_operator_comma) {
+				character = new_ref[CharacterValueExpression](p.character_value_expression()!)
+			}
+			p.expect(token_operator_right_paren)!
+			p.flag('T056')
+			return CharacterValueFunction(new_multi_character_trim_function(name, source,
+				character))
+		}
+		token_lpad, token_rpad {
+			source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			p.expect(token_operator_comma)!
+			length := new_ref(p.numeric_value_expression()!)
+			mut padding := ?&CharacterValueExpression(none)
+			if p.accept(token_operator_comma) {
+				padding = new_ref[CharacterValueExpression](p.character_value_expression()!)
+			}
+			p.expect(token_operator_right_paren)!
+			p.flag('T055')
+			return CharacterValueFunction(new_pad_function(name, source, length, padding))
+		}
+		else {
+			mut args := []ValueExpression{}
+			args << ValueExpression(CommonValueExpression(p.character_value_expression()!))
+			for _ in 0 .. 2 {
+				p.expect(token_operator_comma)!
+				args << ValueExpression(CommonValueExpression(p.character_value_expression()!))
+			}
+			p.expect(token_operator_right_paren)!
+			return CharacterValueFunction(RoutineInvocation{
+				function_name: 'TRANSLATE'
+				args:          args
+			})
+		}
+	}
+}
+
+// trim_operands are the <trim operands> of TRIM, and its right parenthesis.
+// FROM without a trim specification or character isn't in the standard
+// (V404-04).
+fn (mut p Parser) trim_operands() !TrimFunction {
+	if p.accept(token_from) {
+		p.flag(vsql_trim_only_from)
+		source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+		p.expect(token_operator_right_paren)!
+		return new_trim_function('BOTH', none, source)
+	}
+
+	mut specification := 'BOTH'
+	has_specification := p.peek() in [token_leading, token_trailing, token_both]
+	if has_specification {
+		specification = p.keyword()
+		p.pos++
+		if p.accept(token_from) {
+			source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			p.expect(token_operator_right_paren)!
+			return new_trim_function(specification, none, source)
+		}
+	}
+
+	e := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	if !p.accept(token_from) {
+		if has_specification {
+			return unhandled()
+		}
+		p.expect(token_operator_right_paren)!
+		return new_trim_function('BOTH', none, e)
+	}
+	source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	p.expect(token_operator_right_paren)!
+
+	return new_trim_function(specification, e, source)
 }

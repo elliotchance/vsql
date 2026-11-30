@@ -104,20 +104,44 @@ fn normalize_identifier(s string) !string {
 		return error('not an identifier')
 	}
 
-	sym := tokens[0].value
-	if sym is IdentifierChain {
-		if sym.identifier.starts_with('"') {
-			return sym.identifier[1..sym.identifier.len - 1].replace('""', '"')
+	if tokens[0].token == token_literal_identifier {
+		identifier := tokens[0].identifier(s)
+		if identifier.starts_with('"') {
+			return identifier[1..identifier.len - 1].replace('""', '"')
 		}
 
-		return sym.identifier.to_upper()
+		return identifier.to_upper()
 	}
 
 	// A non-reserved word is a regular identifier, but a reserved word isn't
 	// (5.2, Syntax Rule 26).
 	if tokens[0].token >= token_a && tokens[0].token <= token_zone {
-		return sym as string
+		return tokens[0].string_value()
 	}
 
 	return error('not an identifier')
+}
+
+// connect_statement is a <connect statement>.
+fn (mut p Parser) connect_statement() !Stmt {
+	p.expect(token_connect)!
+	p.expect(token_to)!
+	if p.accept(token_default) {
+		return Stmt(ConnectStatement{})
+	}
+	server_name := p.simple_value_specification()!
+	mut connection_name := ?ValueSpecification(none)
+	if p.accept(token_as) {
+		connection_name = p.simple_value_specification()!
+	}
+	mut user_name := ?ValueSpecification(none)
+	if p.accept(token_user) {
+		user_name = p.simple_value_specification()!
+	}
+
+	return Stmt(ConnectStatement{ConnectionTarget{
+		server_name:          server_name
+		connection_name:      connection_name
+		connection_user_name: user_name
+	}})
 }

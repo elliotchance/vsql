@@ -84,3 +84,12 @@ fn split_name_parts(s string) []string {
 
 	return parts
 }
+
+// set_schema_statement is a <set schema statement>, which is flagged with F761.
+fn (mut p Parser) set_schema_statement() !Stmt {
+	p.expect(token_set)!
+	p.expect(token_schema)!
+	p.flag('F761')
+
+	return Stmt(SetSchemaStatement{p.value_specification()!})
+}

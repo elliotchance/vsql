@@ -885,3 +885,60 @@ fn (t ModuleTokens) end_of_statement(p ExternallyInvokedProcedure) ! {
 		return sqlstate_42601('procedure ${p.name}: unexpected${t.near()}')
 	}
 }
+
+// declare_cursor is a <declare cursor>, which is only in a module or embedded
+// SQL (V105-01).
+fn (mut p Parser) declare_cursor() !Stmt {
+	p.expect(token_declare)!
+	name := p.cursor_name()!
+	properties := p.cursor_properties()!
+	p.expect(token_for)!
+	query := p.query_expression()!
+	p.flag(vsql_declare_cursor)
+	p.flag_query_expression(query, .cursor)
+	if p.peek() != token_for {
+		return Stmt(new_declare_cursor(name, properties, query, none))
+	}
+
+	updatability := p.updatability_clause()!
+	p.flag_updatability_clause(query, properties, updatability)
+
+	return Stmt(new_declare_cursor(name, properties, query, updatability))
+}
+
+// cursor_properties is the <cursor properties> of a <declare cursor>, which
+// end with CURSOR and a <cursor holdability>. A <cursor scrollability> is
+// flagged with F438, and WITHOUT HOLD with T551.
+//
+// ISO/IEC 9075-2:2023, 14.2, <cursor properties>
+// ISO/IEC 9075-2:2023, 14.2, <cursor properties>, Conformance Rules, 4
+fn (mut p Parser) cursor_properties() !CursorProperties {
+	mut properties := CursorProperties{}
+	if p.accept(token_scroll) {
+		p.flag('F438')
+		properties = CursorProperties{
+			scroll:        true
+			scrollability: true
+		}
+	} else if p.accept(token_no) {
+		p.expect(token_scroll)!
+		p.flag('F438')
+		properties = CursorProperties{
+			scrollability: true
+		}
+	}
+	p.expect(token_cursor)!
+	if p.accept(token_with) {
+		p.expect(token_hold)!
+		return CursorProperties{
+			...properties
+			hold: true
+		}
+	}
+	if p.accept(token_without) {
+		p.expect(token_hold)!
+		p.flag('T551')
+	}
+
+	return properties
+}

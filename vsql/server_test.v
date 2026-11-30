@@ -131,7 +131,7 @@ fn test_server_empty_query() ! {
 	}
 
 	assert client.query('/* x')!.error != ''
-	assert client.query('EXPLAIN /* x */;')!.error == 'error 42601: syntax error: unexpected \$end'
+	assert client.query('EXPLAIN /* x */;')!.error == 'error 42601: syntax error: unexpected end of statement'
 	assert client.query('VALUES 1;')!.rows == ['COL1: 1']
 }
 

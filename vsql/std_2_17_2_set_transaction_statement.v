@@ -87,3 +87,25 @@ fn (stmt SetTransactionStatement) execute(mut conn Connection, params map[string
 fn (stmt SetTransactionStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN SET TRANSACTION')
 }
+
+// set_transaction_statement is a <set transaction statement>.
+//
+// ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, Conformance Rules, 1
+fn (mut p Parser) set_transaction_statement() !Stmt {
+	p.expect(token_set)!
+	local := p.accept(token_local)
+	p.expect(token_transaction)!
+	if local {
+		p.flag('T251')
+	}
+	if p.pos == p.tokens.len {
+		return Stmt(SetTransactionStatement{
+			local: local
+		})
+	}
+
+	return Stmt(SetTransactionStatement{
+		modes: p.transaction_characteristics()!
+		local: local
+	})
+}

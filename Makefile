@@ -1,8 +1,6 @@
-.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify check-standard-index check-function-index test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test clean-grammar grammar sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify check-standard-index check-function-index test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
-# The built-in rules of make aren't used, otherwise it would try to make the
-# vsql/*.c files with yacc from the vsql/*.y files of the same name, such as
-# vsql/std_2_20_7_prepare_statement.c.
+# The built-in rules of make aren't used.
 .SUFFIXES:
 
 # Is not used at the moment. It is useful for testing options like different
@@ -49,14 +47,14 @@ endif
 # Ready is a some quick tasks that can easily be forgotten when preparing a
 # diff.
 
-ready: grammar fmt snippets
+ready: fmt snippets
 
 # Binaries
 
 # The binaries are rebuilt when any of the source files change. vsql/all_test.v
 # is made by all-test, and isn't one of them, otherwise "make test" would build
 # the binaries again after all-test.
-SOURCES = vsql/y.v $(filter-out vsql/all_test.v,$(wildcard vsql/*.v vsql/*.c cmd/vsql-cli/*.v app/*.v app/*.css app/*.js))
+SOURCES = $(filter-out vsql/all_test.v,$(wildcard vsql/*.v vsql/*.c cmd/vsql-cli/*.v app/*.v app/*.css app/*.js))
 
 # The amalgamation is the C for vsql and libvsql, in one file for each (see
 # scripts/amalgamation.sh). V only generates the C, the binaries are built from
@@ -185,7 +183,7 @@ release: bin/vsql $(LIBVSQL)
 	zip -r $(RELEASE).zip $(RELEASE)
 	rm -rf $(RELEASE)
 
-oldv: vsql/y.v
+oldv:
 ifdef OLDV
 	@mkdir -p /tmp/oldv/
 	@# VJOBS and VFLAGS needs to be provided for macOS. I'm not sure if they also
@@ -208,27 +206,6 @@ docs: snippets
 
 clean-docs:
 	cd docs && make clean
-
-# Grammar
-
-# vsql/y.v is committed so that the module works after "v install". vsql/y.y is
-# only an intermediate file, made by joining the other vsql/*.y files.
-vsql/y.y: $(filter-out vsql/y.y,$(wildcard vsql/*.y))
-	./scripts/generate-grammar.vsh
-
-# v fmt has to run twice because the first pass leaves some of the long arrays
-# in a state that it would format differently again.
-# vyacc fails if the grammar has conflicts (see %expect in vsql/grammar.y), and
-# y.v is removed so that it's generated again next time.
-vsql/y.v: vsql/y.y
-	v run scripts/vyacc.v -o vsql/y.v vsql/y.y || (rm -f vsql/y.v; exit 1)
-	v fmt -w vsql/y.v
-	v fmt -w vsql/y.v
-
-clean-grammar:
-	rm -f vsql/y.v vsql/y.y
-
-grammar: clean-grammar vsql/y.v
 
 # Formatting
 
@@ -452,7 +429,7 @@ app-test: bin/vsql
 
 # examples-test runs every example in examples/, built as one program (see
 # scripts/all-examples.sh), so vsql is only built once for them.
-examples-test: vsql/y.v
+examples-test:
 	scripts/all-examples.sh
 	v $(V3_OPTIONS) run examples/all/main.v
 	$(MAKE) libvsql-example module-example embed-example
@@ -540,7 +517,7 @@ libvsql-c-test: $(LIBVSQL)
 	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/libvsql-load-thread
 	bin/libvsql-load-thread $(LIBVSQL)
 
-examples/%: vsql/y.v
+examples/%:
 	v $(V3_OPTIONS) run examples/$*.v
 
 # Benchmarking

@@ -87,3 +87,21 @@ fn (e GreatestOrLeastFunction) compile(mut c Compiler) !CompileResult {
 		contains_agg: contains_agg
 	}
 }
+
+// greatest_or_least_function is a <greatest or least function>, which is
+// flagged with T054.
+fn (mut p Parser) greatest_or_least_function() !GreatestOrLeastFunction {
+	greatest := p.peek() == token_greatest
+	p.pos++
+	p.expect(token_operator_left_paren)!
+	first := p.value_expression()!
+	p.expect(token_operator_comma)!
+	rest := p.value_expression_list()!
+	p.expect(token_operator_right_paren)!
+	p.flag('T054')
+
+	return GreatestOrLeastFunction{
+		greatest: greatest
+		exprs:    prepend_list(first, rest)
+	}
+}

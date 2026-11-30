@@ -48,3 +48,25 @@ fn (stmt DisconnectStatement) execute(mut a Agent, elapsed_parse time.Duration) 
 
 	return new_result_msg('DISCONNECT', elapsed_parse, t.elapsed())
 }
+
+// disconnect_statement is a <disconnect statement>.
+fn (mut p Parser) disconnect_statement() !Stmt {
+	p.expect(token_disconnect)!
+	if p.accept(token_default) {
+		return Stmt(DisconnectStatement{})
+	}
+	if p.accept(token_all) {
+		return Stmt(DisconnectStatement{
+			all: true
+		})
+	}
+	if p.accept(token_current) {
+		return Stmt(DisconnectStatement{
+			current: true
+		})
+	}
+
+	return Stmt(DisconnectStatement{
+		connection_name: p.simple_value_specification()!
+	})
+}

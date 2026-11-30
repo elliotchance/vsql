@@ -116,58 +116,98 @@ comments of the V client library, and ``docs/libvsql.h.rst`` from the comments
 of ``libvsql/libvsql.h``. CI runs ``make clean-docs docs`` and fails if they
 changed, so commit them with your change.
 
-Parser & SQL Grammar
---------------------
+Parser
+------
 
-To make changes to the SQL grammar you will need to modify the ``vsql/*.y``
-files. These rules are partial or complete BNF rules from the SQL standard
-(ISO/IEC 9075-2:2023, see :doc:`sql-standard`), and each one cites the section
-it comes from.
+The parser is a hand-written recursive-descent parser (``vsql/parser.v``).
+Each production of the SQL standard (ISO/IEC 9075-2:2023, see
+:doc:`sql-standard`) that vsql has is a method of ``Parser``, named after the
+production, in the file of the production (such as ``Parser.commit_statement``
+in ``vsql/std_2_17_7_commit_statement.v``), and its comment cites the section
+it comes from. The lexer makes the tokens (``vsql/lexer.v``), and the tokens and
+key words are in ``vsql/tokens.v``. Expressions are parsed with precedence
+climbing: each level of operators (``OR``, ``AND``, ``NOT``, the predicates,
+``+`` and ``-``, ``*`` and ``/``, ``||``) is a method that reads the level
+below it, and the operators are left associative.
 
-After making changes to grammar file(s) you will need to run:
+A method returns ``unhandled()`` (a ``ParseUnhandled``) if the tokens aren't
+what it parses. That's a syntax error, unless the caller tries something else.
 
-.. code-block:: sh
+Lookahead Decisions
+^^^^^^^^^^^^^^^^^^^
 
-  make grammar
+The parser decides what to parse from the next token, and sometimes the tokens
+after it. These are the decisions that need more than the next token, or that
+choose between two productions that start the same way. Each one has a test in
+``tests/impl_parser_decisions.sql``.
 
-``vsql/y.v`` is generated, but it's committed so that ``v install`` works. CI
-runs ``make grammar`` and fails if ``vsql/y.v`` changed, so commit it with your
-change.
+- **The statement** is decided by its first token, and the second one for
+  ``CREATE``, ``DROP``, ``ALTER`` and ``SET``.
+- **A value on its own**, such as a column or a literal, is a
+  ``boolean_value_expression``, since its type isn't known. An expression is a
+  ``common_value_expression`` only if it has an operator or a function that
+  decides its type, or it's in parentheses (``Parser.common_or_boolean_from``).
+- **A predicate** is decided by the token after its first operand: a comparison
+  operator, ``IS``, ``BETWEEN``, ``IN``, ``LIKE``, ``ILIKE``, ``SIMILAR``,
+  ``MATCH``, ``OVERLAPS``, or ``NOT`` followed by ``BETWEEN``, ``IN``, ``LIKE``,
+  ``ILIKE`` or ``SIMILAR`` (``Parser.at_predicate``).
+- **A left parenthesis** where a value is expected is a subquery if a query
+  starts after it (after any number of parentheses), otherwise it's a value in
+  parentheses, or a row if there's a comma. ``((SELECT 1))`` is a subquery of
+  the query ``(SELECT 1)``, but ``((SELECT 1) + 1)`` isn't a subquery, so the
+  subquery is tried first, and if it fails, the parser goes back and reads a
+  value instead (``Parser.parenthesized``). This and the derived table below are
+  the only places where the parser goes back.
+- **A query in parentheses** is the whole query, unless it's followed by a set
+  operator, ``ORDER BY``, ``OFFSET``, ``FETCH`` or ``LIMIT``, which makes it the
+  first ``query_primary`` (``Parser.query_expression_without_with``).
+- **A table in parentheses** in ``FROM`` is a derived table if a query starts
+  after it, unless it's followed by something other than a right parenthesis,
+  such as ``((SELECT 1) AS t JOIN u ON TRUE)``, so the derived table is tried
+  first (``Parser.table_factor_or_parenthesized_joined_table``).
+- **A JOIN** with ``ON`` or ``USING`` has a whole table reference on its right,
+  so ``a JOIN b JOIN c ON x ON y`` is ``a JOIN (b JOIN c ON x) ON y``. The right
+  of a ``CROSS JOIN`` or ``NATURAL JOIN`` is only a table.
+- **A name followed by a left parenthesis** is a function, and an identifier
+  chain followed by ``(`` is a routine invocation, which is an aggregate
+  function if it's followed by ``FILTER`` or ``WITHIN GROUP``. ``IF (`` is always
+  the ``IF`` function, and ``NEXT VALUE`` is always a ``<next value
+  expression>``, even though ``IF`` and ``NEXT`` are non-reserved words.
+- **NULL** is a value only before ``::`` (a cast), otherwise it's a ``<null
+  specification>``, which is only allowed in some places (such as ``CAST``).
+- **ALL, SOME or ANY** after a comparison operator is a quantified comparison
+  if a subquery follows it. ``SOME`` and ``ANY`` are also aggregate functions,
+  so ``x = ANY ((SELECT 1) + 1)`` is a comparison with ``ANY``.
+- **IN** is followed by a subquery if a query starts after the left
+  parenthesis, otherwise it's a list of values.
+- **LIMIT** ``n, m`` is an offset and a count, and ``LIMIT n`` is a count.
+- **TIME and TIMESTAMP** followed by ``WITH`` or ``WITHOUT`` have a time zone.
+- **A FETCH orientation** (``NEXT``, ``PRIOR``, ``FIRST`` or ``LAST``) is followed
+  by ``FROM``, otherwise it's the name of the cursor.
+- **IF NOT** and **IF EXISTS** after ``CREATE`` or ``DROP`` are only that when
+  they're followed by ``NOT`` or ``EXISTS``, since ``IF`` can be a name.
+- **A column definition** is a generation clause if ``GENERATED ALWAYS AS``
+  is followed by a left parenthesis, otherwise it's an identity column. ``NOT
+  DEFERRABLE`` is a constraint characteristic, and ``NOT NULL`` is a constraint.
+- **CREATE TABLE** followed by names in parentheses and ``AS`` has a query,
+  otherwise the parentheses have the table elements.
+- **INSERT** followed by a left parenthesis has a column list, unless a query
+  starts after it. ``VALUES`` followed by a set operator or a clause is the start
+  of a query, rather than the rows of the ``INSERT``.
+- **WHERE CURRENT OF** makes an ``UPDATE`` or ``DELETE`` positioned.
+- **A parameter of CREATE FUNCTION** has a name if it's followed by more than a
+  comma or a right parenthesis.
 
-Grammar Conflicts
-^^^^^^^^^^^^^^^^^
+Syntax Errors
+^^^^^^^^^^^^^
 
-The grammar must not have any conflicts. A conflict is a point where the
-parser could do two different things (shift the next token or reduce a rule,
-or reduce one of two rules), and yacc silently picks one of them. ``vsql/grammar.y``
-declares ``%expect 0`` (shift/reduce conflicts) and ``%expect-rr 0``
-(reduce/reduce conflicts), so ``make grammar`` fails if there are any:
-
-.. code-block:: text
-
-  expected 0 shift/reduce and 0 reduce/reduce conflicts, but there are 0 shift/reduce and 323 reduce/reduce (see %expect)
-
-A conflict is counted once for each token that it happens on, so a single
-ambiguous rule can be hundreds of conflicts. To find them, create
-``y.output``, which describes every state of the parser:
-
-.. code-block:: sh
-
-  v run scripts/vyacc.v -o /tmp/y.v -v y.output vsql/y.y
-  grep conflict y.output
-
-Each conflict names a state, and the state lists the rules that conflict. The
-rules in the standard are often ambiguous because the type of an expression
-decides how it's parsed. For example, a column on its own could be a
-``numeric_primary`` or a ``character_primary``, but the parser can't know the
-type of the column. Usually the fix is to make sure that there's only one way
-to parse something. ``common_value_expression`` is a good example. It only
-contains numeric or string expressions that have an operator or function, a
-value on its own is always a ``boolean_value_expression``.
-
-If both choices are always the same and the parser can't know which one it is
-from the next token, ``%prec`` can choose one (see ``subquery``). This must be
-explained in a comment.
+A syntax error is at the furthest token that the parser looked at, since every
+way of parsing the statement failed there or before it (``Parser.look``). It
+lists the tokens that were expected there only if the parser tried each one of
+them with ``accept`` or ``expect``, and there are at most four. Otherwise
+(such as when it looked at the token with ``peek`` to decide what to do), the
+list could be missing some of them, so it isn't shown. ``vsql/syntax_error.v``
+adds where the error is and a hint for some common mistakes.
 
 Testing
 -------

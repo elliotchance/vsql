@@ -2,14 +2,14 @@
 
 // generate-keywords-docs.vsh replaces the lists of key words at the end of
 // docs/keywords.rst (everything after the marker line) with the ones of the
-// grammar, so that they are always the same as the parser.
+// parser, so that they are always the same.
 //
 // Run from the repo root: $ make snippets
 //
 // The reserved words are vsql.reserved_words(), which the lexer uses. The
-// non-reserved words are those of the non_reserved_word rule (the same rule
-// that reserved_words() reads), less the key words of vsql extensions, which
-// are listed separately.
+// non-reserved words are non_reserved_word_names in vsql/tokens.v (the same
+// list that reserved_words() uses), less the key words of vsql extensions,
+// which are listed separately.
 import os
 import vsql
 
@@ -25,12 +25,11 @@ fn main() {
 
 	extensions := vsql.extension_keywords()
 
-	grammar := os.read_file('vsql/std_2_5_2_token_and_separator.y')!
+	tokens := os.read_file('vsql/tokens.v')!
 	mut non_reserved := []string{}
-	for line in grammar.all_after('\nnon_reserved_word:\n').all_before('\n\n').split_into_lines() {
-		// A word can have a precedence, such as "IF %prec IF_WORD".
-		name := line.trim_left('| ').all_before('%prec').trim_space()
-		if name !in extensions {
+	for line in tokens.all_after('const non_reserved_word_names = [').all_before(']').split_into_lines() {
+		name := line.trim_space().trim(",'")
+		if name != '' && name !in extensions {
 			non_reserved << name
 		}
 	}

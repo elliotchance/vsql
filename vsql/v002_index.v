@@ -780,3 +780,71 @@ fn (stmt DropIndexStatement) execute(mut conn Connection, _ map[string]Value, el
 fn (stmt DropIndexStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN DROP INDEX')
 }
+
+// create_index_statement is a CREATE INDEX, which isn't in the standard
+// (V002-01), and nor are UNIQUE (V002-02) and IF NOT EXISTS (V002-03).
+fn (mut p Parser) create_index_statement() !Stmt {
+	p.expect(token_create)!
+	unique := p.accept(token_unique)
+	p.expect(token_index)!
+	if_not_exists := p.if_not_exists()!
+	index_name := new_table_identifier(p.identifier()!.identifier)!
+	p.expect(token_on)!
+	table_name := p.table_name()!
+	p.expect(token_operator_left_paren)!
+	mut columns := []IndexColumn{}
+	columns << p.index_column()!
+	for p.accept(token_operator_comma) {
+		columns << p.index_column()!
+	}
+	p.expect(token_operator_right_paren)!
+	p.flag(vsql_create_index)
+	if unique {
+		p.flag(vsql_create_unique_index)
+	}
+	if if_not_exists {
+		p.flag(vsql_create_index_if_not_exists)
+	}
+
+	return Stmt(CreateIndexStatement{
+		unique:        unique
+		index_name:    index_name
+		table_name:    table_name
+		columns:       columns
+		if_not_exists: if_not_exists
+	})
+}
+
+// index_column is a column of an index, which is ASC or DESC.
+fn (mut p Parser) index_column() !IndexColumn {
+	name := p.column_name()!.sub_entity_name
+	if p.accept(token_desc) {
+		return IndexColumn{
+			name: name
+			desc: true
+		}
+	}
+	p.accept(token_asc)
+
+	return IndexColumn{
+		name: name
+	}
+}
+
+// drop_index_statement is a DROP INDEX (V002-04). IF EXISTS isn't in the
+// standard (V002-05).
+fn (mut p Parser) drop_index_statement() !Stmt {
+	p.expect(token_drop)!
+	p.expect(token_index)!
+	if_exists := p.if_exists()
+	index_name := new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+	p.flag(vsql_drop_index)
+	if if_exists {
+		p.flag(vsql_drop_index_if_exists)
+	}
+
+	return Stmt(DropIndexStatement{
+		index_name: index_name
+		if_exists:  if_exists
+	})
+}

@@ -45,3 +45,13 @@ fn (e NullPredicate) compile(mut c Compiler) !CompileResult {
 		contains_agg: compiled.any(it.contains_agg)
 	}
 }
+
+// null_predicate_part_2 is the rest of a <null predicate>: IS NULL or IS NOT
+// NULL.
+fn (mut p Parser) null_predicate_part_2(left RowValueConstructorPredicand) !NullPredicate {
+	p.expect(token_is)!
+	not := p.accept(token_not)
+	p.expect(token_null)!
+
+	return NullPredicate{left, not}
+}

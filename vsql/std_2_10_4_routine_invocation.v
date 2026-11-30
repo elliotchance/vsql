@@ -467,3 +467,54 @@ fn register_builtin_funcs(mut conn Connection) ! {
 	register_build_funcs(mut conn)!
 	register_row_count_funcs(mut conn)!
 }
+
+// routine_invocation is a <routine invocation>. A dynamic parameter in its
+// arguments is flagged with B033, and NOW isn't in the standard (V402-01). A
+// function with a set quantifier (such as a user-defined aggregate) can only
+// have one argument.
+fn (mut p Parser) routine_invocation() !RoutineInvocation {
+	name := new_function_identifier(p.identifier_chain()!.identifier)!
+	if p.peek_at(1) !in [token_distinct, token_all] {
+		args := p.sql_argument_list()!
+		if any_dynamic_parameter(args) {
+			p.flag('B033')
+		}
+		if name.entity_name == 'NOW' {
+			p.flag(vsql_now)
+		}
+		p.parsed_routine_name(name.entity_name)
+		return RoutineInvocation{
+			catalog_name:  name.catalog_name
+			schema_name:   name.schema_name
+			function_name: name.entity_name
+			args:          args
+		}
+	}
+
+	p.expect(token_operator_left_paren)!
+	distinct := p.set_quantifier() or { false }
+	arg := p.value_expression()!
+	p.expect(token_operator_right_paren)!
+	p.parsed_routine_name(name.entity_name)
+
+	return RoutineInvocation{
+		catalog_name:  name.catalog_name
+		schema_name:   name.schema_name
+		function_name: name.entity_name
+		args:          value_expression_list_of(arg)
+		distinct:      distinct
+	}
+}
+
+// sql_argument_list is an <SQL argument list>: value expressions in
+// parentheses, separated by commas.
+fn (mut p Parser) sql_argument_list() ![]ValueExpression {
+	p.expect(token_operator_left_paren)!
+	if p.accept(token_operator_right_paren) {
+		return []ValueExpression{}
+	}
+	args := p.value_expression_list()!
+	p.expect(token_operator_right_paren)!
+
+	return args
+}

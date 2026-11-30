@@ -215,8 +215,7 @@ pub:
 // statement that isn't supported is 0A000.
 pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction {
 	tokens := tokenize(statement)!
-	mut stack := []YYSymType{}
-	stmt, _ := parse_statement(tokens, statement, statement, mut stack)!
+	stmt, _ := parse_statement(tokens, statement, statement)!
 	if stmt !is SchemaFunction {
 		return sqlstate_42601('must provide a CREATE FUNCTION statement')
 	}
@@ -272,4 +271,194 @@ fn (conn &Connection) external_function(f Func) ?ExternalFunction {
 	}
 
 	return none
+}
+
+// schema_function is a CREATE FUNCTION: a <schema function> whose routine body
+// is an <external body reference>.
+fn (mut p Parser) schema_function() !Stmt {
+	p.expect(token_create)!
+	p.expect(token_function)!
+	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
+	p.expect(token_operator_left_paren)!
+	mut parameters := []SqlParameterDeclaration{}
+	if !p.accept(token_operator_right_paren) {
+		parameters << p.sql_parameter_declaration()!
+		for p.accept(token_operator_comma) {
+			parameters << p.sql_parameter_declaration()!
+		}
+		p.expect(token_operator_right_paren)!
+	}
+	p.expect(token_returns)!
+	return_type := p.data_type()!
+	mut characteristics := []RoutineCharacteristic{}
+	for p.peek() != token_external {
+		characteristics << p.routine_characteristic()!
+	}
+	function := SchemaFunction{
+		name:            name
+		parameters:      parameters
+		return_type:     return_type
+		characteristics: characteristics
+	}
+
+	return Stmt(new_schema_function(function, p.external_body_reference()!)!)
+}
+
+// sql_parameter_declaration is an <SQL parameter declaration>, with a name or
+// not. A name is followed by the type, which can't be a name.
+fn (mut p Parser) sql_parameter_declaration() !SqlParameterDeclaration {
+	if p.at_identifier() && p.peek_at(1) !in [token_operator_comma, token_operator_right_paren] {
+		name := new_function_identifier(p.identifier()!.identifier)!.entity_name
+		return SqlParameterDeclaration{
+			name: name
+			typ:  p.data_type()!
+		}
+	}
+
+	return SqlParameterDeclaration{
+		typ: p.data_type()!
+	}
+}
+
+// routine_characteristic is a <routine characteristic>. LANGUAGE C is flagged
+// with B122.
+fn (mut p Parser) routine_characteristic() !RoutineCharacteristic {
+	token := p.peek()
+	p.pos++
+	match token {
+		token_language {
+			language := match p.peek() {
+				token_ada { 'ADA' }
+				token_c { 'C' }
+				token_cobol { 'COBOL' }
+				token_fortran { 'FORTRAN' }
+				token_m { 'M' }
+				token_mumps { 'MUMPS' }
+				token_pascal { 'PASCAL' }
+				token_pli { 'PLI' }
+				token_sql { 'SQL' }
+				else { return unhandled() }
+			}
+			p.pos++
+			if language == 'C' {
+				p.flag('B122')
+			}
+			return RoutineCharacteristic{
+				kind:  .language
+				value: language
+			}
+		}
+		token_parameter {
+			p.expect(token_style)!
+			return RoutineCharacteristic{
+				kind:  .parameter_style
+				value: p.parameter_style()!
+			}
+		}
+		token_specific {
+			return RoutineCharacteristic{
+				kind:  .specific
+				value: p.local_or_schema_qualified_name()!.identifier
+			}
+		}
+		token_deterministic {
+			return RoutineCharacteristic{
+				kind:  .deterministic
+				value: 'DETERMINISTIC'
+			}
+		}
+		token_not {
+			p.expect(token_deterministic)!
+			return RoutineCharacteristic{
+				kind:  .deterministic
+				value: 'NOT DETERMINISTIC'
+			}
+		}
+		token_no, token_contains {
+			p.expect(token_sql)!
+			return RoutineCharacteristic{
+				kind:  .sql_data_access
+				value: if token == token_no { 'NO SQL' } else { 'CONTAINS SQL' }
+			}
+		}
+		token_reads, token_modifies {
+			p.expect(token_sql)!
+			p.expect(token_data)!
+			return RoutineCharacteristic{
+				kind:  .sql_data_access
+				value: if token == token_reads { 'READS SQL DATA' } else { 'MODIFIES SQL DATA' }
+			}
+		}
+		token_returns {
+			p.expect(token_null)!
+			p.expect(token_on)!
+			p.expect(token_null)!
+			p.expect(token_input)!
+			return RoutineCharacteristic{
+				kind:  .null_call
+				value: 'RETURNS NULL ON NULL INPUT'
+			}
+		}
+		token_called {
+			p.expect(token_on)!
+			p.expect(token_null)!
+			p.expect(token_input)!
+			return RoutineCharacteristic{
+				kind:  .null_call
+				value: 'CALLED ON NULL INPUT'
+			}
+		}
+		else {
+			return unhandled()
+		}
+	}
+}
+
+// parameter_style is a <parameter style>: SQL or GENERAL.
+fn (mut p Parser) parameter_style() !string {
+	if p.accept(token_sql) {
+		return 'SQL'
+	}
+	p.expect(token_general)!
+
+	return 'GENERAL'
+}
+
+// external_body_reference is an <external body reference>. An <external
+// security clause> is flagged with T323.
+fn (mut p Parser) external_body_reference() !ExternalBodyReference {
+	p.expect(token_external)!
+	mut name := ''
+	if p.accept(token_name) {
+		name = if p.peek() == token_literal_string {
+			p.character_string_literal()!.string_value()
+		} else {
+			new_function_identifier(p.identifier()!.identifier)!.entity_name
+		}
+	}
+	mut parameter_style := ''
+	if p.accept(token_parameter) {
+		p.expect(token_style)!
+		parameter_style = p.parameter_style()!
+	}
+	mut security := ''
+	if p.accept(token_external) {
+		p.expect(token_security)!
+		if p.accept(token_definer) {
+			security = 'DEFINER'
+		} else if p.accept(token_invoker) {
+			security = 'INVOKER'
+		} else {
+			p.expect(token_implementation)!
+			p.expect(token_defined)!
+			security = 'IMPLEMENTATION DEFINED'
+		}
+		p.flag('T323')
+	}
+
+	return ExternalBodyReference{
+		name:            name
+		parameter_style: parameter_style
+		security:        security
+	}
 }

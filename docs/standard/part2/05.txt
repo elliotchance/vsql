@@ -3,9 +3,9 @@
 # 5, Lexical elements
 5                        container    - -
 # 5.1, <SQL terminal character>
-5.1                      implemented  vsql/std_2_5_1_sql_terminal_character.y tests/std_2_5_2_syntax_tokens.sql
-5.1/SR/1                 implemented  vsql/std_2_5_1_sql_terminal_character.y tests/std_2_5_2_whitespace.sql
-5.1/GR/1                 implemented  vsql/std_2_5_1_sql_terminal_character.y tests/std_2_5_2_identifier_e.sql
+5.1                      implemented  vsql/tokens.v tests/std_2_5_2_syntax_tokens.sql
+5.1/SR/1                 implemented  vsql/tokens.v tests/std_2_5_2_whitespace.sql
+5.1/GR/1                 implemented  vsql/tokens.v tests/std_2_5_2_identifier_e.sql
 # 5.2, <token> and <separator>
 5.2                      partial      vsql/lexer.v tests/std_2_5_2_syntax_tokens.sql regular identifiers can only be ASCII (#761)
 5.2/SR/1                 partial      vsql/lexer.v tests/std_2_5_2_identifier_e.sql only the ASCII letters and underscore (#761)
@@ -17,7 +17,7 @@
 5.2/SR/7                 implemented  vsql/lexer.v tests/std_2_11_3_create_table.sql
 5.2/SR/8                 implemented  vsql/lexer.v tests/std_2_5_2_syntax_tokens.sql
 5.2/SR/9                 implemented  vsql/lexer.v tests/std_2_5_2_comments.sql
-5.2/SR/10                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_large_object_length.sql a <separator> is also allowed, which is the same as <unsigned integer> <multiplier>
+5.2/SR/10                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql a <separator> is also allowed, which is the same as <unsigned integer> <multiplier>
 5.2/SR/11                implemented  vsql/lexer.v tests/std_2_5_2_bracketed_comments.sql
 5.2/SR/12                implemented  vsql/lexer.v tests/std_2_5_2_comments.sql
 5.2/SR/13                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_2_long_identifiers.sql
@@ -257,13 +257,13 @@
 5.4/GR/42                n/a          - - row pattern recognition (R010)
 5.4/GR/43                n/a          - - row pattern recognition (R010)
 5.4/CR/1                 n/a          - - row pattern recognition (R010)
-5.4/CR/2                 implemented  vsql/std_2_17_5_savepoint_statement.y tests/std_2_17_5_savepoints.sql
+5.4/CR/2                 implemented  vsql/std_2_17_5_savepoint_statement.v tests/std_2_17_5_savepoints.sql
 5.4/CR/3                 n/a          - - roles (T331)
-5.4/CR/4                 implemented  vsql/std_2_7_17_query_expression.y tests/std_1_9_6_flagging.sql
+5.4/CR/4                 implemented  vsql/std_2_7_17_query_expression.v tests/std_1_9_6_flagging.sql
 5.4/CR/5                 n/a          - - user-defined types (S023)
 5.4/CR/6                 n/a          - - row types (T051)
 5.4/CR/7                 implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_1_9_6_flagging.sql
-5.4/CR/8                 implemented  vsql/std_2_13_4_sql_procedure_statement.y tests/std_2_18_1_connections.sql
+5.4/CR/8                 implemented  vsql/parser.v tests/std_2_18_1_connections.sql
 5.4/CR/9                 n/a          - - collations (F690)
 5.4/CR/10                n/a          - - transliterations (F695)
 5.4/CR/11                n/a          - - transcodings (F695)

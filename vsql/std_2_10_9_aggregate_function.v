@@ -1203,8 +1203,8 @@ struct OrderedSetFunction {
 // identifier, such as MODE, rather than by a reserved word. Any name can be
 // parsed, but only MODE (or the name of another ordered set function) can be
 // compiled.
-fn new_named_ordered_set_function(mut yylex YYLexer, e RoutineInvocation, order []SortSpecification) OrderedSetFunction {
-	flag_if(mut yylex, e.function_name == 'MODE', vsql_mode)
+fn (mut p Parser) new_named_ordered_set_function(e RoutineInvocation, order []SortSpecification) OrderedSetFunction {
+	p.flag_if(e.function_name == 'MODE', vsql_mode)
 
 	return OrderedSetFunction{
 		name:  e.function_name
@@ -1645,5 +1645,203 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 			return_type: double_precision
 			features:    named_aggregate_features[name]
 		})!
+	}
+}
+
+// aggregate_function is an <aggregate function> that starts with a reserved
+// word (see routine_aggregate_function for the others), which is the only <set
+// function specification>.
+//
+// ISO/IEC 9075-2:2023, 6.9, <set function specification>
+fn (mut p Parser) aggregate_function() !AggregateFunction {
+	token := p.peek()
+	name := p.keyword()
+	if token == token_count && p.peek_at(1) == token_operator_left_paren_asterisk {
+		p.pos += 2
+		p.expect(token_operator_right_paren)!
+		p.sort_key_parts << .set_function
+		if p.peek() == token_filter {
+			return AggregateFunction(AggregateFunctionCount{
+				filter: new_ref(p.filter_clause()!)
+			})
+		}
+		return AggregateFunction(AggregateFunctionCount{})
+	}
+	p.pos++
+	p.expect(token_operator_left_paren)!
+
+	mut e := AggregateFunction(AggregateFunctionCount{})
+	match token {
+		token_listagg {
+			distinct := p.set_quantifier() or { false }
+			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			p.expect(token_operator_comma)!
+			separator := p.character_string_literal()!
+			mut overflow := ListaggOverflow{}
+			if p.accept(token_on) {
+				overflow = p.listagg_overflow_clause()!
+			}
+			p.expect(token_operator_right_paren)!
+			order := p.within_group_specification()!
+			p.flag('T625')
+			e = AggregateFunction(new_listagg_set_function(distinct, value, separator,
+				overflow, order))
+		}
+		token_rank, token_dense_rank, token_percent_rank, token_cume_dist {
+			args := p.value_expression_list()!
+			p.expect(token_operator_right_paren)!
+			order := p.within_group_specification()!
+			p.flag('T612')
+			e = AggregateFunction(OrderedSetFunction{
+				name:  name
+				args:  args
+				order: order
+			})
+		}
+		token_percentile_cont, token_percentile_disc {
+			arg := p.numeric_value_expression()!
+			p.expect(token_operator_right_paren)!
+			order := p.within_group_specification()!
+			p.flag('T612')
+			e = AggregateFunction(OrderedSetFunction{
+				name:  name
+				args:  value_expression_list_of(ValueExpression(CommonValueExpression(arg)))
+				order: order
+			})
+		}
+		token_covar_pop, token_covar_samp, token_corr, token_regr_slope, token_regr_intercept,
+		token_regr_count, token_regr_r2, token_regr_avgx, token_regr_avgy, token_regr_sxx,
+		token_regr_syy, token_regr_sxy {
+			dependent := p.numeric_value_expression()!
+			p.expect(token_operator_comma)!
+			independent := p.numeric_value_expression()!
+			p.expect(token_operator_right_paren)!
+			p.flag('T621')
+			p.sort_key_parts << .set_function
+			return AggregateFunction(RoutineInvocation{
+				function_name: name
+				args:          [
+					ValueExpression(CommonValueExpression(dependent)),
+					ValueExpression(CommonValueExpression(independent)),
+				]
+			})
+		}
+		token_stddev_pop, token_stddev_samp, token_var_samp, token_var_pop {
+			arg := p.value_expression()!
+			p.expect(token_operator_right_paren)!
+			p.flag('T621')
+			e = AggregateFunction(RoutineInvocation{
+				function_name: name
+				args:          value_expression_list_of(arg)
+			})
+		}
+		else {
+			// A general set function. EVERY, SOME and ANY are flagged with T031,
+			// ANY_VALUE with T626 and COUNT(x) with F441.
+			if token in [token_every, token_some, token_any] {
+				p.flag('T031')
+			}
+			if token == token_any_value {
+				p.flag('T626')
+			}
+			if distinct := p.set_quantifier() {
+				arg := p.value_expression()!
+				p.expect(token_operator_right_paren)!
+				p.flag_set_quantifier(name, distinct, arg)
+				e = AggregateFunction(RoutineInvocation{
+					function_name: name
+					args:          value_expression_list_of(arg)
+					distinct:      distinct
+				})
+			} else {
+				arg := p.value_expression()!
+				p.expect(token_operator_right_paren)!
+				if token == token_count {
+					p.flag('F441')
+				}
+				e = AggregateFunction(RoutineInvocation{
+					function_name: name
+					args:          value_expression_list_of(arg)
+				})
+			}
+		}
+	}
+	p.sort_key_parts << .set_function
+	if p.peek() == token_filter {
+		return with_filter(e, p.filter_clause()!)
+	}
+
+	return e
+}
+
+// routine_aggregate_function is a routine_invocation that's an <aggregate
+// function>, because it's followed by a FILTER or a WITHIN GROUP (see
+// new_named_ordered_set_function).
+fn (mut p Parser) routine_aggregate_function(routine RoutineInvocation) !AggregateFunction {
+	mut e := AggregateFunction(routine)
+	if p.peek() == token_within {
+		order := p.within_group_specification()!
+		e = AggregateFunction(p.new_named_ordered_set_function(routine, order))
+	}
+	p.sort_key_parts << .set_function
+	if p.peek() == token_filter {
+		return with_filter(e, p.filter_clause()!)
+	}
+
+	return e
+}
+
+// filter_clause is a <filter clause>, which is flagged with T612.
+fn (mut p Parser) filter_clause() !BooleanValueExpression {
+	p.expect(token_filter)!
+	p.expect(token_operator_left_paren)!
+	p.expect(token_where)!
+	condition := p.search_condition()!
+	p.expect(token_operator_right_paren)!
+	p.flag('T612')
+
+	return condition
+}
+
+// within_group_specification is a <within group specification>.
+fn (mut p Parser) within_group_specification() ![]SortSpecification {
+	p.expect(token_within)!
+	p.expect(token_group)!
+	p.expect(token_operator_left_paren)!
+	p.expect(token_order)!
+	p.expect(token_by)!
+	mut list := []SortSpecification{}
+	list << p.sort_specification(false)!
+	for p.accept(token_operator_comma) {
+		list << p.sort_specification(false)!
+	}
+	p.expect(token_operator_right_paren)!
+
+	return list
+}
+
+// listagg_overflow_clause is a <listagg overflow clause>, after its ON.
+fn (mut p Parser) listagg_overflow_clause() !ListaggOverflow {
+	p.expect(token_overflow)!
+	if p.accept(token_error) {
+		return ListaggOverflow{}
+	}
+	p.expect(token_truncate)!
+	mut filler := new_varchar_value('...')
+	if p.peek() == token_literal_string {
+		filler = p.character_string_literal()!
+	}
+	mut with_count := false
+	if p.accept(token_with) {
+		with_count = true
+	} else {
+		p.expect(token_without)!
+	}
+	p.expect(token_count)!
+
+	return ListaggOverflow{
+		truncate:   true
+		filler:     filler
+		with_count: with_count
 	}
 }

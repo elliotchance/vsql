@@ -90,3 +90,24 @@ fn (mut conn Connection) find_constraint(name Identifier) !(&CatalogConnection, 
 
 	return sqlstate_42704('constraint', name.str())
 }
+
+// set_constraints_mode_statement is a <set constraints mode statement>, which
+// is flagged with F721. ALL is no constraint names.
+fn (mut p Parser) set_constraints_mode_statement() !Stmt {
+	p.expect(token_set)!
+	p.expect(token_constraints)!
+	mut names := []Identifier{}
+	if !p.accept(token_all) {
+		names << p.constraint_name()!
+		for p.accept(token_operator_comma) {
+			names << p.constraint_name()!
+		}
+	}
+	deferred := p.accept(token_deferred)
+	if !deferred {
+		p.expect(token_immediate)!
+	}
+	p.flag('F721')
+
+	return Stmt(SetConstraintsModeStatement{names, deferred})
+}

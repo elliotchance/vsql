@@ -149,3 +149,28 @@ fn (mut f Storage) begin_transaction() ! {
 fn (stmt StartTransactionStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN START TRANSACTION')
 }
+
+// start_transaction_statement is a <start transaction statement>. BEGIN (with
+// TRANSACTION or WORK) isn't part of the standard (see the V114 feature in the
+// SQL Flagger).
+//
+// ISO/IEC 9075-2:2023, 17.1, <start transaction statement>, Conformance Rules, 1
+fn (mut p Parser) start_transaction_statement() !Stmt {
+	if p.accept(token_begin) {
+		p.flag(vsql_begin)
+		if !p.accept(token_transaction) {
+			p.accept(token_work)
+		}
+	} else {
+		p.expect(token_start)!
+		p.expect(token_transaction)!
+	}
+	p.flag('T241')
+	if p.pos == p.tokens.len {
+		return Stmt(StartTransactionStatement{})
+	}
+
+	return Stmt(StartTransactionStatement{
+		modes: p.transaction_characteristics()!
+	})
+}

@@ -49,3 +49,47 @@ fn (s AlterIdentityColumnSpecification) execute(mut conn Connection, table Table
 		}
 	}, sequence
 }
+
+// alter_identity_column_specification is an <alter identity column
+// specification>, which is flagged with T174 (and a <set identity column
+// generation clause> with F386). A RESTART without a value is flagged with
+// T178.
+fn (mut p Parser) alter_identity_column_specification() !AlterIdentityColumnSpecification {
+	mut always := ?bool(none)
+	if p.peek() == token_set && p.peek_at(1) == token_generated {
+		p.pos += 2
+		if p.accept(token_always) {
+			always = true
+		} else {
+			p.expect(token_by)!
+			p.expect(token_default)!
+			always = false
+		}
+		p.flag('F386')
+	}
+
+	mut options := []SequenceGeneratorOption{}
+	for {
+		if p.peek() == token_restart {
+			option := p.alter_sequence_generator_restart_option()!
+			if option.restart_value == none {
+				p.flag('T178')
+			}
+			options << SequenceGeneratorOption(option)
+		} else if p.peek() == token_set {
+			p.pos++
+			options << p.basic_sequence_generator_option()!
+		} else {
+			break
+		}
+	}
+	if always == none && options.len == 0 {
+		return unhandled()
+	}
+	p.flag('T174')
+
+	return AlterIdentityColumnSpecification{
+		always:  always
+		options: options
+	}
+}

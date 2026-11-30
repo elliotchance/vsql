@@ -163,8 +163,8 @@ SET SESSION CHARACTERISTICS;
 -- error 35000: invalid condition number
 -- error 42601: syntax error: READ WRITE cannot be used with READ UNCOMMITTED
 -- error 42601: syntax error: Cannot EXPLAIN SET SESSION CHARACTERISTICS
--- error 42601: syntax error: unexpected $end at line 1, column 43 near "SESSION CHARACTERISTICS AS TRANSACTION", expecting DIAGNOSTICS or ISOLATION or READ
--- error 42601: syntax error: unexpected $end at line 1, column 28 near "SET SESSION CHARACTERISTICS", expecting AS
+-- error 42601: syntax error: unexpected end of statement at line 1, column 43 near "SESSION CHARACTERISTICS AS TRANSACTION", expecting ISOLATION or DIAGNOSTICS or READ
+-- error 42601: syntax error: unexpected end of statement at line 1, column 28 near "SET SESSION CHARACTERISTICS", expecting AS
 
 -- # The key words aren't reserved.
 CREATE TABLE characteristics (characteristics INT);

@@ -50,3 +50,56 @@ fn (stmt AlterTableStatement) execute(mut conn Connection, params map[string]Val
 fn (stmt AlterTableStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN ALTER TABLE')
 }
+
+// alter_table_statement is an <alter table statement>.
+fn (mut p Parser) alter_table_statement() !Stmt {
+	p.expect(token_alter)!
+	p.expect(token_table)!
+	table_name := p.table_name()!
+	action := match p.peek() {
+		token_add {
+			p.pos++
+			if p.peek() in [token_constraint, token_unique, token_primary, token_foreign, token_check] {
+				// ISO/IEC 9075-2:2023, 11.24, <add table constraint definition>
+				element := p.table_constraint_definition()!
+				p.flag('F388')
+				AlterTableAction(AddTableConstraintDefinition{element})
+			} else {
+				// ISO/IEC 9075-2:2023, 11.11, <add column definition>
+				p.accept(token_column)
+				AlterTableAction(AddColumnDefinition{p.column_definition()!})
+			}
+		}
+		token_alter {
+			AlterTableAction(p.alter_column_definition()!)
+		}
+		token_drop {
+			p.pos++
+			if p.accept(token_constraint) {
+				// ISO/IEC 9075-2:2023, 11.26, <drop table constraint definition>
+				name := p.constraint_name()!
+				p.flag('F388')
+				behavior := p.optional_drop_behavior() or {
+					p.flag(vsql_drop_constraint_behavior)
+					'RESTRICT'
+				}
+				AlterTableAction(DropTableConstraintDefinition{name, behavior})
+			} else {
+				// ISO/IEC 9075-2:2023, 11.23, <drop column definition>
+				p.accept(token_column)
+				name := p.column_name()!
+				p.flag('F033')
+				behavior := p.optional_drop_behavior() or {
+					p.flag(vsql_drop_column_behavior)
+					'RESTRICT'
+				}
+				AlterTableAction(DropColumnDefinition{name, behavior})
+			}
+		}
+		else {
+			return unhandled()
+		}
+	}
+
+	return Stmt(AlterTableStatement{table_name, action})
+}

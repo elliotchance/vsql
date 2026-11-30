@@ -4,28 +4,28 @@
 6                        container    - -
 # 6.1, <data type>
 6.1                      implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
-6.1/SR/1                 implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_data_types.sql
-6.1/SR/2                 impl-defined vsql/std_2_6_1_data_type.y tests/std_2_6_1_character_large_object.sql the national character set is UTF8, so each national character string type is the character string type
+6.1/SR/1                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
+6.1/SR/2                 impl-defined vsql/std_2_6_1_data_type.v tests/std_2_6_1_character_large_object.sql the national character set is UTF8, so each national character string type is the character string type
 6.1/SR/3                 impl-defined vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql the only collation is the character set collation of UTF8 (no F690)
 6.1/SR/3.a               n/a          - - collations (F690)
 6.1/SR/3.b               impl-defined vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql the only collation is the character set collation of UTF8 (no F690)
 6.1/SR/4                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_11_3_create_table.sql
 6.1/SR/5                 implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
 6.1/SR/6                 n/a          - - a BINARY VARYING must have a length (T081)
-6.1/SR/7                 impl-defined vsql/std_2_6_1_data_type.y tests/std_2_6_1_character_varying_no_length.sql 10485760, the maximum length
-6.1/SR/8                 implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_char_length_units.sql the character set is always UTF8, whose repertoire is UCS
-6.1/SR/9                 implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_char_length_units.sql
+6.1/SR/7                 impl-defined vsql/std_2_6_1_data_type.v tests/std_2_6_1_character_varying_no_length.sql 10485760, the maximum length
+6.1/SR/8                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_char_length_units.sql the character set is always UTF8, whose repertoire is UCS
+6.1/SR/9                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_char_length_units.sql
 6.1/SR/10                impl-defined vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql the maximum length, 2147483647
-6.1/SR/11                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_character_large_object.sql,tests/std_2_6_1_large_object_length.sql
-6.1/SR/11.a              implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_character_large_object.sql
-6.1/SR/11.b              implemented  vsql/std_2_6_1_data_type.y,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
-6.1/SR/11.b.i            implemented  vsql/std_2_6_1_data_type.y,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
-6.1/SR/11.b.ii           implemented  vsql/std_2_6_1_data_type.y,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
-6.1/SR/11.b.iii          implemented  vsql/std_2_6_1_data_type.y,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
-6.1/SR/11.b.iv           implemented  vsql/std_2_6_1_data_type.y,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
-6.1/SR/11.b.v            implemented  vsql/std_2_6_1_data_type.y,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
+6.1/SR/11                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_character_large_object.sql,tests/std_2_6_1_large_object_length.sql
+6.1/SR/11.a              implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_character_large_object.sql
+6.1/SR/11.b              implemented  vsql/std_2_6_1_data_type.v,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
+6.1/SR/11.b.i            implemented  vsql/std_2_6_1_data_type.v,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
+6.1/SR/11.b.ii           implemented  vsql/std_2_6_1_data_type.v,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
+6.1/SR/11.b.iii          implemented  vsql/std_2_6_1_data_type.v,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
+6.1/SR/11.b.iv           implemented  vsql/std_2_6_1_data_type.v,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
+6.1/SR/11.b.v            implemented  vsql/std_2_6_1_data_type.v,vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
 6.1/SR/12                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_character_large_object.sql,tests/std_2_6_1_large_object_length.sql
-6.1/SR/13                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_character_large_object.sql
+6.1/SR/13                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_character_large_object.sql
 6.1/SR/14                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_character.sql
 6.1/SR/15                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_33_substring.sql
 6.1/SR/16                container    - -
@@ -39,8 +39,8 @@
 6.1/SR/16.b.iii          implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_char_length_units.sql
 6.1/SR/17                impl-defined vsql/std_2_6_1_data_type.v tests/std_2_6_1_type_limits.sql,tests/std_2_6_1_large_object_length.sql the maximum length is 10485760, and the maximum large object length is 2147483647
 6.1/SR/18                impl-defined vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql the character set is always UTF8
-6.1/SR/19                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_binary.sql
-6.1/SR/20                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_binary.sql
+6.1/SR/19                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_binary.sql
+6.1/SR/20                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_binary.sql
 6.1/SR/21                implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_binary.sql
 6.1/SR/21.a              implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_binary.sql
 6.1/SR/21.b              implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_binary.sql
@@ -51,7 +51,7 @@
 6.1/SR/25                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_13_cast.sql
 6.1/SR/26                impl-defined vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql the normal form of INT is INTEGER, and the others are their own normal form
 6.1/SR/26.a              implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
-6.1/SR/26.b              implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_decimal.sql
+6.1/SR/26.b              implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_decimal.sql
 6.1/SR/26.c              implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
 6.1/SR/26.d              implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
 6.1/SR/26.e              implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
@@ -155,8 +155,8 @@
 6.1/CR/2                 implemented  vsql/std_2_6_1_data_type.v tests/std_1_9_6_flagging.sql
 6.1/CR/3                 implemented  vsql/std_2_6_1_data_type.v tests/std_1_9_6_flagging.sql
 6.1/CR/4                 implemented  vsql/std_2_6_1_data_type.v tests/std_1_9_6_flagging.sql
-6.1/CR/5                 implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_data_types.sql
-6.1/CR/6                 implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_data_types.sql
+6.1/CR/5                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
+6.1/CR/6                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
 6.1/CR/7                 implemented  vsql/std_2_6_1_data_type.v tests/std_1_9_6_flagging.sql
 6.1/CR/8                 n/a          - - reference types (S041)
 6.1/CR/9                 n/a          - - row types (T051)
@@ -170,14 +170,14 @@
 6.1/CR/17                n/a          - - arrays (S094)
 6.1/CR/18                n/a          - - multisets (S274)
 6.1/CR/19                n/a          - - arrays (S096)
-6.1/CR/20                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_data_types.sql
-6.1/CR/21                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_data_types.sql
-6.1/CR/22                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_character_varying_no_length.sql
-6.1/CR/23                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_char_length_units.sql
+6.1/CR/20                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
+6.1/CR/21                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
+6.1/CR/22                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_character_varying_no_length.sql
+6.1/CR/23                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_char_length_units.sql
 6.1/CR/24                implemented  vsql/std_2_6_1_data_type.v tests/std_1_9_6_flagging.sql
-6.1/CR/25                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_data_types.sql
+6.1/CR/25                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
 6.1/CR/26                n/a          - - a BINARY VARYING must have a length (6.1/SR/6)
-6.1/CR/27                implemented  vsql/std_2_6_1_data_type.y tests/std_2_6_1_data_types.sql
+6.1/CR/27                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
 6.1/CR/28                n/a          - - JSON data type (T801)
 # 6.2, <field definition>
 6.2                      n/a          - - row types (T051)
@@ -321,28 +321,28 @@
 6.6/GR/4                 n/a          - - SQL parameters (T321)
 6.6/CR/1                 n/a          - - qualified SQL parameter references (T325)
 # 6.7, <column reference>
-6.7                      implemented  vsql/std_2_6_7_column_reference.y tests/std_2_6_6_column_qualifier.sql
-6.7/SR/1                 implemented  vsql/std_2_6_7_column_reference.y tests/std_2_6_6_column_qualifier.sql
-6.7/SR/2                 implemented  vsql/std_2_6_7_column_reference.y tests/std_2_6_6_column_qualifier.sql
+6.7                      implemented  vsql/std_2_6_7_column_reference.v tests/std_2_6_6_column_qualifier.sql
+6.7/SR/1                 implemented  vsql/std_2_6_7_column_reference.v tests/std_2_6_6_column_qualifier.sql
+6.7/SR/2                 implemented  vsql/std_2_6_7_column_reference.v tests/std_2_6_6_column_qualifier.sql
 6.7/SR/3                 n/a          - - local table references (F821)
-6.7/SR/4                 implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_19_correlated_subquery.sql
-6.7/SR/5                 implemented  vsql/std_2_6_7_column_reference.y tests/std_2_6_6_column_qualifier.sql
-6.7/SR/5.a               implemented  vsql/std_2_6_7_column_reference.y tests/std_2_6_6_column_qualifier.sql
+6.7/SR/4                 implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_19_correlated_subquery.sql
+6.7/SR/5                 implemented  vsql/std_2_6_7_column_reference.v tests/std_2_6_6_column_qualifier.sql
+6.7/SR/5.a               implemented  vsql/std_2_6_7_column_reference.v tests/std_2_6_6_column_qualifier.sql
 6.7/SR/5.b               n/a          - - domains (F251)
 6.7/SR/6                 definition   - -
-6.7/SR/7                 implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_13_group_by.sql
-6.7/SR/7.a               implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_13_group_by.sql
+6.7/SR/7                 implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
+6.7/SR/7.a               implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
 6.7/SR/7.a.i             n/a          - - row pattern recognition (R010)
-6.7/SR/7.a.ii            implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_13_group_by.sql
-6.7/SR/7.b               implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_13_group_by.sql
+6.7/SR/7.a.ii            implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
+6.7/SR/7.b               implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
 6.7/SR/7.b.i             n/a          - - row pattern recognition (R010)
 6.7/SR/7.b.i.1           n/a          - - row pattern recognition (R010)
 6.7/SR/7.b.i.2           n/a          - - row pattern recognition (R010)
 6.7/SR/7.b.i.3           n/a          - - row pattern recognition (R010)
 6.7/SR/7.b.i.4           n/a          - - row pattern recognition (R010)
-6.7/SR/7.b.ii            implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_13_group_by.sql
-6.7/SR/7.b.iii           implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_13_group_by.sql
-6.7/SR/7.b.iv            implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_13_group_by.sql
+6.7/SR/7.b.ii            implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
+6.7/SR/7.b.iii           implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
+6.7/SR/7.b.iv            implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
 6.7/SR/8                 n/a          - - functional dependencies (T301); a group-invariant column reference must be a grouping column (Conformance Rules, 2)
 6.7/SR/9                 n/a          - - row pattern recognition (R010)
 6.7/AR/1                 definition   - -
@@ -354,12 +354,12 @@
 6.7/AR/3                 n/a          - - data change delta tables (T495)
 6.7/AR/3.a               n/a          - - data change delta tables (T495)
 6.7/AR/3.b               n/a          - - data change delta tables (T495)
-6.7/GR/1                 implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_13_group_by.sql
-6.7/GR/1.a               implemented  vsql/std_2_6_7_column_reference.y tests/std_2_6_6_column_qualifier.sql
+6.7/GR/1                 implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
+6.7/GR/1.a               implemented  vsql/std_2_6_7_column_reference.v tests/std_2_6_6_column_qualifier.sql
 6.7/GR/1.b               n/a          - - row pattern recognition (R010)
-6.7/GR/1.c               implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_13_group_by.sql
+6.7/GR/1.c               implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
 6.7/GR/1.d               n/a          - - row pattern recognition (R010)
-6.7/GR/1.e               implemented  vsql/std_2_6_7_column_reference.y tests/std_2_7_13_group_by.sql
+6.7/GR/1.e               implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
 6.7/CR/1                 n/a          - - local table references (F821)
 6.7/CR/2                 implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_7_13_group_by.sql
 6.7/CR/3                 n/a          - - row pattern recognition (R010)
@@ -368,7 +368,7 @@
 6.8/SR/1                 n/a          - - SQL-invoked routines (T321)
 6.8/SR/2                 n/a          - - SQL-invoked routines (T321)
 # 6.9, <set function specification>
-6.9                      implemented  vsql/std_2_6_9_set_function_specification.y tests/std_2_10_9_set_functions.sql
+6.9                      implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_set_functions.sql
 6.9/SR/1                 implemented  vsql/std_2_10_4_routine_invocation.v,vsql/std_2_7_19_subquery.v tests/std_2_7_14_having.sql,tests/std_2_6_9_aggregate_placement.sql
 6.9/SR/2                 implemented  vsql/std_2_10_4_routine_invocation.v tests/std_2_10_9_statistical_set_functions.sql
 6.9/SR/3                 definition   - -
@@ -379,7 +379,7 @@
 6.9/SR/6.b               implemented  vsql/compiler.v tests/std_2_7_19_correlated_subquery.sql
 6.9/SR/7                 implemented  vsql/planner.v tests/std_2_7_19_correlated_subquery.sql,tests/std_2_6_9_aggregate_placement.sql
 6.9/SR/8                 implemented  vsql/compiler.v tests/std_2_7_19_correlated_subquery.sql
-6.9/SR/9                 implemented  vsql/std_2_6_9_set_function_specification.y tests/std_2_10_9_set_functions.sql
+6.9/SR/9                 implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_set_functions.sql
 6.9/SR/10                n/a          - - GROUPING (T431)
 6.9/SR/10.a              n/a          - - GROUPING (T431)
 6.9/SR/10.b              n/a          - - GROUPING (T431)
@@ -391,7 +391,7 @@
 6.9/SR/11.b              n/a          - - row pattern recognition (R010); RUNNING and FINAL aren't parsed
 6.9/SR/12                n/a          - - row pattern recognition (R010)
 6.9/SR/13                n/a          - - row pattern recognition (R010)
-6.9/GR/1                 implemented  vsql/std_2_6_9_set_function_specification.y tests/std_2_10_9_set_functions.sql
+6.9/GR/1                 implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_set_functions.sql
 6.9/CR/1                 n/a          - - GROUPING (T431)
 6.9/CR/2                 n/a          - - GROUPING (T433)
 6.9/CR/3                 n/a          - - functional dependencies (T301); the column must be a grouping column (Syntax Rules, 8)
@@ -525,7 +525,7 @@
 6.12/SR/2.d              definition   - -
 6.12/SR/2.e              definition   - -
 6.12/SR/2.f              definition   - -
-6.12/SR/2.f.i            implemented  vsql/std_2_6_12_case_expression.y tests/std_2_6_12_case_expression_when_operands.sql
+6.12/SR/2.f.i            implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression_when_operands.sql
 6.12/SR/2.f.ii           definition   - -
 6.12/SR/2.g              definition   - -
 6.12/SR/2.h              implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression.sql
@@ -533,7 +533,7 @@
 6.12/SR/2.j              implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression.sql
 6.12/SR/2.k              implemented  vsql/std_1_9_6_sql_flagger.v tests/std_2_6_12_case_expression_when_operands.sql
 6.12/SR/3                implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression.sql
-6.12/SR/4                implemented  vsql/std_2_6_12_case_expression.y tests/std_2_6_12_case_expression.sql
+6.12/SR/4                implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression.sql
 6.12/SR/5                implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression.sql,tests/std_2_6_12_coalesce.sql
 6.12/GR/1                container    - -
 6.12/GR/1.a              implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression.sql
@@ -542,8 +542,8 @@
 6.12/GR/2.a              implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression.sql
 6.12/GR/2.b              implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression.sql
 6.12/CR/1                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_2_6_12_case_expression_when_operands.sql
-6.12/CR/2                implemented  vsql/std_2_6_12_case_expression.y tests/std_2_6_12_case_expression_when_operands.sql
-6.12/CR/3                implemented  vsql/std_2_6_12_case_expression.y tests/std_2_6_12_case_expression_when_operands.sql
+6.12/CR/2                implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression_when_operands.sql
+6.12/CR/3                implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_12_case_expression_when_operands.sql
 # 6.13, <cast specification>
 6.13                     implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/SR/1                container    - -
@@ -825,7 +825,7 @@
 6.13/CR/2                n/a          - - a national character string type is the same as a character string type (6.1), so no value has a national declared type; F421 is flagged on the type instead (6.1, Conformance Rules, 6)
 6.13/CR/3                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast_lob.sql the national character set is UTF8, so NCLOB is CLOB
 6.13/CR/4                n/a          - - reference types (S041, S043)
-6.13/CR/5                implemented  vsql/std_2_6_13_cast_specification.y tests/std_2_9_52_datetime_templates.sql
+6.13/CR/5                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_9_52_datetime_templates.sql
 # 6.14, <next value expression>
 6.14                     implemented  vsql/std_2_6_14_next_value_expression.v tests/std_2_6_14_next_value_for.sql
 6.14/SR/1                implemented  vsql/std_2_6_14_next_value_expression.v tests/std_2_6_14_next_value_for.sql
@@ -847,7 +847,7 @@
 6.14/GR/1.a              implemented  vsql/std_2_6_14_next_value_expression.v tests/std_2_6_14_next_value_for.sql
 6.14/GR/1.b              implemented  vsql/std_2_6_14_next_value_expression.v tests/std_2_6_14_next_value_for.sql
 6.14/GR/1.c              implemented  vsql/std_2_6_14_next_value_expression.v tests/std_2_6_14_next_value_for.sql
-6.14/CR/1                implemented  vsql/std_2_6_14_next_value_expression.y tests/std_1_9_6_flagging.sql
+6.14/CR/1                implemented  vsql/std_2_6_14_next_value_expression.v tests/std_1_9_6_flagging.sql
 # 6.15, <greatest or least function>
 6.15                     implemented  vsql/std_2_6_15_greatest_or_least_function.v tests/std_2_6_15_greatest_or_least.sql
 6.15/SR/1                implemented  vsql/std_2_6_15_greatest_or_least_function.v tests/std_2_6_15_greatest_or_least.sql
@@ -861,7 +861,7 @@
 6.15/GR/2                implemented  vsql/std_2_6_15_greatest_or_least_function.v tests/std_2_6_15_greatest_or_least.sql
 6.15/GR/3                implemented  vsql/std_2_6_15_greatest_or_least_function.v tests/std_2_6_15_greatest_or_least.sql
 6.15/GR/4                implemented  vsql/std_2_6_15_greatest_or_least_function.v tests/std_2_6_15_greatest_or_least.sql
-6.15/CR/1                implemented  vsql/std_2_6_15_greatest_or_least_function.y tests/std_2_6_15_greatest_or_least.sql
+6.15/CR/1                implemented  vsql/std_2_6_15_greatest_or_least_function.v tests/std_2_6_15_greatest_or_least.sql
 # 6.16, <field reference>
 6.16                     n/a          - - row types (T051)
 6.16/SR/1                n/a          - - row types (T051)
@@ -1067,7 +1067,7 @@
 6.29/GR/3                implemented  vsql/std_2_6_29_value_expression.v tests/std_2_7_12_select_where.sql
 6.29/GR/4                n/a          - - arrays (S091) and multisets (S271)
 6.29/GR/5                n/a          - - reference types (S041)
-6.29/CR/1                implemented  vsql/std_2_6_29_value_expression.y tests/std_1_9_6_flagging.sql
+6.29/CR/1                implemented  vsql/std_2_6_29_value_expression.v tests/std_1_9_6_flagging.sql
 6.29/CR/2                n/a          - - reference types (S041)
 # 6.30, <numeric value expression>
 6.30                     implemented  vsql/std_2_6_30_numeric_value_expression.v tests/std_2_6_30_arithmetic.sql
@@ -1272,24 +1272,24 @@
 6.31/GR/20               n/a          - - row pattern recognition (R010)
 6.31/CR/1                n/a          - - row pattern recognition (R010)
 6.31/CR/2                n/a          - - arrays (S091) and multisets (S271)
-6.31/CR/3                implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/4                implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
+6.31/CR/3                implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/4                implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
 6.31/CR/5                n/a          - - a national character string type is the same as a character string type (6.1), so no value has a national declared type; F421 is flagged on the type instead (6.1, Conformance Rules, 6)
 6.31/CR/6                implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_binary_position.sql T047 when either is a BINARY LARGE OBJECT, otherwise T021
 6.31/CR/7                implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_clob_length_position.sql
 6.31/CR/8                implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_binary_octet_length.sql,tests/std_2_6_31_clob_length_position.sql
-6.31/CR/9                implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/10               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/11               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/12               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/13               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/14               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/15               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/16               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/17               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/18               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/19               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
-6.31/CR/20               implemented  vsql/std_2_6_31_numeric_value_function.y tests/std_1_9_6_flagging.sql
+6.31/CR/9                implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/10               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/11               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/12               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/13               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/14               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/15               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/16               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/17               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/18               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/19               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
+6.31/CR/20               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
 6.31/CR/21               n/a          - - OCCURRENCES_REGEX (F842)
 6.31/CR/22               n/a          - - regular expressions (F846)
 6.31/CR/23               n/a          - - POSITION_REGEX (F843)
@@ -1364,7 +1364,7 @@
 6.33/SR/4.a.ii           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_clob_functions.sql
 6.33/SR/4.b              impl-defined vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring.sql the character set is always UTF8, and its collation is the only one
 6.33/SR/5                untestable   - - a character string is always UTF8
-6.33/SR/6                implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_substring.sql
+6.33/SR/6                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring.sql
 6.33/SR/7                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_regular_expression_substring.sql
 6.33/SR/7.a              implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_regular_expression_substring.sql
 6.33/SR/7.b              container    - -
@@ -1418,11 +1418,11 @@
 6.33/SR/13               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
 6.33/SR/14               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
 6.33/SR/14.a             container    - -
-6.33/SR/14.a.i           implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_trim.sql
-6.33/SR/14.a.i.1         implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_trim.sql TRIM(FROM x) is also allowed (V404-01)
-6.33/SR/14.a.i.2         implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_trim.sql
-6.33/SR/14.a.i.3         implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_trim.sql
-6.33/SR/14.a.ii          implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_trim.sql
+6.33/SR/14.a.i           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
+6.33/SR/14.a.i.1         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql TRIM(FROM x) is also allowed (V404-01)
+6.33/SR/14.a.i.2         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
+6.33/SR/14.a.i.3         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
+6.33/SR/14.a.ii          implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
 6.33/SR/14.b             container    - -
 6.33/SR/14.b.i           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
 6.33/SR/14.b.ii          implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_clob_functions.sql
@@ -1440,11 +1440,11 @@
 6.33/SR/15.b.i.2.B       n/a          - - data change delta tables (T495)
 6.33/SR/15.b.i.2.C       implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 6.33/SR/15.b.ii          container    - -
-6.33/SR/15.b.ii.1        implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_pad_and_multi_character_trim.sql
+6.33/SR/15.b.ii.1        implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 6.33/SR/15.b.ii.2        implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 6.33/SR/15.c             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 6.33/SR/16               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
-6.33/SR/16.a             implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_pad_and_multi_character_trim.sql
+6.33/SR/16.a             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 6.33/SR/16.b             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 6.33/SR/16.c             container    - -
 6.33/SR/16.c.i           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
@@ -1678,9 +1678,9 @@
 6.33/GR/20.e.iii         n/a          - - row pattern recognition (R010)
 6.33/GR/20.e.iv          n/a          - - row pattern recognition (R010)
 6.33/CR/1                n/a          - - row pattern recognition (R010)
-6.33/CR/2                implemented  vsql/std_2_6_33_string_value_function.y tests/std_1_9_6_flagging.sql
-6.33/CR/3                implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_overlay.sql
-6.33/CR/4                implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_binary_overlay.sql
+6.33/CR/2                implemented  vsql/std_2_6_33_string_value_function.v tests/std_1_9_6_flagging.sql
+6.33/CR/3                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_overlay.sql
+6.33/CR/4                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_binary_overlay.sql
 6.33/CR/5                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_binary_substring.sql,tests/std_2_6_33_binary_trim.sql,tests/std_2_6_33_binary_overlay.sql
 6.33/CR/6                n/a          - - transliteration (F695)
 6.33/CR/7                n/a          - - transcoding (F695)
@@ -1695,8 +1695,8 @@
 6.33/CR/16               n/a          - - regular expressions (F847)
 6.33/CR/17               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_clob_functions.sql
 6.33/CR/18               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_binary_substring.sql,tests/std_2_6_33_binary_trim.sql
-6.33/CR/19               implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_pad_and_multi_character_trim.sql
-6.33/CR/20               implemented  vsql/std_2_6_33_string_value_function.y tests/std_2_6_33_pad_and_multi_character_trim.sql
+6.33/CR/19               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
+6.33/CR/20               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 # 6.34, <JSON value constructor>
 6.34                     n/a          - - JSON (T811)
 6.34/SR/1                n/a          - - JSON (T811)
@@ -1922,7 +1922,7 @@
 6.41/CR/1                n/a          - - JSON data type (T801)
 # 6.42, <datetime value expression>
 6.42                     implemented  vsql/std_2_6_42_datetime_value_expression.v tests/std_2_6_43_date_time_value_function.sql
-6.42/SR/1                implemented  vsql/std_2_6_42_datetime_value_expression.v,vsql/std_2_6_44_interval_value_expression.v,vsql/std_2_6_30_numeric_value_expression.y tests/std_2_6_42_at_local.sql,tests/std_2_6_42_datetime_arithmetic.sql,tests/std_2_6_42_datetime_value_function_arithmetic.sql
+6.42/SR/1                implemented  vsql/std_2_6_42_datetime_value_expression.v,vsql/std_2_6_44_interval_value_expression.v,vsql/std_2_6_30_numeric_value_expression.v tests/std_2_6_42_at_local.sql,tests/std_2_6_42_datetime_arithmetic.sql,tests/std_2_6_42_datetime_value_function_arithmetic.sql
 6.42/SR/2                implemented  vsql/std_2_6_42_datetime_value_expression.v tests/std_2_6_43_date_time_value_function.sql
 6.42/SR/3                implemented  vsql/std_2_6_42_datetime_value_expression.v tests/std_2_6_42_at_local.sql
 6.42/SR/4                container    - -
@@ -1954,7 +1954,7 @@
 6.42/GR/6.a.ii           implemented  vsql/std_2_6_42_datetime_value_expression.v,vsql/std_2_6_44_interval_value_expression.v tests/std_2_6_42_datetime_arithmetic.sql
 6.42/GR/6.b              implemented  vsql/std_2_6_42_datetime_value_expression.v,vsql/std_2_6_44_interval_value_expression.v tests/std_2_6_42_datetime_arithmetic.sql
 6.42/CR/1                implemented  vsql/std_2_6_42_datetime_value_expression.v,vsql/std_2_6_44_interval_value_expression.v tests/std_2_6_42_datetime_arithmetic.sql
-6.42/CR/2                implemented  vsql/std_2_6_42_datetime_value_expression.y tests/std_2_6_42_at_local.sql
+6.42/CR/2                implemented  vsql/std_2_6_42_datetime_value_expression.v tests/std_2_6_42_at_local.sql
 # 6.43, <datetime value function>
 6.43                     implemented  vsql/std_2_6_43_datetime_value_function.v tests/std_2_6_43_date_time_value_function.sql
 6.43/SR/1                implemented  vsql/std_2_6_43_datetime_value_function.v tests/std_2_6_43_date_time_value_function.sql
@@ -1967,10 +1967,10 @@
 6.43/GR/1                implemented  vsql/time.v tests/std_2_6_43_date_time_value_function.sql read once when each statement starts
 6.43/GR/2                implemented  vsql/std_2_6_43_datetime_value_function.v tests/std_2_6_43_date_time_value_function.sql
 6.43/GR/3                implemented  vsql/std_2_6_43_datetime_value_function.v tests/std_2_6_43_date_time_value_function.sql
-6.43/CR/1                implemented  vsql/std_2_6_43_datetime_value_function.y tests/std_1_9_6_flagging.sql
-6.43/CR/2                implemented  vsql/std_2_6_43_datetime_value_function.y tests/std_1_9_6_flagging.sql
-6.43/CR/3                implemented  vsql/std_2_6_43_datetime_value_function.y tests/std_1_9_6_flagging.sql
-6.43/CR/4                implemented  vsql/std_2_6_43_datetime_value_function.y tests/std_1_9_6_flagging.sql
+6.43/CR/1                implemented  vsql/std_2_6_43_datetime_value_function.v tests/std_1_9_6_flagging.sql
+6.43/CR/2                implemented  vsql/std_2_6_43_datetime_value_function.v tests/std_1_9_6_flagging.sql
+6.43/CR/3                implemented  vsql/std_2_6_43_datetime_value_function.v tests/std_1_9_6_flagging.sql
+6.43/CR/4                implemented  vsql/std_2_6_43_datetime_value_function.v tests/std_1_9_6_flagging.sql
 # 6.44, <interval value expression>
 6.44                     implemented  vsql/std_2_6_44_interval_value_expression.v tests/std_2_6_44_interval_value_expression.sql
 6.44/SR/1                implemented  vsql/std_2_6_44_interval_value_expression.v tests/std_2_6_44_interval_value_expression.sql
@@ -2028,7 +2028,7 @@
 6.46/SR/1                implemented  vsql/std_2_6_46_boolean_value_expression.v tests/std_2_6_46_logical.sql
 6.46/SR/2                implemented  vsql/std_2_6_46_boolean_value_expression.v tests/std_2_6_46_logical.sql
 6.46/SR/3                implemented  vsql/std_2_6_46_boolean_value_expression.v tests/std_2_6_46_logical.sql
-6.46/SR/4                implemented  vsql/std_2_6_46_boolean_value_expression.y tests/std_2_6_1_boolean.sql
+6.46/SR/4                implemented  vsql/std_2_6_46_boolean_value_expression.v tests/std_2_6_1_boolean.sql
 6.46/SR/5                definition   - -
 6.46/SR/5.a              implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql
 6.46/SR/5.b              n/a          - - domains (F251)
@@ -2066,8 +2066,8 @@
 6.46/GR/1                implemented  vsql/std_2_6_46_boolean_value_expression.v tests/std_2_6_46_logical.sql
 6.46/GR/2                implemented  vsql/std_2_6_46_boolean_value_expression.v tests/std_2_6_46_logical.sql
 6.46/GR/3                implemented  vsql/std_2_6_46_boolean_value_expression.v tests/std_2_6_46_logical.sql,tests/std_2_6_1_boolean.sql
-6.46/CR/1                implemented  vsql/std_2_6_29_value_expression.y tests/std_1_9_6_flagging.sql
-6.46/CR/2                implemented  vsql/std_2_6_46_boolean_value_expression.y tests/std_1_9_6_flagging.sql
+6.46/CR/1                implemented  vsql/std_2_6_29_value_expression.v tests/std_1_9_6_flagging.sql
+6.46/CR/2                implemented  vsql/std_2_6_46_boolean_value_expression.v tests/std_1_9_6_flagging.sql
 # 6.47, <array value expression>
 6.47                     n/a          - - arrays (S091)
 6.47/SR/1                n/a          - - arrays (S091)

@@ -75,19 +75,17 @@ struct RecursiveQueryReference {
 // the <query expression body> (until with_query_expression).
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.c and 3.i.i
-fn add_with_list_element(mut yylex YYLexer, list []WithListElement, element WithListElement) ![]WithListElement {
+fn (mut p Parser) add_with_list_element(list []WithListElement, element WithListElement) ![]WithListElement {
 	for other in list {
 		if other.name.sub_entity_name == element.name.sub_entity_name {
 			return sqlstate_42601('WITH query ${element.name.sub_entity_name} is specified more than once')
 		}
 	}
 
-	if mut yylex is Lexer {
-		if list.len == 0 {
-			yylex.with_scopes << []WithListElement{}
-		}
-		yylex.with_scopes[yylex.with_scopes.len - 1] << element
+	if list.len == 0 {
+		p.with_scopes << []WithListElement{}
 	}
+	p.with_scopes[p.with_scopes.len - 1] << element
 
 	mut new_list := list.clone()
 	new_list << element
@@ -97,10 +95,8 @@ fn add_with_list_element(mut yylex YYLexer, list []WithListElement, element With
 
 // with_query_expression is the <query expression> that has a <with clause>. The
 // names of its <with list> are no longer in scope.
-fn with_query_expression(mut yylex YYLexer, list []WithListElement, query QueryExpression) QueryExpression {
-	if mut yylex is Lexer {
-		yylex.with_scopes.pop()
-	}
+fn (mut p Parser) with_query_expression(list []WithListElement, query QueryExpression) QueryExpression {
+	p.with_scopes.pop()
 
 	return QueryExpression{
 		...query
@@ -115,18 +111,16 @@ fn with_query_expression(mut yylex YYLexer, list []WithListElement, query QueryE
 // another WITH RECURSIVE.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.e and 3.g
-fn start_recursive_with(mut yylex YYLexer) ! {
-	if mut yylex is Lexer {
-		for scope in yylex.with_scopes {
-			for element in scope {
-				if element.recursive_query != unsafe { nil } && !element.recursive_query.parsed {
-					return sqlstate_42601('WITH RECURSIVE query ${element.name.sub_entity_name} cannot contain a WITH RECURSIVE')
-				}
+fn (mut p Parser) start_recursive_with() ! {
+	for scope in p.with_scopes {
+		for element in scope {
+			if element.recursive_query != unsafe { nil } && !element.recursive_query.parsed {
+				return sqlstate_42601('WITH RECURSIVE query ${element.name.sub_entity_name} cannot contain a WITH RECURSIVE')
 			}
 		}
-		yylex.recursive_table_names[yylex.with_scopes.len] = []string{}
-		yylex.with_scopes << []WithListElement{}
 	}
+	p.recursive_table_names[p.with_scopes.len] = []string{}
+	p.with_scopes << []WithListElement{}
 }
 
 // add_recursive_query_name puts the <query name> of a <with list element> of a
@@ -137,24 +131,22 @@ fn start_recursive_with(mut yylex YYLexer) ! {
 // (#1784).
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.c and 3.i.ii
-fn add_recursive_query_name(mut yylex YYLexer, name Identifier) !&RecursiveQuery {
+fn (mut p Parser) add_recursive_query_name(name Identifier) !&RecursiveQuery {
 	query := &RecursiveQuery{
 		name: name
 	}
-	if mut yylex is Lexer {
-		mut scope := yylex.with_scopes[yylex.with_scopes.len - 1]
-		for other in scope {
-			if other.name.sub_entity_name == name.sub_entity_name {
-				return sqlstate_42601('WITH query ${name.sub_entity_name} is specified more than once')
-			}
+	mut scope := p.with_scopes[p.with_scopes.len - 1]
+	for other in scope {
+		if other.name.sub_entity_name == name.sub_entity_name {
+			return sqlstate_42601('WITH query ${name.sub_entity_name} is specified more than once')
 		}
-		if name.sub_entity_name in yylex.recursive_table_names[yylex.with_scopes.len - 1] {
-			return sqlstate_42601("WITH RECURSIVE query ${name.sub_entity_name} cannot be read before it's defined")
-		}
-		yylex.with_scopes[yylex.with_scopes.len - 1] << WithListElement{
-			name:            name
-			recursive_query: query
-		}
+	}
+	if name.sub_entity_name in p.recursive_table_names[p.with_scopes.len - 1] {
+		return sqlstate_42601("WITH RECURSIVE query ${name.sub_entity_name} cannot be read before it's defined")
+	}
+	p.with_scopes[p.with_scopes.len - 1] << WithListElement{
+		name:            name
+		recursive_query: query
 	}
 
 	return query
@@ -166,32 +158,6 @@ fn add_recursive_query_name(mut yylex YYLexer, name Identifier) !&RecursiveQuery
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.i
 fn recursive_with_needs_columns(query RecursiveQuery) IError {
 	return sqlstate_42601('WITH RECURSIVE query ${query.name.sub_entity_name} needs a column list')
-}
-
-// recursive_with_list_element finishes a <with list element> of a WITH
-// RECURSIVE.
-fn recursive_with_list_element(mut yylex YYLexer, mut query RecursiveQuery, columns []Identifier, subquery TablePrimary) !WithListElement {
-	query.columns = columns
-	query.query = subquery.body as QueryExpression
-	query.parsed = true
-
-	element := WithListElement{
-		name:            query.name
-		columns:         columns
-		query:           query.query
-		recursive_query: query
-	}
-
-	if mut yylex is Lexer {
-		mut scope := yylex.with_scopes[yylex.with_scopes.len - 1]
-		for i, other in scope {
-			if other.recursive_query == query {
-				yylex.with_scopes[yylex.with_scopes.len - 1][i] = element
-			}
-		}
-	}
-
-	return element
 }
 
 // table_or_query_name_primary is the <table primary> of a <table or query name>.
@@ -207,61 +173,59 @@ fn recursive_with_list_element(mut yylex YYLexer, mut query RecursiveQuery, colu
 // ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 9.a.i and 9.a.iii
 // ISO/IEC 9075-2:2023, 7.6, <table reference>, General Rules, 2.a
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 1, 1.b and 1.c
-fn table_or_query_name_primary(mut yylex YYLexer, name Identifier, correlation Correlation) TablePrimary {
-	if mut yylex is Lexer {
-		if name.catalog_name == '' && name.schema_name == '' {
-			for i := yylex.with_scopes.len - 1; i >= 0; i-- {
-				for element in yylex.with_scopes[i] {
-					if element.name.sub_entity_name != name.entity_name {
-						continue
-					}
+fn (mut p Parser) table_or_query_name_primary(name Identifier, correlation Correlation) TablePrimary {
+	if name.catalog_name == '' && name.schema_name == '' {
+		for i := p.with_scopes.len - 1; i >= 0; i-- {
+			for element in p.with_scopes[i] {
+				if element.name.sub_entity_name != name.entity_name {
+					continue
+				}
 
-					// A query of a WITH RECURSIVE that reads itself is read by its
-					// name, and so is its own name in its query.
-					if element.recursive_query != unsafe { nil } {
-						mut query := element.recursive_query
-						if !query.parsed || query.recursive {
-							query.recursive = query.recursive || !query.parsed
-							return TablePrimary{
-								body:        RecursiveQueryReference{query, !query.parsed}
-								correlation: Correlation{
-									name:    if correlation.name.sub_entity_name != '' {
-										correlation.name
-									} else {
-										element.name
-									}
-									columns: correlation.columns
+				// A query of a WITH RECURSIVE that reads itself is read by its
+				// name, and so is its own name in its query.
+				if element.recursive_query != unsafe { nil } {
+					mut query := element.recursive_query
+					if !query.parsed || query.recursive {
+						query.recursive = query.recursive || !query.parsed
+						return TablePrimary{
+							body:        RecursiveQueryReference{query, !query.parsed}
+							correlation: Correlation{
+								name:    if correlation.name.sub_entity_name != '' {
+									correlation.name
+								} else {
+									element.name
 								}
+								columns: correlation.columns
 							}
 						}
 					}
+				}
 
-					return TablePrimary{
-						body:        element.query
-						correlation: Correlation{
-							name:    if correlation.name.sub_entity_name != '' {
-								correlation.name
-							} else {
-								element.name
-							}
-							columns: if correlation.columns.len > 0 {
-								correlation.columns
-							} else {
-								element.columns
-							}
+				return TablePrimary{
+					body:        element.query
+					correlation: Correlation{
+						name:    if correlation.name.sub_entity_name != '' {
+							correlation.name
+						} else {
+							element.name
+						}
+						columns: if correlation.columns.len > 0 {
+							correlation.columns
+						} else {
+							element.columns
 						}
 					}
 				}
 			}
+		}
 
-			// A WITH RECURSIVE that's still being parsed can't have a name that's
-			// read here, because it would refer to the query instead (see
-			// add_recursive_query_name).
-			for i, scope in yylex.with_scopes {
-				if scope.len == 0 || (scope.last().recursive_query != unsafe { nil }
-					&& !scope.last().recursive_query.parsed) {
-					yylex.recursive_table_names[i] << name.entity_name
-				}
+		// A WITH RECURSIVE that's still being parsed can't have a name that's
+		// read here, because it would refer to the query instead (see
+		// add_recursive_query_name).
+		for i, scope in p.with_scopes {
+			if scope.len == 0 || (scope.last().recursive_query != unsafe { nil }
+				&& !scope.last().recursive_query.parsed) {
+				p.recursive_table_names[i] << name.entity_name
 			}
 		}
 	}
@@ -1250,4 +1214,428 @@ fn (o &RecursiveUnionOperation) rows(all_values [][]Value) []Row {
 	}
 
 	return rows
+}
+
+// query_expression is a <query expression>. A query in parentheses on its own
+// is the query, and if it has a WITH, it needs T122 (or T132), since it's
+// contained in the query of the statement (see flag_query_expression).
+//
+// There's no SEARCH or CYCLE for WITH RECURSIVE (T133), CORRESPONDING (F301)
+// or FETCH NEXT (#331). LIMIT isn't in the standard, see limit_clause.
+fn (mut p Parser) query_expression() !QueryExpression {
+	query, parenthesized := p.any_query_expression()!
+	if parenthesized {
+		if query.with_list.len > 0 {
+			p.flag('T122')
+		}
+		if query.with_recursive {
+			p.flag('T132')
+		}
+	}
+
+	return query
+}
+
+// any_query_expression is a query_expression, and whether it's only a query in
+// parentheses (a parenthesized_query_expression), which isn't wrapped in
+// another QueryExpression.
+fn (mut p Parser) any_query_expression() !(QueryExpression, bool) {
+	if p.peek() != token_with {
+		return p.query_expression_without_with()!
+	}
+
+	list := p.with_clause()!
+	query, parenthesized := p.query_expression_without_with()!
+	if parenthesized {
+		p.flag_query_expression(query, .query_primary)
+		return p.with_query_expression(list, QueryExpression{
+			body: new_parenthesized_query_expression(query)
+		}), false
+	}
+
+	return p.with_query_expression(list, query), false
+}
+
+// parenthesized_query_expression is a query_expression in parentheses. The inner
+// one of nested parentheses is always a query_primary, so that ORDER BY, OFFSET
+// and FETCH in it are flagged the same way.
+fn (mut p Parser) parenthesized_query_expression() !QueryExpression {
+	p.expect(token_operator_left_paren)!
+	query, parenthesized := p.any_query_expression()!
+	p.expect(token_operator_right_paren)!
+	if parenthesized {
+		p.flag_query_expression(query, .query_primary)
+		return QueryExpression{
+			body: new_parenthesized_query_expression(query)
+		}
+	}
+
+	return query
+}
+
+// query_expression_without_with is a query_expression after its with_clause, if
+// it has one, and whether it's only a query in parentheses (see
+// any_query_expression). A query in parentheses followed by a set operator or
+// a clause is a query_primary.
+fn (mut p Parser) query_expression_without_with() !(QueryExpression, bool) {
+	mut first := ?SimpleTable(none)
+	if p.peek() == token_operator_left_paren {
+		query := p.parenthesized_query_expression()!
+		if !p.at_query_expression_continuation() {
+			return query, true
+		}
+		p.flag_query_expression(query, .query_primary)
+		first = new_parenthesized_query_expression(query)
+	}
+	body := p.query_expression_body(first)!
+
+	return p.query_expression_clauses(body)!, false
+}
+
+// at_query_expression_continuation reports whether the next token continues a
+// query_expression body after a query_primary: a set operator or a clause.
+fn (mut p Parser) at_query_expression_continuation() bool {
+	return p.peek() in [token_union, token_except, token_intersect, token_order, token_offset,
+		token_fetch, token_limit]
+}
+
+// with_clause is a <with clause>, which is flagged with T121 (and WITH
+// RECURSIVE with T131). The names of a with_list are in scope as each
+// with_list_element is parsed (see add_with_list_element), until the end of the
+// query_expression that contains it (see with_query_expression). The names of
+// a WITH RECURSIVE are in scope from each query_name, so that its own query can
+// read it (see add_recursive_query_name).
+//
+// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Conformance Rules, 4
+// ISO/IEC 9075-2:2023, 7.6, <table reference>, Conformance Rules, 4
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.i.i and 3.i.ii
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 1 and 3
+fn (mut p Parser) with_clause() ![]WithListElement {
+	p.expect(token_with)!
+	p.flag('T121')
+	if !p.accept(token_recursive) {
+		mut list := p.add_with_list_element([]WithListElement{}, p.with_list_element()!)!
+		for p.accept(token_operator_comma) {
+			list = p.add_with_list_element(list, p.with_list_element()!)!
+		}
+		return list
+	}
+
+	p.flag('T131')
+	p.start_recursive_with()!
+	mut list := []WithListElement{}
+	list << p.recursive_with_list_element()!
+	for p.accept(token_operator_comma) {
+		list << p.recursive_with_list_element()!
+	}
+
+	return list
+}
+
+// with_list_element is a <with list element> of a WITH that isn't RECURSIVE.
+fn (mut p Parser) with_list_element() !WithListElement {
+	name := p.query_name()!
+	mut columns := []Identifier{}
+	if p.accept(token_operator_left_paren) {
+		columns = p.column_name_list()!
+		p.expect(token_operator_right_paren)!
+	}
+	p.expect(token_as)!
+	subquery := p.table_subquery()!
+
+	return WithListElement{
+		name:    name
+		columns: columns
+		query:   subquery.body as QueryExpression
+	}
+}
+
+// recursive_with_list_element is a <with list element> of a WITH RECURSIVE,
+// which must have a <with column list>.
+fn (mut p Parser) recursive_with_list_element() !WithListElement {
+	mut query := p.add_recursive_query_name(p.query_name()!)!
+	if !p.accept(token_operator_left_paren) {
+		p.expect(token_as)!
+		p.table_subquery()!
+		return recursive_with_needs_columns(query)
+	}
+	columns := p.column_name_list()!
+	p.expect(token_operator_right_paren)!
+	p.expect(token_as)!
+
+	return p.finish_recursive_with_list_element(mut query, columns, p.table_subquery()!)!
+}
+
+// query_name is a <query name>.
+fn (mut p Parser) query_name() !Identifier {
+	return new_column_identifier(p.identifier()!.identifier)!
+}
+
+// query_expression_body is a <query expression body>: query_terms separated by
+// UNION or EXCEPT, which are left associative. first is its first query_primary,
+// if it has already been read. Without ALL or DISTINCT, it's DISTINCT.
+// DISTINCT is flagged with T551, and EXCEPT ALL with F304.
+//
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 6
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 10 and 11
+fn (mut p Parser) query_expression_body(first ?SimpleTable) !SimpleTable {
+	mut left := p.query_term(first)!
+	for p.peek() in [token_union, token_except] {
+		op := if p.peek() == token_union { 'UNION' } else { 'EXCEPT' }
+		p.pos++
+		mut all := false
+		if distinct := p.set_quantifier() {
+			if distinct {
+				p.flag('T551')
+			} else if op == 'EXCEPT' {
+				p.flag('F304')
+			}
+			all = !distinct
+		}
+		left = new_set_operation(left, op, all, p.query_term(none)!)
+	}
+
+	return left
+}
+
+// query_term is a <query term>: query_primarys separated by INTERSECT, which is
+// evaluated before a UNION or EXCEPT on either side of it. "a UNION b INTERSECT
+// c" is "a UNION (b INTERSECT c)". INTERSECT is flagged with F303, INTERSECT
+// ALL also with F305 and INTERSECT DISTINCT also with T551.
+//
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 6
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 7, 8 and 10
+fn (mut p Parser) query_term(first ?SimpleTable) !SimpleTable {
+	mut left := first or { p.query_primary()! }
+	for p.accept(token_intersect) {
+		p.flag('F303')
+		mut all := false
+		if distinct := p.set_quantifier() {
+			if distinct {
+				p.flag('T551')
+			} else {
+				p.flag('F305')
+			}
+			all = !distinct
+		}
+		left = new_set_operation(left, 'INTERSECT', all, p.query_primary()!)
+	}
+
+	return left
+}
+
+// set_quantifier is a <set quantifier>: true for DISTINCT, false for ALL, or
+// none if there isn't one.
+fn (mut p Parser) set_quantifier() ?bool {
+	if p.accept(token_distinct) {
+		return true
+	}
+	if p.accept(token_all) {
+		return false
+	}
+
+	return none
+}
+
+// query_primary is a <query primary>: a simple_table, or a query in
+// parentheses.
+fn (mut p Parser) query_primary() !SimpleTable {
+	if p.peek() == token_operator_left_paren {
+		query := p.parenthesized_query_expression()!
+		p.flag_query_expression(query, .query_primary)
+		return new_parenthesized_query_expression(query)
+	}
+
+	return p.simple_table()!
+}
+
+// simple_table is a <simple table>. A VALUES or TABLE is flagged with F661.
+//
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 5 and 6
+fn (mut p Parser) simple_table() !SimpleTable {
+	match p.peek() {
+		token_select {
+			return SimpleTable(p.query_specification()!)
+		}
+		token_values {
+			p.flag('F661')
+			return SimpleTable(p.table_value_constructor()!)
+		}
+		token_table {
+			p.flag('F661')
+			return SimpleTable(p.explicit_table()!)
+		}
+		else {
+			return unhandled()
+		}
+	}
+}
+
+// explicit_table is an <explicit table>. "TABLE t" is the same as "SELECT *
+// FROM t", so its columns are the columns of the table.
+//
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 4
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 13.b
+fn (mut p Parser) explicit_table() !QuerySpecification {
+	p.expect(token_table)!
+	table_expression := TableExpression{TableReference(p.table_or_query_name_primary(p.table_name()!, Correlation{})), none, []Identifier{}, none}
+
+	return QuerySpecification{
+		exprs:            SelectList(AsteriskExpr(true))
+		table_expression: &table_expression
+	}
+}
+
+// query_expression_clauses is the query_expression of the body, with the
+// ORDER BY, OFFSET, FETCH FIRST and LIMIT after it.
+//
+// An OFFSET without ROW or ROWS (V203-02) and LIMIT (V203-01) aren't in the
+// standard, and "LIMIT offset, count" (V203-03) also sets the offset. A row
+// count that isn't an <unsigned integer> is flagged with F860 or F865.
+fn (mut p Parser) query_expression_clauses(body SimpleTable) !QueryExpression {
+	mut order := []SortSpecification{}
+	if p.accept(token_order) {
+		p.expect(token_by)!
+		order = p.sort_specification_list()!
+	}
+
+	mut offset := ?ValueSpecification(none)
+	mut fetch := ?FetchFirstClause(none)
+	match p.peek() {
+		token_offset {
+			offset = p.result_offset_clause()!
+			if p.peek() == token_fetch {
+				fetch = p.fetch_first_clause()!
+			} else if p.peek() == token_limit {
+				fetch = p.limit_clause()!
+			}
+		}
+		token_fetch {
+			fetch = p.fetch_first_clause()!
+		}
+		token_limit {
+			p.pos++
+			count := p.simple_value_specification()!
+			if p.accept(token_operator_comma) {
+				p.flag(vsql_limit_offset_count)
+				p.flag_row_count(count, 'F865')
+				last := p.simple_value_specification()!
+				p.flag_row_count(last, 'F860')
+				offset = count
+				fetch = FetchFirstClause{
+					count: last
+				}
+			} else {
+				p.flag(vsql_limit)
+				p.flag_row_count(count, 'F860')
+				fetch = FetchFirstClause{
+					count: count
+				}
+				if p.peek() == token_offset {
+					offset = p.result_offset_clause()!
+				}
+			}
+		}
+		else {}
+	}
+
+	return QueryExpression{
+		body:   body
+		order:  order
+		offset: offset
+		fetch:  fetch
+	}
+}
+
+// result_offset_clause is a <result offset clause>, or an OFFSET without ROW or
+// ROWS (V203-02).
+fn (mut p Parser) result_offset_clause() !ValueSpecification {
+	p.expect(token_offset)!
+	count := p.simple_value_specification()!
+	p.flag_row_count(count, 'F865')
+	if !p.accept(token_row) && !p.accept(token_rows) {
+		p.flag(vsql_offset_without_rows)
+	}
+
+	return count
+}
+
+// fetch_first_clause is a <fetch first clause>. Without a row count, it's 1.
+//
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 7.b.iii
+// ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 23 and 24
+fn (mut p Parser) fetch_first_clause() !FetchFirstClause {
+	p.expect(token_fetch)!
+	if !p.accept(token_first) {
+		p.expect(token_next)!
+	}
+	mut clause := FetchFirstClause{
+		count: ValueSpecification(new_integer_value(1))
+	}
+	if p.peek() !in [token_row, token_rows] {
+		count := p.simple_value_specification()!
+		if p.accept(token_percent) {
+			p.flag('F866')
+			clause = FetchFirstClause{
+				count:   count
+				percent: true
+			}
+		} else {
+			p.flag_row_count(count, 'F860')
+			clause = FetchFirstClause{
+				count: count
+			}
+		}
+	}
+	if !p.accept(token_row) {
+		p.expect(token_rows)!
+	}
+	if p.accept(token_only) {
+		return clause
+	}
+	p.expect(token_with)!
+	p.expect(token_ties)!
+	p.flag('F867')
+
+	return FetchFirstClause{
+		...clause
+		with_ties: true
+	}
+}
+
+// limit_clause is a LIMIT, which isn't in the standard (V203-01). It's the same
+// as a fetch_first_clause.
+fn (mut p Parser) limit_clause() !FetchFirstClause {
+	p.expect(token_limit)!
+	p.flag(vsql_limit)
+	count := p.simple_value_specification()!
+	p.flag_row_count(count, 'F860')
+
+	return FetchFirstClause{
+		count: count
+	}
+}
+
+// finish_recursive_with_list_element finishes a <with list element> of a WITH
+// RECURSIVE.
+fn (mut p Parser) finish_recursive_with_list_element(mut query RecursiveQuery, columns []Identifier, subquery TablePrimary) !WithListElement {
+	query.columns = columns
+	query.query = subquery.body as QueryExpression
+	query.parsed = true
+
+	element := WithListElement{
+		name:            query.name
+		columns:         columns
+		query:           query.query
+		recursive_query: query
+	}
+
+	mut scope := p.with_scopes[p.with_scopes.len - 1]
+	for i, other in scope {
+		if other.recursive_query == query {
+			p.with_scopes[p.with_scopes.len - 1][i] = element
+		}
+	}
+
+	return element
 }

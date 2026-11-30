@@ -520,3 +520,65 @@ fn compare_booleans(xv Value, yv Value) CompareResult {
 
 	return .is_equal
 }
+
+// comparison_predicate_part_2 is the rest of a <comparison predicate>, or of a
+// <quantified comparison predicate> if the comp_op is followed by ALL, SOME or
+// ANY and a subquery. "x = ANY ((SELECT 1) + 1)" is a comparison with the
+// aggregate function ANY (see parenthesized).
+fn (mut p Parser) comparison_predicate_part_2(left RowValueConstructorPredicand) !Predicate {
+	op := p.comp_op()!
+	if p.peek() == token_all || (p.peek() in [token_some, token_any] && p.at_subquery(1)) {
+		mark := p.mark()
+		all := p.peek() == token_all
+		p.pos++
+		if subquery := p.table_subquery() {
+			return Predicate(QuantifiedComparisonPredicate{
+				expr:     left
+				op:       op
+				all:      all
+				subquery: new_subquery(subquery.body as QueryExpression)
+			})
+		} else {
+			if err !is ParseUnhandled || all {
+				return err
+			}
+		}
+		p.reset(mark)
+	}
+
+	return Predicate(ComparisonPredicate{left, op, p.row_value_predicand(p.operand()!)!})
+}
+
+// comp_op is a <comp op>. "!=" isn't in the standard (V301-01).
+fn (mut p Parser) comp_op() !ComparisonOperator {
+	op := match p.peek() {
+		token_operator_equals {
+			ComparisonOperator.equal
+		}
+		token_operator_not_equals {
+			ComparisonOperator.not_equal
+		}
+		token_operator_bang_equals {
+			p.flag(vsql_bang_equals)
+			ComparisonOperator.not_equal
+		}
+		token_operator_less_than {
+			ComparisonOperator.less_than
+		}
+		token_operator_greater_than {
+			ComparisonOperator.greater_than
+		}
+		token_operator_less_equals {
+			ComparisonOperator.less_than_or_equal
+		}
+		token_operator_greater_equals {
+			ComparisonOperator.greater_than_or_equal
+		}
+		else {
+			return unhandled()
+		}
+	}
+	p.pos++
+
+	return op
+}

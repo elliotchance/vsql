@@ -51,3 +51,59 @@ fn (e Predicate) compile(mut c Compiler) !CompileResult {
 		}
 	}
 }
+
+// predicate_part_2 is the rest of a <predicate>, after its row value predicand
+// (left), which is also the case operand of a <when operand> (see
+// when_operand). The left of a LIKE that isn't a column needs F281, but not in
+// a <when operand> (see flag_simple_case), so it's only flagged if check_left.
+fn (mut p Parser) predicate_part_2(left RowValueConstructorPredicand, check_left bool) !Predicate {
+	match p.peek() {
+		token_is {
+			if p.peek_at(1) == token_distinct
+				|| (p.peek_at(1) == token_not && p.peek_at(2) == token_distinct) {
+				return Predicate(p.distinct_predicate_part_2(left)!)
+			}
+			return Predicate(p.null_predicate_part_2(left)!)
+		}
+		token_between {
+			return Predicate(p.between_predicate_part_2(left)!)
+		}
+		token_in {
+			return Predicate(p.in_predicate_part_2(left)!)
+		}
+		token_like, token_operator_ilike {
+			return Predicate(p.character_like_predicate_part_2(left, check_left)!)
+		}
+		token_similar {
+			return Predicate(p.similar_predicate_part_2(left)!)
+		}
+		token_match {
+			return Predicate(p.match_predicate_part_2(left)!)
+		}
+		token_overlaps {
+			return Predicate(p.overlaps_predicate_part_2(left)!)
+		}
+		token_not {
+			match p.peek_at(1) {
+				token_between {
+					return Predicate(p.between_predicate_part_2(left)!)
+				}
+				token_in {
+					return Predicate(p.in_predicate_part_2(left)!)
+				}
+				token_like, token_operator_ilike {
+					return Predicate(p.character_like_predicate_part_2(left, check_left)!)
+				}
+				token_similar {
+					return Predicate(p.similar_predicate_part_2(left)!)
+				}
+				else {
+					return unhandled()
+				}
+			}
+		}
+		else {
+			return p.comparison_predicate_part_2(left)!
+		}
+	}
+}

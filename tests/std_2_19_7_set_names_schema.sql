@@ -22,7 +22,7 @@ EXPLAIN SET NAMES 'UTF8';
 SET NAMES;
 -- error 42804: data type mismatch for SET NAMES: expected character string but got INTEGER
 -- error 42601: syntax error: Cannot EXPLAIN SET NAMES
--- error 42601: syntax error: unexpected $end at line 1, column 10 near "SET NAMES"
+-- error 42601: syntax error: unexpected end of statement at line 1, column 10 near "SET NAMES"
 
 /* params 'UTF8' */
 SET NAMES ?;

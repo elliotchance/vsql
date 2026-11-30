@@ -1267,3 +1267,91 @@ fn cascaded_value(mut conn Connection, referencing Table, column Column, value V
 
 	return v
 }
+
+// referential_constraint_definition is a <referential constraint definition>.
+fn (mut p Parser) referential_constraint_definition() !ReferentialConstraintDefinition {
+	p.expect(token_foreign)!
+	p.expect(token_key)!
+	p.expect(token_operator_left_paren)!
+	columns := p.column_name_list()!
+	p.expect(token_operator_right_paren)!
+
+	return new_referential_constraint_definition(columns, p.references_specification()!)
+}
+
+// references_specification is a <references specification>. A MATCH is flagged
+// with F741, an ON UPDATE with F701 and an ON DELETE with F191 (and F701 when
+// there's also an ON UPDATE).
+fn (mut p Parser) references_specification() !ReferentialConstraintDefinition {
+	p.expect(token_references)!
+	referenced_table := p.table_name()!
+	mut referenced_columns := []Identifier{}
+	if p.accept(token_operator_left_paren) {
+		referenced_columns = p.column_name_list()!
+		p.expect(token_operator_right_paren)!
+	}
+	mut match_type := ''
+	if p.accept(token_match) {
+		match_type = p.match_type() or { return unhandled() }
+		p.flag('F741')
+	}
+
+	mut update_rule := ''
+	mut delete_rule := ''
+	// An ON UPDATE and an ON DELETE can be in either order, but only once.
+	for _ in 0 .. 2 {
+		if !p.accept(token_on) {
+			break
+		}
+		if update_rule == '' && (delete_rule != '' || p.peek() == token_update) {
+			p.expect(token_update)!
+			update_rule = p.referential_action()!
+		} else {
+			p.expect(token_delete)!
+			delete_rule = p.referential_action()!
+		}
+	}
+	if update_rule != '' {
+		p.flag('F701')
+	}
+	if delete_rule != '' {
+		p.flag('F191')
+	}
+
+	return ReferentialConstraintDefinition{
+		referenced_table:   referenced_table
+		referenced_columns: referenced_columns
+		match_type:         match_type
+		update_rule:        update_rule
+		delete_rule:        delete_rule
+	}
+}
+
+// referential_action is a <referential action>. RESTRICT is flagged with T191.
+fn (mut p Parser) referential_action() !string {
+	token := p.peek()
+	p.pos++
+	match token {
+		token_cascade {
+			return 'CASCADE'
+		}
+		token_set {
+			if p.accept(token_null) {
+				return 'SET NULL'
+			}
+			p.expect(token_default)!
+			return 'SET DEFAULT'
+		}
+		token_restrict {
+			p.flag('T191')
+			return 'RESTRICT'
+		}
+		token_no {
+			p.expect(token_action)!
+			return 'NO ACTION'
+		}
+		else {
+			return unhandled()
+		}
+	}
+}

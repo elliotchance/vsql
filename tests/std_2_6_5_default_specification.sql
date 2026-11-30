@@ -80,7 +80,7 @@ SELECT DEFAULT FROM t1;
 SELECT * FROM t1 WHERE x = DEFAULT;
 VALUES (DEFAULT);
 VALUES CAST(DEFAULT AS INT);
--- error 42601: syntax error: unexpected "+" at line 1, column 36 near "VALUES (DEFAULT + 1", expecting ","
+-- error 42601: syntax error: unexpected "+" at line 1, column 36 near "VALUES (DEFAULT + 1", expecting ")" or ","
 -- error 42601: syntax error: unexpected "+" at line 1, column 27 near "x = DEFAULT + 1"
 -- error 42601: syntax error: unexpected DEFAULT at line 1, column 8 near "SELECT DEFAULT FROM"
 -- error 42601: syntax error: unexpected DEFAULT at line 1, column 28 near "WHERE x = DEFAULT"

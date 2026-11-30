@@ -123,3 +123,63 @@ fn check_schema_element_name(conn Connection, name Identifier) ! {
 fn (stmt SchemaDefinition) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN CREATE SCHEMA')
 }
+
+// schema_definition is a <schema definition>, which is flagged with F171. IF
+// NOT EXISTS isn't in the standard (V101-01). Its elements are tables, views
+// and sequences.
+fn (mut p Parser) schema_definition() !Stmt {
+	p.expect(token_create)!
+	p.expect(token_schema)!
+	if_not_exists := p.if_not_exists()!
+	if if_not_exists {
+		p.flag(vsql_create_schema_if_not_exists)
+	}
+	schema_name := p.schema_name()!
+	p.flag('F171')
+	mut elements := []SchemaElement{}
+	for p.peek() == token_create {
+		match p.peek_at(1) {
+			token_table {
+				elements << SchemaElement(p.table_definition()!)
+			}
+			token_view, token_recursive {
+				elements << SchemaElement(p.view_definition()!)
+			}
+			token_sequence {
+				elements << SchemaElement(p.sequence_generator_definition()!)
+			}
+			else {
+				return unhandled()
+			}
+		}
+	}
+
+	return Stmt(SchemaDefinition{
+		schema_name:   schema_name
+		elements:      elements
+		if_not_exists: if_not_exists
+	})
+}
+
+// if_not_exists reads IF NOT EXISTS, and reports whether it was there. IF is a
+// <non-reserved word>, but a name can't be followed by NOT here.
+fn (mut p Parser) if_not_exists() !bool {
+	if p.peek() == token_if && p.peek_at(1) == token_not {
+		p.pos += 2
+		p.expect(token_exists)!
+		return true
+	}
+
+	return false
+}
+
+// if_exists reads IF EXISTS, and reports whether it was there. IF is a
+// <non-reserved word>, so it's only IF EXISTS when EXISTS follows it.
+fn (mut p Parser) if_exists() bool {
+	if p.peek() == token_if && p.peek_at(1) == token_exists {
+		p.pos += 2
+		return true
+	}
+
+	return false
+}

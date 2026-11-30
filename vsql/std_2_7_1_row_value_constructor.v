@@ -180,3 +180,161 @@ fn (e ExplicitRowValueConstructor) compile(mut _ Compiler) !CompileResult {
 	// be reformatted into a ValuesOperation.
 	return sqlstate_42601('missing or invalid expression provided')
 }
+
+// contextually_typed_row_value_constructor_expression is a row of VALUES that's
+// a common_value_expression or a boolean_value_expression, which is flagged
+// with F641 unless it's in parentheses.
+fn (mut p Parser) contextually_typed_row_value_constructor_expression(e ValueExpression) !ContextuallyTypedRowValueConstructor {
+	match e {
+		CommonValueExpression {
+			if !is_parenthesized(e) {
+				p.flag('F641')
+			}
+			return ContextuallyTypedRowValueConstructor(e)
+		}
+		BooleanValueExpression {
+			if !is_parenthesized_boolean(e) {
+				p.flag('F641')
+			}
+			// It's equivalent to ROW ( X ) (7.1, Syntax Rules, 5.a), so X is a <value
+			// expression> that's a <boolean value expression>.
+			//
+			// ISO/IEC 9075-2:2023, 6.29, <value expression>, Conformance Rules, 1
+			if is_boolean_operation(e) {
+				p.flag('T031')
+			}
+			return ContextuallyTypedRowValueConstructor(e)
+		}
+	}
+}
+
+// contextually_typed_row_value_constructor_element_list is the elements of a
+// row, separated by commas.
+fn (mut p Parser) contextually_typed_row_value_constructor_element_list() ![]ContextuallyTypedRowValueConstructorElement {
+	mut elements := []ContextuallyTypedRowValueConstructorElement{}
+	elements << p.contextually_typed_row_value_constructor_element()!
+	for p.accept(token_operator_comma) {
+		elements << p.contextually_typed_row_value_constructor_element()!
+	}
+
+	return elements
+}
+
+// row_value_predicand is a <row value predicand> (a <row value constructor
+// predicand>) of an operand. Each kind of <row value expression> is the <row
+// value constructor> of the same kind (ISO/IEC 9075-2:2023, 7.2, <row value
+// expression>). A row with more than one value needs F641, and a
+// boolean_predicand with an operator needs T031.
+//
+// ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Conformance Rules, 3 and 5
+fn (mut p Parser) row_value_predicand(operand Operand) !RowValueConstructorPredicand {
+	if row := operand.row {
+		if row.exprs.len > 1 {
+			p.flag('F641')
+		}
+		return RowValueConstructorPredicand(row)
+	}
+	if common := operand.common {
+		return RowValueConstructorPredicand(common)
+	}
+	if primary := operand.primary {
+		if common := parenthesized_common_value_expression(primary) {
+			return RowValueConstructorPredicand(common)
+		}
+	}
+	predicand := boolean_predicand(operand)!
+	if is_boolean_operation_predicand(predicand) {
+		p.flag('T031')
+	}
+
+	return RowValueConstructorPredicand(predicand)
+}
+
+// explicit_row_value_constructor is an <explicit row value constructor> that
+// starts with ROW, which is flagged with T051. A row in parentheses is read by
+// parenthesized.
+//
+// ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Conformance Rules, 1
+fn (mut p Parser) explicit_row_value_constructor() !ExplicitRowValueConstructor {
+	p.expect(token_row)!
+	p.flag('T051')
+	p.expect(token_operator_left_paren)!
+	elements := p.contextually_typed_row_value_constructor_element_list()!
+	p.expect(token_operator_right_paren)!
+
+	return new_explicit_row_value_constructor(elements)!
+}
+
+// row_value_constructor is a <row value constructor>, a row of a VALUES that's a
+// query: a common_value_expression, a boolean_value_expression, or an
+// explicit_row_value_constructor.
+fn (mut p Parser) row_value_constructor() !RowValueConstructor {
+	if p.peek() in [token_not, token_exists, token_unique] {
+		return RowValueConstructor(p.boolean_value_expression()!)
+	}
+	operand := p.operand()!
+	if row := operand.row {
+		if !p.at_boolean_operator() {
+			return RowValueConstructor(row)
+		}
+	}
+
+	e := p.common_or_boolean_from(operand)!
+
+	return match e {
+		CommonValueExpression { RowValueConstructor(e) }
+		BooleanValueExpression { RowValueConstructor(e) }
+	}
+}
+
+// contextually_typed_row_value_constructor is a <contextually typed row value
+// constructor>: a row of the VALUES of an INSERT, which can have NULL and
+// DEFAULT. Without F641, it can only have one row, in parentheses.
+//
+// ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Conformance Rules, 1
+// ISO/IEC 9075-2:2023, 7.3, <table value constructor>, Conformance Rules, 1
+fn (mut p Parser) contextually_typed_row_value_constructor() !ContextuallyTypedRowValueConstructor {
+	if p.accept(token_row) {
+		p.flag('T051')
+		p.expect(token_operator_left_paren)!
+		elements := p.contextually_typed_row_value_constructor_element_list()!
+		p.expect(token_operator_right_paren)!
+		return ContextuallyTypedRowValueConstructor(elements)
+	}
+
+	if p.at_contextually_typed_value_specification() {
+		p.flag('F641')
+		return ContextuallyTypedRowValueConstructor(p.contextually_typed_value_specification())
+	}
+
+	if p.peek() == token_operator_left_paren {
+		item := p.parenthesized(true)!
+		if specification := item.specification {
+			return ContextuallyTypedRowValueConstructor(specification)
+		}
+		if item.elements.len > 0 {
+			return ContextuallyTypedRowValueConstructor(item.elements)
+		}
+		primary := item.primary or { return unhandled() }
+		return p.contextually_typed_row_value_constructor_expression(p.common_or_boolean_from(p.operand_after_primary(primary)!)!)
+	}
+
+	return p.contextually_typed_row_value_constructor_expression(p.common_or_boolean_value_expression()!)
+}
+
+// at_contextually_typed_value_specification reports whether the next token is
+// a NULL or DEFAULT on its own, which isn't a "NULL::type" cast.
+fn (mut p Parser) at_contextually_typed_value_specification() bool {
+	return p.peek() == token_default
+		|| (p.peek() == token_null && p.peek_at(1) != token_operator_double_colon)
+}
+
+// contextually_typed_row_value_constructor_element is an element of a row: a
+// value_expression, NULL or DEFAULT.
+fn (mut p Parser) contextually_typed_row_value_constructor_element() !ContextuallyTypedRowValueConstructorElement {
+	if p.at_contextually_typed_value_specification() {
+		return ContextuallyTypedRowValueConstructorElement(p.contextually_typed_value_specification())
+	}
+
+	return ContextuallyTypedRowValueConstructorElement(p.value_expression()!)
+}

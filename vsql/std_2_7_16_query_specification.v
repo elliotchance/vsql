@@ -328,3 +328,77 @@ fn (mut c Compiler) set_distinct_columns(body SimpleTable, sort_key ValueExpress
 
 	c.distinct_columns = columns
 }
+
+// select_sublist_list is the <select sublist>s of a <select list>, separated by
+// commas.
+fn (mut p Parser) select_sublist_list() ![]SelectSublist {
+	mut exprs := []SelectSublist{}
+	exprs << p.select_sublist()!
+	for p.accept(token_operator_comma) {
+		exprs << p.select_sublist()!
+	}
+
+	return exprs
+}
+
+// at_qualified_asterisk reports whether the next tokens are names separated by
+// periods, followed by ".*".
+fn (mut p Parser) at_qualified_asterisk() bool {
+	mut i := 0
+	for p.peek_at(i) == token_literal_identifier || is_non_reserved_word(p.peek_at(i)) {
+		if p.peek_at(i + 1) == token_operator_period_asterisk {
+			return true
+		}
+		if p.peek_at(i + 1) != token_operator_period {
+			return false
+		}
+		i += 2
+	}
+
+	return false
+}
+
+// query_specification is a <query specification>. A query without a FROM isn't
+// in the standard (V201-01), and can't have a bare asterisk.
+fn (mut p Parser) query_specification() !QuerySpecification {
+	p.expect(token_select)!
+	distinct := p.set_quantifier() or { false }
+
+	if p.accept(token_operator_asterisk) {
+		return QuerySpecification{
+			exprs:            SelectList(AsteriskExpr(true))
+			table_expression: new_ref(p.table_expression()!)
+			distinct:         distinct
+		}
+	}
+
+	exprs := p.select_sublist_list()!
+	if p.peek() != token_from {
+		p.flag(vsql_select_without_from)
+		return new_query_specification_without_from(exprs, distinct)
+	}
+
+	return QuerySpecification{
+		exprs:            SelectList(exprs)
+		table_expression: new_ref(p.table_expression()!)
+		distinct:         distinct
+	}
+}
+
+// select_sublist is a <select sublist>: a <derived column>, or a <qualified
+// asterisk> (an identifier chain followed by ".*"). A <derived column> can have
+// a name, with AS or without it.
+fn (mut p Parser) select_sublist() !SelectSublist {
+	if p.at_qualified_asterisk() {
+		chain := p.identifier_chain()!
+		p.expect(token_operator_period_asterisk)!
+		return SelectSublist(QualifiedAsteriskExpr{new_table_identifier(chain.identifier)!})
+	}
+
+	expr := p.value_expression()!
+	if p.accept(token_as) || p.at_identifier() {
+		return SelectSublist(DerivedColumn{expr, p.column_name()!})
+	}
+
+	return SelectSublist(DerivedColumn{expr, Identifier{}})
+}

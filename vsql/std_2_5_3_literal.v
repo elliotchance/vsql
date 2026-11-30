@@ -84,3 +84,107 @@ fn numeric_literal(x string) !Value {
 
 	return new_numeric_value(x)
 }
+
+// unsigned_numeric_literal is an <unsigned numeric literal>: an <exact numeric
+// literal>, or an <approximate numeric literal> (one followed by E and a signed
+// integer). The lexer makes each part a token (see tokenize_with_features).
+fn (mut p Parser) unsigned_numeric_literal() !Value {
+	mantissa := p.exact_numeric_literal()!
+	if !p.accept(token_e) {
+		return mantissa
+	}
+
+	// The exponent is a <signed integer>.
+	negative := p.accept(token_operator_minus)
+	if !negative {
+		p.accept(token_operator_plus)
+	}
+	digits := p.unsigned_integer()!
+	exponent := if negative { new_numeric_value('-' + digits) } else { new_numeric_value(digits) }
+
+	return approximate_numeric_literal_value(mantissa.str() + 'e' + exponent.str())!
+}
+
+// exact_numeric_literal is an <exact numeric literal>: "1", "1.", "1.5" or ".5".
+fn (mut p Parser) exact_numeric_literal() !Value {
+	if p.accept(token_operator_period) {
+		return numeric_literal('0.' + p.unsigned_integer()!)!
+	}
+
+	integer := p.unsigned_integer()!
+	if !p.accept(token_operator_period) {
+		return numeric_literal(integer)!
+	}
+	if p.peek() != token_literal_number {
+		return numeric_literal(integer + '.')!
+	}
+
+	return numeric_literal(integer + '.' + p.unsigned_integer()!)!
+}
+
+// unsigned_integer is the digits of an <unsigned integer>.
+fn (mut p Parser) unsigned_integer() !string {
+	if p.peek() != token_literal_number {
+		return unhandled()
+	}
+	p.pos++
+
+	return p.tokens[p.pos - 1].str.clone()
+}
+
+// literal is a <literal>: a <signed numeric literal>, or a <general literal>.
+fn (mut p Parser) literal() !Value {
+	if p.peek() in [token_operator_plus, token_operator_minus] {
+		sign := if p.peek() == token_operator_plus { '+' } else { '-' }
+		p.pos++
+		return signed_numeric_literal(sign, p.unsigned_numeric_literal()!)!
+	}
+
+	return p.unsigned_literal()!
+}
+
+// character_string_literal is a <character string literal>.
+fn (mut p Parser) character_string_literal() !Value {
+	if p.peek() != token_literal_string {
+		return unhandled()
+	}
+	p.pos++
+
+	return new_character_value(p.tokens[p.pos - 1].str.clone())
+}
+
+// datetime_literal is a <datetime literal>. The time of a <time literal> or a
+// <timestamp literal> is flagged (see flag_datetime_literal).
+fn (mut p Parser) datetime_literal() !Value {
+	token := p.peek()
+	p.pos++
+	value := p.character_string_literal()!.string_value()
+	match token {
+		token_date {
+			return new_date_value(value)!
+		}
+		token_time {
+			p.flag_datetime_literal(value, false)
+			return new_time_value(value)!
+		}
+		else {
+			p.flag_datetime_literal(value, true)
+			return new_timestamp_value(value)!
+		}
+	}
+}
+
+// interval_literal is an <interval literal>, which is flagged with F052.
+fn (mut p Parser) interval_literal() !Value {
+	p.expect(token_interval)!
+	mut sign := ''
+	if p.peek() in [token_operator_plus, token_operator_minus] {
+		sign = if p.peek() == token_operator_plus { '+' } else { '-' }
+		p.pos++
+	}
+	value := p.character_string_literal()!.string_value()
+	qualifier := p.interval_qualifier()!
+	p.flag('F052')
+
+	return new_interval_value_from_string(sign, value, qualifier)!
+}

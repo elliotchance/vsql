@@ -40,3 +40,14 @@ fn (stmt SetNamesStatement) execute(mut conn Connection, params map[string]Value
 fn (stmt SetNamesStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN SET NAMES')
 }
+
+// set_names_statement is a <set names statement>, which is flagged with F461
+// and F761.
+fn (mut p Parser) set_names_statement() !Stmt {
+	p.expect(token_set)!
+	p.expect(token_names)!
+	p.flag('F461')
+	p.flag('F761')
+
+	return Stmt(SetNamesStatement{p.value_specification()!})
+}

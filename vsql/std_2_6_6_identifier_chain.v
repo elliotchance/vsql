@@ -9,3 +9,15 @@ module vsql
 struct IdentifierChain {
 	identifier string
 }
+
+// identifier_chain is an <identifier chain>: identifiers separated by periods,
+// as one IdentifierChain.
+fn (mut p Parser) identifier_chain() !IdentifierChain {
+	mut parts := []string{}
+	parts << p.identifier()!.identifier
+	for p.accept(token_operator_period) {
+		parts << p.identifier()!.identifier
+	}
+
+	return IdentifierChain{parts.join('.')}
+}

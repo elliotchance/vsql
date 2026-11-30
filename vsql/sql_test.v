@@ -225,8 +225,7 @@ fn is_vsql_extension(id string) bool {
 // sql_test_extensions returns the vsql extensions that a statement uses, if it
 // can be parsed.
 fn sql_test_extensions(stmt string) []string {
-	mut stack := []YYSymType{}
-	_, _, _, features := parse_sql(stmt, mut stack) or { return [] }
+	_, _, _, features := parse_sql(stmt) or { return [] }
 
 	return features.filter(is_vsql_extension(it))
 }
@@ -639,14 +638,22 @@ fn decode_sql_test_outcome(s string) SQLTestOutcome {
 
 // sql_flagger_features returns every Feature ID that the SQL Flagger can flag,
 // which are the quoted Feature IDs (such as 'F591' or 'V001-01') in the
-// grammar, the lexer and the flagger.
+// parser (each fn of Parser), the lexer and the flagger.
 fn sql_flagger_features() ![]string {
-	mut files := os.glob('vsql/*.y')!
-	files << ['vsql/lexer.v', 'vsql/std_1_9_6_sql_flagger.v']
+	mut sources := [os.read_file('vsql/lexer.v')!, os.read_file('vsql/std_1_9_6_sql_flagger.v')!]
+	for file in os.ls('vsql')! {
+		if file.ends_with('.v') && !file.ends_with('_test.v') {
+			for f in os.read_file('vsql/${file}')!.split('\nfn ') {
+				if f.starts_with('(mut p Parser) ') {
+					sources << f
+				}
+			}
+		}
+	}
 	mut re := regex.regex_opt(r"'[A-Z]\d\d\d(-\d\d)?'")!
 	mut features := []string{}
-	for file in files {
-		for id in re.find_all_str(os.read_file(file)!) {
+	for source in sources {
+		for id in re.find_all_str(source) {
 			if id[1..id.len - 1] !in features {
 				features << id[1..id.len - 1]
 			}

@@ -78,6 +78,7 @@ fn cli_command(cmd cli.Command) ! {
 			run_direct(mut agent, stmt + ';', autocommit)
 		}
 	}
+	reader.close()
 
 	// A statement without a semicolon at the end of the input is a syntax error.
 	if unfinished != '' {

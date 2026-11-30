@@ -473,7 +473,7 @@ VALUES SUBSTRING('Thomas' SIMILAR '%#"o_a#"_' ESCAPE '#');
 
 -- # translate
 -- # translate('12345', '143', 'ax')
-VALUES REPLACE(REPLACE(REPLACE('12345', '1', 'a'), '4', 'x'), '3', '');
+VALUES TRANSLATE('12345', '143', 'ax');
 -- COL1: a2x5
 
 -- # trim

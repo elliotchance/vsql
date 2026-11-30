@@ -26,6 +26,9 @@ character_value_function:
     $$.v = yy_box(CharacterValueFunction($1.v as MultiCharacterTrimFunction))
   }
 | pad_function { $$.v = yy_box(CharacterValueFunction($1.v as PadFunction)) }
+| character_translation {
+    $$.v = yy_box(CharacterValueFunction($1.v as RoutineInvocation))
+  }
 
 // Without USING, it's USING CHARACTERS for a character string (see
 // CharacterSubstringFunction). A binary string can't have USING.
@@ -107,6 +110,20 @@ character_overlay_function:
     $$.v = yy_box(new_overlay_function(yy_ref[CharacterValueExpression]($3.v),
       yy_ref[CharacterValueExpression]($5.v), yy_ref[NumericValueExpression]($7.v),
       yy_ref[NumericValueExpression]($9.v), $11.v as string))
+  }
+
+// TRANSLATE with three arguments replaces single characters (V404-18, see
+// func_translate). It's told apart from the standard's <character
+// transliteration>, TRANSLATE(s USING name), by the comma. vsql doesn't
+// support <character transliteration> (F695), so that's a syntax error.
+character_translation:
+  TRANSLATE left_paren character_value_expression comma
+  character_value_expression comma character_value_expression right_paren {
+    $$.v = yy_box(RoutineInvocation{function_name: 'TRANSLATE', args: [
+      ValueExpression(CommonValueExpression($3.v as CharacterValueExpression)),
+      ValueExpression(CommonValueExpression($5.v as CharacterValueExpression)),
+      ValueExpression(CommonValueExpression($7.v as CharacterValueExpression)),
+    ]})
   }
 
 trim_function:

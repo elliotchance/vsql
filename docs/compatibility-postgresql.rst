@@ -1489,12 +1489,10 @@ Replaces each character of a string that is in one set with the character at the
 .. code-block:: sql
 
   -- translate(string text, from text, to text) → text
-  VALUES REPLACE(REPLACE(/*string*/, /*from char 1*/, /*to char 1*/), /*from char 2*/, /*to char 2*/);
+  VALUES TRANSLATE(/*string*/, /*from*/, /*to*/);
   -- translate('12345', '143', 'ax')
-  VALUES REPLACE(REPLACE(REPLACE('12345', '1', 'a'), '4', 'x'), '3', '');
+  VALUES TRANSLATE('12345', '143', 'ax');
   -- COL1: a2x5
-
-Each character needs its own ``REPLACE``, and this only works when a replacement character isn't also one to be replaced.
 
 trim
 ^^^^

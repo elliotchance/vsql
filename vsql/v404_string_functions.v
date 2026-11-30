@@ -115,6 +115,12 @@ fn register_string_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'QUOTE_IDENT', [varchar], false, func_quote_ident, varchar, false, true, [
 		vsql_quote_ident,
 	], [], false})!
+	// TRANSLATE (V404-18) is a CHARACTER VARYING with the length of the string,
+	// because it can only remove characters (see RoutineInvocation.compile). It's
+	// parsed by the grammar, since TRANSLATE is a reserved word.
+	conn.register_func(Func{'TRANSLATE', [varchar, varchar, varchar], false, func_translate, varchar, false, true, [
+		vsql_translate,
+	], [], false})!
 }
 
 // QUOTE(any) CHARACTER VARYING
@@ -181,6 +187,37 @@ fn func_reverse(_ FunctionContext, args []Value) !Value {
 // The octets in the opposite order.
 fn func_reverse_binary(_ FunctionContext, args []Value) !Value {
 	return new_binary_string_value(args[0].typ.typ, args[0].string_value().bytes().reverse().bytestr())
+}
+
+// TRANSLATE(CHARACTER VARYING, CHARACTER VARYING, CHARACTER VARYING) CHARACTER VARYING
+//
+// Each character of the string that's in the second argument is replaced with
+// the character at the same position in the third argument, or removed when
+// the third argument is shorter. A character that's in the second argument
+// more than once uses its first position. Like PostgreSQL and Oracle, the
+// second and third arguments can have different lengths.
+fn func_translate(_ FunctionContext, args []Value) !Value {
+	from := args[1].string_value().runes()
+	to := args[2].string_value().runes()
+	mut mapping := map[rune]int{}
+	for i, r in from {
+		if r !in mapping {
+			mapping[r] = i
+		}
+	}
+
+	mut result := []rune{}
+	for r in args[0].string_value().runes() {
+		if i := mapping[r] {
+			if i < to.len {
+				result << to[i]
+			}
+		} else {
+			result << r
+		}
+	}
+
+	return new_varchar_value(result.string())
 }
 
 // REPLACE(CHARACTER VARYING, CHARACTER VARYING, CHARACTER VARYING) CHARACTER VARYING
@@ -305,5 +342,6 @@ const string_arg_names = {
 	'REVERSE':     ['STRING']
 	'SPLIT_PART':  ['STRING', 'DELIMITER', 'N']
 	'STARTS_WITH': ['STRING', 'PREFIX']
+	'TRANSLATE':   ['STRING', 'FROM', 'TO']
 	'UNICODE':     ['STRING']
 }

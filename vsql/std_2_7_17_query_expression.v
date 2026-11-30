@@ -1251,3 +1251,12 @@ fn (o &RecursiveUnionOperation) rows(all_values [][]Value) []Row {
 
 	return rows
 }
+
+// query_expression is a <query expression>. Only a query_specification is
+// handled so far: a WITH, a query in parentheses, a TABLE, a VALUES, a set
+// operation, ORDER BY, OFFSET, FETCH and LIMIT are left to the LALR parser.
+fn (mut p Parser) query_expression() !QueryExpression {
+	return QueryExpression{
+		body: SimpleTable(p.query_specification()!)
+	}
+}

@@ -32,3 +32,14 @@ fn (e TableExpression) pstr(params map[string]Value) string {
 
 	return s
 }
+
+// table_expression is a <table expression>: a from_clause and a where_clause.
+// A GROUP BY and HAVING are left to the LALR parser.
+fn (mut p Parser) table_expression() !TableExpression {
+	from_clause := p.from_clause()!
+	if !p.accept(token_where) {
+		return TableExpression{from_clause, none, []Identifier{}, none}
+	}
+
+	return TableExpression{from_clause, p.search_condition()!, []Identifier{}, none}
+}

@@ -132,3 +132,45 @@ fn (mut p Parser) column_name_list() ![]Identifier {
 
 	return columns
 }
+
+// table_reference is a <table reference>. Only a table (or view) by its name is
+// handled so far: a join, a derived table and a table function are left to
+// the LALR parser.
+fn (mut p Parser) table_reference() !TableReference {
+	if p.peek() == token_operator_left_paren || p.peek_at(1) == token_operator_left_paren {
+		return unhandled()
+	}
+	name := p.table_name()!
+	if p.peek() in [token_join, token_inner, token_left, token_right, token_full, token_cross,
+		token_natural] {
+		return unhandled()
+	}
+
+	return TableReference(TablePrimary{
+		body:        name
+		correlation: p.correlation_or_recognition()!
+	})
+}
+
+// correlation_or_recognition is the optional correlation name of a table, and
+// its column names.
+fn (mut p Parser) correlation_or_recognition() !Correlation {
+	if !p.accept(token_as) && p.peek() != token_literal_identifier
+		&& !is_non_reserved_word(p.peek()) {
+		return Correlation{}
+	}
+
+	name := p.correlation_name()!
+	if !p.accept(token_operator_left_paren) {
+		return Correlation{
+			name: name
+		}
+	}
+	columns := p.column_name_list()!
+	p.expect(token_operator_right_paren)!
+
+	return Correlation{
+		name:    name
+		columns: columns
+	}
+}

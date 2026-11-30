@@ -575,6 +575,43 @@ fn test_attributes() {
 	}]
 }
 
+@[index: 'kind, sku']
+struct Indexed {
+	id       int @[primary; sql: serial]
+	sku      string
+	name     string @[index; sql: 'title']
+	category string @[sql: 'kind']
+	stock    int    @[index]
+	price    f64
+}
+
+fn test_index() {
+	mut db := open(':memory:')!
+
+	sql db {
+		create table Indexed
+	}!
+
+	mut catalog := db.conn.catalog()
+	mut indexes := catalog.indexes('PUBLIC')!
+	assert indexes.len == 1
+	assert indexes[0].name.entity_name == 'idx_indexed'
+	assert indexes[0].table_name.entity_name == 'indexed'
+	assert indexes[0].columns.map(it.name) == ['kind', 'sku', 'title', 'stock']
+	assert !indexes[0].unique
+
+	// DROP TABLE drops the index too, so the table can be created again.
+	sql db {
+		drop table Indexed
+	}!
+	assert catalog.indexes('PUBLIC')!.len == 0
+
+	sql db {
+		create table Indexed
+	}!
+	assert catalog.indexes('PUBLIC')!.len == 1
+}
+
 // Price is stored as an exact number, but used as a string in V.
 struct Price {
 	id       int @[primary; sql: serial]

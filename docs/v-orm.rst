@@ -145,6 +145,12 @@ Attributes
       ``@[references: 'table(field)']`` to name the table or field. The
       referenced table must be created first.
 
+  * - ``@[index]``
+    - Adds the field to the table's index, see `Indexes`_.
+
+  * - ``@[index: 'a, b']``
+    - On the struct, adds the columns to the table's index, see `Indexes`_.
+
   * - ``@[default: 7]``
     - Sets the column default. The value is SQL, so it must be a literal,
       ``NULL``, or one of the values that vsql allows for a default, such as
@@ -153,6 +159,15 @@ Attributes
 
   * - ``@[skip]`` or ``@[sql: '-']``
     - The field is not stored.
+
+Indexes
+-------
+
+The fields with ``@[index]``, and the columns named by ``@[index: 'a, b']`` on
+the struct, are put in one index called ``"idx_<table>"`` (see
+:doc:`create-index`) when the table is created. The columns are in the order
+they are named, the struct's columns first. This is the same index that V's ORM
+creates for PostgreSQL and SQLite. The index is dropped with the table.
 
 Serial Fields
 -------------
@@ -195,4 +210,4 @@ is how nested transactions work.
 Limitations
 -----------
 
-Indexes (``@[index]``) and comments (``@[comment]``) are ignored.
+Comments (``@[comment]``) are ignored.

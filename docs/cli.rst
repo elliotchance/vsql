@@ -88,6 +88,21 @@ right-aligned. Type ``exit`` (or press ctrl+c) to leave:
 Without a file (``vsql cli``), or with ``:memory:`` as the file name, the
 database is in memory (see :doc:`in-memory-database`).
 
+In a terminal, the line being typed can be edited:
+
+- Left and right move the cursor, and Home and End (or ctrl+a and ctrl+e) go
+  to the start and end of the line. Backspace and Delete work anywhere in the
+  line, ctrl+w deletes the word before the cursor and ctrl+u deletes the whole
+  line.
+- Up and down go through the statements entered before in the same session. A
+  statement over many lines is one entry, with its lines joined by a space.
+  The history isn't kept after the shell stops.
+- ctrl+d on an empty line ends the input, like ``exit``.
+
+When the input isn't a terminal (such as ``echo "VALUES 1;" | vsql cli``, or a
+script), plain lines are read, so the keys aren't interpreted. On Windows, the
+console's own line editing and history are used.
+
 The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
 "Direct invocation of SQL"):
 

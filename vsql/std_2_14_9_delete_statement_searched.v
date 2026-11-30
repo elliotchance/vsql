@@ -84,3 +84,20 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 
 	return new_result_msg('DELETE ${rows.len}', elapsed_parse, t.elapsed())
 }
+
+// delete_statement_searched is a <delete statement: searched>. Without WHERE,
+// every row is deleted. A positioned DELETE (WHERE CURRENT OF) is left to the
+// LALR parser.
+//
+// ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, Syntax Rules, 5
+fn (mut p Parser) delete_statement_searched() !Stmt {
+	p.expect(token_delete)!
+	p.expect(token_from)!
+	table_name := p.table_name()!
+	correlation_name := p.target_correlation_name()!
+	if !p.accept(token_where) {
+		return Stmt(DeleteStatementSearched{table_name, correlation_name, none, none})
+	}
+
+	return Stmt(DeleteStatementSearched{table_name, correlation_name, p.search_condition()!, none})
+}

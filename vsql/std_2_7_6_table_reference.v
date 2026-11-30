@@ -121,3 +121,14 @@ fn true_condition() BooleanValueExpression {
 		}
 	}
 }
+
+// column_name_list is a <column name list>: column names separated by commas.
+fn (mut p Parser) column_name_list() ![]Identifier {
+	mut columns := []Identifier{}
+	columns << p.column_name()!
+	for p.accept(token_operator_comma) {
+		columns << p.column_name()!
+	}
+
+	return columns
+}

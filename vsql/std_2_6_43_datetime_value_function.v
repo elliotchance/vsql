@@ -135,3 +135,54 @@ fn time_value(conn &Connection, prec int, include_offset bool) string {
 
 	return s
 }
+
+// is_datetime_value_function reports whether token starts a <datetime value
+// function>.
+fn is_datetime_value_function(token int) bool {
+	return token in [token_current_date, token_current_time, token_current_timestamp, token_localtime,
+		token_localtimestamp]
+}
+
+// datetime_value_function is a <datetime value function>. CURRENT_TIME and
+// CURRENT_TIMESTAMP are flagged with F411, and a precision other than 0 (or 6
+// for a timestamp) with F555.
+//
+// ISO/IEC 9075-2:2023, 6.43, <datetime value function>, Conformance Rules, 1-4
+fn (mut p Parser) datetime_value_function() !DatetimeValueFunction {
+	token := p.peek()
+	p.pos++
+	if token == token_current_date {
+		return DatetimeValueFunction(CurrentDate{})
+	}
+	if token in [token_current_time, token_current_timestamp] {
+		p.flag('F411')
+	}
+
+	if !p.accept(token_operator_left_paren) {
+		return match token {
+			token_current_time { DatetimeValueFunction(CurrentTime{default_time_precision}) }
+			token_current_timestamp {
+				DatetimeValueFunction(CurrentTimestamp{default_timestamp_precision})
+			}
+			token_localtime { DatetimeValueFunction(LocalTime{0}) }
+			else { DatetimeValueFunction(LocalTimestamp{6}) }
+		}
+	}
+
+	precision := p.unsigned_integer()!.int()
+	p.expect(token_operator_right_paren)!
+	if token in [token_current_time, token_localtime] {
+		if precision != 0 {
+			p.flag('F555')
+		}
+	} else if precision !in [0, 6] {
+		p.flag('F555')
+	}
+
+	return match token {
+		token_current_time { DatetimeValueFunction(CurrentTime{precision}) }
+		token_current_timestamp { DatetimeValueFunction(CurrentTimestamp{precision}) }
+		token_localtime { DatetimeValueFunction(LocalTime{precision}) }
+		else { DatetimeValueFunction(LocalTimestamp{precision}) }
+	}
+}

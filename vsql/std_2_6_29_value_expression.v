@@ -127,6 +127,22 @@ fn (mut p Parser) operand() !Operand {
 		}
 	}
 
+	// A <datetime value function> on its own is a datetime_value_expression,
+	// and with an arithmetic operator it's a numeric_primary (see
+	// numeric_primary_of_datetime).
+	if is_datetime_value_function(p.peek()) {
+		f := p.datetime_value_function()!
+		if p.peek() in [token_operator_plus, token_operator_minus, token_operator_asterisk,
+			token_operator_solidus] {
+			return Operand{
+				common: CommonValueExpression(p.numeric_value_expression(NumericPrimary(f))!)
+			}
+		}
+		return Operand{
+			common: CommonValueExpression(DatetimePrimary(f))
+		}
+	}
+
 	primary := p.value_expression_primary()!
 	match p.peek() {
 		token_operator_plus, token_operator_minus, token_operator_asterisk, token_operator_solidus {

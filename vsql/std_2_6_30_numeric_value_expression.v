@@ -349,13 +349,23 @@ fn (mut p Parser) term(first NumericPrimary) !Term {
 	return Term{left, op, *factor}
 }
 
-// factor is a <factor>: a numeric_primary, with a sign before it or not. A
-// numeric_primary is only a value_expression_primary so far.
+// factor is a <factor>: a numeric_primary, with a sign before it or not.
 fn (mut p Parser) factor() !NumericPrimary {
 	if p.peek() in [token_operator_plus, token_operator_minus] {
 		sign := if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
-		return parse_factor_2(sign, new_ref[NumericPrimary](NumericPrimary(p.value_expression_primary()!)))!
+		return parse_factor_2(sign, new_ref[NumericPrimary](p.numeric_primary()!))!
+	}
+
+	return p.numeric_primary()!
+}
+
+// numeric_primary is a <numeric primary>: a value_expression_primary, or a
+// <datetime value function> (see numeric_primary_of_datetime). A <numeric
+// value function> isn't handled yet.
+fn (mut p Parser) numeric_primary() !NumericPrimary {
+	if is_datetime_value_function(p.peek()) {
+		return NumericPrimary(p.datetime_value_function()!)
 	}
 
 	return NumericPrimary(p.value_expression_primary()!)

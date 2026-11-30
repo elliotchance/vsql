@@ -78,3 +78,18 @@ SELECT * FROM t;
 -- msg: UPDATE 1
 -- flags:
 -- X: 1 B: UNKNOWN S: PUBLIC:memory:! V: 01
+
+-- # A datetime value function on its own, or as a numeric primary, with or
+-- # without a precision (F555).
+UPDATE t SET x = 12 WHERE CURRENT_DATE - CURRENT_DATE IS NOT NULL;
+SELECT x FROM t;
+-- msg: UPDATE 1
+-- X: 12
+
+/* flags */
+UPDATE t SET x = 13 WHERE CURRENT_TIME(3) IS NOT NULL AND CURRENT_TIMESTAMP(3) IS NOT NULL;
+SELECT x FROM t;
+-- flags: F411, F555
+-- msg: UPDATE 1
+-- flags:
+-- X: 13

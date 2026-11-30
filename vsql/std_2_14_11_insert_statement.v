@@ -367,3 +367,63 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 fn (stmt InsertStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN INSERT')
 }
+
+// insert_statement is an <insert statement>. Only a <from constructor> (VALUES)
+// and a <from default> are handled so far, so an INSERT of a query is left to
+// the LALR parser.
+fn (mut p Parser) insert_statement() !Stmt {
+	p.expect(token_insert)!
+	p.expect(token_into)!
+	table_name := p.table_name()!
+	if p.accept(token_default) {
+		p.expect(token_values)!
+		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Conformance Rules, 2
+		p.flag('F222')
+		return Stmt(InsertStatement{
+			table_name:   table_name
+			from_default: true
+		})
+	}
+
+	// A "(" that starts a query is a <from subquery>.
+	columns := if p.peek() == token_operator_left_paren
+		&& p.peek_at(1) !in [token_select, token_values, token_table, token_with,
+			token_operator_left_paren] {
+		p.insert_column_list()!
+	} else {
+		[]Identifier{}
+	}
+	overriding := if p.peek() == token_overriding { p.override_clause()! } else { '' }
+	if p.peek() != token_values {
+		return unhandled()
+	}
+
+	return Stmt(InsertStatement{
+		table_name: table_name
+		columns:    columns
+		overriding: overriding
+		values:     p.contextually_typed_table_value_constructor()!
+	})
+}
+
+// insert_column_list is the <insert column list>, in parentheses.
+fn (mut p Parser) insert_column_list() ![]Identifier {
+	p.expect(token_operator_left_paren)!
+	columns := p.column_name_list()!
+	p.expect(token_operator_right_paren)!
+
+	return columns
+}
+
+// override_clause is the USER or SYSTEM of an <override clause>.
+fn (mut p Parser) override_clause() !string {
+	p.expect(token_overriding)!
+	user := p.accept(token_user)
+	if !user {
+		p.expect(token_system)!
+	}
+	p.expect(token_value)!
+	p.flag('S043')
+
+	return if user { 'USER' } else { 'SYSTEM' }
+}

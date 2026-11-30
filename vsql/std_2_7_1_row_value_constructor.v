@@ -202,3 +202,126 @@ fn (mut p Parser) row_value_predicand(operand Operand) !RowValueConstructorPredi
 
 	return RowValueConstructorPredicand(predicand)
 }
+
+// contextually_typed_row_value_constructor is a <contextually typed row value
+// constructor>: a row of VALUES. Without F641, a VALUES of an INSERT can only
+// have one row, in parentheses.
+//
+// ISO/IEC 9075-2:2023, 7.3, <table value constructor>, Conformance Rules, 1
+fn (mut p Parser) contextually_typed_row_value_constructor() !ContextuallyTypedRowValueConstructor {
+	if p.accept(token_row) {
+		// ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Conformance Rules, 1
+		p.flag('T051')
+		p.expect(token_operator_left_paren)!
+		elements := p.contextually_typed_row_value_constructor_element_list()!
+		p.expect(token_operator_right_paren)!
+		return ContextuallyTypedRowValueConstructor(elements)
+	}
+
+	if p.peek() in [token_null, token_default] {
+		p.flag('F641')
+		return ContextuallyTypedRowValueConstructor(p.contextually_typed_value_specification())
+	}
+
+	if p.peek() != token_operator_left_paren {
+		return p.contextually_typed_row_value_constructor_expression(p.common_or_boolean_value_expression()!)
+	}
+
+	// A row in parentheses, or a value in parentheses. Anything after the ")"
+	// (such as an operator) isn't handled.
+	if p.peek_at(1) in [token_select, token_values, token_table, token_with] {
+		return unhandled()
+	}
+	p.pos++
+	if p.peek() in [token_null, token_default] {
+		specification := p.contextually_typed_value_specification()
+		if p.accept(token_operator_right_paren) {
+			p.expect_end_of_row()!
+			return ContextuallyTypedRowValueConstructor(specification)
+		}
+		p.expect(token_operator_comma)!
+		mut elements := []ContextuallyTypedRowValueConstructorElement{}
+		elements << ContextuallyTypedRowValueConstructorElement(specification)
+		elements << p.contextually_typed_row_value_constructor_element_list()!
+		p.expect(token_operator_right_paren)!
+		p.expect_end_of_row()!
+		return ContextuallyTypedRowValueConstructor(elements)
+	}
+
+	e := p.value_expression()!
+	if p.accept(token_operator_right_paren) {
+		p.expect_end_of_row()!
+		primary := ValueExpressionPrimary(new_parenthesized_value_expression(e))
+		if common := parenthesized_common_value_expression(primary) {
+			return p.contextually_typed_row_value_constructor_expression(ValueExpression(common))
+		}
+		return p.contextually_typed_row_value_constructor_expression(ValueExpression(p.boolean_value_expression_from(Operand{
+			primary: primary
+		})!))
+	}
+	p.expect(token_operator_comma)!
+	mut elements := []ContextuallyTypedRowValueConstructorElement{}
+	elements << ContextuallyTypedRowValueConstructorElement(e)
+	elements << p.contextually_typed_row_value_constructor_element_list()!
+	p.expect(token_operator_right_paren)!
+	p.expect_end_of_row()!
+
+	return ContextuallyTypedRowValueConstructor(elements)
+}
+
+// expect_end_of_row checks that a row in parentheses is followed by the next row
+// or the end of the statement.
+fn (p &Parser) expect_end_of_row() ! {
+	if p.pos < p.tokens.len && p.peek() != token_operator_comma {
+		return unhandled()
+	}
+}
+
+// contextually_typed_row_value_constructor_expression is a row of VALUES that's
+// a common_value_expression or a boolean_value_expression, which is flagged
+// with F641 unless it's in parentheses.
+fn (mut p Parser) contextually_typed_row_value_constructor_expression(e ValueExpression) !ContextuallyTypedRowValueConstructor {
+	match e {
+		CommonValueExpression {
+			if !is_parenthesized(e) {
+				p.flag('F641')
+			}
+			return ContextuallyTypedRowValueConstructor(e)
+		}
+		BooleanValueExpression {
+			if !is_parenthesized_boolean(e) {
+				p.flag('F641')
+			}
+			// It's equivalent to ROW ( X ) (7.1, Syntax Rules, 5.a), so X is a <value
+			// expression> that's a <boolean value expression>.
+			//
+			// ISO/IEC 9075-2:2023, 6.29, <value expression>, Conformance Rules, 1
+			if is_boolean_operation(e) {
+				p.flag('T031')
+			}
+			return ContextuallyTypedRowValueConstructor(e)
+		}
+	}
+}
+
+// contextually_typed_row_value_constructor_element_list is the elements of a
+// row, separated by commas.
+fn (mut p Parser) contextually_typed_row_value_constructor_element_list() ![]ContextuallyTypedRowValueConstructorElement {
+	mut elements := []ContextuallyTypedRowValueConstructorElement{}
+	elements << p.contextually_typed_row_value_constructor_element()!
+	for p.accept(token_operator_comma) {
+		elements << p.contextually_typed_row_value_constructor_element()!
+	}
+
+	return elements
+}
+
+// contextually_typed_row_value_constructor_element is an element of a row: a
+// value_expression, NULL or DEFAULT.
+fn (mut p Parser) contextually_typed_row_value_constructor_element() !ContextuallyTypedRowValueConstructorElement {
+	if p.peek() in [token_null, token_default] {
+		return ContextuallyTypedRowValueConstructorElement(p.contextually_typed_value_specification())
+	}
+
+	return ContextuallyTypedRowValueConstructorElement(p.value_expression()!)
+}

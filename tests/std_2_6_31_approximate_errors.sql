@@ -110,3 +110,40 @@ VALUES ROW(1e-160 * 1e-160 > 0e0, 0e0 * 1e-300, 0e0 / 1e300, POWER(0e0, 2e0));
 VALUES CAST(0e0 AS REAL) * CAST(1e-30 AS REAL);
 -- COL1: TRUE COL2: 0e0 COL3: 0e0 COL4: 0e0
 -- COL1: 0e0
+
+-- # A REAL or DOUBLE PRECISION that's infinity or NaN can be made outside of
+-- # SQL, such as a parameter from new_double_precision_value. It's out of range
+-- # wherever it's used, even when it's stored in a column that allows NULL.
+/* params NaN */
+VALUES CAST(? AS VARCHAR(10));
+-- sql: VALUES CAST(nane0 AS VARCHAR(10))
+-- error 22003: numeric value out of range
+
+/* params Infinity */
+VALUES CAST(? AS DOUBLE PRECISION);
+-- sql: VALUES CAST(+infe0 AS DOUBLE PRECISION)
+-- error 22003: numeric value out of range
+
+/* params -Infinity */
+VALUES CAST(? AS REAL);
+-- sql: VALUES CAST(-infe0 AS REAL)
+-- error 22003: numeric value out of range
+
+CREATE TABLE nan (x DOUBLE PRECISION);
+/* params NaN */
+INSERT INTO nan (x) VALUES (?);
+/* params */
+SELECT COUNT(*) FROM nan;
+-- msg: CREATE TABLE 1
+-- sql: INSERT INTO nan (x) VALUES (nane0)
+-- error 22003: numeric value out of range
+-- COL1: 0
+
+-- # A string isn't converted to infinity or NaN either, since it's not a
+-- # number.
+VALUES CAST('NaN' AS DOUBLE PRECISION);
+VALUES CAST('Infinity' AS REAL);
+VALUES CAST('-inf' AS DOUBLE PRECISION);
+-- error 22018: invalid character value for cast
+-- error 22018: invalid character value for cast
+-- error 22018: invalid character value for cast

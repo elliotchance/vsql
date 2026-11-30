@@ -748,6 +748,28 @@ fn test_server_extended_query_binary() ! {
 	client.bind('', 'd', [1], [?[]u8([u8(0), 0, 0, 0])], [])!
 	assert client.sync()! == ['ParseComplete',
 		'ErrorResponse 0A000 binary format of parameter type 1082 is not supported', 'ReadyForQuery']
+
+	// Infinity and NaN aren't SQL values, in binary or text (which is only a
+	// number if it's a numeric literal).
+	client.parse('f', 'VALUES ROW($1, $2)', [700, 701])!
+	assert client.sync()! == ['ParseComplete', 'ReadyForQuery']
+	for h in [['7fc00000', '3ff0000000000000'], ['3f800000', '7ff0000000000000'],
+		['ff800000', '3ff0000000000000']] {
+		mut values := []?[]u8{}
+		for value in h {
+			values << hex.decode(value)!
+		}
+		client.bind('', 'f', [1], values, [])!
+		client.execute('', 0)!
+		assert client.sync()! == ['BindComplete', 'ErrorResponse 22003 numeric value out of range',
+			'ReadyForQuery']
+	}
+	for text in [['NaN', '1'], ['1', 'Infinity']] {
+		client.bind('', 'f', [0], pg_test_text(...text), [])!
+		client.execute('', 0)!
+		assert client.sync()! == ['BindComplete', 'ErrorResponse 22018 invalid character value for cast',
+			'ReadyForQuery']
+	}
 }
 
 // A TIME or TIMESTAMP is sent in PostgreSQL's text format: a space between the

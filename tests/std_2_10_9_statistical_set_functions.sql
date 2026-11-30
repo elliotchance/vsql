@@ -75,6 +75,19 @@ SELECT COVAR_POP(y * 1e200, x * 1e200) FROM p;
 -- error 22003: numeric value out of range
 -- error 22003: numeric value out of range
 
+-- # Values near the largest DOUBLE PRECISION don't make NaN. The variance and
+-- # covariance are out of range, but the others aren't.
+SELECT STDDEV_POP(x), CORR(x, x), REGR_SLOPE(x, x), REGR_INTERCEPT(x, x), REGR_AVGX(x, x) FROM (VALUES 1.7e308, -1.7e308) AS v (x);
+SELECT VAR_SAMP(x) FROM (VALUES 1.7e308, -1.7e308) AS v (x);
+SELECT COVAR_POP(x, x) FROM (VALUES 1.7e308, -1.7e308) AS v (x);
+-- COL1: 1.7e+308 COL2: 1e0 COL3: 1e0 COL4: 0e0 COL5: 0e0
+-- error 22003: numeric value out of range
+-- error 22003: numeric value out of range
+
+-- # A NUMERIC that's too large for a DOUBLE PRECISION is out of range.
+SELECT STDDEV_POP(CAST(x AS NUMERIC(500))) FROM (VALUES REPEAT('9', 400)) AS v (x);
+-- error 22003: numeric value out of range
+
 SELECT g FROM p GROUP BY g HAVING REGR_COUNT(y, x) > 1 AND STDDEV_POP(x) > 1;
 -- warning 01003: null value eliminated in set function
 -- G: 1

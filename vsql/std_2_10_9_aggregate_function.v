@@ -651,15 +651,17 @@ fn new_moments(xs []f64, ys []f64) Moments {
 	return m
 }
 
-// power_of_two_scale is the power of two that is at least the largest
-// magnitude x, so that dividing by it is exact, or 1 if x is zero.
+// power_of_two_scale is the largest power of two that isn't more than the
+// largest magnitude x, so that dividing by it is exact and the values are less
+// than 2, or 1 if x is zero. A power of two that's more than x would be
+// infinity for a value near the largest DOUBLE PRECISION.
 fn power_of_two_scale(x f64) f64 {
 	if x == 0 {
 		return 1
 	}
 	_, exp := math.frexp(x)
 
-	return math.ldexp(1, exp)
+	return math.ldexp(1, exp - 1)
 }
 
 // scaled_value is a result that was calculated from the values divided by sx
@@ -676,7 +678,7 @@ fn scaled_value(x f64, factors []f64, or_null bool) !Value {
 		result *= factor
 	}
 
-	if math.is_inf(result, 0) || (result == 0 && x != 0) {
+	if math.is_inf(result, 0) || math.is_nan(result) || (result == 0 && x != 0) {
 		if or_null {
 			return null_double_precision()
 		}
@@ -1464,8 +1466,17 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 		return cast(mut conn, name, y0, result_type)!, null_eliminated
 	}
 
+	// The difference of two values can be too large for a DOUBLE PRECISION,
+	// even when the result isn't, so then each is weighted instead.
 	y1 := values[row0.i64() + 1]
-	interpolated := y0.as_f64()! + factor * (y1.as_f64()! - y0.as_f64()!)
+	f0 := y0.as_f64()!
+	f1 := y1.as_f64()!
+	diff := f1 - f0
+	interpolated := if math.is_inf(diff, 0) {
+		(1 - factor) * f0 + factor * f1
+	} else {
+		f0 + factor * diff
+	}
 	exact := cast(mut conn, name, new_double_precision_value(interpolated), typ)!
 
 	return cast(mut conn, name, exact, result_type)!, null_eliminated

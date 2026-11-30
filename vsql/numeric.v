@@ -3,6 +3,7 @@
 
 module vsql
 
+import math
 import math.big
 
 // The concept is described by ISO/IEC 9075-1:2023, 4.6.3.1, Numeric types.
@@ -206,7 +207,15 @@ fn (n Numeric) neg() Numeric {
 }
 
 fn (n Numeric) f64() f64 {
-	return n.numerator.str().f64() / n.denominator.str().f64()
+	x := n.numerator.str().f64() / n.denominator.str().f64()
+
+	// The numerator and denominator of a large scale can both be infinity, even
+	// when the number isn't, which would be NaN.
+	if math.is_nan(x) {
+		return n.str().f64()
+	}
+
+	return x
 }
 
 fn (n Numeric) add(n2 Numeric) Numeric {

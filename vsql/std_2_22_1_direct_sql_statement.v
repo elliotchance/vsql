@@ -112,8 +112,7 @@ pub fn (mut conn Connection) direct(sql_stmt string, options DirectOptions) !Res
 //
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, Conformance Rules, 1
 pub fn direct_features(sql_stmt string) ![]string {
-	mut stack := []YYSymType{}
-	stmt, _, tokens, features := parse_sql(direct_statement_text(sql_stmt)!, mut stack)!
+	stmt, _, tokens, features := parse_sql(direct_statement_text(sql_stmt)!)!
 	check_direct_parameters(tokens)!
 	check_direct_query(stmt)!
 

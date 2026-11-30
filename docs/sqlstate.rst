@@ -988,10 +988,10 @@ database (such as ``AUTO_INCREMENT``, ``SERIAL`` or ``SELECT TOP``).
 .. code-block:: sql
 
   TABLE;
-  -- error 42601: syntax error: unexpected $end at line 1, column 6 near "TABLE"
+  -- error 42601: syntax error: unexpected end of statement at line 1, column 6 near "TABLE"
 
   CREATE TABLE t (a INT NOT NULL DEFAULT 3);
-  -- error 42601: syntax error: unexpected DEFAULT at line 1, column 32 near "INT NOT NULL DEFAULT 3", expecting ")" or ","; hint: the DEFAULT of a column must be before its constraints, such as x INTEGER DEFAULT 0 NOT NULL (see https://vsql.readthedocs.io/en/latest/create-table.html#defaults)
+  -- error 42601: syntax error: unexpected DEFAULT at line 1, column 32 near "INT NOT NULL DEFAULT 3"; hint: the DEFAULT of a column must be before its constraints, such as x INTEGER DEFAULT 0 NOT NULL (see https://vsql.readthedocs.io/en/latest/create-table.html#defaults)
 
   CREATE TABLE foo (b BOOLEAN);
   INSERT INTO foo (b) VALUES (123, 456);

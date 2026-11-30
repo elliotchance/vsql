@@ -705,3 +705,21 @@ fn is_white_space(ch rune) bool {
 		|| ch == 0x1680 || ch == 0x180E || (ch >= 0x2000 && ch <= 0x200A) || ch == 0x2028 || ch == 0x2029
 		|| ch == 0x202F || ch == 0x205F || ch == 0x3000
 }
+
+// similar_predicate_part_2 is the rest of a <similar predicate>, which is
+// flagged with T141.
+//
+// ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Conformance Rules, 1
+fn (mut p Parser) similar_predicate_part_2(left RowValueConstructorPredicand) !SimilarPredicate {
+	p.flag('T141')
+	not := p.accept(token_not)
+	p.expect(token_similar)!
+	p.expect(token_to)!
+	pattern := p.character_value_expression()!
+	mut escape := ?&CharacterValueExpression(none)
+	if p.accept(token_escape) {
+		escape = new_ref[CharacterValueExpression](p.character_value_expression()!)
+	}
+
+	return SimilarPredicate{left, pattern, escape, not}
+}

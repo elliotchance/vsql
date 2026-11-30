@@ -41,3 +41,13 @@ fn (mut t ModuleTokens) close_statement(p ExternallyInvokedProcedure, cursors []
 	return ModuleStatement{['connection', 'cursor', 'close'], [], command +
 		'  vsql_m_close_cursor(SQLSTATE, ${cursor.index});\n'}
 }
+
+// close_statement is a <close statement>, which is only in a module or embedded
+// SQL (V105-04).
+fn (mut p Parser) close_statement() !Stmt {
+	p.expect(token_close)!
+	name := p.cursor_name()!
+	p.flag(vsql_close_cursor)
+
+	return Stmt(CloseStatement{name})
+}

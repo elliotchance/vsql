@@ -94,3 +94,23 @@ fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []st
 fn (stmt DropViewStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN DROP VIEW')
 }
+
+// drop_view_statement is a <drop view statement>. CASCADE is flagged with F032,
+// and without a <drop behavior> it's RESTRICT (V103-04).
+fn (mut p Parser) drop_view_statement() !Stmt {
+	p.expect(token_drop)!
+	p.expect(token_view)!
+	table_name := p.table_name()!
+	behavior := p.optional_drop_behavior() or {
+		p.flag(vsql_drop_view_behavior)
+		'RESTRICT'
+	}
+	if behavior == 'CASCADE' {
+		p.flag('F032')
+	}
+
+	return Stmt(DropViewStatement{
+		table_name: table_name
+		behavior:   behavior
+	})
+}

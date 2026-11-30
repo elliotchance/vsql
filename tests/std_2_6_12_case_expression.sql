@@ -104,7 +104,7 @@ VALUES CASE 1 WHEN 1 THEN 'a' END END;
 VALUES CASE 1 END;
 VALUES CASE ELSE 1 END;
 -- error 42601: syntax error: unexpected END at line 1, column 35 near "THEN 'a' END END"
--- error 42601: syntax error: unexpected END at line 1, column 15 near "VALUES CASE 1 END", expecting WHEN
+-- error 42601: syntax error: unexpected END at line 1, column 15 near "VALUES CASE 1 END"
 -- error 42601: syntax error: unexpected ELSE at line 1, column 13 near "VALUES CASE ELSE 1"
 
 -- # On rows, a NULL in A matches no WHEN, so the simple CASE uses the ELSE (B).

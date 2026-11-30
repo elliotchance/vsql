@@ -186,3 +186,241 @@ fn check_noncharacters(s string) ! {
 		}
 	}
 }
+
+// char_length_units is a <char length units>, which is flagged with T061.
+fn (mut p Parser) char_length_units() !string {
+	units := p.numeric_char_length_units()!
+	p.flag('T061')
+
+	return units
+}
+
+// data_type is a <data type> (a <predefined type>).
+fn (mut p Parser) data_type() !Type {
+	token := p.peek()
+	p.pos++
+	match token {
+		token_character, token_char {
+			if p.accept(token_varying) {
+				return p.varying_type('CHARACTER VARYING', 'T081')!
+			}
+			if p.accept(token_large) {
+				p.expect(token_object)!
+				return p.large_object_type('CHARACTER LARGE OBJECT', true)!
+			}
+			return p.fixed_length_type('CHARACTER')!
+		}
+		token_varchar {
+			return p.varying_type('CHARACTER VARYING', 'T081')!
+		}
+		token_clob {
+			return p.large_object_type('CHARACTER LARGE OBJECT', true)!
+		}
+		token_national, token_nchar, token_nclob {
+			p.flag('F421')
+			if token == token_national {
+				if p.peek() !in [token_character, token_char] {
+					return unhandled()
+				}
+				p.pos++
+			}
+			if token == token_nclob {
+				return p.large_object_type('CHARACTER LARGE OBJECT', true)!
+			}
+			if p.accept(token_varying) {
+				return p.varying_type('CHARACTER VARYING', '')!
+			}
+			if p.accept(token_large) {
+				p.expect(token_object)!
+				return p.large_object_type('CHARACTER LARGE OBJECT', true)!
+			}
+			return p.fixed_length_type('CHARACTER')!
+		}
+		token_binary {
+			if p.accept(token_varying) {
+				p.flag('T021')
+				return p.varying_type('BINARY VARYING', '')!
+			}
+			if p.accept(token_large) {
+				p.expect(token_object)!
+				return p.large_object_type('BINARY LARGE OBJECT', false)!
+			}
+			p.flag('T021')
+			return p.fixed_length_type('BINARY')!
+		}
+		token_varbinary {
+			p.flag('T021')
+			return p.varying_type('BINARY VARYING', '')!
+		}
+		token_blob {
+			return p.large_object_type('BINARY LARGE OBJECT', false)!
+		}
+		token_numeric, token_decimal, token_dec, token_float {
+			name := match token {
+				token_numeric { 'NUMERIC' }
+				token_float { 'FLOAT' }
+				else { 'DECIMAL' }
+			}
+			if !p.accept(token_operator_left_paren) {
+				return new_type(name, 0, 0)
+			}
+			precision := p.unsigned_integer()!
+			mut scale := '0'
+			if token != token_float && p.accept(token_operator_comma) {
+				scale = p.unsigned_integer()!
+			}
+			p.expect(token_operator_right_paren)!
+			return parse_type_with_precision(name, precision, scale)!
+		}
+		token_smallint {
+			return new_type('SMALLINT', 0, 0)
+		}
+		token_integer, token_int {
+			return new_type('INTEGER', 0, 0)
+		}
+		token_bigint {
+			p.flag('T071')
+			return new_type('BIGINT', 0, 0)
+		}
+		token_real {
+			return new_type('REAL', 0, 0)
+		}
+		token_double {
+			p.expect(token_precision)!
+			return new_type('DOUBLE PRECISION', 0, 0)
+		}
+		token_decfloat {
+			p.flag('T076')
+			if !p.accept(token_operator_left_paren) {
+				return new_decfloat_type(max_decfloat_precision)!
+			}
+			precision := p.unsigned_integer()!.int()
+			p.expect(token_operator_right_paren)!
+			return new_decfloat_type(precision)!
+		}
+		token_boolean {
+			p.flag('T031')
+			return new_type('BOOLEAN', 0, 0)
+		}
+		token_date {
+			return new_type('DATE', 0, 0)
+		}
+		token_time, token_timestamp {
+			// A WITH after TIME or TIMESTAMP is always the start of WITH TIME
+			// ZONE, rather than the WITH DATA of a CREATE TABLE AS whose query
+			// ends with a "::TIME" (see %prec TIME_TYPE in grammar.y).
+			is_time := token == token_time
+			mut precision := if is_time { '0' } else { '6' }
+			if p.accept(token_operator_left_paren) {
+				precision = p.unsigned_integer()!
+				p.expect(token_operator_right_paren)!
+				if (is_time && precision.int() != 0) || (!is_time && precision.int() !in [
+					0,
+					6,
+				]) {
+					p.flag('F555')
+				}
+			}
+			mut with_time_zone := false
+			if p.peek() in [token_with, token_without] {
+				with_time_zone = p.peek() == token_with
+				p.pos++
+				p.expect(token_time)!
+				p.expect(token_zone)!
+				p.flag('F411')
+			}
+			if is_time {
+				return parse_time_prec_tz_type(precision, with_time_zone)!
+			}
+			return parse_timestamp_prec_tz_type(precision, with_time_zone)!
+		}
+		token_interval {
+			qualifier := p.interval_qualifier()!
+			p.flag('F052')
+			return new_interval_type(qualifier)
+		}
+		else {
+			return unhandled()
+		}
+	}
+}
+
+// fixed_length_type is a CHARACTER or BINARY type with an optional length,
+// which is 1 by default.
+fn (mut p Parser) fixed_length_type(name string) !Type {
+	if !p.accept(token_operator_left_paren) {
+		return new_type(name, 1, 0)
+	}
+	length := if name == 'BINARY' { p.unsigned_integer()! } else { p.character_length()! }
+	p.expect(token_operator_right_paren)!
+
+	return parse_type_with_length(name, length)!
+}
+
+// varying_type is a CHARACTER VARYING or BINARY VARYING type. Only CHARACTER
+// VARYING can be without a length (T081, feature), which is the maximum.
+fn (mut p Parser) varying_type(name string, feature string) !Type {
+	if !p.accept(token_operator_left_paren) {
+		if feature == '' {
+			return unhandled()
+		}
+		p.flag(feature)
+		return new_type(name, max_character_length, 0)
+	}
+	length := if name == 'BINARY VARYING' { p.unsigned_integer()! } else { p.character_length()! }
+	p.expect(token_operator_right_paren)!
+
+	return parse_type_with_length(name, length)!
+}
+
+// large_object_type is a CHARACTER LARGE OBJECT (T046) or BINARY LARGE OBJECT
+// (T045) type, with an optional <large object length>, whose multiplier (K, M,
+// G, T or P) is a word (ISO/IEC 9075-2:2023, 5.2, <token> and <separator>,
+// Syntax Rules, 10). The length of a
+// CHARACTER LARGE OBJECT can have units (T062).
+fn (mut p Parser) large_object_type(name string, is_character bool) !Type {
+	p.flag(if is_character { 'T046' } else { 'T045' })
+	if !p.accept(token_operator_left_paren) {
+		return new_type(name, 0, 0)
+	}
+	mut length := p.unsigned_integer()!
+	multiplier := match p.peek() {
+		token_k { u64(1024) }
+		token_m { u64(1048576) }
+		token_g { u64(1073741824) }
+		token_t { u64(1099511627776) }
+		token_p { u64(1125899906842624) }
+		else { u64(0) }
+	}
+	if multiplier > 0 {
+		p.pos++
+		length = large_object_length(length, multiplier)
+	}
+	if is_character {
+		length = p.length_units(length)
+	}
+	p.expect(token_operator_right_paren)!
+
+	return parse_large_object_type(name, length)!
+}
+
+// character_length is a <character length>: a length, with units (T062) or
+// not.
+fn (mut p Parser) character_length() !string {
+	return p.length_units(p.unsigned_integer()!)
+}
+
+// length_units is the length followed by CHARACTERS or OCTETS (T062), if
+// there is one.
+fn (mut p Parser) length_units(length string) string {
+	if p.accept(token_characters) {
+		p.flag('T062')
+		return length
+	}
+	if p.accept(token_octets) {
+		p.flag('T062')
+		return '${length} OCTETS'
+	}
+
+	return length
+}

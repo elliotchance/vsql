@@ -16,24 +16,24 @@
 14.1/GR/1.e              implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
 14.1/CR/1                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_2_14_5_scrollable_cursors.sql
 # 14.2, <cursor properties>
-14.2                     partial      vsql/std_2_14_2_cursor_properties.y tests/std_2_14_1_cursors.sql,tests/std_2_14_5_scrollable_cursors.sql only <cursor scrollability> and <cursor holdability>
-14.2/SR/1                implemented  vsql/std_2_14_2_cursor_properties.y tests/std_2_14_1_cursors.sql a cursor's result is found when it's opened, so changes aren't visible through it
-14.2/SR/2                implemented  vsql/std_2_14_2_cursor_properties.y tests/std_2_14_1_cursors.sql
-14.2/SR/3                implemented  vsql/std_2_14_2_cursor_properties.y tests/std_2_14_1_cursors.sql
+14.2                     partial      vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql,tests/std_2_14_5_scrollable_cursors.sql only <cursor scrollability> and <cursor holdability>
+14.2/SR/1                implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql a cursor's result is found when it's opened, so changes aren't visible through it
+14.2/SR/2                implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
+14.2/SR/3                implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
 14.2/SR/4                n/a          - - <cursor returnability> (T471)
 14.2/GR/1                container    - -
-14.2/GR/1.a              implemented  vsql/std_2_14_2_cursor_properties.y tests/std_2_14_1_cursors.sql
-14.2/GR/1.b              implemented  vsql/std_2_14_2_cursor_properties.y tests/std_2_14_1_cursors.sql
-14.2/GR/1.c              implemented  vsql/std_2_14_2_cursor_properties.y tests/std_2_14_1_cursors.sql
+14.2/GR/1.a              implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
+14.2/GR/1.b              implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
+14.2/GR/1.c              implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
 14.2/GR/1.d              n/a          - - <cursor returnability> (T471)
 14.2/CR/1                n/a          - - SENSITIVE (T231)
 14.2/CR/2                n/a          - - INSENSITIVE (F791)
 14.2/CR/3                n/a          - - ASENSITIVE (F791, T231)
-14.2/CR/4                implemented  vsql/std_2_14_2_cursor_properties.y tests/std_2_14_5_scrollable_cursors.sql
+14.2/CR/4                implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_5_scrollable_cursors.sql
 14.2/CR/5                n/a          - - <cursor returnability> (T471)
-14.2/CR/6                implemented  vsql/std_2_14_2_cursor_properties.y tests/std_1_9_6_flagging.sql
+14.2/CR/6                implemented  vsql/std_2_14_1_declare_cursor.v tests/std_1_9_6_flagging.sql
 # 14.3, <cursor specification>
-14.3                     implemented  vsql/std_2_14_3_cursor_specification.y tests/std_2_14_1_cursors.sql
+14.3                     implemented  vsql/std_2_14_3_cursor_specification.v tests/std_2_14_1_cursors.sql
 14.3/SR/1                definition   - -
 14.3/SR/2                definition   - -
 14.3/SR/3                container    - -
@@ -93,7 +93,7 @@
 # 14.5, <fetch statement>
 14.5                     partial      vsql/std_2_14_5_fetch_statement.v tests/std_2_14_1_cursors.sql,tests/std_2_14_5_scrollable_cursors.sql a module can only FETCH NEXT; outside of a module there's no <fetch target list> (V110-01)
 14.5/SR/1                implemented  vsql/std_2_14_7_select_statement_single_row.v vsql/module_test.v every target is a host parameter
-14.5/SR/2                implemented  vsql/std_2_14_5_fetch_statement.y tests/std_2_14_1_cursors.sql
+14.5/SR/2                implemented  vsql/std_2_14_5_fetch_statement.v tests/std_2_14_1_cursors.sql
 14.5/SR/3                implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
 14.5/SR/4                implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
 14.5/SR/5                definition   - -
@@ -146,12 +146,12 @@
 14.5/GR/5.b.ii           implemented  vsql/std_2_14_7_select_statement_single_row.c libvsql/module/test_main.c
 14.5/GR/5.b.iii          implemented  vsql/std_2_14_7_select_statement_single_row.c libvsql/embed/example.sqc
 14.5/GR/6                untestable   - - the values are implementation-dependent
-14.5/CR/1                implemented  vsql/std_2_14_5_fetch_statement.y tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
-14.5/CR/2                implemented  vsql/std_2_14_5_fetch_statement.y tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
-14.5/CR/3                implemented  vsql/std_2_14_5_fetch_statement.y tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
-14.5/CR/4                implemented  vsql/std_2_14_5_fetch_statement.y tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
-14.5/CR/5                implemented  vsql/std_2_14_5_fetch_statement.y tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
-14.5/CR/6                implemented  vsql/std_2_14_5_fetch_statement.y tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
+14.5/CR/1                implemented  vsql/std_2_14_5_fetch_statement.v tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
+14.5/CR/2                implemented  vsql/std_2_14_5_fetch_statement.v tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
+14.5/CR/3                implemented  vsql/std_2_14_5_fetch_statement.v tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
+14.5/CR/4                implemented  vsql/std_2_14_5_fetch_statement.v tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
+14.5/CR/5                implemented  vsql/std_2_14_5_fetch_statement.v tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
+14.5/CR/6                implemented  vsql/std_2_14_5_fetch_statement.v tests/std_1_9_6_flagging.sql,tests/std_2_14_5_scrollable_cursors.sql
 # 14.6, <closestatement>
 14.6                     implemented  vsql/std_2_14_6_close_statement.v tests/std_2_14_1_cursors.sql
 14.6/SR/1                implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
@@ -226,7 +226,7 @@
 14.8/SR/9                n/a          - - ONLY (S111)
 14.8/SR/10               implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
 14.8/SR/11               container    - -
-14.8/SR/11.a             implemented  vsql/std_2_14_8_delete_statement_positioned.y tests/std_2_14_9_delete_update_correlation_name.sql
+14.8/SR/11.a             implemented  vsql/std_2_14_8_delete_statement_positioned.v tests/std_2_14_9_delete_update_correlation_name.sql
 14.8/SR/11.b             implemented  vsql/std_2_14_8_delete_statement_positioned.v tests/std_2_14_1_cursors.sql
 14.8/AR/1                container    - -
 14.8/AR/1.a              n/a          - - there are no users or privileges (#732)
@@ -240,7 +240,7 @@
 14.9/SR/2                definition   - -
 14.9/SR/3                implemented  vsql/std_2_14_9_delete_statement_searched.v tests/std_2_11_32_updatable_views.sql
 14.9/SR/4                n/a          - - triggers (T211)
-14.9/SR/5                implemented  vsql/std_2_14_9_delete_statement_searched.y tests/std_2_14_9_delete.sql
+14.9/SR/5                implemented  vsql/std_2_14_9_delete_statement_searched.v tests/std_2_14_9_delete.sql
 14.9/SR/6                n/a          - - SQL-invoked routines (T321)
 14.9/SR/6.a              n/a          - - system-versioned tables (T180)
 14.9/SR/6.b              definition   - -
@@ -253,7 +253,7 @@
 14.9/SR/7.b              definition   - -
 14.9/SR/8                n/a          - - triggers (T211)
 14.9/SR/9                container    - -
-14.9/SR/9.a              implemented  vsql/std_2_14_9_delete_statement_searched.y tests/std_2_14_9_delete_update_correlation_name.sql
+14.9/SR/9.a              implemented  vsql/std_2_14_9_delete_statement_searched.v tests/std_2_14_9_delete_update_correlation_name.sql
 14.9/SR/9.b              implemented  vsql/std_2_14_9_delete_statement_searched.v tests/std_2_14_9_delete.sql
 14.9/SR/10               implemented  vsql/std_2_14_9_delete_statement_searched.v tests/std_2_14_9_delete.sql
 14.9/AR/1                container    - -
@@ -341,7 +341,7 @@
 14.11/SR/15              implemented  vsql/std_2_14_11_insert_statement.v tests/std_2_14_11_insert.sql
 14.11/SR/16              implemented  vsql/std_2_14_11_insert_statement.v tests/std_2_14_11_insert.sql
 14.11/SR/17              n/a          - - triggers (T211)
-14.11/SR/18              implemented  vsql/std_2_14_11_insert_statement.y tests/std_2_14_11_insert_from_query.sql
+14.11/SR/18              implemented  vsql/std_2_14_11_insert_statement.v tests/std_2_14_11_insert_from_query.sql
 14.11/AR/1               container    - -
 14.11/AR/1.a             n/a          - - there are no users or privileges (#732)
 14.11/AR/1.b             n/a          - - there are no users or privileges (#732)
@@ -376,9 +376,9 @@
 14.11/CR/1               container    - -
 14.11/CR/1.a             partial      vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql not after a dynamic parameter
 14.11/CR/1.b             n/a          - - external routines (T321)
-14.11/CR/2               implemented  vsql/std_2_14_11_insert_statement.y tests/std_2_14_11_insert_default_values.sql
+14.11/CR/2               implemented  vsql/std_2_14_11_insert_statement.v tests/std_2_14_11_insert_default_values.sql
 14.11/CR/3               n/a          - - structured types (S024)
-14.11/CR/4               implemented  vsql/std_2_14_11_insert_statement.y tests/std_1_9_6_flagging.sql
+14.11/CR/4               implemented  vsql/std_2_14_11_insert_statement.v tests/std_1_9_6_flagging.sql
 # 14.12, <merge statement>
 14.12                    n/a          - - MERGE (F312)
 14.12/SR/1               n/a          - - MERGE (F312)
@@ -528,7 +528,7 @@
 14.13/SR/9               n/a          - - ONLY (S111)
 14.13/SR/10              implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
 14.13/SR/11              container    - -
-14.13/SR/11.a            implemented  vsql/std_2_14_13_update_statement_positioned.y tests/std_2_14_9_delete_update_correlation_name.sql
+14.13/SR/11.a            implemented  vsql/std_2_14_13_update_statement_positioned.v tests/std_2_14_9_delete_update_correlation_name.sql
 14.13/SR/11.b            implemented  vsql/std_2_14_13_update_statement_positioned.v tests/std_2_14_1_cursors.sql
 14.13/SR/12              implemented  vsql/std_2_14_13_update_statement_positioned.v tests/std_2_14_1_cursors.sql
 14.13/SR/13              implemented  vsql/std_2_14_13_update_statement_positioned.v tests/std_2_14_1_cursors_sort_keys.sql
@@ -546,7 +546,7 @@
 14.14/SR/2               definition   - -
 14.14/SR/3               implemented  vsql/std_2_14_14_update_statement_searched.v tests/std_2_11_32_updatable_views.sql
 14.14/SR/4               n/a          - - triggers (T211)
-14.14/SR/5               implemented  vsql/std_2_14_14_update_statement_searched.y tests/std_2_14_14_update.sql
+14.14/SR/5               implemented  vsql/std_2_14_14_update_statement_searched.v tests/std_2_14_14_update.sql
 14.14/SR/6               n/a          - - SQL-invoked routines (T321)
 14.14/SR/6.a             n/a          - - system-versioned tables (T180)
 14.14/SR/6.b             definition   - -
@@ -561,7 +561,7 @@
 14.14/SR/7.b             definition   - -
 14.14/SR/8               n/a          - - triggers (T211)
 14.14/SR/9               container    - -
-14.14/SR/9.a             implemented  vsql/std_2_14_14_update_statement_searched.y tests/std_2_14_9_delete_update_correlation_name.sql
+14.14/SR/9.a             implemented  vsql/std_2_14_14_update_statement_searched.v tests/std_2_14_9_delete_update_correlation_name.sql
 14.14/SR/9.b             implemented  vsql/std_2_14_14_update_statement_searched.v tests/std_2_14_14_update.sql
 14.14/SR/10              implemented  vsql/std_2_14_14_update_statement_searched.v tests/std_2_14_14_update.sql
 14.14/AR/1               container    - -

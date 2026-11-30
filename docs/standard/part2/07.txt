@@ -20,23 +20,23 @@
 7.1/GR/3.a               implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_3_values.sql
 7.1/GR/3.b               implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_3_values.sql,tests/std_2_7_1_values_without_row.sql
 7.1/GR/3.c               implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_14_11_insert.sql
-7.1/CR/1                 implemented  vsql/std_2_7_1_row_value_constructor.y tests/std_1_9_6_flagging.sql
+7.1/CR/1                 implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_1_9_6_flagging.sql
 7.1/CR/2                 n/a          - - row types (T051); ROW can't be used in the VALUES of an INSERT
-7.1/CR/3                 implemented  vsql/std_2_7_1_row_value_constructor.y tests/std_1_9_6_flagging.sql,tests/std_2_8_2_row_comparison.sql
+7.1/CR/3                 implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_1_9_6_flagging.sql,tests/std_2_8_2_row_comparison.sql
 7.1/CR/4                 implemented  vsql/std_2_7_19_subquery.v tests/std_2_7_19_row_subquery.sql
-7.1/CR/5                 implemented  vsql/std_1_9_6_sql_flagger.v,vsql/std_2_7_1_row_value_constructor.y tests/std_2_7_1_boolean_predicand_flagging.sql,tests/std_1_9_6_flagging_predicands.sql a value that is only a column reference is flagged by the BOOLEAN of its column instead
+7.1/CR/5                 implemented  vsql/std_1_9_6_sql_flagger.v,vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_1_boolean_predicand_flagging.sql,tests/std_1_9_6_flagging_predicands.sql a value that is only a column reference is flagged by the BOOLEAN of its column instead
 7.1/CR/6                 n/a          - - row and table constructors (F641); a contextually typed row value constructor can only be in a VALUES
 # 7.2, <row value expression>
-7.2                      implemented  vsql/std_2_7_2_row_value_expression.y tests/std_2_7_3_values.sql
+7.2                      implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_3_values.sql
 7.2/SR/1                 n/a          - - row types (T051)
-7.2/SR/2                 implemented  vsql/std_2_7_2_row_value_expression.y tests/std_2_7_3_values.sql
-7.2/SR/3                 implemented  vsql/std_2_7_2_row_value_expression.y tests/std_2_7_3_values.sql
-7.2/SR/4                 implemented  vsql/std_2_7_2_row_value_expression.y tests/std_2_7_3_values.sql
+7.2/SR/2                 implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_3_values.sql
+7.2/SR/3                 implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_3_values.sql
+7.2/SR/4                 implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_3_values.sql
 7.2/GR/1                 n/a          - - row types (T051)
-7.2/GR/2                 implemented  vsql/std_2_7_2_row_value_expression.y tests/std_2_7_3_values.sql
-7.2/GR/3                 implemented  vsql/std_2_7_2_row_value_expression.y tests/std_2_7_3_values.sql
-7.2/GR/4                 implemented  vsql/std_2_7_2_row_value_expression.y tests/std_2_7_3_values.sql
-7.2/GR/5                 implemented  vsql/std_2_7_2_row_value_expression.y tests/std_2_7_3_values.sql
+7.2/GR/2                 implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_3_values.sql
+7.2/GR/3                 implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_3_values.sql
+7.2/GR/4                 implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_3_values.sql
+7.2/GR/5                 implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_2_7_3_values.sql
 7.2/CR/1                 n/a          - - row types (T051)
 # 7.3, <table value constructor>
 7.3                      implemented  vsql/std_2_7_3_table_value_constructor.v tests/std_2_7_3_values.sql
@@ -45,30 +45,30 @@
 7.3/SR/3                 implemented  vsql/std_2_7_3_table_value_constructor.v tests/std_2_7_3_values.sql
 7.3/GR/1                 n/a          - - row types (T051); a row can't be NULL
 7.3/GR/2                 implemented  vsql/std_2_7_3_table_value_constructor.v tests/std_2_7_3_values.sql
-7.3/CR/1                 implemented  vsql/std_2_7_1_row_value_constructor.y tests/std_1_9_6_flagging.sql
-7.3/CR/2                 implemented  vsql/std_2_7_3_table_value_constructor.y tests/std_1_9_6_flagging.sql
+7.3/CR/1                 implemented  vsql/std_2_7_1_row_value_constructor.v tests/std_1_9_6_flagging.sql
+7.3/CR/2                 implemented  vsql/std_2_7_3_table_value_constructor.v tests/std_1_9_6_flagging.sql
 # 7.4, <table expression>
 7.4                      implemented  vsql/std_2_7_4_table_expression.v tests/std_2_7_12_select_where.sql
 7.4/SR/1                 implemented  vsql/std_2_7_4_table_expression.v tests/std_2_7_12_select_where.sql
 7.4/SR/2                 definition   - -
 7.4/GR/1                 implemented  vsql/std_2_7_4_table_expression.v tests/std_2_7_12_select_where.sql
 # 7.5, <from clause>
-7.5                      implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_5_from_comma.sql
+7.5                      implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_5_from_comma.sql
 7.5/SR/1                 definition   - -
 7.5/SR/2                 implemented  vsql/planner.v tests/std_2_7_5_from_comma.sql
 7.5/SR/3                 n/a          - - data change delta tables (T495)
 7.5/SR/4                 container    - -
-7.5/SR/4.a               implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_12_select_where.sql
-7.5/SR/4.a.i             implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_12_select_where.sql
-7.5/SR/4.a.ii            implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_12_select_where.sql
+7.5/SR/4.a               implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_12_select_where.sql
+7.5/SR/4.a.i             implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_12_select_where.sql
+7.5/SR/4.a.ii            implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_12_select_where.sql
 7.5/SR/4.b               container    - -
-7.5/SR/4.b.i             implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_5_from_comma.sql
-7.5/SR/4.b.ii            implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_5_from_comma.sql
-7.5/SR/4.b.ii.1          implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_5_from_comma.sql
-7.5/SR/4.b.ii.2          implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_5_from_comma.sql
-7.5/SR/4.b.ii.3          implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_5_from_comma.sql
+7.5/SR/4.b.i             implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_5_from_comma.sql
+7.5/SR/4.b.ii            implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_5_from_comma.sql
+7.5/SR/4.b.ii.1          implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_5_from_comma.sql
+7.5/SR/4.b.ii.2          implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_5_from_comma.sql
+7.5/SR/4.b.ii.3          implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_5_from_comma.sql
 7.5/SR/4.b.ii.3.A        n/a          - - domains (F251)
-7.5/SR/4.b.ii.3.B        implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_5_from_comma.sql
+7.5/SR/4.b.ii.3.B        implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_5_from_comma.sql
 7.5/SR/5                 implemented  vsql/planner.v tests/std_2_7_6_correlation_name.sql
 7.5/SR/5.a               implemented  vsql/planner.v tests/std_2_7_6_correlation_name.sql
 7.5/SR/5.b               implemented  vsql/planner.v tests/std_2_7_6_correlation_name.sql
@@ -87,12 +87,12 @@
 7.5/SR/6.e               implemented  vsql/planner.v tests/std_2_7_6_correlation_name.sql
 7.5/SR/6.f               implemented  vsql/planner.v tests/std_2_7_6_correlation_name.sql
 7.5/SR/6.g               implemented  vsql/planner.v tests/std_2_7_6_correlation_name.sql
-7.5/GR/1                 implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_12_select_where.sql
-7.5/GR/1.a               implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_12_select_where.sql
+7.5/GR/1                 implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_12_select_where.sql
+7.5/GR/1.a               implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_12_select_where.sql
 7.5/GR/1.b               implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_5_from_comma.sql
 7.5/GR/1.b.i             implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_5_from_comma.sql
 7.5/GR/1.b.ii            implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_5_from_comma.sql
-7.5/GR/2                 implemented  vsql/std_2_7_5_from_clause.y tests/std_2_7_12_select_where.sql
+7.5/GR/2                 implemented  vsql/std_2_7_5_from_clause.v tests/std_2_7_12_select_where.sql
 # 7.6, <table reference>
 7.6                      implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_6_correlation_name.sql
 7.6/SR/1                 n/a          - - system-versioned tables (T180)
@@ -351,9 +351,9 @@
 7.6/CR/2.a               n/a          - - arrays (S091)
 7.6/CR/2.b               n/a          - - arrays (S091) and multisets (S271)
 7.6/CR/3                 n/a          - - LATERAL (T491)
-7.6/CR/4                 implemented  vsql/std_2_7_17_query_expression.y tests/std_1_9_6_flagging.sql
+7.6/CR/4                 implemented  vsql/std_2_7_17_query_expression.v tests/std_1_9_6_flagging.sql
 7.6/CR/5                 n/a          - - ONLY (S111)
-7.6/CR/6                 implemented  vsql/std_2_7_6_table_reference.y tests/std_1_9_6_flagging.sql
+7.6/CR/6                 implemented  vsql/std_2_7_6_table_reference.v tests/std_1_9_6_flagging.sql
 7.6/CR/7                 n/a          - - table functions (T326)
 7.6/CR/8                 n/a          - - sampling (T613)
 7.6/CR/9                 n/a          - - triggers (T211)
@@ -501,7 +501,7 @@
 7.10/SR/2                n/a          - - data change delta tables (T495)
 7.10/SR/3                definition   - -
 7.10/SR/4                n/a          - - LATERAL (T491)
-7.10/SR/5                implemented  vsql/std_2_7_6_table_reference.y tests/std_2_7_10_inner_join.sql
+7.10/SR/5                implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_10_inner_join.sql
 7.10/SR/6                implemented  vsql/planner.v tests/std_2_6_9_aggregate_placement.sql
 7.10/SR/7                n/a          - - window functions (T611)
 7.10/SR/8                implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_inner_join.sql
@@ -583,7 +583,7 @@
 7.10/AR/1.b.ii           n/a          - - privileges (E081, #732)
 7.10/AR/1.b.iii          n/a          - - privileges (E081, #732)
 7.10/GR/1                container    - -
-7.10/GR/1.a              implemented  vsql/std_2_7_10_joined_table.y tests/std_2_7_10_cross_join.sql
+7.10/GR/1.a              implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_cross_join.sql
 7.10/GR/1.b              implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_inner_join.sql
 7.10/GR/1.c              implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_join_using.sql
 7.10/GR/1.c.i            implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_join_using.sql
@@ -638,9 +638,9 @@
 7.10/GR/6.a.v.5          implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_join_using.sql
 7.10/GR/6.a.vi           implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_join_using.sql
 7.10/GR/6.b              implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_inner_join.sql
-7.10/CR/1                implemented  vsql/std_2_7_10_joined_table.y tests/std_2_7_10_cross_join.sql
-7.10/CR/2                implemented  vsql/std_2_7_10_joined_table.y tests/std_2_7_10_natural_join.sql
-7.10/CR/3                implemented  vsql/std_2_7_10_joined_table.y tests/std_2_7_10_full_join.sql
+7.10/CR/1                implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_cross_join.sql
+7.10/CR/2                implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_natural_join.sql
+7.10/CR/3                implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_full_join.sql
 7.10/CR/4                missing      - - #1466 LOB columns can be joined, but F402 isn't flagged (there are no arrays or multisets)
 7.10/CR/5                n/a          - - partitioned join tables (F403)
 7.10/CR/6                n/a          - - join correlation names (F404)
@@ -789,10 +789,10 @@
 7.11/CR/9                n/a          - - JSON_TABLE (T824)
 7.11/CR/10               n/a          - - JSON_TABLE (T824)
 # 7.12, <where clause>
-7.12                     implemented  vsql/std_2_7_12_where_clause.y tests/std_2_7_12_select_where.sql
+7.12                     implemented  vsql/std_2_7_4_table_expression.v tests/std_2_7_12_select_where.sql
 7.12/SR/1                implemented  vsql/planner.v tests/std_2_7_19_correlated_subquery.sql
 7.12/SR/2                n/a          - - window functions (T611)
-7.12/GR/1                implemented  vsql/std_2_7_12_where_clause.y tests/std_2_7_12_select_where.sql
+7.12/GR/1                implemented  vsql/std_2_7_4_table_expression.v tests/std_2_7_12_select_where.sql
 7.12/GR/2                implemented  vsql/std_2_8_21_search_condition.v tests/std_2_7_12_select_where.sql
 7.12/CR/1                partial      vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql not after a dynamic parameter, or in the VALUES of an INSERT, or when the aggregate function is only in a subquery of the derived column
 # 7.13, <groupbyclause>
@@ -896,7 +896,7 @@
 7.13/CR/7                n/a          - - GROUPING SETS (T432)
 7.13/CR/8                n/a          - - GROUP BY DISTINCT (T434)
 # 7.14, <having clause>
-7.14                     implemented  vsql/std_2_7_14_having_clause.y tests/std_2_7_14_having.sql
+7.14                     implemented  vsql/std_2_7_4_table_expression.v tests/std_2_7_14_having.sql
 7.14/SR/1                implemented  vsql/planner.v tests/std_2_7_14_having.sql
 7.14/SR/2                definition   - -
 7.14/SR/3                implemented  vsql/planner.v tests/std_2_7_14_having.sql
@@ -1118,11 +1118,11 @@
 7.16/SR/5.b              definition   - -
 7.16/SR/6                n/a          - - window functions (T611)
 7.16/SR/7                container    - -
-7.16/SR/7.a              implemented  vsql/std_2_7_16_query_specification.y tests/std_2_8_10_exists_predicate.sql
-7.16/SR/7.b              implemented  vsql/std_2_7_16_query_specification.y tests/std_2_7_16_select_list_asterisk.sql
+7.16/SR/7.a              implemented  vsql/std_2_7_16_query_specification.v tests/std_2_8_10_exists_predicate.sql
+7.16/SR/7.b              implemented  vsql/std_2_7_16_query_specification.v tests/std_2_7_16_select_list_asterisk.sql
 7.16/SR/8                implemented  vsql/std_2_7_16_query_specification.v tests/std_2_7_16_select_distinct.sql
 7.16/SR/9                n/a          - - row types (T051); there is no <all fields reference>
-7.16/SR/10               implemented  vsql/std_2_7_16_query_specification.y tests/std_2_7_16_select_list_asterisk.sql
+7.16/SR/10               implemented  vsql/std_2_7_16_query_specification.v tests/std_2_7_16_select_list_asterisk.sql
 7.16/SR/10.a             definition   - -
 7.16/SR/10.b             definition   - -
 7.16/SR/10.c             definition   - -
@@ -1290,9 +1290,9 @@
 7.17/SR/3.j.xi.2         definition   - -
 7.17/SR/3.j.xi.3         definition   - -
 7.17/SR/3.k              n/a          - - SEARCH and CYCLE (#1786)
-7.17/SR/4                implemented  vsql/std_2_7_17_query_expression.y tests/std_2_7_17_explicit_table.sql
+7.17/SR/4                implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_explicit_table.sql
 7.17/SR/5                definition   - -
-7.17/SR/6                implemented  vsql/std_2_7_17_query_expression.y tests/std_2_7_17_union_except.sql,tests/std_2_7_17_intersect.sql
+7.17/SR/6                implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_union_except.sql,tests/std_2_7_17_intersect.sql
 7.17/SR/7                implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
 7.17/SR/7.a              implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_14_1_cursors.sql
 7.17/SR/7.b              implemented  vsql/std_2_14_1_declare_cursor.v tests/std_2_7_17_intersect.sql
@@ -1314,7 +1314,7 @@
 7.17/SR/12               missing      - - a derived table or WITH query in a view (#1788)
 7.17/SR/13               implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_union_except.sql
 7.17/SR/13.a             implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_union_except.sql
-7.17/SR/13.b             implemented  vsql/std_2_7_17_query_expression.y tests/std_2_7_17_explicit_table.sql
+7.17/SR/13.b             implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_explicit_table.sql
 7.17/SR/13.c             implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_3_values.sql
 7.17/SR/14               implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_union_except.sql
 7.17/SR/14.a             implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_union_except.sql
@@ -1473,22 +1473,22 @@
 7.17/GR/7.b              container    - -
 7.17/GR/7.b.i            implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_offset_fetch.sql
 7.17/GR/7.b.ii           implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_fetch_percent.sql
-7.17/GR/7.b.iii          implemented  vsql/std_2_7_17_query_expression.y tests/std_2_7_17_offset_fetch.sql
+7.17/GR/7.b.iii          implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_offset_fetch.sql
 7.17/GR/7.c              implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_offset_fetch.sql
 7.17/GR/7.d              implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_offset_fetch.sql
 7.17/GR/7.d.i            implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_fetch_with_ties.sql
 7.17/GR/7.d.ii           implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_offset_fetch.sql
-7.17/CR/1                implemented  vsql/std_2_7_17_query_expression.y tests/std_1_9_6_flagging.sql
+7.17/CR/1                implemented  vsql/std_2_7_17_query_expression.v tests/std_1_9_6_flagging.sql
 7.17/CR/2                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
-7.17/CR/3                implemented  vsql/std_2_7_17_query_expression.y tests/std_1_9_6_flagging.sql
+7.17/CR/3                implemented  vsql/std_2_7_17_query_expression.v tests/std_1_9_6_flagging.sql
 7.17/CR/4                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
-7.17/CR/5                implemented  vsql/std_2_7_17_query_expression.y tests/std_1_9_6_flagging.sql
-7.17/CR/6                implemented  vsql/std_2_7_17_query_expression.y tests/std_2_7_17_explicit_table.sql
-7.17/CR/7                implemented  vsql/std_2_7_17_query_expression.y tests/std_2_7_17_intersect.sql
-7.17/CR/8                implemented  vsql/std_2_7_17_query_expression.y tests/std_2_7_17_intersect.sql
+7.17/CR/5                implemented  vsql/std_2_7_17_query_expression.v tests/std_1_9_6_flagging.sql
+7.17/CR/6                implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_explicit_table.sql
+7.17/CR/7                implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_intersect.sql
+7.17/CR/8                implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_intersect.sql
 7.17/CR/9                n/a          - - CORRESPONDING (F301)
-7.17/CR/10               implemented  vsql/std_2_7_17_query_expression.y tests/std_1_9_6_flagging.sql,tests/std_2_7_17_intersect.sql
-7.17/CR/11               implemented  vsql/std_2_7_17_query_expression.y tests/std_1_9_6_flagging.sql
+7.17/CR/10               implemented  vsql/std_2_7_17_query_expression.v tests/std_1_9_6_flagging.sql,tests/std_2_7_17_intersect.sql
+7.17/CR/11               implemented  vsql/std_2_7_17_query_expression.v tests/std_1_9_6_flagging.sql
 7.17/CR/12               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
 7.17/CR/13               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
 7.17/CR/14               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
@@ -1500,8 +1500,8 @@
 7.17/CR/20               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
 7.17/CR/21               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
 7.17/CR/22               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
-7.17/CR/23               implemented  vsql/std_2_7_17_query_expression.y tests/std_2_7_17_fetch_percent.sql
-7.17/CR/24               implemented  vsql/std_2_7_17_query_expression.y tests/std_2_7_17_fetch_with_ties.sql
+7.17/CR/23               implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_fetch_percent.sql
+7.17/CR/24               implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_fetch_with_ties.sql
 7.17/CR/25               implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_7_17_order_by_grouped.sql
 # 7.18, <search or cycle clause>
 7.18                     n/a          - - SEARCH and CYCLE (#1786)

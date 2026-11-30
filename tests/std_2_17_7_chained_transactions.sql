@@ -285,8 +285,8 @@ SELECT chain FROM chain;
 
 COMMIT AND;
 ROLLBACK AND NO;
--- error 42601: syntax error: unexpected $end at line 1, column 11 near "COMMIT AND", expecting CHAIN or NO
--- error 42601: syntax error: unexpected $end at line 1, column 16 near "ROLLBACK AND NO", expecting CHAIN
+-- error 42601: syntax error: unexpected end of statement at line 1, column 11 near "COMMIT AND", expecting NO or CHAIN
+-- error 42601: syntax error: unexpected end of statement at line 1, column 16 near "ROLLBACK AND NO", expecting CHAIN
 
 /* flags */
 COMMIT AND CHAIN;

@@ -169,7 +169,7 @@ SELECT constraint_name, delete_rule FROM information_schema.referential_constrai
 CREATE TABLE parent (id INT PRIMARY KEY);
 CREATE TABLE child (id INT REFERENCES parent ON DELETE CASCADE ON DELETE CASCADE);
 -- msg: CREATE TABLE 1
--- error 42601: syntax error: unexpected DELETE at line 1, column 67 near "DELETE CASCADE ON DELETE CASCADE", expecting UPDATE
+-- error 42601: syntax error: unexpected DELETE at line 1, column 67 near "DELETE CASCADE ON DELETE CASCADE", expecting UPDATE or "," or ")"
 
 -- # A row can't be changed by a delete action while another transaction is
 -- # writing it. Once that transaction has finished, its rows are changed too.

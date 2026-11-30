@@ -121,3 +121,160 @@ fn true_condition() BooleanValueExpression {
 		}
 	}
 }
+
+// column_name_list is a <column name list>: column names separated by commas.
+fn (mut p Parser) column_name_list() ![]Identifier {
+	mut columns := []Identifier{}
+	columns << p.column_name()!
+	for p.accept(token_operator_comma) {
+		columns << p.column_name()!
+	}
+
+	return columns
+}
+
+// table_reference is a <table reference>: a table_factor, or a joined table. The
+// joins are left associative, except that the right of a JOIN (with a
+// join_specification) is a whole table_reference, so "a JOIN b JOIN c ON x ON
+// y" is "a JOIN (b JOIN c ON x) ON y".
+fn (mut p Parser) table_reference() !TableReference {
+	mut left := p.table_factor_or_parenthesized_joined_table()!
+	for {
+		match p.peek() {
+			token_cross {
+				p.pos++
+				p.expect(token_join)!
+				// ISO/IEC 9075-2:2023, 7.10, <joined table>, Conformance Rules, 1
+				p.flag('F407')
+				right := new_ref[TableReference](p.table_factor_or_parenthesized_joined_table()!)
+				left = TableReference(new_cross_join(new_ref[TableReference](left), right))
+			}
+			token_natural {
+				p.pos++
+				join_type := p.join_type() or { JoinType.inner }
+				p.expect(token_join)!
+				// ISO/IEC 9075-2:2023, 7.10, <joined table>, Conformance Rules, 2
+				p.flag('F405')
+				right := new_ref[TableReference](p.table_factor_or_parenthesized_joined_table()!)
+				left = TableReference(new_qualified_join(new_ref[TableReference](left), join_type, right,
+					NaturalJoin{}))
+			}
+			token_join, token_inner, token_left, token_right, token_full {
+				join_type := p.join_type() or { JoinType.inner }
+				p.expect(token_join)!
+				right := new_ref[TableReference](p.table_reference()!)
+				left = TableReference(new_qualified_join(new_ref[TableReference](left), join_type, right,
+					p.join_specification()!))
+			}
+			else {
+				return left
+			}
+		}
+	}
+}
+
+// table_factor_or_parenthesized_joined_table is a table_factor, or a joined
+// table in parentheses. A query in parentheses is a <derived table>, unless
+// it's followed by something other than a right parenthesis, such as "((SELECT
+// 1) AS t JOIN u ON TRUE)", so it's tried first (see parenthesized).
+fn (mut p Parser) table_factor_or_parenthesized_joined_table() !TableReference {
+	if p.peek() != token_operator_left_paren {
+		return TableReference(p.table_primary()!)
+	}
+	if p.at_subquery(0) {
+		mark := p.mark()
+		if primary := p.table_primary() {
+			return TableReference(primary)
+		} else {
+			if err !is ParseUnhandled {
+				return err
+			}
+		}
+		p.reset(mark)
+	}
+
+	return TableReference(p.parenthesized_joined_table()!)
+}
+
+// parenthesized_joined_table is a joined table in parentheses (it can't be only
+// a table_factor), with any number of parentheses.
+fn (mut p Parser) parenthesized_joined_table() !QualifiedJoin {
+	p.expect(token_operator_left_paren)!
+	reference := p.table_reference()!
+	p.expect(token_operator_right_paren)!
+	if reference is QualifiedJoin {
+		return reference
+	}
+
+	return unhandled()
+}
+
+// table_primary is a <table primary>: a table (or query name), a table function
+// or a derived table, with a correlation name or not. A derived table without
+// a name isn't in the standard (V204-01).
+fn (mut p Parser) table_primary() !TablePrimary {
+	if p.peek() == token_operator_left_paren {
+		// ISO/IEC 9075-2:2023, 7.6, <table reference>, Conformance Rules, 6
+		subquery := p.table_subquery()!
+		p.flag('F591')
+		correlation := p.correlation_or_recognition()!
+		if correlation.name.sub_entity_name == '' {
+			// ISO/IEC 9075-2:2023, 7.6, <table reference>, Format
+			p.flag(vsql_derived_table_without_name)
+			return subquery
+		}
+		return TablePrimary{
+			body:        subquery.body
+			correlation: correlation
+		}
+	}
+
+	// A function call in FROM, such as GENERATE_SERIES(1, 3), is a vsql
+	// extension (see TableFunction). Its name can't be qualified, since "FROM
+	// a.b" is a table until the "(" that follows it.
+	if p.peek_at(1) == token_operator_left_paren {
+		name := new_function_identifier(p.identifier()!.identifier)!
+		function := TableFunction{
+			name: name
+			args: p.sql_argument_list()!
+		}
+		return TablePrimary{
+			body:        function
+			correlation: p.correlation_or_recognition()!
+		}
+	}
+
+	name := p.table_name()!
+	correlation := p.correlation_or_recognition()!
+
+	return p.table_or_query_name_primary(name, correlation)
+}
+
+// correlation_or_recognition is the optional correlation name of a table, and
+// its column names. The lexer can't tell that an ILIKE is a name when it's
+// followed by a left parenthesis (see is_ilike_operator), but it can't be an
+// operator here.
+fn (mut p Parser) correlation_or_recognition() !Correlation {
+	mut name := Identifier{}
+	if p.peek() == token_operator_ilike && p.peek_at(1) == token_operator_left_paren {
+		p.pos++
+		name = new_column_identifier('ILIKE')!
+	} else if p.accept(token_as) || p.at_identifier() {
+		name = p.correlation_name()!
+	} else {
+		return Correlation{}
+	}
+
+	if !p.accept(token_operator_left_paren) {
+		return Correlation{
+			name: name
+		}
+	}
+	columns := p.column_name_list()!
+	p.expect(token_operator_right_paren)!
+
+	return Correlation{
+		name:    name
+		columns: columns
+	}
+}

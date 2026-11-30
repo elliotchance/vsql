@@ -378,3 +378,37 @@ fn next_like_char(chars []LikeValueChar, i int) int {
 
 	return next
 }
+
+// character_like_predicate_part_2 is the rest of a <character like predicate>.
+// A pattern or escape character that isn't a <character value specification>
+// needs F281, and so does the left if it isn't a column (if check_left). ILIKE
+// isn't in the standard (V303-01).
+//
+// ISO/IEC 9075-2:2023, 8.5, <like predicate>, Conformance Rules, 1
+fn (mut p Parser) character_like_predicate_part_2(left RowValueConstructorPredicand, check_left bool) !CharacterLikePredicate {
+	if check_left && !is_column_reference(left) {
+		p.flag('F281')
+	}
+	not := p.accept(token_not)
+	insensitive := p.peek() == token_operator_ilike
+	if insensitive {
+		p.flag(vsql_ilike)
+		p.pos++
+	} else {
+		p.expect(token_like)!
+	}
+	pattern := p.character_value_expression()!
+	if !is_character_value_specification(pattern) {
+		p.flag('F281')
+	}
+	mut escape := ?&CharacterValueExpression(none)
+	if p.accept(token_escape) {
+		e := p.character_value_expression()!
+		if !is_character_value_specification(e) {
+			p.flag('F281')
+		}
+		escape = new_ref[CharacterValueExpression](e)
+	}
+
+	return CharacterLikePredicate{left, pattern, escape, not, insensitive}
+}

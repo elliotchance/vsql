@@ -360,3 +360,48 @@ fn join_equalities(common_columns []CommonColumn) BooleanValueExpression {
 fn new_boolean_and(term &BooleanTerm, factor BooleanTest) BooleanTerm {
 	return BooleanTerm{term, factor}
 }
+
+// join_type is a <join type>, or none if there isn't one (which is INNER).
+// FULL is flagged with F406.
+//
+// ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 5
+// ISO/IEC 9075-2:2023, 7.10, <joined table>, Conformance Rules, 3
+fn (mut p Parser) join_type() ?JoinType {
+	join_type := match p.peek() {
+		token_inner {
+			p.pos++
+			return JoinType.inner
+		}
+		token_left {
+			JoinType.left
+		}
+		token_right {
+			JoinType.right
+		}
+		token_full {
+			p.flag('F406')
+			JoinType.full
+		}
+		else {
+			return none
+		}
+	}
+	p.pos++
+	p.accept(token_outer)
+
+	return join_type
+}
+
+// join_specification is a <join specification>: ON and a search condition, or
+// USING and column names.
+fn (mut p Parser) join_specification() !JoinSpecification {
+	if p.accept(token_on) {
+		return JoinSpecification(p.search_condition()!)
+	}
+	p.expect(token_using)!
+	p.expect(token_operator_left_paren)!
+	columns := p.column_name_list()!
+	p.expect(token_operator_right_paren)!
+
+	return JoinSpecification(columns)
+}

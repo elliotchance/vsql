@@ -513,19 +513,19 @@ fn view_dump_order(views []View) []View {
 		// The query was tokenized when the view was created. A name that's a
 		// non-reserved word (such as T) is the token of the word.
 		for token in tokenize(view.query) or { []Token{} } {
-			match token.value {
-				IdentifierChain {
-					name := token.value.identifier
+			match token.token {
+				token_literal_identifier {
+					name := token.identifier(view.query)
 					view_names << if name.starts_with('"') {
 						name[1..name.len - 1]
 					} else {
 						name.to_upper()
 					}
 				}
-				string {
-					view_names << token.value
+				token_literal_string, token_literal_binary {}
+				else {
+					view_names << token.string_value()
 				}
-				else {}
 			}
 		}
 		names << view_names

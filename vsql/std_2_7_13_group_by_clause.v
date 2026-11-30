@@ -305,3 +305,16 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 
 	return final_rows
 }
+
+// grouping_element_list is the <grouping element>s of a <group by clause>,
+// which are only column references. There's no ROLLUP, CUBE, GROUPING SETS or
+// empty grouping set (T431), and no GROUP BY DISTINCT (T434).
+fn (mut p Parser) grouping_element_list() ![]Identifier {
+	mut list := []Identifier{}
+	list << p.column_reference()!
+	for p.accept(token_operator_comma) {
+		list << p.column_reference()!
+	}
+
+	return list
+}

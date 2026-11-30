@@ -75,3 +75,14 @@ fn (conn Connection) catalog_named(value string) ?string {
 
 	return none
 }
+
+// set_catalog_statement is a <set catalog statement>, which is flagged with F651
+// and F761.
+fn (mut p Parser) set_catalog_statement() !Stmt {
+	p.expect(token_set)!
+	p.expect(token_catalog)!
+	p.flag('F651')
+	p.flag('F761')
+
+	return Stmt(SetCatalogStatement{p.value_specification()!})
+}

@@ -18,20 +18,6 @@ struct DefaultClause {
 	text   string
 }
 
-// written_default_option is the text of the <default option> that the parser
-// has just read, from the token after DEFAULT (which can't be in a <default
-// option>).
-fn written_default_option(mut yylex YYLexer, has_lookahead bool) string {
-	l := yylex as Lexer
-	last := l.last_token(has_lookahead)
-	mut first := last
-	for l.tokens[first - 1].token != token_default {
-		first--
-	}
-
-	return l.written_text(first, last)
-}
-
 // str returns the SQL for the default, after it's been parsed.
 fn (o DefaultOption) str() string {
 	return match o {
@@ -147,4 +133,44 @@ fn keeps_significant_digits(mut conn Connection, v Value, t Type) bool {
 	stored := cast(mut conn, '', v, t) or { return false }
 
 	return compare(conn, v, stored) or { return false } == .is_equal
+}
+
+// default_clause is a <default clause>, with the text of its <default option>
+// as it was written (see Column.default_text).
+fn (mut p Parser) default_clause() !DefaultClause {
+	p.expect(token_default)!
+	first := p.pos
+	option := p.default_option()!
+
+	return DefaultClause{
+		option: option
+		text:   p.written_text(first, p.pos - 1)
+	}
+}
+
+// default_option is a <default option>.
+fn (mut p Parser) default_option() !DefaultOption {
+	token := p.peek()
+	if is_datetime_value_function(token) {
+		return DefaultOption(p.datetime_value_function()!)
+	}
+	match token {
+		token_current_catalog {
+			p.pos++
+			p.flag('F762')
+			return DefaultOption(CurrentCatalog{})
+		}
+		token_current_schema {
+			p.pos++
+			p.flag('F763')
+			return DefaultOption(CurrentSchema{})
+		}
+		token_null {
+			p.pos++
+			return DefaultOption(NullSpecification{})
+		}
+		else {
+			return DefaultOption(p.literal()!)
+		}
+	}
 }

@@ -145,3 +145,17 @@ fn overlaps_period(conn &Connection, d Value, e Value) !(Value, Value) {
 fn overlaps_truth(conn &Connection, op ComparisonOperator, x Value, y Value) !Truth {
 	return op.truth(compare(conn, x, y)!)
 }
+
+// overlaps_predicate_part_2 is the rest of an <overlaps predicate>, which is
+// flagged with F053.
+//
+// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, Conformance Rules, 1
+fn (mut p Parser) overlaps_predicate_part_2(left RowValueConstructorPredicand) !OverlapsPredicate {
+	p.expect(token_overlaps)!
+	p.flag('F053')
+
+	return OverlapsPredicate{
+		left:  left
+		right: p.row_value_predicand(p.operand()!)!
+	}
+}

@@ -28,3 +28,13 @@ fn (e ExistsPredicate) compile(mut c Compiler) !CompileResult {
 		contains_agg: plan.contains_agg
 	}
 }
+
+// exists_predicate is an <exists predicate> (see flag_exists).
+fn (mut p Parser) exists_predicate() !ExistsPredicate {
+	p.expect(token_exists)!
+	subquery := p.table_subquery()!
+	query := subquery.body as QueryExpression
+	p.flag_exists(query)
+
+	return ExistsPredicate{new_subquery(query)}
+}

@@ -176,3 +176,36 @@ fn (mut o ValuesOperation) execute(_ []Row) ![]Row {
 
 	return rows
 }
+
+// contextually_typed_table_value_constructor is a <contextually typed table
+// value constructor>: VALUES and its rows. Each row after the first is
+// flagged with F641.
+//
+// ISO/IEC 9075-2:2023, 7.3, <table value constructor>, Conformance Rules, 1
+fn (mut p Parser) contextually_typed_table_value_constructor() ![]ContextuallyTypedRowValueConstructor {
+	p.expect(token_values)!
+	mut rows := []ContextuallyTypedRowValueConstructor{}
+	rows << p.contextually_typed_row_value_constructor()!
+	for p.accept(token_operator_comma) {
+		p.flag('F641')
+		rows << p.contextually_typed_row_value_constructor()!
+	}
+
+	return rows
+}
+
+// table_value_constructor is a <table value constructor> that's a query, which
+// is flagged with F641.
+//
+// ISO/IEC 9075-2:2023, 7.3, <table value constructor>, Conformance Rules, 2
+fn (mut p Parser) table_value_constructor() ![]RowValueConstructor {
+	p.expect(token_values)!
+	p.flag('F641')
+	mut rows := []RowValueConstructor{}
+	rows << p.row_value_constructor()!
+	for p.accept(token_operator_comma) {
+		rows << p.row_value_constructor()!
+	}
+
+	return rows
+}

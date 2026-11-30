@@ -25,7 +25,7 @@
 11.1/GR/3                n/a          - - named character sets (F461)
 11.1/CR/1                n/a          - - SQL paths (S071)
 11.1/CR/2                n/a          - - named character sets (F461)
-11.1/CR/3                implemented  vsql/std_2_11_1_schema_definition.y tests/std_1_9_6_flagging.sql every <schema name clause> contains a <schema name>
+11.1/CR/3                implemented  vsql/std_2_11_1_schema_definition.v tests/std_1_9_6_flagging.sql every <schema name clause> contains a <schema name>
 11.1/CR/4                n/a          - - roles (T332)
 # 11.2, <drop schema statement>
 11.2                     implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_2_drop_schema.sql
@@ -85,8 +85,8 @@
 11.2/GR/12.a             implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_2_drop_schema.sql
 11.2/GR/12.b             implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_2_drop_schema.sql
 11.2/GR/13               implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_2_drop_schema.sql
-11.2/CR/1                implemented  vsql/std_2_11_2_drop_schema_statement.y tests/std_1_9_6_flagging.sql
-11.2/CR/2                implemented  vsql/std_2_11_2_drop_schema_statement.y tests/std_1_9_6_flagging.sql
+11.2/CR/1                implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_1_9_6_flagging.sql
+11.2/CR/2                implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_1_9_6_flagging.sql
 # 11.3, <table definition>
 11.3                     partial      vsql/std_2_11_3_table_definition.v tests/std_2_11_3_create_table.sql,tests/std_2_11_3_as_subquery_clause.sql,tests/std_2_11_3_like_clause.sql,tests/std_2_11_3_like_options.sql only persistent base tables with a <table element list> of <column definition>s, <table constraint definition>s and <like clause>s, or an <as subquery clause>
 11.3/SR/1                n/a          - - periods (T180, T181)
@@ -253,14 +253,14 @@
 11.3/GR/8.b              n/a          - - subtables (S081)
 11.3/GR/9                definition   - -
 11.3/GR/10               implemented  vsql/std_2_11_3_table_definition.v tests/std_2_11_3_as_subquery_clause.sql
-11.3/CR/1                implemented  vsql/std_2_11_3_table_definition.y tests/std_2_11_3_like_clause.sql
+11.3/CR/1                implemented  vsql/std_2_11_3_table_definition.v tests/std_2_11_3_like_clause.sql
 11.3/CR/2                n/a          - - temporary tables (F531)
 11.3/CR/3                n/a          - - typed tables (S051)
 11.3/CR/4                n/a          - - reference types (S043)
 11.3/CR/5                n/a          - - reference types (S043)
 11.3/CR/6                n/a          - - subtables (S081)
-11.3/CR/7                implemented  vsql/std_2_11_3_table_definition.y tests/std_2_11_3_as_subquery_clause.sql
-11.3/CR/8                implemented  vsql/std_2_11_3_table_definition.y tests/std_2_11_3_like_options.sql
+11.3/CR/7                implemented  vsql/std_2_11_3_table_definition.v tests/std_2_11_3_as_subquery_clause.sql
+11.3/CR/8                implemented  vsql/std_2_11_3_table_definition.v tests/std_2_11_3_like_options.sql
 11.3/CR/9                n/a          - - periods (T180, T181)
 11.3/CR/10               n/a          - - periods (T180, T181)
 # 11.4, <column definition>
@@ -288,7 +288,7 @@
 11.4/SR/10.d             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/10.e             n/a          - - SQL-invoked routines (T321)
 11.4/SR/10.f             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
-11.4/SR/11               implemented  vsql/std_2_11_4_column_definition.y tests/std_2_11_4_generated_column.sql
+11.4/SR/11               implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/12               container    - -
 11.4/SR/12.a             n/a          - - domains (F251)
 11.4/SR/12.b             n/a          - - collations (F690)
@@ -348,8 +348,8 @@
 11.4/GR/6.d              n/a          - - domains (F251)
 11.4/GR/6.e              n/a          - - domains (F251)
 11.4/CR/1                n/a          - - collations (F692)
-11.4/CR/2                implemented  vsql/std_2_11_4_column_definition.y tests/std_1_9_6_flagging.sql
-11.4/CR/3                implemented  vsql/std_2_11_4_column_definition.y tests/std_1_9_6_flagging.sql
+11.4/CR/2                implemented  vsql/std_2_11_4_column_definition.v tests/std_1_9_6_flagging.sql
+11.4/CR/3                implemented  vsql/std_2_11_4_column_definition.v tests/std_1_9_6_flagging.sql
 11.4/CR/4                n/a          - - system-versioned tables (T180)
 # 11.5, <default clause>
 11.5                     implemented  vsql/std_2_11_5_default_clause.v tests/std_2_11_5_column_defaults.sql
@@ -396,10 +396,10 @@
 11.5/CR/1                n/a          - - SQL paths (S071)
 11.5/CR/2                n/a          - - USER and CURRENT_USER (F321)
 11.5/CR/3                n/a          - - roles (T332)
-11.5/CR/4                implemented  vsql/std_2_11_5_default_clause.y tests/std_1_9_6_flagging.sql
-11.5/CR/5                implemented  vsql/std_2_11_5_default_clause.y tests/std_1_9_6_flagging.sql
+11.5/CR/4                implemented  vsql/std_2_11_5_default_clause.v tests/std_1_9_6_flagging.sql
+11.5/CR/5                implemented  vsql/std_2_11_5_default_clause.v tests/std_1_9_6_flagging.sql
 # 11.6, <table constraint definition>
-11.6                     implemented  vsql/std_2_11_6_table_constraint_definition.y tests/std_2_11_6_constraint_names.sql
+11.6                     implemented  vsql/std_2_11_6_table_constraint_definition.v tests/std_2_11_6_constraint_names.sql
 11.6/SR/1                implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_10_8_constraint_characteristics.sql
 11.6/SR/2                implemented  vsql/std_2_11_3_table_definition.v tests/std_2_11_6_constraint_names.sql
 11.6/SR/3                implemented  vsql/table.v tests/std_2_11_6_constraint_names.sql the default name, such as T_PKEY, with the first number that isn't used
@@ -447,7 +447,7 @@
 11.7/CR/1                n/a          - - UNIQUE (VALUE) (S291)
 11.7/CR/2                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
 11.7/CR/3                n/a          - - application-time periods (T181)
-11.7/CR/4                implemented  vsql/std_2_11_7_unique_constraint_definition.y tests/std_2_11_7_unique_nulls_not_distinct.sql
+11.7/CR/4                implemented  vsql/std_2_11_7_unique_constraint_definition.v tests/std_2_11_7_unique_nulls_not_distinct.sql
 # 11.8, <referential constraint definition>
 11.8                     implemented  vsql/std_2_11_8_referential_constraint_definition.v tests/std_2_11_8_foreign_key.sql
 11.8/SR/1                implemented  vsql/std_2_11_3_table_definition.v tests/std_2_11_8_foreign_key_match.sql
@@ -514,10 +514,10 @@
 11.8/GR/2.e              n/a          - - application-time periods (T181)
 11.8/GR/2.f              implemented  vsql/std_2_11_8_referential_constraint_definition.v tests/std_2_11_8_foreign_key.sql,tests/std_2_11_8_foreign_key_match.sql
 11.8/GR/2.g              implemented  vsql/std_2_11_8_referential_constraint_definition.v tests/std_2_11_8_foreign_key.sql
-11.8/CR/1                implemented  vsql/std_2_11_8_referential_constraint_definition.y tests/std_2_15_18_foreign_key_restrict.sql
-11.8/CR/2                implemented  vsql/std_2_11_8_referential_constraint_definition.y tests/std_2_11_8_foreign_key_match.sql
-11.8/CR/3                implemented  vsql/std_2_11_8_referential_constraint_definition.y tests/std_1_9_6_flagging.sql
-11.8/CR/4                implemented  vsql/std_2_11_8_referential_constraint_definition.y tests/std_1_9_6_flagging.sql
+11.8/CR/1                implemented  vsql/std_2_11_8_referential_constraint_definition.v tests/std_2_15_18_foreign_key_restrict.sql
+11.8/CR/2                implemented  vsql/std_2_11_8_referential_constraint_definition.v tests/std_2_11_8_foreign_key_match.sql
+11.8/CR/3                implemented  vsql/std_2_11_8_referential_constraint_definition.v tests/std_1_9_6_flagging.sql
+11.8/CR/4                implemented  vsql/std_2_11_8_referential_constraint_definition.v tests/std_1_9_6_flagging.sql
 11.8/CR/5                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql
 11.8/CR/6                n/a          - - application-time periods (T181)
 11.8/CR/7                n/a          - - application-time periods (T181)
@@ -582,18 +582,18 @@
 11.12/SR/8               implemented  vsql/std_2_11_22_drop_column_generation_expression_clause.v tests/std_2_11_22_drop_column_generation_expression.sql
 11.12/SR/9               implemented  vsql/std_2_11_12_alter_column_definition.v tests/std_2_11_12_alter_column.sql
 11.12/GR/1               implemented  vsql/std_2_11_12_alter_column_definition.v tests/std_2_11_12_alter_column.sql
-11.12/CR/1               implemented  vsql/std_2_11_12_alter_column_definition.y tests/std_1_9_6_flagging.sql
+11.12/CR/1               implemented  vsql/std_2_11_12_alter_column_definition.v tests/std_1_9_6_flagging.sql
 # 11.13, <set column default clause>
 11.13                    implemented  vsql/std_2_11_13_set_column_default_clause.v tests/std_2_11_12_alter_column.sql
 11.13/GR/1               definition   - -
 11.13/GR/2               implemented  vsql/std_2_11_13_set_column_default_clause.v tests/std_2_11_12_alter_column.sql
-11.13/CR/1               implemented  vsql/std_2_11_13_set_column_default_clause.y tests/std_1_9_6_flagging.sql
+11.13/CR/1               implemented  vsql/std_2_11_13_set_column_default_clause.v tests/std_1_9_6_flagging.sql
 # 11.14, <drop column default clause>
 11.14                    implemented  vsql/std_2_11_14_drop_column_default_clause.v tests/std_2_11_12_alter_column.sql
 11.14/SR/1               definition   - -
 11.14/SR/2               implemented  vsql/std_2_11_14_drop_column_default_clause.v tests/std_2_11_12_alter_column.sql
 11.14/GR/1               implemented  vsql/std_2_11_14_drop_column_default_clause.v tests/std_2_11_12_alter_column.sql
-11.14/CR/1               implemented  vsql/std_2_11_14_drop_column_default_clause.y tests/std_1_9_6_flagging.sql
+11.14/CR/1               implemented  vsql/std_2_11_14_drop_column_default_clause.v tests/std_1_9_6_flagging.sql
 # 11.15, <set column not null clause>
 11.15                    implemented  vsql/std_2_11_15_set_column_not_null_clause.v tests/std_2_11_15_set_column_not_null.sql
 11.15/GR/1               implemented  vsql/std_2_11_15_set_column_not_null_clause.v tests/std_2_11_15_set_column_not_null.sql
@@ -603,7 +603,7 @@
 11.15/GR/1.c.i           implemented  vsql/std_2_11_12_alter_column_definition.v tests/std_2_11_15_set_column_not_null.sql
 11.15/GR/1.c.ii          implemented  vsql/std_2_11_12_alter_column_definition.v tests/std_2_11_15_set_column_not_null.sql
 11.15/GR/1.d             implemented  vsql/std_2_11_12_alter_column_definition.v tests/std_2_11_15_set_column_not_null.sql
-11.15/CR/1               implemented  vsql/std_2_11_15_set_column_not_null_clause.y tests/std_2_11_15_set_column_not_null.sql
+11.15/CR/1               implemented  vsql/std_2_11_15_set_column_not_null_clause.v tests/std_2_11_15_set_column_not_null.sql
 # 11.16, <drop column not null clause>
 11.16                    implemented  vsql/std_2_11_16_drop_column_not_null_clause.v tests/std_2_11_16_drop_column_not_null.sql
 11.16/SR/1               definition   - -
@@ -616,7 +616,7 @@
 11.16/GR/1.b.i           implemented  vsql/std_2_11_12_alter_column_definition.v tests/std_2_11_16_drop_column_not_null.sql
 11.16/GR/1.b.ii          implemented  vsql/std_2_11_12_alter_column_definition.v tests/std_2_11_16_drop_column_not_null.sql
 11.16/GR/1.c             implemented  vsql/std_2_11_12_alter_column_definition.v tests/std_2_11_16_drop_column_not_null.sql
-11.16/CR/1               implemented  vsql/std_2_11_16_drop_column_not_null_clause.y tests/std_2_11_16_drop_column_not_null.sql
+11.16/CR/1               implemented  vsql/std_2_11_16_drop_column_not_null_clause.v tests/std_2_11_16_drop_column_not_null.sql
 # 11.17, <add column scope clause>
 11.17                    n/a          - - scope clauses (S043)
 11.17/SR/1               n/a          - - scope clauses (S043)
@@ -723,7 +723,7 @@
 11.19/SR/15.j            implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/15.k            implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/GR/1               implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
-11.19/CR/1               implemented  vsql/std_2_11_19_alter_column_data_type_clause.y tests/std_2_11_19_alter_column_data_type.sql
+11.19/CR/1               implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 # 11.20, <alter identity column specification>
 11.20                    implemented  vsql/std_2_11_20_alter_identity_column_specification.v tests/std_2_11_20_identity_column_alter.sql,tests/std_2_11_20_set_identity_column_generation.sql
 11.20/SR/1               implemented  vsql/std_2_11_20_alter_identity_column_specification.v tests/std_2_11_20_identity_column_alter.sql
@@ -736,9 +736,9 @@
 11.20/GR/2.b             container    - -
 11.20/GR/2.b.i           implemented  vsql/std_2_11_20_alter_identity_column_specification.v tests/std_2_11_20_set_identity_column_generation.sql
 11.20/GR/2.b.ii          implemented  vsql/std_2_11_20_alter_identity_column_specification.v tests/std_2_11_20_set_identity_column_generation.sql
-11.20/CR/1               implemented  vsql/std_2_11_20_alter_identity_column_specification.y tests/std_1_9_6_flagging.sql
-11.20/CR/2               implemented  vsql/std_2_11_20_alter_identity_column_specification.y tests/std_1_9_6_flagging.sql
-11.20/CR/3               implemented  vsql/std_2_11_20_alter_identity_column_specification.y tests/std_2_11_20_set_identity_column_generation.sql
+11.20/CR/1               implemented  vsql/std_2_11_20_alter_identity_column_specification.v tests/std_1_9_6_flagging.sql
+11.20/CR/2               implemented  vsql/std_2_11_20_alter_identity_column_specification.v tests/std_1_9_6_flagging.sql
+11.20/CR/3               implemented  vsql/std_2_11_20_alter_identity_column_specification.v tests/std_2_11_20_set_identity_column_generation.sql
 # 11.21, <drop identity property clause>
 11.21                    implemented  vsql/std_2_11_21_drop_identity_property_clause.v tests/std_2_11_21_drop_identity_property.sql
 11.21/GR/1               definition   - -
@@ -748,7 +748,7 @@
 11.21/GR/2.c             implemented  vsql/std_2_11_21_drop_identity_property_clause.v tests/std_2_11_21_drop_identity_property.sql
 11.21/GR/2.d             implemented  vsql/std_2_11_21_drop_identity_property_clause.v tests/std_2_11_21_drop_identity_property.sql
 11.21/GR/3               implemented  vsql/std_2_11_12_alter_column_definition.v tests/std_2_11_21_drop_identity_property.sql
-11.21/CR/1               implemented  vsql/std_2_11_21_drop_identity_property_clause.y tests/std_2_11_21_drop_identity_property.sql
+11.21/CR/1               implemented  vsql/std_2_11_21_drop_identity_property_clause.v tests/std_2_11_21_drop_identity_property.sql
 # 11.22, <drop column generation expression clause>
 11.22                    implemented  vsql/std_2_11_22_drop_column_generation_expression_clause.v tests/std_2_11_22_drop_column_generation_expression.sql
 11.22/GR/1               definition   - -
@@ -756,7 +756,7 @@
 11.22/GR/2.a             implemented  vsql/std_2_11_22_drop_column_generation_expression_clause.v tests/std_2_11_22_drop_column_generation_expression.sql
 11.22/GR/2.b             implemented  vsql/std_2_11_22_drop_column_generation_expression_clause.v tests/std_2_11_22_drop_column_generation_expression.sql
 11.22/GR/2.c             implemented  vsql/std_2_11_22_drop_column_generation_expression_clause.v tests/std_2_11_22_drop_column_generation_expression.sql
-11.22/CR/1               implemented  vsql/std_2_11_22_drop_column_generation_expression_clause.y tests/std_2_11_22_drop_column_generation_expression.sql
+11.22/CR/1               implemented  vsql/std_2_11_22_drop_column_generation_expression_clause.v tests/std_2_11_22_drop_column_generation_expression.sql
 # 11.23, <drop column definition>
 11.23                    implemented  vsql/std_2_11_23_drop_column_definition.v tests/std_2_11_23_drop_column.sql
 11.23/SR/1               definition   - -
@@ -784,14 +784,14 @@
 11.23/GR/6               implemented  vsql/std_2_11_23_drop_column_definition.v tests/std_2_11_23_drop_column.sql
 11.23/GR/7               implemented  vsql/std_2_11_23_drop_column_definition.v tests/std_2_11_23_drop_column.sql
 11.23/GR/8               implemented  vsql/std_2_11_23_drop_column_definition.v tests/std_2_11_23_drop_column.sql
-11.23/CR/1               implemented  vsql/std_2_11_23_drop_column_definition.y tests/std_1_9_6_flagging.sql
+11.23/CR/1               implemented  vsql/std_2_11_23_drop_column_definition.v tests/std_1_9_6_flagging.sql
 # 11.24, <add table constraint definition>
 11.24                    implemented  vsql/std_2_11_24_add_table_constraint_definition.v tests/std_2_11_24_add_table_constraint.sql
 11.24/SR/1               definition   - -
 11.24/SR/2               n/a          - - subtables (S081)
 11.24/GR/1               implemented  vsql/std_2_11_24_add_table_constraint_definition.v tests/std_2_11_24_add_table_constraint.sql
 11.24/GR/2               implemented  vsql/std_2_11_24_add_table_constraint_definition.v tests/std_2_11_24_add_table_constraint.sql
-11.24/CR/1               implemented  vsql/std_2_11_24_add_table_constraint_definition.y tests/std_1_9_6_flagging.sql
+11.24/CR/1               implemented  vsql/std_2_11_24_add_table_constraint_definition.v tests/std_1_9_6_flagging.sql
 # 11.25, <alter table constraint definition>
 11.25                    n/a          - - <constraint enforcement> (F492)
 11.25/SR/1               n/a          - - <constraint enforcement> (F492)
@@ -846,7 +846,7 @@
 11.26/GR/6               implemented  vsql/std_2_11_26_drop_table_constraint_definition.v tests/std_2_11_26_drop_table_constraint.sql
 11.26/GR/7               implemented  vsql/std_2_11_26_drop_table_constraint_definition.v tests/std_2_11_26_drop_table_constraint.sql
 11.26/GR/8               implemented  vsql/std_2_11_26_drop_table_constraint_definition.v tests/std_2_11_26_drop_table_constraint.sql
-11.26/CR/1               implemented  vsql/std_2_11_26_drop_table_constraint_definition.y tests/std_1_9_6_flagging.sql
+11.26/CR/1               implemented  vsql/std_2_11_26_drop_table_constraint_definition.v tests/std_1_9_6_flagging.sql
 # 11.27, <add table period definition>
 11.27                    n/a          - - periods (T180, T181)
 11.27/SR/1               n/a          - - periods (T180, T181)
@@ -1051,7 +1051,7 @@
 11.31/GR/4.b.v           n/a          - - typed tables (S051)
 11.31/GR/5               n/a          - - subtables (S081)
 11.31/GR/6               implemented  vsql/std_2_11_31_drop_table_statement.v tests/std_2_11_31_drop_table.sql
-11.31/CR/1               implemented  vsql/std_2_11_31_drop_table_statement.y tests/std_1_9_6_flagging.sql
+11.31/CR/1               implemented  vsql/std_2_11_31_drop_table_statement.v tests/std_1_9_6_flagging.sql
 # 11.32, <view definition>
 11.32                    partial      vsql/std_2_11_32_view_definition.v tests/std_2_11_32_view_definition.sql there's no WITH CHECK OPTION (#1258), and a view of a derived table can't be changed (#1788)
 11.32/SR/1               definition   - -
@@ -1289,7 +1289,7 @@
 11.33/GR/4.a             n/a          - - subtables (S081)
 11.33/GR/4.b             n/a          - - subtables (S081)
 11.33/GR/5               implemented  vsql/std_2_11_33_drop_view_statement.v tests/std_2_11_33_drop_view_statement.sql
-11.33/CR/1               implemented  vsql/std_2_11_33_drop_view_statement.y tests/v119_01_drop_view_behavior.sql
+11.33/CR/1               implemented  vsql/std_2_11_33_drop_view_statement.v tests/v119_01_drop_view_behavior.sql
 # 11.34, <domain definition>
 11.34                    n/a          - - domains (F251)
 11.34/SR/1               n/a          - - domains (F251)
@@ -3093,7 +3093,7 @@
 11.72/AR/1               n/a          - - privileges (E081, #732)
 11.72/GR/1               implemented  vsql/std_2_11_72_sequence_generator_definition.v tests/std_2_11_72_create_sequence.sql
 11.72/GR/2               n/a          - - privileges (E081, #732)
-11.72/CR/1               implemented  vsql/std_2_11_72_sequence_generator_definition.y tests/std_1_9_6_flagging.sql
+11.72/CR/1               implemented  vsql/std_2_11_72_sequence_generator_definition.v tests/std_1_9_6_flagging.sql
 # 11.73, <alter sequence generator statement>
 11.73                    implemented  vsql/std_2_11_73_alter_sequence_generator_statement.v tests/std_2_11_73_alter_sequence.sql
 11.73/SR/1               definition   - -
@@ -3102,8 +3102,8 @@
 11.73/SR/4               implemented  vsql/std_2_11_73_alter_sequence_generator_statement.v tests/std_2_11_73_alter_sequence.sql
 11.73/AR/1               n/a          - - privileges (E081, #732)
 11.73/GR/1               implemented  vsql/std_2_11_73_alter_sequence_generator_statement.v tests/std_2_11_73_alter_sequence.sql
-11.73/CR/1               implemented  vsql/std_2_11_73_alter_sequence_generator_statement.y tests/std_1_9_6_flagging.sql
-11.73/CR/2               implemented  vsql/std_2_11_73_alter_sequence_generator_statement.y tests/std_1_9_6_flagging.sql
+11.73/CR/1               implemented  vsql/std_2_11_73_alter_sequence_generator_statement.v tests/std_1_9_6_flagging.sql
+11.73/CR/2               implemented  vsql/std_2_11_73_alter_sequence_generator_statement.v tests/std_1_9_6_flagging.sql
 # 11.74, <drop sequence generator statement>
 11.74                    implemented  vsql/std_2_11_74_drop_sequence_generator_statement.v tests/std_2_11_74_drop_sequence.sql
 11.74/SR/1               definition   - -
@@ -3115,4 +3115,4 @@
 11.74/AR/1               n/a          - - privileges (E081, #732)
 11.74/GR/1               n/a          - - privileges (E081, #732)
 11.74/GR/2               implemented  vsql/std_2_11_74_drop_sequence_generator_statement.v tests/std_2_11_74_drop_sequence.sql
-11.74/CR/1               implemented  vsql/std_2_11_74_drop_sequence_generator_statement.y tests/std_1_9_6_flagging.sql
+11.74/CR/1               implemented  vsql/std_2_11_74_drop_sequence_generator_statement.v tests/std_1_9_6_flagging.sql

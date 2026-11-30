@@ -208,3 +208,36 @@ fn (mut f Storage) is_concurrent_write(object PageObject) bool {
 		|| (object.xid != 0 && object.xid != f.transaction_id
 			&& f.header.active_transaction_ids.exists(object.xid))
 }
+
+// unique_constraint_definition is a <unique constraint definition>. A <unique
+// null treatment> is flagged with F292.
+fn (mut p Parser) unique_constraint_definition() !UniqueConstraintDefinition {
+	is_primary_key := p.unique_specification()!
+	mut nulls_not_distinct := false
+	if !is_primary_key && p.accept(token_nulls) {
+		nulls_not_distinct = p.accept(token_not)
+		p.expect(token_distinct)!
+		p.flag('F292')
+	}
+	p.expect(token_operator_left_paren)!
+	columns := p.column_name_list()!
+	p.expect(token_operator_right_paren)!
+
+	return UniqueConstraintDefinition{
+		columns:            columns
+		is_primary_key:     is_primary_key
+		nulls_not_distinct: nulls_not_distinct
+	}
+}
+
+// unique_specification is a <unique specification>: true for PRIMARY KEY, false
+// for UNIQUE.
+fn (mut p Parser) unique_specification() !bool {
+	if p.accept(token_unique) {
+		return false
+	}
+	p.expect(token_primary)!
+	p.expect(token_key)!
+
+	return true
+}

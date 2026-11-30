@@ -41,35 +41,6 @@ struct View {
 	tid   u64
 }
 
-// written_view_query is the text of the <query expression> of the view
-// definition that the parser has just read, which starts after the first AS
-// after the CREATE (that isn't in the parentheses of the column list). CREATE
-// and AS are reserved words, so CREATE can't be in the query, and AS can't be
-// the name of the view or of a column.
-fn written_view_query(mut yylex YYLexer, has_lookahead bool) string {
-	l := yylex as Lexer
-	last := l.last_token(has_lookahead)
-	mut first := last
-	for l.tokens[first].token != token_create {
-		first--
-	}
-
-	mut depth := 0
-	for {
-		first++
-		token := l.tokens[first].token
-		if token == token_operator_left_paren {
-			depth++
-		} else if token == token_operator_right_paren {
-			depth--
-		} else if token == token_as && depth == 0 {
-			break
-		}
-	}
-
-	return l.written_text(first + 1, last)
-}
-
 fn (stmt ViewDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
@@ -416,15 +387,15 @@ fn recursive_view_needs_columns(table_name Identifier) IError {
 // like the name of a WITH RECURSIVE query.
 //
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, Conformance Rules, 1
-fn recursive_view_head(mut yylex YYLexer, table_name Identifier, columns []Identifier) !RecursiveViewHead {
-	flag(mut yylex, 'T131')
-	start_recursive_with(mut yylex)!
+fn (mut p Parser) recursive_view_head(table_name Identifier, columns []Identifier) !RecursiveViewHead {
+	p.flag('T131')
+	p.start_recursive_with()!
 
 	return RecursiveViewHead{
 		table_name: table_name
 		columns:    columns
 		query:      RecursiveQueryReference{
-			query: add_recursive_query_name(mut yylex, Identifier{
+			query: p.add_recursive_query_name(Identifier{
 				sub_entity_name: table_name.entity_name
 			})!
 		}
@@ -436,17 +407,16 @@ fn recursive_view_head(mut yylex YYLexer, table_name Identifier, columns []Ident
 // it's kept.
 //
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 9, 9.b and 9.e
-fn recursive_view_definition(mut yylex YYLexer, head RecursiveViewHead, query QueryExpression, has_lookahead bool) !ViewDefinition {
+fn (mut p Parser) recursive_view_definition(head RecursiveViewHead, query QueryExpression, text string) !ViewDefinition {
 	mut recursive_query := head.query.query
-	element := recursive_with_list_element(mut yylex, mut recursive_query, head.columns,
+	element := p.finish_recursive_with_list_element(mut recursive_query, head.columns,
 		TablePrimary{
 			body: query
 		})!
 
 	name := head.table_name.entity_name
-	table_expression := TableExpression{TableReference(table_or_query_name_primary(mut yylex,
-		Identifier{ entity_name: name }, Correlation{})), none, []Identifier{}, none}
-	with_query := with_query_expression(mut yylex, [element], QueryExpression{
+	table_expression := TableExpression{TableReference(p.table_or_query_name_primary(Identifier{ entity_name: name }, Correlation{})), none, []Identifier{}, none}
+	with_query := p.with_query_expression([element], QueryExpression{
 		body: SimpleTable(QuerySpecification{
 			exprs:            SelectList(AsteriskExpr(true))
 			table_expression: &table_expression
@@ -454,12 +424,47 @@ fn recursive_view_definition(mut yylex YYLexer, head RecursiveViewHead, query Qu
 	})
 
 	columns := head.columns.map(requote_identifier(it.sub_entity_name)).join(', ')
-	text := written_view_query(mut yylex, has_lookahead)
 
 	return ViewDefinition{
 		table_name: head.table_name
 		columns:    head.columns
 		query:      with_query
 		text:       'WITH RECURSIVE ${requote_identifier(name)} (${columns}) AS (${text}) SELECT * FROM ${requote_identifier(name)}'
+	}
+}
+
+// view_definition is a <view definition>, with the text of its query as it was
+// written. A RECURSIVE view (T131) must have a column list, and is the same as
+// a WITH RECURSIVE (see recursive_view_definition).
+fn (mut p Parser) view_definition() !ViewDefinition {
+	p.expect(token_create)!
+	recursive := p.accept(token_recursive)
+	p.expect(token_view)!
+	table_name := p.table_name()!
+	mut columns := []Identifier{}
+	if p.accept(token_operator_left_paren) {
+		columns = p.column_name_list()!
+		p.expect(token_operator_right_paren)!
+	} else if recursive {
+		p.expect(token_as)!
+		return recursive_view_needs_columns(table_name)
+	}
+	p.expect(token_as)!
+
+	if recursive {
+		head := p.recursive_view_head(table_name, columns)!
+		first := p.pos
+		query := p.query_expression()!
+		return p.recursive_view_definition(head, query, p.written_text(first, p.pos - 1))!
+	}
+
+	first := p.pos
+	query := p.query_expression()!
+
+	return ViewDefinition{
+		table_name: table_name
+		columns:    columns
+		query:      query
+		text:       p.written_text(first, p.pos - 1)
 	}
 }

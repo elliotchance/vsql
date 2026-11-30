@@ -47,7 +47,7 @@ EXPLAIN SET TIME ZONE LOCAL;
 -- error 22009: invalid time zone displacement value
 -- error 42804: data type mismatch in SET TIME ZONE: expected INTERVAL HOUR TO MINUTE but got INTERVAL HOUR(2)
 -- error 42804: data type mismatch in SET TIME ZONE: expected INTERVAL HOUR TO MINUTE but got CHARACTER(6)
--- error 42601: syntax error: unexpected $end at line 1, column 14 near "SET TIME ZONE"
+-- error 42601: syntax error: unexpected end of statement at line 1, column 14 near "SET TIME ZONE"
 -- error 42601: syntax error: Cannot EXPLAIN SET TIME ZONE
 
 -- # A dynamic parameter is an INTERVAL HOUR TO MINUTE.

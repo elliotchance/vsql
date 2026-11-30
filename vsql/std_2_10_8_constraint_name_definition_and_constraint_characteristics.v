@@ -217,3 +217,30 @@ fn (mut conn Connection) check_deferred_constraints() ! {
 		}
 	}
 }
+
+// at_constraint_characteristic reports whether a <constraint characteristics>
+// is next (NOT DEFERRABLE rather than NOT NULL).
+fn (mut p Parser) at_constraint_characteristic() bool {
+	return p.peek() in [token_deferrable, token_initially]
+		|| (p.peek() == token_not && p.peek_at(1) == token_deferrable)
+}
+
+// constraint_characteristic is one of the <constraint characteristics>, which
+// is flagged with F721.
+fn (mut p Parser) constraint_characteristic() !string {
+	p.flag('F721')
+	if p.accept(token_deferrable) {
+		return 'DEFERRABLE'
+	}
+	if p.accept(token_not) {
+		p.expect(token_deferrable)!
+		return 'NOT DEFERRABLE'
+	}
+	p.expect(token_initially)!
+	if p.accept(token_deferred) {
+		return 'INITIALLY DEFERRED'
+	}
+	p.expect(token_immediate)!
+
+	return 'INITIALLY IMMEDIATE'
+}

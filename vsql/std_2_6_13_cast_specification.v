@@ -202,66 +202,6 @@ pub fn (mut conn Connection) cast(value Value, target Type) !Value {
 	return cast_specification(mut conn, value, target)
 }
 
-// cast_specification is CAST ( value AS target ) for a target that has already
-// been checked.
-fn cast_specification(mut conn Connection, value Value, target Type) !Value {
-	if value.is_null {
-		return Value{
-			typ:     target
-			is_null: true
-		}
-	}
-
-	if value.typ.typ.is_string() && target.uses_time() {
-		return cast_string_to_datetime(mut conn, value, target)!
-	}
-
-	if value.typ.typ.is_string() && target.typ.is_string() {
-		return cast_character_to_character(mut conn, value, target)
-	}
-
-	if value.typ.typ.is_binary_string() && target.typ.is_binary_string() {
-		return cast_binary_to_binary(mut conn, value, target)!
-	}
-
-	if value.typ.typ.is_string() && target.typ == .is_decfloat {
-		return cast_character_to_decfloat(value, target)!
-	}
-
-	if value.typ.typ.is_string() && target.typ == .is_boolean {
-		return cast_character_to_boolean(value)!
-	}
-
-	if value.typ.typ == .is_boolean && target.typ.is_string() {
-		return cast_boolean_to_character(mut conn, value, target)!
-	}
-
-	if value.typ.typ.is_string() && target.typ.is_interval() {
-		return cast_character_to_interval(value, target)!
-	}
-
-	if value.typ.typ in exact_numeric_types && target.typ.is_interval() {
-		return cast_exact_numeric_to_interval(value, target)!
-	}
-
-	if value.typ.typ.is_interval() && target.typ in exact_numeric_types {
-		return cast(mut conn, 'for CAST', cast_interval_to_exact_numeric(value), target)!
-	}
-
-	result := cast(mut conn, 'for CAST', value, target)!
-
-	// The declared type of a CAST is the target type (Syntax Rule 2), even if
-	// the value is shorter.
-	if target.typ.is_string() {
-		return Value{
-			...result
-			typ: target
-		}
-	}
-
-	return result
-}
-
 // CastKind is the kind of a type in the table of the types that can be cast
 // to each other.
 enum CastKind {
@@ -537,4 +477,96 @@ fn unquote_datetime_literal(s string, keyword string) string {
 	// A datetime string never contains a quote, so leaving one in (from a
 	// doubled quote) makes it invalid.
 	return quoted[1..quoted.len - 1]
+}
+
+// cast_specification is a <cast specification>. A FORMAT is flagged with T839
+// (and the features of its template).
+fn (mut p Parser) cast_specification() !CastSpecification {
+	p.expect(token_cast)!
+	p.expect(token_operator_left_paren)!
+	operand := if p.peek() == token_null && p.peek_at(1) != token_operator_double_colon {
+		p.pos++
+		new_ref[CastOperand](CastOperand(NullSpecification{}))
+	} else {
+		new_ref[CastOperand](CastOperand(p.value_expression()!))
+	}
+	p.expect(token_as)!
+	target := p.data_type()!
+	if p.accept(token_operator_right_paren) {
+		return new_cast_specification(operand, target)
+	}
+
+	p.expect(token_format)!
+	template_text := p.character_string_literal()!
+	p.expect(token_operator_right_paren)!
+	p.flag('T839')
+	template := parse_datetime_template(template_text.string_value())!
+	for feature in template.features() {
+		p.flag(feature)
+	}
+
+	return CastSpecification{
+		...new_cast_specification(operand, target)
+		template: template
+	}
+}
+
+// cast_specification is CAST ( value AS target ) for a target that has already
+// been checked.
+fn cast_specification(mut conn Connection, value Value, target Type) !Value {
+	if value.is_null {
+		return Value{
+			typ:     target
+			is_null: true
+		}
+	}
+
+	if value.typ.typ.is_string() && target.uses_time() {
+		return cast_string_to_datetime(mut conn, value, target)!
+	}
+
+	if value.typ.typ.is_string() && target.typ.is_string() {
+		return cast_character_to_character(mut conn, value, target)
+	}
+
+	if value.typ.typ.is_binary_string() && target.typ.is_binary_string() {
+		return cast_binary_to_binary(mut conn, value, target)!
+	}
+
+	if value.typ.typ.is_string() && target.typ == .is_decfloat {
+		return cast_character_to_decfloat(value, target)!
+	}
+
+	if value.typ.typ.is_string() && target.typ == .is_boolean {
+		return cast_character_to_boolean(value)!
+	}
+
+	if value.typ.typ == .is_boolean && target.typ.is_string() {
+		return cast_boolean_to_character(mut conn, value, target)!
+	}
+
+	if value.typ.typ.is_string() && target.typ.is_interval() {
+		return cast_character_to_interval(value, target)!
+	}
+
+	if value.typ.typ in exact_numeric_types && target.typ.is_interval() {
+		return cast_exact_numeric_to_interval(value, target)!
+	}
+
+	if value.typ.typ.is_interval() && target.typ in exact_numeric_types {
+		return cast(mut conn, 'for CAST', cast_interval_to_exact_numeric(value), target)!
+	}
+
+	result := cast(mut conn, 'for CAST', value, target)!
+
+	// The declared type of a CAST is the target type (Syntax Rule 2), even if
+	// the value is shorter.
+	if target.typ.is_string() {
+		return Value{
+			...result
+			typ: target
+		}
+	}
+
+	return result
 }

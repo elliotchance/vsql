@@ -341,3 +341,16 @@ fn row_subquery_values(mut conn Connection, plan SubqueryPlan, data Row) ![]Valu
 
 	return rows[0]
 }
+
+// table_subquery is a <table subquery> (a <subquery>), which is also a <scalar
+// subquery> or a <row subquery> (see new_subquery). The query in parentheses
+// can have more parentheses (see parenthesized).
+fn (mut p Parser) table_subquery() !TablePrimary {
+	query := p.parenthesized_query_expression()!
+	p.sort_key_parts << .query_expression
+	p.flag_query_expression(query, .subquery)
+
+	return TablePrimary{
+		body: query
+	}
+}

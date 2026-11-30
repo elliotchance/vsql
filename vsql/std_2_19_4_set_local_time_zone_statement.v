@@ -47,3 +47,19 @@ fn (stmt SetLocalTimeZoneStatement) execute(mut conn Connection, params map[stri
 fn (stmt SetLocalTimeZoneStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN SET TIME ZONE')
 }
+
+// set_local_time_zone_statement is a <set local time zone statement>, which is
+// flagged with F411.
+fn (mut p Parser) set_local_time_zone_statement() !Stmt {
+	p.expect(token_set)!
+	p.expect(token_time)!
+	p.expect(token_zone)!
+	p.flag('F411')
+	if p.accept(token_local) {
+		return Stmt(SetLocalTimeZoneStatement{})
+	}
+
+	return Stmt(SetLocalTimeZoneStatement{
+		value: p.value_expression()!
+	})
+}

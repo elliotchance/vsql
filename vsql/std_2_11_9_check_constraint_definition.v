@@ -165,3 +165,15 @@ fn (c CheckConstraints) verify(mut conn Connection, row Row) ! {
 		}
 	}
 }
+
+// check_constraint_definition is a <check constraint definition>.
+fn (mut p Parser) check_constraint_definition() !CheckConstraintDefinition {
+	p.expect(token_check)!
+	p.expect(token_operator_left_paren)!
+	condition := p.search_condition()!
+	p.expect(token_operator_right_paren)!
+
+	return CheckConstraintDefinition{
+		search_condition: condition
+	}
+}

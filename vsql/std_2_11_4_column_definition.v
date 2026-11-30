@@ -218,26 +218,6 @@ fn (g GenerationClause) str() string {
 	return 'GENERATED ALWAYS AS ${g.text}'
 }
 
-// written_generation_expression is the text of the <generation expression>
-// that the parser has just read, from the right parenthesis at the end back to
-// the left parenthesis that it closes.
-fn written_generation_expression(mut yylex YYLexer, has_lookahead bool) string {
-	l := yylex as Lexer
-	last := l.last_token(has_lookahead)
-	mut first := last
-	mut depth := 1
-	for depth > 0 {
-		first--
-		match l.tokens[first].token {
-			token_operator_left_paren, token_operator_left_paren_asterisk { depth-- }
-			token_operator_right_paren { depth++ }
-			else {}
-		}
-	}
-
-	return l.written_text(first, last)
-}
-
 // compile returns the generation expression of the column, to be evaluated for
 // a row of the table, or an error if it can't be used in a generation
 // expression: it can't contain a parameter, a generated column (only a base
@@ -362,5 +342,154 @@ fn (g GeneratedColumns) apply(mut conn Connection, mut row Row) ! {
 			return sqlstate_23502(g.table, column_name)
 		}
 		row.data.set(column_name, value)
+	}
+}
+
+// column_definition is a <column definition>, which can be followed by any
+// number of column constraints and constraint characteristics. A column without
+// a data type has a generation clause (whose type is inferred).
+fn (mut p Parser) column_definition() ![]TableElement {
+	name := p.column_name()!
+	mut elements := []TableElement{}
+	if p.peek() == token_generated {
+		generated := p.generation_clause()!
+		p.flag('T175')
+		elements << TableElement(Column{
+			name:      name
+			generated: new_ref(GenerationClause{
+				...generated
+				infer_type: true
+			})
+		})
+	} else {
+		typ := p.data_type()!
+		if p.peek() == token_default {
+			clause := p.default_clause()!
+			elements << TableElement(Column{
+				name:          name
+				typ:           typ
+				default_value: new_ref(clause.option)
+				default_text:  clause.text
+			})
+		} else if p.peek() == token_generated && p.peek_at(1) == token_always
+			&& p.peek_at(2) == token_as && p.peek_at(3) == token_operator_left_paren {
+			generated := p.generation_clause()!
+			p.flag('T175')
+			elements << TableElement(Column{
+				name:      name
+				typ:       typ
+				generated: new_ref(generated)
+			})
+		} else if p.peek() == token_generated {
+			identity := p.identity_column_specification()!
+			p.flag('T174')
+			elements << TableElement(Column{
+				name:     name
+				typ:      typ
+				identity: new_ref(identity)
+			})
+		} else {
+			elements << TableElement(Column{
+				name: name
+				typ:  typ
+			})
+		}
+	}
+
+	for {
+		if p.at_constraint_characteristic() {
+			elements = with_constraint_characteristic(elements, p.constraint_characteristic()!)!
+			continue
+		}
+		constraint := p.column_constraint_definition() or {
+			if err is ParseUnhandled {
+				break
+			}
+			return err
+		}
+		elements = add_column_constraint(elements, constraint)
+	}
+
+	return elements
+}
+
+// column_constraint_definition is a <column constraint definition>, with a
+// <constraint name definition> or not. It's ParseUnhandled if there isn't one.
+fn (mut p Parser) column_constraint_definition() !ColumnConstraint {
+	mut name := Identifier{}
+	if p.accept(token_constraint) {
+		name = p.constraint_name()!
+	} else if p.peek() !in [token_not, token_unique, token_primary, token_references, token_check] {
+		return unhandled()
+	}
+
+	match p.peek() {
+		token_not {
+			p.pos++
+			p.expect(token_null)!
+			return ColumnConstraint(NotNullConstraint{
+				name: name
+			})
+		}
+		token_unique, token_primary {
+			return ColumnConstraint(UniqueConstraintDefinition{
+				name:           name
+				is_primary_key: p.unique_specification()!
+			})
+		}
+		token_references {
+			return ColumnConstraint(ReferentialConstraintDefinition{
+				...p.references_specification()!
+				name: name
+			})
+		}
+		else {
+			return ColumnConstraint(CheckConstraintDefinition{
+				...p.check_constraint_definition()!
+				name: name
+			})
+		}
+	}
+}
+
+// identity_column_specification is an <identity column specification>.
+fn (mut p Parser) identity_column_specification() !IdentityColumn {
+	p.expect(token_generated)!
+	always := p.accept(token_always)
+	if !always {
+		p.expect(token_by)!
+		p.expect(token_default)!
+	}
+	p.expect(token_as)!
+	p.expect(token_identity)!
+	mut options := []SequenceGeneratorOption{}
+	if p.accept(token_operator_left_paren) {
+		options << p.common_sequence_generator_option()!
+		for p.peek() != token_operator_right_paren {
+			options << p.common_sequence_generator_option()!
+		}
+		p.pos++
+	}
+
+	return IdentityColumn{
+		always:  always
+		options: options
+	}
+}
+
+// generation_clause is a <generation clause>, with the text of its <generation
+// expression> as it was written, in parentheses.
+fn (mut p Parser) generation_clause() !GenerationClause {
+	p.expect(token_generated)!
+	p.expect(token_always)!
+	p.expect(token_as)!
+	first := p.pos
+	p.expect(token_operator_left_paren)!
+	expr := p.value_expression()!
+	p.expect(token_operator_right_paren)!
+
+	return GenerationClause{
+		expr: expr
+		text: p.written_text(first, p.pos - 1)
 	}
 }

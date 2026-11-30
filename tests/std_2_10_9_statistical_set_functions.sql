@@ -120,7 +120,7 @@ SELECT VAR_POP(STDDEV_POP(x)) FROM p;
 -- error 42601: syntax error: unexpected ALL at line 1, column 20 near "SELECT STDDEV_SAMP(ALL x"
 -- error 42883: function does not exist: VAR_POP(CHARACTER(1))
 -- error 42883: function does not exist: REGR_SLOPE(CHARACTER(1), INTEGER)
--- error 42601: syntax error: unexpected ")" at line 1, column 20 near "REGR_SLOPE(y) FROM", expecting ","
+-- error 42601: syntax error: unexpected ")" at line 1, column 20 near "REGR_SLOPE(y) FROM"
 -- error 42601: syntax error: an aggregate function cannot be used in WHERE
 -- error 42601: syntax error: nested set function: REGR_SXX(SUM(X), X)
 -- error 42601: syntax error: nested set function: VAR_POP(STDDEV_POP(X))

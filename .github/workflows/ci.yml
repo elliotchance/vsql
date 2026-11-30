@@ -168,13 +168,6 @@ jobs:
         if: matrix.arch == 'x86-64'
         run: make check-function-index
 
-      # vsql/y.v is generated, but committed so that "v install" works.
-      - name: Verify grammar
-        if: matrix.arch == 'x86-64'
-        run: |
-          make grammar
-          git diff --exit-code vsql/y.v
-
       # The venv keeps the system's Python packages out, since Ubuntu's Pygments
       # is too old for Sphinx.
       - name: Verify docs
@@ -562,8 +555,7 @@ jobs:
       # amalgamation test suite (see docs/testing.rst) builds the binaries from
       # it and runs the tests that only need them. Then it's zipped. There's no
       # V here, so AMALGAMATION_SOURCES is empty, so that make takes
-      # amalgamation/ as it is, rather than generating it again (vsql/y.y isn't
-      # committed, so it would always look out of date).
+      # amalgamation/ as it is, rather than generating it again.
       - name: Amalgamation tests
         run: |
           scripts/amalgamation.sh assemble amalgamation amalgamation-*/

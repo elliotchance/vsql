@@ -138,3 +138,44 @@ fn (mut catalog CatalogConnection) commit_transaction() ! {
 fn (stmt CommitStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN COMMIT')
 }
+
+// commit_statement is a <commit statement>. COMMIT TRANSACTION and END (with
+// TRANSACTION or WORK) aren't part of the standard (see the V114 feature in the
+// SQL Flagger).
+fn (mut p Parser) commit_statement() !Stmt {
+	if p.accept(token_end) {
+		p.flag(vsql_end)
+		if !p.accept(token_transaction) {
+			p.accept(token_work)
+		}
+		return Stmt(CommitStatement{})
+	}
+
+	p.expect(token_commit)!
+	if p.accept(token_transaction) {
+		p.flag(vsql_commit_transaction)
+		return Stmt(CommitStatement{})
+	}
+	p.accept(token_work)
+	if p.peek() == token_and {
+		return Stmt(CommitStatement{
+			chain: p.and_chain()!
+		})
+	}
+
+	return Stmt(CommitStatement{})
+}
+
+// and_chain is AND CHAIN (true) or AND NO CHAIN (false) of a <commit
+// statement> or <rollback statement>.
+//
+// ISO/IEC 9075-2:2023, 17.7, <commit statement>, Conformance Rules, 1
+// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, Conformance Rules, 2
+fn (mut p Parser) and_chain() !bool {
+	p.expect(token_and)!
+	chain := !p.accept(token_no)
+	p.expect(token_chain)!
+	p.flag('T261')
+
+	return chain
+}

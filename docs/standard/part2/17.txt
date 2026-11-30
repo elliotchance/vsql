@@ -11,7 +11,7 @@
 17.1/GR/3                implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_2_17_2_set_transaction.sql
 17.1/GR/4                implemented  vsql/std_2_17_1_start_transaction_statement.v,vsql/std_2_13_1_sql_client_module_definition.c tests/std_2_17_2_set_transaction.sql,libvsql/module/test_more_main.c
 17.1/GR/5                implemented  vsql/std_2_17_1_start_transaction_statement.v tests/std_2_17_1_transaction.sql
-17.1/CR/1                implemented  vsql/std_2_17_1_start_transaction_statement.y tests/std_1_9_6_flagging.sql
+17.1/CR/1                implemented  vsql/std_2_17_1_start_transaction_statement.v tests/std_1_9_6_flagging.sql
 # 17.2, <set transaction statement>
 17.2                     implemented  vsql/std_2_17_2_set_transaction_statement.v tests/std_2_17_2_set_transaction.sql
 17.2/SR/1                implemented  vsql/std_2_17_2_set_transaction_statement.v tests/std_2_17_2_set_local_transaction.sql
@@ -33,7 +33,7 @@
 17.2/GR/5                implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_2_17_2_set_transaction.sql
 17.2/GR/6                implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_2_17_3_isolation_serializable.sql,tests/std_2_17_3_isolation_repeatable_read.sql READ UNCOMMITTED runs as READ COMMITTED; REPEATABLE READ uses snapshot isolation
 17.2/GR/7                implemented  vsql/std_2_17_2_set_transaction_statement.v tests/std_2_17_2_set_transaction.sql,tests/v001_explain_transactions.sql
-17.2/CR/1                implemented  vsql/std_2_17_2_set_transaction_statement.y tests/std_2_17_2_set_local_transaction.sql
+17.2/CR/1                implemented  vsql/std_2_17_2_set_transaction_statement.v tests/std_2_17_2_set_local_transaction.sql
 # 17.3, <transaction characteristics>
 17.3                     implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_2_17_2_set_transaction.sql
 17.3/SR/1                definition   - -
@@ -45,11 +45,11 @@
 17.3/SR/5.b              implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_2_17_1_transaction.sql every SQL-transaction is read-write
 17.3/SR/6                implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_2_17_2_set_transaction.sql
 17.3/SR/7                implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_2_17_2_set_transaction.sql it's 100
-17.3/CR/1                implemented  vsql/std_2_17_3_transaction_characteristics.y tests/std_1_9_6_flagging.sql
-17.3/CR/2                implemented  vsql/std_2_17_3_transaction_characteristics.y tests/std_1_9_6_flagging.sql
-17.3/CR/3                implemented  vsql/std_2_17_3_transaction_characteristics.y tests/std_1_9_6_flagging.sql
-17.3/CR/4                implemented  vsql/std_2_17_3_transaction_characteristics.y tests/std_1_9_6_flagging.sql
-17.3/CR/5                implemented  vsql/std_2_17_3_transaction_characteristics.y tests/std_2_17_2_set_transaction.sql
+17.3/CR/1                implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_1_9_6_flagging.sql
+17.3/CR/2                implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_1_9_6_flagging.sql
+17.3/CR/3                implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_1_9_6_flagging.sql
+17.3/CR/4                implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_1_9_6_flagging.sql
+17.3/CR/5                implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_2_17_2_set_transaction.sql
 # 17.4, <set constraints mode statement>
 17.4                     implemented  vsql/std_2_17_4_set_constraints_mode_statement.v tests/std_2_17_4_set_constraints.sql
 17.4/SR/1                implemented  vsql/std_2_17_4_set_constraints_mode_statement.v tests/std_2_17_4_set_constraints.sql
@@ -61,20 +61,20 @@
 17.4/GR/3                implemented  vsql/std_2_17_4_set_constraints_mode_statement.v tests/std_2_17_4_set_constraints.sql
 17.4/GR/3.a              implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_17_4_set_constraints.sql
 17.4/GR/3.b              implemented  vsql/std_2_17_4_set_constraints_mode_statement.v tests/std_2_17_4_set_constraints.sql
-17.4/CR/1                implemented  vsql/std_2_17_4_set_constraints_mode_statement.y tests/std_1_9_6_flagging.sql
+17.4/CR/1                implemented  vsql/std_2_17_4_set_constraints_mode_statement.v tests/std_1_9_6_flagging.sql
 # 17.5, <savepoint statement>
 17.5                     implemented  vsql/std_2_17_5_savepoint_statement.v tests/std_2_17_5_savepoints.sql
 17.5/GR/1                definition   - -
 17.5/GR/2                implemented  vsql/std_2_17_5_savepoint_statement.v tests/std_2_17_5_savepoints.sql
 17.5/GR/3                n/a          - - there is no maximum number of savepoints, so 3B002 is never raised
 17.5/GR/4                implemented  vsql/std_2_17_5_savepoint_statement.v tests/std_2_17_5_savepoints.sql
-17.5/CR/1                implemented  vsql/std_2_17_5_savepoint_statement.y tests/std_2_17_5_savepoints.sql
+17.5/CR/1                implemented  vsql/std_2_17_5_savepoint_statement.v tests/std_2_17_5_savepoints.sql
 # 17.6, <release savepoint statement>
 17.6                     implemented  vsql/std_2_17_6_release_savepoint_statement.v tests/std_2_17_5_savepoints.sql
 17.6/GR/1                definition   - -
 17.6/GR/2                implemented  vsql/std_2_17_5_savepoint_statement.v tests/std_2_17_5_savepoints.sql
 17.6/GR/3                implemented  vsql/std_2_17_6_release_savepoint_statement.v tests/std_2_17_5_savepoints.sql
-17.6/CR/1                implemented  vsql/std_2_17_6_release_savepoint_statement.y tests/std_2_17_5_savepoints.sql
+17.6/CR/1                implemented  vsql/std_2_17_6_release_savepoint_statement.v tests/std_2_17_5_savepoints.sql
 # 17.7, <commit statement>
 17.7                     implemented  vsql/std_2_17_7_commit_statement.v tests/std_2_17_1_transaction.sql
 17.7/SR/1                implemented  vsql/std_2_17_7_commit_statement.v tests/std_2_17_7_chained_transactions.sql
@@ -96,7 +96,7 @@
 17.7/GR/10.b.i           implemented  vsql/std_2_17_3_transaction_characteristics.v tests/std_2_17_2_set_transaction.sql
 17.7/GR/10.b.ii          implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_17_4_set_constraints.sql
 17.7/GR/11               impl-defined vsql/prepare.v tests/std_2_14_1_cursors.sql no prepared statement is deallocated
-17.7/CR/1                implemented  vsql/std_2_17_7_commit_statement.y tests/std_2_17_7_chained_transactions.sql
+17.7/CR/1                implemented  vsql/std_2_17_7_commit_statement.v tests/std_2_17_7_chained_transactions.sql
 # 17.8, <rollback statement>
 17.8                     implemented  vsql/std_2_17_8_rollback_statement.v tests/std_2_17_1_transaction.sql
 17.8/SR/1                implemented  vsql/std_2_17_8_rollback_statement.v tests/std_2_17_5_savepoints.sql
@@ -126,5 +126,5 @@
 17.8/GR/3.h              impl-defined vsql/std_2_17_5_savepoint_statement.v tests/std_2_17_5_savepoints.sql a holdable cursor stays open, and it is a copy of its rows
 17.8/GR/3.i              impl-defined vsql/prepare.v tests/std_2_14_1_cursors.sql no prepared statement is deallocated
 17.8/GR/3.j              impl-defined vsql/prepare.v tests/std_2_14_1_cursors.sql no prepared statement is deallocated
-17.8/CR/1                implemented  vsql/std_2_17_8_rollback_statement.y tests/std_2_17_5_savepoints.sql
-17.8/CR/2                implemented  vsql/std_2_17_7_commit_statement.y tests/std_2_17_7_chained_transactions.sql
+17.8/CR/1                implemented  vsql/std_2_17_8_rollback_statement.v tests/std_2_17_5_savepoints.sql
+17.8/CR/2                implemented  vsql/std_2_17_7_commit_statement.v tests/std_2_17_7_chained_transactions.sql

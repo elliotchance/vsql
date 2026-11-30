@@ -97,3 +97,44 @@ fn (e InPredicate) compile(mut c Compiler) !CompileResult {
 		contains_agg: contains_agg
 	}
 }
+
+// in_predicate_part_2 is the rest of an <in predicate>: a subquery, or a list of
+// values in parentheses. A value that isn't a <value specification> needs F561.
+//
+// ISO/IEC 9075-2:2023, 8.4, <in predicate>, Conformance Rules, 1
+fn (mut p Parser) in_predicate_part_2(left RowValueConstructorPredicand) !InPredicate {
+	not := p.accept(token_not)
+	p.expect(token_in)!
+	if p.at_subquery(0) {
+		mark := p.mark()
+		if subquery := p.table_subquery() {
+			return InPredicate{
+				expr:     left
+				not:      not
+				subquery: new_subquery(subquery.body as QueryExpression)
+			}
+		} else {
+			if err !is ParseUnhandled {
+				return err
+			}
+		}
+		p.reset(mark)
+	}
+
+	p.expect(token_operator_left_paren)!
+	mut values := []RowValueConstructorPredicand{}
+	values << p.row_value_predicand(p.operand()!)!
+	for p.accept(token_operator_comma) {
+		values << p.row_value_predicand(p.operand()!)!
+	}
+	p.expect(token_operator_right_paren)!
+	if !all_value_specifications(values) {
+		p.flag('F561')
+	}
+
+	return InPredicate{
+		expr:   left
+		not:    not
+		values: values
+	}
+}

@@ -136,3 +136,24 @@ fn (mut catalog CatalogConnection) rollback_to(state SavepointState) ! {
 		catalog.storage.load_schema(catalog.catalog_name)!
 	}
 }
+
+// savepoint_statement is a <savepoint statement>.
+//
+// ISO/IEC 9075-2:2023, 17.5, <savepoint statement>, Conformance Rules, 1
+fn (mut p Parser) savepoint_statement() !Stmt {
+	p.expect(token_savepoint)!
+	name := p.savepoint_name()!
+	p.flag('T271')
+
+	return Stmt(SavepointStatement{name})
+}
+
+// savepoint_name is a <savepoint name>, as it's stored (in upper case, unless
+// it's delimited).
+//
+// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Conformance Rules, 2
+fn (mut p Parser) savepoint_name() !string {
+	identifier := p.identifier()!
+
+	return new_column_identifier(identifier.identifier)!.sub_entity_name
+}

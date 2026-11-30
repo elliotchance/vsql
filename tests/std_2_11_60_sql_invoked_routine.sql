@@ -136,10 +136,10 @@ CREATE FUNCTION public.f(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL;
 -- # An SQL routine body, a parameter mode and a parameter default aren't
 -- # supported.
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER LANGUAGE SQL CONTAINS SQL RETURN x;
--- error 42601: syntax error: unexpected RETURN at line 1, column 72 near "SQL CONTAINS SQL RETURN x", expecting EXTERNAL
+-- error 42601: syntax error: unexpected RETURN at line 1, column 72 near "SQL CONTAINS SQL RETURN x"
 
 CREATE FUNCTION f(IN x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL;
 -- error 42601: syntax error: unexpected IN at line 1, column 19 near "FUNCTION f(IN x"
 
 CREATE FUNCTION f(x INTEGER DEFAULT 1) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL;
--- error 42601: syntax error: unexpected DEFAULT at line 1, column 29 near "(x INTEGER DEFAULT 1", expecting ")" or ","
+-- error 42601: syntax error: unexpected DEFAULT at line 1, column 29 near "(x INTEGER DEFAULT 1", expecting "," or ")"

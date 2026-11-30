@@ -152,3 +152,30 @@ fn truth_not(a Truth) Truth {
 		.is_unknown { .is_unknown }
 	}
 }
+
+// between_predicate_part_2 is the rest of a <between predicate>. SYMMETRIC and
+// ASYMMETRIC are flagged with T461.
+//
+// ISO/IEC 9075-2:2023, 8.3, <between predicate>, Conformance Rules, 1
+fn (mut p Parser) between_predicate_part_2(left RowValueConstructorPredicand) !BetweenPredicate {
+	not := p.accept(token_not)
+	p.expect(token_between)!
+	mut symmetric := false
+	if p.accept(token_symmetric) {
+		p.flag('T461')
+		symmetric = true
+	} else if p.accept(token_asymmetric) {
+		p.flag('T461')
+	}
+	low := p.row_value_predicand(p.operand()!)!
+	p.expect(token_and)!
+	high := p.row_value_predicand(p.operand()!)!
+
+	return BetweenPredicate{
+		not:       not
+		symmetric: symmetric
+		expr:      left
+		left:      low
+		right:     high
+	}
+}

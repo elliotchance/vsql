@@ -132,3 +132,42 @@ fn (mut catalog CatalogConnection) rollback_transaction() ! {
 fn (stmt RollbackStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN ROLLBACK')
 }
+
+// rollback_statement is a <rollback statement>. ROLLBACK TRANSACTION and ABORT
+// (with TRANSACTION or WORK) aren't part of the standard (see the V114 feature
+// in the SQL Flagger).
+fn (mut p Parser) rollback_statement() !Stmt {
+	if p.accept(token_abort) {
+		p.flag(vsql_abort)
+		if !p.accept(token_transaction) {
+			p.accept(token_work)
+		}
+		return Stmt(RollbackStatement{})
+	}
+
+	p.expect(token_rollback)!
+	if p.accept(token_transaction) {
+		p.flag(vsql_rollback_transaction)
+		return Stmt(RollbackStatement{})
+	}
+	p.accept(token_work)
+	chain := if p.peek() == token_and { p.and_chain()! } else { false }
+	savepoint := if p.peek() == token_to { p.savepoint_clause()! } else { '' }
+
+	return Stmt(RollbackStatement{
+		chain:     chain
+		savepoint: savepoint
+	})
+}
+
+// savepoint_clause is the name of the savepoint of a TO SAVEPOINT.
+//
+// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, Conformance Rules, 1
+fn (mut p Parser) savepoint_clause() !string {
+	p.expect(token_to)!
+	p.expect(token_savepoint)!
+	name := p.savepoint_name()!
+	p.flag('T271')
+
+	return name
+}

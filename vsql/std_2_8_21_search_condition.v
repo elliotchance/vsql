@@ -70,3 +70,9 @@ fn eval_as_bool(mut conn Connection, data Row, e BooleanValueExpression, params 
 
 	return sqlstate_42804('in expression', 'BOOLEAN', v.typ.str())
 }
+
+// search_condition is a <search condition>, which is a
+// boolean_value_expression.
+fn (mut p Parser) search_condition() !BooleanValueExpression {
+	return p.boolean_value_expression()!
+}

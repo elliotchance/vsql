@@ -50,3 +50,27 @@ fn (stmt DropSequenceGeneratorStatement) execute(mut conn Connection, _ map[stri
 fn (stmt DropSequenceGeneratorStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN DROP SEQUENCE')
 }
+
+// drop_sequence_generator_statement is a <drop sequence generator statement>,
+// which is flagged with T176. Without a <drop behavior> it's RESTRICT
+// (V103-05), and IF EXISTS isn't in the standard (V103-06).
+fn (mut p Parser) drop_sequence_generator_statement() !Stmt {
+	p.expect(token_drop)!
+	p.expect(token_sequence)!
+	if_exists := p.if_exists()
+	if if_exists {
+		p.flag(vsql_drop_sequence_if_exists)
+	}
+	name := p.sequence_generator_name()!
+	p.flag('T176')
+	behavior := p.optional_drop_behavior() or {
+		p.flag(vsql_drop_sequence_behavior)
+		'RESTRICT'
+	}
+
+	return Stmt(DropSequenceGeneratorStatement{
+		sequence_name: name
+		behavior:      behavior
+		if_exists:     if_exists
+	})
+}

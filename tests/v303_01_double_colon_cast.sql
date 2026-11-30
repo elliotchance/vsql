@@ -40,7 +40,7 @@ VALUES 'a'::INT;
 VALUES 1::NOPE;
 VALUES 1::;
 -- error 42601: syntax error: unexpected identifier at line 1, column 11 near "VALUES 1::NOPE"
--- error 42601: syntax error: unexpected $end at line 1, column 11 near "VALUES 1::"
+-- error 42601: syntax error: unexpected end of statement at line 1, column 11 near "VALUES 1::"
 
 -- # A single colon is still a colon.
 VALUES 1:INT;

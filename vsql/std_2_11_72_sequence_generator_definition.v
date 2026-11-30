@@ -232,3 +232,96 @@ fn (stmt SequenceGeneratorDefinition) sequence(sequence_name Identifier) Sequenc
 fn (stmt SequenceGeneratorDefinition) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN CREATE SEQUENCE')
 }
+
+// sequence_generator_definition is a <sequence generator definition>, which is
+// flagged with T176. IF NOT EXISTS isn't in the standard (V101-05).
+fn (mut p Parser) sequence_generator_definition() !SequenceGeneratorDefinition {
+	p.expect(token_create)!
+	p.expect(token_sequence)!
+	if_not_exists := p.if_not_exists()!
+	if if_not_exists {
+		p.flag(vsql_create_sequence_if_not_exists)
+	}
+	name := p.sequence_generator_name()!
+	p.flag('T176')
+	mut options := []SequenceGeneratorOption{}
+	for p.peek() in [token_as, token_start, token_increment, token_maxvalue, token_minvalue,
+		token_cycle, token_no] {
+		if p.accept(token_as) {
+			options << SequenceGeneratorOption(SequenceGeneratorDataTypeOption{
+				typ: p.data_type()!
+			})
+		} else {
+			options << p.common_sequence_generator_option()!
+		}
+	}
+
+	return SequenceGeneratorDefinition{
+		name:          name
+		options:       options
+		if_not_exists: if_not_exists
+	}
+}
+
+// common_sequence_generator_option is a <common sequence generator option>: a
+// START WITH, or a basic_sequence_generator_option.
+fn (mut p Parser) common_sequence_generator_option() !SequenceGeneratorOption {
+	if !p.accept(token_start) {
+		return p.basic_sequence_generator_option()!
+	}
+	p.expect(token_with)!
+
+	return SequenceGeneratorOption(SequenceGeneratorStartWithOption{
+		start_value: p.signed_numeric_literal()!
+	})
+}
+
+// basic_sequence_generator_option is a <basic sequence generator option>.
+fn (mut p Parser) basic_sequence_generator_option() !SequenceGeneratorOption {
+	token := p.peek()
+	p.pos++
+	match token {
+		token_increment {
+			p.expect(token_by)!
+			return SequenceGeneratorOption(SequenceGeneratorIncrementByOption{
+				increment_by: p.signed_numeric_literal()!
+			})
+		}
+		token_maxvalue {
+			return SequenceGeneratorOption(SequenceGeneratorMaxvalueOption{
+				max_value: p.signed_numeric_literal()!
+			})
+		}
+		token_minvalue {
+			return SequenceGeneratorOption(SequenceGeneratorMinvalueOption{
+				min_value: p.signed_numeric_literal()!
+			})
+		}
+		token_cycle {
+			return SequenceGeneratorOption(SequenceGeneratorCycleOption{true})
+		}
+		token_no {
+			option := match p.peek() {
+				token_maxvalue { SequenceGeneratorOption(SequenceGeneratorMaxvalueOption{}) }
+				token_minvalue { SequenceGeneratorOption(SequenceGeneratorMinvalueOption{}) }
+				token_cycle { SequenceGeneratorOption(SequenceGeneratorCycleOption{false}) }
+				else { return unhandled() }
+			}
+			p.pos++
+			return option
+		}
+		else {
+			return unhandled()
+		}
+	}
+}
+
+// signed_numeric_literal is a <signed numeric literal>.
+fn (mut p Parser) signed_numeric_literal() !Value {
+	if p.peek() !in [token_operator_plus, token_operator_minus, token_literal_number,
+		token_operator_period] {
+		return unhandled()
+	}
+
+	return p.literal()!
+}

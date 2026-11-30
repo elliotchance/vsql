@@ -181,3 +181,77 @@ fn (mut t ModuleTokens) fetch_statement(p ExternallyInvokedProcedure, cursors []
 	return ModuleStatement{b.sections, b.used, cursor.begin('FETCH', 45) + targets_c +
 		assign_targets(call, assignments)}
 }
+
+// fetch_statement is a <fetch statement> without INTO (V105-03). Without a
+// <fetch orientation>, it's NEXT.
+fn (mut p Parser) fetch_statement() !Stmt {
+	p.expect(token_fetch)!
+	p.flag(vsql_fetch_without_into)
+	if p.accept(token_from) {
+		return Stmt(FetchStatement{
+			name: p.cursor_name()!
+		})
+	}
+	// A <fetch orientation> is followed by FROM, otherwise it's the name of
+	// the cursor (a <non-reserved word>).
+	is_orientation := match p.peek() {
+		token_next, token_prior, token_first, token_last { p.peek_at(1) == token_from }
+		token_absolute, token_relative { p.peek_at(1) != 0 }
+		else { false }
+	}
+	if !is_orientation {
+		return Stmt(FetchStatement{
+			name: p.cursor_name()!
+		})
+	}
+
+	orientation := p.fetch_orientation()!
+	p.expect(token_from)!
+
+	return Stmt(FetchStatement{p.cursor_name()!, orientation})
+}
+
+// fetch_orientation is a <fetch orientation>, which is flagged with the feature
+// of its direction.
+fn (mut p Parser) fetch_orientation() !FetchOrientation {
+	token := p.peek()
+	p.pos++
+	match token {
+		token_next {
+			p.flag('F432')
+			return FetchOrientation{}
+		}
+		token_prior {
+			p.flag('F435')
+			return FetchOrientation{
+				direction: .prior
+			}
+		}
+		token_first {
+			p.flag('F433')
+			return FetchOrientation{
+				direction: .first
+			}
+		}
+		token_last {
+			p.flag('F434')
+			return FetchOrientation{
+				direction: .last
+			}
+		}
+		token_absolute {
+			p.flag('F436')
+			return FetchOrientation{
+				direction: .absolute
+				value:     p.simple_value_specification()!
+			}
+		}
+		else {
+			p.flag('F437')
+			return FetchOrientation{
+				direction: .relative
+				value:     p.simple_value_specification()!
+			}
+		}
+	}
+}

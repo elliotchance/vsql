@@ -28,7 +28,7 @@ const sections = {
 // The directories with code that may cite the standard.
 const code_dirs = ['cmd', 'examples', 'libvsql', 'scripts', 'tests', 'vorm', 'vsql']
 
-const code_exts = ['.v', '.vsh', '.c', '.h', '.y', '.sql']
+const code_exts = ['.v', '.vsh', '.c', '.h', '.sql']
 
 struct Row {
 	path   string
@@ -168,7 +168,7 @@ fn find_citations(mut errors []string) []Citation {
 	mut citations := []Citation{}
 	for dir in code_dirs {
 		for path in os.walk_ext(dir, '') {
-			if os.file_ext(path) !in code_exts || path in ['vsql/y.v', 'vsql/y.y'] {
+			if os.file_ext(path) !in code_exts {
 				continue
 			}
 			lines := os.read_lines(path) or { panic(err) }

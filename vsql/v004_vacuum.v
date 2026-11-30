@@ -915,25 +915,6 @@ fn vacuum_names(mut conn Connection, catalog_name string) !map[string][]string {
 	return names
 }
 
-// vacuum_object is the object that a key belongs to: "TABLE id" for a row,
-// "INDEX id" for an index entry, "LARGE OBJECTS id" for part of a large value
-// (where id is the table ID), or empty for anything else (such as a table
-// definition). A blob or fragment object belongs to the object it's part of.
-fn vacuum_object(key []u8) string {
-	if key.len < 9 {
-		return ''
-	}
-
-	id := binary.big_endian_u64(key[1..9])
-	return match key[0] {
-		`B`, `F` { vacuum_object(key[1..]) }
-		`R` { 'TABLE ${id}' }
-		`X` { 'INDEX ${id}' }
-		`L` { 'LARGE OBJECTS ${id}' }
-		else { '' }
-	}
-}
-
 // pages_removed is the number of pages that the file is shorter by.
 fn (target VacuumTarget) pages_removed() int {
 	return if target.total_before > target.total_after {
@@ -1001,4 +982,132 @@ fn (target VacuumTarget) rows(names map[string][]string) [][]Value {
 	]
 
 	return rows
+}
+
+// vacuum_statement is a VACUUM or VACUUM ANALYZE (V004-01), with the objects
+// after ON and its options.
+fn (mut p Parser) vacuum_statement() !Stmt {
+	p.expect(token_vacuum)!
+	p.flag(vsql_vacuum)
+	analyze := p.accept(token_analyze)
+	mut objects := []VacuumObject{}
+	if p.accept(token_on) {
+		objects << p.vacuum_object()!
+		for p.peek() in [token_all, token_catalog, token_schema, token_table, token_index] {
+			objects << p.vacuum_object()!
+		}
+	}
+	mut options := []VacuumOption{}
+	for p.peek() in [token_compact, token_full, token_free, token_timeout] {
+		token := p.peek()
+		p.pos++
+		options << match token {
+			token_compact {
+				VacuumOption{
+					kind: .compact
+				}
+			}
+			token_full {
+				VacuumOption{
+					kind: .full
+				}
+			}
+			token_free {
+				p.expect(token_pages)!
+				VacuumOption{
+					kind: .free_pages
+				}
+			}
+			token_timeout {
+				VacuumOption{
+					kind:    .timeout
+					timeout: p.unsigned_numeric_literal()!
+				}
+			}
+			else {
+				return unhandled()
+			}
+		}
+	}
+
+	if analyze {
+		return Stmt(new_vacuum_analyze_statement(objects, options)!)
+	}
+	if objects.len == 0 && options.len == 0 {
+		return Stmt(VacuumStatement{})
+	}
+
+	return Stmt(new_vacuum_statement(objects, options)!)
+}
+
+// vacuum_object is an object of a VACUUM: ALL, or a catalog, schema, table
+// (with its clauses) or index.
+fn (mut p Parser) vacuum_object() !VacuumObject {
+	token := p.peek()
+	p.pos++
+	match token {
+		token_all {
+			return VacuumObject{
+				kind: .all
+			}
+		}
+		token_catalog {
+			return new_vacuum_catalog(p.identifier()!.identifier)!
+		}
+		token_schema {
+			return VacuumObject{
+				kind: .schema
+				name: p.schema_name()!
+			}
+		}
+		token_table {
+			name := p.table_name()!
+			mut clauses := []VacuumTableClause{}
+			for p.peek() in [token_with, token_without] {
+				with := p.peek() == token_with
+				p.pos++
+				if p.accept(token_indexes) {
+					clauses << VacuumTableClause{
+						with: with
+					}
+				} else {
+					p.expect(token_large)!
+					p.expect(token_objects)!
+					clauses << VacuumTableClause{
+						large_objects: true
+						with:          with
+					}
+				}
+			}
+			return new_vacuum_table(name, clauses)!
+		}
+		token_index {
+			return VacuumObject{
+				kind: .index
+				name: new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+			}
+		}
+		else {
+			return unhandled()
+		}
+	}
+}
+
+// vacuum_object is the object that a key belongs to: "TABLE id" for a row,
+// "INDEX id" for an index entry, "LARGE OBJECTS id" for part of a large value
+// (where id is the table ID), or empty for anything else (such as a table
+// definition). A blob or fragment object belongs to the object it's part of.
+fn vacuum_object(key []u8) string {
+	if key.len < 9 {
+		return ''
+	}
+
+	id := binary.big_endian_u64(key[1..9])
+	return match key[0] {
+		`B`, `F` { vacuum_object(key[1..]) }
+		`R` { 'TABLE ${id}' }
+		`X` { 'INDEX ${id}' }
+		`L` { 'LARGE OBJECTS ${id}' }
+		else { '' }
+	}
 }

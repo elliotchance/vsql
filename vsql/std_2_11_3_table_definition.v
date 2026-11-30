@@ -343,7 +343,6 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 //
 // ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.6.A and 9.b.iv.6.B
 fn like_generated_column(table_name Identifier, text string) !Column {
-	runes := text.runes()
 	tokens := tokenize(text)!
 	mut new_text := ''
 	mut from := 0
@@ -353,11 +352,11 @@ fn like_generated_column(table_name Identifier, text string) !Column {
 		// followed by a period (such as "1.e5"), but that's part of the number.
 		if token.token != token_literal_number && i + 2 < tokens.len
 			&& tokens[i + 1].token == token_operator_period {
-			new_text += runes[from..token.start].string()
+			new_text += text[from..token.start]
 			from = tokens[i + 2].start
 		}
 	}
-	new_text += runes[from..].string()
+	new_text += text[from..]
 
 	stmt := parse_definition('CREATE TABLE ${table_name.storage_sql()} (c INTEGER GENERATED ALWAYS AS ${new_text})'.bytes())!
 
@@ -681,4 +680,141 @@ fn (stmt TableDefinition) has_column(name string) bool {
 
 fn (stmt TableDefinition) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN CREATE TABLE')
+}
+
+// table_definition is a <table definition>: a list of table elements, or AS a
+// query (T172). IF NOT EXISTS isn't in the standard (V101-02).
+fn (mut p Parser) table_definition() !TableDefinition {
+	p.expect(token_create)!
+	p.expect(token_table)!
+	if_not_exists := p.if_not_exists()!
+	if if_not_exists {
+		p.flag(vsql_create_table_if_not_exists)
+	}
+	table_name := p.table_name()!
+
+	if p.peek() == token_as || (p.peek() == token_operator_left_paren && p.at_as_subquery_columns()) {
+		as_subquery := p.as_subquery_clause()!
+		p.flag('T172')
+		return TableDefinition{
+			table_name:    table_name
+			if_not_exists: if_not_exists
+			as_subquery:   as_subquery
+		}
+	}
+
+	p.expect(token_operator_left_paren)!
+	mut elements := []TableElement{}
+	elements << p.table_element()!
+	for p.accept(token_operator_comma) {
+		elements << p.table_element()!
+	}
+	p.expect(token_operator_right_paren)!
+	p.flag_unique_columns(elements)
+
+	return TableDefinition{
+		table_name:     table_name
+		if_not_exists:  if_not_exists
+		table_elements: elements
+	}
+}
+
+// at_as_subquery_columns reports whether the "(" that's next is a list of
+// column names followed by AS (the columns of an as_subquery_clause), rather
+// than the table elements.
+fn (mut p Parser) at_as_subquery_columns() bool {
+	mut i := 1
+	for p.peek_at(i) == token_literal_identifier || is_non_reserved_word(p.peek_at(i)) {
+		if p.peek_at(i + 1) == token_operator_right_paren {
+			return p.peek_at(i + 2) == token_as
+		}
+		if p.peek_at(i + 1) != token_operator_comma {
+			return false
+		}
+		i += 2
+	}
+
+	return false
+}
+
+// as_subquery_clause is an <as subquery clause>. Its query doesn't need to be
+// in parentheses (V101-04), and without WITH DATA or WITH NO DATA, it's WITH
+// DATA (V101-03).
+fn (mut p Parser) as_subquery_clause() !AsSubqueryClause {
+	mut columns := []Identifier{}
+	if p.accept(token_operator_left_paren) {
+		columns = p.column_name_list()!
+		p.expect(token_operator_right_paren)!
+	}
+	p.expect(token_as)!
+	query, parenthesized := p.any_query_expression()!
+	if !parenthesized {
+		p.flag(vsql_create_table_as_query)
+	}
+	p.flag_query_expression(query, .subquery)
+
+	mut with_data := true
+	if p.accept(token_with) {
+		with_data = !p.accept(token_no)
+		p.expect(token_data)!
+	} else {
+		p.flag(vsql_create_table_as_with_data)
+	}
+
+	return AsSubqueryClause{
+		columns:   columns
+		query:     query
+		with_data: with_data
+	}
+}
+
+// table_element is a <table element>: a column, a table constraint, or a <like
+// clause> (T171).
+fn (mut p Parser) table_element() ![]TableElement {
+	match p.peek() {
+		token_constraint, token_unique, token_primary, token_foreign, token_check {
+			return [p.table_constraint_definition()!]
+		}
+		token_like {
+			p.flag('T171')
+			return [TableElement(p.like_clause()!)]
+		}
+		else {
+			return p.column_definition()!
+		}
+	}
+}
+
+// like_clause is a <like clause>. Its <like options> are flagged with T173.
+fn (mut p Parser) like_clause() !LikeClause {
+	p.expect(token_like)!
+	table_name := p.table_name()!
+	mut options := []LikeOption{}
+	for p.peek() in [token_including, token_excluding] {
+		including := p.peek() == token_including
+		p.pos++
+		name := match p.peek() {
+			token_identity { 'IDENTITY' }
+			token_defaults { 'DEFAULTS' }
+			token_generated { 'GENERATED' }
+			else { return unhandled() }
+		}
+		p.pos++
+		options << LikeOption{name, including}
+	}
+	if options.len > 0 {
+		p.flag('T173')
+	}
+
+	return LikeClause{
+		table_name: table_name
+		options:    options
+	}
+}
+
+// written_text is the text from the token at first to the token at last
+// (inclusive) as it was written, including any comments and white space
+// between them.
+fn (mut p Parser) written_text(first int, last int) string {
+	return p.text#[p.tokens[first].start..p.tokens[last].end]
 }

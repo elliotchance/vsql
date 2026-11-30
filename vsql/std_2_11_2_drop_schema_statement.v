@@ -101,3 +101,45 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 fn (stmt DropSchemaStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN DROP SCHEMA')
 }
+
+// drop_schema_statement is a <drop schema statement>, which is flagged with
+// F381 (and CASCADE with F032). IF EXISTS isn't in the standard (V103-01).
+fn (mut p Parser) drop_schema_statement() !Stmt {
+	p.expect(token_drop)!
+	p.expect(token_schema)!
+	if_exists := p.if_exists()
+	if if_exists {
+		p.flag(vsql_drop_schema_if_exists)
+	}
+	schema_name := p.schema_name()!
+	behavior := p.drop_behavior()!
+	p.flag('F381')
+	if behavior == 'CASCADE' {
+		p.flag('F032')
+	}
+
+	return Stmt(DropSchemaStatement{
+		schema_name: schema_name
+		behavior:    behavior
+		if_exists:   if_exists
+	})
+}
+
+// drop_behavior is a <drop behavior>: CASCADE or RESTRICT.
+fn (mut p Parser) drop_behavior() !string {
+	behavior := p.optional_drop_behavior() or { return unhandled() }
+
+	return behavior
+}
+
+// optional_drop_behavior is a <drop behavior>, or none if there isn't one.
+fn (mut p Parser) optional_drop_behavior() ?string {
+	if p.accept(token_cascade) {
+		return 'CASCADE'
+	}
+	if p.accept(token_restrict) {
+		return 'RESTRICT'
+	}
+
+	return none
+}

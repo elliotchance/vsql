@@ -106,13 +106,13 @@ SELECT * FROM nope.t;
 
 -- # A CREATE VIRTUAL TABLE only has the name and type of each column.
 /* virtual_table CREATE VIRTUAL TABLE fruits (id INT PRIMARY KEY) AS VALUES 1 */
--- error 42601: syntax error: unexpected PRIMARY at line 1, column 37 near "(id INT PRIMARY KEY", expecting ")" or ","
+-- error 42601: syntax error: unexpected PRIMARY at line 1, column 37 near "(id INT PRIMARY KEY", expecting "," or ")"
 
 /* virtual_table CREATE VIRTUAL TABLE fruits (id INT NOT NULL) AS VALUES 1 */
--- error 42601: syntax error: unexpected NOT at line 1, column 37 near "(id INT NOT NULL", expecting ")" or ","
+-- error 42601: syntax error: unexpected NOT at line 1, column 37 near "(id INT NOT NULL", expecting "," or ")"
 
 /* virtual_table CREATE VIRTUAL TABLE fruits (id INT DEFAULT 1) AS VALUES 1 */
--- error 42601: syntax error: unexpected DEFAULT at line 1, column 37 near "(id INT DEFAULT 1", expecting ")" or ","
+-- error 42601: syntax error: unexpected DEFAULT at line 1, column 37 near "(id INT DEFAULT 1", expecting "," or ")"
 
 /* virtual_table CREATE VIRTUAL TABLE fruits (id INT, UNIQUE (id)) AS VALUES 1 */
 -- error 42601: syntax error: unexpected UNIQUE at line 1, column 38 near "id INT, UNIQUE ("

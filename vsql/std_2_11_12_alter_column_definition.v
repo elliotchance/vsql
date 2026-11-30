@@ -119,3 +119,78 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 		catalog.storage.delete_identity(table.id)!
 	}
 }
+
+// alter_column_definition is an <alter column definition>, which is flagged
+// with F387 (and its action with the feature of that action).
+fn (mut p Parser) alter_column_definition() !AlterColumnDefinition {
+	p.expect(token_alter)!
+	p.accept(token_column)
+	name := p.column_name()!
+	p.flag('F387')
+
+	return AlterColumnDefinition{name, p.alter_column_action()!}
+}
+
+// alter_column_action is an <alter column action>.
+fn (mut p Parser) alter_column_action() !AlterColumnAction {
+	if p.accept(token_drop) {
+		token := p.peek()
+		p.pos++
+		match token {
+			token_default {
+				// ISO/IEC 9075-2:2023, 11.14, <drop column default clause>
+				p.flag('F387')
+				return AlterColumnAction(DropColumnDefaultClause{})
+			}
+			token_not {
+				// ISO/IEC 9075-2:2023, 11.16, <drop column not null clause>
+				p.expect(token_null)!
+				p.flag('F383')
+				return AlterColumnAction(DropColumnNotNullClause{})
+			}
+			token_identity {
+				// ISO/IEC 9075-2:2023, 11.21, <drop identity property clause>
+				p.flag('F384')
+				return AlterColumnAction(DropIdentityPropertyClause{})
+			}
+			token_expression {
+				// ISO/IEC 9075-2:2023, 11.22, <drop column generation expression clause>
+				p.flag('F385')
+				return AlterColumnAction(DropColumnGenerationExpressionClause{})
+			}
+			else {
+				return unhandled()
+			}
+		}
+	}
+
+	if p.peek() == token_set {
+		match p.peek_at(1) {
+			token_default {
+				// ISO/IEC 9075-2:2023, 11.13, <set column default clause>
+				p.pos++
+				clause := p.default_clause()!
+				p.flag('F387')
+				return AlterColumnAction(SetColumnDefaultClause{clause})
+			}
+			token_not {
+				// ISO/IEC 9075-2:2023, 11.15, <set column not null clause>
+				p.pos += 2
+				p.expect(token_null)!
+				p.flag('F383')
+				return AlterColumnAction(SetColumnNotNullClause{})
+			}
+			token_data {
+				// ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>
+				p.pos += 2
+				p.expect(token_type)!
+				typ := p.data_type()!
+				p.flag('F382')
+				return AlterColumnAction(AlterColumnDataTypeClause{typ})
+			}
+			else {}
+		}
+	}
+
+	return AlterColumnAction(p.alter_identity_column_specification()!)
+}

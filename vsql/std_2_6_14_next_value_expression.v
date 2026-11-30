@@ -152,3 +152,16 @@ fn (mut o SequenceValuesOperation) execute(rows []Row) ![]Row {
 
 	return new_rows
 }
+
+// next_value_expression is a <next value expression>, which is flagged with
+// T176.
+fn (mut p Parser) next_value_expression() !NextValueExpression {
+	p.expect(token_next)!
+	p.expect(token_value)!
+	p.expect(token_for)!
+	p.flag('T176')
+
+	return NextValueExpression{
+		name: p.sequence_generator_name()!
+	}
+}

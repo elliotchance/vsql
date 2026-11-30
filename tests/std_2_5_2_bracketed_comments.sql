@@ -91,6 +91,6 @@ VALUES 4/ *2;
  /* a comment */ /* and /* another */ one */
 ;
 EXPLAIN /* nothing to explain */;
--- error 42601: syntax error: unexpected $end
--- error 42601: syntax error: unexpected $end
--- error 42601: syntax error: unexpected $end
+-- error 42601: syntax error: unexpected end of statement
+-- error 42601: syntax error: unexpected end of statement
+-- error 42601: syntax error: unexpected end of statement

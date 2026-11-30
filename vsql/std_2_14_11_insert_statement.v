@@ -367,3 +367,101 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 fn (stmt InsertStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN INSERT')
 }
+
+// insert_column_list is the <insert column list>, in parentheses.
+fn (mut p Parser) insert_column_list() ![]Identifier {
+	p.expect(token_operator_left_paren)!
+	columns := p.column_name_list()!
+	p.expect(token_operator_right_paren)!
+
+	return columns
+}
+
+// override_clause is the USER or SYSTEM of an <override clause>.
+fn (mut p Parser) override_clause() !string {
+	p.expect(token_overriding)!
+	user := p.accept(token_user)
+	if !user {
+		p.expect(token_system)!
+	}
+	p.expect(token_value)!
+	p.flag('S043')
+
+	return if user { 'USER' } else { 'SYSTEM' }
+}
+
+// insert_statement is an <insert statement>. Its source is DEFAULT VALUES
+// (F222), the rows of a VALUES (which can have NULL and DEFAULT), or a query
+// (a <from subquery>). A VALUES followed by a set operator or a clause is the
+// first query_primary of the query (F661).
+fn (mut p Parser) insert_statement() !Stmt {
+	p.expect(token_insert)!
+	p.expect(token_into)!
+	table_name := p.table_name()!
+	if p.accept(token_default) {
+		p.expect(token_values)!
+		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Conformance Rules, 2
+		p.flag('F222')
+		return Stmt(InsertStatement{
+			table_name:   table_name
+			from_default: true
+		})
+	}
+
+	// A "(" that starts a query is a <from subquery>.
+	mut columns := []Identifier{}
+	if p.peek() == token_operator_left_paren && p.peek_at(1) !in [token_select, token_values,
+		token_table, token_with, token_operator_left_paren] {
+		columns = p.insert_column_list()!
+	}
+	overriding := if p.peek() == token_overriding { p.override_clause()! } else { '' }
+
+	if p.peek() == token_values {
+		rows := p.contextually_typed_table_value_constructor()!
+		if !p.at_query_expression_continuation() {
+			return Stmt(InsertStatement{
+				table_name: table_name
+				columns:    columns
+				overriding: overriding
+				values:     rows
+			})
+		}
+		p.flag('F661')
+		body := p.query_expression_body(SimpleTable(row_value_constructors(rows)!))!
+		query := p.query_expression_clauses(body)!
+		p.flag_query_expression(query, .from_subquery)
+		return Stmt(InsertStatement{
+			table_name: table_name
+			columns:    columns
+			overriding: overriding
+			query:      query
+		})
+	}
+
+	query := p.insert_query_expression()!
+	p.flag_query_expression(query, .from_subquery)
+
+	return Stmt(InsertStatement{
+		table_name: table_name
+		columns:    columns
+		overriding: overriding
+		query:      query
+	})
+}
+
+// insert_query_expression is the query of a <from subquery>, which can't be a
+// query in parentheses after a WITH.
+fn (mut p Parser) insert_query_expression() !QueryExpression {
+	if p.peek() != token_with {
+		query, _ := p.query_expression_without_with()!
+		return query
+	}
+
+	list := p.with_clause()!
+	query, parenthesized := p.query_expression_without_with()!
+	if parenthesized {
+		return unhandled()
+	}
+
+	return p.with_query_expression(list, query)
+}

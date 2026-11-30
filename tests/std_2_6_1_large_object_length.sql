@@ -39,7 +39,7 @@ CREATE TABLE t (a CLOB(0K));
 -- error 42601: syntax error: CHARACTER LARGE OBJECT length must be greater than 0
 
 CREATE TABLE t (a CLOB(1X));
--- error 42601: syntax error: unexpected identifier at line 1, column 25 near "CLOB(1X)", expecting ")"
+-- error 42601: syntax error: unexpected identifier at line 1, column 25 near "CLOB(1X)"
 
 CREATE TABLE t (a CLOB(1 "K"));
--- error 42601: syntax error: unexpected identifier at line 1, column 26 near "CLOB(1 "K")", expecting ")"
+-- error 42601: syntax error: unexpected identifier at line 1, column 26 near "CLOB(1 "K")"

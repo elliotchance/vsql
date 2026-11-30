@@ -69,3 +69,21 @@ fn is_unique_rows(conn &Connection, rows [][]Value, nulls_not_distinct bool) !bo
 
 	return true
 }
+
+// unique_predicate is a <unique predicate>, which is flagged with F291, and a
+// <unique null treatment> with F292. It's true for NULLS NOT DISTINCT.
+//
+// ISO/IEC 9075-2:2023, 8.11, <unique predicate>, Conformance Rules, 1 and 2
+fn (mut p Parser) unique_predicate() !UniquePredicate {
+	p.expect(token_unique)!
+	p.flag('F291')
+	mut nulls_not_distinct := false
+	if p.accept(token_nulls) {
+		p.flag('F292')
+		nulls_not_distinct = p.accept(token_not)
+		p.expect(token_distinct)!
+	}
+	subquery := p.table_subquery()!
+
+	return UniquePredicate{new_subquery(subquery.body as QueryExpression), nulls_not_distinct}
+}

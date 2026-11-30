@@ -363,7 +363,7 @@ fn (e IntervalQualifiedPrimary) compile(mut c Compiler) !CompileResult {
 			if expr is GeneralValueSpecification {
 				if expr is DynamicParameterSpecification {
 					operand := ValueExpression(CommonValueExpression(DatetimePrimary(expr)))
-					cast_operand := new_ref(CastOperand(operand))
+					cast_operand := new_ref[CastOperand](CastOperand(operand))
 					return new_cast_specification(cast_operand, typ).compile(mut c)!
 				}
 			}
@@ -432,4 +432,15 @@ fn (mut c Compiler) compile_datetime_difference(x CompileResult, y CompileResult
 		constant:     left.constant && right.constant && !left.typ.has_time_zone()
 			&& !right.typ.has_time_zone()
 	}.fold()
+}
+
+// interval_qualified_primary is an <interval primary> with an <interval
+// qualifier>, which is flagged with F052. It's a numeric_primary, like a
+// numeric_value_function, since the operators of an interval value expression
+// are parsed as a numeric_value_expression (see compile_datetime_arithmetic).
+fn (mut p Parser) interval_qualified_primary(e ValueExpressionPrimary) !NumericPrimary {
+	qualifier := p.interval_qualifier()!
+	p.flag('F052')
+
+	return NumericPrimary(new_interval_qualified_primary(new_ref[ValueExpressionPrimary](e), qualifier))
 }

@@ -1764,7 +1764,7 @@
 # 9.36, Creation of a sequence generator
 9.36                     implemented  vsql/std_2_11_72_sequence_generator_definition.v tests/std_2_11_72_create_sequence.sql
 9.36/SR/1                definition   - -
-9.36/SR/2                implemented  vsql/std_2_11_72_sequence_generator_definition.y tests/std_2_11_72_create_sequence.sql
+9.36/SR/2                implemented  vsql/std_2_11_72_sequence_generator_definition.v tests/std_2_11_72_create_sequence.sql
 9.36/SR/3                implemented  vsql/std_2_11_72_sequence_generator_definition.v tests/std_2_11_72_create_sequence.sql
 9.36/SR/4                implemented  vsql/std_2_11_72_sequence_generator_definition.v tests/std_2_11_72_create_sequence.sql
 9.36/SR/5                implemented  vsql/std_2_4_29_sequence_generators.v tests/std_2_11_72_create_sequence.sql
@@ -1803,7 +1803,7 @@
 # 9.37, Altering a sequence generator
 9.37                     implemented  vsql/std_2_11_73_alter_sequence_generator_statement.v tests/std_2_11_73_alter_sequence.sql
 9.37/SR/1                definition   - -
-9.37/SR/2                implemented  vsql/std_2_11_73_alter_sequence_generator_statement.y tests/std_2_11_73_alter_sequence.sql
+9.37/SR/2                implemented  vsql/std_2_11_73_alter_sequence_generator_statement.v tests/std_2_11_73_alter_sequence.sql
 9.37/SR/3                implemented  vsql/std_2_11_73_alter_sequence_generator_statement.v tests/std_2_11_72_sequence_data_type.sql
 9.37/SR/4                implemented  vsql/std_2_11_72_sequence_generator_definition.v tests/std_2_11_73_alter_sequence.sql
 9.37/SR/5                container    - -

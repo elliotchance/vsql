@@ -289,15 +289,14 @@ fn without_catalog_qualifiers(stmt string) !string {
 // string that must not be changed. Those are found by the tokens.
 fn without_qualifiers(stmt string, qualifiers fn ([]string) int) !string {
 	tokens := tokenize(stmt)!
-	cs := stmt.runes()
-	mut result := []rune{cap: cs.len}
+	mut result := []u8{cap: stmt.len}
 	mut copied := 0
 	mut i := 0
 	for i < tokens.len {
 		mut parts := []string{}
 		mut j := i
 		for j < tokens.len {
-			parts << name_part(tokens[j]) or { break }
+			parts << name_part(stmt, tokens[j]) or { break }
 			j++
 			if j + 1 >= tokens.len || tokens[j].token != token_operator_period {
 				break
@@ -306,34 +305,36 @@ fn without_qualifiers(stmt string, qualifiers fn ([]string) int) !string {
 		}
 		n := qualifiers(parts)
 		if n > 0 {
-			result << cs[copied..tokens[i].start]
+			result << stmt[copied..tokens[i].start].bytes()
 			copied = tokens[i + 2 * n].start
 		}
 		i = if j > i { j } else { i + 1 }
 	}
-	result << cs[copied..]
+	result << stmt[copied..].bytes()
 
-	return result.string()
+	return result.bytestr()
 }
 
 // name_part is a token that's a part of a name, as the name is stored: a
 // regular identifier or a non-reserved word is upper case, and a delimited
 // identifier is without its quotes. It's none if the token can't be a name.
-fn name_part(t Token) ?string {
-	match t.value {
-		IdentifierChain {
-			if t.value.identifier.starts_with('"') {
-				return t.value.identifier#[1..-1].replace('""', '"')
+fn name_part(text string, t Token) ?string {
+	match t.token {
+		token_literal_identifier {
+			identifier := t.identifier(text)
+			if identifier.starts_with('"') {
+				return identifier#[1..-1].replace('""', '"')
 			}
 
-			return t.value.identifier.to_upper()
+			return identifier.to_upper()
 		}
-		string {
-			if keyword_tokens[t.value] or { 0 } == t.token {
-				return t.value
+		token_literal_string, token_literal_binary {}
+		else {
+			name := t.string_value()
+			if keyword_token(name, 0, name.len) == t.token {
+				return name
 			}
 		}
-		Value {}
 	}
 
 	return none
@@ -359,14 +360,14 @@ fn is_regular_identifier(s string) bool {
 	return tok_number >= token_a && tok_number <= token_zone
 }
 
-// token_numbers is the token of each name in yy_toknames, so that a name can be
+// token_numbers is the token of each name in token_labels, so that a name can be
 // found without going through all of them.
 const token_numbers = new_token_numbers()
 
 fn new_token_numbers() map[string]int {
 	mut tokens := map[string]int{}
-	for tok_pos, tok_name in yy_toknames {
-		tokens[tok_name] = tok_pos + 57343
+	for tok_pos, tok_name in token_labels {
+		tokens[tok_name] = tok_pos
 	}
 
 	return tokens
@@ -953,4 +954,66 @@ pub fn (e Identifier) str() string {
 	}
 
 	return parts.join('.')
+}
+
+// table_name is a <table name>: a local_or_schema_qualified_name.
+fn (mut p Parser) table_name() !Identifier {
+	return new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+}
+
+// local_or_schema_qualified_name is a <local or schema qualified name>: an
+// identifier that can be qualified by a schema, and a catalog (F651).
+fn (mut p Parser) local_or_schema_qualified_name() !IdentifierChain {
+	mut parts := []string{}
+	parts << p.identifier()!.identifier
+	for parts.len < 3 && p.accept(token_operator_period) {
+		parts << p.identifier()!.identifier
+	}
+	if parts.len == 3 {
+		p.flag('F651')
+	}
+
+	return IdentifierChain{parts.join('.')}
+}
+
+// column_name is a <column name>.
+fn (mut p Parser) column_name() !Identifier {
+	return new_column_identifier(p.identifier()!.identifier)!
+}
+
+// correlation_name is a <correlation name>.
+fn (mut p Parser) correlation_name() !Identifier {
+	return new_column_identifier(p.identifier()!.identifier)!
+}
+
+// schema_name is a <schema name>, which can be qualified by a catalog (F651).
+fn (mut p Parser) schema_name() !Identifier {
+	name := p.identifier()!.identifier
+	if !p.accept(token_operator_period) {
+		return new_schema_identifier(name)!
+	}
+	p.flag('F651')
+
+	return new_schema_identifier(name + '.' + p.identifier()!.identifier)!
+}
+
+// constraint_name is a <constraint name>. Every one needs F491, which includes
+// the one in a <constraint name definition>.
+//
+// ISO/IEC 9075-2:2023, 10.8, <constraint name definition> and <constraint characteristics>, Conformance Rules, 2
+fn (mut p Parser) constraint_name() !Identifier {
+	name := p.local_or_schema_qualified_name()!
+	p.flag('F491')
+
+	return new_table_identifier(name.identifier)!
+}
+
+// sequence_generator_name is a <sequence generator name>.
+fn (mut p Parser) sequence_generator_name() !Identifier {
+	return new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+}
+
+// cursor_name is a <cursor name>.
+fn (mut p Parser) cursor_name() !string {
+	return new_column_identifier(p.identifier()!.identifier)!.sub_entity_name
 }

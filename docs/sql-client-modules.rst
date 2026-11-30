@@ -141,6 +141,11 @@ warning ``01004``, and the indicator parameter is set to its length in
 characters). The length of a large object must be a number, without ``K``,
 ``M`` or ``G``, and there are no locators.
 
+``NATIONAL CHARACTER(L)`` (or ``NCHAR(L)``), ``NATIONAL CHARACTER VARYING(L)``
+(or ``NCHAR VARYING(L)``) and ``NATIONAL CHARACTER LARGE OBJECT(L)`` (or
+``NCLOB(L)``) are the same as ``CHARACTER(L)``, ``CHARACTER VARYING(L)`` and
+``CHARACTER LARGE OBJECT(L)``, since the national character set is also UTF-8.
+
 A parameter can be NULL with an indicator parameter (a ``SMALLINT``,
 ``INTEGER`` or ``BIGINT``), which is written after it as ``:name INDICATOR
 :indicator`` (or just ``:name :indicator``). The value is NULL when the

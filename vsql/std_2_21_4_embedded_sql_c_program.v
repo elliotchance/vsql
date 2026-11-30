@@ -4,9 +4,10 @@ module vsql
 //
 // The <host variable definition>s in a declare section of an embedded SQL C
 // program. Only the <C numeric variable>s, <C character variable>s (char), <C
-// VARCHAR variable>s and <C CLOB variable>s (without a CHARACTER SET), <C
-// BINARY variable>s, <C VARBINARY variable>s and <C BLOB variable>s are
-// supported. There are no locators (T041).
+// VARCHAR variable>s, <C NCHAR variable>s, <C NCHAR VARYING variable>s, <C CLOB
+// variable>s and <C NCLOB variable>s (without a CHARACTER SET), <C BINARY
+// variable>s, <C VARBINARY variable>s and <C BLOB variable>s are supported.
+// There are no locators (T041).
 //
 // ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 1 to 3
 
@@ -20,11 +21,12 @@ struct CHostVariable {
 }
 
 // c_declare_section reads the <C variable definition>s of a declare section,
-// and returns the C to replace it with, where VARCHAR is char. The length of a
-// char array (other than SQLSTATE, which is always char SQLSTATE[6]) is
-// multiplied by k, the maximum octets in a UTF-8 character.
+// and returns the C to replace it with, where VARCHAR, NCHAR and NCHAR VARYING
+// are char. The length of a char array (other than SQLSTATE, which is always
+// char SQLSTATE[6]) is multiplied by k, the maximum octets in a UTF-8
+// character.
 //
-// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 5.a, 5.c and 5.d
+// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 5.a, 5.c, 5.d and 5.e
 fn c_declare_section(text string, mut variables map[string]CHostVariable) !string {
 	for definition in remove_c_comments(text).split(';') {
 		if definition.trim_space() != '' {
@@ -48,9 +50,9 @@ fn c_declare_section(text string, mut variables map[string]CHostVariable) !strin
 			}
 			word = cs[i..j].string()
 
-			// A <C BINARY variable>, <C VARBINARY variable>, <C CLOB variable>
-			// or <C BLOB variable> is replaced up to its semicolon, keeping its
-			// lines.
+			// A <C BINARY variable>, <C VARBINARY variable>, <C CLOB variable>,
+			// <C NCLOB variable> or <C BLOB variable> is replaced up to its
+			// semicolon, keeping its lines.
 			if word.to_upper() == 'SQL' && depth == 0 && !initial {
 				end := c_definition_end(cs, i)
 				definition := cs[i..end].string()
@@ -60,10 +62,15 @@ fn c_declare_section(text string, mut variables map[string]CHostVariable) !strin
 				continue
 			}
 
-			// VARCHAR can be in any case.
+			// The VARYING of an NCHAR VARYING is removed (see c_nchar_varying).
+			if word.to_upper() == 'NCHAR' && depth == 0 && !initial {
+				j = c_nchar_varying(cs, j)
+			}
+
+			// VARCHAR and NCHAR can be in any case.
 			//
 			// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 7
-			c += if word.to_upper() == 'VARCHAR' { 'char' } else { word }
+			c += if word.to_upper() in ['VARCHAR', 'NCHAR'] { 'char' } else { word }
 		} else if cs[i] == `[` && depth == 0 && !initial && word != 'SQLSTATE' {
 			j = i + cs[i..].index(`]`) + 1
 			c += '[${cs[i + 1..j - 1].string().trim_space().int() * max_utf8_octets}]'
@@ -84,6 +91,43 @@ fn c_declare_section(text string, mut variables map[string]CHostVariable) !strin
 	return c
 }
 
+// c_nchar_varying is the position after the VARYING of an NCHAR VARYING, when
+// NCHAR (which ends at cs[i]) is followed by VARYING and then an identifier.
+// Otherwise, it's i.
+fn c_nchar_varying(cs []rune, i int) int {
+	mut j := skip_c_space(cs, i)
+	mut k := j
+	for k < cs.len && is_identifier_char(cs[k], true) {
+		k++
+	}
+	if cs[j..k].string().to_upper() != 'VARYING' {
+		return i
+	}
+	j = skip_c_space(cs, k)
+	if j == cs.len || !is_identifier_char(cs[j], false) {
+		return i
+	}
+
+	return k
+}
+
+// skip_c_space returns the position of the first character from cs[i] that
+// isn't white space or in a comment.
+fn skip_c_space(cs []rune, i int) int {
+	mut j := i
+	for j < cs.len {
+		if cs[j] in [` `, `\t`, `\n`, `\r`, `\f`, `\v`] {
+			j++
+		} else if cs[j] == `/` && j + 1 < cs.len && cs[j + 1] in [`/`, `*`] {
+			j = skip_c_token(cs, j)
+		} else {
+			break
+		}
+	}
+
+	return j
+}
+
 // c_definition_end is the position of the semicolon that ends the <C variable
 // definition> at cs[i] (or the end of cs).
 fn c_definition_end(cs []rune, i int) int {
@@ -96,14 +140,15 @@ fn c_definition_end(cs []rune, i int) int {
 }
 
 // c_binary_definition is the C that replaces a <C BINARY variable>, a <C
-// VARBINARY variable>, a <C CLOB variable> or a <C BLOB variable> (without the
-// semicolon). Each <C host identifier> has its own struct for a VARBINARY,
-// CLOB or BLOB. The data portion of a CLOB(L) has L*k octets.
+// VARBINARY variable>, a <C CLOB variable>, a <C NCLOB variable> or a <C BLOB
+// variable> (without the semicolon). Each <C host identifier> has its own
+// struct for a VARBINARY, CLOB, NCLOB or BLOB. The data portion of a CLOB(L)
+// or NCLOB(L) has L*k octets.
 //
 // ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 5.f, 5.g, 5.h and 5.i
 fn c_binary_definition(definition string) !string {
 	typ, length, declarators := c_binary_type(definition)!
-	octets := if typ == 'CLOB' { length * max_utf8_octets } else { length }
+	octets := if typ in ['CLOB', 'NCLOB'] { length * max_utf8_octets } else { length }
 	mut c := []string{}
 	for declarator in declarators {
 		name := declarator.all_before('=').trim_space()
@@ -118,17 +163,18 @@ fn c_binary_definition(definition string) !string {
 	return if typ == 'BINARY' { 'unsigned char ${c.join(', ')}' } else { c.join('; ') }
 }
 
-// c_binary_type reads the type (BINARY, VARBINARY, CLOB or BLOB), the length
-// and the declarators of a <C BINARY variable>, <C VARBINARY variable>, <C CLOB
-// variable> or <C BLOB variable>, which is "SQL TYPE IS BINARY ( L )" (and so
-// on) followed by one or more <C host identifier>s, each with an optional <C
-// initial value>. The length of a CLOB or BLOB is a number, without K, M or G.
+// c_binary_type reads the type (BINARY, VARBINARY, CLOB, NCLOB or BLOB), the
+// length and the declarators of a <C BINARY variable>, <C VARBINARY variable>,
+// <C CLOB variable>, <C NCLOB variable> or <C BLOB variable>, which is "SQL
+// TYPE IS BINARY ( L )" (and so on) followed by one or more <C host
+// identifier>s, each with an optional <C initial value>. The length of a CLOB,
+// NCLOB or BLOB is a number, without K, M or G.
 //
 // ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 4.c.i and 4.c.ii
 fn c_binary_type(definition string) !(string, int, []string) {
 	words := definition.replace('(', ' ( ').replace(')', ' ) ').fields()
 	if words.len < 8 || words[..3].map(it.to_upper()) != ['SQL', 'TYPE', 'IS']
-		|| words[3].to_upper() !in ['BINARY', 'VARBINARY', 'CLOB', 'BLOB'] || words[4] != '(' || words[6] != ')'
+		|| words[3].to_upper() !in ['BINARY', 'VARBINARY', 'CLOB', 'NCLOB', 'BLOB'] || words[4] != '(' || words[6] != ')'
 		|| words[5].int() < 1 || words[5].int().str() != words[5] {
 		return sqlstate_42601('unsupported host variable definition: ${definition.trim_space()}')
 	}
@@ -183,11 +229,11 @@ fn c_variable_definition(definition string, mut variables map[string]CHostVariab
 		words.delete(0)
 	}
 
-	// The <host parameter data type> of a BINARY, VARBINARY, CLOB or BLOB.
-	// It's a host parameter of the implied module, which needs T021, T046 or
-	// T045 (see parameter_features).
+	// The <host parameter data type> of a BINARY, VARBINARY, CLOB, NCLOB or
+	// BLOB. It's a host parameter of the implied module, which needs T021,
+	// T046 (and F421 for an NCLOB) or T045 (see parameter_features).
 	//
-	// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 4.b.i, 4.b.v, 4.c.i, 4.c.ii and 4.c.iii
+	// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 4.b.i, 4.b.ii, 4.b.v, 4.c.i, 4.c.ii and 4.c.iii
 	// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Conformance Rules, 7, 8, 12 and 13
 	if words.len > 0 && words[0].to_upper() == 'SQL' {
 		typ, length, declarators := c_binary_type(words.join(' '))!
@@ -199,6 +245,7 @@ fn c_variable_definition(definition string, mut variables map[string]CHostVariab
 					'BINARY' { 'BINARY(${length})' }
 					'VARBINARY' { 'BINARY VARYING(${length})' }
 					'CLOB' { 'CHARACTER LARGE OBJECT(${length})' }
+					'NCLOB' { 'NATIONAL CHARACTER LARGE OBJECT(${length})' }
 					else { 'BINARY LARGE OBJECT(${length})' }
 				}
 				arg: if typ == 'BINARY' { '(char *)${name}' } else { '&${name}' }
@@ -212,14 +259,22 @@ fn c_variable_definition(definition string, mut variables map[string]CHostVariab
 		c_type = 'long long'
 		type_words = 2
 	}
-	if c_type.to_upper() == 'VARCHAR' {
-		c_type = 'VARCHAR'
+	if c_type.to_upper() in ['VARCHAR', 'NCHAR'] {
+		c_type = c_type.to_upper()
+	}
+	// The same as c_nchar_varying, for the words without comments.
+	if c_type == 'NCHAR' && words.len > 2 && words[1].to_upper() == 'VARYING'
+		&& is_identifier_char(words[2].runes()[0], false) {
+		c_type = 'NCHAR VARYING'
+		type_words = 2
 	}
 
-	// The <host parameter data type> of each type.
+	// The <host parameter data type> of each type. An NCHAR or NCHAR VARYING
+	// is a host parameter of the implied module, which needs F421 (see
+	// parameter_features).
 	//
 	// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 4.a.i to 4.a.v
-	// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 4.b.i
+	// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 4.b.i and 4.b.ii
 	sql_type := match c_type {
 		'long long' { 'BIGINT' }
 		'long' { 'INTEGER' }
@@ -228,11 +283,13 @@ fn c_variable_definition(definition string, mut variables map[string]CHostVariab
 		'double' { 'DOUBLE PRECISION' }
 		'char' { 'CHARACTER' }
 		'VARCHAR' { 'CHARACTER VARYING' }
+		'NCHAR' { 'NATIONAL CHARACTER' }
+		'NCHAR VARYING' { 'NATIONAL CHARACTER VARYING' }
 		else {
 			return sqlstate_42601('unsupported host variable definition: ${definition.trim_space()}')
 		}
 	}
-	is_array := c_type in ['char', 'VARCHAR']
+	is_array := c_type in ['char', 'VARCHAR', 'NCHAR', 'NCHAR VARYING']
 	declarators := words[type_words..].join(' ')
 
 	for declarator in split_c_declarators(declarators) {

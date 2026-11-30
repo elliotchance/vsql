@@ -32,21 +32,24 @@ them as ``:name``. They must be defined before the statements that use them,
 and each one must have a different name. Each definition is one of these
 types, and each variable can have an initial value:
 
-============================ =============================
-C data type                  SQL data type
-============================ =============================
-``char name[L + 1]``         ``CHARACTER(L)``
-``VARCHAR name[L + 1]``      ``CHARACTER VARYING(L)``
-``short name``               ``SMALLINT``
-``long name``                ``INTEGER``
-``long long name``           ``BIGINT``
-``float name``               ``REAL``
-``double name``              ``DOUBLE PRECISION``
-``SQL TYPE IS BINARY(L)``    ``BINARY(L)``
-``SQL TYPE IS VARBINARY(L)`` ``BINARY VARYING(L)``
-``SQL TYPE IS CLOB(L)``      ``CHARACTER LARGE OBJECT(L)``
-``SQL TYPE IS BLOB(L)``      ``BINARY LARGE OBJECT(L)``
-============================ =============================
+============================= ======================================
+C data type                   SQL data type
+============================= ======================================
+``char name[L + 1]``          ``CHARACTER(L)``
+``VARCHAR name[L + 1]``       ``CHARACTER VARYING(L)``
+``NCHAR name[L + 1]``         ``NATIONAL CHARACTER(L)``
+``NCHAR VARYING name[L + 1]`` ``NATIONAL CHARACTER VARYING(L)``
+``short name``                ``SMALLINT``
+``long name``                 ``INTEGER``
+``long long name``            ``BIGINT``
+``float name``                ``REAL``
+``double name``               ``DOUBLE PRECISION``
+``SQL TYPE IS BINARY(L)``     ``BINARY(L)``
+``SQL TYPE IS VARBINARY(L)``  ``BINARY VARYING(L)``
+``SQL TYPE IS CLOB(L)``       ``CHARACTER LARGE OBJECT(L)``
+``SQL TYPE IS NCLOB(L)``      ``NATIONAL CHARACTER LARGE OBJECT(L)``
+``SQL TYPE IS BLOB(L)``       ``BINARY LARGE OBJECT(L)``
+============================= ======================================
 
 ``SQL TYPE IS BINARY(L) name`` is replaced with ``unsigned char name[L]``, and
 ``SQL TYPE IS VARBINARY(L) name`` is replaced with the struct of a ``BINARY
@@ -54,12 +57,14 @@ VARYING(L)`` (see :ref:`sql-client-modules:Modules`), so its length is
 ``name.name_length`` and its octets are ``name.name_data``. ``SQL TYPE IS CLOB(L) name`` and ``SQL TYPE IS
 BLOB(L) name`` are replaced with the struct of a ``CHARACTER LARGE OBJECT(L)``
 and a ``BINARY LARGE OBJECT(L)`` in the same way (the data of a CLOB has ``L *
-4`` octets, and its length is in characters).
+4`` octets, and its length is in characters). ``SQL TYPE IS NCLOB(L) name`` is
+the same as ``SQL TYPE IS CLOB(L) name``.
 
-``VARCHAR`` is replaced with ``char``, and the length of each array is
-multiplied by 4 (so that it can hold L characters of up to 4 bytes each, see
-:ref:`sql-client-modules:Modules`). One of the host variables must be
-``char SQLSTATE[6]``, which is set to the SQLSTATE of each statement.
+``VARCHAR``, ``NCHAR`` and ``NCHAR VARYING`` are replaced with ``char``, and
+the length of each array is multiplied by 4 (so that it can hold L characters
+of up to 4 bytes each, see :ref:`sql-client-modules:Modules`). One of the
+host variables must be ``char SQLSTATE[6]``, which is set to the SQLSTATE of
+each statement.
 
 A statement can be anything that a procedure of a module can be, and a cursor
 is declared with ``EXEC SQL DECLARE <cursor name> CURSOR FOR ...;`` before the

@@ -23,10 +23,15 @@ const max_utf8_octets = 4
 // HostParameterType is the <data type> of a host parameter that has a C data
 // type in Table 20, "Data type correspondences for C". The length is only for
 // CHARACTER, CHARACTER VARYING and CHARACTER LARGE OBJECT (in characters), and
-// BINARY, BINARY VARYING and BINARY LARGE OBJECT (in octets).
+// BINARY, BINARY VARYING and BINARY LARGE OBJECT (in octets). national is
+// true for NATIONAL CHARACTER, NATIONAL CHARACTER VARYING and NATIONAL
+// CHARACTER LARGE OBJECT, which are otherwise the same as CHARACTER, CHARACTER
+// VARYING and CHARACTER LARGE OBJECT, since the national character set is also
+// UTF8.
 struct HostParameterType {
-	typ    SQLType
-	length int
+	typ      SQLType
+	length   int
+	national bool
 }
 
 // host_parameter_type reads a <host parameter data type>. The types that vsql
@@ -43,20 +48,25 @@ fn (mut t ModuleTokens) host_parameter_type(name string) !HostParameterType {
 			return t.large_object_type(name, word == 'CLOB')
 		}
 		'CHARACTER', 'CHAR', 'VARCHAR' {
-			if word != 'VARCHAR' && t.accept('LARGE') {
-				t.expect('OBJECT')!
-				return t.large_object_type(name, true)
+			return t.character_type(name, word)
+		}
+		// NATIONAL CHARACTER is the same as CHARACTER (F421), but it's kept
+		// so that it's flagged.
+		'NATIONAL', 'NCHAR', 'NCLOB' {
+			if word == 'NCLOB' {
+				return HostParameterType{
+					...t.large_object_type(name, true)!
+					national: true
+				}
 			}
-			varying := word == 'VARCHAR' || t.accept('VARYING')
-			mut length := 1
-			if t.accept('(') {
-				length = t.length()!
-				t.expect(')')!
-			} else if varying {
-				return sqlstate_42601('host parameter :${name}: CHARACTER VARYING must have a length')
+			if word == 'NATIONAL' && !t.accept('CHARACTER') {
+				t.expect('CHAR')!
 			}
 
-			return HostParameterType{if varying { .is_varchar } else { .is_character }, length}
+			return HostParameterType{
+				...t.character_type(name, 'CHARACTER')!
+				national: true
+			}
 		}
 		'BINARY', 'VARBINARY' {
 			if word == 'BINARY' && t.accept('LARGE') {
@@ -72,31 +82,50 @@ fn (mut t ModuleTokens) host_parameter_type(name string) !HostParameterType {
 				return sqlstate_42601('host parameter :${name}: BINARY VARYING must have a length')
 			}
 
-			return HostParameterType{if varying { .is_varbinary } else { .is_binary }, length}
+			return HostParameterType{if varying { .is_varbinary } else { .is_binary }, length, false}
 		}
 		'SMALLINT' {
-			return HostParameterType{.is_smallint, 0}
+			return HostParameterType{.is_smallint, 0, false}
 		}
 		'INTEGER', 'INT' {
-			return HostParameterType{.is_integer, 0}
+			return HostParameterType{.is_integer, 0, false}
 		}
 		'BIGINT' {
-			return HostParameterType{.is_bigint, 0}
+			return HostParameterType{.is_bigint, 0, false}
 		}
 		'REAL' {
-			return HostParameterType{.is_real, 0}
+			return HostParameterType{.is_real, 0, false}
 		}
 		'BOOLEAN' {
-			return HostParameterType{.is_boolean, 0}
+			return HostParameterType{.is_boolean, 0, false}
 		}
 		'DOUBLE' {
 			t.expect('PRECISION')!
-			return HostParameterType{.is_double_precision, 0}
+			return HostParameterType{.is_double_precision, 0, false}
 		}
 		else {
-			return sqlstate_42601('host parameter :${name}: the data type must be CHARACTER, CHARACTER VARYING, CHARACTER LARGE OBJECT, BINARY, BINARY VARYING, BINARY LARGE OBJECT, SMALLINT, INTEGER, BIGINT, REAL, DOUBLE PRECISION or BOOLEAN')
+			return sqlstate_42601('host parameter :${name}: the data type must be CHARACTER, CHARACTER VARYING, CHARACTER LARGE OBJECT, NATIONAL CHARACTER, NATIONAL CHARACTER VARYING, NATIONAL CHARACTER LARGE OBJECT, BINARY, BINARY VARYING, BINARY LARGE OBJECT, SMALLINT, INTEGER, BIGINT, REAL, DOUBLE PRECISION or BOOLEAN')
 		}
 	}
+}
+
+// character_type reads the rest of a CHARACTER, CHARACTER VARYING or CHARACTER
+// LARGE OBJECT after its first word (CHARACTER, CHAR or VARCHAR).
+fn (mut t ModuleTokens) character_type(name string, word string) !HostParameterType {
+	if word != 'VARCHAR' && t.accept('LARGE') {
+		t.expect('OBJECT')!
+		return t.large_object_type(name, true)
+	}
+	varying := word == 'VARCHAR' || t.accept('VARYING')
+	mut length := 1
+	if t.accept('(') {
+		length = t.length()!
+		t.expect(')')!
+	} else if varying {
+		return sqlstate_42601('host parameter :${name}: CHARACTER VARYING must have a length')
+	}
+
+	return HostParameterType{if varying { .is_varchar } else { .is_character }, length, false}
 }
 
 // large_object_type reads the length of a CHARACTER LARGE OBJECT (if is_clob
@@ -110,7 +139,7 @@ fn (mut t ModuleTokens) large_object_type(name string, is_clob bool) !HostParame
 	length := t.length()!
 	t.expect(')')!
 
-	return HostParameterType{typ, length}
+	return HostParameterType{typ, length, false}
 }
 
 // c_declaration is the C data type of a host parameter, such as "long *x".
@@ -219,9 +248,12 @@ fn (t HostParameterType) c_type() string {
 	return t.c_declaration('').all_before(' *')
 }
 
-// sql is the SQL data type, such as CHARACTER VARYING(10).
+// sql is the SQL data type, such as CHARACTER VARYING(10) or NATIONAL
+// CHARACTER(3).
 fn (t HostParameterType) sql() string {
-	return if t.is_string() || t.is_binary() || t.is_large_object() {
+	return if t.national {
+		'NATIONAL ${t.typ}(${t.length})'
+	} else if t.is_string() || t.is_binary() || t.is_large_object() {
 		'${t.typ}(${t.length})'
 	} else {
 		t.typ.str()

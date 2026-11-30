@@ -1,6 +1,8 @@
 /* setup */
 CREATE TABLE t (id INT PRIMARY KEY, x INT);
 CREATE TABLE n (x INT);
+CREATE TABLE d (id INT PRIMARY KEY, ts TIMESTAMP, s VARCHAR(10), tz TIMESTAMP WITH TIME ZONE);
+CREATE TABLE e (id INT, ts TIMESTAMP, s VARCHAR(10), tz TIMESTAMP WITH TIME ZONE);
 INSERT INTO t (id, x) VALUES (1, 10), (2, 20), (3, 30);
 INSERT INTO n (x) VALUES (10), (20), (30);
 
@@ -67,9 +69,9 @@ SELECT * FROM n;
 -- X: 60
 -- X: 32
 
--- # The CHECK OPTION is CASCADED, so the rows are also checked with the WHERE of
--- # every view that the view reads (Syntax Rules, 16, and 15.17, General Rules,
--- # 4.b.iii.5).
+-- # A CHECK OPTION is CASCADED unless it's LOCAL (Syntax Rules, 16), so the
+-- # rows are also checked with the WHERE of every view that the view reads
+-- # (15.17, General Rules, 4.b.iii.5).
 CREATE VIEW v1 AS SELECT * FROM t WHERE x < 100;
 CREATE VIEW v2 AS SELECT * FROM v1 WHERE x > 15 WITH CHECK OPTION;
 INSERT INTO v2 VALUES (4, 40);
@@ -85,6 +87,70 @@ SELECT * FROM t;
 -- ID: 2 X: 20
 -- ID: 3 X: 30
 -- ID: 4 X: 40
+
+CREATE VIEW v1 AS SELECT * FROM t WHERE x < 100;
+CREATE VIEW v2 AS SELECT * FROM v1 WHERE x > 15 WITH CASCADED CHECK OPTION;
+INSERT INTO v2 VALUES (4, 40);
+INSERT INTO v2 VALUES (5, 500);
+SELECT * FROM t;
+-- msg: CREATE VIEW 1
+-- msg: CREATE VIEW 1
+-- msg: INSERT 1
+-- error 44000: with check option violation: ":memory:".PUBLIC.V2
+-- ID: 1 X: 10
+-- ID: 2 X: 20
+-- ID: 3 X: 30
+-- ID: 4 X: 40
+
+-- # A LOCAL CHECK OPTION only checks the WHERE of the view, without the WHERE
+-- # of the views that it reads (15.17, General Rules, 4.b.iii.5).
+CREATE VIEW v1 AS SELECT * FROM t WHERE x < 100;
+CREATE VIEW v2 AS SELECT * FROM v1 WHERE x > 15 WITH LOCAL CHECK OPTION;
+INSERT INTO v2 VALUES (4, 40);
+INSERT INTO v2 VALUES (5, 500);
+INSERT INTO v2 VALUES (6, 6);
+UPDATE v2 SET x = x * 10 WHERE id = 4;
+UPDATE v2 SET x = 1 WHERE id = 2;
+SELECT * FROM t;
+-- msg: CREATE VIEW 1
+-- msg: CREATE VIEW 1
+-- msg: INSERT 1
+-- msg: INSERT 1
+-- error 44000: with check option violation: ":memory:".PUBLIC.V2
+-- msg: UPDATE 1
+-- error 44000: with check option violation: ":memory:".PUBLIC.V2
+-- ID: 1 X: 10
+-- ID: 2 X: 20
+-- ID: 3 X: 30
+-- ID: 4 X: 400
+-- ID: 5 X: 500
+
+-- # A view with CHECK OPTION that a view with LOCAL CHECK OPTION reads is
+-- # still checked in its own right, with its own CASCADED or LOCAL.
+CREATE VIEW v0 AS SELECT * FROM t WHERE x <> 50;
+CREATE VIEW v1 AS SELECT * FROM v0 WHERE x < 100 WITH LOCAL CHECK OPTION;
+CREATE VIEW v2 AS SELECT * FROM v1 WHERE x > 15 WITH LOCAL CHECK OPTION;
+CREATE VIEW v3 AS SELECT * FROM v1 WHERE x > 15 WITH CHECK OPTION;
+INSERT INTO v2 VALUES (4, 40);
+INSERT INTO v2 VALUES (5, 500);
+INSERT INTO v2 VALUES (6, 6);
+INSERT INTO v2 VALUES (7, 50);
+INSERT INTO v3 VALUES (8, 50);
+SELECT * FROM t;
+-- msg: CREATE VIEW 1
+-- msg: CREATE VIEW 1
+-- msg: CREATE VIEW 1
+-- msg: CREATE VIEW 1
+-- msg: INSERT 1
+-- error 44000: with check option violation: ":memory:".PUBLIC.V1
+-- error 44000: with check option violation: ":memory:".PUBLIC.V2
+-- msg: INSERT 1
+-- error 44000: with check option violation: ":memory:".PUBLIC.V3
+-- ID: 1 X: 10
+-- ID: 2 X: 20
+-- ID: 3 X: 30
+-- ID: 4 X: 40
+-- ID: 7 X: 50
 
 -- # A view without CHECK OPTION that reads a view with CHECK OPTION is checked
 -- # with the view that it reads (15.13 and 15.16, General Rules, 3.b.i), but
@@ -160,14 +226,96 @@ CREATE RECURSIVE VIEW v (x) AS VALUES 1 WITH CHECK OPTION;
 -- error 42601: syntax error: unexpected WITH at line 1, column 41 near "AS VALUES 1 WITH CHECK"
 
 -- # The CHECK OPTION is kept with the view, and the INFORMATION_SCHEMA shows it
--- # as CASCADED.
+-- # as CASCADED or LOCAL.
 CREATE VIEW v1 AS SELECT * FROM t WHERE x > 15 WITH CHECK OPTION;
 CREATE VIEW v2 (a, b) AS SELECT * FROM t WITH  CHECK  OPTION;
 CREATE VIEW v3 AS SELECT * FROM t;
+CREATE VIEW v4 AS SELECT * FROM t WITH CASCADED CHECK OPTION;
+CREATE VIEW v5 (a, b) AS SELECT * FROM t WHERE x > 15 WITH LOCAL CHECK OPTION;
 SELECT table_name, view_definition, check_option FROM information_schema.views WHERE table_schema = 'PUBLIC';
+-- msg: CREATE VIEW 1
+-- msg: CREATE VIEW 1
 -- msg: CREATE VIEW 1
 -- msg: CREATE VIEW 1
 -- msg: CREATE VIEW 1
 -- TABLE_NAME: V1 VIEW_DEFINITION: SELECT * FROM t WHERE x > 15 CHECK_OPTION: CASCADED
 -- TABLE_NAME: V2 VIEW_DEFINITION: SELECT * FROM t CHECK_OPTION: CASCADED
 -- TABLE_NAME: V3 VIEW_DEFINITION: SELECT * FROM t CHECK_OPTION: NONE
+-- TABLE_NAME: V4 VIEW_DEFINITION: SELECT * FROM t CHECK_OPTION: CASCADED
+-- TABLE_NAME: V5 VIEW_DEFINITION: SELECT * FROM t WHERE x > 15 CHECK_OPTION: LOCAL
+
+-- # LOCAL and CASCADED need Feature F751 (Conformance Rules, 2), and so does a
+-- # CHECK OPTION on a view whose query contains another query (Conformance
+-- # Rules, 4).
+/* flags */
+CREATE VIEW v AS SELECT * FROM t WHERE x > 15 WITH CHECK OPTION;
+-- flags:
+-- msg: CREATE VIEW 1
+
+/* flags */
+CREATE VIEW v AS SELECT * FROM t WITH LOCAL CHECK OPTION;
+-- flags: F751
+-- msg: CREATE VIEW 1
+
+/* flags */
+CREATE VIEW v AS SELECT * FROM t WITH CASCADED CHECK OPTION;
+-- flags: F751
+-- msg: CREATE VIEW 1
+
+/* flags */
+CREATE VIEW v AS SELECT * FROM t WHERE x IN (SELECT x FROM n) WITH CHECK OPTION;
+-- flags: F751
+-- msg: CREATE VIEW 1
+
+/* flags */
+CREATE VIEW v AS SELECT * FROM t WHERE x IN (SELECT x FROM n);
+-- flags:
+-- msg: CREATE VIEW 1
+
+-- # The query of a view with CHECK OPTION can't contain a potential source of
+-- # non-determinism (Syntax Rules, 20, and 9.16), including in a subquery or a
+-- # view that it reads.
+CREATE VIEW v AS SELECT * FROM d WHERE ts < CURRENT_TIMESTAMP WITH CHECK OPTION;
+CREATE VIEW v AS SELECT * FROM d WHERE ts < LOCALTIMESTAMP WITH LOCAL CHECK OPTION;
+CREATE VIEW v AS SELECT * FROM d WHERE s = CURRENT_SCHEMA WITH CHECK OPTION;
+CREATE VIEW v AS SELECT * FROM d WHERE ts = tz WITH CHECK OPTION;
+CREATE VIEW v AS SELECT * FROM d WHERE id IN (SELECT id FROM t WHERE x < EXTRACT(YEAR FROM CURRENT_DATE)) WITH CHECK OPTION;
+CREATE VIEW v AS SELECT * FROM d WHERE s IN (SELECT DISTINCT s FROM e) WITH CHECK OPTION;
+CREATE VIEW v AS SELECT * FROM d WHERE s IN (SELECT s FROM e GROUP BY s) WITH CHECK OPTION;
+CREATE VIEW v AS SELECT * FROM d WHERE id IN (SELECT id FROM t FETCH FIRST 1 ROW ONLY) WITH CHECK OPTION;
+CREATE VIEW v AS SELECT * FROM d WHERE id IN (SELECT id FROM t OFFSET 1 ROW) WITH CHECK OPTION;
+CREATE VIEW v AS SELECT * FROM d WHERE s IN (SELECT s FROM e UNION SELECT s FROM e) WITH CHECK OPTION;
+CREATE VIEW v AS SELECT * FROM d WHERE tz IN (SELECT ts FROM e UNION ALL SELECT tz FROM e) WITH CHECK OPTION;
+-- error 42601: syntax error: CURRENT_TIMESTAMP(6) cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: LOCALTIMESTAMP(6) cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: CURRENT_SCHEMA cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: comparing TIMESTAMP(6) WITHOUT TIME ZONE with TIMESTAMP(6) WITH TIME ZONE cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: CURRENT_DATE cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: SELECT DISTINCT of CHARACTER VARYING(10) cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: GROUP BY of CHARACTER VARYING(10) cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: FETCH FIRST cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: OFFSET cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: UNION of CHARACTER VARYING(10) and CHARACTER VARYING(10) cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: UNION of TIMESTAMP(6) WITHOUT TIME ZONE and TIMESTAMP(6) WITH TIME ZONE cannot be used in a view with CHECK OPTION
+
+-- # A deterministic query is fine, and so is UNION ALL of strings, DISTINCT of
+-- # numbers and a comparison with a time zone on both sides.
+CREATE VIEW v AS SELECT * FROM d WHERE s IN (SELECT s FROM e UNION ALL SELECT s FROM e) AND id IN (SELECT DISTINCT x FROM t) AND tz < TIMESTAMP '2020-01-01 00:00:00+00:00' WITH CHECK OPTION;
+-- msg: CREATE VIEW 1
+
+-- # A view that it reads can't be non-deterministic either, except for the view
+-- # in the FROM of a view with LOCAL CHECK OPTION (its leaf underlying table).
+CREATE VIEW n1 AS SELECT * FROM d WHERE ts < CURRENT_TIMESTAMP;
+CREATE VIEW n2 AS SELECT id FROM t WHERE x < EXTRACT(YEAR FROM CURRENT_DATE);
+CREATE VIEW v1 AS SELECT * FROM n1 WITH CHECK OPTION;
+CREATE VIEW v2 AS SELECT * FROM n1 WHERE id > 0 WITH LOCAL CHECK OPTION;
+CREATE VIEW v3 AS SELECT * FROM d WHERE id IN (SELECT id FROM n2) WITH LOCAL CHECK OPTION;
+CREATE VIEW v4 AS SELECT * FROM n1 WHERE id IN (SELECT id FROM n2) WITH CASCADED CHECK OPTION;
+CREATE VIEW v5 AS SELECT * FROM n1;
+-- msg: CREATE VIEW 1
+-- msg: CREATE VIEW 1
+-- error 42601: syntax error: CURRENT_TIMESTAMP(6) cannot be used in a view with CHECK OPTION
+-- msg: CREATE VIEW 1
+-- error 42601: syntax error: CURRENT_DATE cannot be used in a view with CHECK OPTION
+-- error 42601: syntax error: CURRENT_TIMESTAMP(6) cannot be used in a view with CHECK OPTION
+-- msg: CREATE VIEW 1

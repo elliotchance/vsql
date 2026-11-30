@@ -34,10 +34,9 @@ mut:
 	// with_scopes are the <with list>s whose names are in scope where the parser
 	// is (see add_with_list_element), innermost last.
 	with_scopes [][]WithListElement
-	// recursive_table_names are the unqualified table names that have been read
-	// while each WITH RECURSIVE in with_scopes (by its position) is being parsed
-	// (see add_recursive_query_name).
-	recursive_table_names map[int][]string
+	// parsing_recursive_query is the RecursiveQuery whose query is being parsed,
+	// if any (see add_recursive_query_name).
+	parsing_recursive_query &RecursiveQuery = unsafe { nil }
 	// furthest is the furthest token that the parser has looked at, which is
 	// where a syntax error is (see syntax_error). expected are the tokens that it
 	// tried there with accept or expect, and expected_all is false if it also
@@ -365,11 +364,13 @@ struct ParserMark {
 	sort_key_parts  int
 	sort_key_starts int
 	with_scopes     int
+	// parsing_recursive_query is Parser.parsing_recursive_query.
+	parsing_recursive_query &RecursiveQuery = unsafe { nil }
 }
 
 // mark is where the parser is (see reset).
 fn (mut p Parser) mark() ParserMark {
-	return ParserMark{p.pos, p.features.len, p.sort_key_parts.len, p.sort_key_starts.len, p.with_scopes.len}
+	return ParserMark{p.pos, p.features.len, p.sort_key_parts.len, p.sort_key_starts.len, p.with_scopes.len, p.parsing_recursive_query}
 }
 
 // reset goes back to where the parser was at the mark, forgetting what it has
@@ -380,6 +381,7 @@ fn (mut p Parser) reset(mark ParserMark) {
 	p.sort_key_parts.trim(mark.sort_key_parts)
 	p.sort_key_starts.trim(mark.sort_key_starts)
 	p.with_scopes.trim(mark.with_scopes)
+	p.parsing_recursive_query = mark.parsing_recursive_query
 }
 
 // set_statement is a statement that starts with SET, which the next token

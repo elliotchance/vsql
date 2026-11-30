@@ -551,8 +551,15 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V404-15``
      - ``QUOTE_IDENT``.
 
+   * - ``V404-16``
+     - ``LEFT``.
+
+   * - ``V404-17``
+     - ``RIGHT``.
+
    * - ``V404-18``
      - ``TRANSLATE`` with three arguments.
+
    * - ``V405``
      - Aggregate functions (see :doc:`functions-aggregate`).
 

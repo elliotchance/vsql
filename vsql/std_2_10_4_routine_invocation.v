@@ -212,11 +212,16 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 	// (V404-11) has the same type as its argument, which is always the same
 	// length. MAKE_INTERVAL (V402-21) has the interval type of its arguments.
 	// TRANSLATE (V404-18) is never longer than its string, like SPLIT_PART.
-	is_text := func_name in ['SPLIT_PART', 'CHR', 'REVERSE', 'MAKE_INTERVAL', 'TRANSLATE']
+	// LEFT and RIGHT (V404-16 and V404-17) are a varying string with the length
+	// of their argument, like SUBSTRING.
+	is_text := func_name in ['SPLIT_PART', 'CHR', 'REVERSE', 'MAKE_INTERVAL', 'TRANSLATE', 'LEFT',
+		'RIGHT']
 	mut return_type := if is_fold || func_name == 'REVERSE' {
 		Type{arg_types[0].typ, arg_types[0].size, 0, false, false}
 	} else if func_name in ['SPLIT_PART', 'TRANSLATE'] {
 		Type{.is_varchar, arg_types[0].size, 0, false, false}
+	} else if func_name in ['LEFT', 'RIGHT'] {
+		Type{found_func.return_type.typ, arg_types[0].size, 0, false, false}
 	} else if func_name == 'RANDOM' && arg_types.len == 2 {
 		random_range_type(arg_types[0], arg_types[1])
 	} else {
@@ -473,7 +478,7 @@ fn register_builtin_funcs(mut conn Connection) ! {
 // function with a set quantifier (such as a user-defined aggregate) can only
 // have one argument.
 fn (mut p Parser) routine_invocation() !RoutineInvocation {
-	name := new_function_identifier(p.identifier_chain()!.identifier)!
+	name := new_function_identifier(p.routine_name()!)!
 	if p.peek_at(1) !in [token_distinct, token_all] {
 		args := p.sql_argument_list()!
 		if any_dynamic_parameter(args) {
@@ -504,6 +509,27 @@ fn (mut p Parser) routine_invocation() !RoutineInvocation {
 		args:          value_expression_list_of(arg)
 		distinct:      distinct
 	}
+}
+
+// routine_name is a <routine name>, which can be qualified by a schema (and
+// catalog), such as VSQL.GCD. LEFT and RIGHT (V404-16 and V404-17) are reserved
+// words, for joins, so they're also accepted as the last part of the name. A
+// join is never followed by "(", so this isn't ambiguous.
+fn (mut p Parser) routine_name() !string {
+	mut parts := []string{}
+	for {
+		if p.peek() in [token_left, token_right] && p.peek_at(1) == token_operator_left_paren {
+			parts << if p.peek() == token_left { 'LEFT' } else { 'RIGHT' }
+			p.pos++
+			break
+		}
+		parts << p.identifier()!.identifier
+		if !p.accept(token_operator_period) {
+			break
+		}
+	}
+
+	return parts.join('.')
 }
 
 // sql_argument_list is an <SQL argument list>: value expressions in

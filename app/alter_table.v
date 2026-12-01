@@ -25,13 +25,16 @@ struct AlterTablePayload {
 // AlterColumn is a column as it's edited (like a column of a CREATE_TABLE
 // tab). A new column (added by app_alter_table.js) has no original.
 struct AlterColumn {
-	name           string
-	typ            string @[json: 'type']
-	not_null       bool
-	primary_key    bool
-	auto_increment bool
-	default_value  string @[json: 'default']
-	original       OriginalColumn
+	name        string
+	typ         string @[json: 'type']
+	not_null    bool
+	primary_key bool
+	// generated is the kind of generated column (see generatedKinds in
+	// app_columns.js), and expression is the expression of a generated column.
+	generated     string
+	expression    string
+	default_value string @[json: 'default']
+	original      OriginalColumn
 }
 
 struct OriginalColumn {
@@ -58,8 +61,10 @@ fn (a &App) alter_table_payload(mut conn vsql.Connection, catalog string, schema
 
 	mut defaults := map[string]string{}
 	mut identity := map[string]bool{}
+	mut generated := map[string]string{}
+	mut expressions := map[string]string{}
 	mut not_null := map[string]bool{}
-	mut stmt := conn.prepare('SELECT column_name, column_default, is_nullable, is_identity FROM information_schema.columns WHERE table_schema = ? AND table_name = ?')!
+	mut stmt := conn.prepare('SELECT column_name, column_default, is_nullable, is_identity, identity_generation, generation_expression FROM information_schema.columns WHERE table_schema = ? AND table_name = ?')!
 	for row in stmt.query({
 		'?1': vsql.new_varchar_value(schema)
 		'?2': vsql.new_varchar_value(name)
@@ -71,6 +76,16 @@ fn (a &App) alter_table_payload(mut conn vsql.Connection, catalog string, schema
 			row.get_string('COLUMN_DEFAULT')!
 		}
 		identity[column] = row.get_string('IS_IDENTITY')! == 'YES'
+		if identity[column] {
+			generated[column] = if row.get_string('IDENTITY_GENERATION')! == 'ALWAYS' {
+				'identity_always'
+			} else {
+				'identity_by_default'
+			}
+		} else if !row.get_null('GENERATION_EXPRESSION')! {
+			generated[column] = 'expression'
+			expressions[column] = row.get_string('GENERATION_EXPRESSION')!
+		}
 		not_null[column] = row.get_string('IS_NULLABLE')! == 'NO'
 	}
 
@@ -113,16 +128,17 @@ fn (a &App) alter_table_payload(mut conn vsql.Connection, catalog string, schema
 			not_null_name:  not_null_names['${sql_name} IS NOT NULL'] or { '' }
 		}
 		columns << AlterColumn{
-			name:           column.name
-			typ:            vsql.Type{
+			name:          column.name
+			typ:           vsql.Type{
 				...column.typ
 				not_null: false
 			}.str()
-			not_null:       original.not_null
-			primary_key:    original.primary_key
-			auto_increment: original.auto_increment
-			default_value:  original.default_value
-			original:       original
+			not_null:      original.not_null
+			primary_key:   original.primary_key
+			generated:     generated[column.name]
+			expression:    expressions[column.name]
+			default_value: original.default_value
+			original:      original
 		}
 	}
 
@@ -156,7 +172,7 @@ fn write_alter_table(mut sb strings.Builder, tab Tab, result TabResult) {
 	if result.error != '' {
 		sb.write_string('<p class="error">${html_escape(result.error)}</p>')
 	}
-	sb.write_string('<table class="columns"><thead><tr><th>Name</th><th>Type</th><th>NOT NULL</th><th>PRIMARY KEY</th><th>Auto increment</th><th>DEFAULT</th><th></th></tr></thead><tbody></tbody></table>')
+	sb.write_string('<table class="columns"><thead><tr><th>Name</th><th>Type</th><th>NOT NULL</th><th>PRIMARY KEY</th><th>Generated</th><th>DEFAULT</th><th></th></tr></thead><tbody></tbody></table>')
 	sb.write_string('<button type="button" class="add-column">+ Add column</button>')
 	sb.write_string('<div class="create-actions"><button type="submit" name="alter_table" value="1" class="create">Alter table</button>')
 	sb.write_string('<button type="button" class="cancel-create">Cancel</button></div></div></form>')

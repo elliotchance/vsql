@@ -179,6 +179,8 @@ pre.create-sql { margin: 0 0 12px; padding: 8px; font: 13px/1.5 ui-monospace, SF
 table.columns { margin: 12px 0; border-top: 1px solid var(--border); }
 table.columns th, table.columns td { vertical-align: middle; border: 1px solid var(--border); }
 table.columns td:has(input[type=checkbox]) { text-align: center; }
+table.columns .generated { display: flex; gap: 4px; }
+table.columns .generated select { padding: 3px 4px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color-scheme: light dark; }
 .create-actions { display: flex; gap: 8px; margin-top: 12px; }
 button.add-column, button.cancel-create, button.keep, button.remove { color: var(--fg); background: var(--side); border-color: var(--border); }
 button.remove { padding: 1px 8px; font-size: 12px; }

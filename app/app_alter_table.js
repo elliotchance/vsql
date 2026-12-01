@@ -14,7 +14,7 @@
 	// locked is a field of a column that can't be changed.
 	const locked = (column, field) => {
 		const original = column.original;
-		if (!original) return field === 'auto_increment' && hasIdentity();
+		if (!original) return field === 'identity' && hasIdentity();
 		switch (field) {
 		case 'not_null': return !original.not_null || original.not_null_name === '';
 		case 'primary_key': return false;

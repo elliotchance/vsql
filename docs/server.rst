@@ -16,7 +16,7 @@ Start it with a database file (if the file does not exist it will be created):
 
 vsql will ignore any authentication values (such as user, password, database,
 etc). Simply connect using ``127.0.0.1:3210``. Use ``-port`` to listen on a
-different port, see :ref:`cli:server`.
+different port, see :doc:`cli-server`.
 
 By default, the server only listens on ``127.0.0.1``, so only clients on the
 same machine can connect. Use ``-host`` to listen on another address, such as
@@ -35,7 +35,7 @@ same machine can connect. Use ``-host`` to listen on another address, such as
    with a firewall.
 
 The server is for PostgreSQL clients, so it isn't direct invocation of SQL (see
-:ref:`cli:cli`). Like PostgreSQL, a statement that isn't inside a
+:doc:`cli-cli`). Like PostgreSQL, a statement that isn't inside a
 :doc:`start-transaction` runs in a transaction of its own, which is committed
 when the statement finishes. A client that disconnects in the middle of a
 transaction rolls it back.

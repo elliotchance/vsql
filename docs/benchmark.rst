@@ -244,7 +244,7 @@ something like:
 Where:
 
 - ``build_*`` are how vsql was built, the same as ``vsql version -v`` (see
-  :ref:`cli:version`), and ``suite``, ``file`` and ``size`` are the options
+  :doc:`cli-version`), and ``suite``, ``file`` and ``size`` are the options
   (``size`` is read from the file for ``tpc-b-oltp`` and ``tpc-b-check``).
   ``duration_seconds`` and ``isolation`` are only shown when the transactions
   run.

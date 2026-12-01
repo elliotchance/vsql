@@ -686,7 +686,7 @@ struct ImportSchema {
 fn (a &App) import_schemas(mut conn vsql.Connection, catalog_name string) ![]ImportSchema {
 	set_catalog(mut conn, catalog_name)!
 	mut cat := conn.catalog()
-	mut names := cat.schemas()!.filter(!it.is_virtual && it.name != 'VSQL_APP').map(it.name)
+	mut names := cat.schemas()!.filter(!it.is_virtual && it.name !in system_schemas).map(it.name)
 	names.sort()
 	mut tables := map[string][]string{}
 	for name in names {

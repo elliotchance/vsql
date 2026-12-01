@@ -355,18 +355,34 @@ fn castable_datetime(s string) string {
 // run_changes runs every change in one transaction. Each must change exactly
 // one row, otherwise all of them are rolled back.
 fn run_changes(mut conn vsql.Connection, queries []string) ! {
-	conn.query('START TRANSACTION')!
+	// In a transaction that's open on the tab (see transaction.v), they're
+	// undone with a savepoint instead, and aren't committed.
+	in_transaction := conn.in_transaction()
+	stmts := if in_transaction {
+		['SAVEPOINT vsql_app_changes', 'ROLLBACK TO SAVEPOINT vsql_app_changes',
+			'RELEASE SAVEPOINT vsql_app_changes']
+	} else {
+		['START TRANSACTION', 'ROLLBACK', 'COMMIT']
+	}
+	start, undo, end := stmts[0], stmts[1], stmts[2]
+	conn.query(start)!
 	for query in queries {
 		result := conn.query(query) or {
-			conn.query('ROLLBACK') or {}
+			conn.query(undo) or {}
+			if in_transaction {
+				conn.query(end) or {}
+			}
 			return error('${query}: ${err.msg()}: nothing was saved')
 		}
 		if !result.msg.ends_with(' 1') {
-			conn.query('ROLLBACK')!
+			conn.query(undo)!
+			if in_transaction {
+				conn.query(end)!
+			}
 			return error('${query}: changed ${result.msg}, it must change 1 row: nothing was saved')
 		}
 	}
-	conn.query('COMMIT')!
+	conn.query(end)!
 }
 
 // row_key is the primary key of a row of an editable result, as JSON for the

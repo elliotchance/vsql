@@ -80,6 +80,9 @@ mut:
 	results shared map[string]TabResult
 	// imports are the files being imported, by tab (see import_tab.v).
 	imports shared map[string]ImportJob
+	// transactions are the connections of the QUERY tabs (by ref) that have a
+	// transaction open, see transaction.v.
+	transactions shared map[string]&TabConnection
 }
 
 // handle answers a single HTTP request and closes the connection. A GET shows
@@ -272,8 +275,17 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		form.get('payload') or { tab.payload }
 	}
 	query_schema := form.get('query_schema') or { tab.schema }
+	// The isolation level and access mode can't be changed while the tab has a
+	// transaction open, so they aren't posted.
+	posted_isolation := form.get('query_isolation') or { tab.isolation_level }
+	isolation_level := if posted_isolation in isolation_levels { posted_isolation } else { '' }
+	read_only := if access := form.get('query_access') {
+		access == 'READ ONLY'
+	} else {
+		tab.read_only
+	}
 	if tab.tab_type == query_tab && tab.id != no_tab.id {
-		save_tab(mut conn, tab, query_text, params, query_schema)!
+		save_tab(mut conn, tab, query_text, params, query_schema, isolation_level, read_only)!
 	}
 	if tab.tab_type != query_tab && payload != tab.payload {
 		save_payload(mut conn, tab, payload)!
@@ -519,6 +531,40 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		return '/'
 	}
 
+	// Commit or Rollback on a tab that has a transaction open. The last result
+	// is kept.
+	if end := form.get('end_transaction') {
+		last := rlock a.results {
+			a.results[tab.ref()] or { TabResult{} }
+		}
+		stmt := if end == 'COMMIT' { 'COMMIT' } else { 'ROLLBACK' }
+		msg := a.end_transaction(tab.ref(), stmt) or {
+			add_history(mut conn, catalog, tab.id, History{
+				query_text: stmt
+				error:      err.msg()
+			})!
+			return a.page(mut conn, a.tabs(mut conn)!, tab, TabResult{
+				...last
+				error: err.msg()
+			}, Confirm{})
+		}
+		add_history(mut conn, catalog, tab.id, History{
+			query_text: stmt
+			message:    msg
+		})!
+		lock a.results {
+			a.results[tab.ref()] = TabResult{
+				...last
+				notice: if stmt == 'COMMIT' {
+					'The transaction was committed.'
+				} else {
+					'The transaction was rolled back.'
+				}
+			}
+		}
+		return '/'
+	}
+
 	// The changes to the rows of an editable result (see edit.v), which all
 	// run in one transaction. If they fail, the page has the error and
 	// app_edit.js keeps the changes to try again.
@@ -538,7 +584,11 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 				}, Confirm{})
 			}
 		}
-		a.apply_changes(mut conn, tab, queries, query_text, params, query_schema) or {
+		a.apply_changes(Tab{
+			...tab
+			isolation_level: isolation_level
+			read_only:       read_only
+		}, queries, query_text, params, query_schema) or {
 			return a.page(mut conn, all_tabs, tab, TabResult{
 				...last
 				error: err.msg()
@@ -554,14 +604,18 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		explain = true
 	}
 	run_sql := if explain { 'EXPLAIN ${query_text}' } else { query_text }
-	result, h := a.run_query(mut conn, run_sql, params, catalog, query_schema, explain)!
+	result, h := a.run_tab(Tab{
+		...tab
+		isolation_level: isolation_level
+		read_only:       read_only
+	}, run_sql, params, query_schema, explain)!
 	add_history(mut conn, catalog, tab.id, h)!
 	lock a.results {
 		a.results[tab.ref()] = result
 	}
 	title_tab(mut conn, tab, query_text)!
 	a.activate_tab(mut conn, tab)!
-	return a.page(mut conn, a.tabs(mut conn)!, Tab{tab.id, tab.tab_type, tab_title(query_text), query_text, true, params, '', catalog, query_schema},
+	return a.page(mut conn, a.tabs(mut conn)!, Tab{tab.id, tab.tab_type, tab_title(query_text), query_text, true, params, '', catalog, query_schema, isolation_level, read_only},
 		result, Confirm{})
 }
 
@@ -609,10 +663,20 @@ fn (a &App) run_in_file(mut conn vsql.Connection, catalog string, query_text str
 }
 
 // apply_changes runs the changes to the rows (see run_changes), then the SQL
-// of the tab again for its result.
-fn (a &App) apply_changes(mut conn vsql.Connection, tab Tab, queries []string, query_text string, params Params, schema string) ! {
-	run_changes(mut conn, queries)!
-	result, _ := a.run_query(mut conn, query_text, params, tab.catalog, schema, false)!
+// of the tab again for its result. They run on the connection of the tab, so
+// they're part of its transaction if it has one open (see transaction.v).
+fn (a &App) apply_changes(tab Tab, queries []string, query_text string, params Params, schema string) ! {
+	mut tc := a.tab_connection(tab)!
+	mut conn := tc.conn
+	run_changes(mut conn, queries) or {
+		a.release_tab_connection(tab.ref(), mut tc) or {}
+		return err
+	}
+	result, _ := a.run_query(mut conn, query_text, params, tab.catalog, schema, false) or {
+		a.release_tab_connection(tab.ref(), mut tc) or {}
+		return err
+	}
+	a.release_tab_connection(tab.ref(), mut tc)!
 	lock a.results {
 		a.results[tab.ref()] = TabResult{
 			...result

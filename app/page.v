@@ -122,7 +122,7 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 
 	// Create index (in the menu of a table) is a popup, see app_index.js.
 	sb.write_string('<dialog class="confirm create-index"><form method="post" action="/"><input type="hidden" name="tab" value="${html_escape(tab.ref())}"><input type="hidden" name="create_index" value=""><input type="hidden" name="create_index_catalog" value="">')
-	sb.write_string('<p class="confirm-file"></p><label class="index-name">Index name <input spellcheck="false" placeholder="NAME"></label><fieldset class="index-columns"><legend>Columns, in the order they&rsquo;re chosen</legend><ul></ul></fieldset><pre class="sql"></pre>')
+	sb.write_string('<p class="confirm-file"></p><label class="index-name">Index name <input spellcheck="false" placeholder="NAME"></label><label class="index-unique"><input type="checkbox"> Unique</label><fieldset class="index-columns"><legend>Columns, in the order they&rsquo;re chosen</legend><ul></ul></fieldset><pre class="sql"></pre>')
 	sb.write_string('<button type="submit" class="create">Create index</button><button type="button" class="keep">Cancel</button></form></dialog>')
 
 	// The scripts are after the result, so they can find the editable table.

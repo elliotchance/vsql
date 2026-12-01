@@ -57,6 +57,9 @@ of a table can:
 - **Create index**: Choose the columns of the index (in order), each ``ASC`` or
   ``DESC``, and its name, which shows the ``CREATE INDEX`` that's run. The name
   is made from the names of the table and columns until it's changed.
+  **Unique** makes it a ``CREATE UNIQUE INDEX``, so no two rows can have the
+  same values in its columns (unless one of them is ``NULL``). A unique index
+  has a snowflake in the sidebar instead of a card index.
 - **Import** into the table, or **Export** it.
 - **Drop table**.
 

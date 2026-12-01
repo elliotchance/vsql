@@ -1,44 +1,43 @@
-// bytes.v contains a byte stream that can be read from and written to.
+// bytes.v contains a byte stream that you can read from and write to.
 //
-// Numbers are always stored big-endian (most significant byte first), so the
-// data is the same on every platform and the byte order is ideal for sorting.
-// The encoding.binary functions shift the bits rather than copying memory, so
-// they don't depend on the byte order of the CPU.
+// Numbers are always big-endian (the most significant byte is first), so the
+// data is the same on all platforms, and the order of the bytes is also the
+// sort order. The encoding.binary functions shift the bits and do not copy
+// memory, so they do not depend on the byte order of the CPU.
 
 module vsql
 
 import encoding.binary
 import math
 
-// Bytes is a buffer that can be read from any point, and written to by appending
-// to the end.
+// Bytes is a buffer. You can read from it at any position, and each write adds
+// to the end of it.
 //
-// Bytes does not return errors because it's expected the caller knows when the
-// buffer ends. Trying to read beyond the end of the buffer will result in a
-// panic.
+// Bytes does not return errors, because the caller must know where the buffer
+// ends. A read after the end of the buffer causes a panic.
 struct Bytes {
 mut:
 	at   int
 	data []u8
 }
 
-// new_empty_bytes creates a new zero-length buffer that can be used for reading
-// or writing.
+// new_empty_bytes creates a new buffer with no data, to read from or write
+// to.
 fn new_empty_bytes() Bytes {
 	return Bytes{}
 }
 
-// new_bytes_with_capacity creates a new zero-length buffer for writing, which
-// has room for capacity bytes before it needs to grow. A long value would
-// otherwise be copied each time the buffer doubles in size.
+// new_bytes_with_capacity creates a new buffer with no data, to write to. It
+// has space for capacity bytes before it must grow. Without this space, a long
+// value is copied each time that the buffer doubles in size.
 fn new_bytes_with_capacity(capacity int) Bytes {
 	return Bytes{
 		data: []u8{cap: capacity}
 	}
 }
 
-// new_bytes creates a read and write buffer from some existing data. The data
-// is cloned so it's safe to modify.
+// new_bytes creates a buffer from data, to read from or write to. It uses a
+// copy of the data, so you can safely change the buffer.
 fn new_bytes(data []u8) Bytes {
 	return Bytes{
 		data: data.clone()
@@ -55,7 +54,7 @@ fn (b Bytes) bytes() []u8 {
 	return b.data
 }
 
-// has_more can be used by the reader to see if we're at the end.
+// has_more is true if the position is before the end of the buffer.
 fn (b Bytes) has_more() bool {
 	return b.at < b.data.len
 }
@@ -78,8 +77,8 @@ fn (mut b Bytes) read_bool() bool {
 	return b.read_u8() != 0
 }
 
-// write_u8s writes raw bytes as they are. It should only be used for raw
-// binary data, not the binary representations of numbers.
+// write_u8s writes bytes as they are. Use it only for binary data, not for
+// numbers.
 fn (mut b Bytes) write_u8s(data []u8) {
 	b.data << data
 	b.at += data.len
@@ -105,8 +104,8 @@ fn (mut b Bytes) write_u16(data u16) {
 	b.write_big_endian(u64(data), 2)
 }
 
-// write_big_endian writes the low size bytes of data, most significant first,
-// without making an array of them.
+// write_big_endian writes the low size bytes of data, with the most
+// significant byte first. It does not make an array of the bytes.
 fn (mut b Bytes) write_big_endian(data u64, size int) {
 	for i := size - 1; i >= 0; i-- {
 		b.data << u8(data >> (8 * i))
@@ -170,7 +169,8 @@ fn (mut b Bytes) read_f64() f64 {
 	return math.f64_from_bits(b.read_u64())
 }
 
-// write_string4 is safe to use for long strings (up to 2GB).
+// write_string4 writes the length of s as 4 bytes (an i32), then the bytes of
+// s. Thus s can be up to 2 GB.
 fn (mut b Bytes) write_string4(s string) {
 	b.write_i32(s.len)
 	unsafe { b.data.push_many(s.str, s.len) }
@@ -182,6 +182,6 @@ fn (mut b Bytes) read_string4() string {
 	len := b.read_i32()
 	b.at += len
 
-	// bytestr copies the bytes, so they don't need to be copied by read_u8s.
+	// bytestr copies the bytes, so read_u8s does not have to copy them.
 	return b.data[b.at - len..b.at].bytestr()
 }

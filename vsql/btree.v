@@ -1,24 +1,23 @@
-// btree.v implements the btree that stores all data on disk (or memory) as
-// pages. The B-tree will allocate more pages as needed, but will also shrink
-// as data is deleted.
+// btree.v contains the B-tree that keeps all of the data in pages, in a file
+// (or in memory). The B-tree adds pages when it needs them, and it removes
+// pages when it gets smaller (see store_leaf).
 //
-// All objects (tables, rows, etc) exist in a single tree. Keys are not unique
-// on their own but they become unique when combined with the tid (the
-// transaction ID that created them.)
+// All objects (tables, rows and others) are in one tree. A key alone is not
+// unique, but the key and the tid (the ID of the transaction that created the
+// object) together are unique.
 //
-// Some important caveats to note:
+// Two important rules:
 //
-// 1. When objects are larger than a single page, they will be moved to blob
-// storage. In a nutshell this means the data is split into sequential
-// page-sized objects using the 'B' prefixed and an optional 'F' (fragment)
-// object. Then the original object is converted into a reference. See
-// new_reference_object().
+// 1. If an object is larger than half a page, the B-tree moves it to blob
+//    storage (see add). It splits the bytes of the object into blob objects
+//    (key prefix "B") and an optional fragment object (key prefix "F"). Then
+//    the object becomes a reference to them (see new_reference_object()).
 //
-// 2. The combination of the key (which could be the PRIMARY KEY) and tid make
-// up the true key in the file, it is expected that only 1 or 2 versions of the
-// key may exist. Trying to add a third version of a key will result in an
-// error. This is because under MVCC the in-flight version would block new
-// versions from being created.
+// 2. The key and tid together are the true key in the file. There can be only
+//    1 or 2 versions of a key. If a transaction tries to add a third version
+//    of a key, it gets a SQLSTATE 40001 error. MVCC does not let a different
+//    transaction make a new version while a version is from a transaction that
+//    did not end.
 
 module vsql
 
@@ -26,25 +25,26 @@ struct Btree {
 	page_size int
 mut:
 	pager Pager
-	// written_pages contains every page number that has been stored or appended.
-	// A split can move objects to a new page, so Storage uses this (rather
-	// than the page numbers returned) to find all the pages a transaction
-	// changed.
+	// written_pages contains each page number that the B-tree stored or
+	// appended. A split can move objects to a new page. Thus Storage uses
+	// written_pages (not the page numbers that the methods return) to find
+	// all of the pages that a transaction changed.
 	written_pages map[int]bool
-	// written_keys contains the key of every object that has been added,
-	// updated or expired. Another connection can split a page later, which
-	// moves objects to a page this one never wrote, so Storage uses these to
-	// find them again at the end of a transaction.
+	// written_keys contains the key of each object that the B-tree added,
+	// updated or expired. A different connection can split a page later, and
+	// move objects to a page that this connection did not write. Thus Storage
+	// uses written_keys to find the objects again at the end of a
+	// transaction.
 	written_keys map[string]bool
-	// undo is shared with Storage, see UndoLog.
+	// undo is the same UndoLog as in Storage.
 	undo &UndoLog = unsafe { nil }
 }
 
-// UndoLog has every change to an object in the B-tree since the first savepoint
-// of the transaction, in order, so that they can be undone (see Btree.undo_to).
-// It's at the level of objects, so a blob is just the objects that it's made of.
-// A change to the value of a sequence (Btree.replace_value) isn't included,
-// because they aren't part of the transaction.
+// UndoLog has each change to an object in the B-tree since the first savepoint
+// of the transaction, in order. Thus Btree.undo_to can undo the changes. The
+// log contains objects, so a blob is only the objects that it contains. The
+// log does not include a change to the value of a sequence
+// (Btree.replace_value), because such changes are not part of the transaction.
 struct UndoLog {
 mut:
 	// recording is true while a savepoint exists.
@@ -53,9 +53,9 @@ mut:
 }
 
 enum UndoKind {
-	added   // obj was added, which is undone by deleting it.
-	deleted // obj was deleted, which is undone by adding it.
-	expired // obj had its xid changed, which is undone by setting it to obj.xid.
+	added   // The B-tree added obj. To undo it, delete obj.
+	deleted // The B-tree deleted obj. To undo it, add obj.
+	expired // The xid of obj changed. To undo it, set the xid to obj.xid.
 }
 
 struct UndoEntry {
@@ -83,20 +83,19 @@ fn (mut p Btree) append_page(page Page) !int {
 	return page_number
 }
 
-// search_page returns the traversal path to the page that either contains the
-// key, or would contain the key if it needed to be stored.
+// search_page returns the path to the page that contains the key, or that
+// must contain the key if the B-tree stores it.
 //
-// If the key is out of bounds (before the first page or after the last page)
-// then the first or last page is returned respectively.
+// If the key is before the first page, the result is the first page. If the
+// key is after the last page, the result is the last page.
 //
-// The first parameter returned is the path (with each page that needs to be
-// visited and the last element being the only leaf page). The second parameter
-// is the depth iterator at each non-leaf page (so it will have a len of the
-// path - 1).
+// The first result is the path. It has each page to go through, and the last
+// page is the only leaf page. The second result is the index of the pointer in
+// each non-leaf page, so its length is one less than the length of the path.
 //
-// The B-tree must have at least one page. It's only searched for an object that
-// exists (to change or remove it), and add() and PageIterator check for an
-// empty B-tree themselves.
+// The B-tree must have one or more pages. A caller uses search_page only for
+// an object that exists (to change or remove it). add() and PageIterator
+// examine an empty B-tree themselves.
 fn (mut p Btree) search_page(key []u8) !([]int, []int) {
 	mut path := []int{}
 	mut depth_iterator := []int{}
@@ -105,14 +104,14 @@ fn (mut p Btree) search_page(key []u8) !([]int, []int) {
 		path << current_page
 		page := p.pager.read_page(current_page)!
 
-		// Leaf node is the end of the line. The key may or may not exist, but
-		// this is the page that would contain it. In the case of adding the
-		// key, this page would be split.
+		// A leaf page is the end of the path. The key can be in it or not,
+		// but this is the page for the key. When the B-tree adds the key, it
+		// can split this page.
 		if page.kind == kind_leaf {
 			break
 		}
 
-		// Continue to traverse through the next page.
+		// Go to the next page.
 		index, pointer := page.find_pointer(key)
 		depth_iterator << index
 		current_page = pointer
@@ -121,21 +120,22 @@ fn (mut p Btree) search_page(key []u8) !([]int, []int) {
 	return path, depth_iterator
 }
 
-// update replaces the version of the object with the same key that was created
-// by obj.tid (the current transaction), or expires the visible version, and adds
-// obj as the new version. The key never changes, because a row that gets a new
-// PRIMARY KEY is deleted and added again (see UpdateStatementSearched).
+// update replaces the version of the object that obj.tid (the current
+// transaction) created with the same key. If there is no such version, it
+// expires the visible version. Then it adds obj as the new version. The key
+// never changes, because vsql deletes and adds again a row that gets a new
+// PRIMARY KEY (see UpdateStatementSearched).
 fn (mut p Btree) update(obj PageObject) !int {
 	p.written_keys[obj.key.bytestr()] = true
-	// Find the page that would contain our old object (if it exists).
+	// Find the page for the old object (if it exists).
 	mut path, _ := p.search_page(obj.key)!
 	page_number := path[path.len - 1]
 	mut page := p.pager.fetch_page(page_number)!
 
-	// If there is a version created by this transaction, it's replaced (see
-	// Page.update). Its blob must be removed before the new version is added,
-	// because the blob objects of both versions would have the same keys and
-	// tid.
+	// If this transaction created a version, Page.update replaces it. The
+	// blob objects of the two versions have the same keys and tid. Thus
+	// remove the blob of the old version before the B-tree adds the new
+	// version.
 	own_version := page.get(obj.key, obj.tid)
 	other_version := page.get(obj.key, page.versions(obj.key)[0] or { 0 })
 	page.update(obj, obj.tid)!
@@ -145,9 +145,9 @@ fn (mut p Btree) update(obj PageObject) !int {
 		p.record_undo(.expired, other_version)
 	}
 
-	// Usually the new version fits in the same page, so it's added there rather
-	// than storing the page and finding it again (see add). It has the same key,
-	// so it's on the same page that add would find.
+	// Usually the new version fits in the same page. Then update adds it
+	// there, and does not store the page and find it again (see add). It has
+	// the same key, so add finds the same page.
 	obj_len := obj.length()
 	if !own_version.is_blob_ref && obj_len <= p.max_allowed_in_page() / 2
 		&& page.used + obj_len <= p.page_size {
@@ -172,8 +172,8 @@ fn (mut p Btree) update(obj PageObject) !int {
 	return page_number
 }
 
-// get returns the object with the key that was created by tid. Its key and value
-// are part of the page, which is never changed in place (see Pager.read_page).
+// get returns the object that has the key and tid. Its key and value are part
+// of the page, and nothing changes the page in place (see Pager.read_page).
 fn (mut p Btree) get(key []u8, tid u64) !PageObject {
 	path, _ := p.search_page(key)!
 	page := p.pager.read_page(path[path.len - 1])!
@@ -185,9 +185,9 @@ fn (mut p Btree) get(key []u8, tid u64) !PageObject {
 	return obj
 }
 
-// read_blob puts back together the object that was moved to blob storage
-// because it's larger than half a page (see add). ref is the blob reference,
-// so the returned object has its tid and xid.
+// read_blob assembles again an object that add moved to blob storage, because
+// it is larger than half a page. ref is the blob reference, so the result has
+// the tid and xid of ref.
 fn (mut p Btree) read_blob(ref PageObject) !PageObject {
 	blob_peices, has_fragment := ref.blob_info()
 	mut parts := [][]u8{cap: blob_peices + 1}
@@ -199,7 +199,7 @@ fn (mut p Btree) read_blob(ref PageObject) !PageObject {
 		parts << (p.get(fragment_object_key(ref.key), ref.tid)!).value
 	}
 
-	// The parts are only copied once, into data that's the right size.
+	// Copy the parts only one time, into data that has the correct size.
 	mut size := 0
 	for part in parts {
 		size += part.len
@@ -209,17 +209,16 @@ fn (mut p Btree) read_blob(ref PageObject) !PageObject {
 		data << part
 	}
 
-	// data is the object as it would be in a page (see bytes_range), which has the
-	// same key as ref. Its value is the rest of data, which doesn't need to be
-	// copied (unsafe stops V from copying the slice).
+	// data is the object as it is in a page (see bytes_range), with the same
+	// key as ref. Its value is the remaining part of data, which does not have
+	// to be a copy (without unsafe, V copies the slice).
 	return PageObject{ref.key, unsafe { data[page_object_prefix_length + ref.key.len..] }, false, ref.tid, ref.xid}
 }
 
-// remove_blob removes the blob and fragment objects of a blob reference. The
-// reference itself must be removed separately.
+// remove_blob removes the blob and fragment objects of a blob reference. It
+// does not remove the reference.
 //
-// A page that's left without any objects is put on the free list (see
-// store_leaf).
+// If a page has no objects after that, store_leaf puts it on the free list.
 fn (mut p Btree) remove_blob(ref PageObject) ! {
 	blob_peices, has_fragment := ref.blob_info()
 	mut keys := [][]u8{}
@@ -244,10 +243,10 @@ fn (mut p Btree) remove_blob(ref PageObject) ! {
 }
 
 // remove_dead_version removes the version of key that the transaction tid
-// created and then deleted itself (its xid is also tid), and its blob objects.
-// No other transaction can see it, and COMMIT and ROLLBACK would both remove
-// it. If it was kept, adding another version of the key could make three (see
-// the caveats at the top of the file), which a page doesn't allow.
+// created and then deleted (its xid is also tid), and its blob objects. No
+// other transaction can see it, and COMMIT and ROLLBACK both remove it. If the
+// version stays, a new version of the key can make three versions, and a page
+// does not let that occur (see the rules at the top of the file).
 fn (mut p Btree) remove_dead_version(key []u8, tid u64) ! {
 	path, _ := p.search_page(key)!
 	page_number := path[path.len - 1]
@@ -270,38 +269,37 @@ fn (mut p Btree) add(object PageObject) !int {
 	p.written_keys[object.key.bytestr()] = true
 	mut obj := object
 
-	// If the object is larger than half a page it needs to be moved to blob
-	// storage first. Half, rather than a whole page, because two versions of the
-	// same key (see the caveats at the top of the file) must fit on one page,
-	// and that includes the blob objects.
+	// If the object is larger than half a page, move it to blob storage first.
+	// The limit is half a page, not a full page, because two versions of the
+	// same key must fit on one page (see the rules at the top of the file).
+	// This includes the blob objects.
 	maximum_size := p.max_allowed_in_page() / 2
 	obj_len := obj.length()
 	if obj_len > maximum_size {
-		// The blob objects of a dead version (see remove_dead_version) would
-		// have the same keys and tid as the new ones, so it's removed first. An
-		// empty tree has no versions.
+		// The blob objects of a dead version (see remove_dead_version) have
+		// the same keys and tid as the new blob objects, so remove the dead
+		// version first. An empty tree has no versions.
 		if p.pager.total_pages() > 0 {
 			p.remove_dead_version(obj.key, obj.tid)!
 		}
 
-		// One important consideration is that the actual bytes of the page
-		// object contains the key and the value. Since we're going to be
-		// splitting it up into smaller peices each with their own key we cannot
-		// simply divide the object into a fixed size.
+		// The bytes of the object contain the key and the value. Each blob
+		// object also has its own key, so the size of each part is less than
+		// the maximum size of an object.
 		//
-		// Formula derived from PageObject.length() and using 5 bytes for the
-		// blob value size.
+		// The formula comes from PageObject.length(), with 5 bytes for the
+		// size of the blob value.
 		mut blob_size := maximum_size - page_object_prefix_length -
 			blob_object_key(obj.key, 0).len - 5
 
-		// The key is in every part, so it must leave room for the value. This is
-		// only possible with a small page and a long name, see
-		// max_identifier_length.
+		// The key is in each part, so there must be space for the value. This
+		// error occurs only with a small page and a long name (see
+		// max_identifier_length).
 		if blob_size < 1 {
 			return sqlstate_54000('the key of an object (${obj.key.len} bytes) is too long for a page of ${p.page_size} bytes')
 		}
-		// The bytes of the object are split up as they're needed, so that a long
-		// value isn't copied first (see bytes_range).
+		// bytes_range gets the bytes of each part separately. Thus add does
+		// not copy a long value first.
 		prefix := obj.prefix_bytes()
 		mut part_number := 0
 		mut remaining := obj_len
@@ -313,7 +311,7 @@ fn (mut p Btree) add(object PageObject) !int {
 			p.add(blob_object)!
 		}
 
-		// With the remaining amount (if any) create a blob fragement page.
+		// If bytes remain, put them in a fragment object.
 		has_fragment := remaining > 0
 		if has_fragment {
 			fragment_object := new_fragment_object(obj.key, obj.tid, obj.xid, obj.bytes_range(prefix,
@@ -321,71 +319,74 @@ fn (mut p Btree) add(object PageObject) !int {
 			p.add(fragment_object)!
 		}
 
-		// Rather than fall through, we need to call add() again with the proper
-		// object.
+		// Call add() again with the reference object.
 		obj = new_reference_object(obj.key, obj.tid, obj.xid, part_number, has_fragment)
 
 		return p.add(obj)
 	}
 
-	// First page is a special condition.
+	// The first page is a special condition.
 	if p.pager.total_pages() == 0 {
 		mut page := new_page(kind_leaf, p.page_size)
 		page.add(obj)!
 		p.record_undo(.added, obj)
 
-		// Just because there was no pages previously, doesn't mean that the
-		// object will get put into the 0th page. We need to be careful to set
-		// the root page to whatever the destination is now.
+		// The B-tree had no pages, but the object can go into a page that is
+		// not page 0 (for example, a page from the free list). Thus set the
+		// root page to the page that append_page gives.
 		page_number := p.append_page(page)!
 		p.pager.set_root_page(page_number)!
 
 		return page_number
 	}
 
-	// Find the page that is suitable for our insertion.
+	// Find the page for the object.
 	mut path, _ := p.search_page(obj.key)!
 	left_page_number := path[path.len - 1]
 
-	// If we add to the page and the key is less than the page has we also
-	// need to update the parent(s). In the case of a split the minimum key will
-	// still appear in the left (same page).
+	// If the key is less than the keys of the page, update the parent pages
+	// too (see fix_parent_pages). If the page splits, the minimum key is
+	// still in the left page (this page).
 	mut page := p.pager.fetch_page(left_page_number)!
 
-	// A version of the key that this transaction created and then deleted is
-	// removed first (see remove_dead_version), such as when UPDATEs of a
-	// PRIMARY KEY move one row onto a key and then another row onto it.
+	// First, remove a version of the key that this transaction created and
+	// then deleted (see remove_dead_version). For example, this occurs when
+	// UPDATEs of a PRIMARY KEY move one row to a key, and then a different row
+	// to the same key.
 	dead := page.get_in_place(obj.key, obj.tid)
 	if dead.key.len > 0 && dead.xid == obj.tid {
 		p.remove_dead_version(obj.key, obj.tid)!
 		return p.add(object)
 	}
 
-	// It's recorded after a dead version is removed, so that undoing them
-	// removes this object before the dead version is put back (they have the
+	// Record the object after the B-tree removes a dead version. Thus the undo
+	// removes this object before it puts the dead version back (they have the
 	// same key and tid).
 	p.record_undo(.added, obj)
 
-	// Does it fit into the desired page? A page is only split when it doesn't,
-	// because a split must divide the objects into at least two pages.
+	// If the object fits in the page, add it. Split the page only if the
+	// object does not fit, because a split must divide the objects into two or
+	// more pages.
 	if page.used + obj.length() <= p.page_size {
 		page.add(obj)!
 		p.store_page(left_page_number, page)!
 	} else {
-		// Page.add refuses a third version of a key (see the caveats at the top
-		// of the file), but a split doesn't use it. split_objects only keeps two
-		// versions together, so a third would go on another page, where it
-		// isn't found with the others. Then the key would have two current
-		// versions, such as when another active transaction has already
-		// updated the row.
+		// Page.add does not accept a third version of a key (see the rules at
+		// the top of the file), but a split does not use Page.add. A split
+		// keeps only two versions of a key on the same page (see
+		// fill_objects), so a third version can be on a different page. There,
+		// vsql does not find it with the other versions, and the key has two
+		// current versions (for example, when a different active transaction
+		// already updated the row). Thus, when the page already has two
+		// versions of the key, the object is a 40001 error and not a split.
 		if page.versions(obj.key).len >= 2 {
 			return sqlstate_40001('avoiding concurrent write on individual row')
 		}
 
 		p.split_page(path, page, obj, kind_leaf)!
 
-		// The key may not be inserted into the existing page. So be careful to
-		// find the actual page.
+		// The split can put the key in a different page, so find the page
+		// again.
 		path, _ = p.search_page(obj.key)!
 	}
 
@@ -395,14 +396,14 @@ fn (mut p Btree) add(object PageObject) !int {
 }
 
 fn (mut p Btree) fix_parent_pages(path []int) ! {
-	// Make sure we correct the minimum bound up the tree, if needed.
+	// Make sure that each parent page has the correct minimum key.
 	if path.len < 2 {
 		return
 	}
 
-	// A page that's been stored is never changed in place (see Pager), so the
-	// key doesn't need to be copied. Only the key is read, because the value of
-	// the first object in a leaf page may be a whole blob object.
+	// Nothing changes a stored page in place (see Pager), so the key does not
+	// have to be a copy. Read only the key. The value of the first object in
+	// a leaf page can be a full blob object.
 	min_key := (p.pager.read_page(path[path.len - 1])!).object_key(0)
 	for path_index in 0 .. path.len - 1 {
 		t_head := (p.pager.read_page(path[path_index])!).head()
@@ -410,7 +411,7 @@ fn (mut p Btree) fix_parent_pages(path []int) ! {
 			mut t := p.pager.fetch_page(path[path_index])!
 			new_object := new_page_object(min_key.clone(), 0, 0, t_head.value.clone())
 			if p.replace_pointer(path[..path_index + 1], mut t, t_head.key, new_object)! {
-				// The page was split, so the rest of the path has changed.
+				// The page split, so the remaining part of the path changed.
 				new_path, _ := p.search_page(min_key)!
 				return p.fix_parent_pages(new_path)
 			}
@@ -418,9 +419,10 @@ fn (mut p Btree) fix_parent_pages(path []int) ! {
 	}
 }
 
-// replace_pointer replaces the pointer with old_key (if any) in the non-leaf
-// page at the end of path. The new key may be longer than the old one, so the
-// page is split if it no longer fits. It returns true if the page was split.
+// replace_pointer replaces the pointer with old_key (if there is one) in the
+// non-leaf page at the end of path. The new key can be longer than the old key,
+// so if the page does not have space for it, replace_pointer splits the page.
+// It returns true if it split the page.
 fn (mut p Btree) replace_pointer(path []int, mut page Page, old_key []u8, pointer PageObject) !bool {
 	if old_key.len > 0 {
 		page.delete(old_key, 0)
@@ -437,19 +439,18 @@ fn (mut p Btree) replace_pointer(path []int, mut page Page, old_key []u8, pointe
 	return false
 }
 
-// max_allowed_in_page returns the maximum bytes a page can hold of data. That
-// is, not including the space required for the page metadata.
+// max_allowed_in_page returns the maximum number of bytes of objects in a page.
+// It does not include the page header.
 fn (p Btree) max_allowed_in_page() int {
 	return p.page_size - page_header_size
 }
 
 fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
-	// A simple (but unsuccessful) way to split a page is to put half of the
-	// objects into each page. This doesn't work because the new object might be
-	// larger than the remaining space on the left or right page. Instead we
-	// need to insert sort the object and divide the pages by size, see
-	// split_objects. The objects are only copied into the new pages, because
-	// page isn't changed.
+	// It is not sufficient to put half of the objects into each page. The new
+	// object can be larger than the remaining space in the left or right
+	// page. Thus put the object in the sorted objects, and divide the
+	// pages by size (see split_objects). page does not change, so only the new
+	// pages get copies of the objects.
 	mut objects := []PageObject{}
 	page.objects_in_place(mut objects)
 	mut inserted_at := -1
@@ -471,15 +472,15 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 	groups := p.split_objects(objects, inserted_at == -1
 		|| !is_same_key_space(obj.key, objects[inserted_at + 1].key))
 
-	// The first group stays in the page being split, and the others go into
-	// new pages.
+	// The first group stays in the page that splits, and the other groups go
+	// into new pages.
 	left_page_number := path[path.len - 1]
 	mut page_numbers := []int{}
 	for i, group in groups {
-		// When the object is added after the objects that all stay in the page
-		// (such as the next blob object), the page doesn't change. That's only
-		// for a leaf page, which is split as it was stored (see add), unlike a
-		// page that replace_pointer has already changed.
+		// If the object is after all of the objects that stay in the page
+		// (such as the next blob object), the page does not change. This is
+		// true only for a leaf page, which splits as it was stored (see add).
+		// It is not true for a page that replace_pointer already changed.
 		if i == 0 && kind == kind_leaf && inserted_at == -1 && group.len == objects.len - 1 {
 			page_numbers << left_page_number
 			continue
@@ -498,12 +499,11 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 		}
 	}
 
-	// Important: The object is inserted in sorted order, so we cannot rely on
-	// the existing split values. We need to read the head object from each
-	// (potentially new) page.
+	// The object is in the sorted objects, so the old pointers can be wrong.
+	// Use the first object of each page (new or not).
 	//
-	// The tids are zero here because non-leaf pages do not have transaction
-	// visibility for their nodes.
+	// The tids are zero, because the pointers in non-leaf pages are not
+	// versions of objects (all transactions can see them).
 	mut pointers := []PageObject{}
 	for i, group in groups {
 		mut buf := new_empty_bytes()
@@ -511,7 +511,7 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 		pointers << new_page_object(group[0].key.clone(), 0, 0, buf.bytes())
 	}
 
-	// If this was the root, we're going to need to create a new root.
+	// If the page was the root, make a new root.
 	if path.len == 1 {
 		mut root := new_page(kind_not_leaf, p.page_size)
 		for pointer in pointers {
@@ -524,13 +524,14 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 		return
 	}
 
-	// Update the page head, if the object was inserted at the start of the
-	// left page. It doesn't matter if it was inserted at the start of another
-	// page because those are always added to the parent non-leaf page.
+	// If the object is at the start of the left page, update the pointer to
+	// the left page. The start of a different page has no effect, because the
+	// B-tree always adds the pointers to the other pages to the parent page.
 	//
-	// The parent's key for the left page may be older than the head of the
-	// page, because removing objects from a page (see isolation_end) does not
-	// update the parent. So we find it by the page number instead.
+	// The key of the parent for the left page can be older than the first key
+	// of the page. When vsql removes objects from a page (see isolation_end),
+	// it does not update the parent. Thus find the pointer by its page
+	// number.
 	mut parent_split := false
 	if inserted_at == 0 {
 		mut parent := p.pager.fetch_page(path[path.len - 2])!
@@ -546,9 +547,9 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 			pointers[0])!
 	}
 
-	// Register each new page with the parent of the page before it. Adding a
-	// page (or replacing the pointer above) can split the parent, so the path
-	// to the page before it has to be found again.
+	// Add a pointer to each new page to the parent of the page before it. A
+	// new page (or the pointer that replace_pointer replaced) can split the
+	// parent, so find the path to the page before it again.
 	mut previous_path := path.clone()
 	for i in 1 .. pointers.len {
 		if i > 1 || parent_split {
@@ -565,19 +566,20 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 }
 
 // split_objects divides the objects (which are in order) into the pages of a
-// split. is_append is true when the new object is after all of the others of
-// the same table or index (see is_same_key_space).
+// split. is_append is true when the new object is after all of the other
+// objects of the same table or index (see is_same_key_space).
 //
-// When it is, the earlier pages are filled as much as possible, because the
-// keys are probably sequential (such as a row ID), so the next object is
-// added after it again, and the left page wouldn't get any more objects.
+// If is_append is true, split_objects fills the first pages as much as
+// possible. The keys are probably sequential (such as a row ID), so the next
+// object is after this object again, and the left page gets no more objects.
 //
-// Otherwise, they're divided in half (by size), so that both pages have room
-// for more objects. Filling the left page here would leave the right page with
-// only the objects that didn't fit (often only one), and the next object added
-// to the left page splits it again. With keys in a random order (such as an
-// index on a column that isn't sequential) the pages end up mostly empty, and
-// the file many times larger than it needs to be.
+// If not, split_objects divides the objects in half (by size), so that both
+// pages have space for more objects. If it filled the left page, the right
+// page has only the objects that did not fit (frequently only one). Then the
+// next object that the B-tree adds to the left page splits it again. With keys
+// in a random order (such as an index on a column that is not sequential), the
+// pages are then almost empty, and the file is many times larger than
+// necessary.
 fn (p Btree) split_objects(objects []PageObject, is_append bool) [][]PageObject {
 	if !is_append {
 		if groups := p.split_objects_in_half(objects) {
@@ -588,12 +590,13 @@ fn (p Btree) split_objects(objects []PageObject, is_append bool) [][]PageObject 
 	return p.fill_objects(objects)
 }
 
-// is_same_key_space is true when both keys are of the same kind of object for
-// the same table or index (or other object), such as the rows of a table, or
-// the entries of an index. Every key starts with its kind (one byte) and the
-// ID it belongs to (eight bytes), see row_key_prefix and index_entry_prefix.
-// All of the B-tree is in one tree, so the rows of a table are usually followed
-// by the objects of another table, even when they're added in order.
+// is_same_key_space is true when the two keys are of the same kind of object,
+// for the same table or index (or other object). For example, the two keys are
+// rows of the same table, or entries of the same index. Each key starts with
+// its kind (one byte) and the ID of its table or index (eight bytes). See
+// row_key_prefix and index_entry_prefix. All of the data is in one tree. Thus,
+// even when the B-tree adds the rows of a table in order, the objects of a
+// different table usually come after them.
 fn is_same_key_space(a []u8, b []u8) bool {
 	n := 9
 	if a.len < n || b.len < n {
@@ -603,10 +606,10 @@ fn is_same_key_space(a []u8, b []u8) bool {
 	return a[..n] == b[..n]
 }
 
-// split_objects_in_half divides the objects into two pages that are as close
-// to the same size as possible. It's none when they can't be divided into two
-// pages (such as when some objects are large), so fill_objects is used
-// instead.
+// split_objects_in_half divides the objects into two pages that have sizes
+// that are as near to equal as possible. The result is none when it cannot
+// divide the objects into two pages (for example, when some objects are
+// large). Then split_objects uses fill_objects.
 fn (p Btree) split_objects_in_half(objects []PageObject) ?[][]PageObject {
 	max_allowed_in_page := p.max_allowed_in_page()
 	mut total := 0
@@ -641,12 +644,13 @@ fn (p Btree) split_objects_in_half(objects []PageObject) ?[][]PageObject {
 	return [objects[..best], objects[best..]]
 }
 
-// fill_objects divides the objects (which are in order) into as few pages as
-// possible, filling each page before starting the next.
+// fill_objects divides the objects (which are in order) into the minimum number
+// of pages. It fills each page before it starts the next page.
 //
-// Usually this is two pages, but it can be three. Two versions of the same key
-// must be on the same page, so when they don't fit with the objects before
-// them they start a new page, and the objects after them may need another.
+// Usually there are two pages, but there can be three. Two versions of the same
+// key must be on the same page. If they do not fit with the objects before
+// them, they start a new page. Then the objects after them can need one more
+// page.
 fn (p Btree) fill_objects(objects []PageObject) [][]PageObject {
 	max_allowed_in_page := p.max_allowed_in_page()
 	mut groups := [][]PageObject{}
@@ -655,11 +659,12 @@ fn (p Btree) fill_objects(objects []PageObject) [][]PageObject {
 	for object in objects {
 		object_size := object.length()
 		if group.len > 0 && consumed + object_size > max_allowed_in_page {
-			// Two versions of the same key (see the caveats at the top of the
-			// file) must stay on the same page. Otherwise, once the expired
-			// version is removed, the parent's key for the next page is a key
-			// that is still in the previous page and searching for it finds the
-			// wrong page.
+			// Two versions of the same key (see the rules at the top of the
+			// file) must stay on the same page. If not, the next page can start
+			// with one of the versions, and the key of the parent for that page
+			// is that key. After vsql removes the expired version, the key can
+			// be only in the page before it. Then a search for the key finds
+			// the wrong page.
 			last := group.last()
 			if group.len > 1 && compare_bytes(last.key, object.key) == 0
 				&& last.length() + object_size <= max_allowed_in_page {
@@ -682,12 +687,12 @@ fn (p Btree) fill_objects(objects []PageObject) [][]PageObject {
 }
 
 // add_page_pointer adds the pointer to a new page to the parent of the last
-// page in path (the page before the new one), splitting the parent if needed.
-// The page before must not be the root.
+// page in path (the page before the new page). If necessary, it splits the
+// parent. The page before the new page must not be the root.
 fn (mut p Btree) add_page_pointer(path []int, pointer PageObject) ! {
-	// The non-leaf pages only contain page pointers, so the objects are
-	// usually quite small. However, they are not a fixed size because the
-	// keys can be variable length.
+	// The non-leaf pages contain only page pointers, so the objects are
+	// usually small. But they do not have a fixed size, because the keys can
+	// have different lengths.
 	mut parent := p.pager.fetch_page(path[path.len - 2])!
 	if parent.used > p.page_size - pointer.length() {
 		p.split_page(path[..path.len - 1].clone(), parent, pointer, kind_not_leaf)!
@@ -705,11 +710,11 @@ fn (p Btree) new_range_iterator(min []u8, max []u8) PageIterator {
 	}
 }
 
-// expire will set the deleted transaction ID for the key, effectively making
-// the object invisible to the current transaction. The page modified will be
-// returned, or -1 if the object does not exist.
+// expire sets the xid (the transaction that deleted the object) of the object
+// that has the key and tid. It returns the number of the page that it changed,
+// or -1 if the object does not exist.
 fn (mut p Btree) expire(key []u8, tid u64, xid u64) !int {
-	// Find the page that will contain the key, if it exists.
+	// Find the page for the key.
 	mut path, _ := p.search_page(key)!
 	page_number := path[path.len - 1]
 
@@ -726,8 +731,9 @@ fn (mut p Btree) expire(key []u8, tid u64, xid u64) !int {
 	return -1
 }
 
-// replace_value changes the value of an existing object, without changing its
-// tid or xid. The new value must be the same size, so that it fits in the page.
+// replace_value changes the value of an object that exists. It does not change
+// the tid or xid. The new value must have the same size, so that it fits in the
+// page.
 fn (mut p Btree) replace_value(obj PageObject, value []u8) ! {
 	path, _ := p.search_page(obj.key)!
 	page_number := path[path.len - 1]
@@ -740,15 +746,20 @@ fn (mut p Btree) replace_value(obj PageObject, value []u8) ! {
 	p.store_page(page_number, page)!
 }
 
-// store_leaf stores a leaf page (at the end of path, see search_page) that
-// objects were removed from. When it has no objects left it's removed from the
-// B-tree instead, and put on the free list (see free_path), so that the file
-// doesn't keep growing when rows are deleted and others are added. When it's
-// less than a quarter full, it's merged with the page next to it if they fit in
-// one page (see merge_leaf). The root page is always kept.
+// store_leaf stores a leaf page (at the end of path, see search_page) after the
+// B-tree removed objects from it:
 //
-// The empty_leaf fault keeps a page without objects, like vsql before v1.7.18
-// did, to test the files that have them (see Btree.pack_leaves).
+// - If the page has no objects, store_leaf removes it from the B-tree, and puts
+//   it on the free list (see free_path). Thus, when rows are deleted and other
+//   rows are added, the file does not continue to get larger.
+// - If the page is less than a quarter full, store_leaf merges it with the page
+//   next to it (see merge_leaf). It does this only if the two pages fit in one
+//   page.
+//
+// The root page always stays.
+//
+// The empty_leaf fault keeps a page without objects, like vsql before v1.7.18,
+// to test the files that have such pages (see Btree.pack_leaves).
 fn (mut p Btree) store_leaf(path []int, page Page) ! {
 	if path.len > 1 {
 		if page.used == page_header_size {
@@ -766,12 +777,13 @@ fn (mut p Btree) store_leaf(path []int, page Page) ! {
 	p.store_page(path.last(), page)!
 }
 
-// merge_leaf moves the objects of a leaf page (at the end of path, which hasn't
-// been stored yet) into the page before it with the same parent, or the objects
-// of the page after it into it when it's the first page of its parent. Then the
-// page that's left empty is freed (see free_path). The keys only move to an
-// earlier page, so the pointers in the parent are still the lower bound of
-// each page. It returns false when the objects don't fit in one page.
+// merge_leaf moves the objects of a leaf page (at the end of path, which the
+// B-tree did not store yet) into the page before it with the same parent. If
+// the page is the first page of its parent, merge_leaf moves the objects of
+// the page after it into it. Then free_path frees the empty page. The keys
+// move only to an earlier page, so the pointers in the parent are still the
+// lower bound of each page. It returns false when the objects do not fit in
+// one page.
 fn (mut p Btree) merge_leaf(path []int, page Page) !bool {
 	page_number := path.last()
 	parent := p.pager.read_page(path[path.len - 2])!
@@ -812,13 +824,13 @@ fn page_pointer(pointer PageObject) int {
 }
 
 // free_path puts the page at the end of path (see search_page) on the free list
-// (see Pager.free_page), and removes the pointer to it from its parent. A parent
-// that's left without any pointers is removed as well, except for the root,
-// which becomes an empty leaf page.
+// (see Pager.free_page), and removes the pointer to it from its parent. If the
+// parent then has no pointers, free_path removes it too. But if the parent is
+// the root, it becomes an empty leaf page.
 //
-// The parent's key for a page is only a lower bound, so the pointers that are
-// left don't need to change: a key that was in the removed page is now found in
-// the page before it (or the first page).
+// The key of the parent for a page is only a lower bound, so the remaining
+// pointers do not have to change. A search for a key that was in the removed
+// page now finds the page before it (or the first page).
 fn (mut p Btree) free_path(path []int) ! {
 	page_number := path.last()
 	p.pager.free_page(page_number)!
@@ -850,10 +862,10 @@ fn (mut p Btree) record_undo(kind UndoKind, obj PageObject) {
 	}
 }
 
-// undo_to undoes every change in the undo log after position, newest first, and
-// removes them from the log. Each object is found by its key, because a page
-// split can move objects after they are changed. A page that's left without any
-// objects is put on the free list (see store_leaf).
+// undo_to undoes each change in the undo log after position, newest first, and
+// removes the changes from the log. It finds each object by its key, because a
+// page split can move objects after they change. If a page has no objects
+// after that, store_leaf puts it on the free list.
 fn (mut p Btree) undo_to(position int) ! {
 	p.undo.recording = false
 	for i := p.undo.entries.len - 1; i >= position; i-- {

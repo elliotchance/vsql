@@ -1,5 +1,5 @@
-// btree_test.v provides exhustive testing for the B-tree on disk implementation
-// that cannot be tested at this scale with the existing SQL tests.
+// btree_test.v tests the B-tree in a file and in memory, with more data than
+// the SQL tests can use.
 
 module vsql
 
@@ -7,22 +7,25 @@ import os
 import rand
 import rand.config
 
-// Note: When making changes to the btree (or anything that might affect it).
-// Please pick a higher value here for more exhustive testing. Use at least 10
-// (ideally 100) before the final diff.
+// times is the number of times to run each test (the TIMES environment
+// variable). When you change the B-tree (or something that can have an effect
+// on it), use a higher value to test more. Use 10 or more (100 is best) before
+// the final diff.
 const times = os.getenv_opt('TIMES') or { '1' }.int()
 
 fn test_btree_test() ! {
-	// This test runs on different pagers (file vs memory), blob sizes (below)
-	// and tree size to generate a test matrix of lots of different scenarios.
+	// This test runs with each pager (file and memory), each blob size (below)
+	// and different sizes of tree. Thus it tests many different conditions.
 	blob_sizes := [
-		// 48 means all objects will fit in pages (and several per page) and
-		// never have to use blob storage.
+		// With 48, each page has space for several objects, and the B-tree
+		// never uses blob storage.
 		48,
-		// 148 is larger than half a page so we always end up with one object
-		// per page, but no need to use blob storage, yet.
+		// With 148, each object is larger than half a page (120 bytes of the
+		// 256), so the B-tree moves it to blob storage (two blob objects and a
+		// fragment object).
 		148,
-		// 348 is larger than a page so all items must go into blob storage.
+		// With 348, each object is larger than a full page, so the B-tree
+		// moves it to blob storage (four blob objects and a fragment object).
 		348,
 	]
 
@@ -108,7 +111,8 @@ fn visualize(mut p Pager) ! {
 	println('total: ${leaf_objects} leaf objects + ${non_leaf_objects} non-leaf objects\n')
 }
 
-// Validate ensures that the tree is valid.
+// validate makes sure that the tree is valid. It returns the number of objects
+// in the leaf pages, without the blob objects and fragment objects.
 fn validate(mut p Pager) !int {
 	if p.total_pages() == 0 {
 		return 0
@@ -116,7 +120,7 @@ fn validate(mut p Pager) !int {
 
 	_, _, total_objects := validate_page(mut p, p.root_page())!
 
-	// Also make sure none of the pages become orphaned.
+	// Also make sure that no page is empty.
 	for i := 0; i < p.total_pages(); i++ {
 		page := p.fetch_page(i)!
 
@@ -133,15 +137,15 @@ fn validate_page(mut p Pager, page_number int) !([]u8, []u8, int) {
 	objects := page.objects()
 	mut total_objects := 0
 
-	// For any type of page the keys must be ordered.
+	// For each kind of page, the keys must be in order.
 	mut min := objects[0].key.clone()
 	for object in objects[1..] {
 		assert compare_bytes(object.key, min) >= 0
 		min = object.key.clone()
 	}
 
-	// For non-leafs we need to verify subpages are valid and consistent with
-	// the pointers.
+	// For a non-leaf page, make sure that the child pages are valid, and agree
+	// with the pointers.
 	if page.kind == kind_not_leaf {
 		for object in objects {
 			mut buf := new_bytes(object.value)
@@ -149,15 +153,15 @@ fn validate_page(mut p Pager, page_number int) !([]u8, []u8, int) {
 			smallest, _, new_objects := validate_page(mut p, object_value)!
 			total_objects += new_objects
 
-			// min and max have already been verified in the subpage, but the
-			// min has to equal what our pointer says.
+			// The test of the child page already examined its min and max. But
+			// its min must also be equal to the key of the pointer.
 			if compare_bytes(smallest, object.key) != 0 {
 				panic('${object.key.bytestr()} in page ${page_number} points to ${object_value}, but child page has head ${smallest.bytestr()}')
 			}
 		}
 	} else {
 		for obj in objects {
-			// Ignore blob and fragment objects.
+			// Ignore the blob objects and fragment objects.
 			if obj.key[0] == `B` || obj.key[0] == `F` {
 				continue
 			}
@@ -214,17 +218,16 @@ fn strobjects(p Page) []string {
 	return keys
 }
 
-// The expire test doesn't need to be as thorough as the add test because no
-// keys are being removed. In fact, the usage of the pages isn't changing at
-// all.
+// The expire test does not have to test as much as the add test, because it
+// does not remove keys. The pages do not change, except for the new versions.
 //
-// We can start a decent sized tree then create two versions of every object
-// (effectively an UPDATE on all rows) and make sure the objects and their tid
-// integrity is maintained.
+// The test starts with a tree of 1000 objects. Then it makes two versions of
+// some of the objects (as an UPDATE of the rows does), and makes sure that the
+// objects and their tid and xid are correct.
 fn test_btree_expire_test() ! {
-	tid1 := u64(123) // the first transaction to create the initial data
-	tid2 := u64(456) // the second transaction that will expire half the data
-	tid3 := u64(789) // the third transaction that will update (other) half the data
+	tid1 := u64(123) // the first transaction, which creates the data
+	tid2 := u64(456) // the second transaction, which expires half of the data
+	tid3 := u64(789) // the third transaction, which updates the other half
 
 	page_size := 256
 	file_name := 'btree.vsql'
@@ -240,8 +243,7 @@ fn test_btree_expire_test() ! {
 	mut file_pager := new_file_pager(mut db_file, page_size, 0, 3)!
 	mut btree := new_btree(file_pager, page_size)
 
-	// 1. Insert a bunch of keys. We don't need to scrutinize this part becauase
-	// it's well covered in the add test.
+	// 1. Insert the keys. The add test already tests this part.
 	mut objs := []PageObject{len: size}
 	for i in 0 .. objs.len {
 		objs[i] = new_page_object('R${i:07d}'.bytes(), tid1, 0, []u8{len: 48})
@@ -252,19 +254,20 @@ fn test_btree_expire_test() ! {
 		btree.add(obj)!
 	}
 
-	// 2. Half the objects are going to be expired. Randomly chosen and in
-	// random order.
+	// 2. Expire half of the objects, which are random objects in a random
+	// order.
 	for obj in objs[..objs.len / 2] {
 		btree.expire(obj.key, tid1, tid2)!
 	}
 
-	// The number of objects remains the same. We'll be checking their actual
-	// status later.
+	// The number of objects stays the same. The test examines their tid and
+	// xid at the end.
 	mut total_leaf_objects, _ := count(mut file_pager)!
 	assert total_leaf_objects == size
 	validate(mut file_pager)!
 
-	// 3. Add updated versions of all the other half (applied in random order).
+	// 3. Add a new version of each object of the other half (in a random
+	// order).
 	for mut obj in objs[objs.len / 2..] {
 		btree.expire(obj.key, tid1, tid3)!
 
@@ -272,12 +275,12 @@ fn test_btree_expire_test() ! {
 		btree.add(obj)!
 	}
 
-	// The number of objects is raised by 50%.
+	// The number of objects increases by 50%.
 	total_leaf_objects, _ = count(mut file_pager)!
 	assert total_leaf_objects == size + (size / 2)
 	validate(mut file_pager)!
 
-	// Finally, validate all the tid state.
+	// Lastly, make sure that the tid and xid of each object are correct.
 	mut created_by_tid1 := 0
 	mut deleted_by_tid2 := 0
 	mut created_by_tid3 := 0
@@ -326,9 +329,9 @@ fn test_big_btree_test() ! {
 	assert total_found_objects == 100000
 }
 
-// Keys of different lengths mean that a new head key for a page can be longer
-// than the parent's key for it, so replacing the parent's key can split the
-// parent (#564).
+// Keys of different lengths can make the new first key of a page longer than
+// the key of the parent for it. Thus a change to the key of the parent can
+// split the parent (#564).
 fn test_btree_variable_length_keys() ! {
 	for tt in 0 .. times * 20 {
 		rand.seed([u32(tt), 564])
@@ -356,9 +359,9 @@ fn test_btree_variable_length_keys() ! {
 	}
 }
 
-// The pages of keys added in a random order (such as an index on a column that
-// isn't sequential) must not be left mostly empty. Keys added in order fill the
-// pages, even when they're followed by the keys of another table.
+// If the keys come in a random order (such as an index on a column that is not
+// sequential), the pages must not become almost empty. Keys that come in order
+// fill the pages, even when the keys of a different table come after them.
 fn test_btree_page_usage() ! {
 	page_size := 1024
 	n := 5000
@@ -382,13 +385,13 @@ fn test_btree_page_usage() ! {
 			btree.add(object)!
 		}
 
-		// The pages that are needed if every page was full.
+		// The number of pages if each page is full.
 		full := size / (page_size - page_header_size)
 		if is_random {
-			// Half full is the least after a split in half.
+			// After a split in half, a page is half full or more.
 			assert pager.total_pages() < full * 2
 		} else {
-			// Non-leaf pages are also counted.
+			// The count also includes the non-leaf pages.
 			assert pager.total_pages() < full * 12 / 10
 		}
 	}
@@ -433,7 +436,7 @@ fn test_btree_versions_exactly_fill_page() ! {
 }
 
 // A third version of a key is a serialization failure, even when the page is
-// full and would be split (which could put the versions on different pages).
+// full and must split (a split can put the versions on different pages).
 fn test_btree_third_version_in_full_page() ! {
 	page_size := 256
 	mut btree := new_btree(new_memory_pager(), page_size)
@@ -449,7 +452,7 @@ fn test_btree_third_version_in_full_page() ! {
 		remaining -= object.length()
 	}
 
-	// The rest of the page is filled.
+	// Fill the remaining part of the page.
 	filler := new_page_object('c'.bytes(), 1, 0, []u8{len: remaining - page_object_prefix_length - 1})
 	assert filler.length() == remaining
 	btree.add(filler)!

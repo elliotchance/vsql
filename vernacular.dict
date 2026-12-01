@@ -10,3 +10,6 @@ restricted data type attribute violation | tn | files: /vsql/std_2_24_1_sqlstate
 
 # DESC in CREATE INDEX and ORDER BY.
 descending order | tn
+
+# Spaces at the end of a string, which a comparison (PAD SPACE) ignores.
+trailing space, trailing spaces | tn

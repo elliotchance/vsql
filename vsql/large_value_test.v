@@ -1,12 +1,11 @@
 module vsql
 
-// large_value_test.v tests how strings that are longer than a quarter of a page
-// are stored outside of their rows (see large_value.v).
+// large_value_test.v tests how vsql stores strings that are longer than a
+// quarter of a page outside of their rows (see large_value.v).
 
 import os
 
-// large_value_objects are the Large Value Objects in the file, whether they're
-// visible or not.
+// large_value_objects are the Large Value Objects in the file, visible or not.
 fn large_value_objects(mut db Connection) ![]PageObject {
 	mut catalog := db.catalog()
 	catalog.open_read_connection()!
@@ -27,9 +26,9 @@ fn remove_large_value_files(path string) {
 	os.rm(path + '.wal') or {}
 }
 
-// A long BLOB is a reference in the row, and isn't read until it's needed. A
-// Lob reads only the chunks of the part that's asked for. A long VARCHAR is
-// read with the row.
+// A long BLOB is a reference in the row, and vsql reads it only when it needs
+// it. A Lob reads only the chunks of the part that the caller asks for. vsql
+// reads a long VARCHAR with the row.
 fn test_large_value_is_read_when_needed() ! {
 	path := large_value_path('read')
 	remove_large_value_files(path)
@@ -48,7 +47,7 @@ fn test_large_value_is_read_when_needed() ! {
 	objects := large_value_objects(mut db)!
 	assert objects.len == 2 * ((5000 + chunk_size - 1) / chunk_size)
 
-	// The value is read after the statement, so the file is locked again.
+	// vsql reads the value after the statement, so it locks the file again.
 	result := db.query('SELECT * FROM t')!
 	for row in result {
 		b := row.get('B')!
@@ -70,7 +69,7 @@ fn test_large_value_is_read_when_needed() ! {
 		assert lob.read_at(0, mut buf)! == 10
 		assert buf == data[..10]
 
-		// A short value is in the row, and can be read the same way.
+		// A short value is in the row, and a Lob reads it the same way.
 		short := row.get_lob('S')!
 		assert short.len() == 5
 		assert short.read_at(1, mut buf)! == 4
@@ -90,8 +89,9 @@ fn test_large_value_is_read_when_needed() ! {
 	}
 }
 
-// Updating another column keeps the large values. A replaced or deleted large
-// value is removed when the transaction commits, and a ROLLBACK keeps it.
+// An UPDATE of a different column keeps the large values. vsql removes a large
+// value that a statement replaced or deleted when the transaction commits. A
+// ROLLBACK keeps the large value.
 fn test_large_value_lifetime() ! {
 	path := large_value_path('lifetime')
 	remove_large_value_files(path)
@@ -123,14 +123,16 @@ fn test_large_value_lifetime() ! {
 	db.query('DELETE FROM t')!
 	assert large_value_objects(mut db)!.len == 0
 
-	// A file only needs the newer file format once it has a large value.
+	// The CLOB column raised the Read Version to data_types_file_format_version
+	// (see use_data_types). The Read Version stays the same after the DELETE
+	// removes all of the large values.
 	header := db.catalog().storage.header
 	assert header.read_version == data_types_file_format_version
 }
 
-// A large value that's read after the row was deleted by another transaction
-// that committed (so it was removed) is a 0F001 error, rather than a different
-// value.
+// Another transaction can delete the row and commit, and then vsql removes the
+// large value. A read of the large value after that is a 0F001 error, not a
+// different value.
 fn test_large_value_removed_before_read() ! {
 	path := large_value_path('removed')
 	remove_large_value_files(path)

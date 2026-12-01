@@ -63,8 +63,9 @@ of a table can:
 An index or a constraint has a menu to drop it. A ``PRIMARY KEY`` or ``UNIQUE``
 constraint that a ``FOREIGN KEY`` references is dropped with ``CASCADE``, which
 drops the ``FOREIGN KEY`` too. Each drop shows the statement to confirm it
-before it's run. ``INFORMATION_SCHEMA`` and ``VSQL_APP`` (see
-`What the App Keeps in a File`_) don't have these menus, and start closed.
+before it's run. ``INFORMATION_SCHEMA``, ``VSQL`` (the functions that vsql has
+beyond the SQL standard) and ``VSQL_APP`` (see `What the App Keeps in a File`_)
+don't have these menus, and start closed.
 
 Queries
 -------

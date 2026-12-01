@@ -100,7 +100,7 @@ fn create_demo_schema(mut conn vsql.Connection, catalog string, schema string) !
 	existing := cat.schemas()!.filter(it.name == schema)
 	if existing.len == 0 {
 		conn.query('CREATE SCHEMA ${schema}')!
-	} else if existing[0].is_virtual || schema == 'VSQL_APP' {
+	} else if existing[0].is_virtual || schema in system_schemas {
 		return error('demo data cannot be loaded into ${schema}')
 	}
 }

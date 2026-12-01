@@ -203,6 +203,12 @@ fn write_history_list(mut sb strings.Builder, entries []History, open bool) {
 	sb.write_string('</ol>')
 }
 
+// system_schemas are the schemas that the app doesn't change, so they have no
+// menus to change them and start collapsed in the sidebar. INFORMATION_SCHEMA and
+// VSQL are built into every catalog and can't be changed, and VSQL_APP is the tabs
+// and history that the app needs.
+const system_schemas = ['INFORMATION_SCHEMA', 'VSQL', 'VSQL_APP']
+
 // write_sidebar is the version, a heading for each catalog with its schemas and their tables, both sorted by name, each
 // with its tabs (tab is the active one). Choosing a tab goes to it, and choosing a
 // table queries it in a new tab. Each tab has a menu to close it. The sidebar can
@@ -210,8 +216,7 @@ fn write_history_list(mut sb strings.Builder, entries []History, open bool) {
 //
 // Each catalog has a menu to create a schema (see app_schema.js), import (see
 // import.v) or export (see export.v) the file, or open its Query History. Each schema and
-// table (other than in INFORMATION_SCHEMA, which can't be changed, and VSQL_APP,
-// which the app needs) has a menu to import, export or drop it, and a schema to add a table to it
+// table (other than in a system schema, see system_schemas) has a menu to import, export or drop it, and a schema to add a table to it
 // (see create_table.v) or an index to it (see app_index.js). They run in the
 // file of the catalog, so it's not in the SQL. The columns, indexes and
 // constraints of a table are under it (see write_fields), and the sequences of
@@ -282,7 +287,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 				schema_name: schema_name
 			}.str()
 			sb.write_string('<div class="folder-row schema-row">')
-			is_system := schema_name in ['INFORMATION_SCHEMA', 'VSQL_APP']
+			is_system := schema_name in system_schemas
 			if !is_system {
 				// A schema with tables or sequences is dropped with them.
 				drop_behavior := if tables.len + schema_sequences.len == 0 {

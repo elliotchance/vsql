@@ -99,6 +99,7 @@ import re
 
 from docutils import nodes
 from sphinx import addnodes
+from sphinx.roles import XRefRole
 from sphinx.util import logging
 
 V_NAME = re.compile(
@@ -197,7 +198,20 @@ def link_v_literals(app, doctree, fromdocname):
         ref.append(literal)
 
 
+class AliasRole(XRefRole):
+    """:alias:`CEILING <functions-rounding:CEILING>` is a :ref: in italics, for
+    a function that's another name for another function (see
+    docs/functions-index.rst and scripts/check-function-index.vsh)."""
+
+    def run(self):
+        # It's resolved the same as a :ref:.
+        self.name = 'std:ref'
+        return super().run()
+
+
 def setup(app):
+    app.add_role('alias', AliasRole(lowercase=True, innernodeclass=nodes.emphasis,
+                                    warn_dangling=True))
     app.add_lexer('v', VLexer)
     for objtype, label in [('vconst', 'V constant'), ('vfunc', 'V function'),
                            ('vtype', 'V type')]:

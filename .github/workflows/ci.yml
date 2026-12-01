@@ -167,6 +167,10 @@ jobs:
         if: matrix.arch == 'x86-64'
         run: make check-function-index
 
+      - name: Verify links to the docs
+        if: matrix.arch == 'x86-64'
+        run: make check-docs-links
+
       # The venv keeps the system's Python packages out, since Ubuntu's Pygments
       # is too old for Sphinx.
       - name: Verify docs

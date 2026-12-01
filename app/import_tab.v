@@ -728,7 +728,7 @@ fn (a &App) write_import(mut sb strings.Builder, mut conn vsql.Connection, tab T
 	}
 	sb.write_string('<label class="import-choose"><span class="field">File</span><input type="file" class="import-file" accept="${import_formats}"></label>')
 	sb.write_string('<p class="import-message" hidden></p>')
-	sb.write_string('<div class="export-command import-command" hidden><pre class="sql"></pre><button type="button" class="copy-command">Copy</button></div>')
+	sb.write_string('<div class="export-command import-command" hidden>${docs_link('https://vsql.readthedocs.io/en/latest/cli-in.html', 'vsql in')}<pre class="sql"></pre><button type="button" class="copy-command">Copy</button></div>')
 	sb.write_string('<table class="import-stats" hidden></table>')
 	sb.write_string('<div class="import-options" hidden>')
 	sb.write_string(export_select('import_schema', 'Schema', schemas.map([

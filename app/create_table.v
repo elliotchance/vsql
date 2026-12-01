@@ -20,7 +20,7 @@ fn new_table_payload(schema string) string {
 fn write_create_table(mut sb strings.Builder, tab Tab, result TabResult) {
 	sb.write_string('<div class="create-table" data-payload="${html_escape(tab.payload)}">')
 	sb.write_string('<input type="hidden" name="payload" value="${html_escape(tab.payload)}"><input type="hidden" name="create_sql" value=""><input type="hidden" name="created_table" value="">')
-	sb.write_string('<pre class="sql create-sql"></pre>')
+	sb.write_string('${docs_link('https://vsql.readthedocs.io/en/latest/create-table.html', 'CREATE TABLE')}<pre class="sql create-sql"></pre>')
 	if result.error != '' {
 		sb.write_string('<p class="error">${html_escape(result.error)}</p>')
 	}

@@ -152,7 +152,7 @@ fn sql_constraint_name(name string) string {
 fn write_alter_table(mut sb strings.Builder, tab Tab, result TabResult) {
 	sb.write_string('<div class="create-table alter-table" data-payload="${html_escape(tab.payload)}">')
 	sb.write_string('<input type="hidden" name="payload" value="${html_escape(tab.payload)}"><input type="hidden" name="alter_sql" value="">')
-	sb.write_string('<pre class="sql create-sql"></pre>')
+	sb.write_string('${docs_link('https://vsql.readthedocs.io/en/latest/alter-table.html', 'ALTER TABLE')}<pre class="sql create-sql"></pre>')
 	if result.error != '' {
 		sb.write_string('<p class="error">${html_escape(result.error)}</p>')
 	}

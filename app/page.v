@@ -80,11 +80,11 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		}
 		sb.write_string('<button type="submit" name="export_query_tab" value="1" class="run export-query-tab" title="Export the result of this query">Export</button>')
 		sb.write_string('<button type="submit" name="explain" value="1" class="run explain" title="Run with EXPLAIN">Explain</button>')
-		sb.write_string('<button type="submit" class="run" title="Run (Ctrl+Enter)">Run <span class="shortcut">&#8963;&#8629;</span></button></div></form>')
+		sb.write_string('<button type="submit" class="run" title="Run (Ctrl+Enter)">Run <span class="shortcut">&#8963;&#8629;</span></button>${docs_link('https://vsql.readthedocs.io/en/latest/app.html#queries', 'Queries')}</div></form>')
 		// Choosing a query from the history puts it in the editor, it's not run
 		// (see app_history.js).
 		if entries.len > 0 {
-			sb.write_string('<dialog class="history"><div class="history-header"><strong>Query History</strong><button type="button" class="close" title="Close">&times;</button></div>')
+			sb.write_string('<dialog class="history"><div class="history-header"><strong>Query History</strong>${docs_link('https://vsql.readthedocs.io/en/latest/app.html#query-history', 'Query History')}<button type="button" class="close" title="Close">&times;</button></div>')
 			write_history_search(mut sb)
 			write_history_list(mut sb, entries, false)
 			sb.write_string('</dialog>')
@@ -94,7 +94,7 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		// It's a popup (see app_confirm.js), a DROP is run with a red button.
 		run_class := if confirm.sql.starts_with('DROP ') { ' class="delete"' } else { '' }
 		sb.write_string('<dialog class="confirm confirm-sql"><form method="post" action="/"><input type="hidden" name="tab" value="${html_escape(tab.ref())}">')
-		sb.write_string('<input type="hidden" name="${html_escape(confirm.name)}" value="${html_escape(confirm.value)}"><p class="confirm-file">${html_escape(confirm.catalog)}</p><pre class="sql">${html_escape(confirm.sql)}</pre>')
+		sb.write_string('<input type="hidden" name="${html_escape(confirm.name)}" value="${html_escape(confirm.value)}"><p class="confirm-file">${html_escape(confirm.catalog)}</p>${statement_docs_link(confirm.sql)}<pre class="sql">${html_escape(confirm.sql)}</pre>')
 		sb.write_string('<button type="submit"${run_class} autofocus>Run</button><a href="/" class="cancel">Cancel</a></form></dialog>')
 	}
 	// A CREATE_TABLE or ALTER_TABLE tab has its own error.
@@ -117,12 +117,12 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 
 	// Create schema (in the menu of a catalog) is a popup, see app_schema.js.
 	sb.write_string('<dialog class="confirm create-schema"><form method="post" action="/"><input type="hidden" name="tab" value="${html_escape(tab.ref())}"><input type="hidden" name="create_schema" value=""><input type="hidden" name="create_schema_catalog" value="">')
-	sb.write_string('<p class="confirm-file"></p><label class="schema-name">Schema name <input spellcheck="false" placeholder="NAME"></label><pre class="sql"></pre>')
+	sb.write_string('<p class="confirm-file"></p><label class="schema-name">Schema name <input spellcheck="false" placeholder="NAME"></label>${docs_link('https://vsql.readthedocs.io/en/latest/create-schema.html', 'CREATE SCHEMA')}<pre class="sql"></pre>')
 	sb.write_string('<button type="submit" class="create">Create schema</button><button type="button" class="keep">Cancel</button></form></dialog>')
 
 	// Create index (in the menu of a table) is a popup, see app_index.js.
 	sb.write_string('<dialog class="confirm create-index"><form method="post" action="/"><input type="hidden" name="tab" value="${html_escape(tab.ref())}"><input type="hidden" name="create_index" value=""><input type="hidden" name="create_index_catalog" value="">')
-	sb.write_string('<p class="confirm-file"></p><label class="index-name">Index name <input spellcheck="false" placeholder="NAME"></label><fieldset class="index-columns"><legend>Columns, in the order they&rsquo;re chosen</legend><ul></ul></fieldset><pre class="sql"></pre>')
+	sb.write_string('<p class="confirm-file"></p><label class="index-name">Index name <input spellcheck="false" placeholder="NAME"></label><fieldset class="index-columns"><legend>Columns, in the order they&rsquo;re chosen</legend><ul></ul></fieldset>${docs_link('https://vsql.readthedocs.io/en/latest/create-index.html', 'CREATE INDEX')}<pre class="sql"></pre>')
 	sb.write_string('<button type="submit" class="create">Create index</button><button type="button" class="keep">Cancel</button></form></dialog>')
 
 	// The scripts are after the result, so they can find the editable table.
@@ -261,7 +261,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 		sb.write_string('<button type="submit" form="app" name="export:${html_escape(catalog_name)}" value="${html_escape(json2.encode([
 			'file',
 		]))}">Export</button>')
-		sb.write_string('<button type="submit" form="app" name="history" value="${html_escape(catalog_name)}" class="history-nav" aria-label="Query History of ${html_escape(catalog_name)}">Query History</button></div></details>')
+		sb.write_string('<button type="submit" form="app" name="history" value="${html_escape(catalog_name)}" class="history-nav" aria-label="Query History of ${html_escape(catalog_name)}">Query History</button><a class="menu-link" href="https://vsql.readthedocs.io/en/latest/app.html" target="_blank" rel="noopener">Help</a></div></details>')
 		sb.write_string('<details class="section" data-folder="catalog:${html_escape(catalog_name)}" open><summary><span class="icon" aria-hidden="true">&#128452;&#65039;</span>${a.file_dot(catalog_name)}${html_escape(catalog_name)}</summary>')
 		catalog_tabs := all_tabs.filter(it.catalog == catalog_name)
 		sb.write_string('<details class="folder" data-folder="tabs:${html_escape(catalog_name)}" open><summary><span class="icon" aria-hidden="true">&#128450;&#65039;</span>Tabs <span class="count">${catalog_tabs.len}</span>')

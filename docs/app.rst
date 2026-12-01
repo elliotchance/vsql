@@ -10,7 +10,8 @@ it with one or more files, then open the address that it prints:
    ready on http://127.0.0.1:3211
 
 See :doc:`cli-app` for its options, such as the port. The colors follow the light
-or dark setting of the system.
+or dark setting of the system. The ⓘ next to a statement (such as a
+``CREATE TABLE``) or a part of the app links to its page in these docs.
 
 Files
 -----
@@ -47,6 +48,7 @@ The menu of a file can:
 - **Load demo data**: See `Demo Data`_.
 - **Export**: Export the file (see `Exporting`_).
 - **Query History**: See `Query History`_.
+- **Help**: Open these docs.
 
 The menu of a schema can **Add table** (see `Creating and Altering Tables`_),
 **Import** into the schema, **Export** the schema, or **Drop schema**. The menu

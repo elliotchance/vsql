@@ -168,6 +168,13 @@ dialog.confirm::backdrop { background: rgba(0, 0, 0, 0.4); }
 .menu-items { position: absolute; right: 0; z-index: 2; min-width: 140px; margin-top: 2px; padding: 4px 0; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); }
 .sidebar .menu-items button { display: block; width: 100%; padding: 4px 12px; font-weight: normal; text-align: left; white-space: nowrap; color: var(--fg); background: transparent; border: 0; border-radius: 0; }
 .sidebar .menu-items button.danger { color: #cf222e; }
+.sidebar .menu-items a.menu-link { display: block; padding: 4px 12px; color: var(--fg); text-decoration: none; white-space: nowrap; }
+.sidebar .menu-items a.menu-link:hover { background: var(--border); }
+/* An info icon that links to the docs (see docs.v). Before a statement it's
+   in the corner of the statement. */
+.docs-link { margin-left: 6px; color: var(--muted); font-weight: normal; text-decoration: none; }
+.docs-link:hover { color: var(--accent); }
+.docs-link:has(+ pre) { float: right; margin: 4px 6px 0 6px; }
 .sidebar .menu-items button.danger:hover { color: #fff; background: #cf222e; }
 .create-table { padding: 12px; }
 pre.explain { margin: 0; padding: 8px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }

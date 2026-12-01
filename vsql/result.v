@@ -7,7 +7,7 @@ import time
 
 // A Result contains zero or more rows returned from a query.
 //
-// See next() for an example on iterating rows in a Result.
+// See next() for an example of how to iterate over the rows of a Result.
 pub struct Result {
 	// rows is not public because in the future this may end up being a cursor.
 	// You should use V iteration to read the rows.
@@ -20,7 +20,7 @@ pub:
 	elapsed_parse time.Duration
 	// elapsed_exec is how long it took to execute the statement.
 	elapsed_exec time.Duration
-	// msg is the status of a statement that doesn't return rows, such as
+	// msg is the status of a statement that does not return rows, such as
 	// "CREATE TABLE 1" or "INSERT 3". It is empty for a query, and a statement
 	// with a msg has no columns or rows.
 	msg string
@@ -61,7 +61,7 @@ fn (r Result) row_count() i64 {
 	return 0
 }
 
-// next provides the iteration for V, use it like::
+// next gives the iteration for V. Use it like::
 //
 //   for row in result { }
 pub fn (mut r Result) next() ?Row {

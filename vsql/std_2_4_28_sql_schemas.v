@@ -18,7 +18,7 @@ pub:
 	// name is the name of the schema, which is case-sensitive.
 	name string
 	// is_virtual is true for a virtual schema, such as INFORMATION_SCHEMA, which
-	// only has virtual tables. It isn't stored in the file.
+	// only has virtual tables. It is not stored in the file.
 	is_virtual bool
 }
 

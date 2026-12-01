@@ -19,14 +19,14 @@ pub:
 // An Agent is an SQL-agent, which runs <direct SQL statement>s on its
 // SQL-connections, and is how "vsql cli" runs statements. Unlike a Connection,
 // it can run the connection statements: CONNECT TO, SET CONNECTION and
-// DISCONNECT. The SQL-connections that aren't current are dormant, and each
+// DISCONNECT. The SQL-connections that are not current are dormant, and each
 // keeps its own SQL-session context.
 //
 // Each SQL-connection is to a different SQL-server (a database file, or a new
 // in-memory database). An SQL-transaction can affect more than one SQL-server
-// (T262): the part of it on each SQL-connection is a branch, which is started
-// with the same characteristics (unless SET LOCAL TRANSACTION changes them), and
-// a COMMIT or ROLLBACK on any of them ends every branch.
+// (T262). The part of it on each SQL-connection is a branch, which starts with
+// the same characteristics (unless SET LOCAL TRANSACTION changes them). A
+// COMMIT or ROLLBACK on any of them ends every branch.
 //
 // ISO/IEC 9075-2:2023, 4.43.7.2, Encompassing transaction belonging to the SQL-agent
 pub struct Agent {
@@ -49,7 +49,7 @@ pub mut:
 	warnings []IError
 }
 
-// new_agent creates an SQL-agent that doesn't have any SQL-connections yet.
+// new_agent creates an SQL-agent that does not have any SQL-connections yet.
 // default_server is the path of the default SQL-server, which is a database
 // file or ":memory:". The default SQL-connection is established when a
 // statement is run, or with CONNECT TO DEFAULT.
@@ -213,9 +213,9 @@ fn (mut a Agent) rollback_branches(except &Connection) {
 }
 
 // connect_default makes the default SQL-connection the current SQL-connection,
-// and establishes it if needed. This is what happens before the first statement
-// that isn't a connection statement, so it only needs to be called to connect
-// sooner. It doesn't do anything if there is already a current SQL-connection.
+// and establishes it if needed. This happens before the first statement that is
+// not a connection statement, so call it only to connect sooner. It does
+// nothing if there is already a current SQL-connection.
 pub fn (mut a Agent) connect_default() ! {
 	// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 8.a and 8.b
 	if a.current != unsafe { nil } {
@@ -249,10 +249,9 @@ pub fn (a Agent) in_transaction() bool {
 	return a.all_connections().any(it.in_transaction())
 }
 
-// close terminates every SQL-connection, which is the end of the SQL-session.
-// If commit is true, an active SQL-transaction is committed first (and if a
-// deferred constraint isn't satisfied, it's rolled back). Otherwise, it's
-// rolled back.
+// close ends every SQL-connection, which is the end of the SQL-session. If
+// commit is true, it commits an active SQL-transaction first (and rolls it back
+// if a deferred constraint is not satisfied). If not, it rolls it back.
 pub fn (mut a Agent) close(commit bool) ! {
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 3.a and 3.c
 	if commit && a.in_transaction() {

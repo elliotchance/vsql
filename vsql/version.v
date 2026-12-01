@@ -13,15 +13,16 @@ const git_commit = $d('vsql_build_commit', '')
 
 // build_version returns the version of vsql, such as "v0.34.0" for a release.
 // A build from a git checkout (with make) has the version from "git describe",
-// such as "v1.8.5-12-g1a2b3c4" (12 commits after v1.8.5), with "-dirty" when it
-// has changes that aren't committed. It's an empty string for any other build.
+// such as "v1.8.5-12-g1a2b3c4" (12 commits after v1.8.5). It ends with "-dirty"
+// when the checkout has changes that are not committed. It is an empty string
+// for any other build.
 pub fn build_version() string {
 	// This value is replaced for a release, see set_version.sh.
 	return release_value('MISSING_VERSION', git_version)
 }
 
-// build_commit returns the git commit of vsql that was released or built from
-// (such as "6b3d76f0a1..."), or an empty string if it wasn't built for a
+// build_commit returns the git commit that vsql was released or built from
+// (such as "6b3d76f0a1..."). It is an empty string if vsql was not built for a
 // release or from a git checkout.
 pub fn build_commit() string {
 	// This value is replaced for a release, see set_version.sh.
@@ -29,7 +30,7 @@ pub fn build_commit() string {
 }
 
 // build_date returns the date (in UTC) that vsql was compiled, such as
-// "2026-11-12". Every build has one. For a release, it's the date of the
+// "2026-11-12". Every build has one. For a release, it is the date of the
 // release.
 pub fn build_date() string {
 	return @BUILD_DATE

@@ -23,7 +23,7 @@ pub:
 	// name is the SIZING_NAME, such as "MAXIMUM COLUMN NAME LENGTH".
 	name string
 	// supported_value is the SUPPORTED_VALUE: the maximum, 0 (zero) if there
-	// isn't one, or none if it doesn't apply.
+	// is no maximum, or none if it does not apply.
 	supported_value ?int
 	// comments is the COMMENTS, which explains the value.
 	comments string

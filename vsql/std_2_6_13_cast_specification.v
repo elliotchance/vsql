@@ -192,7 +192,7 @@ fn formatted_character_value(s string, to Type) !Value {
 
 // cast is CAST ( v AS target ), see the General Rules of 6.13, <cast
 // specification>. Unlike store_assignment, a string can be cast to a number or
-// datetime, and a string that's too long is truncated with a warning.
+// datetime, and a string that is too long is truncated with a warning.
 pub fn (mut conn Connection) cast(value Value, target Type) !Value {
 	check_data_type(target)!
 	// This isn't part of a statement, so it has its own statement timestamp

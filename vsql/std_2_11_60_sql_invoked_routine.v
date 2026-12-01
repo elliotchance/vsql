@@ -177,8 +177,8 @@ fn (stmt SchemaFunction) explain(mut _ Connection, _ map[string]Value, _ time.Du
 	return sqlstate_42601('Cannot EXPLAIN CREATE FUNCTION')
 }
 
-// An ExternalFunction is a function that's registered by a CREATE FUNCTION
-// (see Connection.create_function).
+// An ExternalFunction is a function that Connection.create_function registers
+// from a CREATE FUNCTION.
 pub struct ExternalFunction {
 pub:
 	// name is the name of the function, such as NO_PENNIES.
@@ -190,29 +190,29 @@ pub:
 	parameter_types []Type
 	// return_type is the type of the result.
 	return_type Type
-	// called_on_null_input is false for RETURNS NULL ON NULL INPUT, when the
-	// function isn't called if any argument is NULL (the result is NULL).
+	// called_on_null_input is false for RETURNS NULL ON NULL INPUT, when vsql
+	// does not call the function if any argument is NULL (the result is NULL).
 	called_on_null_input bool
 	// external_name is the name of the external routine, which is the name of
 	// the function unless it has EXTERNAL NAME.
 	external_name string
 }
 
-// create_function registers func as the body of a function that's defined by a
-// CREATE FUNCTION, such as:
+// create_function registers func as the body of a function that a CREATE
+// FUNCTION defines, such as:
 //
 //   CREATE FUNCTION no_pennies(amount DOUBLE PRECISION)
 //     RETURNS DOUBLE PRECISION LANGUAGE C NO SQL RETURNS NULL ON NULL INPUT
 //     EXTERNAL
 //
 // The body is EXTERNAL (func), and the statement must have LANGUAGE C (without
-// a LANGUAGE it would be LANGUAGE SQL, and the standard doesn't have a language
-// for V) and NO SQL. It returns the function's definition, which libvsql uses
-// for VSQLCreateFunction.
+// a LANGUAGE it would be LANGUAGE SQL, and the standard does not have a
+// language for V) and NO SQL. It returns the function's definition, which
+// libvsql uses for VSQLCreateFunction.
 //
-// A statement that isn't valid is an error 42601, a function with the same name
-// and parameter types as one that already exists is 42723, and a valid
-// statement that isn't supported is 0A000.
+// A statement that is not valid is an error 42601. A function with the same
+// name and parameter types as one that already exists is 42723. A valid
+// statement that is not supported is 0A000.
 pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction {
 	tokens := tokenize(statement)!
 	stmt, _ := parse_statement(tokens, statement, statement)!

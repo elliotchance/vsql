@@ -324,9 +324,9 @@ fn (v Value) octets(start int, end int) !string {
 }
 
 // Lob reads a value of a CHARACTER LARGE OBJECT or BINARY LARGE OBJECT (or any
-// other string) without reading all of it, see Row.get_lob. A value that's
-// stored outside of its row is read until the row is changed by another
-// transaction that commits, or the connection is closed.
+// other string), but not all of it at once. See Row.get_lob. You can read a
+// value that is stored outside of its row until another transaction that
+// changes the row commits, or the connection closes.
 pub struct Lob {
 	value Value
 }
@@ -344,8 +344,8 @@ pub fn (l Lob) len() i64 {
 }
 
 // read_at reads the octets of the value from offset into buf, and returns how
-// many were read, which is less than buf.len at the end of the value. Only the
-// part of the value that's read is loaded.
+// many it read. That is less than buf.len at the end of the value. It loads
+// only the part of the value that it reads.
 pub fn (l Lob) read_at(offset i64, mut buf []u8) !int {
 	if l.value.is_null {
 		return 0

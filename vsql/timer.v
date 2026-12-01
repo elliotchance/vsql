@@ -5,8 +5,8 @@ module vsql
 import time
 
 // Timer uses the monotonic clock, which is much cheaper to read than the time
-// of day (``time.now()`` and subtracting two ``time.Time`` both look up the
-// local time zone).
+// of day (``time.now()`` and the difference of two ``time.Time`` both look up
+// the local time zone).
 pub struct Timer {
 	started_at u64
 }
@@ -18,7 +18,7 @@ pub fn start_timer() Timer {
 	}
 }
 
-// elapsed is how long it's been since the timer was started.
+// elapsed is the time since the timer started.
 pub fn (t Timer) elapsed() time.Duration {
 	return time.Duration(i64(time.sys_mono_now() - t.started_at))
 }

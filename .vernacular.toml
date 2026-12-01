@@ -1,0 +1,4 @@
+# Settings for vernacular (https://github.com/elliotchance/vernacular), which
+# checks that the comments of the public V API follow Simplified Technical
+# English.
+dictionaries = ["vernacular.dict"]

@@ -1135,10 +1135,9 @@ fn tail_substitution(tokens []Token) (int, int) {
 	return 0, 0
 }
 
-// reserved_words are the key words of the grammar that can't be used as a
-// regular identifier, such as SELECT and FROM, sorted by name. Non-reserved
-// key words, such as NAME, can be used as an identifier so they aren't
-// included.
+// reserved_words are the key words of the grammar that a regular identifier
+// cannot be, such as SELECT and FROM, sorted by name. Non-reserved key words,
+// such as NAME, are not included, because an identifier can be one.
 pub fn reserved_words() []string {
 	mut words := []string{}
 	for name in token_labels {
@@ -1156,10 +1155,10 @@ pub fn reserved_words() []string {
 	return words
 }
 
-// extension_keywords are the key words of vsql extensions that can still be used
-// as a regular identifier, so they aren't in reserved_words, sorted by name. They
-// are for display, such as highlighting SQL, and mustn't decide if a name needs
-// quotes.
+// extension_keywords are the key words of vsql extensions (sorted by name) that
+// a regular identifier can still be, so they are not in reserved_words. They
+// are for display, such as to highlight SQL, and must not decide if a
+// name needs quotes.
 pub fn extension_keywords() []string {
 	return ['ANALYZE', 'COMPACT', 'IF', 'ILIKE', 'INDEX', 'INDEXES', 'LIMIT', 'OBJECTS', 'PAGES',
 		'TIMEOUT', 'VACUUM', 'VIRTUAL']

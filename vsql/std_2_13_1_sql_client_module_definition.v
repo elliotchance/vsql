@@ -102,8 +102,8 @@ const c_runtime_requires = {
 
 // compile_module compiles an SQL-client module (with LANGUAGE C) into C. The C
 // source includes the header as name + ".h", so name is usually the file name
-// of the module without its extension. The C source must be compiled with
-// libvsql.h and linked with libvsql.
+// of the module without its extension. Compile the C source with libvsql.h,
+// and link it with libvsql.
 //
 // ISO/IEC 9075-2:2023, 13.1, <SQL-client module definition>, Conformance Rules, 6
 pub fn compile_module(source string, name string) !CompiledModule {

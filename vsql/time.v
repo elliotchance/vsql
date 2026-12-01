@@ -85,8 +85,8 @@ fn matches_datetime_pattern(s string, pattern string) bool {
 	return true
 }
 
-// Time is the internal way that time is represented and provides other
-// conversions such as to/from storage and to/from V's native ``time.Time``.
+// Time is the internal representation of time. It gives other conversions,
+// such as to/from storage and to/from V's native ``time.Time``.
 pub struct Time {
 pub mut:
 	// typ is the type, where ``typ.size`` is the precision (0 to 6).

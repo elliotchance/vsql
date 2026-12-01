@@ -28,38 +28,39 @@ pub mut:
 	// name contains the other parts such as the schema.
 	name Identifier
 	// typ is the data type of the values, which is an exact numeric type with a
-	// scale of 0 (zero). It's BIGINT unless the sequence was created with
+	// scale of 0 (zero). It is BIGINT unless the sequence was created with
 	// "AS <data type>". Values are always kept as an i64, so a NUMERIC or
 	// DECIMAL with a larger precision is still limited to the range of a BIGINT.
 	typ Type
-	// start_value is the START WITH value. If START WITH isn't given, it's the
-	// minimum value (or the maximum value for a descending sequence), which is 1
-	// (or -1) without a MINVALUE (or MAXVALUE). It's used by "ALTER SEQUENCE ...
-	// RESTART".
+	// start_value is the START WITH value. If START WITH is not given, it is
+	// the minimum value (or the maximum value for a descending sequence), which
+	// is 1 (or -1) without a MINVALUE (or MAXVALUE). "ALTER SEQUENCE ...
+	// RESTART" uses it.
 	start_value i64
-	// current_value is the current value before it is incremented by
-	// "NEXT VALUE FOR".
+	// current_value is the current value, before "NEXT VALUE FOR" increments
+	// it.
 	current_value i64
 	// increment_by is added for each next value and defaults to 1.
 	increment_by i64
-	// cycle allows the sequence to repeat once MAXVALUE is reached. By default it
-	// is not enabled.
+	// cycle lets the sequence repeat after it reaches MAXVALUE. It is off by
+	// default.
 	cycle bool
 	// has_min_value is true when a MINVALUE is set. Otherwise, the minimum
 	// value is implicit, see ``min``.
 	has_min_value bool
-	// min_value is the smallest inclusive value allowed for the sequence. The
-	// MINVALUE is optional.
+	// min_value is the smallest permitted value of the sequence (inclusive).
+	// The MINVALUE is optional.
 	min_value i64
 	// has_max_value is true when a MAXVALUE is set. Otherwise, the maximum
 	// value is implicit, see ``max``.
 	has_max_value bool
-	// max_value is the largest inclusive value allowed for the sequence. The
+	// max_value is the largest permitted value of the sequence (inclusive). The
 	// MAXVALUE is optional.
 	max_value i64
 }
 
-// str returns the CREATE SEQUENCE definition (including the ';') like::
+// str returns the CREATE SEQUENCE definition (with the semicolon at the end)
+// like::
 //
 //   CREATE SEQUENCE "PUBLIC"."foo" START WITH 12 MINVALUE 10;
 pub fn (s Sequence) str() string {
@@ -217,8 +218,8 @@ fn (s Sequence) check_in_range(name string, value i64) ! {
 }
 
 // next_value returns the value that "NEXT VALUE FOR" will return next, or none
-// if the sequence has gone past its limit. In that case "NEXT VALUE FOR" will
-// either start again (CYCLE) or raise an error.
+// if the sequence went past its limit. Then "NEXT VALUE FOR" either starts
+// again (CYCLE) or raises an error.
 //
 // ISO/IEC 9075-2:2023, 9.35, Generation of the next value of a sequence generator, General Rules, 3
 pub fn (s Sequence) next_value() ?i64 {

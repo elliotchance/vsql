@@ -28,7 +28,7 @@ module vsql
 // module.
 pub struct PrecompiledProgram {
 pub:
-	// implied_module is the SQL-client module that's implied by the program: its
+	// implied_module is the SQL-client module that the program implies: its
 	// SQL statements, as a module definition that compile_module() compiles into
 	// C.
 	implied_module string
@@ -37,7 +37,7 @@ pub:
 	source string
 	// features are the Feature IDs outside of Core SQL that the program uses
 	// (see the SQL Flagging docs), sorted and without duplicates. The implied
-	// module doesn't need the language of a module (B112).
+	// module does not need the language of a module (B112).
 	features []string
 }
 

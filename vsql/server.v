@@ -17,34 +17,35 @@ pub struct ServerOptions {
 pub:
 	// db_file is opened for every client, unless connect is set.
 	db_file string
-	// host is the address to listen on. If it's empty, ``127.0.0.1`` is used,
-	// which only accepts clients on the same machine. Use ``0.0.0.0`` (every IPv4
-	// interface) or ``::`` (every interface) to accept clients from other
-	// machines. An IPv6 address doesn't need brackets.
+	// host is the address to listen on. If it is empty, the server uses
+	// ``127.0.0.1``, which only accepts clients on the same machine. Use
+	// ``0.0.0.0`` (every IPv4 interface) or ``::`` (every interface) to accept
+	// clients from other machines. An IPv6 address does not need brackets.
 	host string
-	// port to listen on. If it's 0, any free port is used, see Server.port().
+	// port to listen on. If it is 0, the server uses any free port, see
+	// Server.port().
 	port int
 	// verbose prints every message in and out of the server.
 	verbose bool
-	// connect opens the database for each client, instead of db_file. This can
-	// be used to configure the connection (such as with Connection.create_function), or
-	// to choose the database from the name the client connected with. The
+	// connect opens the database for each client, instead of db_file. Use it to
+	// configure the connection (such as with Connection.create_function), or to
+	// choose the database from the name that the client connected with. The
 	// server closes the connection when the client disconnects.
 	connect ConnectFn = unsafe { nil }
 	// select_without_from adds "FROM singlerow" to a query that has a SELECT
-	// but no FROM, which isn't valid SQL but is sent by many PostgreSQL clients.
-	// The singlerow table is created if it doesn't exist.
+	// but no FROM. This is not valid SQL, but many PostgreSQL clients send it.
+	// The server creates the singlerow table if it does not exist.
 	select_without_from bool
 	// ignore_pg_set replies "SET" to a PostgreSQL SET of a run-time parameter,
-	// such as "SET LOCAL search_path TO public", without running it. These
-	// aren't valid SQL but are sent by many PostgreSQL clients. A SET of
+	// such as "SET LOCAL search_path TO public", but does not run it. These are
+	// not valid SQL, but many PostgreSQL clients send them. A SET of
 	// anything in the SQL standard (such as SET SCHEMA) still runs.
 	ignore_pg_set bool
 	// rewrite_pg_syntax changes the PostgreSQL syntax that clients use to read the
-	// system catalog (such as ``pg_class``) into SQL before it's run.
+	// system catalog (such as ``pg_class``) into SQL before it runs.
 	rewrite_pg_syntax bool
 	// lower_case_names sends the name of a column in lower case if it has no
-	// lower case letters (such as a name that wasn't quoted), like PostgreSQL
+	// lower case letters (such as a name that was not quoted), like PostgreSQL
 	// does. Clients find the columns of their catalog queries by these names.
 	lower_case_names bool
 }
@@ -63,8 +64,8 @@ mut:
 	serving  bool
 }
 
-// new_server creates a server that can be started with start(), or with
-// listen() and serve() to be able to find its port before it accepts clients.
+// new_server creates a server. Start it with start(), or with listen() and
+// serve() to find its port before it accepts clients.
 pub fn new_server(options ServerOptions) &Server {
 	mut connect := options.connect
 	if connect == unsafe { nil } {
@@ -91,8 +92,8 @@ pub fn (mut s Server) start() ! {
 	s.serve()!
 }
 
-// listen starts listening on the port, but clients aren't accepted until
-// serve() is called.
+// listen starts to listen on the port, but the server does not accept clients
+// until you call serve().
 pub fn (mut s Server) listen() ! {
 	host := if s.options.host == '' { '127.0.0.1' } else { s.options.host }
 	mut family := net.AddrFamily.ip
@@ -107,7 +108,7 @@ pub fn (mut s Server) listen() ! {
 	}
 }
 
-// address is the address and port the server is listening on, such as
+// address is the address and port that the server listens on, such as
 // "127.0.0.1:3210" or "[::]:3210".
 pub fn (s &Server) address() !string {
 	if s.listener == unsafe { nil } {
@@ -117,7 +118,7 @@ pub fn (s &Server) address() !string {
 	return s.listener.addr()!.str()
 }
 
-// port is the port the server is listening on, which is only known after
+// port is the port that the server listens on, which is only known after
 // listen() when ServerOptions.port is 0.
 pub fn (s &Server) port() !int {
 	if s.listener == unsafe { nil } {

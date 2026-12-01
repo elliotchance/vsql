@@ -130,16 +130,17 @@ fn (d RowData) len() int {
 	return d.keys.len
 }
 
-// get_null will return true if the column name is NULL. An error will be
-// returned if the column does not exist.
+// get_null returns true if the column name is NULL. It returns an error if the
+// column does not exist.
 pub fn (r Row) get_null(name string) !bool {
 	value := r.get(name)!
 
 	return value.is_null
 }
 
-// get_f64 will only work for columns that are numerical (DOUBLE PRECISION,
-// FLOAT, REAL, etc). If the value is NULL, 0 will be returned. See get_null().
+// get_f64 only works for columns that are numerical (DOUBLE PRECISION, FLOAT,
+// REAL and other numeric types). If the value is NULL, it returns 0. See
+// get_null().
 pub fn (r Row) get_f64(name string) !f64 {
 	value := r.get(name)!
 	if value.typ.uses_f64() {
@@ -149,8 +150,8 @@ pub fn (r Row) get_f64(name string) !f64 {
 	return error("cannot use get_f64('${name}') when type is ${value.typ}")
 }
 
-// get_int will only work for columns that are integers (SMALLINT, INTEGER or
-// BIGINT). If the value is NULL, 0 will be returned. See get_null().
+// get_int only works for columns that are integers (SMALLINT, INTEGER or
+// BIGINT). If the value is NULL, it returns 0. See get_null().
 pub fn (r Row) get_int(name string) !int {
 	value := r.get(name)!
 	if value.typ.uses_int() {
@@ -160,12 +161,12 @@ pub fn (r Row) get_int(name string) !int {
 	return error("cannot use get_int('${name}') when type is ${value.typ}")
 }
 
-// get_string is the most flexible getter and will try to coerce the value
-// (including non-strings like numbers, booleans, NULL, etc) into some kind of
+// get_string is the most flexible getter. It tries to coerce the value (also
+// values that are not strings, such as numbers, booleans and NULL) into a
 // string.
 //
-// An error is returned if the column does not exist, or if it's a large value
-// (see get_lob) that can't be read anymore.
+// It returns an error if the column does not exist, or if it is a large value
+// (see get_lob) that vsql cannot read anymore.
 pub fn (r Row) get_string(name string) !string {
 	value := r.get(name)!
 	if value.is_large && !value.is_null {
@@ -177,9 +178,9 @@ pub fn (r Row) get_string(name string) !string {
 }
 
 // get_lob returns a reader for a character string or binary string value, which
-// only reads the part of the value that's asked for. It's meant for a CHARACTER
-// LARGE OBJECT or BINARY LARGE OBJECT, which isn't read with the row when it's
-// long (only when it's used), but any string can be read this way.
+// only reads the part of the value that you ask for. It is for a CHARACTER
+// LARGE OBJECT or BINARY LARGE OBJECT, which vsql does not read with the row
+// when it is long (only when it is used). But you can read any string this way.
 pub fn (r Row) get_lob(name string) !Lob {
 	value := r.get(name)!
 	if !value.typ.uses_string() {
@@ -189,10 +190,9 @@ pub fn (r Row) get_lob(name string) !Lob {
 	return Lob{value}
 }
 
-// get_bool only works on a BOOLEAN value. If the column permits NULL values it
-// will be represented as UNKNOWN.
+// get_bool only works on a BOOLEAN value. A NULL value is UNKNOWN.
 //
-// An error is returned if the type is not a BOOLEAN or the column name does not
+// It returns an error if the type is not a BOOLEAN, or the column name does not
 // exist.
 pub fn (r Row) get_bool(name string) !Boolean {
 	value := r.get(name)!
@@ -217,8 +217,8 @@ pub fn (r Row) get_column(column Column) !Value {
 	return r.get(column.name.sub_entity_name)
 }
 
-// get returns the value of a column. It's an error if the column doesn't exist,
-// which suggests a column with the same name in a different case.
+// get returns the value of a column. It is an error if the column does not
+// exist. The error suggests a column with the same name in a different case.
 pub fn (r Row) get(name string) !Value {
 	return r.data.get(name) or {
 		// Be helpful and look for silly mistakes.

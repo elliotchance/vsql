@@ -1758,7 +1758,7 @@ fn (mut c Compiler) flag_column_reference(e Identifier) {
 // that only uses Core SQL returns an empty array.
 //
 // The rules that depend on what a name refers to use the catalog as it is when
-// this is called. The statement isn't executed.
+// this is called. It does not execute the statement.
 //
 // IDs that start with "V" are features that only vsql has, such as "V001-01"
 // for EXPLAIN.

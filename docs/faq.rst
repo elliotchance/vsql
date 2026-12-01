@@ -82,8 +82,8 @@ How do I load data from a CSV file or from SQLite?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``vsql in`` loads a file of SQL statements, or a CSV, TSV or JSON file into a
-table (see :ref:`cli:in`). With ``-compat sqlite3`` it loads the output of
-SQLite's ``.dump`` (see :ref:`cli:Loading a SQLite file`).
+table (see :doc:`cli-in`). With ``-compat sqlite3`` it loads the output of
+SQLite's ``.dump`` (see :ref:`cli-in:Loading a SQLite file`).
 
 How do I see which tables exist?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -98,7 +98,7 @@ Query the standard ``INFORMATION_SCHEMA`` views (see
    WHERE table_schema <> 'INFORMATION_SCHEMA';
 
 ``vsql out`` prints the ``CREATE`` statement of everything in a database file
-(see :ref:`cli:out`). From V, ``Connection.catalog()`` lists the schemas,
+(see :doc:`cli-out`). From V, ``Connection.catalog()`` lists the schemas,
 tables and sequences.
 
 SQL
@@ -219,7 +219,7 @@ How do I back up a database?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``vsql out`` writes the whole database as SQL, which ``vsql in`` loads into a
-new database (see :ref:`cli:out`). You can also copy the file when no connection
+new database (see :doc:`cli-out`). You can also copy the file when no connection
 has it open. If there's a ``.wal`` file next to it, copy that too. See
 :doc:`durability`.
 

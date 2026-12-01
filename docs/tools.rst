@@ -10,5 +10,7 @@ browse and query databases in a web browser.
 
    app.rst
    cli.rst
+   cli-in.rst
+   cli-out.rst
    postgresql-clients.rst
    server.rst

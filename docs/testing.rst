@@ -1038,7 +1038,7 @@ back the way it was:
 Directive: out
 ^^^^^^^^^^^^^^
 
-The ``out`` directive dumps the database like ``vsql out`` (see :ref:`cli:out`).
+The ``out`` directive dumps the database like ``vsql out`` (see :doc:`cli-out`).
 Each line of the dump is in the output, after ``out:``. The ``in`` directive
 loads the last dump into a new database (see `Directive: in`_).
 

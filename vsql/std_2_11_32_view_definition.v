@@ -30,7 +30,7 @@ struct ViewDefinition {
 	columns      []Identifier
 	query        QueryExpression
 	text         string
-	check_option bool
+	check_option string
 }
 
 // View is a view that has been created.
@@ -39,11 +39,11 @@ struct View {
 	columns []string
 	// query is the text of the <query expression>, as it was written.
 	query string
-	// check_option is true for WITH CHECK OPTION, which is always CASCADED (see
-	// check_view_option).
+	// check_option is "CASCADED" or "LOCAL" for WITH CHECK OPTION, or empty
+	// when it's omitted (see check_view_option).
 	//
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, General Rules, 1.g
-	check_option bool
+	check_option string
 	tid          u64
 }
 
@@ -123,11 +123,14 @@ fn (stmt ViewDefinition) create(mut conn Connection) ! {
 	}
 
 	// A view with CHECK OPTION must be updatable, since the check is made when
-	// it's changed.
+	// it's changed. Only a simply updatable view can be changed (without T111),
+	// which is what LOCAL needs, and it's also effectively updatable, which is
+	// what CASCADED needs.
 	//
-	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 16 and 17
-	if stmt.check_option {
+	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 17 and 18
+	if stmt.check_option != '' {
 		conn.updatable_view(view, name.catalog_name, map[string]Value{})!
+		conn.check_view_deterministic(view, name)!
 	}
 
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, General Rules, 1
@@ -136,6 +139,38 @@ fn (stmt ViewDefinition) create(mut conn Connection) ! {
 
 fn (stmt ViewDefinition) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN CREATE VIEW')
+}
+
+// check_view_deterministic returns an error if the query of a view with CHECK
+// OPTION contains a potential source of non-determinism, including in a view
+// that it reads, so that a row that's seen through the view when it's checked
+// is still seen through it later. With LOCAL, the view in its FROM (its leaf
+// underlying table) can be non-deterministic, but not a view in a subquery. A
+// subquery is planned (and its expressions are compiled) when the tables that
+// it reads are collected.
+//
+// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 20
+// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.p
+fn (mut conn Connection) check_view_deterministic(view View, name Identifier) ! {
+	nondeterministic_not_allowed := conn.nondeterministic_not_allowed
+	nondeterministic_leaf_allowed := conn.nondeterministic_leaf_allowed
+	conn.nondeterministic_not_allowed = 'a view with CHECK OPTION'
+	conn.nondeterministic_leaf_allowed = view.check_option == 'LOCAL'
+	defer {
+		conn.nondeterministic_not_allowed = nondeterministic_not_allowed
+		conn.nondeterministic_leaf_allowed = nondeterministic_leaf_allowed
+	}
+
+	query := view.query_expression()!
+	view_query_plan(mut conn, name, query)!
+
+	scope := conn.enter_view(name)
+	defer {
+		conn.leave_view(scope)
+	}
+	if query.body is QuerySpecification {
+		conn.tables_of_subqueries(query.body, map[string]Value{})!
+	}
 }
 
 // view_query_plan plans the query of the view called name. Its names are
@@ -242,7 +277,29 @@ fn (mut conn Connection) find_view(identifier Identifier) ?(View, string) {
 //
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, General Rules, 2.b.iii
 fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View, params map[string]Value, mut conn Connection, catalog_name string, filter bool) !(Plan, Table) {
-	query := view.query_expression()!
+	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 20
+	nondeterministic_not_allowed := conn.nondeterministic_not_allowed
+	if conn.nondeterministic_leaf_allowed && conn.subquery_scopes.len == 0 {
+		conn.nondeterministic_not_allowed = ''
+	}
+	defer {
+		conn.nondeterministic_not_allowed = nondeterministic_not_allowed
+	}
+
+	mut query := view.query_expression()!
+	if conn.without_view_where && query.body is QuerySpecification {
+		spec := query.body as QuerySpecification
+		query = QueryExpression{
+			...query
+			body: QuerySpecification{
+				...spec
+				table_expression: &TableExpression{
+					...spec.table_expression
+					where_clause: none
+				}
+			}
+		}
+	}
 	name := Identifier{
 		...view.name
 		catalog_name: catalog_name
@@ -307,7 +364,11 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 fn (v View) bytes() []u8 {
 	columns := v.columns.map(delimit_identifier(it)).join(', ')
 
-	check_option := if v.check_option { ' WITH CHECK OPTION' } else { '' }
+	check_option := match v.check_option {
+		'' { '' }
+		'CASCADED' { ' WITH CHECK OPTION' }
+		else { ' WITH ${v.check_option} CHECK OPTION' }
+	}
 
 	return 'CREATE VIEW ${v.name.storage_sql()} (${columns}) AS ${v.query}${check_option}'.bytes()
 }
@@ -491,14 +552,33 @@ fn (mut p Parser) view_definition() !ViewDefinition {
 	query := p.query_expression()!
 	last := p.pos - 1
 
-	// There's no <levels clause> (F751, #1262), so a CHECK OPTION is always
-	// CASCADED. A RECURSIVE view can't have one.
+	// A CHECK OPTION without a <levels clause> is CASCADED. A RECURSIVE view
+	// can't have one.
 	//
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 9.c and 16
-	check_option := p.peek() == token_with && p.peek_at(1) == token_check
-	if check_option {
-		p.pos += 2
+	mut check_option := ''
+	if p.accept(token_with) {
+		check_option = 'CASCADED'
+		if p.peek() in [token_cascaded, token_local] {
+			// ISO/IEC 9075-2:2023, 11.32, <view definition>, Conformance Rules, 2
+			check_option = token_labels[p.peek()]
+			p.pos++
+			p.flag('F751')
+		}
+		p.expect(token_check)!
 		p.expect(token_option)!
+
+		// A CHECK OPTION on a view whose query contains another query, such as
+		// a subquery (a SELECT, VALUES or TABLE after the first one).
+		//
+		// ISO/IEC 9075-2:2023, 11.32, <view definition>, Conformance Rules, 4
+		mut queries := 0
+		for token in p.tokens[first..last + 1] {
+			if token.token in [token_select, token_values, token_table] {
+				queries++
+			}
+		}
+		p.flag_if(queries > 1, 'F751')
 	}
 
 	return ViewDefinition{

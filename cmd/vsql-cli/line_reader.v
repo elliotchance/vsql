@@ -108,9 +108,14 @@ fn (mut r LineReader) add_history(entry string) {
 	r.terminal.add_history(entry)
 }
 
-// close closes the history file.
+// close closes the history file and puts the terminal back to how it was
+// before the first line was read. It can be called more than once.
 fn (mut r LineReader) close() {
 	if mut f := r.history_file {
 		f.close()
+		r.history_file = none
+	}
+	if r.is_tty {
+		r.terminal.close()
 	}
 }

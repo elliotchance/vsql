@@ -99,6 +99,8 @@ In a terminal, the line being typed can be edited:
   The history is kept in a file, so it's shared with other sessions (see
   below).
 - ctrl+d on an empty line ends the input, like ``exit``.
+- Lines that are pasted, or typed while a statement runs, are shown after the
+  prompt of each line when they're read, as if they were typed there.
 
 When the input isn't a terminal (such as ``echo "VALUES 1;" | vsql cli``, or a
 script), plain lines are read, so the keys aren't interpreted. On Windows, the

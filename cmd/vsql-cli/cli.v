@@ -1,6 +1,7 @@
 module main
 
 import cli
+import strings
 import time
 import vsql
 
@@ -23,6 +24,23 @@ fn register_cli_command(mut cmd cli.Command) {
 		default_value: [default_history_path()]
 		description:   'The file that keeps the history of the statements entered in a terminal, which is shared by every session that uses it (default ~/.vsql_history). Up starts with its last statement, and each statement entered is appended to it'
 	})
+	cli_cmd.add_flag(cli.Flag{
+		flag:          .string
+		name:          'format'
+		default_value: ['table']
+		description:   'How the rows of a result are shown: table (the default), json (each value on its own line, the same as "vsql out -format json"), compactjson (on one line), csv, tsv or sqlite (separated by | without padding, like sqlite3)'
+	})
+	cli_cmd.add_flag(cli.Flag{
+		flag:        .bool
+		name:        'no-column-names'
+		description: 'Leave out the column names: the first lines of a table, the first line of csv or tsv, and each row of json or compactjson is an array instead of an object'
+	})
+	cli_cmd.add_flag(cli.Flag{
+		flag:          .string
+		name:          'null'
+		default_value: ['NULL']
+		description:   'Show NULL as this with -format table, csv, tsv or sqlite (default NULL)'
+	})
 	cmd.add_command(cli_cmd)
 }
 
@@ -38,6 +56,18 @@ fn cli_command(cmd cli.Command) ! {
 	mut agent := vsql.new_agent(file, catalogs: catalogs)
 	autocommit := cmd.flags.get_bool('autocommit')!
 	history_path := cmd.flags.get_string('history')!
+	format := cmd.flags.get_string('format')!
+	if format !in cli_formats {
+		return error('-format must be table, json, compactjson, csv, tsv or sqlite, not "${format}"')
+	}
+	options := ResultOptions{
+		format:       format
+		column_names: !cmd.flags.get_bool('no-column-names')!
+		null_value:   cmd.flags.get_string('null')!
+	}
+	if options.null_value != 'NULL' && format in ['json', 'compactjson'] {
+		return error('-null needs -format table, csv, tsv or sqlite')
+	}
 
 	// Connecting before the first statement shows a problem with the file
 	// straight away.
@@ -75,13 +105,13 @@ fn cli_command(cmd cli.Command) ! {
 			reader.end_statement()
 		}
 		for stmt in statements {
-			run_direct(mut agent, stmt + ';', autocommit)
+			run_direct(mut agent, stmt + ';', autocommit, options)
 		}
 	}
 
 	// A statement without a semicolon at the end of the input is a syntax error.
 	if unfinished != '' {
-		run_direct(mut agent, unfinished, autocommit)
+		run_direct(mut agent, unfinished, autocommit, options)
 	}
 
 	// Without autocommit, an SQL-transaction that is still active at the end is
@@ -92,7 +122,7 @@ fn cli_command(cmd cli.Command) ! {
 	agent.close(!autocommit) or { print_error('Error', err) }
 }
 
-fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool) {
+fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options ResultOptions) {
 	start := time.ticks()
 	result := agent.direct(stmt, autocommit: autocommit) or {
 		print_error('Error', err)
@@ -113,7 +143,7 @@ fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool) {
 		return
 	}
 
-	total_rows := print_table(result) or {
+	total_rows := print_result(result, options) or {
 		print_error('Error', err)
 		return
 	}
@@ -130,6 +160,72 @@ fn print_error(prefix string, err IError) {
 	}
 }
 
+// cli_formats are the values of -format.
+const cli_formats = ['table', 'json', 'compactjson', 'csv', 'tsv', 'sqlite']
+
+// ResultOptions are how the rows of a result are shown: -format,
+// -no-column-names and -null.
+struct ResultOptions {
+	format       string
+	column_names bool
+	null_value   string
+}
+
+// print_result prints the rows of a result as it's set by -format, and returns
+// the number of rows.
+fn print_result(result vsql.Result, options ResultOptions) !int {
+	if options.format == 'table' {
+		return print_table(result, options.column_names, options.null_value)
+	}
+	if options.format == 'sqlite' {
+		return print_sqlite(result, options.column_names, options.null_value)
+	}
+
+	mut sb := strings.new_builder(1024)
+	names := result.columns.map(it.name.sub_entity_name)
+	total_rows := match options.format {
+		'csv' {
+			write_delimited(mut sb, result, names, `,`, options.column_names, options.null_value)!
+		}
+		'tsv' {
+			write_delimited(mut sb, result, names, `\t`, options.column_names, options.null_value)!
+		}
+		else { write_json(mut sb, result, names, options.format == 'json', options.column_names)! }
+	}
+	print(sb.str())
+
+	return total_rows
+}
+
+// print_sqlite prints the rows of a result like the list mode of sqlite3, and
+// returns the number of rows. The values are separated by | without padding or
+// quotes, so it's shorter than a table but a value with a | in it can't be told
+// apart:
+//
+//   NAME|PRICE
+//   Bagel|2.25
+//   Coffee|4.50
+//
+// The first line is the column names, unless column_names is false. Nothing is
+// printed when there are no rows. A NULL is shown as null_value.
+fn print_sqlite(result vsql.Result, column_names bool, null_value string) !int {
+	mut total_rows := 0
+	for row in result {
+		if total_rows == 0 && column_names {
+			println(result.columns.map(it.name.sub_entity_name).join('|'))
+		}
+		mut cells := []string{}
+		for column in result.columns {
+			value := row.get_column(column)!
+			cells << if value.is_null { null_value } else { value.str() }
+		}
+		println(cells.join('|'))
+		total_rows++
+	}
+
+	return total_rows
+}
+
 // print_table prints the rows of a result as a table, and returns the number of
 // rows:
 //
@@ -139,13 +235,15 @@ fn print_error(prefix string, err IError) {
 //   Coffee |  4.50
 //
 // Numbers are right-aligned so that their digits line up. Nothing is printed
-// when there are no rows.
-fn print_table(result vsql.Result) !int {
+// when there are no rows. When column_names is false, the column names and the
+// line under them are left out. A NULL is shown as null_value.
+fn print_table(result vsql.Result, column_names bool, null_value string) !int {
 	mut rows := [][]string{}
 	for row in result {
 		mut cells := []string{}
 		for column in result.columns {
-			cells << row.get_column(column)!.str()
+			value := row.get_column(column)!
+			cells << if value.is_null { null_value } else { value.str() }
 		}
 		rows << cells
 	}
@@ -154,12 +252,16 @@ fn print_table(result vsql.Result) !int {
 		return 0
 	}
 
-	mut header := []string{}
+	mut names := []string{}
 	mut widths := []int{}
 	mut right_align := []bool{}
 	for column in result.columns {
-		header << column.name.sub_entity_name
-		widths << utf8_str_visible_length(column.name.sub_entity_name)
+		names << column.name.sub_entity_name
+		widths << if column_names {
+			utf8_str_visible_length(column.name.sub_entity_name)
+		} else {
+			0
+		}
 		right_align << is_number(column.typ)
 	}
 
@@ -169,8 +271,10 @@ fn print_table(result vsql.Result) !int {
 		}
 	}
 
-	println(table_line(header, widths, right_align))
-	println(widths.map('-'.repeat(it)).join('-+-'))
+	if column_names {
+		println(table_line(names, widths, right_align))
+		println(widths.map('-'.repeat(it)).join('-+-'))
+	}
 	for cells in rows {
 		println(table_line(cells, widths, right_align))
 	}

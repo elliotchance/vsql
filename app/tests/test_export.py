@@ -97,15 +97,15 @@ def test_export_table_formats(ui, db_file):
     assert filename.endswith('.csv')
     assert text == 'Y\r\nTRUE\r\n'
 
-    ui.export_check('No header')
+    ui.export_check('No column names')
     ui.export_check('TSV')
-    expect(ui.export_command).to_contain_text('-no-header')
+    expect(ui.export_command).to_contain_text('-no-column-names')
     filename, text = assert_same(ui)
     assert filename.endswith('.tsv')
     assert text == 'TRUE\n'
 
     ui.export_check('JSON')
-    expect(ui.export_command).not_to_contain_text('-no-header')
+    expect(ui.export_command).not_to_contain_text('-no-column-names')
     filename, text = assert_same(ui)
     assert filename.endswith('.json')
     assert text == '[\n  {\n    "Y": true\n  }\n]\n'

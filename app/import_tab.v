@@ -567,7 +567,7 @@ fn (a &App) import_preview(form urllib.Values) !string {
 		save_payload(mut conn, tab, encoded)!
 	}
 
-	return json2.encode(ImportPreview{import_command(form, a.db_path(tab.catalog), a.options[0].isolation_level)!.str()})
+	return json2.encode(ImportPreview{import_command(form, a.db_path(tab.catalog), a.isolation_level)!.str()})
 }
 
 // start_import starts a tab, which runs in the background. A tab can only be
@@ -579,7 +579,7 @@ fn (a &App) start_import(form urllib.Values, text string) ! {
 	}
 	tab := a.import_tab_of(mut conn, form)!
 	file := form.get('import_file') or { '' }
-	command := import_command(form, a.db_path(tab.catalog), a.options[0].isolation_level)!
+	command := import_command(form, a.db_path(tab.catalog), a.isolation_level)!
 	a.run_in_background(mut conn, tab, command, ImportPayload{
 		...import_form(form)
 		running_file: file
@@ -703,7 +703,7 @@ fn (a &App) import_schemas(mut conn vsql.Connection, catalog_name string) ![]Imp
 		}
 		schemas << ImportSchema{name, schema_tables}
 	}
-	set_catalog(mut conn, a.catalog_names[0])!
+	set_catalog(mut conn, a.catalog_names()[0])!
 
 	return schemas
 }

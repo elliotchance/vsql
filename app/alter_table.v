@@ -51,9 +51,9 @@ struct OriginalColumn {
 // find_edit_table).
 fn (a &App) alter_table_payload(mut conn vsql.Connection, catalog string, schema string, name string) !string {
 	table := a.find_edit_table(mut conn, catalog, schema, name)!
-	set_catalog(mut conn, if catalog == '' { a.catalog_names[0] } else { catalog })!
+	set_catalog(mut conn, if catalog == '' { a.catalog_names()[0] } else { catalog })!
 	defer {
-		set_catalog(mut conn, a.catalog_names[0]) or {}
+		set_catalog(mut conn, a.catalog_names()[0]) or {}
 	}
 
 	mut defaults := map[string]string{}

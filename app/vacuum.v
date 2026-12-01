@@ -47,7 +47,7 @@ fn new_vacuum_payload(object string, analyze bool) string {
 fn (a &App) vacuum_schemas(mut conn vsql.Connection, catalog_name string) ![]VacuumSchema {
 	set_catalog(mut conn, catalog_name)!
 	defer {
-		set_catalog(mut conn, a.catalog_names[0]) or {}
+		set_catalog(mut conn, a.catalog_names()[0]) or {}
 	}
 	mut catalog := conn.catalog()
 	mut names := catalog.schemas()!.filter(!it.is_virtual && it.name !in system_schemas).map(it.name)

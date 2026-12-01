@@ -135,7 +135,7 @@ fn app_table(catalog string, name string) string {
 // tabs is the tabs of every file, in the order of the files.
 fn (a &App) tabs(mut conn vsql.Connection) ![]Tab {
 	mut tabs := []Tab{}
-	for catalog in a.catalog_names {
+	for catalog in a.catalog_names() {
 		for row in conn.query('SELECT id, tab_type, title, payload, active FROM ${app_table(catalog, 'tabs')} ORDER BY id')! {
 			tab_type := row.get_string('TAB_TYPE')!
 			payload := row.get_string('PAYLOAD')!
@@ -185,14 +185,14 @@ fn (a &App) show_history_tab(mut conn vsql.Connection, all_tabs []Tab, catalog s
 		}
 	}
 
-	title := if a.catalog_names.len == 1 { 'Query History' } else { 'Query History (${catalog})' }
+	title := if a.catalog_names().len == 1 { 'Query History' } else { 'Query History (${catalog})' }
 	a.add_tab(mut conn, catalog, history_tab, title, '{}')!
 }
 
 // activate_tab makes a tab active (there's one across all of the files), or no
 // tab if it's no_tab.
 fn (a &App) activate_tab(mut conn vsql.Connection, tab Tab) ! {
-	for catalog in a.catalog_names {
+	for catalog in a.catalog_names() {
 		conn.query('UPDATE ${app_table(catalog, 'tabs')} SET active = FALSE WHERE active')!
 	}
 	if tab.id == no_tab.id {

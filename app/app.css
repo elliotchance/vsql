@@ -164,6 +164,8 @@ dialog.confirm::backdrop { background: rgba(0, 0, 0, 0.4); }
 .confirm .cancel { color: var(--muted); }
 .confirm label[hidden] { display: none; }
 .confirm-file { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--muted); }
+.attach-catalog { flex: 1 1 100%; margin: 0; color: var(--muted); }
+dialog.attach-file .file-path input { width: min(420px, 70%); }
 .folder-row { position: relative; }
 .folder-row:has(> details.folder > summary:hover) > details.menu > summary, .folder-row:has(> details.section > summary:hover) > details.menu > summary, .folder-row > details.menu:hover > summary { visibility: visible; }
 .folder-row > details.menu { z-index: 1; }

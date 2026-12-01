@@ -60,7 +60,7 @@ fn export_formats(source string) []string {
 fn (a &App) export_objects(mut conn vsql.Connection, catalog_name string) ![]ExportObject {
 	set_catalog(mut conn, catalog_name)!
 	defer {
-		set_catalog(mut conn, a.catalog_names[0]) or {}
+		set_catalog(mut conn, a.catalog_names()[0]) or {}
 	}
 	mut objects := []ExportObject{}
 	mut foreign_keys := map[string][]string{}
@@ -193,7 +193,7 @@ fn (a &App) open_query_export(mut conn vsql.Connection, tab Tab, query_text stri
 fn (a &App) is_query(mut conn vsql.Connection, catalog string, stmt string) bool {
 	set_catalog(mut conn, catalog) or { return false }
 	defer {
-		set_catalog(mut conn, a.catalog_names[0]) or {}
+		set_catalog(mut conn, a.catalog_names()[0]) or {}
 	}
 	prepared := conn.prepare(stmt) or { return false }
 	function, _ := prepared.command_function()
@@ -574,7 +574,11 @@ fn export_param_input(number int, value string) string {
 
 // db_path is the absolute path of a file, so the command works from any folder.
 fn (a &App) db_path(catalog string) string {
-	return os.real_path(a.db_files[a.catalog_names.index(catalog)])
+	path := rlock a.files {
+		a.files.paths[a.files.catalog_names.index(catalog)] or { '' }
+	}
+
+	return os.real_path(path)
 }
 
 // ExportPreview is the answer to app_export.js.

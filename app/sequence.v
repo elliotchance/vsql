@@ -62,7 +62,7 @@ fn new_sequence_payload(schema string) string {
 fn (a &App) edit_sequence_payload(mut conn vsql.Connection, catalog string, schema string, name string) !string {
 	set_catalog(mut conn, catalog)!
 	defer {
-		set_catalog(mut conn, a.catalog_names[0]) or {}
+		set_catalog(mut conn, a.catalog_names()[0]) or {}
 	}
 
 	for s in sidebar_sequences(mut conn)![schema] or { []SidebarSequence{} } {

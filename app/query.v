@@ -107,7 +107,7 @@ const default_query_schema = 'PUBLIC'
 fn (a &App) query_schemas(mut conn vsql.Connection, catalog string) ![]string {
 	set_catalog(mut conn, catalog)!
 	defer {
-		set_catalog(mut conn, a.catalog_names[0]) or {}
+		set_catalog(mut conn, a.catalog_names()[0]) or {}
 	}
 	mut cat := conn.catalog()
 	mut names := cat.schemas()!.map(it.name)
@@ -134,7 +134,7 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 	schemas := a.query_schemas(mut conn, catalog)!
 	set_catalog(mut conn, catalog)!
 	defer {
-		set_catalog(mut conn, a.catalog_names[0]) or {}
+		set_catalog(mut conn, a.catalog_names()[0]) or {}
 	}
 	// This isn't part of the SQL of the tab, or its history.
 	query_schema := query_tab_schema(schemas, schema)

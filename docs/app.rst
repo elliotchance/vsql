@@ -25,6 +25,16 @@ Every tab belongs to a file: its SQL runs in that file, and its tabs and history
 are saved in that file (see `What the App Keeps in a File`_). The tabs are there
 again the next time the file is opened.
 
+**Attach file** in the menu of the first file attaches another file while the
+app is running. A relative path is from the folder that the app was started in,
+and a file that doesn't exist is created (like the files given to
+``vsql app``). It can't have the same catalog name as a file that's already
+open, or be a file that's already open. **Detach** in the menu of another file
+detaches it, which keeps its tabs in the file for the next time it's attached. A
+file can't be detached while a file is being imported into it. The files that
+are attached or detached this way are only for while the app is running, the
+next time it's started it opens the files that it's given.
+
 Sidebar
 -------
 
@@ -50,6 +60,8 @@ The menu of a file can:
 - **Export**: Export the file (see `Exporting`_).
 - **Vacuum** or **Vacuum analyze**: See `Vacuum`_.
 - **Query History**: See `Query History`_.
+- **Attach file** (the first file) or **Detach** (the other files): See
+  `Files`_.
 - **Help**: Open these docs.
 
 The menu of a schema can **Add table** (see `Creating and Altering Tables`_),

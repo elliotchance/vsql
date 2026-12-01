@@ -51,13 +51,13 @@ fn (c EditColumn) sql_name() string {
 // find_edit_table finds a table in a catalog (or the first catalog if it's
 // empty).
 fn (a &App) find_edit_table(mut conn vsql.Connection, catalog string, schema string, name string) !EditTable {
-	if catalog != '' && catalog !in a.catalog_names {
+	if catalog != '' && catalog !in a.catalog_names() {
 		return error('no such catalog: ${catalog}')
 	}
-	catalog_name := if catalog == '' { a.catalog_names[0] } else { catalog }
+	catalog_name := if catalog == '' { a.catalog_names()[0] } else { catalog }
 	set_catalog(mut conn, catalog_name)!
 	defer {
-		set_catalog(mut conn, a.catalog_names[0]) or {}
+		set_catalog(mut conn, a.catalog_names()[0]) or {}
 	}
 
 	mut cat := conn.catalog()
@@ -83,7 +83,7 @@ fn (a &App) find_edit_table(mut conn vsql.Connection, catalog string, schema str
 		columns << EditColumn{column.name.sub_entity_name, column.typ, generated[column.name.sub_entity_name], required[column.name.sub_entity_name]}
 	}
 
-	return EditTable{if a.catalog_names.len == 1 { '' } else { catalog_name }, schema, name, columns, table.primary_key}
+	return EditTable{if a.catalog_names().len == 1 { '' } else { catalog_name }, schema, name, columns, table.primary_key}
 }
 
 // editable_table returns the table that the rows of a result belong to, if the

@@ -5,7 +5,6 @@ import io
 import json2
 import net
 import net.urllib
-import sync
 import time
 import vsql
 
@@ -17,28 +16,10 @@ pub fn serve(paths []string, host string, port int, isolation_level vsql.Isolati
 	// The other files are attached as catalogs, named after their file. The
 	// names must be unique. Each request opens the files again (see below), so
 	// an in-memory database would be empty for each request.
-	mut catalog_names := []string{}
+	mut files := AppFiles{}
 	for path in paths {
-		if path == ':memory:' {
-			return error('${path}: an in-memory database is not supported, use a file')
-		}
-		name := vsql.catalog_name_from_path(path)
-		if name in catalog_names {
-			return error('${path}: there is already a catalog named "${name}" (catalogs are named after their file, up to the first ".")')
-		}
-		catalog_names << name
-	}
-
-	// Each request opens its own connection (so it sees the latest committed
-	// data), they must share the same mutex for each file like the server, see
-	// ConnectionOptions. A query that uses more than one catalog locks each of
-	// them, so they can't share a mutex.
-	mut options := []vsql.ConnectionOptions{}
-	for _ in paths {
-		mut file_options := vsql.default_connection_options()
-		file_options.mutex = sync.new_rwmutex()
-		file_options.isolation_level = isolation_level
-		options << file_options
+		files.check_attach(path)!
+		files.add(path, isolation_level)
 	}
 
 	mut family := net.AddrFamily.ip
@@ -52,14 +33,13 @@ pub fn serve(paths []string, host string, port int, isolation_level vsql.Isolati
 	}
 	println('ready on http://${listener.addr()!}')
 
-	for i, path in paths {
-		create_app_tables(path, options[i])!
+	for i, path in files.paths {
+		create_app_tables(path, files.options[i])!
 	}
 
 	a := &App{
-		db_files:      paths
-		catalog_names: catalog_names
-		options:       options
+		isolation_level: isolation_level
+		files:           files
 	}
 	for {
 		mut conn := listener.accept() or { continue }
@@ -68,12 +48,13 @@ pub fn serve(paths []string, host string, port int, isolation_level vsql.Isolati
 }
 
 struct App {
-	// db_files are the files opened, each has its own VSQL_APP and the first one
-	// is the current catalog. catalog_names and options are for each file.
-	db_files      []string
-	catalog_names []string
-	options       []vsql.ConnectionOptions
+	// isolation_level is the level of each transaction that doesn't have one.
+	isolation_level vsql.IsolationLevel
 mut:
+	// files are the files that are open. More can be attached, or detached,
+	// while the app is running (see attach_file), so they are only read
+	// through catalog_names, open and db_path.
+	files shared AppFiles
 	// results is the last result of each tab (by id), so it's shown again
 	// without running the tab when switching back to it. They are not kept
 	// when the app is restarted.
@@ -216,14 +197,32 @@ fn write_response(mut conn net.TcpConn, status string, content_type string, body
 
 // open opens the first file, and attaches the others as catalogs.
 fn (a &App) open() !&vsql.Connection {
-	mut conn := vsql.open_database(a.db_files[0], a.options[0])!
-	for i, path in a.db_files {
+	files := rlock a.files {
+		AppFiles{
+			paths:         a.files.paths.clone()
+			catalog_names: a.files.catalog_names.clone()
+			options:       a.files.options.clone()
+		}
+	}
+	mut conn := vsql.open_database(files.paths[0], files.options[0])!
+	for i, path in files.paths {
 		if i > 0 {
-			conn.add_catalog(a.catalog_names[i], path, a.options[i])!
+			conn.add_catalog(files.catalog_names[i], path, files.options[i]) or {
+				conn.close()
+				return err
+			}
 		}
 	}
 
 	return conn
+}
+
+// catalog_names are the names of the files that are open, the first is the
+// current catalog.
+fn (a &App) catalog_names() []string {
+	return rlock a.files {
+		a.files.catalog_names.clone()
+	}
 }
 
 // respond returns the page, or the URL (starting with /) to redirect to.
@@ -279,7 +278,7 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		save_payload(mut conn, tab, payload)!
 	}
 	// With no tab, a new tab is in the first file.
-	catalog := if tab.id == no_tab.id { a.catalog_names[0] } else { tab.catalog }
+	catalog := if tab.id == no_tab.id { a.catalog_names()[0] } else { tab.catalog }
 
 	// Export on a query tab opens a new tab to export it.
 	if tab.tab_type == query_tab && tab.id != no_tab.id && (form.get('export_query_tab') or { '' }) != '' {
@@ -287,7 +286,7 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		return '/'
 	}
 
-	for file in a.catalog_names {
+	for file in a.catalog_names() {
 		// Export in the menu of a file, schema or table opens a new tab to export it.
 		if value := form.get('export:${file}') {
 			a.open_export(mut conn, file, value)!
@@ -395,7 +394,7 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 	for object in ['schema', 'index'] {
 		if create_sql := form.get('create_${object}') {
 			create_catalog := form.get('create_${object}_catalog') or { '' }
-			if create_catalog !in a.catalog_names {
+			if create_catalog !in a.catalog_names() {
 				return error('no such catalog: ${create_catalog}')
 			}
 			a.run_in_file(mut conn, create_catalog, create_sql) or {
@@ -415,13 +414,32 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 			return '/'
 		}
 	}
+	// Attach file in the menu of the first file posts the path of a file to
+	// attach, and Detach in the menu of another file posts its catalog (see
+	// files.v). An error is shown on the tab.
+	if _ := form.get('attach_file') {
+		a.attach_file((form.get('attach_file') or { '' }).trim_space()) or {
+			return a.files_error(mut conn, all_tabs, tab, query_text, params, payload, err)
+		}
+		return '/'
+	}
+	if detach := form.get('detach') {
+		a.detach_file(mut conn, detach) or {
+			return a.files_error(mut conn, all_tabs, tab, query_text, params, payload, err)
+		}
+		return '/'
+	}
 	if other_tab := form.get('goto') {
 		a.activate_tab(mut conn, all_tabs.filter(it.ref() == other_tab)[0] or { no_tab })!
 		return '/'
 	}
 	// The sidebar adds a tab to its file, the tab bar to the file of the tab.
 	if new_catalog := form.get('new') {
-		a.add_query_tab(mut conn, if new_catalog in a.catalog_names { new_catalog } else { catalog },
+		a.add_query_tab(mut conn, if new_catalog in a.catalog_names() {
+			new_catalog
+		} else {
+			catalog
+		},
 			show_tables_sql)!
 		return '/'
 	}
@@ -436,10 +454,10 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 	// The history tab shows the history of a file, a query from it opens in a new
 	// tab of that file without running it.
 	if history_catalog := form.get('history') {
-		a.show_history_tab(mut conn, all_tabs, if history_catalog in a.catalog_names {
+		a.show_history_tab(mut conn, all_tabs, if history_catalog in a.catalog_names() {
 			history_catalog
 		} else {
-			a.catalog_names[0]
+			a.catalog_names()[0]
 		})!
 		return '/'
 	}
@@ -570,7 +588,7 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 fn (a &App) run_in_transaction(mut conn vsql.Connection, catalog string, statements string) ! {
 	set_catalog(mut conn, catalog)!
 	defer {
-		set_catalog(mut conn, a.catalog_names[0]) or {}
+		set_catalog(mut conn, a.catalog_names()[0]) or {}
 	}
 	conn.query('START TRANSACTION')!
 	for stmt in vsql.split_statements(statements) {
@@ -603,7 +621,7 @@ fn (a &App) run_in_new_tab(mut conn vsql.Connection, catalog string, query_text 
 fn (a &App) run_in_file(mut conn vsql.Connection, catalog string, query_text string) ! {
 	set_catalog(mut conn, catalog)!
 	defer {
-		set_catalog(mut conn, a.catalog_names[0]) or {}
+		set_catalog(mut conn, a.catalog_names()[0]) or {}
 	}
 	conn.query(query_text)!
 }
@@ -619,4 +637,21 @@ fn (a &App) apply_changes(mut conn vsql.Connection, tab Tab, queries []string, q
 			status: 'Saved ${queries.len} ${vsql.pluralize(queries.len, 'change')}, ${result.status}'
 		}
 	}
+}
+
+// files_error is the page of the tab with the error of Attach file or Detach,
+// with what was posted.
+fn (a &App) files_error(mut conn vsql.Connection, all_tabs []Tab, tab Tab, query_text string, params Params, payload string, err IError) !string {
+	last := rlock a.results {
+		a.results[tab.ref()] or { TabResult{} }
+	}
+	return a.page(mut conn, all_tabs, Tab{
+		...tab
+		query_text: query_text
+		params:     params
+		payload:    payload
+	}, TabResult{
+		...last
+		error: err.msg()
+	}, Confirm{})
 }

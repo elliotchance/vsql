@@ -1,0 +1,166 @@
+vsql cli
+========
+
+``cli`` provides a command prompt for running SQL statements. The file is
+created if it doesn't exist. Results are shown as a table, with numbers
+right-aligned. Type ``exit`` (or press ctrl+c) to leave:
+
+.. code-block:: text
+
+   $ vsql cli test.vsql
+   vsql> CREATE TABLE foo (a INT);
+   CREATE TABLE 1 (0 ms)
+
+   vsql> INSERT INTO foo (a) VALUES (1234);
+   INSERT 1 (1 ms)
+
+   vsql> SELECT * FROM foo;
+      A
+   ----
+   1234
+   1 row (0 ms)
+
+   vsql> exit
+
+Without a file (``vsql cli``), or with ``:memory:`` as the file name, the
+database is in memory (see :doc:`in-memory-database`).
+
+In a terminal, the line being typed can be edited:
+
+- Left and right move the cursor, and Home and End (or ctrl+a and ctrl+e) go
+  to the start and end of the line. Backspace and Delete work anywhere in the
+  line, ctrl+w deletes the word before the cursor and ctrl+u deletes the whole
+  line.
+- Up and down go through the statements entered before in the same session. A
+  statement over many lines is one entry, with its lines joined by a space.
+  The history is kept in a file, so it's shared with other sessions (see
+  below).
+- ctrl+d on an empty line ends the input, like ``exit``.
+- Lines that are pasted, or typed while a statement runs, are shown after the
+  prompt of each line when they're read, as if they were typed there.
+
+When the input isn't a terminal (such as ``echo "VALUES 1;" | vsql cli``, or a
+script), plain lines are read, so the keys aren't interpreted. On Windows, the
+console's own line editing and history are used.
+
+In a terminal, the history is kept in ``~/.vsql_history``, so every session
+shares it. The history starts with the statements in the file, so up starts
+with the last one, and each statement entered is appended to the file as one
+line. A statement that's the same as the one before it isn't added again, and
+``exit`` isn't added. ``-history`` uses another file (which is created if it
+doesn't exist), and ``-history ''`` doesn't use a file:
+
+.. code-block:: text
+
+   $ vsql cli -history ./project_history test.vsql
+
+If the file can't be written, a warning is shown when the shell starts and the
+statements aren't saved for the rest of the session, so the shell has to be
+restarted after fixing it. The file isn't used when the input isn't a terminal,
+so scripts don't add to it, or on Windows.
+
+The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
+"Direct invocation of SQL"):
+
+- Each statement ends with a semicolon, so it can be over many lines (``->``
+  is shown until the statement is finished). A statement without a semicolon at
+  the end of the input is a syntax error.
+- A statement can't contain a parameter (``?`` or ``:name``), since there's
+  nothing to provide its value.
+- By default, a statement that isn't inside a :doc:`start-transaction` is
+  committed when it finishes (autocommit). The SQL standard doesn't have
+  autocommit, so use ``-autocommit=false`` to follow it: any statement other
+  than ``SET CATALOG``, ``SET SCHEMA`` and ``SET CONSTRAINTS`` then starts a
+  transaction (if there isn't one), which stays active until a :doc:`commit`
+  or :doc:`rollback`. ``START TRANSACTION`` must be the first statement of a
+  transaction, otherwise it's ``25001``, and other connections don't see the
+  changes until it's committed. At the end of the input (or ``exit``), an active
+  transaction is committed.
+- A transaction that is still active when the shell stops any other way (such
+  as with ctrl+c), or a ``START TRANSACTION`` that isn't finished with
+  autocommit, is rolled back.
+- The file is the default connection. :doc:`connect` opens other files as
+  other connections, and :doc:`set-connection` and :doc:`disconnect` select
+  and close them. Only one connection can have an active transaction.
+- A query with no rows raises ``02000`` (no data), which is shown as a notice.
+- The null value is shown as ``NULL``.
+
+.. code-block:: text
+
+   $ vsql cli -autocommit=false test.vsql
+   vsql> INSERT INTO foo (a)
+      ->   VALUES (5678);
+   INSERT 1 (1 ms)
+
+   vsql> COMMIT;
+   COMMIT (0 ms)
+
+``-format`` changes how the rows of a result are shown:
+
+- ``table`` is the default.
+- ``json`` is an array of objects with the column names as keys, with each
+  value on its own line (the same as ``vsql out -format json``).
+- ``compactjson`` is the same as ``json`` on one line.
+- ``csv`` and ``tsv`` are the same as ``vsql out -format csv`` and
+  ``vsql out -format tsv``.
+- ``sqlite`` is the values separated by ``|``, without padding or quotes, like
+  the list mode of ``sqlite3``. It's shorter than a ``table``, but a value with
+  a ``|`` in it can't be told apart.
+
+The JSON values are the same as ``vsql out`` (see :doc:`cli-out`): integers are
+numbers, booleans are ``true`` or ``false``, ``NULL`` and ``UNKNOWN`` are
+``null``, and everything else is a string:
+
+.. code-block:: text
+
+   $ vsql cli -format json test.vsql
+   vsql> SELECT * FROM foo;
+   [
+     {
+       "A": 1234
+     },
+     {
+       "A": 5678
+     }
+   ]
+   2 rows (0 ms)
+
+   $ vsql cli -format compactjson test.vsql
+   vsql> SELECT * FROM foo;
+   [{"A":1234},{"A":5678}]
+   2 rows (0 ms)
+
+``-no-column-names`` leaves out the column names. For a ``table``, that's the
+first two lines. For ``csv``, ``tsv`` and ``sqlite``, it's the first line. For
+``json`` and ``compactjson``, each row is an array of its values instead of an
+object:
+
+.. code-block:: text
+
+   $ vsql cli -format sqlite -no-column-names test.vsql
+   vsql> SELECT * FROM foo;
+   1234|a
+   5678|b
+   2 rows (0 ms)
+
+   $ vsql cli -format compactjson -no-column-names test.vsql
+   vsql> SELECT * FROM foo;
+   [[1234,"a"],[5678,"b"]]
+   2 rows (0 ms)
+
+``-null`` changes how a ``NULL`` is shown in a ``table``, ``csv``, ``tsv`` or
+``sqlite``, which is ``NULL`` by default. In JSON it's always ``null``, so
+``-null`` is an error with ``json`` or ``compactjson``:
+
+.. code-block:: text
+
+   $ vsql cli -format csv -null '' test.vsql
+
+Any other files after the first one are attached as more catalogs (see
+:doc:`catalogs-and-schemas`). Each catalog is named after its file, up to the
+first ``.``, and the name needs double quotes if it isn't upper case:
+
+.. code-block:: text
+
+   $ vsql cli main.vsql archive.vsql
+   vsql> SELECT * FROM "archive".public.orders;

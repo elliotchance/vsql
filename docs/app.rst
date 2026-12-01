@@ -9,7 +9,7 @@ it with one or more files, then open the address that it prints:
    $ vsql app shop.vsql
    ready on http://127.0.0.1:3211
 
-See :ref:`cli:app` for its options, such as the port. The colors follow the light
+See :doc:`cli-app` for its options, such as the port. The colors follow the light
 or dark setting of the system.
 
 Files
@@ -165,7 +165,7 @@ the progress while the file is imported in the background, which can be
 cancelled. Afterwards the tab shows what was done (such as the rows inserted),
 any errors and warnings with the line of the file, and a button to view the
 table. The import runs at the isolation level of ``-isolation`` (see
-:ref:`cli:app`), so the app can still be used while a big file is imported.
+:doc:`cli-app`), so the app can still be used while a big file is imported.
 
 Demo Data
 ^^^^^^^^^

@@ -254,6 +254,44 @@ the value (``Text``, ``Number``, ``Boolean``, ``Date``, ``Time`` or
 ``UNKNOWN`` and ``NULL`` do not need a value. The app keeps the values with the
 tab.
 
+Transactions
+^^^^^^^^^^^^
+
+Each statement is a transaction of its own, unless the SQL starts a
+transaction with ``START TRANSACTION``. If a run does not end its transaction,
+the tab keeps the transaction open for its next runs. These runs see its
+changes. Nothing is committed until you run ``COMMIT`` in the tab, and nothing
+is undone until you run ``ROLLBACK``.
+
+While the transaction is open, the tab shows these items:
+
+- **TX** next to the title of the tab, in the tab bar and in the sidebar.
+- **Transaction open** next to the result, with the **Commit** and
+  **Rollback** buttons. These buttons end the transaction and keep the result.
+
+An error in a statement does not end the transaction, unless the error rolls
+back the transaction (such as a serialization failure). Changes to the rows of
+a result (see `Editing Rows`_) are also part of the transaction.
+
+The other tabs, the sidebar and **Export** do not use the transaction. Thus,
+they see only the committed changes. When you close the tab, the app rolls
+back the transaction. When you load the page again, the transaction stays
+open, because the app keeps it. When you stop the app, the app rolls it back.
+
+The transaction stays open until you end it. Thus, a transaction that you
+forget can stop other changes to the same rows. These changes fail with a
+serialization failure.
+
+Each tab has an isolation level and an access mode for its transactions, next
+to the schema. The default isolation level is the level of the app (see
+:doc:`cli-app`). The access mode is ``READ WRITE`` or ``READ ONLY``. You cannot
+change them while a transaction is open.
+
+Only a ``READ COMMITTED`` transaction can stay open. The app cannot save its
+tabs and history while a ``REPEATABLE READ`` or ``SERIALIZABLE`` transaction is
+open. If such a transaction does not end in its run, the app rolls it back at
+the end of the run, with an error.
+
 Editing Rows
 ------------
 
@@ -289,8 +327,9 @@ The app keeps the changes until you save them:
 - A row to delete is red.
 - A new row is green. To add a row, click ``+`` at the end.
 
-**Save** runs all of the changes in one transaction. Each change must change
-one row only. If a change fails, nothing changes, and the app keeps the changes
+**Save** runs all of the changes in one transaction, or in the transaction
+that is open on the tab (see `Transactions`_). Each change must change one row
+only. If a change fails, nothing changes, and the app keeps the changes
 to try again. **Cancel edit** discards them.
 
 Creating and Altering Tables

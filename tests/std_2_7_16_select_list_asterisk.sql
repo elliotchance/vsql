@@ -7,14 +7,9 @@ INSERT INTO foo (x, y) VALUES (3, 6);
 CREATE TABLE bar (z INT);
 INSERT INTO bar (z) VALUES (5);
 
--- # A plain * must be the whole select list, so it can't be mixed with other
--- # columns or repeated.
-SELECT *, 1 FROM foo;
-SELECT 1, * FROM foo;
-SELECT *, * FROM foo;
--- error 42601: syntax error: unexpected "," at line 1, column 9 near "SELECT *, 1", expecting FROM
--- error 42601: syntax error: unexpected "*" at line 1, column 11 near "SELECT 1, * FROM"
--- error 42601: syntax error: unexpected "," at line 1, column 9 near "SELECT *, *", expecting FROM
+-- # A plain * must be the whole select list. Mixing it with other columns or
+-- # repeating it is a vsql extension (V204-01), see
+-- # v204_01_asterisk_with_other_items.sql.
 
 -- # A qualified asterisk is all the columns of its table, in order (Syntax
 -- # Rules, 8.g.i). It can be mixed with other columns, repeated, and used for

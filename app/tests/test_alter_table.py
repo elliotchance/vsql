@@ -41,15 +41,15 @@ def test_alter_tab(alter_ui):
     expect(ui.columns).to_have_count(4)
     expect(ui.column(1, 'type')).to_have_value('CHARACTER VARYING(10)')
     expect(ui.column(1, 'default')).to_have_value("'x'")
-    for field in ['name', 'type', 'generated']:
+    for field in ['name', 'generated']:
         expect(ui.column(1, field)).to_be_disabled()
     expect(ui.column(0, 'generated')).to_have_value('identity_by_default')
     expect(ui.column(0, 'default')).to_be_disabled()
     expect(ui.column(3, 'default')).to_be_disabled()
 
-    # A NOT NULL can only be removed.
+    # A NOT NULL can be removed or added.
     expect(ui.column(1, 'not_null')).to_be_enabled()
-    expect(ui.column(2, 'not_null')).to_be_disabled()
+    expect(ui.column(2, 'not_null')).to_be_enabled()
 
     # A new column can be anything, except an identity column (a table can
     # only have one).
@@ -76,7 +76,7 @@ def test_alter(alter_ui, db_file):
     ui.column(3, 'primary_key').check()
     expect(ui.create_sql).to_have_text(
         'ALTER TABLE PUBLIC.PEOPLE DROP CONSTRAINT PEOPLE_PRIMARY_KEY; '
-        'ALTER TABLE PUBLIC.PEOPLE DROP CONSTRAINT PEOPLE_NOT_NULL_2; '
+        'ALTER TABLE PUBLIC.PEOPLE ALTER COLUMN NAME DROP NOT NULL; '
         'ALTER TABLE PUBLIC.PEOPLE DROP COLUMN AGE; '
         "ALTER TABLE PUBLIC.PEOPLE ALTER COLUMN NAME SET DEFAULT 'y'; "
         'ALTER TABLE PUBLIC.PEOPLE ADD COLUMN ACTIVE BOOLEAN DEFAULT TRUE NOT NULL; '

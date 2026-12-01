@@ -143,12 +143,25 @@ column. The ``CREATE TABLE`` is shown as it's built. **Create table** runs it,
 closes the tab and opens the new table in a query tab.
 
 **Alter table** in the menu of a table opens a similar tab for the table. Any
-column can be added (except an identity column when the table already has
-one), but a column that's already there (which shows how it's generated) can
-only have its ``NOT NULL`` removed, its ``DEFAULT`` changed, be added to or
-removed from the ``PRIMARY KEY``, or be removed. The ``ALTER TABLE`` statements are shown as
-they're built. **Alter table** runs them in one transaction (so nothing is
-changed if one fails), closes the tab and opens the table in a query tab.
+column can be added (except an identity column while the table still has
+one). A column that's already there can have its type changed
+(``SET DATA TYPE``, which can only make it wider), its ``NOT NULL`` added or
+removed (unless it's in the ``PRIMARY KEY``), its ``DEFAULT`` changed, be added
+to or removed from the ``PRIMARY KEY``, or be removed.
+
+A column that's already there shows how it's generated, but it can't become an
+identity or generated column. An identity column can be changed between
+**Identity (by default)** and **Identity (always)** (``SET GENERATED``), and its
+options are after the columns: ``INCREMENT BY``, ``MINVALUE`` and ``MAXVALUE``
+(empty for ``NO MINVALUE`` or ``NO MAXVALUE``), ``CYCLE`` and ``RESTART WITH``
+(empty to keep counting from where it is). Its type and ``NOT NULL`` can't be
+changed, unless **None** drops the identity (``DROP IDENTITY``). The
+expression of a generated column can't be changed, but **None** makes it a
+normal column that keeps its values (``DROP EXPRESSION``).
+
+The ``ALTER TABLE`` statements are shown as they're built. **Alter table** runs
+them in one transaction (so nothing is changed if one fails), closes the tab and
+opens the table in a query tab.
 
 Importing
 ---------

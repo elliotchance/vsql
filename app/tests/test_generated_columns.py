@@ -110,8 +110,9 @@ def test_old_payload(page, db_file, start_app):
 
 
 def test_alter_generated(ui, db_file):
-    # A column that's already there shows how it's generated (which can't be
-    # changed), and a generated column can be added.
+    # A column that's already there shows how it's generated, but can't become
+    # another kind of generated column (see test_alter_columns.py for what can
+    # be changed), and a generated column can be added.
     cli(db_file, '''
 CREATE TABLE t (id INT GENERATED ALWAYS AS IDENTITY, x INT GENERATED ALWAYS AS (id * 2), y INT, PRIMARY KEY (id));
 INSERT INTO t (y) VALUES (5);
@@ -122,8 +123,10 @@ INSERT INTO t (y) VALUES (5);
     expect(ui.column(1, 'generated')).to_have_value('expression')
     expect(ui.column(1, 'expression')).to_have_value(re.compile(r'ID \* 2', re.IGNORECASE))
     expect(ui.column(2, 'generated')).to_have_value('')
-    for row in range(3):
-        expect(ui.column(row, 'generated')).to_be_disabled()
+    expect(ui.column(0, 'generated').locator('option[value="expression"]')).to_be_disabled()
+    for option in ui.column(1, 'generated').locator('option[value^="identity"]').all():
+        expect(option).to_be_disabled()
+    expect(ui.column(2, 'generated')).to_be_disabled()
     expect(ui.column(1, 'expression')).to_be_disabled()
     expect(ui.create_sql).to_have_text('-- No changes')
 

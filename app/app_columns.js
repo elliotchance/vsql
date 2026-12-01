@@ -36,8 +36,8 @@ function upgradeColumn(column) {
 // change. The payload (state) is saved as it changes (see save), and posted
 // with the form with the fields of posted(sql). The submit button is only
 // enabled when ready(sql). A field of a column can be locked(column, field)
-// (where the identity field is the identity options of generated), and
-// remove(i) removes a column. It returns update, to call when something
+// (where the identity and generated_expression fields are those options of
+// generated), and remove(i) removes a column. It returns update, to call when something
 // else in state changes.
 function tableEditor(root, state, { toSql, posted, ready, locked = () => false, remove = i => state.columns.splice(i, 1) }) {
 	const form = root.closest('form');
@@ -111,7 +111,7 @@ function tableEditor(root, state, { toSql, posted, ready, locked = () => false, 
 			for (const [value, label, sql] of generatedKinds) {
 				const option = new Option(label, value);
 				option.title = sql;
-				option.disabled = value.startsWith('identity') && locked(column, 'identity');
+				option.disabled = value !== '' && locked(column, value.startsWith('identity') ? 'identity' : 'generated_expression');
 				generated.append(option);
 			}
 			generated.value = column.generated;

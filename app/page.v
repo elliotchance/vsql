@@ -43,6 +43,8 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		write_create_table(mut sb, tab, result)
 	} else if tab.tab_type == alter_table_tab {
 		write_alter_table(mut sb, tab, result)
+	} else if tab.tab_type == sequence_tab {
+		write_sequence(mut sb, tab, result)!
 	} else if tab.tab_type == export_tab {
 		a.write_export(mut sb, mut conn, tab, result)!
 	} else if tab.tab_type == import_tab {
@@ -100,8 +102,9 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		sb.write_string('<input type="hidden" name="${html_escape(confirm.name)}" value="${html_escape(confirm.value)}"><p class="confirm-file">${html_escape(confirm.catalog)}</p>${statement_docs_link(confirm.sql)}<pre class="sql">${html_escape(confirm.sql)}</pre>')
 		sb.write_string('<button type="submit"${run_class} autofocus>Run</button><a href="/" class="cancel">Cancel</a></form></dialog>')
 	}
-	// A CREATE_TABLE or ALTER_TABLE tab has its own error.
-	if result.error != '' && tab.tab_type !in [create_table_tab, alter_table_tab, export_tab] {
+	// A CREATE_TABLE, ALTER_TABLE or SEQUENCE tab has its own error.
+	if result.error != '' && tab.tab_type !in [create_table_tab, alter_table_tab, sequence_tab,
+		export_tab] {
 		sb.write_string('<p class="error">${html_escape(result.error)}</p>')
 	}
 	if result.notice != '' {
@@ -159,6 +162,9 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 	}
 	if tab.tab_type == alter_table_tab {
 		sb.write_string(app_columns_js.to_string() + app_alter_table_js.to_string())
+	}
+	if tab.tab_type == sequence_tab {
+		sb.write_string(app_sequence_js.to_string())
 	}
 	if confirm.sql != '' {
 		sb.write_string(app_confirm_js.to_string())
@@ -233,7 +239,8 @@ const system_schemas = ['INFORMATION_SCHEMA', 'VSQL', 'VSQL_APP']
 // (see create_table.v) or an index to it (see app_index.js). They run in the
 // file of the catalog, so it's not in the SQL. The columns, indexes and
 // constraints of a table are under it (see write_fields), and the sequences of
-// a schema are after its tables.
+// a schema are after its tables (see write_sidebar_sequence). A schema can also
+// add a sequence to it (see sequence.v).
 fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_tabs []Tab, tab Tab) ! {
 	// A local build has no version.
 	version := if vsql.build_version() == '' { 'v0.0.0' } else { vsql.build_version() }
@@ -242,7 +249,6 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 		set_catalog(mut conn, catalog_name)!
 		mut catalog := conn.catalog()
 		mut schemas := map[string][]vsql.Table{}
-		mut sequences := map[string][]vsql.Sequence{}
 		// The indexes of each table, by its schema and name.
 		mut indexes := map[string][]vsql.Index{}
 		// The names of the columns of each table (by its schema and name), and
@@ -253,7 +259,6 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 				indexes['${schema.name}.${index.table_name.entity_name}'] << index
 			}
 			schemas[schema.name] = catalog.schema_tables(schema.name)!
-			sequences[schema.name] = catalog.sequences(schema.name)!
 			for table in schemas[schema.name] {
 				columns['${schema.name}.${table.name.entity_name}'] = table.column_names().map([
 					it,
@@ -264,6 +269,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 			}
 		}
 		constraints := table_constraints(mut conn)!
+		sequences := sidebar_sequences(mut conn)!
 		mut schema_names := schemas.keys()
 		schema_names.sort()
 
@@ -298,8 +304,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 		for schema_name in schema_names {
 			mut tables := schemas[schema_name].clone()
 			tables.sort(a.name.entity_name < b.name.entity_name)
-			mut schema_sequences := sequences[schema_name].clone()
-			schema_sequences.sort(a.name.entity_name < b.name.entity_name)
+			schema_sequences := sequences[schema_name] or { []SidebarSequence{} }
 			// The menu of a schema (see app_sidebar.js) is next to it, so it's shown
 			// when the schema is collapsed.
 			schema_sql := vsql.Identifier{
@@ -316,6 +321,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 				}
 				sb.write_string('<details class="menu"><summary title="More" aria-label="More">&#9776;</summary><div class="menu-items">')
 				sb.write_string('<button type="submit" form="app" name="add_table:${html_escape(catalog_name)}" value="${html_escape(schema_sql)}">Add table</button>')
+				sb.write_string('<button type="submit" form="app" name="add_sequence:${html_escape(catalog_name)}" value="${html_escape(schema_sql)}">Add sequence</button>')
 				sb.write_string('<button type="submit" form="app" name="import:${html_escape(catalog_name)}" value="${html_escape(json2.encode([
 					schema_name,
 				]))}">Import</button>')
@@ -367,7 +373,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 				sb.write_string('</div></details></li>')
 			}
 			for sequence in schema_sequences {
-				sb.write_string('<li class="sequence"><span class="entity-name" title="${html_escape(sequence.str())}"><span class="icon" aria-hidden="true">&#127903;&#65039;</span><span class="name">${html_escape(sequence.name.entity_name)}</span></span></li>')
+				write_sidebar_sequence(mut sb, catalog_name, sequence, is_system)
 			}
 			sb.write_string('</ul></details></div>')
 		}
@@ -658,6 +664,7 @@ const app_vacuum_js = $embed_file('app_vacuum.js')
 const app_highlight_js = $embed_file('app_highlight.js')
 const app_history_js = $embed_file('app_history.js')
 const app_alter_table_js = $embed_file('app_alter_table.js')
+const app_sequence_js = $embed_file('app_sequence.js')
 const app_export_js = $embed_file('app_export.js')
 
 const show_tables_sql = 'SELECT * FROM INFORMATION_SCHEMA.TABLES'

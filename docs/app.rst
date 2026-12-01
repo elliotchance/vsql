@@ -53,9 +53,9 @@ The menu of a file can:
 - **Help**: Open these docs.
 
 The menu of a schema can **Add table** (see `Creating and Altering Tables`_),
-**Import** into the schema, **Export** the schema, **Vacuum** or **Vacuum
-analyze** it (see `Vacuum`_), or **Drop schema**. The menu
-of a table can:
+**Add sequence** (see `Creating and Changing Sequences`_), **Import** into the
+schema, **Export** the schema, **Vacuum** or **Vacuum analyze** it (see
+`Vacuum`_), or **Drop schema**. The menu of a table can:
 
 - **Select**: Open a new tab that runs ``SELECT *`` on the table.
 - **Alter table**: See `Creating and Altering Tables`_.
@@ -65,6 +65,15 @@ of a table can:
 - **Import** into the table, or **Export** it.
 - **Vacuum** or **Vacuum analyze**: See `Vacuum`_.
 - **Drop table**.
+
+Hovering over a sequence shows its ``CREATE SEQUENCE`` and the value that
+``NEXT VALUE FOR`` would return next (or "none" when it has reached its limit
+without ``CYCLE``), without taking it. The menu of a sequence can:
+
+- **Next value**: Open a new tab with ``SELECT NEXT VALUE FOR`` the sequence.
+  It isn't run until **Run**, since that takes the value.
+- **Edit sequence**: See `Creating and Changing Sequences`_.
+- **Drop sequence**.
 
 An index or a constraint has a menu to drop it. A ``PRIMARY KEY`` or ``UNIQUE``
 constraint that a ``FOREIGN KEY`` references is dropped with ``CASCADE``, which
@@ -145,6 +154,25 @@ column can be added, but a column that's already there can only have its
 ``PRIMARY KEY``, or be removed. The ``ALTER TABLE`` statements are shown as
 they're built. **Alter table** runs them in one transaction (so nothing is
 changed if one fails), closes the tab and opens the table in a query tab.
+
+Creating and Changing Sequences
+-------------------------------
+
+**Add sequence** in the menu of a schema opens a tab with the schema, the name
+of the sequence and its options: its data type, ``START WITH``,
+``INCREMENT BY``, ``MINVALUE``, ``MAXVALUE`` and ``CYCLE`` (see
+:doc:`create-sequence`). An option that's left empty is left out, so it has its
+default. The ``CREATE SEQUENCE`` is shown as it's built, and
+**Create sequence** runs it and closes the tab.
+
+**Edit sequence** in the menu of a sequence opens the same tab with the
+sequence as it is, and shows the ``ALTER SEQUENCE`` (see :doc:`alter-sequence`)
+with only the options that are changed. An empty ``MINVALUE`` or ``MAXVALUE``
+is ``NO MINVALUE`` or ``NO MAXVALUE``. The schema, name, data type and
+``START WITH`` of a sequence can't be changed. **RESTART** shows the next value
+of the sequence, and can go back to its ``START WITH`` or restart it with
+another value. **Save sequence** runs it and closes the tab. If it fails, the
+sequence isn't changed and the error is shown on the tab.
 
 Importing
 ---------

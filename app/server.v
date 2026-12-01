@@ -361,6 +361,28 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 				file, names[0], names[1])!)!
 			return '/'
 		}
+		// A schema in the sidebar opens a new tab of its file to create a
+		// sequence in it, and a sequence (its schema and name as JSON) to change
+		// it.
+		if schema := form.get('add_sequence:${file}') {
+			a.add_tab(mut conn, file, sequence_tab, 'New sequence', new_sequence_payload(schema))!
+			return '/'
+		}
+		if sequence := form.get('edit_sequence:${file}') {
+			names := json2.decode[[]string](sequence)!
+			if names.len != 2 {
+				return error('bad sequence: ${sequence}')
+			}
+			a.add_tab(mut conn, file, sequence_tab, 'Edit ${names[1]}', a.edit_sequence_payload(mut conn,
+				file, names[0], names[1])!)!
+			return '/'
+		}
+		// Next value on a sequence opens a new tab of its file with NEXT VALUE
+		// FOR, which isn't run, since that takes the value.
+		if sequence := form.get('next_value:${file}') {
+			a.add_query_tab(mut conn, file, next_value_sql(sequence))!
+			return '/'
+		}
 		// A schema in the sidebar opens a new tab of its file to create a table in
 		// it.
 		if schema := form.get('add_table:${file}') {
@@ -474,6 +496,22 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 			a.run_in_new_tab(mut conn, tab.catalog, vacuum_query(form.get('vacuum_sql') or {
 				''
 			}))!
+		}
+		return '/'
+	}
+	// A SEQUENCE tab is closed once the sequence is created or changed. If it
+	// fails, nothing is changed and the error is shown on the tab.
+	if tab.tab_type == sequence_tab {
+		if _ := form.get('save_sequence') {
+			a.run_in_file(mut conn, tab.catalog, form.get('sequence_sql') or { '' }) or {
+				return a.page(mut conn, all_tabs, Tab{
+					...tab
+					payload: payload
+				}, TabResult{
+					error: err.msg()
+				}, Confirm{})
+			}
+			a.close_tab(mut conn, tab, tab)!
 		}
 		return '/'
 	}

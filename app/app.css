@@ -142,7 +142,7 @@ dialog.history::backdrop { background: rgba(0, 0, 0, 0.4); }
 .history-list .meta .failed { color: #cf222e; }
 button.show-history { padding: 2px 10px; font-size: 12px; color: var(--fg); background: var(--side); border-color: var(--border); }
 .sidebar li { position: relative; }
-.sidebar li:has(> details.menu) > button, .sidebar li:has(> details.menu) > .index-name, .sidebar li:has(> details.menu) > .field-name { padding-right: 28px; }
+.sidebar li:has(> details.menu) > button:not(.close-tab), .sidebar li:has(> details.menu) > .index-name, .sidebar li:has(> details.menu) > .field-name, .sidebar li:has(> details.menu) > .entity-name { padding-right: 28px; }
 details.menu { position: absolute; top: 0; right: 4px; }
 details.menu > summary { padding: 0 6px; font-weight: normal; color: var(--muted); list-style: none; border-radius: 4px; visibility: hidden; }
 details.menu > summary::-webkit-details-marker { display: none; }
@@ -186,6 +186,13 @@ pre.create-sql { margin: 0 0 12px; padding: 8px; font: 13px/1.5 ui-monospace, SF
 .create-table .table-schema, .create-table .table-name { font-weight: 600; }
 .create-table .table-schema { margin-right: 16px; }
 .create-table .table-schema input, .create-table .table-name input { margin-left: 6px; font-weight: normal; }
+.sequence-options { display: flex; flex-wrap: wrap; gap: 12px 16px; margin-top: 12px; }
+.sequence-options label { font-weight: 600; }
+.sequence-options input:not([type=checkbox]), .sequence-options select { width: 12em; margin-left: 6px; font-weight: normal; }
+.sequence-options select { padding: 3px 6px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+.sequence-options .sequence-restart { flex: 1 1 100%; }
+.sequence-options .sequence-restart select { width: auto; }
+.sequence-options input:disabled, .create-sequence .table-schema input:disabled, .create-sequence .table-name input:disabled { color: var(--muted); background: var(--side); }
 table.columns { margin: 12px 0; border-top: 1px solid var(--border); }
 table.columns th, table.columns td { vertical-align: middle; border: 1px solid var(--border); }
 table.columns td:has(input[type=checkbox]) { text-align: center; }

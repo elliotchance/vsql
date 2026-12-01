@@ -82,6 +82,9 @@ button.explain { color: var(--fg); background: var(--side); border-color: var(--
 details.section { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
 details.section > summary { font-size: 12px; color: var(--muted); }
 .catalog-row > details.section > summary { padding-right: 28px; overflow: hidden; text-overflow: ellipsis; }
+/* The size of the file is on the right of its heading, before its menu. */
+.catalog-row > .file-size { position: absolute; top: 6px; right: 32px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.catalog-row:has(> .file-size:not(:empty)) > details.section > summary { padding-right: 96px; }
 details.section > p.empty { margin: 2px 12px 2px 28px; }
 .tabs button.new { font-size: 16px; line-height: 1; padding: 6px 12px; }
 button .shortcut { margin-left: 4px; font-weight: normal; opacity: 0.75; }
@@ -187,6 +190,17 @@ table.columns { margin: 12px 0; border-top: 1px solid var(--border); }
 table.columns th, table.columns td { vertical-align: middle; border: 1px solid var(--border); }
 table.columns td:has(input[type=checkbox]) { text-align: center; }
 .create-actions { display: flex; gap: 8px; margin-top: 12px; }
+/* A VACUUM tab (see vacuum.v): each option has a hint under it. */
+.vacuum { padding: 12px; }
+.vacuum > label, .vacuum fieldset { display: block; margin: 0 0 12px; font-weight: 600; }
+.vacuum fieldset { max-width: 640px; padding: 4px 12px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.vacuum fieldset label { display: block; margin: 6px 0 0; font-weight: normal; }
+.vacuum label:has(input:disabled) { opacity: .5; }
+.vacuum-hint { display: block; margin-left: 22px; font-size: 12px; font-weight: normal; color: var(--muted); }
+.vacuum-timeout .vacuum-hint { margin-left: 0; }
+.vacuum-on select { margin-left: 6px; padding: 2px 4px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color-scheme: light dark; }
+.vacuum-table-options { margin-left: 22px; }
+.vacuum-timeout input { width: 6em; margin: 0 6px; padding: 3px 6px; font: inherit; font-weight: normal; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 button.add-column, button.cancel-create, button.keep, button.remove { color: var(--fg); background: var(--side); border-color: var(--border); }
 button.remove { padding: 1px 8px; font-size: 12px; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }

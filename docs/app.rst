@@ -28,7 +28,8 @@ again the next time the file is opened.
 Sidebar
 -------
 
-The sidebar has a heading for each file, with its tabs and then its schemas.
+The sidebar has a heading for each file (with the size of the file next to it),
+with its tabs and then its schemas.
 Each schema has its tables (and then its sequences), and each table has its
 columns, then its indexes and constraints. Clicking a schema or table opens or
 closes it, and the browser remembers which ones are closed. The sidebar can be
@@ -47,11 +48,13 @@ The menu of a file can:
 - **Import**: Import a file (see `Importing`_).
 - **Load demo data**: See `Demo Data`_.
 - **Export**: Export the file (see `Exporting`_).
+- **Vacuum** or **Vacuum analyze**: See `Vacuum`_.
 - **Query History**: See `Query History`_.
 - **Help**: Open these docs.
 
 The menu of a schema can **Add table** (see `Creating and Altering Tables`_),
-**Import** into the schema, **Export** the schema, or **Drop schema**. The menu
+**Import** into the schema, **Export** the schema, **Vacuum** or **Vacuum
+analyze** it (see `Vacuum`_), or **Drop schema**. The menu
 of a table can:
 
 - **Select**: Open a new tab that runs ``SELECT *`` on the table.
@@ -60,6 +63,7 @@ of a table can:
   ``DESC``, and its name, which shows the ``CREATE INDEX`` that's run. The name
   is made from the names of the table and columns until it's changed.
 - **Import** into the table, or **Export** it.
+- **Vacuum** or **Vacuum analyze**: See `Vacuum`_.
 - **Drop table**.
 
 An index or a constraint has a menu to drop it. A ``PRIMARY KEY`` or ``UNIQUE``
@@ -196,6 +200,38 @@ schema and object to choose what to export, and the options of ``vsql out``
 (such as which database it's for, and whether it's the schema, the data or
 both). A table or query can also be exported as CSV, TSV or JSON. ``VSQL_APP``
 isn't selected when a whole file is exported.
+
+Vacuum
+------
+
+**Vacuum** in the menu of a file, schema or table opens a new tab of the file to
+choose the options of the ``VACUUM`` (see :doc:`vacuum`), which shows the
+``VACUUM`` as they change. The menu it's opened from only chooses the first
+options:
+
+- **ANALYZE** doesn't change anything. It finds out how much space each table
+  and index takes, and what each mode would leave. **Vacuum analyze** in the
+  menu opens the tab with it chosen.
+- **On**: the whole **File**, a **Schema** or a **Table** of the file (the one
+  of the menu it was opened from). Choosing a schema or table in its list also
+  chooses it. For a table, **Indexes** and **Large objects** unchecked are
+  ``WITHOUT INDEXES`` or ``WITHOUT LARGE OBJECTS``.
+- **Mode**: ``COMPACT`` (the default), ``FULL`` (only for the whole file) or
+  ``FREE PAGES``. They're not used with **ANALYZE**.
+- **TIMEOUT**: the seconds it can take, or empty for no limit.
+
+**Run** opens a new tab of the file that runs the ``VACUUM``, and then shows
+what it did to each table, index and the file (from ``VSQL.LAST_VACUUM``). With
+**ANALYZE**, it shows the size of each table, index, the large values of each
+table and the file (from ``VSQL.LAST_VACUUM_ANALYZE``, with ``FORMAT_SIZE``):
+their total size, the size of their rows, and what ``VACUUM`` and
+``VACUUM FULL`` would leave. Those only last as long as the connection, so
+running that tab again runs the ``VACUUM`` again. The ``VACUUM`` tab stays open,
+so the options can be changed and it can be run again.
+
+A file is only the file of that menu (``VACUUM ON CATALOG``), not every file of
+the app. The size of the file next to its heading is smaller afterwards when
+there was space to give back, such as after rows were deleted.
 
 Query History
 -------------

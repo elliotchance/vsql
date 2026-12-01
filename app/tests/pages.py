@@ -136,6 +136,11 @@ class AppPage:
         row.locator(':scope > details.menu > summary').click()
         return row.locator(':scope > details.menu .menu-items')
 
+    def file_size(self, catalog):
+        """file_size is the size of the file of a catalog, next to its heading
+        in the sidebar."""
+        return self.page.locator('.catalog-row').filter(has=self.folder(f'catalog:{catalog}')).locator(':scope > .file-size')
+
     @property
     def create_schema(self):
         """create_schema is the popup to create a schema."""
@@ -252,6 +257,25 @@ class AppPage:
         download = info.value
         with open(download.path(), newline='') as f:
             return download.suggested_filename, f.read()
+
+    @property
+    def vacuum(self):
+        """vacuum is a VACUUM tab."""
+        return self.page.locator('.vacuum')
+
+    @property
+    def vacuum_sql(self):
+        """vacuum_sql is the VACUUM shown on a VACUUM tab."""
+        return self.page.locator('.vacuum pre.create-sql')
+
+    def vacuum_option(self, name):
+        """vacuum_option is the input of an option on a VACUUM tab, by the
+        start of its label (such as "ANALYZE", "FULL" or "TIMEOUT")."""
+        return self.vacuum.locator('label').filter(has_text=re.compile(r'^\s*' + re.escape(name) + r'\s')).locator('input')
+
+    def vacuum_select(self, name):
+        """vacuum_select is the schema or table to choose on a VACUUM tab."""
+        return self.vacuum.locator(f'select.vacuum-{name}')
 
     @property
     def export_command(self):

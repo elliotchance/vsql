@@ -21,6 +21,11 @@ A value is taken from a sequence with ``NEXT VALUE FOR`` (see
 value is never handed out twice, even if the transaction that used it is rolled
 back.
 
+``CURRVAL('seq1')`` is the value that ``NEXT VALUE FOR seq1`` last returned in
+this session, and ``LASTVAL()`` is the last value from any sequence (see
+:ref:`functions-sequences:CURRVAL`). They're used to get a generated key back
+after an :doc:`insert`.
+
 IF NOT EXISTS
 -------------
 

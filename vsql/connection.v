@@ -91,6 +91,12 @@ mut:
 	// currently being evaluated. All NEXT VALUE FOR expressions for the same
 	// sequence must return the same value within a row. See begin_row().
 	row_sequence_values map[string]i64
+	// sequence_currvals has the value that NEXT VALUE FOR last returned in this
+	// session for each sequence (by Identifier.id()), for CURRVAL. lastval is
+	// the last value taken from any sequence or identity column, for LASTVAL.
+	// Like the sequences, they aren't rolled back.
+	sequence_currvals map[string]i64
+	lastval           ?i64
 	// uuid_v7_timestamp is the timestamp of the last GENERATE_UUID_V7(), in
 	// 1/4096 of a millisecond, so that each one is greater than the last (see
 	// uuid_v7_timestamp).

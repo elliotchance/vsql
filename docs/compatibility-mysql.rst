@@ -2704,13 +2704,21 @@ No equivalent.
 LAST_INSERT_ID
 ^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  LAST_INSERT_ID([expr])
-
 Returns the first AUTO_INCREMENT value that the last INSERT generated.
 
-No equivalent.
+.. code-block:: sql
+
+  -- LAST_INSERT_ID()
+  VALUES LASTVAL();
+  -- SELECT LAST_INSERT_ID();
+  VALUES LASTVAL();
+  -- COL1: 1
+
+An ``AUTO_INCREMENT`` column is an identity column in vsql (see
+:doc:`create-table`). ``LASTVAL`` is the last value of the session (see
+:ref:`LASTVAL <functions-sequences:LASTVAL>`), which is the last row an
+``INSERT`` of many rows added, rather than the first. There's no equivalent of
+``LAST_INSERT_ID(expr)``.
 
 ROLES_GRAPHML
 ^^^^^^^^^^^^^

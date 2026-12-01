@@ -1285,6 +1285,19 @@ Class ``55``: Object Not In Prerequisite State
 
 An object wasn't in a state that allowed the statement to run.
 
+``55000`` object not in prerequisite state
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``CURRVAL`` or ``LASTVAL`` was called before this session took a value from the
+sequence (see :doc:`functions-session`):
+
+.. code-block:: sql
+
+  CREATE SEQUENCE seq1;
+  VALUES CURRVAL('seq1');
+  -- msg: CREATE SEQUENCE 1
+  -- error 55000: currval of sequence ":memory:".PUBLIC.SEQ1 is not yet defined in this session
+
 ``55P03`` lock not available
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

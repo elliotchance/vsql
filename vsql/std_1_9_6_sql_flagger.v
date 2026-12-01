@@ -247,6 +247,10 @@ import arrays
 // V412: Table functions.
 // V412-01: GENERATE_SERIES.
 //
+// V413: Sequence functions.
+// V413-01: CURRVAL.
+// V413-02: LASTVAL.
+//
 // V415: Diagnostics functions.
 // V415-01: ROW_COUNT.
 // V415-02: TRANSACTION_ACTIVE.
@@ -500,6 +504,8 @@ const vsql_build_v_version = 'V411-04'
 const vsql_build_v_commit = 'V411-05'
 const vsql_build_c_compiler = 'V411-06'
 const vsql_generate_series = 'V412-01'
+const vsql_currval = 'V413-01'
+const vsql_lastval = 'V413-02'
 const vsql_sleep = 'V414-02'
 const vsql_row_count = 'V415-01'
 const vsql_transaction_active = 'V415-02'

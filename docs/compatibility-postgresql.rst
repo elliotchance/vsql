@@ -4185,24 +4185,33 @@ A sequence is created with :doc:`create-sequence` in both.
 currval
 ^^^^^^^
 
-.. code-block:: text
-
-  currval(regclass) → bigint
-
 Returns the value that nextval last returned for a sequence in this session.
 
-No equivalent.
+.. code-block:: sql
+
+  -- currval(regclass) → bigint
+  VALUES CURRVAL(/*regclass*/);
+  -- currval('ids')
+  VALUES CURRVAL('ids');
+  -- COL1: 1
+
+See :ref:`CURRVAL <functions-sequences:CURRVAL>`. The name is a string, which is
+read as an identifier, so an unquoted name is in upper case.
 
 lastval
 ^^^^^^^
 
-.. code-block:: text
-
-  lastval() → bigint
-
 Returns the value that nextval last returned in this session, for any sequence.
 
-No equivalent.
+.. code-block:: sql
+
+  -- lastval() → bigint
+  VALUES LASTVAL();
+  -- lastval()
+  VALUES LASTVAL();
+  -- COL1: 1
+
+See :ref:`LASTVAL <functions-sequences:LASTVAL>`.
 
 nextval
 ^^^^^^^

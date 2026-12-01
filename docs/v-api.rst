@@ -3357,6 +3357,19 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`54000 <sqlstate:\`\`54000\`\` program limit exceeded>` for when it's raised.
 
+.. vtype:: pub struct SQLState55000
+
+   .. code-block:: v
+
+      pub struct SQLState55000 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState55000` is SQLSTATE 55000, object not in prerequisite state: CURRVAL or
+   LASTVAL was called before this session took a value from the sequence.
+
+   See :ref:`55000 <sqlstate:\`\`55000\`\` object not in prerequisite state>` for when it's raised.
+
 .. vtype:: pub struct SQLState55P03
 
    .. code-block:: v

@@ -136,6 +136,33 @@ the value (``Text``, ``Number``, ``Boolean``, ``Date``, ``Time`` or
 ``Timestamp``) until another one is chosen. ``TRUE``, ``FALSE``, ``UNKNOWN`` and
 ``NULL`` don't need a value. The values are saved with the tab.
 
+Transactions
+^^^^^^^^^^^^
+
+Each statement is a transaction of its own, unless the SQL starts one with
+``START TRANSACTION``. If a run leaves a transaction open, the tab keeps it for
+its next runs: they see its changes, and nothing is committed until ``COMMIT``
+(or undone until ``ROLLBACK``) is run in the tab. While it's open, the tab has
+**TX** next to its title (in the tab bar and the sidebar), and **Transaction
+open** with **Commit** and **Rollback** buttons next to the result, which end it
+and keep the result. An error in a statement doesn't end it, unless the error
+rolls back the transaction (such as a serialization failure). Changes to the
+rows of a result (see `Editing Rows`_) are part of it too.
+
+The other tabs, the sidebar and **Export** don't use the transaction, so they
+only see what's committed. Closing the tab rolls it back. Loading the page again
+keeps it, since it's in the app, but stopping the app rolls it back. It stays
+open until it's ended, so a transaction that's forgotten can stop other changes
+to the same rows (they fail with a serialization failure).
+
+Next to the schema, each tab has its isolation level (the level of the app by
+default, see :doc:`cli-app`) and access mode (``READ WRITE`` or ``READ ONLY``),
+for each of its transactions. They can't be changed while a transaction is open.
+Only a ``READ COMMITTED`` transaction can be left open, since the app couldn't
+save its tabs and history while a ``REPEATABLE READ`` or ``SERIALIZABLE`` one is
+open. So one of those is rolled back at the end of the run, with an error, unless
+it ends in the same run.
+
 Editing Rows
 ------------
 
@@ -152,9 +179,10 @@ can't be changed.
 
 The changes are collected until they're saved: a changed row is yellow (with a
 button to undo it), a row to be deleted is red, and a new row (added with ``+``
-at the end) is green. **Save** runs every change in one transaction, and each
-must change exactly one row. If any of them fails nothing is changed, and the
-changes are kept to try again. **Cancel edit** throws them away.
+at the end) is green. **Save** runs every change in one transaction (or in the
+transaction that's open on the tab, see `Transactions`_), and each must change
+exactly one row. If any of them fails nothing is changed, and the changes are
+kept to try again. **Cancel edit** throws them away.
 
 Creating and Altering Tables
 ----------------------------

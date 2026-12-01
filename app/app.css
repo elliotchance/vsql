@@ -58,10 +58,13 @@ button.copy { color: var(--fg); background: var(--side); border-color: var(--bor
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 button { padding: 5px 16px; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 1px solid var(--accent); border-radius: 6px; cursor: pointer; text-decoration: none; }
 .catalog { color: var(--muted); }
-.query-schema { max-width: 200px; padding: 2px 4px; font: inherit; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color-scheme: light dark; }
+.query-schema, .query-isolation, .query-access { max-width: 200px; padding: 2px 4px; font: inherit; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color-scheme: light dark; }
 .status { margin-right: auto; color: var(--muted); }
 button.run { padding: 2px 10px; font-size: 12px; }
 button.explain, button.export-query-tab { color: var(--fg); background: var(--side); border-color: var(--border); }
+.transaction-open { color: #9a6700; font-weight: 600; }
+.transaction-mark { padding: 0 4px; font-size: 10px; font-weight: 600; color: #fff; background: #9a6700; border-radius: 4px; }
+button.rollback { color: var(--fg); background: var(--side); border-color: var(--border); }
 .tabs { display: flex; align-items: flex-end; gap: 2px; padding: 4px 12px 0 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
 .tab { display: flex; align-items: center; flex-shrink: 0; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; }
 .tab.active { margin-bottom: -1px; background: var(--side); border-color: var(--border); }

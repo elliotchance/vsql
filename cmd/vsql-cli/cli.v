@@ -41,12 +41,20 @@ fn register_cli_command(mut cmd cli.Command) {
 		default_value: ['NULL']
 		description:   'Show NULL as this with -format table, csv, tsv or sqlite (default NULL)'
 	})
+	cli_cmd.add_flag(cli.Flag{
+		flag:        .string_array
+		name:        'execute'
+		description: 'Run the statements and exit, instead of reading them from the input. The last statement does not need a semicolon. Can be given more than once, and they are run in order. It stops at the first statement that fails, with exit code 1'
+	})
 	cmd.add_command(cli_cmd)
 }
 
 fn cli_command(cmd cli.Command) ! {
-	print_version()
-	println('')
+	execute := cmd.flags.get_strings('execute')!
+	if execute.len == 0 {
+		print_version()
+		println('')
+	}
 
 	// The file is the default SQL-server, and the other files are attached to
 	// the default SQL-connection as more catalogs. CONNECT TO can connect to
@@ -72,6 +80,11 @@ fn cli_command(cmd cli.Command) ! {
 	// Connecting before the first statement shows a problem with the file
 	// straight away.
 	agent.connect_default()!
+
+	if execute.len > 0 {
+		run_statements(mut agent, execute, autocommit, options)
+		return
+	}
 
 	// Each statement is a <direct SQL statement>, so it ends with a semicolon
 	// and can be over many lines.
@@ -123,11 +136,43 @@ fn cli_command(cmd cli.Command) ! {
 	agent.close(!autocommit) or { print_error('Error', err) }
 }
 
-fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options ResultOptions) {
+// run_statements runs the statements of -execute and exits. Unlike the input
+// of the shell, the last statement doesn't need a semicolon (like psql -c). It stops
+// at the first statement that fails, and exits with 1.
+fn run_statements(mut agent vsql.Agent, execute []string, autocommit bool, options ResultOptions) {
+	for sql in execute {
+		mut statements, rest := vsql.split_terminated_statements(sql)
+		statements = statements.map(it + ';')
+		if rest != '' {
+			// On a line of its own, in case the statement ends with a -- comment.
+			statements << rest.trim_space() + '\n;'
+		}
+
+		for stmt in statements {
+			if !run_direct(mut agent, stmt, autocommit, options) {
+				// An SQL-transaction that is still active (without autocommit) is
+				// rolled back, since the statements after this one weren't run.
+				agent.close(false) or {}
+				exit(1)
+			}
+		}
+	}
+
+	// Without autocommit, an SQL-transaction that is still active is committed,
+	// the same as at the end of the input of the shell.
+	agent.close(!autocommit) or {
+		print_error('Error', err)
+		exit(1)
+	}
+}
+
+// run_direct runs a statement and prints its result. It's false when the
+// statement failed.
+fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options ResultOptions) bool {
 	start := time.ticks()
 	result := agent.direct(stmt, autocommit: autocommit) or {
 		print_error('Error', err)
-		return
+		return false
 	}
 
 	for warning in agent.warnings {
@@ -141,15 +186,16 @@ fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options Result
 
 	if result.msg != '' {
 		println('${result.msg} (${time.ticks() - start} ms)\n')
-		return
+		return true
 	}
 
 	total_rows := print_result(result, options) or {
 		print_error('Error', err)
-		return
+		return false
 	}
 
 	println('${total_rows} ${vsql.pluralize(total_rows, 'row')} (${time.ticks() - start} ms)\n')
+	return true
 }
 
 fn print_error(prefix string, err IError) {

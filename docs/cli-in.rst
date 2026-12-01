@@ -37,7 +37,7 @@ The file is read as it's imported, so a problem is only found when it gets there
 
 You can generate a valid SQL file from an existing database with ``vsql out``.
 
-Options must be before the file. These can be used with each ``-format``:
+These options can be used with each ``-format``:
 
 .. list-table::
    :header-rows: 1

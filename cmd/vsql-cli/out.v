@@ -158,9 +158,10 @@ fn (o OutOptions) check() ! {
 }
 
 fn out_command(cmd cli.Command) ! {
-	// Anything after the file isn't parsed as a flag, so it would be ignored.
+	// The flags after the file are moved before it (see flags_first), so
+	// anything else after the file would be ignored.
 	if cmd.args.len > 1 {
-		return error('flags must be before the file, found: ${cmd.args[1..].join(' ')}')
+		return error('unexpected arguments after the file: ${cmd.args[1..].join(' ')}')
 	}
 
 	format := cmd.flags.get_string('format') or { '' }

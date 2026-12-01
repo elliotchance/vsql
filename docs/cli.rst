@@ -12,7 +12,9 @@ Commands
 --------
 
 Run ``vsql help`` to list the commands, or ``vsql <command> -help`` to see the
-options for a command.
+options for a command. Options can be before or after the files, so
+``vsql cli -execute 'VALUES 1' mydb.vsql`` is the same as
+``vsql cli mydb.vsql -execute 'VALUES 1'``.
 
 - :doc:`cli-app`: Browse and query database files in a web browser.
 - :doc:`cli-bench`: Run a benchmark.

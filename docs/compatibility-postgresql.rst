@@ -2273,13 +2273,17 @@ vsql's ``CURRENT_TIMESTAMP`` is the time the statement started. vsql's ``NOW()``
 pg_sleep
 ^^^^^^^^
 
-.. code-block:: text
-
-  pg_sleep(double precision) → void
-
 Waits for a number of seconds.
 
-No equivalent.
+.. code-block:: sql
+
+  -- pg_sleep(double precision) → void
+  VALUES SLEEP(/*seconds*/);
+  -- pg_sleep(0.01)
+  VALUES SLEEP(0.01);
+  -- COL1: NULL
+
+See :ref:`SLEEP <functions-utility:SLEEP>`. The result is a ``NULL`` ``INTEGER``, not ``void``.
 
 pg_sleep_for
 ^^^^^^^^^^^^

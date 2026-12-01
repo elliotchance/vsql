@@ -892,3 +892,8 @@ SELECT ANY_VALUE(name) FROM products WHERE sku = 'A1';
 -- # SELECT NAME_CONST('myname', 14)
 SELECT 14 AS myname FROM (VALUES 1) AS t (x);
 -- MYNAME: 14
+
+-- # SLEEP
+-- # SELECT SLEEP(0.01)
+VALUES SLEEP(0.01);
+-- COL1: NULL

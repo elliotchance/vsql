@@ -5613,13 +5613,17 @@ quotes).
 SLEEP
 ^^^^^
 
-.. code-block:: text
-
-  SLEEP(duration)
-
 Waits for a number of seconds and returns 0.
 
-No equivalent.
+.. code-block:: sql
+
+  -- SLEEP(duration)
+  VALUES SLEEP(/*duration*/);
+  -- SELECT SLEEP(0.01)
+  VALUES SLEEP(0.01);
+  -- COL1: NULL
+
+See :ref:`SLEEP <functions-utility:SLEEP>`. The result is ``NULL``, not 0.
 
 UUID
 ^^^^

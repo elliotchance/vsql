@@ -474,6 +474,7 @@ fn register_builtin_funcs(mut conn Connection) ! {
 	register_size_funcs(mut conn)!
 	register_build_funcs(mut conn)!
 	register_diagnostics_funcs(mut conn)!
+	register_utility_funcs(mut conn)!
 }
 
 // routine_invocation is a <routine invocation>. A dynamic parameter in its

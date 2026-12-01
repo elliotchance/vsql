@@ -12,7 +12,7 @@ struct AppColumn {
 
 // app_columns are the columns of each table in VSQL_APP, which is in every file.
 // TABS has the type, title and payload of each tab of that file (and which tab
-// is active) so they are restored the next time the file is opened. HISTORY has
+// is active, and the order they were viewed in) so they are restored the next time the file is opened. HISTORY has
 // the SQL run in the tabs of that file (see history.v).
 //
 // A file keeps the tables and columns it had when it was last opened, so each
@@ -30,6 +30,7 @@ const app_columns = [
 	AppColumn{'HISTORY', 'MESSAGE', 'VARCHAR(1000)'},
 	AppColumn{'HISTORY', 'ERROR', 'VARCHAR(1000000)'},
 	AppColumn{'HISTORY', 'RAN_AT', 'TIMESTAMP(0) WITHOUT TIME ZONE'},
+	AppColumn{'TABS', 'VIEWED', 'INTEGER DEFAULT 0 NOT NULL'},
 ]
 
 // create_app_tables creates the schema, tables and columns in VSQL_APP of a file
@@ -114,6 +115,10 @@ struct Tab {
 	catalog string
 	// schema is what's chosen on a QUERY tab, see query_tab_schema.
 	schema string
+	// viewed is when the tab was last made active, it only goes up (across all
+	// of the files) so that closing the active tab can go back to the tab
+	// that was viewed before it. It's 0 for a tab that hasn't been viewed.
+	viewed int
 }
 
 // ref identifies a tab in a form, since the ids are for each file.
@@ -130,7 +135,7 @@ fn app_table(catalog string, name string) string {
 fn (a &App) tabs(mut conn vsql.Connection) ![]Tab {
 	mut tabs := []Tab{}
 	for catalog in a.catalog_names {
-		for row in conn.query('SELECT id, tab_type, title, payload, active FROM ${app_table(catalog, 'tabs')} ORDER BY id')! {
+		for row in conn.query('SELECT id, tab_type, title, payload, active, viewed FROM ${app_table(catalog, 'tabs')} ORDER BY id')! {
 			tab_type := row.get_string('TAB_TYPE')!
 			payload := row.get_string('PAYLOAD')!
 			query := if tab_type == query_tab {
@@ -138,7 +143,7 @@ fn (a &App) tabs(mut conn vsql.Connection) ![]Tab {
 			} else {
 				QueryPayload{}
 			}
-			tabs << Tab{row.get_int('ID')!, tab_type, row.get_string('TITLE')!, query.query_text, row.get_bool('ACTIVE')! == .is_true, Params{query.params, query.param_types}, payload, catalog, query.schema}
+			tabs << Tab{row.get_int('ID')!, tab_type, row.get_string('TITLE')!, query.query_text, row.get_bool('ACTIVE')! == .is_true, Params{query.params, query.param_types}, payload, catalog, query.schema, row.get_int('VIEWED')!}
 		}
 	}
 
@@ -184,17 +189,22 @@ fn (a &App) show_history_tab(mut conn vsql.Connection, all_tabs []Tab, catalog s
 }
 
 // activate_tab makes a tab active (there's one across all of the files), or no
-// tab if it's no_tab.
+// tab if it's no_tab. The tab is the last one viewed (see Tab.viewed).
 fn (a &App) activate_tab(mut conn vsql.Connection, tab Tab) ! {
+	mut viewed := 0
 	for catalog in a.catalog_names {
 		conn.query('UPDATE ${app_table(catalog, 'tabs')} SET active = FALSE WHERE active')!
+		for row in conn.query('SELECT COALESCE(MAX(viewed), 0) AS viewed FROM ${app_table(catalog, 'tabs')}')! {
+			viewed = if row.get_int('VIEWED')! > viewed { row.get_int('VIEWED')! } else { viewed }
+		}
 	}
 	if tab.id == no_tab.id {
 		return
 	}
-	mut stmt := conn.prepare('UPDATE ${app_table(tab.catalog, 'tabs')} SET active = TRUE WHERE id = ?')!
+	mut stmt := conn.prepare('UPDATE ${app_table(tab.catalog, 'tabs')} SET active = TRUE, viewed = ? WHERE id = ?')!
 	stmt.query({
-		'?1': vsql.new_integer_value(tab.id)
+		'?1': vsql.new_integer_value(viewed + 1)
+		'?2': vsql.new_integer_value(tab.id)
 	})!
 }
 
@@ -230,7 +240,8 @@ fn remove_tab(mut conn vsql.Connection, tab Tab) ! {
 }
 
 // close_tab removes a tab and its last result. Closing the active tab activates
-// the first tab, if there is one.
+// the tab that was viewed before it (see Tab.viewed), or the first tab when
+// none of the others have been viewed.
 fn (a &App) close_tab(mut conn vsql.Connection, tab Tab, active Tab) ! {
 	remove_tab(mut conn, tab)!
 	a.cancel_import(tab.ref(), true)
@@ -238,6 +249,13 @@ fn (a &App) close_tab(mut conn vsql.Connection, tab Tab, active Tab) ! {
 		a.results.delete(tab.ref())
 	}
 	if tab.ref() == active.ref() {
-		a.activate_tab(mut conn, a.tabs(mut conn)![0] or { no_tab })!
+		tabs := a.tabs(mut conn)!
+		mut previous := tabs[0] or { no_tab }
+		for t in tabs {
+			if t.viewed > previous.viewed {
+				previous = t
+			}
+		}
+		a.activate_tab(mut conn, previous)!
 	}
 }

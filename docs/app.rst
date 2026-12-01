@@ -75,7 +75,8 @@ tab, which starts with ``SELECT * FROM INFORMATION_SCHEMA.TABLES``. **Run** (or
 Ctrl+Enter, or Cmd+Enter on a Mac) runs every statement in the editor, and shows
 the result of the last one with the number of rows (or the message of the
 statement) and how long they took. An error stops at the statement that failed.
-Going back to a tab shows its last result, it doesn't run it again.
+Going back to a tab shows its last result, it doesn't run it again. Closing the
+tab that's showing goes back to the tab that was showing before it.
 
 Under the result's column names are their types. Clicking a column sorts the
 rows by it, clicking it again sorts the other way, and a third time goes back to

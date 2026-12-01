@@ -500,7 +500,7 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 	}
 	title_tab(mut conn, tab, query_text)!
 	a.activate_tab(mut conn, tab)!
-	return a.page(mut conn, a.tabs(mut conn)!, Tab{tab.id, tab.tab_type, tab_title(query_text), query_text, true, params, '', catalog, query_schema},
+	return a.page(mut conn, a.tabs(mut conn)!, Tab{tab.id, tab.tab_type, tab_title(query_text), query_text, true, params, '', catalog, query_schema, tab.viewed},
 		result, Confirm{})
 }
 

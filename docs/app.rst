@@ -145,7 +145,7 @@ Importing
 
 **Import** (in the menu of a file, schema or table) opens a tab to import a
 ``.sql``, ``.csv``, ``.tsv`` or ``.json`` file. It's the same as
-:ref:`cli:in`, and the tab shows the ``vsql in`` command with a button to copy
+:doc:`cli-in`, and the tab shows the ``vsql in`` command with a button to copy
 it.
 
 Choosing a file shows roughly how many rows (or statements) and fields it has,
@@ -186,7 +186,7 @@ Exporting
 
 **Export** opens a tab to export a file, schema or table, or the last statement
 of a query tab (with the **Export** button next to the result). It's the same as
-:ref:`cli:out`, and the tab shows the ``vsql out`` command with a button to copy
+:doc:`cli-out`, and the tab shows the ``vsql out`` command with a button to copy
 it. **Export** downloads the file.
 
 A file, schema or table can be exported as SQL, which has a checkbox for each
@@ -216,7 +216,7 @@ What the App Keeps in a File
 The app keeps its tabs (with their SQL, parameters and options) in
 ``VSQL_APP.TABS``, and the history in ``VSQL_APP.HISTORY``, in each file. It
 creates them when it opens a file. Use ``-exclude 'VSQL_APP.*'`` with
-``vsql out`` to leave them out of an export (see :ref:`cli:out`).
+``vsql out`` to leave them out of an export (see :doc:`cli-out`).
 
 The last result of each tab isn't kept, so it's empty when the app is started
 again until the tab is run.

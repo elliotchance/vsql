@@ -98,7 +98,7 @@ Backups
 -------
 
 ``vsql out`` writes the schema and data of a database as SQL, which ``vsql in``
-loads into a new database (see :ref:`cli:out` and :ref:`cli:in`):
+loads into a new database (see :doc:`cli-out` and :doc:`cli-in`):
 
 .. code-block:: text
 

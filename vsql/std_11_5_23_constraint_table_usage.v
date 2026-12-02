@@ -4,17 +4,19 @@ module vsql
 //
 // The CONSTRAINT_TABLE_USAGE view has a row for each table that a constraint
 // uses, in the same order as the TABLE_CONSTRAINTS view (and with the same
-// names): the table of a PRIMARY KEY or UNIQUE, and the referenced table of a
-// FOREIGN KEY (not its own table).
+// names):
 //
-// A check constraint only uses a table that's named in a subquery of its
-// <search condition> (Description, 2 of ISO/IEC 9075-11:2006, 6.15,
-// CHECK_TABLE_USAGE base table). A CHECK can't have a subquery (F671), and there are
-// no assertions (F521), so they're never in the view.
+// - The table of a PRIMARY KEY or UNIQUE.
+// - The referenced table of a FOREIGN KEY (not its own table).
 //
-// The view only has the tables in schemas owned by the current user. Every
-// schema is owned by _SYSTEM, which is the only user (see SCHEMATA), so it has
-// every constraint.
+// A check constraint uses only a table that a subquery of its
+// <search condition> names (Description, 2 of ISO/IEC 9075-11:2006, 6.15,
+// CHECK_TABLE_USAGE base table). A CHECK cannot have a subquery (F671), and
+// there are no assertions (F521), so check constraints are never in the view.
+//
+// The view has only the tables in the schemas that the current user owns.
+// _SYSTEM, which is the only user, owns all of the schemas (see SCHEMATA), so
+// the view has all of the constraints.
 fn (mut catalog CatalogConnection) register_constraint_table_usage_view() ! {
 	c := &catalog
 	id := information_schema_sql_identifier

@@ -6,16 +6,16 @@ module vsql
 // (ISO/IEC 9075-11:2006, 6.11, CHARACTER_SETS base table). vsql has one
 // character set, UTF8, which is in the INFORMATION_SCHEMA (the same as the
 // CHARACTER_SET_SCHEMA in the COLUMNS view). Its repertoire is UCS and its
-// encoding form is UTF8 (Description, 1-3). The repertoire and encoding form
-// are described by base tables that only exist as this view:
+// form of use is UTF8 (Description, 1-3). Base tables that exist only as this
+// view describe the repertoire and the form of use:
 //
 //   ISO/IEC 9075-11:2006, 6.9, CHARACTER_ENCODING_FORMS base table
 //   ISO/IEC 9075-11:2006, 6.10, CHARACTER_REPERTOIRES base table
 //
 // The default collation of UTF8 is UCS_BASIC, also in the INFORMATION_SCHEMA
 // (Description, 4). vsql compares strings by their code points, which is
-// UCS_BASIC, with the PAD SPACE characteristic (so 'a' = 'a  '), which the
-// standard leaves to the implementation for a default collation.
+// UCS_BASIC. It has the PAD SPACE characteristic (so 'a' = 'a  '), because
+// the standard lets each implementation decide this for a default collation.
 //
 // The view only has the character sets that the current user has the USAGE
 // privilege on. There are no privileges (#732), so it has every one.

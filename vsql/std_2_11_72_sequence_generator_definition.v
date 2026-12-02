@@ -15,8 +15,8 @@ type SequenceGeneratorOption = SequenceGeneratorCycleOption
 	| SequenceGeneratorRestartOption
 	| SequenceGeneratorStartWithOption
 
-// SequenceGeneratorDataTypeOption is "AS <data type>", which can only be used
-// by CREATE SEQUENCE.
+// SequenceGeneratorDataTypeOption is "AS <data type>". Only CREATE SEQUENCE can
+// use it.
 struct SequenceGeneratorDataTypeOption {
 	typ Type
 }
@@ -48,7 +48,7 @@ struct SequenceGeneratorCycleOption {
 struct SequenceGeneratorDefinition {
 	name          Identifier
 	options       []SequenceGeneratorOption
-	if_not_exists bool // V106-01, a sequence that already exists isn't an error
+	if_not_exists bool // V106-01, an existing sequence is not an error
 }
 
 fn (stmt SequenceGeneratorDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -73,8 +73,9 @@ fn (stmt SequenceGeneratorDefinition) create(mut conn Connection) !bool {
 
 	// ISO/IEC 9075-2:2023, 11.72, <sequence generator definition>, Syntax Rules, 3
 	if _ := catalog.storage.sequence(sequence_name) {
-		// The existing sequence isn't changed (including its current value) or
-		// compared with these options, which aren't checked either.
+		// The sequence does not change (also its current value), and vsql
+		// does not compare it with these options. vsql also does not check the
+		// options.
 		if stmt.if_not_exists {
 			return false
 		}
@@ -145,8 +146,9 @@ fn check_sequence_options(options []SequenceGeneratorOption) ! {
 	}
 }
 
-// check_sequence_data_type returns an error if t can't be the data type of a
-// sequence, which must be an exact numeric type with a scale of 0 (zero).
+// check_sequence_data_type returns an error if t cannot be the data type of a
+// sequence. The data type must be an exact numeric type with a scale of 0
+// (zero).
 //
 // ISO/IEC 9075-2:2023, 11.72, <sequence generator definition>, Syntax Rules, 6
 fn check_sequence_data_type(t Type) ! {
@@ -155,13 +157,17 @@ fn check_sequence_data_type(t Type) ! {
 	}
 }
 
-// sequence returns the sequence that the definition describes. It's also used
-// when reading a sequence definition from the file. The data type is BIGINT by
-// default (so a definition without one is the same as before AS was supported).
-// The INCREMENT BY is 1 by default, and there's no CYCLE. Without a MINVALUE or MAXVALUE, the limit is
-// implicit (see Sequence.min and Sequence.max). Without a START WITH, it's the
-// minimum value of an ascending sequence (or the maximum value of a descending
-// one), which is 1 (or -1) by default.
+// sequence returns the sequence that the definition describes. vsql also uses
+// it when it reads a sequence definition from the file. The defaults are:
+//
+// - The data type is BIGINT. Thus, a definition without AS is the same as a
+//   definition from before vsql supported AS.
+// - INCREMENT BY is 1, and there is no CYCLE.
+// - Without a MINVALUE or MAXVALUE, the limit is implicit (see Sequence.min
+//   and Sequence.max).
+// - Without a START WITH, the start value is the minimum value of an ascending
+//   sequence (or the maximum value of a descending sequence). This is 1 (or -1)
+//   if there is no MINVALUE (or MAXVALUE).
 //
 // ISO/IEC 9075-2:2023, 9.36, Creation of a sequence generator, Syntax Rules, 4 and 6-9
 // ISO/IEC 9075-2:2023, 9.36, Creation of a sequence generator, Syntax Rules, 13
@@ -234,7 +240,7 @@ fn (stmt SequenceGeneratorDefinition) explain(mut _ Connection, _ map[string]Val
 }
 
 // sequence_generator_definition is a <sequence generator definition>, which is
-// flagged with T176. IF NOT EXISTS isn't in the standard (V101-05).
+// flagged with T176. IF NOT EXISTS is not in the standard (V106-01).
 fn (mut p Parser) sequence_generator_definition() !SequenceGeneratorDefinition {
 	p.expect(token_create)!
 	p.expect(token_sequence)!

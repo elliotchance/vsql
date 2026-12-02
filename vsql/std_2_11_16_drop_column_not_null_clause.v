@@ -9,7 +9,7 @@ struct DropColumnNotNullClause {}
 
 // execute returns the column without NOT NULL, which drops its constraint (see
 // AlterColumnDefinition.execute). A column of the PRIMARY KEY is always NOT
-// NULL, so it's an error. A column that isn't NOT NULL doesn't change.
+// NULL, so it is an error. A column that is not NOT NULL does not change.
 //
 // ISO/IEC 9075-2:2023, 11.16, <drop column not null clause>, Syntax Rules, 1 and 4
 // ISO/IEC 9075-2:2023, 11.16, <drop column not null clause>, General Rules, 1

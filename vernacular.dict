@@ -33,3 +33,11 @@ descending order | tn
 
 # Spaces at the end of a string, which a comparison (PAD SPACE) ignores.
 trailing space, trailing spaces | tn
+
+# The precision of the first field of an interval (<interval leading field
+# precision>).
+leading precision, leading precisions, leading field precision | tn
+
+# The column names after a correlation name, such as "t AS x (a, b)"
+# (<derived column list>).
+derived column list, derived column lists | tn

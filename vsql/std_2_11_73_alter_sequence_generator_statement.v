@@ -97,8 +97,8 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 		}
 	}
 
-	// A limit that isn't changed stays the same, even when it was implicit and
-	// INCREMENT BY changes the direction of the sequence.
+	// A limit that the ALTER does not change stays the same, also when it was
+	// implicit and INCREMENT BY changes the direction of the sequence.
 	//
 	// ISO/IEC 9075-2:2023, 9.37, Altering a sequence generator, Syntax Rules, 6.b and 7.b
 	if (old_sequence.increment_by > 0) != (sequence.increment_by > 0) {
@@ -114,11 +114,13 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 
 	sequence.check_data_type()!
 
-	// The current base value is only changed by RESTART. It's the last value returned by NEXT VALUE FOR, so the
-	// next value uses the new INCREMENT BY. Unless it hasn't been returned yet (a
-	// new or restarted sequence), then it's the next value, so current_value
-	// must be adjusted for the new INCREMENT BY. These wrap around like add_i64,
-	// see Sequence.next.
+	// Only RESTART changes the current base value. Usually, the current base
+	// value is the last value that NEXT VALUE FOR returned, so the next value
+	// uses the new INCREMENT BY. But in a new or restarted sequence, NEXT VALUE
+	// FOR did not return the current base value yet, so the current base value
+	// is the next value. Then vsql must change current_value for the new
+	// INCREMENT BY. These calculations wrap around like add_i64 (see
+	// Sequence.next).
 	//
 	// ISO/IEC 9075-2:2023, 9.37, Altering a sequence generator, Syntax Rules, 9
 	// ISO/IEC 9075-2:2023, 9.37, Altering a sequence generator, General Rules, 2.e
@@ -138,9 +140,10 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 			has_next = !sequence.exhausted
 		}
 
-		// The next value must be within a new MINVALUE or MAXVALUE. It isn't
-		// checked against limits that aren't changed, so CYCLE or NO MAXVALUE can
-		// revive a sequence that has gone past its limit.
+		// The next value must be within a new MINVALUE or MAXVALUE. vsql does
+		// not check it against limits that do not change. Thus, CYCLE or NO
+		// MAXVALUE can make a sequence usable again after it went past its
+		// limit.
 		//
 		// ISO/IEC 9075-2:2023, 9.37, Altering a sequence generator, Syntax Rules, 12
 		if has_next && new_min_value && next_value < sequence.min() {
@@ -160,9 +163,9 @@ fn sequence_option_value(mut c Compiler, mut conn Connection, value Value) !i64 
 	return (value.compile(mut c)!.run(mut conn, Row{}, map[string]Value{})!).as_int()
 }
 
-// alter_sequence_generator_statement is an <alter sequence generator
-// statement>, which is flagged with T176. A RESTART without a value is flagged
-// with T177.
+// alter_sequence_generator_statement is an
+// <alter sequence generator statement>, which is flagged with T176. A RESTART
+// without a value is flagged with T177.
 fn (mut p Parser) alter_sequence_generator_statement() !Stmt {
 	p.expect(token_alter)!
 	p.expect(token_sequence)!
@@ -191,8 +194,8 @@ fn (mut p Parser) alter_sequence_generator_statement() !Stmt {
 	})
 }
 
-// alter_sequence_generator_restart_option is an <alter sequence generator
-// restart option>.
+// alter_sequence_generator_restart_option is an
+// <alter sequence generator restart option>.
 fn (mut p Parser) alter_sequence_generator_restart_option() !SequenceGeneratorRestartOption {
 	p.expect(token_restart)!
 	if !p.accept(token_with) {

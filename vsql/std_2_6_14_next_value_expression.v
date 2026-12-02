@@ -23,9 +23,10 @@ fn (e NextValueExpression) compile(mut c Compiler) !CompileResult {
 	name := c.conn.resolve_catalog_identifier(e.name)!
 	mut catalog := c.conn.catalog_for(name)
 
-	// The value would depend on how many times (and in which order) a search
-	// condition, sort key or aggregate argument is evaluated, so it can only be
-	// used where it's evaluated once for each row of the result.
+	// The value depends on how many times (and in which order) vsql evaluates a
+	// search condition, sort key or aggregate argument. Thus, NEXT VALUE FOR is
+	// permitted only where vsql evaluates it one time for each row of the
+	// result.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
 	if c.next_value_not_allowed != '' {
@@ -98,9 +99,10 @@ fn sequence_value_key(sequence string) string {
 }
 
 // A SequenceValuesOperation takes the next values of the sequence generators
-// for each row, so that a sort key and the select list see the same value, and
-// the sort doesn't change how many values are used. A sort key can only use a
-// NEXT VALUE FOR through the name of a column of the result.
+// for each row. Thus, a sort key and the select list see the same value. Also,
+// the sort does not change the number of values that the statement uses. A
+// sort key can use a NEXT VALUE FOR only with the name of a column of the
+// result.
 //
 // ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
 // ISO/IEC 9075-2:2023, 4.29.2, Operations involving sequence generators

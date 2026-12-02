@@ -10,20 +10,28 @@ struct AddColumnDefinition {
 	column_definition []TableElement
 }
 
-// execute adds the column after the last column of the table. The table is
-// defined again with the new column, so it's checked the same way as a CREATE
-// TABLE, such as for a duplicate column name, a second PRIMARY KEY or a second
-// identity column.
+// execute adds the column after the last column of the table. It makes the
+// definition of the table again with the new column, so the checks are the
+// same as for a CREATE TABLE. For example, a duplicate column name, a second
+// PRIMARY KEY or a second identity column.
 //
-// Every existing row gets the default of the column, which is only evaluated
-// once. A row that was written before the column was added is read with NULL
-// for it (see new_row_from_bytes), so the rows only need to be rewritten when
-// the default isn't NULL, or the column is a generated column, which is the
-// result of its generation expression for each row. The rows must satisfy the
-// constraints of the new column, so a NOT NULL column without a default can
-// only be added to an empty table, a UNIQUE column with a default to a table
-// with at most one row, and a REFERENCES column with a default to a table
-// whose rows can all reference that default.
+// All of the rows get the default of the column, which vsql evaluates only one
+// time. When vsql reads a row that it wrote before the new column, the value of
+// the column is NULL (see new_row_from_bytes). Thus, vsql writes the rows again
+// only in these conditions:
+//
+// - The default is not NULL.
+// - The column is NOT NULL (to check it).
+// - The column is a generated column, which gets the result of its generation
+//   expression for each row.
+//
+// The rows must satisfy the constraints of the new column. Thus:
+//
+// - You can add a NOT NULL column without a default only to an empty table.
+// - You can add a UNIQUE column with a default only to a table with one row or
+//   no rows.
+// - You can add a REFERENCES column with a default only if each row can
+//   reference that default.
 //
 // ISO/IEC 9075-2:2023, 11.11, <add column definition>, Syntax Rules, 3
 // ISO/IEC 9075-2:2023, 11.11, <add column definition>, General Rules, 1, 2 and 4
@@ -49,10 +57,10 @@ fn (d AddColumnDefinition) execute(mut conn Connection, mut catalog CatalogConne
 	check_constraints := new_check_constraints(mut conn, new_table)!
 	generated_columns := new_generated_columns(mut conn, new_table)!
 
-	// NOT NULL is checked here, so that it's only an error when there are rows.
+	// vsql checks NOT NULL here, so it is an error only when there are rows.
 	// An identity column gets the next value of its sequence for each row
-	// (GR 2.b.i). The sequence is only stored once the column is added,
-	// so the values come from a copy of it.
+	// (GR 2.b.i). vsql keeps the sequence only after it adds the column, so the
+	// values come from a copy of the sequence.
 	mut value := insert_value(mut conn, params, table, Column{
 		...column
 		not_null: false

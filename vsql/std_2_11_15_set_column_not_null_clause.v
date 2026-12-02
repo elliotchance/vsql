@@ -8,8 +8,8 @@ module vsql
 struct SetColumnNotNullClause {}
 
 // execute returns the column with NOT NULL. Its constraint gets a name like the
-// NOT NULL of a CREATE TABLE, and every existing row must satisfy it (see
-// AlterColumnDefinition.execute). A column that's already NOT NULL doesn't
+// NOT NULL of a CREATE TABLE, and all of the rows must satisfy it (see
+// AlterColumnDefinition.execute). A column that is already NOT NULL does not
 // change.
 //
 // ISO/IEC 9075-2:2023, 11.15, <set column not null clause>, General Rules, 1

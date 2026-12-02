@@ -28,23 +28,23 @@ struct TableDefinition {
 	table_name     Identifier
 	table_elements []TableElement
 	as_subquery    ?AsSubqueryClause
-	if_not_exists  bool // V103-01, a table that already exists isn't an error
+	if_not_exists  bool // V103-01, a table that already exists is not an error
 	// is_virtual is a CREATE VIRTUAL TABLE (V005-01), which can only register a
 	// virtual table (see Connection.create_virtual_table).
 	is_virtual bool
 }
 
-// AsSubqueryClause is an <as subquery clause>, which defines the columns of the
-// table from the columns of a query (and optionally names them with columns),
-// and also inserts the rows of the query when with_data is true.
+// AsSubqueryClause is an <as subquery clause>. It defines the columns of the
+// table from the columns of a query (and can give them the names in columns).
+// When with_data is true, it also inserts the rows of the query.
 struct AsSubqueryClause {
 	columns   []Identifier
 	query     QueryExpression
 	with_data bool
 }
 
-// LikeClause is a <like clause> in a <table element list>, which is replaced by
-// the columns of another table when the table is created (see
+// LikeClause is a <like clause> in a <table element list>. CREATE TABLE
+// replaces it with the columns of a different table (see
 // TableDefinition.with_like_columns).
 struct LikeClause {
 	table_name Identifier
@@ -58,9 +58,9 @@ struct LikeOption {
 	included bool
 }
 
-// included returns whether the <like options> include IDENTITY, DEFAULTS or
-// GENERATED, which they don't unless they say so. Each one can only be given
-// once.
+// included returns true if the <like options> have INCLUDING with the option
+// (IDENTITY, DEFAULTS or GENERATED). The default is EXCLUDING. Each option can
+// be in the SQL only one time.
 //
 // ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.1, 9.b.iv.2, 9.b.iv.3 and 9.b.iv.4
 fn (l LikeClause) included(name string) !bool {
@@ -90,9 +90,9 @@ fn (s TableDefinition) columns() Columns {
 	return columns
 }
 
-// check_limits returns an error if the table has more columns, or a column has
-// a larger type, than allowed. Like check_data_type, it's not used when a table
-// definition is read from the file.
+// check_limits returns an error if the table has too many columns, or a column
+// has a type that is too large. Like check_data_type, vsql does not use it when
+// it reads a table definition from the file.
 fn (s TableDefinition) check_limits(table_name Identifier) ! {
 	columns := s.columns()
 	if columns.len > max_columns {
@@ -130,10 +130,10 @@ fn (stmt TableDefinition) create(mut conn Connection) !bool {
 }
 
 // create_table creates the table (see create) and also returns the table. When
-// defer_foreign_keys is true, the table is stored without its foreign keys. They
-// are still named (and the names can't be any of reserved_names), and they're
-// in the returned table, so that they can be added once the tables that they
-// reference exist (see SchemaDefinition.create_elements).
+// defer_foreign_keys is true, the file gets the table without its foreign keys.
+// But the foreign keys get names (which cannot be in reserved_names), and the
+// returned table has them. Thus, the caller can add them when the tables that
+// they reference exist (see SchemaDefinition.create_elements).
 fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys bool, reserved_names []string) !(bool, Table) {
 	mut table_name := conn.resolve_schema_identifier(stmt.table_name)!
 	check_writable_schema(table_name)!
@@ -141,8 +141,8 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 	if table_name.storage_id() in catalog.storage.tables
 		|| table_name.storage_id() in catalog.storage.views
 		|| table_name.storage_id() in catalog.virtual_tables {
-		// The existing table isn't changed or compared with this definition,
-		// which isn't checked either.
+		// The table does not change, and vsql does not compare it with this
+		// definition. vsql also does not check the definition.
 		if stmt.if_not_exists {
 			return false, Table{}
 		}
@@ -196,9 +196,9 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 fn (stmt TableDefinition) as_table_elements(mut conn Connection) !TableDefinition {
 	as_subquery := stmt.as_subquery or { return stmt }
 
-	// The table isn't a range variable in the query, so the query can't refer
-	// to the table, which doesn't exist yet anyway. The query is planned
-	// without any parameters, because it can't use them.
+	// The table is not a range variable in the query, so the query cannot
+	// refer to the table (which does not exist yet). vsql plans the query
+	// without parameters, because the query cannot use them.
 	//
 	// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 4 and 16
 	plan := create_plan(as_subquery.query, map[string]Value{}, mut conn) or {
@@ -244,10 +244,12 @@ fn (stmt TableDefinition) as_table_elements(mut conn Connection) !TableDefinitio
 	}
 }
 
-// with_like_columns returns the definition with each <like clause> replaced by
-// the columns of its table, in the same place. Each column only has the name,
-// type and nullability of the column it's copied from, and the constraints of
-// the table aren't copied, other than NOT NULL.
+// with_like_columns returns the definition with the columns of the table of
+// each <like clause>, in the position of the <like clause>. Each column gets
+// the name, type and nullability of its column. INCLUDING IDENTITY, INCLUDING
+// DEFAULTS and INCLUDING GENERATED also copy the identity, the default and the
+// generation expression. vsql does not copy the constraints of the table, other
+// than NOT NULL.
 //
 // ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b
 fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Identifier) !TableDefinition {
@@ -258,7 +260,7 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 	mut elements := []TableElement{}
 	for element in stmt.table_elements {
 		if element is LikeClause {
-			// The table can be any table, including one of the
+			// The table can be any table, also a table of the
 			// INFORMATION_SCHEMA.
 			like_table := conn.like_table(element.table_name)!
 			include_identity := element.included('IDENTITY')!
@@ -333,12 +335,13 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 	}
 }
 
-// like_generated_column returns a column with the generation clause of a
-// column that's copied by a <like clause> with INCLUDING GENERATED. A column reference in it
-// can only be to a column of the table that it's copied from, so each column
-// reference loses its qualifier, which makes it a column of the new table. The
-// expression is parsed again as part of a definition of the new table
-// (table_name), the same as when it's read from the file.
+// like_generated_column returns a column with the generation clause of a column
+// that a <like clause> with INCLUDING GENERATED copies. A column reference in
+// the expression can refer only to a column of the table that the
+// <like clause> copies. Thus, each column reference loses its qualifier,
+// which makes it a column of the new table. vsql parses the expression again in
+// a definition of the new table (table_name), as when it reads it from the
+// file.
 //
 // ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.6.A and 9.b.iv.6.B
 fn like_generated_column(table_name Identifier, text string) !Column {
@@ -346,9 +349,10 @@ fn like_generated_column(table_name Identifier, text string) !Column {
 	mut new_text := ''
 	mut from := 0
 	for i, token in tokens {
-		// A name followed by a period is the qualifier of the name after it. A
-		// name may also be a keyword, such as T or PUBLIC. A number can also be
-		// followed by a period (such as "1.e5"), but that's part of the number.
+		// A name with a period after it is the qualifier of the name after the
+		// period. A name can also be a key word, such as T or PUBLIC. A number
+		// can also have a period after it (such as "1.e5"), but then the period
+		// is part of the number.
 		if token.token != token_literal_number && i + 2 < tokens.len
 			&& tokens[i + 1].token == token_operator_period {
 			new_text += text[from..token.start]
@@ -372,19 +376,19 @@ fn (mut conn Connection) like_table(name Identifier) !Table {
 		return table
 	}
 
-	// resolve_table_identifier found it, so it's a virtual table.
+	// resolve_table_identifier found it, so it is a virtual table.
 	virtual_table := unsafe { catalog.virtual_tables[id] }
 
 	return virtual_table.table()
 }
 
-// table checks the definition and returns the table that it describes. It's
-// also used when reading a table definition from the file. A constraint that
-// doesn't have a <constraint name definition> has an empty name, see
-// Table.name_constraints.
+// table checks the definition and returns the table that it describes. vsql
+// also uses it when it reads a table definition from the file. A constraint
+// that does not have a <constraint name definition> has an empty name (see
+// Table.name_constraints).
 fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
-	// The table elements need at least one column, table constraints aren't
-	// enough.
+	// The table elements must have one or more columns. Table constraints
+	// alone are not sufficient.
 	//
 	// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.a
 	if !stmt.table_elements.any(it is Column) {
@@ -527,9 +531,9 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 					referencing_columns << column.sub_entity_name
 				}
 
-				// A referenced column can't be given more than once. The rest of
-				// the referenced table and columns are checked by
-				// resolve_foreign_keys.
+				// A referenced column can be in the list only one time.
+				// resolve_foreign_keys checks the other rules for the
+				// referenced table and columns.
 				//
 				// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 4.a
 				mut referenced_columns := []string{}
@@ -627,9 +631,10 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 	}
 }
 
-// table_constraint_name is the name of a constraint of a table, or empty if it
-// wasn't given one. The name can only be qualified by the schema of the table,
-// which is also the schema of an unqualified name.
+// table_constraint_name returns the name of a constraint of a table, or empty
+// if the constraint does not have a name. The only permitted qualifier of the
+// name is the schema of the table. This is also the schema of a name without a
+// qualifier.
 //
 // ISO/IEC 9075-2:2023, 11.6, <table constraint definition>, Syntax Rules, 2
 fn table_constraint_name(name Identifier, table_name Identifier) !string {
@@ -654,10 +659,10 @@ fn (stmt TableDefinition) column_type(name string) Type {
 	return typ
 }
 
-// check_groupable_column returns an error if a column of a PRIMARY KEY, UNIQUE
-// or FOREIGN KEY can't be compared as a key, because its type is a CHARACTER
-// LARGE OBJECT or BINARY LARGE OBJECT. Their values are stored outside of the
-// row, so that they're only read when they're needed.
+// check_groupable_column returns an error if a key cannot compare a column of a
+// PRIMARY KEY, UNIQUE or FOREIGN KEY, because its type is a CHARACTER LARGE
+// OBJECT or BINARY LARGE OBJECT. vsql can keep these values outside of the row,
+// and reads them only when it must.
 //
 // ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 3
 fn check_groupable_column(column string, typ Type, context string) ! {
@@ -682,7 +687,7 @@ fn (stmt TableDefinition) explain(mut _ Connection, _ map[string]Value, _ time.D
 }
 
 // table_definition is a <table definition>: a list of table elements, or AS a
-// query (T172). IF NOT EXISTS isn't in the standard (V101-02).
+// query (T172). IF NOT EXISTS is not in the standard (V103-01).
 fn (mut p Parser) table_definition() !TableDefinition {
 	p.expect(token_create)!
 	p.expect(token_table)!
@@ -718,9 +723,9 @@ fn (mut p Parser) table_definition() !TableDefinition {
 	}
 }
 
-// at_as_subquery_columns reports whether the "(" that's next is a list of
-// column names followed by AS (the columns of an as_subquery_clause), rather
-// than the table elements.
+// at_as_subquery_columns reports whether the next "(" starts a list of column
+// names with AS after it (the columns of an as_subquery_clause), and not the
+// table elements.
 fn (mut p Parser) at_as_subquery_columns() bool {
 	mut i := 1
 	for p.peek_at(i) == token_literal_identifier || is_non_reserved_word(p.peek_at(i)) {
@@ -736,9 +741,9 @@ fn (mut p Parser) at_as_subquery_columns() bool {
 	return false
 }
 
-// as_subquery_clause is an <as subquery clause>. Its query doesn't need to be
-// in parentheses (V101-04), and without WITH DATA or WITH NO DATA, it's WITH
-// DATA (V101-03).
+// as_subquery_clause is an <as subquery clause>. Its query does not have to be
+// in parentheses (V103-02). Without WITH DATA or WITH NO DATA, it is WITH DATA
+// (V103-03).
 fn (mut p Parser) as_subquery_clause() !AsSubqueryClause {
 	mut columns := []Identifier{}
 	if p.accept(token_operator_left_paren) {
@@ -811,9 +816,9 @@ fn (mut p Parser) like_clause() !LikeClause {
 	}
 }
 
-// written_text is the text from the token at first to the token at last
-// (inclusive) as it was written, including any comments and white space
-// between them.
+// written_text returns the text from the token at first to the token at last
+// (inclusive) as the SQL has it. The text also has the comments and white space
+// between the tokens.
 fn (mut p Parser) written_text(first int, last int) string {
 	return p.text#[p.tokens[first].start..p.tokens[last].end]
 }

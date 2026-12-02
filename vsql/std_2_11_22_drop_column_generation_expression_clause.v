@@ -7,10 +7,10 @@ module vsql
 
 struct DropColumnGenerationExpressionClause {}
 
-// execute returns the column without its generation expression, so it's never
-// generated and values can be assigned to it. The existing rows keep the values
-// that were generated, and the column keeps its data type (even if it was
-// inferred from the expression) and constraints.
+// execute returns the column without its generation expression. Thus, vsql
+// does not generate its values, and a statement can set them. The rows keep
+// their generated values. The column keeps its data type (also when the data
+// type came from the expression) and its constraints.
 //
 // ISO/IEC 9075-2:2023, 11.12, <alter column definition>, Syntax Rules, 8
 // ISO/IEC 9075-2:2023, 11.22, <drop column generation expression clause>, General Rules, 1 and 2

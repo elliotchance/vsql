@@ -7,10 +7,12 @@ import net
 import os
 import time
 
-// Without a connect function every client opens db_file. A SELECT without a
-// FROM is allowed with select_without_from.
+// Without a connect function, each client opens db_file. With
+// select_without_from, the server adds "FROM singlerow" to a SELECT without a
+// FROM.
 fn test_server_db_file() ! {
-	// test_all has already removed sql_test_dir(), so this has its own.
+	// test_all removes sql_test_dir() before this test, so this test uses its
+	// own directory.
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-server-db-file-${os.getpid()}')
 	os.mkdir_all(dir)!
 	defer {
@@ -40,7 +42,7 @@ fn test_server_db_file() ! {
 	assert client2.query('SELECT * FROM t')!.rows == ['X: 123']
 }
 
-// A client that waits between statements isn't disconnected.
+// The server does not disconnect a client that waits between statements.
 fn test_server_idle_client() ! {
 	mut server := new_server(ServerOptions{
 		connect: fn (database string) !&Connection {
@@ -62,15 +64,15 @@ fn test_server_idle_client() ! {
 	assert conn.read_timeout() == net.infinite_timeout
 }
 
-// A client only gets an error (or is disconnected) when its database can't be
-// opened, it disconnects before sending its startup message or it disconnects
-// without saying goodbye. The server keeps running for other clients.
+// By default, a server listens on 127.0.0.1. Thus, only clients on the same
+// machine can connect. The host can be an IPv6 address without brackets. A
+// server cannot listen on an address that is not local.
 fn test_server_host() ! {
 	connect := fn (database string) !&Connection {
 		return open(':memory:')
 	}
 
-	// Only clients on the same machine can connect by default.
+	// By default, only clients on the same machine can connect.
 	mut local := new_server(ServerOptions{
 		connect: connect
 	})
@@ -95,7 +97,7 @@ fn test_server_host() ! {
 	}
 	assert ip6.address()! == '[::1]:${ip6.port()!}'
 
-	// 192.0.2.1 is reserved for documentation, so it can't be a local address.
+	// 192.0.2.1 is only for documentation, so it cannot be a local address.
 	mut remote := new_server(ServerOptions{
 		connect: connect
 		host:    '192.0.2.1'
@@ -107,10 +109,10 @@ fn test_server_host() ! {
 	}
 }
 
-// A query without a statement has an empty response from the server, even if
-// the option could change it into a statement. It's an error for the library,
-// see tests/std_2_5_2_bracketed_comments.sql. A query that can't be tokenized
-// isn't empty.
+// The server gives an empty response to a query without a statement, also when
+// select_without_from can change it into a statement. For the library, it is an
+// error (see tests/std_2_5_2_bracketed_comments.sql). A query that the lexer
+// cannot tokenize is not empty.
 fn test_server_empty_query() ! {
 	mut server := start_sql_test_server_with(ServerOptions{
 		select_without_from: true
@@ -158,8 +160,8 @@ fn test_server_parameter_status() ! {
 	assert client.query('VALUES 1')!.rows == ['COL1: 1']
 }
 
-// A client that disconnects in the middle of a transaction is rolled back. If
-// the rollback fails, the server only logs it.
+// If a client disconnects in the middle of a transaction, the server rolls back
+// the transaction. If the rollback fails, the server only logs the error.
 fn test_server_disconnect_rollback_fails() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-server-rollback-${os.getpid()}')
 	os.mkdir_all(dir)!
@@ -179,7 +181,8 @@ fn test_server_disconnect_rollback_fails() ! {
 	client.query('START TRANSACTION')!
 	client.query('INSERT INTO t (x) VALUES (1)')!
 
-	// The rollback locks the file, which fails once the client has gone.
+	// The rollback locks the file. After the client disconnects, the lock
+	// fails.
 	arm_fault('lock', 1)!
 	defer {
 		disarm_faults()
@@ -195,6 +198,14 @@ fn test_server_disconnect_rollback_fails() ! {
 	assert 'lock' !in faults.armed
 }
 
+// A client gets an error, or the server disconnects it, in these conditions:
+//
+// - The server cannot open its database.
+// - The server fails to accept it (the "accept" fault).
+//
+// A client can also disconnect before its startup message, or without a
+// Terminate message. In all of these conditions, the server continues to run
+// for the other clients.
 fn test_server_client_errors() ! {
 	mut server := start_sql_test_server_with(ServerOptions{
 		connect: fn (database string) !&Connection {
@@ -240,8 +251,8 @@ fn test_server_client_errors() ! {
 
 // verbose prints every message in and out of the server.
 fn test_server_verbose() ! {
-	// stdout can't be captured the same way on Windows, so the messages are
-	// only printed there.
+	// On Windows, the test cannot capture stdout in the same way, so the test
+	// only prints the messages there.
 	$if windows {
 		mut server := start_sql_test_server_with(ServerOptions{
 			connect: fn (database string) !&Connection {
@@ -281,8 +292,9 @@ fn test_server_verbose() ! {
 	assert client.query('VALUES 1')!.rows == ['COL1: 1']
 	client.close()
 
-	// The server logs the disconnect after the client has gone. The message and
-	// its newline may be written separately, so it waits for the whole line.
+	// The server logs the disconnect after the client disconnects. The server
+	// can write the message and its newline separately, so the test waits for
+	// the whole line.
 	mut stdout := ''
 	for _ in 0 .. 500 {
 		stdout = os.read_file(stdout_path)!
@@ -298,9 +310,9 @@ fn test_server_verbose() ! {
 	assert 'disconnected' in lines
 }
 
-// A client of a new server must not be accepted by a server that was stopped,
-// which is about to wait for a client when it's stopped. The file descriptor of
-// the old listener is reused by the new one.
+// A server that stops when it is about to wait for a client must not accept
+// a client of a new server. The new listener gets the file descriptor of the
+// old listener.
 fn test_server_stop_then_listen() ! {
 	for _ in 0 .. 200 {
 		mut old := start_sql_test_server_with(ServerOptions{
@@ -323,7 +335,7 @@ fn test_server_stop_then_listen() ! {
 		new.stop()!
 	}
 
-	// A server is stopped before it listens, or before it gets to serve.
+	// A server stops before it listens, or before it starts to serve.
 	mut unserved := new_server(ServerOptions{
 		connect: fn (database string) !&Connection {
 			return open(':memory:')
@@ -337,11 +349,11 @@ fn test_server_stop_then_listen() ! {
 	})
 	unserved.listen()!
 	unserved.stop()!
-	// Stopping it again does nothing.
+	// A second stop does nothing.
 	unserved.stop()!
 	unserved.serve()!
 
-	// A server on every interface is woken up on its loopback address.
+	// stop wakes up a server on all interfaces through its loopback address.
 	for host in ['0.0.0.0', '::'] {
 		mut every := start_sql_test_server_with(ServerOptions{
 			host:    host
@@ -384,7 +396,7 @@ fn test_server_ignore_pg_set() ! {
 	// Anything else still runs.
 	assert client.query('VALUES 1')!.error == ''
 
-	// Without the option it's a syntax error.
+	// Without the option, it is a syntax error.
 	mut plain := start_sql_test_server_with(ServerOptions{
 		connect: connect
 	})!
@@ -398,8 +410,10 @@ fn test_server_ignore_pg_set() ! {
 	assert plain_client.query('SET LOCAL search_path TO public')!.error.starts_with('error 42601: ')
 }
 
-// rewrite_pg_syntax changes the PostgreSQL type of a cast into an SQL type and
-// removes "pg_catalog." before a name, but not in quotes or comments.
+// rewrite_pg_syntax changes the PostgreSQL type of a cast into an SQL type, and
+// removes "pg_catalog." before a name. It also gives a type to a NULL column
+// without a type, and changes current_schema() into CURRENT_SCHEMA. It does not
+// change text in quotes or comments.
 fn test_rewrite_pg_syntax() {
 	for query, expected in {
 		'SELECT reltuples::int8 FROM pg_class':                           'SELECT reltuples::BIGINT FROM pg_class'
@@ -427,7 +441,7 @@ fn test_rewrite_pg_syntax() {
 	}
 }
 
-// With rewrite_pg_syntax, the server rewrites a query before it's run.
+// With rewrite_pg_syntax, the server changes a query before it runs it.
 fn test_server_rewrite_pg_syntax() ! {
 	connect := fn (database string) !&Connection {
 		return open(':memory:')
@@ -450,7 +464,7 @@ fn test_server_rewrite_pg_syntax() ! {
 		'X: 1',
 	]
 
-	// Without the option it's an error.
+	// Without the option, it is an error.
 	mut plain := start_sql_test_server_with(ServerOptions{
 		connect: connect
 	})!
@@ -464,8 +478,8 @@ fn test_server_rewrite_pg_syntax() ! {
 	assert plain_client.query('VALUES 1::int8')!.error != ''
 }
 
-// With lower_case_names, a column name without lower case letters is sent in
-// lower case, like a name that isn't quoted in PostgreSQL.
+// With lower_case_names, the server sends a column name without lower case
+// letters in lower case, like a name that is not quoted in PostgreSQL.
 fn test_server_lower_case_names() ! {
 	mut server := start_sql_test_server_with(ServerOptions{
 		lower_case_names: true
@@ -485,8 +499,8 @@ fn test_server_lower_case_names() ! {
 	]
 }
 
-// The functions and tables of PostgreSQL clients are only registered for the
-// clients of the server, not for any other connection.
+// Only the clients of the server get the functions and tables of PostgreSQL
+// clients. A different connection does not get them.
 fn test_pg_objects_only_for_server() ! {
 	mut db := open(':memory:')!
 	defer {
@@ -520,7 +534,8 @@ fn test_pg_objects_only_for_server() ! {
 }
 
 // start_extended_query_test starts a server for a test of the extended query
-// protocol, and connects a client to it with a table t that has 2 rows.
+// protocol. It connects a client to the server, and makes a table t that has 2
+// rows.
 fn start_extended_query_test() !(&Server, &PGTestClient) {
 	server := start_sql_test_server_with(ServerOptions{
 		connect:             fn (database string) !&Connection {
@@ -532,7 +547,7 @@ fn start_extended_query_test() !(&Server, &PGTestClient) {
 	mut client := new_pg_test_client(server.port()!, 'db')!
 	client.query('CREATE TABLE t (x INT, y VARCHAR(10))')!
 
-	// Each parameter is text, which is cast to its type, or NULL.
+	// Each parameter is text, which the statement casts to its type, or NULL.
 	client.parse('', 'INSERT INTO t (x, y) VALUES ($1, $2)', [])!
 	client.bind('', '', [], pg_test_text('1', 'a'), [])!
 	client.execute('', 0)!
@@ -553,7 +568,7 @@ fn test_server_extended_query() ! {
 		server.stop() or {}
 	}
 
-	// The second Bind of the same statement has no rows.
+	// The second Bind of the same statement returns no rows.
 	client.parse('', 'SELECT x, y FROM t WHERE x >= $1 ORDER BY x', [])!
 	client.bind('', '', [], pg_test_text('1'), [])!
 	client.describe(`P`, '')!
@@ -564,8 +579,8 @@ fn test_server_extended_query() ! {
 		'DataRow 1, a', 'DataRow 2, NULL', 'CommandComplete SELECT 2', 'BindComplete',
 		'CommandComplete SELECT 0', 'ReadyForQuery']
 
-	// A named statement is kept after a Sync, and can have many portals. Its
-	// parameters are described with their types.
+	// A named statement stays after a Sync, and can have many portals. The
+	// ParameterDescription gives the types of its parameters.
 	client.parse('s1', 'SELECT y FROM t WHERE x = $1', [])!
 	client.describe(`S`, 's1')!
 	client.bind('p1', 's1', [], pg_test_text('1'), [])!
@@ -583,9 +598,9 @@ fn test_server_extended_query() ! {
 	assert client.sync()! == ['BindComplete', 'DataRow a', 'CommandComplete SELECT 1', 'CloseComplete',
 		'CloseComplete', 'ErrorResponse 26000 prepared statement "s1" does not exist', 'ReadyForQuery']
 
-	// A statement that doesn't return rows has no columns. A parameter has the
-	// type that the client gave it, or the type from where it's used, or text
-	// if neither.
+	// A statement that does not return rows has no columns. A parameter has
+	// the type that the client gave it, or else the type from its place in the
+	// statement, or else text.
 	client.parse('', 'INSERT INTO t (x, y) VALUES ($1, $2)', [0, 25])!
 	client.describe(`S`, '')!
 	client.parse('', 'SELECT x FROM t WHERE x = $2', [])!
@@ -593,8 +608,9 @@ fn test_server_extended_query() ! {
 	assert client.sync()! == ['ParseComplete', 'ParameterDescription 23 25', 'NoData', 'ParseComplete',
 		'ParameterDescription 25 23', 'RowDescription X 23 0', 'ReadyForQuery']
 
-	// A parameter whose type can't be determined from where it's used is cast to
-	// the type that the client gave it, otherwise it's an error.
+	// If the place of a parameter does not give its type, the server casts it
+	// to the type that the client gave it. If there is no type, it is an
+	// error.
 	client.parse('', 'SELECT $1 AS a, CAST($2 AS INT) AS b', [23])!
 	client.bind('', '', [], pg_test_text('12', '34'), [])!
 	client.execute('', 0)!
@@ -603,8 +619,8 @@ fn test_server_extended_query() ! {
 		'CommandComplete SELECT 1',
 		'ErrorResponse 42601 syntax error: the data type of ?1 cannot be determined', 'ReadyForQuery']
 
-	// An Execute with a maximum number of rows is suspended until the next
-	// Execute. A portal is kept after a Sync in a transaction.
+	// An Execute with a maximum number of rows stops (PortalSuspended) until
+	// the next Execute. In a transaction, a portal stays after a Sync.
 	client.parse('', 'BEGIN', [])!
 	client.bind('', '', [], [], [])!
 	client.execute('', 0)!
@@ -618,7 +634,8 @@ fn test_server_extended_query() ! {
 	client.send(`Q`, pg_test_string('COMMIT'))!
 	assert client.replies(-1)! == ['CommandComplete COMMIT', 'ReadyForQuery']
 
-	// BEGIN is tagged BEGIN, like PostgreSQL, for the simple query protocol too.
+	// Like PostgreSQL, the tag of BEGIN is BEGIN, also for the simple query
+	// protocol.
 	client.send(`Q`, pg_test_string('BEGIN'))!
 	assert client.replies(-1)! == ['CommandComplete BEGIN', 'ReadyForQuery']
 	assert client.query('ROLLBACK')!.msg == 'ROLLBACK'
@@ -630,8 +647,8 @@ fn test_server_extended_query() ! {
 	assert client.sync()! == ['ReadyForQuery']
 }
 
-// An empty query and a PostgreSQL SET (see ServerOptions.ignore_pg_set) aren't
-// executed, the same as with the simple query protocol.
+// The server does not run an empty query or a PostgreSQL SET (see
+// ServerOptions.ignore_pg_set), the same as with the simple query protocol.
 fn test_server_extended_query_not_executed() ! {
 	mut server, mut client := start_extended_query_test()!
 	defer {
@@ -652,8 +669,8 @@ fn test_server_extended_query_not_executed() ! {
 		'ReadyForQuery']
 }
 
-// After an error, every message is ignored until the Sync, then the client can
-// carry on.
+// After an error, the server ignores all of the messages until the Sync. Then
+// the client can continue.
 fn test_server_extended_query_errors() ! {
 	mut server, mut client := start_extended_query_test()!
 	defer {
@@ -698,8 +715,8 @@ fn test_server_extended_query_errors() ! {
 }
 
 // A parameter or column of a BOOLEAN, SMALLINT, INTEGER, BIGINT, REAL or DOUBLE
-// PRECISION can be in PostgreSQL's binary format. A text type is the same in
-// binary, and any other type is always text.
+// PRECISION can be in the binary format of PostgreSQL. A text type is the same
+// in binary. All other types are always text.
 fn test_server_extended_query_binary() ! {
 	mut server, mut client := start_extended_query_test()!
 	defer {
@@ -749,8 +766,8 @@ fn test_server_extended_query_binary() ! {
 	assert client.sync()! == ['ParseComplete',
 		'ErrorResponse 0A000 binary format of parameter type 1082 is not supported', 'ReadyForQuery']
 
-	// Infinity and NaN aren't SQL values, in binary or text (which is only a
-	// number if it's a numeric literal).
+	// Infinity and NaN are not SQL values, in binary or text. Text is a number
+	// only if it is a numeric literal.
 	client.parse('f', 'VALUES ROW($1, $2)', [700, 701])!
 	assert client.sync()! == ['ParseComplete', 'ReadyForQuery']
 	for h in [['7fc00000', '3ff0000000000000'], ['3f800000', '7ff0000000000000'],
@@ -772,9 +789,8 @@ fn test_server_extended_query_binary() ! {
 	}
 }
 
-// A TIME or TIMESTAMP is sent in PostgreSQL's text format: a space between the
-// date and time, no trailing zeros in the fractional seconds, and a time zone
-// such as "+05:30", or "+05" for whole hours.
+// The server sends a TIME or TIMESTAMP in the text format of PostgreSQL (see
+// pg_time_text).
 fn test_server_time_format() ! {
 	mut server, mut client := start_extended_query_test()!
 	defer {

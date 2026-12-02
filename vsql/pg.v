@@ -1,5 +1,5 @@
-// pg.v contains the PostgreSQL protocol and some compatability functions that
-// are used when PostgreSQL clients are connecting.
+// pg.v has the PostgreSQL protocol, and the functions and tables that
+// PostgreSQL clients use when they connect.
 
 module vsql
 
@@ -12,11 +12,11 @@ import net
 struct PGConn {
 mut:
 	conn net.TcpConn
-	// out holds the messages that haven't been sent yet. They're sent together
-	// by flush(), rather than with a write for every field.
+	// out holds the messages that the server did not send yet. flush() sends
+	// them together, not with a write for each field.
 	out []u8
-	// in holds what has been received but not read yet, so that reading each
-	// field doesn't need its own read from the connection.
+	// in holds the bytes that the server received but did not read yet. Thus,
+	// each field does not need its own read from the connection.
 	in []u8
 	// lower_case_names sends column names in lower case, see
 	// ServerOptions.lower_case_names.
@@ -29,23 +29,23 @@ fn new_pg_conn(conn net.TcpConn) &PGConn {
 	}
 }
 
-// flush sends the messages that have been written.
+// flush sends the messages that the server wrote since the last flush.
 fn (mut c PGConn) flush() ! {
 	c.conn.write(c.out) or { return error('cannot write to tcp connection: ${err}') }
 	c.out = []u8{}
 }
 
-// accept reads the startup message and returns the database name the client
-// connected with (which may be empty). The client must then be sent
-// write_ready().
+// accept reads the startup message and returns the database name that the
+// client connected with (which can be empty). Then, send write_ready() to the
+// client.
 fn (mut c PGConn) accept() !string {
-	// The startup message also has the basic credentials, but we don't check
-	// any of that.
+	// The startup message also has the user name, but the server does not
+	// check it.
 	return c.read_startup_message()
 }
 
-// write_ready lets the client know the auth is fine and we're ready for
-// queries.
+// write_ready tells the client that the authentication is correct, and that
+// the server is ready for queries.
 fn (mut c PGConn) write_ready() ! {
 	c.write_authentication_ok()!
 	for name, value in pg_parameters {
@@ -77,8 +77,8 @@ fn (mut c PGConn) write_parameter_status(name string, value string) ! {
 	c.write_string(value)!
 }
 
-// write_backend_key_data sends the key that a client would use to cancel a
-// query. Cancelling isn't supported, so the key is always zero.
+// write_backend_key_data sends the key that a client uses to cancel a query.
+// The server cannot cancel a query, so the key is always zero.
 fn (mut c PGConn) write_backend_key_data() ! {
 	c.write_byte(`K`)!
 	c.write_int32(12)!
@@ -91,8 +91,8 @@ fn (mut c PGConn) write_result(result Result) ! {
 	// always describes its columns, even when there are no rows.
 	if result.msg == '' {
 		c.write_row_description(result.columns, [])!
-		// Iterating the Result itself (rather than its rows) generates invalid C
-		// with the V3 compiler.
+		// A loop over the Result itself (not its rows) makes invalid C with the
+		// V3 compiler.
 		for row in result.rows {
 			c.write_data_row(result.columns, row, [])!
 		}
@@ -106,7 +106,7 @@ fn (mut c PGConn) write_error_result(err IError) ! {
 }
 
 // write_notice sends a warning, such as when a CAST truncates a string. A
-// completion condition that isn't a warning (02000 no data) is a NOTICE.
+// completion condition that is not a warning (02000 no data) is a NOTICE.
 fn (mut c PGConn) write_notice(warning IError) ! {
 	severity := if warning is SQLState02000 { 'NOTICE' } else { 'WARNING' }
 	c.write_error_or_notice(`N`, severity, warning)!
@@ -117,7 +117,7 @@ fn (mut c PGConn) write_notice(warning IError) ! {
 fn (mut c PGConn) write_error_or_notice(msg_type u8, severity string, err IError) ! {
 	c.write_byte(msg_type)!
 
-	// Errors that aren't a SQLState (code 0) are reported as internal_error.
+	// An error that is not an SQLState (code 0) is an internal_error (XX000).
 	sqlstate := if err.code() == 0 { 'XX000' } else { sqlstate_from_int(err.code()) }
 
 	mut msg_len := 4 // self
@@ -139,9 +139,9 @@ fn (mut c PGConn) write_error_or_notice(msg_type u8, severity string, err IError
 	c.write_byte(0)!
 }
 
-// pg_command_tag is the tag sent in CommandComplete. It's the same as the
-// Result msg, except an INSERT tag also has an OID (always 0), like
-// "INSERT 0 3". A query is "SELECT" and the number of rows.
+// pg_command_tag is the tag that CommandComplete sends. It is the same as the
+// Result msg, but an INSERT tag also has an OID (always 0), such as
+// "INSERT 0 3". The tag of a query is "SELECT" and the number of rows.
 fn pg_command_tag(result Result) string {
 	if result.msg == '' {
 		return 'SELECT ${result.rows.len}'
@@ -174,8 +174,8 @@ fn (mut c PGConn) read_byte() !u8 {
 	return c.read_bytes(1)![0]
 }
 
-// read_bytes returns the next n bytes, waiting for them if they haven't been
-// received yet.
+// read_bytes returns the next n bytes. If the server did not receive them
+// yet, it waits for them.
 fn (mut c PGConn) read_bytes(n int) ![]u8 {
 	for c.in.len < n {
 		mut buf := []u8{len: 4096}
@@ -195,26 +195,24 @@ fn (mut c PGConn) read_bytes(n int) ![]u8 {
 fn (mut c PGConn) read_startup_message() !string {
 	msg_len := c.read_int32()!
 
-	// We read the version, but we don't enforce it. Let's hope the client is
-	// using a client that know how to talk to PostgreSQL 7.4+. Use "<< 16" to
-	// get the significant part of the version.
+	// The server reads the version of the protocol, but does not check it. The
+	// client must use version 3, which is the protocol of PostgreSQL 7.4 and
+	// later. The major version is "version >> 16".
 	version := c.read_int32()!
 
-	// This is a magic number for SSLRequest message type (instead of a
-	// StartupMessage).
+	// This code is an SSLRequest, not a StartupMessage.
 	if version == 80877103 {
-		// The server then responds with a single byte containing S or N,
-		// indicating that it is willing or unwilling to perform SSL,
-		// respectively.
+		// The server replies with one byte: S if it accepts SSL, or N if it
+		// does not. The server does not accept SSL, so it sends N.
 		c.write_byte(`N`)!
 		c.flush()!
 
-		// It will then expect a StartupMessage.
+		// Then, the client sends a StartupMessage.
 		return c.read_startup_message()
 	}
 
-	// Read all the key/value pairs, such as user, database, etc. A zero byte is
-	// required after the last pair (hence the - 1).
+	// Read all the name and value pairs, such as user and database. A zero
+	// byte must follow the last pair (thus, the "- 1").
 	mut database := ''
 	mut n := 8
 	for n < msg_len - 1 {
@@ -234,7 +232,8 @@ fn (mut c PGConn) read_startup_message() !string {
 }
 
 fn (mut c PGConn) read_query() !string {
-	// Read the length, but ignore since we're reading a NULL terminated string.
+	// Read the length, but do not use it, because the string ends with a zero
+	// byte.
 	c.read_int32()!
 	query, _ := c.read_string()!
 
@@ -254,8 +253,8 @@ fn (mut c PGConn) read_message() !PGMessage {
 	}
 }
 
-// PGMessage is a message that has been received, which is read one field at a
-// time. A field that goes past the end of the message is an error.
+// PGMessage is a message that the server received. The server reads it one
+// field at a time. A field that goes past the end of the message is an error.
 struct PGMessage {
 	body []u8
 mut:
@@ -366,11 +365,16 @@ fn (mut c PGConn) write_row_description(columns []Column, formats []int) ! {
 	}
 }
 
-// pg_format is the format code of a column at a position: 0 for text and 1 for
-// binary. formats are the format codes that the client asked for in a Bind
-// message: none means that every column is text, and one code is for every
-// column. Only the types of pg_binary_types are sent in binary, any other is
-// text, which the client knows from the RowDescription.
+// pg_format is the format code of the column at position i: 0 for text and 1
+// for binary. formats are the format codes that the client asked for in a
+// Bind message:
+//
+// - No code means that all of the columns are text.
+// - One code is for all of the columns.
+// - Else, there is one code for each column.
+//
+// The server sends only the types of pg_binary_types in binary. All other types
+// are text, and the RowDescription tells this to the client.
 fn pg_format(formats []int, i int, typ SQLType) int {
 	format := if formats.len == 1 {
 		formats[0]
@@ -383,8 +387,8 @@ fn pg_format(formats []int, i int, typ SQLType) int {
 	return if format == 1 && typ in pg_binary_types { 1 } else { 0 }
 }
 
-// pg_binary_types are the types that can be sent in binary, which is the same
-// as PostgreSQL's binary format of each of them (see pg_binary).
+// pg_binary_types are the types that the server can send in binary. The binary
+// format of each type is the same as the format of PostgreSQL (see pg_binary).
 const pg_binary_types = [SQLType.is_boolean, .is_smallint, .is_integer, .is_bigint, .is_real,
 	.is_double_precision]
 
@@ -417,8 +421,9 @@ fn (mut c PGConn) write_data_row(columns Columns, row Row, formats []int) ! {
 	}
 }
 
-// pg_text is the text of a value that's sent to a client: none for NULL, and
-// "t" or "f" for a BOOLEAN, like PostgreSQL. JDBC only reads "t" as TRUE.
+// pg_text is the text of a value that the server sends to a client, or none
+// for NULL. Like PostgreSQL, a BOOLEAN is "t" or "f" (JDBC reads only "t" as
+// TRUE). A TIME or TIMESTAMP is in the format of pg_time_text.
 fn pg_text(v Value) ?string {
 	if v.is_null {
 		return none
@@ -434,9 +439,12 @@ fn pg_text(v Value) ?string {
 	return v.str()
 }
 
-// pg_time_text is a TIME or TIMESTAMP in PostgreSQL's text format (DateStyle
-// ISO): a space between the date and the time, fractional seconds without
-// trailing zeros, and a time zone such as "+05:30", or "+05" for whole hours.
+// pg_time_text is a TIME or TIMESTAMP in the text format of PostgreSQL
+// (DateStyle ISO):
+//
+// - A space between the date and the time.
+// - No zeros at the end of the fractional seconds.
+// - A time zone such as "+05:30", or "+05" for whole hours.
 fn pg_time_text(t Time) string {
 	mut s := t.str_time()
 	fraction := t.str_fractional_seconds(t.typ.size).trim_right('0')
@@ -461,8 +469,8 @@ fn pg_time_text(t Time) string {
 	return s
 }
 
-// pg_value is a value as it's sent to a client in a format (see pg_format), or
-// none for NULL.
+// pg_value is a value as the server sends it to a client in a format (see
+// pg_format), or none for NULL.
 fn pg_value(v Value, format int) ?[]u8 {
 	text := pg_text(v)?
 	if format == 1 {
@@ -472,8 +480,9 @@ fn pg_value(v Value, format int) ?[]u8 {
 	return text.bytes()
 }
 
-// pg_binary is the binary format of a value of one of the pg_binary_types:
-// big-endian integers and IEEE 754 numbers, and 1 or 0 for a BOOLEAN.
+// pg_binary is the binary format of a value of one of the pg_binary_types.
+// Integers are big-endian, REAL and DOUBLE PRECISION are IEEE 754 numbers, and
+// a BOOLEAN is 1 or 0.
 fn pg_binary(v Value) []u8 {
 	mut b := []u8{len: pg_type_of(v.typ.typ).len}
 	match v.typ.typ {
@@ -543,10 +552,11 @@ fn (mut c PGConn) close() ! {
 }
 
 // register_pg_functions registers the functions that PostgreSQL clients use,
-// unless the connection already has them (such as from ServerOptions.connect).
-// They're only registered for the clients of the server (and the SQL tests
-// with the "postgresql" directive), and are flagged as PostgreSQL functions
-// (see pg_functions).
+// if the connection does not have them already (such as from
+// ServerOptions.connect). Only the clients of the server (and the SQL tests
+// with the "postgresql" directive) get them, through
+// Connection.register_postgresql. The flagger reports each one as a
+// PostgreSQL function (see pg_functions).
 fn register_pg_functions(mut db Connection, database string) ! {
 	// current_database() is the database that the client connected with.
 	datname := pg_database_name(database)
@@ -563,8 +573,9 @@ fn register_pg_functions(mut db Connection, database string) ! {
 	}
 }
 
-// pg_database_name is the name of the only database (see pg_database): the one
-// that the client connected with, which is ignored (see Server.connect).
+// pg_database_name is the name of the only database (see pg_database). It is
+// the name that the client connected with, or "vsql" if it is empty. Only a
+// ServerOptions.connect function can use the name to choose the database.
 fn pg_database_name(database string) string {
 	return if database == '' { 'vsql' } else { database }
 }
@@ -574,10 +585,14 @@ struct PGFunction {
 	feature string
 }
 
-// pg_functions are the PostgreSQL functions, by prototype. Every object is
-// owned by the only user (see pg_get_userbyid), there are no comments, the
-// sizes aren't known, and pg_proc is empty, so there are no arguments to
-// describe.
+// pg_functions are the PostgreSQL functions, by prototype. The values that
+// they return are fixed:
+//
+// - The only user (see pg_get_userbyid) owns all of the objects.
+// - There are no comments (NULL).
+// - The sizes and statistics are not known (NULL).
+// - pg_proc is empty, so there are no arguments to describe.
+// - A definition (such as of an index or constraint) is empty.
 const pg_functions = {
 	'version() varchar':                                                             PGFunction{pg_version, vsql_pg_version}
 	'current_setting(setting_name varchar) varchar':                                 PGFunction{pg_current_setting, vsql_pg_current_setting}
@@ -611,7 +626,7 @@ fn pg_format_type_func(_ FunctionContext, args []Value) !Value {
 	return new_varchar_value(pg_format_type(int(args[0].as_int()), typmod))
 }
 
-// pg_get_expr returns the expression (see pg_attrdef) as it is.
+// pg_get_expr returns the expression (see pg_attrdef) with no change.
 fn pg_get_expr(_ FunctionContext, args []Value) !Value {
 	return args[0]
 }
@@ -636,20 +651,22 @@ fn pg_version(_ FunctionContext, _ []Value) !Value {
 	return new_varchar_value('PostgreSQL 9.3.10 on x86_64-unknown-linux-gnu, compiled by gcc (Ubuntu 4.8.2-19ubuntu1) 4.8.2, 64-bit')
 }
 
+// pg_current_setting returns server_version_num (90310, see pg_parameters)
+// for all of the settings.
 fn pg_current_setting(_ FunctionContext, _ []Value) !Value {
 	return new_varchar_value('90310')
 }
 
 // register_pg_virtual_tables registers the tables that PostgreSQL clients
-// read, unless the connection already has a table with the same name. Like
-// register_pg_functions, they're only registered for PostgreSQL clients, and
-// each is flagged (see pg_table_features).
+// read, if the connection does not have a table with the same name already.
+// Like register_pg_functions, only PostgreSQL clients get them. The flagger
+// reports each table (see pg_table_features).
 fn register_pg_virtual_tables(mut db Connection, database string) ! {
 	datname := pg_database_name(database)
 
-	// The rest are the parts of PostgreSQL's system catalog that clients read
-	// to list the schemas and tables. Each object has an oid from its position
-	// (see pg_oids), so the tables can be joined.
+	// The tables are the parts of the system catalog of PostgreSQL that
+	// clients read to list the schemas and tables. Each object has an oid from
+	// its position (see pg_oids), so a query can join the tables.
 	c := db.catalog()
 	pg_tables := {
 		'CREATE VIRTUAL TABLE pg_database (oid INTEGER, datname VARCHAR(255), datdba INTEGER, encoding INTEGER, datcollate VARCHAR(255), datctype VARCHAR(255), datistemplate BOOLEAN, datallowconn BOOLEAN, datconnlimit INTEGER, datlastsysoid INTEGER, datfrozenxid INTEGER, datminmxid INTEGER, dattablespace INTEGER, datacl VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                 fn [datname] (mut t VirtualTable) ! {
@@ -673,8 +690,8 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 			}
 			t.done()
 		}
-		// relkind is 'r' for a table, or 'v' for a view (including the views
-		// of the INFORMATION_SCHEMA). The number of rows isn't known (-1).
+		// relkind is 'r' for a table, or 'v' for a view (also the views of the
+		// INFORMATION_SCHEMA). The number of rows is not known (-1).
 		'CREATE VIRTUAL TABLE pg_class (oid INTEGER, relname VARCHAR(255), relnamespace INTEGER, relkind VARCHAR(1), relowner INTEGER, reltuples BIGINT, reltype INTEGER, reloftype INTEGER, relam INTEGER, relfilenode INTEGER, reltablespace INTEGER, relpages INTEGER, relallvisible INTEGER, reltoastrelid INTEGER, relhasindex BOOLEAN, relisshared BOOLEAN, relpersistence VARCHAR(1), relnatts INTEGER, relchecks INTEGER, relhasoids BOOLEAN, relhaspkey BOOLEAN, relhasrules BOOLEAN, relhastriggers BOOLEAN, relhassubclass BOOLEAN, relrowsecurity BOOLEAN, relforcerowsecurity BOOLEAN, relispopulated BOOLEAN, relreplident VARCHAR(1), relispartition BOOLEAN, relfrozenxid INTEGER, relminmxid INTEGER, relacl VARCHAR(255), reloptions VARCHAR(255), relpartbound VARCHAR(255))': fn [c] (mut t VirtualTable) ! {
 			namespaces, tables := pg_oids(c, mut t.conn)
 			for table in c.information_schema_tables(mut t.conn) {
@@ -721,7 +738,8 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 			}
 			t.done()
 		}
-		// The defaults of the columns. pg_get_expr returns adbin as it is.
+		// The defaults of the columns. pg_get_expr returns adbin with no
+		// change.
 		'CREATE VIRTUAL TABLE pg_attrdef (oid INTEGER, adrelid INTEGER, adnum INTEGER, adbin VARCHAR(4000), adsrc VARCHAR(4000))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                fn [c] (mut t VirtualTable) ! {
 			_, tables := pg_oids(c, mut t.conn)
 			for table in c.information_schema_tables(mut t.conn) {
@@ -798,7 +816,7 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 		// There are no comments (pg_description and pg_shdescription),
 		// dependencies (pg_depend), enums (pg_enum) or functions (pg_proc) to
 		// describe. A classoid is the name of the table, like the regclass that
-		// it's compared with (see pg_type_name).
+		// a query compares it with (see pg_type_name).
 		'CREATE VIRTUAL TABLE pg_description (objoid INTEGER, classoid VARCHAR(255), objsubid INTEGER, description VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                pg_empty_table
 		'CREATE VIRTUAL TABLE pg_shdescription (objoid INTEGER, classoid VARCHAR(255), description VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                pg_empty_table
 		'CREATE VIRTUAL TABLE pg_depend (classid INTEGER, objid INTEGER, objsubid INTEGER, refclassid INTEGER, refobjid INTEGER, refobjsubid INTEGER, deptype VARCHAR(1))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       pg_empty_table
@@ -892,7 +910,7 @@ const pg_types = [
 ]
 
 // pg_type_of is the PostgreSQL type of an SQL type. A type that PostgreSQL
-// doesn't have (or that's sent differently) is text.
+// does not have (or that has a different text format) is text.
 fn pg_type_of(t SQLType) PGType {
 	oid := match t {
 		.is_boolean { 16 }
@@ -916,9 +934,13 @@ fn pg_type_of(t SQLType) PGType {
 	return pg_types.filter(it.oid == oid)[0]
 }
 
-// pg_typmod is the type modifier of a column: the length of a character string
-// or the precision and scale of a number (each plus 4), the precision of a TIME
-// or TIMESTAMP, otherwise -1.
+// pg_typmod is the type modifier of a column:
+//
+// - The length of a character string, plus 4.
+// - The precision and scale of a DECIMAL or NUMERIC, as
+//   "((precision << 16) | scale) + 4".
+// - The precision of the fractional seconds of a TIME or TIMESTAMP.
+// - Else, -1 (also for a type that has no length or precision).
 fn pg_typmod(t Type) int {
 	return match t.typ {
 		.is_time_without_time_zone, .is_time_with_time_zone, .is_timestamp_without_time_zone,
@@ -957,7 +979,8 @@ fn pg_format_type(oid int, typmod int) string {
 		else { '???' }
 	}
 	if oid in [1083, 1114, 1184, 1266] && typmod >= 0 {
-		// The precision goes before "with/without time zone", and isn't plus 4.
+		// The precision goes before "with time zone" or "without time zone",
+		// and it is not plus 4.
 		words := name.split_nth(' ', 2)
 		return '${words[0]}(${typmod}) ${words[1]}'
 	}
@@ -971,8 +994,8 @@ fn pg_format_type(oid int, typmod int) string {
 	return '${name}(${typmod - 4})'
 }
 
-// pg_table_features are the features of the tables of register_pg_virtual_tables
-// other than pg_database, by name.
+// pg_table_features are the features of the tables of
+// register_pg_virtual_tables, by name.
 const pg_table_features = {
 	'pg_database':             vsql_pg_database
 	'pg_namespace':            vsql_pg_namespace
@@ -1011,13 +1034,13 @@ const pg_table_features = {
 const pg_user_oid = 10
 
 // pg_oids returns the oids of the schemas (by name) and of the tables (by
-// storage_id) for the PostgreSQL system catalog. The schemas come first, then
-// the tables, in the order of information_schema_tables, starting at 16384 like
-// the objects that a PostgreSQL user creates.
+// storage_id) for the PostgreSQL system catalog. The oids start at 16384, like
+// the objects that a PostgreSQL user creates. The schemas come first (ordered
+// by name), and then the tables (in the order of information_schema_tables).
 fn pg_oids(c &CatalogConnection, mut conn Connection) (map[string]int, map[string]int) {
 	mut names := c.storage.schemas.keys()
-	// A file from before the VSQL schema could already have a schema with
-	// that name.
+	// A file from before the VSQL schema can have a schema with that name
+	// already.
 	for name in system_schema_names {
 		if name !in names {
 			names << name

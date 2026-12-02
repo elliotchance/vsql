@@ -1852,7 +1852,8 @@ ServerOptions
 
       :vfield:`select_without_from <ServerOptions.select_without_from>` adds "FROM singlerow" to a query that has a SELECT
       but no FROM. This is not valid SQL, but many PostgreSQL clients send it.
-      The server creates the singlerow table if it does not exist.
+      The server creates the singlerow table if it does not exist. vsql can
+      also run a SELECT without a FROM itself (V201-01).
 
    .. vfield:: ServerOptions.ignore_pg_set bool
 

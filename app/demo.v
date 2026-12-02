@@ -150,7 +150,7 @@ fn write_demo(mut sb strings.Builder, payload ImportPayload) {
 		selected := if demo.key == payload.demo { ' selected' } else { '' }
 		sb.write_string('<option value="${html_escape(demo.key)}" data-schema="${html_escape(demo.default_schema)}" data-url="${html_escape(demo.url)}"${selected}>${html_escape(demo.name)}</option>')
 	}
-	sb.write_string('</select></label>')
+	sb.write_string('</select>${docs_link('https://vsql.readthedocs.io/en/latest/app.html#demo-data', 'Demo Data')}</label>')
 	for demo in demo_data {
 		hidden := if demo.key == payload.demo { '' } else { ' hidden' }
 		sb.write_string('<p class="demo-description" data-demo="${html_escape(demo.key)}"${hidden}>${html_escape(demo.description)} The latest version is downloaded from <a href="${html_escape(demo.project)}" target="_blank" rel="noopener">${html_escape(demo.project.trim_string_left('https://'))}</a> (about ${html_escape(demo.size)}).</p>')

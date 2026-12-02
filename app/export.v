@@ -504,7 +504,7 @@ fn (a &App) write_export(mut sb strings.Builder, mut conn vsql.Connection, tab T
 	payload := json2.decode[ExportPayload](tab.payload)!
 	objects := a.export_objects(mut conn, tab.catalog)!
 	command := export_command(payload, objects, a.db_path(tab.catalog))
-	sb.write_string('<div class="export"><div class="export-command"><pre class="sql">${html_escape(command.str())}</pre>')
+	sb.write_string('<div class="export"><div class="export-command">${docs_link('https://vsql.readthedocs.io/en/latest/cli-out.html', 'vsql out')}<pre class="sql">${html_escape(command.str())}</pre>')
 	sb.write_string('<button type="button" class="copy-command">Copy</button></div>')
 	if result.error != '' {
 		sb.write_string('<p class="error">${html_escape(result.error)}</p>')

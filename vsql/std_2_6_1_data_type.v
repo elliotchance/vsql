@@ -26,25 +26,26 @@ const max_character_length = 10485760
 const max_binary_length = max_character_length
 
 // max_large_object_length is the maximum <large object length> of a CHARACTER
-// LARGE OBJECT or BINARY LARGE OBJECT (6.1 Syntax Rule 17). It's also the length
-// of one without a <large object length> (a size of 0, 6.1 Syntax Rule 10). A
-// row is smaller than this, so a value is limited by the size of a row (see
-// max_row_size).
+// LARGE OBJECT or BINARY LARGE OBJECT (6.1 Syntax Rule 17). It is also the
+// length of a large object without a <large object length> (a size of 0, 6.1
+// Syntax Rule 10). A row is smaller than this, so the size of a row is the
+// real limit of a value (see max_row_size).
 const max_large_object_length = max_i32
 
 // max_numeric_precision is the maximum <precision> of a NUMERIC or DECIMAL (6.1
-// Syntax Rule 25). It's also the precision of a NUMERIC or DECIMAL that doesn't
-// specify one (6.1 Syntax Rule 20), see Type.numeric_precision.
+// Syntax Rule 25). It is also the precision of a NUMERIC or DECIMAL without a
+// precision (6.1 Syntax Rule 20). See Type.numeric_precision.
 const max_numeric_precision = 1000
 
 // max_float_precision is the maximum <precision> of a FLOAT (6.1 Syntax Rule
-// 29). A FLOAT is always a DOUBLE PRECISION, which has a binary precision of 53.
+// 29). A FLOAT is always a DOUBLE PRECISION, which has a binary precision of
+// 53.
 const max_float_precision = 53
 
 // check_data_type returns an error if a declared type is larger than the
-// maximum allowed. It's checked when a statement declares the type (such as
-// CREATE TABLE or CAST) rather than by the parser, so that a table definition
-// read from the file is never rejected.
+// maximum. vsql checks this when a statement declares the type (such as CREATE
+// TABLE or CAST), not in the parser. Thus vsql never rejects a table
+// definition that it reads from the file.
 fn check_data_type(t Type) ! {
 	match t.typ {
 		.is_character, .is_varchar {
@@ -71,11 +72,11 @@ fn check_data_type(t Type) ! {
 	}
 }
 
-// parse_type_with_length is used for a data type with an explicit <length>,
-// which must be greater than 0 (6.1 Syntax Rule 4).
+// parse_type_with_length is for a data type with an explicit <length>, which
+// must be greater than 0 (6.1 Syntax Rule 4).
 //
-// A length that ends with " OCTETS" is in octets (T062), otherwise it's in
-// characters. The length of a BINARY or BINARY VARYING is in octets, and is
+// A length that ends with " OCTETS" is in octets (T062). If not, it is in
+// characters. The length of a BINARY or BINARY VARYING is in octets, and it is
 // part of its data type descriptor (with its name).
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, General Rules, 13
@@ -92,8 +93,8 @@ fn parse_type_with_length(name string, length string) !Type {
 
 // large_object_length is the numeric value of a <large object length> with a
 // <multiplier> of scale (see the multiplier grammar), as a string. A value
-// that's too large for an i64 is max_i64, which is too large for any type
-// anyway (see parse_large_object_type).
+// that is too large for an i64 becomes max_i64, which is also too large for all
+// types (see parse_large_object_type).
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 11.b
 fn large_object_length(digits string, scale u64) string {
@@ -107,7 +108,7 @@ fn large_object_length(digits string, scale u64) string {
 
 // parse_large_object_type is a CHARACTER LARGE OBJECT or BINARY LARGE OBJECT
 // with an explicit <large object length>, which must be from 1 to the maximum
-// length. It's checked when it's parsed, since a longer length doesn't fit in
+// length. The parser checks the length, because a longer length does not fit in
 // the type. Like parse_type_with_length, a length that ends with " OCTETS" is
 // in octets (T062).
 //
@@ -172,13 +173,14 @@ fn check_fractional_seconds_precision(name string, prec string) ! {
 	}
 }
 
-// check_noncharacters raises 22029 if s contains a Unicode noncharacter (U+FDD0
-// to U+FDEF, and the last two code points of each plane). The only character
-// set is UTF8, which is a UCS repertoire, so a character string can't have one.
+// check_noncharacters returns a 22029 error if s has a Unicode noncharacter
+// (U+FDD0 to U+FDEF, and the last two code points of each plane). The only
+// character set is UTF8, which is a UCS repertoire. Thus a character string
+// cannot have a noncharacter.
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, General Rules, 2
 fn check_noncharacters(s string) ! {
-	// runes_iterator doesn't need 4 bytes for each byte of a long string, like
+	// runes_iterator does not need 4 bytes for each byte of a long string, but
 	// runes() does.
 	for r in s.runes_iterator() {
 		if (r >= 0xFDD0 && r <= 0xFDEF) || (u32(r) & 0xFFFE) == 0xFFFE {
@@ -306,9 +308,9 @@ fn (mut p Parser) data_type() !Type {
 			return new_type('DATE', 0, 0)
 		}
 		token_time, token_timestamp {
-			// A WITH after TIME or TIMESTAMP is always the start of WITH TIME
-			// ZONE, rather than the WITH DATA of a CREATE TABLE AS whose query
-			// ends with a "::TIME" (see %prec TIME_TYPE in grammar.y).
+			// A WITH or WITHOUT after TIME or TIMESTAMP is always the start of
+			// WITH TIME ZONE or WITHOUT TIME ZONE. It is never the WITH DATA of
+			// a CREATE TABLE AS with a query that ends with "::TIME".
 			is_time := token == token_time
 			mut precision := if is_time { '0' } else { '6' }
 			if p.accept(token_operator_left_paren) {

@@ -6,20 +6,22 @@ module vsql
 import math
 import math.big
 
-// The concept is described by ISO/IEC 9075-1:2023, 4.6.3.1, Numeric types.
+// ISO/IEC 9075-1:2023, 4.6.3.1, Numeric types
 
-// These are used for encoding certain aspects for storage. 1 << 0 was for a
-// NULL, which is never stored as a Numeric (see Value.is_null).
+// numeric_is_zero and numeric_is_negative are the flags of a Numeric in the
+// file (see Numeric.bytes). 1 << 0 was for a NULL, but vsql never stores a
+// NULL as a Numeric (see Value.is_null).
 const numeric_is_zero = u8(1 << 1)
 const numeric_is_negative = u8(1 << 2)
 
 struct Numeric {
-	// typ contains the precision and scale that affect calculations.
+	// typ has the precision and scale, which change the calculations.
 	typ Type
-	// numerator contains the sign (+/-) and may be zero, however, you should
-	// always test the denominator for an actual zero.
+	// numerator has the sign (+/-). It is zero for the value zero (see
+	// is_zero).
 	numerator big.Integer
-	// denominator will not be negative. It may be zero to represent a zero value.
+	// denominator is never negative. Usually it is 10^scale (see
+	// normalize_denominator).
 	denominator big.Integer
 }
 
@@ -38,7 +40,7 @@ fn new_numeric_from_f64(x f64) Numeric {
 }
 
 // new_numeric_from_i64 is the same as new_numeric_from_string(x.str()): x with
-// as many digits as it has, and no scale, without parsing a string.
+// all of its digits, and no scale. But it does not parse a string.
 fn new_numeric_from_i64(x i64) Numeric {
 	mut rest := if x < 0 { u64(-(x + 1)) + 1 } else { u64(x) }
 	mut digits := 1
@@ -54,11 +56,11 @@ fn new_numeric_from_i64(x i64) Numeric {
 	}
 }
 
-// NOTE: numeric value is expected to be well formed.
-// shift_exponent is the same number as x without its exponent, by moving the
-// decimal point so that no digits are lost. A value can't have more digits than
-// max_numeric_precision, so an exponent past that isn't valid and is 0, the same
-// as any other string that isn't a number.
+// shift_exponent is the same number as x, without its exponent. It moves the
+// decimal point, so no digits are lost. x must be a valid number. A value
+// cannot have more digits than max_numeric_precision. Thus an exponent larger
+// than that is not valid, and the result is 0, the same as for all other
+// strings that are not numbers.
 fn shift_exponent(x string) string {
 	at := x.index_any('eE')
 	exponent := x[at + 1..].int()
@@ -139,7 +141,7 @@ fn (n Numeric) bytes() []u8 {
 	}
 	buf.write_u8(flags)
 
-	// If the value is 0 we don't need to encode anything further.
+	// If the value is 0, there is no more data to write.
 	if flags & numeric_is_zero != 0 {
 		return buf.bytes()
 	}
@@ -209,8 +211,8 @@ fn (n Numeric) neg() Numeric {
 fn (n Numeric) f64() f64 {
 	x := n.numerator.str().f64() / n.denominator.str().f64()
 
-	// The numerator and denominator of a large scale can both be infinity, even
-	// when the number isn't, which would be NaN.
+	// For a large scale, the numerator and the denominator can both be
+	// infinity, but the number is not. Their division gives NaN.
 	if math.is_nan(x) {
 		return n.str().f64()
 	}
@@ -243,7 +245,7 @@ fn (n Numeric) divide(n2 Numeric) !Numeric {
 		return sqlstate_22012() // division by zero
 	}
 
-	// The denominator can't be negative, so the sign moves to the numerator.
+	// The denominator cannot be negative, so the sign moves to the numerator.
 	typ := exact_arithmetic_type(n.typ, n2.typ, '/')
 	mut numerator := n.numerator * n2.denominator
 	mut denominator := n.denominator * n2.numerator
@@ -278,25 +280,26 @@ fn (n Numeric) is_negative() bool {
 	return n.numerator.signum == -1
 }
 
-// scale_numerator will return a new Numeric with a numerator that has been
-// scaled (larger or smaller) to match the denominator. Where denominator is
-// expected to be 10^x.
+// scale_numerator returns a new Numeric with denominator, and a numerator that
+// gives the same value (larger or smaller). denominator must be 10^x.
 fn (n Numeric) scale_numerator(denominator big.Integer) Numeric {
-	// Multiplying before dividing means that only the digits that don't fit are
-	// lost, for example 187/90 (~2.0777) -> (187*100)/90 = 207 -> 207/100.
+	// The multiplication is before the division, so only the digits that do
+	// not fit are lost. For example, 187/90 (~2.0777) -> (187*100)/90 = 207 ->
+	// 207/100.
 	numerator := (n.numerator * denominator) / n.denominator
 
 	return new_numeric(n.typ, numerator, denominator)
 }
 
-// This is an important step for NUMERIC and DECIMAL after every operation to
-// make sure the denominator is scaled correctly, which may cause the value to
-// lose precision if it goes beyond the specified precision.
+// normalize_denominator changes the denominator of a NUMERIC or DECIMAL to
+// 10^scale of typ. vsql does this after each operation. The value loses the
+// digits after the scale.
 //
 // A NUMERIC or DECIMAL always has exactly the scale of its type: its value is a
 // multiple of 10^-scale (ISO/IEC 9075-2:2023, 4.5.2 and 6.1 Syntax Rules 26
-// and 27). DECIMAL differs from NUMERIC only in that its precision may be
-// larger, which vsql doesn't use, so they're the same apart from the name.
+// and 27). The only difference between DECIMAL and NUMERIC is that the
+// precision of DECIMAL can be larger. vsql does not use this, so only the names
+// are different.
 fn (n Numeric) normalize_denominator(typ Type) Numeric {
 	denominator := big.integer_from_int(10).pow(u32(typ.scale))
 	if typ.typ in [.is_numeric, .is_decimal] && n.denominator != denominator {
@@ -358,7 +361,7 @@ fn (n Numeric) i64() i64 {
 }
 
 // big_integer_to_i64 converts an integer that is known to fit into an i64.
-// big.Integer.int() can't be used because it only returns 32 bits.
+// vsql cannot use big.Integer.int(), because it returns only 32 bits.
 fn big_integer_to_i64(n big.Integer) i64 {
 	return n.str().i64()
 }

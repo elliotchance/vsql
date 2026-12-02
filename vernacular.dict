@@ -7,6 +7,10 @@ null value eliminated in set function | tn | files: /vsql/std_2_24_1_sqlstate.v
 substring error | tn | files: /vsql/std_2_24_1_sqlstate.v
 grouping error | tn | files: /vsql/std_2_24_1_sqlstate.v
 restricted data type attribute violation | tn | files: /vsql/std_2_24_1_sqlstate.v
+invalid time zone displacement value | tn | files: /vsql/std_2_24_1_sqlstate.v /vsql/std_2_6_13_cast_specification.v
+
+# A term of the SQL standard for the offset of a time zone from UTC.
+time zone displacement, time zone displacements | tn
 
 # DESC in CREATE INDEX and ORDER BY.
 descending order | tn

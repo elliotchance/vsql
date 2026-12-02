@@ -1,18 +1,17 @@
-// value.v allows values of differnet types to be stored and dealt with at
-// runtime and for storage. The Value object is used extensively internally, but
-// also is the exposed type when sending results back.
+// value.v contains Value, which holds an SQL value of each type, in memory and
+// for storage. vsql uses Value everywhere, and a Result also returns its values
+// as Values.
 
 module vsql
 
 import math
 
-// The concept is described by ISO/IEC 9075-1:2023, 4.6.2, Null value.
+// ISO/IEC 9075-1:2023, 4.6.2, Null value
 
 // Boolean is the value of a BOOLEAN (see Value.bool_value).
 pub enum Boolean {
-	// These must not be negative values because they are encoded as u8 on disk.
-	// 0 is resevered for encoding NULL on disk, but is not a valid value in
-	// memory.
+	// These values must not be negative, because the file has them as a u8.
+	// In the file, 0 is NULL, but 0 is not a valid value in memory.
 	is_false = 1
 	is_true  = 2
 }
@@ -27,8 +26,8 @@ pub fn (b Boolean) str() string {
 
 // A Value is a single SQL value (which may be NULL), with its Type in ``typ``.
 pub struct Value {
-	// is_large is true for a string that's stored outside of its row, see
-	// LargeValue.
+	// is_large is true for a string that is outside of its row (see
+	// LargeValue).
 	is_large bool
 pub:
 	// typ is the type of the value.
@@ -54,9 +53,10 @@ fn (e Value) compile(mut _ Compiler) !CompileResult {
 
 union InternalValue {
 mut:
-	// BOOLEAN, a Boolean. It's a u8 rather than a Boolean so that a NULL (which
-	// doesn't set any field of the union) has 0, which isn't TRUE or FALSE. V
-	// sets an enum field of a union that isn't set to its first value (FALSE).
+	// BOOLEAN, a Boolean. It is a u8, not a Boolean, so a NULL (which does not
+	// set a field of the union) has 0, which is not TRUE or FALSE. V sets an
+	// enum field of a union to its first value (FALSE) when the field is not
+	// set.
 	bool_value u8
 	// DOUBLE PRECISION and REAL
 	f64_value f64
@@ -79,7 +79,7 @@ mut:
 	numeric_value voidptr
 	// DECFLOAT(p), see box_decfloat.
 	decfloat_value voidptr
-	// A string that's stored outside of its row (when Value.is_large), see
+	// A string that is outside of its row (when Value.is_large). See
 	// LargeValue.
 	large_value voidptr
 }
@@ -108,7 +108,7 @@ pub fn new_null_value(typ SQLType) Value {
 }
 
 // with_type returns the value with a different declared type, such as the type
-// of the expression that produced it. The value itself isn't converted.
+// of the expression that made it. It does not convert the value.
 fn (v Value) with_type(typ Type) Value {
 	return Value{
 		...v
@@ -170,11 +170,11 @@ pub fn new_bigint_value(x i64) Value {
 }
 
 // approximate_value is a DOUBLE PRECISION or REAL from the result of a
-// calculation. Infinity isn't an SQL value, so a result that's too large for the
-// type raises 22003 (numeric value out of range). A REAL that's too small
-// becomes zero when it's converted from x, which also raises 22003. The caller
-// needs to check for a DOUBLE PRECISION that's too small, since x is already
-// zero (see approximate_nonzero_value).
+// calculation. Infinity is not an SQL value, so a result that is too large for
+// the type is a 22003 error (numeric value out of range). A REAL that is too
+// small becomes zero when vsql converts it from x. This is also a 22003 error.
+// The caller must find a DOUBLE PRECISION that is too small, because x is
+// already zero (see approximate_nonzero_value).
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 6
 fn approximate_value(x f64, typ SQLType) !Value {
@@ -190,8 +190,8 @@ fn approximate_value(x f64, typ SQLType) !Value {
 	return new_double_precision_value(x)
 }
 
-// finite_f64 is x, unless it's infinity or NaN. Neither is an SQL value, so
-// they're out of range (22003), the same as a calculation that overflows.
+// finite_f64 is x, if it is not infinity or NaN. These are not SQL values, so
+// they are out of range (22003), the same as a calculation that overflows.
 fn finite_f64(x f64) !f64 {
 	if math.is_nan(x) || math.is_inf(x, 0) {
 		return sqlstate_22003()
@@ -200,10 +200,11 @@ fn finite_f64(x f64) !f64 {
 	return x
 }
 
-// check_finite is 22003 (numeric value out of range) for a REAL or DOUBLE
-// PRECISION that's infinity or NaN. SQL can't make one, but it can come from
-// outside, such as a value from new_double_precision_value that's bound to a
-// parameter, or returned by a custom function.
+// check_finite is a 22003 error (numeric value out of range) for a REAL or
+// DOUBLE PRECISION that is infinity or NaN. SQL cannot make these values, but
+// they can come from outside vsql. Examples are a value from
+// new_double_precision_value for a parameter, or the result of a custom
+// function.
 fn check_finite(v Value) ! {
 	if !v.is_null && v.typ.typ in approximate_types {
 		finite_f64(v.f64_value())!
@@ -211,8 +212,8 @@ fn check_finite(v Value) ! {
 }
 
 // approximate_nonzero_value is approximate_value for a calculation where the
-// exact result isn't zero, so x is only zero if the result is too small for the
-// type. A denormal is still in the range.
+// exact result is not zero. Thus x is zero only if the result is too small for
+// the type. A denormal is still in the range.
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 6
 fn approximate_nonzero_value(x f64, typ SQLType) !Value {
@@ -510,16 +511,16 @@ pub fn (v Value) literal() string {
 			v.str()
 		}
 		// A <character string literal> and a <binary string literal> are a
-		// CHARACTER and a BINARY, but they can be assigned to any character or
-		// binary string type.
+		// CHARACTER and a BINARY, but vsql can assign them to all character or
+		// binary string types.
 		.is_clob {
 			"'${v.string_value().replace("'", "''")}'"
 		}
 		.is_binary, .is_varbinary, .is_blob {
 			"X'${v.str()}'"
 		}
-		// There's no DECFLOAT literal, so it's a character string cast to a
-		// DECFLOAT, which keeps every digit and the exponent.
+		// There is no DECFLOAT literal, so the literal is a character string
+		// cast to a DECFLOAT. This keeps all of the digits and the exponent.
 		.is_decfloat {
 			"CAST('${v.str()}' AS DECFLOAT(${v.typ.size}))"
 		}
@@ -563,8 +564,8 @@ pub fn (v Value) str() string {
 			v.time_value().str()
 		}
 		.is_decimal, .is_numeric {
-			// Trailing zeros up to the scale are part of the value, so 12.00 isn't
-			// shown as 12.
+			// The trailing zeros up to the scale are part of the value, so 12.00
+			// does not become 12.
 			//
 			// ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.a.i
 			v.numeric_value().str()

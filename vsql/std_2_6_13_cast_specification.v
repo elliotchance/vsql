@@ -78,9 +78,10 @@ fn (e CastSpecification) compile(mut c Compiler) !CompileResult {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xv
 	compiled_expr := c.with_type(e.expr.compile(mut c)!, e.target)
 
-	// Whether the types can be cast is a Syntax Rule, so it's checked here
-	// rather than when a value is cast, even if every value is the null value.
-	// A dynamic parameter that's the null value has no declared type of its own.
+	// A Syntax Rule tells if a CAST between the types is possible. Thus vsql
+	// checks it here, not when it casts a value, also if all of the values are
+	// the null value. A dynamic parameter that is the null value has no
+	// declared type of its own.
 	if !compiled_expr.null_parameter {
 		check_cast(compiled_expr.typ, e.target)!
 	}
@@ -109,16 +110,16 @@ fn (e CastSpecification) compile(mut c Compiler) !CompileResult {
 		}
 		typ:          e.target
 		contains_agg: compiled_expr.contains_agg
-		// A string target isn't constant, see fold.
+		// A CAST to a string is not constant (see fold).
 		constant:     compiled_expr.constant && !e.target.typ.is_string()
 	}.fold()
 }
 
-// compile_template compiles a CAST with a <cast template> (FORMAT), which can
-// only cast a datetime to a character string, or a character string to a
-// datetime. A dynamic parameter that's cast to a datetime is the longest
-// character string, so that a value that's too long doesn't match the template
-// (rather than being truncated to fit it).
+// compile_template compiles a CAST with a <cast template> (FORMAT). It can cast
+// only a datetime to a character string, or a character string to a datetime.
+// A dynamic parameter that is cast to a datetime is the longest character
+// string. Thus a value that is too long does not match the template (vsql does
+// not truncate it to fit).
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.e.i.1, 12.e.i.1, 14.a.i, 16.a.i, 17.a.i, 18.a.i and 19.a.i
@@ -171,8 +172,8 @@ fn (e CastSpecification) compile_template(mut c Compiler, template DatetimeTempl
 }
 
 // formatted_character_value is the formatted string s as the character string
-// type to: a CHAR is padded with spaces, and a string that's too long is an
-// error (rather than being truncated with a warning).
+// type to. vsql adds spaces to a CHAR to fill it. A string that is too long is
+// an error (vsql does not truncate it with a warning).
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.e.ii and 12.e.ii
 fn formatted_character_value(s string, to Type) !Value {
@@ -195,8 +196,8 @@ fn formatted_character_value(s string, to Type) !Value {
 // datetime, and a string that is too long is truncated with a warning.
 pub fn (mut conn Connection) cast(value Value, target Type) !Value {
 	check_data_type(target)!
-	// This isn't part of a statement, so it has its own statement timestamp
-	// (for the date of a TIME that's cast to a TIMESTAMP).
+	// This is not part of a statement, so it has its own statement timestamp
+	// (for the date of a TIME that is cast to a TIMESTAMP).
 	conn.set_statement_timestamp()
 
 	return cast_specification(mut conn, value, target)
@@ -252,9 +253,9 @@ fn check_cast(from Type, to Type) ! {
 		return
 	}
 
-	// A binary string or an interval can only be cast to its own kind of type,
-	// and a DECFLOAT can only be cast to or from a number or a character string,
-	// until the other casts are supported.
+	// A binary string or an interval can be cast only to its own kind of type.
+	// A DECFLOAT can be cast only to or from a number or a character string.
+	// These limits stay until vsql has the other casts.
 	if from_kind in [.binary, .interval_year_month, .interval_day_time]
 		|| to_kind in [.binary, .interval_year_month, .interval_day_time] {
 		if from_kind == to_kind {
@@ -274,9 +275,9 @@ fn check_cast(from Type, to Type) ! {
 }
 
 // cast_character_to_character casts a character string to CHAR(n) or
-// VARCHAR(n). Unlike a store assignment, a string that's too long is truncated
-// with a warning (01004) rather than an error, if the characters removed aren't
-// all <truncating whitespace>.
+// VARCHAR(n). A store assignment is different: here a string that is too long
+// becomes shorter with a warning (01004), not an error. The warning occurs if
+// one of the removed characters is not <truncating whitespace>.
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11 and 12
 fn cast_character_to_character(mut conn Connection, v Value, to Type) Value {
@@ -305,10 +306,10 @@ fn cast_character_to_character(mut conn Connection, v Value, to Type) Value {
 }
 
 // cast_character_to_octets casts a character string to CHAR(n OCTETS) or
-// VARCHAR(n OCTETS), which is the same as for a length in characters, except
-// that the length is in octets (UTF-8 bytes). A string that's too long is cut
-// to the last whole character that fits, and a CHARACTER is padded with spaces
-// to n octets (so a cut character becomes spaces).
+// VARCHAR(n OCTETS). This is the same as for a length in characters, but the
+// length is in octets (UTF-8 bytes). A string that is too long ends at the
+// last whole character that fits. vsql adds spaces to a CHARACTER to fill n
+// octets (thus a character that does not fit becomes spaces).
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 16.b.i and 16.b.ii
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11 and 12
@@ -337,10 +338,10 @@ fn cast_character_to_octets(mut conn Connection, s string, to Type) Value {
 }
 
 // cast_binary_to_binary casts a binary string to BINARY(n), BINARY VARYING(n)
-// or BINARY LARGE OBJECT(n). Unlike a store assignment, a value that's too long
-// is truncated with a warning (01004), even if the octets removed are X'00'. A
-// BINARY is padded with X'00'. A large value that fits is kept as it is, so it
-// isn't read.
+// or BINARY LARGE OBJECT(n). A store assignment is different: here a value
+// that is too long becomes shorter with a warning (01004), also if the removed
+// octets are X'00'. vsql adds X'00' to a BINARY to fill it. A large value that
+// fits stays as it is, so vsql does not read it.
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 13
 fn cast_binary_to_binary(mut conn Connection, v Value, to Type) !Value {
@@ -366,10 +367,11 @@ fn cast_binary_to_binary(mut conn Connection, v Value, to Type) !Value {
 	return new_binary_string_value(to.typ, s).with_type(to)
 }
 
-// cast_character_to_decfloat casts a character string to a DECFLOAT. Leading
-// and trailing <truncating whitespace> is removed, and what's left must be a
-// <signed numeric literal>, which is rounded to the precision of the DECFLOAT.
-// Unlike other numbers, an approximate numeric literal keeps all of its digits.
+// cast_character_to_decfloat casts a character string to a DECFLOAT. It
+// removes the <truncating whitespace> at the start and end. The remaining
+// string must be a <signed numeric literal>. vsql rounds it to the precision of
+// the DECFLOAT. Here an approximate numeric literal keeps all of its digits,
+// which is different from the other numbers.
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 10.b
 fn cast_character_to_decfloat(v Value, to Type) !Value {
@@ -381,9 +383,10 @@ fn cast_character_to_decfloat(v Value, to Type) !Value {
 	return new_decfloat_value(to, new_decfloat_from_string(s.trim_left('+'), to.size)!)
 }
 
-// cast_character_to_boolean casts a character string to a BOOLEAN. Leading and
-// trailing spaces are ignored, then the string must be a <boolean literal>
-// (TRUE, FALSE or UNKNOWN, in any case). UNKNOWN is the null value.
+// cast_character_to_boolean casts a character string to a BOOLEAN. It ignores
+// the spaces at the start and end. The remaining string must be a <boolean
+// literal> (TRUE, FALSE or UNKNOWN, in upper or lower case). UNKNOWN is the
+// null value.
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 21.a
 fn cast_character_to_boolean(v Value) !Value {
@@ -395,9 +398,9 @@ fn cast_character_to_boolean(v Value) !Value {
 	}
 }
 
-// cast_boolean_to_character casts a BOOLEAN to 'TRUE' or 'FALSE'. Unlike other
-// strings, it's an error (22018) if the target is too short, rather than being
-// truncated.
+// cast_boolean_to_character casts a BOOLEAN to 'TRUE' or 'FALSE'. If the
+// target is too short, it is an error (22018). This is different from other
+// strings, which vsql truncates.
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.f and 12.f
 fn cast_boolean_to_character(mut conn Connection, v Value, to Type) !Value {
@@ -410,12 +413,12 @@ fn cast_boolean_to_character(mut conn Connection, v Value, to Type) !Value {
 }
 
 // cast_string_to_datetime converts a character string to a DATE, TIME or
-// TIMESTAMP. Leading and trailing spaces are ignored, then the string must be a
-// valid unquoted datetime string (such as "2022-06-30") or a datetime literal
-// (such as "DATE '2022-06-30'") for the target type. A time zone is added or
-// removed in the same way as casting between the datetime types. A time zone
-// that's out of range is an invalid time zone displacement value (22009) rather
-// than an invalid datetime format (22007).
+// TIMESTAMP. It ignores the spaces at the start and end. The remaining string
+// must be an unquoted datetime string (such as "2022-06-30") or a datetime
+// literal (such as "DATE '2022-06-30'") for the target type, and it must be
+// valid. vsql adds or removes a time zone the same as for a CAST between the
+// datetime types. A time zone that is out of range is an invalid time zone
+// displacement value (22009), not an invalid datetime format (22007).
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, General Rules, 8
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 14.a, 16.a,
@@ -452,9 +455,9 @@ fn cast_string_to_datetime(mut conn Connection, v Value, to Type) !Value {
 
 // unquote_datetime_literal returns the datetime string of a datetime literal
 // (such as "2022-06-30" from "DATE '2022-06-30'") if s is a literal that starts
-// with keyword. Otherwise s is returned unchanged, to be checked as an unquoted
-// datetime string. The keyword must be the one for the target type, so a DATE
-// literal can't be cast to a TIMESTAMP.
+// with keyword. If not, it returns s with no change, and vsql checks s as an
+// unquoted datetime string. The keyword must be the keyword of the target
+// type. Thus a CAST of a DATE literal to a TIMESTAMP is not possible.
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Format
 fn unquote_datetime_literal(s string, keyword string) string {
@@ -462,8 +465,8 @@ fn unquote_datetime_literal(s string, keyword string) string {
 		return s
 	}
 
-	// Any white space can separate the keyword and the string, but a comment
-	// can't, since it's a string rather than SQL.
+	// All white space can be between the keyword and the string, but a comment
+	// cannot, because this is a string, not SQL.
 	rest := s[keyword.len..].runes()
 	mut start := 0
 	for start < rest.len && is_white_space(rest[start]) {
@@ -474,8 +477,8 @@ fn unquote_datetime_literal(s string, keyword string) string {
 		return s
 	}
 
-	// A datetime string never contains a quote, so leaving one in (from a
-	// doubled quote) makes it invalid.
+	// A datetime string never has a quote. Thus vsql keeps a quote (from a
+	// doubled quote), and the string becomes not valid.
 	return quoted[1..quoted.len - 1]
 }
 
@@ -511,8 +514,8 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 	}
 }
 
-// cast_specification is CAST ( value AS target ) for a target that has already
-// been checked.
+// cast_specification is CAST ( value AS target ) for a target that vsql
+// already checked.
 fn cast_specification(mut conn Connection, value Value, target Type) !Value {
 	if value.is_null {
 		return Value{

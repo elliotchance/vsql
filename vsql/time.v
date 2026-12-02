@@ -1,10 +1,10 @@
-// time.v contains functions for dealing with dates and times.
+// time.v contains Time, and the functions for dates and times.
 
 module vsql
 
 import time
 
-// The concept is described by ISO/IEC 9075-1:2023, 4.6.3.5, Datetime types.
+// ISO/IEC 9075-1:2023, 4.6.3.5, Datetime types
 
 const second_period = i64(1000000)
 const minute_period = 60 * second_period
@@ -13,16 +13,14 @@ const day_period = 24 * hour_period
 const month_period = 31 * day_period
 const year_period = 12 * month_period
 
-// When a precision is not specified by TIME or TIMESTAMP types we should use
-// these defaults. These are layed out specifically in the SQL standard.
+// These are the default precisions of TIME and TIMESTAMP, when the type does
+// not have a precision. The SQL standard gives these values.
 const default_time_precision = 0
 const default_timestamp_precision = 6
 
-// The SQL standard is pretty strict about the format for date and time
-// literals. They express this through the grammar itself, but for simplicity
-// and performance the lexer treats all strings the same.
-//
-// We need to emulate the grammar, which is expressed as:
+// The SQL standard has a strict format for date and time literals. The grammar
+// gives this format, but the lexer reads all strings the same, because this is
+// simpler and faster. Thus this function does the same as the grammar:
 //
 //   <unquoted timestamp string> ::=
 //     <unquoted date string> <space> <unquoted time string>
@@ -40,13 +38,13 @@ const default_timestamp_precision = 6
 //   <time zone interval> ::=
 //     <sign> <hours value> <colon> <minutes value>
 //
-// The years value must be four digits, and the other datetime components must
-// be two digits (with the exception of the seconds fraction, which may have up
-// to six digits). The period may be given without any fraction digits after it
-// (such as '12:34:56.'), which is the same as no fraction.
+// The years value must have four digits. The other datetime fields must have
+// two digits, but the fraction of the seconds can have a maximum of six
+// digits. The period can have no digits after it (such as '12:34:56.'), which
+// is the same as no fraction.
 //
-// with_time_zone must only be true when s ends with a time zone (see
-// has_time_zone), which isn't checked again.
+// with_time_zone must be true only when s ends with a time zone (see
+// has_time_zone). This function does not check that again.
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 39
 fn is_unquoted_timestamp_string(s string, with_time_zone bool) bool {
@@ -62,11 +60,11 @@ fn is_unquoted_timestamp_string(s string, with_time_zone bool) bool {
 		&& matches_datetime_pattern(fraction, '.000000'[..fraction.len]))
 }
 
-// matches_datetime_pattern checks each character of s against the pattern,
-// which must be the same length, where `0` is a digit, a space is any
-// whitespace and `+` is a sign. Any other character must be the same. So the
-// fields can't have an underscore between their digits, which only a numeric
-// literal can (T662).
+// matches_datetime_pattern compares each character of s with the pattern,
+// which must have the same length. In the pattern, `0` is a digit, a space is
+// a white space character and `+` is a sign. All other characters must be the
+// same. Thus the fields cannot have an underscore between their digits (only a
+// numeric literal can, T662).
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 44, 45 and 46
 fn matches_datetime_pattern(s string, pattern string) bool {
@@ -111,10 +109,10 @@ fn has_time_zone(s string) bool {
 }
 
 // time_zone_displacement returns the time zone displacement (in minutes) at
-// the end of the datetime string s, which must have one (see has_time_zone). The
-// sign applies to both the hours and minutes, so "-00:30" is 30 minutes behind
-// UTC, and the hours and minutes can't have opposite signs. It's an error
-// (22009) if the minutes are more than 59 or it's out of range.
+// the end of the datetime string s, which must have one (see has_time_zone).
+// The sign is for the hours and the minutes. Thus "-00:30" is 30 minutes before
+// UTC, and the hours and minutes cannot have different signs. It is an error
+// (22009) if the minutes are more than 59, or if the value is out of range.
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, General Rules, 8
 fn time_zone_displacement(s string) !i16 {
@@ -146,15 +144,15 @@ fn new_timestamp_from_string(s string) !Time {
 	mut to_parse := s
 	if expects_time_zone {
 		// A <time zone interval> of a literal must be a valid time zone
-		// displacement, so it's a syntax error rather than 22009.
+		// displacement. Thus the error is a syntax error, not 22009.
 		//
 		// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 43
 		time_zone = time_zone_displacement(s) or {
 			return sqlstate_42601("TIMESTAMP '${s}' is not valid")
 		}
 
-		// If we don't trim off the time zone, V will try and interpret it but
-		// we don't want that because we handle the time zone separately.
+		// Remove the time zone, because vsql reads it separately. If not, V
+		// tries to read it.
 		to_parse = s.substr(0, s.len - 6)
 	}
 
@@ -173,8 +171,8 @@ fn new_timestamp_from_string(s string) !Time {
 }
 
 // parse_time_zone is the time zone (in minutes from UTC) of a time zone
-// interval, such as "+05:30", or none if it's not valid. The sign applies to
-// both the hours and minutes, so "-00:30" is 30 minutes behind UTC.
+// interval, such as "+05:30", or none if it is not valid. The sign is for the
+// hours and the minutes. Thus "-00:30" is 30 minutes before UTC.
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 43
 fn parse_time_zone(s string) ?i16 {
@@ -192,9 +190,9 @@ fn parse_time_zone(s string) ?i16 {
 	return if s[0] == `-` { -time_zone } else { time_zone }
 }
 
-// parse_timestamp_components parses a string that has already been validated
-// by is_unquoted_timestamp_string. Each component must be within the valid
-// range for a Gregorian date and time.
+// parse_timestamp_components parses a string that is_unquoted_timestamp_string
+// already checked. Each field must be in the valid range for a Gregorian date
+// and time.
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 40 (and Table 11)
 fn parse_timestamp_components(s string) !time.Time {
@@ -222,8 +220,8 @@ fn parse_timestamp_components(s string) !time.Time {
 
 	// The valid values of each field are in Table 11, "Valid values for
 	// datetime fields" (ISO/IEC 9075-2:2023, 6.1, <data type>, General
-	// Rules, 6). Seconds may be 60 or 61 to allow for leap seconds. These cannot
-	// be represented so they will roll over into the next minute.
+	// Rules, 6). The seconds can be 60 or 61, for leap seconds. vsql cannot
+	// keep these values, so they go into the next minute.
 	if hour > 23 || minute > 59 || second > 61 {
 		return error('invalid timestamp')
 	}
@@ -237,9 +235,10 @@ fn parse_timestamp_components(s string) !time.Time {
 }
 
 // timestamp_value is the TIMESTAMP(prec) value of the local time t, WITH TIME
-// ZONE time_zone (in minutes from UTC) if there is one. The fraction of a second
-// is cut to prec digits (see Time.str_fractional_seconds). It's the same value
-// as new_timestamp_value of its literal, without formatting and parsing it.
+// ZONE time_zone (in minutes from UTC) if there is a time zone. The fraction of
+// a second has only prec digits (see Time.str_fractional_seconds). It is the
+// same value as new_timestamp_value of its literal, but without the format and
+// parse steps.
 fn timestamp_value(t time.Time, prec int, time_zone ?i16) Value {
 	typ := Type{
 		typ:  if time_zone != none {
@@ -260,9 +259,9 @@ fn timestamp_value(t time.Time, prec int, time_zone ?i16) Value {
 	}
 }
 
-// new_lenient_time works like time.new except that components outside of their
-// usual range overflow into the next unit (ie. 75 seconds becomes 1 minute and
-// 15 seconds) rather than causing a panic.
+// new_lenient_time is like time.new, but a field outside of its usual range
+// goes into the next unit (for example, 75 seconds becomes 1 minute and 15
+// seconds). It does not cause a panic.
 fn new_lenient_time(year int, month int, day int, hour int, minute int, second int, nanosecond int) time.Time {
 	unix := i64(time.days_from_unix_epoch(year, month, day)) * 86400 + i64(hour) * 3600 +
 		i64(minute) * 60 + second
@@ -273,10 +272,9 @@ fn new_lenient_time(year int, month int, day int, hour int, minute int, second i
 // This is an internal constructor, you will want to use new_time_value
 // (or similar others) to return the Value instead.
 fn new_time_from_string(s string) !Time {
-	// The easiest way to parse it is as a normal timestamp with a dummy date
-	// part. We use 1970-01-01 because internally we still need to rely on the
-	// unix timestamp in V's Time object. This data part will be ignored in
-	// actual calculations.
+	// vsql parses it as a usual timestamp with a temporary date. The date is
+	// 1970-01-01, because the Time of V uses the unix timestamp. The
+	// calculations ignore this date.
 	mut t := new_timestamp_from_string('1970-01-01 ${s}') or {
 		return sqlstate_42601("TIME '${s}' is not valid")
 	}
@@ -287,10 +285,10 @@ fn new_time_from_string(s string) !Time {
 		t.typ.typ = .is_time_without_time_zone
 	}
 
-	// A leap second (such as '23:59:60') rolls over into the next day of the
-	// dummy date. A TIME has no date, so it wraps around to the start of the
-	// same day, otherwise it would compare (and sort, group, etc) differently
-	// to the value it prints as.
+	// A leap second (such as '23:59:60') goes into the next day of the
+	// temporary date. A TIME has no date, so it goes back to the start of the
+	// same day. If not, it compares (and sorts, groups, and so on) differently
+	// from the value that it shows.
 	return Time{t.typ, t.time_zone, new_lenient_time(1970, 1, 1, t.t.hour, t.t.minute,
 		t.t.second, t.t.nanosecond)}
 }
@@ -345,23 +343,17 @@ fn new_time_from_bytes(typ Type, bytes []u8) Time {
 		time_zone)
 }
 
-// bytes returns the storage representation of the Time. The number of bytes
-// used depends on the type, where combinations produce the sum of:
+// bytes returns the Time as vsql stores it: the 8 bytes of i64, and then 2
+// bytes for the time zone (only for a type WITH TIME ZONE).
 //
-//   date = 4 bytes
-//   time = 4 bytes
-//   time zone = 2 bytes
+// The i64 has each field at a fixed position (not a continuous value such as
+// epoch seconds), so it is fast to store and read. But vsql cannot use it
+// directly in calculations.
 //
-// A Time is stored as a modulo of the respective parts (rather than in
-// continuous form such as epoch seconds). This makes it faster to store an
-// retrieve but cannot be used in calculations directly.
-//
-// It's also worth nothing that the SQL standard does not permit for fractional
-// minute time zones. These are not used anymore, but for historical reason
-// (even as recent as 1972) some time zones had a seconds component. Trying to
-// use seconds in the time zone will result in a syntax error since the standard
-// treats a timestamp as grammar. It will be up to you how to decide to round
-// the time zone to whole minutes in these cases.
+// The SQL standard does not permit a time zone with a fraction of a minute.
+// Some old time zones (before 1972) had seconds, but they are not in use now.
+// Seconds in a time zone cause a syntax error, because the standard gives a
+// timestamp as grammar. Round these time zones to whole minutes.
 fn (t Time) bytes() []u8 {
 	mut buf := new_empty_bytes()
 	buf.write_i64(t.i64())
@@ -373,22 +365,9 @@ fn (t Time) bytes() []u8 {
 	return buf.bytes()
 }
 
-// i64 returns the canonical integer representation of a specific millisecond
-// in time.
-//
-// Considering that the highest precision for seconds the SQL standard permits
-// is 6 (that's microseconds) we can store any timestamp in an i64 with plenty
-// of room to spare:
-//
-//   2^63 / (1e6 * 60 * 60 * 24 * 31 * 12) ~= 286967 years
-//
-// Unfortunatly, even with this ridiculous range of years we do not have enough
-// spare digits to also encode the time zone (without reducing the years to
-// around 400, even ultilizing the full 64 bits). So we store the timezone
-// separate.
 // utc_micros is the number of microseconds since 1970-01-01 00:00:00 UTC, for a
-// time in the time zone (in minutes). A TIME has no date, so it's the time of
-// day in UTC, which may wrap around midnight.
+// time in the time zone (in minutes). A TIME has no date, so it is the time of
+// day in UTC, which can go past midnight to the start of the day.
 fn (t Time) utc_micros(time_zone i16) i64 {
 	micros := t.t.unix() * 1_000_000 + i64(t.t.nanosecond / 1000) - i64(time_zone) * 60_000_000
 	if t.typ.typ == .is_time_with_time_zone || t.typ.typ == .is_time_without_time_zone {
@@ -399,6 +378,17 @@ fn (t Time) utc_micros(time_zone i16) i64 {
 	return micros
 }
 
+// i64 is the date and time as one integer of microseconds, where each month
+// has 31 days (see year_period). The time zone is not part of it.
+//
+// The maximum precision of seconds in the SQL standard is 6 (microseconds).
+// Thus an i64 has space for all timestamps:
+//
+//   2^63 / (1e6 * 60 * 60 * 24 * 31 * 12) ~= 286967 years
+//
+// But there is not sufficient space for the time zone also (the years must
+// then be approximately 400 or less). Thus vsql stores the time zone
+// separately.
 fn (t Time) i64() i64 {
 	return t.date_i64() + t.time_i64()
 }
@@ -453,26 +443,25 @@ fn (t Time) str_literal() string {
 	}
 }
 
-// str_date returns the date portion, such as '2022-06-30'. It doesn't use
-// strftime because the C library on Linux doesn't pad years before 1000 with
-// zeros.
+// str_date returns the date part, such as '2022-06-30'. It does not use
+// strftime, because on Linux, the C library does not add zeros to the years
+// before 1000.
 fn (t Time) str_date() string {
 	return '${t.t.year:04}-${t.t.month:02}-${t.t.day:02}'
 }
 
-// str_time returns the time portion, such as '12:34:56'. This does not include
-// fractional seconds or time zone information. It doesn't use strftime because
-// the C library on Windows returns an empty string for years before 1900.
+// str_time returns the time part, such as '12:34:56', without the fraction of
+// the seconds or the time zone. It does not use strftime, because on Windows,
+// the C library returns an empty string for years before 1900.
 fn (t Time) str_time() string {
 	return '${t.t.hour:02}:${t.t.minute:02}:${t.t.second:02}'
 }
 
-// str_full_time returns the time, fractional seconds (rounded to prec) and time
-// zone information (if included).
+// str_full_time returns the time, the fraction of the seconds (rounded to prec)
+// and the time zone (if there is one).
 //
-// If allow_time_zone is false, the time zone information will never be included
-// in the output. Otherwise the time zone will be optionally included depending
-// on the type.
+// If allow_time_zone is false, the result never has the time zone. If it is
+// true, the result has the time zone only if the type has a time zone.
 //
 // See str_time_zone for details about sql_formatting.
 fn (t Time) str_full_time(prec int, allow_time_zone bool, sql_formatting bool) string {
@@ -492,12 +481,12 @@ fn (t Time) str_full_timestamp(prec int, allow_time_zone bool, sql_formatting bo
 	} + t.str_full_time(prec, allow_time_zone, sql_formatting)
 }
 
-// str_fractional_seconds returns the fractional seconds which can either be
-// empty for zero size or include the proceeding decimal and be zero padded to
-// the size, such as '.123000'.
+// str_fractional_seconds returns the fraction of the seconds. It is empty for a
+// prec of 0. If not, it is a period and prec digits, with zeros at the end if
+// necessary, such as '.123000'.
 //
-// This function takes a prec to allow for external rounding. For normal
-// formatting you should pass in the current type precision.
+// The caller gives prec, so it can use a different precision. Usually, it is
+// the precision of the type.
 fn (t Time) str_fractional_seconds(prec int) string {
 	if prec == 0 {
 		return ''
@@ -512,19 +501,14 @@ fn (t Time) str_fractional_seconds(prec int) string {
 	return '.' + s[..prec]
 }
 
-// str_time_zone returns an empty string when not part of the type (ie. WITHOUT
-// TIME ZONE) or the encoded time zone, such as '+0500'.
+// str_time_zone returns the time zone, such as '+0500'. It returns an empty
+// string if the type has no time zone (WITHOUT TIME ZONE), or if
+// allow_time_zone is false.
 //
-// If allow_time_zone is false, the time zone information will never be included
-// in the output. Otherwise the time zone will be optionally included depending
-// on the type.
-//
-// If sql_formatting is true, a ':' will be placed between the hours and
-// minutes. This is rather annoying thing (as I best understand it, I may be
-// wrong) that *receiving* a time zone need to be like '+05:00' but *formatting*
-// a time zone must be in '+0500'. Because this function is used to format a
-// time zone that will do back into another value we need it to do both
-// depending on the situation.
+// If sql_formatting is true, there is a ':' between the hours and minutes (such
+// as '+05:00'). A time zone in a datetime literal must have the ':', but other
+// output uses '+0500'. vsql also uses this function to make text that it reads
+// again, so it must do both.
 fn (t Time) str_time_zone(allow_time_zone bool, sql_formatting bool) string {
 	if !allow_time_zone {
 		return ''
@@ -593,13 +577,13 @@ fn time_zone_str(time_zone i16) string {
 	return s
 }
 
-// set_statement_timestamp reads the clock for a statement that's starting. The
-// statement timestamp is "not set" when each statement starts, and then it's
-// set once (here, rather than when it's first needed) so that every <datetime
-// value function> in the statement returns the same time. There are no
-// triggers or SQL-invoked routines that could share the timestamp of the
-// statement that invoked them. The rows of a cursor in the SQL/CLI are all
-// evaluated by its OPEN statement, so they're at the same instant too.
+// set_statement_timestamp reads the clock for a statement that starts. The
+// statement timestamp is "not set" when each statement starts. vsql sets it one
+// time (here, not when a function first needs it), so each <datetime value
+// function> in the statement returns the same time. There are no triggers or
+// SQL-invoked routines that use the timestamp of the statement that calls
+// them. The OPEN statement of a cursor in the SQL/CLI calculates all of its
+// rows, so they also have the same time.
 //
 // ISO/IEC 9075-2:2023, 6.43, <datetime value function>, General Rules, 1
 // ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 5
@@ -610,9 +594,9 @@ fn (mut conn Connection) set_statement_timestamp() {
 }
 
 // session_now is the time from conn.now() (in UTC), and the current default
-// time zone displacement of the SQL-session (in minutes). The SQL-session starts
-// in the time zone of conn.now(), which is its original time zone displacement,
-// and only SET TIME ZONE changes it.
+// time zone displacement of the SQL-session (in minutes). The SQL-session
+// starts in the time zone of conn.now(), which is its original time zone
+// displacement. Only SET TIME ZONE changes it.
 //
 // ISO/IEC 9075-2:2023, 4.45.3, SQL-session properties
 fn (conn &Connection) session_now() (time.Time, i16) {
@@ -621,9 +605,9 @@ fn (conn &Connection) session_now() (time.Time, i16) {
 	return now, conn.session_time_zone or { original }
 }
 
-// local_now is the statement timestamp in the session's time zone (the UTC
-// time from conn.now() shifted by its offset), as used by CURRENT_DATE,
-// CURRENT_TIME, etc.
+// local_now is the statement timestamp in the time zone of the session (the UTC
+// time from conn.now() plus the offset). CURRENT_DATE, CURRENT_TIME and the
+// other datetime functions use it.
 //
 // ISO/IEC 9075-2:2023, 6.43, <datetime value function>, General Rules, 2
 fn local_now(conn &Connection) time.Time {

@@ -1,9 +1,9 @@
-// operators.v contains functions that satify different unary and binary
-// operators in expressions.
+// operators.v has the functions of the unary and binary arithmetic operators
+// of expressions, for each numeric type (and intervals for the unary minus).
 //
 // A divisor of zero raises 22012 (division by zero). An exact result that
-// doesn't fit in its type raises 22003 (numeric value out of range), and a
-// division is truncated.
+// does not fit in its type raises 22003 (numeric value out of range), and a
+// division of integers is truncated.
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 3, 4 and 5
 
@@ -327,9 +327,9 @@ fn binary_decimal_divide_decimal(_ &Connection, a Value, b Value) !Value {
 	return new_decimal_value_from_numeric(check_numeric_precision(a.numeric_value().divide(b.numeric_value())!)!)
 }
 
-// The operands of a DECFLOAT operator have already been cast to the same
-// DECFLOAT type (see arithmetic_supertype), and the result is rounded to its
-// precision.
+// Before a DECFLOAT operator, vsql casts the operands to the same DECFLOAT
+// type (see arithmetic_supertype). The result is rounded to the precision of
+// that type.
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 7
 

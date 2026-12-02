@@ -1,5 +1,5 @@
-// connection.v is the main file and library entry point allows the database to
-// be opened.
+// connection.v has the Connection, which is the entry point of the library:
+// it opens a database and executes statements on it.
 
 module vsql
 
@@ -9,7 +9,7 @@ import sync
 import sync.stdatomic
 import time
 
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.4.3, SQL-implementations
 // ISO/IEC 9075-1:2023, 4.4.3.3, SQL-servers
@@ -27,17 +27,23 @@ pub struct CatalogConnection {
 	path         string
 	catalog_name string
 mut:
-	// storage will be replaced when the file is reopend for reading or writing.
+	// storage reads and writes the pages of the catalog. For a file, it opens
+	// the file when a statement uses it (see lock_file).
 	storage Storage
-	// options are used when aquiring each file connection.
+	// options are the options that the catalog was added with. vsql uses their
+	// mutex each time that it locks the file.
 	options ConnectionOptions
-	// virtual_tables can be created independent from the physical schema.
+	// virtual_tables are the tables that get their rows from a V function, not
+	// from the file, by their storage ID. They are the tables of
+	// Connection.create_virtual_table and the views of the INFORMATION_SCHEMA
+	// and VSQL schemas.
 	virtual_tables map[string]VirtualTable
-	// write_pending is true when a statement has released its write connection,
-	// but finish_write hasn't decided whether to keep its changes yet.
+	// write_pending is true when a statement released its write connection,
+	// but finish_write did not decide yet if it keeps the changes.
 	write_pending bool
-	// cancel_state is Connection.cancel_state, so that waiting for a lock stops
-	// when the statement is canceled (see IsolationLock.acquire_cancelable).
+	// cancel_state is Connection.cancel_state. Thus, when the statement is
+	// canceled, vsql stops the wait for a lock (see
+	// IsolationLock.acquire_cancelable).
 	cancel_state &stdatomic.AtomicVal[u32] = unsafe { nil }
 }
 
@@ -46,18 +52,19 @@ mut:
 @[heap]
 pub struct Connection {
 mut:
-	// V never frees a closure on its own, and every expression that's compiled
-	// makes some (see CompileResult). So each statement runs in a frame of
-	// lifetime, and the closures it made are released when it ends, see
-	// PreparedStmt.query. frame_work runs frame_stmt (or describes
-	// frame_describe, see describe_parameters), it's made once so that it isn't
-	// a closure that's leaked for each statement.
+	// V never frees a closure itself, and each expression that vsql compiles
+	// makes some closures (see CompileResult). Thus, each statement runs in a
+	// frame of lifetime, and vsql releases the closures that it made when it
+	// ends, see PreparedStmt.query. frame_work runs frame_stmt (or describes
+	// frame_describe, see describe_parameters). vsql makes it only one time,
+	// so that it is not a closure that vsql loses for each statement.
 	lifetime closure.Lifetime
-	// kept has the closures that last as long as the connection, which are made
-	// when it's opened and when a catalog is added (such as frame_work and the
-	// views of the INFORMATION_SCHEMA). They're released when it's closed, see
-	// keep. Some of them refer to the connection, so it could never be freed
-	// otherwise.
+	// kept has the closures that stay for the life of the connection. vsql
+	// makes them when the connection opens and when it adds a catalog (such as
+	// frame_work and the views of the INFORMATION_SCHEMA). vsql releases them
+	// when the connection closes, see keep. Some of them refer to the
+	// connection, so if vsql did not release them, it could never free the
+	// connection.
 	kept           closure.Lifetime
 	frame_work     fn () = unsafe { nil }
 	frame_active   bool
@@ -67,145 +74,155 @@ mut:
 	frame_params   map[string]Value
 	frame_result   Result
 	frame_err      IError = none
-	// statement_cache has the statements that have been parsed, by their text,
-	// see prepare.
+	// statement_cache has the statements that the connection parsed, by their
+	// text, see prepare.
 	statement_cache StatementCache
 	catalogs        map[string]&CatalogConnection
-	// funcs only needs to be initialized once on open()
+	// funcs are the functions that a statement can call, by name and argument
+	// types (see register_func). open() adds the built-in functions.
 	funcs []Func
-	// external_functions are the definitions of the functions that were
-	// registered by create_function.
+	// external_functions are the definitions of the functions that
+	// create_function registered.
 	external_functions []ExternalFunction
-	// cast_rules are use for CAST() (see cast.v)
+	// cast_rules are for CAST() (see cast.v).
 	cast_rules map[string]CastFunc
-	// unary_operators and binary_operators are for operators (see operators.v)
+	// unary_operators and binary_operators are for operators (see
+	// operators.v).
 	unary_operators  map[string]UnaryOperatorFunc
 	binary_operators map[string]BinaryOperatorFunc
-	// current_schema is where to search for unqualified table names. It will
-	// have an initial value of 'PUBLIC'.
+	// current_schema is the schema of a table name that has no schema (the
+	// CURRENT_SCHEMA). Its first value is 'PUBLIC'.
 	current_schema string
-	// current_catalog (also known as the database). It will have an initial value
-	// derived from the first database file loaded.
+	// current_catalog is the CURRENT_CATALOG (also known as the database). Its
+	// first value is the catalog of the first database that the connection
+	// opens.
 	current_catalog string
-	// row_sequence_values holds the values returned by NEXT VALUE FOR for the row
-	// currently being evaluated. All NEXT VALUE FOR expressions for the same
-	// sequence must return the same value within a row. See begin_row().
+	// row_sequence_values are the values that NEXT VALUE FOR returned for the
+	// row that vsql calculates now. All of the NEXT VALUE FOR expressions of
+	// the same sequence must return the same value in a row. See begin_row().
 	row_sequence_values map[string]i64
 	// sequence_currvals has the value that NEXT VALUE FOR last returned in this
 	// session for each sequence (by Identifier.id()), for CURRVAL. lastval is
-	// the last value taken from any sequence or identity column, for LASTVAL.
-	// Like the sequences, they aren't rolled back.
+	// the last value that a sequence or identity column gave, for LASTVAL.
+	// Like the sequences, a rollback does not change them.
 	sequence_currvals map[string]i64
 	lastval           ?i64
-	// uuid_v7_timestamp is the timestamp of the last GENERATE_UUID_V7(), in
-	// 1/4096 of a millisecond, so that each one is greater than the last (see
-	// uuid_v7_timestamp).
+	// uuid_v7_timestamp is the timestamp of the last UUID that
+	// GENERATE_UUID_V7() made, in 1/4096 of a millisecond. Each new UUID gets
+	// a greater timestamp (see uuid_v7_timestamp).
 	uuid_v7_timestamp u64
-	// dry_run is set when expressions are only being evaluated to check for
-	// errors (such as an UPDATE that matched no rows). Expressions must not have
-	// side effects, like advancing a sequence.
+	// dry_run is set when vsql calculates expressions only to find errors (such
+	// as for an UPDATE that matched no rows). The expressions must then have no
+	// side effects, such as a new value of a sequence.
 	dry_run bool
-	// describing is set while a prepared statement is compiled to find the data
-	// type of each dynamic parameter, which are collected in parameter_types (see
-	// describe_parameters). compiled_parameters are the dynamic parameters that
-	// have been compiled, whether or not their type could be determined.
+	// describing is set while vsql compiles a prepared statement to find the
+	// data type of each dynamic parameter. parameter_types gets these types
+	// (see describe_parameters). compiled_parameters are the dynamic
+	// parameters that vsql compiled, also if it did not find their type.
 	describing          bool
 	parameter_types     map[string]Type
 	compiled_parameters map[string]bool
-	// subquery_scopes has one scope for each subquery (in an expression, such as
-	// EXISTS) that's being planned or evaluated, the innermost last. A subquery
-	// can refer to the columns of the queries that contain it, see SubqueryScope.
+	// subquery_scopes has one scope for each subquery (in an expression, such
+	// as EXISTS) that vsql plans or calculates now, the innermost last. A
+	// subquery can refer to the columns of the queries that contain it, see
+	// SubqueryScope.
 	subquery_scopes []SubqueryScope
-	// subquery_results has the result of each subquery that has been evaluated
-	// in the statement that's executing, by its query (see run_subquery). They're
-	// cleared when each statement starts.
+	// subquery_results has the result of each subquery that vsql calculated in
+	// the statement that executes now, by its query (see run_subquery). vsql
+	// clears them when each statement starts.
 	subquery_results map[voidptr]SubqueryResult
 	// with_results has a WithResult for each <with list element> (by its key)
-	// of the <query expression>s that are being planned.
+	// of the <query expression>s that vsql plans now.
 	with_results map[voidptr]&WithResult
-	// subquery_tables has the id of each table that's read by a subquery that's
-	// planned while collect_subquery_tables is set (see tables_of_subqueries).
+	// subquery_tables has the id of each table that a subquery reads, when
+	// vsql plans the subquery while collect_subquery_tables is set (see
+	// tables_of_subqueries).
 	collect_subquery_tables bool
 	subquery_tables         []string
-	// view_usage records what the query of a view uses while it's planned (see
-	// Connection.view_usage_of), when it isn't nil.
+	// view_usage records what the query of a view uses while vsql plans it
+	// (see Connection.view_usage_of), when it is not nil.
 	view_usage &ViewUsage = unsafe { nil }
 	// flagging is true while PreparedStmt.features resolves the names of a
 	// statement, see Connection.resolved_features.
 	flagging bool
-	// flagged_features and flagged_tables are what's been found while flagging.
-	// flagged_tables has the tables read by a subquery, or by any part of the
-	// query when flag_query_tables is set (for an INSERT).
+	// flagged_features and flagged_tables are what vsql found while flagging
+	// is true. flagged_tables has the tables that a subquery reads, or that a
+	// part of the query reads when flag_query_tables is set (for an INSERT).
 	flagged_features  []string
 	flagged_tables    []string
 	flag_query_tables bool
-	// next_value_not_allowed is set (to "UNION", etc.) while a query that can't
-	// contain a NEXT VALUE FOR is being planned, see Compiler.
+	// next_value_not_allowed is set (to a name such as "UNION" or "a derived
+	// table") while vsql plans a query that cannot contain a NEXT VALUE FOR,
+	// see Compiler.
 	next_value_not_allowed string
-	// collect_columns is set while the sort keys of a cursor are being compiled
-	// (see DeclareCursor.sort_columns). collected_columns then has the id of each
-	// column that a column reference identifies, and correlated_columns has the
+	// collect_columns is set while vsql compiles the sort keys of a cursor (see
+	// DeclareCursor.sort_columns). collected_columns then has the id of each
+	// column that a column reference identifies. correlated_columns has the
 	// ids of the columns that each column of a correlation name comes from.
 	collect_columns    bool
 	collected_columns  map[string]bool
 	correlated_columns map[string][]string
-	// collected_subquery is set if a subquery is planned while collect_columns
-	// is set. The columns that a subquery uses aren't all known until it runs.
+	// collected_subquery is set if vsql plans a subquery while collect_columns
+	// is set. vsql knows all of the columns that a subquery uses only when it
+	// runs.
 	collected_subquery bool
 	// recursive_queries are the RecursiveQuerys (by their address) whose own
-	// query is being planned or run, see RecursiveQueryState.
+	// query vsql plans or runs now, see RecursiveQueryState.
 	recursive_queries map[voidptr]RecursiveQueryState
-	// recursive_query is the RecursiveQuery that the next query expression to
-	// be planned is the query of, see create_query_expression_plan.
+	// recursive_query is the RecursiveQuery of the next query expression that
+	// vsql plans, see create_query_expression_plan.
 	recursive_query &RecursiveQuery = unsafe { nil }
-	// recursive_reads counts the RecursiveQuery reads (in its own query) that
-	// have been planned, see check_recursive_reads.
+	// recursive_reads is the number of the reads of a RecursiveQuery (in its
+	// own query) that vsql planned, see check_recursive_reads.
 	recursive_reads int
-	// without_view_where is set while a view with LOCAL CHECK OPTION is
-	// checked, so the WHERE of each view that it reads is left out, see
+	// without_view_where is set while vsql checks a view with LOCAL CHECK
+	// OPTION. vsql then does not use the WHERE of each view that it reads, see
 	// check_view_option.
 	without_view_where bool
-	// nondeterministic_not_allowed is set to what's being created (a view with
-	// CHECK OPTION) while its query is planned, when it can't contain a
-	// potential source of non-determinism, see check_deterministic.
+	// nondeterministic_not_allowed is the object that vsql creates (a view
+	// with CHECK OPTION) while it plans its query, when the query cannot
+	// contain a potential source of non-determinism, see check_deterministic.
 	nondeterministic_not_allowed string
 	// nondeterministic_leaf_allowed is set for a view with LOCAL CHECK OPTION,
-	// whose leaf underlying table (the view in its FROM) can be
-	// non-deterministic, see check_view_deterministic.
+	// whose leaf underlying table (the view in its FROM) can be not
+	// deterministic, see check_view_deterministic.
 	nondeterministic_leaf_allowed bool
-	// in_derived_table is set while a derived table is being planned, but not a
-	// subquery in one, see values_aggregation_query.
+	// in_derived_table is set while vsql plans a derived table, but not a
+	// subquery in it, see values_aggregation_query.
 	in_derived_table bool
-	// direct_query_transaction is true when an SQL-transaction was started by
-	// a query in direct (see Connection.direct) that hasn't changed anything.
+	// direct_query_transaction is true when a query in direct (see
+	// Connection.direct) started an SQL-transaction that did not change
+	// anything.
 	direct_query_transaction bool
-	// direct_query_headers has the header of each catalog (by name) that was
-	// read by the first query of that SQL-transaction, see check_direct_query.
+	// direct_query_headers has the header of each catalog (by name) that the
+	// first query of that SQL-transaction read, see check_direct_query.
 	direct_query_headers map[string]Header
-	// cursors are the standing cursors that have been declared, by name (see
-	// DeclareCursor).
+	// cursors are the standing cursors that the connection declared, by name
+	// (see DeclareCursor).
 	cursors map[string]&Cursor
-	// statement_timestamp is the time (in UTC) and statement_time_zone is the
-	// time zone (in minutes) of the statement that's executing. Every <datetime
-	// value function> in the statement returns this time, see
+	// statement_timestamp is the time (in UTC) of the statement that executes
+	// now, and statement_time_zone is its time zone (in minutes). Each
+	// <datetime value function> in the statement returns this time, see
 	// set_statement_timestamp.
 	statement_timestamp time.Time
 	statement_time_zone i16
 	// session_time_zone is the current default time zone displacement of the
-	// SQL-session (in minutes), when SET TIME ZONE has changed it. Otherwise it's
+	// SQL-session (in minutes), when SET TIME ZONE changed it. If not, it is
 	// none, and the time zone comes from now (see session_now).
 	session_time_zone ?i16
-	// next_transaction is set by SET TRANSACTION for the next SQL-transaction,
-	// whether it's started by START TRANSACTION or implicitly by a statement.
+	// next_transaction is the characteristics that SET TRANSACTION gives to
+	// the next SQL-transaction, if START TRANSACTION or a statement
+	// (implicitly) starts it.
 	next_transaction ?TransactionCharacteristics
 	// branch_of is the characteristics of the SQL-transaction of the Agent when
-	// it's active on another SQL-connection (T262), so that a transaction of
-	// this SQL-connection is a branch of it (see Agent.direct).
+	// it is active on a different SQL-connection (T262). A transaction of this
+	// SQL-connection is then a branch of it (see Agent.direct).
 	branch_of ?TransactionCharacteristics
-	// enduring_transaction is set by SET SESSION CHARACTERISTICS. See
-	// enduring_characteristics.
+	// enduring_transaction is the characteristics that SET SESSION
+	// CHARACTERISTICS gives. See enduring_characteristics.
 	enduring_transaction TransactionCharacteristics
-	// savepoints are the savepoints of the current SQL-transaction, oldest first.
+	// savepoints are the savepoints of the current SQL-transaction, oldest
+	// first.
 	savepoints []Savepoint
 	// read_only is the access mode of the current SQL-transaction, see
 	// begin_transaction.
@@ -222,13 +239,13 @@ mut:
 	// last VACUUM ANALYZE of this connection (see VacuumStatement.analyze).
 	last_vacuum_analyze [][]Value
 	// diagnostics is the diagnostics area of the last statement of this
-	// connection, and statement_diagnostics is kept while a statement runs
-	// until it replaces it (see begin_diagnostics).
+	// connection. vsql keeps statement_diagnostics while a statement runs,
+	// until it replaces diagnostics (see begin_diagnostics).
 	diagnostics           DiagnosticsArea
 	statement_diagnostics StatementDiagnostics
-	// cancel_state is whether a statement is executing (statement_running) and
-	// whether it's been asked to stop (statement_canceled), see cancel. It's
-	// changed by other threads, so it's only used atomically.
+	// cancel_state shows if a statement executes now (statement_running), and
+	// if a cancel asked it to stop (statement_canceled), see cancel. Other
+	// threads change it, so vsql uses only atomic operations on it.
 	cancel_state &stdatomic.AtomicVal[u32] = stdatomic.new_atomic[u32](statement_idle)
 pub mut:
 	// condition_area_limit is the most warnings that the current
@@ -284,17 +301,17 @@ pub fn open_database(path string, options ConnectionOptions) !&Connection {
 	return open_database_named(path, catalog_name, options)
 }
 
-// open_database_named is open_database with a catalog name that doesn't come
-// from the file name. The SQL tests use it for a file whose catalog is called
-// ":memory:", since a file can't be named ":memory:.vsql" on Windows.
+// open_database_named is open_database with a catalog name that does not come
+// from the file name. The SQL tests use it for a file with the catalog
+// ":memory:", because on Windows the name of a file cannot be ":memory:.vsql".
 fn open_database_named(path string, catalog_name string, options ConnectionOptions) !&Connection {
 	mut init_schema := false
 
-	// If the file doesn't exist we initialize it and reopen it.
+	// If the file does not exist, vsql makes a new file, and then opens it.
 	if !os.exists(path) && path != ':memory:' {
 		check_page_size(options.page_size)!
-		// A log left behind by a file that was deleted must not be copied into
-		// this one.
+		// If a log of a deleted file stays, vsql must not copy it into this
+		// file.
 		os.rm(wal_path(path)) or {}
 		init_database_file(path, options.page_size)!
 		init_schema = true
@@ -312,7 +329,7 @@ fn open_database_named(path string, catalog_name string, options ConnectionOptio
 	return conn
 }
 
-// session_path is the file that every connection to the database at path holds
+// session_path is the file that each connection to the database at path has
 // a shared lock on. See Storage.recover().
 fn session_path(path string) string {
 	return '${path}.session'
@@ -325,10 +342,13 @@ pub fn catalog_name_from_path(path string) string {
 	return os.base(path).split('.')[0]
 }
 
-// open_connection initiates an SQL-session. Its SQL-session context starts
-// with the catalog of the file (and the PUBLIC schema) as the defaults, the
-// time zone of the system, no warnings, cursors or prepared statements, and
-// no statement that's being executed.
+// open_connection starts an SQL-session. At the start, its SQL-session
+// context has:
+//
+// - The catalog of the file (and the PUBLIC schema) as the defaults.
+// - The time zone of the system.
+// - No warnings, cursors or prepared statements.
+// - No statement that executes.
 //
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 13, 13.f, 13.g, 13.j, 13.k and 13.m
 fn open_connection(path string, catalog_name string, options ConnectionOptions) !&Connection {
@@ -359,13 +379,13 @@ fn open_connection(path string, catalog_name string, options ConnectionOptions) 
 	return conn
 }
 
-// KeptWork is the work of opening a connection or adding a catalog, which is
-// run by Connection.keep.
+// KeptWork is the work that Connection.keep runs: it opens a connection, adds
+// a catalog, or registers the PostgreSQL functions and tables.
 @[heap]
 struct KeptWork {
 	open bool
 	// postgresql registers the functions and tables of PostgreSQL clients,
-	// rather than adding a catalog (see Connection.register_postgresql).
+	// and does not add a catalog (see Connection.register_postgresql).
 	postgresql   bool
 	pg_database  string
 	catalog_name string
@@ -377,11 +397,12 @@ mut:
 	err  IError = none
 }
 
-// keep runs work in a frame of kept, so that the closures it makes are released
-// when the connection is closed. The closure that runs it can't be released
-// (it isn't part of the frame), so it only refers to work, which is cleared
-// afterwards. If another lifetime already has a frame on this thread (a
-// connection that's opened by a statement), the work just runs in that frame.
+// keep runs work in a frame of kept, so that vsql releases the closures that
+// it makes when the connection closes. vsql cannot release the closure that
+// runs the work (it is not part of the frame). Thus, that closure refers only
+// to work, which keep clears after. If a different lifetime already has a
+// frame on this thread (a statement opens the connection), the work runs in
+// that frame.
 fn (mut conn Connection) keep(mut work KeptWork) ! {
 	work.conn = conn
 	run := fn [mut work] () {
@@ -419,10 +440,10 @@ fn (mut work KeptWork) run() ! {
 }
 
 // register_postgresql registers the functions and tables that PostgreSQL
-// clients use (see register_pg_functions and register_pg_virtual_tables). They
-// are registered in a frame of kept, like the built-in functions, because their
-// closures refer to the catalog. Otherwise those closures, and so the whole
-// database, would never be released, even after the connection is closed.
+// clients use (see register_pg_functions and register_pg_virtual_tables). It
+// registers them in a frame of kept, like the built-in functions, because
+// their closures refer to the catalog. If not, vsql never releases those
+// closures, and thus the full database, also after the connection closes.
 fn (mut conn Connection) register_postgresql(database string) ! {
 	mut work := &KeptWork{
 		postgresql:  true
@@ -458,11 +479,12 @@ pub fn (mut conn Connection) close() {
 			catalog.storage.isolation.close()
 			catalog.storage.deferral.close()
 
-			// It's the last connection if it can get the session lock exclusively.
+			// It is the last connection if it can get an exclusive session
+			// lock.
 			last := catalog.storage.session.try_exclusive() or { false }
 			if last {
-				// The log is kept if it can't be removed, and the next connection
-				// recovers it as usual.
+				// If vsql cannot remove the log, the log stays, and the next
+				// connection recovers it as usual.
 				catalog.remove_log() or {}
 			}
 			catalog.storage.close_files()
@@ -499,9 +521,9 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 		check_page_size(options.page_size)!
 	}
 
-	// This is really only used when path == ':memory:' but we must supply
-	// something to satisfy V's checker. It will be replaced if it's using file
-	// storage.
+	// vsql uses this pager only when path == ':memory:', but V must have a
+	// value here. For a file, Storage.open_file replaces the B-tree and its
+	// pager.
 	mut pager := new_memory_pager()
 	btree := new_btree(pager, options.page_size)
 
@@ -539,8 +561,8 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 
 	in_transaction := conn.in_transaction()
 
-	// A catalog added during a transaction joins it, so it must be locked
-	// first, see isolation.v.
+	// A catalog that vsql adds during a transaction joins the transaction.
+	// Thus, vsql must lock it first, see isolation.v.
 	if in_transaction && conn.isolation_level.locks_transaction() {
 		catalog.lock_transaction(conn.read_only) or {
 			catalog.storage.session.close()
@@ -552,40 +574,43 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 	}
 	conn.catalogs[catalog_name] = catalog
 
-	// A new catalog in memory needs its PUBLIC schema. The schema name includes
-	// the catalog, so the current catalog doesn't change. The catalog name is
-	// delimited because it's the exact name, which can be lower case.
+	// A new catalog in memory needs its PUBLIC schema. The schema name has the
+	// catalog, so the current catalog does not change. The catalog name is a
+	// delimited identifier, because it is the exact name, which can be lower
+	// case.
 	if path == ':memory:' {
 		conn.query('CREATE SCHEMA "${catalog_name.replace('"', '""')}".public')!
 	}
 
-	// It joins the SQL-transaction without changing anything (unless it's
-	// REPEATABLE READ, see CatalogConnection.start_transaction), and becomes
-	// active with the next statement that changes the database.
+	// The catalog joins the SQL-transaction, but this does not change
+	// anything (unless it is REPEATABLE READ, see
+	// CatalogConnection.start_transaction). It becomes active with the next
+	// statement that changes the database.
 	if in_transaction {
 		catalog.start_transaction(conn.isolation_level)!
 		conn.finish_write(true)!
 
-		// Rolling back to a savepoint from before it joined the transaction undoes
-		// everything since it joined.
+		// A rollback to a savepoint from before the catalog joined the
+		// transaction undoes all of the changes since it joined.
 		for mut savepoint in conn.savepoints {
 			savepoint.catalogs[catalog_name] = catalog.storage.savepoint_state()
 		}
 	}
 }
 
-// recover_log copies the log into the database file when it's the first
-// connection to the file, because the power may have failed since the last
-// connection, which loses changes to the database file that weren't synced. If
-// there's another connection, then the power hasn't failed since it opened.
+// recover_log copies the log into the database file when this is the first
+// connection to the file. The power possibly failed after the last
+// connection, and then the database file lost the changes that were not
+// synced. If there is a different connection, the power did not fail after
+// that connection opened.
 fn (mut conn CatalogConnection) recover_log() ! {
 	conn.storage.log.sync()
 	if !wal_has_statements(mut conn.storage.log) || !conn.storage.session.try_exclusive()! {
 		return
 	}
 
-	// The session lock must go back to shared even if copying the log fails,
-	// otherwise no other connection can open the database.
+	// The session lock must become shared again, also if the copy of the log
+	// fails. If not, no other connection can open the database.
 	conn.replay_log() or {
 		conn.storage.session.shared() or {}
 		return err
@@ -593,12 +618,12 @@ fn (mut conn CatalogConnection) recover_log() ! {
 	conn.storage.session.shared()!
 }
 
-// remove_log removes the log when the last connection to the file is closed
-// (see Connection.close), like SQLite removes its -wal file. A connection that
-// isn't the last one leaves it as it is, because another connection is using
-// it. The database file is synced first, so the log has nothing that isn't on
-// the disk. If the process stops before the log is removed, the next
-// connection copies it again, which doesn't change the file.
+// remove_log removes the log when the last connection to the file closes (see
+// Connection.close), like SQLite removes its -wal file. A connection that is
+// not the last one does not change the log, because a different connection
+// uses it. vsql syncs the database file first, so the log has nothing that is
+// not on the disk. If the process stops before vsql removes the log, the next
+// connection copies it again, which does not change the file.
 fn (mut conn CatalogConnection) remove_log() ! {
 	conn.options.mutex.@lock()
 	defer {
@@ -640,11 +665,11 @@ fn (mut conn CatalogConnection) replay_log() ! {
 	wal_replay(mut conn.storage.file, conn.path, mut conn.storage.log) or { return io_error(err) }
 }
 
-// lock_file opens the database file (unless it's already open, see
-// Storage.file) and locks it. Another process may have replaced the file while
-// it wasn't locked, in which case it's opened and locked again. Windows doesn't
-// let a file that's open be replaced (see FileIdentity), so it's never opened
-// again there.
+// lock_file opens the database file (unless it is already open, see
+// Storage.file) and locks it. A different process can replace the file while
+// it is not locked. If that occurred, lock_file opens and locks the file
+// again. Windows does not let a process replace a file that is open (see
+// FileIdentity), so on Windows lock_file never opens it again.
 fn (mut conn CatalogConnection) lock_file(exclusive bool) ! {
 	for {
 		conn.storage.open_file(conn.path)!
@@ -697,10 +722,10 @@ fn (mut conn CatalogConnection) open_read_connection() ! {
 		return err
 	}
 
-	// A statement that was committed to the write-ahead log but not copied
-	// into the database file (because the process stopped) must be copied
-	// before the file can be read. That needs the file to be locked
-	// exclusively.
+	// The write-ahead log can have a committed statement that vsql did not copy
+	// into the database file (because the process stopped). vsql must copy it
+	// before it can read the file. For this, vsql needs an exclusive lock on
+	// the file.
 	if wal_needs_recovery(mut conn.storage.log) {
 		conn.unlock_file(false)
 		conn.lock_file(true) or {
@@ -738,11 +763,12 @@ fn (mut conn CatalogConnection) open_write_connection() ! {
 		return
 	}
 
-	// A SERIALIZABLE transaction on another connection may be keeping the pages
-	// that it changed in memory until it ends (see Storage.prepare_commit), so
-	// the file can't be changed until then. It holds the deferral lock
-	// exclusively while it does, so this waits for a shared lock (until the end
-	// of the statement), the same as for a SERIALIZABLE transaction.
+	// A SERIALIZABLE transaction on a different connection can keep the pages
+	// that it changed in memory until it ends (see Storage.prepare_commit).
+	// Until then, no other connection can change the file. While it keeps the
+	// pages, it has an exclusive deferral lock. Thus, this statement waits for
+	// a shared lock (until the end of the statement), the same as for a
+	// SERIALIZABLE transaction.
 	if conn.storage.deferral.state == .unlocked && conn.storage.isolation.state != .exclusive
 		&& (conn.storage.deferral.file.is_opened || os.exists(conn.storage.deferral.path)) {
 		timeout := conn.options.lock_timeout
@@ -780,10 +806,10 @@ fn (mut conn CatalogConnection) open_write_connection() ! {
 	conn.begin_transaction()!
 }
 
-// begin_transaction starts an SQL-transaction that hasn't changed anything yet
-// in storage, because the statement that opened the write connection changes
-// the database (#672). It's part of the statement, so if the statement fails,
-// the SQL-transaction hasn't changed anything again.
+// begin_transaction starts in storage an SQL-transaction that did not change
+// anything yet, because the statement that opened the write connection
+// changes the database (#672). It is part of the statement. Thus, if the
+// statement fails, the SQL-transaction again did not change anything.
 fn (mut conn CatalogConnection) begin_transaction() ! {
 	if conn.storage.transaction_state != .reading {
 		return
@@ -802,16 +828,16 @@ fn (mut conn Connection) release_write_connection() {
 	}
 }
 
-// release_write_connection is called (usually deferred) at the end of a
-// statement that changes the database. It's not known yet whether the statement
+// release_write_connection runs (usually deferred) at the end of a statement
+// that changes the database. vsql does not know yet if the statement
 // succeeded, so the file stays locked until finish_write.
 fn (mut conn CatalogConnection) release_write_connection() {
 	conn.write_pending = true
 }
 
-// finish_write must be called once a statement has finished. If it opened a
-// write connection, the changes it made are kept if it succeeded, or discarded
-// if it failed, and the file is unlocked.
+// finish_write must run after each statement. If the statement opened a write
+// connection, finish_write keeps its changes if it succeeded, or discards them
+// if it failed. Then it unlocks the file.
 fn (mut conn Connection) finish_write(success bool) ! {
 	// The catalogs in files come first, see commit_catalogs.
 	mut catalogs := []&CatalogConnection{}
@@ -850,8 +876,8 @@ fn (mut conn Connection) finish_write(success bool) ! {
 	}
 }
 
-// unlock_write unlocks the file that open_write_connection locked, once the
-// changes of the statement have been kept or discarded.
+// unlock_write unlocks the file that open_write_connection locked, after vsql
+// kept or discarded the changes of the statement.
 fn (mut conn CatalogConnection) unlock_write() {
 	if conn.path != ':memory:' {
 		conn.unlock_file(true)
@@ -859,23 +885,25 @@ fn (mut conn CatalogConnection) unlock_write() {
 	}
 }
 
-// commit_catalogs keeps the changes of a statement in every catalog that it
-// changed, or none of them if it can. This matters for a COMMIT, which must
-// cancel every change of the SQL-transaction if it can't complete (ISO/IEC
-// 9075-2:2023, 17.7, <commit statement>, General Rules, 6.b).
+// commit_catalogs keeps the changes of a statement in all of the catalogs that
+// it changed, or, if it can, in none of them. This is important for a COMMIT,
+// which must cancel all of the changes of the SQL-transaction if it cannot
+// complete (ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules,
+// 6.b).
 //
-// Each catalog in a file has its own write-ahead log, so each is committed
-// separately. To get as close as possible to one commit, everything that's
-// likely to fail (writing the pages to each log) is done for every catalog
-// first, see wal_prepare. Only then is each one committed by adding its commit
-// frame, which is a small write and a sync. A catalog in memory can't fail to
-// commit, so they're last (catalogs must have the files first).
+// Each catalog in a file has its own write-ahead log, so vsql commits each
+// catalog separately. To be almost one commit, vsql first does the work that
+// can fail (it writes the pages to each log) for all of the catalogs, see
+// wal_prepare. Only then does it commit each catalog: it adds its commit
+// frame, which is a small write and a sync. A catalog in memory cannot fail
+// to commit, so the catalogs in memory are last (catalogs must have the files
+// first).
 //
-// That still leaves a gap, which can only be closed by a commit protocol across
-// the logs (and a change to the file format): if adding the commit frame to one
-// log fails, or the process stops, after another catalog has been committed,
-// then that catalog keeps its changes. The rest are discarded (or rolled back
-// by the next connection, when the process stopped).
+// A gap stays. Only a commit protocol across the logs (and a change to the
+// file format) can close it. The addition of the commit frame to one log can
+// fail, or the process can stop, after vsql committed a different catalog.
+// That catalog then keeps its changes. vsql discards the changes of the other
+// catalogs (or the next connection rolls them back, if the process stopped).
 fn commit_catalogs(mut catalogs []&CatalogConnection) ! {
 	mut commit_err := ?IError(none)
 	for mut catalog in catalogs {
@@ -933,15 +961,15 @@ fn (mut conn CatalogConnection) release_read_connection() {
 		return
 	}
 
-	// Readers must not write anything, including the header, since other
-	// readers may be reading the file at the same time.
+	// A reader must not write anything (also not the header), because other
+	// readers can read the file at the same time.
 	conn.unlock_file(false)
 
 	conn.options.mutex.runlock()
 }
 
 // has_next_value returns true if the tokens contain a NEXT VALUE FOR, which
-// modifies the sequence.
+// changes the sequence.
 fn has_next_value(tokens []Token) bool {
 	for i in 1 .. tokens.len {
 		if tokens[i - 1].token == token_next && tokens[i].token == token_value {
@@ -981,8 +1009,8 @@ fn (mut conn Connection) parse_statement(sql_stmt string) !PreparedStmt {
 	t := start_timer()
 	parsed := conn.parse_cached(sql_stmt)!
 	elapsed_parse := t.elapsed()
-	// The data types of the dynamic parameters depend on the tables that the
-	// statement uses, so they aren't cached.
+	// The data types of the dynamic parameters come from the tables that the
+	// statement uses, so the cache does not keep them.
 	parameter_types := if parsed.dynamic_parameters > 0 {
 		conn.describe_parameters(parsed.stmt, map[string]Value{})!
 	} else {
@@ -1001,9 +1029,9 @@ fn (mut conn Connection) parse_statement(sql_stmt string) !PreparedStmt {
 	}
 }
 
-// parse_cached parses a statement, unless the same text has already been
-// parsed by the connection, see StatementCache. A statement with a syntax error
-// isn't cached.
+// parse_cached parses a statement, unless the connection already parsed the
+// same text, see StatementCache. The cache does not keep a statement with a
+// syntax error.
 fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 	if parsed := conn.statement_cache.find(sql_stmt) {
 		return parsed
@@ -1022,14 +1050,14 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 	return parsed
 }
 
-// parse_sql parses a statement. It returns the statement, whether it's
-// EXPLAINed, its tokens (without the EXPLAIN) and the features that it uses.
+// parse_sql parses a statement. It returns the statement, if it has EXPLAIN,
+// its tokens (without the EXPLAIN) and the features that it uses.
 fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
 	mut tokens, lexical_features := tokenize_with_features(sql_stmt)!
 
-	// EXPLAIN is super helpful, but not part of the SQL standard so we only
-	// treat it as a prefix that is trimmed off before parsing. A statement that
-	// is only white space and comments has no tokens, which is a syntax error.
+	// EXPLAIN is not part of the SQL standard. Thus, the parser does not read
+	// it: vsql removes it from the front of the tokens. A statement that has
+	// only white space and comments has no tokens, which is a syntax error.
 	mut explain := false
 	if tokens.len > 0 && tokens[0].is_word(sql_stmt, 'EXPLAIN') {
 		explain = true
@@ -1038,8 +1066,9 @@ fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
 
 	stmt, mut features := parse_statement(tokens, sql_stmt, sql_stmt)!
 	features << lexical_features
-	// Only a query, searched DELETE or searched UPDATE can be explained, any
-	// other statement is an error when it's executed (so isn't flagged).
+	// EXPLAIN is possible only for a query, searched DELETE or searched
+	// UPDATE. EXPLAIN of all other statements is an error when it executes, so
+	// vsql does not flag it.
 	if explain {
 		match stmt {
 			QueryExpression { features << vsql_explain_query }
@@ -1052,17 +1081,17 @@ fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
 	return stmt, explain, tokens, features
 }
 
-// parse_tokens parses the tokens of text, without saying where a syntax error
-// is.
+// parse_tokens parses the tokens of text. A syntax error does not say where
+// the error is.
 fn parse_tokens(tokens []Token, text string) !Stmt {
 	stmt, _ := parse_statement(tokens, text, '')!
 
 	return stmt
 }
 
-// parse_statement parses a statement, and also returns the features outside of
-// Core SQL that it uses (see flag). text is the text of the tokens, and source is
-// also the text if a syntax error should say where it is (see
+// parse_statement parses a statement, and also returns the features outside
+// of Core SQL that it uses (see flag). text is the text of the tokens. source
+// is also the text if a syntax error must say where it is (see
 // describe_syntax_error).
 fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string) {
 	mut p := Parser{
@@ -1105,9 +1134,9 @@ pub fn (conn &Connection) cancel() bool {
 	return state.compare_and_swap(statement_running, statement_canceled)
 }
 
-// check_canceled raises 57014 query canceled if the statement that's executing
-// has been canceled. It's checked for each row (or batch of rows) that's
-// processed, so that a long statement stops soon after it's canceled.
+// check_canceled raises 57014 query canceled if a cancel stopped the statement
+// that executes now. vsql checks it for each row (or batch of rows), so that
+// a long statement stops soon after the cancel.
 fn (conn &Connection) check_canceled() ! {
 	mut state := conn.cancel_state
 	if state.load() == statement_canceled {
@@ -1147,11 +1176,11 @@ fn (mut conn Connection) rollback_after_error() ! {
 	conn.finish_write(true)!
 }
 
-// register_func adds a function, unless one with the same name and argument
-// types already exists. Only the arguments choose which function is called, so
-// the return type doesn't matter (ISO/IEC 9075-2:2023, 11.60, <SQL-invoked
-// routine>, Syntax Rules, 20). CHARACTER arguments are CHARACTER VARYING, see
-// find_function.
+// register_func adds a function, unless a function with the same name and
+// argument types already exists. Only the arguments choose which function a
+// call uses, so the return type is not important (ISO/IEC 9075-2:2023, 11.60,
+// <SQL-invoked routine>, Syntax Rules, 20). CHARACTER arguments are CHARACTER
+// VARYING, see function_arg_type.
 fn (mut conn Connection) register_func(func Func) ! {
 	for i in 0 .. conn.funcs.len {
 		if conn.funcs[i].name == func.name
@@ -1173,10 +1202,10 @@ fn (mut conn Connection) register_func(func Func) ! {
 	conn.funcs << f
 }
 
-// same_function_arg_types is true if a function with the arguments a is found
-// by the same arguments as one with b, see function_arg_type. It doesn't make
-// any arrays, since it's called for each function that's registered, with each
-// function that's already registered.
+// same_function_arg_types is true if the same arguments find a function with
+// the arguments a and a function with b, see function_arg_type. It does not
+// make arrays, because vsql calls it for each function that it registers, with
+// each function that it registered before.
 fn same_function_arg_types(a []Type, b []Type) bool {
 	if a.len != b.len {
 		return false
@@ -1190,8 +1219,9 @@ fn same_function_arg_types(a []Type, b []Type) bool {
 	return true
 }
 
-// function_arg_type is the type of an argument that's used to find a function:
-// a CHARACTER is a CHARACTER VARYING, and a BINARY is a BINARY VARYING.
+// function_arg_type is the type of an argument that vsql uses to find a
+// function: a CHARACTER is a CHARACTER VARYING, and a BINARY is a BINARY
+// VARYING.
 fn function_arg_type(t Type) SQLType {
 	return match t.typ {
 		.is_character { .is_varchar }
@@ -1208,8 +1238,9 @@ pub fn (mut conn Connection) catalog() &CatalogConnection {
 	}
 }
 
-// catalog_for returns the catalog of a fully qualified identifier, such as one
-// from resolve_schema_identifier(), which has already checked that it exists.
+// catalog_for returns the catalog of a fully qualified identifier, such as an
+// identifier from resolve_schema_identifier(), which checked that the catalog
+// exists.
 fn (mut conn Connection) catalog_for(ident Identifier) &CatalogConnection {
 	return conn.catalogs[ident.catalog_name] or {
 		panic('unknown catalog: ${ident.catalog_name}')
@@ -1220,13 +1251,13 @@ fn (conn Connection) find_function(func_name string, arg_types []Type) !Func {
 	return conn.find_function_in('', func_name, arg_types)
 }
 
-// find_function_in finds the function that's called by a name and arguments.
-// A name that isn't qualified by a schema (schema_name is empty) finds a
-// standard function first, and only then a routine of the VSQL schema, which is
-// always the last schema of the SQL-path. That's because only the first schema
-// of the path that has a function with that name and arguments is used. A name
-// that's qualified by VSQL only finds its routines, and no other schema has
-// any.
+// find_function_in finds the function that a call with a name and arguments
+// uses. A name without a schema (schema_name is empty) finds a standard
+// function first, and only then a routine of the VSQL schema. VSQL is always
+// the last schema of the SQL-path. This is because vsql uses only the first
+// schema of the path that has a function with that name and arguments. A name
+// with the schema VSQL finds only the routines of VSQL. No other schema has
+// routines.
 //
 // ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, Syntax Rules, 9.c and 9.e
 fn (conn Connection) find_function_in(schema_name string, func_name string, arg_types []Type) !Func {
@@ -1245,15 +1276,17 @@ fn (conn Connection) find_function_in(schema_name string, func_name string, arg_
 	return sqlstate_42883('function does not exist: ${name}(${arg_types.map(it.str()).join(', ')})')
 }
 
-// best_function is the function (that is or isn't a routine of the VSQL
-// schema) that's the best match for the arguments, if any.
+// best_function is the function (a routine of the VSQL schema if vsql_routine
+// is true, or not if it is false) that is the best match for the arguments, if
+// there is one.
 fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_routine bool) ?Func {
-	// An exact match on the argument types always wins. Otherwise, numeric
-	// arguments may be implicitly cast to a wider numeric parameter type. The
-	// standard defines the numeric functions for any <numeric value expression>
-	// (6.30), so this lets ABS(-3) or LN(10) use the NUMERIC or DOUBLE PRECISION
-	// implementation. If there are several candidates the cheapest one wins, so
-	// an exact numeric prefers NUMERIC over DOUBLE PRECISION.
+	// An exact match of the argument types always wins. If there is none, vsql
+	// can implicitly cast a numeric argument to a parameter with a wider
+	// numeric type. The standard defines the numeric functions for all
+	// <numeric value expression>s (6.30). Thus, ABS(-3) or LN(10) can use the
+	// NUMERIC or DOUBLE PRECISION version. If more than one function matches,
+	// the function with the lowest cost wins. Thus, vsql uses NUMERIC, not
+	// DOUBLE PRECISION, for an exact numeric.
 	mut best := ?Func(none)
 	mut best_cost := -1
 	for f in conn.funcs {
@@ -1261,26 +1294,28 @@ fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_rout
 			|| f.is_vsql_routine() != vsql_routine {
 			continue
 		}
-		// The value and key of ARG_MIN and ARG_MAX can be any type, so only the
-		// number of arguments is used to find them (V405-07 and V405-08).
+		// The value and key of ARG_MIN and ARG_MAX can be of all types. Thus,
+		// vsql uses only the number of arguments to find them (V405-07 and
+		// V405-08).
 		if f.is_agg && f.name in arg_extreme_functions {
 			return f
 		}
 
 		mut cost := 0
 		for i, t in arg_types {
-			// All CHARACTER types are considered to be CHARACTER VARYING, and
-			// BINARY types are BINARY VARYING, for both the argument and the
-			// parameter (so a function with a CHARACTER parameter can be
-			// called). Only compare the SQLType so that the precision/scale/null
-			// isn't part of the comparison.
+			// All CHARACTER types are CHARACTER VARYING, and BINARY types are
+			// BINARY VARYING, for the argument and the parameter (so that a
+			// call can use a function with a CHARACTER parameter). vsql
+			// compares only the SQLType, so that the precision, scale and
+			// nullability are not part of the comparison.
 			c := implicit_cast_cost(function_arg_type(t), function_arg_type(f.arg_types[i])) or {
 				cost = -1
 				break
 			}
 
-			// Aggregate functions are not (yet) implicitly cast, except the binary
-			// set functions (see register_builtin_funcs).
+			// vsql does not (yet) implicitly cast the arguments of aggregate
+			// functions, but it does for the binary set functions (see
+			// register_builtin_funcs).
 			if c > 0 && f.is_agg && f.name !in binary_set_functions {
 				cost = -1
 				break
@@ -1302,15 +1337,16 @@ fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_rout
 	return best
 }
 
-// implicit_cast_cost returns 0 if the types are the same, or a positive cost
-// if from can be implicitly cast to the type to when choosing a function. TIMESTAMP is
-// in the type precedence list of DATE (F054), so a DATE argument can be passed
-// to a TIMESTAMP parameter, which it's cast to (see RoutineInvocation).
+// implicit_cast_cost returns 0 if the types are the same. If vsql can
+// implicitly cast from to the type to, when it chooses a function, it returns
+// a positive cost. TIMESTAMP is in the type precedence list of DATE (F054).
+// Thus, a TIMESTAMP parameter can get a DATE argument, which vsql casts to
+// TIMESTAMP (see RoutineInvocation).
 //
-// A CHARACTER VARYING (or CHARACTER, see function_arg_type) can likewise be
-// passed to a CHARACTER LARGE OBJECT parameter, and a BINARY VARYING to a
-// BINARY LARGE OBJECT, so a function with a CHARACTER VARYING or BINARY
-// VARYING version is still preferred.
+// Also, a CHARACTER LARGE OBJECT parameter can get a CHARACTER VARYING (or
+// CHARACTER, see function_arg_type), and a BINARY LARGE OBJECT parameter can
+// get a BINARY VARYING. These casts have a cost, so vsql still prefers a
+// function with a CHARACTER VARYING or BINARY VARYING version.
 //
 // ISO/IEC 9075-2:2023, 9.7, Type precedence list determination, Syntax Rules, 5-8
 // ISO/IEC 9075-2:2023, 9.7, Type precedence list determination, Syntax Rules, 12
@@ -1325,10 +1361,10 @@ fn implicit_cast_cost(from SQLType, to SQLType) ?int {
 	return implicit_numeric_cast_cost(from, to)
 }
 
-// implicit_numeric_cast_cost returns 0 if the types are the same, or a
-// positive cost if from can be implicitly cast to the numeric type to when
-// choosing a function. Casting an exact numeric to an approximate numeric costs
-// more than widening within the same category.
+// implicit_numeric_cast_cost returns 0 if the types are the same. If vsql can
+// implicitly cast from to the numeric type to, when it chooses a function, it
+// returns a positive cost. A cast from an exact numeric to an approximate
+// numeric costs more than a cast to a wider type of the same category.
 fn implicit_numeric_cast_cost(from SQLType, to SQLType) ?int {
 	if from == to {
 		return 0
@@ -1338,10 +1374,11 @@ fn implicit_numeric_cast_cost(from SQLType, to SQLType) ?int {
 		return none
 	}
 
-	// Any other number can be a DECFLOAT, which costs the most, so that it's
-	// only used when an argument is a DECFLOAT (ISO/IEC 9075-2:2023, 9.7, Type
-	// precedence list determination). A DECFLOAT is only a DOUBLE PRECISION for
-	// a function that doesn't have a DECFLOAT version, such as DEGREES.
+	// All other numbers can be a DECFLOAT, but with a high cost. Thus, vsql
+	// uses the DECFLOAT version only when an argument is a DECFLOAT (ISO/IEC
+	// 9075-2:2023, 9.7, Type precedence list determination). A DECFLOAT is a
+	// DOUBLE PRECISION, with a higher cost, only for a function that does not
+	// have a DECFLOAT version, such as DEGREES.
 	if to == .is_decfloat {
 		return 3
 	}
@@ -1420,10 +1457,10 @@ pub fn (ctx FunctionContext) in_transaction() bool {
 	return ctx.conn.in_transaction()
 }
 
-// register_flagged_function registers a function from a prototype, "name(type,
-// ...) type" (each parameter can have a name before its type), that the SQL
-// Flagger flags with features. It's only for the PostgreSQL functions (see
-// pg.v), a function of a program is registered with create_function.
+// register_flagged_function registers a function from a prototype,
+// "name(type, ...) type" (each parameter can have a name before its type),
+// that the SQL Flagger flags with features. It is only for the PostgreSQL
+// functions (see pg.v). A program registers a function with create_function.
 fn (mut conn Connection) register_flagged_function(prototype string, func fn (FunctionContext, []Value) !Value, features []string) ! {
 	prototype_name, params, return_name := prototype_parts(prototype)!
 	function_name := new_function_identifier(prototype_name)!.entity_name
@@ -1451,7 +1488,7 @@ fn (mut conn Connection) register_flagged_function(prototype string, func fn (Fu
 
 // prototype_parts splits a function prototype, "name(type, ...) type", into
 // the name, the parameters and the return type. The types of the PostgreSQL
-// functions don't have a size, so they don't have parentheses.
+// functions do not have a size, so they do not have parentheses.
 fn prototype_parts(prototype string) !(string, []string, string) {
 	open_paren := prototype.index('(') or { -1 }
 	close_paren := prototype.index(')') or { -1 }
@@ -1470,7 +1507,8 @@ fn prototype_type(name string) !Type {
 
 // prototype_parameter is the name and type of a parameter of a function
 // prototype, which is a type (such as "INTEGER"), or a name then a type (such
-// as "n INTEGER"). The name is upper case, and it's empty when there isn't one.
+// as "n INTEGER"). The name is upper case, and it is empty when there is no
+// name.
 fn prototype_parameter(param string) !(string, Type) {
 	if !param.contains(' ') {
 		return '', prototype_type(param)!
@@ -1480,21 +1518,21 @@ fn prototype_parameter(param string) !(string, Type) {
 }
 
 // create_virtual_table registers a function that gives data at runtime to a
-// virtual table. create_table is a CREATE VIRTUAL TABLE, which
-// only has the name and type of each column, such as
+// virtual table. create_table is a CREATE VIRTUAL TABLE, which has only the
+// name and type of each column, such as
 // "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2))".
 pub fn (mut conn Connection) create_virtual_table(create_table string, data VirtualTableProviderFn) ! {
 	conn.create_flagged_virtual_table(create_table, data, [])!
 }
 
 // create_flagged_virtual_table is create_virtual_table for a table that the
-// SQL Flagger flags with features when it's read, such as the PostgreSQL system
-// catalog (see pg.v).
+// SQL Flagger flags with features when a statement reads it, such as the
+// PostgreSQL system catalog (see pg.v).
 fn (mut conn Connection) create_flagged_virtual_table(create_table string, data VirtualTableProviderFn, features []string) ! {
 	stmt := parse_virtual_table(create_table)!
 	stmt.check_limits(stmt.table_name)!
 
-	// The schemas aren't loaded until the connection reads the file.
+	// vsql loads the schemas only when the connection reads the file.
 	conn.open_read_connection()!
 	table_name := conn.resolve_schema_identifier(stmt.table_name) or {
 		conn.release_read_connection()
@@ -1701,7 +1739,7 @@ fn (mut conn Connection) resolve_table_identifier(identifier Identifier, allow_v
 		return ident
 	}
 
-	// A table that's going to be changed can't be in the INFORMATION_SCHEMA.
+	// A table that a statement changes cannot be in the INFORMATION_SCHEMA.
 	if !allow_virtual {
 		check_writable_schema(ident)!
 	}
@@ -1808,14 +1846,14 @@ pub fn (mut conn Connection) clear_warnings() {
 	conn.more_conditions = false
 }
 
-// begin_row must be called before evaluating the expressions for each new row
+// begin_row must run before vsql calculates the expressions for each new row,
 // so that NEXT VALUE FOR returns a new value.
 //
 // ISO/IEC 9075-2:2023, 4.29, Sequence generators
 //
-// The rows of a subquery (in an expression) don't begin a new row because
-// they're part of the row that contains the subquery, and NEXT VALUE FOR can't
-// be used in a subquery.
+// The rows of a subquery (in an expression) do not begin a new row, because
+// they are part of the row that contains the subquery. Also, a subquery
+// cannot contain a NEXT VALUE FOR.
 fn (mut conn Connection) begin_row() {
 	if conn.subquery_scopes.len == 0 {
 		conn.row_sequence_values = map[string]i64{}

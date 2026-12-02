@@ -12,8 +12,8 @@ fn test_concurrent_writes() ! {
 		os.rm(file_name) or { return err }
 	}
 
-	// A shared mutex is required if we intend to open_database() to the same
-	// file within multiple goroutines. See ConnectionOptions.
+	// When more than one goroutine calls open_database() for the same file,
+	// they must use the same mutex (see ConnectionOptions.mutex).
 	mut options := default_connection_options()
 	options.mutex = sync.new_rwmutex()
 
@@ -80,8 +80,8 @@ fn test_row_ids_survive_reopen() ! {
 		os.rm(file_name) or { return err }
 	}
 
-	// Inserting many rows quickly must not create duplicate row IDs. A rolled
-	// back row ID must not be reused either.
+	// Many quick INSERTs must not make the same row ID two times. Also, vsql
+	// must not give a new row the row ID of a row that was rolled back.
 	mut db := open(file_name)!
 	db.query('CREATE TABLE t (x INT)')!
 	for i in 0 .. 100 {
@@ -130,7 +130,8 @@ fn test_empty_pages_after_rollback() ! {
 		os.rm(file_name) or { return err }
 	}
 
-	// Rolling back enough rows leaves several empty leaf pages in the B-tree.
+	// A ROLLBACK of sufficient rows leaves some empty leaf pages in the
+	// B-tree.
 	mut db := open(file_name)!
 	db.query('CREATE TABLE t (id INT NOT NULL, s VARCHAR(200), PRIMARY KEY (id))')!
 	db.query('START TRANSACTION')!
@@ -149,9 +150,9 @@ fn test_split_with_stale_parent_key() ! {
 		os.rm(file_name) or { return err }
 	}
 
-	// Deleting the first row of a page leaves the old key in the parent. A new
-	// first row that splits the page must replace that key rather than add a
-	// second one for the same page, which would make it appear twice.
+	// When vsql deletes the first row of a page, the old key stays in the
+	// parent. A new first row that splits the page must replace that key. If
+	// it adds a second key for the same page, the page shows two times.
 	mut db := open(file_name)!
 	db.query('CREATE TABLE t (id INT NOT NULL, s VARCHAR(1000), PRIMARY KEY (id))')!
 	for i in 2 .. 41 {
@@ -170,8 +171,8 @@ fn test_rollback_after_split() ! {
 		os.rm(file_name) or { return err }
 	}
 
-	// The rolled back INSERTs split pages, so some of the rows end up on pages
-	// that were created by the split. ROLLBACK must remove those as well.
+	// The INSERTs that are rolled back split pages, so some of the rows are on
+	// the new pages of the split. ROLLBACK must also remove those rows.
 	mut db := open(file_name)!
 	db.query('CREATE TABLE t (id INT NOT NULL, s VARCHAR(900), PRIMARY KEY (id))')!
 	for i in 0 .. 10 {
@@ -193,8 +194,8 @@ fn test_large_rows() ! {
 		os.rm(file_name) or { return err }
 	}
 
-	// Rows larger than half a page are moved to blob storage, and must be put
-	// back together when they are read.
+	// The B-tree moves a row that is larger than half a page to blob storage.
+	// When vsql reads the row, it must put the parts together again.
 	mut db := open(file_name)!
 	db.query('CREATE TABLE t (id INT NOT NULL, s VARCHAR(20000), PRIMARY KEY (id))')!
 	db.query("INSERT INTO t (id, s) VALUES (1, '${'a'.repeat(5000)}')")!
@@ -219,7 +220,7 @@ fn test_large_rows() ! {
 	}
 	assert rows == ['1 9000 d', '2 3000 e']
 
-	// Deleting the rows also removes their blobs.
+	// A DELETE of the rows also removes their blobs.
 	db.query('DELETE FROM t')!
 	mut f := os.open(file_name)!
 	defer {
@@ -242,9 +243,9 @@ fn test_split_into_three_pages() ! {
 		os.rm(file_name) or { return err }
 	}
 
-	// The UPDATE adds a second version of the middle row to a full page. Both
-	// versions must stay on the same page, so neither of the other rows fit
-	// with them and the page has to be split into three.
+	// The UPDATE adds a second version of the middle row to a full page. The
+	// two versions must stay on the same page. The other rows do not fit with
+	// them, so vsql must split the page into three pages.
 	mut db := open(file_name)!
 	db.query('CREATE TABLE t (id INT NOT NULL, s VARCHAR(2000), PRIMARY KEY (id))')!
 	db.query("INSERT INTO t (id, s) VALUES (1, '${'a'.repeat(800)}')")!
@@ -322,7 +323,7 @@ fn test_virtual_table_on_new_connection() ! {
 	mut db := open(file_name)!
 	db.query('CREATE TABLE t (x INT)')!
 
-	// A new connection to an existing file hasn't read the schemas yet.
+	// A new connection to a file that exists did not read the schemas yet.
 	mut db2 := open(file_name)!
 	db2.create_virtual_table('CREATE VIRTUAL TABLE foo (num INT)', fn (mut t VirtualTable) ! {
 		t.next_values([new_integer_value(1)])
@@ -337,8 +338,8 @@ fn test_virtual_table_on_new_connection() ! {
 }
 
 fn test_open_during_statement() ! {
-	// The closures of a connection that's opened while a statement of another
-	// connection is running are made in that statement's frame (see
+	// A statement of a connection opens a new connection. vsql makes the
+	// closures of the new connection in the frame of that statement (see
 	// Connection.keep), so the new connection works until the statement ends.
 	mut db := open(':memory:')!
 	db.create_virtual_table('CREATE VIRTUAL TABLE foo (num INT)', fn (mut t VirtualTable) ! {

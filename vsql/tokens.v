@@ -3,9 +3,9 @@
 
 module vsql
 
-// Each token is its position in token_labels. 0 is the end of the statement (see
-// Parser.peek). The operators are the <SQL terminal character>s, and some of
-// the <delimiter token>s.
+// The value of each token is its position in token_labels. 0 is the end of the
+// statement (see Parser.peek). The operators are the
+// <SQL terminal character>s, and some of the <delimiter token>s.
 //
 // ISO/IEC 9075-2:2023, 5.1, <SQL terminal character>
 

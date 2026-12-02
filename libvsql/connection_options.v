@@ -3,17 +3,19 @@ module main
 import time
 import vsql
 
-// The connection attributes for vsql.ConnectionOptions, which aren't in the
-// standard. Each is an SQLINTEGER. They're the options that SQLConnect opens
-// the connection with, so they can only be set while the connection isn't
-// established: CLI-specific condition — attribute cannot be set now.
+// The connection attributes for vsql.ConnectionOptions, which are not in the
+// standard. Each attribute is an SQLINTEGER. SQLConnect opens the connection
+// with these options. Thus, you can set them only when there is no
+// established connection. If there is, the error is CLI-specific condition —
+// attribute cannot be set now.
 //
-// LOCK_TIMEOUT and CREATE_INDEX_TIMEOUT are in milliseconds. ISOLATION_LEVEL
-// is the isolation level of a transaction that doesn't have one from
-// SQLStartTran, START TRANSACTION or SET TRANSACTION, as one of the
-// SQLStartTran IsolationLevels. CACHE_SIZE is in pages, and PAGE_SIZE in
-// octets (only used for :memory: and new files). FULL_FSYNC is SQL_TRUE or
-// SQL_FALSE.
+// - LOCK_TIMEOUT and CREATE_INDEX_TIMEOUT are in milliseconds.
+// - ISOLATION_LEVEL is the isolation level of a transaction that does not get
+//   one from SQLStartTran, START TRANSACTION or SET TRANSACTION. Its value is
+//   one of the IsolationLevel values of SQLStartTran.
+// - CACHE_SIZE is in pages.
+// - PAGE_SIZE is in octets. vsql uses it only for :memory: and new files.
+// - FULL_FSYNC is SQL_TRUE or SQL_FALSE.
 const sql_attr_vsql_lock_timeout = 11100
 const sql_attr_vsql_create_index_timeout = 11101
 const sql_attr_vsql_isolation_level = 11102
@@ -27,8 +29,8 @@ fn is_connection_option(attribute SQLInteger) bool {
 		sql_attr_vsql_full_fsync]
 }
 
-// set_connection_option sets one of the connection options. A value that
-// isn't valid is a CLI-specific condition — invalid attribute value.
+// set_connection_option sets one of the connection options. If the value is
+// not valid, the error is CLI-specific condition — invalid attribute value.
 fn set_connection_option(mut dbc Dbc, attribute SQLInteger, value voidptr) ! {
 	if dbc.conn != none {
 		return cli_error('HY011', 'attribute cannot be set now')

@@ -1,11 +1,12 @@
-// prepare.v is for prepared statements.
+// prepare.v has the prepared statements: the parsed statements that you can
+// execute again and again (see PreparedStmt).
 
 module vsql
 
 import builtin.closure
 import time
 
-// All possible root statments.
+// Stmt is one of the statements that vsql can prepare and execute.
 type Stmt = AlterSequenceGeneratorStatement
 	| AlterTableStatement
 	| CloseStatement
@@ -57,26 +58,26 @@ pub struct PreparedStmt {
 	// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 11
 	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.f
 	stmt Stmt
-	// params can be set on the statement and will be merged with the extra
-	// params at execution time. If name collisions occur, the params provided
-	// at execution time will take precedence.
+	// params are the parameter values of the statement itself. with_parameters
+	// adds them to the params of each execution. If the two have the same
+	// name, the params of the execution win. No code sets them yet.
 	params map[string]Value
-	// explain is true if the query was prefixed with EXPLAIN. The EXPLAIN is
-	// removed from the query before parsing since this keyword is not part of
-	// the SQL standard. It's a <direct implementation-defined statement>.
+	// explain is true if EXPLAIN is in front of the statement. EXPLAIN is not
+	// a key word of the SQL standard. It is a
+	// <direct implementation-defined statement>.
 	//
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, Syntax Rules, 2
 	explain bool
-	// writes is true if a query modifies the database, even though it would
-	// otherwise be read only. At the moment this is only when it contains a
-	// NEXT VALUE FOR.
+	// writes is true if a query changes the database, although a query is
+	// usually read only. This occurs only when it contains a NEXT VALUE FOR.
 	writes bool
 	// dynamic_parameters is the number of <dynamic parameter specification>s
 	// ("?") in the statement.
 	dynamic_parameters int
-	// parameter_types is the data type of each dynamic parameter that's
-	// determined by where it's used (see describe_parameters). The value of
-	// each of them is cast to its type when the statement is executed.
+	// parameter_types are the data types of the dynamic parameters that get
+	// their type from the place where the statement uses them (see
+	// describe_parameters). When the statement executes, vsql casts the value
+	// of each of them to its type.
 	parameter_types map[string]Type
 	// features are the features outside of Core SQL that the statement uses,
 	// see features.
@@ -91,8 +92,8 @@ mut:
 pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	mut c := p.c
 
-	// The outermost statement can be canceled (see Connection.cancel) until it
-	// ends. A statement that's run by another one is part of it.
+	// You can cancel the outermost statement (see Connection.cancel) until it
+	// ends. A statement that a different statement runs is part of it.
 	mut cancel_state := c.cancel_state
 	outermost := cancel_state.compare_and_swap(statement_idle, statement_running)
 	defer {
@@ -133,10 +134,10 @@ fn (mut p PreparedStmt) query_frame(params map[string]Value) !Result {
 	return c.frame_result
 }
 
-// run_frame runs frame_work in a frame of the lifetime, so the closures it
-// makes are released when it ends. It's false if frame_work wasn't run, so the
-// caller must do the work itself. A statement run by another statement (or
-// from a thread the lifetime doesn't belong to) keeps its closures.
+// run_frame runs frame_work in a frame of the lifetime, so vsql releases the
+// closures that it makes when it ends. It is false if frame_work did not run.
+// The caller must then do the work itself. A statement that a different
+// statement runs keeps its closures.
 fn (mut c Connection) run_frame() bool {
 	if c.frame_active || isnil(c.frame_work) {
 		return false
@@ -146,8 +147,8 @@ fn (mut c Connection) run_frame() bool {
 	c.frame_ran = false
 	c.frame_err = none
 	c.lifetime.frame(c.frame_work) or {
-		// A lifetime belongs to the thread that made it, so a connection
-		// that's used from another thread needs a new one.
+		// A lifetime belongs to the thread that made it. Thus, a connection
+		// that a different thread uses needs a new lifetime.
 		if !c.frame_ran && err.msg().contains('different thread') {
 			c.lifetime = closure.new_lifetime()
 			c.lifetime.frame(c.frame_work) or {}
@@ -172,7 +173,7 @@ fn (mut p PreparedStmt) query_statement(params map[string]Value) !Result {
 
 	result := p.query_internal(params) or { return p.fail(err) }
 
-	// An isolation block that couldn't be ended also fails the statement, see
+	// If vsql cannot end an isolation block, the statement also fails, see
 	// Storage.end_isolation.
 	p.c.take_isolation_error() or { return p.fail(err) }
 
@@ -200,12 +201,15 @@ pub fn (p PreparedStmt) dynamic_parameter_type(position int) ?Type {
 	return p.parameter_types['?${position}'] or { return none }
 }
 
-// with_parameters returns the parameters merged with the params of the
-// statement, where each dynamic parameter is cast to its type (see
-// parameter_types). A value whose type can't be cast to that type at all is a
-// restricted data type attribute violation, otherwise a value that can't be
-// cast has the error of the CAST. A REAL or DOUBLE PRECISION that's infinity
-// or NaN is out of range (see check_finite).
+// with_parameters returns the parameters together with the params of the
+// statement. It casts each dynamic parameter to its type (see
+// parameter_types).
+//
+// - If vsql cannot cast the type of a value to that type, the error is
+//   restricted data type attribute violation.
+// - If vsql cannot cast the value only, the error is the error of the CAST.
+// - A REAL or DOUBLE PRECISION that is infinity or NaN is out of range (see
+//   check_finite).
 //
 // ISO/IEC 9075-2:2023, 20.11, <input using clause>, General Rules, 6.a, 6.c.ii, 6.c.ii.2.A and 6.c.ii.2.B
 fn (mut p PreparedStmt) with_parameters(params map[string]Value) !map[string]Value {
@@ -236,9 +240,10 @@ fn (mut p PreparedStmt) with_parameters(params map[string]Value) !map[string]Val
 
 // command_function returns the identifier and code of the statement, from
 // Table 39, "SQL-statement codes" in ISO/IEC 9075-2 (the COMMAND_FUNCTION and
-// DYNAMIC_FUNCTION of a diagnostics area). A query is a <dynamic select
-// statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR, CREATE INDEX, DROP
-// INDEX and VACUUM are not standard statements, so their codes are negative.
+// DYNAMIC_FUNCTION of a diagnostics area). A query is a
+// <dynamic select statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR,
+// CREATE INDEX, DROP INDEX and VACUUM are not standard statements, so their
+// codes are negative.
 pub fn (p PreparedStmt) command_function() (string, int) {
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.c to 2.e
 	if p.explain {
@@ -336,11 +341,11 @@ pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column {
 }
 
 // name_resolution_errors are the SQLSTATEs of a catalog, schema, table or
-// column that doesn't exist, or a column reference that's ambiguous.
+// column that does not exist, or of an ambiguous column reference.
 const name_resolution_errors = ['3D000', '3F000', '42P01', '42702', '42703']
 
-// is_name_resolution_error is true for an error that's raised for a name that
-// can't be resolved.
+// is_name_resolution_error is true for the error of a name that vsql cannot
+// resolve.
 fn is_name_resolution_error(err IError) bool {
 	sqlstate := sqlstate_from_int(err.code())
 
@@ -365,9 +370,10 @@ fn is_name_resolution_error(err IError) bool {
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 6.c
 pub fn (mut p PreparedStmt) resolve_names() ! {
-	// Only a query, searched DELETE or searched UPDATE can be explained. Any
-	// other statement is a syntax error when it's executed, which must not be
-	// hidden by an error for a name that it uses.
+	// EXPLAIN is possible only for a query, searched DELETE or searched
+	// UPDATE. EXPLAIN of all other statements is a syntax error when it
+	// executes. An error for a name that the statement uses must not hide
+	// that syntax error.
 	if p.explain && p.stmt !is QueryExpression && p.stmt !is DeleteStatementSearched
 		&& p.stmt !is UpdateStatementSearched {
 		return
@@ -472,8 +478,8 @@ fn (mut conn Connection) resolved_table(name Identifier) !Table {
 
 // fail ends a statement that failed with err.
 fn (mut p PreparedStmt) fail(err IError) IError {
-	// A statement that fails must not change anything, but the transaction it's
-	// in continues, unless the exception condition is a transaction rollback.
+	// A statement that fails must not change anything. But its transaction
+	// continues, unless the exception condition is a transaction rollback.
 	//
 	// ISO/IEC 9075-2:2023, 4.41.5, SQL-statement atomicity and statement execution contexts
 	// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 20.b.i
@@ -481,15 +487,16 @@ fn (mut p PreparedStmt) fail(err IError) IError {
 	p.c.take_isolation_error() or {}
 	p.c.finish_write(false) or {}
 
-	// The transaction isn't active for a COMMIT that had nothing to commit.
+	// The transaction is not active for a COMMIT that had nothing to commit.
 	failure := if p.stmt is CommitStatement && !p.explain && p.c.in_transaction() {
 		commit_error(err)
 	} else {
 		err
 	}
 	if sqlstate_from_int(failure.code()).starts_with('40') {
-		// The exception condition says that the transaction was rolled back, so
-		// if it wasn't, the client must be told that it's still active instead.
+		// The exception condition says that vsql rolled back the transaction.
+		// If the rollback fails, the error tells the client that the
+		// transaction is still active.
 		p.c.rollback_after_error() or {
 			return error_with_code('${failure.msg()}, but the transaction is still active because it could not be rolled back: ${err.msg()}',
 				err.code())
@@ -506,12 +513,13 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 	all_params := p.with_parameters(params)!
 	p.c.subquery_results = map[voidptr]SubqueryResult{}
 
-	// - 17.2 GR 7. A statement that isn't in an SQL-transaction is in one of its
-	// own. EXPLAIN doesn't run the statement, so it doesn't use up a SET
-	// TRANSACTION.
+	// A statement that is not in an SQL-transaction starts its own
+	// SQL-transaction (17.2, General Rules, 7). EXPLAIN does not run the
+	// statement, so it does not use the characteristics of a SET TRANSACTION.
 	if !p.explain && !p.c.is_active() && p.is_transaction_initiating() {
-		// A branch of an SQL-transaction that's active on another SQL-connection
-		// has the same characteristics, unless SET LOCAL TRANSACTION changed them.
+		// A branch of an SQL-transaction that is active on a different
+		// SQL-connection has the same characteristics, unless SET LOCAL
+		// TRANSACTION changed them.
 		//
 		// ISO/IEC 9075-2:2023, 4.43.7.2, Encompassing transaction belonging to the SQL-agent
 		p.c.initiate_transaction(p.c.next_transaction or {
@@ -523,9 +531,9 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 	}
 
 	// An SQL-transaction can have both SQL-schema statements and SQL-data
-	// statements (T670), so there's nothing to check for them. An open cursor
-	// keeps the rows it had when it was opened, and a deferred constraint that's
-	// dropped isn't checked when the transaction ends.
+	// statements (T670), so there is nothing to check for them. An open cursor
+	// keeps the rows that it had when it opened. vsql does not check a deferred
+	// constraint that a statement dropped when the transaction ends.
 	//
 	// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 11 and 11.a
 
@@ -734,8 +742,8 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		QueryExpression {
-			// A query without a cursor is the same as a <direct select
-			// statement: multiple rows>.
+			// A query without a cursor is the same as a
+			// <direct select statement: multiple rows>.
 			check_direct_query(stmt)!
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
@@ -802,8 +810,8 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 	}
 }
 
-// resolve_set_columns checks that the table and each column that's set by an
-// UPDATE exist.
+// resolve_set_columns checks that the table of an UPDATE exists, and each
+// column that it sets.
 fn resolve_set_columns(table_name Identifier, set []SetClause, mut conn Connection) ! {
 	table := conn.resolved_table(table_name)!
 	for clause in set {

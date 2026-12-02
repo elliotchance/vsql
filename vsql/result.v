@@ -1,5 +1,5 @@
-// result.v contains the implementation of results which is a set of rows that
-// can be iterated from a query.
+// result.v has the Result of a statement: the rows of a query, or the status
+// of another statement. You can iterate over the rows with a V for loop.
 
 module vsql
 
@@ -9,8 +9,8 @@ import time
 //
 // See next() for an example of how to iterate over the rows of a Result.
 pub struct Result {
-	// rows is not public because in the future this may end up being a cursor.
-	// You should use V iteration to read the rows.
+	// rows is not public because a later version can change it to a cursor.
+	// Use a V for loop to read the rows.
 	rows []Row
 pub:
 	// columns are the columns of each row (even if there are no rows).
@@ -48,8 +48,8 @@ fn new_result_msg(msg string, elapsed_parse time.Duration, elapsed_exec time.Dur
 }
 
 // row_count is the number of rows that an INSERT, UPDATE or DELETE inserted,
-// updated or deleted, which is the number at the end of its msg (such as
-// "INSERT 3"). It's 0 (zero) for any other statement, which is the same as
+// updated or deleted. It is the number at the end of its msg (such as
+// "INSERT 3"). For all other statements, it is 0 (zero), the same as
 // SQLRowCount in libvsql.
 fn (r Result) row_count() i64 {
 	for prefix in ['INSERT ', 'UPDATE ', 'DELETE '] {

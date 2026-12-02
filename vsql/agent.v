@@ -1,6 +1,6 @@
 module vsql
 
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.4, SQL-environments and their components
 // ISO/IEC 9075-1:2023, 4.4.1, SQL-environments
@@ -36,13 +36,13 @@ pub struct Agent {
 	default_server string
 	options        AgentOptions
 mut:
-	// default_connection is the default SQL-connection, if it's established.
+	// default_connection is the default SQL-connection, if it is established.
 	default_connection &Connection = unsafe { nil }
 	// connections are the other SQL-connections, by name.
 	connections map[string]&Connection
 	// current is the current SQL-connection, if there is one.
 	current &Connection = unsafe { nil }
-	// connected is true after a connection statement has been run.
+	// connected is true after the agent ran a connection statement.
 	connected bool
 pub mut:
 	// warnings are the warnings of the last statement.
@@ -65,9 +65,10 @@ pub fn new_agent(default_server string, options AgentOptions) Agent {
 pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
 	a.warnings = []IError{}
 
-	// A connection statement isn't run on an SQL-connection. Anything else
-	// (including a syntax error) is passed to Connection.direct. The warnings
-	// are emptied first, and are the diagnostics of this statement after.
+	// The agent runs a connection statement itself, not on an
+	// SQL-connection. It gives all other text (also a syntax error) to
+	// Connection.direct. It empties the warnings first, and after the
+	// statement they are the diagnostics of this statement.
 	//
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 6.b; ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 7 and 22
 	t := start_timer()
@@ -84,8 +85,9 @@ pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
 		return (stmt as DisconnectStatement).execute(mut a, elapsed_parse)
 	}
 
-	// A statement after a connection statement doesn't connect to the default
-	// SQL-server again, since it was made dormant or disconnected.
+	// A statement after a connection statement does not connect to the
+	// default SQL-server again, because the connection statement made that
+	// connection dormant or disconnected it.
 	//
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 6.b.ii
 	if a.current == unsafe { nil } {
@@ -125,9 +127,9 @@ pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
 	return result
 }
 
-// active_transaction is the characteristics of the SQL-transaction when it's
-// active on an SQL-connection other than conn, so that a transaction of conn
-// is a branch of it.
+// active_transaction is the characteristics of the SQL-transaction when it
+// is active on an SQL-connection other than conn. A transaction of conn is
+// then a branch of it.
 fn (a Agent) active_transaction(conn &Connection) ?TransactionCharacteristics {
 	others := a.active_branches(conn)
 	if others.len == 0 {
@@ -144,7 +146,7 @@ fn (a Agent) active_branches(conn &Connection) []&Connection {
 }
 
 // parse_transaction_end returns the statement if sql_stmt is one COMMIT, or
-// one ROLLBACK that isn't TO SAVEPOINT.
+// one ROLLBACK that is not TO SAVEPOINT.
 fn parse_transaction_end(sql_stmt string) ?Stmt {
 	statements, rest := split_terminated_statements(sql_stmt)
 	if statements.len != 1 || rest != '' {
@@ -161,16 +163,17 @@ fn parse_transaction_end(sql_stmt string) ?Stmt {
 	return none
 }
 
-// end_transaction ends every branch of the SQL-transaction with a COMMIT or
-// ROLLBACK (with or without AND CHAIN) that's run on the current
-// SQL-connection.
+// end_transaction ends all of the branches of the SQL-transaction with a
+// COMMIT or ROLLBACK (with or without AND CHAIN) on the current SQL-connection.
 //
-// For a COMMIT, the deferred constraints of the other branches are checked
-// first, so that if any of them aren't satisfied, every branch is rolled back,
-// like the COMMIT of one SQL-connection. Then the current branch is committed,
-// and the others after it. Committing more than one SQL-server isn't atomic: if
-// committing one of the others fails (which can only be because of the
-// SQL-server, such as a disk error), the branches before it stay committed.
+// For a COMMIT, it first checks the deferred constraints of the other
+// branches. If one of them is not satisfied, it rolls back all of the
+// branches, like the COMMIT of one SQL-connection. Then it commits the current
+// branch, and then the other branches.
+//
+// A commit of more than one SQL-server is not atomic. The commit of one of the
+// other branches can fail only because of the SQL-server, such as a disk
+// error. If it fails, the branches before it stay committed.
 //
 // ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 10.a
 // ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.h.i
@@ -266,8 +269,8 @@ pub fn (mut a Agent) close(commit bool) ! {
 	}
 }
 
-// all_connections are the default SQL-connection (if it's established) and
-// every other SQL-connection.
+// all_connections are the default SQL-connection (if it is established) and
+// all of the other SQL-connections.
 fn (a Agent) all_connections() []&Connection {
 	mut l := []&Connection{}
 	if a.default_connection != unsafe { nil } {
@@ -290,8 +293,8 @@ fn (a Agent) open_default() !&Connection {
 	return conn
 }
 
-// disconnect terminates an SQL-connection. If it's the current SQL-connection,
-// there is no current SQL-connection after.
+// disconnect ends an SQL-connection. If it is the current SQL-connection,
+// there is no current SQL-connection after it.
 //
 // ISO/IEC 9075-2:2023, 18.3, <disconnect statement>, General Rules, 7 and 9
 fn (mut a Agent) disconnect(conn &Connection) {

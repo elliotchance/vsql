@@ -1,7 +1,7 @@
-// planner.v contains the query planner which determines the best strategy for
-// finding rows. The plan is built from a stack of operations, where each
-// operation may take in rows but will always produce rows that can be fed into
-// the next operation.
+// planner.v has the query planner, which finds the best way to get the rows
+// of a query, DELETE or UPDATE. A plan is a list of operations. Each operation
+// can take rows from the operation before it, and always gives rows to the
+// next operation.
 
 module vsql
 
@@ -9,10 +9,9 @@ import time
 
 interface PlanOperation {
 	str() string
-	// A PlanOperation may return different columns from the input rows. This
-	// will return the columns (including their types) from the result of this
-	// operation. It's safe to invoke this before execute() and invokes multiple
-	// times if needed.
+	// columns returns the columns (and their types) of the result of the
+	// operation, which can be different from the columns of its input rows.
+	// You can call it before execute(), and more than one time.
 	columns() Columns
 mut:
 	execute(row []Row) ![]Row
@@ -50,8 +49,8 @@ fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connect
 			return plan, map[string]&Table{}
 		}
 		SetOperation {
-			// Only a query specification that's the whole query can contain a
-			// NEXT VALUE FOR, not one on either side of a UNION, EXCEPT or
+			// Only a query specification that is the whole query can contain a
+			// NEXT VALUE FOR, not one on a side of a UNION, EXCEPT or
 			// INTERSECT.
 			//
 			// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
@@ -69,8 +68,8 @@ fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connect
 			before_right := conn.recursive_reads
 			right := create_query_expression_plan(*body.right, params, mut conn, Correlation{})!
 
-			// The rows of a WITH RECURSIVE query (in its own query) can't be
-			// removed by another query, or only some of its duplicates.
+			// In its own query, a different query cannot remove the rows of a
+			// WITH RECURSIVE query, or only some of its duplicates.
 			//
 			// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ix.5.D
 			// and 3.j.ix.5.E
@@ -147,15 +146,16 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 			plan = create_join_plan(body, from_clause, params, mut conn, allow_virtual, mut
 				tables, true)!
 
-			// The WHERE clause applies to the joined rows, so it's applied after the
-			// join. It's only used to narrow down the rows that are read of the
-			// tables that are never NULL-extended (see create_join_plan).
+			// The WHERE clause applies to the joined rows, so vsql applies it
+			// after the join. Before the join, vsql uses it only to read fewer
+			// rows of the tables that are never NULL-extended (see
+			// create_join_plan).
 			add_where_plan(mut &plan, body, params, conn, tables, [])!
 		}
 	}
 
-	// GROUP BY. An asterisk is the same as listing every column, so each one must
-	// be a grouping column.
+	// GROUP BY. An asterisk is the same as a list of all of the columns, so
+	// each column must be a grouping column.
 	mut select_exprs := []DerivedColumn{}
 	match body.exprs {
 		[]SelectSublist {
@@ -188,9 +188,9 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 	has_aggregate := add_group_by_plan(mut &plan, body.table_expression.group_clause,
 		body.table_expression.having_clause, select_exprs, params, mut conn, tables)!
 
-	// A query that reads a WITH RECURSIVE query in its own query can only read it
-	// once (it's linearly recursive), and it can't have an aggregate function in
-	// its select list or HAVING. There are no window functions.
+	// A query that reads a WITH RECURSIVE query in its own query can read it
+	// only one time (it is linearly recursive). It cannot have an aggregate
+	// function in its select list or HAVING. There are no window functions.
 	//
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ix.5.C,
 	// 3.j.ix.5.C.I, 3.j.ix.5.C.II and 3.j.x
@@ -216,20 +216,21 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 	return plan, tables
 }
 
-// create_join_plan joins two table references. Either side may itself be a
-// join, such as "t1 LEFT JOIN t2 ON ... LEFT JOIN t3 ON ...". Each table used is
-// added to tables.
+// create_join_plan joins two table references. Each side can also be a join,
+// such as "t1 LEFT JOIN t2 ON ... LEFT JOIN t3 ON ...". It adds each table
+// that it uses to tables.
 //
-// The join condition can only see the tables of this join. Others in FROM aren't
-// in scope, such as t1 in "FROM t1, t2 JOIN t3 ON ...".
+// The join condition can see only the tables of this join. The other tables
+// in FROM are not in scope, such as t1 in "FROM t1, t2 JOIN t3 ON ...".
 //
 // ISO/IEC 9075-2:2023, 7.5, <from clause>, Syntax Rules, 2
 //
-// preserved is true when the rows of this join are never NULL-extended by an
-// outer join it's in, so a row that's left out of it can't be in the result of
-// the FROM clause. Then the WHERE clause can be used to read only some of the
-// rows of a table on a side of the join that isn't NULL-extended either (see
-// create_table_reference_plan), although it's still applied to every joined row.
+// preserved is true when an outer join that contains this join never makes
+// NULL-extended rows of it. Thus, a row that this join does not include cannot
+// be in the result of the FROM clause. Then vsql can use the WHERE clause to
+// read fewer rows of a table on a side of the join that is also not
+// NULL-extended. vsql still applies the WHERE clause to all of the joined
+// rows (see create_table_reference_plan).
 fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[string]Value, mut conn Connection, allow_virtual bool, mut tables map[string]&Table, preserved bool) !Plan {
 	outside_join := tables.keys()
 
@@ -250,8 +251,8 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 			.full,
 		])!
 
-	// A WITH RECURSIVE query (in its own query) can't be on a side of an outer
-	// join that's NULL-extended, including a NATURAL join.
+	// In its own query, a WITH RECURSIVE query cannot be on the NULL-extended
+	// side of an outer join (also a NATURAL join).
 	//
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ix.5.F,
 	// 3.j.ix.5.F.I, 3.j.ix.5.F.II, 3.j.ix.5.F.III, 3.j.ix.5.G, 3.j.ix.5.G.I,
@@ -294,8 +295,9 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 		join_tables.delete(name)
 	}
 
-	// Like WHERE, the condition is compiled to catch errors without any rows. An
-	// aggregate function of an outer query (which is a value here) is allowed.
+	// Like WHERE, vsql compiles the condition to find errors when there are no
+	// rows. An aggregate function of an outer query (which is a value here) is
+	// permitted.
 	//
 	// ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 6
 	// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
@@ -311,8 +313,8 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 
 	left_names := before_right.filter(it !in before_left)
 	right_names := tables.keys().filter(it !in before_right)
-	// A FULL join needs every row of the right side to find the ones that
-	// didn't match, so it doesn't use a lookup.
+	// A FULL join needs all of the rows of the right side to find the rows
+	// that did not match. Thus, it does not use a lookup.
 	lookup := if join.join_type == .full {
 		none
 	} else if join.join_type == .right {
@@ -336,8 +338,8 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 		plan.subplans[inner] = inner_plan
 	}
 
-	// The tables on the side that isn't preserved can be all NULLs, whatever
-	// their columns are declared as.
+	// The tables on the side that is not preserved can be all NULLs, for all
+	// declared types of their columns.
 	null_extended := match join.join_type {
 		.inner { []string{} }
 		.left { tables.keys().filter(it !in before_right) }
@@ -365,13 +367,14 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 }
 
 // join_lookup finds the rows of the inner side of a join (inner_reference) for
-// each row of the outer side, when it's a table that has an index (or PRIMARY
-// KEY) that the join condition can use, such as an index on y for
-// "t1 JOIN t2 ON t2.y = t1.x" (see best_key_operation). The values that the
-// columns of the index are compared with can only use the columns of the outer
-// side (the tables named in outer_names), the inner side is named in
-// inner_names. It's none when there isn't one, such as when the inner side is a
-// derived table or another join.
+// each row of the outer side. The inner side must be a table with an index (or
+// PRIMARY KEY) that the join condition can use. An example is an index on y
+// for "t1 JOIN t2 ON t2.y = t1.x" (see best_key_operation).
+//
+// The values that vsql compares with the columns of the index can use only
+// the columns of the outer side (the tables in outer_names). inner_names are
+// the names of the inner side. It is none when there is no such index, such as
+// when the inner side is a derived table or a different join.
 fn join_lookup(inner_reference TableReference, inner_names []string, outer_names []string, specification BooleanValueExpression, tables map[string]&Table, params map[string]Value, mut conn Connection, allow_virtual bool) ?JoinLookup {
 	inner := match inner_reference {
 		TablePrimary { inner_reference }
@@ -404,12 +407,12 @@ fn join_lookup(inner_reference TableReference, inner_names []string, outer_names
 	return JoinLookup{base_table, table, operation}
 }
 
-// add_common_columns_range_variable moves the common columns out of the range
-// variables of both sides of a named columns join and into a new range variable
-// with an implementation-dependent name. So only an unqualified name can
-// reference a common column, and "t.*" doesn't include it. The new range variable
-// goes before the tables of the join (from first_table) because its columns are
-// first in "SELECT *".
+// add_common_columns_range_variable moves the common columns of a named columns
+// join to a new range variable with an implementation-dependent name. It
+// removes them from the range variables of the two sides. Thus, only an
+// unqualified name can refer to a common column, and "t.*" does not include it.
+// The new range variable is in front of the tables of the join (from
+// first_table), because its columns are first in "SELECT *".
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 10.a.ii, 10.f.iv and 11.a.i
 fn add_common_columns_range_variable(tables map[string]&Table, first_table int, range_variable string, common_columns []CommonColumn) map[string]&Table {
@@ -440,8 +443,8 @@ fn add_common_columns_range_variable(tables map[string]&Table, first_table int, 
 	return new_tables
 }
 
-// reads_stored_table is true when op reads the rows of a table (rather than a
-// view, which is read from a subplan).
+// reads_stored_table is true when op reads the rows of a table (not a view,
+// which vsql reads from a subplan).
 fn reads_stored_table(op PlanOperation) bool {
 	if op is TableOperation {
 		return !op.table_is_subplan
@@ -456,10 +459,11 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 			mut plan, table := create_select_plan_without_join(body, table_reference,
 				params, mut conn, allow_virtual, false)!
 
-			// The WHERE clause is applied after the join, but a key can be used to
-			// read only the rows of the table that it can be true for, when they
-			// can't be NULL-extended (see create_join_plan). A view is read from
-			// a subplan, so it has no key.
+			// vsql applies the WHERE clause after the join. But when the rows
+			// of the table cannot be NULL-extended (see create_join_plan), vsql
+			// can use a key. It then reads only the rows that the WHERE clause
+			// can be true for. vsql reads a view from a subplan, so a view has
+			// no key.
 			reads_table := plan.operations.len == 1 && reads_stored_table(plan.operations[0])
 			if preserved && reads_table && table_reference.correlation.name.sub_entity_name == '' {
 				if key := key_operation(body, table, table, params, mut conn) {
@@ -467,9 +471,9 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 				}
 			}
 
-			// Rows store each value by its table and column name, so the same
-			// table can't be used twice. A correlation name also can't be the
-			// unqualified name of another table.
+			// A row keeps each value by its table and column name, so a query
+			// cannot use the same table two times. A correlation name also
+			// cannot be the unqualified name of a different table.
 			//
 			// ISO/IEC 9075-2:2023, 7.5, <from clause>, Syntax Rules, 6.c
 			if table.name.id() in tables {
@@ -499,9 +503,9 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 	}
 }
 
-// create_select_plan_without_join reads the rows of one table. The WHERE clause
-// is only applied (and used to choose a primary key lookup) with filter, when
-// the table is the whole FROM clause.
+// create_select_plan_without_join reads the rows of one table. When filter is
+// true (the table is the whole FROM clause), it also applies the WHERE clause,
+// and uses it to choose a primary key lookup.
 fn create_select_plan_without_join(body QuerySpecification, from_clause TablePrimary, params map[string]Value, mut conn Connection, allow_virtual bool, filter bool) !(Plan, Table) {
 	mut plan := Plan{}
 	mut table := Table{}
@@ -516,8 +520,9 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 					filter)
 			}
 
-			// A table with a correlation name, such as "t AS x (c1, c2)", is
-			// read like a derived table so that its rows use the new names.
+			// vsql reads a table with a correlation name, such as
+			// "t AS x (c1, c2)", like a derived table, so that its rows use the
+			// new names.
 			if from_clause.correlation.name.sub_entity_name != '' {
 				subplan, base_table := create_select_plan_without_join(body, TablePrimary{
 					body: from_clause.body
@@ -528,8 +533,9 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 					conn.view_usage.add_correlation(table, base_table.name, base_table.column_names())
 				}
 
-				// The primary key can only be found once the columns have their
-				// new names, then the table is read again with the lookup.
+				// vsql can find the primary key only after the columns have
+				// their new names. It then reads the table again with the
+				// lookup.
 				if filter {
 					mut covered := []bool{}
 					if operation := key_operation(body, base_table, table, params, mut conn) {
@@ -560,14 +566,15 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			if conn.collect_subquery_tables && conn.subquery_scopes.len > 0 {
 				conn.subquery_tables << table_name.id()
 			}
-			// A table registered on the connection isn't part of the catalog.
+			// A virtual table (see Connection.create_virtual_table) is not part
+			// of the catalog, so the view usage does not include it.
 			if !isnil(conn.view_usage) && (table_name_id in catalog.storage.tables
 				|| table_name.schema_name in system_schema_names) {
 				conn.view_usage.add_table(table_name)
 			}
 
 			if allow_virtual && table_name_id in catalog.virtual_tables {
-				// The table is known to be there.
+				// The condition above shows that the table is there.
 				virtual_table := unsafe { catalog.virtual_tables[table_name_id] }
 				plan.operations << VirtualTableOperation{table_name_id, virtual_table, conn}
 				table = virtual_table.table()
@@ -628,7 +635,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				table_name = from_clause.correlation.name
 			}
 
-			// A derived table can't contain a NEXT VALUE FOR either.
+			// A derived table also cannot contain a NEXT VALUE FOR.
 			//
 			// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
 			next_value_not_allowed := conn.next_value_not_allowed
@@ -660,9 +667,9 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			}
 		}
 		RecursiveQueryReference {
-			// A query of the same stratum reads the previous iteration. Otherwise,
-			// it's the result of the query, which is read like a derived table
-			// when it isn't recursive.
+			// A query of the same stratum reads the previous iteration. All
+			// other queries read the result of the query, like a derived table
+			// when it is not recursive.
 			working := from_clause.body.working()
 			mut correlation := from_clause.correlation
 			if correlation.columns.len == 0 {
@@ -713,9 +720,10 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 	return plan, table
 }
 
-// is_same_range_variable returns true if one name is a table and the other is a
-// correlation name that's the same as the unqualified name of the table. Two
-// tables, or two correlation names, have their full names compared instead.
+// is_same_range_variable returns true if one name is a table, and the other
+// name is a correlation name that is the same as its unqualified name. It is
+// false for two tables, or two correlation names. The caller compares their
+// full names.
 //
 // ISO/IEC 9075-2:2023, 7.5, <from clause>, Syntax Rules, 5.b and 5.c
 fn is_same_range_variable(a Identifier, b Identifier) bool {
@@ -736,8 +744,8 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 		...subplan
 	}
 
-	// A derived column list must have a name for each column, and each name only
-	// once.
+	// A derived column list must have a name for each column, and each name
+	// only one time.
 	//
 	// ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 12.b.ii.1
 	correlation_columns := correlation.columns
@@ -757,9 +765,10 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 		seen[column.sub_entity_name] = true
 	}
 
-	// Without a derived column list, two columns can have the same name (such as
-	// "SELECT a.id, b.id"). Each of them is kept in the row under a key for its
-	// position, and a reference to the name is ambiguous (see is_ambiguous_in).
+	// Without a derived column list, two columns can have the same name (such
+	// as "SELECT a.id, b.id"). The row keeps each of them with a key for its
+	// position, and a reference to the name is ambiguous (see
+	// is_ambiguous_in).
 	//
 	// ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 12.b.ii.3
 	mut names := map[string]int{}
@@ -774,8 +783,8 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 		} else {
 			col.name.sub_entity_name
 		}
-		// The columns of a view (which is named like a table, see
-		// create_view_plan) are named like the columns of a table.
+		// The columns of a view get names like the columns of a table, because
+		// a view gets a name like a table (see create_view_plan).
 		columns << Column{
 			name:           Identifier{
 				schema_name:     table_name.schema_name
@@ -807,8 +816,8 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 		}
 	}
 
-	// NOTE: This has to be assigned to a variable otherwise the value is lost.
-	// This must be a bug in V.
+	// The value must be in a variable. If it is not, V loses the value
+	// (probably a bug in V).
 	table := Table{
 		name:    table_name
 		columns: columns
@@ -820,12 +829,13 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 }
 
 // add_where_plan filters the rows of the last operation with the WHERE clause,
-// if there is one. The condition is only evaluated for each row, so it's
-// compiled here to catch errors even when there are no rows.
+// if there is one. vsql calculates the condition only for each row. Thus, it
+// compiles the condition here to find errors also when there are no rows.
 //
-// covered is true for each part of the AND (see and_factors) that the rows of
-// the last operation (a KeyOperation) are already known to be true for, which
-// are left out of the filter. There's no filter when they all are.
+// covered is true for each part of the AND (see and_factors) that is already
+// true for all of the rows of the last operation (a KeyOperation). The filter
+// does not include these parts. If all of the parts are covered, there is no
+// filter.
 fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Value, conn &Connection, tables map[string]&Table, covered []bool) ! {
 	if where := body.table_expression.where_clause {
 		mut c := Compiler{
@@ -835,7 +845,8 @@ fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Valu
 			next_value_not_allowed: 'WHERE'
 		}
 
-		// An aggregate function of an outer query (which is a value here) is allowed.
+		// An aggregate function of an outer query (which is a value here) is
+		// permitted.
 		//
 		// ISO/IEC 9075-2:2023, 7.12, <where clause>, Syntax Rules, 1
 		// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
@@ -844,8 +855,8 @@ fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Valu
 			return sqlstate_42601('an aggregate function cannot be used in WHERE')
 		}
 
-		// The condition that was just compiled is used for the rows, rather than
-		// compiling it again, unless parts of it are covered.
+		// The filter uses the condition that vsql compiled above, and does not
+		// compile it again, unless parts of it are covered.
 		mut condition := where
 		mut compiled_condition := [compiled]
 		if covered.any(it) {
@@ -872,13 +883,13 @@ fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Valu
 	}
 }
 
-// add_group_by_plan groups the rows for a GROUP BY, or an aggregate function or
-// HAVING without one. It returns true when the select list or HAVING contains an
-// aggregate function.
+// add_group_by_plan groups the rows for a GROUP BY, or for an aggregate
+// function or HAVING without a GROUP BY. It returns true when the select list
+// or HAVING contains an aggregate function.
 fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?BooleanValueExpression, select_exprs []DerivedColumn, params map[string]Value, mut conn Connection, tables map[string]&Table) !bool {
-	// There can be an explicit GROUP BY clause. However, if any of the
-	// expressions contain an aggregate function (or there is a HAVING) we need to
-	// have an implicit GROUP BY for the whole set.
+	// The query can have a GROUP BY clause. But if an expression contains an
+	// aggregate function (or there is a HAVING), the query has an implicit
+	// GROUP BY of all of the rows.
 	//
 	// ISO/IEC 9075-2:2023, 7.14, <having clause>, Syntax Rules, 1
 	mut c := Compiler{
@@ -899,9 +910,9 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 		return false
 	}
 
-	// Every column in the select list must be grouped, or only used in an
-	// aggregate function. There are no functional dependencies (T301), so it must
-	// be a grouping column.
+	// Each column in the select list must be a grouping column, or be only in
+	// an aggregate function. There are no functional dependencies (T301), so
+	// no other column is grouped.
 	//
 	// ISO/IEC 9075-2:2023, 7.14, <having clause>, Conformance Rules, 1 and 2
 	mut grouping_columns := []Column{}
@@ -914,7 +925,7 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 		e.expr.compile(mut c)!
 	}
 
-	// The HAVING has the same rule and must be a boolean.
+	// The HAVING has the same rule, and must be a boolean.
 	//
 	// ISO/IEC 9075-2:2023, 7.14, <having clause>, Syntax Rules, 3
 	if having := having_clause {
@@ -940,7 +951,8 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 		}
 	}
 
-	// We do not need to sort the set if the all rows belong to the same set.
+	// If all of the rows are in the same group (no GROUP BY), vsql does not
+	// sort them.
 	if group_clause.len > 0 {
 		plan.operations << new_order_operation(order, params, conn, plan.columns(), tables,
 			{})
@@ -1007,7 +1019,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		conn.check_deterministic('FETCH FIRST')!
 	}
 
-	// The peers of WITH TIES are decided by the ORDER BY, so there must be one.
+	// The ORDER BY gives the peers of WITH TIES, so there must be an ORDER BY.
 	//
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 30
 	if fetch := stmt.fetch {
@@ -1060,11 +1072,14 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		return sqlstate_42601('a query that reads a WITH RECURSIVE query in its own query cannot have FETCH FIRST')
 	}
 
-	// Only a query specification has its own tables. Otherwise, the ORDER BY can
-	// only use the columns of the result. A sort key doesn't have to contain a
-	// column reference, and it can contain a subquery or an aggregate function
-	// (V202-01, V202-02 and V202-03). A column that isn't in the select list would be an extended sort key
-	// column, which a grouped query can't have, so it must be a grouping column.
+	// Only a query specification has its own tables. For all other queries,
+	// the ORDER BY can use only the columns of the result. A sort key can have
+	// no column reference, and it can contain a subquery or an aggregate
+	// function (V202-01, V202-02 and V202-03).
+	//
+	// A column that is not in the select list is an extended sort key column.
+	// A grouped query cannot have one, so the column must be a grouping
+	// column.
 	//
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26
 	if stmt.body !is QuerySpecification {
@@ -1075,9 +1090,9 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		}
 	}
 
-	// The query specification takes a value of each NEXT VALUE FOR in its select
-	// list for every one of its rows, before OFFSET and FETCH (which belong to
-	// the query expression) remove some of them.
+	// The query specification gets a value of each NEXT VALUE FOR in its
+	// select list for each of its rows. It gets them before OFFSET and FETCH
+	// (which belong to the query expression) remove some of the rows.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, General Rules, 1.a
 	mut next_value_exprs := []ValueExpression{}
@@ -1106,9 +1121,9 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 
 	mut sort_key_names := map[string][]ValueExpression{}
 	if stmt.order.len > 0 {
-		// The expressions are only evaluated when rows are compared, so they're
-		// compiled here to catch errors (such as an ambiguous column) even when
-		// there are no rows.
+		// vsql calculates the expressions only when it compares rows. Thus, it
+		// compiles them here to find errors (such as an ambiguous column) also
+		// when there are no rows.
 		mut c := Compiler{
 			conn:                   conn
 			params:                 params
@@ -1127,7 +1142,8 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		for spec in stmt.order {
 			c.set_distinct_columns(stmt.body, spec.expr)!
 
-			// An aggregate function can only be calculated for the groups of its query.
+			// vsql can calculate an aggregate function only for the groups of
+			// its query.
 			//
 			// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
 			compiled := spec.expr.compile(mut c)!
@@ -1152,8 +1168,8 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 			}
 		}
 
-		// The values of the sort keys were already taken with the rest of the
-		// select list above.
+		// If next_value_exprs is not empty, vsql got the values of the sort
+		// keys above, with the other items of the select list.
 		if c.next_value_sort_keys.len > 0 && next_value_exprs.len == 0 {
 			plan.operations << &SequenceValuesOperation{
 				params:  params
@@ -1164,7 +1180,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 			}
 		}
 
-		// The rows may already be in order, when they're read by a key.
+		// The rows can already be in order, when vsql reads them with a key.
 		if c.next_value_sort_keys.len > 0 || stmt.body !is QuerySpecification
 			|| !use_key_order(mut plan, order, c.result_columns, params, mut conn) {
 			plan.operations << new_order_operation(order, params, conn, plan.columns(),
@@ -1194,35 +1210,38 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	return plan
 }
 
-// The Plan itself is a PlanOperation. This allows more complex operations to be
-// nested later.
+// A Plan is the list of operations of a query, DELETE or UPDATE. It has the
+// same execute and columns methods as a PlanOperation. An operation can read
+// a subplan (see subplans).
 struct Plan {
 mut:
 	operations []PlanOperation
 	params     map[string]Value
-	// subplans represent the subqueries. These are indexed by name and may be
-	// referenced by expressions.
+	// subplans are the plans of the derived tables, views and joined tables,
+	// by name. An operation (such as a TableOperation) reads a subplan by its
+	// name.
 	subplans map[string]&Plan
 	// view is set for the query of a view, see view_query_plan.
 	view ?PlanView
-	// with_results are the results of the <with list> of the query, which are
-	// cleared each time it's run. with_result is set when the plan reads a
-	// <query name>, and it's only run the first time. See WithResult.
+	// with_results are the results of the <with list> of the query. vsql
+	// clears them each time the plan runs. with_result is set when the plan
+	// reads a <query name>. The plan then runs only the first time. See
+	// WithResult.
 	with_results []&WithResult
 	with_result  &WithResult = unsafe { nil }
 }
 
-// PlanView is the view that a plan is the query of. Some expressions are only
-// compiled when the plan is executed (such as a subquery in the select list),
-// so the names in them are resolved in the schema of the view then too.
+// PlanView is the view that a plan is the query of. vsql compiles some
+// expressions only when the plan executes (such as a subquery in the select
+// list). It then also resolves their names in the schema of the view.
 struct PlanView {
 	name Identifier
 mut:
 	conn &Connection
 }
 
-// scan_batch_size is how many rows of a table are read at a time when the
-// operations after it work on each row by itself, see Plan.execute.
+// scan_batch_size is the number of rows that Plan.execute_scan reads from a
+// table at a time.
 const scan_batch_size = 1024
 
 fn (mut o Plan) execute(rows []Row) ![]Row {
@@ -1261,12 +1280,12 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 	mut rows := []Row{}
 	mut next := 0
 
-	// When the rows of a table are filtered (WHERE) and the select list is
-	// calculated, which only look at one row at a time, the rows are read and
-	// processed some at a time. Otherwise, every row of the table, and of each
-	// of those operations, would be in memory at once. Nothing they do can
-	// change the table while it's being read (NEXT VALUE FOR, which does
-	// write, is a separate SequenceValuesOperation).
+	// A filter (WHERE) and a select list use only one row at a time. When only
+	// these operations are after a table, vsql reads the rows of the table some
+	// at a time, and sends each batch through them. If not, all of the rows of
+	// the table, and of each operation, are in memory at the same time. These
+	// operations cannot change the table while vsql reads it. (NEXT VALUE FOR,
+	// which writes, is a different operation, SequenceValuesOperation.)
 	if o.operations.len > 1 {
 		mut first := &o.operations[0]
 		if mut first is TableOperation {
@@ -1289,13 +1308,19 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 	return rows
 }
 
-// needed_columns is whether each column of table is used by the operations
-// before end. The others don't need to be read, because the select list (which
-// must be one of them) makes new rows from the columns it uses. It's empty if
-// they may all be needed: when there isn't a select list, a subquery is used
-// (its columns aren't all known until it runs) or a column isn't one of the
-// table's. The expressions have already been compiled when the plan was made,
-// so they compile again without an error.
+// needed_columns is true for each column of table that the operations before
+// end use. vsql does not read the other columns, because the select list
+// (which must be one of the operations) makes new rows from the columns that
+// it uses.
+//
+// It is empty if all of the columns can be necessary:
+//
+// - There is no select list.
+// - An operation uses a subquery (vsql knows its columns only when it runs).
+// - An operation uses a column that is not a column of the table.
+//
+// vsql compiled the expressions when it made the plan, so they compile again
+// without an error.
 fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 	if !o.operations[1..end].any(it is ExprOperation) {
 		return []
@@ -1342,7 +1367,7 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 	return ids.map(it in conn.collected_columns)
 }
 
-// execute_scan reads the rows of table some at a time, passing each batch
+// execute_scan reads the rows of table some at a time, and sends each batch
 // through the operations before end.
 fn (mut o Plan) execute_scan(mut table TableOperation, end int) ![]Row {
 	mut catalog := table.conn.catalog_for(table.table_name)
@@ -1369,8 +1394,8 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int) ![]Row {
 }
 
 fn (p Plan) columns() Columns {
-	// The columns at the end of the plan will always be whatever the last
-	// operation returns.
+	// The columns of the plan are always the columns that the last operation
+	// returns.
 	return p.operations[p.operations.len - 1].columns()
 }
 
@@ -1392,8 +1417,8 @@ fn (p Plan) explain(elapsed_parse time.Duration) Result {
 	], rows, elapsed_parse, 0)
 }
 
-// explain_lines lists the subplans (indented under their names) followed by the
-// operations. Subplans of a join can also be joins, so this is recursive.
+// explain_lines lists the subplans (indented under their names), and then the
+// operations. A subplan of a join can also be a join, so this is recursive.
 fn (p Plan) explain_lines() []string {
 	mut lines := []string{}
 
@@ -1411,7 +1436,7 @@ fn (p Plan) explain_lines() []string {
 	return lines
 }
 
-// A ExprOperation executes expressions for each row.
+// An ExprOperation calculates the expressions of a select list for each row.
 struct ExprOperation {
 mut:
 	conn    &Connection
@@ -1448,9 +1473,10 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 						}
 					}
 					DerivedColumn {
-						// Unnamed columns are named by their position in the result.
-						// Only a column reference or an AS clause names the column,
-						// otherwise its name is implementation-dependent.
+						// Only a column reference or an AS clause gives a name
+						// to the column. All other columns get a name from
+						// their position in the result (an
+						// implementation-dependent name).
 						//
 						// ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 17
 						// ISO/IEC 9075-2:2023, 7.16, <query specification>, Conformance Rules, 6
@@ -1495,8 +1521,8 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 		}
 	}
 
-	// "t.*" has no columns if t only has common columns of a <joined table>, but a
-	// table has to have at least one column.
+	// "t.*" has no columns if t has only common columns of a <joined table>.
+	// But a table must have one or more columns.
 	//
 	// ISO/IEC 9075-2:2023, 4.17, Tables
 	// ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 10.g.i
@@ -1505,7 +1531,7 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 	}
 
 	// A result can have more than one column with the same name, such as a.id
-	// and b.id. Each one after the first is kept in the row under a different
+	// and b.id. The row keeps each column after the first with a different
 	// key, see Row.get_column.
 	//
 	// ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 17
@@ -1535,9 +1561,10 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 	return ExprOperation{conn, params, exprs, columns, tables}
 }
 
-// column_not_null is true if a column reference in the select list is to a
-// column of tables that can't be NULL. Any other expression can be NULL because
-// T101 isn't supported, as can a column of an outer query.
+// column_not_null is true if a column reference in the select list refers to
+// a column of tables that cannot be NULL. All other expressions can be NULL,
+// because vsql does not support T101. A column of an outer query can also be
+// NULL.
 //
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 18 and 19
 fn column_not_null(reference Identifier, conn &Connection, tables map[string]&Table) bool {
@@ -1552,9 +1579,9 @@ fn column_not_null(reference Identifier, conn &Connection, tables map[string]&Ta
 	return false
 }
 
-// qualified_asterisk_tables returns the tables of a "t.*", which is only t, or
-// of a bare "*" with other items in the select list (V204-01), which is every
-// table, the same as AsteriskExpr.
+// qualified_asterisk_tables returns the tables of a "t.*", which is only t. For
+// a bare "*" with other items in the select list (V204-01), it returns all of
+// the tables, the same as AsteriskExpr.
 fn qualified_asterisk_tables(e QualifiedAsteriskExpr, mut conn Connection, tables map[string]&Table) ![]Table {
 	if e.is_bare() {
 		mut all := []Table{}
@@ -1570,8 +1597,8 @@ fn qualified_asterisk_tables(e QualifiedAsteriskExpr, mut conn Connection, table
 
 // qualified_asterisk_table returns the table that "t.*" refers to.
 fn qualified_asterisk_table(e QualifiedAsteriskExpr, mut conn Connection, tables map[string]&Table) !Table {
-	// A derived table, such as "(SELECT ...) AS t", is only known by its
-	// correlation name.
+	// A derived table, such as "(SELECT ...) AS t", has only its correlation
+	// name.
 	if e.table_name.schema_name == '' {
 		if table := tables[e.table_name.entity_name] {
 			return table
@@ -1587,8 +1614,8 @@ fn qualified_asterisk_table(e QualifiedAsteriskExpr, mut conn Connection, tables
 		conn.resolve_table_identifier(e.table_name, true)!
 	}
 
-	// A table loaded from the file doesn't have the catalog in its name (see
-	// new_table_from_bytes).
+	// A table that vsql reads from the file does not have the catalog in its
+	// name (see new_table_from_bytes).
 	for _, table in tables {
 		if table.name.schema_name == table_name.schema_name
 			&& table.name.entity_name == table_name.entity_name
@@ -1600,10 +1627,9 @@ fn qualified_asterisk_table(e QualifiedAsteriskExpr, mut conn Connection, tables
 	return sqlstate_42p01_table(table_name)
 }
 
-// column_derived_column is the select list item for one column of "t.*".
 // star_columns are the columns of a table in the result of "*" or "t.*". A
-// column of a derived table with a name that's not unique has a key for its
-// position (see add_correlation_plan), which isn't the key in the result.
+// column of a derived table with a name that is not unique has a key for its
+// position (see add_correlation_plan). That key is not the key in the result.
 fn star_columns(table Table) []Column {
 	return table.columns.map(Column{
 		...it
@@ -1614,6 +1640,7 @@ fn star_columns(table Table) []Column {
 	})
 }
 
+// column_derived_column is the select list item for one column of "t.*".
 fn column_derived_column(column Column) DerivedColumn {
 	primary := new_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(column.name)))))
 	return DerivedColumn{ValueExpression(BooleanValueExpression{
@@ -1640,12 +1667,13 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 		tables: o.tables
 	}
 	mut new_rows := []Row{cap: rows.len}
-	// Each expression is compiled on the first row, then kept for the rows
-	// after it.
+	// vsql compiles each expression for the first row, and then keeps it for
+	// the rows after it.
 	mut compiled := []CompileResult{cap: o.exprs.len}
 
-	// Every row has the same keys. An expression with the same id as one before
-	// it replaces its value (slots is the position of each expression).
+	// All of the rows have the same keys. An expression with the same id as an
+	// expression before it replaces its value (slots is the position of each
+	// expression).
 	mut keys := []string{cap: o.exprs.len}
 	mut slots := []int{cap: o.exprs.len}
 	for expr in o.exprs {
@@ -1671,8 +1699,8 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 			values[slots[i]] = result.run(mut o.conn, row, o.params)!
 		}
 
-		// The id of the row is kept so that the current row of a cursor can
-		// be changed by a positioned DELETE or UPDATE.
+		// The new row keeps the id of the row, so that a positioned DELETE or
+		// UPDATE can change the current row of a cursor.
 		new_rows << Row{row.id, row.tid, RowData{keys, values}}
 	}
 

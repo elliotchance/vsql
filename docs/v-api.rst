@@ -19,6 +19,17 @@ Constants
 Functions
 ---------
 
+.. vfunc:: pub fn all_keywords() []string
+
+   :vfunc:`all_keywords` are every key word, sorted by name and without duplicates: the
+   reserved words (see :vfunc:`reserved_words`), the non-reserved words of the SQL
+   standard (such as NAME and SCHEMA), and the key words of vsql extensions (see
+   :vfunc:`extension_keywords`). Only the reserved words need quotes to be a name. A
+   regular identifier can be any of the others, so they are for display, such
+   as to highlight SQL.
+
+   ISO/IEC 9075-2:2023, 5.2, <token> and <separator>
+
 .. vfunc:: pub fn build_c_compiler() string
 
    :vfunc:`build_c_compiler` returns the C compiler that compiled vsql, such as "clang".

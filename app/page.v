@@ -169,12 +169,18 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 	return sb.str()
 }
 
+// reserved_words_js sets the key words for app_highlight.js: reservedWords (which
+// need quotes to be a name, see toName), and keywords, which is every key word
+// to color, including the ones that can be a name, such as SCHEMA (see
+// vsql.all_keywords). The non-reserved words with one letter (such as T, a
+// size unit) aren't colored, because they're more often a name, such as of a
+// table.
 fn reserved_words_js() string {
 	reserved_words := vsql.reserved_words().map('"${it}"').join(',')
 
-	extension_keywords := vsql.extension_keywords().map('"${it}"').join(',')
+	keywords_js := vsql.all_keywords().filter(it.len > 1).map('"${it}"').join(',')
 
-	return 'const reservedWords = new Set([${reserved_words}]);const extensionKeywords = new Set([${extension_keywords}]);'
+	return 'const reservedWords = new Set([${reserved_words}]);const keywords = new Set([${keywords_js}]);'
 }
 
 // write_history_search writes the search of the history list after it, which

@@ -1,5 +1,7 @@
 // app_highlight.js is embedded in the page of "vsql app" first (reservedWords
-// and extensionKeywords are set before it). toHtml highlights SQL, for the
+// and keywords are set before it, see reserved_words_js). Every key word is
+// colored, including the ones that can also be a name (such as NAME), since
+// the words aren't parsed. toHtml highlights SQL, for the
 // editor (see app.js) and the SQL in popups and tabs. toName is a name that's
 // entered as it's used in SQL.
 
@@ -14,7 +16,7 @@ function toHtml(text) {
 		if (m[1]) html += '<span class=com>' + t + '</span>';
 		else if (m[2]) html += '<span class=str>' + t + '</span>';
 		else if (m[4]) html += '<span class=num>' + t + '</span>';
-		else if (m[5] && (reservedWords.has(m[5].toUpperCase()) || extensionKeywords.has(m[5].toUpperCase()))) html += '<span class=kw>' + t + '</span>';
+		else if (m[5] && (keywords.has(m[5].toUpperCase()))) html += '<span class=kw>' + t + '</span>';
 		else html += t;
 		last = tokens.lastIndex;
 	}

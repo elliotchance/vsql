@@ -1,12 +1,13 @@
-// v004_vacuum.v contains VACUUM, which isn't part of the standard. It makes the
-// database file smaller, without taking the database offline.
+// v004_vacuum.v contains VACUUM, which is not part of the standard. It makes
+// the database file smaller, while other connections can still use the
+// database.
 
 module vsql
 
 import encoding.binary
 import time
 
-// VacuumMode is how VACUUM makes the file smaller, see VacuumStatement.
+// VacuumMode is how VACUUM makes the file smaller (see VacuumStatement).
 enum VacuumMode {
 	compact
 	full
@@ -29,8 +30,8 @@ fn (kind VacuumOptionKind) sql() string {
 	}
 }
 
-// VacuumOption is one of the options of VACUUM, before they're checked (see
-// new_vacuum_statement).
+// VacuumOption is one of the options of VACUUM, before vsql checks the options
+// (see new_vacuum_statement).
 struct VacuumOption {
 	kind    VacuumOptionKind
 	timeout Value
@@ -44,7 +45,7 @@ enum VacuumObjectKind {
 	index
 }
 
-// VacuumObject is one of the objects of VACUUM, before it's resolved (see
+// VacuumObject is one of the objects of VACUUM, before vsql resolves it (see
 // VacuumStatement.targets).
 struct VacuumObject {
 	kind          VacuumObjectKind
@@ -59,8 +60,8 @@ struct VacuumTableClause {
 	with          bool
 }
 
-// new_vacuum_table checks that INDEXES and LARGE OBJECTS are each only given
-// once.
+// new_vacuum_table makes sure that INDEXES and LARGE OBJECTS each occur only
+// one time.
 fn new_vacuum_table(name Identifier, clauses []VacuumTableClause) !VacuumObject {
 	mut seen := []bool{}
 	mut indexes := true
@@ -86,8 +87,8 @@ fn new_vacuum_table(name Identifier, clauses []VacuumTableClause) !VacuumObject 
 	}
 }
 
-// new_vacuum_catalog is the name of a catalog, which is an identifier on its
-// own (it may need to be delimited, such as "my-db").
+// new_vacuum_catalog is the name of a catalog, which is one identifier (it can
+// need delimiters, such as "my-db").
 fn new_vacuum_catalog(s string) !VacuumObject {
 	parts := split_identifier_parts(s)!
 	if parts.len != 1 {
@@ -106,20 +107,23 @@ fn new_vacuum_catalog(s string) !VacuumObject {
 //
 // object is ALL (the default), CATALOG name, SCHEMA name, TABLE name [ { WITH
 // | WITHOUT } INDEXES ] [ { WITH | WITHOUT } LARGE OBJECTS ] or INDEX name. The
-// options can be in any order, but each can only be given once.
+// options can be in any order, but each option can occur only one time.
 struct VacuumStatement {
 	objects     []VacuumObject
 	mode        VacuumMode
 	has_timeout bool
 	timeout     time.Duration
-	// analyze is VACUUM ANALYZE, which doesn't change anything, see
-	// VacuumStatement.analyze.
+	// analyze is true for VACUUM ANALYZE, which does not change data (see
+	// VacuumStatement.analyze).
 	analyze bool
 }
 
-// new_vacuum_statement checks that no option is given more than once, that
-// there's only one mode, that ALL is on its own, and that FULL is only for
-// whole catalogs.
+// new_vacuum_statement makes sure that:
+//
+// - Each option occurs only one time.
+// - There is only one mode.
+// - ALL is the only object, if it occurs.
+// - FULL is only for whole catalogs.
 fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption) !VacuumStatement {
 	if objects.len > 1 && objects.any(it.kind == .all) {
 		return sqlstate_42601('VACUUM ALL can only be on its own')
@@ -167,9 +171,9 @@ fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption) !VacuumS
 	}
 }
 
-// new_vacuum_analyze_statement is VACUUM ANALYZE, which can have objects and a
-// TIMEOUT, but not COMPACT, FULL or FREE PAGES, since it finds out what each of
-// them would do (it's a 42601 error).
+// new_vacuum_analyze_statement is VACUUM ANALYZE. It can have objects and a
+// TIMEOUT. It cannot have COMPACT, FULL or FREE PAGES (a 42601 error), because
+// it calculates the result of each of them.
 fn new_vacuum_analyze_statement(objects []VacuumObject, options []VacuumOption) !VacuumStatement {
 	for option in options {
 		if option.kind != .timeout {
@@ -183,28 +187,29 @@ fn new_vacuum_analyze_statement(objects []VacuumObject, options []VacuumOption) 
 	}
 }
 
-// vacuum_batch_pages is the most pages that COMPACT and FREE PAGES change
-// before they're committed, so that other connections can use the database in
-// between, and the changes don't need much memory. It's smaller for the SQL
-// tests, so that they have more than one batch.
+// vacuum_batch_pages is the maximum number of pages that COMPACT and FREE
+// PAGES change before each commit. Thus other connections can use the database
+// between the batches, and the changes do not need much memory. It is smaller
+// for the SQL tests, so the tests have more than one batch.
 const vacuum_batch_pages = $if vsqltest ? { 4 } $else { 1000 }
 
-// VacuumRange is the keys from start up to (but not including) end, of one of
-// the objects (see vacuum_object).
+// VacuumRange is the keys of one of the objects (see vacuum_object), from
+// start to end (but not end).
 struct VacuumRange {
 	start []u8
 	end   []u8
 	id    string
 }
 
-// VacuumTarget is a catalog that VACUUM makes smaller, and what it has done so
-// far.
+// VacuumTarget is a catalog that VACUUM makes smaller, and the work that VACUUM
+// did on it.
 @[heap]
 struct VacuumTarget {
 	catalog string
 mut:
-	// whole is true for every page of the B-tree (ALL or CATALOG), otherwise
-	// only the pages of ranges are packed, which are the objects of ids.
+	// whole is true for all of the pages of the B-tree (ALL or CATALOG). If it
+	// is false, VACUUM packs only the pages of ranges, which are the objects of
+	// ids.
 	whole  bool
 	ranges []VacuumRange
 	ids    []string
@@ -212,24 +217,24 @@ mut:
 	// batch and after the last one.
 	total_before int = -1
 	total_after  int
-	// packed is true once every page has been packed. Otherwise, for a whole
-	// catalog, pack_stop is the key that the next batch would have started at,
-	// or the objects in unfinished weren't packed.
+	// packed is true after VACUUM packed all of the pages. If it is false,
+	// pack_stop is the key where the next batch starts (for a whole catalog),
+	// or unfinished has the objects that VACUUM did not pack.
 	packed     bool
 	pack_stop  []u8
 	unfinished map[string]bool
-	// shrunk is true once there are no free pages left before the end of the
-	// file (or FULL has rebuilt it).
+	// shrunk is true when there are no free pages before the end of the file
+	// (or after FULL made the file again).
 	shrunk bool
-	// objects are the pages that were packed, for each object (see
-	// vacuum_object), and file_pages_read is the pages that were moved by
-	// shrink (or read by FULL).
+	// objects are the packed pages of each object (see vacuum_object).
+	// file_pages_read is the number of pages that shrink moved (or that FULL
+	// read).
 	objects         map[string]VacuumObjectCounts
 	file_pages_read int
 }
 
-// VacuumObjectCounts is the leaf pages of an object (see vacuum_object) that
-// were read and freed by Btree.pack_leaves.
+// VacuumObjectCounts is the number of leaf pages of an object (see
+// vacuum_object) that Btree.pack_leaves read and freed.
 struct VacuumObjectCounts {
 mut:
 	pages_read  int
@@ -238,8 +243,9 @@ mut:
 	last_key []u8
 }
 
-// count_read counts a leaf page that was read for the object that's being
-// packed (owner), or otherwise the object of its first key.
+// count_read counts a leaf page that VACUUM read for owner (the object that it
+// packs). If owner is empty, it counts the page for the object of its first
+// key.
 fn (mut objects map[string]VacuumObjectCounts) count_read(owner string, key []u8) {
 	id := if owner != '' { owner } else { vacuum_object(key) }
 	if id == '' {
@@ -262,8 +268,8 @@ fn (mut objects map[string]VacuumObjectCounts) count_freed(owner string, key []u
 	objects[id] = object
 }
 
-// observe keeps the number of pages of the file, once the write connection is
-// open.
+// observe keeps the number of pages of the file, after the write connection
+// opens.
 fn (mut target VacuumTarget) observe(total_pages int) {
 	if target.total_before < 0 {
 		target.total_before = total_pages
@@ -271,9 +277,10 @@ fn (mut target VacuumTarget) observe(total_pages int) {
 	target.total_after = total_pages
 }
 
-// add_range adds the range of the keys of an object, which start with prefix and
-// then the ID as a u64, along with the blob and fragment objects of a large
-// value of the object (see blob_object_key and fragment_object_key).
+// add_range adds the range of the keys of an object. The keys start with
+// prefix, and then the ID as a u64. It also adds the blob and fragment objects
+// of the large values of the object (see blob_object_key and
+// fragment_object_key).
 fn (mut target VacuumTarget) add_range(prefix u8, id u64, object string) {
 	if object !in target.ids {
 		target.ids << object
@@ -306,9 +313,9 @@ fn (mut target VacuumTarget) add_table(storage Storage, table Table, indexes boo
 	}
 }
 
-// targets resolves the objects into the catalogs that they're in (in order of
-// their names), with the files locked for reading. A table must exist (42P01),
-// and an index (42704), schema (3F000) or catalog (3D000).
+// targets resolves the objects into their catalogs (in the order of their
+// names), while the files have a shared lock. Each table (42P01), index
+// (42704), schema (3F000) and catalog (3D000) must exist.
 fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 	conn.open_read_connection()!
 	defer {
@@ -381,12 +388,12 @@ fn vacuum_target(mut targets map[string]&VacuumTarget, catalog string) &VacuumTa
 	return targets[catalog] or { panic(catalog) }
 }
 
-// VacuumRun is a VACUUM that's running.
+// VacuumRun is a VACUUM that runs now.
 struct VacuumRun {
 	stmt  VacuumStatement
 	timer Timer
 mut:
-	// scanned is the number of pages that were read (and moved), see
+	// scanned is the number of pages that VACUUM read (and moved). See
 	// VacuumStatement.execute.
 	scanned int
 }
@@ -395,28 +402,31 @@ fn (run VacuumRun) timed_out() bool {
 	return run.stmt.has_timeout && run.timer.elapsed() >= run.stmt.timeout
 }
 
-// execute makes the files of the catalogs of the objects smaller (every
-// catalog, without any objects). It can't be in a transaction (it's a 25001
-// error), because it changes pages, rather than rows, which can't be undone by
-// a ROLLBACK. Another connection can have a transaction (see
+// execute makes the files of the catalogs of the objects smaller (all of the
+// catalogs, if there are no objects). It cannot be in a transaction (a 25001
+// error), because it changes pages, not rows, and a ROLLBACK cannot undo that.
+// A different connection can have a transaction (see
 // Storage.transaction_leaf_pages).
 //
-// COMPACT (the default) packs the objects of the leaf pages of the B-tree (or
-// only the pages of the objects, see VacuumTarget) into as few pages as they
-// fit in (see Btree.pack_leaves), and then shrinks the file (see Btree.shrink).
-// Both are done in batches of vacuum_batch_pages, each of which is committed,
-// so the file is unlocked in between. FREE PAGES only shrinks the files of
-// the objects. FULL rebuilds the whole B-tree in one go (see Storage.vacuum).
+// The modes are:
 //
-// TIMEOUT stops it after the batch that's running when the time is up, keeping
-// what was done (FULL is either done or not changed at all). That isn't an
+// - COMPACT (the default) packs the objects of the leaf pages of the B-tree (or
+//   only the pages of the objects, see VacuumTarget) into the minimum number of
+//   pages (see Btree.pack_leaves). Then it makes the file shorter (see
+//   Btree.shrink). It does both in batches of vacuum_batch_pages. Each batch
+//   commits, so the file is unlocked between the batches.
+// - FREE PAGES only makes the files of the objects shorter.
+// - FULL makes all of the B-tree again in one step (see Storage.vacuum).
+//
+// TIMEOUT stops VACUUM after the current batch when the time ends, and keeps
+// the completed work (FULL is complete, or it changes nothing). This is not an
 // error.
 //
-// The result is "VACUUM scanned removed": the number of pages that were read
-// (and moved), and how many pages were removed from the files (including free
-// pages). The rows of VSQL.LAST_VACUUM (see Connection.last_vacuum) have the
-// same numbers for each object and file. They're cleared first, so they're
-// empty if VACUUM fails.
+// The result is "VACUUM scanned removed": the number of pages that VACUUM read
+// (and moved), and the number of pages that it removed from the files (also
+// free pages). The rows of VSQL.LAST_VACUUM (see Connection.last_vacuum) have
+// the same numbers for each object and file. VACUUM clears them first, so they
+// are empty if VACUUM fails.
 fn (stmt VacuumStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
 	if stmt.analyze {
 		return stmt.analyze(mut conn, elapsed_parse)
@@ -466,7 +476,7 @@ fn (stmt VacuumStatement) explain(mut _ Connection, _ map[string]Value, _ time.D
 	return sqlstate_42601('Cannot EXPLAIN VACUUM')
 }
 
-// full rebuilds the B-tree, see Storage.vacuum.
+// full makes the B-tree again (see Storage.vacuum).
 fn (mut run VacuumRun) full(mut conn Connection, mut target VacuumTarget) ! {
 	run.full_batch(mut conn, mut target)!
 	conn.finish_write(true)!
@@ -488,8 +498,8 @@ fn (mut run VacuumRun) full_batch(mut conn Connection, mut target VacuumTarget) 
 	target.observe(catalog.storage.btree.pager.total_pages())
 }
 
-// pack packs the leaf pages (of the whole B-tree, or each range), one batch at
-// a time, see Btree.pack_leaves.
+// pack packs the leaf pages (of all of the B-tree, or of each range), one batch
+// at a time (see Btree.pack_leaves).
 fn (mut run VacuumRun) pack(mut conn Connection, mut target VacuumTarget) ! {
 	if target.whole {
 		mut start := []u8{}
@@ -506,8 +516,8 @@ fn (mut run VacuumRun) pack(mut conn Connection, mut target VacuumTarget) ! {
 	}
 
 	for i, range in target.ranges {
-		// A range without any keys (such as the large objects of a table that
-		// doesn't have any) isn't packed, or counted.
+		// VACUUM does not pack or count a range without keys (such as the large
+		// objects of a table that has no large objects).
 		if !run.has_keys(mut conn, target, range)! {
 			continue
 		}
@@ -531,7 +541,7 @@ fn (mut run VacuumRun) pack(mut conn Connection, mut target VacuumTarget) ! {
 	target.packed = true
 }
 
-// has_keys is true if there's an object in the range.
+// has_keys is true if there is an object in the range.
 fn (run VacuumRun) has_keys(mut conn Connection, target VacuumTarget, range VacuumRange) !bool {
 	mut catalog := conn.catalog_for(Identifier{ catalog_name: target.catalog })
 	catalog.open_read_connection()!
@@ -539,7 +549,7 @@ fn (run VacuumRun) has_keys(mut conn Connection, target VacuumTarget, range Vacu
 		catalog.release_read_connection()
 	}
 
-	// The end isn't a key itself, since a key always has more after the ID.
+	// The end is not a key, because a key always has more bytes after the ID.
 	mut iter := catalog.storage.btree.new_range_iterator(range.start, range.end)
 	if _ := iter.next() {
 		return true
@@ -575,7 +585,7 @@ fn (mut run VacuumRun) pack_pages(mut conn Connection, mut target VacuumTarget, 
 }
 
 // shrink moves pages from the end of the file into free pages, and makes the
-// file shorter, one batch at a time, see Btree.shrink.
+// file shorter, one batch at a time (see Btree.shrink).
 fn (mut run VacuumRun) shrink(mut conn Connection, mut target VacuumTarget) ! {
 	for !run.timed_out() {
 		done := run.shrink_batch(mut conn, mut target)!
@@ -603,31 +613,31 @@ fn (mut run VacuumRun) shrink_batch(mut conn Connection, mut target VacuumTarget
 	return done
 }
 
-// vacuum rebuilds the B-tree, so that the file is as small as it can be. Every
-// object is added to a new B-tree in order, which fills every page (see
-// split_objects), and the new pages replace all of the pages of the file (see
-// Pager.replace_pages). The file is made shorter when the statement is
-// committed (see wal_checkpoint), and there are no free pages.
+// vacuum makes the B-tree again, so the file is as small as possible. It adds
+// each object to a new B-tree in order, which fills each page (see
+// split_objects). Then the new pages replace all of the pages of the file (see
+// Pager.replace_pages). The file becomes shorter when the statement commits
+// (see wal_checkpoint), and it has no free pages.
 //
-// A large value is put back together by the iterator (see read_blob), and is
-// split again by Btree.add, so its blob and fragment objects aren't copied.
+// The iterator joins the parts of a large value (see read_blob), and Btree.add
+// splits it again. Thus vacuum does not copy its blob and fragment objects.
 //
-// Another connection can have a transaction that's still active. Every version
-// of every object is copied, including the ones that a transaction created or
-// expired and hasn't committed yet, so its rows look the same to it afterwards.
-// The pages that it remembers changing are now other pages (or past the end of
-// the file), but it also remembers each key that it changed, and COMMIT and
-// ROLLBACK find the page that each key is on now (see
-// Storage.transaction_page_numbers). The new B-tree is kept in memory until
-// it's written, so it needs as much memory as the file (without its free
+// A different connection can have a transaction that is still active. vacuum
+// copies all of the versions of all of the objects, also the versions that a
+// transaction created or expired and did not commit yet. Thus the transaction
+// sees the same rows after the vacuum. The pages that it changed are now
+// different pages (or after the end of the file). But it also keeps each key
+// that it changed, and COMMIT and ROLLBACK find the page that has each key now
+// (see Storage.transaction_page_numbers). The new B-tree stays in memory until
+// vsql writes it, so it needs as much memory as the file (without its free
 // space).
 //
-// It returns the number of pages of the B-tree that were read (free pages
-// aren't read), and false if the TIMEOUT of the VACUUM ran out first, in which
-// case nothing is changed. The file isn't changed either when the new B-tree
-// wouldn't have fewer pages, which can happen when there's nothing to remove,
-// because a large value is split into objects of half a page that can't be
-// packed any closer.
+// It returns the number of pages of the B-tree that it read (it does not read
+// free pages). It returns false if the TIMEOUT of the VACUUM ended first, and
+// then it changes nothing. It also does not change the file when the new
+// B-tree does not have fewer pages. This can occur when there is nothing to
+// remove. A large value is in objects of half a page, and VACUUM cannot pack
+// them closer.
 fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
 	mut pager := new_memory_pager()
 	mut btree := new_btree(pager, f.btree.page_size)
@@ -660,25 +670,28 @@ fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
 	return iter.pages_read, true
 }
 
-// pack_leaves packs the leaf pages of the B-tree, starting at the leaf page
-// that start would be in. The objects of each page are moved into the page
-// before it with the same parent while they fit (see move_objects). A page
-// that's left empty is removed from the B-tree (see free_path), so its keys are
-// found in the page before it. Otherwise, the pointer to it in the parent is
-// changed to its new first key (it's the lower bound of the keys that are
-// searched for in the page), which isn't the first pointer of the parent, so
-// the pages above it don't change. The pages of different parents aren't
-// packed together.
+// pack_leaves packs the leaf pages of the B-tree. It starts at the leaf page
+// that has the key start. It moves the objects of each page into the page
+// before it with the same parent, while they fit (see move_objects).
 //
-// A leaf page without objects is freed as well. vsql before v1.7.18 kept them in
-// the B-tree (see store_leaf). It starts at the key of its pointer in the
-// parent, since it has no first key.
+// - If a page becomes empty, pack_leaves removes it from the B-tree (see
+//   free_path). Then a search finds its keys in the page before it.
+// - If not, pack_leaves changes the pointer to the page in the parent to its
+//   new first key (the lower bound of the keys in the page). This is not the
+//   first pointer of the parent, so the pages above it do not change.
 //
-// It stops at the first page with a key that's not less than end (unless end is
-// empty), or after reading about max_pages leaf pages. It returns the number of
-// leaf pages that it read, true if it reached the end, or otherwise the key
-// that the next batch starts at. Each page that's read (and freed) is counted in
-// objects, for owner (the object of the range, if any), see count_read.
+// pack_leaves does not pack pages of different parents together.
+//
+// pack_leaves also frees a leaf page without objects. vsql before v1.7.18 kept
+// these pages in the B-tree (see store_leaf). Such a page has no first key, so
+// pack_leaves uses the key of its pointer in the parent.
+//
+// It stops at the first page with a key that is not less than end (if end is
+// not empty), or after it reads approximately max_pages leaf pages. It returns
+// the number of leaf pages that it read, and true if it got to the end. If it
+// did not get to the end, it returns the key where the next batch starts. It
+// counts each page that it reads (and frees) in objects, for owner (the object
+// of the range, if there is one). See count_read.
 fn (mut p Btree) pack_leaves(start []u8, end []u8, max_pages int, owner string, mut objects map[string]VacuumObjectCounts) !(int, bool, []u8) {
 	mut read := 0
 	mut key := start.clone()
@@ -703,8 +716,9 @@ fn (mut p Btree) pack_leaves(start []u8, end []u8, max_pages int, owner string, 
 		mut reached_end := false
 		read++
 		if left.used == page_header_size {
-			// The keys of the page are now found in the page before it, or the
-			// first page of the parent, so it carries on from the same key.
+			// A search now finds the keys of the page in the page before it, or
+			// in the first page of the parent. Thus pack_leaves continues from
+			// the same key.
 			left_key := parent[positions.last()].key
 			objects.count_read(owner, left_key)
 			objects.count_freed(owner, left_key)
@@ -751,8 +765,8 @@ fn (mut p Btree) pack_leaves(start []u8, end []u8, max_pages int, owner string, 
 				mut parent_page := p.pager.fetch_page(parent_path.last())!
 				if p.replace_pointer(parent_path, mut parent_page, parent[i].key, new_page_object(right[moved].key,
 					0, 0, parent[i].value))! {
-					// The parent was split (the new key is longer), so the
-					// pointers have changed. It carries on from this page.
+					// The parent split (the new key is longer), so the
+					// pointers changed. pack_leaves continues from this page.
 					split = true
 					break
 				}
@@ -783,7 +797,8 @@ fn (mut p Btree) pack_leaves(start []u8, end []u8, max_pages int, owner string, 
 }
 
 // move_objects moves the objects (from the start of the next page) into page
-// while they fit (see objects_that_fit), and returns how many were moved.
+// while they fit (see objects_that_fit). It returns the number of objects that
+// it moved.
 fn (mut p Btree) move_objects(mut page Page, objects []PageObject) !int {
 	moved, _ := objects_that_fit(int(page.used), objects, p.page_size)
 	for object in objects[..moved] {
@@ -793,9 +808,10 @@ fn (mut p Btree) move_objects(mut page Page, objects []PageObject) !int {
 	return moved
 }
 
-// objects_that_fit is how many of the objects (from the start of the next page)
-// fit into a page that has used bytes, and their size. The versions of a key are
-// kept together (like split_objects), so they fit together or not at all.
+// objects_that_fit is the number of the objects (from the start of the next
+// page) that fit into a page with `used` bytes in it, and their size. The
+// versions of a key stay together (like split_objects), so all of them fit, or
+// none.
 fn objects_that_fit(used int, objects []PageObject, page_size int) (int, int) {
 	mut moved := 0
 	mut size := 0
@@ -818,8 +834,9 @@ fn objects_that_fit(used int, objects []PageObject, page_size int) (int, int) {
 }
 
 // next_subtree returns the key of the pointer after the parent of the leaf page
-// at the end of path (from search_page), which is the lower bound of the next
-// leaf page with a different parent, or an empty key if there isn't one.
+// at the end of path (from search_page). This key is the lower bound of the
+// next leaf page with a different parent. If there is no such page, the key is
+// empty.
 fn (mut p Btree) next_subtree(path []int, positions []int) ![]u8 {
 	for level := path.len - 3; level >= 0; level-- {
 		pointers := (p.pager.read_page(path[level])!).objects()
@@ -831,12 +848,12 @@ fn (mut p Btree) next_subtree(path []int, positions []int) ![]u8 {
 	return []u8{}
 }
 
-// shrink makes the file shorter by moving the pages at the end of the file
-// into the free pages before them (see move_page), lowest first, and removing
-// the free pages that are left at the end. It moves up to max_pages pages, and
-// returns how many it moved, and true if there are no free pages left. The free
-// pages that are left are linked again in order, so the next batch uses the
-// lowest ones first as well.
+// shrink makes the file shorter. It moves the pages at the end of the file into
+// the free pages before them (see move_page), lowest first. Then it removes the
+// free pages at the end. It moves a maximum of max_pages pages. It returns the
+// number of pages that it moved, and true if there are no free pages now. It
+// links the remaining free pages again in order, so the next batch also uses
+// the lowest free pages first.
 fn (mut p Btree) shrink(max_pages int) !(int, bool) {
 	mut free := []int{}
 	mut page_number := p.pager.first_free_page()
@@ -878,11 +895,12 @@ fn (mut p Btree) shrink(max_pages int) !(int, bool) {
 	return moved, left.len == 0
 }
 
-// move_page copies the page from one page number to another (a free page), and
-// changes the pointer to it in its parent, which is found by searching for the
-// first key of the page (or the root page in the header), or with parent_of for
-// a leaf page without objects. No other page refers to a page by its number.
-// The page that it was in must then be removed.
+// move_page copies the page from one page number to a different page number (a
+// free page). It changes the pointer to the page in its parent (or the root
+// page in the header). It finds the parent with a search for the first key of
+// the page, or with parent_of for a leaf page without objects. Only the parent
+// has the number of a page. After move_page, the caller must remove the old
+// page.
 fn (mut p Btree) move_page(from int, to int) ! {
 	page := p.pager.fetch_page(from)!
 	p.store_page(to, page)!
@@ -911,10 +929,10 @@ fn (mut p Btree) move_page(from int, to int) ! {
 }
 
 // parent_of is the page that points to a leaf page without objects (see
-// pack_leaves), which can't be found by searching for a key. The pages above the
-// leaf pages are read until it's found. The leaf pages are all at the same
-// depth, so only the first page that a page points to is read to find out if
-// they're leaf pages.
+// pack_leaves). A search for a key cannot find this page. parent_of reads the
+// pages above the leaf pages until it finds the page. All of the leaf pages
+// are at the same depth. Thus parent_of reads only the first page that a page
+// points to, to find if they are leaf pages.
 fn (mut p Btree) parent_of(page_number int) !int {
 	mut pages := [p.pager.root_page()]
 	for pages.len > 0 {
@@ -931,9 +949,8 @@ fn (mut p Btree) parent_of(page_number int) !int {
 	return sqlstate_xx001('page ${page_number} is not in the B-tree')
 }
 
-// vacuum_names has the schema and name of each object of a catalog (see
-// vacuum_object), the name of its table (to sort by) and its type, for every
-// table and index.
+// vacuum_names has the schema, name, table name (to sort by) and type of each
+// object of a catalog (see vacuum_object), for each table and index.
 fn vacuum_names(mut conn Connection, catalog_name string) !map[string][]string {
 	mut catalog := conn.catalog_for(Identifier{ catalog_name: catalog_name })
 	catalog.open_read_connection()!
@@ -956,7 +973,7 @@ fn vacuum_names(mut conn Connection, catalog_name string) !map[string][]string {
 	return names
 }
 
-// pages_removed is the number of pages that the file is shorter by.
+// pages_removed is the number of pages that VACUUM removed from the file.
 fn (target VacuumTarget) pages_removed() int {
 	return if target.total_before > target.total_after {
 		target.total_before - target.total_after
@@ -966,19 +983,23 @@ fn (target VacuumTarget) pages_removed() int {
 }
 
 // rows are the rows of VSQL.LAST_VACUUM for the catalog (see
-// register_vsql_schema): one for each table, index and the large objects of a
-// table that had pages packed (or that wasn't finished), in order of their
-// names, and then one for the file. For a whole catalog, a page is counted for
-// the object of its first key (a page with only definitions isn't counted for
-// any). Otherwise, each page that was read to pack an object is counted for it,
-// including the pages at its start and end that it shares with another object.
-// An object is finished when all of its pages were packed before the TIMEOUT. The file has
-// the pages that were moved (or read by FULL) and removed, and is finished when
-// there are no free pages left.
+// register_vsql_schema), in the order of their names. There is one row for each
+// table, index and the large objects of a table, if VACUUM packed some of its
+// pages (or did not finish it). Then there is one row for the file.
+//
+// For a whole catalog, VACUUM counts a page for the object of its first key (it
+// does not count a page with only definitions). If not, it counts each page
+// that it read to pack an object for that object. This includes the pages at
+// the start and end that the object shares with a different object. An object
+// is finished when VACUUM packed all of its pages before the TIMEOUT.
+//
+// The row of the file has the pages that VACUUM moved (or that FULL read) and
+// removed. The file is finished when there are no free pages.
 fn (target VacuumTarget) rows(names map[string][]string) [][]Value {
-	// The objects are sorted by their schema, table name, type and name, which
-	// are followed by the ID so that it can be found again. An object that was
-	// created or dropped since the VACUUM started has no name, so it's left out.
+	// vsql sorts the objects by their schema, table name, type and name, and
+	// then the ID, so it can find the object again. An object that was
+	// created or dropped after VACUUM started has no name, so the rows do not
+	// have it.
 	mut ids := target.objects.keys()
 	for id, _ in target.unfinished {
 		if id !in target.objects {
@@ -1134,10 +1155,14 @@ fn (mut p Parser) vacuum_object() !VacuumObject {
 	}
 }
 
-// vacuum_object is the object that a key belongs to: "TABLE id" for a row,
-// "INDEX id" for an index entry, "LARGE OBJECTS id" for part of a large value
-// (where id is the table ID), or empty for anything else (such as a table
-// definition). A blob or fragment object belongs to the object it's part of.
+// vacuum_object is the object of a key:
+//
+// - "TABLE id" for a row.
+// - "INDEX id" for an index entry.
+// - "LARGE OBJECTS id" for a part of a large value (id is the table ID).
+// - Empty for all other keys (such as a table definition).
+//
+// A blob or fragment object is part of the object of the value.
 fn vacuum_object(key []u8) string {
 	if key.len < 9 {
 		return ''

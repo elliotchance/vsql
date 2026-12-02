@@ -1,15 +1,14 @@
-// v002_index.v contains CREATE INDEX and DROP INDEX, which aren't part of the SQL
-// standard (V002 and V003, see the SQL Flagger), and how the entries of each
-// index are kept up to date as rows are written.
+// v002_index.v contains CREATE INDEX and DROP INDEX, which are not part of the
+// SQL standard (V002 and V003, see the SQL Flagger). It also contains how vsql
+// changes the entries of each index when it writes rows.
 
 module vsql
 
 import time
 
-// index_file_format_version is the version of the file format that the first
-// index raises the Write Version of the file to, because an older version of
-// vsql wouldn't change the index when it changes a row. See "Compatibility" in
-// the "File Format" docs.
+// index_file_format_version is the Write Version that the first index sets in
+// the file. An older version of vsql does not change the index when it changes
+// a row. See "Compatibility" in the "File Format" docs.
 const index_file_format_version = u16(2)
 
 // An Index is a copy of the values of some columns of a table, with the row ID
@@ -20,11 +19,11 @@ pub struct Index {
 mut:
 	// tid is the transaction ID that created this index.
 	tid u64
-	// id is unique for each index in the file and never reused. Its entries are
-	// keyed by it, see index_entry_prefix.
+	// id is unique for each index in the file, and vsql never uses it again.
+	// The key of each entry starts with it (see index_entry_prefix).
 	id u64
-	// table_id is the id of the table, which the index is keyed by, see
-	// index_object_key.
+	// table_id is the id of the table. The key of the index has it (see
+	// index_object_key).
 	table_id u64
 pub:
 	// name includes the catalog and schema, which are always the same as the
@@ -63,9 +62,9 @@ pub fn (c IndexColumn) str() string {
 //
 //   CREATE UNIQUE INDEX "FOO_BAR" ON "PUBLIC"."FOO" ("BAR", "BAZ" DESC)
 //
-// The name isn't qualified, because an index is always in the schema of its
-// table. The table is found by the table ID in the key (see index_object_key),
-// not the name.
+// The name has no schema, because an index is always in the schema of its
+// table. vsql finds the table by the table ID in the key (see
+// index_object_key), not by the name.
 fn (i Index) bytes() []u8 {
 	unique := if i.unique { 'UNIQUE ' } else { '' }
 	return 'CREATE ${unique}INDEX ${delimit_identifier(i.name.entity_name)} ON ${i.table_name.storage_sql()} (${i.columns.map(it.str()).join(', ')})'.bytes()
@@ -105,8 +104,8 @@ fn index_entry_prefix(index_id u64) []u8 {
 	return key.bytes()
 }
 
-// entry_key is the key of the entry of a row (whose id is set) in the index: the
-// value of each column (see entry_values), then the row ID.
+// entry_key is the key of the entry of a row (which has an id) in the index:
+// the value of each column (see entry_values), and then the row ID.
 fn (i Index) entry_key(t Table, row Row) ![]u8 {
 	mut key := i.entry_values(t, row)!
 	key << row.id
@@ -115,19 +114,23 @@ fn (i Index) entry_key(t Table, row Row) ![]u8 {
 }
 
 // entry_values is the start of the key of the entry of a row in the index,
-// without the row ID. Each value is a byte that's 0 for NULL (which sorts before
-// any other value, like ORDER BY) or 1, then the value encoded like a PRIMARY
-// KEY (see write_key_value). Every byte of a DESC column is flipped, so that it
-// sorts the other way. The rows that have the same values have entries that
-// start with the same bytes, because each value has a known length (see
-// key_value_length).
+// without the row ID. Each value is:
+//
+// - A byte that is 0 for NULL (which sorts before all other values, like
+//   ORDER BY), or 1 for a value.
+// - If the value is not NULL, the value written like a PRIMARY KEY (see
+//   write_key_value).
+//
+// Each byte of a DESC column is inverted, so it sorts in the opposite order.
+// The entries of rows with the same values start with the same bytes, because
+// each value has a known length (see key_value_length).
 fn (i Index) entry_values(t Table, row Row) ![]u8 {
 	return i.entry_prefix(t, row, i.columns.len)
 }
 
-// entry_prefix is the start of the key of the entry of a row in the index, with
-// only the values of its first n columns (see entry_values). Every entry for a
-// row with those values starts with it. Only those columns need to be in row.
+// entry_prefix is the start of the key of the entry of a row in the index. It
+// has only the values of the first n columns (see entry_values). Each entry for
+// a row with those values starts with it. row needs only those columns.
 fn (i Index) entry_prefix(t Table, row Row, n int) ![]u8 {
 	mut key := index_entry_prefix(i.id)
 	for column in i.columns[..n] {
@@ -163,9 +166,9 @@ fn (i Index) entry_row_id(t Table, key []u8) ![]u8 {
 	return key[pos..]
 }
 
-// key_value_length is the number of bytes at the start of key that a value of
-// type typ was written in by write_key_value. Each byte of key is xor'ed with
-// flip first, see Index.entry_key.
+// key_value_length is the number of bytes at the start of key that
+// write_key_value wrote for a value of type typ. key_value_length first does
+// an xor of each byte of key with flip (see Index.entry_key).
 fn key_value_length(key []u8, typ SQLType, flip u8) int {
 	return match typ {
 		.is_boolean {
@@ -183,9 +186,9 @@ fn key_value_length(key []u8, typ SQLType, flip u8) int {
 			8
 		}
 		.is_numeric, .is_decimal, .is_decfloat {
-			// The sign, then (for a non-zero) the exponent and each digit until
-			// a 0, which is flipped for a negative number. See write_key_numeric
-			// and write_key_decfloat.
+			// The sign, and then (if the value is not zero) the exponent and
+			// each digit until a 0. For a negative number, these bytes are
+			// inverted. See write_key_numeric and write_key_decfloat.
 			sign := key[0] ^ flip
 			if sign == 1 {
 				1
@@ -199,8 +202,8 @@ fn key_value_length(key []u8, typ SQLType, flip u8) int {
 			}
 		}
 		.is_binary, .is_varbinary, .is_blob {
-			// Each X'00' is followed by FF, and the end is 00 00, see
-			// write_key_binary.
+			// FF comes after each X'00', and the end is 00 00 (see
+			// write_key_binary).
 			mut n := 0
 			for {
 				n++
@@ -214,8 +217,8 @@ fn key_value_length(key []u8, typ SQLType, flip u8) int {
 			n
 		}
 		.is_character, .is_varchar, .is_clob {
-			// Each space is followed by a byte that's only 1 at the end, see
-			// write_key_string.
+			// A byte comes after each space. The byte is 1 only at the end (see
+			// write_key_string).
 			mut n := 0
 			for {
 				n++
@@ -268,9 +271,8 @@ fn (f Storage) table_indexes(table_id u64) []Index {
 	return indexes
 }
 
-// load_indexes reads the indexes that are visible to the current transaction
-// from the file, once the tables have been loaded. It must be called from inside
-// an isolation block.
+// load_indexes reads the indexes that the current transaction can see from the
+// file, after vsql loads the tables. Call it only in an isolation block.
 fn (mut f Storage) load_indexes() ! {
 	mut tables := map[u64]Table{}
 	for _, table in f.tables {
@@ -287,12 +289,14 @@ fn (mut f Storage) load_indexes() ! {
 	}
 }
 
-// create_index adds the index (to table t), with an entry for each row that's
-// visible. The caller must make sure that there are no rows of the table that
-// aren't visible, see has_concurrent_changes. When check_unique, a UNIQUE index
-// can't be created when two rows have the same values (that aren't NULL), and
-// then nothing is changed. The index of a UNIQUE constraint isn't checked here,
-// because the constraint is checked instead (and it might be deferred).
+// create_index adds the index (to table t), with an entry for each visible row.
+// The caller must make sure that the table has no rows that are not visible
+// (see has_concurrent_changes).
+//
+// If check_unique is true, and two rows have the same values (that are not
+// NULL), a UNIQUE index fails, and create_index changes nothing. vsql does not
+// check the index of a UNIQUE constraint here, because it checks the
+// constraint (and a constraint can be DEFERRABLE).
 fn (mut f Storage) create_index(definition Index, t Table, check_unique bool) ! {
 	f.isolation_start()!
 	defer {
@@ -314,7 +318,8 @@ fn (mut f Storage) create_index(definition Index, t Table, check_unique bool) ! 
 		rows << row
 	}
 
-	// The Write Version is never lowered, even when the last index is dropped.
+	// vsql never decreases the Write Version, also when the last index is
+	// dropped.
 	if f.header.write_version < index_file_format_version {
 		f.header.write_version = index_file_format_version
 	}
@@ -356,8 +361,7 @@ fn (mut f Storage) delete_index(index Index) ! {
 	f.schema_changed()!
 }
 
-// expire_objects expires every object from start to end (inclusive) that's
-// visible.
+// expire_objects expires each visible object from start to end (inclusive).
 fn (mut f Storage) expire_objects(start []u8, end []u8) ! {
 	for object in f.read_objects(start, end)! {
 		f.btree.expire(object.key, object.tid, f.transaction_id)!
@@ -365,8 +369,8 @@ fn (mut f Storage) expire_objects(start []u8, end []u8) ! {
 }
 
 // add_index_entries adds the entry of a new row (or a new version of a row,
-// whose id is set) to each index of t. If the entry already exists, because it
-// was expired by the current transaction, it gets a new version.
+// which has an id) to each index of t. If the entry already exists, because
+// the current transaction expired it, the entry gets a new version.
 fn (mut f Storage) add_index_entries(t Table, row Row) ! {
 	for index in f.table_indexes(t.id) {
 		f.btree.update(new_page_object(index.entry_key(t, row)!, f.transaction_id, 0,
@@ -374,7 +378,7 @@ fn (mut f Storage) add_index_entries(t Table, row Row) ! {
 	}
 }
 
-// delete_index_entries expires the entry of a row (whose id is set) in each
+// delete_index_entries expires the entry of a row (which has an id) in each
 // index of t.
 fn (mut f Storage) delete_index_entries(t Table, row Row) ! {
 	for index in f.table_indexes(t.id) {
@@ -384,8 +388,9 @@ fn (mut f Storage) delete_index_entries(t Table, row Row) ! {
 }
 
 // update_index_entries replaces the entry of the old version of a row with the
-// new version (which has the same id), in each index where it's different.
-// Otherwise, the entry is the same for both versions, so it isn't changed.
+// entry of the new version (which has the same id). It does this in each index
+// where the two entries are different. If they are the same, it does not change
+// the entry.
 fn (mut f Storage) update_index_entries(t Table, old Row, new Row) ! {
 	for index in f.table_indexes(t.id) {
 		old_key := index.entry_key(t, Row{
@@ -400,8 +405,8 @@ fn (mut f Storage) update_index_entries(t Table, old Row, new Row) ! {
 	}
 }
 
-// has_null is true when any of the columns of the index are NULL in row. A
-// UNIQUE index allows any number of rows like that.
+// has_null is true when a column of the index is NULL in row. A UNIQUE index
+// can have many rows like that.
 fn (i Index) has_null(row Row) bool {
 	return i.columns.any(row.data.value(it.name).is_null)
 }
@@ -413,12 +418,14 @@ fn (i Index) unique_violation(t Table) IError {
 		t.name)
 }
 
-// check_unique_indexes returns an error if a row in rows has the same values
-// for the columns of a UNIQUE index of t as another row in t, or might once
-// another transaction finishes. A row with a NULL in any of the columns never
-// conflicts. Like check_unique_constraints, the rows must have already been
-// written, so that UPDATE t SET u = u + 1 works. The index of a UNIQUE
-// constraint is checked by check_unique_constraints instead.
+// check_unique_indexes returns an error if two rows of t (one of them in rows)
+// have the same values in the columns of a UNIQUE index. It also returns
+// an error if this can occur after a different transaction ends. A row with a
+// NULL in one of the columns never conflicts.
+//
+// Like for check_unique_constraints, vsql writes the rows before this check,
+// so UPDATE t SET u = u + 1 operates correctly. check_unique_constraints checks
+// the index of a UNIQUE constraint.
 fn (mut f Storage) check_unique_indexes(t Table, rows []Row) ! {
 	indexes := f.table_indexes(t.id).filter(it.unique && !t.is_constraint_index(it))
 	if indexes.len == 0 || rows.len == 0 {
@@ -434,13 +441,15 @@ fn (mut f Storage) check_unique_indexes(t Table, rows []Row) ! {
 	}
 }
 
-// has_duplicate_entry is true when another row of t (including another new
-// row) has an entry in the index with the same values as row, which has already
-// been written. It's an error if another transaction is creating or deleting
-// one, since it might or might not exist once that transaction finishes. When
-// nulls_distinct, a row with a NULL in any of the columns never has a duplicate,
-// otherwise a NULL is the same as another NULL. Only the entries with the same
-// values are read.
+// has_duplicate_entry is true when a different row of t (also a different new
+// row) has an entry in the index with the same values as row. vsql already
+// wrote row.
+//
+// It is an error if a different active transaction created or deleted such an
+// entry, because the entry exists only if that transaction commits. If
+// nulls_distinct is true, a row with a NULL in one of the columns never has a
+// duplicate. If not, a NULL is the same as a different NULL. It reads only the
+// entries with the same values.
 fn (mut f Storage) has_duplicate_entry(index Index, t Table, row Row, nulls_distinct bool) !bool {
 	if nulls_distinct && index.has_null(row) {
 		return false
@@ -458,7 +467,7 @@ fn (mut f Storage) has_duplicate_entry(index Index, t Table, row Row, nulls_dist
 	for {
 		object := iter.next() or { break }
 
-		// The entry of the row itself isn't a duplicate.
+		// The entry of the row itself is not a duplicate.
 		if object.key[values.len..] == r.id {
 			continue
 		}
@@ -478,16 +487,16 @@ fn (mut f Storage) has_duplicate_entry(index Index, t Table, row Row, nulls_dist
 	return false
 }
 
-// is_constraint_index is true when the index belongs to a UNIQUE constraint of
-// t, which has the same name. It's created and dropped with the constraint, see
-// build_constraint_indexes.
+// is_constraint_index is true when the index is the index of a UNIQUE
+// constraint of t, which has the same name. vsql creates and drops it with the
+// constraint (see build_constraint_indexes).
 fn (t Table) is_constraint_index(index Index) bool {
 	return t.unique_constraints_to_check().any(it.name == index.name.entity_name)
 }
 
-// constraint_index is the index of the UNIQUE constraint of t, see
-// build_constraint_indexes. A table in a file from before indexes doesn't have
-// one until it's needed, so it's created then.
+// constraint_index is the index of the UNIQUE constraint of t (see
+// build_constraint_indexes). A table in a file from before indexes does not
+// have this index until vsql needs it. Then vsql creates it.
 fn (mut f Storage) constraint_index(t Table, constraint UniqueConstraint) !Index {
 	name := t.constraint_identifier(constraint.name)
 	return f.indexes[name.storage_id()] or {
@@ -496,15 +505,16 @@ fn (mut f Storage) constraint_index(t Table, constraint UniqueConstraint) !Index
 }
 
 // foreign_key_index is the index that a FOREIGN KEY of t uses to find the rows
-// that reference a row: the first index of t (by name) whose first columns are
-// the columns of the FOREIGN KEY (in any order), so it has the entries of every
-// row that references a row in the order of that row's key. Any index will do,
-// including one with more columns, the index of a UNIQUE constraint, or one
-// that was created after the FOREIGN KEY.
+// that reference a row. It is the first index of t (by name) whose first
+// columns are the columns of the FOREIGN KEY (in any order). Thus the entries
+// of the rows that reference a row are together. All indexes are possible,
+// also an index with more columns, the index of a UNIQUE constraint, or an
+// index that was created after the FOREIGN KEY.
 //
-// A FOREIGN KEY doesn't need an index. Without one, every row of t is read to
-// find the rows that reference a row (see scan_referencing_rows), which is
-// only needed when a referenced row is deleted, or its key is updated.
+// A FOREIGN KEY does not need an index. Without an index, vsql reads all of
+// the rows of t to find the rows that reference a row (see
+// scan_referencing_rows). vsql does this only when a referenced row is
+// deleted, or when its key changes.
 fn (f Storage) foreign_key_index(t Table, key ForeignKey) ?Index {
 	mut columns := key.columns.clone()
 	columns.sort()
@@ -524,16 +534,16 @@ fn (f Storage) foreign_key_index(t Table, key ForeignKey) ?Index {
 }
 
 // build_constraint_indexes creates an index for each UNIQUE constraint of a new
-// definition of t (whose old definition is old) that doesn't have one, and drops
-// the index of each one that was dropped. These indexes let the constraints be
-// checked without reading every row of a table.
+// definition of t (old is the old definition) that does not have an index. It
+// also drops the index of each dropped constraint. With these indexes, vsql
+// can check the constraints without a read of all of the rows of a table.
 //
-// A UNIQUE constraint has its own UNIQUE index with the same name as the
-// constraint, which is dropped with it. A FOREIGN KEY doesn't get an index, it
-// uses any index that has its columns (see foreign_key_index).
+// A UNIQUE constraint has its own UNIQUE index, with the same name as the
+// constraint. vsql drops the index with the constraint. A FOREIGN KEY does not
+// get an index. It uses an index that has its columns (see foreign_key_index).
 //
-// A new UNIQUE constraint can't have the same name as an index in the schema of
-// the table, because its index would need the name.
+// A new UNIQUE constraint cannot have the same name as an index in the schema
+// of the table, because its index needs the name.
 fn (mut f Storage) build_constraint_indexes(old Table, t Table) ! {
 	for constraint in old.unique_constraints_to_check() {
 		if t.unique_constraints_to_check().any(it.name == constraint.name) {
@@ -555,8 +565,9 @@ fn (mut f Storage) build_constraint_indexes(old Table, t Table) ! {
 }
 
 // create_constraint_index creates the index of a constraint of t (see
-// build_constraint_indexes) and returns it. It's an error if another transaction
-// has written or deleted a row of t, because the index wouldn't have its entry.
+// build_constraint_indexes) and returns it. If a different active transaction
+// wrote or deleted a row of t, it is an error. This is because the index
+// cannot have the entry of that row.
 fn (mut f Storage) create_constraint_index(t Table, name Identifier, columns []string, unique bool) !Index {
 	if name.storage_id() in f.indexes {
 		return sqlstate_42p07('index', name.str()) // duplicate index
@@ -578,19 +589,20 @@ fn (mut f Storage) create_constraint_index(t Table, name Identifier, columns []s
 	return f.indexes[name.storage_id()]
 }
 
-// check_drop_index returns an error if the index belongs to a UNIQUE constraint
-// of t, so it can't be dropped (see build_constraint_indexes). An index that a
-// FOREIGN KEY uses can be dropped (see foreign_key_index).
+// check_drop_index returns an error if the index is the index of a UNIQUE
+// constraint of t, because a DROP INDEX cannot drop it (see
+// build_constraint_indexes). A DROP INDEX can drop an index that a FOREIGN KEY
+// uses (see foreign_key_index).
 fn (f Storage) check_drop_index(t Table, index Index) ! {
 	if t.is_constraint_index(index) {
 		return sqlstate_2bp01('constraint ${requote_identifier(index.name.entity_name)} on ${t.name}')
 	}
 }
 
-// has_concurrent_changes is true when another active transaction has changed
-// the definition (or an index) of t, or written or deleted a row of t. An index
-// can't be created then, because the index would be missing the rows that it
-// can't see.
+// has_concurrent_changes is true when a different active transaction changed
+// the definition (or an index) of t, or wrote or deleted a row of t. Then vsql
+// cannot create an index, because the index cannot have the rows that it
+// cannot see.
 fn (mut f Storage) has_concurrent_changes(t Table) !bool {
 	f.isolation_start()!
 	defer {
@@ -602,9 +614,10 @@ fn (mut f Storage) has_concurrent_changes(t Table) !bool {
 		|| f.has_concurrent_objects(row_key_prefix(t.id), row_key_prefix(t.id + 1))!
 }
 
-// check_indexes returns an error if an index of any table doesn't have exactly
-// one entry for each row that's visible, with the values of the row. It's used
-// by the tests, after each test, to find an index that wasn't kept up to date.
+// check_indexes returns an error if an index has incorrect entries. An index
+// must have exactly one entry for each visible row of its table, with the
+// values of the row. The tests use it
+// after each test, to find an index that vsql did not keep correct.
 fn (mut conn Connection) check_indexes() ! {
 	conn.open_read_connection()!
 	defer {
@@ -643,23 +656,24 @@ fn (mut f Storage) check_indexes() ! {
 
 // CREATE [UNIQUE] INDEX name ON table (column [ASC | DESC], ...)
 //
-// The index is in the schema of the table. Its name must be unique among the
-// indexes of the schema, but it can be the same as the name of another kind of
-// object, such as a table.
+// The index is in the schema of the table. Its name must be unique for the
+// indexes of the schema. But a different kind of object, such as a table, can
+// have the same name.
 struct CreateIndexStatement {
 	unique        bool
 	index_name    Identifier
 	table_name    Identifier
 	columns       []IndexColumn
-	if_not_exists bool // V002-03, an index that already exists isn't an error
+	if_not_exists bool // V002-03, an index that already exists is not an error
 }
 
 fn (stmt CreateIndexStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	// The index can't be created while another transaction has changes to the
-	// table that it can't see, so it waits for them to finish (with the file
-	// unlocked in between, so that they can).
+	// vsql cannot create the index while a different transaction has changes
+	// to the table that the index cannot see. Thus it waits for them to end.
+	// Between each try, it unlocks the file, so the other transactions can
+	// end.
 	mut created := false
 	for {
 		done, ok, timeout := stmt.create(mut conn)!
@@ -678,12 +692,13 @@ fn (stmt CreateIndexStatement) execute(mut conn Connection, _ map[string]Value, 
 	return new_result_msg('CREATE INDEX ${int(created)}', elapsed_parse, t.elapsed())
 }
 
-// create creates the index and returns true, true. With IF NOT EXISTS, an index
-// with the same name (in the schema of the table) returns true, false, without
-// checking the rest of the statement. Or, it returns false (and how long to
-// wait) when another transaction has changes to the table, see
-// Storage.has_concurrent_changes. Then, the statement hasn't changed anything,
-// but the file is still locked until finish_write.
+// create creates the index and returns true, true. It can also return:
+//
+// - true, false with IF NOT EXISTS, if an index with the same name (in the
+//   schema of the table) exists. It does not check the remaining statement.
+// - false (and the time to wait) when a different transaction has changes to
+//   the table (see Storage.has_concurrent_changes). Then the statement did not
+//   change data, but the file stays locked until finish_write.
 fn (stmt CreateIndexStatement) create(mut conn Connection) !(bool, bool, time.Duration) {
 	conn.open_write_connection()!
 	defer {
@@ -709,7 +724,7 @@ fn (stmt CreateIndexStatement) create(mut conn Connection) !(bool, bool, time.Du
 
 	mut seen := map[string]bool{}
 	for column in stmt.columns {
-		// A large object can't be ordered, so it can't be in an index.
+		// A large object has no order, so it cannot be in an index.
 		//
 		// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 3
 		typ := table.column(column.name)!.typ
@@ -743,7 +758,7 @@ fn (stmt CreateIndexStatement) explain(mut _ Connection, _ map[string]Value, _ t
 // DROP INDEX [IF EXISTS] [schema.]name
 struct DropIndexStatement {
 	index_name Identifier
-	if_exists  bool // V003-02, an index that doesn't exist isn't an error
+	if_exists  bool // V003-02, an index that does not exist is not an error
 }
 
 fn (stmt DropIndexStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -754,7 +769,7 @@ fn (stmt DropIndexStatement) execute(mut conn Connection, _ map[string]Value, el
 		conn.release_write_connection()
 	}
 
-	// An index can't exist in a schema that doesn't exist.
+	// An index cannot be in a schema that does not exist.
 	name := conn.resolve_schema_identifier(stmt.index_name) or {
 		if stmt.if_exists && err is SQLState3F000 {
 			return new_result_msg('DROP INDEX 0', elapsed_parse, t.elapsed())
@@ -781,8 +796,8 @@ fn (stmt DropIndexStatement) explain(mut _ Connection, _ map[string]Value, _ tim
 	return sqlstate_42601('Cannot EXPLAIN DROP INDEX')
 }
 
-// create_index_statement is a CREATE INDEX, which isn't in the standard
-// (V002-01), and nor are UNIQUE (V002-02) and IF NOT EXISTS (V002-03).
+// create_index_statement is a CREATE INDEX (V002-01). The standard does not
+// have CREATE INDEX, UNIQUE (V002-02) or IF NOT EXISTS (V002-03).
 fn (mut p Parser) create_index_statement() !Stmt {
 	p.expect(token_create)!
 	unique := p.accept(token_unique)
@@ -831,8 +846,8 @@ fn (mut p Parser) index_column() !IndexColumn {
 	}
 }
 
-// drop_index_statement is a DROP INDEX (V002-04). IF EXISTS isn't in the
-// standard (V002-05).
+// drop_index_statement is a DROP INDEX (V003-01). The standard does not have
+// DROP INDEX or IF EXISTS (V003-02).
 fn (mut p Parser) drop_index_statement() !Stmt {
 	p.expect(token_drop)!
 	p.expect(token_index)!

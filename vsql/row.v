@@ -1,5 +1,6 @@
-// row.v defines a row object which is used both internally and as an external
-// representation.
+// row.v contains Row, which vsql uses for the rows that it stores and for the
+// rows of a Result. It also contains how a row is written in a page object, and
+// the key of a row.
 
 module vsql
 
@@ -9,9 +10,9 @@ import math.big
 // A Row is a row of a Result, with a value for each column, see Result.next.
 struct Row {
 mut:
-	// id is the unique row identifier within the table. If the table has a
-	// PRIMARY KEY this will be a binary representation of that. Otherwise, it's
-	// a sequential value allocated by Storage.next_row_id.
+	// id identifies the row in the table. If the table has a PRIMARY KEY, id
+	// is the key values, written in bytes (see object_key). If not, id is the
+	// next value from Storage.next_row_id.
 	id []u8
 	// tid is the transaction ID that created this row.
 	tid  u64
@@ -19,9 +20,9 @@ mut:
 }
 
 // RowData is the value of each column of a Row, by the id of the column. Rows
-// with the same columns (such as the rows of a scan) share keys, so they're
-// only copied when a row gets a new key (see set). This is much smaller and
-// faster to make than a map for each row.
+// with the same columns (such as the rows of a scan) use the same keys. vsql
+// copies the keys only when a row gets a new key (see set). This is much
+// smaller than a map for each row, and faster to make.
 struct RowData {
 mut:
 	keys   []string
@@ -47,7 +48,7 @@ fn new_row_data_from_map(data map[string]Value) RowData {
 	return d
 }
 
-// index is the position of key, or -1 if the row doesn't have it.
+// index is the position of key, or -1 if the row does not have key.
 fn (d RowData) index(key string) int {
 	for i in 0 .. d.keys.len {
 		if d.keys[i] == key {
@@ -67,13 +68,13 @@ fn (d RowData) get(key string) ?Value {
 	return d.values[i]
 }
 
-// value is the value of key, or the zero Value if the row doesn't have it.
+// value is the value of key, or the zero Value if the row does not have key.
 fn (d RowData) value(key string) Value {
 	return d.get(key) or { Value{} }
 }
 
-// set replaces the value of key, or adds it after the others. Adding a key
-// copies the keys and values, since they may be shared with other rows.
+// set replaces the value of key, or adds key after the other keys. To add a
+// key, set copies the keys and values, because other rows can use them.
 fn (mut d RowData) set(key string, value Value) {
 	i := d.index(key)
 	if i >= 0 {
@@ -91,8 +92,8 @@ fn (mut d RowData) set(key string, value Value) {
 	d.values = values
 }
 
-// clone copies the values, so they can be changed without changing d. The keys
-// are shared, because set copies them before changing them.
+// clone copies the values, so a change to the copy does not change d. The copy
+// uses the same keys, because set copies the keys before it changes them.
 fn (d RowData) clone() RowData {
 	return RowData{
 		keys:   d.keys
@@ -242,9 +243,8 @@ fn (r Row) for_storage() Row {
 	return Row{r.id, r.tid, new_data}
 }
 
-// new_empty_row is used internally to generate a row with zero values for all
-// the types in a Row. This is used for testing expressions without needing the
-// actual row.
+// new_empty_row makes a row with a zero value for each column. vsql uses it to
+// examine expressions without a real row.
 fn new_empty_row(columns Columns, table_name string) Row {
 	mut r := Row{}
 	for col in columns {
@@ -313,14 +313,14 @@ fn new_empty_value(typ Type) Value {
 	}
 }
 
-// max_row_size is the most bytes that a row can be written in. The page object
-// that holds it (see PageObject.length) must have a length that fits in an
-// int, including its key, which fits in a page.
+// max_row_size is the maximum number of bytes of a written row. The length of
+// its page object (see PageObject.length), with the key, must fit in an int.
+// The key fits in a page.
 const max_row_size = max_i32 - page_object_prefix_length - max_page_size
 
-// size_hint is about how many bytes the row will be written in (see bytes), so
-// that a long value is only copied once. It's not exact because the size of a
-// NUMERIC or DECIMAL depends on its digits.
+// size_hint is approximately the number of bytes of the written row (see
+// bytes), so vsql copies a long value only one time. It is not exact, because
+// the size of a NUMERIC or DECIMAL depends on its digits.
 fn (r Row) size_hint(t Table) i64 {
 	mut size := i64(4 + r.id.len)
 	for col in t.columns {
@@ -335,32 +335,31 @@ fn (r Row) size_hint(t Table) i64 {
 	return size
 }
 
-// bytes is how the row is written in a page object. A row that's bigger than
-// max_row_size is 54000 (program limit exceeded).
+// bytes is the row, written for a page object. A row that is larger than
+// max_row_size is a 54000 error (program limit exceeded).
 fn (r Row) bytes(t Table) ![]u8 {
 	return r.bytes_with_limit(t, max_row_size)
 }
 
 // bytes_with_limit is bytes, but with a smaller limit for tests. Only a
-// character string or binary string can be big enough to reach the limit, so
-// the size is checked before each one is written, rather than after the buffer
-// has already grown too big.
+// character string or binary string can be large enough to get to the limit.
+// Thus bytes_with_limit examines the size before it writes each string, not
+// after the buffer is already too large.
 fn (r Row) bytes_with_limit(t Table, limit i64) ![]u8 {
 	mut buf := new_bytes_with_capacity(int(math.min(r.size_hint(t), limit)))
 
 	buf.write_u16(u16(r.id.len))
 	buf.write_u8s(r.id)
 
-	// The number of columns lets a row written before a column was added to the
-	// table still be read.
+	// With the number of columns, vsql can read a row that it wrote before a
+	// column was added to the table.
 	buf.write_u16(u16(t.columns.len))
 
 	for col in t.columns {
 		v := r.data.value(col.name.sub_entity_name)
 
-		// If the column is allows for NULL we need to prepend a NULL indicator.
-		// However, there are certain types that we do not need to add a
-		// separate NULL indicator because it's built into the value itself.
+		// If the column can be NULL, write a NULL flag before the value. A
+		// BOOLEAN does not need this flag, because one of its values is NULL.
 		if !col.not_null {
 			match col.typ.typ {
 				.is_varchar, .is_character, .is_date, .is_time_with_time_zone,
@@ -377,11 +376,11 @@ fn (r Row) bytes_with_limit(t Table, limit i64) ![]u8 {
 			}
 		}
 
-		// If v is null, there's not need to write any more information.
+		// If v is NULL, there is no more data to write.
 		if !v.is_null || col.typ.typ == .is_boolean {
 			match col.typ.typ {
 				.is_boolean {
-					// 0 is NULL, whatever else the value holds.
+					// 0 is NULL.
 					buf.write_u8(if v.is_null { 0 } else { u8(v.bool_value()) })
 				}
 				.is_bigint {
@@ -443,18 +442,19 @@ fn new_row_from_bytes(t Table, data []u8, tid u64) Row {
 	return new_row_from_bytes_with_ids(t, t.column_ids(), data, tid)
 }
 
-// column_ids is the id of each column of the table, in order.
+// column_ids is the id of each column of the table, in sequence.
 fn (t Table) column_ids() []string {
 	return t.columns.map(it.name.id())
 }
 
 // new_row_from_bytes_with_ids is new_row_from_bytes with the ids of the columns
-// of the table (see column_ids), so that they aren't made again for each row.
+// of the table (see column_ids), so vsql does not make them again for each
+// row.
 fn new_row_from_bytes_with_ids(t Table, ids []string, data []u8, tid u64) Row {
 	return new_row_from_bytes_needed(t, ids, [], data, tid)
 }
 
-// skip_value moves buf past a value of typ (that isn't NULL), see Row.bytes.
+// skip_value moves buf past a value of typ that is not NULL (see Row.bytes).
 fn skip_value(mut buf Bytes, typ SQLType) {
 	buf.at += match typ {
 		.is_boolean { 1 }
@@ -466,8 +466,8 @@ fn skip_value(mut buf Bytes, typ SQLType) {
 		}
 		.is_time_with_time_zone, .is_timestamp_with_time_zone { 10 }
 		.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob {
-			// A large value is a reference of 20 more bytes, see
-			// large_value_marker.
+			// A large value is a reference of 20 more bytes (see
+			// large_value_marker).
 			length := buf.read_i32()
 			if length == large_value_marker { 20 } else { length }
 		}
@@ -480,11 +480,11 @@ fn skip_value(mut buf Bytes, typ SQLType) {
 	}
 }
 
-// new_row_from_bytes_needed is new_row_from_bytes_with_ids, but if needed isn't
-// empty, only the columns that are needed are read.
+// new_row_from_bytes_needed is new_row_from_bytes_with_ids, but if needed is
+// not empty, it reads only the columns that needed has.
 fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, tid u64) Row {
-	// The values are copied out of data, so it doesn't need to be copied first
-	// (see new_bytes).
+	// The values are copies, so data does not need a copy first (see
+	// new_bytes).
 	mut buf := Bytes{
 		data: data
 	}
@@ -494,8 +494,8 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 	column_count := int(buf.read_u16())
 
 	for i, col in t.columns {
-		// Columns that didn't exist when the row was written are NULL. Any
-		// values after the last column are ignored.
+		// A column that did not exist when vsql wrote the row is NULL. vsql
+		// ignores the values after the last column.
 		if i >= column_count {
 			values << Value{
 				typ:     col.typ
@@ -504,15 +504,12 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 			continue
 		}
 
-		// Some types do not need a NULL flag because it's built into the value.
 		mut is_null := false
 		mut is_large := false
 		mut iv := InternalValue{}
 
-		// If the column is allows for NULL we need to read the prepended a NULL
-		// indicator. However, there are certain types that we do not need to
-		// add a separate NULL indicator because it's built into the value
-		// itself.
+		// If the column can be NULL, read the NULL flag before the value. A
+		// BOOLEAN does not have this flag, because one of its values is NULL.
 		if !col.not_null {
 			match col.typ.typ {
 				.is_varchar, .is_character, .is_date, .is_time_with_time_zone,
@@ -529,8 +526,8 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 			}
 		}
 
-		// A column that isn't needed still takes its place in values, so that
-		// each value stays at the position of its key.
+		// A column that is not needed still has a position in values, so each
+		// value stays at the position of its key.
 		if needed.len > 0 && !needed[i] {
 			if !is_null || col.typ.typ == .is_boolean {
 				skip_value(mut buf, col.typ.typ)
@@ -542,8 +539,8 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 			continue
 		}
 
-		// The value is only written if it's not null (or NULL is encoded into
-		// the value).
+		// The row has the value only if it is not NULL (or if NULL is one of
+		// the values).
 		if !is_null || col.typ.typ == .is_boolean {
 			match col.typ.typ {
 				.is_boolean {
@@ -572,8 +569,9 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 					iv.int_value = buf.read_i16()
 				}
 				.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob {
-					// A large value is a reference, see large_value_marker. It's
-					// read once the row is resolved (see Storage.resolve_row).
+					// A large value is a reference (see large_value_marker).
+					// vsql reads it when it resolves the row (see
+					// Storage.resolve_row).
 					length := buf.read_i32()
 					if length == large_value_marker {
 						is_large = true
@@ -585,8 +583,8 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 							chunk_size: buf.read_i32()
 						})
 					} else {
-						// bytestr copies the bytes, so they don't need to be copied
-						// by read_u8s.
+						// bytestr copies the bytes, so read_u8s does not have to
+						// copy them.
 						buf.at += length
 						iv.string_value = buf.data[buf.at - length..buf.at].bytestr()
 					}
@@ -639,9 +637,9 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 	return Row{row_id, tid, RowData{ids, values}}
 }
 
-// write_key_integer writes an integer in a PRIMARY KEY as size bytes, so that
-// the keys sort in the same order as the values: big-endian with the sign bit
-// flipped. See "Primary Key" in the file format docs.
+// write_key_integer writes an integer in a PRIMARY KEY as size bytes:
+// big-endian, with the sign bit inverted. Thus the keys sort in the same order
+// as the values. See "Primary Key" in the "File Format" docs.
 fn write_key_integer(mut buf Bytes, value i64, size int) {
 	flipped := u64(value) ^ (u64(1) << (size * 8 - 1))
 	for i := size - 1; i >= 0; i-- {
@@ -650,9 +648,9 @@ fn write_key_integer(mut buf Bytes, value i64, size int) {
 }
 
 // write_key_float writes a REAL (size 4) or DOUBLE PRECISION (size 8) in a
-// PRIMARY KEY. A positive number has the sign bit flipped, and a negative number
-// has every bit flipped, so that the keys sort in the same order as the values.
-// -0 is the same key as 0 because they're equal.
+// PRIMARY KEY. For a positive number, it inverts the sign bit. For a negative
+// number, it inverts all of the bits. Thus the keys sort in the same order as
+// the values. -0 has the same key as 0, because they are equal.
 fn write_key_float(mut buf Bytes, value f64, size int) {
 	x := if value == 0 { f64(0) } else { value }
 	bits := if size == 4 { u64(math.f32_bits(f32(x))) } else { math.f64_bits(x) }
@@ -664,26 +662,32 @@ fn write_key_float(mut buf Bytes, value f64, size int) {
 }
 
 // write_key_numeric writes a NUMERIC or DECIMAL in a PRIMARY KEY. Values that
-// are equal (such as 1.5 and 1.50) have the same key. It's a byte for the sign
-// (0 negative, 1 zero, 2 positive), followed by (for a non-zero) the position
-// of the first significant digit as an i16 (like write_key_integer) and each
-// significant digit plus 1, ending with a 0. Every byte after the sign is
-// flipped for a negative number, so a larger magnitude sorts first.
+// are equal (such as 1.5 and 1.50) have the same key. The key is:
+//
+// - One byte for the sign: 0 is negative, 1 is zero and 2 is positive.
+// - If the value is not zero, the position of the first significant digit, as
+//   an i16 (like write_key_integer).
+// - Each significant digit plus 1, and then a 0.
+//
+// For a negative number, each byte after the sign is inverted, so a larger
+// magnitude sorts first.
 fn write_key_numeric(mut buf Bytes, value Numeric) {
 	if value.is_zero() {
 		buf.write_u8(1)
 		return
 	}
 
-	// A DECIMAL used to be able to hold more digits than its scale (#223), such
-	// as 123/500 in a DECIMAL(3, 2), which is shown as 0.24 but isn't equal to
-	// 0.24. Files written before then can still have those keys. Their
-	// denominator was always less than 10^(scale + 1), so two values that aren't
-	// equal differ by more than 10^-(2 * scale + 2). The digits are truncated to
-	// one more place than that, which keeps those values apart, and keeps equal
-	// values (such as 1/2 and 5/10) the same. A value with exactly the digits of
-	// its scale (all values now, see normalize_denominator) is written the same
-	// as it would be with "places" equal to the scale.
+	// Before #223, a DECIMAL could have more digits than its scale, such as
+	// 123/500 in a DECIMAL(3, 2). vsql showed it as 0.24, but it was not equal
+	// to 0.24. Older files can still have these keys.
+	//
+	// Their denominator was always less than 10^(scale + 1), so two values that
+	// are not equal have a difference of more than 10^-(2 * scale + 2). vsql
+	// truncates the digits to one more place than that. This keeps these values
+	// different, and keeps equal values (such as 1/2 and 5/10) the same. A
+	// value with exactly the digits of its scale (all values now, see
+	// normalize_denominator) has the same key as it has with "places" equal to
+	// the scale.
 	places := 2 * int(value.typ.scale) + 3
 	magnitude := value.numerator.abs() * big.integer_from_int(10).pow(u32(places)) / value.denominator
 	mut s := magnitude.str()
@@ -695,8 +699,8 @@ fn write_key_numeric(mut buf Bytes, value Numeric) {
 	fraction_digits := s[s.len - places..]
 	digits := (integer_digits + fraction_digits).trim_left('0').trim_right('0')
 
-	// The leading zeros of a number less than 1 make the exponent zero or
-	// negative, such as 0 for 0.5 and -1 for 0.05.
+	// For a number less than 1, the exponent is zero or negative: 0 for 0.5,
+	// and -1 for 0.05. Each zero after the decimal point decreases it by one.
 	exponent := if integer_digits != '' {
 		integer_digits.len
 	} else {
@@ -706,9 +710,9 @@ fn write_key_numeric(mut buf Bytes, value Numeric) {
 	write_key_digits(mut buf, is_negative, digits, exponent)
 }
 
-// write_key_digits writes a number that isn't zero in a PRIMARY KEY, from its
-// significant digits (without leading or trailing zeros) and the position of
-// the decimal point (the exponent, see write_key_numeric).
+// write_key_digits writes a number that is not zero in a PRIMARY KEY. It uses
+// the significant digits (without zeros at the start or end) and the position
+// of the decimal point (the exponent, see write_key_numeric).
 fn write_key_digits(mut buf Bytes, is_negative bool, digits string, exponent int) {
 	mut key := new_empty_bytes()
 	write_key_integer(mut key, exponent, 2)
@@ -738,10 +742,11 @@ fn write_key_decfloat(mut buf Bytes, value DecFloat) {
 		coefficient.len)
 }
 
-// write_key_binary writes a binary string in a PRIMARY KEY. Binary strings are
-// compared octet by octet, and one that's the start of a longer one is less
-// than it. Each X'00' is written as 00 FF, and the string ends with 00 00, so
-// that the keys sort the same way and the end can be found.
+// write_key_binary writes a binary string in a PRIMARY KEY. vsql compares
+// binary strings one octet at a time. A string that is the start of a longer
+// string is less than the longer string. Each X'00' becomes 00 FF, and the
+// string ends with 00 00. Thus the keys sort in the same order, and vsql can
+// find the end.
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 4
 fn write_key_binary(mut buf Bytes, value string) {
@@ -756,19 +761,20 @@ fn write_key_binary(mut buf Bytes, value string) {
 }
 
 // write_key_string writes a CHARACTER or CHARACTER VARYING in a PRIMARY KEY.
-// Strings are compared as if the shorter one is padded with spaces (the PAD
-// SPACE characteristic of the default collation), so the keys must sort that
-// way too. For example, 'a' is equal to 'a ' and greater than 'a' followed by a
-// tab, but less than 'a b'.
+// vsql compares strings as if the shorter string has more spaces at the end
+// (the PAD SPACE characteristic of the default collation). The keys must also
+// sort in this order. For example, 'a' is equal to 'a ', and greater than 'a'
+// and then a tab, but less than 'a b'.
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3.b
 // ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 4
 //
-// Trailing spaces are removed. Each other space is written as a space and then
-// a byte for whether the next character that isn't a space sorts after a space
-// (2) or before it (0). The string ends with a space and 1, which is like spaces
-// that go on forever. That can't appear anywhere else, so it's also where the
-// string ends when there are more columns in the key.
+// write_key_string removes the trailing spaces. It writes each other space as
+// a space and a byte. The byte is 2 if the next character that is not a space
+// sorts after a space, or 0 if it sorts before a space. The string ends with a
+// space and 1, which sorts like spaces that do not end. This pair does not
+// occur at a different position, so it also shows where the string ends when
+// the key has more columns.
 fn write_key_string(mut buf Bytes, value string) {
 	bytes := value.trim_right(' ').bytes()
 	for i, b in bytes {
@@ -786,7 +792,7 @@ fn write_key_string(mut buf Bytes, value string) {
 }
 
 // write_key_value writes one value of a PRIMARY KEY column of type typ. See
-// "Primary Key" in the file format docs.
+// "Primary Key" in the "File Format" docs.
 fn write_key_value(mut buf Bytes, value Value, typ SQLType) {
 	match typ {
 		.is_boolean {
@@ -824,8 +830,8 @@ fn write_key_value(mut buf Bytes, value Value, typ SQLType) {
 		.is_interval_year_month, .is_interval_day_time {
 			write_key_integer(mut buf, value.int_value(), 8)
 		}
-		// Datetimes with a time zone are compared in UTC, so 12:00:00+05:00 is
-		// the same key as 07:00:00+00:00.
+		// vsql compares datetimes with a time zone in UTC, so 12:00:00+05:00
+		// has the same key as 07:00:00+00:00.
 		.is_time_with_time_zone, .is_timestamp_with_time_zone {
 			t := value.time_value()
 			write_key_integer(mut buf, t.utc_micros(t.time_zone), 8)
@@ -837,7 +843,7 @@ fn write_key_value(mut buf Bytes, value Value, typ SQLType) {
 }
 
 fn (mut r Row) object_key(t Table) ![]u8 {
-	// If there is a PRIMARY KEY, generate the row key.
+	// If there is a PRIMARY KEY, make the id from the key values.
 	if t.key_columns().len > 0 {
 		mut pk := new_empty_bytes()
 

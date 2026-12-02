@@ -480,8 +480,8 @@ Column
         "foo" INT
         BAR DOUBLE PRECISION NOT NULL
 
-      The DEFAULT is not included, because it is only part of the table definition
-      (see ``Table.bytes``).
+      The result does not have the DEFAULT, because only the table definition has
+      it (see ``Table.bytes``).
 
 CompiledModule
 ~~~~~~~~~~~~~~

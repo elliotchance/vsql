@@ -1,5 +1,5 @@
-// utils.v is just general helpful functions that don't fall into any specific
-// category.
+// utils.v contains general functions that are not part of a different
+// file.
 
 module vsql
 
@@ -16,7 +16,7 @@ pub fn pluralize(n int, word string) string {
 // compare_bytes returns a negative number, zero or a positive number when a is
 // less than, equal to or greater than b. Only the sign is meaningful.
 fn compare_bytes(a []u8, b []u8) int {
-	// Only compare digits to the minimum length of both.
+	// Compare the bytes up to the length of the shorter value.
 	min := if a.len < b.len { a.len } else { b.len }
 
 	if min > 0 {
@@ -26,13 +26,12 @@ fn compare_bytes(a []u8, b []u8) int {
 		}
 	}
 
-	// Equality probably doesn't matter for sorting, but let's check for that
-	// too.
+	// The bytes are equal. If the lengths are also equal, the values are equal.
 	if a.len == b.len {
 		return 0
 	}
 
-	// If the shared length is the same, we treat the longer string as the
+	// If one value starts with all of the other value, the longer value is
 	// greater.
 	return a.len - b.len
 }

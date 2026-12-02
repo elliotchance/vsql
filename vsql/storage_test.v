@@ -1,14 +1,15 @@
 module vsql
 
-// storage_test.v tests the file, the WAL, the B-tree and rows where SQL can't
-// reach, including the panics for what can't happen.
+// storage_test.v tests the parts of the file, the WAL, the B-tree and rows that
+// SQL cannot get to. It also tests the panics for conditions that cannot
+// occur.
 
 import encoding.binary
 import hash.crc32
 import os
 
-// A file can't have more than 256 transactions at the same time, because that's
-// how many fit in its header.
+// A file cannot have more than 256 transactions at the same time, because its
+// header has space for only 256.
 fn test_too_many_transactions() {
 	mut ids := TransactionIDs{}
 	for i in 0 .. 256 {
@@ -23,8 +24,8 @@ fn test_too_many_transactions() {
 	assert false, '257th transaction was added'
 }
 
-// Every error has a SQLSTATE, including the ones that aren't caused by SQL,
-// such as a file that isn't a vsql database (E171).
+// Each error has a SQLSTATE, also an error that SQL did not cause, such as a
+// file that is not a vsql database (E171).
 fn test_sqlstate_for_other_errors() ! {
 	assert header_error('nope'.bytes()) == 'XX001 not a vsql database, or it was created by a version of vsql before the file format had a magic number'
 
@@ -65,7 +66,7 @@ fn header_error(data []u8) string {
 	return ''
 }
 
-// A page can't be larger than 65535 bytes, because the Used field of the page
+// A page cannot be larger than 65535 bytes, because the Used field of the page
 // header is a u16 (#519).
 fn test_page_size_limits() ! {
 	data := new_header(65536).bytes()
@@ -82,7 +83,7 @@ fn test_page_size_limits() ! {
 			assert '${sqlstate_from_int(err.code())} ${err.msg()}' == message
 		}
 
-		// The file isn't created.
+		// vsql does not create the file.
 		path := os.join_path(os.temp_dir(), 'vsql-sql-test-page-size-${os.getpid()}.vsql')
 		if _ := open_database(path, options) {
 			assert false, 'created a file with a page size of ${page_size}'
@@ -135,8 +136,8 @@ fn test_page_cache_off() ! {
 }
 
 // full_fsync uses F_FULLFSYNC on macOS. The first statement starts a new log,
-// which syncs both files, and the first connection to a file copies the log
-// into it, which syncs it again.
+// which syncs the two files. The first connection to a file copies the log into
+// it, which syncs it again.
 fn test_full_fsync() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-sql-test-full-fsync-${os.getpid()}.vsql')
 	defer {
@@ -162,8 +163,8 @@ fn test_full_fsync() ! {
 	assert result.next()?.get_int('C')! == 3
 }
 
-// A statement that fails in a transaction removes what it added to the pages and
-// keys of the transaction, without copying them for each statement.
+// A statement that fails in a transaction removes the pages and keys that it
+// added to the transaction. vsql does not copy them for each statement.
 fn test_failed_statement_keeps_transaction_pages() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-transaction-pages-${os.getpid()}.vsql')
 	defer {
@@ -184,7 +185,7 @@ fn test_failed_statement_keeps_transaction_pages() ! {
 	pages := db.catalog().storage.transaction_pages.clone()
 	keys := db.catalog().storage.transaction_keys.clone()
 
-	// The first row is written before the second one fails.
+	// vsql writes the first row before the second row fails.
 	db.query('INSERT INTO t (x) VALUES (100), (1)') or {
 		assert sqlstate_from_int(err.code()) == '23505'
 	}
@@ -221,8 +222,8 @@ fn test_panics() ! {
 	assert stderr.contains('page cannot fit object of 124 b in page using 16 b')
 }
 
-// crash_point stops the process the VSQL_CRASH_AT'th time it's reached, without
-// flushing anything, see cmd/tests/crash-recovery.sh.
+// crash_point stops the process at the call number in VSQL_CRASH_AT, without a
+// flush (see cmd/tests/crash-recovery.sh).
 fn test_crash_point() ! {
 	code, stderr := run_in_child('crash_point')!
 	assert code == 1
@@ -230,9 +231,10 @@ fn test_crash_point() ! {
 	assert !stderr.contains('second crash point passed')
 }
 
-// crc32_update reads 8 bytes at a time, so it's checked against hash.crc32 for
-// every length that leaves a different number of bytes after the last 8, and
-// for a checksum that's continued.
+// crc32_update reads 8 bytes at a time. Thus the test compares it with
+// hash.crc32 for each length that has a different number of bytes after the
+// last 8. It also compares a checksum that continues from a different
+// checksum.
 fn test_crc32_update() {
 	mut data := []u8{}
 	for i in 0 .. 100 {
@@ -270,9 +272,9 @@ fn log_needs_recovery(path string) bool {
 	return wal_needs_recovery(mut wal)
 }
 
-// The database file isn't synced for each statement, so when the power fails it
-// may have lost statements that are in the log. This puts the file back to how it
-// was on the disk to simulate that.
+// vsql does not sync the database file for each statement. Thus, after a power
+// failure, the file can be without statements that are in the log. To simulate
+// this, the test puts back the file as it was on the disk.
 fn test_wal_recovers_statements_lost_from_the_file() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-wal-${os.getpid()}.vsql')
 	defer {
@@ -285,7 +287,8 @@ fn test_wal_recovers_statements_lost_from_the_file() ! {
 	db.query('CREATE TABLE t (x INT)')!
 	db.close()
 
-	// Opening the file empties the log, so now the file has everything.
+	// When vsql opens the file, it empties the log, so now the file has all of
+	// the data.
 	db = open(path)!
 	assert !log_has_statements(path)
 	on_disk := os.read_bytes(path)!
@@ -295,8 +298,8 @@ fn test_wal_recovers_statements_lost_from_the_file() ! {
 	assert log_has_statements(path)
 	assert !log_needs_recovery(path)
 
-	// Nothing is copied while there's another connection, and closing it keeps
-	// the log.
+	// vsql does not copy the log while there is a different connection. When
+	// that connection closes, the log stays.
 	mut other := open(path)!
 	assert log_has_statements(path)
 	other.close()
@@ -313,15 +316,15 @@ fn test_wal_recovers_statements_lost_from_the_file() ! {
 	assert !log_has_statements(path)
 	assert db.query('SELECT * FROM t')!.rows.len == 2
 
-	// The log can be used again.
+	// vsql can use the log again.
 	db.query('INSERT INTO t (x) VALUES (3)')!
 	db.close()
 	db = open(path)!
 	assert db.query('SELECT * FROM t')!.rows.len == 3
 	db.close()
 
-	// A log isn't kept for a file that has been deleted. The last connection
-	// removes the log, so this one is left behind by a process that stopped.
+	// vsql does not keep a log for a file that was deleted. The last connection
+	// removes the log, so a process that stopped left this log.
 	db = open(path)!
 	db.query('INSERT INTO t (x) VALUES (4)')!
 	stopped_log := os.read_bytes(wal_path(path))!
@@ -334,9 +337,9 @@ fn test_wal_recovers_statements_lost_from_the_file() ! {
 	db.close()
 }
 
-// Closing the last connection to a file removes the log, like SQLite removes
-// its -wal file. A connection that isn't the last one keeps it, because the
-// other connections are still using it.
+// When the last connection to a file closes, it removes the log, like SQLite
+// removes its -wal file. A connection that is not the last connection keeps the
+// log, because the other connections still use it.
 fn test_last_connection_removes_log() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-wal-last-${os.getpid()}.vsql')
 	defer {
@@ -352,7 +355,7 @@ fn test_last_connection_removes_log() ! {
 	db.close()
 	assert !os.exists(wal_path(path))
 
-	// A connection that only reads doesn't create the log.
+	// A connection that only reads does not create the log.
 	db = open(path)!
 	assert db.query('SELECT * FROM t')!.rows.len == 1
 	db.close()
@@ -367,8 +370,8 @@ fn test_last_connection_removes_log() ! {
 	second.close()
 	assert !os.exists(wal_path(path))
 
-	// The log is kept when it can't be removed, and it's copied again by the
-	// next connection.
+	// If vsql cannot remove the log, it keeps the log, and the next connection
+	// copies it again.
 	db = open(path)!
 	db.query('INSERT INTO t (x) VALUES (4)')!
 	arm_fault('remove_log', 1)!
@@ -383,8 +386,8 @@ fn test_last_connection_removes_log() ! {
 	assert !os.exists(wal_path(path))
 }
 
-// The process stops after the database file is synced, but before the log is
-// removed. The next connection copies the log again, which doesn't change the
+// The process stops after vsql syncs the database file, but before it removes
+// the log. The next connection copies the log again, which does not change the
 // file.
 fn test_last_connection_stops_before_removing_log() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-wal-last-stops-${os.getpid()}.vsql')
@@ -414,9 +417,9 @@ fn lock_files(path string) []string {
 		deferral_path(path), isolation_queue_path(deferral_path(path))]
 }
 
-// The last connection to a file deletes its lock files, except on Windows, see
-// CatalogConnection.remove_lock_files. A connection that isn't the last one
-// keeps them.
+// The last connection to a file deletes its lock files, but not on Windows (see
+// CatalogConnection.remove_lock_files). A connection that is not the last
+// connection keeps them.
 fn test_last_connection_removes_lock_files() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-lock-files-${os.getpid()}.vsql')
 	defer {
@@ -428,8 +431,8 @@ fn test_last_connection_removes_lock_files() ! {
 		}
 	}
 
-	// A SERIALIZABLE transaction that changes the database (with nothing else
-	// active) creates every lock file.
+	// A SERIALIZABLE transaction that changes the database (when no other
+	// transaction is active) creates all of the lock files.
 	mut db := open(path)!
 	db.query('CREATE TABLE t (x INT)')!
 	db.query('START TRANSACTION')!
@@ -453,7 +456,7 @@ fn test_last_connection_removes_lock_files() ! {
 		}
 	}
 
-	// The files are created again when they're needed.
+	// vsql creates the files again when it needs them.
 	db = open(path)!
 	db.query('START TRANSACTION')!
 	db.query('INSERT INTO t (x) VALUES (2)')!
@@ -462,12 +465,12 @@ fn test_last_connection_removes_lock_files() ! {
 	db.close()
 }
 
-// A lock that's taken on a lock file after it was deleted (by the last
-// connection, see CatalogConnection.remove_lock_files) isn't the lock that
-// anyone else uses, so it's taken on the new file instead, see lock_path_file.
-// Windows keeps the lock files.
+// The last connection deletes the lock files (see
+// CatalogConnection.remove_lock_files). A lock on a lock file after the delete
+// is not the lock that other connections use. Thus vsql locks the new file (see
+// lock_path_file). Windows keeps the lock files.
 fn test_lock_on_deleted_file() ! {
-	// The lock functions used here only exist on other systems.
+	// The lock functions of this test exist only on other systems.
 	$if !windows {
 		path := os.join_path(os.temp_dir(), 'vsql-lock-deleted-${os.getpid()}.vsql')
 		defer {
@@ -486,9 +489,9 @@ fn test_lock_on_deleted_file() ! {
 		assert lock_is_path_file(isolation.file, isolation.path)
 		isolation.close()
 
-		// The session lock is converted to exclusive on the deleted file, so this
-		// connection can't tell that it's the only one. It takes the shared lock on
-		// the new file instead.
+		// The session lock becomes exclusive on the deleted file, so this
+		// connection cannot know if it is the only connection. Thus it gets
+		// the shared lock on the new file.
 		mut session := session_lock(session_path(path))!
 		os.rm(session_path(path))!
 		assert !session.try_exclusive()!
@@ -498,7 +501,7 @@ fn test_lock_on_deleted_file() ! {
 		assert !os.exists(session_path(path))
 		session.close()
 
-		// A lock file that can't be opened or locked.
+		// A lock file that vsql cannot open or lock.
 		if _ := session_lock(os.join_path(path, 'missing', 'x.session')) {
 			assert false
 		} else {
@@ -514,12 +517,15 @@ fn test_lock_on_deleted_file() ! {
 	}
 }
 
-// A statement in an explicit transaction doesn't sync the log when every page
-// it changes already has a synced frame in the log, or is a new page (see
-// WalLog.can_skip_sync). This simulates the power failing during the
-// transaction, in a bad case: none of the log after the last sync reached the
-// disk, and the pages that were changed in the database file did, but not the
-// new pages.
+// A statement in an explicit transaction does not sync the log if each page
+// that it changes is one of these (see WalLog.can_skip_sync):
+//
+// - A page that already has a synced frame in the log.
+// - A new page.
+//
+// This test simulates a power failure during the transaction, in a bad
+// condition. The disk has none of the log after the last sync. It has the
+// changed pages of the database file, but not the new pages.
 fn test_wal_power_fails_during_transaction() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-wal-power-${os.getpid()}.vsql')
 	copy := os.join_path(os.temp_dir(), 'vsql-wal-power-copy-${os.getpid()}.vsql')
@@ -537,13 +543,13 @@ fn test_wal_power_fails_during_transaction() ! {
 	}
 	db.close()
 
-	// Opening the file empties the log, so the transaction changes pages that
-	// aren't in the log yet. Each of them has to be synced before a statement
-	// that doesn't sync can change it.
+	// When vsql opens the file, it empties the log. Thus the transaction
+	// changes pages that are not in the log yet. vsql must sync each of these
+	// pages before a statement that does not sync can change it.
 	db = open(path)!
 	on_disk_len := os.file_size(path)
-	// A SERIALIZABLE transaction would keep the pages in memory until it ends
-	// (see Storage.prepare_commit).
+	// A SERIALIZABLE transaction keeps the pages in memory until it ends (see
+	// Storage.prepare_commit), so the test uses READ COMMITTED.
 	db.query('START TRANSACTION ISOLATION LEVEL READ COMMITTED')!
 	mut synced_tail := 0
 	mut skipped := 0
@@ -561,7 +567,7 @@ fn test_wal_power_fails_during_transaction() ! {
 	os.write_file_array(copy, os.read_bytes(path)![..on_disk_len])!
 	os.write_file_array(wal_path(copy), os.read_bytes(wal_path(path))![..synced_tail])!
 
-	// The transaction is rolled back, and the rows can be inserted again.
+	// The transaction rolls back, and an INSERT of the rows can occur again.
 	mut other := open(copy)!
 	mut rows := other.query('SELECT x FROM t')!.rows
 	assert rows.len == 100
@@ -581,10 +587,10 @@ fn test_wal_power_fails_during_transaction() ! {
 	db.close()
 }
 
-// The database file and the log stay open between statements, so a file that's
-// replaced or deleted (by something other than vsql) while the connection is
-// open has to be opened again. Windows doesn't let a file that's open be
-// replaced or deleted (see FileIdentity), so it can't happen there.
+// The database file and the log stay open between statements. If a different
+// program replaces or deletes a file while the connection is open, vsql must
+// open it again. Windows does not let a program replace or delete an open file
+// (see FileIdentity), so this cannot occur on Windows.
 fn test_kept_files_are_replaced() ! {
 	$if windows {
 		return
@@ -610,8 +616,8 @@ fn test_kept_files_are_replaced() ! {
 	other.query('INSERT INTO t (x) VALUES (2)')!
 	other.query('INSERT INTO t (x) VALUES (3)')!
 
-	// Both files are replaced (with new inodes). The other connection is still
-	// open, otherwise closing it would remove its log.
+	// The test replaces the two files (with new inodes). The other connection
+	// is still open, because when it closes, it removes its log.
 	os.mv(other_path, path)!
 	os.mv(wal_path(other_path), wal_path(path))!
 	other.close()
@@ -619,13 +625,13 @@ fn test_kept_files_are_replaced() ! {
 	db.query('INSERT INTO t (x) VALUES (4)')!
 	assert db.query('SELECT * FROM t')!.rows.len == 3
 
-	// A log that was deleted is started again.
+	// vsql starts a log that was deleted again.
 	os.rm(wal_path(path))!
 	db.query('INSERT INTO t (x) VALUES (5)')!
 	assert log_has_statements(path)
 	assert db.query('SELECT * FROM t')!.rows.len == 4
 
-	// The file can't be used once it's deleted.
+	// After the file is deleted, vsql cannot use it.
 	os.rm(path)!
 	if _ := db.query('SELECT * FROM t') {
 		assert false
@@ -635,8 +641,9 @@ fn test_kept_files_are_replaced() ! {
 	db.close()
 }
 
-// When copying the log fails, or the session lock can't be changed back to
-// shared afterwards, the connection fails but the file can still be opened.
+// If the copy of the log fails, or vsql cannot make the session lock shared
+// again after the copy, the connection fails. But vsql can still open the
+// file.
 fn test_wal_recover_log_fails() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-wal-fails-${os.getpid()}.vsql')
 	defer {
@@ -645,7 +652,7 @@ fn test_wal_recover_log_fails() ! {
 		}
 	}
 
-	// The log is only copied when it's left behind, otherwise the last
+	// vsql copies the log only if a process left it. If not, the last
 	// connection removes it.
 	mut db := open(path)!
 	db.query('CREATE TABLE t (x INT)')!
@@ -672,9 +679,9 @@ fn test_wal_recover_log_fails() ! {
 	db.close()
 }
 
-// A statement that writes recovers the write-ahead log itself, when nothing
-// read the file before it. A statement that's prepared reads the file first
-// (see PreparedStmt.resolve_names), but query() doesn't.
+// A statement that writes recovers the write-ahead log itself, when no
+// statement read the file before it. A prepared statement reads the file first
+// (see PreparedStmt.resolve_names), but query() does not.
 fn test_wal_recover_fails_for_write() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-wal-write-fails-${os.getpid()}.vsql')
 	defer {
@@ -698,11 +705,11 @@ fn test_wal_recover_fails_for_write() ! {
 	assert db.query('SELECT * FROM t')!.rows.len == 1
 }
 
-// A COMMIT that changes two files writes the pages of both before it commits
-// either, so failing to write the second one rolls back the first too (#942).
-// The create_catalog directive only makes catalogs in memory, so this needs a
-// direct test. There's still a gap between committing one file and the next,
-// see commit_catalogs.
+// A COMMIT that changes two files writes the pages of the two files before it
+// commits one of them. Thus, if vsql cannot write the second file, the first
+// file also rolls back (#942). The create_catalog directive makes only catalogs
+// in memory, so this needs a direct test. There is still a gap between the
+// commit of one file and the next file (see commit_catalogs).
 fn test_commit_catalogs_faults() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-commit-catalogs-${os.getpid()}')
 	os.rmdir_all(dir) or {}
@@ -728,7 +735,8 @@ fn test_commit_catalogs_faults() ! {
 		disarm_faults()
 	}
 
-	// The pages of a are written, but not committed, when b can't be written.
+	// vsql writes the pages of a, but does not commit them, when it cannot
+	// write b.
 	db.query('START TRANSACTION')!
 	db.query('INSERT INTO "a".public.t (x) VALUES (1)')!
 	db.query('INSERT INTO "b".public.t (x) VALUES (1)')!
@@ -738,7 +746,7 @@ fn test_commit_catalogs_faults() ! {
 	assert db.query('SELECT * FROM "a".public.t')!.rows.len == 0
 	assert db.query('SELECT * FROM "b".public.t')!.rows.len == 0
 
-	// This is the gap: a is committed before b fails to add its commit frame.
+	// This is the gap: a commits before b cannot add its commit frame.
 	db.query('START TRANSACTION')!
 	db.query('INSERT INTO "a".public.t (x) VALUES (2)')!
 	db.query('INSERT INTO "b".public.t (x) VALUES (2)')!
@@ -748,7 +756,7 @@ fn test_commit_catalogs_faults() ! {
 	assert db.query('SELECT * FROM "a".public.t')!.rows.len == 1
 	assert db.query('SELECT * FROM "b".public.t')!.rows.len == 0
 
-	// Both files can still be changed.
+	// The two files can still change.
 	db.query('START TRANSACTION')!
 	db.query('INSERT INTO "a".public.t (x) VALUES (3)')!
 	db.query('INSERT INTO "b".public.t (x) VALUES (3)')!
@@ -757,7 +765,7 @@ fn test_commit_catalogs_faults() ! {
 	assert db.query('SELECT * FROM "b".public.t')!.rows.len == 1
 }
 
-// expire returns -1 when there's no object with the key and tid.
+// expire returns -1 when there is no object with the key and tid.
 fn test_btree_expire_missing_object() ! {
 	mut btree := new_btree(new_memory_pager(), 256)
 	btree.add(new_page_object('a'.bytes(), 1, 0, 'x'.bytes()))!
@@ -767,8 +775,8 @@ fn test_btree_expire_missing_object() ! {
 	assert btree.expire('a'.bytes(), 1, 2)! >= 0
 }
 
-// Merging the values of two rows (such as for a join) keeps the order of the
-// keys, and a value of the second row replaces one with the same key.
+// A merge of the values of two rows (such as for a join) keeps the order of the
+// keys. A value of the second row replaces the value with the same key.
 fn test_row_data_merged() {
 	a := new_row_data_from_map({
 		'X': new_integer_value(1)
@@ -784,7 +792,7 @@ fn test_row_data_merged() {
 	assert a.value('Y').int_value() == 2
 }
 
-// A row only has the columns that the table had when it was written, so the
+// A row has only the columns that the table had when vsql wrote it, so the
 // columns after them are NULL.
 fn test_row_with_fewer_columns() ! {
 	x := Column{
@@ -813,8 +821,9 @@ fn test_row_with_fewer_columns() ! {
 	assert read.data.value(y.name.id()).typ.typ == .is_integer
 }
 
-// A row is limited to a little under 2 GB, which is too much memory for a test,
-// so a smaller limit is used. Only strings are checked.
+// The maximum size of a row is a little less than 2 GB, which is too much
+// memory for a test. Thus the test uses a smaller limit. vsql examines the size
+// only for strings.
 fn test_row_too_big() ! {
 	x := Column{
 		name: Identifier{
@@ -841,8 +850,8 @@ fn test_row_too_big() ! {
 	assert false
 }
 
-// old_sequence is a sequence as it's stored by a version of vsql that had the
-// range of a BIGINT as its implicit MINVALUE and MAXVALUE.
+// old_sequence is a sequence from a version of vsql that used the range of a
+// BIGINT as its implicit MINVALUE and MAXVALUE.
 fn old_sequence(definition string, current_value i64, unused bool) !Sequence {
 	mut value := new_empty_bytes()
 	value.write_i64(current_value)
@@ -855,22 +864,24 @@ fn old_sequence(definition string, current_value i64, unused bool) !Sequence {
 		value.bytes(), 0)
 }
 
-// A foreign key of a datetime without a time zone that references one with a time
-// zone can't be created any more, but a file can already have one. Its value is
-// compared in the session time zone.
+// vsql cannot now create a foreign key of a datetime without a time zone that
+// references a datetime with a time zone. But a file can already have one. vsql
+// compares its value in the session time zone.
 fn test_old_foreign_key_time_zone() {
 	value := new_time_value('12:00:00')!
 	assert key_type_value(value, .is_time_with_time_zone, 300).time_value().time_zone == 300
 	assert key_type_value(value, .is_time_without_time_zone, 300).time_value().time_zone == 0
 }
 
+// An old sequence (see old_sequence) uses the new implicit limits only if all
+// of its values are in them. If not, it keeps the range of a BIGINT.
 fn test_old_sequence_implicit_limits() ! {
-	// Within the new implicit limits, they're used.
+	// The values are in the new implicit limits, so the sequence uses them.
 	mut s := old_sequence('START WITH 5\n  INCREMENT BY 1', 4, true)!
 	assert !s.has_min_value && !s.has_max_value
 	assert s.min() == 1
 
-	// An unused sequence with a START WITH below 1 keeps going down to the
+	// An unused sequence with a START WITH less than 1 can continue down to the
 	// smallest BIGINT.
 	s = old_sequence('START WITH -5\n  INCREMENT BY 1', -6, true)!
 	assert s.min() == min_i64 && s.max() == max_i64
@@ -881,15 +892,16 @@ fn test_old_sequence_implicit_limits() ! {
 	assert s.min() == min_i64 && s.max() == max_i64
 	assert s.next()!.current_value == -1
 
-	// The current value of a sequence that has been used is outside the new
-	// implicit limits, even though the START WITH isn't.
+	// The current value of a used sequence is outside the new implicit limits,
+	// but the START WITH is not.
 	s = old_sequence('START WITH -5\n  INCREMENT BY -1', 3, false)!
 	assert s.max() == max_i64
 	assert s.next()!.current_value == 2
 }
 
-// The entries of an index are in the order of the values: NULL first, then
-// ascending, or descending for DESC (with NULL last), and then by row ID.
+// The entries of an index are in the order of the values, and then by row ID.
+// NULL is first, and then the values go from low to high. For DESC, the values
+// go from high to low, and NULL is last.
 fn test_index_entry_order() {
 	table := Table{
 		columns: [Column{
@@ -923,8 +935,8 @@ fn test_index_entry_order() {
 	}
 }
 
-// The changes kept after a ROLLBACK TO SAVEPOINT are in the file after it's closed
-// and opened again.
+// The changes that stay after a ROLLBACK TO SAVEPOINT are in the file after it
+// closes and opens again.
 fn test_savepoint_persists() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-savepoint-${os.getpid()}')
 	os.rmdir_all(dir) or {}

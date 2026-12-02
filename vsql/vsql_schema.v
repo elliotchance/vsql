@@ -1,55 +1,60 @@
 module vsql
 
-// The VSQL schema has everything that's built into vsql that isn't in the SQL
-// standard. Like the INFORMATION_SCHEMA, it's in every catalog, it's always
-// there, it can't be created, dropped or changed, and it isn't stored in the
-// file. It's owned by _SYSTEM, like every other schema (see SCHEMATA).
+// The VSQL schema has the objects of vsql that are not in the SQL standard.
+// Like the INFORMATION_SCHEMA, it is in each catalog, and it is always there.
+// You cannot create, drop or change it, and it is not in the file. _SYSTEM
+// owns it, like all other schemas (see SCHEMATA).
 //
-// The functions that vsql has beyond the standard (such as GCD, NOW and the
-// PostgreSQL functions), and the ones that are registered with
-// create_function, are the external routines of the VSQL schema. They're
-// described by the ROUTINES and PARAMETERS views as if each one had been made
-// with CREATE FUNCTION. A standard function (such as ABS or UPPER) isn't a
-// routine, it's part of the grammar, so it isn't in any schema.
+// These functions are the external routines of the VSQL schema:
 //
-// The SQL-path that's used to find a routine that isn't qualified by a schema
-// always ends with the VSQL schema, after every other schema. That can't be
-// changed, so a routine with the same name in another schema is always found
-// first, and VSQL.GCD is always the built-in GCD.
+// - The functions that vsql has, but the standard does not have (such as GCD,
+//   NOW and the PostgreSQL functions).
+// - The functions that create_function registers.
+//
+// The ROUTINES and PARAMETERS views show each of them as if CREATE FUNCTION
+// made it. A standard function (such as ABS or UPPER) is not a routine. It is
+// part of the grammar, so it is not in a schema.
+//
+// The SQL-path finds a routine that has no schema name. It always ends with the
+// VSQL schema, after all other schemas, and you cannot change this. Thus vsql
+// always finds a routine with the same name in a different schema first, and
+// VSQL.GCD is always the built-in GCD.
 //
 // ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, Syntax Rules, 7.d
 const vsql_schema_name = 'VSQL'
 
-// system_schema_names are the schemas that are in every catalog, aren't stored
-// in the file, and can't be changed.
+// system_schema_names are the schemas that are in each catalog. They are not
+// in the file, and you cannot change them.
 const system_schema_names = [information_schema_name, vsql_schema_name]
 
-// A VsqlRoutine is a function that's described as a routine of the VSQL
-// schema. Each overload is its own routine, with its own specific name.
+// A VsqlRoutine is a function that the views show as a routine of the VSQL
+// schema. Each overload is a different routine, with its own specific name.
 struct VsqlRoutine {
 	specific_name string
 	func          Func
-	// external is the CREATE FUNCTION of a function that was registered by
-	// create_function.
+	// external is the CREATE FUNCTION of a function that create_function
+	// registered.
 	external ?ExternalFunction
 }
 
-// is_vsql_routine is true for a function that's a routine of the VSQL schema.
-// A built-in function is a vsql extension when it's flagged with a vsql feature
-// (see Func.features), which always starts with V. A standard function can
-// also be flagged with a standard feature, such as POSITION of a BINARY LARGE
-// OBJECT (T047), but it isn't a routine. A function that's registered with
-// create_function is always called on a NULL argument, unlike a built-in
-// function (see Connection.create_function for RETURNS NULL ON NULL INPUT).
-// Aggregate functions aren't routines.
+// is_vsql_routine is true for a function that is a routine of the VSQL schema:
+//
+// - A built-in function is a vsql extension if it has a vsql feature (see
+//   Func.features). The name of a vsql feature always starts with V. A
+//   standard function can also have a standard feature, such as POSITION of a
+//   BINARY LARGE OBJECT (T047), but it is not a routine.
+// - vsql always calls a function that create_function registered, also when an
+//   argument is NULL. A built-in function is different (see
+//   Connection.create_function for RETURNS NULL ON NULL INPUT).
+// - Aggregate functions are not routines.
 fn (f Func) is_vsql_routine() bool {
 	return !f.is_agg && (f.features.any(it.starts_with('V')) || f.called_on_null_input)
 }
 
-// vsql_routines returns the routines of the VSQL schema, ordered by name, then
-// by the order they were registered in. The specific name is the name with the
-// number of the overload (from 1), such as GCD_1. It's implementation-dependent,
-// but must be unique in the schema:
+// vsql_routines returns the routines of the VSQL schema, sorted by name, and
+// then in the sequence that they were registered. The specific name is the
+// name and the number of the overload (from 1), such as GCD_1. It is
+// implementation-dependent, but it must be unique in the schema:
 //
 //   ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.s and 9.u
 fn (conn &Connection) vsql_routines() []VsqlRoutine {
@@ -74,7 +79,7 @@ fn (conn &Connection) vsql_routines() []VsqlRoutine {
 }
 
 // vsql_routine_specific_name is the specific name of a routine of the VSQL
-// schema, see vsql_routines.
+// schema (see vsql_routines).
 fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 	mut overload := 0
 	for g in conn.funcs {
@@ -91,13 +96,18 @@ fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 
 // register_vsql_schema adds the views of the VSQL schema to a catalog.
 //
-// LAST_VACUUM has the rows of the last VACUUM of the connection that reads it
-// (see VacuumTarget.rows), and LAST_VACUUM_ANALYZE the rows of the last VACUUM
-// ANALYZE (see VacuumAnalysis.rows). They're only in memory and are gone when
-// the connection is closed. Each is the same in every catalog, since a VACUUM
-// can be of more than one catalog. Their columns are named and typed like the
-// views of the INFORMATION_SCHEMA, except the bytes, which can be more than a
-// CARDINAL_NUMBER.
+// The views are:
+//
+// - LAST_VACUUM has the rows of the last VACUUM of the connection that reads it
+//   (see VacuumTarget.rows).
+// - LAST_VACUUM_ANALYZE has the rows of the last VACUUM ANALYZE (see
+//   VacuumAnalysis.rows).
+//
+// They are only in memory, and they are removed when the connection closes.
+// Each view is the same in all catalogs, because a VACUUM can be of more than
+// one catalog. The names and types of their columns are like the views of the
+// INFORMATION_SCHEMA. But the byte counts are BIGINT, because they can be
+// larger than a CARDINAL_NUMBER.
 fn register_vsql_schema(mut catalog CatalogConnection) ! {
 	register_vsql_view(mut catalog, 'CREATE TABLE LAST_VACUUM (
 		OBJECT_CATALOG ${information_schema_sql_identifier} NOT NULL,

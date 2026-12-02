@@ -1,6 +1,7 @@
 module app
 
 import json2
+import os
 import strings
 import vsql
 
@@ -46,6 +47,8 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		a.write_export(mut sb, mut conn, tab, result)!
 	} else if tab.tab_type == import_tab {
 		a.write_import(mut sb, mut conn, tab)!
+	} else if tab.tab_type == vacuum_tab {
+		a.write_vacuum(mut sb, mut conn, tab)!
 	} else {
 		entries := history(mut conn, tab.catalog, tab.id)!
 
@@ -151,6 +154,9 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 	if tab.tab_type == create_table_tab {
 		sb.write_string(app_columns_js.to_string() + app_create_table_js.to_string())
 	}
+	if tab.tab_type == vacuum_tab {
+		sb.write_string(app_vacuum_js.to_string())
+	}
 	if tab.tab_type == alter_table_tab {
 		sb.write_string(app_columns_js.to_string() + app_alter_table_js.to_string())
 	}
@@ -215,7 +221,8 @@ const system_schemas = ['INFORMATION_SCHEMA', 'VSQL', 'VSQL_APP']
 // be resized, and a heading or schema collapsed (see app_sidebar.js).
 //
 // Each catalog has a menu to create a schema (see app_schema.js), import (see
-// import.v) or export (see export.v) the file, or open its Query History. Each schema and
+// import.v) or export (see export.v) the file, vacuum it (see
+// write_vacuum_items), or open its Query History, and its size is next to it. Each schema and
 // table (other than in a system schema, see system_schemas) has a menu to import, export or drop it, and a schema to add a table to it
 // (see create_table.v) or an index to it (see app_index.js). They run in the
 // file of the catalog, so it's not in the SQL. The columns, indexes and
@@ -261,7 +268,13 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 		sb.write_string('<button type="submit" form="app" name="export:${html_escape(catalog_name)}" value="${html_escape(json2.encode([
 			'file',
 		]))}">Export</button>')
+		catalog_sql := 'CATALOG ' + vsql.Identifier{
+			catalog_name: catalog_name
+		}.str()
+		write_vacuum_items(mut sb, catalog_name, catalog_sql)
 		sb.write_string('<button type="submit" form="app" name="history" value="${html_escape(catalog_name)}" class="history-nav" aria-label="Query History of ${html_escape(catalog_name)}">Query History</button><a class="menu-link" href="https://vsql.readthedocs.io/en/latest/app.html" target="_blank" rel="noopener">Help</a></div></details>')
+		// The size of the file is next to its name.
+		sb.write_string('<span class="file-size" title="The size of the file">${html_escape(a.file_size(mut conn, catalog_name))}</span>')
 		sb.write_string('<details class="section" data-folder="catalog:${html_escape(catalog_name)}" open><summary><span class="icon" aria-hidden="true">&#128452;&#65039;</span>${a.file_dot(catalog_name)}${html_escape(catalog_name)}</summary>')
 		catalog_tabs := all_tabs.filter(it.catalog == catalog_name)
 		sb.write_string('<details class="folder" data-folder="tabs:${html_escape(catalog_name)}" open><summary><span class="icon" aria-hidden="true">&#128450;&#65039;</span>Tabs <span class="count">${catalog_tabs.len}</span>')
@@ -304,6 +317,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 					'schema',
 					schema_name,
 				]))}">Export</button>')
+				write_vacuum_items(mut sb, catalog_name, 'SCHEMA ${schema_sql}')
 				sb.write_string('<button type="submit" form="app" name="drop:${html_escape(catalog_name)}" value="DROP SCHEMA ${html_escape(schema_sql)} ${drop_behavior}" class="danger">Drop schema</button></div></details>')
 			}
 			// They are seldom looked at, so they start collapsed (see app_sidebar.js).
@@ -341,6 +355,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 						schema_name,
 						table.entity_name,
 					]))}">Export</button>')
+					write_vacuum_items(mut sb, catalog_name, 'TABLE ${table.str()}')
 					sb.write_string('<button type="submit" form="app" name="drop:${html_escape(catalog_name)}" value="DROP TABLE ${html_escape(table.str())}" class="danger">Drop table</button>')
 				}
 				sb.write_string('</div></details></li>')
@@ -357,6 +372,27 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 	// The width and collapsed headings and schemas are set before the page is
 	// shown.
 	sb.write_string('</nav><div class="resizer" title="Drag to resize"></div><script>${app_sidebar_js.to_string()}</script>')
+}
+
+// write_vacuum_items are Vacuum and Vacuum analyze in the menu of a file,
+// schema or table, which is object (such as "TABLE FOO.BAR") in VACUUM ON. Both
+// open a new VACUUM tab ON object (see new_vacuum_payload), Vacuum analyze with
+// ANALYZE chosen.
+fn write_vacuum_items(mut sb strings.Builder, catalog string, object string) {
+	sb.write_string('<button type="submit" form="app" name="vacuum:${html_escape(catalog)}" value="${html_escape(object)}" title="VACUUM ON ${html_escape(object)}">Vacuum</button>')
+	sb.write_string('<button type="submit" form="app" name="analyze:${html_escape(catalog)}" value="${html_escape(object)}" title="VACUUM ANALYZE ON ${html_escape(object)}">Vacuum analyze</button>')
+}
+
+// file_size is the size of the file of a catalog, such as "24.1 MB" (see
+// FORMAT_SIZE), or empty if it can't be found.
+fn (a &App) file_size(mut conn vsql.Connection, catalog string) string {
+	path := a.db_files[a.catalog_names.index(catalog)] or { return '' }
+	bytes := os.file_size(path)
+	for row in conn.query('VALUES FORMAT_SIZE(${bytes})') or { return '' } {
+		return row.get_string('COL1') or { '' }
+	}
+
+	return ''
 }
 
 // write_fields lists the columns of a table under it, then its indexes and
@@ -612,6 +648,7 @@ const app_demo_js = $embed_file('app_demo.js')
 const import_formats = '.sql,.csv,.tsv,.json'
 const app_columns_js = $embed_file('app_columns.js')
 const app_create_table_js = $embed_file('app_create_table.js')
+const app_vacuum_js = $embed_file('app_vacuum.js')
 const app_highlight_js = $embed_file('app_highlight.js')
 const app_history_js = $embed_file('app_history.js')
 const app_alter_table_js = $embed_file('app_alter_table.js')

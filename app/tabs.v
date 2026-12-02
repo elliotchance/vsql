@@ -88,6 +88,9 @@ const export_tab = 'EXPORT'
 // import_tab is a tab to import a file, see import.v.
 const import_tab = 'IMPORT'
 
+// vacuum_tab is a tab to choose the options of a VACUUM, see vacuum.v.
+const vacuum_tab = 'VACUUM'
+
 // QueryPayload is the PAYLOAD (JSON) of a QUERY tab. Each tab type has its own
 // payload.
 struct QueryPayload {

@@ -337,6 +337,19 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 			}
 			return '/'
 		}
+		// Vacuum and Vacuum analyze in the menu of a file, schema or table (the
+		// object of VACUUM ON, such as "TABLE FOO.BAR") open a new VACUUM tab of
+		// the file to choose its options (see vacuum.v).
+		for name, analyze in {
+			'vacuum':  false
+			'analyze': true
+		} {
+			if object := form.get('${name}:${file}') {
+				a.add_tab(mut conn, file, vacuum_tab, 'Vacuum', new_vacuum_payload(object,
+					analyze))!
+				return '/'
+			}
+		}
 		// A table in the sidebar (its schema and name as JSON) opens a new tab of
 		// its file to alter it.
 		if table := form.get('alter:${file}') {
@@ -454,6 +467,16 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		}
 		return '/'
 	}
+	// Run on a VACUUM tab opens a new tab of the file that runs the VACUUM and
+	// shows what it did (see vacuum_query). The VACUUM tab stays open.
+	if tab.tab_type == vacuum_tab {
+		if _ := form.get('run_vacuum') {
+			a.run_in_new_tab(mut conn, tab.catalog, vacuum_query(form.get('vacuum_sql') or {
+				''
+			}))!
+		}
+		return '/'
+	}
 	if tab.id == no_tab.id || tab.tab_type != query_tab {
 		return '/'
 	}
@@ -523,9 +546,13 @@ fn (a &App) run_in_transaction(mut conn vsql.Connection, catalog string, stateme
 
 // query_table opens a new tab of a file that runs SELECT * on a table.
 fn (a &App) query_table(mut conn vsql.Connection, catalog string, table string) !Tab {
-	table_sql := 'SELECT * FROM ${table}'
-	new_tab := a.add_query_tab(mut conn, catalog, table_sql)!
-	result, h := a.run_query(mut conn, table_sql, Params{}, catalog, default_query_schema, false)!
+	return a.run_in_new_tab(mut conn, catalog, 'SELECT * FROM ${table}')
+}
+
+// run_in_new_tab opens a new tab of a file with query_text, and runs it.
+fn (a &App) run_in_new_tab(mut conn vsql.Connection, catalog string, query_text string) !Tab {
+	new_tab := a.add_query_tab(mut conn, catalog, query_text)!
+	result, h := a.run_query(mut conn, query_text, Params{}, catalog, default_query_schema, false)!
 	add_history(mut conn, catalog, new_tab.id, h)!
 	lock a.results {
 		a.results[new_tab.ref()] = result

@@ -9,34 +9,34 @@ import io
 @[params]
 pub struct DumpOptions {
 pub:
-	// create_public_schema includes CREATE SCHEMA "PUBLIC". It's not included
-	// by default because every catalog already has it.
+	// create_public_schema includes CREATE SCHEMA "PUBLIC". dump does
+	// not include it by default, because every catalog already has it.
 	create_public_schema bool
-	// include only includes the objects (sequences, tables, foreign keys and views)
-	// that match one of these "schema.name" patterns. Each part can have the
-	// wildcards of ``string.match_glob``, and case is ignored. Without any it's the
-	// same as ``*.*``.
+	// include only includes the objects (sequences, tables, foreign keys and
+	// views) that match one of these "schema.name" patterns. Each part can have
+	// the wildcards of ``string.match_glob``, and case is ignored. Without any
+	// it is the same as ``*.*``.
 	include []string
 	// exclude leaves out the objects that match one of these "schema.name"
-	// patterns, even if they were in include. A foreign key isn't left out because
-	// the table it references is, so the output might not load.
+	// patterns, even if they were in include. A foreign key is not left out
+	// because the table it references is, so the output might not load.
 	exclude []string
 	// transaction puts START TRANSACTION and COMMIT around the output, so that
-	// loading it either works or doesn't change anything.
+	// loading it either works or does not change anything.
 	transaction bool
-	// compat changes the output so that it can be loaded by another database
-	// instead of vsql. See DumpCompat.
+	// compat changes the output so that another database (not vsql) can load
+	// it. See DumpCompat.
 	compat DumpCompat
 	// data_only leaves out the definitions, so the output is only the rows and
-	// the positions of the sequences. It can't be used with schema_only.
+	// the positions of the sequences. Do not use it with schema_only.
 	data_only bool
 	// schema_only leaves out the rows and the positions of the sequences, so the
-	// output is only the definitions. It can't be used with data_only.
+	// output is only the definitions. Do not use it with data_only.
 	schema_only bool
-	// no_schema leaves the schema out of every name, and doesn't write CREATE SCHEMA,
-	// so the output goes into the current schema of whatever loads it. Tables with
-	// the same name in different schemas will have the same name in the output.
-	// It can't be used with create_public_schema.
+	// no_schema leaves the schema out of every name, and does not write CREATE
+	// SCHEMA, so the output goes into the current schema of whatever loads it.
+	// Tables with the same name in different schemas will have the same name in
+	// the output. Do not use it with create_public_schema.
 	no_schema bool
 }
 
@@ -217,9 +217,9 @@ fn (s DumpSchema) names() []string {
 }
 
 // dump writes the schemas, sequences, tables and rows of the current catalog
-// as SQL. The output can be loaded into a new database by running each
-// statement from split_statements. A pattern of include that doesn't match
-// anything is an error, and INFORMATION_SCHEMA can't be included.
+// as SQL. To load the output into a new database, run each statement from
+// split_statements. A pattern of include that does not match anything is an
+// error, and dump cannot include INFORMATION_SCHEMA.
 pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	if options.data_only && options.schema_only {
 		return error('data_only and schema_only cannot be used together')
@@ -565,11 +565,10 @@ fn write_line(mut w io.Writer, line string) ! {
 	w.write('${line}\n'.bytes())!
 }
 
-// split_statements splits a SQL script into its statements, which are separated
-// by semicolons. A semicolon inside a string, a delimited identifier or a
-// comment doesn't end the statement. The statements are returned without the
-// semicolon, and empty statements (including ones that are only comments) are
-// left out.
+// split_statements splits a SQL script into its statements, which semicolons
+// separate. A semicolon inside a string, a delimited identifier or a comment
+// does not end the statement. It returns the statements without the semicolon,
+// and leaves out empty statements (also ones that are only comments).
 pub fn split_statements(script string) []string {
 	mut statements, rest := split_terminated_statements(script)
 	if rest != '' {
@@ -580,9 +579,9 @@ pub fn split_statements(script string) []string {
 }
 
 // split_terminated_statements is split_statements for statements that must end
-// with a semicolon, such as a <direct SQL statement>. The text after the last
-// semicolon is returned separately (as it is, so that more text can be appended
-// to it), or an empty string if it's only white space and comments.
+// with a semicolon, such as a <direct SQL statement>. It returns the text after
+// the last semicolon separately (as it is, so that you can append more text to
+// it), or an empty string if that text is only white space and comments.
 pub fn split_terminated_statements(script string) ([]string, string) {
 	ranges, rest := statement_ranges(script)
 
@@ -600,14 +599,15 @@ pub:
 	start int
 	// end is the position of the semicolon of the statement.
 	end int
-	// first is the position of the first thing that isn't white space or a comment.
+	// first is the position of the first thing that is not white space or a
+	// comment.
 	first int
 }
 
 // statement_ranges finds the statements of a script that end with a semicolon,
-// leaving out empty ones (including ones that are only comments). The range of the
-// text after the last semicolon is returned separately. Its first is less than
-// zero if there's nothing but white space and comments, which might be because more
+// and leaves out empty ones (also ones that are only comments). It returns the
+// range of the text after the last semicolon separately. Its first is less than
+// zero if there is nothing but white space and comments, possibly because more
 // of the script is still to come.
 pub fn statement_ranges(script string) ([]StatementRange, StatementRange) {
 	mut ranges := []StatementRange{}

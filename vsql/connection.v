@@ -41,8 +41,8 @@ mut:
 	cancel_state &stdatomic.AtomicVal[u32] = unsafe { nil }
 }
 
-// A Connection allows querying and other introspection for a database file. Use
-// open() or open_database() to create a Connection.
+// A Connection lets you query a database file, and get information about it.
+// Use open() or open_database() to create a Connection.
 @[heap]
 pub struct Connection {
 mut:
@@ -231,24 +231,24 @@ mut:
 	// changed by other threads, so it's only used atomically.
 	cancel_state &stdatomic.AtomicVal[u32] = stdatomic.new_atomic[u32](statement_idle)
 pub mut:
-	// condition_area_limit is the most warnings that are kept during the current
-	// SQL-transaction, which is set by DIAGNOSTICS SIZE (see
+	// condition_area_limit is the most warnings that the current
+	// SQL-transaction keeps. DIAGNOSTICS SIZE sets it (see
 	// ``initiate_transaction``).
 	condition_area_limit int = max_conditions
-	// now allows you to override the wall clock that is used. The Time must be
-	// in UTC with a separate offset for the current local timezone (in positive
+	// now lets you override the wall clock that vsql uses. The Time must be in
+	// UTC, with a separate offset for the current local timezone (in positive
 	// or negative minutes).
 	now fn () (time.Time, i16) @[required]
-	// warnings are SQLSTATE errors that do not stop the execution. For example,
-	// if a value must be truncated during a runtime CAST.
+	// warnings are SQLSTATE errors that do not stop the execution, such as when
+	// a runtime CAST must truncate a value.
 	//
-	// Warnings are not ever reset, although only 100 of the most recent warnings
-	// (or the DIAGNOSTICS SIZE of the SQL-transaction) are retained. This is to be able to collect all warnings during some
-	// arbitrary process defined by the application. Instead, you should call
-	// clear_warnings() before starting a block of work.
+	// vsql never resets the warnings, but it keeps only the 100 most recent
+	// warnings (or the DIAGNOSTICS SIZE of the SQL-transaction). This lets the
+	// application collect all warnings during a process that it defines. To get
+	// only the warnings of a block of work, call clear_warnings() before it.
 	warnings []IError
-	// more_conditions is true if a warning has been dropped from warnings since
-	// the last clear_warnings(), because there were more than the limit.
+	// more_conditions is true if vsql dropped a warning from warnings since the
+	// last clear_warnings(), because there were more than the limit.
 	//
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.b
 	more_conditions bool
@@ -259,23 +259,22 @@ pub fn open(path string) !&Connection {
 	return open_database(path, default_connection_options())
 }
 
-// open_database will open an existing database file or create a new file if the
+// open_database opens an existing database file, or creates a new file if the
 // path does not exist.
 //
-// If the file does exist, open_database will assume that the file is a valid
-// database file (not corrupt). Otherwise unexpected behavior or even a crash
-// may occur.
+// If the file exists, open_database assumes that the file is a valid database
+// file (not corrupt). If it is not, the behavior is not known, and a crash can
+// occur.
 //
-// The special file name ":memory:" can be used to create an entirely in-memory
-// database. This will be faster but all data will be lost when the connection
-// is closed.
+// Use the special file name ":memory:" to create a database that is only in
+// memory. This is faster, but all its data is gone after the connection closes.
 //
-// open_database can be used concurrently for reading and writing to the same
-// file and provides the following default protections:
+// More than one connection can use open_database() to read and write the same
+// file at the same time, with these default protections:
 //
 // - Fine: Multiple processes open_database() the same file.
 //
-// - Fine: Multiple goroutines sharing an open_database() on the same file.
+// - Fine: Multiple goroutines share an open_database() on the same file.
 //
 // - Bad: Multiple goroutines open_database() the same file.
 //
@@ -319,8 +318,8 @@ fn session_path(path string) string {
 	return '${path}.session'
 }
 
-// catalog_name_from_path is the name of the catalog of a database file: its
-// file name up to the first period, without the folder, such as ``foo`` for
+// catalog_name_from_path is the name of the catalog of a database file. It is
+// the file name up to the first period, without the folder, such as ``foo`` for
 // ``/data/foo.vsql``.
 pub fn catalog_name_from_path(path string) string {
 	return os.base(path).split('.')[0]
@@ -451,7 +450,7 @@ fn (mut conn Connection) make_frame_work() {
 // close releases the session lock of each file catalog, closes its files, and
 // releases the closures it kept (see ``keep``). The last connection to a file
 // also removes its write-ahead log and lock files, see ``remove_log`` and
-// ``remove_lock_files``. The connection must not be used after it's closed.
+// ``remove_lock_files``. Do not use the connection after you close it.
 pub fn (mut conn Connection) close() {
 	conn.kept.dispose() or {}
 	for _, mut catalog in conn.catalogs {
@@ -478,9 +477,9 @@ pub fn (mut conn Connection) close() {
 // add_catalog adds another database file (path) to the connection, as the
 // catalog catalog_name. The file must already exist (only open() creates a new
 // file), or be ``:memory:``. Every catalog is in the same SQL-transaction. A
-// table in another catalog is named with the catalog, or the catalog can be
-// selected with SET CATALOG. It's an error 42P04 if the connection already has
-// a catalog with the name.
+// table in another catalog is named with the catalog, or SET CATALOG selects
+// the catalog. It is an error 42P04 if the connection already has a catalog
+// with the name.
 pub fn (mut conn Connection) add_catalog(catalog_name string, path string, options ConnectionOptions) ! {
 	mut work := &KeptWork{
 		catalog_name: catalog_name
@@ -953,10 +952,10 @@ fn has_next_value(tokens []Token) bool {
 	return false
 }
 
-// prepare returns a precompiled statement that can be executed multiple times
-// with different provided parameters. The tables and columns that it uses must
-// exist (see PreparedStmt.resolve_names), but they're found again each time
-// it's executed.
+// prepare returns a precompiled statement that you can execute many times, with
+// different parameters. The tables and columns that it uses must exist (see
+// PreparedStmt.resolve_names), but vsql finds them again each time that it
+// executes.
 pub fn (mut conn Connection) prepare(sql_stmt string) !PreparedStmt {
 	mut prepared := conn.parse(sql_stmt)!
 	prepared.resolve_names() or {
@@ -967,9 +966,10 @@ pub fn (mut conn Connection) prepare(sql_stmt string) !PreparedStmt {
 	return prepared
 }
 
-// parse returns a statement that's only been parsed, like prepare, but without
-// resolving the names that it uses. Executing it resolves them, so a statement
-// that's executed straight away (such as by query) doesn't need to do it first.
+// parse returns a statement that is only parsed, like prepare, but it does not
+// resolve the names that it uses. Execution resolves them, so a statement that
+// executes immediately (such as with query) does not need to resolve them
+// first.
 pub fn (mut conn Connection) parse(sql_stmt string) !PreparedStmt {
 	return conn.parse_statement(sql_stmt) or {
 		conn.statement_failed(err)
@@ -1081,7 +1081,7 @@ fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string)
 	return stmt, features
 }
 
-// query executes a statement. If there is a result set it will be returned.
+// query executes a statement, and returns its result set if it has one.
 pub fn (mut conn Connection) query(sql_stmt string) !Result {
 	mut prepared := conn.parse(sql_stmt)!
 
@@ -1093,13 +1093,12 @@ const statement_idle = u32(0)
 const statement_running = u32(1)
 const statement_canceled = u32(2)
 
-// cancel asks the statement that's executing on the connection (on another
-// thread) to stop, and returns true if there was one. It's the only function
-// that may be called while the connection is being used by another thread. The
-// statement fails soon after with a 57014 query canceled, which (like any other
-// error) leaves the database as it was before the statement. Nothing happens
-// if a statement isn't executing, so a statement that starts after cancel
-// returns isn't canceled.
+// cancel asks the statement that runs on the connection (on another thread) to
+// stop, and returns true if there was one. It is the only function that you can
+// call while another thread uses the connection. The statement fails soon after
+// with a 57014 query canceled, which (like any other error) leaves the database
+// as it was before the statement. If no statement runs, nothing happens, so
+// cancel does not stop a statement that starts after it returns.
 pub fn (conn &Connection) cancel() bool {
 	mut state := conn.cancel_state
 
@@ -1201,8 +1200,8 @@ fn function_arg_type(t Type) SQLType {
 	}
 }
 
-// catalog is the current catalog (see current_catalog_name), which can be
-// changed with SET CATALOG.
+// catalog is the current catalog (see current_catalog_name), which SET CATALOG
+// changes.
 pub fn (mut conn Connection) catalog() &CatalogConnection {
 	return conn.catalogs[conn.current_catalog] or {
 		panic('unknown catalog: ${conn.current_catalog}')
@@ -1369,10 +1368,10 @@ fn implicit_numeric_cast_cost(from SQLType, to SQLType) ?int {
 	return none
 }
 
-// A FunctionContext is passed to every function (including one registered with
-// Connection.create_function) when it's called. It gives the function what it
-// can know besides its arguments: the statement that's executing, the session
-// and transaction it's in, and the database itself.
+// vsql gives a FunctionContext to every function (also one registered with
+// Connection.create_function) when it calls the function. The FunctionContext
+// has what the function can know other than its arguments: the current
+// statement, its session and transaction, and the database itself.
 pub struct FunctionContext {
 	conn &Connection
 }
@@ -1385,7 +1384,7 @@ pub fn (ctx FunctionContext) current_timestamp() !Value {
 		time_value(ctx.conn, 6, true))
 }
 
-// clock_timestamp is the time now, read from the wall clock each time it's
+// clock_timestamp is the time now, read from the wall clock each time it is
 // called, as a TIMESTAMP(6) WITH TIME ZONE in the session's time zone. Unlike
 // current_timestamp, two calls in the same statement can return different
 // times. NOW() returns this.
@@ -1415,8 +1414,8 @@ pub fn (ctx FunctionContext) version() string {
 	return build_version()
 }
 
-// in_transaction is true if the statement is in a transaction that was started
-// with START TRANSACTION, rather than being its own transaction.
+// in_transaction is true if the statement is in a transaction that START
+// TRANSACTION started, and false if the statement is its own transaction.
 pub fn (ctx FunctionContext) in_transaction() bool {
 	return ctx.conn.in_transaction()
 }
@@ -1480,8 +1479,8 @@ fn prototype_parameter(param string) !(string, Type) {
 	return param.all_before(' ').to_upper(), prototype_type(param.all_after(' '))!
 }
 
-// create_virtual_table will register a function that can provide data at
-// runtime to a virtual table. create_table is a CREATE VIRTUAL TABLE, which
+// create_virtual_table registers a function that gives data at runtime to a
+// virtual table. create_table is a CREATE VIRTUAL TABLE, which
 // only has the name and type of each column, such as
 // "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2))".
 pub fn (mut conn Connection) create_virtual_table(create_table string, data VirtualTableProviderFn) ! {
@@ -1558,7 +1557,7 @@ pub fn (mut conn CatalogConnection) schemas() ![]Schema {
 }
 
 // sequences returns the sequences in the provided schema. If the schema does
-// not exist an empty list will be returned.
+// not exist, it returns an empty list.
 pub fn (mut conn CatalogConnection) sequences(schema string) ![]Sequence {
 	conn.open_read_connection()!
 	defer {
@@ -1578,8 +1577,8 @@ pub fn (mut conn CatalogConnection) sequences(schema string) ![]Sequence {
 }
 
 // indexes returns the indexes (see CREATE INDEX) of the tables in the provided
-// schema, sorted by table name and then index name. If the schema does not exist
-// an empty list will be returned.
+// schema, sorted by table name and then index name. If the schema does not
+// exist, it returns an empty list.
 pub fn (mut conn CatalogConnection) indexes(schema string) ![]Index {
 	conn.open_read_connection()!
 	defer {
@@ -1616,7 +1615,7 @@ fn (mut conn CatalogConnection) identity_sequence(table Table) !Sequence {
 // schema_tables returns tables for the provided schema. This includes virtual
 // tables (such as the views of the INFORMATION_SCHEMA, or one registered with
 // Connection.create_virtual_table()), which have ``is_virtual`` set. If the
-// schema does not exist an empty list will be returned.
+// schema does not exist, it returns an empty list.
 pub fn (mut conn CatalogConnection) schema_tables(schema string) ![]Table {
 	conn.open_read_connection()!
 	defer {
@@ -1716,21 +1715,21 @@ fn (mut conn Connection) resolve_table_identifier(identifier Identifier, allow_v
 	return sqlstate_42p01_table(ident) // table does not exist
 }
 
-// ConnectionOptions can modify the behavior of a connection when it is opened.
-// You should not create the ConnectionOptions instance manually. Instead, use
-// default_connection_options() as a starting point and modify the attributes.
+// ConnectionOptions can change the behavior of a connection when it is opened.
+// Do not create the ConnectionOptions instance manually. Instead, use
+// default_connection_options() as a starting point and change the attributes.
 pub struct ConnectionOptions {
 pub mut:
 	// page_size is the size of each page in bytes, which must be more than 16
-	// and at most 65535. It's only used for ``:memory:`` databases and new files, a
-	// file always uses the page size it was created with.
+	// and at most 65535. It is only used for ``:memory:`` databases and new
+	// files, a file always uses the page size it was created with.
 	page_size int
-	// mutex protects a file that's opened by more than one connection in the same
-	// process. vsql (with the default options) provides these protections for
+	// mutex protects a file that more than one connection in the same process
+	// opens. vsql (with the default options) gives these protections for
 	// concurrent reads and writes of a file:
 	//
 	// - Fine: Multiple processes open() the same file.
-	// - Fine: Multiple goroutines sharing an open() on the same file.
+	// - Fine: Multiple goroutines share an open() on the same file.
 	// - Bad: Multiple goroutines open() the same file.
 	//
 	// The mutex option protects against the third (Bad) case if the same mutex is
@@ -1741,51 +1740,53 @@ pub mut:
 	//   mut options := default_connection_options()
 	//   options.mutex = mutex
 	//
-	// Since locking every database isn't ideal, it can be a mutex for each file
+	// A lock on every database is not ideal, so it can be a mutex for each file
 	// instead, such as from a map.
 	mutex &sync.RwMutex = unsafe { nil }
 	// create_index_timeout is how long CREATE INDEX waits for other
-	// transactions that have changed the table to finish (the index can't
-	// include rows that it can't see yet), before it fails with a 55P03 lock
-	// not available. The default is 60 seconds.
+	// transactions that changed the table to finish, before it fails with a
+	// 55P03 lock not available. The index cannot include rows that it cannot
+	// see yet. The default is 60 seconds.
 	create_index_timeout time.Duration
-	// cache_size is the number of pages of a file that are kept in memory, so
-	// that a page that's used again (such as by a scan or a search of the
-	// B-tree) doesn't need to be read from the file again. The default is 2000
-	// (8 MiB with the default page_size). 0 doesn't keep any. The pages are
-	// kept for the next statement, unless another connection changed the file
-	// in between.
+	// cache_size is the number of pages of a file that vsql keeps in memory.
+	// When vsql uses a page again (such as for a scan or a search of the
+	// B-tree), it then does not read the page from the file again. The default
+	// is 2000 (8 MiB with the default page_size). 0 does not keep any. vsql
+	// keeps the pages for the next statement, unless another connection changed
+	// the file in between.
 	cache_size int
-	// lock_timeout is how long a SERIALIZABLE transaction (including a statement
-	// that changes the database outside of a transaction) waits for another
+	// lock_timeout is how long a SERIALIZABLE transaction (and a statement that
+	// changes the database outside of a transaction) waits for another
 	// connection's SERIALIZABLE transaction to finish, before it fails with a
 	// 40001 serialization failure. The default is 5 seconds.
 	lock_timeout time.Duration
-	// isolation_level is the isolation level of an SQL-transaction that doesn't
-	// have one from START TRANSACTION or SET TRANSACTION, including a statement
-	// outside of a transaction. The default is SERIALIZABLE, like the standard.
-	// A READ COMMITTED or REPEATABLE READ transaction doesn't stop other
-	// connections from committing while it runs (see ``isolation.v``), but it fails
-	// with 40001 if it commits while another connection has a SERIALIZABLE
-	// transaction. Only the options that the connection is opened with are
-	// used, not the ones given to add_catalog.
+	// isolation_level is the isolation level of an SQL-transaction that does
+	// not have one from START TRANSACTION or SET TRANSACTION, and of a
+	// statement outside of a transaction. The default is SERIALIZABLE, like the
+	// standard. A READ COMMITTED or REPEATABLE READ transaction lets other
+	// connections commit while it runs (see ``isolation.v``). But it fails with
+	// 40001 if it commits while another connection has a SERIALIZABLE
+	// transaction. The connection uses only the options that it opens with, not
+	// the ones given to add_catalog.
 	isolation_level IsolationLevel = .serializable
-	// full_fsync only makes a difference on macOS, where it's off by default.
-	// A file is synced (with fsync) when a statement is committed, but on
-	// macOS that only hands the changes to the drive, which may keep them in
-	// its cache for a while, and may write it in a different order. If the
-	// power fails (or the operating system stops), statements that were
-	// committed may be lost, and the database file may even be left corrupt.
-	// Stopping the process is always safe. full_fsync uses F_FULLFSYNC instead,
-	// which also waits for the drive to write its cache. It is much slower
-	// (7 to 15 times slower for "vsql bench" on a Mac). On Linux and
-	// Windows, syncing a file already writes the cache of the drive, so
-	// full_fsync is accepted but does nothing.
+	// full_fsync only makes a difference on macOS, where it is off by default.
+	//
+	// vsql syncs a file (with fsync) when a statement commits. But on macOS,
+	// that only gives the changes to the drive. The drive can keep them in its
+	// cache for some time, and can write them in a different order. If the
+	// power fails (or the operating system stops), the database can lose
+	// committed statements, and the file can become corrupt. It is always safe
+	// to stop the process.
+	//
+	// full_fsync uses F_FULLFSYNC instead, which also waits for the drive to
+	// write its cache. It is much slower (7 to 15 times slower for "vsql bench"
+	// on a Mac). On Linux and Windows, a sync of a file already writes the
+	// cache of the drive, so full_fsync has no effect there.
 	full_fsync bool
 }
 
-// default_connection_options returns the sensible defaults used by open() and
-// the correct base to provide your own option overrides. See ConnectionOptions.
+// default_connection_options returns the sensible defaults that open() uses,
+// and the correct base for your own options. See ConnectionOptions.
 pub fn default_connection_options() ConnectionOptions {
 	return ConnectionOptions{
 		page_size:            4096
@@ -1796,13 +1797,12 @@ pub fn default_connection_options() ConnectionOptions {
 	}
 }
 
-// clear_warnings removes all the existing warnings associated with this
-// connection. Warnings are not ever reset, although only 100 of the most recent
-// warnings are retained.
+// clear_warnings removes all the warnings of this connection. vsql never resets
+// the warnings, but it keeps only the 100 most recent warnings.
 //
-// This is to be able to collect all warnings during some arbitrary process
-// defined by the application. Instead, you should call clear_warnings() before
-// starting a block of work.
+// This lets the application collect all warnings during a process that it
+// defines. To get only the warnings of a block of work, call clear_warnings()
+// before it.
 pub fn (mut conn Connection) clear_warnings() {
 	conn.warnings = []IError{}
 	conn.more_conditions = false

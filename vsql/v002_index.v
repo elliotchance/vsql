@@ -12,10 +12,10 @@ import time
 // the "File Format" docs.
 const index_file_format_version = u16(2)
 
-// An Index is a copy of the values of some columns of a table, kept in order of
-// those values, with the row ID of each row. It's stored as an index object
-// (the definition) and an index entry object for each row, see "File Format" in
-// the docs.
+// An Index is a copy of the values of some columns of a table, with the row ID
+// of each row. The copy is in the order of those values. It is stored as an
+// index object (the definition) and an index entry object for each row. See
+// "File Format" in the docs.
 pub struct Index {
 mut:
 	// tid is the transaction ID that created this index.
@@ -48,8 +48,8 @@ pub:
 	desc bool
 }
 
-// str returns the column as it's written in CREATE INDEX: its name (delimited),
-// and DESC if it's in descending order.
+// str returns the column as it is written in CREATE INDEX: its name
+// (delimited), and DESC if it is in descending order.
 pub fn (c IndexColumn) str() string {
 	return if c.desc {
 		'${delimit_identifier(c.name)} DESC'
@@ -71,8 +71,8 @@ fn (i Index) bytes() []u8 {
 	return 'CREATE ${unique}INDEX ${delimit_identifier(i.name.entity_name)} ON ${i.table_name.storage_sql()} (${i.columns.map(it.str()).join(', ')})'.bytes()
 }
 
-// str returns the CREATE INDEX statement, including the ';'. It's the same as
-// the definition that's stored in the file.
+// str returns the CREATE INDEX statement, with the semicolon at the end. It is
+// the same as the definition that is stored in the file.
 pub fn (i Index) str() string {
 	return i.bytes().bytestr() + ';'
 }

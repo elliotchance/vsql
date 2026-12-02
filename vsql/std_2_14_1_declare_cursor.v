@@ -480,14 +480,15 @@ fn (mut conn Connection) open_cursor(name string) !&Cursor {
 }
 
 // open_cursor executes a query, like query, and opens a cursor with the name
-// on its result. It's the same as a DECLARE CURSOR (that is holdable if hold is
-// true) and OPEN, so a positioned DELETE or UPDATE (WHERE CURRENT OF name) can
-// change the row that the cursor is on (see Connection.position_cursor). The
-// cursor must be removed with Connection.remove_cursor when it's closed. This
-// is the cursor of a dynamic select statement in the SQL/CLI (libvsql).
+// on its result. It is the same as a DECLARE CURSOR and OPEN (the cursor is
+// holdable if hold is true). So a positioned DELETE or UPDATE (WHERE CURRENT OF
+// name) can change the row that the cursor is on (see
+// Connection.position_cursor). Use Connection.remove_cursor to remove the
+// cursor when it is closed. This is the cursor of a dynamic select statement in
+// the SQL/CLI (libvsql).
 //
-// The cursor is closed when the transaction ends (a holdable cursor stays open
-// after a commit), so it must be opened in a transaction. The statement must
+// The cursor closes when the transaction ends (a holdable cursor stays open
+// after a commit), so open it in a transaction. The statement must
 // be a query, which can end with an <updatability clause> (FOR READ ONLY, or
 // FOR UPDATE with an optional list of the columns that a positioned UPDATE can
 // set). Without one, the cursor is updatable if the query is simply updatable
@@ -526,10 +527,10 @@ pub fn (mut p PreparedStmt) open_cursor(name string, hold bool, params map[strin
 	return new_result(cursor.columns, cursor.rows, p.elapsed_parse, t.elapsed())
 }
 
-// position_cursor positions an open cursor on a row of its result (starting at
-// 0), or on no row if row is outside of the result. The row is then the current
-// row of the cursor for a positioned DELETE or UPDATE. This is for a cursor
-// opened by PreparedStmt.open_cursor that has been fetched by the SQL/CLI.
+// position_cursor positions an open cursor on a row of its result (the first
+// row is 0), or on no row if row is outside of the result. The row is then the
+// current row of the cursor for a positioned DELETE or UPDATE. This is for a
+// cursor that PreparedStmt.open_cursor opened, and that the SQL/CLI fetched.
 pub fn (mut conn Connection) position_cursor(name string, row int) ! {
 	mut cursor := conn.open_cursor(name)!
 	cursor.position = row
@@ -537,9 +538,10 @@ pub fn (mut conn Connection) position_cursor(name string, row int) ! {
 	cursor.fetched = true
 }
 
-// close_cursor closes a cursor, if there is one with the name, but it's still
-// declared. A positioned DELETE or UPDATE of it is then an invalid cursor state
-// (rather than an invalid cursor name), until it's removed by remove_cursor.
+// close_cursor closes a cursor, if there is one with the name, but the cursor
+// is still declared. A positioned DELETE or UPDATE of it is then an invalid
+// cursor state (rather than an invalid cursor name), until remove_cursor
+// removes it.
 // This is for a cursor opened by PreparedStmt.open_cursor.
 //
 // ISO/IEC 9075-2:2023, 15.4, Effect of closing a cursor, General Rules, 4-6

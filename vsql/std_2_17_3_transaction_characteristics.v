@@ -53,9 +53,9 @@ fn (level IsolationLevel) str() string {
 }
 
 // transaction_isolation_level returns the isolation level of the current
-// SQL-transaction (or the previous one, if there isn't a current one), such as
-// "SERIALIZABLE". It's the level that was asked for, which isn't always how the
-// SQL-transaction runs (see the "Transactions" documentation).
+// SQL-transaction (or the previous one, if there is no current one), such as
+// "SERIALIZABLE". It is the level that was asked for, which is not always how
+// the SQL-transaction runs (see the "Transactions" documentation).
 pub fn (conn Connection) transaction_isolation_level() string {
 	return conn.isolation_level.str()
 }
@@ -63,10 +63,10 @@ pub fn (conn Connection) transaction_isolation_level() string {
 // next_transaction_characteristics returns the <transaction characteristics>
 // that a SET TRANSACTION set for the next SQL-transaction, such as
 // "ISOLATION LEVEL READ COMMITTED, DIAGNOSTICS SIZE 1", or an empty string if
-// there wasn't one. A client that starts each SQL-transaction itself (such as
+// there was not one. A client that starts each SQL-transaction itself (such as
 // libvsql) uses this, so that its START TRANSACTION has them. When the next
-// SQL-transaction is a branch (see set_branch_of) and there wasn't a SET
-// LOCAL TRANSACTION, they're the characteristics of the SQL-transaction.
+// SQL-transaction is a branch (see set_branch_of) and there was not a SET LOCAL
+// TRANSACTION, they are the characteristics of the SQL-transaction.
 pub fn (conn Connection) next_transaction_characteristics() string {
 	next := conn.next_transaction or { conn.branch_of or { return '' } }
 	mut modes := ['ISOLATION LEVEL ${next.isolation_level}']
@@ -82,14 +82,14 @@ pub fn (conn Connection) next_transaction_characteristics() string {
 }
 
 // set_branch_of makes the next SQL-transaction of conn a branch of the
-// SQL-transaction that's active on other (T262), with the same characteristics
-// (unless a SET LOCAL TRANSACTION changes them). It stops being one when other
-// is conn, or doesn't have an active SQL-transaction. It's for a client that has
-// more than one SQL-connection in an SQL-agent (such as libvsql), like Agent,
-// before each statement. While it's a branch, START TRANSACTION and SET
-// TRANSACTION are 25001, so a client that starts each SQL-transaction itself
-// gets next_transaction_characteristics first, then calls set_branch_of with
-// conn.
+// SQL-transaction that is active on other (T262), with the same characteristics
+// (unless a SET LOCAL TRANSACTION changes them). A call where other is conn, or
+// where other does not have an active SQL-transaction, ends the branch. It is
+// for a client that has more than one SQL-connection in an SQL-agent (such as
+// libvsql), like Agent, before each statement. While it is a branch, START
+// TRANSACTION and SET TRANSACTION are 25001. So a client that starts each
+// SQL-transaction itself gets next_transaction_characteristics first, and then
+// calls set_branch_of with conn.
 //
 // ISO/IEC 9075-2:2023, 4.43.7.2, Encompassing transaction belonging to the SQL-agent
 pub fn (mut conn Connection) set_branch_of(other &Connection) {
@@ -102,8 +102,8 @@ pub fn (mut conn Connection) set_branch_of(other &Connection) {
 
 // next_diagnostics_size returns the <number of conditions> of the DIAGNOSTICS
 // SIZE that a SET TRANSACTION set for the next SQL-transaction, or 0 if there
-// wasn't one. libvsql uses this for an SQL-transaction that's started by
-// SQLStartTran, which only has an access mode and isolation level.
+// was not one. libvsql uses this for an SQL-transaction that SQLStartTran
+// starts, which only has an access mode and isolation level.
 pub fn (conn Connection) next_diagnostics_size() int {
 	next := conn.next_transaction or { return 0 }
 
@@ -111,13 +111,13 @@ pub fn (conn Connection) next_diagnostics_size() int {
 }
 
 // transaction_read_only returns true if the current SQL-transaction (or the
-// previous one, if there isn't a current one) is READ ONLY.
+// previous one, if there is no current one) is READ ONLY.
 pub fn (conn Connection) transaction_read_only() bool {
 	return conn.read_only
 }
 
 // enduring_isolation_level returns the isolation level of an SQL-transaction that
-// doesn't set its own, such as "SERIALIZABLE".
+// does not set its own, such as "SERIALIZABLE".
 pub fn (conn Connection) enduring_isolation_level() string {
 	return conn.enduring_transaction.isolation_level.str()
 }

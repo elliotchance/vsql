@@ -77,8 +77,8 @@ fn (c Column) is_generated_always() bool {
 //   "foo" INT
 //   BAR DOUBLE PRECISION NOT NULL
 //
-// The DEFAULT isn't included, it's only part of the table definition (see
-// ``Table.bytes``).
+// The DEFAULT is not included, because it is only part of the table definition
+// (see ``Table.bytes``).
 pub fn (c Column) str() string {
 	// A column with the same name as another column in a result has a
 	// custom_id (see new_expr_operation), which isn't part of its name.
@@ -143,15 +143,15 @@ mut:
 	// updatable_view.
 	updatable bool
 pub mut:
-	// name is the name of the table, including the schema.
+	// name is the name of the table, with the schema.
 	name Identifier
 	// columns are the columns of the table, in order.
 	columns Columns
 	// primary_key are the names of the columns of the PRIMARY KEY, in order, or
-	// empty if the table doesn't have one.
+	// empty if the table does not have one.
 	primary_key []string
 	// is_virtual is true for a virtual table (such as the views of the
-	// INFORMATION_SCHEMA), which isn't stored in the file.
+	// INFORMATION_SCHEMA), which is not stored in the file.
 	is_virtual bool
 }
 
@@ -618,8 +618,8 @@ fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string) !Tabl
 	return sqlstate_xx001('not a table definition: ${data.bytestr()}')
 }
 
-// str returns the CREATE TABLE statement, including the ';'. It's the same as
-// the definition that's stored in the file.
+// str returns the CREATE TABLE statement, with the semicolon at the end. It is
+// the same as the definition that is stored in the file.
 pub fn (t Table) str() string {
 	return t.bytes().bytestr() + ';'
 }

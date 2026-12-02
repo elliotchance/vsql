@@ -33,7 +33,7 @@ pub struct Value {
 pub:
 	// typ is the type of the value.
 	typ Type
-	// is_null is true for NULL, for every type (including BOOLEAN, where NULL is
+	// is_null is true for NULL, for every type (also BOOLEAN, where NULL is
 	// UNKNOWN).
 	is_null bool
 	// v is the value. Use one of the methods to read it, such as int_value() or
@@ -117,8 +117,8 @@ fn (v Value) with_type(typ Type) Value {
 }
 
 // new_boolean_value creates a ``TRUE`` or ``FALSE`` value. For ``UNKNOWN`` (the
-// ``BOOLEAN`` equivalent of NULL) you will need to use new_unknown_value().
-// It's also the value of a <boolean literal>, which is a BOOLEAN.
+// ``BOOLEAN`` equivalent of NULL) use new_unknown_value().
+// It is also the value of a <boolean literal>, which is a BOOLEAN.
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 47
 pub fn new_boolean_value(b bool) Value {
@@ -253,8 +253,8 @@ pub fn new_varchar_value(x string) Value {
 	}
 }
 
-// new_character_value creates a ``CHARACTER`` value. The size is determined
-// from the length of the string itself, in characters (not bytes).
+// new_character_value creates a ``CHARACTER`` value. Its size is the length of
+// the string, in characters (not bytes).
 pub fn new_character_value(x string) Value {
 	return Value{
 		typ: Type{.is_character, x.len_utf8(), 0, false, false}
@@ -291,8 +291,8 @@ fn new_binary_string_value(typ SQLType, x string) Value {
 	}
 }
 
-// new_numeric_value expects a value to be valid and the size and scale are
-// determined from the value as::
+// new_numeric_value expects a valid value, and gets the size and scale from the
+// value as::
 //
 //   123     -> NUMERIC(3, 0)
 //   123.    -> NUMERIC(3, 0)
@@ -311,8 +311,8 @@ pub fn new_numeric_value(x string) Value {
 	}
 }
 
-// new_decimal_value expects a value to be valid and the size and scale are
-// determined from the value as::
+// new_decimal_value expects a valid value, and gets the size and scale from the
+// value as::
 //
 //   123     -> DECIMAL(3, 0)
 //   123.    -> DECIMAL(3, 0)
@@ -483,8 +483,8 @@ fn (v Value) pstr(_ map[string]Value) string {
 	return v.str()
 }
 
-// literal returns the value as an SQL literal that results in the same value
-// when it's used in a statement, such as 'it''s' or DATE '2022-06-30'.
+// literal returns the value as an SQL literal that gives the same value in a
+// statement, such as ``'it''s'`` or ``DATE '2022-06-30'``.
 pub fn (v Value) literal() string {
 	if v.is_null {
 		return 'NULL'
@@ -533,8 +533,8 @@ fn approximate_numeric_literal(s string) string {
 	return if s.contains('e') { s } else { s + 'e0' }
 }
 
-// str is the string representation of the value. Different types will have
-// different formatting. The null value is NULL (or UNKNOWN for a BOOLEAN),
+// str is the string representation of the value. Each type has its own
+// format. The null value is NULL (or UNKNOWN for a BOOLEAN),
 // which is how "vsql cli" shows it.
 pub fn (v Value) str() string {
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>
@@ -593,7 +593,7 @@ pub fn (v Value) bool_value() Boolean {
 	}
 }
 
-// int_value is the value of a type that's stored as an integer (see
+// int_value is the value of a type that is stored as an integer (see
 // Type.uses_int), such as an INTEGER.
 pub fn (v Value) int_value() i64 {
 	unsafe {
@@ -601,19 +601,19 @@ pub fn (v Value) int_value() i64 {
 	}
 }
 
-// f64_value is the value of a type that's stored as an f64 (see Type.uses_f64),
-// such as a DOUBLE PRECISION.
+// f64_value is the value of a type that is stored as an f64 (see
+// Type.uses_f64), such as a DOUBLE PRECISION.
 pub fn (v Value) f64_value() f64 {
 	unsafe {
 		return v.v.f64_value
 	}
 }
 
-// string_value is the value of a character string or binary string. A large
-// value (see ``LargeValue``) is read the first time, and is empty if it can't
-// be read, such as when the row was changed by another transaction that
-// committed before it was read. Row.get_string and Row.get_lob return that
-// error instead.
+// string_value is the value of a character string or binary string. vsql reads
+// a large value (see ``LargeValue``) the first time. The value is empty if vsql
+// cannot read it, such as when another transaction changed the row and
+// committed before the read. Row.get_string and Row.get_lob return that error
+// instead.
 pub fn (v Value) string_value() string {
 	if v.is_large {
 		mut lv := v.large_value()

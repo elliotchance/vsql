@@ -28,9 +28,9 @@ const max_bigint = new_numeric_from_i64(9223372036854775807)
 
 type CastFunc = fn (conn &Connection, v Value, to Type) !Value
 
-// store_assignment converts a value to a type in the same way as storing it in
-// a column of that type, such as a string to a NUMERIC. An error is returned if
-// the value can't be stored in that type.
+// store_assignment converts a value to a type, such as a string to a NUMERIC.
+// The conversion is the same as when a column of that type stores the value. It
+// returns an error if a column of that type cannot store the value.
 pub fn (mut conn Connection) store_assignment(v Value, to Type) !Value {
 	// This isn't part of a statement, so it has its own statement timestamp
 	// (for the date of a TIME that's converted to a TIMESTAMP).

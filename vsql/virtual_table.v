@@ -3,8 +3,8 @@ module vsql
 // A function than will provide rows to a virtual table.
 type VirtualTableProviderFn = fn (mut t VirtualTable) !
 
-// A VirtualTable is what the function that provides the rows of a virtual table
-// (see Connection.create_virtual_table) is called with. It adds the rows with
+// A VirtualTable is the argument of the function that gives the rows of a
+// virtual table (see Connection.create_virtual_table). It adds the rows with
 // next_values, and ends the table with done().
 pub struct VirtualTable {
 	create_table_sql  string
@@ -53,8 +53,8 @@ pub fn (mut v VirtualTable) next_values(values []Value) {
 	v.rows << new_row(row)
 }
 
-// done ends the table, so the function isn't called again until the table is
-// read again. The rows that were added are still used.
+// done ends the table, so vsql does not call the function again until the
+// table is read again. The rows that it added are still used.
 pub fn (mut v VirtualTable) done() {
 	v.is_done = true
 }

@@ -13,24 +13,27 @@ module vsql
 @[params]
 pub struct DirectOptions {
 pub:
-	// autocommit runs a statement that isn't inside a START TRANSACTION in a
+	// autocommit runs a statement that is not inside a START TRANSACTION in a
 	// transaction of its own, which is committed when the statement finishes,
-	// like query. The standard doesn't have autocommit, which is the same as
+	// like query. The standard does not have autocommit, which is the same as
 	// false.
 	autocommit bool
 }
 
 // direct executes a <direct SQL statement>, which is one statement that ends
-// with a semicolon. This is how "vsql cli" runs statements. Unless autocommit
-// is used, a statement that isn't inside a START TRANSACTION doesn't run in a
-// transaction of its own, unlike query. Instead, a transaction-initiating
-// statement (any statement other than SET CATALOG, SET SCHEMA and SET
-// CONSTRAINTS) starts an SQL-transaction that stays active until it's
-// committed or rolled back. An empty result of a query also has the warning
-// 02000 (no data). A schema statement and a data statement can be in the same
-// SQL-transaction. EXPLAIN is transaction-initiating, like the statement it
-// explains, but with autocommit it doesn't use up a SET TRANSACTION. A query can't have an <updatability clause> (see
-// ``check_direct_query``).
+// with a semicolon. This is how "vsql cli" runs statements.
+//
+// Without autocommit, a statement that is not inside a START TRANSACTION does
+// not run in a transaction of its own, unlike query. Instead, a
+// transaction-initiating statement (any statement other than SET CATALOG, SET
+// SCHEMA and SET CONSTRAINTS) starts an SQL-transaction that stays active until
+// it is committed or rolled back. A schema statement and a data statement can
+// be in the same SQL-transaction. EXPLAIN is transaction-initiating, like the
+// statement it explains, but with autocommit it does not use up a SET
+// TRANSACTION.
+//
+// An empty result of a query also has the warning 02000 (no data). A query
+// cannot have an <updatability clause> (see ``check_direct_query``).
 //
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2, 6.b.i and 8.a; ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 13.a and 22
 pub fn (mut conn Connection) direct(sql_stmt string, options DirectOptions) !Result {

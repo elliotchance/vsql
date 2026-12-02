@@ -46,13 +46,13 @@ type Stmt = AlterSequenceGeneratorStatement
 	| VacuumStatement
 	| ViewDefinition
 
-// A prepared statement is compiled and validated, but not executed. It can then
-// be executed with a value for each dynamic parameter ("?") in the statement,
-// named by its position: "?1", "?2", etc. Each invocation requires all of them
-// to be passed in.
+// A prepared statement is compiled and validated, but not executed. You can
+// then execute it with a value for each dynamic parameter ("?") in the
+// statement, named by its position: "?1", "?2" and so on. Each execution needs
+// all of them.
 //
-// A prepared statement isn't deallocated when an SQL-transaction ends, so it
-// can still be executed after a COMMIT or ROLLBACK.
+// A prepared statement is not deallocated when an SQL-transaction ends, so you
+// can still execute it after a COMMIT or ROLLBACK.
 pub struct PreparedStmt {
 	// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 11
 	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.f
@@ -186,16 +186,16 @@ fn (mut p PreparedStmt) query_statement(params map[string]Value) !Result {
 }
 
 // dynamic_parameter_count is the number of dynamic parameters ("?") in the
-// statement. Their values are the params "?1", "?2", etc.
+// statement. Their values are the params "?1", "?2" and so on.
 pub fn (p PreparedStmt) dynamic_parameter_count() int {
 	return p.dynamic_parameters
 }
 
 // dynamic_parameter_type is the data type of the dynamic parameter at a
-// position (starting at 1), which is determined by where it's used, such as
-// the type of the column in "x = ?". The value it's given is cast to that type.
-// It's none if the type isn't known until it has a value, which is the type of
-// that value.
+// position (the first is 1). The place where the statement uses it sets its
+// type, such as the type of the column in "x = ?". vsql casts the value that it
+// is given to that type. It is none if the type is not known until it has a
+// value, which is the type of that value.
 pub fn (p PreparedStmt) dynamic_parameter_type(position int) ?Type {
 	return p.parameter_types['?${position}'] or { return none }
 }
@@ -238,7 +238,7 @@ fn (mut p PreparedStmt) with_parameters(params map[string]Value) !map[string]Val
 // Table 39, "SQL-statement codes" in ISO/IEC 9075-2 (the COMMAND_FUNCTION and
 // DYNAMIC_FUNCTION of a diagnostics area). A query is a <dynamic select
 // statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR, CREATE INDEX, DROP
-// INDEX and VACUUM aren't standard statements, so their codes are negative.
+// INDEX and VACUUM are not standard statements, so their codes are negative.
 pub fn (p PreparedStmt) command_function() (string, int) {
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.c to 2.e
 	if p.explain {
@@ -300,7 +300,7 @@ pub fn (p PreparedStmt) positioned_cursor() string {
 }
 
 // rollback_savepoint returns the name of the savepoint of a ROLLBACK TO
-// SAVEPOINT, or an empty string for any other statement (including a ROLLBACK
+// SAVEPOINT, or an empty string for any other statement (and for a ROLLBACK
 // without TO SAVEPOINT).
 pub fn (p PreparedStmt) rollback_savepoint() string {
 	return match p.stmt {
@@ -309,9 +309,9 @@ pub fn (p PreparedStmt) rollback_savepoint() string {
 	}
 }
 
-// columns returns the columns of the result of a query, without executing it,
-// or none for a statement that doesn't return rows. Like query, params must
-// have a value for each parameter, which gives it a data type.
+// columns returns the columns of the result of a query (it does not execute
+// it), or none for a statement that does not return rows. Like query, params
+// must have a value for each parameter, which gives it a data type.
 pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column {
 	stmt := p.stmt
 	if stmt !is QueryExpression {
@@ -347,20 +347,19 @@ fn is_name_resolution_error(err IError) bool {
 	return sqlstate in name_resolution_errors
 }
 
-// resolve_names raises an error for a table or column that a query, DECLARE
-// CURSOR, INSERT, UPDATE or DELETE uses but doesn't exist, since it doesn't
-// conform to the Syntax Rules. The statement isn't executed, and nothing that it
-// finds is kept. Each time it's executed, its names are resolved again, so it's
-// still valid if a table is dropped and created again (or raises the same
-// error, if it's gone).
+// resolve_names raises an error for a table or column that does not exist, but
+// that a query, DECLARE CURSOR, INSERT, UPDATE or DELETE uses. Such a statement
+// does not conform to the Syntax Rules. resolve_names does not execute the
+// statement, and it keeps nothing that it finds. Each execution resolves the
+// names again, so the statement is still valid if a table is dropped and
+// created again (or it raises the same error, if the table is gone).
 //
-// Each dynamic parameter is a NULL here, of its type if that's been determined
-// (see ``describe_parameters``), or otherwise CHARACTER VARYING. Any other
-// error (such as for a type) may depend on the values of the dynamic
-// parameters, so it's left for when the statement is executed. A schema
-// statement (such as CREATE TABLE or DROP TABLE) is only checked when it's
-// executed. A positioned UPDATE or DELETE also uses a cursor, which may not be
-// open yet.
+// Each dynamic parameter is a NULL here, of its type if vsql knows it (see
+// ``describe_parameters``), or otherwise CHARACTER VARYING. Any other error
+// (such as for a type) can depend on the values of the dynamic parameters, so
+// it is left for when the statement executes. vsql checks a schema statement
+// (such as CREATE TABLE or DROP TABLE) only when it executes. A positioned
+// UPDATE or DELETE also uses a cursor, which may not be open yet.
 //
 // prepare does this, but not parse.
 //

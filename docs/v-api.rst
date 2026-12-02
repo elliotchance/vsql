@@ -25,14 +25,14 @@ Functions
 
 .. vfunc:: pub fn build_commit() string
 
-   :vfunc:`build_commit` returns the git commit of vsql that was released or built from
-   (such as "6b3d76f0a1..."), or an empty string if it wasn't built for a
+   :vfunc:`build_commit` returns the git commit that vsql was released or built from
+   (such as "6b3d76f0a1..."). It is an empty string if vsql was not built for a
    release or from a git checkout.
 
 .. vfunc:: pub fn build_date() string
 
    :vfunc:`build_date` returns the date (in UTC) that vsql was compiled, such as
-   "2026-11-12". Every build has one. For a release, it's the date of the
+   "2026-11-12". Every build has one. For a release, it is the date of the
    release.
 
 .. vfunc:: pub fn build_v_commit() string
@@ -49,21 +49,22 @@ Functions
 
    :vfunc:`build_version` returns the version of vsql, such as "v0.34.0" for a release.
    A build from a git checkout (with make) has the version from "git describe",
-   such as "v1.8.5-12-g1a2b3c4" (12 commits after v1.8.5), with "-dirty" when it
-   has changes that aren't committed. It's an empty string for any other build.
+   such as "v1.8.5-12-g1a2b3c4" (12 commits after v1.8.5). It ends with "-dirty"
+   when the checkout has changes that are not committed. It is an empty string
+   for any other build.
 
 .. vfunc:: pub fn catalog_name_from_path(path string) string
 
-   :vfunc:`catalog_name_from_path` is the name of the catalog of a database file: its
-   file name up to the first period, without the folder, such as ``foo`` for
+   :vfunc:`catalog_name_from_path` is the name of the catalog of a database file. It is
+   the file name up to the first period, without the folder, such as ``foo`` for
    ``/data/foo.vsql``.
 
 .. vfunc:: pub fn compile_module(source string, name string) !CompiledModule
 
    :vfunc:`compile_module` compiles an SQL-client module (with LANGUAGE C) into C. The C
    source includes the header as name + ".h", so name is usually the file name
-   of the module without its extension. The C source must be compiled with
-   libvsql.h and linked with libvsql.
+   of the module without its extension. Compile the C source with libvsql.h,
+   and link it with libvsql.
 
    ISO/IEC 9075-2:2023, 13.1, <SQL-client module definition>, Conformance Rules, 6
 
@@ -71,15 +72,19 @@ Functions
 
    :vfunc:`condition_table` is the table that a condition identifies, for the
    CATALOG_NAME, SCHEMA_NAME and TABLE_NAME of a diagnostics area, with the
-   column (for its COLUMN_NAME) as the sub_entity_name. It's the table that
-   contains the violated constraint, for an integrity constraint violation
-   (class 23) or a transaction rollback because of one (40002). It's the table
-   that doesn't exist, for no such table (42P01), the table that already
-   exists, for a duplicate table (42P07), the table (if there's one) and the
-   column, for no such column (42703), or the table being defined, for a syntax
-   error in a CREATE TABLE or ALTER TABLE (such as a column that's defined more
-   than once). It's the view, for a with check option violation (44000). It's
-   none for any other error, and its parts are empty if the condition doesn't
+   column (for its COLUMN_NAME) as the sub_entity_name. The table is:
+
+   - the table that contains the violated constraint, for an integrity
+     constraint violation (class 23) or a transaction rollback because of one
+     (40002).
+   - the table that does not exist, for no such table (42P01).
+   - the table that already exists, for a duplicate table (42P07).
+   - the table (if there is one) and the column, for no such column (42703).
+   - the table that the statement defines, for a syntax error in a CREATE TABLE
+     or ALTER TABLE (such as a column that is defined more than once).
+   - the view, for a with check option violation (44000).
+
+   It is none for any other error. Its parts are empty if the condition does not
    know them.
 
    ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.f.ii.1.B, 4.h.i.1.A, 4.h.ii and 4.j
@@ -92,8 +97,8 @@ Functions
 
 .. vfunc:: pub fn default_connection_options() ConnectionOptions
 
-   :vfunc:`default_connection_options` returns the sensible defaults used by :vfunc:`open`\ () and
-   the correct base to provide your own option overrides. See :vtype:`ConnectionOptions`.
+   :vfunc:`default_connection_options` returns the sensible defaults that :vfunc:`open`\ () uses,
+   and the correct base for your own options. See :vtype:`ConnectionOptions`.
 
 .. vfunc:: pub fn direct_features(sql_stmt string) ![]string
 
@@ -106,19 +111,19 @@ Functions
 
 .. vfunc:: pub fn extension_keywords() []string
 
-   :vfunc:`extension_keywords` are the key words of vsql extensions that can still be used
-   as a regular identifier, so they aren't in :vfunc:`reserved_words`, sorted by name. They
-   are for display, such as highlighting SQL, and mustn't decide if a name needs
-   quotes.
+   :vfunc:`extension_keywords` are the key words of vsql extensions (sorted by name) that
+   a regular identifier can still be, so they are not in :vfunc:`reserved_words`. They
+   are for display, such as to highlight SQL, and must not decide if a
+   name needs quotes.
 
 .. vfunc:: pub fn invalid_cursor(err IError) ?string
 
    :vfunc:`invalid_cursor` is the name of the cursor that is in the invalid state, for an
-   invalid cursor state (24000). It's none for any other error.
+   invalid cursor state (24000). It is none for any other error.
 
 .. vfunc:: pub fn new_agent(default_server string, options AgentOptions) Agent
 
-   :vfunc:`new_agent` creates an SQL-agent that doesn't have any SQL-connections yet.
+   :vfunc:`new_agent` creates an SQL-agent that does not have any SQL-connections yet.
    default_server is the path of the default SQL-server, which is a database
    file or ":memory:". The default SQL-connection is established when a
    statement is run, or with CONNECT TO DEFAULT.
@@ -135,15 +140,15 @@ Functions
 .. vfunc:: pub fn new_boolean_value(b bool) Value
 
    :vfunc:`new_boolean_value` creates a ``TRUE`` or ``FALSE`` value. For ``UNKNOWN`` (the
-   ``BOOLEAN`` equivalent of NULL) you will need to use :vfunc:`new_unknown_value`\ ().
-   It's also the value of a <boolean literal>, which is a BOOLEAN.
+   ``BOOLEAN`` equivalent of NULL) use :vfunc:`new_unknown_value`\ ().
+   It is also the value of a <boolean literal>, which is a BOOLEAN.
 
    ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 47
 
 .. vfunc:: pub fn new_character_value(x string) Value
 
-   :vfunc:`new_character_value` creates a ``CHARACTER`` value. The size is determined
-   from the length of the string itself, in characters (not bytes).
+   :vfunc:`new_character_value` creates a ``CHARACTER`` value. Its size is the length of
+   the string, in characters (not bytes).
 
 .. vfunc:: pub fn new_clob_value(x string) Value
 
@@ -155,8 +160,8 @@ Functions
 
 .. vfunc:: pub fn new_decimal_value(x string) Value
 
-   :vfunc:`new_decimal_value` expects a value to be valid and the size and scale are
-   determined from the value as::
+   :vfunc:`new_decimal_value` expects a valid value, and gets the size and scale from the
+   value as::
 
      123     -> DECIMAL(3, 0)
      123.    -> DECIMAL(3, 0)
@@ -179,8 +184,8 @@ Functions
 
 .. vfunc:: pub fn new_numeric_value(x string) Value
 
-   :vfunc:`new_numeric_value` expects a value to be valid and the size and scale are
-   determined from the value as::
+   :vfunc:`new_numeric_value` expects a valid value, and gets the size and scale from the
+   value as::
 
      123     -> NUMERIC(3, 0)
      123.    -> NUMERIC(3, 0)
@@ -199,8 +204,8 @@ Functions
 
 .. vfunc:: pub fn new_server(options ServerOptions) &Server
 
-   :vfunc:`new_server` creates a server that can be started with start(), or with
-   listen() and serve() to be able to find its port before it accepts clients.
+   :vfunc:`new_server` creates a server. Start it with start(), or with listen() and
+   serve() to find its port before it accepts clients.
 
 .. vfunc:: pub fn new_smallint_value(x i16) Value
 
@@ -229,23 +234,22 @@ Functions
 
 .. vfunc:: pub fn open_database(path string, options ConnectionOptions) !&Connection
 
-   :vfunc:`open_database` will open an existing database file or create a new file if the
+   :vfunc:`open_database` opens an existing database file, or creates a new file if the
    path does not exist.
 
-   If the file does exist, :vfunc:`open_database` will assume that the file is a valid
-   database file (not corrupt). Otherwise unexpected behavior or even a crash
-   may occur.
+   If the file exists, :vfunc:`open_database` assumes that the file is a valid database
+   file (not corrupt). If it is not, the behavior is not known, and a crash can
+   occur.
 
-   The special file name ":memory:" can be used to create an entirely in-memory
-   database. This will be faster but all data will be lost when the connection
-   is closed.
+   Use the special file name ":memory:" to create a database that is only in
+   memory. This is faster, but all its data is gone after the connection closes.
 
-   :vfunc:`open_database` can be used concurrently for reading and writing to the same
-   file and provides the following default protections:
+   More than one connection can use :vfunc:`open_database`\ () to read and write the same
+   file at the same time, with these default protections:
 
    - Fine: Multiple processes :vfunc:`open_database`\ () the same file.
 
-   - Fine: Multiple goroutines sharing an :vfunc:`open_database`\ () on the same file.
+   - Fine: Multiple goroutines share an :vfunc:`open_database`\ () on the same file.
 
    - Bad: Multiple goroutines :vfunc:`open_database`\ () the same file.
 
@@ -263,25 +267,23 @@ Functions
 
 .. vfunc:: pub fn reserved_words() []string
 
-   :vfunc:`reserved_words` are the key words of the grammar that can't be used as a
-   regular identifier, such as SELECT and FROM, sorted by name. Non-reserved
-   key words, such as NAME, can be used as an identifier so they aren't
-   included.
+   :vfunc:`reserved_words` are the key words of the grammar that a regular identifier
+   cannot be, such as SELECT and FROM, sorted by name. Non-reserved key words,
+   such as NAME, are not included, because an identifier can be one.
 
 .. vfunc:: pub fn split_statements(script string) []string
 
-   :vfunc:`split_statements` splits a SQL script into its statements, which are separated
-   by semicolons. A semicolon inside a string, a delimited identifier or a
-   comment doesn't end the statement. The statements are returned without the
-   semicolon, and empty statements (including ones that are only comments) are
-   left out.
+   :vfunc:`split_statements` splits a SQL script into its statements, which semicolons
+   separate. A semicolon inside a string, a delimited identifier or a comment
+   does not end the statement. It returns the statements without the semicolon,
+   and leaves out empty statements (also ones that are only comments).
 
 .. vfunc:: pub fn split_terminated_statements(script string) ([]string, string)
 
    :vfunc:`split_terminated_statements` is :vfunc:`split_statements` for statements that must end
-   with a semicolon, such as a <direct SQL statement>. The text after the last
-   semicolon is returned separately (as it is, so that more text can be appended
-   to it), or an empty string if it's only white space and comments.
+   with a semicolon, such as a <direct SQL statement>. It returns the text after
+   the last semicolon separately (as it is, so that you can append more text to
+   it), or an empty string if that text is only white space and comments.
 
 .. vfunc:: pub fn sql_implementation_info(server_name string, catalog &CatalogConnection) []ImplementationInfo
 
@@ -299,15 +301,15 @@ Functions
 
 .. vfunc:: pub fn sqlstate_from_int(code int) string
 
-   :vfunc:`sqlstate_from_int` performs the inverse operation of :vfunc:`sqlstate_to_int`.
+   :vfunc:`sqlstate_from_int` converts an integer from :vfunc:`sqlstate_to_int` back to its
+   SQLSTATE code.
 
 .. vfunc:: pub fn sqlstate_to_int(code string) int
 
    :vfunc:`sqlstate_to_int` converts the 5 character SQLSTATE code (such as "42P01") into
-   an integer representation. The returned value can be converted back to its
-   respective string by using :vfunc:`sqlstate_from_int`\ ().
+   an integer. :vfunc:`sqlstate_from_int`\ () converts the integer back to the code.
 
-   If code is invalid the result will be unexpected.
+   If code is not valid, the result has no meaning.
 
 .. vfunc:: pub fn start_timer() Timer
 
@@ -316,16 +318,16 @@ Functions
 .. vfunc:: pub fn statement_ranges(script string) ([]StatementRange, StatementRange)
 
    :vfunc:`statement_ranges` finds the statements of a script that end with a semicolon,
-   leaving out empty ones (including ones that are only comments). The range of the
-   text after the last semicolon is returned separately. Its first is less than
-   zero if there's nothing but white space and comments, which might be because more
+   and leaves out empty ones (also ones that are only comments). It returns the
+   range of the text after the last semicolon separately. Its first is less than
+   zero if there is nothing but white space and comments, possibly because more
    of the script is still to come.
 
 .. vfunc:: pub fn violated_constraint(err IError) ?Identifier
 
    :vfunc:`violated_constraint` is the constraint that was violated, for an integrity
    constraint violation (class 23), or a transaction rollback because of one
-   (40002). It's none for any other error.
+   (40002). It is none for any other error.
 
 Types
 -----
@@ -346,14 +348,14 @@ Agent
    An :vtype:`Agent` is an SQL-agent, which runs <direct SQL statement>s on its
    SQL-connections, and is how "vsql cli" runs statements. Unlike a :vtype:`Connection`,
    it can run the connection statements: CONNECT TO, SET CONNECTION and
-   DISCONNECT. The SQL-connections that aren't current are dormant, and each
+   DISCONNECT. The SQL-connections that are not current are dormant, and each
    keeps its own SQL-session context.
 
    Each SQL-connection is to a different SQL-server (a database file, or a new
    in-memory database). An SQL-transaction can affect more than one SQL-server
-   (T262): the part of it on each SQL-connection is a branch, which is started
-   with the same characteristics (unless SET LOCAL TRANSACTION changes them), and
-   a COMMIT or ROLLBACK on any of them ends every branch.
+   (T262). The part of it on each SQL-connection is a branch, which starts with
+   the same characteristics (unless SET LOCAL TRANSACTION changes them). A
+   COMMIT or ROLLBACK on any of them ends every branch.
 
    ISO/IEC 9075-2:2023, 4.43.7.2, Encompassing transaction belonging to the SQL-agent
 
@@ -369,9 +371,9 @@ Agent
    .. vfunc:: pub fn (mut a Agent) connect_default() !
 
       :vfunc:`connect_default <Agent.connect_default>` makes the default SQL-connection the current SQL-connection,
-      and establishes it if needed. This is what happens before the first statement
-      that isn't a connection statement, so it only needs to be called to connect
-      sooner. It doesn't do anything if there is already a current SQL-connection.
+      and establishes it if needed. This happens before the first statement that is
+      not a connection statement, so call it only to connect sooner. It does
+      nothing if there is already a current SQL-connection.
 
    .. vfunc:: pub fn (a Agent) in_transaction() bool
 
@@ -380,10 +382,9 @@ Agent
 
    .. vfunc:: pub fn (mut a Agent) close(commit bool) !
 
-      close terminates every SQL-connection, which is the end of the SQL-session.
-      If commit is true, an active SQL-transaction is committed first (and if a
-      deferred constraint isn't satisfied, it's rolled back). Otherwise, it's
-      rolled back.
+      close ends every SQL-connection, which is the end of the SQL-session. If
+      commit is true, it commits an active SQL-transaction first (and rolls it back
+      if a deferred constraint is not satisfied). If not, it rolls it back.
 
 AgentOptions
 ~~~~~~~~~~~~
@@ -450,20 +451,20 @@ CatalogConnection
    .. vfunc:: pub fn (mut conn CatalogConnection) sequences(schema string) ![]Sequence
 
       sequences returns the sequences in the provided schema. If the schema does
-      not exist an empty list will be returned.
+      not exist, it returns an empty list.
 
    .. vfunc:: pub fn (mut conn CatalogConnection) indexes(schema string) ![]Index
 
       indexes returns the indexes (see CREATE INDEX) of the tables in the provided
-      schema, sorted by table name and then index name. If the schema does not exist
-      an empty list will be returned.
+      schema, sorted by table name and then index name. If the schema does not
+      exist, it returns an empty list.
 
    .. vfunc:: pub fn (mut conn CatalogConnection) schema_tables(schema string) ![]Table
 
       :vfunc:`schema_tables <CatalogConnection.schema_tables>` returns tables for the provided schema. This includes virtual
       tables (such as the views of the INFORMATION_SCHEMA, or one registered with
       :vfunc:`Connection.create_virtual_table`\ ()), which have ``is_virtual`` set. If the
-      schema does not exist an empty list will be returned.
+      schema does not exist, it returns an empty list.
 
 Column
 ~~~~~~
@@ -479,8 +480,8 @@ Column
         "foo" INT
         BAR DOUBLE PRECISION NOT NULL
 
-      The DEFAULT isn't included, it's only part of the table definition (see
-      ``Table.bytes``).
+      The DEFAULT is not included, because it is only part of the table definition
+      (see ``Table.bytes``).
 
 CompiledModule
 ~~~~~~~~~~~~~~
@@ -536,35 +537,35 @@ Connection
       	// ... private fields
       }
 
-   A :vtype:`Connection` allows querying and other introspection for a database file. Use
-   :vfunc:`open`\ () or :vfunc:`open_database`\ () to create a :vtype:`Connection`.
+   A :vtype:`Connection` lets you query a database file, and get information about it.
+   Use :vfunc:`open`\ () or :vfunc:`open_database`\ () to create a :vtype:`Connection`.
 
    .. vfield:: Connection.condition_area_limit int = max_conditions
 
-      :vfield:`condition_area_limit <Connection.condition_area_limit>` is the most warnings that are kept during the current
-      SQL-transaction, which is set by DIAGNOSTICS SIZE (see
+      :vfield:`condition_area_limit <Connection.condition_area_limit>` is the most warnings that the current
+      SQL-transaction keeps. DIAGNOSTICS SIZE sets it (see
       ``initiate_transaction``).
 
    .. vfield:: Connection.now fn () (time.Time, i16) @[required]
 
-      now allows you to override the wall clock that is used. The :vtype:`Time` must be
-      in UTC with a separate offset for the current local timezone (in positive
+      now lets you override the wall clock that vsql uses. The :vtype:`Time` must be in
+      UTC, with a separate offset for the current local timezone (in positive
       or negative minutes).
 
    .. vfield:: Connection.warnings []IError
 
-      warnings are SQLSTATE errors that do not stop the execution. For example,
-      if a value must be truncated during a runtime CAST.
+      warnings are SQLSTATE errors that do not stop the execution, such as when
+      a runtime CAST must truncate a value.
 
-      Warnings are not ever reset, although only 100 of the most recent warnings
-      (or the DIAGNOSTICS SIZE of the SQL-transaction) are retained. This is to be able to collect all warnings during some
-      arbitrary process defined by the application. Instead, you should call
-      :vfunc:`clear_warnings <Connection.clear_warnings>`\ () before starting a block of work.
+      vsql never resets the warnings, but it keeps only the 100 most recent
+      warnings (or the DIAGNOSTICS SIZE of the SQL-transaction). This lets the
+      application collect all warnings during a process that it defines. To get
+      only the warnings of a block of work, call :vfunc:`clear_warnings <Connection.clear_warnings>`\ () before it.
 
    .. vfield:: Connection.more_conditions bool
 
-      :vfield:`more_conditions <Connection.more_conditions>` is true if a warning has been dropped from warnings since
-      the last :vfunc:`clear_warnings <Connection.clear_warnings>`\ (), because there were more than the limit.
+      :vfield:`more_conditions <Connection.more_conditions>` is true if vsql dropped a warning from warnings since the
+      last :vfunc:`clear_warnings <Connection.clear_warnings>`\ (), because there were more than the limit.
 
       ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.b
 
@@ -573,43 +574,43 @@ Connection
       close releases the session lock of each file catalog, closes its files, and
       releases the closures it kept (see ``keep``). The last connection to a file
       also removes its write-ahead log and lock files, see ``remove_log`` and
-      ``remove_lock_files``. The connection must not be used after it's closed.
+      ``remove_lock_files``. Do not use the connection after you close it.
 
    .. vfunc:: pub fn (mut conn Connection) add_catalog(catalog_name string, path string, options ConnectionOptions) !
 
       :vfunc:`add_catalog <Connection.add_catalog>` adds another database file (path) to the connection, as the
       catalog catalog_name. The file must already exist (only :vfunc:`open`\ () creates a new
       file), or be ``:memory:``. Every catalog is in the same SQL-transaction. A
-      table in another catalog is named with the catalog, or the catalog can be
-      selected with SET CATALOG. It's an error 42P04 if the connection already has
-      a catalog with the name.
+      table in another catalog is named with the catalog, or SET CATALOG selects
+      the catalog. It is an error 42P04 if the connection already has a catalog
+      with the name.
 
    .. vfunc:: pub fn (mut conn Connection) prepare(sql_stmt string) !PreparedStmt
 
-      prepare returns a precompiled statement that can be executed multiple times
-      with different provided parameters. The tables and columns that it uses must
-      exist (see :vfunc:`PreparedStmt.resolve_names`), but they're found again each time
-      it's executed.
+      prepare returns a precompiled statement that you can execute many times, with
+      different parameters. The tables and columns that it uses must exist (see
+      :vfunc:`PreparedStmt.resolve_names`), but vsql finds them again each time that it
+      executes.
 
    .. vfunc:: pub fn (mut conn Connection) parse(sql_stmt string) !PreparedStmt
 
-      parse returns a statement that's only been parsed, like prepare, but without
-      resolving the names that it uses. Executing it resolves them, so a statement
-      that's executed straight away (such as by query) doesn't need to do it first.
+      parse returns a statement that is only parsed, like prepare, but it does not
+      resolve the names that it uses. Execution resolves them, so a statement that
+      executes immediately (such as with query) does not need to resolve them
+      first.
 
    .. vfunc:: pub fn (mut conn Connection) query(sql_stmt string) !Result
 
-      query executes a statement. If there is a result set it will be returned.
+      query executes a statement, and returns its result set if it has one.
 
    .. vfunc:: pub fn (conn &Connection) cancel() bool
 
-      cancel asks the statement that's executing on the connection (on another
-      thread) to stop, and returns true if there was one. It's the only function
-      that may be called while the connection is being used by another thread. The
-      statement fails soon after with a 57014 query canceled, which (like any other
-      error) leaves the database as it was before the statement. Nothing happens
-      if a statement isn't executing, so a statement that starts after cancel
-      returns isn't canceled.
+      cancel asks the statement that runs on the connection (on another thread) to
+      stop, and returns true if there was one. It is the only function that you can
+      call while another thread uses the connection. The statement fails soon after
+      with a 57014 query canceled, which (like any other error) leaves the database
+      as it was before the statement. If no statement runs, nothing happens, so
+      cancel does not stop a statement that starts after it returns.
 
    .. vfunc:: pub fn (conn Connection) in_transaction() bool
 
@@ -622,63 +623,63 @@ Connection
 
    .. vfunc:: pub fn (mut conn Connection) catalog() &CatalogConnection
 
-      catalog is the current catalog (see :vfunc:`current_catalog_name <Connection.current_catalog_name>`), which can be
-      changed with SET CATALOG.
+      catalog is the current catalog (see :vfunc:`current_catalog_name <Connection.current_catalog_name>`), which SET CATALOG
+      changes.
 
    .. vfunc:: pub fn (mut conn Connection) create_virtual_table(create_table string, data VirtualTableProviderFn) !
 
-      :vfunc:`create_virtual_table <Connection.create_virtual_table>` will register a function that can provide data at
-      runtime to a virtual table. create_table is a CREATE VIRTUAL TABLE, which
+      :vfunc:`create_virtual_table <Connection.create_virtual_table>` registers a function that gives data at runtime to a
+      virtual table. create_table is a CREATE VIRTUAL TABLE, which
       only has the name and type of each column, such as
       "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2))".
 
    .. vfunc:: pub fn (mut conn Connection) clear_warnings()
 
-      :vfunc:`clear_warnings <Connection.clear_warnings>` removes all the existing warnings associated with this
-      connection. Warnings are not ever reset, although only 100 of the most recent
-      warnings are retained.
+      :vfunc:`clear_warnings <Connection.clear_warnings>` removes all the warnings of this connection. vsql never resets
+      the warnings, but it keeps only the 100 most recent warnings.
 
-      This is to be able to collect all warnings during some arbitrary process
-      defined by the application. Instead, you should call :vfunc:`clear_warnings <Connection.clear_warnings>`\ () before
-      starting a block of work.
+      This lets the application collect all warnings during a process that it
+      defines. To get only the warnings of a block of work, call :vfunc:`clear_warnings <Connection.clear_warnings>`\ ()
+      before it.
 
    .. vfunc:: pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) !
 
       dump writes the schemas, sequences, tables and rows of the current catalog
-      as SQL. The output can be loaded into a new database by running each
-      statement from :vfunc:`split_statements`. A pattern of include that doesn't match
-      anything is an error, and INFORMATION_SCHEMA can't be included.
+      as SQL. To load the output into a new database, run each statement from
+      :vfunc:`split_statements`. A pattern of include that does not match anything is an
+      error, and dump cannot include INFORMATION_SCHEMA.
 
    .. vfunc:: pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction
 
-      :vfunc:`create_function <Connection.create_function>` registers func as the body of a function that's defined by a
-      CREATE FUNCTION, such as:
+      :vfunc:`create_function <Connection.create_function>` registers func as the body of a function that a CREATE
+      FUNCTION defines, such as:
 
         CREATE FUNCTION no_pennies(amount DOUBLE PRECISION)
           RETURNS DOUBLE PRECISION LANGUAGE C NO SQL RETURNS NULL ON NULL INPUT
           EXTERNAL
 
       The body is EXTERNAL (func), and the statement must have LANGUAGE C (without
-      a LANGUAGE it would be LANGUAGE SQL, and the standard doesn't have a language
-      for V) and NO SQL. It returns the function's definition, which libvsql uses
-      for VSQLCreateFunction.
+      a LANGUAGE it would be LANGUAGE SQL, and the standard does not have a
+      language for V) and NO SQL. It returns the function's definition, which
+      libvsql uses for VSQLCreateFunction.
 
-      A statement that isn't valid is an error 42601, a function with the same name
-      and parameter types as one that already exists is 42723, and a valid
-      statement that isn't supported is 0A000.
+      A statement that is not valid is an error 42601. A function with the same
+      name and parameter types as one that already exists is 42723. A valid
+      statement that is not supported is 0A000.
 
    .. vfunc:: pub fn (mut conn Connection) position_cursor(name string, row int) !
 
-      :vfunc:`position_cursor <Connection.position_cursor>` positions an open cursor on a row of its result (starting at
-      0), or on no row if row is outside of the result. The row is then the current
-      row of the cursor for a positioned DELETE or UPDATE. This is for a cursor
-      opened by :vfunc:`PreparedStmt.open_cursor` that has been fetched by the SQL/CLI.
+      :vfunc:`position_cursor <Connection.position_cursor>` positions an open cursor on a row of its result (the first
+      row is 0), or on no row if row is outside of the result. The row is then the
+      current row of the cursor for a positioned DELETE or UPDATE. This is for a
+      cursor that :vfunc:`PreparedStmt.open_cursor` opened, and that the SQL/CLI fetched.
 
    .. vfunc:: pub fn (mut conn Connection) close_cursor(name string)
 
-      :vfunc:`close_cursor <Connection.close_cursor>` closes a cursor, if there is one with the name, but it's still
-      declared. A positioned DELETE or UPDATE of it is then an invalid cursor state
-      (rather than an invalid cursor name), until it's removed by :vfunc:`remove_cursor <Connection.remove_cursor>`.
+      :vfunc:`close_cursor <Connection.close_cursor>` closes a cursor, if there is one with the name, but the cursor
+      is still declared. A positioned DELETE or UPDATE of it is then an invalid
+      cursor state (rather than an invalid cursor name), until :vfunc:`remove_cursor <Connection.remove_cursor>`
+      removes it.
       This is for a cursor opened by :vfunc:`PreparedStmt.open_cursor`.
 
       ISO/IEC 9075-2:2023, 15.4, Effect of closing a cursor, General Rules, 4-6
@@ -691,31 +692,31 @@ Connection
    .. vfunc:: pub fn (conn Connection) transaction_isolation_level() string
 
       :vfunc:`transaction_isolation_level <Connection.transaction_isolation_level>` returns the isolation level of the current
-      SQL-transaction (or the previous one, if there isn't a current one), such as
-      "SERIALIZABLE". It's the level that was asked for, which isn't always how the
-      SQL-transaction runs (see the "Transactions" documentation).
+      SQL-transaction (or the previous one, if there is no current one), such as
+      "SERIALIZABLE". It is the level that was asked for, which is not always how
+      the SQL-transaction runs (see the "Transactions" documentation).
 
    .. vfunc:: pub fn (conn Connection) next_transaction_characteristics() string
 
       :vfunc:`next_transaction_characteristics <Connection.next_transaction_characteristics>` returns the <transaction characteristics>
       that a SET TRANSACTION set for the next SQL-transaction, such as
       "ISOLATION LEVEL READ COMMITTED, DIAGNOSTICS SIZE 1", or an empty string if
-      there wasn't one. A client that starts each SQL-transaction itself (such as
+      there was not one. A client that starts each SQL-transaction itself (such as
       libvsql) uses this, so that its START TRANSACTION has them. When the next
-      SQL-transaction is a branch (see :vfunc:`set_branch_of <Connection.set_branch_of>`) and there wasn't a SET
-      LOCAL TRANSACTION, they're the characteristics of the SQL-transaction.
+      SQL-transaction is a branch (see :vfunc:`set_branch_of <Connection.set_branch_of>`) and there was not a SET LOCAL
+      TRANSACTION, they are the characteristics of the SQL-transaction.
 
    .. vfunc:: pub fn (mut conn Connection) set_branch_of(other &Connection)
 
       :vfunc:`set_branch_of <Connection.set_branch_of>` makes the next SQL-transaction of conn a branch of the
-      SQL-transaction that's active on other (T262), with the same characteristics
-      (unless a SET LOCAL TRANSACTION changes them). It stops being one when other
-      is conn, or doesn't have an active SQL-transaction. It's for a client that has
-      more than one SQL-connection in an SQL-agent (such as libvsql), like :vtype:`Agent`,
-      before each statement. While it's a branch, START TRANSACTION and SET
-      TRANSACTION are 25001, so a client that starts each SQL-transaction itself
-      gets :vfunc:`next_transaction_characteristics <Connection.next_transaction_characteristics>` first, then calls :vfunc:`set_branch_of <Connection.set_branch_of>` with
-      conn.
+      SQL-transaction that is active on other (T262), with the same characteristics
+      (unless a SET LOCAL TRANSACTION changes them). A call where other is conn, or
+      where other does not have an active SQL-transaction, ends the branch. It is
+      for a client that has more than one SQL-connection in an SQL-agent (such as
+      libvsql), like :vtype:`Agent`, before each statement. While it is a branch, START
+      TRANSACTION and SET TRANSACTION are 25001. So a client that starts each
+      SQL-transaction itself gets :vfunc:`next_transaction_characteristics <Connection.next_transaction_characteristics>` first, and then
+      calls :vfunc:`set_branch_of <Connection.set_branch_of>` with conn.
 
       ISO/IEC 9075-2:2023, 4.43.7.2, Encompassing transaction belonging to the SQL-agent
 
@@ -723,32 +724,35 @@ Connection
 
       :vfunc:`next_diagnostics_size <Connection.next_diagnostics_size>` returns the <number of conditions> of the DIAGNOSTICS
       SIZE that a SET TRANSACTION set for the next SQL-transaction, or 0 if there
-      wasn't one. libvsql uses this for an SQL-transaction that's started by
-      SQLStartTran, which only has an access mode and isolation level.
+      was not one. libvsql uses this for an SQL-transaction that SQLStartTran
+      starts, which only has an access mode and isolation level.
 
    .. vfunc:: pub fn (conn Connection) transaction_read_only() bool
 
       :vfunc:`transaction_read_only <Connection.transaction_read_only>` returns true if the current SQL-transaction (or the
-      previous one, if there isn't a current one) is READ ONLY.
+      previous one, if there is no current one) is READ ONLY.
 
    .. vfunc:: pub fn (conn Connection) enduring_isolation_level() string
 
       :vfunc:`enduring_isolation_level <Connection.enduring_isolation_level>` returns the isolation level of an SQL-transaction that
-      doesn't set its own, such as "SERIALIZABLE".
+      does not set its own, such as "SERIALIZABLE".
 
    .. vfunc:: pub fn (mut conn Connection) direct(sql_stmt string, options DirectOptions) !Result
 
       direct executes a <direct SQL statement>, which is one statement that ends
-      with a semicolon. This is how "vsql cli" runs statements. Unless autocommit
-      is used, a statement that isn't inside a START TRANSACTION doesn't run in a
-      transaction of its own, unlike query. Instead, a transaction-initiating
-      statement (any statement other than SET CATALOG, SET SCHEMA and SET
-      CONSTRAINTS) starts an SQL-transaction that stays active until it's
-      committed or rolled back. An empty result of a query also has the warning
-      02000 (no data). A schema statement and a data statement can be in the same
-      SQL-transaction. EXPLAIN is transaction-initiating, like the statement it
-      explains, but with autocommit it doesn't use up a SET TRANSACTION. A query can't have an <updatability clause> (see
-      ``check_direct_query``).
+      with a semicolon. This is how "vsql cli" runs statements.
+
+      Without autocommit, a statement that is not inside a START TRANSACTION does
+      not run in a transaction of its own, unlike query. Instead, a
+      transaction-initiating statement (any statement other than SET CATALOG, SET
+      SCHEMA and SET CONSTRAINTS) starts an SQL-transaction that stays active until
+      it is committed or rolled back. A schema statement and a data statement can
+      be in the same SQL-transaction. EXPLAIN is transaction-initiating, like the
+      statement it explains, but with autocommit it does not use up a SET
+      TRANSACTION.
+
+      An empty result of a query also has the warning 02000 (no data). A query
+      cannot have an <updatability clause> (see ``check_direct_query``).
 
       ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2, 6.b.i and 8.a; ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 13.a and 22
 
@@ -756,13 +760,13 @@ Connection
 
       cast is CAST ( v AS target ), see the General Rules of 6.13, <cast
       specification>. Unlike :vfunc:`store_assignment <Connection.store_assignment>`, a string can be cast to a number or
-      datetime, and a string that's too long is truncated with a warning.
+      datetime, and a string that is too long is truncated with a warning.
 
    .. vfunc:: pub fn (mut conn Connection) store_assignment(v Value, to Type) !Value
 
-      :vfunc:`store_assignment <Connection.store_assignment>` converts a value to a type in the same way as storing it in
-      a column of that type, such as a string to a NUMERIC. An error is returned if
-      the value can't be stored in that type.
+      :vfunc:`store_assignment <Connection.store_assignment>` converts a value to a type, such as a string to a NUMERIC.
+      The conversion is the same as when a column of that type stores the value. It
+      returns an error if a column of that type cannot store the value.
 
 ConnectionOptions
 ~~~~~~~~~~~~~~~~~
@@ -782,24 +786,24 @@ ConnectionOptions
       	full_fsync bool
       }
 
-   :vtype:`ConnectionOptions` can modify the behavior of a connection when it is opened.
-   You should not create the :vtype:`ConnectionOptions` instance manually. Instead, use
-   :vfunc:`default_connection_options`\ () as a starting point and modify the attributes.
+   :vtype:`ConnectionOptions` can change the behavior of a connection when it is opened.
+   Do not create the :vtype:`ConnectionOptions` instance manually. Instead, use
+   :vfunc:`default_connection_options`\ () as a starting point and change the attributes.
 
    .. vfield:: ConnectionOptions.page_size int
 
       :vfield:`page_size <ConnectionOptions.page_size>` is the size of each page in bytes, which must be more than 16
-      and at most 65535. It's only used for ``:memory:`` databases and new files, a
-      file always uses the page size it was created with.
+      and at most 65535. It is only used for ``:memory:`` databases and new
+      files, a file always uses the page size it was created with.
 
    .. vfield:: ConnectionOptions.mutex &sync.RwMutex = unsafe { nil }
 
-      mutex protects a file that's opened by more than one connection in the same
-      process. vsql (with the default options) provides these protections for
+      mutex protects a file that more than one connection in the same process
+      opens. vsql (with the default options) gives these protections for
       concurrent reads and writes of a file:
 
       - Fine: Multiple processes :vfunc:`open`\ () the same file.
-      - Fine: Multiple goroutines sharing an :vfunc:`open`\ () on the same file.
+      - Fine: Multiple goroutines share an :vfunc:`open`\ () on the same file.
       - Bad: Multiple goroutines :vfunc:`open`\ () the same file.
 
       The mutex option protects against the third (Bad) case if the same mutex is
@@ -810,56 +814,58 @@ ConnectionOptions
         mut options := :vfunc:`default_connection_options`\ ()
         options.mutex = mutex
 
-      Since locking every database isn't ideal, it can be a mutex for each file
+      A lock on every database is not ideal, so it can be a mutex for each file
       instead, such as from a map.
 
    .. vfield:: ConnectionOptions.create_index_timeout time.Duration
 
       :vfield:`create_index_timeout <ConnectionOptions.create_index_timeout>` is how long CREATE INDEX waits for other
-      transactions that have changed the table to finish (the index can't
-      include rows that it can't see yet), before it fails with a 55P03 lock
-      not available. The default is 60 seconds.
+      transactions that changed the table to finish, before it fails with a
+      55P03 lock not available. The index cannot include rows that it cannot
+      see yet. The default is 60 seconds.
 
    .. vfield:: ConnectionOptions.cache_size int
 
-      :vfield:`cache_size <ConnectionOptions.cache_size>` is the number of pages of a file that are kept in memory, so
-      that a page that's used again (such as by a scan or a search of the
-      B-tree) doesn't need to be read from the file again. The default is 2000
-      (8 MiB with the default :vfield:`page_size <ConnectionOptions.page_size>`). 0 doesn't keep any. The pages are
-      kept for the next statement, unless another connection changed the file
-      in between.
+      :vfield:`cache_size <ConnectionOptions.cache_size>` is the number of pages of a file that vsql keeps in memory.
+      When vsql uses a page again (such as for a scan or a search of the
+      B-tree), it then does not read the page from the file again. The default
+      is 2000 (8 MiB with the default :vfield:`page_size <ConnectionOptions.page_size>`). 0 does not keep any. vsql
+      keeps the pages for the next statement, unless another connection changed
+      the file in between.
 
    .. vfield:: ConnectionOptions.lock_timeout time.Duration
 
-      :vfield:`lock_timeout <ConnectionOptions.lock_timeout>` is how long a SERIALIZABLE transaction (including a statement
-      that changes the database outside of a transaction) waits for another
+      :vfield:`lock_timeout <ConnectionOptions.lock_timeout>` is how long a SERIALIZABLE transaction (and a statement that
+      changes the database outside of a transaction) waits for another
       connection's SERIALIZABLE transaction to finish, before it fails with a
       40001 serialization failure. The default is 5 seconds.
 
    .. vfield:: ConnectionOptions.isolation_level IsolationLevel = .serializable
 
-      :vfield:`isolation_level <ConnectionOptions.isolation_level>` is the isolation level of an SQL-transaction that doesn't
-      have one from START TRANSACTION or SET TRANSACTION, including a statement
-      outside of a transaction. The default is SERIALIZABLE, like the standard.
-      A READ COMMITTED or REPEATABLE READ transaction doesn't stop other
-      connections from committing while it runs (see ``isolation.v``), but it fails
-      with 40001 if it commits while another connection has a SERIALIZABLE
-      transaction. Only the options that the connection is opened with are
-      used, not the ones given to add_catalog.
+      :vfield:`isolation_level <ConnectionOptions.isolation_level>` is the isolation level of an SQL-transaction that does
+      not have one from START TRANSACTION or SET TRANSACTION, and of a
+      statement outside of a transaction. The default is SERIALIZABLE, like the
+      standard. A READ COMMITTED or REPEATABLE READ transaction lets other
+      connections commit while it runs (see ``isolation.v``). But it fails with
+      40001 if it commits while another connection has a SERIALIZABLE
+      transaction. The connection uses only the options that it opens with, not
+      the ones given to add_catalog.
 
    .. vfield:: ConnectionOptions.full_fsync bool
 
-      :vfield:`full_fsync <ConnectionOptions.full_fsync>` only makes a difference on macOS, where it's off by default.
-      A file is synced (with fsync) when a statement is committed, but on
-      macOS that only hands the changes to the drive, which may keep them in
-      its cache for a while, and may write it in a different order. If the
-      power fails (or the operating system stops), statements that were
-      committed may be lost, and the database file may even be left corrupt.
-      Stopping the process is always safe. :vfield:`full_fsync <ConnectionOptions.full_fsync>` uses F_FULLFSYNC instead,
-      which also waits for the drive to write its cache. It is much slower
-      (7 to 15 times slower for "vsql bench" on a Mac). On Linux and
-      Windows, syncing a file already writes the cache of the drive, so
-      :vfield:`full_fsync <ConnectionOptions.full_fsync>` is accepted but does nothing.
+      :vfield:`full_fsync <ConnectionOptions.full_fsync>` only makes a difference on macOS, where it is off by default.
+
+      vsql syncs a file (with fsync) when a statement commits. But on macOS,
+      that only gives the changes to the drive. The drive can keep them in its
+      cache for some time, and can write them in a different order. If the
+      power fails (or the operating system stops), the database can lose
+      committed statements, and the file can become corrupt. It is always safe
+      to stop the process.
+
+      :vfield:`full_fsync <ConnectionOptions.full_fsync>` uses F_FULLFSYNC instead, which also waits for the drive to
+      write its cache. It is much slower (7 to 15 times slower for "vsql bench"
+      on a Mac). On Linux and Windows, a sync of a file already writes the
+      cache of the drive, so :vfield:`full_fsync <ConnectionOptions.full_fsync>` has no effect there.
 
 DirectOptions
 ~~~~~~~~~~~~~
@@ -878,9 +884,9 @@ DirectOptions
 
    .. vfield:: DirectOptions.autocommit bool
 
-      autocommit runs a statement that isn't inside a START TRANSACTION in a
+      autocommit runs a statement that is not inside a START TRANSACTION in a
       transaction of its own, which is committed when the statement finishes,
-      like query. The standard doesn't have autocommit, which is the same as
+      like query. The standard does not have autocommit, which is the same as
       false.
 
 DumpCompat
@@ -923,48 +929,48 @@ DumpOptions
 
    .. vfield:: DumpOptions.create_public_schema bool
 
-      :vfield:`create_public_schema <DumpOptions.create_public_schema>` includes CREATE SCHEMA "PUBLIC". It's not included
-      by default because every catalog already has it.
+      :vfield:`create_public_schema <DumpOptions.create_public_schema>` includes CREATE SCHEMA "PUBLIC". dump does
+      not include it by default, because every catalog already has it.
 
    .. vfield:: DumpOptions.include []string
 
-      include only includes the objects (sequences, tables, foreign keys and views)
-      that match one of these "schema.name" patterns. Each part can have the
-      wildcards of ``string.match_glob``, and case is ignored. Without any it's the
-      same as ``*.*``.
+      include only includes the objects (sequences, tables, foreign keys and
+      views) that match one of these "schema.name" patterns. Each part can have
+      the wildcards of ``string.match_glob``, and case is ignored. Without any
+      it is the same as ``*.*``.
 
    .. vfield:: DumpOptions.exclude []string
 
       exclude leaves out the objects that match one of these "schema.name"
-      patterns, even if they were in include. A foreign key isn't left out because
-      the table it references is, so the output might not load.
+      patterns, even if they were in include. A foreign key is not left out
+      because the table it references is, so the output might not load.
 
    .. vfield:: DumpOptions.transaction bool
 
       transaction puts START TRANSACTION and COMMIT around the output, so that
-      loading it either works or doesn't change anything.
+      loading it either works or does not change anything.
 
    .. vfield:: DumpOptions.compat DumpCompat
 
-      compat changes the output so that it can be loaded by another database
-      instead of vsql. See :vtype:`DumpCompat`.
+      compat changes the output so that another database (not vsql) can load
+      it. See :vtype:`DumpCompat`.
 
    .. vfield:: DumpOptions.data_only bool
 
       :vfield:`data_only <DumpOptions.data_only>` leaves out the definitions, so the output is only the rows and
-      the positions of the sequences. It can't be used with :vfield:`schema_only <DumpOptions.schema_only>`.
+      the positions of the sequences. Do not use it with :vfield:`schema_only <DumpOptions.schema_only>`.
 
    .. vfield:: DumpOptions.schema_only bool
 
       :vfield:`schema_only <DumpOptions.schema_only>` leaves out the rows and the positions of the sequences, so the
-      output is only the definitions. It can't be used with :vfield:`data_only <DumpOptions.data_only>`.
+      output is only the definitions. Do not use it with :vfield:`data_only <DumpOptions.data_only>`.
 
    .. vfield:: DumpOptions.no_schema bool
 
-      :vfield:`no_schema <DumpOptions.no_schema>` leaves the schema out of every name, and doesn't write CREATE SCHEMA,
-      so the output goes into the current schema of whatever loads it. Tables with
-      the same name in different schemas will have the same name in the output.
-      It can't be used with :vfield:`create_public_schema <DumpOptions.create_public_schema>`.
+      :vfield:`no_schema <DumpOptions.no_schema>` leaves the schema out of every name, and does not write CREATE
+      SCHEMA, so the output goes into the current schema of whatever loads it.
+      Tables with the same name in different schemas will have the same name in
+      the output. Do not use it with :vfield:`create_public_schema <DumpOptions.create_public_schema>`.
 
 ExternalFunction
 ~~~~~~~~~~~~~~~~
@@ -983,8 +989,8 @@ ExternalFunction
       	external_name string
       }
 
-   An :vtype:`ExternalFunction` is a function that's registered by a CREATE FUNCTION
-   (see :vfunc:`Connection.create_function`).
+   An :vtype:`ExternalFunction` is a function that :vfunc:`Connection.create_function` registers
+   from a CREATE FUNCTION.
 
    .. vfield:: ExternalFunction.name string
 
@@ -1005,8 +1011,8 @@ ExternalFunction
 
    .. vfield:: ExternalFunction.called_on_null_input bool
 
-      :vfield:`called_on_null_input <ExternalFunction.called_on_null_input>` is false for RETURNS NULL ON NULL INPUT, when the
-      function isn't called if any argument is NULL (the result is NULL).
+      :vfield:`called_on_null_input <ExternalFunction.called_on_null_input>` is false for RETURNS NULL ON NULL INPUT, when vsql
+      does not call the function if any argument is NULL (the result is NULL).
 
    .. vfield:: ExternalFunction.external_name string
 
@@ -1024,10 +1030,10 @@ FunctionContext
       	// ... private fields
       }
 
-   A :vtype:`FunctionContext` is passed to every function (including one registered with
-   :vfunc:`Connection.create_function`) when it's called. It gives the function what it
-   can know besides its arguments: the statement that's executing, the session
-   and transaction it's in, and the database itself.
+   vsql gives a :vtype:`FunctionContext` to every function (also one registered with
+   :vfunc:`Connection.create_function`) when it calls the function. The :vtype:`FunctionContext`
+   has what the function can know other than its arguments: the current
+   statement, its session and transaction, and the database itself.
 
    .. vfunc:: pub fn (ctx FunctionContext) current_timestamp() !Value
 
@@ -1037,7 +1043,7 @@ FunctionContext
 
    .. vfunc:: pub fn (ctx FunctionContext) clock_timestamp() !Value
 
-      :vfunc:`clock_timestamp <FunctionContext.clock_timestamp>` is the time now, read from the wall clock each time it's
+      :vfunc:`clock_timestamp <FunctionContext.clock_timestamp>` is the time now, read from the wall clock each time it is
       called, as a TIMESTAMP(6) WITH TIME ZONE in the session's time zone. Unlike
       :vfunc:`current_timestamp <FunctionContext.current_timestamp>`, two calls in the same statement can return different
       times. NOW() returns this.
@@ -1061,8 +1067,8 @@ FunctionContext
 
    .. vfunc:: pub fn (ctx FunctionContext) in_transaction() bool
 
-      :vfunc:`in_transaction <FunctionContext.in_transaction>` is true if the statement is in a transaction that was started
-      with START TRANSACTION, rather than being its own transaction.
+      :vfunc:`in_transaction <FunctionContext.in_transaction>` is true if the statement is in a transaction that START
+      TRANSACTION started, and false if the statement is its own transaction.
 
 Identifier
 ~~~~~~~~~~
@@ -1082,17 +1088,17 @@ Identifier
       }
 
    :vtype:`Identifier` is used to describe an object within a schema (such as a table
-   name) or a property of an object (like a column name of a table). You should
-   not instantiate this directly, instead use the appropriate
-   ``new_*_identifier()`` function.
+   name) or a property of an object (like a column name of a table). Do not
+   instantiate this directly. Instead, use the correct ``new_*_identifier()``
+   function.
 
    If you need the fully qualified (canonical) form of an identifier, use
    ``Connection.resolve_schema_identifier()``.
 
    .. vfield:: Identifier.catalog_name string
 
-      :vfield:`catalog_name <Identifier.catalog_name>` is optional. If not provided, the CURRENT_CATALOG will be
-      used.
+      :vfield:`catalog_name <Identifier.catalog_name>` is optional. If it is not given, vsql uses the
+      CURRENT_CATALOG.
 
    .. vfield:: Identifier.schema_name string
 
@@ -1100,8 +1106,8 @@ Identifier
 
    .. vfield:: Identifier.entity_name string
 
-      :vfield:`entity_name <Identifier.entity_name>` would be the table name, sequence name, etc. Something inside
-      of a schema. It is case sensitive.
+      :vfield:`entity_name <Identifier.entity_name>` is the name of something inside of a schema, such as a table
+      or sequence. It is case sensitive.
 
    .. vfield:: Identifier.sub_entity_name string
 
@@ -1109,8 +1115,8 @@ Identifier
 
    .. vfield:: Identifier.custom_id string
 
-      :vfield:`custom_id <Identifier.custom_id>` is a way to override the behavior of rendering and storage. This
-      is only used for internal identifiers.
+      :vfield:`custom_id <Identifier.custom_id>` is a way to override how the identifier is shown and stored.
+      Only internal identifiers use it.
 
    .. vfield:: Identifier.custom_typ Type
 
@@ -1119,14 +1125,14 @@ Identifier
 
    .. vfunc:: pub fn (e Identifier) storage_sql() string
 
-      :vfunc:`storage_sql <Identifier.storage_sql>` is the name as it's written in the definition of an object in the
-      file, like "PUBLIC"."foo". The catalog name is not included (just like
+      :vfunc:`storage_sql <Identifier.storage_sql>` is the name as it is written in the definition of an object in
+      the file, like "PUBLIC"."foo". The catalog name is not included (just like
       storage_id) because the catalog is the file itself.
 
    .. vfunc:: pub fn (e Identifier) str() string
 
-      str returns the identifier as it's written in SQL, with each part (catalog,
-      schema, name and column) that's set delimited if it needs to be, such as
+      str returns the identifier as it is written in SQL. Each part (catalog,
+      schema, name and column) that is set is delimited if it needs to be, such as
       ``PUBLIC."foo"``.
 
 ImplementationInfo
@@ -1187,10 +1193,10 @@ Index
       	// ... private fields
       }
 
-   An :vtype:`Index` is a copy of the values of some columns of a table, kept in order of
-   those values, with the row ID of each row. It's stored as an index object
-   (the definition) and an index entry object for each row, see "File Format" in
-   the docs.
+   An :vtype:`Index` is a copy of the values of some columns of a table, with the row ID
+   of each row. The copy is in the order of those values. It is stored as an
+   index object (the definition) and an index entry object for each row. See
+   "File Format" in the docs.
 
    .. vfield:: Index.name Identifier
 
@@ -1212,8 +1218,8 @@ Index
 
    .. vfunc:: pub fn (i Index) str() string
 
-      str returns the CREATE INDEX statement, including the ';'. It's the same as
-      the definition that's stored in the file.
+      str returns the CREATE INDEX statement, with the semicolon at the end. It is
+      the same as the definition that is stored in the file.
 
 IndexColumn
 ~~~~~~~~~~~
@@ -1240,8 +1246,8 @@ IndexColumn
 
    .. vfunc:: pub fn (c IndexColumn) str() string
 
-      str returns the column as it's written in CREATE INDEX: its name (delimited),
-      and DESC if it's in descending order.
+      str returns the column as it is written in CREATE INDEX: its name
+      (delimited), and DESC if it is in descending order.
 
 IsolationLevel
 ~~~~~~~~~~~~~~
@@ -1276,9 +1282,9 @@ Lob
       }
 
    :vtype:`Lob` reads a value of a CHARACTER LARGE OBJECT or BINARY LARGE OBJECT (or any
-   other string) without reading all of it, see :vfunc:`Row.get_lob`. A value that's
-   stored outside of its row is read until the row is changed by another
-   transaction that commits, or the connection is closed.
+   other string), but not all of it at once. See :vfunc:`Row.get_lob`. You can read a
+   value that is stored outside of its row until another transaction that
+   changes the row commits, or the connection closes.
 
    .. vfunc:: pub fn (l Lob) len() i64
 
@@ -1287,8 +1293,8 @@ Lob
    .. vfunc:: pub fn (l Lob) read_at(offset i64, mut buf []u8) !int
 
       :vfunc:`read_at <Lob.read_at>` reads the octets of the value from offset into buf, and returns how
-      many were read, which is less than buf.len at the end of the value. Only the
-      part of the value that's read is loaded.
+      many it read. That is less than buf.len at the end of the value. It loads
+      only the part of the value that it reads.
 
 PrecompiledProgram
 ~~~~~~~~~~~~~~~~~~
@@ -1309,7 +1315,7 @@ PrecompiledProgram
 
    .. vfield:: PrecompiledProgram.implied_module string
 
-      :vfield:`implied_module <PrecompiledProgram.implied_module>` is the SQL-client module that's implied by the program: its
+      :vfield:`implied_module <PrecompiledProgram.implied_module>` is the SQL-client module that the program implies: its
       SQL statements, as a module definition that :vfunc:`compile_module`\ () compiles into
       C.
 
@@ -1322,7 +1328,7 @@ PrecompiledProgram
 
       features are the Feature IDs outside of Core SQL that the program uses
       (see the SQL Flagging docs), sorted and without duplicates. The implied
-      module doesn't need the language of a module (B112).
+      module does not need the language of a module (B112).
 
 PreparedStmt
 ~~~~~~~~~~~~
@@ -1335,13 +1341,13 @@ PreparedStmt
       	// ... private fields
       }
 
-   A prepared statement is compiled and validated, but not executed. It can then
-   be executed with a value for each dynamic parameter ("?") in the statement,
-   named by its position: "?1", "?2", etc. Each invocation requires all of them
-   to be passed in.
+   A prepared statement is compiled and validated, but not executed. You can
+   then execute it with a value for each dynamic parameter ("?") in the
+   statement, named by its position: "?1", "?2" and so on. Each execution needs
+   all of them.
 
-   A prepared statement isn't deallocated when an SQL-transaction ends, so it
-   can still be executed after a COMMIT or ROLLBACK.
+   A prepared statement is not deallocated when an SQL-transaction ends, so you
+   can still execute it after a COMMIT or ROLLBACK.
 
    .. vfunc:: pub fn (mut p PreparedStmt) query(params map[string]Value) !Result
 
@@ -1351,15 +1357,15 @@ PreparedStmt
    .. vfunc:: pub fn (p PreparedStmt) dynamic_parameter_count() int
 
       :vfunc:`dynamic_parameter_count <PreparedStmt.dynamic_parameter_count>` is the number of dynamic parameters ("?") in the
-      statement. Their values are the params "?1", "?2", etc.
+      statement. Their values are the params "?1", "?2" and so on.
 
    .. vfunc:: pub fn (p PreparedStmt) dynamic_parameter_type(position int) ?Type
 
       :vfunc:`dynamic_parameter_type <PreparedStmt.dynamic_parameter_type>` is the data type of the dynamic parameter at a
-      position (starting at 1), which is determined by where it's used, such as
-      the type of the column in "x = ?". The value it's given is cast to that type.
-      It's none if the type isn't known until it has a value, which is the type of
-      that value.
+      position (the first is 1). The place where the statement uses it sets its
+      type, such as the type of the column in "x = ?". vsql casts the value that it
+      is given to that type. It is none if the type is not known until it has a
+      value, which is the type of that value.
 
    .. vfunc:: pub fn (p PreparedStmt) command_function() (string, int)
 
@@ -1367,7 +1373,7 @@ PreparedStmt
       Table 39, "SQL-statement codes" in ISO/IEC 9075-2 (the COMMAND_FUNCTION and
       DYNAMIC_FUNCTION of a diagnostics area). A query is a <dynamic select
       statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR, CREATE INDEX, DROP
-      INDEX and VACUUM aren't standard statements, so their codes are negative.
+      INDEX and VACUUM are not standard statements, so their codes are negative.
 
    .. vfunc:: pub fn (p PreparedStmt) positioned_cursor() string
 
@@ -1378,31 +1384,30 @@ PreparedStmt
    .. vfunc:: pub fn (p PreparedStmt) rollback_savepoint() string
 
       :vfunc:`rollback_savepoint <PreparedStmt.rollback_savepoint>` returns the name of the savepoint of a ROLLBACK TO
-      SAVEPOINT, or an empty string for any other statement (including a ROLLBACK
+      SAVEPOINT, or an empty string for any other statement (and for a ROLLBACK
       without TO SAVEPOINT).
 
    .. vfunc:: pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column
 
-      columns returns the columns of the result of a query, without executing it,
-      or none for a statement that doesn't return rows. Like query, params must
-      have a value for each parameter, which gives it a data type.
+      columns returns the columns of the result of a query (it does not execute
+      it), or none for a statement that does not return rows. Like query, params
+      must have a value for each parameter, which gives it a data type.
 
    .. vfunc:: pub fn (mut p PreparedStmt) resolve_names() !
 
-      :vfunc:`resolve_names <PreparedStmt.resolve_names>` raises an error for a table or column that a query, DECLARE
-      CURSOR, INSERT, UPDATE or DELETE uses but doesn't exist, since it doesn't
-      conform to the Syntax Rules. The statement isn't executed, and nothing that it
-      finds is kept. Each time it's executed, its names are resolved again, so it's
-      still valid if a table is dropped and created again (or raises the same
-      error, if it's gone).
+      :vfunc:`resolve_names <PreparedStmt.resolve_names>` raises an error for a table or column that does not exist, but
+      that a query, DECLARE CURSOR, INSERT, UPDATE or DELETE uses. Such a statement
+      does not conform to the Syntax Rules. :vfunc:`resolve_names <PreparedStmt.resolve_names>` does not execute the
+      statement, and it keeps nothing that it finds. Each execution resolves the
+      names again, so the statement is still valid if a table is dropped and
+      created again (or it raises the same error, if the table is gone).
 
-      Each dynamic parameter is a NULL here, of its type if that's been determined
-      (see ``describe_parameters``), or otherwise CHARACTER VARYING. Any other
-      error (such as for a type) may depend on the values of the dynamic
-      parameters, so it's left for when the statement is executed. A schema
-      statement (such as CREATE TABLE or DROP TABLE) is only checked when it's
-      executed. A positioned UPDATE or DELETE also uses a cursor, which may not be
-      open yet.
+      Each dynamic parameter is a NULL here, of its type if vsql knows it (see
+      ``describe_parameters``), or otherwise CHARACTER VARYING. Any other error
+      (such as for a type) can depend on the values of the dynamic parameters, so
+      it is left for when the statement executes. vsql checks a schema statement
+      (such as CREATE TABLE or DROP TABLE) only when it executes. A positioned
+      UPDATE or DELETE also uses a cursor, which may not be open yet.
 
       prepare does this, but not parse.
 
@@ -1415,7 +1420,7 @@ PreparedStmt
       that only uses Core SQL returns an empty array.
 
       The rules that depend on what a name refers to use the catalog as it is when
-      this is called. The statement isn't executed.
+      this is called. It does not execute the statement.
 
       IDs that start with "V" are features that only vsql has, such as "V001-01"
       for EXPLAIN.
@@ -1423,14 +1428,15 @@ PreparedStmt
    .. vfunc:: pub fn (mut p PreparedStmt) open_cursor(name string, hold bool, params map[string]Value) !Result
 
       :vfunc:`open_cursor <PreparedStmt.open_cursor>` executes a query, like query, and opens a cursor with the name
-      on its result. It's the same as a DECLARE CURSOR (that is holdable if hold is
-      true) and OPEN, so a positioned DELETE or UPDATE (WHERE CURRENT OF name) can
-      change the row that the cursor is on (see :vfunc:`Connection.position_cursor`). The
-      cursor must be removed with :vfunc:`Connection.remove_cursor` when it's closed. This
-      is the cursor of a dynamic select statement in the SQL/CLI (libvsql).
+      on its result. It is the same as a DECLARE CURSOR and OPEN (the cursor is
+      holdable if hold is true). So a positioned DELETE or UPDATE (WHERE CURRENT OF
+      name) can change the row that the cursor is on (see
+      :vfunc:`Connection.position_cursor`). Use :vfunc:`Connection.remove_cursor` to remove the
+      cursor when it is closed. This is the cursor of a dynamic select statement in
+      the SQL/CLI (libvsql).
 
-      The cursor is closed when the transaction ends (a holdable cursor stays open
-      after a commit), so it must be opened in a transaction. The statement must
+      The cursor closes when the transaction ends (a holdable cursor stays open
+      after a commit), so open it in a transaction. The statement must
       be a query, which can end with an <updatability clause> (FOR READ ONLY, or
       FOR UPDATE with an optional list of the columns that a positioned UPDATE can
       set). Without one, the cursor is updatable if the query is simply updatable
@@ -1456,7 +1462,7 @@ Result
 
    A :vtype:`Result` contains zero or more rows returned from a query.
 
-   See :vfunc:`next <Result.next>`\ () for an example on iterating rows in a :vtype:`Result`.
+   See :vfunc:`next <Result.next>`\ () for an example of how to iterate over the rows of a :vtype:`Result`.
 
    .. vfield:: Result.columns []Column
 
@@ -1473,13 +1479,13 @@ Result
 
    .. vfield:: Result.msg string
 
-      msg is the status of a statement that doesn't return rows, such as
+      msg is the status of a statement that does not return rows, such as
       "CREATE TABLE 1" or "INSERT 3". It is empty for a query, and a statement
       with a msg has no columns or rows.
 
    .. vfunc:: pub fn (mut r Result) next() ?Row
 
-      next provides the iteration for V, use it like::
+      next gives the iteration for V. Use it like::
 
         for row in result { }
 
@@ -1492,41 +1498,41 @@ Row
 
    .. vfunc:: pub fn (r Row) get_null(name string) !bool
 
-      :vfunc:`get_null <Row.get_null>` will return true if the column name is NULL. An error will be
-      returned if the column does not exist.
+      :vfunc:`get_null <Row.get_null>` returns true if the column name is NULL. It returns an error if the
+      column does not exist.
 
    .. vfunc:: pub fn (r Row) get_f64(name string) !f64
 
-      :vfunc:`get_f64 <Row.get_f64>` will only work for columns that are numerical (DOUBLE PRECISION,
-      FLOAT, REAL, etc). If the value is NULL, 0 will be returned. See :vfunc:`get_null <Row.get_null>`\ ().
+      :vfunc:`get_f64 <Row.get_f64>` only works for columns that are numerical (DOUBLE PRECISION, FLOAT,
+      REAL and other numeric types). If the value is NULL, it returns 0. See
+      :vfunc:`get_null <Row.get_null>`\ ().
 
    .. vfunc:: pub fn (r Row) get_int(name string) !int
 
-      :vfunc:`get_int <Row.get_int>` will only work for columns that are integers (SMALLINT, INTEGER or
-      BIGINT). If the value is NULL, 0 will be returned. See :vfunc:`get_null <Row.get_null>`\ ().
+      :vfunc:`get_int <Row.get_int>` only works for columns that are integers (SMALLINT, INTEGER or
+      BIGINT). If the value is NULL, it returns 0. See :vfunc:`get_null <Row.get_null>`\ ().
 
    .. vfunc:: pub fn (r Row) get_string(name string) !string
 
-      :vfunc:`get_string <Row.get_string>` is the most flexible getter and will try to coerce the value
-      (including non-strings like numbers, booleans, NULL, etc) into some kind of
+      :vfunc:`get_string <Row.get_string>` is the most flexible getter. It tries to coerce the value (also
+      values that are not strings, such as numbers, booleans and NULL) into a
       string.
 
-      An error is returned if the column does not exist, or if it's a large value
-      (see :vfunc:`get_lob <Row.get_lob>`) that can't be read anymore.
+      It returns an error if the column does not exist, or if it is a large value
+      (see :vfunc:`get_lob <Row.get_lob>`) that vsql cannot read anymore.
 
    .. vfunc:: pub fn (r Row) get_lob(name string) !Lob
 
       :vfunc:`get_lob <Row.get_lob>` returns a reader for a character string or binary string value, which
-      only reads the part of the value that's asked for. It's meant for a CHARACTER
-      LARGE OBJECT or BINARY LARGE OBJECT, which isn't read with the row when it's
-      long (only when it's used), but any string can be read this way.
+      only reads the part of the value that you ask for. It is for a CHARACTER
+      LARGE OBJECT or BINARY LARGE OBJECT, which vsql does not read with the row
+      when it is long (only when it is used). But you can read any string this way.
 
    .. vfunc:: pub fn (r Row) get_bool(name string) !Boolean
 
-      :vfunc:`get_bool <Row.get_bool>` only works on a BOOLEAN value. If the column permits NULL values it
-      will be represented as UNKNOWN.
+      :vfunc:`get_bool <Row.get_bool>` only works on a BOOLEAN value. A NULL value is UNKNOWN.
 
-      An error is returned if the type is not a BOOLEAN or the column name does not
+      It returns an error if the type is not a BOOLEAN, or the column name does not
       exist.
 
    .. vfunc:: pub fn (r Row) get_column(column Column) !Value
@@ -1536,8 +1542,8 @@ Row
 
    .. vfunc:: pub fn (r Row) get(name string) !Value
 
-      get returns the value of a column. It's an error if the column doesn't exist,
-      which suggests a column with the same name in a different case.
+      get returns the value of a column. It is an error if the column does not
+      exist. The error suggests a column with the same name in a different case.
 
 SQLType
 ~~~~~~~
@@ -1596,7 +1602,7 @@ Schema
    .. vfield:: Schema.is_virtual bool
 
       :vfield:`is_virtual <Schema.is_virtual>` is true for a virtual schema, such as INFORMATION_SCHEMA, which
-      only has virtual tables. It isn't stored in the file.
+      only has virtual tables. It is not stored in the file.
 
 Sequence
 ~~~~~~~~
@@ -1633,21 +1639,21 @@ Sequence
    .. vfield:: Sequence.typ Type
 
       typ is the data type of the values, which is an exact numeric type with a
-      scale of 0 (zero). It's BIGINT unless the sequence was created with
+      scale of 0 (zero). It is BIGINT unless the sequence was created with
       "AS <data type>". Values are always kept as an i64, so a NUMERIC or
       DECIMAL with a larger precision is still limited to the range of a BIGINT.
 
    .. vfield:: Sequence.start_value i64
 
-      :vfield:`start_value <Sequence.start_value>` is the START WITH value. If START WITH isn't given, it's the
-      minimum value (or the maximum value for a descending sequence), which is 1
-      (or -1) without a MINVALUE (or MAXVALUE). It's used by "ALTER SEQUENCE ...
-      RESTART".
+      :vfield:`start_value <Sequence.start_value>` is the START WITH value. If START WITH is not given, it is
+      the minimum value (or the maximum value for a descending sequence), which
+      is 1 (or -1) without a MINVALUE (or MAXVALUE). "ALTER SEQUENCE ...
+      RESTART" uses it.
 
    .. vfield:: Sequence.current_value i64
 
-      :vfield:`current_value <Sequence.current_value>` is the current value before it is incremented by
-      "NEXT VALUE FOR".
+      :vfield:`current_value <Sequence.current_value>` is the current value, before "NEXT VALUE FOR" increments
+      it.
 
    .. vfield:: Sequence.increment_by i64
 
@@ -1655,8 +1661,8 @@ Sequence
 
    .. vfield:: Sequence.cycle bool
 
-      cycle allows the sequence to repeat once MAXVALUE is reached. By default it
-      is not enabled.
+      cycle lets the sequence repeat after it reaches MAXVALUE. It is off by
+      default.
 
    .. vfield:: Sequence.has_min_value bool
 
@@ -1665,8 +1671,8 @@ Sequence
 
    .. vfield:: Sequence.min_value i64
 
-      :vfield:`min_value <Sequence.min_value>` is the smallest inclusive value allowed for the sequence. The
-      MINVALUE is optional.
+      :vfield:`min_value <Sequence.min_value>` is the smallest permitted value of the sequence (inclusive).
+      The MINVALUE is optional.
 
    .. vfield:: Sequence.has_max_value bool
 
@@ -1675,20 +1681,21 @@ Sequence
 
    .. vfield:: Sequence.max_value i64
 
-      :vfield:`max_value <Sequence.max_value>` is the largest inclusive value allowed for the sequence. The
+      :vfield:`max_value <Sequence.max_value>` is the largest permitted value of the sequence (inclusive). The
       MAXVALUE is optional.
 
    .. vfunc:: pub fn (s Sequence) str() string
 
-      str returns the CREATE SEQUENCE definition (including the ';') like::
+      str returns the CREATE SEQUENCE definition (with the semicolon at the end)
+      like::
 
         CREATE SEQUENCE "PUBLIC"."foo" START WITH 12 MINVALUE 10;
 
    .. vfunc:: pub fn (s Sequence) next_value() ?i64
 
       :vfunc:`next_value <Sequence.next_value>` returns the value that "NEXT VALUE FOR" will return next, or none
-      if the sequence has gone past its limit. In that case "NEXT VALUE FOR" will
-      either start again (CYCLE) or raise an error.
+      if the sequence went past its limit. Then "NEXT VALUE FOR" either starts
+      again (CYCLE) or raises an error.
 
       ISO/IEC 9075-2:2023, 9.35, Generation of the next value of a sequence generator, General Rules, 3
 
@@ -1712,17 +1719,17 @@ Server
 
    .. vfunc:: pub fn (mut s Server) listen() !
 
-      listen starts listening on the port, but clients aren't accepted until
-      :vfunc:`serve <Server.serve>`\ () is called.
+      listen starts to listen on the port, but the server does not accept clients
+      until you call :vfunc:`serve <Server.serve>`\ ().
 
    .. vfunc:: pub fn (s &Server) address() !string
 
-      address is the address and port the server is listening on, such as
+      address is the address and port that the server listens on, such as
       "127.0.0.1:3210" or "[::]:3210".
 
    .. vfunc:: pub fn (s &Server) port() !int
 
-      port is the port the server is listening on, which is only known after
+      port is the port that the server listens on, which is only known after
       :vfunc:`listen <Server.listen>`\ () when :vfield:`ServerOptions.port` is 0.
 
    .. vfunc:: pub fn (mut s Server) serve() !
@@ -1763,14 +1770,15 @@ ServerOptions
 
    .. vfield:: ServerOptions.host string
 
-      host is the address to listen on. If it's empty, ``127.0.0.1`` is used,
-      which only accepts clients on the same machine. Use ``0.0.0.0`` (every IPv4
-      interface) or ``::`` (every interface) to accept clients from other
-      machines. An IPv6 address doesn't need brackets.
+      host is the address to listen on. If it is empty, the server uses
+      ``127.0.0.1``, which only accepts clients on the same machine. Use
+      ``0.0.0.0`` (every IPv4 interface) or ``::`` (every interface) to accept
+      clients from other machines. An IPv6 address does not need brackets.
 
    .. vfield:: ServerOptions.port int
 
-      port to listen on. If it's 0, any free port is used, see :vfunc:`Server.port`\ ().
+      port to listen on. If it is 0, the server uses any free port, see
+      :vfunc:`Server.port`\ ().
 
    .. vfield:: ServerOptions.verbose bool
 
@@ -1778,33 +1786,33 @@ ServerOptions
 
    .. vfield:: ServerOptions.connect ConnectFn = unsafe { nil }
 
-      connect opens the database for each client, instead of :vfield:`db_file <ServerOptions.db_file>`. This can
-      be used to configure the connection (such as with :vfunc:`Connection.create_function`), or
-      to choose the database from the name the client connected with. The
+      connect opens the database for each client, instead of :vfield:`db_file <ServerOptions.db_file>`. Use it to
+      configure the connection (such as with :vfunc:`Connection.create_function`), or to
+      choose the database from the name that the client connected with. The
       server closes the connection when the client disconnects.
 
    .. vfield:: ServerOptions.select_without_from bool
 
       :vfield:`select_without_from <ServerOptions.select_without_from>` adds "FROM singlerow" to a query that has a SELECT
-      but no FROM, which isn't valid SQL but is sent by many PostgreSQL clients.
-      The singlerow table is created if it doesn't exist.
+      but no FROM. This is not valid SQL, but many PostgreSQL clients send it.
+      The server creates the singlerow table if it does not exist.
 
    .. vfield:: ServerOptions.ignore_pg_set bool
 
       :vfield:`ignore_pg_set <ServerOptions.ignore_pg_set>` replies "SET" to a PostgreSQL SET of a run-time parameter,
-      such as "SET LOCAL search_path TO public", without running it. These
-      aren't valid SQL but are sent by many PostgreSQL clients. A SET of
+      such as "SET LOCAL search_path TO public", but does not run it. These are
+      not valid SQL, but many PostgreSQL clients send them. A SET of
       anything in the SQL standard (such as SET SCHEMA) still runs.
 
    .. vfield:: ServerOptions.rewrite_pg_syntax bool
 
       :vfield:`rewrite_pg_syntax <ServerOptions.rewrite_pg_syntax>` changes the PostgreSQL syntax that clients use to read the
-      system catalog (such as ``pg_class``) into SQL before it's run.
+      system catalog (such as ``pg_class``) into SQL before it runs.
 
    .. vfield:: ServerOptions.lower_case_names bool
 
       :vfield:`lower_case_names <ServerOptions.lower_case_names>` sends the name of a column in lower case if it has no
-      lower case letters (such as a name that wasn't quoted), like PostgreSQL
+      lower case letters (such as a name that was not quoted), like PostgreSQL
       does. Clients find the columns of their catalog queries by these names.
 
 SizingItem
@@ -1836,7 +1844,7 @@ SizingItem
    .. vfield:: SizingItem.supported_value ?int
 
       :vfield:`supported_value <SizingItem.supported_value>` is the SUPPORTED_VALUE: the maximum, 0 (zero) if there
-      isn't one, or none if it doesn't apply.
+      is no maximum, or none if it does not apply.
 
    .. vfield:: SizingItem.comments string
 
@@ -1868,7 +1876,8 @@ StatementRange
 
    .. vfield:: StatementRange.first int
 
-      first is the position of the first thing that isn't white space or a comment.
+      first is the position of the first thing that is not white space or a
+      comment.
 
 Table
 ~~~~~
@@ -1890,7 +1899,7 @@ Table
 
    .. vfield:: Table.name Identifier
 
-      name is the name of the table, including the schema.
+      name is the name of the table, with the schema.
 
    .. vfield:: Table.columns Columns
 
@@ -1899,12 +1908,12 @@ Table
    .. vfield:: Table.primary_key []string
 
       :vfield:`primary_key <Table.primary_key>` are the names of the columns of the PRIMARY KEY, in order, or
-      empty if the table doesn't have one.
+      empty if the table does not have one.
 
    .. vfield:: Table.is_virtual bool
 
       :vfield:`is_virtual <Table.is_virtual>` is true for a virtual table (such as the views of the
-      INFORMATION_SCHEMA), which isn't stored in the file.
+      INFORMATION_SCHEMA), which is not stored in the file.
 
    .. vfunc:: pub fn (t Table) column_names() []string
 
@@ -1916,8 +1925,8 @@ Table
 
    .. vfunc:: pub fn (t Table) str() string
 
-      str returns the CREATE TABLE statement, including the ';'. It's the same as
-      the definition that's stored in the file.
+      str returns the CREATE TABLE statement, with the semicolon at the end. It is
+      the same as the definition that is stored in the file.
 
 Time
 ~~~~
@@ -1933,8 +1942,8 @@ Time
       	t time.Time
       }
 
-   :vtype:`Time` is the internal way that time is represented and provides other
-   conversions such as to/from storage and to/from V's native ``time.Time``.
+   :vtype:`Time` is the internal representation of time. It gives other conversions,
+   such as to/from storage and to/from V's native ``time.Time``.
 
    .. vfield:: Time.typ Type
 
@@ -1960,12 +1969,12 @@ Timer
       }
 
    :vtype:`Timer` uses the monotonic clock, which is much cheaper to read than the time
-   of day (``time.now()`` and subtracting two ``time.Time`` both look up the
-   local time zone).
+   of day (``time.now()`` and the difference of two ``time.Time`` both look up
+   the local time zone).
 
    .. vfunc:: pub fn (t Timer) elapsed() time.Duration
 
-      elapsed is how long it's been since the timer was started.
+      elapsed is the time since the timer started.
 
 Type
 ~~~~
@@ -2046,7 +2055,7 @@ Value
 
    .. vfield:: Value.is_null bool
 
-      :vfield:`is_null <Value.is_null>` is true for NULL, for every type (including BOOLEAN, where NULL is
+      :vfield:`is_null <Value.is_null>` is true for NULL, for every type (also BOOLEAN, where NULL is
       UNKNOWN).
 
    .. vfield:: Value.v InternalValue
@@ -2056,13 +2065,13 @@ Value
 
    .. vfunc:: pub fn (v Value) literal() string
 
-      literal returns the value as an SQL literal that results in the same value
-      when it's used in a statement, such as 'it''s' or DATE '2022-06-30'.
+      literal returns the value as an SQL literal that gives the same value in a
+      statement, such as ``'it''s'`` or ``DATE '2022-06-30'``.
 
    .. vfunc:: pub fn (v Value) str() string
 
-      str is the string representation of the value. Different types will have
-      different formatting. The null value is NULL (or UNKNOWN for a BOOLEAN),
+      str is the string representation of the value. Each type has its own
+      format. The null value is NULL (or UNKNOWN for a BOOLEAN),
       which is how "vsql cli" shows it.
 
    .. vfunc:: pub fn (v Value) bool_value() Boolean
@@ -2071,21 +2080,21 @@ Value
 
    .. vfunc:: pub fn (v Value) int_value() i64
 
-      :vfunc:`int_value <Value.int_value>` is the value of a type that's stored as an integer (see
+      :vfunc:`int_value <Value.int_value>` is the value of a type that is stored as an integer (see
       :vfunc:`Type.uses_int`), such as an INTEGER.
 
    .. vfunc:: pub fn (v Value) f64_value() f64
 
-      :vfunc:`f64_value <Value.f64_value>` is the value of a type that's stored as an f64 (see :vfunc:`Type.uses_f64`),
-      such as a DOUBLE PRECISION.
+      :vfunc:`f64_value <Value.f64_value>` is the value of a type that is stored as an f64 (see
+      :vfunc:`Type.uses_f64`), such as a DOUBLE PRECISION.
 
    .. vfunc:: pub fn (v Value) string_value() string
 
-      :vfunc:`string_value <Value.string_value>` is the value of a character string or binary string. A large
-      value (see ``LargeValue``) is read the first time, and is empty if it can't
-      be read, such as when the row was changed by another transaction that
-      committed before it was read. :vfunc:`Row.get_string` and :vfunc:`Row.get_lob` return that
-      error instead.
+      :vfunc:`string_value <Value.string_value>` is the value of a character string or binary string. vsql reads
+      a large value (see ``LargeValue``) the first time. The value is empty if vsql
+      cannot read it, such as when another transaction changed the row and
+      committed before the read. :vfunc:`Row.get_string` and :vfunc:`Row.get_lob` return that error
+      instead.
 
    .. vfunc:: pub fn (v Value) time_value() Time
 
@@ -2107,8 +2116,8 @@ VirtualTable
       	// ... private fields
       }
 
-   A :vtype:`VirtualTable` is what the function that provides the rows of a virtual table
-   (see :vfunc:`Connection.create_virtual_table`) is called with. It adds the rows with
+   A :vtype:`VirtualTable` is the argument of the function that gives the rows of a
+   virtual table (see :vfunc:`Connection.create_virtual_table`). It adds the rows with
    :vfunc:`next_values <VirtualTable.next_values>`, and ends the table with :vfunc:`done <VirtualTable.done>`\ ().
 
    .. vfunc:: pub fn (mut v VirtualTable) next_values(values []Value)
@@ -2119,8 +2128,8 @@ VirtualTable
 
    .. vfunc:: pub fn (mut v VirtualTable) done()
 
-      done ends the table, so the function isn't called again until the table is
-      read again. The rows that were added are still used.
+      done ends the table, so vsql does not call the function again until the
+      table is read again. The rows that it added are still used.
 
    .. vfunc:: pub fn (v VirtualTable) table() Table
 
@@ -2153,9 +2162,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState01001` is SQLSTATE 01001, cursor operation conflict (warning): the row
-   that a statement changes has also been changed by another statement while a
-   cursor is open. cursor_name is the cursor that caused it.
+   :vtype:`SQLState01001` is SQLSTATE 01001, cursor operation conflict (a warning). A
+   statement changes a row that another statement also changed while a cursor
+   is open. cursor_name is the cursor that caused it.
 
    ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.e
 
@@ -2170,7 +2179,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       }
 
    :vtype:`SQLState01003` is SQLSTATE 01003, null value eliminated in set function
-   (warning).
+   (a warning).
 
    See :ref:`01003 <sqlstate:\`\`01003\`\` null value eliminated in set function>` for when it's raised.
 
@@ -2182,8 +2191,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState01004` is SQLSTATE 01004, warning: string data, right truncation. A
-   CAST removed characters that weren't spaces.
+   :vtype:`SQLState01004` is SQLSTATE 01004, string data, right truncation (a warning). A
+   CAST removed characters that were not spaces.
 
    See :ref:`01004 <sqlstate:\`\`01004\`\` string data, right truncation>` for when it's raised.
 
@@ -2195,7 +2204,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState01012` is SQLSTATE 01012, warning: invalid number of conditions.
+   :vtype:`SQLState01012` is SQLSTATE 01012, invalid number of conditions (a warning).
 
    See :ref:`01012 <sqlstate:\`\`01012\`\` invalid number of conditions>` for when it's raised.
 
@@ -2208,7 +2217,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       }
 
    :vtype:`SQLState02000` is SQLSTATE 02000, no data (a completion condition, not an
-   error): an UPDATE or DELETE didn't match any rows.
+   error): an UPDATE or DELETE did not match any rows.
 
    See :ref:`02000 <sqlstate:\`\`02000\`\` no data>` for when it's raised.
 
@@ -2220,8 +2229,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState07006` is SQLSTATE 07006, restricted data type attribute violation:
-   the value of a dynamic parameter can't be cast to the data type of the
+   :vtype:`SQLState07006` is SQLSTATE 07006, restricted data type attribute violation.
+   vsql cannot cast the value of a dynamic parameter to the data type of the
    dynamic parameter.
 
    ISO/IEC 9075-2:2023, 20.11, <input using clause>, General Rules, 6.c.ii.2.A
@@ -2298,9 +2307,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState0F001` is SQLSTATE 0F001, invalid LOB locator: a large value can't be
-   read, because the version of the row that had it was removed after a
-   transaction that changed the row committed.
+   :vtype:`SQLState0F001` is SQLSTATE 0F001, invalid LOB locator: vsql cannot read a
+   large value. A transaction that changed the row committed, and then vsql
+   removed the version of the row that had the value.
 
    See :ref:`0F001 <sqlstate:\`\`0F001\`\` invalid LOB locator>` for when it's raised.
 
@@ -2350,8 +2359,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState22006` is SQLSTATE 22006, invalid interval format: a character string
-   that's cast to an interval isn't an interval literal or an <unquoted interval
+   :vtype:`SQLState22006` is SQLSTATE 22006, invalid interval format. A character string
+   cast to an interval is not an interval literal, or an <unquoted interval
    string> of its type.
 
    See :ref:`22006 <sqlstate:\`\`22006\`\` invalid interval format>` for when it's raised.
@@ -2376,8 +2385,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState22008` is SQLSTATE 22008, datetime field overflow: datetime arithmetic
-   gives a date that doesn't exist (such as 2021-02-31), or a year that isn't
+   :vtype:`SQLState22008` is SQLSTATE 22008, datetime field overflow. Datetime arithmetic
+   gives a date that does not exist (such as 2021-02-31), or a year that is not
    between 1 and 9999.
 
    See :ref:`22008 <sqlstate:\`\`22008\`\` datetime field overflow>` for when it's raised.
@@ -2404,7 +2413,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       }
 
    :vtype:`SQLState2200B` is SQLSTATE 2200B, escape character conflict: the ESCAPE of a
-   SIMILAR TO is ":" and the pattern has a character class such as "[:ALPHA:]".
+   SIMILAR TO is ":" and the pattern has a character class, such as "[:ALPHA:]".
 
    See :ref:`2200B <sqlstate:\`\`2200B\`\` escape character conflict>` for when it's raised.
 
@@ -2416,7 +2425,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState2200C` is SQLSTATE 2200C, invalid use of escape character: the ESCAPE
+   :vtype:`SQLState2200C` is SQLSTATE 2200C, invalid use of escape character. The ESCAPE
    of a SIMILAR TO is a special character, and the pattern uses it other than to
    escape a character.
 
@@ -2431,7 +2440,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       }
 
    :vtype:`SQLState2200D` is SQLSTATE 2200D, invalid escape octet: the ESCAPE of a LIKE
-   of binary strings isn't one octet.
+   of binary strings is not one octet.
 
    See :ref:`2200D <sqlstate:\`\`2200D\`\` invalid escape octet>` for when it's raised.
 
@@ -2456,7 +2465,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       }
 
    :vtype:`SQLState2200P` is SQLSTATE 2200P, interval value out of range: the SUM or AVG
-   of intervals doesn't fit in an interval.
+   of intervals does not fit in an interval.
 
    See :ref:`2200P <sqlstate:\`\`2200P\`\` interval value out of range>` for when it's raised.
 
@@ -2519,7 +2528,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       }
 
    :vtype:`SQLState22019` is SQLSTATE 22019, invalid escape character: the ESCAPE of a
-   LIKE isn't exactly one character.
+   LIKE is not exactly one character.
 
    See :ref:`22019 <sqlstate:\`\`22019\`\` invalid escape character>` for when it's raised.
 
@@ -2603,9 +2612,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState22023` is SQLSTATE 22023, invalid parameter value: an argument of a
-   function isn't one it accepts, such as CHR of a number that isn't a Unicode
-   code point.
+   :vtype:`SQLState22023` is SQLSTATE 22023, invalid parameter value. An argument of a
+   function is not one that it accepts, such as CHR of a number that is not a
+   Unicode code point.
 
    See :ref:`22023 <sqlstate:\`\`22023\`\` invalid parameter value>` for when it's raised.
 
@@ -2617,8 +2626,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState22025` is SQLSTATE 22025, invalid escape sequence: the escape
-   character in a LIKE pattern isn't followed by "%", "_" or itself.
+   :vtype:`SQLState22025` is SQLSTATE 22025, invalid escape sequence: in a LIKE pattern,
+   the character after the escape character is not "%", "_" or the escape
+   character.
 
    See :ref:`22025 <sqlstate:\`\`22025\`\` invalid escape sequence>` for when it's raised.
 
@@ -2714,9 +2724,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState24000` is SQLSTATE 24000, invalid cursor state: a cursor isn't in the
-   right state for a statement, such as a FETCH of a cursor that isn't open.
-   cursor_name is that cursor.
+   :vtype:`SQLState24000` is SQLSTATE 24000, invalid cursor state: a cursor is not in the
+   right state for a statement. An example is a FETCH of a cursor that is not
+   open. cursor_name is that cursor.
 
    See :ref:`24000 <sqlstate:\`\`24000\`\` invalid cursor state>` for when it's raised.
 
@@ -2817,9 +2827,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState27000` is SQLSTATE 27000, triggered data change violation: a
-   referential action changes a column of a row that the same statement already
-   changed to a different value, or deletes a row that it changed.
+   :vtype:`SQLState27000` is SQLSTATE 27000, triggered data change violation. A
+   referential action deletes a row that the same statement changed. Or, it
+   changes a column that the statement changed, to a different value.
 
    See :ref:`27000 <sqlstate:\`\`27000\`\` triggered data change violation>` for when it's raised.
 
@@ -2883,9 +2893,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState34000` is SQLSTATE 34000, invalid cursor name: there isn't a cursor
-   with the name, or it can't be used by a statement (such as a positioned
-   DELETE of a cursor that isn't updatable).
+   :vtype:`SQLState34000` is SQLSTATE 34000, invalid cursor name: there is no cursor with
+   the name, or a statement cannot use it (such as a positioned DELETE of a
+   cursor that is not updatable).
 
    See :ref:`34000 <sqlstate:\`\`34000\`\` invalid cursor name>` for when it's raised.
 
@@ -2979,9 +2989,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       }
 
    :vtype:`SQLState40V01` is SQLSTATE 40V01, transaction rollback: an error other than a
-   constraint that isn't satisfied prevented a COMMIT. The subclass is
-   implementation-defined, and a subclass that starts with V isn't reserved by
-   the standard.
+   constraint that is not satisfied prevented a COMMIT. The subclass is
+   implementation-defined, and the standard does not reserve a subclass that
+   starts with V.
 
    See :ref:`40V01 <sqlstate:\`\`40V01\`\` transaction rollback>` for when it's raised.
 
@@ -2993,8 +3003,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState42501` is SQLSTATE 42501, insufficient privilege, such as changing the
-   INFORMATION_SCHEMA.
+   :vtype:`SQLState42501` is SQLSTATE 42501, insufficient privilege, such as a change to
+   the INFORMATION_SCHEMA.
 
    See :ref:`42501 <sqlstate:\`\`42501\`\` insufficient privilege>` for when it's raised.
 
@@ -3019,8 +3029,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState42602` is SQLSTATE 42602, invalid name, such as an identifier passed
-   to the API that can't be parsed.
+   :vtype:`SQLState42602` is SQLSTATE 42602, invalid name, such as an identifier given to
+   the API that vsql cannot parse.
 
    See :ref:`42602 <sqlstate:\`\`42602\`\` invalid name>` for when it's raised.
 
@@ -3051,7 +3061,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       }
 
    :vtype:`SQLState42703` is SQLSTATE 42703, column does not exist. table is the table
-   (if it's a table in a schema) that doesn't have the column, with the column
+   (if it is a table in a schema) that does not have the column, with the column
    as its sub_entity_name (see :vfunc:`condition_table`).
 
    See :ref:`42703 <sqlstate:\`\`42703\`\` column does not exist>` for when it's raised.
@@ -3192,8 +3202,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState428C9` is SQLSTATE 428C9, generated always (an identity column that is
-   GENERATED ALWAYS can only be assigned DEFAULT).
+   :vtype:`SQLState428C9` is SQLSTATE 428C9, generated always: an INSERT or UPDATE can
+   only set an identity column that is GENERATED ALWAYS to DEFAULT.
 
    See :ref:`428C9 <sqlstate:\`\`428C9\`\` generated always>` for when it's raised.
 
@@ -3220,7 +3230,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    .. vfield:: SQLState42P01.entity_name string
 
-      :vfield:`entity_name <SQLState42P01.entity_name>` is the table name, sequence name, etc
+      :vfield:`entity_name <SQLState42P01.entity_name>` is the name of the table or sequence.
 
 .. vtype:: pub struct SQLState42P02
 
@@ -3248,8 +3258,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState42P03` is SQLSTATE 42P03, duplicate cursor: a cursor has already been
-   declared with the name.
+   :vtype:`SQLState42P03` is SQLSTATE 42P03, duplicate cursor: a cursor with the name
+   already exists.
 
    See :ref:`42P03 <sqlstate:\`\`42P03\`\` duplicate cursor>` for when it's raised.
 
@@ -3308,7 +3318,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    .. vfield:: SQLState42P07.entity_name string
 
-      :vfield:`entity_name <SQLState42P07.entity_name>` is the table name, sequence name, etc
+      :vfield:`entity_name <SQLState42P07.entity_name>` is the name of the table or sequence.
 
 .. vtype:: pub struct SQLState42P10
 
@@ -3336,9 +3346,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState44000` is SQLSTATE 44000, with check option violation: a row that was
-   inserted or changed through a view with CHECK OPTION can't be seen through
-   the view. table is the view.
+   :vtype:`SQLState44000` is SQLSTATE 44000, with check option violation. A view has
+   CHECK OPTION, and it does not show a row that a statement inserted or changed
+   through it. table is the view.
 
    See :ref:`44000 <sqlstate:\`\`44000\`\` with check option violation>` for when it's raised.
 
@@ -3353,7 +3363,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       }
 
    :vtype:`SQLState54000` is SQLSTATE 54000, program limit exceeded, such as a key that
-   doesn't fit in a page.
+   does not fit in a page.
 
    See :ref:`54000 <sqlstate:\`\`54000\`\` program limit exceeded>` for when it's raised.
 
@@ -3391,8 +3401,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState57014` is SQLSTATE 57014, query canceled: the statement was stopped by
-   :vfunc:`Connection.cancel`.
+   :vtype:`SQLState57014` is SQLSTATE 57014, query canceled: :vfunc:`Connection.cancel` stopped
+   the statement.
 
    See :ref:`57014 <sqlstate:\`\`57014\`\` query canceled>` for when it's raised.
 
@@ -3404,8 +3414,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState58030` is SQLSTATE 58030, io error: reading, writing or locking a file
-   failed.
+   :vtype:`SQLState58030` is SQLSTATE 58030, io error: vsql could not read, write or lock
+   a file.
 
    See :ref:`58030 <sqlstate:\`\`58030\`\` io error>` for when it's raised.
 
@@ -3417,8 +3427,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLStateXX000` is SQLSTATE XX000, internal error: something that can't happen,
-   unless there's a bug in vsql.
+   :vtype:`SQLStateXX000` is SQLSTATE XX000, internal error: something that cannot
+   happen, unless there is a bug in vsql.
 
    See :ref:`XX000 <sqlstate:\`\`XX000\`\` internal error>` for when it's raised.
 
@@ -3430,7 +3440,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLStateXX001` is SQLSTATE XX001, data corrupted: a file isn't a vsql
+   :vtype:`SQLStateXX001` is SQLSTATE XX001, data corrupted: a file is not a vsql
    database, or its contents are not valid.
 
    See :ref:`XX001 <sqlstate:\`\`XX001\`\` data corrupted>` for when it's raised.

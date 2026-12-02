@@ -1,29 +1,31 @@
-// v004_vacuum_analyze.v contains VACUUM ANALYZE, which isn't part of the standard.
-// It finds out how much of the database files the objects take, and what each
-// mode of VACUUM would make them, without changing anything.
+// v004_vacuum_analyze.v contains VACUUM ANALYZE, which is not part of the
+// standard. It calculates the space that the objects use in the database
+// files, and the result of each mode of VACUUM. It does not change data.
 
 module vsql
 
 import time
 
 // AnalyzeCounts are the leaf pages and objects of one object (see
-// vacuum_object), or of every leaf page of the file.
+// vacuum_object), or of all of the leaf pages of the file.
 struct AnalyzeCounts {
 mut:
 	pages            int
 	used_bytes       i64
 	versions         int
 	expired_versions int
-	// pages_freed are the pages that COMPACT would leave empty, and
-	// pages_after_full are the leaf pages that FULL would put the objects in.
+	// pages_freed is the number of pages that COMPACT makes empty.
+	// pages_after_full is the number of leaf pages that FULL puts the objects
+	// in.
 	pages_freed      int
 	pages_after_full int
-	// last_key is the first key of the last page of the object that was read.
+	// last_key is the first key of the last page of the object that VACUUM
+	// ANALYZE read.
 	last_key []u8
 }
 
-// AnalyzeLevel is one level of the B-tree that FULL would build (the leaves are
-// level 0), and its last page so far.
+// AnalyzeLevel is one level of the B-tree that FULL makes (the leaves are level
+// 0), and its last page until now.
 struct AnalyzeLevel {
 mut:
 	pages     int
@@ -34,10 +36,11 @@ mut:
 	last_len  int
 }
 
-// AnalyzeFill is the B-tree that FULL would build (see Storage.vacuum), without
-// building it. Every object is added in order, which fills each page before the
-// next (see fill_objects), and each new page adds a pointer to the level above
-// it, once a level has more than one page.
+// AnalyzeFill calculates the size of the B-tree that FULL makes (see
+// Storage.vacuum), but it does not make the B-tree. It adds each object in
+// order, which fills each page before the next page (see fill_objects). When a
+// level has more than one page, each new page adds a pointer to the level above
+// it.
 struct AnalyzeFill {
 mut:
 	max    int
@@ -45,7 +48,7 @@ mut:
 }
 
 // add adds an object (or a pointer, above level 0), and returns true if it
-// starts a new page. Like fill_objects, two versions of the same key are kept
+// starts a new page. Like fill_objects, it keeps two versions of the same key
 // on the same page when they fit.
 fn (mut f AnalyzeFill) add(level int, key []u8, length int) bool {
 	for f.levels.len <= level {
@@ -86,7 +89,7 @@ fn (mut f AnalyzeFill) add(level int, key []u8, length int) bool {
 	return new_page
 }
 
-// total is every page of the B-tree.
+// total is the number of pages of the B-tree.
 fn (f AnalyzeFill) total() int {
 	mut total := 0
 	for level in f.levels {
@@ -100,10 +103,11 @@ fn analyze_pointer_length(key []u8) int {
 	return new_page_object(key, 0, 0, []u8{len: 4}).length()
 }
 
-// VacuumAnalysis is what VACUUM ANALYZE has found in one catalog.
+// VacuumAnalysis is the result of VACUUM ANALYZE for one catalog.
 struct VacuumAnalysis {
-	// whole is every leaf page of the B-tree, otherwise only the pages of the
-	// objects in ids (see VacuumTarget).
+	// whole is true for all of the leaf pages of the B-tree. If it is false,
+	// VACUUM ANALYZE reads only the pages of the objects in ids (see
+	// VacuumTarget).
 	whole bool
 	ids   []string
 mut:
@@ -114,31 +118,32 @@ mut:
 	objects     map[string]AnalyzeCounts
 	file        AnalyzeCounts
 	fill        AnalyzeFill
-	// seen are the leaf pages that were counted, since the ranges of two
-	// objects can start and end in the same page. It's only needed for ranges.
+	// seen are the leaf pages that VACUUM ANALYZE counted, because the ranges
+	// of two objects can start and end in the same page. Only ranges need it.
 	seen map[int]bool
-	// internal are the pages above the leaf pages (other than the root), and
-	// true for the ones that have a leaf page with objects below them. The
-	// others are freed by COMPACT (see analyze_leaves). It's only kept for
-	// every leaf page.
+	// internal are the pages above the leaf pages (other than the root). The
+	// value is true for a page that has a leaf page with objects below it.
+	// COMPACT frees the other pages (see analyze_leaves). VACUUM ANALYZE keeps
+	// it only for all of the leaf pages.
 	internal map[int]bool
-	// pages_read is the leaf pages that were read. finished is true once every
-	// page was read, otherwise stop is the key that the next batch would have
-	// started at, or the objects in unfinished weren't read.
+	// pages_read is the number of leaf pages that VACUUM ANALYZE read.
+	// finished is true after it read all of the pages. If finished is false,
+	// stop is the key where the next batch starts, or unfinished has the
+	// objects that it did not read.
 	pages_read int
 	finished   bool
 	stop       []u8
 	unfinished map[string]bool
 }
 
-// counts is true for an object that has a row.
+// counts is true for an object that has a row in the result.
 fn (a VacuumAnalysis) counts(id string) bool {
 	return id != '' && (a.whole || id in a.ids)
 }
 
-// leaf counts the objects of a leaf page, and the page for the object of its
-// first key (see analyze_leaves for a page without objects). It returns false
-// if the page was already counted.
+// leaf counts the objects of a leaf page, and counts the page for the object of
+// its first key (see analyze_leaves for a page without objects). It returns
+// false if it already counted the page.
 fn (mut a VacuumAnalysis) leaf(number int, first_key []u8, objects []PageObject) bool {
 	if !a.whole {
 		if number in a.seen {
@@ -185,7 +190,7 @@ fn (mut a VacuumAnalysis) leaf(number int, first_key []u8, objects []PageObject)
 	return true
 }
 
-// freed counts a leaf page that COMPACT would leave empty.
+// freed counts a leaf page that COMPACT makes empty.
 fn (mut a VacuumAnalysis) freed(key []u8) {
 	a.file.pages_freed++
 	id := vacuum_object(key)
@@ -196,17 +201,18 @@ fn (mut a VacuumAnalysis) freed(key []u8) {
 	}
 }
 
-// analyze finds out how many pages the objects (every object, without any)
-// take in the files of their catalogs, and how many each mode of VACUUM would
-// leave, without changing anything. It's read-only, so it can be in a
-// transaction, and it only reads the B-tree in batches (vacuum_batch_pages), so
-// other connections can change the database in between (and the numbers may not
-// add up exactly). TIMEOUT stops it after the batch that it's in.
+// analyze calculates the number of pages that the objects (all objects, if
+// there are no objects) use in the files of their catalogs. It also calculates
+// the number of pages after each mode of VACUUM. It does not change data.
 //
-// The result is "VACUUM ANALYZE pages", the number of leaf pages that were
-// read. The rows of VSQL.LAST_VACUUM_ANALYZE (see
-// Connection.last_vacuum_analyze) are cleared first, so they're empty if it
-// fails.
+// It only reads, so it can be in a transaction. It reads the B-tree in batches
+// (vacuum_batch_pages), so other connections can change the database between
+// the batches (and the totals are possibly not exact). TIMEOUT stops it after
+// the current batch.
+//
+// The result is "VACUUM ANALYZE pages", the number of leaf pages that it read.
+// It clears the rows of VSQL.LAST_VACUUM_ANALYZE (see
+// Connection.last_vacuum_analyze) first, so they are empty if it fails.
 fn (stmt VacuumStatement) analyze(mut conn Connection, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 	conn.last_vacuum_analyze = [][]Value{}
@@ -234,8 +240,8 @@ fn (stmt VacuumStatement) analyze(mut conn Connection, elapsed_parse time.Durati
 	return new_result_msg('VACUUM ANALYZE ${read}', elapsed_parse, t.elapsed())
 }
 
-// file_pages finds the size of the pages, and how many pages (and free pages)
-// the file has.
+// file_pages finds the size of the pages, and the number of pages (and free
+// pages) of the file.
 fn (mut a VacuumAnalysis) file_pages(mut conn Connection, catalog_name string) ! {
 	mut catalog := conn.catalog_for(Identifier{ catalog_name: catalog_name })
 	catalog.open_read_connection()!
@@ -250,7 +256,7 @@ fn (mut a VacuumAnalysis) file_pages(mut conn Connection, catalog_name string) !
 }
 
 // read reads the leaf pages of the B-tree (or of each range), one batch at a
-// time, see Btree.analyze_leaves.
+// time (see Btree.analyze_leaves).
 fn (mut a VacuumAnalysis) read(mut conn Connection, run VacuumRun, target VacuumTarget) ! {
 	if target.whole {
 		mut start := []u8{}
@@ -314,23 +320,24 @@ fn (mut p Btree) free_pages() !int {
 	return count
 }
 
-// analyze_leaves reads the leaf pages of the B-tree like pack_leaves, but
-// without changing them. Each page is counted (see VacuumAnalysis.leaf), and
-// the objects of each page are moved into the page before it with the same
-// parent while they fit (see objects_that_fit), to find the pages that COMPACT
-// would leave empty.
+// analyze_leaves reads the leaf pages of the B-tree like pack_leaves, but it
+// does not change them. It counts each page (see VacuumAnalysis.leaf). It also
+// finds the pages that COMPACT makes empty. For this, it calculates the objects
+// of each page that fit into the page before it with the same parent (see
+// objects_that_fit).
 //
 // A leaf page without objects (see pack_leaves) starts at the key of its
-// pointer, and COMPACT would free it. A page above the leaf pages that's left
-// without pointers is freed as well (see free_path), unless it's the root. For
-// every leaf page, those are counted once they've all been read (see
-// VacuumAnalysis.internal). For ranges they aren't, since the pages above them
-// can have pointers to the pages of other objects.
+// pointer, and COMPACT frees it. COMPACT also frees a page above the leaf pages
+// that has no pointers after this (see free_path), but not the root. For all of
+// the leaf pages, analyze_leaves counts those pages after it reads all of them
+// (see VacuumAnalysis.internal). For ranges, it does not count them, because
+// the pages above them can have pointers to the pages of other objects.
 //
-// It stops at the first page with a key that's not less than end (unless end is
-// empty), or once it's read at least max_pages leaf pages, after the last page
-// of a parent. It returns the number of leaf pages that it read, true if it
-// reached the end, or otherwise the key that the next batch starts at.
+// It stops at the first page with a key that is not less than end (if end is
+// not empty). It also stops after the last page of a parent, when it read
+// max_pages leaf pages or more. It returns the number of leaf pages that it
+// read, and true if it got to the end. If it did not get to the end, it
+// returns the key where the next batch starts.
 fn (mut p Btree) analyze_leaves(start []u8, end []u8, max_pages int, mut a VacuumAnalysis) !(int, bool, []u8) {
 	mut read := 0
 	mut key := start.clone()
@@ -346,7 +353,7 @@ fn (mut p Btree) analyze_leaves(start []u8, end []u8, max_pages int, mut a Vacuu
 		}
 
 		parent := (p.pager.read_page(path[path.len - 2])!).objects()
-		// used is -1 until there's a page to move objects into.
+		// used is -1 until there is a page to move objects into.
 		mut used := -1
 		mut empty := true
 		for i in positions.last() .. parent.len {
@@ -399,14 +406,16 @@ fn (mut p Btree) analyze_leaves(start []u8, end []u8, max_pages int, mut a Vacuu
 }
 
 // rows are the rows of VSQL.LAST_VACUUM_ANALYZE for the catalog (see
-// register_vsql_schema): one for each table and index (and the large objects of
-// a table that has any), in order of their names, and then one for the file.
-// Without objects, that's every table and index of the catalog.
+// register_vsql_schema), in the order of their names. There is one row for each
+// table and index (and for the large objects of a table that has them). Then
+// there is one row for the file. Without objects, there is a row for each table
+// and index of the catalog.
 //
-// A page is counted for the object of its first key, so an object that only
-// has some of the objects of a page can have USED_BYTES without any PAGES. For
-// ranges, the columns of the file that need every leaf page are NULL, and so is
-// PAGES_AFTER_FULL, since FULL can't be used for them.
+// VACUUM ANALYZE counts a page for the object of its first key. Thus an object
+// that has only some of the objects of a page can have USED_BYTES, but no
+// PAGES. For ranges, the columns of the file that need all of the leaf pages
+// are NULL. PAGES_AFTER_FULL is also NULL, because FULL is not possible for
+// ranges.
 fn (a VacuumAnalysis) rows(catalog string, names map[string][]string) [][]Value {
 	mut sorted := []string{}
 	for id, name in names {

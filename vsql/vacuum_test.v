@@ -2,8 +2,8 @@ module vsql
 
 import os
 
-// VACUUM makes the file as small as it can be, and the rows are the same after
-// it's opened again.
+// VACUUM makes the file as small as possible, and the rows are the same after
+// the file opens again.
 fn test_vacuum_shrinks_file() ! {
 	file_name := 'test_vacuum_shrinks_file.vsql'
 	if os.exists(file_name) {
@@ -29,8 +29,8 @@ fn test_vacuum_shrinks_file() ! {
 	after := os.file_size(file_name)
 	assert after < before / 4, '${before} -> ${after}'
 
-	// The result has the pages of the B-tree that were read, which doesn't
-	// include the free pages, and how many pages were removed from the file.
+	// The result has the number of pages of the B-tree that VACUUM read (not
+	// the free pages), and the number of pages that it removed from the file.
 	page_size := default_connection_options().page_size
 	total := (before - header_size) / page_size
 	removed := (before - after) / page_size
@@ -51,9 +51,9 @@ fn test_vacuum_shrinks_file() ! {
 	os.rm(file_name)!
 }
 
-// vacuum_check returns the number of rows, the sum of their IDs, and the sum
-// of the lengths of their large values, read through the table and then the
-// index, which must agree.
+// vacuum_check returns the number of rows, the sum of their IDs, and the sum of
+// the lengths of their large values. It reads them from the table, and then
+// through the index, and the two results must be equal.
 fn vacuum_check(mut db Connection) ![]i64 {
 	mut table := db.query('SELECT COUNT(*), SUM(id), SUM(CHAR_LENGTH(c)) FROM t')!
 	row := table.next() or { return error('no row') }
@@ -65,9 +65,10 @@ fn vacuum_check(mut db Connection) ![]i64 {
 	return [row.get('COL1')!.int_value(), row.get('COL2')!.int_value(), row.get('COL3')!.int_value()]
 }
 
-// COMPACT and FREE PAGES keep every row, index entry and large value, with
-// a B-tree that's more than one level deep, and pages moved from the end of the
-// file. The file is smaller, and still works after it's opened again.
+// COMPACT, FREE PAGES and FULL keep all of the rows, index entries and large
+// values. The B-tree has more than one level, and VACUUM moves pages from the
+// end of the file. The file becomes smaller, and it still operates correctly
+// after it opens again.
 fn test_vacuum_modes_keep_rows() ! {
 	for mode in ['COMPACT', 'FREE PAGES', 'FULL'] {
 		file_name := 'test_vacuum_modes_keep_rows.vsql'
@@ -100,8 +101,8 @@ fn test_vacuum_modes_keep_rows() ! {
 		assert after < before, '${mode}: ${before} -> ${after}'
 		assert vacuum_check(mut db)! == expected, mode
 
-		// Every page can be used again, and the pages that are still free
-		// aren't in the B-tree.
+		// vsql can use all of the pages again, and the free pages are not in
+		// the B-tree.
 		db.query("INSERT INTO t (id, body, c) VALUES (5000, 'new', REPEAT('n', 3000))")!
 		db.query('DELETE FROM t WHERE id = 5000')!
 		assert vacuum_check(mut db)! == expected, mode

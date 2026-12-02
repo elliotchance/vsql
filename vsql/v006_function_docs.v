@@ -1,13 +1,15 @@
 module vsql
 
-// builtin_function_docs are the descriptions of every built-in function, by name: the
-// functions that are registered (see register_builtin_funcs) and those that are
-// part of the grammar (such as SUBSTRING and RANK). The VSQL.FUNCTIONS view
-// shows them (see register_functions_views), and
-// scripts/generate-function-docs.vsh writes them into the docs: the
-// short_description and category into docs/functions-index.rst, and the
-// long_description (reStructuredText) after the types of the function in its
-// page, docs/functions-<category>.rst.
+// builtin_function_docs are the descriptions of all of the built-in functions,
+// by name. They are the functions that vsql registers (see
+// register_builtin_funcs), and the functions that are part of the grammar
+// (such as SUBSTRING and RANK). The VSQL.FUNCTIONS view shows them (see
+// register_functions_views). scripts/generate-function-docs.vsh writes them
+// into the docs:
+//
+// - The short_description and category into docs/functions-index.rst.
+// - The long_description (reStructuredText) after the types of the function
+//   in its page, docs/functions-<category>.rst.
 const builtin_function_docs = [
 	FunctionDoc{
 		name:              'ABS'

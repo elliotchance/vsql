@@ -3,12 +3,13 @@ module vsql
 // V412: GENERATE_SERIES.
 //
 // GENERATE_SERIES(start, stop [, step]) is a table in FROM with one row for
-// each value from start to stop (inclusive), going up by step (1 by default).
-// It's a table function of PostgreSQL and DuckDB. The standard's table functions
-// (T326) are separate, and use "TABLE (...)".
+// each value from start to stop (inclusive). Each value is the value before it
+// plus step (1 by default). It is a table function of PostgreSQL and DuckDB.
+// The table functions of the standard (T326) are different, and use
+// "TABLE (...)".
 //
-// It isn't LATERAL: the arguments can't reference the other tables of the same
-// FROM, but can reference the columns of an outer query.
+// It is not LATERAL. The arguments cannot refer to the other tables of the
+// same FROM. But they can refer to the columns of an outer query.
 
 // TableFunction is a function call in FROM, such as "GENERATE_SERIES(1, 3)".
 // GENERATE_SERIES is the only one.
@@ -48,8 +49,8 @@ struct GenerateSeriesOperation {
 	args   []ValueExpression
 	params map[string]Value
 	typ    Type
-	// step_typ is the type the step is cast to: the type of the column for a
-	// number, or the type of the interval for a datetime.
+	// step_typ is the type that vsql casts the step to. It is the type of the
+	// column for a number, or the type of the interval for a datetime.
 	step_typ Type
 mut:
 	conn &Connection
@@ -65,10 +66,10 @@ fn generate_series_compiler(conn &Connection, params map[string]Value) Compiler 
 }
 
 // new_generate_series_operation finds the type of the column from the
-// arguments. For numbers, it's the combined type of all of them (9.5), which
-// must be exact, so GENERATE_SERIES(1, 2, 0.5) is a NUMERIC. For a DATE or a
-// TIMESTAMP, the step is required and must be an interval, and the column has
-// the type of the datetime plus the interval.
+// arguments. For numbers, it is the combined type of all of the arguments
+// (9.5), which must be exact. Thus, GENERATE_SERIES(1, 2, 0.5) is a NUMERIC.
+// For a DATE or a TIMESTAMP, the step is necessary and must be an interval.
+// The column has the type of the datetime plus the interval.
 fn new_generate_series_operation(args []ValueExpression, params map[string]Value, mut conn Connection) !&GenerateSeriesOperation {
 	mut c := generate_series_compiler(conn, params)
 	mut types := []Type{}
@@ -123,9 +124,9 @@ fn (o &GenerateSeriesOperation) columns() Columns {
 	]
 }
 
-// execute returns a row for each value. It has no rows when any argument is
-// NULL, or when the step goes away from stop. A step of zero is an error, since
-// it would never end.
+// execute returns a row for each value. It has no rows when an argument is
+// NULL, or when the step goes away from stop. A step of zero is an error,
+// because the series would never end.
 fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 	o.conn.begin_row()
 	mut c := generate_series_compiler(o.conn, o.params)
@@ -169,8 +170,8 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 		}
 
 		value = o.next_value(start, value, step, i) or {
-			// An exact number that doesn't fit in the type is past stop, which
-			// does fit.
+			// An exact number that is too large for the type is past stop,
+			// which is not too large.
 			if o.typ.typ.is_number() && err is SQLState22003 {
 				break
 			}
@@ -181,18 +182,18 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 	return rows
 }
 
-// next_value is value plus step for a number. For a datetime, it's start plus i
-// times step, so that adding months always keeps the day of start, and it's
-// 22008 (datetime field overflow) when that day isn't in the month, the same as
-// adding the interval to start.
+// next_value is value plus step for a number. For a datetime, it is start plus
+// i times step, so that an addition of months always keeps the day of start.
+// When that day is not in the month, the error is 22008 (datetime field
+// overflow), the same as when you add the interval to start.
 fn (mut o GenerateSeriesOperation) next_value(start Value, value Value, step Value, i i64) !Value {
 	if o.typ.typ.is_number() {
 		next := eval_binary(mut o.conn, value, '+', step)!
 		return convert_to_combined_type(mut o.conn, 'in GENERATE_SERIES', next, o.typ)!
 	}
 
-	// i times step can't overflow, since the value before it was a datetime
-	// (between the years 1 and 9999), and is far from the limits of an i64.
+	// i times step cannot overflow, because the value before it was a datetime
+	// (between the years 1 and 9999), which is far from the limits of an i64.
 	return datetime_plus_interval(start, new_interval_value(step.typ, i * step.int_value()),
 		false, o.typ)!
 }

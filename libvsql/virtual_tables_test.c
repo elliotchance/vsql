@@ -3,7 +3,7 @@
 
 #include "test.h"
 
-/* Virtual tables (VSQLCreateVirtualTable), which aren't part of the SQL/CLI. */
+/* Virtual tables (VSQLCreateVirtualTable), which are not in the SQL/CLI. */
 
 /* column is the values of a column of the result of sql, or "" if it fails. */
 static const char *column(SQLHSTMT stmt, const char *sql, SQLSMALLINT n) {
@@ -37,7 +37,7 @@ UTEST_F(db, virtual_table) {
   EXPECT_STREQ(column(utest_fixture->stmt, "SELECT n, word FROM numbers", 2),
                "other,two,other");
 
-  /* It's read again for each statement, and for each time it's named. */
+  /* vsql reads the table again for each statement, and for each reference. */
   ASSERT_EQ(run_sql(utest_fixture->stmt,
                     "SELECT COUNT(*) FROM numbers a, numbers b"),
             SQL_SUCCESS);
@@ -80,8 +80,8 @@ UTEST_F(db, virtual_table_routines) {
       "ab |");
 }
 
-/* It's called until it ends the table, with the number of the batch from 0
- * for each read. */
+/* vsql calls the C function until it ends the table, with a batch number that
+ * starts from 0 for each read. */
 static SQLINTEGER batch_calls;
 
 static VSQL_TABLE(batches) {
@@ -117,7 +117,7 @@ UTEST_F(db, virtual_table_batches) {
   EXPECT_EQ(batch_calls, 8);
 }
 
-/* A column that isn't set is NULL, including after a row is added. */
+/* A column that is not set is NULL, also after VSQL_ADD_ROW adds a row. */
 static VSQL_TABLE(nulls) {
   VSQL_COLUMN_INTEGER(1, 1);
   VSQL_COLUMN_VARCHAR(2, "a");
@@ -260,12 +260,12 @@ UTEST_F(db, virtual_table_external_routine_exception) {
   EXPECT_STREQ(sqlstate(SQL_HANDLE_STMT, utest_fixture->stmt), "38000");
 }
 
-/* A value that can't be set fails the statement with its error, which the
- * macro returns. UserData is which value it sets. */
+/* A value that the C function cannot set fails the statement with its error,
+ * which the macro returns. UserData selects the value that it sets. */
 static VSQL_TABLE(bad_values) {
   switch (*(int *)UserData) {
   case 0:
-    VSQL_COLUMN_INTEGER(2, 1); /* there's no column 2 */
+    VSQL_COLUMN_INTEGER(2, 1); /* there is no column 2 */
     break;
   case 1:
     VSQL_COLUMN_VARCHAR(1, "abc"); /* not a number */
@@ -318,7 +318,7 @@ UTEST_F(db, virtual_table_bad_values) {
   }
 }
 
-/* The routines with a handle that isn't a running read. */
+/* The routines with a handle that is not a read that runs now. */
 UTEST(virtual_tables, invalid_handle) {
   SQLINTEGER n = 1;
 
@@ -333,7 +333,7 @@ UTEST_F(db, virtual_table_create_errors) {
             SQL_ERROR);
   EXPECT_STREQ(sqlstate(SQL_HANDLE_DBC, utest_fixture->dbc), "42601");
 
-  /* A CREATE TABLE isn't a CREATE VIRTUAL TABLE. */
+  /* A CREATE TABLE is not a CREATE VIRTUAL TABLE. */
   ASSERT_EQ(VSQL_CREATE_VIRTUAL_TABLE(utest_fixture->dbc,
                                       "CREATE TABLE v (x INTEGER)", numbers),
             SQL_ERROR);

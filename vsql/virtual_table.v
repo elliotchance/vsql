@@ -1,6 +1,8 @@
 module vsql
 
-// A function than will provide rows to a virtual table.
+// A VirtualTableProviderFn is the function that gives the rows of a virtual
+// table. Each time that a statement reads the table, vsql calls the function
+// until the function calls VirtualTable.done.
 type VirtualTableProviderFn = fn (mut t VirtualTable) !
 
 // A VirtualTable is the argument of the function that gives the rows of a
@@ -10,20 +12,20 @@ pub struct VirtualTable {
 	create_table_sql  string
 	create_table_stmt TableDefinition
 	data              VirtualTableProviderFn @[required]
-	// features are flagged when the table is read (see
-	// create_flagged_virtual_table). It's only used by the SQL Flagger.
+	// features are the features that the SQL Flagger flags when a statement
+	// reads the table (see create_flagged_virtual_table).
 	features []string
 mut:
-	// conn is the connection that's reading the table, which is set before
-	// data is called (see VirtualTableOperation).
+	// conn is the connection that reads the table. vsql sets it before it
+	// calls data (see VirtualTableOperation).
 	conn    &Connection = unsafe { nil }
 	is_done bool
 	rows    []Row
-	// wrong_values is the number of values of a row that doesn't have one for
-	// each column, or -1.
+	// wrong_values is the number of values of a row that does not have one
+	// value for each column, or -1.
 	wrong_values int = -1
-	// column_names are the names of the columns, in order. They're found once
-	// for each scan (see reset), rather than for each row.
+	// column_names are the names of the columns, in order. vsql finds them one
+	// time for each scan (see reset), not for each row.
 	column_names []string
 }
 
@@ -34,12 +36,13 @@ fn (mut v VirtualTable) reset() {
 	v.column_names = v.create_table_stmt.columns().map(it.name.sub_entity_name)
 }
 
-// next_values adds a row, with a value for each column, in order. Each value
-// is converted to the type of its column (like an INSERT), see
-// ``VirtualTableOperation``.
+// next_values adds a row, with a value for each column, in order. vsql casts
+// each value to the type of its column, like an INSERT (see
+// VirtualTableOperation). If the number of values is not the number of
+// columns, the table ends, and the statement that reads it fails.
 pub fn (mut v VirtualTable) next_values(values []Value) {
-	// The rows can't be used, so the table is finished. See
-	// VirtualTableOperation.
+	// vsql cannot use the rows, so the table ends. VirtualTableOperation
+	// returns the error.
 	if values.len != v.column_names.len {
 		v.wrong_values = values.len
 		v.is_done = true
@@ -122,7 +125,7 @@ fn (mut o VirtualTableOperation) execute(_ []Row) ![]Row {
 			name := column.name.sub_entity_name
 			value := row.data.get(name) or { return sqlstate_xx000('missing value for ${name}') }
 			check_store_assignment(value, column.typ)!
-			// A value has the type of its column, like when it's read from a table.
+			// A value has the type of its column, as in a row of a base table.
 			data[column.name.id()] = Value{
 				...cast(mut o.conn, 'for column ${name}', value, column.typ)!
 				typ: column.typ

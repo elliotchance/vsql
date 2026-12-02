@@ -4,13 +4,15 @@ import math
 import math.big
 import rand
 
-// The mathematical functions that the SQL standard doesn't have, but other
-// databases do (V403-02 to V403-17 and V403-27 to V403-29): most of them have
-// ROUND to CBRT, ASINH, ACOSH and ATANH, while FACTORIAL, GCD, LCM, ERF, ERFC,
-// GAMMA and LGAMMA come from PostgreSQL. Like the
-// standard ones, an exact number is implicitly cast to a NUMERIC and an
-// approximate number to a DOUBLE PRECISION (see find_function), and the result
-// is NULL when any argument is NULL.
+// The mathematical functions that the SQL standard does not have, but other
+// databases have (V403-02 to V403-17 and V403-27 to V403-29):
+//
+// - Most other databases have ROUND to CBRT, ASINH, ACOSH and ATANH.
+// - FACTORIAL, GCD, LCM, ERF, ERFC, GAMMA and LGAMMA come from PostgreSQL.
+//
+// Like the standard functions, vsql casts an exact number to a NUMERIC and an
+// approximate number to a DOUBLE PRECISION (see find_function). The result is
+// NULL when an argument is NULL.
 
 fn register_math_funcs(mut conn Connection) ! {
 	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
@@ -19,10 +21,10 @@ fn register_math_funcs(mut conn Connection) ! {
 	integer := Type{SQLType.is_integer, 0, 0, false, false}
 	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
 
-	// ROUND and TRUNC have an optional number of decimal places, which can be
-	// negative to round to the left of the decimal point. Any integer is
-	// implicitly cast to a BIGINT. The declared type of a NUMERIC result is set
-	// by rounding_function_type.
+	// ROUND and TRUNC have an optional number of decimal places. It can be
+	// negative to round to the left of the decimal point. vsql casts each
+	// integer to a BIGINT. rounding_function_type sets the declared type of a
+	// NUMERIC result.
 	for name in ['ROUND', 'TRUNC'] {
 		feature := if name == 'ROUND' { vsql_round } else { vsql_trunc }
 		truncate := name == 'TRUNC'
@@ -42,7 +44,7 @@ fn register_math_funcs(mut conn Connection) ! {
 		}, numeric, false, true, [feature], [], false})!
 	}
 
-	// SIGN of an integer has the same type, so it doesn't need a cast.
+	// SIGN of an integer has the same type, so it does not need a cast.
 	conn.register_func(Func{'SIGN', [double_precision], false, func_sign, double_precision, false, true, [
 		vsql_sign,
 	], [], false})!
@@ -56,7 +58,7 @@ fn register_math_funcs(mut conn Connection) ! {
 	}
 
 	// FACTORIAL is exact, so the result is a NUMERIC that can hold all of its
-	// digits. Any integer is implicitly cast to a BIGINT.
+	// digits. vsql casts each integer to a BIGINT.
 	conn.register_func(Func{'FACTORIAL', [bigint], false, func_factorial, numeric, false, true, [
 		vsql_factorial,
 	], [], false})!
@@ -82,8 +84,8 @@ fn register_math_funcs(mut conn Connection) ! {
 		vsql_pi,
 	], [], false})!
 
-	// RANDOM() is a different value each time it's called, so it's NOT
-	// DETERMINISTIC, like NOW().
+	// RANDOM() is a different value each time that vsql calls it, so it is
+	// NOT DETERMINISTIC, like NOW().
 	conn.register_func(Func{'RANDOM', [], false, func_random, double_precision, false, false, [
 		vsql_random,
 	], [], false})!
@@ -115,7 +117,7 @@ fn register_math_funcs(mut conn Connection) ! {
 	], [], false})!
 
 	// The inverse hyperbolic functions have the same overloads as SINH, COSH
-	// and TANH, including a DECFLOAT version (see register_decfloat_funcs).
+	// and TANH, also a DECFLOAT version (see register_decfloat_funcs).
 	decfloat := Type{.is_decfloat, max_decfloat_precision, 0, false, false}
 	inverse_hyperbolic := {
 		'ASINH': InverseHyperbolic{func_asinh, vsql_asinh}
@@ -131,9 +133,9 @@ fn register_math_funcs(mut conn Connection) ! {
 		], [], false})!
 	}
 
-	// TRIM_SCALE and MIN_SCALE come from PostgreSQL. Any exact number is
-	// implicitly cast to a NUMERIC with the same precision and scale. The
-	// result of TRIM_SCALE is a DECFLOAT(34), see func_trim_scale.
+	// TRIM_SCALE and MIN_SCALE come from PostgreSQL. vsql casts each exact
+	// number to a NUMERIC with the same precision and scale. The result of
+	// TRIM_SCALE is a DECFLOAT(34) (see func_trim_scale).
 	conn.register_func(Func{'TRIM_SCALE', [numeric], false, func_trim_scale, Type{.is_decfloat, max_decfloat_precision, 0, false, false}, false, true, [
 		vsql_trim_scale,
 	], [], false})!
@@ -142,8 +144,8 @@ fn register_math_funcs(mut conn Connection) ! {
 	], [], false})!
 }
 
-// min_scale is the fewest decimal places that n can have without changing its
-// value, which is its scale without the trailing zeros.
+// min_scale is the smallest number of decimal places that n can have, and
+// keep the same value. It is the scale of n without the zeros at the end.
 fn min_scale(n Numeric) int {
 	s := n.str()
 	if !s.contains('.') {
@@ -156,10 +158,10 @@ fn min_scale(n Numeric) int {
 // TRIM_SCALE(NUMERIC) DECFLOAT(34)
 //
 // The result is the same number with only the decimal places that it needs
-// (see min_scale). Every value of a NUMERIC has exactly the scale of its type,
-// so the result can't be a NUMERIC. A DECFLOAT has the decimal places of each
-// value instead, so it's a DECFLOAT(34), and a number with more than 34
-// significant digits is rounded, like a CAST (see cast_to_decfloat).
+// (see min_scale). Each value of a NUMERIC has exactly the scale of its type,
+// so the result cannot be a NUMERIC. A DECFLOAT has the decimal places of each
+// value, so the result is a DECFLOAT(34). vsql rounds a number with more than
+// 34 significant digits, like a CAST (see cast_to_decfloat).
 fn func_trim_scale(_ FunctionContext, args []Value) !Value {
 	d := cast_to_decfloat(args[0], Type{.is_decfloat, max_decfloat_precision, 0, false, false})!
 
@@ -178,9 +180,9 @@ fn round_double(x f64, places i64, truncate bool) !Value {
 		return if truncate { math.trunc(y) } else { math.round(y) }
 	}
 
-	// A DOUBLE PRECISION has at most 17 significant digits and its exponent is
-	// between -324 and 308, so there's nothing to round past 340 places. Before
-	// -310 places, every value rounds to 0.
+	// A DOUBLE PRECISION has a maximum of 17 significant digits, and its
+	// exponent is between -324 and 308. Thus, there is nothing to round after
+	// 340 places. Before -310 places, each value rounds to 0.
 	if places > 340 || math.is_nan(x) || math.is_inf(x, 0) {
 		return new_double_precision_value(x)
 	}
@@ -204,11 +206,12 @@ fn round_double(x f64, places i64, truncate bool) !Value {
 }
 
 // round_numeric rounds n to places decimal places, half away from zero, or
-// truncates it towards zero. The result has a scale of places, or 0 if places
-// is negative. It's exact, so it may need one more digit than n, such as
+// truncates it towards zero. If places is less than the scale of n, the result
+// has a scale of places (or 0 if places is negative). If not, the result is n.
+// The result is exact, so it can need one more digit than n, such as
 // ROUND(9.5) = 10.
 fn round_numeric(n Numeric, places i64, truncate bool) Numeric {
-	// There's nothing to round when n has no more than places digits after the
+	// There is nothing to round when n has places digits or fewer after the
 	// decimal point.
 	if places >= i64(n.typ.scale) {
 		return n
@@ -216,15 +219,15 @@ fn round_numeric(n Numeric, places i64, truncate bool) Numeric {
 
 	typ := Type{.is_numeric, 0, if places > 0 { int(places) } else { 0 }, false, false}
 
-	// Every digit of n is to the right of the place it's rounded to, so it's 0,
-	// even if the first digit is 5 or more. The integer part of n has fewer
-	// digits than its precision.
+	// The integer part of n has a maximum of its precision digits. Thus, the
+	// place that n rounds to is more than one digit to the left of each digit
+	// of n. The result is 0, also when the first digit is 5 or more.
 	if places < -i64(n.typ.numeric_precision()) {
 		return new_numeric(typ, big.zero_int, big.one_int)
 	}
 
-	// The absolute value is rounded so that the half is away from zero, then the
-	// sign is put back.
+	// Round the absolute value, so that the half is away from zero. Then put
+	// the sign back.
 	numerator := n.numerator.abs()
 	ten := big.integer_from_int(10)
 	factor := ten.pow(u32(math.abs(places)))
@@ -254,7 +257,7 @@ fn round_numeric(n Numeric, places i64, truncate bool) Numeric {
 
 // rounding_function_type is the declared type of ROUND and TRUNC of a NUMERIC
 // (or DECIMAL) with a precision of p and a scale of s. The result has a scale
-// of places (between 0 and s), or s when places isn't a constant. ROUND may
+// of places (between 0 and s), or s when places is not a constant. ROUND can
 // need one more digit for the integer part, such as ROUND(9.5) = 10.
 fn rounding_function_type(name string, arg Type, places ?i64) Type {
 	p, s := arg.exact_precision(), arg.scale
@@ -356,7 +359,7 @@ fn abs_u64(x i64) u64 {
 	return if x < 0 { u64(0) - u64(x) } else { u64(x) }
 }
 
-// gcd_u64 is the greatest common divisor of a and b, or 0 if they're both 0.
+// gcd_u64 is the greatest common divisor of a and b, or 0 if they are both 0.
 fn gcd_u64(a u64, b u64) u64 {
 	mut x, mut y := a, b
 	for y != 0 {
@@ -367,7 +370,7 @@ fn gcd_u64(a u64, b u64) u64 {
 }
 
 // lcm_u64 is the least common multiple of a and b, or 0 if either is 0. A
-// result that doesn't fit in a u64 is a 22003 error.
+// result that is too large for a u64 is a 22003 error.
 fn lcm_u64(a u64, b u64) !u64 {
 	if a == 0 || b == 0 {
 		return 0
@@ -382,7 +385,7 @@ fn lcm_u64(a u64, b u64) !u64 {
 }
 
 // integer_function_result is the result of GCD or LCM as a SMALLINT, INTEGER or
-// BIGINT. A result that doesn't fit in the type is a 22003 error.
+// BIGINT. A result that is too large for the type is a 22003 error.
 fn integer_function_result(x u64, typ Type) !Value {
 	return match typ.typ {
 		.is_smallint {
@@ -495,8 +498,8 @@ fn func_gamma(_ FunctionContext, args []Value) !Value {
 	}
 
 	// A result that is too large (from a large x, or an x very close to 0) is
-	// an error. One that is too small, such as GAMMA(-200.5), is 0 (adding 0
-	// turns -0 into 0).
+	// an error. A result that is too small, such as GAMMA(-200.5), is 0 (the
+	// addition of 0 changes -0 into 0).
 	return approximate_value(math.gamma(x) + 0, .is_double_precision)
 }
 

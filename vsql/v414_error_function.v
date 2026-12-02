@@ -2,18 +2,20 @@ module vsql
 
 // ERROR(message) (V414-01) fails the statement with the message, as SQLSTATE
 // 45000 (unhandled user-defined exception, see ISO/IEC 9075-2:2023, 24.1,
-// SQLSTATE). It's only raised when it's evaluated, so "CASE WHEN FALSE THEN
-// ERROR('x') END" is fine. That's why it's never constant (see fold), and has
-// its own compile.
+// SQLSTATE). It fails only when vsql evaluates it, so
+// "CASE WHEN FALSE THEN ERROR('x') END" does not fail. For this reason, it is
+// never a constant (see fold), and has its own compile.
 //
-// It never has a value, so like an untyped NULL it has the type of the other
-// results of a CASE or COALESCE (see CompileResult.is_error), or the type of
-// the column that it's the value of. Anywhere else, it's a CHARACTER VARYING.
+// It never has a value. Thus, like an untyped NULL, it has the type of the
+// other results of a CASE or COALESCE (see CompileResult.is_error). If it is
+// the value of a column, it has the type of the column. In other locations, it
+// is a CHARACTER VARYING.
 //
-// It's deterministic, so it can be used in a CHECK constraint. The right side
-// of an OR isn't evaluated when the left side is TRUE (see
-// BooleanValueExpression.compile), so "CHECK (x > 0 OR ERROR('...') IS NULL)"
-// only fails for a value that isn't positive.
+// It is DETERMINISTIC, so you can use it in a CHECK constraint. vsql does not
+// evaluate the right side of an OR when the left side is TRUE (see
+// BooleanValueExpression.compile). Thus,
+// "CHECK (x > 0 OR ERROR('...') IS NULL)" fails only for a value that is not
+// positive.
 
 fn register_error_funcs(mut conn Connection) ! {
 	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
@@ -53,7 +55,7 @@ fn compile_error(mut c Compiler, e RoutineInvocation) !CompileResult {
 		run:          fn [message, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
 			value := message.run(mut conn, data, params)!
 
-			// It isn't raised when the expression is only being checked, such as
+			// It does not fail when vsql only checks the expression, such as
 			// for an UPDATE that matched no rows.
 			if conn.dry_run {
 				return new_null_value(typ.typ).with_type(typ)

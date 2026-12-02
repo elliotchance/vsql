@@ -2,11 +2,13 @@ module vsql
 
 // DATE_TRUNC(field, source) (V402-20) rounds a datetime down to the start of a
 // unit, like PostgreSQL's date_trunc, and resets every smaller field to its
-// lowest value. The field is a character string (in any case) that must be
-// constant, so it's checked when the statement is compiled (see
-// date_trunc_type). Unlike PostgreSQL, the result has the type of the source
-// (a DATE stays a DATE), and a value WITH TIME ZONE is truncated in its own
-// time zone, which it keeps.
+// lowest value. The field is a character string (in upper or lower case) that
+// must be a constant, so vsql checks it when it compiles the statement (see
+// date_trunc_type).
+//
+// Unlike PostgreSQL, the result has the type of the source (a DATE stays a
+// DATE). A value WITH TIME ZONE is truncated in its own time zone, which it
+// keeps.
 
 // date_trunc_fields are the fields of DATE_TRUNC, from the smallest. A DATE
 // has DAY and larger, a TIME has HOUR and smaller, and a TIMESTAMP has all of
@@ -31,9 +33,9 @@ fn register_date_trunc_funcs(mut conn Connection) ! {
 }
 
 // date_trunc_type is the type of DATE_TRUNC, which is the type of the source.
-// The field must be a constant that's one of the fields of the source.
+// The field must be a constant that is one of the fields of the source.
 fn date_trunc_type(mut c Compiler, field CompileResult, source Type) !Type {
-	// A NULL is a constant, but it isn't a field.
+	// A NULL is a constant, but it is not a field.
 	value := if field.constant {
 		field.run(mut c.conn, Row{}, c.params)!
 	} else {
@@ -99,7 +101,7 @@ fn func_date_trunc(_ FunctionContext, args []Value) !Value {
 			day, month = 1, 1
 		}
 		'DECADE' {
-			// There's no year 0, so the first decade (years 1 to 9) has no
+			// There is no year 0, so the first decade (years 1 to 9) has no
 			// start.
 			day, month, year = 1, 1, year / 10 * 10
 			if year == 0 {

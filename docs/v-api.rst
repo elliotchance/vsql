@@ -133,8 +133,7 @@ Functions
 .. vfunc:: pub fn function_docs() []FunctionDoc
 
    :vfunc:`function_docs` returns the description of each built-in function, sorted by
-   name. The docs are generated from it (see
-   scripts/generate-function-docs.vsh).
+   name. scripts/generate-function-docs.vsh makes the docs from it.
 
 .. vfunc:: pub fn invalid_cursor(err IError) ?string
 
@@ -1114,7 +1113,7 @@ FunctionDoc
 
    .. vfield:: FunctionDoc.category string
 
-      category is the group of functions that it's in, such as Rounding. Each
+      category is the group of functions that it is in, such as Rounding. Each
       category has a page of the docs, docs/functions-<category>.rst.
 
    .. vfield:: FunctionDoc.short_description string
@@ -1124,8 +1123,8 @@ FunctionDoc
 
    .. vfield:: FunctionDoc.long_description string
 
-      :vfield:`long_description <FunctionDoc.long_description>` is what the function does, in reStructuredText, which is
-      after its types in the page of its category.
+      :vfield:`long_description <FunctionDoc.long_description>` is what the function does, in reStructuredText. It is
+      after the types of the function in the page of its category.
 
 Identifier
 ~~~~~~~~~~
@@ -2180,9 +2179,10 @@ VirtualTable
 
    .. vfunc:: pub fn (mut v VirtualTable) next_values(values []Value)
 
-      :vfunc:`next_values <VirtualTable.next_values>` adds a row, with a value for each column, in order. Each value
-      is converted to the type of its column (like an INSERT), see
-      ``VirtualTableOperation``.
+      :vfunc:`next_values <VirtualTable.next_values>` adds a row, with a value for each column, in order. vsql casts
+      each value to the type of its column, like an INSERT (see
+      VirtualTableOperation). If the number of values is not the number of
+      columns, the table ends, and the statement that reads it fails.
 
    .. vfunc:: pub fn (mut v VirtualTable) done()
 

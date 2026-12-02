@@ -3,30 +3,30 @@ module vsql
 import math.big
 
 // MAKE_INTERVAL(years, months, weeks, days, hours, mins, secs) (V402-21) builds
-// an interval from numbers, like PostgreSQL's make_interval. Each argument is 0
-// when it's left out, so any number of trailing arguments can be. The
-// arguments are BIGINTs (any integer is implicitly cast to one), except secs,
-// which may have a fraction, so it's a NUMERIC (an exact number) or a DOUBLE
-// PRECISION. A fraction past microseconds is truncated.
+// an interval from numbers, like PostgreSQL's make_interval. An argument that
+// you do not give is 0, so you can leave out any number of arguments at the
+// end. The arguments are BIGINTs (vsql casts each integer to one), but secs
+// can have a fraction. Thus, secs is a NUMERIC (an exact number) or a
+// DOUBLE PRECISION. vsql truncates a fraction after the microseconds.
 //
 // PostgreSQL has one interval type that holds months, days and microseconds
-// together, but the SQL standard (and vsql) has a year-month interval and a
-// day-time interval that can't be mixed. The type of the result is known when
-// the statement is compiled (see make_interval_type):
+// together. The SQL standard (and vsql) has a year-month interval and a
+// day-time interval, and you cannot mix them. vsql knows the type of the
+// result when it compiles the statement (see make_interval_type):
 //
-//   - INTERVAL YEAR(8) TO MONTH when only years or months are given, or
-//   - INTERVAL DAY(8) to the smallest unit that's given: INTERVAL DAY(8) for
-//     weeks or days (so that it can be added to a DATE), INTERVAL DAY(8) TO
-//     HOUR, INTERVAL DAY(8) TO MINUTE or INTERVAL DAY(8) TO SECOND(6). It's
-//     INTERVAL DAY(8) TO SECOND(6) when nothing is given (MAKE_INTERVAL()).
+// - INTERVAL YEAR(8) TO MONTH when you give only years or months.
+// - INTERVAL DAY(8) to the smallest unit that you give. For weeks or days, it
+//   is INTERVAL DAY(8) (so that you can add it to a DATE). For hours, mins or
+//   secs, it is INTERVAL DAY(8) TO HOUR, TO MINUTE or TO SECOND(6).
+// - INTERVAL DAY(8) TO SECOND(6) when you give no units (MAKE_INTERVAL()).
 //
-// An argument that's a constant 0 (or NULL) isn't counted as given, so
-// MAKE_INTERVAL(0, 0, 0, 3) is an INTERVAL DAY(8). Giving both a year-month
-// and a day-time argument is an error. The leading field can have up to 8
-// digits, otherwise it's 22015 (interval field overflow).
+// An argument that is a constant 0 (or NULL) does not count as a unit that you
+// give, so MAKE_INTERVAL(0, 0, 0, 3) is an INTERVAL DAY(8). A year-month unit
+// and a day-time unit together is an error. The leading field can have up to
+// 8 digits. If it has more, the error is 22015 (interval field overflow).
 
-// make_interval_names are the parameters of MAKE_INTERVAL, which are the same as
-// PostgreSQL's, so that named arguments can work the same way.
+// make_interval_names are the parameters of MAKE_INTERVAL. They are the same
+// as the parameters of PostgreSQL, so that named arguments work the same way.
 const make_interval_names = ['YEARS', 'MONTHS', 'WEEKS', 'DAYS', 'HOURS', 'MINS', 'SECS']
 
 const make_interval_year_month = new_interval_type(IntervalQualifier{.year, .month, max_interval_leading_precision, 0})
@@ -51,10 +51,10 @@ fn register_make_interval_funcs(mut conn Connection) ! {
 	}
 }
 
-// make_interval_type is the type of MAKE_INTERVAL: a year-month interval if
-// only years or months are given, otherwise a day-time interval to the
-// smallest unit that's given. An argument that's a constant 0 or NULL isn't
-// given.
+// make_interval_type is the type of MAKE_INTERVAL. It is a year-month
+// interval if the arguments give only years or months. If not, it is a
+// day-time interval to the smallest unit that the arguments give. An argument
+// that is a constant 0 or NULL does not give a unit.
 fn make_interval_type(mut c Compiler, args []CompileResult) !Type {
 	mut year_month, mut day_time := false, false
 	mut end := IntervalField.second
@@ -70,7 +70,8 @@ fn make_interval_type(mut c Compiler, args []CompileResult) !Type {
 			year_month = true
 		} else {
 			day_time = true
-			// The weeks (2) and days (3) are DAY, the hours (4) are HOUR, etc.
+			// The weeks (2) and days (3) are DAY, the hours (4) are HOUR, the
+			// mins (5) are MINUTE and the secs (6) are SECOND.
 			end = unsafe { IntervalField(int(IntervalField.day) + if i < 3 { 0 } else { i - 3 }) }
 		}
 	}
@@ -90,10 +91,10 @@ fn make_interval_type(mut c Compiler, args []CompileResult) !Type {
 	return new_interval_type(IntervalQualifier{.day, end, max_interval_leading_precision, fractional_precision})
 }
 
-// func_make_interval is a year-month interval if the years or months aren't 0,
-// otherwise a day-time interval. The type of the result is set by
-// make_interval_type, which makes sure that the other arguments are 0 (so the
-// value is always a whole number of the end field).
+// func_make_interval is a year-month interval if the years or months are not
+// 0. If not, it is a day-time interval. make_interval_type sets the type of
+// the result, and makes sure that the other arguments are 0 (so the value is
+// always a whole number of the end field).
 fn func_make_interval(_ FunctionContext, args []Value) !Value {
 	mut fields := []big.Integer{}
 	for i, arg in args {
@@ -124,8 +125,8 @@ fn func_make_interval(_ FunctionContext, args []Value) !Value {
 		fields[6])
 }
 
-// make_interval_value is the interval x (in months or microseconds), which is
-// 22015 (interval field overflow) if it doesn't fit in the type.
+// make_interval_value is the interval x (in months or microseconds). The
+// error is 22015 (interval field overflow) if x is too large for the type.
 fn make_interval_value(typ Type, x big.Integer) !Value {
 	q := typ.interval_qualifier()
 	n := interval_from_big(x, q)!
@@ -134,8 +135,8 @@ fn make_interval_value(typ Type, x big.Integer) !Value {
 	return new_interval_value(typ, n)
 }
 
-// make_interval_arg_names are the names of the parameters of the functions in this
-// file (see builtin_arg_names).
+// make_interval_arg_names are the names of the parameters of the functions in
+// this file (see builtin_arg_names).
 const make_interval_arg_names = {
 	'MAKE_INTERVAL': make_interval_names
 }

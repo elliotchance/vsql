@@ -4,8 +4,9 @@ module vsql
 
 import time
 
-// A custom function that returns a NUMERIC has the type it's registered with,
-// even if it has the name of a builtin numeric function, and it may return NULL.
+// A custom function that returns a NUMERIC has the type that you register it
+// with. This is also true if it has the name of a builtin numeric function. It
+// can return NULL.
 fn test_custom_function_returns_numeric() ! {
 	mut db := open(':memory:')!
 	db.create_function('CREATE FUNCTION half(numeric) RETURNS numeric LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
@@ -19,9 +20,9 @@ fn test_custom_function_returns_numeric() ! {
 	assert db.query("VALUES abs('x')")!.rows[0].get_null('COL1')!
 }
 
-// Builtin functions return NULL when any argument is NULL, but custom functions
-// must still be called (CALLED ON NULL INPUT) so they can handle NULL
-// themselves.
+// A builtin function returns NULL when an argument is NULL. vsql calls a
+// custom function also when an argument is NULL (CALLED ON NULL INPUT), so the
+// function can do the applicable operation for NULL.
 fn test_custom_function_receives_null() ! {
 	mut db := open(':memory:')!
 	db.create_function('CREATE FUNCTION is_missing(float) RETURNS float LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
@@ -54,7 +55,7 @@ fn test_custom_function_with_two_arguments() ! {
 	assert results == [3.5]
 }
 
-// A custom function is NOT DETERMINISTIC, so it can't be used in a CHECK
+// A custom function is NOT DETERMINISTIC, so you cannot use it in a CHECK
 // constraint.
 fn test_custom_function_in_check_constraint() ! {
 	mut db := open(':memory:')!
@@ -74,9 +75,10 @@ mut:
 	calls int
 }
 
-// A custom function is NOT DETERMINISTIC, so a subquery that uses it is
-// evaluated for each row, even though it doesn't refer to the outer query. A
-// subquery without one is only evaluated once for the statement.
+// A custom function is NOT DETERMINISTIC. Thus, vsql evaluates a subquery
+// that uses it for each row, also when the subquery does not refer to the
+// outer query. vsql evaluates a subquery without one only one time for the
+// statement.
 fn test_custom_function_in_subquery() ! {
 	mut db := open(':memory:')!
 	mut counter := &SQLTestCallCounter{}
@@ -101,9 +103,9 @@ fn test_custom_function_in_subquery() ! {
 	assert results == [4, 5, 6]
 }
 
-// A parameter can have a name before its type, which is shown by the PARAMETERS
-// view. It's upper case unless it's quoted, and a parameter without a name is
-// NULL.
+// A parameter can have a name before its type, which the PARAMETERS view
+// shows. The name is upper case if it is not a delimited identifier. The name
+// of a parameter without a name is NULL.
 //
 // ISO/IEC 9075-11:2006, 6.31, PARAMETERS base table, Description, 7
 fn test_custom_function_parameter_names() ! {
@@ -125,8 +127,9 @@ fn test_custom_function_parameter_names() ! {
 	assert create_function_error(mut db, 'CREATE FUNCTION foo(n nosuchtype) RETURNS integer LANGUAGE C NO SQL EXTERNAL') == '42601 syntax error: unexpected identifier at line 1, column 23 near "foo(n nosuchtype)"'
 }
 
-// A function is identified by its name and argument types, so another function
-// with the same ones can't be registered, even if it returns a different type.
+// The name and the argument types identify a function. Thus, you cannot
+// register another function with the same name and argument types, also if it
+// returns a different type.
 fn test_custom_function_already_exists() ! {
 	mut db := open(':memory:')!
 	db.create_function('CREATE FUNCTION foo(integer) RETURNS integer LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
@@ -149,8 +152,8 @@ fn test_custom_function_already_exists() ! {
 	assert db.query("VALUES foo('x')")!.rows[0].get_string('COL1')! == 'three'
 }
 
-// create_function_error is the error of registering a function, or an empty
-// string.
+// create_function_error is the error from create_function for the statement,
+// or an empty string.
 fn create_function_error(mut db Connection, statement string) string {
 	db.create_function(statement, fn (_ FunctionContext, a []Value) !Value {
 		return new_integer_value(0)
@@ -170,7 +173,7 @@ fn prototype_error(mut db Connection, prototype string) string {
 }
 
 // A prototype of a PostgreSQL function (see register_flagged_function) that
-// can't be parsed, or has a type that doesn't exist, is an error.
+// vsql cannot parse, or that has a type that does not exist, is an error.
 fn test_custom_function_bad_prototype() ! {
 	mut db := open(':memory:')!
 	assert prototype_error(mut db, 'foo(nosuchtype) integer') == '42601 syntax error: unknown type: NOSUCHTYPE'
@@ -183,8 +186,9 @@ fn test_custom_function_bad_prototype() ! {
 	assert prototype_error(mut db, '"foo(integer) integer') == '42602 invalid identifier chain: "foo'
 }
 
-// A CHARACTER or BINARY parameter is the same as a CHARACTER VARYING or BINARY
-// VARYING parameter when choosing the function, so it can be called.
+// When vsql finds the function to call, a CHARACTER or BINARY parameter is
+// the same as a CHARACTER VARYING or BINARY VARYING parameter. Thus, vsql can
+// call a function with a CHARACTER or BINARY parameter.
 fn test_custom_function_character_parameter() ! {
 	mut db := open(':memory:')!
 	db.create_function('CREATE FUNCTION fixed(s character(5), b binary(2)) RETURNS integer LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
@@ -194,11 +198,11 @@ fn test_custom_function_character_parameter() ! {
 	assert result.rows.map(it.get_int('COL1')!) == [i64(4), 7]
 }
 
-// CHARACTER LARGE OBJECT is in the type precedence list of the other character
-// strings, so they can be passed to a CHARACTER LARGE OBJECT parameter (and
-// likewise for binary strings), where they're cast to the large object. A
-// function with a CHARACTER VARYING or BINARY VARYING parameter is still
-// preferred.
+// CHARACTER LARGE OBJECT is in the type precedence list of the other
+// character strings. Thus, you can give a character string to a
+// CHARACTER LARGE OBJECT parameter, and vsql casts it to the large object. The
+// same rule applies to binary strings. vsql selects a function with a
+// CHARACTER VARYING or BINARY VARYING parameter before the large object.
 fn test_custom_function_large_object_parameter() ! {
 	mut db := open(':memory:')!
 	db.create_function('CREATE FUNCTION describe_clob(clob(2)) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
@@ -230,7 +234,8 @@ fn test_custom_function_large_object_parameter() ! {
 	assert false
 }
 
-// A type can have a size, such as NUMERIC(5,2), including the return type.
+// A type can have a size, such as NUMERIC(5,2). This is also true for the
+// return type.
 fn test_custom_function_sized_types() ! {
 	mut db := open(':memory:')!
 	f := db.create_function('CREATE FUNCTION pad(s varchar(10), n numeric(5,2)) RETURNS varchar(20) LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
@@ -243,21 +248,16 @@ fn test_custom_function_sized_types() ! {
 	assert result.rows[0].get_string('COL1')! == 'a!'
 }
 
-// An SQL argument of a routine invocation that's a dynamic parameter needs
-// B033, as well as B031 for the dynamic parameter itself (see
-// tests/std_1_9_6_flagging.sql).
-// NOW() is always CURRENT_TIMESTAMP. A function with that name is called by
-// quoting it.
-// NOW() is a builtin function, so another one with the same arguments is a
-// duplicate.
+// NOW() is a builtin function (V402-01), so another function with the same
+// arguments is a duplicate. It returns a TIMESTAMP WITH TIME ZONE.
 fn test_registered_now_function() ! {
 	mut db := open(':memory:')!
 	assert create_function_error(mut db, 'CREATE FUNCTION now() RETURNS float LANGUAGE C NO SQL EXTERNAL') == '42723 duplicate function: NOW()'
 	assert db.query('VALUES NOW()')!.columns[0].typ.str() == 'TIMESTAMP(6) WITH TIME ZONE'
 }
 
-// NOW() reads the wall clock each time it's called, while CURRENT_TIMESTAMP is
-// the time that the statement started.
+// NOW() reads the wall clock each time that vsql calls it. CURRENT_TIMESTAMP
+// is the time that the statement started.
 fn test_now_reads_the_clock() ! {
 	mut db := open(':memory:')!
 	mut counter := &SQLTestCallCounter{}
@@ -291,10 +291,10 @@ fn test_function_context() ! {
 	assert db.query('VALUES context_values()')!.rows[0].get_string('COL1')! == '${expected} true true'
 }
 
-// TIMESTAMP is in the type precedence list of DATE (F054), so a DATE argument
-// can be passed to a TIMESTAMP parameter, and is cast to a TIMESTAMP. A
-// function with a DATE parameter is still preferred, and a TIMESTAMP is never
-// passed to a DATE parameter.
+// TIMESTAMP is in the type precedence list of DATE (F054). Thus, you can give
+// a DATE argument to a TIMESTAMP parameter, and vsql casts it to a TIMESTAMP.
+// vsql selects a function with a DATE parameter first, and never gives a
+// TIMESTAMP to a DATE parameter.
 fn test_custom_function_date_to_timestamp() ! {
 	mut db := open(':memory:')!
 	db.create_function('CREATE FUNCTION describe_ts(timestamp(0)) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {

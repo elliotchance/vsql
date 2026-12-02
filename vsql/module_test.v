@@ -1,10 +1,11 @@
 module vsql
 
-// module_test.v tests compiling SQL-client modules ("vsql module") and
-// precompiling embedded SQL ("vsql precompile"), and how they are flagged.
+// module_test.v tests the compiler of SQL-client modules ("vsql module") and
+// the precompiler of embedded SQL ("vsql precompile"), and the features that
+// they flag.
 
-// module_error is the error from compiling an SQL-client module, or an empty
-// string if it compiles.
+// module_error gives the error that compile_module returns for an SQL-client
+// module, or an empty string if the module compiles.
 fn module_error(source string) string {
 	compile_module(source, 'm') or { return err.msg() }
 	return ''
@@ -65,9 +66,9 @@ PROCEDURE rollback_to (SQLSTATE); ROLLBACK TO SAVEPOINT s;
 	assert m.source.contains("vsql_m_disconnect(SQLSTATE, 'n', n);")
 	assert m.source.contains('vsql_m_execute(SQLSTATE, "SET SCHEMA \'x\'", 0, NULL);')
 
-	// 17.1 <start transaction statement>, GR 2 to 5: the characteristics are
-	// set by a SET TRANSACTION, then SQLStartTran has the access
-	// mode and isolation level.
+	// 17.1 <start transaction statement>, GR 2 to 5: a SET TRANSACTION sets
+	// the characteristics, and then SQLStartTran gets the access mode and the
+	// isolation level. The default diagnostics size is 100.
 	m5 := compile_module(module_header +
 		'PROCEDURE p (SQLSTATE); START TRANSACTION ISOLATION LEVEL READ UNCOMMITTED, DIAGNOSTICS SIZE 3; ' +
 		'PROCEDURE q (SQLSTATE); start transaction /* c */ isolation level repeatable read; ' +
@@ -77,7 +78,8 @@ PROCEDURE rollback_to (SQLSTATE); ROLLBACK TO SAVEPOINT s;
 	assert m5.source.contains('  vsql_m_start(SQLSTATE, SQL_TRANSACTION_READ_WRITE, SQL_TRANSACTION_REPEATABLE_READ, "SET transaction   isolation level repeatable read, DIAGNOSTICS SIZE 100");\n')
 	assert m5.source.contains('  vsql_m_start(SQLSTATE, SQL_TRANSACTION_READ_ONLY, SQL_TRANSACTION_SERIALIZABLE, "SET TRANSACTION READ ONLY, DIAGNOSTICS SIZE 100");\n')
 
-	// 23.1 <get diagnostics statement> doesn't empty the diagnostics area.
+	// 23.1 <get diagnostics statement> does not empty the diagnostics area
+	// (it does not call vsql_m_begin).
 	m4 := compile_module(module_header + 'PROCEDURE p (SQLSTATE, :n INT, :s CHAR(5), :c SMALLINT); GET DIAGNOSTICS :n = NUMBER, :s = DYNAMIC_FUNCTION; ' +
 		'PROCEDURE q (SQLSTATE, :n BIGINT, :s VARCHAR(5), :c SMALLINT); GET DIAGNOSTICS CONDITION :c :n = CONDITION_NUMBER, :s = MESSAGE_TEXT, :n = PARAMETER_ORDINAL_POSITION; ' +
 		'PROCEDURE r (SQLSTATE, :n INT); GET DIAGNOSTICS CONDITION 01 :n = CONDITION_NUMBER;',
@@ -89,21 +91,22 @@ PROCEDURE rollback_to (SQLSTATE); ROLLBACK TO SAVEPOINT s;
 	assert m4.source.contains('  *n = (long)vsql_m_n;\n  vsql_m_sqlstate(SQLSTATE, "00000");\n')
 	assert !m4.source.contains('  vsql_m_begin(')
 
-	// Only the sections of the runtime that are used are included.
+	// The source includes only the sections of the runtime that the module
+	// uses.
 	m2 := compile_module(module_header + 'PROCEDURE p (SQLSTATE); DISCONNECT ALL;', 'm')!
 	assert m2.source.contains('vsql_m_disconnect(')
 	assert !m2.source.contains('vsql_m_execute(')
 	assert !m2.source.contains('vsql_m_switch(')
 
-	// The schema is the authorization identifier when there's no SCHEMA.
+	// If there is no SCHEMA, the schema is the authorization identifier.
 	m3 := compile_module('MODULE m LANGUAGE C AUTHORIZATION bob PROCEDURE p (SQLSTATE); COMMIT;',
 		'm')!
 	assert m3.source.contains('"SET SCHEMA \'\\"BOB\\"\'"')
 }
 
-// 9.2 Store assignment, GR 3.a.ii: on a store only -1 is the null value, and an
-// indicator less than -1 is 22010. Everywhere else, any negative indicator is
-// the null value (6.4, GR 4).
+// 9.2 Store assignment, GR 3.a.ii: when vsql stores a value, only an
+// indicator of -1 is the null value. An indicator less than -1 gives 22010.
+// In all other places, a negative indicator is the null value (6.4, GR 4).
 fn test_module_store_indicator() ! {
 	stored := fn (ind string) string {
 		return '  if (*${ind} < -1) {\n    vsql_m_status(SQLSTATE, "22010");\n    return;\n  }\n'
@@ -129,7 +132,8 @@ PROCEDURE ex2 (SQLSTATE, :a INT, :i SMALLINT); EXECUTE s USING :a :i;
 		return m.source.all_after('void ${name}(').all_before('\n}\n')
 	}
 
-	// A host parameter that is a whole value, including in parentheses.
+	// A host parameter that is a full value that is stored, also in
+	// parentheses.
 	for ind in ['i', 'j', 'k', 'n'] {
 		assert body('ins').contains(stored(ind))
 	}
@@ -142,7 +146,7 @@ PROCEDURE ex2 (SQLSTATE, :a INT, :i SMALLINT); EXECUTE s USING :a :i;
 	// The check comes before the value becomes the null value.
 	assert body('ins1').contains('${stored('i')}  if (*i < 0) {\n    vsql_m_p[0].indicator = SQL_NULL_DATA;\n  }\n')
 
-	// A host parameter that is only part of a value, or isn't stored at all.
+	// A host parameter that is only part of a value, or that is not stored.
 	for ind in ['l', 'm'] {
 		assert !body('ins').contains(stored(ind))
 		assert body('ins').contains('if (*${ind} < 0) {')
@@ -159,8 +163,8 @@ PROCEDURE ex2 (SQLSTATE, :a INT, :i SMALLINT); EXECUTE s USING :a :i;
 	assert body('opn').contains('if (*c < 0) {')
 	assert !body('ins3').contains('22010')
 
-	// An indicator variable of embedded SQL is the same, because it's an
-	// indicator parameter of the implied module.
+	// An indicator variable of embedded SQL has the same rule, because it is
+	// an indicator parameter of the implied module.
 	p := precompile_c('EXEC SQL BEGIN DECLARE SECTION;
 char SQLSTATE[6]; long x; short i;
 EXEC SQL END DECLARE SECTION;
@@ -299,20 +303,20 @@ fn test_flagging_embedded() ! {
 	}
 
 	// A program needs its language (B012), but not the language of its implied
-	// module (B112). The rules of the statements are the same as a module.
+	// module (B112). The statements have the same rules as in a module.
 	assert precompiled('EXEC SQL COMMIT;')! == ['B012']
 	assert precompiled('EXEC SQL DELETE FROM t WHERE x = CURRENT_SCHEMA;')! == ['B012', 'F763']
 	assert precompiled('EXEC SQL CONNECT TO DEFAULT;')! == ['B012', 'F771']
 
-	// long long needs T071, even if it isn't used.
+	// long long needs T071, even if no statement uses the host variable.
 	assert precompile_c('EXEC SQL BEGIN DECLARE SECTION;
 char SQLSTATE[6]; long long a;
 EXEC SQL END DECLARE SECTION;
 EXEC SQL COMMIT;',
 		'x.sqc')!.features == ['B012', 'T071']
 
-	// A host variable is a <host identifier>, which isn't flagged with F391,
-	// but a <statement name> is.
+	// A host variable with a long name is a <host identifier>, which does not
+	// need F391. A long <statement name> needs F391.
 	assert precompile_c('EXEC SQL BEGIN DECLARE SECTION;
 char SQLSTATE[6]; long host_variable_name_18c;
 EXEC SQL END DECLARE SECTION;
@@ -339,7 +343,8 @@ EXEC SQL DELETE FROM t WHERE x = :host_variable_name_18c;',
 }
 
 fn test_flagging_direct() ! {
-	// Direct SQL itself, and whatever else the statement uses. It's only parsed.
+	// Direct SQL (B021), and the features that the statement uses. vsql only
+	// parses the statement, so a table that does not exist is not an error.
 	assert direct_features('COMMIT;')! == ['B021']
 	assert direct_features('SELECT * FROM does_not_exist;')! == ['B021']
 	assert direct_features('SELECT CURRENT_SCHEMA FROM t;')! == ['B021', 'F763']
@@ -383,9 +388,9 @@ PROCEDURE upd2 (SQLSTATE); UPDATE t AS u SET y = u.y WHERE CURRENT OF "c";',
 	assert m.source.contains('  vsql_m_begin("DELETE CURSOR", 18);\n  vsql_m_da.cursor_name = "c";\n  vsql_m_execute(SQLSTATE, "DELETE FROM t AS u WHERE CURRENT OF \\"c\\"", 0, NULL);\n')
 	assert m.source.contains('  vsql_m_begin("UPDATE CURSOR", 81);\n  vsql_m_da.cursor_name = "c";\n  vsql_m_execute(SQLSTATE, "UPDATE t AS u SET y = u.y WHERE CURRENT OF \\"c\\"", 0, NULL);\n')
 
-	// The cursors aren't in a module that doesn't have any. The SQL-connections
-	// still have a list of the cursors of each module, since they're shared with
-	// other modules that may have cursors.
+	// A module that has no cursors does not have vsql_m_cursor_count. The
+	// SQL-connections still keep a list of the cursors of each module, because
+	// other modules that have cursors use the same SQL-connections.
 	m2 := compile_module(module_header + 'PROCEDURE p (SQLSTATE); COMMIT;', 'm')!
 	assert !m2.source.contains('vsql_m_cursor_count')
 
@@ -412,8 +417,8 @@ PROCEDURE upd2 (SQLSTATE); UPDATE t AS u SET y = u.y WHERE CURRENT OF "c";',
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE); COMMIT; DECLARE c CURSOR FOR VALUES 1; PROCEDURE q (SQLSTATE);') == 'syntax error: a module must end with a procedure that has a statement'
 	assert module_error(module_header + 'DECLARE c CURSOR VALUES 1; PROCEDURE p (SQLSTATE); COMMIT;').starts_with('syntax error')
 
-	// A cursor is declared before each procedure that references it, even in
-	// the procedure that follows the declaration of another cursor.
+	// The module must declare a cursor before each procedure that references
+	// it. A declaration after the procedure is an error.
 	declared_after := ' DECLARE c CURSOR FOR SELECT x FROM t; PROCEDURE q (SQLSTATE); OPEN c;'
 	for stmt in ['OPEN c', 'FETCH c INTO :x', 'CLOSE c', 'DELETE FROM t WHERE CURRENT OF c',
 		'UPDATE t SET x = 1 WHERE CURRENT OF c'] {
@@ -421,13 +426,14 @@ PROCEDURE upd2 (SQLSTATE); UPDATE t AS u SET y = u.y WHERE CURRENT OF "c";',
 			declared_after) == 'syntax error: procedure p: cursor C must be declared before it is used', stmt
 	}
 
-	// There's exactly one OPEN of each cursor, with any name that identifies it.
+	// Each cursor must have exactly one OPEN, in one procedure. Each name that
+	// identifies the cursor (such as c and "C") counts.
 	assert module_error(module_header + 'DECLARE c CURSOR FOR SELECT x FROM t; PROCEDURE p (SQLSTATE); CLOSE c;') == 'syntax error: cursor C must be opened by exactly one procedure, not 0'
 	assert module_error(module_header + 'DECLARE c CURSOR FOR SELECT x FROM t; PROCEDURE p (SQLSTATE); COMMIT;') == 'syntax error: cursor C must be opened by exactly one procedure, not 0'
 	assert module_error(module_header + 'DECLARE c CURSOR FOR SELECT x FROM t; PROCEDURE p (SQLSTATE); OPEN c; PROCEDURE q (SQLSTATE); OPEN "C";') == 'syntax error: cursor C must be opened by exactly one procedure, not 2'
 	assert module_error(module_header + 'DECLARE c CURSOR FOR SELECT x FROM t; DECLARE d CURSOR FOR SELECT x FROM t; PROCEDURE p (SQLSTATE); OPEN c;') == 'syntax error: cursor D must be opened by exactly one procedure, not 0'
 
-	// "c" isn't C, so each has its own OPEN.
+	// "c" is not C, so each cursor has its own OPEN.
 	compile_module(module_header + 'DECLARE c CURSOR FOR VALUES 1; DECLARE "c" CURSOR FOR VALUES 2; PROCEDURE p (SQLSTATE); OPEN C; PROCEDURE q (SQLSTATE); OPEN "c";',
 		'm')!
 }
@@ -476,7 +482,7 @@ PROCEDURE up (SQLSTATE); UPDATE t SET x = 1 WHERE CURRENT OF dc;',
 	assert m.source.contains('  vsql_m_begin("DEALLOCATE DESCRIPTOR", 15);\n  vsql_m_deallocate_descriptor(SQLSTATE, "D", &vsql_m_own);\n')
 	assert m.source.contains('  vsql_m_set_count(SQLSTATE, "D", &vsql_m_own, -1LL);\n')
 
-	// - 20.5 GR 4. The components are set in a fixed order.
+	// 20.5 GR 4: SET DESCRIPTOR sets the components in a fixed order.
 	assert m.source.contains('  if (vsql_m_i != NULL &&\n      vsql_m_set_number(SQLSTATE, vsql_m_i, VSQL_M_LEVEL, 0LL) &&\n      vsql_m_set_number(SQLSTATE, vsql_m_i, VSQL_M_TYPE, 12LL) &&\n      vsql_m_set_string(vsql_m_i, VSQL_M_CHARACTER_SET_NAME, s) &&\n      vsql_m_set_string(vsql_m_i, VSQL_M_SCOPE_NAME, "x") &&\n      vsql_m_set_number(SQLSTATE, vsql_m_i, VSQL_M_LENGTH, 5LL) &&\n      vsql_m_set_data(SQLSTATE, vsql_m_i, SQL_VARCHAR, 5, s)) {\n')
 	assert m.source.contains('      vsql_m_set_data(SQLSTATE, vsql_m_i, SQL_BOOLEAN, 0, b)) {\n')
 	assert m.source.contains('  vsql_m_begin("PREPARE", 56);\n  if (!vsql_m_string(SQLSTATE, s, 24)) {\n    return;\n  }\n  vsql_m_prepare(SQLSTATE, "S", s);\n')
@@ -546,8 +552,9 @@ PROCEDURE up (SQLSTATE); UPDATE t SET x = 1 WHERE CURRENT OF dc;',
 	assert module_error(h + 'COMMIT; DECLARE dc CURSOR FOR s; PROCEDURE f (SQLSTATE, :n INTEGER); FETCH dc :n;' +
 		prepared) == 'syntax error: expected INTO near :'
 
-	// A dynamic cursor doesn't have to be opened, and can be opened more than
-	// once. Its statement can be prepared after it.
+	// A module does not have to open a dynamic cursor, and it can open a
+	// dynamic cursor more than once. The PREPARE of its statement can come
+	// after the cursor.
 	compile_module(module_header + "DECLARE dc CURSOR FOR s; PROCEDURE p (SQLSTATE); PREPARE s FROM 'x';",
 		'm')!
 }
@@ -601,12 +608,12 @@ PROCEDURE vsql_e2 (SQLSTATE, :b BIGINT);
 	assert !p.source.contains('vsql_m_violated')
 }
 
-// 21.1 <embedded SQL host program>, SR 22.h and 22.l.ii: the implied module has
-// one procedure that opens a <declare cursor>, which is called by each OPEN. It
-// isn't defined in the C if it's not called, since it would be a warning. A
-// dynamic cursor has a procedure for each OPEN.
+// 21.1 <embedded SQL host program>, SR 22.h and 22.l.ii: the implied module
+// has one procedure that opens a <declare cursor>, and each OPEN calls it. If
+// no OPEN calls it, the C does not define it, because an unused function gives
+// a warning. A dynamic cursor has a procedure for each OPEN.
 fn test_embed_cursor_opens() ! {
-	// Opened twice, with the exception actions of each OPEN.
+	// Two OPENs of the same cursor, each with its exception actions.
 	p := precompile_c(embed_header + 'EXEC SQL DECLARE c CURSOR FOR SELECT x FROM t WHERE x = :a AND y = :b;
 EXEC SQL OPEN c;
 EXEC SQL COMMIT;
@@ -625,7 +632,7 @@ PROCEDURE vsql_e2 (SQLSTATE);
 	assert p.source.contains('{ vsql_e1(SQLSTATE, &a, &b); }\n{ vsql_e2(SQLSTATE); }\n')
 	assert p.source.contains("{ vsql_e1(SQLSTATE, &a, &b); if (SQLSTATE[0] != '0' || SQLSTATE[1] > '2') goto failed; }")
 
-	// Not opened: the procedure is in the implied module, but not the C.
+	// No OPEN: the procedure is in the implied module, but not in the C.
 	p2 := precompile_c(embed_header + 'EXEC SQL DECLARE c CURSOR FOR SELECT x FROM t WHERE x = :a;
 EXEC SQL DECLARE d CURSOR FOR SELECT x FROM t;
 EXEC SQL OPEN d;
@@ -646,7 +653,8 @@ EXEC SQL OPEN dc USING :b;
 	assert p3.implied_module.contains('PROCEDURE vsql_e2 (SQLSTATE, :a INTEGER);\n  OPEN dc USING :a;\n')
 	assert p3.implied_module.contains('PROCEDURE vsql_e3 (SQLSTATE, :b INTEGER);\n  OPEN dc USING :b;\n')
 
-	// A cursor is declared before any statement that references it.
+	// The program must declare a cursor before each statement that references
+	// it.
 	assert embed_error(embed_header + 'EXEC SQL FETCH c INTO :a;
 EXEC SQL DECLARE c CURSOR FOR SELECT x FROM t;
 EXEC SQL OPEN c;') == 'syntax error: line 4: cursor C must be declared before it is used'
@@ -654,13 +662,13 @@ EXEC SQL OPEN c;') == 'syntax error: line 4: cursor C must be declared before it
 EXEC SQL DECLARE dc CURSOR FOR s;
 EXEC SQL PREPARE s FROM 'x';") == 'syntax error: line 4: cursor DC must be declared before it is used'
 
-	// The host variables of the OPEN of a <declare cursor> are the ones in the
-	// cursor, and USING is for a dynamic cursor.
+	// The OPEN of a <declare cursor> uses the host variables in the cursor.
+	// Only an OPEN of a dynamic cursor can have USING.
 	assert embed_error(embed_header + 'EXEC SQL DECLARE c CURSOR FOR VALUES 1;
 EXEC SQL OPEN c USING :a;') == 'syntax error: line 5: unexpected near USING'
 	assert embed_error(embed_header + 'EXEC SQL DECLARE c CURSOR FOR VALUES 1; EXEC SQL OPEN c c;') == 'syntax error: line 4: unexpected near c'
 
-	// A cursor that's not opened isn't an SQL statement for the C.
+	// A cursor that has no OPEN is not an SQL statement in the C.
 	assert embed_error(embed_header + 'EXEC SQL DECLARE c CURSOR FOR VALUES 1;') == 'syntax error: an embedded SQL program must have an SQL statement'
 }
 
@@ -806,7 +814,7 @@ EXEC SQL INSERT INTO t VALUES (:b, :b2, :v, :w, :c);
 
 // NATIONAL CHARACTER, NATIONAL CHARACTER VARYING and NATIONAL CHARACTER LARGE
 // OBJECT host parameters are the same as CHARACTER, CHARACTER VARYING and
-// CHARACTER LARGE OBJECT, but they need F421.
+// CHARACTER LARGE OBJECT, but they also need F421.
 fn test_module_national() ! {
 	m := compile_module(module_header + 'PROCEDURE p (SQLSTATE, :a NATIONAL CHARACTER(3), :b NATIONAL CHAR VARYING(4),
     :c NCHAR(2), :d nchar varying(5), :e NATIONAL CHARACTER LARGE OBJECT(6), :f NCHAR LARGE OBJECT(7),
@@ -875,7 +883,8 @@ fn test_module_lob() ! {
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :b BLOB(0)); COMMIT;') == 'syntax error: expected a length near 0'
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :c CHAR LARGE); COMMIT;') == 'syntax error: expected OBJECT near )'
 
-	// The C runtime for a CLOB is only included when it's used.
+	// The source includes the C runtime for a CLOB only if the module uses a
+	// CLOB.
 	n := compile_module(module_header + 'PROCEDURE p (SQLSTATE, :b BLOB(5)); SELECT b INTO :b FROM t;', 'm')!
 	assert !n.source.contains('vsql_m_clob_octets')
 }

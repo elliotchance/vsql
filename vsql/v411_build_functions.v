@@ -1,13 +1,13 @@
 module vsql
 
 // The functions that return how vsql was built (V411-01 to V411-06). They have
-// the same names as the build functions in V (see version.v), and return the
-// same values as the BUILD items of SQL_IMPLEMENTATION_INFO, so the version and
-// commit are NULL when vsql wasn't built for a release.
+// the same names as the build functions in V (see version.v). They return the
+// same values as the BUILD items of SQL_IMPLEMENTATION_INFO. Thus, the version
+// and commit are NULL when the build is not for a release.
 //
-// A value is fixed for the build, but it changes when vsql is upgraded, so
-// they're NOT DETERMINISTIC and can't be in a CHECK constraint or a generated
-// column.
+// A value does not change for the build, but it changes when you upgrade vsql.
+// Thus, they are NOT DETERMINISTIC, and cannot be in a CHECK constraint or a
+// generated column.
 
 fn register_build_funcs(mut conn Connection) ! {
 	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
@@ -32,7 +32,7 @@ fn register_build_funcs(mut conn Connection) ! {
 	], [], false})!
 }
 
-// build_value is s as a CHARACTER VARYING, or NULL when it's empty (see
+// build_value is s as a CHARACTER VARYING, or NULL when it is empty (see
 // release_info).
 fn build_value(s string) Value {
 	if s == '' {

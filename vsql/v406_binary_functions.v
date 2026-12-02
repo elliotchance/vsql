@@ -4,11 +4,13 @@ import encoding.base64
 
 // The functions that convert between a binary string and its hexadecimal
 // digits (V406-01 and V406-02) or base64 (V406-03 and V406-04). The SQL
-// standard only has binary string literals (X'CAFE') and doesn't allow a CAST
-// between a binary string and a character string. A BINARY argument is a
-// BINARY VARYING (see find_function), and a BINARY LARGE OBJECT is converted to
-// a CHARACTER LARGE OBJECT and back. A result that isn't a large object can be
-// as long as the longest CHARACTER VARYING or BINARY VARYING.
+// standard has only binary string literals (X'CAFE'), and does not permit a
+// CAST between a binary string and a character string.
+//
+// A BINARY argument is a BINARY VARYING (see find_function). The functions
+// convert a BINARY LARGE OBJECT to a CHARACTER LARGE OBJECT, and back. A
+// result that is not a large object can be as long as the longest
+// CHARACTER VARYING or BINARY VARYING.
 
 fn register_binary_funcs(mut conn Connection) ! {
 	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
@@ -54,14 +56,14 @@ fn register_binary_funcs(mut conn Connection) ! {
 	}, blob, false, true, [vsql_base64_to_binary], [], false})!
 }
 
-// hex_digits is two upper case hexadecimal digits for each octet, the same way
-// that a binary string is shown.
+// hex_digits is two upper case hexadecimal digits for each octet, in the same
+// way that vsql shows a binary string.
 fn hex_digits(octets string) string {
 	return octets.bytes().hex().to_upper()
 }
 
 // unhex_digits is the octets of pairs of hexadecimal digits (in upper or lower
-// case). Anything else, including an odd number of digits, is a 22018 error.
+// case). All other text is a 22018 error, also an odd number of digits.
 fn unhex_digits(digits string) !string {
 	if digits.len % 2 != 0 {
 		return sqlstate_22018()
@@ -84,9 +86,9 @@ fn hex_digit(c u8) !u8 {
 	}
 }
 
-// base64_octets decodes base64 (RFC 4648, with + and /). Whitespace is ignored,
-// so text that's split into lines (as other databases do) can be decoded, and
-// the = padding at the end is optional. Anything else is a 22018 error.
+// base64_octets decodes base64 (RFC 4648, with + and /). It ignores white
+// space, so it can decode text on many lines (as other databases make it). The
+// = padding at the end is optional. All other text is a 22018 error.
 fn base64_octets(text string) !string {
 	mut sextets := []u8{cap: text.len}
 	mut padding := 0

@@ -3,13 +3,14 @@ module vsql
 import crypto.rand
 import time
 
-// The functions that generate a UUID (RFC 9562) and convert one between its
-// text and a BINARY(16) (V407-01 to V407-04). The SQL standard doesn't have a
-// UUID type, so a UUID is the usual text: 32 lower case hexadecimal digits in
-// groups of 8, 4, 4, 4 and 12 separated by dashes. The random bits come from
-// the operating system's cryptographically secure generator (crypto.rand, not
-// the rand that RANDOM() uses), so a UUID can't be predicted from the ones
-// before it, see docs/functions.rst.
+// The UUID functions (V407-01 to V407-04) make a UUID (RFC 9562). Also, they
+// convert a UUID between its text and a BINARY(16). The SQL standard does not
+// have a UUID type. Thus, a UUID is the usual text: 32 lower case hexadecimal
+// digits in groups of 8, 4, 4, 4 and 12. Dashes separate the groups.
+//
+// The random bits come from the cryptographically secure generator of the
+// operating system (crypto.rand, not the rand that RANDOM() uses). Thus, you
+// cannot predict a UUID from the UUIDs before it (see docs/functions.rst).
 
 fn register_uuid_funcs(mut conn Connection) ! {
 	uuid_text := Type{SQLType.is_varchar, 36, 0, false, false}
@@ -17,8 +18,8 @@ fn register_uuid_funcs(mut conn Connection) ! {
 	varbinary := Type{SQLType.is_varbinary, 0, 0, false, false}
 	uuid_binary := Type{SQLType.is_binary, 16, 0, false, false}
 
-	// The generators return a different value each time they're called, so
-	// they're NOT DETERMINISTIC, like RANDOM().
+	// The generators return a different value each time that vsql calls them,
+	// so they are NOT DETERMINISTIC, like RANDOM().
 	conn.register_func(Func{'GENERATE_UUID_V4', [], false, fn (_ FunctionContext, _ []Value) !Value {
 		return new_varchar_value(uuid_str(uuid_octets(4, rand.bytes(16)!)))
 	}, uuid_text, false, false, [vsql_generate_uuid_v4], [], false})!
@@ -49,11 +50,14 @@ fn uuid_octets(version u8, random []u8) []u8 {
 	return octets
 }
 
-// uuid_v7 starts with the Unix time in milliseconds (48 bits), followed by
-// the version and 12 bits of the fraction of the millisecond, and the rest is
-// random. The time of each UUID that a connection generates is at least one
-// more (1/4096 of a millisecond) than the last, so they're in the order they
-// were generated, even when the clock is coarse or goes backwards.
+// uuid_v7 starts with the Unix time in milliseconds (48 bits). Then it has the
+// version and 12 bits of the fraction of the millisecond. The remaining bits
+// are random.
+//
+// The time of each UUID that a connection makes is at least one more (1/4096
+// of a millisecond) than the time of the UUID before it. Thus, the UUIDs are
+// in the order that the connection made them, also when the clock is not
+// accurate or goes back.
 //
 // RFC 9562, 5.7 UUID Version 7 and 6.2 Monotonicity and Counters, Method 3
 fn uuid_v7(ctx FunctionContext, random []u8) []u8 {

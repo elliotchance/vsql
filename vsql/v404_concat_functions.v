@@ -1,21 +1,21 @@
 module vsql
 
 // CONCAT and CONCAT_WS (V404-08 and V404-09) join any number of character
-// strings, like a chain of || (6.32, <string value expression>), except that a
-// NULL argument is left out rather than making the result NULL. They're
-// variadic functions (see Func.is_variadic), so they're registered to describe
-// them as routines (see register_concat_funcs), but they're compiled by
-// compile_concat.
+// strings, like a chain of || (6.32, <string value expression>). But they do
+// not use a NULL argument, so it does not make the result NULL. They are
+// variadic functions (see Func.is_variadic). vsql registers them so that the
+// routines describe them (see register_concat_funcs), but compile_concat
+// compiles them.
 //
-// The result is a CHARACTER LARGE OBJECT if any argument is one, otherwise a
-// CHARACTER VARYING as long as all of the arguments (and separators) together.
-// It's never a CHARACTER, even if every argument is, because the length of a
-// result that skips a NULL isn't fixed. A CHARACTER argument keeps its padding,
-// like it does with ||.
+// The result is a CHARACTER LARGE OBJECT if an argument is one. If not, it is
+// a CHARACTER VARYING with the length of all of the arguments (and separators)
+// together. It is never a CHARACTER, also if each argument is one, because the
+// length of a result without a NULL argument is not fixed. A CHARACTER
+// argument keeps its padding, as it does with ||.
 
 // register_concat_funcs registers CONCAT(VARIADIC) and
-// CONCAT_WS(SEPARATOR, VARIADIC). They're called with a NULL argument, which is
-// left out.
+// CONCAT_WS(SEPARATOR, VARIADIC). vsql calls them also with a NULL argument,
+// which they do not use.
 fn register_concat_funcs(mut conn Connection) ! {
 	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
 	for name, features in {
@@ -92,10 +92,11 @@ fn compile_concat(mut c Compiler, e RoutineInvocation) !CompileResult {
 	}
 }
 
-// concat_type is a CHARACTER LARGE OBJECT if any argument is one. Otherwise,
-// it's a CHARACTER VARYING as long as the longest result: every value, and a
-// separator between each of them. Like a concatenation, the length is unknown
-// if any of them is, and it's no longer than the maximum length.
+// concat_type is a CHARACTER LARGE OBJECT if an argument is one. If not, it is
+// a CHARACTER VARYING with the length of the longest result: each value, and a
+// separator between each two values. Like a concatenation, the length is
+// unknown if the length of one of them is unknown. The length is not more than
+// the maximum length.
 fn concat_type(args []CompileResult, is_ws bool) Type {
 	if args.any(it.typ.typ == .is_clob) {
 		return Type{.is_clob, 0, 0, false, false}
@@ -123,14 +124,15 @@ fn concat_type(args []CompileResult, is_ws bool) Type {
 	}, 0, false, false}
 }
 
-// func_concat joins the arguments that aren't NULL.
+// func_concat joins the arguments that are not NULL.
 fn func_concat(_ FunctionContext, args []Value) !Value {
 	return new_varchar_value(join_not_null(args, ''))
 }
 
 // func_concat_ws joins the arguments after the separator (the first argument)
-// that aren't NULL, with the separator between them. Every database returns
-// NULL for a NULL separator, there's nothing to put between the values.
+// that are not NULL, with the separator between them. For a NULL separator,
+// the result is NULL, as in all of the other databases, because there is
+// nothing to put between the values.
 fn func_concat_ws(_ FunctionContext, args []Value) !Value {
 	if args[0].is_null {
 		return new_null_value(.is_varchar)

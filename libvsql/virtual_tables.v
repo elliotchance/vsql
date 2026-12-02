@@ -3,25 +3,31 @@ module main
 import encoding.utf8
 import vsql
 
-// Virtual tables aren't part of the SQL/CLI either (see custom_functions.v).
-// VSQLCreateVirtualTable registers a C function that provides the rows of a
-// virtual table (see vsql.Connection.create_virtual_table). Each time the
-// table is read, the C function is called again and again (with a batch
-// number from 0) until it calls VSQLEndTable. Each call gets a handle (a
-// VSQLHTABLE) for the read, which it uses to set the columns of a row
-// (VSQLSetColumn), add the row (VSQLAddRow), end the table (VSQLEndTable) or
-// raise an exception condition (VSQLSetError). The handle is only valid until
-// the C function returns.
+// Virtual tables are not part of the SQL/CLI, like custom functions (see
+// custom_functions.v). VSQLCreateVirtualTable registers a C function that
+// gives the rows of a virtual table (see vsql.Connection.create_virtual_table).
+// Each time that a statement reads the table, vsql calls the C function (with
+// a batch number from 0) until the C function calls VSQLEndTable.
 //
-// Like a custom function, the C function is called while the statement that
-// reads the table is running, so it can only use the VSQL routines.
+// Each call gets a handle (a VSQLHTABLE) for the read. The C function uses the
+// handle to:
+//
+// - Set the columns of a row (VSQLSetColumn).
+// - Add the row (VSQLAddRow).
+// - End the table (VSQLEndTable).
+// - Raise an exception condition (VSQLSetError).
+//
+// The handle is valid only until the C function returns. Like a custom
+// function, the C function runs during the statement that reads the table, so
+// it can use only the VSQL routines.
 
 // CTableFunctionPtr is a VSQLTABLEFUNCTION.
 type CTableFunctionPtr = fn (table SQLInteger, batch SQLInteger, user_data voidptr) i16
 
-// A CVirtualTable is a C function that's registered by VSQLCreateVirtualTable.
-// Like a CFunction, it doesn't refer to the connection. column_types are the
-// types of the columns, which are set the first time the table is read.
+// A CVirtualTable is a C function that VSQLCreateVirtualTable registers. Like
+// a CFunction, it does not refer to the connection (it keeps the handle).
+// column_types are the types of the columns, which read_table sets the first
+// time that a statement reads the table.
 @[heap]
 struct CVirtualTable {
 	dbc       i64
@@ -32,8 +38,8 @@ mut:
 }
 
 // A TableRead is a call of a CVirtualTable, while the C function runs. row is
-// the row that's being built, which is added by VSQLAddRow. A column that
-// isn't set is NULL.
+// the row that the C function sets, and VSQLAddRow adds. A column that the C
+// function does not set is NULL.
 @[heap]
 struct TableRead {
 	column_types []vsql.Type
@@ -46,14 +52,15 @@ mut:
 	err   IError = none
 }
 
-// The reads that are running, by their handles, which are protected by
-// function_calls_mutex. A table read and a function call never have the same
-// handle (see new_routine_handle), so VSQLSetError can tell which one it is.
+// table_reads are the reads that run now, by their handles.
+// function_calls_mutex protects them. A table read and a function call never
+// have the same handle (see new_routine_handle), so VSQLSetError can find
+// which one it is.
 __global table_reads = map[i64]&TableRead{}
 
-// The batch number of each read of a virtual table that hasn't finished, by the
-// VirtualTable that vsql reads into (which is the same for each call of a
-// read). Also protected by function_calls_mutex.
+// table_batches is the batch number of each read of a virtual table that is not
+// complete, by the VirtualTable that vsql reads into (which is the same for
+// each call of a read). function_calls_mutex also protects it.
 __global table_batches = map[voidptr]int{}
 
 @[export: 'VSQLCreateVirtualTable']
@@ -135,7 +142,7 @@ fn (mut read TableRead) clear_row() {
 	read.row = read.column_types.map(vsql.new_null_value(it.typ))
 }
 
-// find_table_read is the read that's running with the handle, or none.
+// find_table_read is the read that runs now with the handle, or none.
 fn find_table_read(h SQLInteger) ?&TableRead {
 	function_calls_mutex.lock()
 	defer {
@@ -184,7 +191,7 @@ fn set_column(mut read TableRead, column_number i16, value_type i16, value voidp
 	return sql_success
 }
 
-// host_value is the value of a host variable (that isn't NULL), CAST to typ in
+// host_value is the value of a host variable (that is not NULL), CAST to typ in
 // the same way as a dynamic parameter (see BindParameter).
 fn host_value(mut conn vsql.Connection, value_type i16, value voidptr, str_len_or_ind i64, typ vsql.Type) !vsql.Value {
 	if value == unsafe { nil } {

@@ -3,25 +3,26 @@ module vsql
 import math.big
 
 // The functions that format a number of bytes as a size (such as 24 MB) and
-// parse a size back into bytes (V410-01 and V410-02). They aren't in the SQL
-// standard. The sizes are calculated exactly (rather than with a DOUBLE
-// PRECISION), so they're rounded the same way for any number of bytes.
+// parse a size back into bytes (V410-01 and V410-02). They are not in the SQL
+// standard. vsql calculates the sizes exactly (not with a DOUBLE PRECISION),
+// so it rounds them the same way for each number of bytes.
 //
 // A unit is bytes (B), a binary unit of 1024 to a power (KiB to YiB, the IEC
 // prefixes), or a decimal unit of 1000 to a power (kB to YB, the SI prefixes).
-// See parse_size_unit for how they can be written.
+// See parse_size_unit for the text of each unit.
 
 fn register_size_funcs(mut conn Connection) ! {
 	numeric := Type{SQLType.is_numeric, 0, 0, false, false}
 	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
 	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
 
-	// Any exact number is implicitly cast to a NUMERIC (see best_function), so
-	// there's only one function for each number of arguments, which is also the
-	// type of a dynamic parameter. A NULL significant figures, unit or base is
-	// the default, so the functions that have them are called on a NULL
-	// argument, and are given the names of their parameters (see
-	// register_func).
+	// vsql casts each exact number to a NUMERIC (see best_function). Thus,
+	// there is only one function for each number of arguments, and NUMERIC is
+	// also the type of a dynamic parameter.
+	//
+	// A NULL significant figures, unit or base is the default. Thus, vsql calls
+	// the functions that have them also for a NULL argument. These functions
+	// get the names of their parameters (see register_func).
 	conn.register_func(Func{'FORMAT_SIZE', [numeric], false, func_format_size, varchar, false, true, [
 		vsql_format_size,
 	], [], false})!
@@ -53,9 +54,13 @@ const size_prefixes = 'KMGTPEZY'
 const size_decimal_names = ['kilo', 'mega', 'giga', 'tera', 'peta', 'exa', 'zetta', 'yotta']
 const size_binary_names = ['kibi', 'mebi', 'gibi', 'tebi', 'pebi', 'exbi', 'zebi', 'yobi']
 
-// parse_size_unit finds the unit, in upper or lower case, ignoring white space:
-// nothing, B, BYTE or BYTES for bytes, and K, KB or KILOBYTE(S) for kilobytes,
-// or KI, KIB or KIBIBYTE(S) for kibibytes (and the same for M to Y).
+// parse_size_unit finds the unit, in upper or lower case. It ignores white
+// space. The units are:
+//
+// - No text, B, BYTE or BYTES for bytes.
+// - K, KB or KILOBYTE(S) for kilobytes.
+// - KI, KIB or KIBIBYTE(S) for kibibytes.
+// - The same for M to Y.
 fn parse_size_unit(text string) ?SizeUnit {
 	mut unit := []u8{}
 	for c in text.to_lower() {
@@ -82,8 +87,8 @@ fn parse_size_unit(text string) ?SizeUnit {
 	return none
 }
 
-// label is how the unit is written: B, KiB to YiB, or kB to YB (the SI prefix
-// for kilo is a lower case k).
+// label is the text that vsql writes for the unit: B, KiB to YiB, or kB to YB
+// (the SI prefix for kilo is a lower case k).
 fn (u SizeUnit) label() string {
 	if u.exponent == 0 {
 		return 'B'
@@ -98,9 +103,9 @@ fn (u SizeUnit) label() string {
 	return size_prefixes[u.exponent - 1..u.exponent] + 'B'
 }
 
-// step is how many of the unit before it are in one of the unit: 1024 for a
-// binary unit, or 1000 for a decimal unit, unless the base is 2 or 10 (see
-// PARSE_SIZE), which is used for every unit instead.
+// step is the number of the unit before it in one of the unit. It is 1024 for
+// a binary unit, and 1000 for a decimal unit. But if the base is 2 or 10 (see
+// PARSE_SIZE), it is 1024 or 1000 for all of the units.
 fn (u SizeUnit) step(base int) int {
 	return match base {
 		2 { 1024 }
@@ -112,7 +117,7 @@ fn (u SizeUnit) step(base int) int {
 }
 
 // bytes is the number of bytes in one of the unit, which is the step to the
-// power of the exponent (so it's always 1 for bytes).
+// power of the exponent (so it is always 1 for bytes).
 fn (u SizeUnit) bytes(base int) big.Integer {
 	return big.integer_from_int(u.step(base)).pow(u32(u.exponent))
 }
@@ -128,8 +133,8 @@ fn size_base(name string, args []Value, i int) !int {
 	return int(base)
 }
 
-// round_half_away is numerator / denominator (both positive) rounded to the
-// nearest integer, with a half rounded up.
+// round_half_away is numerator / denominator (both positive), rounded to the
+// nearest integer. A half rounds up.
 fn round_half_away(numerator big.Integer, denominator big.Integer) big.Integer {
 	two := big.integer_from_int(2)
 	return (numerator * two + denominator) / (denominator * two)
@@ -137,24 +142,31 @@ fn round_half_away(numerator big.Integer, denominator big.Integer) big.Integer {
 
 // FORMAT_SIZE(NUMERIC [, BIGINT [, CHARACTER VARYING [, BIGINT]]]) CHARACTER VARYING
 //
-// The number of bytes (rounded to a whole number), followed by a space and the
-// unit, such as 24 MB. Without a unit (or a NULL), it's the largest decimal
-// unit that's not more than the bytes, so the number is from 1 up to (but not
-// including) 1000, or B for less than 1 kB, because powers of 1000 are easier
-// to think about. A base of 2 uses the binary units instead (KiB to YiB, from 1
-// up to 1024). Otherwise, it's always in that unit, which can be binary, and a
-// base of 2 or 10 is used for it like PARSE_SIZE, so PARSE_SIZE with the same
-// base reads it back.
+// The number of bytes (rounded to a whole number), a space and the unit, such
+// as 24 MB. The unit is:
 //
-// The significant figures (0 or NULL by default) are the most digits that the
-// number has, without any zeros at the end of the fraction, so 1.5 kB is 1.5
-// with 3 significant figures, and 1 MB is 1. The digits of the whole number
-// are never rounded, so 999 kB is 999 with 2 significant figures. 0 rounds to
-// a whole number. Bytes don't have a fraction. When rounding makes the number
-// 1000 (or 1024), it's 1 of the next unit, unless the unit was given.
+// - Without a unit (or a NULL): the largest decimal unit that is not more than
+//   the bytes, or B for less than 1 kB. Thus, the number is at least 1 and
+//   less than 1000, because powers of 1000 are easier to think about.
+// - Without a unit, with a base of 2: the largest binary unit (KiB to YiB), so
+//   the number is at least 1 and less than 1024.
+// - With a unit: always that unit, which can be binary. FORMAT_SIZE uses a
+//   base of 2 or 10 for it like PARSE_SIZE, so PARSE_SIZE with the same base
+//   reads it back.
 //
-// It's a 22023 error when the significant figures aren't from 0 to 20, the
-// unit isn't known, or the base isn't 0, 2 or 10.
+// The significant figures (0 or NULL by default) are the maximum number of
+// digits of the number, without the zeros at the end of the fraction. Thus,
+// 1.5 kB is 1.5 with 3 significant figures, and 1 MB is 1. vsql never rounds
+// the digits of the whole number, so 999 kB is 999 with 2 significant figures.
+// 0 rounds to a whole number. Bytes do not have a fraction. When the number
+// rounds to 1000 (or 1024), it is 1 of the next unit, if you do not give the
+// unit.
+//
+// These are a 22023 error:
+//
+// - Significant figures that are not from 0 to 20.
+// - A unit that vsql does not know.
+// - A base that is not 0, 2 or 10.
 fn func_format_size(_ FunctionContext, args []Value) !Value {
 	if args[0].is_null {
 		return new_null_value(.is_varchar)
@@ -200,8 +212,8 @@ fn func_format_size(_ FunctionContext, args []Value) !Value {
 }
 
 // format_size_number is the bytes (not negative) in the unit, rounded to the
-// significant figures (see FORMAT_SIZE), and true if it was rounded up to the
-// step of the unit (1024 or 1000).
+// significant figures (see FORMAT_SIZE). The second result is true if the
+// number rounded up to the step of the unit (1024 or 1000).
 fn format_size_number(bytes big.Integer, unit SizeUnit, base int, figures int) (string, bool) {
 	if unit.exponent == 0 || bytes.signum == 0 {
 		return bytes.str(), false
@@ -232,8 +244,8 @@ fn format_size_number(bytes big.Integer, unit SizeUnit, base int, figures int) (
 }
 
 // size_whole_digits is the number of digits of numerator / denominator (which
-// isn't zero) before the decimal point, or for a number less than 1, minus the
-// number of zeros after it, such as -3 for 0.000488.
+// is not zero) before the decimal point. For a number less than 1, it is minus
+// the number of zeros after the decimal point, such as -3 for 0.000488.
 fn size_whole_digits(numerator big.Integer, denominator big.Integer) int {
 	if !(numerator < denominator) {
 		return (numerator / denominator).str().len
@@ -251,18 +263,20 @@ fn size_whole_digits(numerator big.Integer, denominator big.Integer) int {
 //
 // The number of bytes of a size, such as 24117248 for 23 MiB, rounded to a
 // whole number. The number can have a sign, a fraction and an exponent (such as
-// -1.5e3), and its digits can be grouped by an underscore anywhere between
-// them, or by commas in groups of three (so 1,5 is an error, rather than 15).
-// The unit can be any of the ones in parse_size_unit, and there can be any white
-// space before, between and after them.
+// -1.5e3). Its digits can have an underscore between two digits, or commas
+// between groups of three digits (so 1,5 is an error, not 15). The unit can be
+// each of the units in parse_size_unit. There can be white space before,
+// between and after the number and the unit.
 //
-// A binary unit is 1024 to a power, and a decimal unit is 1000 to a power,
-// unless the base (0 or NULL by default) is 2 or 10, which is used for every unit
-// instead (such as for a system that's known to write MB for 1024 KiB). Bytes
-// are always bytes.
+// A binary unit is 1024 to a power, and a decimal unit is 1000 to a power. But
+// if the base (0 or NULL by default) is 2 or 10, all of the units use it (for
+// example, for a system that writes MB for 1024 KiB). Bytes are always bytes.
 //
-// It's a 22018 error when the size can't be read, a 22003 error when it's more
-// than a BIGINT, and a 22023 error when the base isn't 0, 2 or 10.
+// The errors are:
+//
+// - 22018 when vsql cannot read the size.
+// - 22003 when the size is more than a BIGINT.
+// - 22023 when the base is not 0, 2 or 10.
 fn func_parse_size(_ FunctionContext, args []Value) !Value {
 	if args[0].is_null {
 		return new_null_value(.is_bigint)
@@ -327,8 +341,8 @@ fn parse_size(text string, base int) !i64 {
 		return sqlstate_22018()
 	}
 
-	// An E is an exponent when it's followed by a digit (otherwise it's the
-	// unit, such as EiB). An exponent of more than four digits is out of range.
+	// An E is an exponent when a digit comes after it (if not, it is the unit,
+	// such as EiB). An exponent of more than four digits is out of range.
 	mut exponent := 0
 	if i < s.len && s[i] in [`e`, `E`] {
 		mut j := i + 1

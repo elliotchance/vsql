@@ -1,8 +1,8 @@
 module vsql
 
 // The ROUTINES and PARAMETERS views only have the SQL-invoked routines (see
-// vsql_routines). VSQL.FUNCTIONS and VSQL.FUNCTION_PARAMETERS have every
-// function that can be called, with the same columns. FUNCTIONS also has the
+// vsql_routines). VSQL.FUNCTIONS and VSQL.FUNCTION_PARAMETERS have all of the
+// functions that you can call, with the same columns. FUNCTIONS also has the
 // category and description of each built-in function (see
 // builtin_function_docs).
 
@@ -11,35 +11,39 @@ pub struct FunctionDoc {
 pub:
 	// name is the name of the function, such as CEIL.
 	name string
-	// category is the group of functions that it's in, such as Rounding. Each
+	// category is the group of functions that it is in, such as Rounding. Each
 	// category has a page of the docs, docs/functions-<category>.rst.
 	category string
 	// short_description is a few words about what the function does, for the
 	// index of the functions in the docs (docs/functions-index.rst).
 	short_description string
-	// long_description is what the function does, in reStructuredText, which is
-	// after its types in the page of its category.
+	// long_description is what the function does, in reStructuredText. It is
+	// after the types of the function in the page of its category.
 	long_description string
 }
 
 // function_docs returns the description of each built-in function, sorted by
-// name. The docs are generated from it (see
-// scripts/generate-function-docs.vsh).
+// name. scripts/generate-function-docs.vsh makes the docs from it.
 pub fn function_docs() []FunctionDoc {
 	return builtin_function_docs
 }
 
 // non_deterministic_syntax_functions are the functions that are part of the
-// grammar (they aren't registered, see VsqlFunction) and can return a
-// different result for the same arguments. Every other one is deterministic.
+// grammar (vsql does not register them, see VsqlFunction), and can return a
+// different result for the same arguments. All of the other functions of the
+// grammar are DETERMINISTIC.
 const non_deterministic_syntax_functions = ['CURRENT_CATALOG', 'CURRENT_DATE', 'CURRENT_SCHEMA',
 	'CURRENT_TIME', 'CURRENT_TIMESTAMP', 'DIAGNOSTICS', 'LOCALTIME', 'LOCALTIMESTAMP']
 
-// A VsqlFunction is a row of VSQL.FUNCTIONS: an overload of a function that's
-// registered (has_func), or a function that's part of the grammar, such as
-// SUBSTRING or RANK, which only has its doc. The specific name is the name
-// and the number of the overload (from 1), such as ROUND_2. It isn't the same
-// as the specific name in ROUTINES, which only counts the routines.
+// A VsqlFunction is a row of VSQL.FUNCTIONS. It is one of:
+//
+// - An overload of a function that vsql registers (has_func).
+// - A function that is part of the grammar, such as SUBSTRING or RANK, which
+//   has only its doc.
+//
+// The specific name is the name and the number of the overload (from 1), such
+// as ROUND_2. It is not the same as the specific name in ROUTINES, which
+// counts only the routines.
 struct VsqlFunction {
 	specific_name string
 	has_func      bool
@@ -59,8 +63,8 @@ fn (conn &Connection) vsql_functions() []VsqlFunction {
 	mut functions := []VsqlFunction{}
 	for f in conn.funcs {
 		overloads[f.name]++
-		// A function that create_function registered isn't built in, so it
-		// doesn't have a doc, even if it has the same name.
+		// A function that create_function registered is not built in, so it
+		// does not have a doc, also if it has the same name.
 		doc := if conn.external_function(f) == none { docs[f.name] } else { FunctionDoc{} }
 		functions << VsqlFunction{'${f.name}_${overloads[f.name]}', true, f, doc}
 	}
@@ -92,20 +96,20 @@ fn (conn &Connection) vsql_functions() []VsqlFunction {
 //     SPECIFIC CBRT_1 LANGUAGE C PARAMETER STYLE GENERAL DETERMINISTIC
 //     NO SQL RETURNS NULL ON NULL INPUT EXTERNAL NAME 'CBRT'
 //
-// The routine schema is only VSQL for a function that can be called as
-// VSQL.<name> (see Func.is_vsql_routine), otherwise the routine catalog and
-// schema are NULL, such as for UPPER, which isn't in a schema.
+// The routine schema is VSQL only for a function that you can call as
+// VSQL.<name> (see Func.is_vsql_routine). For the other functions, the routine
+// catalog and schema are NULL, such as for UPPER, which is not in a schema.
 //
-// A function that's part of the grammar doesn't have a data type or an
-// external name, so they're NULL, and IS_NULL_CALL is NULL since it depends on
-// the arguments.
+// A function that is part of the grammar does not have a data type or an
+// external name, so they are NULL. IS_NULL_CALL is NULL, because it changes
+// with the arguments.
 fn functions_view_row(catalog_name string, function VsqlFunction, external ?ExternalFunction) []Value {
 	f := function.func
 	routine_schema := if function.has_func && f.is_vsql_routine() { vsql_schema_name } else { '' }
 	mut row := routines_view_row(catalog_name, function.specific_name, routine_schema, f,
 		external)
 	if f.is_agg {
-		// An aggregate function is deterministic: the same values always have
+		// An aggregate function is DETERMINISTIC: the same values always have
 		// the same result. Func.is_deterministic is only for the other
 		// functions.
 		row[41] = yes_or_no(true)
@@ -137,15 +141,15 @@ fn functions_view_row(catalog_name string, function VsqlFunction, external ?Exte
 // register_functions_views adds VSQL.FUNCTIONS and VSQL.FUNCTION_PARAMETERS to
 // a catalog. FUNCTIONS has the columns of ROUTINES, and:
 //
-// - CATEGORY is the group of functions that it's in, such as Rounding.
+// - CATEGORY is the group of functions that it is in, such as Rounding.
 // - SHORT_DESCRIPTION is a few words about what the function does, as plain
 //   text (see rst_to_text).
 // - LONG_DESCRIPTION is what the function does, as it is in the docs, as
 //   plain text.
 //
-// They're NULL for a function that's not built in. FUNCTION_PARAMETERS has the
-// columns of PARAMETERS, with a row for each parameter of each function in
-// FUNCTIONS (a function that's part of the grammar doesn't have any).
+// They are NULL for a function that is not built in. FUNCTION_PARAMETERS has
+// the columns of PARAMETERS, with a row for each parameter of each function in
+// FUNCTIONS (a function that is part of the grammar does not have parameters).
 fn register_functions_views(mut catalog CatalogConnection) ! {
 	catalog_name := catalog.catalog_name
 	cd := information_schema_character_data
@@ -171,11 +175,14 @@ fn register_functions_views(mut catalog CatalogConnection) ! {
 		})!
 }
 
-// rst_to_text is reStructuredText as plain text, for the descriptions. The
-// markup is removed: ``code``, **strong**, links (`text`_) and roles are their
-// text, such as "vacuum" for :doc:`vacuum` and "Custom Functions" for
-// :ref:`language-v:Custom Functions`, and the lines of a directive (such as
-// ".. code-block:: sql") and its options are removed, but not its content.
+// rst_to_text is reStructuredText as plain text, for the descriptions. It
+// removes the markup:
+//
+// - ``code``, **strong**, links (`text`_) and roles become their text, such as
+//   "vacuum" for :doc:`vacuum` and "Custom Functions" for
+//   :ref:`language-v:Custom Functions`.
+// - It removes the lines of a directive (such as ".. code-block:: sql") and
+//   its options, but not its content.
 fn rst_to_text(rst string) string {
 	mut lines := []string{}
 	for line in rst.split_into_lines() {
@@ -190,7 +197,7 @@ fn rst_to_text(rst string) string {
 	mut text := lines.join('\n').replace('``', '').replace('**', '')
 
 	// A role (:name:`text`) or a link (`text`_). The text of a :ref: is after
-	// the page that it's in.
+	// the page that it is in.
 	mut out := []u8{}
 	mut i := 0
 	for i < text.len {

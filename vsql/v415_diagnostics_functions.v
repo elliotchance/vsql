@@ -3,21 +3,24 @@ module vsql
 import math
 
 // The diagnostics functions (V415-01 to V415-41) read the diagnostics area of
-// the previous statement of the connection, like a <get diagnostics
-// statement> in an SQL-client module: ROW_COUNT, TRANSACTION_ACTIVE,
-// RETURNED_SQLSTATE, MESSAGE_TEXT and DIAGNOSTICS, which reads any statement or
-// condition information item by its name.
+// the previous statement of the connection, like a
+// <get diagnostics statement> in an SQL-client module. They are:
 //
-// The statement that calls one replaces the diagnostics area when it finishes,
-// so they're NOT DETERMINISTIC.
+// - ROW_COUNT, TRANSACTION_ACTIVE, RETURNED_SQLSTATE and MESSAGE_TEXT.
+// - DIAGNOSTICS, which reads each statement or condition information item by
+//   its name.
+//
+// The statement that calls one replaces the diagnostics area when it
+// finishes, so they are NOT DETERMINISTIC.
 //
 // ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 7
 
-// DiagnosticsArea is the diagnostics area of a statement, which is replaced by
-// each statement of the connection that isn't run by another statement. The
-// conditions are the exception condition (if the statement failed) followed by
-// the warnings: no data (02000) first, then the others in the order that they
-// were raised. ROW_COUNT is the same as SQLRowCount in libvsql.
+// DiagnosticsArea is the diagnostics area of a statement. Each statement of
+// the connection replaces it, but not a statement that another statement
+// runs. The conditions are the exception condition (if the statement failed),
+// and then the warnings. The warnings are no data (02000) first, and then the
+// other warnings in the order that vsql raised them. ROW_COUNT is the same as
+// SQLRowCount in libvsql.
 //
 // ISO/IEC 9075-2:2023, 4.38, Diagnostics area
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.a, 2.b, 2.f, 2.h, 2.i, 2.j and 3
@@ -32,12 +35,14 @@ struct DiagnosticsArea {
 	more                     bool
 }
 
-// StatementDiagnostics is what's needed to make the diagnostics area of the
-// statement that's running. depth is how many statements (or parts of one,
-// such as Connection.direct) are running, so a statement that's run by another
-// one doesn't replace the diagnostics area. The warnings (and more_conditions)
-// of the connection from before the statement are kept until it finishes,
-// since Connection.warnings collects the warnings of every statement until
+// StatementDiagnostics is the data that is necessary to make the diagnostics
+// area of the statement that runs now. depth is the number of statements (or
+// parts of one, such as Connection.direct) that run now. Thus, a statement
+// that another statement runs does not replace the diagnostics area.
+//
+// vsql keeps the warnings (and more_conditions) of the connection from before
+// the statement until the statement finishes. This is because
+// Connection.warnings collects the warnings of each statement until
 // clear_warnings.
 struct StatementDiagnostics {
 mut:
@@ -51,8 +56,8 @@ mut:
 	is_rollback           bool
 }
 
-// begin_diagnostics is called when a statement starts, and end_diagnostics when
-// it finishes.
+// vsql calls begin_diagnostics when a statement starts, and end_diagnostics
+// when it finishes.
 fn (mut conn Connection) begin_diagnostics() {
 	if conn.statement_diagnostics.depth == 0 {
 		conn.statement_diagnostics = StatementDiagnostics{
@@ -66,7 +71,7 @@ fn (mut conn Connection) begin_diagnostics() {
 	conn.statement_diagnostics.depth++
 }
 
-// set_command_function identifies the statement that's running, for the
+// set_command_function identifies the statement that runs now, for the
 // COMMAND_FUNCTION of its diagnostics area.
 fn (mut conn Connection) set_command_function(p PreparedStmt) {
 	if !conn.statement_diagnostics.has_command {
@@ -76,8 +81,8 @@ fn (mut conn Connection) set_command_function(p PreparedStmt) {
 	}
 }
 
-// statement_failed replaces the diagnostics area for a statement that couldn't
-// be parsed or prepared, unless it's part of another statement.
+// statement_failed replaces the diagnostics area for a statement that vsql
+// could not parse or prepare, if it is not part of another statement.
 fn (mut conn Connection) statement_failed(err IError) {
 	if conn.statement_diagnostics.depth == 0 {
 		conn.begin_diagnostics()
@@ -86,10 +91,10 @@ fn (mut conn Connection) statement_failed(err IError) {
 }
 
 // end_diagnostics replaces the diagnostics area when the outermost statement
-// finishes, with err when it failed. A COMMIT commits an SQL-transaction, and a
+// finishes, with err when it failed. A COMMIT commits an SQL-transaction. A
 // ROLLBACK (without TO SAVEPOINT), or an error that ends the SQL-transaction,
-// rolls one back. When there are more conditions than the DIAGNOSTICS SIZE, the
-// most recent warnings are kept.
+// rolls back an SQL-transaction. When there are more conditions than the
+// DIAGNOSTICS SIZE, vsql keeps the most recent warnings.
 fn (mut conn Connection) end_diagnostics(row_count i64, err ?IError) {
 	conn.statement_diagnostics.depth--
 	if conn.statement_diagnostics.depth > 0 {
@@ -162,18 +167,18 @@ fn register_diagnostics_funcs(mut conn Connection) ! {
 }
 
 // DiagnosticsFunction is DIAGNOSTICS(item) for a statement information item,
-// or DIAGNOSTICS(item, n) for a condition information item, where the item is
-// its name in a <get diagnostics statement>. Each item is flagged by its own
-// code, from V415-05 (see vsql_diagnostics_items).
+// or DIAGNOSTICS(item, n) for a condition information item. The item is its
+// name in a <get diagnostics statement>. The SQL Flagger flags each item with
+// its own code, from V415-05 (see vsql_diagnostics_items).
 struct DiagnosticsFunction {
 	item   string
 	number ?ValueExpression
 }
 
-// diagnostics_function is DIAGNOSTICS(item) or DIAGNOSTICS(item, n) (V415-05 to
-// V415-41), which reads an item of the diagnostics area of the previous
-// statement, by its name in a <get diagnostics statement>. The item is a name
-// rather than an expression, so its type is known (see new_diagnostics_function).
+// diagnostics_function is DIAGNOSTICS(item) or DIAGNOSTICS(item, n) (V415-05
+// to V415-41). It reads an item of the diagnostics area of the previous
+// statement, by its name in a <get diagnostics statement>. The item is a name,
+// not an expression, so vsql knows its type (see new_diagnostics_function).
 fn (mut p Parser) diagnostics_function() !DiagnosticsFunction {
 	p.expect(token_diagnostics)!
 	p.expect(token_operator_left_paren)!
@@ -187,9 +192,11 @@ fn (mut p Parser) diagnostics_function() !DiagnosticsFunction {
 	return new_diagnostics_function(mut p, item, number)!
 }
 
-// new_diagnostics_function is a syntax error when the item isn't the name of a
-// statement or condition information item, or when it has a condition number
-// and it's a statement information item (or the other way around).
+// new_diagnostics_function is a syntax error when:
+//
+// - The item is not the name of a statement or condition information item.
+// - The item is a statement information item with a condition number, or a
+//   condition information item without a condition number.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, Format
 fn new_diagnostics_function(mut p Parser, item IdentifierChain, number ?ValueExpression) !DiagnosticsFunction {
@@ -220,7 +227,7 @@ fn (e DiagnosticsFunction) pstr(params map[string]Value) string {
 
 // compile gives the result the type of the item: BIGINT for an exact numeric
 // item, and CHARACTER VARYING for the others. The condition number must be
-// exact numeric with a scale of 0 (zero). It's NOT DETERMINISTIC, like the
+// exact numeric with a scale of 0 (zero). It is NOT DETERMINISTIC, like the
 // other diagnostics functions.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, Syntax Rules, 1 and 3
@@ -266,8 +273,8 @@ fn (e DiagnosticsFunction) compile(mut c Compiler) !CompileResult {
 }
 
 // condition_number is the number of the condition (from the last argument, or
-// 1 when there isn't one), or 0 (zero) when the diagnostics area doesn't have
-// that condition. A number less than 1 is never a condition.
+// 1 when there is no argument). It is 0 (zero) when the diagnostics area does
+// not have that condition. A number less than 1 is never a condition.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 3
 fn condition_number(conn &Connection, args []Value) !int {
@@ -309,11 +316,14 @@ fn func_message_text(ctx FunctionContext, args []Value) !Value {
 	return new_varchar_value(ctx.conn.diagnostics.conditions[n - 1].msg())
 }
 
-// diagnostics_item is an item of the diagnostics area, which is the same as GET
-// DIAGNOSTICS in an SQL-client module. A condition information item is of
-// condition number. The routine, trigger and parameter items
-// are always empty, since vsql doesn't have them, and so are the
-// CONNECTION_NAME and SERVER_NAME, since a connection doesn't know its name.
+// diagnostics_item is an item of the diagnostics area, the same as
+// GET DIAGNOSTICS in an SQL-client module. A condition information item is an
+// item of the condition with the number in number. These items are always
+// empty:
+//
+// - The routine, trigger and parameter items, because vsql does not have them.
+// - CONNECTION_NAME and SERVER_NAME, because a connection does not know its
+//   name.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2 and 4
 fn diagnostics_item(conn &Connection, item string, number i64) !Value {
@@ -329,8 +339,8 @@ fn diagnostics_item(conn &Connection, item string, number i64) !Value {
 			'TRANSACTIONS_COMMITTED' { new_bigint_value(da.transactions_committed) }
 			'TRANSACTIONS_ROLLED_BACK' { new_bigint_value(da.transactions_rolled_back) }
 			'TRANSACTION_ACTIVE' { new_bigint_value(if da.transaction_active { 1 } else { 0 }) }
-			// DYNAMIC_FUNCTION and DYNAMIC_FUNCTION_CODE, since the statement
-			// isn't dynamic SQL.
+			// DYNAMIC_FUNCTION and DYNAMIC_FUNCTION_CODE, because the statement
+			// is not dynamic SQL.
 			else {
 				if is_number { new_bigint_value(0) } else { new_varchar_value('') }
 			}
@@ -373,8 +383,8 @@ fn diagnostics_item(conn &Connection, item string, number i64) !Value {
 }
 
 // sqlstate_origin is the CLASS_ORIGIN (or SUBCLASS_ORIGIN) of an SQLSTATE that
-// starts with c: a class (or subclass) that starts with 0 to 4 or A to H is
-// defined by the standard, and any other is defined by vsql.
+// starts with c. The standard defines a class (or subclass) that starts with 0
+// to 4 or A to H. vsql defines all of the other classes.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.b and 4.c
 fn sqlstate_origin(c u8) string {

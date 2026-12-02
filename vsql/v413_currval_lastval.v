@@ -1,12 +1,13 @@
 module vsql
 
 // CURRVAL and LASTVAL (V413-01 and V413-02) return the value that NEXT VALUE
-// FOR last returned in this session, like PostgreSQL. They're mostly used to
-// get a generated key back after an INSERT. The values are kept by the
-// connection (see Connection.sequence_currvals), so other sessions don't change
-// them, and they aren't rolled back, the same as the sequences.
+// FOR last returned in this session, like PostgreSQL. You use them usually to
+// get a generated key after an INSERT. The connection keeps the values (see
+// Connection.sequence_currvals). Thus, other sessions do not change them, and
+// a rollback does not change them, the same as for the sequences.
 //
-// A value depends on what the session has done, so they're NOT DETERMINISTIC.
+// A value changes with the statements that the session ran, so they are
+// NOT DETERMINISTIC.
 
 fn register_currval_lastval_funcs(mut conn Connection) ! {
 	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
@@ -28,9 +29,9 @@ const currval_lastval_arg_names = {
 
 // CURRVAL(CHARACTER VARYING) BIGINT
 //
-// The name of the sequence is a string, like PostgreSQL, which is read as an
-// identifier: 'seq1' is SEQ1, '"seq1"' is seq1, and it can be qualified by a
-// schema. A name without a schema is in the current schema.
+// The name of the sequence is a string, like PostgreSQL. vsql reads it as an
+// identifier, so 'seq1' is SEQ1 and '"seq1"' is seq1. It can have a schema
+// name before it. A name without a schema is in the current schema.
 fn func_currval(ctx FunctionContext, args []Value) !Value {
 	mut conn := unsafe { ctx.conn }
 	name := conn.resolve_catalog_identifier(new_table_identifier(args[0].string_value())!)!
@@ -46,7 +47,7 @@ fn func_currval(ctx FunctionContext, args []Value) !Value {
 
 // LASTVAL() BIGINT
 //
-// The value can be from any sequence, including the sequence of an identity
+// The value can be from each sequence, also the sequence of an identity
 // column.
 fn func_lastval(ctx FunctionContext, _ []Value) !Value {
 	value := ctx.conn.lastval or {

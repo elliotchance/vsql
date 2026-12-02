@@ -6,17 +6,21 @@ import math.big
 import rand
 
 // The random functions other than RANDOM() (see register_math_funcs):
-// RANDOM(min, max) (V403-24) and RANDOM_NORMAL (V403-25) come from PostgreSQL,
-// and RANDOM_BINARY (V403-26) is like SQLite's randomblob. They're a different
-// value each time they're called, so they're NOT DETERMINISTIC, and the result
-// is NULL when any argument is NULL.
+//
+// - RANDOM(min, max) (V403-24) and RANDOM_NORMAL (V403-25) come from
+//   PostgreSQL.
+// - RANDOM_BINARY (V403-26) is like the randomblob function of SQLite.
+//
+// They are a different value each time that vsql calls them, so they are
+// NOT DETERMINISTIC. The result is NULL when an argument is NULL.
 
 fn register_random_funcs(mut conn Connection) ! {
 	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
 
 	// RANDOM(min, max) has the declared type of min and max combined (see
-	// random_range_type), and both arguments are cast to it before it's called.
-	// These are only the types that the arguments are found with.
+	// random_range_type). vsql casts the two arguments to it before it calls
+	// the function. These types are only the types that find_function uses to
+	// find the function.
 	for typ in [
 		Type{SQLType.is_bigint, 0, 0, false, false},
 		Type{SQLType.is_numeric, 0, 0, false, false},
@@ -39,7 +43,7 @@ fn register_random_funcs(mut conn Connection) ! {
 		vsql_random_normal,
 	], [], false})!
 
-	// Any integer is implicitly cast to a BIGINT.
+	// vsql casts each integer to a BIGINT.
 	conn.register_func(Func{'RANDOM_BINARY', [Type{SQLType.is_bigint, 0, 0, false, false}], false, func_random_binary, Type{SQLType.is_varbinary, max_binary_length, 0, false, false}, false, false, [
 		vsql_random_binary,
 	], [], false})!
@@ -50,14 +54,14 @@ fn register_random_funcs(mut conn Connection) ! {
 //
 // ISO/IEC 9075-2:2023, 9.5, Result of data type combinations
 fn random_range_type(min Type, max Type) Type {
-	// Both are numbers (see register_random_funcs), so they can always be
-	// combined.
+	// The two are numbers (see register_random_funcs), so vsql can always
+	// combine them.
 	return combine_types(min, max) or { Type{SQLType.is_double_precision, 0, 0, false, false} }
 }
 
-// random_big_integer is a random integer from 0 to n (inclusive), where every
-// value is equally likely. It uses random bits until one is in the range, so
-// it isn't biased like a remainder would be.
+// random_big_integer is a random integer from 0 to n (inclusive), where each
+// value has the same probability. It makes random bits until the bits are in
+// the range, so it does not have the bias of a remainder.
 fn random_big_integer(n big.Integer) big.Integer {
 	if n.signum <= 0 {
 		return big.zero_int
@@ -81,8 +85,8 @@ fn random_big_integer(n big.Integer) big.Integer {
 // RANDOM(min, max)
 //
 // An exact number is from min to max (inclusive), with the scale of the
-// declared type, and every possible value is equally likely. An approximate
-// number (or DECFLOAT) is at least min and less than max, like
+// declared type, and each possible value has the same probability. An
+// approximate number (or DECFLOAT) is at least min and less than max, like
 // min + RANDOM() * (max - min). If min = max, the result is min.
 fn func_random_range(_ FunctionContext, args []Value) !Value {
 	typ := args[0].typ
@@ -92,7 +96,8 @@ fn func_random_range(_ FunctionContext, args []Value) !Value {
 			return random_range_error(args)
 		}
 
-		// The range of a BIGINT may not fit in an i64, so it's a big.Integer.
+		// The range of a BIGINT can be too large for an i64, so it is a
+		// big.Integer.
 		n := random_big_integer(big.integer_from_i64(max) - big.integer_from_i64(min))
 		x := big_integer_to_i64(big.integer_from_i64(min) + n)
 		return match typ.typ {
@@ -107,8 +112,8 @@ fn func_random_range(_ FunctionContext, args []Value) !Value {
 			return random_range_error(args)
 		}
 
-		// A NUMERIC without a precision has the scale of each value, so the
-		// larger one is used.
+		// A NUMERIC without a precision has the scale of each value, so vsql
+		// uses the larger scale.
 		scale := if typ.size == 0 { int_max(min_scale(a), min_scale(b)) } else { typ.scale }
 		denominator := pow10(scale)
 		min := scaled_integer(a, denominator)
@@ -153,8 +158,8 @@ fn func_random_range(_ FunctionContext, args []Value) !Value {
 		return args[0]
 	}
 
-	// The result is rounded, so it may round up to max, which isn't in
-	// the range.
+	// vsql rounds the result, so it can round up to max, which is not in the
+	// range. Thus, try again until the result is in the range.
 	for {
 		r := rand.f64()
 		mut x := min + r * (max - min)
@@ -188,8 +193,8 @@ fn random_range_error(args []Value) IError {
 
 // RANDOM_NORMAL([mean [, stddev]])
 //
-// A normally distributed number, using the Box-Muller transform with the same
-// generator as RANDOM().
+// A number from a normal distribution. It uses the Box-Muller transform with
+// the same generator as RANDOM().
 fn func_random_normal(_ FunctionContext, args []Value) !Value {
 	mean := if args.len > 0 { args[0].f64_value() } else { 0.0 }
 	stddev := if args.len > 1 { args[1].f64_value() } else { 1.0 }

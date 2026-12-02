@@ -3,12 +3,15 @@ module vsql
 import encoding.utf8
 import strings
 
-// The string functions that the SQL standard doesn't have, but most other
-// databases do (V404-02 to V404-07). They follow PostgreSQL. Like the standard
-// ones, a CHARACTER is implicitly cast to a CHARACTER VARYING (keeping its
-// padding), any integer is implicitly cast to a BIGINT (see find_function), and
-// the result is NULL when any argument is NULL. Text is counted and compared in
-// characters, not bytes.
+// The string functions that the SQL standard does not have, but most other
+// databases have (V404-02 to V404-07). They follow PostgreSQL. Like the
+// standard functions:
+//
+// - vsql casts a CHARACTER to a CHARACTER VARYING (with its padding), and each
+//   integer to a BIGINT (see find_function).
+// - The result is NULL when an argument is NULL.
+//
+// The functions count and compare text in characters, not bytes.
 
 fn register_string_funcs(mut conn Connection) ! {
 	register_concat_funcs(mut conn)!
@@ -20,9 +23,9 @@ fn register_string_funcs(mut conn Connection) ! {
 	blob := Type{SQLType.is_blob, 0, 0, false, false}
 	clob := Type{SQLType.is_clob, 0, 0, false, false}
 
-	// The result of REPLACE can be longer than any of its arguments, so it's a
-	// CHARACTER VARYING without a maximum length, rather than the type of the
-	// first argument (like UPPER and LOWER).
+	// The result of REPLACE can be longer than each of its arguments. Thus, it
+	// is a CHARACTER VARYING without a maximum length, not the type of the
+	// first argument (as for UPPER and LOWER).
 	conn.register_func(Func{'REPLACE', [varchar, varchar, varchar], false, func_replace, varchar, false, true, [
 		vsql_replace,
 	], [], false})!
@@ -100,17 +103,19 @@ fn register_string_funcs(mut conn Connection) ! {
 		}
 	}
 
-	// QUOTE (V404-14) accepts a value of any type, so there's one for each type
-	// (a CHARACTER is a CHARACTER VARYING and a BINARY is a BINARY VARYING, see
-	// find_function). It's always called, because a NULL is quoted as NULL. The
-	// literal of a large object is a CHARACTER LARGE OBJECT.
+	// QUOTE (V404-14) accepts a value of any type, so there is one QUOTE for
+	// each type (a CHARACTER is a CHARACTER VARYING and a BINARY is a
+	// BINARY VARYING, see find_function). vsql calls it also for a NULL,
+	// because the literal of a NULL is NULL. The literal of a large object is a
+	// CHARACTER LARGE OBJECT.
 	$for typ in SQLType.values {
 		if typ.value !in [.is_character, .is_binary] {
 			conn.register_func(Func{
 				name:                 'QUOTE'
 				arg_types:            [
 					match typ.value {
-						// An interval's size is its qualifier, so 0 isn't valid.
+						// The size of an interval is its qualifier, so 0 is not
+						// valid.
 						.is_interval_year_month { make_interval_year_month }
 						.is_interval_day_time { make_interval_day_time }
 						else { Type{typ.value, 0, 0, false, false} }
@@ -133,8 +138,8 @@ fn register_string_funcs(mut conn Connection) ! {
 		vsql_quote_ident,
 	], [], false})!
 	// TRANSLATE (V404-18) is a CHARACTER VARYING with the length of the string,
-	// because it can only remove characters (see RoutineInvocation.compile). It's
-	// parsed by the grammar, since TRANSLATE is a reserved word.
+	// because it can only remove characters (see RoutineInvocation.compile).
+	// TRANSLATE is a reserved word, so the parser parses it.
 	conn.register_func(Func{'TRANSLATE', [varchar, varchar, varchar], false, func_translate, varchar, false, true, [
 		vsql_translate,
 	], [], false})!
@@ -143,7 +148,8 @@ fn register_string_funcs(mut conn Connection) ! {
 // QUOTE(any) CHARACTER VARYING
 //
 // The value as an SQL literal that results in the same value, such as 'it''s',
-// 1.5e0 or DATE '2026-11-17' (see Value.literal). A NULL of any type is NULL.
+// 1.5e0 or DATE '2026-11-17' (see Value.literal). A NULL of any type is the
+// text NULL.
 fn func_quote(_ FunctionContext, args []Value) !Value {
 	s := args[0].literal()
 	if args[0].typ.typ in [.is_clob, .is_blob] {
@@ -151,15 +157,16 @@ fn func_quote(_ FunctionContext, args []Value) !Value {
 	}
 
 	// The type is a CHARACTER VARYING without a maximum length, like the
-	// declared type, even for NULL.
+	// declared type, also for NULL.
 	return new_varchar_value(s).with_type(Type{.is_varchar, 0, 0, false, false})
 }
 
 // QUOTE_IDENT(CHARACTER VARYING) CHARACTER VARYING
 //
-// The name as a <delimited identifier>, in double quotes with each double quote
-// doubled. It's always quoted, so it keeps its case. An empty name is a 22023
-// error, because a <delimited identifier> can't be empty.
+// The name as a <delimited identifier>, in double quotes, with two double
+// quotes for each double quote. It is always in quotes, so it keeps its case.
+// An empty name is a 22023 error, because a <delimited identifier> cannot be
+// empty.
 fn func_quote_ident(_ FunctionContext, args []Value) !Value {
 	name := args[0].string_value()
 	if name == '' {
@@ -173,11 +180,13 @@ fn func_quote_ident(_ FunctionContext, args []Value) !Value {
 // strings
 //
 // TRUE if the string starts with the prefix. No character is special (unlike
-// LIKE), and nothing is padded (unlike =), so the padding of a CHARACTER is
-// compared like any other character. An empty prefix is always TRUE. Comparing
-// the UTF-8 bytes is the same as comparing the code points, because a
-// character can't start in the middle of another one. A binary string is
-// compared by octet.
+// LIKE), and vsql does not add padding (unlike =). Thus, vsql compares the
+// padding of a CHARACTER like each other character. An empty prefix is always
+// TRUE.
+//
+// A comparison of the UTF-8 bytes gives the same result as a comparison
+// of the code points. This is because a character cannot start in the middle
+// of another character. vsql compares a binary string by octet.
 fn func_starts_with(_ FunctionContext, args []Value) !Value {
 	return new_boolean_value(args[0].string_value().starts_with(args[1].string_value()))
 }
@@ -192,9 +201,9 @@ fn func_ends_with(_ FunctionContext, args []Value) !Value {
 
 // REVERSE(CHARACTER VARYING) CHARACTER VARYING
 //
-// The characters in the opposite order, by code point. A character that's made
-// of several code points (such as a letter followed by a combining accent)
-// isn't kept together.
+// The characters in the opposite order, by code point. A character that has
+// many code points (such as a letter and then a combining accent) does not
+// stay together.
 fn func_reverse(_ FunctionContext, args []Value) !Value {
 	return new_varchar_value(args[0].string_value().runes().reverse().string())
 }
@@ -208,11 +217,12 @@ fn func_reverse_binary(_ FunctionContext, args []Value) !Value {
 
 // TRANSLATE(CHARACTER VARYING, CHARACTER VARYING, CHARACTER VARYING) CHARACTER VARYING
 //
-// Each character of the string that's in the second argument is replaced with
-// the character at the same position in the third argument, or removed when
-// the third argument is shorter. A character that's in the second argument
-// more than once uses its first position. Like PostgreSQL and Oracle, the
-// second and third arguments can have different lengths.
+// vsql replaces each character of the string that is in the second argument.
+// The new character is the character at the same position in the third
+// argument. If the third argument is shorter, vsql removes the character. A
+// character that is in the second argument more than one time uses its first
+// position. Like PostgreSQL and Oracle, the second and third arguments can
+// have different lengths.
 fn func_translate(_ FunctionContext, args []Value) !Value {
 	from := args[1].string_value().runes()
 	to := args[2].string_value().runes()
@@ -239,9 +249,9 @@ fn func_translate(_ FunctionContext, args []Value) !Value {
 
 // LEFT(CHARACTER VARYING, BIGINT) CHARACTER VARYING
 //
-// The first n characters. Like PostgreSQL, a negative n is all but the last -n
-// characters. It's the whole string when n is longer than it, and an empty
-// string when -n is.
+// The first n characters. Like PostgreSQL, a negative n is all of the
+// characters but the last -n characters. The result is all of the string when
+// n is more than its length, and an empty string when -n is.
 fn func_left(_ FunctionContext, args []Value) !Value {
 	runes := args[0].string_value().runes()
 	return new_varchar_value(runes[..left_right_keep(runes.len, args[1].int_value())].string())
@@ -271,8 +281,9 @@ fn func_right_binary(_ FunctionContext, args []Value) !Value {
 	return new_binary_string_value(args[0].typ.typ, s[s.len - left_right_keep(s.len, args[1].int_value())..])
 }
 
-// left_right_keep is how many characters (or octets) LEFT or RIGHT keep from a
-// string of length len: n, or len + n for a negative n, between 0 and len.
+// left_right_keep is the number of characters (or octets) that LEFT or RIGHT
+// keep from a string of length len. It is n, or len + n for a negative n, and
+// is between 0 and len.
 fn left_right_keep(len int, n i64) int {
 	keep := if n >= 0 { n } else { len + n }
 	if keep < 0 {
@@ -286,10 +297,11 @@ fn left_right_keep(len int, n i64) int {
 
 // REPLACE(CHARACTER VARYING, CHARACTER VARYING, CHARACTER VARYING) CHARACTER VARYING
 //
-// Every occurrence of the second argument is replaced with the third, from left
-// to right, so the occurrences don't overlap. An empty second argument doesn't
-// change anything. Comparing the UTF-8 bytes is the same as comparing the
-// characters, because a character can't start in the middle of another one.
+// vsql replaces each occurrence of the second argument with the third, from
+// left to right, so the occurrences do not overlap. An empty second argument
+// does not change the string. A comparison of the UTF-8 bytes gives the same
+// result as a comparison of the characters. This is because a character cannot
+// start in the middle of another character.
 fn func_replace(_ FunctionContext, args []Value) !Value {
 	return new_varchar_value(args[0].string_value().replace(args[1].string_value(),
 		args[2].string_value()))
@@ -297,9 +309,9 @@ fn func_replace(_ FunctionContext, args []Value) !Value {
 
 // REPEAT(CHARACTER VARYING, BIGINT) CHARACTER VARYING
 //
-// The string repeated n times, or an empty string if n isn't positive. A result
-// that would be longer than the maximum length of a CHARACTER VARYING is a 22001
-// error, which is checked before the string is built.
+// The string n times, or an empty string if n is not positive. A result that
+// is longer than the maximum length of a CHARACTER VARYING is a 22001 error.
+// vsql finds this error before it makes the string.
 fn func_repeat(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	n := args[1].int_value()
@@ -317,8 +329,8 @@ fn func_repeat(_ FunctionContext, args []Value) !Value {
 // INITCAP(CHARACTER VARYING) CHARACTER VARYING
 //
 // The first letter of each word in upper case and the rest in lower case, with
-// the same case mappings as UPPER and LOWER. A word is a run of letters and
-// digits, any other character separates words.
+// the same case mappings as UPPER and LOWER. A word is a sequence of letters
+// and digits. Each other character separates words.
 fn func_initcap(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	mut result := strings.new_builder(s.len)
@@ -343,9 +355,9 @@ fn func_initcap(_ FunctionContext, args []Value) !Value {
 
 // CHR(BIGINT) CHARACTER VARYING(1)
 //
-// The character with a Unicode code point. 0, a surrogate (which can't be in
-// UTF-8) or a number outside of the Unicode range is a 22023 error, and a
-// noncharacter is a 22029 error like it is in a U& literal.
+// The character with a Unicode code point. These are a 22023 error: 0, a
+// surrogate (which cannot be in UTF-8) or a number out of the Unicode range. A
+// noncharacter is a 22029 error, as in a U& literal.
 fn func_chr(_ FunctionContext, args []Value) !Value {
 	n := args[0].int_value()
 	if n <= 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF) {
@@ -371,9 +383,10 @@ fn func_unicode(_ FunctionContext, args []Value) !Value {
 
 // SPLIT_PART(CHARACTER VARYING, CHARACTER VARYING, BIGINT) CHARACTER VARYING
 //
-// The nth field (from 1) of the string split on the delimiter, or counted from
-// the end when n is negative. A field that doesn't exist is an empty string,
-// and n = 0 is a 22023 error. An empty delimiter doesn't split the string.
+// The nth field (from 1) of the string, where the delimiter separates the
+// fields. When n is negative, vsql counts from the end. A field that does not
+// exist is an empty string, and n = 0 is a 22023 error. An empty delimiter
+// does not split the string.
 fn func_split_part(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	delimiter := args[1].string_value()
@@ -382,7 +395,7 @@ fn func_split_part(_ FunctionContext, args []Value) !Value {
 		return sqlstate_22023('SPLIT_PART: field position must not be zero')
 	}
 
-	// The delimiter is valid UTF-8 so splitting the bytes can't split a
+	// The delimiter is valid UTF-8, so a split of the bytes cannot split a
 	// character.
 	fields := if delimiter == '' { [s] } else { s.split(delimiter) }
 	index := if n > 0 { n - 1 } else { fields.len + n }

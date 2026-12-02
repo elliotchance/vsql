@@ -1,5 +1,5 @@
-// server.v can be used to start a server that will listen for connections from
-// PostgreSQL compatible clients. See pg.v.
+// server.v has the server that accepts connections from clients that use the
+// PostgreSQL protocol. See pg.v for the protocol.
 
 module vsql
 
@@ -34,7 +34,8 @@ pub:
 	connect ConnectFn = unsafe { nil }
 	// select_without_from adds "FROM singlerow" to a query that has a SELECT
 	// but no FROM. This is not valid SQL, but many PostgreSQL clients send it.
-	// The server creates the singlerow table if it does not exist.
+	// The server creates the singlerow table if it does not exist. vsql can
+	// also run a SELECT without a FROM itself (V201-01).
 	select_without_from bool
 	// ignore_pg_set replies "SET" to a PostgreSQL SET of a run-time parameter,
 	// such as "SET LOCAL search_path TO public", but does not run it. These are
@@ -57,8 +58,8 @@ pub struct Server {
 mut:
 	connect  ConnectFn        = unsafe { nil }
 	listener &net.TcpListener = unsafe { nil }
-	// mutex is for stopping and serving, so that stop and serve agree on which
-	// of them closes the listener.
+	// mutex is the lock of stopping and serving. Thus, stop and serve agree
+	// about which of them closes the listener.
 	mutex    &sync.Mutex = sync.new_mutex()
 	stopping bool
 	serving  bool
@@ -149,8 +150,8 @@ pub fn (mut s Server) serve() ! {
 			continue
 		}
 
-		// stop holds the mutex while it connects to wake this up, so the
-		// listener isn't closed (below) before it has connected.
+		// stop holds the mutex while it connects to wake up this loop. Thus,
+		// the loop does not close the listener (below) before stop connects.
 		s.mutex.lock()
 		stopping := s.stopping
 		s.mutex.unlock()
@@ -162,9 +163,9 @@ pub fn (mut s Server) serve() ! {
 		spawn s.handle_client(mut conn)
 	}
 
-	// The listener is closed here, not in stop, because its file descriptor could
-	// be reused by a new listener while this is about to wait for a client. It
-	// would then accept the clients of the new listener.
+	// serve closes the listener, not stop. If stop closes it, a new listener
+	// can get the same file descriptor while serve is about to wait for a
+	// client. Then serve accepts the clients of the new listener.
 	s.listener.close()!
 }
 
@@ -173,8 +174,9 @@ pub fn (mut s Server) serve() ! {
 fn (mut s Server) accept() !&net.TcpConn {
 	mut conn := s.listener.accept()!
 
-	// A client can wait for as long as it likes between statements, like it can
-	// with PostgreSQL. Otherwise V disconnects it after 30 seconds.
+	// Like with PostgreSQL, a client can wait for as long as it wants between
+	// statements. If there is no change to the timeout, V disconnects the
+	// client after 30 seconds.
 	conn.set_read_timeout(net.infinite_timeout)
 
 	fault_point('accept') or {
@@ -207,11 +209,10 @@ pub fn (mut s Server) stop() ! {
 		return
 	}
 
-	// Connecting wakes up serve, which closes the listener. The mutex is held
-	// until it has connected, otherwise serve could wake up for another client,
-	// see that it's stopping and close the listener first. Connecting to a
-	// closed port takes about 2 seconds on Windows, rather than failing straight
-	// away.
+	// A connection wakes up serve, which closes the listener. stop holds the
+	// mutex until it connects. If not, serve can wake up for a different
+	// client, find that the server stops, and close the listener first. On
+	// Windows, a connection to a closed port fails only after about 2 seconds.
 	mut wake := net.dial_tcp(address.replace('0.0.0.0:', '127.0.0.1:').replace('[::]:', '[::1]:'))!
 	wake.close()!
 }
@@ -237,8 +238,8 @@ fn (s &Server) handle_client(mut c net.TcpConn) {
 
 	s.handle_conn(mut db, mut conn, database) or { s.log('error: ${err}') }
 
-	// A client that disconnects in the middle of a transaction implicitly rolls
-	// it back.
+	// If a client disconnects in the middle of a transaction, the server rolls
+	// back the transaction.
 	db.rollback_after_error() or { s.log('error: ${err}') }
 	db.close()
 
@@ -252,9 +253,9 @@ fn (s &Server) log(message string) {
 	}
 }
 
-// is_empty_query is true if a query only has white space, comments and
-// semicolons. A query that can't be tokenized isn't empty, so that its error is
-// returned.
+// is_empty_query is true if a query has only white space, comments and
+// semicolons. A query that the lexer cannot tokenize is not empty, so the
+// client gets its error.
 fn is_empty_query(query string) bool {
 	tokens := tokenize(query) or { return false }
 
@@ -262,8 +263,8 @@ fn is_empty_query(query string) bool {
 }
 
 // is_pg_set is true if a query is a PostgreSQL SET of a run-time parameter:
-// SET [ SESSION | LOCAL ] <name> { TO | = } ... The name is never a keyword, so
-// it's never a SET statement in the SQL standard.
+// SET [ SESSION | LOCAL ] <name> { TO | = } ... The name is an identifier and
+// not a key word, so the query is never a SET statement of the SQL standard.
 fn is_pg_set(query string) bool {
 	tokens := tokenize(query) or { return false }
 	mut i := 0
@@ -279,11 +280,17 @@ fn is_pg_set(query string) bool {
 		&& tokens[i + 1].token in [token_to, token_operator_equals]
 }
 
-// rewrite_pg_syntax changes the PostgreSQL type of a cast ("x::int8") into an
-// SQL type ("x::BIGINT", see pg_type_name), removes "pg_catalog." before a name,
-// because the system catalog is in the default schema, and gives an untyped NULL
-// column a type (see pg_is_untyped_null). The "::" itself is a cast in vsql
-// (V303-01). Text in quotes and comments isn't changed.
+// rewrite_pg_syntax changes the PostgreSQL syntax of a query into SQL:
+//
+// - The PostgreSQL type of a cast ("x::int8") becomes an SQL type
+//   ("x::BIGINT", see pg_type_name). The "::" itself is a cast in vsql
+//   (V303-01).
+// - It removes "pg_catalog." before a name, because the system catalog is in
+//   the default schema.
+// - The function current_schema() becomes the value CURRENT_SCHEMA.
+// - A NULL column without a type gets a type (see pg_is_untyped_null).
+//
+// It does not change text in quotes or comments.
 fn rewrite_pg_syntax(query string) string {
 	mut out := []u8{}
 	mut i := 0
@@ -361,9 +368,9 @@ fn rewrite_pg_syntax(query string) string {
 
 const pg_catalog_prefix = 'pg_catalog.'
 
-// pg_is_untyped_null is true for a NULL at i that's a column of a select list
-// (after a comma or SELECT, and before AS), which PostgreSQL allows without a
-// type. Clients use it for a size in a UNION, so it's a BIGINT.
+// pg_is_untyped_null is true for a NULL at i that is a column of a select list
+// (after a comma or SELECT, and before AS). PostgreSQL lets this NULL have no
+// type. Clients use it for a size in a UNION, so its type becomes BIGINT.
 fn pg_is_untyped_null(query string, i int, out []u8) bool {
 	if i + 4 > query.len || query[i..i + 4].to_upper() != 'NULL'
 		|| (i + 4 < query.len && is_pg_name_byte(query[i + 4])) {
@@ -383,8 +390,9 @@ fn is_pg_name_byte(ch u8) bool {
 	return ch.is_letter() || ch.is_digit() || ch == `_` || ch == `.`
 }
 
-// pg_type_name is the SQL type for a PostgreSQL type of a cast. A type that
-// names an object (such as regtype) is a VARCHAR.
+// pg_type_name is the SQL type for a PostgreSQL type of a cast. A text type,
+// and a type that names an object (such as regtype), is a VARCHAR(255). The
+// SQL type of any other name is the name in upper case.
 fn pg_type_name(name string) string {
 	lower := name.to_lower().trim_string_left(pg_catalog_prefix)
 	return match lower {
@@ -404,20 +412,20 @@ fn pg_type_name(name string) string {
 enum PGQueryKind {
 	// statement is run.
 	statement
-	// empty is a query without a statement, which is replied to with an
+	// empty is a query without a statement. The reply is an
 	// EmptyQueryResponse.
 	empty
-	// ignored_set is a PostgreSQL SET (see ServerOptions.ignore_pg_set), which
-	// is replied to with "SET" without being run.
+	// ignored_set is a PostgreSQL SET (see ServerOptions.ignore_pg_set). The
+	// server does not run it, and the reply is "SET".
 	ignored_set
 }
 
 // rewrite_query returns what to do with a query from a client, and the
-// statement to run, with the changes that the ServerOptions make. It's the same
-// for the simple and the extended query protocol.
+// statement to run, with the changes that the ServerOptions make. It is the
+// same for the simple and the extended query protocol.
 fn (s &Server) rewrite_query(query string) (PGQueryKind, string) {
 	// Only the reply of the server is different. The standard has no empty
-	// statement, so it's still an error for Connection.query.
+	// statement, so it is still an error for Connection.query.
 	if is_empty_query(query) {
 		return .empty, query
 	}
@@ -431,8 +439,8 @@ fn (s &Server) rewrite_query(query string) (PGQueryKind, string) {
 		rewritten = rewrite_pg_syntax(rewritten)
 	}
 
-	// A missing "FROM" clause is valid in PostgreSQL, but it's not valid in the
-	// SQL standard so it's not supported by vsql.
+	// A SELECT without a FROM clause is valid in PostgreSQL, but not in the
+	// SQL standard. vsql runs it without this change too (V201-01).
 	query_upper := rewritten.to_upper()
 	if s.options.select_without_from && query_upper.contains('SELECT')
 		&& !query_upper.contains('FROM') {
@@ -442,9 +450,9 @@ fn (s &Server) rewrite_query(query string) (PGQueryKind, string) {
 	return .statement, rewritten
 }
 
-// pg_begin is the result of a query, except that a BEGIN (which vsql runs as
-// START TRANSACTION, see V114-01) is tagged BEGIN, like PostgreSQL. JDBC starts
-// a transaction with BEGIN and fails without it.
+// pg_begin is the result of a query, but the tag of a BEGIN is BEGIN, like
+// PostgreSQL. vsql runs BEGIN as START TRANSACTION (V114-01). JDBC starts a
+// transaction with BEGIN, and fails if the tag is not BEGIN.
 fn pg_begin(query string, result Result) Result {
 	if result.msg == 'START TRANSACTION'
 		&& query.trim_left(' \t\r\n').to_upper().starts_with('BEGIN') {
@@ -457,8 +465,8 @@ fn pg_begin(query string, result Result) Result {
 }
 
 fn (s &Server) handle_conn(mut db Connection, mut conn PGConn, database string) ! {
-	// We need to register some dummy functions commonly used in the connection
-	// phase.
+	// Register the functions and tables that PostgreSQL clients use when they
+	// connect (see Connection.register_postgresql).
 	db.register_postgresql(database)!
 
 	if s.options.select_without_from {
@@ -511,8 +519,8 @@ fn (s &Server) handle_conn(mut db Connection, mut conn PGConn, database string) 
 				s.handle_extended(mut db, mut conn, mut extended, msg_type, mut msg)!
 			}
 			`X` { // Terminate
-				// Don't bother consuming the message since we're going to
-				// disconnect anyway.
+				// Do not read the rest of the message, because the server
+				// disconnects.
 				break
 			}
 			else {
@@ -523,47 +531,46 @@ fn (s &Server) handle_conn(mut db Connection, mut conn PGConn, database string) 
 }
 
 // PGExtendedState is the state of a client that uses the extended query
-// protocol, where a query is run with a Parse, Bind, Describe and Execute
-// message each, followed by a Sync.
+// protocol. In this protocol, a query is a Parse, Bind, Describe and Execute
+// message, and then a Sync.
 struct PGExtendedState {
 mut:
-	// statements are the prepared statements that were made by Parse, by name.
-	// The unnamed statement has an empty name.
+	// statements are the prepared statements that Parse made, by name. The
+	// unnamed statement has an empty name.
 	statements map[string]PGStatement
-	// portals are the prepared statements that have been given values by Bind,
-	// by name. The unnamed portal has an empty name.
+	// portals are the prepared statements that Bind gave values to, by name.
+	// The unnamed portal has an empty name.
 	portals map[string]PGPortal
-	// failed is true after an error, until the next Sync. Like PostgreSQL, every
-	// other message is ignored until then, since they may depend on the one
-	// that failed.
+	// failed is true after an error, until the next Sync. Like PostgreSQL, the
+	// server ignores all of the other messages until then, because they can
+	// depend on the message that failed.
 	failed bool
 }
 
 // PGStatement is a prepared statement of the extended query protocol.
 struct PGStatement {
-	// query is the statement after it's been rewritten, see
-	// Server.rewrite_query.
+	// query is the statement after the changes of Server.rewrite_query.
 	query string
 	kind  PGQueryKind
-	// stmt is only prepared for a kind of statement.
+	// stmt is set only when kind is statement.
 	stmt ?PreparedStmt
 	// parameter_oids are the types of the parameters that the client gave in
-	// the Parse message, where 0 is unspecified. There may be fewer of them than
+	// the Parse message, where 0 is no type. There can be fewer of them than
 	// there are parameters.
 	parameter_oids []int
 }
 
-// PGPortal is a prepared statement that has been given values for its
-// parameters, and will be (or has been) executed.
+// PGPortal is a prepared statement that has values for its parameters. An
+// Execute runs it.
 struct PGPortal {
 	statement PGStatement
 	params    map[string]Value
 	// formats are the format codes of the columns of its result, see pg_format.
 	formats []int
 mut:
-	// executed is true once the statement has run, and result is its result.
-	// An Execute with a maximum number of rows sends up to that many, starting
-	// from next, so the rest are sent by the next Execute of the portal.
+	// executed is true after the statement runs, and result is its result. An
+	// Execute with a maximum number of rows sends up to that many rows, from
+	// next. The next Execute of the portal sends the rows that are left.
 	executed bool
 	result   Result
 	next     int
@@ -572,8 +579,9 @@ mut:
 // handle_extended handles a message of the extended query protocol. An error
 // is sent to the client, after which every message is ignored until a Sync.
 fn (s &Server) handle_extended(mut db Connection, mut conn PGConn, mut state PGExtendedState, msg_type u8, mut msg PGMessage) ! {
-	// A Sync ends a transaction that's only for the statements since the last
-	// Sync, so the portals that it had are gone, like PostgreSQL.
+	// If there is no transaction that a statement started, a Sync ends the
+	// implicit transaction of the statements since the last Sync. Like
+	// PostgreSQL, the portals of that transaction are then gone.
 	if msg_type == `S` {
 		s.log('sync')
 		state.failed = false
@@ -663,7 +671,7 @@ fn (s &Server) handle_extended_message(mut db Connection, mut conn PGConn, mut s
 				oids := statement.parameter_types()
 				conn.write_parameter_description(oids)!
 
-				// The values of the parameters aren't known yet, but each one
+				// The values of the parameters are not known yet, but each one
 				// needs a value to find the columns.
 				mut params := map[string]Value{}
 				for i in 1 .. oids.len + 1 {
@@ -702,8 +710,8 @@ fn pg_name(name string) string {
 	return if name == '' { '(unnamed)' } else { '"${name}"' }
 }
 
-// pg_error is an error that vsql itself doesn't raise, but a client of the
-// server can get.
+// pg_error is an error that vsql itself does not raise, but that a client of
+// the server can get.
 fn pg_error(code string, msg string) IError {
 	return SQLState{
 		code: sqlstate_to_int(code)
@@ -721,9 +729,10 @@ fn (state PGExtendedState) find_portal(name string) !PGPortal {
 	return state.portals[name] or { return pg_error('34000', 'portal ${pg_name(name)} does not exist') }
 }
 
-// pg_prepare prepares a statement of a Parse message. A parameter whose type
-// can't be determined from where it's used (such as "SELECT $1") is a syntax
-// error, unless the client gave it a type, which it's then cast to.
+// pg_prepare prepares a statement of a Parse message. If the place of a
+// parameter does not give its type (such as "SELECT $1"), it is a syntax error.
+// But if the client gave the parameter a type, pg_prepare casts it to that type
+// (see pg_cast_parameters).
 fn pg_prepare(mut db Connection, query string, oids []int) !PreparedStmt {
 	if stmt := db.prepare(query) {
 		return stmt
@@ -736,8 +745,9 @@ fn pg_prepare(mut db Connection, query string, oids []int) !PreparedStmt {
 	return db.prepare(pg_cast_parameters(query, oids)!)
 }
 
-// pg_cast_parameters puts each parameter ("$1", etc) that has a type in oids
-// into a CAST to that type.
+// pg_cast_parameters puts each parameter (such as "$1") that has a type in oids
+// into a CAST to that type. A text type becomes CHARACTER VARYING, and a type
+// that pg_format_type does not know stays without a CAST.
 fn pg_cast_parameters(query string, oids []int) !string {
 	mut out := ''
 	mut at := 0
@@ -760,9 +770,10 @@ fn pg_cast_parameters(query string, oids []int) !string {
 
 // pg_parameter is the value of a parameter of a Bind message, in a format (0
 // for text or 1 for binary). Its type is oid, from the Parse message, or 0 if
-// it wasn't given. Text is a CHARACTER VARYING, which is then cast to the type
-// of the parameter, see PreparedStmt.with_parameters. The binary format is only
-// supported for a text type and the pg_binary_types.
+// the client did not give a type. Text is a CHARACTER VARYING, and then the
+// statement casts it to the type of the parameter (see
+// PreparedStmt.with_parameters). The binary format is possible only for a text
+// type and the pg_binary_types.
 fn pg_parameter(data []u8, format int, oid int) !Value {
 	if format == 0 || oid in [25, 1042, 1043] {
 		return new_varchar_value(data.bytestr())
@@ -784,9 +795,9 @@ fn pg_parameter(data []u8, format int, oid int) !Value {
 	}
 }
 
-// parameter_types are the type of each parameter: the type the client gave in
-// the Parse message, otherwise the type from where it's used, or text if it
-// doesn't have one.
+// parameter_types are the type of each parameter. It is the type that the
+// client gave in the Parse message. If there is no type, it is the type from
+// the place of the parameter in the statement, or else text.
 fn (s PGStatement) parameter_types() []int {
 	mut oids := s.parameter_oids.clone()
 	if stmt := s.stmt {
@@ -807,8 +818,8 @@ fn (s PGStatement) parameter_types() []int {
 	return oids
 }
 
-// columns are the columns of the result of the statement, or none if it doesn't
-// return rows.
+// columns are the columns of the result of the statement, or no columns if
+// the statement does not return rows.
 fn (s PGStatement) columns(params map[string]Value) ![]Column {
 	if stmt := s.stmt {
 		mut prepared := stmt
@@ -818,9 +829,9 @@ fn (s PGStatement) columns(params map[string]Value) ![]Column {
 	return []Column{}
 }
 
-// execute_portal sends the result of a portal, executing it the first time. If
-// max_rows isn't 0, only up to that many rows are sent, then a PortalSuspended
-// if there are more.
+// execute_portal sends the result of a portal, and runs the portal the first
+// time. If max_rows is not 0, it sends only up to that many rows. If more rows
+// are left, it then sends a PortalSuspended.
 fn (s &Server) execute_portal(mut db Connection, mut conn PGConn, mut portal PGPortal, max_rows int) ! {
 	if portal.statement.kind == .empty {
 		conn.write_empty_query_response()!
@@ -871,7 +882,7 @@ fn (s &Server) run_portal(mut db Connection, mut conn PGConn, portal PGPortal) !
 		return pg_begin(portal.statement.query, result)
 	}
 
-	// An ignored SET is the only other statement that's executed.
+	// An ignored SET is the only other statement that an Execute can get.
 	s.log('ignored: ${portal.statement.query}')
 
 	return Result{

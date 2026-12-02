@@ -4,358 +4,366 @@ import arrays
 
 // ISO/IEC 9075-1:2023, 9.6, SQL flagger
 //
-// An SQL Flagger identifies SQL language that isn't Core SQL, so that it can be
-// moved to another SQL-implementation. vsql provides "Core SQL Flagging" with
-// "Syntax Only" checking, and also "SQL Feature Flagging": each statement is
-// flagged with the optional features of ISO/IEC 9075-2:2023 that it uses.
+// An SQL Flagger finds the SQL language that is not Core SQL, so that you can
+// move the SQL to a different SQL-implementation. vsql gives "Core SQL
+// Flagging" with "Syntax Only" checking, and also "SQL Feature Flagging". vsql
+// flags each statement with the optional features of ISO/IEC 9075-2:2023 that
+// it uses.
 //
-// The features are recorded by the grammar actions (see flag) of the language
-// that each Conformance Rule of ISO/IEC 9075-2 doesn't allow without a
-// feature. The rules that depend on what a name refers to are found by planning
-// the statement with the catalog (see Connection.resolved_features). An
-// implementation-defined feature (an extension that only vsql has)
-// has a Feature ID whose letter is "V" (see ISO/IEC 9075-1:2023, 6.3.10,
-// Feature ID and Feature Name). It's VXXX-YY, where VXXX is what's extended and
-// YY is each extension of it. The first digit of VXXX is the kind of thing that's
-// extended: 0 for a statement that isn't in the standard, 1 for a statement of the
-// standard (with its aliases), 2 for a query, 3 for an operator or predicate, 4
-// for a function, by its category in the Functions docs, and 5 for PostgreSQL
-// compatibility, which is only registered for the clients of the server (see
-// pg.v).
+// The parser records the features (see Parser.flag) of the language that a
+// Conformance Rule of ISO/IEC 9075-2 does not permit without a feature. vsql
+// finds the rules that depend on what a name refers to when it plans the
+// statement with the catalog (see Connection.resolved_features).
+//
+// An implementation-defined feature (an extension that only vsql has) has a
+// Feature ID that starts with "V" (see ISO/IEC 9075-1:2023, 6.3.10, Feature ID
+// and Feature Name). It is VXXX-YY, where VXXX is the thing that vsql extends
+// and YY is each extension of it. The first digit of VXXX is the kind of thing
+// that vsql extends:
+//
+// - 0 for a statement that is not in the standard.
+// - 1 for a statement of the standard (with its aliases).
+// - 2 for a query.
+// - 3 for an operator or predicate.
+// - 4 for a function, by its category in the Functions docs.
+// - 5 for PostgreSQL compatibility, which vsql registers only for the clients
+//   of the server (see pg.v).
 
-// The implementation-defined features, which are also listed in the SQL
-// Flagging docs. They're flagged, which is implementation-defined (ISO/IEC
-// 9075-1:2023, 9.5, Extensions and options).
+// The implementation-defined features, which the SQL Flagging docs also list.
+// vsql flags them, which is implementation-defined (ISO/IEC 9075-1:2023, 9.5,
+// Extensions and options).
 //
 // V001: EXPLAIN.
-// V001-01: EXPLAIN before a query (such as SELECT or VALUES).
-// V001-02: EXPLAIN before a searched DELETE.
-// V001-03: EXPLAIN before a searched UPDATE.
+// - V001-01: EXPLAIN before a query (such as SELECT or VALUES).
+// - V001-02: EXPLAIN before a searched DELETE.
+// - V001-03: EXPLAIN before a searched UPDATE.
 //
 // V002: CREATE INDEX.
-// V002-01: CREATE INDEX.
-// V002-02: CREATE UNIQUE INDEX.
-// V002-03: CREATE INDEX IF NOT EXISTS.
+// - V002-01: CREATE INDEX.
+// - V002-02: CREATE UNIQUE INDEX.
+// - V002-03: CREATE INDEX IF NOT EXISTS.
 //
 // V003: DROP INDEX.
-// V003-01: DROP INDEX.
-// V003-02: DROP INDEX IF EXISTS.
+// - V003-01: DROP INDEX.
+// - V003-02: DROP INDEX IF EXISTS.
 //
 // V004: VACUUM.
-// V004-01: VACUUM.
-// V004-02: VSQL.LAST_VACUUM.
-// V004-03: VSQL.LAST_VACUUM_ANALYZE.
+// - V004-01: VACUUM.
+// - V004-02: VSQL.LAST_VACUUM.
+// - V004-03: VSQL.LAST_VACUUM_ANALYZE.
 //
 // V005: CREATE VIRTUAL TABLE.
-// V005-01: CREATE VIRTUAL TABLE.
+// - V005-01: CREATE VIRTUAL TABLE.
 //
 // V006: The functions of vsql.
-// V006-01: VSQL.FUNCTIONS.
-// V006-02: VSQL.FUNCTION_PARAMETERS.
+// - V006-01: VSQL.FUNCTIONS.
+// - V006-02: VSQL.FUNCTION_PARAMETERS.
 //
 // V101: CREATE SCHEMA.
-// V101-01: CREATE SCHEMA IF NOT EXISTS.
+// - V101-01: CREATE SCHEMA IF NOT EXISTS.
 //
 // V102: DROP SCHEMA.
-// V102-01: DROP SCHEMA IF EXISTS.
+// - V102-01: DROP SCHEMA IF EXISTS.
 //
 // V103: CREATE TABLE.
-// V103-01: CREATE TABLE IF NOT EXISTS.
-// V103-02: CREATE TABLE AS with a query that isn't in parentheses.
-// V103-03: CREATE TABLE AS without WITH DATA or WITH NO DATA (it's WITH DATA).
+// - V103-01: CREATE TABLE IF NOT EXISTS.
+// - V103-02: CREATE TABLE AS with a query that is not in parentheses.
+// - V103-03: CREATE TABLE AS without WITH DATA or WITH NO DATA (it is WITH
+//   DATA).
 //
 // V104: DROP TABLE.
-// V104-01: DROP TABLE without a <drop behavior> (it's RESTRICT).
-// V104-02: DROP TABLE IF EXISTS.
+// - V104-01: DROP TABLE without a <drop behavior> (it is RESTRICT).
+// - V104-02: DROP TABLE IF EXISTS.
 //
 // V105: ALTER TABLE.
-// V105-01: DROP COLUMN without a <drop behavior> (it's RESTRICT).
-// V105-02: DROP CONSTRAINT without a <drop behavior> (it's RESTRICT).
+// - V105-01: DROP COLUMN without a <drop behavior> (it is RESTRICT).
+// - V105-02: DROP CONSTRAINT without a <drop behavior> (it is RESTRICT).
 //
 // V106: CREATE SEQUENCE.
-// V106-01: CREATE SEQUENCE IF NOT EXISTS.
+// - V106-01: CREATE SEQUENCE IF NOT EXISTS.
 //
 // V107: DROP SEQUENCE.
-// V107-01: DROP SEQUENCE without a <drop behavior> (it's RESTRICT).
-// V107-02: DROP SEQUENCE IF EXISTS.
+// - V107-01: DROP SEQUENCE without a <drop behavior> (it is RESTRICT).
+// - V107-02: DROP SEQUENCE IF EXISTS.
 //
 // V108: DECLARE CURSOR.
-// V108-01: DECLARE CURSOR outside of an SQL-client module.
+// - V108-01: DECLARE CURSOR outside of an SQL-client module.
 //
 // V109: OPEN.
-// V109-01: OPEN outside of an SQL-client module.
+// - V109-01: OPEN outside of an SQL-client module.
 //
 // V110: FETCH.
-// V110-01: FETCH without INTO (the row is returned).
+// - V110-01: FETCH without INTO (the row is returned).
 //
 // V111: CLOSE.
-// V111-01: CLOSE outside of an SQL-client module.
+// - V111-01: CLOSE outside of an SQL-client module.
 //
 // V112: DELETE.
-// V112-01: DELETE WHERE CURRENT OF outside of an SQL-client module.
+// - V112-01: DELETE WHERE CURRENT OF outside of an SQL-client module.
 //
 // V113: UPDATE.
-// V113-01: UPDATE WHERE CURRENT OF outside of an SQL-client module.
+// - V113-01: UPDATE WHERE CURRENT OF outside of an SQL-client module.
 //
 // V114: START TRANSACTION.
-// V114-01: BEGIN instead of START TRANSACTION.
+// - V114-01: BEGIN instead of START TRANSACTION.
 //
 // V115: COMMIT.
-// V115-01: COMMIT TRANSACTION instead of COMMIT.
-// V115-02: END instead of COMMIT.
+// - V115-01: COMMIT TRANSACTION instead of COMMIT.
+// - V115-02: END instead of COMMIT.
 //
 // V116: ROLLBACK.
-// V116-01: ROLLBACK TRANSACTION instead of ROLLBACK.
-// V116-02: ABORT instead of ROLLBACK.
+// - V116-01: ROLLBACK TRANSACTION instead of ROLLBACK.
+// - V116-02: ABORT instead of ROLLBACK.
 //
 // V117: PREPARE.
-// V117-01: PREPARE from a literal, rather than a host parameter.
+// - V117-01: PREPARE from a literal, rather than a host parameter.
 //
 // V118: EXECUTE IMMEDIATE.
-// V118-01: EXECUTE IMMEDIATE of a literal, rather than a host parameter.
+// - V118-01: EXECUTE IMMEDIATE of a literal, rather than a host parameter.
 //
 // V119: DROP VIEW.
-// V119-01: DROP VIEW without a <drop behavior> (it's RESTRICT).
+// - V119-01: DROP VIEW without a <drop behavior> (it is RESTRICT).
 //
 // V201: FROM.
-// V201-01: SELECT without a FROM clause.
-// V201-02: A derived table without a correlation name.
+// - V201-01: SELECT without a FROM clause.
+// - V201-02: A derived table without a correlation name.
 //
 // V202: ORDER BY.
-// V202-01: A sort key without a column reference.
-// V202-02: A sort key that contains a subquery.
-// V202-03: A sort key that contains an aggregate function.
+// - V202-01: A sort key without a column reference.
+// - V202-02: A sort key that contains a subquery.
+// - V202-03: A sort key that contains an aggregate function.
 //
 // V203: LIMIT.
-// V203-01: LIMIT instead of FETCH FIRST.
-// V203-02: OFFSET without ROW or ROWS.
-// V203-03: LIMIT offset, count.
+// - V203-01: LIMIT instead of FETCH FIRST.
+// - V203-02: OFFSET without ROW or ROWS.
+// - V203-03: LIMIT offset, count.
 //
 // V204: Select list.
-// V204-01: An asterisk with other items in the select list.
+// - V204-01: An asterisk with other items in the select list.
 //
 // V301: Comparison operators.
-// V301-01: != as an alias for <>.
+// - V301-01: != as an alias for <>.
 //
 // V302: ILIKE.
-// V302-01: ILIKE and NOT ILIKE (a case-insensitive LIKE).
+// - V302-01: ILIKE and NOT ILIKE (a case-insensitive LIKE).
 //
 // V303: CAST.
-// V303-01: x::type instead of CAST(x AS type).
+// - V303-01: x::type instead of CAST(x AS type).
 //
 // V304: Dynamic parameters.
-// V304-01: $1, $2, etc. (numbered parameters) instead of ?.
+// - V304-01: $1, $2 and the other numbered parameters instead of ?.
 //
 // V305: Datetime subtraction.
-// V305-01: DATE - DATE without an interval qualifier.
-// V305-02: TIME - TIME without an interval qualifier.
-// V305-03: TIMESTAMP - TIMESTAMP without an interval qualifier.
+// - V305-01: DATE - DATE without an interval qualifier.
+// - V305-02: TIME - TIME without an interval qualifier.
+// - V305-03: TIMESTAMP - TIMESTAMP without an interval qualifier.
 //
 // V401: Conditional functions.
-// V401-01: IF.
+// - V401-01: IF.
 //
 // V402: Date and time functions.
-// V402-01: NOW() instead of CURRENT_TIMESTAMP.
-// V402-02 to V402-08: EXTRACT fields (see vsql_extract_fields).
-// V402-09: MAKE_DATE.
-// V402-10: MAKE_TIME.
-// V402-11: MAKE_TIMESTAMP.
-// V402-12: MAKE_TIMESTAMPTZ.
-// V402-13 to V402-19: more EXTRACT fields (see vsql_extract_fields).
-// V402-20: DATE_TRUNC.
-// V402-21: MAKE_INTERVAL.
-// V402-22: LAST_DAY.
-// V402-23: AGE.
-// V402-24: TO_TIMESTAMP.
+// - V402-01: NOW() instead of CURRENT_TIMESTAMP.
+// - V402-02 to V402-08: EXTRACT fields (see vsql_extract_fields).
+// - V402-09: MAKE_DATE.
+// - V402-10: MAKE_TIME.
+// - V402-11: MAKE_TIMESTAMP.
+// - V402-12: MAKE_TIMESTAMPTZ.
+// - V402-13 to V402-19: more EXTRACT fields (see vsql_extract_fields).
+// - V402-20: DATE_TRUNC.
+// - V402-21: MAKE_INTERVAL.
+// - V402-22: LAST_DAY.
+// - V402-23: AGE.
+// - V402-24: TO_TIMESTAMP.
 //
 // V403: Mathematical functions.
-// V403-01: MOD with an argument that has a scale or is approximate.
-// V403-02: ROUND.
-// V403-03: TRUNC.
-// V403-04: SIGN.
-// V403-05: PI.
-// V403-06: RANDOM.
-// V403-07: ATAN2.
-// V403-08: DEGREES.
-// V403-09: RADIANS.
-// V403-10: CBRT.
-// V403-11: FACTORIAL.
-// V403-12: GCD.
-// V403-13: LCM.
-// V403-14: ERF.
-// V403-15: ERFC.
-// V403-16: GAMMA.
-// V403-17: LGAMMA.
-// V403-22: TRIM_SCALE.
-// V403-23: MIN_SCALE.
-// V403-24: RANDOM with a minimum and maximum.
-// V403-25: RANDOM_NORMAL.
-// V403-26: RANDOM_BINARY.
-// V403-27: ASINH.
-// V403-28: ACOSH.
-// V403-29: ATANH.
+// - V403-01: MOD with an argument that has a scale or is approximate.
+// - V403-02: ROUND.
+// - V403-03: TRUNC.
+// - V403-04: SIGN.
+// - V403-05: PI.
+// - V403-06: RANDOM.
+// - V403-07: ATAN2.
+// - V403-08: DEGREES.
+// - V403-09: RADIANS.
+// - V403-10: CBRT.
+// - V403-11: FACTORIAL.
+// - V403-12: GCD.
+// - V403-13: LCM.
+// - V403-14: ERF.
+// - V403-15: ERFC.
+// - V403-16: GAMMA.
+// - V403-17: LGAMMA.
+// - V403-22: TRIM_SCALE.
+// - V403-23: MIN_SCALE.
+// - V403-24: RANDOM with a minimum and maximum.
+// - V403-25: RANDOM_NORMAL.
+// - V403-26: RANDOM_BINARY.
+// - V403-27: ASINH.
+// - V403-28: ACOSH.
+// - V403-29: ATANH.
 //
 // V404: String functions.
-// V404-01: TRIM with only FROM.
-// V404-02: REPLACE.
-// V404-03: REPEAT.
-// V404-04: INITCAP.
-// V404-05: CHR.
-// V404-06: UNICODE.
-// V404-07: SPLIT_PART.
-// V404-08: CONCAT.
-// V404-09: CONCAT_WS.
-// V404-10: LENGTH.
-// V404-11: REVERSE.
-// V404-12: STARTS_WITH.
-// V404-13: ENDS_WITH.
-// V404-14: QUOTE.
-// V404-15: QUOTE_IDENT.
-// V404-16: LEFT.
-// V404-17: RIGHT.
-// V404-18: TRANSLATE with three arguments.
+// - V404-01: TRIM with only FROM.
+// - V404-02: REPLACE.
+// - V404-03: REPEAT.
+// - V404-04: INITCAP.
+// - V404-05: CHR.
+// - V404-06: UNICODE.
+// - V404-07: SPLIT_PART.
+// - V404-08: CONCAT.
+// - V404-09: CONCAT_WS.
+// - V404-10: LENGTH.
+// - V404-11: REVERSE.
+// - V404-12: STARTS_WITH.
+// - V404-13: ENDS_WITH.
+// - V404-14: QUOTE.
+// - V404-15: QUOTE_IDENT.
+// - V404-16: LEFT.
+// - V404-17: RIGHT.
+// - V404-18: TRANSLATE with three arguments.
 //
 // V405: Aggregate functions.
-// V405-01: MODE() WITHIN GROUP.
-// V405-02: PRODUCT.
-// V405-03: MEDIAN.
-// V405-04: BIT_AND.
-// V405-05: BIT_OR.
-// V405-06: BIT_XOR.
-// V405-07: ARG_MIN.
-// V405-08: ARG_MAX.
+// - V405-01: MODE() WITHIN GROUP.
+// - V405-02: PRODUCT.
+// - V405-03: MEDIAN.
+// - V405-04: BIT_AND.
+// - V405-05: BIT_OR.
+// - V405-06: BIT_XOR.
+// - V405-07: ARG_MIN.
+// - V405-08: ARG_MAX.
 //
 // V406: Binary string functions.
-// V406-01: BINARY_TO_HEX.
-// V406-02: HEX_TO_BINARY.
-// V406-03: BINARY_TO_BASE64.
-// V406-04: BASE64_TO_BINARY.
+// - V406-01: BINARY_TO_HEX.
+// - V406-02: HEX_TO_BINARY.
+// - V406-03: BINARY_TO_BASE64.
+// - V406-04: BASE64_TO_BINARY.
 //
 // V407: UUID functions.
-// V407-01: GENERATE_UUID_V4.
-// V407-02: GENERATE_UUID_V7.
-// V407-03: UUID_TO_BINARY.
-// V407-04: BINARY_TO_UUID.
+// - V407-01: GENERATE_UUID_V4.
+// - V407-02: GENERATE_UUID_V7.
+// - V407-03: UUID_TO_BINARY.
+// - V407-04: BINARY_TO_UUID.
 //
 // V410: Size functions.
-// V410-01: FORMAT_SIZE.
-// V410-02: PARSE_SIZE.
+// - V410-01: FORMAT_SIZE.
+// - V410-02: PARSE_SIZE.
 //
 // V411: Build functions.
-// V411-01: BUILD_VERSION.
-// V411-02: BUILD_COMMIT.
-// V411-03: BUILD_DATE.
-// V411-04: BUILD_V_VERSION.
-// V411-05: BUILD_V_COMMIT.
-// V411-06: BUILD_C_COMPILER.
+// - V411-01: BUILD_VERSION.
+// - V411-02: BUILD_COMMIT.
+// - V411-03: BUILD_DATE.
+// - V411-04: BUILD_V_VERSION.
+// - V411-05: BUILD_V_COMMIT.
+// - V411-06: BUILD_C_COMPILER.
+//
 // V412: Table functions.
-// V412-01: GENERATE_SERIES.
+// - V412-01: GENERATE_SERIES.
 //
 // V413: Sequence functions.
-// V413-01: CURRVAL.
-// V413-02: LASTVAL.
-//
-// V415: Diagnostics functions.
-// V415-01: ROW_COUNT.
-// V415-02: TRANSACTION_ACTIVE.
-// V415-03: RETURNED_SQLSTATE.
-// V415-04: MESSAGE_TEXT.
-// V415-05: DIAGNOSTICS(COMMAND_FUNCTION).
-// V415-06: DIAGNOSTICS(COMMAND_FUNCTION_CODE).
-// V415-07: DIAGNOSTICS(DYNAMIC_FUNCTION).
-// V415-08: DIAGNOSTICS(DYNAMIC_FUNCTION_CODE).
-// V415-09: DIAGNOSTICS(MORE).
-// V415-10: DIAGNOSTICS(NUMBER).
-// V415-11: DIAGNOSTICS(ROW_COUNT).
-// V415-12: DIAGNOSTICS(TRANSACTION_ACTIVE).
-// V415-13: DIAGNOSTICS(TRANSACTIONS_COMMITTED).
-// V415-14: DIAGNOSTICS(TRANSACTIONS_ROLLED_BACK).
-// V415-15: DIAGNOSTICS(CATALOG_NAME, n).
-// V415-16: DIAGNOSTICS(CLASS_ORIGIN, n).
-// V415-17: DIAGNOSTICS(COLUMN_NAME, n).
-// V415-18: DIAGNOSTICS(CONDITION_NUMBER, n).
-// V415-19: DIAGNOSTICS(CONNECTION_NAME, n).
-// V415-20: DIAGNOSTICS(CONSTRAINT_CATALOG, n).
-// V415-21: DIAGNOSTICS(CONSTRAINT_NAME, n).
-// V415-22: DIAGNOSTICS(CONSTRAINT_SCHEMA, n).
-// V415-23: DIAGNOSTICS(CURSOR_NAME, n).
-// V415-24: DIAGNOSTICS(MESSAGE_LENGTH, n).
-// V415-25: DIAGNOSTICS(MESSAGE_OCTET_LENGTH, n).
-// V415-26: DIAGNOSTICS(MESSAGE_TEXT, n).
-// V415-27: DIAGNOSTICS(PARAMETER_MODE, n).
-// V415-28: DIAGNOSTICS(PARAMETER_NAME, n).
-// V415-29: DIAGNOSTICS(PARAMETER_ORDINAL_POSITION, n).
-// V415-30: DIAGNOSTICS(RETURNED_SQLSTATE, n).
-// V415-31: DIAGNOSTICS(ROUTINE_CATALOG, n).
-// V415-32: DIAGNOSTICS(ROUTINE_NAME, n).
-// V415-33: DIAGNOSTICS(ROUTINE_SCHEMA, n).
-// V415-34: DIAGNOSTICS(SCHEMA_NAME, n).
-// V415-35: DIAGNOSTICS(SERVER_NAME, n).
-// V415-36: DIAGNOSTICS(SPECIFIC_NAME, n).
-// V415-37: DIAGNOSTICS(SUBCLASS_ORIGIN, n).
-// V415-38: DIAGNOSTICS(TABLE_NAME, n).
-// V415-39: DIAGNOSTICS(TRIGGER_CATALOG, n).
-// V415-40: DIAGNOSTICS(TRIGGER_NAME, n).
-// V415-41: DIAGNOSTICS(TRIGGER_SCHEMA, n).
+// - V413-01: CURRVAL.
+// - V413-02: LASTVAL.
 //
 // V414: Utility functions.
-// V414-01: ERROR.
-// V414-02: SLEEP.
+// - V414-01: ERROR.
+// - V414-02: SLEEP.
+//
+// V415: Diagnostics functions.
+// - V415-01: ROW_COUNT.
+// - V415-02: TRANSACTION_ACTIVE.
+// - V415-03: RETURNED_SQLSTATE.
+// - V415-04: MESSAGE_TEXT.
+// - V415-05: DIAGNOSTICS(COMMAND_FUNCTION).
+// - V415-06: DIAGNOSTICS(COMMAND_FUNCTION_CODE).
+// - V415-07: DIAGNOSTICS(DYNAMIC_FUNCTION).
+// - V415-08: DIAGNOSTICS(DYNAMIC_FUNCTION_CODE).
+// - V415-09: DIAGNOSTICS(MORE).
+// - V415-10: DIAGNOSTICS(NUMBER).
+// - V415-11: DIAGNOSTICS(ROW_COUNT).
+// - V415-12: DIAGNOSTICS(TRANSACTION_ACTIVE).
+// - V415-13: DIAGNOSTICS(TRANSACTIONS_COMMITTED).
+// - V415-14: DIAGNOSTICS(TRANSACTIONS_ROLLED_BACK).
+// - V415-15: DIAGNOSTICS(CATALOG_NAME, n).
+// - V415-16: DIAGNOSTICS(CLASS_ORIGIN, n).
+// - V415-17: DIAGNOSTICS(COLUMN_NAME, n).
+// - V415-18: DIAGNOSTICS(CONDITION_NUMBER, n).
+// - V415-19: DIAGNOSTICS(CONNECTION_NAME, n).
+// - V415-20: DIAGNOSTICS(CONSTRAINT_CATALOG, n).
+// - V415-21: DIAGNOSTICS(CONSTRAINT_NAME, n).
+// - V415-22: DIAGNOSTICS(CONSTRAINT_SCHEMA, n).
+// - V415-23: DIAGNOSTICS(CURSOR_NAME, n).
+// - V415-24: DIAGNOSTICS(MESSAGE_LENGTH, n).
+// - V415-25: DIAGNOSTICS(MESSAGE_OCTET_LENGTH, n).
+// - V415-26: DIAGNOSTICS(MESSAGE_TEXT, n).
+// - V415-27: DIAGNOSTICS(PARAMETER_MODE, n).
+// - V415-28: DIAGNOSTICS(PARAMETER_NAME, n).
+// - V415-29: DIAGNOSTICS(PARAMETER_ORDINAL_POSITION, n).
+// - V415-30: DIAGNOSTICS(RETURNED_SQLSTATE, n).
+// - V415-31: DIAGNOSTICS(ROUTINE_CATALOG, n).
+// - V415-32: DIAGNOSTICS(ROUTINE_NAME, n).
+// - V415-33: DIAGNOSTICS(ROUTINE_SCHEMA, n).
+// - V415-34: DIAGNOSTICS(SCHEMA_NAME, n).
+// - V415-35: DIAGNOSTICS(SERVER_NAME, n).
+// - V415-36: DIAGNOSTICS(SPECIFIC_NAME, n).
+// - V415-37: DIAGNOSTICS(SUBCLASS_ORIGIN, n).
+// - V415-38: DIAGNOSTICS(TABLE_NAME, n).
+// - V415-39: DIAGNOSTICS(TRIGGER_CATALOG, n).
+// - V415-40: DIAGNOSTICS(TRIGGER_NAME, n).
+// - V415-41: DIAGNOSTICS(TRIGGER_SCHEMA, n).
 //
 // V501: PostgreSQL functions.
-// V501-01: version().
-// V501-02: current_setting().
-// V501-03: pg_get_userbyid().
-// V501-04: obj_description().
-// V501-05: pg_total_relation_size().
-// V501-06: pg_table_size().
-// V501-07: pg_indexes_size().
-// V501-08: pg_get_function_identity_arguments().
-// V501-09: current_database().
-// V501-10: pg_database_size().
-// V501-11: format_type().
-// V501-12: pg_get_expr().
-// V501-13: pg_tablespace_location().
-// V501-14: pg_encoding_to_char().
-// V501-15: pg_relation_size().
-// V501-16: pg_stat_get_numscans().
-// V501-17: pg_get_indexdef().
-// V501-18: pg_get_constraintdef().
-// V501-19: pg_get_ruledef().
-// V501-20: shobj_description().
+// - V501-01: version().
+// - V501-02: current_setting().
+// - V501-03: pg_get_userbyid().
+// - V501-04: obj_description().
+// - V501-05: pg_total_relation_size().
+// - V501-06: pg_table_size().
+// - V501-07: pg_indexes_size().
+// - V501-08: pg_get_function_identity_arguments().
+// - V501-09: current_database().
+// - V501-10: pg_database_size().
+// - V501-11: format_type().
+// - V501-12: pg_get_expr().
+// - V501-13: pg_tablespace_location().
+// - V501-14: pg_encoding_to_char().
+// - V501-15: pg_relation_size().
+// - V501-16: pg_stat_get_numscans().
+// - V501-17: pg_get_indexdef().
+// - V501-18: pg_get_constraintdef().
+// - V501-19: pg_get_ruledef().
+// - V501-20: shobj_description().
 //
 // V502: PostgreSQL system catalog tables.
-// V502-01: pg_database.
-// V502-02: pg_namespace.
-// V502-03: pg_class.
-// V502-04: pg_statio_user_tables.
-// V502-05: pg_type.
-// V502-06: pg_enum.
-// V502-07: pg_proc.
-// V502-08: pg_attribute.
-// V502-09: pg_attrdef.
-// V502-10: pg_roles.
-// V502-11: pg_tablespace.
-// V502-12: pg_settings.
-// V502-13: pg_description.
-// V502-14: pg_shdescription.
-// V502-15: pg_depend.
-// V502-16: pg_conversion.
-// V502-17: pg_collation.
-// V502-18: pg_am.
-// V502-19: pg_language.
-// V502-20: pg_inherits.
-// V502-21: pg_constraint.
-// V502-22: pg_index.
-// V502-23: pg_trigger.
-// V502-24: pg_rewrite.
-// V502-25: pg_aggregate.
-// V502-26: pg_default_acl.
-// V502-27: pg_extension.
-// V502-28: pg_available_extensions.
-// V502-29: pg_event_trigger.
-// V502-30: pg_foreign_data_wrapper.
-// V502-31: pg_foreign_server.
+// - V502-01: pg_database.
+// - V502-02: pg_namespace.
+// - V502-03: pg_class.
+// - V502-04: pg_statio_user_tables.
+// - V502-05: pg_type.
+// - V502-06: pg_enum.
+// - V502-07: pg_proc.
+// - V502-08: pg_attribute.
+// - V502-09: pg_attrdef.
+// - V502-10: pg_roles.
+// - V502-11: pg_tablespace.
+// - V502-12: pg_settings.
+// - V502-13: pg_description.
+// - V502-14: pg_shdescription.
+// - V502-15: pg_depend.
+// - V502-16: pg_conversion.
+// - V502-17: pg_collation.
+// - V502-18: pg_am.
+// - V502-19: pg_language.
+// - V502-20: pg_inherits.
+// - V502-21: pg_constraint.
+// - V502-22: pg_index.
+// - V502-23: pg_trigger.
+// - V502-24: pg_rewrite.
+// - V502-25: pg_aggregate.
+// - V502-26: pg_default_acl.
+// - V502-27: pg_extension.
+// - V502-28: pg_available_extensions.
+// - V502-29: pg_event_trigger.
+// - V502-30: pg_foreign_data_wrapper.
+// - V502-31: pg_foreign_server.
 const vsql_explain_query = 'V001-01'
 const vsql_explain_delete = 'V001-02'
 const vsql_explain_update = 'V001-03'
@@ -415,7 +423,7 @@ const vsql_timestamp_subtraction = 'V305-03'
 const vsql_if = 'V401-01'
 const vsql_now = 'V402-01'
 
-// vsql_extract_fields are the fields of EXTRACT that aren't in the standard.
+// vsql_extract_fields are the fields of EXTRACT that are not in the standard.
 const vsql_extract_fields = {
 	'DOW':          'V402-02'
 	'ISODOW':       'V402-03'
@@ -519,9 +527,9 @@ const vsql_row_count = 'V415-01'
 const vsql_transaction_active = 'V415-02'
 const vsql_returned_sqlstate = 'V415-03'
 const vsql_message_text = 'V415-04'
-// vsql_diagnostics_items are the items of DIAGNOSTICS, flagged from V415-05 in
-// this order: the statement information items of Table 37, then the condition
-// information items of Table 38.
+// vsql_diagnostics_items are the items of DIAGNOSTICS. Their features start at
+// V415-05, in this order: the statement information items of Table 37, and
+// then the condition information items of Table 38.
 const vsql_diagnostics_items = ['COMMAND_FUNCTION', 'COMMAND_FUNCTION_CODE', 'DYNAMIC_FUNCTION',
 	'DYNAMIC_FUNCTION_CODE', 'MORE', 'NUMBER', 'ROW_COUNT', 'TRANSACTION_ACTIVE',
 	'TRANSACTIONS_COMMITTED', 'TRANSACTIONS_ROLLED_BACK', 'CATALOG_NAME', 'CLASS_ORIGIN', 'COLUMN_NAME',
@@ -590,12 +598,12 @@ fn (mut p Parser) flag_if(cond bool, feature string) {
 }
 
 // flag_simple_case flags the case operand of a simple CASE. A row needs F262.
-// The Conformance Rules of the predicates are applied to the equivalent
-// searched CASE, so the left of a LIKE (the case operand) that isn't a column
-// needs F281.
+// vsql applies the Conformance Rules of the predicates to the equivalent
+// searched CASE. Thus, the left operand of a LIKE (the case operand) that is
+// not a column needs F281.
 //
-// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.k and
-// Conformance Rules, 1
+// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.k
+// ISO/IEC 9075-2:2023, 6.12, <case expression>, Conformance Rules, 1
 fn (mut p Parser) flag_simple_case(operand RowValueConstructorPredicand, whens []CaseExpressionSimpleWhen) {
 	p.flag_if(operand is ExplicitRowValueConstructor, 'F262')
 	if !is_column_reference(operand) {
@@ -606,11 +614,11 @@ fn (mut p Parser) flag_simple_case(operand RowValueConstructorPredicand, whens [
 	}
 }
 
-// is_long_identifier is true if an identifier (with the quotes of a <delimited
-// identifier>) needs F391, see Parser.identifier. Either kind can have up to 18
-// characters: the body of a <regular identifier> is an <identifier start>
-// followed by fewer than 18 <identifier part>s, and a doubled quote in a
-// <delimited identifier> is one <delimited identifier part>.
+// is_long_identifier is true if an identifier (with the quotes of a
+// <delimited identifier>) needs F391, see Parser.identifier. Without F391, the
+// two kinds can have up to 18 characters. The body of a <regular identifier>
+// is an <identifier start> and fewer than 18 <identifier part>s. A doubled
+// quote in a <delimited identifier> is one <delimited identifier part>.
 fn is_long_identifier(identifier string) bool {
 	body := if identifier.starts_with('"') {
 		identifier[1..identifier.len - 1].replace('""', '"')
@@ -621,24 +629,28 @@ fn is_long_identifier(identifier string) bool {
 	return body.runes().len > 18
 }
 
-// name_features returns F391 if any of the names (each as it's written, with the
-// quotes of a <delimited identifier>) is too long for Core SQL. It's for the
-// names in a module that are only read by ModuleTokens, rather than the
-// grammar: the <SQL-client module name>, <schema name> and <module
-// authorization identifier>, a <procedure name>, a <host parameter name>, and in
-// a statement, a <statement name>, a <descriptor name> or a <cursor name>. An
-// <identifier> that's in a <character string literal> (such as a descriptor
-// name) isn't flagged, since it's not a token of the SQL language.
+// name_features returns F391 if one of the names (each as it is written, with
+// the quotes of a <delimited identifier>) is too long for Core SQL. It is for
+// the names in a module that only ModuleTokens reads, not the parser:
+//
+// - The <SQL-client module name>, <schema name> and
+//   <module authorization identifier>.
+// - A <procedure name> and a <host parameter name>.
+// - In a statement, a <statement name>, a <descriptor name> or a
+//   <cursor name>.
+//
+// vsql does not flag an <identifier> in a <character string literal> (such as
+// a descriptor name), because it is not a token of the SQL language.
 //
 // ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 1 and 2
 fn name_features(names []string) []string {
 	return if names.any(is_long_identifier(it)) { ['F391'] } else { []string{} }
 }
 
-// flag_datetime_literal flags the value of a <time literal> (or a <timestamp
-// literal> if is_timestamp) that has a <seconds fraction> or <time zone
-// interval> that Core SQL doesn't allow (ISO/IEC 9075-2:2023, 5.3,
-// <literal>, Conformance Rules, 2, 3 and 7).
+// flag_datetime_literal flags the value of a <time literal> (or a
+// <timestamp literal> if is_timestamp) that has a <seconds fraction> or
+// <time zone interval> that Core SQL does not permit (ISO/IEC 9075-2:2023,
+// 5.3, <literal>, Conformance Rules, 2, 3 and 7).
 fn (mut p Parser) flag_datetime_literal(value string, is_timestamp bool) {
 	time_part := value.trim_space().all_after_last(' ')
 	time_zone := time_part.index_any('+-')
@@ -650,22 +662,23 @@ fn (mut p Parser) flag_datetime_literal(value string, is_timestamp bool) {
 	}
 }
 
-// QueryContext is where a <query expression> is, which decides the features
-// needed for its ORDER BY, OFFSET and FETCH FIRST, and whether its WITH needs
-// T122 (or T132 for WITH RECURSIVE) when it's a <query expression> contained in
-// another one.
+// QueryContext is the position of a <query expression>. It decides the
+// features that its ORDER BY, OFFSET and FETCH FIRST need. It also decides if
+// its WITH needs T122 (or T132 for WITH RECURSIVE), when a different
+// <query expression> contains it.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 2 and 4
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 12-22
 enum QueryContext {
 	// A <cursor specification>, such as the query of a statement.
 	cursor
-	// A <subquery> that's contained in another query.
+	// A <subquery> that a different query contains.
 	subquery
-	// A parenthesized <query expression> that's a <query primary>.
+	// A parenthesized <query expression> that is a <query primary>.
 	query_primary
-	// The <query expression> of a <from subquery>, which isn't a <cursor
-	// specification> and isn't contained in another <query expression>.
+	// The <query expression> of a <from subquery>, which is not a
+	// <cursor specification>, and which a different <query expression> does
+	// not contain.
 	from_subquery
 }
 
@@ -703,9 +716,9 @@ fn (mut p Parser) flag_query_expression(e QueryExpression, context QueryContext)
 }
 
 // flag_updatability_clause flags a FOR UPDATE of a query with an ORDER BY
-// (F833), or of a cursor with a <cursor scrollability>, even NO SCROLL (F832). A
-// positioned UPDATE of an ordered cursor needs F833 too, so it's flagged here
-// instead.
+// (F833), or of a cursor with a <cursor scrollability>, also NO SCROLL (F832).
+// A positioned UPDATE of an ordered cursor needs F833 too, so vsql flags it
+// here.
 //
 // ISO/IEC 9075-2:2023, 14.1, <declare cursor>, Conformance Rules, 1
 // ISO/IEC 9075-2:2023, 14.3, <cursor specification>, Conformance Rules, 1
@@ -715,7 +728,7 @@ fn (mut p Parser) flag_updatability_clause(e QueryExpression, properties CursorP
 	p.flag_if(updatability.for_update && e.order.len > 0, 'F833')
 }
 
-// SortKeyPart is what a <sort key> must, or can't, contain.
+// SortKeyPart is a part that a <sort key> must contain or cannot contain.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26.b
 enum SortKeyPart {
@@ -724,29 +737,30 @@ enum SortKeyPart {
 	set_function
 }
 
-// parsed_sort_key_part records a part that has been parsed, wherever it is,
-// since the actions for it don't know if they're in a sort key.
+// parsed_sort_key_part records a part that the parser read, in all positions.
+// The parser methods for the part do not know if they are in a sort key.
 fn (mut p Parser) parsed_sort_key_part(part SortKeyPart) {
 	p.sort_key_parts << part
 }
 
-// parsed_routine_name is called for each function that's named by an
-// identifier, so that a sort key that contains an aggregate function that isn't
-// a reserved word, such as PRODUCT(x), is flagged like one that contains SUM(x).
+// The parser calls parsed_routine_name for each function that an identifier
+// names. Some aggregate functions are not reserved words (such as PRODUCT).
+// Thus, vsql flags a sort key that contains PRODUCT(x) the same as a sort key
+// that contains SUM(x).
 fn (mut p Parser) parsed_routine_name(name string) {
 	if name in named_aggregate_functions {
 		p.parsed_sort_key_part(.set_function)
 	}
 }
 
-// start_sort_key is called before a <sort key> is parsed. It can contain a
-// subquery that has its own sort keys, so they're a stack.
+// The parser calls start_sort_key before it reads a <sort key>. A sort key can
+// contain a subquery that has its own sort keys, so the starts are a stack.
 fn (mut p Parser) start_sort_key() {
 	p.sort_key_starts << p.sort_key_parts.len
 }
 
-// flag_sort_key flags a <sort key> that has just been parsed from the parts
-// since it started.
+// flag_sort_key flags the <sort key> that the parser read, from the parts
+// after its start.
 fn (mut p Parser) flag_sort_key() {
 	parts := p.sort_key_parts[p.sort_key_starts.pop()..]
 	p.flag_if(SortKeyPart.column_reference !in parts, vsql_sort_key_without_column)
@@ -755,8 +769,9 @@ fn (mut p Parser) flag_sort_key() {
 }
 
 // flag_mod_argument flags an argument of MOD that contains a literal with a
-// scale or an approximate literal. It's only flagged from the syntax, so an
-// argument of a type like that for any other reason (such as a column) isn't.
+// scale or an approximate literal. vsql flags it only from the syntax. Thus,
+// it does not flag an argument that has a type like that for a different
+// reason (such as a column).
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 12
 fn (mut p Parser) flag_mod_argument(e NumericValueExpression) {
@@ -807,7 +822,7 @@ fn is_non_integer_literal(v Value) bool {
 }
 
 // flag_row_count flags a <fetch first row count> (F860) or <offset row count>
-// (F865) that isn't an <unsigned integer>.
+// (F865) that is not an <unsigned integer>.
 fn (mut p Parser) flag_row_count(count ValueSpecification, feature string) {
 	if count is Value {
 		if count.typ.typ in [.is_smallint, .is_integer, .is_bigint] && count.int_value() >= 0 {
@@ -819,7 +834,7 @@ fn (mut p Parser) flag_row_count(count ValueSpecification, feature string) {
 
 // primary_of returns the <nonparenthesized value expression primary> that is
 // an entire expression (such as a column reference or a literal), or none if
-// it's anything else.
+// it is a different expression.
 fn primary_of(e RowValueConstructorPredicand) ?NonparenthesizedValueExpressionPrimary {
 	return match e {
 		BooleanPredicand {
@@ -836,7 +851,7 @@ fn primary_of(e RowValueConstructorPredicand) ?NonparenthesizedValueExpressionPr
 }
 
 // common_primary_of returns the <value expression primary> that is an entire
-// expression, or none if it's anything else.
+// expression, or none if it is a different expression.
 fn common_primary_of(e CommonValueExpression) ?ValueExpressionPrimary {
 	match e {
 		CharacterValueExpression {
@@ -855,8 +870,8 @@ fn common_primary_of(e CommonValueExpression) ?ValueExpressionPrimary {
 			}
 		}
 		// A <numeric value expression> is always an operation (or a numeric
-		// function), since a <value expression primary> on its own is only a
-		// common_value_expression when it's in parentheses, and then it's a
+		// function). A <value expression primary> alone is a
+		// common_value_expression only in parentheses, and then it is a
 		// <datetime primary> (see common_value_expression).
 		NumericValueExpression {}
 	}
@@ -892,8 +907,8 @@ fn is_column_reference(e RowValueConstructorPredicand) bool {
 	return primary is &Identifier
 }
 
-// flag_exists flags an EXISTS whose query has a <select list> that isn't "*"
-// or a single column.
+// flag_exists flags an EXISTS whose query has a <select list> that is not "*"
+// or one column.
 //
 // ISO/IEC 9075-2:2023, 8.10, <exists predicate>, Conformance Rules, 1
 fn (mut p Parser) flag_exists(e QueryExpression) {
@@ -904,7 +919,7 @@ fn (mut p Parser) flag_exists(e QueryExpression) {
 }
 
 // flag_unique_columns flags a UNIQUE constraint (other than a PRIMARY KEY) on
-// a column of the table definition that isn't NOT NULL.
+// a column of the table definition that is not NOT NULL.
 //
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Conformance Rules, 2
 fn (mut p Parser) flag_unique_columns(elements []TableElement) {
@@ -924,9 +939,9 @@ fn (mut p Parser) flag_unique_columns(elements []TableElement) {
 }
 
 // value_primary_of returns the <nonparenthesized value expression primary>
-// that is an entire <value expression>, or none if it's anything else. A value
-// on its own (such as a column reference) may be parsed as a <boolean value
-// expression>.
+// that is an entire <value expression>, or none if it is a different
+// expression. The parser can read a value alone (such as a column reference)
+// as a <boolean value expression>.
 fn value_primary_of(e ValueExpression) ?NonparenthesizedValueExpressionPrimary {
 	match e {
 		BooleanValueExpression {
@@ -948,8 +963,8 @@ fn value_primary_of(e ValueExpression) ?NonparenthesizedValueExpressionPrimary {
 	}
 }
 
-// is_dynamic_parameter is true if an expression is a <dynamic parameter
-// specification> ("?").
+// is_dynamic_parameter is true if an expression is a
+// <dynamic parameter specification> ("?").
 fn is_dynamic_parameter(e ValueExpression) bool {
 	dynamic_parameter_of(e) or { return false }
 
@@ -957,7 +972,7 @@ fn is_dynamic_parameter(e ValueExpression) bool {
 }
 
 // dynamic_parameter_of returns the <dynamic parameter specification> that is an
-// entire expression, or none if it's anything else.
+// entire expression, or none if it is a different expression.
 fn dynamic_parameter_of(e ValueExpression) ?DynamicParameterSpecification {
 	primary := value_primary_of(e)?
 	if primary is ValueSpecification {
@@ -974,10 +989,11 @@ fn dynamic_parameter_of(e ValueExpression) ?DynamicParameterSpecification {
 }
 
 // is_boolean_operation is true if a <boolean value expression> is an operation
-// (such as a comparison, AND or IS TRUE), so its value is a BOOLEAN. A column
-// reference (or other value) is also parsed as a <boolean value expression>
-// when it could be one, but its type isn't known until it's resolved. So a
-// boolean predicand is only flagged with T031 when it contains an operation.
+// (such as a comparison, AND or IS TRUE), so its value is a BOOLEAN. The
+// parser also reads a column reference (or other value) as a
+// <boolean value expression> when it can be one. But vsql knows its type only
+// after it resolves it. Thus, vsql flags a boolean predicand with T031 only
+// when it contains an operation.
 //
 // ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Conformance Rules, 5
 fn is_boolean_operation(e BooleanValueExpression) bool {
@@ -1001,7 +1017,7 @@ fn is_boolean_operation(e BooleanValueExpression) bool {
 }
 
 // is_boolean_operation_predicand is true if a <boolean predicand> is a
-// <boolean value expression> in parentheses that's an operation (see
+// <boolean value expression> in parentheses that is an operation (see
 // is_boolean_operation), such as the "(x = 1)" of "(x = 1) = b". A comparison
 // (or other predicate) of one needs T031.
 fn is_boolean_operation_predicand(p BooleanPredicand) bool {
@@ -1017,8 +1033,8 @@ fn is_parenthesized_boolean(e BooleanValueExpression) bool {
 }
 
 // boolean_predicand_of returns the <boolean predicand> that is an entire
-// <boolean value expression> (without AND, OR, NOT or IS), or none if it's
-// anything else.
+// <boolean value expression> (without AND, OR, NOT or IS), or none if it is a
+// different expression.
 fn boolean_predicand_of(e BooleanValueExpression) ?BooleanPredicand {
 	if e.expr != none || e.term.term != none {
 		return none
@@ -1052,15 +1068,14 @@ fn (mut p Parser) flag_set_quantifier(function string, distinct bool, e ValueExp
 	p.flag_if(primary !is &Identifier, 'F561')
 }
 
-// token_features flags the language that's only allowed without a feature
-// when it's not contained in another construct, which is easier to find in
-// the tokens of a statement that has been parsed:
+// token_features flags the language that is easier to find in the tokens of a
+// statement that the parser read than in its syntax tree:
 //
 // - F671: A <check constraint definition> that contains a <query expression>.
 // - F672: A <check constraint definition> that contains CURRENT_DATE,
-// CURRENT_TIMESTAMP or LOCALTIMESTAMP.
-// - F801: A <query specification> that contains more than one DISTINCT, other
-// than in a query that it contains.
+//   CURRENT_TIMESTAMP or LOCALTIMESTAMP.
+// - F801: A <query specification> that contains more than one DISTINCT, not
+//   in a query that it contains.
 //
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Conformance Rules, 1 and 2
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, Conformance Rules, 1
@@ -1087,7 +1102,7 @@ fn token_features(tokens []Token) []string {
 }
 
 // closing_paren returns the position of the ")" that closes the "(" at
-// tokens[start]. The statement has been parsed, so there is one.
+// tokens[start]. The parser read the statement, so there is one.
 fn closing_paren(tokens []Token, start int) int {
 	mut depth := 0
 	mut i := start
@@ -1105,8 +1120,8 @@ fn closing_paren(tokens []Token, start int) int {
 }
 
 // distinct_count returns the number of DISTINCTs in the <query specification>
-// that starts at tokens[start] (after its SELECT), not counting the queries
-// that it contains.
+// that starts at tokens[start] (after its SELECT). It does not count the
+// DISTINCTs of the queries that it contains.
 fn distinct_count(tokens []Token, start int) int {
 	mut count := 0
 	mut depth := 0
@@ -1142,10 +1157,11 @@ fn distinct_count(tokens []Token, start int) int {
 	return count
 }
 
-// parse_module_sql parses a statement of an SQL-client module whose host
-// parameters have been replaced by a "?", and returns the features that it
-// uses. A module can't contain a "?" of its own, so that's not a <dynamic
-// parameter specification> (B031), and a cursor is meant to be in a module.
+// parse_module_sql parses a statement of an SQL-client module, with a "?" in
+// place of each host parameter, and returns the features that it uses. A
+// module cannot contain a "?" of its own. Thus, the "?" is not a
+// <dynamic parameter specification> (B031). A cursor in a module is standard
+// SQL, so the features of a cursor outside of a module are removed.
 fn parse_module_sql(text_sql string) !(Stmt, []string) {
 	stmt, _, _, features := parse_sql(text_sql)!
 
@@ -1153,12 +1169,13 @@ fn parse_module_sql(text_sql string) !(Stmt, []string) {
 		vsql_update_positioned])
 }
 
-// module_statement_features returns the features of the <SQL procedure
-// statement> of a procedure, which has been compiled so it's known to be valid.
-// A connection statement or an <SQL dynamic statement> isn't parsed by the
-// grammar, so the rules for them are here. The name of a statement, dynamic
-// cursor or descriptor is only in one of the statements that need B031. So is a
-// <dynamic single row select statement>, which can only be in a PREPARE.
+// module_statement_features returns the features of the
+// <SQL procedure statement> of a procedure. vsql compiled the statement, so it
+// is valid. The parser does not read a connection statement or an
+// <SQL dynamic statement>, so the rules for them are here. The name of a
+// statement, dynamic cursor or descriptor is only in one of the statements
+// that need B031. A <dynamic single row select statement> is the same, because
+// it can be only in a PREPARE.
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Conformance Rules, 8 and 19 to 20
 // ISO/IEC 9075-2:2023, 14.5, <fetch statement>, Conformance Rules, 1
@@ -1291,7 +1308,7 @@ fn (t ModuleToken) is_colon() bool {
 // dynamic_features returns the features of an <SQL dynamic statement>: B031,
 // and B035 for a <non-extended descriptor name>, which is an identifier without
 // GLOBAL or LOCAL (these are the keywords that can be before DESCRIPTOR in a
-// statement, where it isn't a name itself).
+// statement, where it is not a name).
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Conformance Rules, 24
 fn (t ModuleTokens) dynamic_features() []string {
@@ -1311,10 +1328,17 @@ fn (t ModuleTokens) dynamic_features() []string {
 	return features
 }
 
-// diagnostics_features returns the features of a <get diagnostics statement>.
-// A target of a character string item must be a CHARACTER VARYING to have the
-// same declared type. A number is an exact numeric with a scale of 0, and the
-// standard doesn't say which, so that's every target that's allowed for one.
+// diagnostics_features returns the features of a <get diagnostics statement>:
+//
+// - F120 for each <get diagnostics statement>.
+// - T511 for TRANSACTIONS_COMMITTED, TRANSACTIONS_ROLLED_BACK or
+//   TRANSACTION_ACTIVE.
+// - F122 for a CHARACTER target of a character string item. Only a CHARACTER
+//   VARYING target has the same declared type as the item.
+//
+// An item that is a number is an exact numeric with a scale of 0. The standard
+// does not say which one, so all of these types are permitted for the
+// target.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, Conformance Rules, 1 to 3
 fn (t ModuleTokens) diagnostics_features(p ExternallyInvokedProcedure) ![]string {
@@ -1353,7 +1377,7 @@ fn indicator_types(text string, p ExternallyInvokedProcedure) ![]string {
 }
 
 // parameter_features returns the features of the data type of each host
-// parameter of a procedure, even if the statement doesn't use it.
+// parameter of a procedure, also if the statement does not use it.
 fn (p ExternallyInvokedProcedure) parameter_features() ![]string {
 	mut features := []string{}
 	for parameter in p.parameters {
@@ -1381,11 +1405,11 @@ fn unique_features(all []string, others ...string) []string {
 }
 
 // resolved_features returns the features of the rules that depend on what a
-// name refers to. Nothing can be flagged falsely, because the names are resolved
-// by the planner, as they are when the statement is executed, but nothing is
-// executed. A statement that can't be planned (such as for a table that doesn't
-// exist, or a dynamic parameter that doesn't have a value) only has the features
-// that were found up to that point.
+// name refers to. vsql cannot flag a feature by mistake, because the planner
+// resolves the names, the same as when vsql executes the statement. But vsql
+// does not execute the statement. A statement that vsql cannot plan (such as
+// for a table that does not exist, or a dynamic parameter without a value) has
+// only the features that vsql found before that point.
 fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) []string {
 	conn.open_read_connection() or { return [] }
 	defer {
@@ -1411,8 +1435,8 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 			conn.flag_self_reference(stmt.table_name)
 		}
 		InsertStatement {
-			// Only a <from subquery> can't read the table, not a subquery in
-			// the VALUES of a <from constructor>.
+			// Only a <from subquery> cannot read the table (without F781), not
+			// a subquery in the VALUES of a <from constructor>.
 			if query := stmt.query {
 				conn.flag_query_tables = true
 				create_plan(query, params, mut conn) or {}
@@ -1442,8 +1466,8 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 	return conn.flagged_features
 }
 
-// flag_subquery_table records a base table that's read by a subquery (or by
-// the query of an INSERT).
+// flag_subquery_table records a base table that a subquery (or the query of an
+// INSERT) reads.
 fn (mut conn Connection) flag_subquery_table(table_name Identifier) {
 	if conn.flagging && (conn.subquery_scopes.len > 0 || conn.flag_query_tables) {
 		conn.flagged_tables << table_name.id()
@@ -1452,10 +1476,10 @@ fn (mut conn Connection) flag_subquery_table(table_name Identifier) {
 
 // information_schema_features are the features that a reference to a view of
 // the INFORMATION_SCHEMA ("VIEW"), or to one of its columns ("VIEW.COLUMN"),
-// needs. A view is referenced when it's read (with or without
-// "INFORMATION_SCHEMA." in front of it), and a column when a column reference or
-// an asterisk resolves to it (see Column.features). A view that isn't here can
-// be referenced in Core SQL.
+// needs. A query references a view when it reads it (with or without
+// "INFORMATION_SCHEMA." before it). It references a column when a column
+// reference or an asterisk resolves to it (see Column.features). Core SQL can
+// reference a view that is not here.
 //
 // ISO/IEC 9075-11:2006, 5.2, INFORMATION_SCHEMA_CATALOG_NAME base table, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.12, CHARACTER_SETS view, Conformance Rules, 1
@@ -1521,8 +1545,8 @@ const information_schema_features = {
 }
 
 // information_schema_column_features are the features that a reference to a
-// column of a table needs, if it's a view of the INFORMATION_SCHEMA (see
-// information_schema_features).
+// column of a table needs, if the table is a view of the INFORMATION_SCHEMA
+// (see information_schema_features).
 fn information_schema_column_features(table_name Identifier, column_name string) []string {
 	if table_name.schema_name != information_schema_name {
 		return []
@@ -1531,8 +1555,8 @@ fn information_schema_column_features(table_name Identifier, column_name string)
 	return information_schema_features['${table_name.entity_name}.${column_name}'] or { [] }
 }
 
-// flag_information_schema_view flags a view of the INFORMATION_SCHEMA that's
-// read (see information_schema_features).
+// flag_information_schema_view flags a view of the INFORMATION_SCHEMA that a
+// query reads (see information_schema_features).
 fn (mut conn Connection) flag_information_schema_view(table_name Identifier) {
 	if conn.flagging && table_name.schema_name == information_schema_name {
 		conn.flag(...information_schema_features[table_name.entity_name] or { [] })
@@ -1550,10 +1574,10 @@ fn (mut conn Connection) flag_asterisk(table Table) {
 }
 
 // flag_self_reference flags a DELETE or UPDATE with a subquery that reads the
-// table being changed, or an INSERT with a query that reads it anywhere. There
-// are no views, so the leaf generally underlying tables are the base tables
-// that are read. A table name that's only the qualifier of a column reference
-// isn't read.
+// table that the statement changes. It also flags an INSERT with a query that
+// reads the table in any position. The leaf generally underlying tables are the
+// base tables that the statement reads, also through a view. A table name that
+// is only the qualifier of a column reference is not read.
 //
 // ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, Conformance Rules, 1.a
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Conformance Rules, 1.a
@@ -1565,8 +1589,8 @@ fn (mut conn Connection) flag_self_reference(table_name Identifier) {
 	}
 }
 
-// flag_set_clauses compiles the value of each <set clause>, which isn't part of
-// the plan of an UPDATE.
+// flag_set_clauses compiles the value of each <set clause>, which is not a
+// part of the plan of an UPDATE.
 fn (mut conn Connection) flag_set_clauses(table_name Identifier, set []SetClause, params map[string]Value) {
 	mut c := Compiler{
 		conn:    conn
@@ -1580,7 +1604,8 @@ fn (mut conn Connection) flag_set_clauses(table_name Identifier, set []SetClause
 }
 
 // flag_alter_table flags a FOREIGN KEY that an ALTER TABLE adds, either as a
-// constraint or on a new column. The existing ones aren't part of the statement.
+// constraint or on a new column. The FOREIGN KEYs that the table already has
+// are not a part of the statement.
 fn (mut conn Connection) flag_alter_table(stmt AlterTableStatement) {
 	table_name := conn.resolve_table_identifier(stmt.table_name, false) or { return }
 	table := conn.catalog_for(table_name).storage.table(table_name.storage_id())
@@ -1593,10 +1618,10 @@ fn (mut conn Connection) flag_alter_table(stmt AlterTableStatement) {
 	conn.flag_foreign_keys(TableDefinition{ table_name: table.name, table_elements: elements }, table.name, table.foreign_keys.len)
 }
 
-// flag_foreign_keys flags each FOREIGN KEY of a definition, other than the
-// existing ones that are first, with a referencing column that doesn't have the
-// same data type as its referenced column. The referenced table must already
-// exist to be checked.
+// flag_foreign_keys flags each FOREIGN KEY of a definition with a referencing
+// column that has a different data type from its referenced column. It does
+// not flag the existing keys, which are first. The referenced table must
+// already exist, so that vsql can examine it.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Conformance Rules, 5
 fn (mut conn Connection) flag_foreign_keys(definition TableDefinition, table_name Identifier, existing int) {
@@ -1619,16 +1644,16 @@ fn (mut conn Connection) flag_foreign_keys(definition TableDefinition, table_nam
 }
 
 // flag_set_function flags an aggregate function with an argument that contains
-// an outer reference, unless the argument is only that column reference, and
-// an argument with mixed column references (see flag_mixed_references). Each
-// argument of a binary set function is checked on its own. arg_columns are the
-// column references of each argument.
+// an outer reference, unless the argument is only that column reference. It
+// also flags an argument with mixed column references (see
+// flag_mixed_references). vsql examines each argument of a binary set function
+// separately. arg_columns are the column references of each argument.
 //
-// The aggregation query is the innermost query of its column references, so a
-// column that isn't of the table being aggregated (10.9, Conformance Rules, 5)
-// can only be one of several, which is also covered by this. For the same
-// reason, a binary set function only has no column reference of that table
-// when it has no column references at all.
+// The aggregation query is the innermost query of its column references. Thus,
+// a column that is not of the table that vsql aggregates (10.9, Conformance
+// Rules, 5) can be only one of several. This function also flags that case. For
+// the same reason, a binary set function has no column reference of that table
+// only when it has no column references.
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 6
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Conformance Rules, 6-9, 19 and 20
@@ -1656,8 +1681,8 @@ fn (mut c Compiler) flag_set_function(e RoutineInvocation, arg_columns [][]Aggre
 
 // is_column_argument is true if an argument of an aggregate function is only a
 // column reference. An argument of a binary set function is a <numeric value
-// expression>, which is only a column reference when it's a single <numeric
-// primary>.
+// expression>, which is only a column reference when it is one
+// <numeric primary>.
 fn is_column_argument(e ValueExpression) bool {
 	if e is CommonValueExpression {
 		common := CommonValueExpression(e)
@@ -1680,9 +1705,9 @@ fn is_column_argument(e ValueExpression) bool {
 
 // flag_ordered_set_function flags an argument or a sort key of a hypothetical
 // set function or an inverse distribution function with mixed column
-// references (see flag_mixed_references). The arguments aren't compiled as the
-// argument of an aggregate function, so the column references of each one are
-// found by compiling it again as one.
+// references (see flag_mixed_references). vsql does not compile the arguments
+// as the argument of an aggregate function. Thus, it compiles each argument
+// again as one, to find its column references.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Conformance Rules, 17, 18 and 21
 fn (mut c Compiler) flag_ordered_set_function(e OrderedSetFunction) {
@@ -1708,9 +1733,9 @@ fn (mut c Compiler) flag_ordered_set_function(e OrderedSetFunction) {
 }
 
 // flag_mixed_references flags a value expression of an aggregate function with
-// the column references columns, when there's more than one and one of them is
-// an outer reference. An expression may be compiled more than once, so the same
-// column is only counted once.
+// the column references columns. It flags it when there is more than one column
+// reference, and one of them is an outer reference. vsql can compile an
+// expression more than one time, so it counts each column only one time.
 fn (mut c Compiler) flag_mixed_references(columns []AggregatedColumn) {
 	if !columns.any(it.scope >= 0) {
 		return
@@ -1725,10 +1750,11 @@ fn (mut c Compiler) flag_mixed_references(columns []AggregatedColumn) {
 	}
 }
 
-// flag_column_reference flags a column reference that's derived from an
-// aggregate function when it's in a WHERE clause or an aggregate function, and
-// a column that needs a feature to be referenced (see Column.features). It's
-// only called once the reference has been compiled, so it's known to be valid.
+// flag_column_reference flags a column reference that is derived from an
+// aggregate function, when it is in a WHERE clause or an aggregate function.
+// It also flags a column that needs a feature to be referenced (see
+// Column.features). vsql calls it only after it compiles the reference, so
+// the reference is valid.
 //
 // ISO/IEC 9075-2:2023, 7.12, <where clause>, Conformance Rules, 1
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Conformance Rules, 10

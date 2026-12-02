@@ -1,0 +1,2496 @@
+module vsql
+
+// builtin_function_docs are the descriptions of every built-in function, by name: the
+// functions that are registered (see register_builtin_funcs) and those that are
+// part of the grammar (such as SUBSTRING and RANK). The VSQL.FUNCTIONS view
+// shows them (see register_functions_views), and
+// scripts/generate-function-docs.vsh writes them into the docs: the
+// short_description and category into docs/functions-index.rst, and the
+// long_description (reStructuredText) after the types of the function in its
+// page, docs/functions-<category>.rst.
+const builtin_function_docs = [
+	FunctionDoc{
+		name:              'ABS'
+		category:          'Arithmetic'
+		short_description: 'Absolute value'
+		long_description:  "Absolute value. The result is the same type as the argument, including the
+precision and scale of a ``DECIMAL`` or ``NUMERIC``, and the fields of an
+``INTERVAL`` (see :doc:`dates-times`).
+
+The smallest value of each integer type has no positive value in the same type,
+so it's a ``22003`` error, such as ``ABS(CAST(-32768 AS SMALLINT))``. The
+literal ``-2147483648`` is an ``INTEGER``, so ``ABS(-2147483648)`` is also an
+error, use ``ABS(CAST(-2147483648 AS BIGINT))``."
+	},
+	FunctionDoc{
+		name:              'ACOS'
+		category:          'Trigonometric'
+		short_description: 'Inverse (arc) cosine'
+		long_description:  "Inverse (arc) cosine. The result is between 0 and π. The argument must be
+between -1 and 1, otherwise it's a ``22003`` error."
+	},
+	FunctionDoc{
+		name:              'ACOSH'
+		category:          'Trigonometric'
+		short_description: 'Inverse hyperbolic cosine'
+		long_description:  "Inverse hyperbolic cosine. The result is at least 0. The argument must be at
+least 1, otherwise it's a ``22003`` error, like ``ACOS``.
+
+``ACOSH`` is a vsql extension flagged by ``V403-28`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'AGE'
+		category:          'Date and Time'
+		short_description: 'Years and months between two timestamps'
+		long_description:  "Returns the whole years and months from ``b`` to ``a``, such as a person's age
+from their date of birth. A month is only counted once the day and time of
+``b`` is reached in the month of ``a``, so from ``2024-01-31`` to
+``2024-02-29`` is 0 months. It's negative when ``a`` is before ``b``. ``AGE(a)``
+is ``AGE(CURRENT_DATE, a)``, from midnight today, so it's not deterministic
+and can't be in a ``CHECK``.
+
+The arguments can be a ``DATE`` or a ``TIMESTAMP`` (both with or both without
+a time zone). Values ``WITH TIME ZONE`` are compared in the time zone of the
+session. A NULL argument is NULL."
+	},
+	FunctionDoc{
+		name:              'ANY'
+		category:          'Aggregate'
+		short_description: '``TRUE`` if any value is ``TRUE``'
+		long_description:  "``ANY(CONDITION)`` returns ``TRUE`` if any of the values is ``TRUE``, otherwise
+``FALSE``.
+``UNKNOWN`` values are ``NULL``, so they're ignored like any other ``NULL``. If
+there are no values (or they're all ``UNKNOWN``) the result is ``UNKNOWN``.
+
+``CONDITION`` must be a ``BOOLEAN``, such as a column or a condition like
+``price > 10``, otherwise it's a ``42883`` error.
+
+``ANY`` and ``SOME`` are the same function. They're also the quantifiers of a
+comparison with a subquery, such as ``x = ANY (SELECT ...)`` (see
+:doc:`expressions`). When the parentheses contain a subquery it's the
+comparison, otherwise it's this aggregate function, so ``x = ANY (y)`` compares
+``x`` with ``ANY(y)``."
+	},
+	FunctionDoc{
+		name:              'ANY_VALUE'
+		category:          'Aggregate'
+		short_description: 'Any one value of the group'
+		long_description:  "Returns any one of the values that isn't ``NULL``, or ``NULL`` if they all are
+(or there are no rows). Which one isn't defined, so it's useful for a column
+that has the same value in every row of a group, without adding it to the
+``GROUP BY``. The result has the same type as the values."
+	},
+	FunctionDoc{
+		name:              'ARG_MAX'
+		category:          'Aggregate'
+		short_description: 'Value of the row with the highest key'
+		long_description:  "``ARG_MAX(VALUE, KEY)`` returns the ``VALUE`` of the row with the highest
+``KEY`` in the group. It's useful to get another column of the row that has the
+maximum, which ``MAX(KEY)`` alone can't do.
+
+``VALUE`` can be any type, and the result has the same type. ``KEY`` can be any
+type except a large object (``CLOB`` or ``BLOB``, a ``42601`` error), and keys
+are compared like ``MAX``.
+
+A row with a ``NULL`` key is ignored, with a ``01003`` warning. A ``NULL``
+value isn't ignored: if it's the value of the row with the highest key, the
+result is ``NULL``. If there are no rows with a key, the result is ``NULL``.
+
+If several rows have the highest key, the value of any one of them is returned,
+like ``ANY_VALUE``. Which one isn't defined, so the result may not be the same
+each time.
+
+``DISTINCT`` and ``ALL`` can't be used (a ``42601`` error), because there are
+two arguments. See also ``ARG_MIN``.
+
+``ARG_MAX`` is a vsql extension flagged by ``V405-08`` (see
+:doc:`sql-flagging`). It isn't a reserved word."
+	},
+	FunctionDoc{
+		name:              'ARG_MIN'
+		category:          'Aggregate'
+		short_description: 'Value of the row with the lowest key'
+		long_description:  "``ARG_MIN(VALUE, KEY)`` returns the ``VALUE`` of the row with the lowest
+``KEY`` in the group. It's useful to get another column of the row that has the
+minimum, which ``MIN(KEY)`` alone can't do.
+
+``VALUE`` can be any type, and the result has the same type. ``KEY`` can be any
+type except a large object (``CLOB`` or ``BLOB``, a ``42601`` error), and keys
+are compared like ``MIN``.
+
+A row with a ``NULL`` key is ignored, with a ``01003`` warning. A ``NULL``
+value isn't ignored: if it's the value of the row with the lowest key, the
+result is ``NULL``. If there are no rows with a key, the result is ``NULL``.
+
+If several rows have the lowest key, the value of any one of them is returned,
+like ``ANY_VALUE``. Which one isn't defined, so the result may not be the same
+each time.
+
+``DISTINCT`` and ``ALL`` can't be used (a ``42601`` error), because there are
+two arguments. See also ``ARG_MAX``.
+
+``ARG_MIN`` is a vsql extension flagged by ``V405-07`` (see
+:doc:`sql-flagging`). It isn't a reserved word."
+	},
+	FunctionDoc{
+		name:              'ASIN'
+		category:          'Trigonometric'
+		short_description: 'Inverse (arc) sine'
+		long_description:  "Inverse (arc) sine. The result is between -π/2 and π/2. The argument must be
+between -1 and 1, otherwise it's a ``22003`` error."
+	},
+	FunctionDoc{
+		name:              'ASINH'
+		category:          'Trigonometric'
+		short_description: 'Inverse hyperbolic sine'
+		long_description:  'Inverse hyperbolic sine, for any argument.
+
+``ASINH`` is a vsql extension flagged by ``V403-27`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'ATAN'
+		category:          'Trigonometric'
+		short_description: 'Inverse (arc) tangent'
+		long_description:  'Inverse (arc) tangent. The result is between -π/2 and π/2, for any argument.'
+	},
+	FunctionDoc{
+		name:              'ATAN2'
+		category:          'Trigonometric'
+		short_description: 'Angle of the point (X, Y) from the x axis'
+		long_description:  "``ATAN2(Y, X)`` is the angle of the point (``X``, ``Y``) from the positive x
+axis. It's the inverse tangent of ``Y / X``, but the result is between -π and
+π because the signs of both arguments are used. ``ATAN2(0, 0)`` is 0.
+
+``ATAN2`` is a vsql extension flagged by ``V403-07`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'ATANH'
+		category:          'Trigonometric'
+		short_description: 'Inverse hyperbolic tangent'
+		long_description:  "Inverse hyperbolic tangent. The argument must be between -1 and 1, but not -1
+or 1 (where the result would be infinite), otherwise it's a ``22003`` error.
+
+``ATANH`` is a vsql extension flagged by ``V403-29`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'AVG'
+		category:          'Aggregate'
+		short_description: 'Average value'
+		long_description:  "Returns the average value. The average of exact numbers (including integers)
+has the scale of a division (see :doc:`numbers`): at least 16 digits after the
+decimal point, truncated. For example, the average of the ``INTEGER`` values 1,
+2 and 4 is 2.3333333333333333. The average of approximate numbers and
+``DECFLOAT`` has the same type as the values. The average of intervals is
+truncated to the last field of their type.
+
+A value that isn't a number or an interval (such as a ``VARCHAR``) is a
+``42883`` error."
+	},
+	FunctionDoc{
+		name:              'BASE64_TO_BINARY'
+		category:          'String'
+		short_description: 'Convert base64 text to a binary string'
+		long_description:  "Converts base64 (RFC 4648, with ``+`` and ``/``) to a binary string (see
+:doc:`binary`). The ``=`` padding at the end is optional, and whitespace (such
+as the line breaks that some other databases add) is ignored. Anything else,
+including the URL-safe ``-`` and ``_``, is a ``22018`` error. It's the opposite
+of ``BINARY_TO_BASE64``.
+
+``BASE64_TO_BINARY`` is a vsql extension flagged by ``V406-04`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'BINARY_TO_BASE64'
+		category:          'String'
+		short_description: 'Convert a binary string to base64 text'
+		long_description:  "Converts a binary string (see :doc:`binary`) to base64 (RFC 4648, with ``+``
+and ``/``), 4 characters for every 3 octets, with ``=`` padding at the end and
+no line breaks. A ``BINARY(n)`` includes its padding ``X'00'`` octets. A result
+that's longer than 10485760 characters (the longest ``CHARACTER VARYING``) is a
+``22001`` error. ``BASE64_TO_BINARY`` converts it back.
+
+``BINARY_TO_BASE64`` is a vsql extension flagged by ``V406-03`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'BINARY_TO_HEX'
+		category:          'String'
+		short_description: 'Convert a binary string to hexadecimal digits'
+		long_description:  "Converts a binary string (see :doc:`binary`) to two upper case hexadecimal
+digits for each octet, the same way that it's shown. A ``BINARY(n)`` includes
+its padding ``X'00'`` octets. A result that's longer than 10485760 characters
+(the longest ``CHARACTER VARYING``) is a ``22001`` error. ``HEX_TO_BINARY``
+converts it back.
+
+``BINARY_TO_HEX`` is a vsql extension flagged by ``V406-01`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'BINARY_TO_UUID'
+		category:          'UUID'
+		short_description: 'Convert 16 octets to a UUID string'
+		long_description:  "Converts the 16 octets of a UUID to its text, in lower case. A binary string
+that isn't 16 octets is a ``22018`` error. It's the opposite of
+``UUID_TO_BINARY``.
+
+``BINARY_TO_UUID`` is a vsql extension flagged by ``V407-04`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'BIT_AND'
+		category:          'Aggregate'
+		short_description: 'Bitwise AND of the values'
+		long_description:  "Returns the bitwise AND of all values: the bits that are set in every value.
+
+The value must be a ``SMALLINT``, ``INTEGER`` or ``BIGINT`` (otherwise it's a
+``42883`` error, so a ``DECIMAL`` or a ``DOUBLE PRECISION`` can't be used), and
+the result has the same type. A negative value is in two's complement, so -1
+has every bit set.
+
+``NULL`` values are ignored, with a ``01003`` warning, and if there are no
+values the result is ``NULL``, like ``SUM``. MySQL returns a value with every
+bit set instead, use ``COALESCE(BIT_AND(x), -1)`` to get the same.
+
+``DISTINCT`` doesn't change the result.
+
+``BIT_AND`` is a vsql extension flagged by ``V405-04`` (see
+:doc:`sql-flagging`). It isn't a reserved word."
+	},
+	FunctionDoc{
+		name:              'BIT_OR'
+		category:          'Aggregate'
+		short_description: 'Bitwise OR of the values'
+		long_description:  "Returns the bitwise OR of all values: the bits that are set in any value.
+
+The value must be a ``SMALLINT``, ``INTEGER`` or ``BIGINT`` (otherwise it's a
+``42883`` error, so a ``DECIMAL`` or a ``DOUBLE PRECISION`` can't be used), and
+the result has the same type. A negative value is in two's complement, so -1
+has every bit set.
+
+``NULL`` values are ignored, with a ``01003`` warning, and if there are no
+values the result is ``NULL``, like ``SUM``. MySQL returns 0 instead,
+use ``COALESCE(BIT_OR(x), 0)`` to get the same.
+
+``DISTINCT`` doesn't change the result.
+
+``BIT_OR`` is a vsql extension flagged by ``V405-05`` (see
+:doc:`sql-flagging`). It isn't a reserved word."
+	},
+	FunctionDoc{
+		name:              'BIT_XOR'
+		category:          'Aggregate'
+		short_description: 'Bitwise exclusive OR of the values'
+		long_description:  "Returns the bitwise exclusive OR of all values: the bits that are set in an
+odd number of values. The order of the values doesn't matter, so it can be
+used as a checksum.
+
+The value must be a ``SMALLINT``, ``INTEGER`` or ``BIGINT`` (otherwise it's a
+``42883`` error, so a ``DECIMAL`` or a ``DOUBLE PRECISION`` can't be used), and
+the result has the same type. A negative value is in two's complement, so -1
+has every bit set.
+
+``NULL`` values are ignored, with a ``01003`` warning, and if there are no
+values the result is ``NULL``, like ``SUM``. MySQL returns 0 instead,
+use ``COALESCE(BIT_XOR(x), 0)`` to get the same.
+
+With ``DISTINCT`` each value is only used once, which changes the result when
+a value is repeated.
+
+``BIT_XOR`` is a vsql extension flagged by ``V405-06`` (see
+:doc:`sql-flagging`). It isn't a reserved word."
+	},
+	FunctionDoc{
+		name:              'BTRIM'
+		category:          'String'
+		short_description: 'Remove characters from both ends of a string'
+		long_description:  "Removes any of the ``CHARACTERS`` from both ends of ``STRING``. Unlike ``TRIM``,
+``CHARACTERS`` can be any number of characters, and each one is removed
+wherever it is in that part of the string. If it isn't provided, it's a space.
+The result is a ``CHARACTER VARYING`` with the maximum length of ``STRING``.
+
+`LTRIM`_ and `RTRIM`_ work the same way, but only remove characters from the
+start or the end."
+	},
+	FunctionDoc{
+		name:              'BUILD_COMMIT'
+		category:          'Build'
+		short_description: 'Git commit of the vsql release'
+		long_description:  "The git commit of vsql that was released or built from (with ``make`` in a git
+checkout), or ``NULL`` for any other build. It's the same as the ``BUILD COMMIT`` item of ``SQL_IMPLEMENTATION_INFO``
+and ``vsql.build_commit()`` in V.
+
+``BUILD_COMMIT`` is a vsql extension flagged by ``V411-02`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'BUILD_C_COMPILER'
+		category:          'Build'
+		short_description: 'C compiler that compiled vsql'
+		long_description:  "The C compiler that compiled vsql, such as ``clang``. It's the same as the ``BUILD C COMPILER`` item of ``SQL_IMPLEMENTATION_INFO``
+and ``vsql.build_c_compiler()`` in V.
+
+``BUILD_C_COMPILER`` is a vsql extension flagged by ``V411-06`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'BUILD_DATE'
+		category:          'Build'
+		short_description: 'Date that vsql was compiled'
+		long_description:  "The date (in UTC) that vsql was compiled, such as ``2026-11-12``, as
+``YYYY-MM-DD``. Every build has one. For a release, it's the date of the
+release. It can be cast to a ``DATE``. It's the same as the ``BUILD DATE`` item of ``SQL_IMPLEMENTATION_INFO``
+and ``vsql.build_date()`` in V.
+
+``BUILD_DATE`` is a vsql extension flagged by ``V411-03`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'BUILD_VERSION'
+		category:          'Build'
+		short_description: 'Release of vsql'
+		long_description:  "The release of vsql, such as ``v1.8.0``. A build with ``make`` in a git
+checkout has the version from ``git describe``, such as ``v1.8.5-12-g1a2b3c4``
+(12 commits after ``v1.8.5``), which ends in ``-dirty`` when there are changes
+that aren't committed. It's ``NULL`` for any other build, such as one with
+``v install``. It's the same as the ``BUILD VERSION`` item of ``SQL_IMPLEMENTATION_INFO``
+and ``vsql.build_version()`` in V.
+
+``BUILD_VERSION`` is a vsql extension flagged by ``V411-01`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'BUILD_V_COMMIT'
+		category:          'Build'
+		short_description: 'Commit of the V compiler'
+		long_description:  "The commit of the V compiler that compiled vsql, such as ``5634a1f``. It's the same as the ``BUILD V COMMIT`` item of ``SQL_IMPLEMENTATION_INFO``
+and ``vsql.build_v_commit()`` in V.
+
+``BUILD_V_COMMIT`` is a vsql extension flagged by ``V411-05`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'BUILD_V_VERSION'
+		category:          'Build'
+		short_description: 'Version of the V compiler'
+		long_description:  "The version of the V compiler that compiled vsql, such as ``0.5.2``. It's the same as the ``BUILD V VERSION`` item of ``SQL_IMPLEMENTATION_INFO``
+and ``vsql.build_v_version()`` in V.
+
+``BUILD_V_VERSION`` is a vsql extension flagged by ``V411-04`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'CBRT'
+		category:          'Exponent and Logarithm'
+		short_description: 'Cube root'
+		long_description:  'Cube root. Unlike ``SQRT``, the argument can be negative, so ``CBRT(-8)`` is -2.
+The result is approximate, even for a perfect cube.
+
+``CBRT`` is a vsql extension flagged by ``V403-10`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'CEIL'
+		category:          'Rounding'
+		short_description: 'Round up to an integer'
+		long_description:  "Round up to the nearest integer (towards positive infinity), so ``CEIL(-3.7)``
+is -3.
+
+A ``NUMERIC`` or ``DECIMAL`` argument returns a ``NUMERIC`` with a scale of 0.
+It has one more digit than the integer part of the argument, because rounding
+up may need one, such as ``CEIL(9.5)`` is 10. A ``SMALLINT``, ``INTEGER`` or
+``BIGINT`` argument is already an integer, so it's returned as it is, with the
+same type. A ``REAL`` argument returns a ``DOUBLE PRECISION``."
+	},
+	FunctionDoc{
+		name:              'CEILING'
+		category:          'Rounding'
+		short_description: 'Same as ``CEIL``'
+		long_description:  '``CEILING`` is another name for ``CEIL``, see ``CEIL``.'
+	},
+	FunctionDoc{
+		name:              'CHARACTER_LENGTH'
+		category:          'String'
+		short_description: 'Same as ``CHAR_LENGTH``'
+		long_description:  '``CHARACTER_LENGTH`` is another name for ``CHAR_LENGTH`` (including
+``USING``), see ``CHAR_LENGTH``.'
+	},
+	FunctionDoc{
+		name:              'CHAR_LENGTH'
+		category:          'String'
+		short_description: 'Number of characters in a string'
+		long_description:  'Returns the number of characters (a multibyte character is counted as a single
+character). The length of an empty string is 0, and the length of a
+``CHARACTER(n)`` is ``n``, including the padding.
+
+``USING CHARACTERS`` is the default. ``USING OCTETS`` counts the bytes of the
+UTF-8 instead, like ``OCTET_LENGTH``.'
+	},
+	FunctionDoc{
+		name:              'CHR'
+		category:          'String'
+		short_description: 'Character with a Unicode code point'
+		long_description:  'The character with a Unicode code point, the opposite of ``UNICODE``. 0, a
+negative number, a surrogate (``0xD800`` to ``0xDFFF``) or a number above
+``0x10FFFF`` is a ``22023`` error (invalid parameter value), and a Unicode
+noncharacter (such as ``0xFFFF``) is a ``22029`` error, the same as in a
+``U&`` string.
+
+``CHR`` is a vsql extension flagged by ``V404-05`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'COALESCE'
+		category:          'Conditional'
+		short_description: "First value that isn't ``NULL``"
+		long_description:  "``COALESCE`` returns the first value that is not ``NULL``. If all values are
+``NULL`` then ``NULL`` is also returned.
+
+It needs at least two values and they must have compatible types (all character
+strings, all numbers, all ``BOOLEAN`` or the same kind of date or time),
+otherwise it's a ``42804`` error. The result has a type that can hold any of
+them, so ``COALESCE(1, 2.5)`` is a ``NUMERIC``.
+
+The values are checked in order, and the values after the first one that is not
+``NULL`` aren't evaluated. So ``COALESCE(1, 1 / 0)`` is 1, not an error.
+
+``COALESCE(x, y)`` is the same as:
+
+.. code-block:: sql
+
+  CASE WHEN x IS NOT NULL THEN x ELSE y END"
+	},
+	FunctionDoc{
+		name:              'CONCAT'
+		category:          'String'
+		short_description: 'Join strings, skipping ``NULL``'
+		long_description:  "Joins one or more character strings, in order, leaving out any that are
+``NULL``. Unlike ``||``, a ``NULL`` doesn't make the result ``NULL``. If every
+argument is ``NULL`` the result is an empty string.
+
+The result is a ``CHARACTER VARYING`` as long as all of the arguments together,
+or a ``CHARACTER LARGE OBJECT`` if any argument is one. A ``CHARACTER``
+argument keeps its padding, like it does with ``||``. Every argument must be a
+character string, so a number has to be ``CAST`` first, and a ``NULL`` has to
+be ``CAST`` (such as ``CAST(NULL AS VARCHAR(10))``) as with any function. A
+result that's longer than the maximum length of a ``CHARACTER VARYING`` is a
+``22001`` error, unless only spaces would be cut from the end.
+
+``CONCAT`` is a vsql extension flagged by ``V404-08`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'CONCAT_WS'
+		category:          'String'
+		short_description: 'Join strings with a separator, skipping ``NULL``'
+		long_description:  'Joins one or more character strings with the separator between them, leaving
+out any that are ``NULL`` (and their separator), so there are never two
+separators next to each other. If every value is ``NULL`` the result is an
+empty string. If the separator is ``NULL``, the result is ``NULL``.
+
+The type of the result, and the arguments it accepts, are the same as
+``CONCAT``.
+
+``CONCAT_WS`` is a vsql extension flagged by ``V404-09`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'CORR'
+		category:          'Statistical'
+		short_description: 'Correlation coefficient'
+		long_description:  "``CORR(Y, X)`` is the correlation coefficient (Pearson's), between -1 and 1. It
+is 1 when the points are on a line that goes up, -1 when they're on a line that
+goes down, and close to 0 when ``Y`` doesn't depend on ``X``. It's
+``REGR_SXY / SQRT(REGR_SXX * REGR_SYY)``.
+
+The result is ``NULL`` if there are no rows, or if every ``X`` (or every ``Y``)
+is the same."
+	},
+	FunctionDoc{
+		name:              'COS'
+		category:          'Trigonometric'
+		short_description: 'Cosine'
+		long_description:  'Cosine of an angle in radians. The result is between -1 and 1.'
+	},
+	FunctionDoc{
+		name:              'COSH'
+		category:          'Trigonometric'
+		short_description: 'Hyperbolic cosine'
+		long_description:  'Hyperbolic cosine. The result is at least 1.'
+	},
+	FunctionDoc{
+		name:              'COUNT'
+		category:          'Aggregate'
+		short_description: 'Number of rows or values'
+		long_description:  "``COUNT(*)`` counts the rows, including rows that only contain ``NULL`` values.
+``DISTINCT`` can't be used with ``*``.
+
+``COUNT(VALUE)`` counts the values that are not ``NULL``. The value can be any
+type.
+
+The result is 0 when there are no rows, or (for ``COUNT(VALUE)``) all of the
+values are ``NULL``."
+	},
+	FunctionDoc{
+		name:              'COVAR_POP'
+		category:          'Statistical'
+		short_description: 'Population covariance'
+		long_description:  "``COVAR_POP(Y, X)`` is the population covariance, ``REGR_SXY / N`` where ``N``
+is the number of rows. It's positive when ``Y`` tends to be larger when ``X`` is
+larger, and negative when ``Y`` tends to be smaller."
+	},
+	FunctionDoc{
+		name:              'COVAR_SAMP'
+		category:          'Statistical'
+		short_description: 'Sample covariance'
+		long_description:  '``COVAR_SAMP(Y, X)`` is the sample covariance, ``REGR_SXY / (N - 1)`` where
+``N`` is the number of rows. The result is ``NULL`` if there are less than two
+rows.'
+	},
+	FunctionDoc{
+		name:              'CUME_DIST'
+		category:          'Aggregate'
+		short_description: 'Cumulative distribution of a hypothetical row'
+		long_description:  "The cumulative distribution of a hypothetical row with the values if it was
+added to the group: the number of rows before it or equal to it (including
+itself) divided by the number of rows (including itself). It's between 0 and 1.
+
+The hypothetical row has a value for each sort key, so there must be the same
+number of arguments as sort keys (otherwise it's a ``42601`` error), and each
+must be comparable with its sort key (otherwise it's a ``42883`` error). Rows
+with a ``NULL`` sort key aren't ignored."
+	},
+	FunctionDoc{
+		name:              'CURRENT_CATALOG'
+		category:          'Session'
+		short_description: 'Name of the current catalog'
+		long_description:  '``CURRENT_CATALOG`` is the name of the current catalog, which is the file name
+up to the first ``.``. So, if the complete file path is ``/tmp/mydb.cool.vsql``
+the ``CURRENT_CATALOG`` would be ``mydb``. It can be changed with
+:doc:`set-catalog`.
+
+When using in-memory databases, the ``CURRENT_CATALOG`` will be ``:memory:``.'
+	},
+	FunctionDoc{
+		name:              'CURRENT_DATE'
+		category:          'Date and Time'
+		short_description: 'Current date'
+		long_description:  'Provides the current date (eg. ``2022-03-24``) within the time zone of the
+session. There are no parentheses (``CURRENT_DATE()`` is a syntax error).'
+	},
+	FunctionDoc{
+		name:              'CURRENT_SCHEMA'
+		category:          'Session'
+		short_description: 'Name of the current schema'
+		long_description:  "``CURRENT_SCHEMA`` reports the current schema. The current schema is where
+objects (such as tables, sequences, etc) are located or created when their name
+doesn't include a schema. The default schema is ``PUBLIC``. The current schema
+can be changed with :doc:`set-schema`."
+	},
+	FunctionDoc{
+		name:              'CURRENT_TIME'
+		category:          'Date and Time'
+		short_description: 'Current time with the time zone'
+		long_description:  'Provides the time with the time zone (eg. ``15:45:55+05:00``) within the time
+zone of the session.
+
+The precision is optional and if not provided will use a value of ``0``.
+Otherwise, it must be an integer between ``0`` and ``6`` (a ``42601`` error
+otherwise) and controls both the subsecond accuracy and result type.
+
+``CURRENT_TIME`` differs from ``LOCALTIME`` which returns the same time, but
+without the time zone.'
+	},
+	FunctionDoc{
+		name:              'CURRENT_TIMESTAMP'
+		category:          'Date and Time'
+		short_description: 'Current date and time with the time zone'
+		long_description:  'Provides the date and time with the time zone (eg.
+``2022-03-24 15:45:55.123456+05:00``) within the time zone of the session.
+
+The precision is optional and if not provided will use a value of ``6``.
+Otherwise, it must be an integer between ``0`` and ``6`` (a ``42601`` error
+otherwise) and controls both the subsecond accuracy and result type.
+
+``CURRENT_TIMESTAMP`` can be the ``DEFAULT`` of a column (see
+:doc:`create-table`).
+
+``CURRENT_TIMESTAMP`` differs from ``LOCALTIMESTAMP`` which returns the same
+date and time, but without the time zone.'
+	},
+	FunctionDoc{
+		name:              'CURRVAL'
+		category:          'Sequence'
+		short_description: 'Last value of a sequence in this session'
+		long_description:  '``CURRVAL`` is the value that ``NEXT VALUE FOR`` (see
+:ref:`expressions:NEXT VALUE FOR`) last returned for the sequence ``name`` in
+this session (connection). It\'s mostly used to get a generated key back after
+an :doc:`insert`.
+
+``name`` is a string, like PostgreSQL, which is read as an identifier: ``\'seq1\'``
+is the sequence ``SEQ1`` and ``\'"seq1"\'`` is ``seq1``. It can have a schema, such
+as ``\'myschema.seq1\'``, otherwise it\'s in the current schema. A sequence that
+doesn\'t exist is a ``42P01`` error.
+
+It\'s a ``55000`` error if this session hasn\'t taken a value from the sequence
+yet. Another session taking values from the same sequence doesn\'t change it, and
+it isn\'t rolled back, the same as the sequence itself. It\'s always a ``BIGINT``,
+whatever the type of the sequence.
+
+``CURRVAL`` is NOT DETERMINISTIC, so it can\'t be used in a ``CHECK`` constraint
+or a generated column.'
+	},
+	FunctionDoc{
+		name:              'DATE_TRUNC'
+		category:          'Date and Time'
+		short_description: 'Round a datetime down to the start of a unit'
+		long_description:  "Rounds a date, time or timestamp (with or without a time zone) down to the
+start of a unit, and resets every smaller field to its lowest value. The result
+has the same type as the source, including its precision and time zone.
+
+The field is a character string, in any case, that must be a constant (usually
+a literal), so that it's checked when the statement is compiled. It's one of:
+
+- ``'microseconds'``, ``'milliseconds'``, ``'second'``, ``'minute'`` and
+  ``'hour'``: for a ``TIME`` or ``TIMESTAMP``.
+- ``'day'``: for a ``DATE`` or ``TIMESTAMP``.
+- ``'week'``: the Monday of the ISO 8601 week (the same as
+  ``EXTRACT(WEEK ...)``), which can be in the month or year before.
+- ``'month'``, ``'quarter'`` (January 1, April 1, July 1 or October 1) and
+  ``'year'``.
+- ``'decade'``: the start of the year divisible by 10 (``2020-01-01`` for
+  2026). There's no year 0, so the years 1 to 9 have no decade, which is a
+  ``22008`` error (datetime field overflow).
+- ``'century'`` and ``'millennium'``: they start in a year ending in 1, the same
+  as ``EXTRACT(CENTURY ...)``, so ``2000`` is in the century that starts in
+  ``1901``.
+
+``'week'`` and larger are for a ``DATE`` or ``TIMESTAMP``. A field that the
+source doesn't have (such as ``'hour'`` of a ``DATE``) is a ``42804`` error, and
+a field that isn't one of these is a ``42601`` error. A field smaller than the
+precision of the source returns it unchanged. A NULL source is NULL, and a NULL
+field is an error."
+	},
+	FunctionDoc{
+		name:              'DEGREES'
+		category:          'Trigonometric'
+		short_description: 'Radians to degrees'
+		long_description:  'Converts an angle in radians to degrees. A result that is too large to be a
+``DOUBLE PRECISION`` is a ``22003`` error (numeric value out of range).
+
+``DEGREES`` is a vsql extension flagged by ``V403-08`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'DENSE_RANK'
+		category:          'Aggregate'
+		short_description: 'Rank of a hypothetical row, without gaps'
+		long_description:  "The rank that a hypothetical row with the values would have if it was added to
+the group, without gaps: one more than the number of distinct values (of all of
+the sort keys) before it. Rows that are equal to it don't change its rank.
+
+The hypothetical row has a value for each sort key, so there must be the same
+number of arguments as sort keys (otherwise it's a ``42601`` error), and each
+must be comparable with its sort key (otherwise it's a ``42883`` error). Rows
+with a ``NULL`` sort key aren't ignored."
+	},
+	FunctionDoc{
+		name:              'DIAGNOSTICS'
+		category:          'Diagnostics'
+		short_description: 'Any item of the diagnostics area of the previous statement'
+		long_description:  "``DIAGNOSTICS`` returns an item of the diagnostics area. The item is its name in
+``GET DIAGNOSTICS`` (described in :doc:`sql-client-modules`), such as
+``DIAGNOSTICS(ROW_COUNT)``. It's a name rather than an expression (so a column
+with the same name isn't used), and an item that doesn't exist is a syntax
+error.
+
+A statement information item doesn't have a condition number, and a condition
+information item must have one: it's of condition ``n``, which can be any
+exact numeric expression. It's ``NULL`` when the previous statement doesn't
+have that condition (or ``n`` is ``NULL``), and a number less than 1 is an
+error (``35000`` invalid condition number). Either one written the other way
+is a syntax error.
+
+The first group is the statement information items, and the second is the
+condition information items. The values are the same as in an SQL-client
+module, except that:
+
+- ``COMMAND_FUNCTION`` is the statement that was run (such as ``INSERT`` or
+  ``SELECT CURSOR``), and ``DYNAMIC_FUNCTION`` is always empty (and
+  ``DYNAMIC_FUNCTION_CODE`` is ``0``).
+- ``TRANSACTIONS_COMMITTED`` is ``1`` after a ``COMMIT``, and
+  ``TRANSACTIONS_ROLLED_BACK`` is ``1`` after a ``ROLLBACK`` (without ``TO
+  SAVEPOINT``) or an error that ended the transaction. A statement that runs
+  in a transaction of its own (without ``START TRANSACTION``) isn't counted.
+- ``CONNECTION_NAME`` and ``SERVER_NAME`` are always empty.
+- The routine, trigger and parameter items are always empty (or ``0``), since
+  vsql doesn't raise conditions for them."
+	},
+	FunctionDoc{
+		name:              'ENDS_WITH'
+		category:          'String'
+		short_description: 'Whether a string ends with a suffix'
+		long_description:  '``TRUE`` if ``STRING`` ends with ``SUFFIX``. It works the same way as
+`STARTS_WITH`_, but compares the end of the string.
+
+``ENDS_WITH`` is a vsql extension flagged by ``V404-13`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'ERF'
+		category:          'Error and Gamma'
+		short_description: 'Error function'
+		long_description:  'The error function, which is between -1 and 1. The probability that a normally
+distributed value is less than ``x`` is ``0.5 * ERFC(-(x - mean) / (sd *
+SQRT(2)))``.
+
+``ERF`` is a vsql extension flagged by ``V403-14`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'ERFC'
+		category:          'Error and Gamma'
+		short_description: 'Complementary error function'
+		long_description:  "The complementary error function, ``1 - ERF(x)``, which is between 0 and 2.
+It's more accurate than ``1 - ERF(x)`` for a large ``x``, where the result is
+very small.
+
+``ERFC`` is a vsql extension flagged by ``V403-15`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'ERROR'
+		category:          'Utility'
+		short_description: 'Fail the statement with a message'
+		long_description:  "``ERROR(message)`` fails the statement with the message, as a ``45000`` error
+(unhandled user-defined exception, see :doc:`sqlstate`). ``ERROR(NULL)`` still
+fails, with the message ``unhandled user-defined exception``.
+
+It's only an error when it's evaluated, so it can stop a query when a value
+isn't what's expected:
+
+.. code-block:: sql
+
+  SELECT CASE WHEN qty >= 0 THEN qty ELSE ERROR('negative qty') END FROM t;
+
+``CASE WHEN FALSE THEN ERROR('x') END`` is ``NULL``, and ``ERROR`` in a query
+that has no rows is never evaluated. The right side of an ``OR`` isn't
+evaluated when the left side is ``TRUE`` (and the right side of an ``AND``
+isn't evaluated when the left side is ``FALSE``), so it can be used in a
+``CHECK`` constraint to explain what's wrong:
+
+.. code-block:: sql
+
+  CREATE TABLE t (x INT CHECK (x > 0 OR ERROR('x must be positive') IS NULL));
+
+Like ``NULL``, it has the type of where it's used: the type of the other
+results of a ``CASE``, ``IF`` or ``COALESCE``, or the type of the column in an
+``INSERT`` or ``UPDATE``. Anywhere else, it's a ``CHARACTER VARYING``.
+
+``ERROR`` is a vsql extension flagged by ``V414-01`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'EVERY'
+		category:          'Aggregate'
+		short_description: '``TRUE`` if every value is ``TRUE``'
+		long_description:  "``EVERY(CONDITION)`` returns ``TRUE`` if every value is ``TRUE``, and ``FALSE``
+if any value is ``FALSE``. ``UNKNOWN`` values are ``NULL``, so they're ignored like any other
+``NULL``. If there are no values (or they're all ``UNKNOWN``) the result is
+``UNKNOWN``.
+
+``CONDITION`` must be a ``BOOLEAN``, such as a column or a condition like
+``price > 10``, otherwise it's a ``42883`` error."
+	},
+	FunctionDoc{
+		name:              'EXP'
+		category:          'Exponent and Logarithm'
+		short_description: '*e* raised to a power'
+		long_description:  "Exponential, *e* (2.718281828459...) raised to the power of the argument. The
+result is always greater than 0, so an argument greater than about 709.78 (the
+result is too large) or less than about -745.13 (the result is too small) is a
+``22003`` error.
+
+``EXP(1)`` is *e* itself, there's no separate ``E()`` function."
+	},
+	FunctionDoc{
+		name:              'EXTRACT'
+		category:          'Date and Time'
+		short_description: 'One field of a datetime'
+		long_description:  "Returns one field of a date, time or timestamp, with or without a time zone.
+The field must be part of the type: a ``DATE`` has no ``HOUR``, and only a
+value ``WITH TIME ZONE`` has ``TIMEZONE_HOUR`` and ``TIMEZONE_MINUTE``.
+Otherwise it's a ``42804`` error. The fields of a value with a time zone are its
+local date and time, not UTC.
+
+``SECOND`` keeps the fraction of a second, so its scale is the precision of the
+value. The time zone fields have the sign of the time zone, so ``-05:30`` is
+``-5`` hours and ``-30`` minutes.
+
+.. code-block:: sql
+
+  VALUES EXTRACT(YEAR FROM DATE '2022-03-24');
+  -- COL1: 2022
+
+  VALUES EXTRACT(SECOND FROM TIMESTAMP '2022-03-24 15:45:55.120');
+  -- COL1: 55.120
+
+  VALUES EXTRACT(TIMEZONE_HOUR FROM TIME '15:45:55-05:30');
+  -- COL1: -5
+
+These fields aren't in the standard, and have the same meaning as in
+PostgreSQL:
+
+- ``DOW``: the day of the week, from ``0`` (Sunday) to ``6`` (Saturday).
+- ``ISODOW``: the ISO 8601 day of the week, from ``1`` (Monday) to ``7``
+  (Sunday).
+- ``DOY``: the day of the year, from ``1`` to ``366``.
+- ``WEEK``: the ISO 8601 week, from ``1`` to ``53``. A week starts on a Monday
+  and is in the year that has its Thursday, so ``2027-01-01`` is in week 53 of
+  2026.
+- ``ISOYEAR``: the ISO 8601 year that ``WEEK`` is in, which is the year before
+  or after for some days at the start or end of a year.
+- ``QUARTER``: the quarter of the year, from ``1`` to ``4``.
+- ``EPOCH``: the seconds since ``1970-01-01 00:00:00`` UTC, with the fraction
+  of a second. A ``DATE`` or a ``TIMESTAMP`` without a time zone is taken to be
+  UTC.
+- ``JULIAN``: the Julian Day Number, plus the fraction of the day since local
+  midnight for a ``TIMESTAMP`` (cut to 12 decimal places). So
+  ``2026-11-17 00:00:00`` is ``2461362`` and noon is ``2461362.5``. This isn't
+  the astronomical Julian date, which starts at noon UTC (and is 0.5 less, like
+  SQLite's ``julianday``).
+- ``CENTURY``: the century. The years 1 to 100 are the first century, so
+  ``2000`` is in the 20th century and ``2001`` starts the 21st.
+- ``DECADE``: the year divided by 10, so ``2026`` is ``202``.
+- ``MILLENNIUM``: the millennium. The years 1 to 1000 are the first, so
+  ``2001`` starts the 3rd.
+- ``MILLISECONDS``: the **whole** ``SECOND`` field (not only its fraction)
+  times 1000, so ``12:30:12.5`` is ``12500``. It's a ``NUMERIC`` that keeps the
+  places of the precision after the first 3 (the scale ``s`` is ``p - 3``, or
+  ``0``), so ``12:30:12.123456`` is ``12123.456``.
+- ``MICROSECONDS``: the whole ``SECOND`` field times 1000000, so
+  ``12:30:12.5`` is ``12500000``.
+- ``TIMEZONE``: the time zone in seconds, with its sign, so ``+10:30`` is
+  ``37800``. Like ``TIMEZONE_HOUR``, it's only for a value ``WITH TIME ZONE``.
+
+They aren't keywords, so any other name is a ``42601`` error when the statement
+is compiled.
+
+.. code-block:: sql
+
+  VALUES EXTRACT(DOW FROM DATE '2026-11-15');
+  -- COL1: 0
+
+  VALUES EXTRACT(WEEK FROM DATE '2027-01-01');
+  -- COL1: 53
+
+  VALUES EXTRACT(JULIAN FROM TIMESTAMP '2026-11-17 12:00:00');
+  -- COL1: 2461362.500000000000
+
+  VALUES EXTRACT(CENTURY FROM DATE '2000-06-01');
+  -- COL1: 20
+
+  VALUES EXTRACT(MILLISECONDS FROM TIME '12:30:12.5');
+  -- COL1: 12500
+
+  VALUES EXTRACT(TIMEZONE FROM TIME '12:00:00+10:30');
+  -- COL1: 37800
+
+The source can also be an ``INTERVAL`` with that field (only ``YEAR``,
+``MONTH``, ``DAY``, ``HOUR``, ``MINUTE`` and ``SECOND``). The first field of the
+interval is its whole number (``EXTRACT(HOUR FROM INTERVAL '25' HOUR)`` is 25),
+and the result has the sign of the interval."
+	},
+	FunctionDoc{
+		name:              'FACTORIAL'
+		category:          'Arithmetic'
+		short_description: 'Factorial of an integer'
+		long_description:  'The factorial of an integer: the product of every integer from 1 to the
+argument, and ``FACTORIAL(0)`` is 1. A ``SMALLINT`` or ``INTEGER`` is converted
+to a ``BIGINT``. The result is an exact ``NUMERIC``, so a large factorial keeps
+every digit.
+
+A negative argument, or one greater than 449 (the result would have more than
+1000 digits, the largest ``NUMERIC``), is a ``22003`` error (numeric value out
+of range).
+
+``FACTORIAL`` is a vsql extension flagged by ``V403-11`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'FLOOR'
+		category:          'Rounding'
+		short_description: 'Round down to an integer'
+		long_description:  "Round down to the nearest integer (towards negative infinity), so
+``FLOOR(-3.3)`` is -4.
+
+A ``NUMERIC`` or ``DECIMAL`` argument returns a ``NUMERIC`` with a scale of 0.
+It has one more digit than the integer part of the argument, because rounding
+down may need one, such as ``FLOOR(-9.5)`` is -10. A ``SMALLINT``, ``INTEGER``
+or ``BIGINT`` argument is already an integer, so it's returned as it is, with
+the same type. A ``REAL`` argument returns a ``DOUBLE PRECISION``."
+	},
+	FunctionDoc{
+		name:              'FORMAT_SIZE'
+		category:          'String'
+		short_description: 'Format a number of bytes as a size'
+		long_description:  "Formats a number of bytes as a size, such as ``24 MB``. Any exact number can be
+used, and it's rounded to whole bytes.
+
+Without a ``unit`` (or a ``NULL`` one), the size is in the largest decimal unit
+that isn't more than the bytes, so the number is at least 1 and less than 1000:
+``B``, ``kB``, ``MB``, ``GB``, ``TB``, ``PB``, ``EB``, ``ZB`` or ``YB`` (each
+is 1000 of the one before it). A ``unit`` gives the result in that unit,
+however big or small it is. It can be written in any way that ``PARSE_SIZE``
+reads, including a binary unit (``KiB``, ``MiB`` to ``YiB``, each 1024 of the
+one before it), and it's shown the standard way, such as ``MiB`` for
+``'mebibytes'`` or ``kB`` for ``'KB'``. An unknown unit is a ``22023`` error.
+
+``base`` (``0`` or ``NULL`` by default) is ``2`` for the largest binary unit
+instead when there isn't a ``unit``, so the number is at least 1 and less than
+1024: ``B``, ``KiB``, ``MiB`` to ``YiB``. ``10`` is the same as the default.
+With a ``unit``, a ``base`` of ``2`` or ``10`` is used for it, the same as
+``PARSE_SIZE``, so ``FORMAT_SIZE(24117248, 0, 'MB', 2)`` is ``23 MB`` (and
+``PARSE_SIZE`` with the same ``base`` reads it back). It's a ``22023`` error if
+the ``base`` isn't ``0``, ``2`` or ``10``.
+
+``significant_figures`` (``0`` or ``NULL`` by default) is the most digits that
+the number can have. The zeros at the end of a fraction aren't shown, so it's
+``1.5 kB`` rather than ``1.50 kB``, and ``1 MB`` rather than ``1.00 MB``.
+``0`` rounds to a whole number. The digits before the decimal point are never
+rounded off, so 999 kB is ``999 kB`` with 2 significant figures, and bytes
+never have a fraction. A number that's less than 1 (only with a ``unit``) is
+rounded to the significant figures after its zeros, such as ``0.000488 MiB``. A
+number is rounded to the nearest, with a half rounded away from zero. When that
+makes it 1000 (or 1024 for a ``base`` of ``2``) without a ``unit``, it's 1 of
+the next unit. It's a ``22023`` error
+if ``significant_figures`` isn't from 0 to 20.
+
+The result is ``NULL`` if ``bytes`` is ``NULL``. ``PARSE_SIZE`` converts a size
+back to bytes.
+
+``FORMAT_SIZE`` is a vsql extension flagged by ``V410-01`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'GAMMA'
+		category:          'Error and Gamma'
+		short_description: 'Gamma function'
+		long_description:  "The gamma function, which extends the factorial to all numbers:
+``GAMMA(n)`` is the factorial of ``n - 1`` for a positive integer ``n``.
+
+It isn't defined for 0 and the negative integers, so they are a ``22003``
+error (numeric value out of range), as is a result that is too large, such as
+``GAMMA(172)``. A result that is too small, such as ``GAMMA(-200.5)``, is 0.
+
+``GAMMA`` is a vsql extension flagged by ``V403-16`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'GCD'
+		category:          'Arithmetic'
+		short_description: 'Greatest common divisor'
+		long_description:  "The greatest common divisor of two integers, the largest integer that divides
+both of them. It's never negative, ``GCD(x, 0)`` is the absolute value of
+``x`` and ``GCD(0, 0)`` is 0.
+
+The result has the larger of the two types, such as ``GCD(SMALLINT, BIGINT)
+BIGINT``. A result that doesn't fit in it, such as
+``GCD(CAST(-32768 AS SMALLINT), CAST(0 AS SMALLINT))``, is a ``22003`` error
+(numeric value out of range).
+
+``GCD`` is a vsql extension flagged by ``V403-12`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'GENERATE_SERIES'
+		category:          'Table'
+		short_description: 'Rows from a start to a stop, by a step'
+		long_description:  "A table with one column, ``GENERATE_SERIES``, and a row for each value from
+``start`` to ``stop``, adding ``step`` each time. ``stop`` is included if a
+step reaches it exactly. It's a quick way to get a run of numbers or dates,
+instead of a ``VALUES`` with each one written out.
+
+For numbers, ``step`` is ``1`` by default, and the column has the combined type
+of all of the arguments (see :doc:`numbers`), which must be exact numbers
+(``SMALLINT``, ``INTEGER``, ``BIGINT``, ``NUMERIC`` or ``DECIMAL``). So
+``GENERATE_SERIES(1, 2, 0.5)`` is a ``NUMERIC`` with 1 decimal place. Counting
+past the largest (or smallest) value of the type ends the series, since
+``stop`` is never past it.
+
+For a ``DATE`` or a ``TIMESTAMP`` (with or without a time zone), ``step`` is
+required and must be an ``INTERVAL``, and the column has the type of the
+datetime plus the interval. Each value is ``start`` plus a whole number of
+steps, so adding months keeps the day of ``start``. It's a ``22008`` error if
+that day isn't in a month (such as the 31st), the same as adding the interval
+to ``start``. A ``DATE`` can't have an interval of hours, minutes or seconds.
+
+A negative ``step`` counts down. There are no rows if ``step`` goes away from
+``stop`` (such as ``GENERATE_SERIES(5, 1)``), or if any argument is ``NULL``.
+A ``step`` of zero is a ``22023`` error. Any other types are a ``42883`` error.
+
+``GENERATE_SERIES`` is a vsql extension flagged by ``V412-01`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'GENERATE_UUID_V4'
+		category:          'UUID'
+		short_description: 'Generate a random (version 4) UUID'
+		long_description:  "A version 4 UUID, which is random (other than the 6 bits of its version and
+variant). It's the most common kind of UUID.
+
+``GENERATE_UUID_V4`` is a vsql extension flagged by ``V407-01`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'GENERATE_UUID_V7'
+		category:          'UUID'
+		short_description: 'Generate a time-ordered (version 7) UUID'
+		long_description:  'A version 7 UUID, which starts with the time (in milliseconds since
+1970-01-01 00:00:00 UTC, and then a fraction of the millisecond), and the rest
+is random. They sort in the order they were generated, so they make a better
+primary key than a version 4 UUID: new rows go at the end of the index, rather
+than anywhere in it.
+
+Each UUID that a connection generates is greater than the last one, even when
+two are generated in the same fraction of a millisecond or the clock goes
+backwards. UUIDs generated by different connections at about the same time
+may not be in order.
+
+``GENERATE_UUID_V7`` is a vsql extension flagged by ``V407-02`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'GREATEST'
+		category:          'Conditional'
+		short_description: 'Greatest of the values'
+		long_description:  "``GREATEST`` returns the greatest of the values. If any of the values is
+``NULL`` then the result is ``NULL``.
+
+It needs at least two values and they must be comparable with each other,
+otherwise it's a ``42883`` error. Like ``COALESCE``, the result has a type that
+can hold any of them, so ``GREATEST(1, 2.5)`` is a ``NUMERIC``.
+
+Strings that are only different in their trailing spaces are equal, such as
+``'a'`` and ``'a '``, so either one could be the result. That's why
+``GREATEST`` of strings (or of times with a time zone) can't be used in a
+``CHECK`` constraint or a generated column.
+
+See also `LEAST`_."
+	},
+	FunctionDoc{
+		name:              'HEX_TO_BINARY'
+		category:          'String'
+		short_description: 'Convert hexadecimal digits to a binary string'
+		long_description:  "Converts pairs of hexadecimal digits (in upper or lower case) to a binary
+string (see :doc:`binary`), one octet for each pair. Anything else, including
+an odd number of digits or spaces, is a ``22018`` error. It's the opposite of
+``BINARY_TO_HEX``.
+
+``HEX_TO_BINARY`` is a vsql extension flagged by ``V406-02`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'IF'
+		category:          'Conditional'
+		short_description: 'One value if a condition is true, otherwise another'
+		long_description:  "``IF(condition, then_value, else_value)`` returns ``then_value`` if the
+condition is ``TRUE``, otherwise ``else_value``. A condition that is ``FALSE``
+or ``UNKNOWN`` (``NULL``) returns ``else_value``.
+
+The condition must be a ``BOOLEAN`` (any search condition, such as
+``x > 0 AND y IS NOT NULL``), otherwise it's a ``42804`` error. The two values
+must have compatible types, and the result has a type that can hold either of
+them, like ``COALESCE``. It needs exactly three arguments.
+
+Only the value that's chosen is evaluated, so ``IF(x = 0, 0, 1 / x)`` doesn't
+divide by zero.
+
+``IF(c, x, y)`` is the same as:
+
+.. code-block:: sql
+
+  CASE WHEN c THEN x ELSE y END
+
+``IF`` is a vsql extension flagged by ``V401-01`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'INITCAP'
+		category:          'String'
+		short_description: 'Capitalize the first letter of each word'
+		long_description:  "Returns the string with the first letter of each word in upper case and the
+rest in lower case. A word is a run of letters and digits, any other character
+(such as a space, ``'`` or ``-``) starts a new word. The result has the same
+type as the input, like ``UPPER`` and ``LOWER``, and uses the same full Unicode
+case mappings, so it can also be truncated with a ``01004`` warning.
+
+``INITCAP`` is a vsql extension flagged by ``V404-04`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'LASTVAL'
+		category:          'Sequence'
+		short_description: 'Last value taken from any sequence in this session'
+		long_description:  "``LASTVAL`` is the value that was last taken from any sequence in this session
+(connection). That includes ``NEXT VALUE FOR`` (see
+:ref:`expressions:NEXT VALUE FOR`) and the value of an identity column (see
+:doc:`create-table`), whether the column was left out of an :doc:`insert` or set
+to ``DEFAULT``.
+
+It's a ``55000`` error if this session hasn't taken a value from a sequence yet.
+Like ``CURRVAL``, other sessions don't change it, it isn't rolled back, and it's
+NOT DETERMINISTIC."
+	},
+	FunctionDoc{
+		name:              'LAST_DAY'
+		category:          'Date and Time'
+		short_description: 'Last day of the month of a date'
+		long_description:  'Returns the last day of the month of a date or timestamp (with or without a time
+zone), as a ``DATE``. A value ``WITH TIME ZONE`` uses the date in its own time
+zone, the same as a ``CAST`` to ``DATE``. A NULL source is NULL.
+
+``LAST_DAY`` is a vsql extension flagged by ``V402-22`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'LCM'
+		category:          'Arithmetic'
+		short_description: 'Least common multiple'
+		long_description:  "The least common multiple of two integers, the smallest integer that both of
+them divide. It's never negative, and it's 0 if either argument is 0.
+
+The result has the larger of the two types, such as ``LCM(SMALLINT, BIGINT)
+BIGINT``. A result that doesn't fit in it is a ``22003`` error (numeric value
+out of range).
+
+``LCM`` is a vsql extension flagged by ``V403-13`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'LEAST'
+		category:          'Conditional'
+		short_description: 'Least of the values'
+		long_description:  "``LEAST`` returns the least of the values. If any of the values is ``NULL``
+then the result is ``NULL``.
+
+It needs at least two values and they must be comparable with each other,
+otherwise it's a ``42883`` error. Like ``COALESCE``, the result has a type that
+can hold any of them, so ``LEAST(1, 2.5)`` is a ``NUMERIC``.
+
+Strings that are only different in their trailing spaces are equal, such as
+``'a'`` and ``'a '``, so either one could be the result. That's why ``LEAST``
+of strings (or of times with a time zone) can't be used in a ``CHECK``
+constraint or a generated column.
+
+See also `GREATEST`_."
+	},
+	FunctionDoc{
+		name:              'LEFT'
+		category:          'String'
+		short_description: 'First characters or octets of a string'
+		long_description:  "Returns the first ``n`` characters of a string, or the whole string if it's
+shorter. A negative ``n`` returns all but the last ``-n`` characters, which is
+an empty string when the string isn't longer than ``-n``. A binary string (see
+:doc:`binary`) is counted in octets.
+
+The result is a varying string with the length of the argument, like
+``SUBSTRING``, so a ``CHARACTER(5)`` is a ``CHARACTER VARYING(5)``. Its padding
+is kept. A large object stays a large object. See also ``RIGHT``.
+
+``LEFT`` is a vsql extension flagged by ``V404-16`` (see :doc:`sql-flagging`).
+``LEFT`` is still a join (as in ``LEFT JOIN``), since a join is never followed
+by ``(``."
+	},
+	FunctionDoc{
+		name:              'LENGTH'
+		category:          'String'
+		short_description: 'Number of characters in a string, or bytes in a binary string'
+		long_description:  '``LENGTH`` of a character string is the same as ``CHAR_LENGTH``: the number of
+characters, where a multibyte character counts as one. Spaces at the end are counted, and so is
+the padding of a ``CHARACTER(n)``. The length of an empty string is 0.
+
+The length of a binary string (see :doc:`binary`) is its number of octets, the
+same as ``OCTET_LENGTH``.
+
+``LENGTH`` is a vsql extension flagged by ``V404-10`` (see
+:doc:`sql-flagging`). The standard name is ``CHAR_LENGTH``.'
+	},
+	FunctionDoc{
+		name:              'LGAMMA'
+		category:          'Error and Gamma'
+		short_description: 'Natural logarithm of the gamma function'
+		long_description:  "The natural logarithm of the absolute value of the gamma function, so
+``LGAMMA(x)`` is ``LN(ABS(GAMMA(x)))``, but without the error when
+``GAMMA(x)`` is too large. It's the same as ``GAMMA`` for 0 and the negative
+integers, which are a ``22003`` error, and only an argument greater than
+about ``2.55e305`` is too large.
+
+``LGAMMA`` is a vsql extension flagged by ``V403-17`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'LISTAGG'
+		category:          'Aggregate'
+		short_description: "Join the group's strings into one"
+		long_description:  "Joins the string values into one string, with the separator between them. The
+values are in the order of the ``WITHIN GROUP``, which can sort by any
+expression (not only the value). Values that are equal for every sort key are
+in the order that they're read in. The separator (and filler) must be a string
+literal.
+
+With ``DISTINCT``, each value is only used once, in the position where it's
+first seen. Values are the same if they are equal with ``=``, so ``'a'`` and
+``'a  '`` are the same value.
+
+The result can't be longer than 10485760 characters (the longest
+``VARCHAR``). By default a longer result is a ``22001`` error, which can also be
+written as ``ON OVERFLOW ERROR``. With ``ON OVERFLOW TRUNCATE``, the result is
+as many of the values as fit, followed by the separator and the filler
+(``'...'`` if it's not specified). ``WITH COUNT`` also adds the number of values
+that were left out in brackets, such as ``a, b, c, ...(5)``.
+
+A value that isn't a string is a ``42883`` error. Use a ``CAST`` to join other
+types, such as ``LISTAGG(CAST(id AS VARCHAR(20)), ', ')``."
+	},
+	FunctionDoc{
+		name:              'LN'
+		category:          'Exponent and Logarithm'
+		short_description: 'Natural logarithm'
+		long_description:  "Natural logarithm (base *e*). The argument must be greater than 0, otherwise
+it's a ``2201E`` error (invalid argument for natural logarithm)."
+	},
+	FunctionDoc{
+		name:              'LOCALTIME'
+		category:          'Date and Time'
+		short_description: 'Current time without a time zone'
+		long_description:  'Provides the time without the time zone (eg. ``15:45:55``) within the time zone
+of the session.
+
+The precision is optional and if not provided will use a value of ``0``.
+Otherwise, it must be an integer between ``0`` and ``6`` (a ``42601`` error
+otherwise) and controls both the subsecond accuracy and result type.
+
+``LOCALTIME`` differs from ``CURRENT_TIME`` which returns the same time, but
+also includes the time zone.'
+	},
+	FunctionDoc{
+		name:              'LOCALTIMESTAMP'
+		category:          'Date and Time'
+		short_description: 'Current date and time without a time zone'
+		long_description:  'Provides the date and time without the time zone (eg.
+``2022-03-24 15:45:55.123456``) within the time zone of the session.
+
+The precision is optional and if not provided will use a value of ``6``.
+Otherwise, it must be an integer between ``0`` and ``6`` (a ``42601`` error
+otherwise) and controls both the subsecond accuracy and result type.
+
+``LOCALTIMESTAMP`` differs from ``CURRENT_TIMESTAMP`` which returns the same
+date and time, but also includes the time zone.'
+	},
+	FunctionDoc{
+		name:              'LOG'
+		category:          'Exponent and Logarithm'
+		short_description: 'Logarithm in any base'
+		long_description:  "``LOG(BASE, NUMBER)`` is the logarithm of ``NUMBER`` in ``BASE``, so ``LOG(2, 8)`` is 3. ``NUMBER`` must be
+greater than 0, and ``BASE`` must be greater than 0 and not 1, otherwise it's a
+``22003`` error (numeric value out of range). A ``BASE`` between 0 and 1 gives
+the negative of the logarithm in ``1 / BASE``.
+
+``LOG(10, x)`` is the same as ``LOG10(x)``, and ``LN(x)`` is the logarithm in
+base *e*. There is no ``LOG`` with one argument, because other databases
+disagree on its base."
+	},
+	FunctionDoc{
+		name:              'LOG10'
+		category:          'Exponent and Logarithm'
+		short_description: 'Logarithm in base 10'
+		long_description:  "Logarithm in base 10, the same as ``LOG(10, NUMBER)``. The argument must be
+greater than 0, otherwise it's a ``22003`` error (numeric value out of range)."
+	},
+	FunctionDoc{
+		name:              'LOWER'
+		category:          'String'
+		short_description: 'Convert a string to lower case'
+		long_description:  "Returns the input string converted to lower-case. The result has the same type
+as the input, such as ``CHARACTER(5)`` for ``LOWER('Hello')``.
+
+The full Unicode case mappings are used, so a character may become several
+characters. A result that's longer than the maximum length of the type is
+truncated, with a warning (``01004``) if any of the removed characters aren't
+spaces. See ``UPPER`` for an example."
+	},
+	FunctionDoc{
+		name:              'LPAD'
+		category:          'String'
+		short_description: 'Pad the start of a string'
+		long_description:  "Pads the start of ``STRING`` to ``LENGTH`` characters. ``PADDING`` is repeated
+as many times as it fits, and the last one is cut short. If it isn't provided,
+it's a space, and if it's empty, nothing is added.
+
+If ``STRING`` is already longer, it's cut to ``LENGTH`` characters by removing
+characters from the end. A ``LENGTH`` of less than 1 is an empty string.
+``LENGTH`` must be an exact number without a scale, such as an ``INTEGER``.
+
+`RPAD`_ works the same way, but pads the end."
+	},
+	FunctionDoc{
+		name:              'LTRIM'
+		category:          'String'
+		short_description: 'Remove characters from the start of a string'
+		long_description:  'Works like `BTRIM`_, but only removes the ``CHARACTERS`` from the start of
+``STRING``.'
+	},
+	FunctionDoc{
+		name:              'MAKE_DATE'
+		category:          'Date and Time'
+		short_description: 'Date from its year, month and day'
+		long_description:  "Builds a ``DATE`` from its year, month and day. Each one is any integer
+(``SMALLINT``, ``INTEGER`` or ``BIGINT``), another number is a ``42883`` error.
+
+Each field must be valid on its own, the year from 1 to 9999, the month from 1
+to 12, and the day must be in that month (including February 29 in a leap
+year). Otherwise it's a ``22007`` error (invalid datetime format), the same as
+a ``CAST`` of a string that isn't a valid date. Unlike the ``DATE`` function of
+a spreadsheet, a field out of range never rolls over into the next unit, so
+``MAKE_DATE(2024, 13, 1)`` is an error, not January 2025.
+
+``MAKE_DATE`` is a vsql extension flagged by ``V402-09`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'MAKE_INTERVAL'
+		category:          'Date and Time'
+		short_description: 'Build an interval from numbers'
+		long_description:  "Builds an interval from numbers (usually columns), without a string literal or
+a multiplication. Each argument is ``0`` when it's left out, so any number of
+trailing arguments can be. They're any integer (``SMALLINT``, ``INTEGER`` or
+``BIGINT``), except ``secs``, which may have a fraction (an exact number or a
+``DOUBLE PRECISION``, with any digits past microseconds truncated). ``weeks`` is
+7 days. Negative values are allowed and can be mixed, and the result is NULL if
+any argument is NULL.
+
+The SQL standard (and vsql) has two kinds of interval that can't be mixed: a
+year-month interval and a day-time interval (see :doc:`dates-times`). The type
+of the result depends on which arguments are given, where an argument that's a
+constant ``0`` isn't given:
+
+- Only ``years`` or ``months``: ``INTERVAL YEAR(8) TO MONTH``.
+- Otherwise, ``INTERVAL DAY(8)`` to the smallest unit that's given:
+  ``INTERVAL DAY(8)`` for ``weeks`` or ``days`` (so it can be added to a
+  ``DATE``), ``INTERVAL DAY(8) TO HOUR``, ``INTERVAL DAY(8) TO MINUTE`` or
+  ``INTERVAL DAY(8) TO SECOND(6)``. ``MAKE_INTERVAL()`` is a zero
+  ``INTERVAL DAY(8) TO SECOND(6)``.
+- Both (such as ``MAKE_INTERVAL(1, 0, 0, 3)``, or columns for ``months`` and
+  ``days``) is a ``42601`` error when the statement is compiled. Add two
+  intervals instead: ``MAKE_INTERVAL(1) + MAKE_INTERVAL(0, 0, 0, 3)`` (to a
+  date or timestamp).
+
+The leading field (years or days) can have up to 8 digits, otherwise it's a
+``22015`` error (interval field overflow). An interval is shown normalised, so
+``MAKE_INTERVAL(0, 0, 0, 0, 25)`` (25 hours) is shown as ``1 01`` (1 day 1
+hour), and ``MAKE_INTERVAL(0, 14)`` is ``1-02``. A day is always 24 hours in
+vsql (time zones are fixed offsets), so they're the same."
+	},
+	FunctionDoc{
+		name:              'MAKE_TIME'
+		category:          'Date and Time'
+		short_description: 'Time from its hour, minute and second'
+		long_description:  "Builds a ``TIME(6) WITHOUT TIME ZONE`` from its hour, minute and second. The
+hour and minute are any integer, the second is any number and can have a
+fraction. A fraction past 6 digits is truncated (not rounded), the same as a
+``CAST`` to ``TIME(6)``, so ``MAKE_TIME(1, 2, 3.0000009)`` is
+``01:02:03.000000``.
+
+The hour must be from 0 to 23, the minute from 0 to 59 and the second at least
+0 and less than 60, otherwise it's a ``22007`` error, they never roll over.
+Like a ``TIME`` literal, a leap second (60 up to, but not including, 62) is
+also accepted. vsql can't store a leap second, so it becomes the next minute,
+the same as ``TIME '23:59:60'`` (``00:00:00``).
+
+``MAKE_TIME`` is a vsql extension flagged by ``V402-10`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'MAKE_TIMESTAMP'
+		category:          'Date and Time'
+		short_description: 'Timestamp from its fields'
+		long_description:  'Builds a ``TIMESTAMP(6) WITHOUT TIME ZONE`` from its fields. The date fields
+are the same as ``MAKE_DATE`` and the time fields are the same as
+``MAKE_TIME``, including a leap second, which can roll over into the next day
+(but not past 9999-12-31, a ``22007`` error).
+
+``MAKE_TIMESTAMP`` is a vsql extension flagged by ``V402-11`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'MAKE_TIMESTAMPTZ'
+		category:          'Date and Time'
+		short_description: 'Timestamp with a time zone from its fields'
+		long_description:  "(and the same with a ``DOUBLE PRECISION`` second).
+
+Builds a ``TIMESTAMP(6) WITH TIME ZONE`` from its fields, with the same rules
+as ``MAKE_TIMESTAMP``. The fields are the local time in the time zone, which is
+the time zone of the session, or the ``time_zone`` string. That's an offset
+from UTC written the same way as in a ``TIMESTAMP`` literal, a sign followed by
+two digit hours and minutes, from ``-14:00`` to ``+14:00`` (such as
+``'+05:30'``). Any other string is a ``22007`` error. Named time zones (such as
+``'America/New_York'`` in PostgreSQL) aren't supported.
+
+Without a time zone, the result depends on the time zone of the session, so it
+isn't deterministic and can't be used in a ``CHECK`` constraint (a ``42601``
+error).
+
+``MAKE_TIMESTAMPTZ`` is a vsql extension flagged by ``V402-12`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'MAX'
+		category:          'Aggregate'
+		short_description: 'Maximum value'
+		long_description:  "Returns the maximum value, using the same rules as ``>``. The value can be any
+type, including a ``BOOLEAN`` (``TRUE`` is greater than ``FALSE``), a date or
+time, or a string. The result has the same type as the values.
+
+``DISTINCT`` doesn't change the result."
+	},
+	FunctionDoc{
+		name:              'MEDIAN'
+		category:          'Aggregate'
+		short_description: 'Middle value'
+		long_description:  "Returns the middle value. When there's an even number of values it's the
+average of the middle two, so the median of 1 and 2 is 1.5.
+
+``MEDIAN(x)`` is the same as ``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY
+CAST(x AS DOUBLE PRECISION))``. The values are cast to ``DOUBLE PRECISION``
+first because ``PERCENTILE_CONT`` casts the value between the middle two to the
+type of the sort key, so ``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x)`` of
+the integers 1 and 2 is 1. The result is always a ``DOUBLE PRECISION``, so a
+very large ``BIGINT`` or ``DECIMAL`` can lose precision.
+
+The value must be a number, otherwise it's a ``42883`` error. ``NULL`` values
+are ignored, with a ``01003`` warning, and if there are no values the result is
+``NULL``. ``MEDIAN(DISTINCT x)`` is a ``42601`` error.
+
+``MEDIAN`` is a vsql extension flagged by ``V405-03`` (see
+:doc:`sql-flagging`). Use ``PERCENTILE_CONT`` for standard SQL. It isn't a
+reserved word, so a column or a table can still be called ``median``."
+	},
+	FunctionDoc{
+		name:              'MESSAGE_TEXT'
+		category:          'Diagnostics'
+		short_description: 'Message of an error or warning of the previous statement'
+		long_description:  "The message of condition ``n`` (1 by default) of the previous statement, or
+``NULL`` when there isn't that condition, such as after a statement that
+succeeded without a warning. A number less than 1 is an error (``35000``
+invalid condition number). It's the same as ``DIAGNOSTICS(MESSAGE_TEXT, n)``."
+	},
+	FunctionDoc{
+		name:              'MIN'
+		category:          'Aggregate'
+		short_description: 'Minimum value'
+		long_description:  "Returns the minimum value, using the same rules as ``<``. The value can be any
+type, including a ``BOOLEAN`` (``FALSE`` is less than ``TRUE``), a date or time,
+or a string. The result has the same type as the values.
+
+``DISTINCT`` doesn't change the result."
+	},
+	FunctionDoc{
+		name:              'MIN_SCALE'
+		category:          'Rounding'
+		short_description: 'Fewest decimal places a number needs'
+		long_description:  'The fewest decimal places that ``X`` needs to be exactly the same number, which
+is the number of decimal places without the trailing zeros, so
+``MIN_SCALE(8.4100)`` is 2. A whole number is 0.
+
+``MIN_SCALE`` is a vsql extension flagged by ``V403-23`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'MOD'
+		category:          'Arithmetic'
+		short_description: 'Remainder of a division'
+		long_description:  '``MOD(DIVIDEND, DIVISOR)`` is the modulus, the remainder of dividing
+``DIVIDEND`` by ``DIVISOR``. The result has
+the same sign as ``DIVIDEND``, so ``MOD(-7, 3)`` is -1 and ``MOD(7, -3)`` is 1.
+A ``DIVISOR`` of 0 is a ``22012`` error (division by zero), for every type.
+
+When both arguments are integers the result has the type of ``DIVISOR`` (the
+result is always smaller than it), such as ``MOD(BIGINT, SMALLINT) SMALLINT``.
+When either is a ``NUMERIC`` or ``DECIMAL``, the result is a ``NUMERIC`` with
+the larger scale of the two. When either is approximate (``REAL`` or
+``DOUBLE PRECISION``), the result is a ``DOUBLE PRECISION``.
+
+The standard only allows integers (exact numbers with a scale of 0). An
+argument with a scale or an approximate literal, such as ``MOD(5.5, 2)``, is a
+vsql extension flagged by ``V403-01`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'MODE'
+		category:          'Aggregate'
+		short_description: 'Most frequent value'
+		long_description:  "Returns the most frequent value of the sort key. When several values are the
+most frequent, the result is the first of them in the order of the sort key,
+so it's the smallest with ``ASC`` and the largest with ``DESC``. Values are the
+same if they are equal with ``=``.
+
+``MODE`` has no arguments (``MODE(x)`` is a ``42883`` error) and there must be
+one sort key. The sort key can be any type that can be compared with ``=``,
+such as a number, a string or a date, and the result has the same type.
+``NULL`` values are ignored, with a ``01003`` warning, and if there are no
+values the result is ``NULL``.
+
+``MODE`` is a vsql extension flagged by ``V405-01`` (see :doc:`sql-flagging`).
+It isn't a reserved word, so a column or a table can still be called ``mode``."
+	},
+	FunctionDoc{
+		name:              'NOW'
+		category:          'Date and Time'
+		short_description: "Wall clock time when it's called"
+		long_description:  "Returns the time now, read from the wall clock each time it's called. It
+doesn't take a precision (``NOW(3)`` is a ``42883`` error), use
+``CAST(NOW() AS TIMESTAMP(3) WITH TIME ZONE)`` instead.
+
+This is different from ``CURRENT_TIMESTAMP``, which is the time the statement
+started and is the same everywhere in the statement, even if the statement
+takes a long time. ``NOW()`` can be different each time it's called, including
+in the same statement:
+
+.. code-block:: sql
+
+   SELECT CURRENT_TIMESTAMP AS started, NOW() AS now FROM big_table;
+   -- STARTED is the same for every row, NOW moves as the rows are read.
+
+Use ``NOW()`` when you need the actual time, such as to measure how long
+something takes or to record when each row was processed. Use
+``CURRENT_TIMESTAMP`` when the statement needs one consistent time.
+
+Because it can return a different value each time, ``NOW()`` is not
+deterministic, so it can't be used in a ``CHECK`` constraint (a ``42601``
+error). It's also a function, not a datetime value function like
+``CURRENT_TIMESTAMP``, so it can't be a ``DEFAULT`` (a syntax error). Use
+``CURRENT_TIMESTAMP`` for both.
+
+``NOW`` is a vsql extension flagged by ``V402-01`` (see :doc:`sql-flagging`).
+It isn't a reserved word, so it can still be the name of a table or a
+column. A custom function (see :ref:`language-v:Custom Functions`) can't be
+registered as ``now()``, because that function already exists."
+	},
+	FunctionDoc{
+		name:              'NULLIF'
+		category:          'Conditional'
+		short_description: '``NULL`` if two values are equal'
+		long_description:  "``NULLIF(VALUE1, VALUE2)`` returns ``NULL`` if ``VALUE1`` and ``VALUE2`` are
+equal. Otherwise
+``VALUE1`` is returned. The result has the type of ``VALUE1``.
+
+The values are compared with ``=``, so ``1`` and ``1.0`` are equal, and so are
+``'a'`` and ``'a '``. They must have compatible types, otherwise it's a
+``42804`` error. If either value is ``NULL`` they aren't equal, so ``VALUE1``
+is returned.
+
+``NULLIF`` is useful to avoid dividing by zero, ``x / NULLIF(y, 0)`` is
+``NULL`` instead of an error when ``y`` is 0.
+
+``NULLIF(x, y)`` is the same as:
+
+.. code-block:: sql
+
+  CASE WHEN x = y THEN NULL ELSE x END"
+	},
+	FunctionDoc{
+		name:              'OCTET_LENGTH'
+		category:          'String'
+		short_description: 'Length of a string in bytes'
+		long_description:  "Returns the length in bytes, which is the length of the string encoded as
+UTF-8. A character can be 1 to 4 bytes. For a binary string (see
+:doc:`binary`), it's the number of octets. The length of a large value is known
+without reading it."
+	},
+	FunctionDoc{
+		name:              'OVERLAY'
+		category:          'String'
+		short_description: 'Replace part of a string'
+		long_description:  "Replaces ``LENGTH`` characters of ``STRING``, starting at ``START``, with
+``REPLACEMENT``. ``REPLACEMENT`` can be shorter or longer than the part it
+replaces, so the string can shrink or grow. If ``LENGTH`` is not provided, it's
+the length of ``REPLACEMENT``, so the same number of characters are
+overwritten.
+
+``OVERLAY`` is defined by the SQL standard as:
+
+.. code-block:: sql
+
+  SUBSTRING(STRING FROM 1 FOR START - 1)
+    || REPLACEMENT
+    || SUBSTRING(STRING FROM START + LENGTH)
+
+So it follows the same rules as ``SUBSTRING`` and ``||``:
+
+- A ``LENGTH`` of 0 inserts ``REPLACEMENT`` before ``START``, and an empty
+  ``REPLACEMENT`` deletes the characters.
+- A ``START`` after the end of ``STRING`` appends ``REPLACEMENT``, and a
+  ``LENGTH`` that goes past the end replaces the rest of ``STRING``.
+- A ``START`` before 1 is a ``22011`` error (substring error), because the first
+  ``SUBSTRING`` has a negative length.
+- A negative ``LENGTH`` isn't an error, the rest of ``STRING`` starts earlier
+  and repeats some characters. So ``OVERLAY('abcdef' PLACING 'X' FROM 3 FOR -1)``
+  is ``'abXbcdef'``.
+- ``START`` and ``LENGTH`` must be integers (or a ``NUMERIC`` or ``DECIMAL``
+  with a scale of 0), otherwise it's a ``42601`` error.
+- The result is a ``CHARACTER VARYING`` that's long enough for both
+  ``SUBSTRING`` results and ``REPLACEMENT``, even though the value can never be
+  that long.
+
+``USING CHARACTERS`` (the default) counts ``START`` and ``LENGTH`` in
+characters, and ``USING OCTETS`` counts them in bytes, like ``SUBSTRING``.
+Without ``FOR``, ``USING OCTETS`` replaces as many bytes as there are in
+``REPLACEMENT``.
+
+``STRING`` and ``REPLACEMENT`` can also both be binary strings (see
+:doc:`binary`), which are counted in octets and can't have ``USING``. The
+result is a ``BINARY VARYING`` (or a ``BINARY LARGE OBJECT`` if either one is)."
+	},
+	FunctionDoc{
+		name:              'PARSE_SIZE'
+		category:          'String'
+		short_description: 'Convert a size to a number of bytes'
+		long_description:  "Converts a size, such as ``'23 MiB'``, to a number of bytes, rounded to a whole
+number (with a half rounded away from zero).
+
+The number can have a sign, a fraction and an exponent, such as ``-1.5e3``. Its
+digits can be grouped by an underscore anywhere between two of them
+(``1_048_576``), or by commas in groups of three (``1,048,576``), so ``1,5`` is
+an error rather than ``15``.
+
+The unit is in upper or lower case, and can be nothing (bytes), ``B``,
+``BYTE`` or ``BYTES``, or for each of kilo, mega, giga, tera, peta, exa, zetta
+and yotta (``K``, ``M``, ``G``, ``T``, ``P``, ``E``, ``Z`` and ``Y``):
+
+- A decimal unit: ``K``, ``KB`` or ``KILOBYTE(S)``, which is 1000 (and 1000 to
+  the power of each one after it).
+- A binary unit: ``KI``, ``KIB`` or ``KIBIBYTE(S)``, which is 1024 (and 1024 to
+  the power of each one after it).
+
+There can be any white space before, between and after the number and the
+unit. An ``E`` that's followed by a digit is an exponent, otherwise it's the
+unit (``1EB`` is 1 exabyte).
+
+``base`` (``0`` or ``NULL`` by default) decides the unit from its name, as above.
+``2`` or ``10`` is used for every unit instead (1024 or 1000), whatever it's
+called, for a system that's known to name its units wrongly (such as ``MB`` for
+1024 KiB). Bytes are always bytes. It's a ``22023`` error if the ``base`` isn't
+``0``, ``2`` or ``10``.
+
+It's a ``22018`` error if the size can't be read, and a ``22003`` error if it's
+more than a ``BIGINT``. The result is ``NULL`` if ``size`` is ``NULL``.
+``FORMAT_SIZE`` formats a number of bytes as a size.
+
+``PARSE_SIZE`` is a vsql extension flagged by ``V410-02`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'PERCENTILE_CONT'
+		category:          'Aggregate'
+		short_description: 'Interpolated value at a fraction of the sorted values'
+		long_description:  "The value at ``FRACTION`` (from 0 to 1) of the way through the sorted values,
+so ``PERCENTILE_CONT(0.5)`` is the median. When that's between two values, the
+result is between them in proportion: the position is ``FRACTION * (N - 1)``
+(where ``N`` is the number of values), and ``PERCENTILE_CONT(0.5)`` of 10 and 20
+is 15.
+
+There must be one sort key, and it must be a number. ``NULL`` values are
+ignored, with a ``01003`` warning, and if there are no values the result is
+``NULL``. A ``FRACTION`` that's less than 0 or more than 1 is a ``22003``
+error.
+
+The value in between is cast to the type of the sort key before it's returned
+as a ``DOUBLE PRECISION``, so the result for integers is truncated to an integer
+(``PERCENTILE_CONT(0.5)`` of 1 and 2 is 1). Sort by ``CAST(x AS DOUBLE
+PRECISION)`` to keep the fraction."
+	},
+	FunctionDoc{
+		name:              'PERCENTILE_DISC'
+		category:          'Aggregate'
+		short_description: 'Value at a fraction of the sorted values'
+		long_description:  "The first of the sorted values where at least ``FRACTION`` (from 0 to 1) of the
+values are equal to it or before it. Unlike ``PERCENTILE_CONT``, the result is
+always one of the values.
+
+There must be one sort key, and it must be a number. ``NULL`` values are
+ignored, with a ``01003`` warning, and if there are no values the result is
+``NULL``. A ``FRACTION`` that's less than 0 or more than 1 is a ``22003``
+error."
+	},
+	FunctionDoc{
+		name:              'PERCENT_RANK'
+		category:          'Aggregate'
+		short_description: 'Relative rank of a hypothetical row'
+		long_description:  "The relative rank of a hypothetical row with the values if it was added to the
+group: the number of rows before it divided by the number of rows of the group
+(not including itself), or 0 if the group has no rows. It's between 0 and 1.
+
+The hypothetical row has a value for each sort key, so there must be the same
+number of arguments as sort keys (otherwise it's a ``42601`` error), and each
+must be comparable with its sort key (otherwise it's a ``42883`` error). Rows
+with a ``NULL`` sort key aren't ignored."
+	},
+	FunctionDoc{
+		name:              'PI'
+		category:          'Trigonometric'
+		short_description: 'The constant π'
+		long_description:  "π, the ratio of a circle's circumference to its diameter (3.14159265358979...).
+
+``PI`` is a vsql extension flagged by ``V403-05`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'POSITION'
+		category:          'String'
+		short_description: 'Where a string first appears in another'
+		long_description:  "``POSITION(SEARCH IN STRING)`` returns the start of the left most (first)
+match of ``SEARCH`` within ``STRING``. 1 will be the smallest index on a match and 0 is returned if
+``SEARCH`` does not exist in ``STRING``. The position is counted in characters
+(a multibyte character counts as one), unless it's ``USING OCTETS``, which
+counts the bytes of the UTF-8.
+
+Matching is case-sensitive. An empty ``SEARCH`` is found at the start of any
+``STRING`` (even an empty one), so the result is 1.
+
+``SEARCH`` and ``STRING`` can also both be binary strings (see :doc:`binary`),
+including a ``BINARY LARGE OBJECT``, and then the position is counted in
+octets and can't have ``USING``."
+	},
+	FunctionDoc{
+		name:              'POWER'
+		category:          'Exponent and Logarithm'
+		short_description: 'A number raised to a power'
+		long_description:  "``POWER(BASE, EXPONENT)`` is ``BASE`` raised to the power of ``EXPONENT``. Both are converted to
+``DOUBLE PRECISION``, so the result is always approximate, even for integers,
+unless either is a ``DECFLOAT``.
+
+- ``POWER(0, 0)`` is 1.
+- A ``BASE`` of 0 with a negative ``EXPONENT`` is a ``2201F`` error (invalid
+  argument for power function).
+- A negative ``BASE`` needs an ``EXPONENT`` that is a whole number, otherwise
+  it's a ``2201F`` error.
+- A result that is too large or too small (but not 0) is a ``22003`` error,
+  such as ``POWER(10, 400)``."
+	},
+	FunctionDoc{
+		name:              'PRODUCT'
+		category:          'Aggregate'
+		short_description: 'Every value multiplied together'
+		long_description:  "Returns the product of all values (every value multiplied together). Values
+can be zero or negative.
+
+The product of integers is an exact ``BIGINT``, and a ``22003`` error is
+returned if it's out of range (larger than 9223372036854775807 or less than
+-9223372036854775808). Any other number gives an approximate ``DOUBLE
+PRECISION``. An exact product of ``NUMERIC`` or ``DECIMAL`` values would have
+the scales of all of them added together, so its scale would grow with the
+number of rows, and no ``NUMERIC`` type can hold that.
+
+The product of no rows (or only ``NULL`` values) is ``NULL``, not 1. Use
+``COALESCE(PRODUCT(x), 1)`` to get 1.
+
+A value that isn't a number (such as a ``VARCHAR``) is a ``42883`` error.
+
+``PRODUCT`` is a vsql extension flagged by ``V405-02`` (see
+:doc:`sql-flagging`). It isn't a reserved word, so a column or a table can
+still be called ``product``."
+	},
+	FunctionDoc{
+		name:              'QUOTE'
+		category:          'String'
+		short_description: 'An SQL literal for a value'
+		long_description:  "Returns an SQL literal that results in the same value, and the same kind of
+type, when it's used in a statement. It's for building SQL, such as an
+``INSERT`` for each row of a table:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Value
+    - Result
+
+  * - Character string
+    - ``'O''Reilly'``: in single quotes, with each ``'`` doubled. The padding
+      of a ``CHARACTER(n)`` is kept, and other characters are kept as they are.
+
+  * - Exact number
+    - ``42``, ``-7`` or ``1.50``, with the scale of the value.
+
+  * - ``REAL`` or ``DOUBLE PRECISION``
+    - ``1.5e0``, the shortest form that results in the same number, with an
+      exponent so that it's approximate.
+
+  * - ``DECFLOAT``
+    - ``CAST('1.5' AS DECFLOAT(34))``, since there's no ``DECFLOAT`` literal.
+
+  * - ``BOOLEAN``
+    - ``TRUE`` or ``FALSE``.
+
+  * - Date, time or timestamp
+    - ``DATE '2026-11-17'``, ``TIME '12:30:00'`` or
+      ``TIMESTAMP '2026-11-17 12:30:00.123456+10:00'``.
+
+  * - Interval
+    - ``INTERVAL '1-02' YEAR(2) TO MONTH``.
+
+  * - Binary string
+    - ``X'DEADBEEF'``.
+
+  * - ``NULL`` of any type
+    - ``NULL``, the word, not a ``NULL`` value.
+
+The result is a ``CHARACTER VARYING``, or a ``CHARACTER LARGE OBJECT`` for a
+``CHARACTER LARGE OBJECT`` or ``BINARY LARGE OBJECT``.
+
+The value is the same, but the declared type might not be: ``QUOTE`` of a
+``SMALLINT`` is an ``INTEGER`` literal, and ``NULL`` has no type. That doesn't
+matter in an ``INSERT`` or ``UPDATE``, because the value is stored as the type
+of the column.
+
+``QUOTE`` is a vsql extension flagged by ``V404-14`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'QUOTE_IDENT'
+		category:          'String'
+		short_description: 'A delimited identifier for a name'
+		long_description:  'Returns a delimited identifier: the name in double quotes, with each ``"``
+doubled. It always adds the quotes, so the name keeps its case (a name that
+isn\'t quoted is upper case) and can be a reserved word. A qualified name isn\'t
+split, so ``QUOTE_IDENT(\'s.t\')`` is ``"s.t"``, which is one name. Use
+``QUOTE_IDENT(s) || \'.\' || QUOTE_IDENT(t)`` instead.
+
+If the name is ``NULL``, the result is ``NULL``. An empty name is a ``22023``
+error (invalid parameter value), because an identifier can\'t be empty.
+
+``QUOTE_IDENT`` is a vsql extension flagged by ``V404-15`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'RADIANS'
+		category:          'Trigonometric'
+		short_description: 'Degrees to radians'
+		long_description:  'Converts an angle in degrees to radians.
+
+``RADIANS`` is a vsql extension flagged by ``V403-09`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'RANDOM'
+		category:          'Random'
+		short_description: 'Random number from 0 to less than 1, or in a range'
+		long_description:  "``RANDOM()`` is a random number that is at least 0 and less than 1.
+
+``RANDOM(min, max)`` is a random number from ``min`` to ``max``. The result has
+the type of ``min`` and ``max`` combined, the same as a ``CASE`` or a
+``UNION``, so ``RANDOM(1, 6)`` is an ``INTEGER``, ``RANDOM(1, 10000000000)`` is
+a ``BIGINT`` and ``RANDOM(1.00, 9.99)`` is a ``NUMERIC(3, 2)``:
+
+- An exact number (``SMALLINT``, ``INTEGER``, ``BIGINT``, ``NUMERIC`` or
+  ``DECIMAL``) includes both ``min`` and ``max``, and every value with the
+  scale of the result is equally likely. ``RANDOM(1.00, 9.99)`` is one of
+  ``1.00``, ``1.01``, ..., ``9.99``.
+- An approximate number (``REAL`` or ``DOUBLE PRECISION``) or a ``DECFLOAT`` is
+  at least ``min`` and less than ``max``, like ``min + RANDOM() * (max - min)``.
+
+If ``min`` is equal to ``max`` the result is ``min``, and if ``min`` is greater
+than ``max`` it's a ``22023`` error. If either is ``NULL``, the result is
+``NULL``.
+
+It's a different number each time it's called, even in the same statement, so
+it can't be used in a ``CHECK`` constraint.
+
+.. warning::
+
+   ``RANDOM`` isn't cryptographically secure: the numbers that it returns can
+   be predicted from the ones before it. Use ``RANDOM_BINARY`` or
+   ``GENERATE_UUID_V4`` for a value that must not be guessed, such as a token.
+
+``RANDOM()`` is a vsql extension flagged by ``V403-06``, and ``RANDOM(min,
+max)`` by ``V403-24`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'RANDOM_BINARY'
+		category:          'Random'
+		short_description: 'Random bytes'
+		long_description:  "``n`` random bytes. The bytes come from a cryptographically secure generator
+(unlike ``RANDOM``), so they can be used for tokens, salts and keys.
+
+``n`` can be from 0 (which is ``X''``) to the maximum length of a ``BINARY
+VARYING`` (10485760), otherwise it's a ``22023`` error. If ``n`` is ``NULL``,
+the result is ``NULL``. It's a different value each time it's called, so it
+can't be used in a ``CHECK`` constraint.
+
+``RANDOM_BINARY`` is a vsql extension flagged by ``V403-26`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'RANDOM_NORMAL'
+		category:          'Random'
+		short_description: 'Normally distributed random number'
+		long_description:  "A random number from a normal distribution with a mean of ``mean`` (0 if it's
+left out) and a standard deviation of ``stddev`` (1 if it's left out).
+
+If ``stddev`` is 0 the result is ``mean``, and if it's negative it's a
+``22023`` error. If either is ``NULL``, the result is ``NULL``. It's a
+different number each time it's called, so it can't be used in a ``CHECK``
+constraint.
+
+``RANDOM_NORMAL`` is a vsql extension flagged by ``V403-25`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'RANK'
+		category:          'Aggregate'
+		short_description: 'Rank of a hypothetical row'
+		long_description:  "The rank that a hypothetical row with the values would have if it was added to
+the group: one more than the number of rows before it. Rows that are equal to
+it don't change its rank.
+
+The hypothetical row has a value for each sort key, so there must be the same
+number of arguments as sort keys (otherwise it's a ``42601`` error), and each
+must be comparable with its sort key (otherwise it's a ``42883`` error). Rows
+with a ``NULL`` sort key aren't ignored."
+	},
+	FunctionDoc{
+		name:              'REGR_AVGX'
+		category:          'Statistical'
+		short_description: 'Average of X'
+		long_description:  '``REGR_AVGX(Y, X)`` is the average of ``X``. Unlike ``AVG(X)``, it ignores the
+rows where ``Y`` is ``NULL``.'
+	},
+	FunctionDoc{
+		name:              'REGR_AVGY'
+		category:          'Statistical'
+		short_description: 'Average of Y'
+		long_description:  '``REGR_AVGY(Y, X)`` is the average of ``Y``. Unlike ``AVG(Y)``, it ignores the
+rows where ``X`` is ``NULL``.'
+	},
+	FunctionDoc{
+		name:              'REGR_COUNT'
+		category:          'Statistical'
+		short_description: "Number of rows where X and Y aren't ``NULL``"
+		long_description:  "``REGR_COUNT(Y, X)`` is the number of rows where neither ``Y`` nor ``X`` is
+``NULL``. It's 0 when there are no rows."
+	},
+	FunctionDoc{
+		name:              'REGR_INTERCEPT'
+		category:          'Statistical'
+		short_description: 'Y intercept of the least-squares line'
+		long_description:  '``REGR_INTERCEPT(Y, X)`` is the value of ``Y`` where the line that fits the
+points crosses ``X = 0``, ``REGR_AVGY - REGR_SLOPE * REGR_AVGX``.
+
+The result is ``NULL`` if there are no rows, or if every ``X`` is the same
+(because the line would be vertical).'
+	},
+	FunctionDoc{
+		name:              'REGR_R2'
+		category:          'Statistical'
+		short_description: 'Coefficient of determination'
+		long_description:  "``REGR_R2(Y, X)`` is the coefficient of determination, between 0 and 1. It's
+how well the line fits the points, from 0 (not at all) to 1 (every point is on
+the line). It's the square of ``CORR``.
+
+The result is ``NULL`` if there are no rows, or if every ``X`` is the same.
+Otherwise, it's 1 if every ``Y`` is the same (because the line is horizontal)."
+	},
+	FunctionDoc{
+		name:              'REGR_SLOPE'
+		category:          'Statistical'
+		short_description: 'Slope of the least-squares line'
+		long_description:  '``REGR_SLOPE(Y, X)`` is the slope of the line that fits the points, which is
+how much ``Y`` increases for each 1 that ``X`` increases, ``REGR_SXY /
+REGR_SXX``.
+
+The result is ``NULL`` if there are no rows, or if every ``X`` is the same
+(because the line would be vertical).'
+	},
+	FunctionDoc{
+		name:              'REGR_SXX'
+		category:          'Statistical'
+		short_description: 'Sum of squares of X'
+		long_description:  "``REGR_SXX(Y, X)`` is the sum of the squares of the differences between each
+``X`` and the average of ``X``, ``SUM(X * X) - SUM(X) * SUM(X) / N`` where ``N``
+is the number of rows. It's 0 if every ``X`` is the same."
+	},
+	FunctionDoc{
+		name:              'REGR_SXY'
+		category:          'Statistical'
+		short_description: 'Sum of products of X and Y'
+		long_description:  '``REGR_SXY(Y, X)`` is the sum of the products of the differences between each
+``X`` and the average of ``X``, and each ``Y`` and the average of ``Y``,
+``SUM(X * Y) - SUM(X) * SUM(Y) / N`` where ``N`` is the number of rows.'
+	},
+	FunctionDoc{
+		name:              'REGR_SYY'
+		category:          'Statistical'
+		short_description: 'Sum of squares of Y'
+		long_description:  "``REGR_SYY(Y, X)`` is the sum of the squares of the differences between each
+``Y`` and the average of ``Y``, ``SUM(Y * Y) - SUM(Y) * SUM(Y) / N`` where ``N``
+is the number of rows. It's 0 if every ``Y`` is the same."
+	},
+	FunctionDoc{
+		name:              'REPEAT'
+		category:          'String'
+		short_description: 'Repeat a string'
+		long_description:  'Returns the string repeated ``n`` times, or an empty string if ``n`` is 0 or
+less. The padding of a ``CHARACTER(n)`` is repeated too. The result is a
+``CHARACTER VARYING`` without a maximum length, but one that would be longer
+than 10485760 characters is a ``22001`` error.
+
+``REPEAT`` is a vsql extension flagged by ``V404-03`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'REPLACE'
+		category:          'String'
+		short_description: 'Replace every occurrence in a string'
+		long_description:  "``REPLACE(STRING, FROM, TO)`` replaces every occurrence of ``FROM`` in
+``STRING`` with ``TO``. The occurrences are found from left to right and don't
+overlap, so ``REPLACE('aaa', 'aa', 'b')`` is ``'ba'``. Matching is
+case-sensitive and compares characters, not bytes.
+
+An empty ``FROM`` returns ``STRING`` unchanged, and an empty ``TO`` removes
+each occurrence. The result is ``NULL`` if any argument is ``NULL``.
+
+The padding of a ``CHARACTER(n)`` is searched like any other character. The
+result is a ``CHARACTER VARYING`` without a maximum length, because it can be
+longer than ``STRING``.
+
+``REPLACE`` is a vsql extension flagged by ``V404-02`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'RETURNED_SQLSTATE'
+		category:          'Diagnostics'
+		short_description: 'SQLSTATE of an error or warning of the previous statement'
+		long_description:  "The SQLSTATE (see :doc:`sqlstate`) of condition ``n`` (1 by default) of the
+previous statement, or ``NULL`` when there isn't that condition, such as after
+a statement that succeeded without a warning. A number less than 1 is an error
+(``35000`` invalid condition number). It's the same as
+``DIAGNOSTICS(RETURNED_SQLSTATE, n)``."
+	},
+	FunctionDoc{
+		name:              'REVERSE'
+		category:          'String'
+		short_description: 'Characters or octets in the opposite order'
+		long_description:  "Returns the characters of a string in the opposite order. A binary string (see
+:doc:`binary`) is reversed by octet. The result has the same type as the
+argument, so the padding of a ``CHARACTER(n)`` ends up at the start.
+
+A character string is reversed by Unicode code point, not by what's seen as a
+single character (a grapheme cluster). A character that's made of more than
+one code point doesn't survive the reversal: an ``e`` followed by a combining
+accent (U+0301) ends up with the accent on the wrong letter, and emoji that are
+joined (with U+200D) or flags (two regional indicators) are split up.
+
+``REVERSE`` is a vsql extension flagged by ``V404-11`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'RIGHT'
+		category:          'String'
+		short_description: 'Last characters or octets of a string'
+		long_description:  "Returns the last ``n`` characters of a string, or the whole string if it's
+shorter. A negative ``n`` returns all but the first ``-n`` characters. It has
+the same types as ``LEFT``.
+
+``RIGHT`` is a vsql extension flagged by ``V404-17`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'ROUND'
+		category:          'Rounding'
+		short_description: 'Round to the nearest integer or decimal place'
+		long_description:  "Round to the nearest integer, or to ``PLACES`` decimal places. Half is rounded
+away from zero, so ``ROUND(2.5)`` is 3 and ``ROUND(-2.5)`` is -3, for exact and
+approximate numbers. ``PLACES`` can be any integer. When it's negative, the
+number is rounded to the left of the decimal point, so ``ROUND(1250, -2)`` is
+1300.
+
+An exact numeric argument (such as ``INTEGER`` or ``DECIMAL``) returns a
+``NUMERIC``. When ``PLACES`` is a constant, it's the scale of the result (but
+not more than the scale of the argument, or less than 0), and the result has
+one more digit for the integer part, because rounding up may need one, such as
+``ROUND(9.5)`` is 10. Otherwise, the result has the scale of the argument. A
+``REAL`` argument returns a ``DOUBLE PRECISION``.
+
+``ROUND`` is a vsql extension flagged by ``V403-02`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'ROW_COUNT'
+		category:          'Diagnostics'
+		short_description: 'Rows changed by the previous statement'
+		long_description:  "The number of rows that the previous statement inserted, updated or deleted.
+It's the same value as :c:func:`SQLRowCount` in libvsql and
+``DIAGNOSTICS(ROW_COUNT)``, so it's ``0`` before the first statement and after
+any other statement, such as DDL, a query (including one that calls
+``ROW_COUNT()``) or a statement that fails."
+	},
+	FunctionDoc{
+		name:              'RPAD'
+		category:          'String'
+		short_description: 'Pad the end of a string'
+		long_description:  'Works like `LPAD`_, but pads the end of ``STRING``. A ``STRING`` that is
+already longer is still cut by removing characters from the end.'
+	},
+	FunctionDoc{
+		name:              'RTRIM'
+		category:          'String'
+		short_description: 'Remove characters from the end of a string'
+		long_description:  'Works like `BTRIM`_, but only removes the ``CHARACTERS`` from the end of
+``STRING``.'
+	},
+	FunctionDoc{
+		name:              'SIGN'
+		category:          'Arithmetic'
+		short_description: 'Sign of a number: -1, 0 or 1'
+		long_description:  "The sign of a number: -1 if it's negative, 0 if it's zero and 1 if it's
+positive. An integer returns the same type, a ``NUMERIC`` or ``DECIMAL`` returns
+a ``NUMERIC(1)``, and a ``REAL`` returns a ``DOUBLE PRECISION``.
+
+``SIGN`` is a vsql extension flagged by ``V403-04`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'SIN'
+		category:          'Trigonometric'
+		short_description: 'Sine'
+		long_description:  'Sine of an angle in radians. The result is between -1 and 1.'
+	},
+	FunctionDoc{
+		name:              'SINH'
+		category:          'Trigonometric'
+		short_description: 'Hyperbolic sine'
+		long_description:  'Hyperbolic sine.'
+	},
+	FunctionDoc{
+		name:              'SLEEP'
+		category:          'Utility'
+		short_description: 'Wait for a number of seconds'
+		long_description:  "Waits for ``seconds`` and returns ``NULL``. The seconds can have a fraction,
+such as ``SLEEP(0.25)``. A negative number or ``NULL`` doesn't wait.
+
+It's mostly for testing locks, timeouts and concurrent transactions without
+relying on timing in the client:
+
+- The statement (and its SQL-transaction) keeps any locks while it sleeps, so
+  another connection that needs them waits for up to its ``lock_timeout`` (see
+  :doc:`locking`). ``SLEEP`` itself doesn't wait for a lock, so it isn't
+  limited by ``lock_timeout``.
+- It's called each time it's evaluated, so ``SELECT SLEEP(1) FROM t`` waits one
+  second for each row.
+- A statement that's sleeping stops soon after it's canceled (with
+  ``cancel()`` in V, see :ref:`language-v:Canceling a Statement`, or
+  ``SQLCancel`` in libvsql), with a ``57014`` error. The server (see
+  :doc:`server`) doesn't support canceling a query, and the CLI has no way to
+  cancel a statement, so ``SLEEP`` waits for all of its seconds there (or until
+  the process is stopped).
+
+It does something other than return a value, so it can't be in a ``CHECK``
+constraint or a generated column.
+
+``SLEEP`` is a vsql extension flagged by ``V414-02`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'SOME'
+		category:          'Aggregate'
+		short_description: 'Same as ``ANY``'
+		long_description:  '``SOME`` is another name for ``ANY``, see ``ANY``.'
+	},
+	FunctionDoc{
+		name:              'SPLIT_PART'
+		category:          'String'
+		short_description: 'Nth part of a string split on a delimiter'
+		long_description:  "``SPLIT_PART(STRING, DELIMITER, N)`` splits ``STRING`` on every ``DELIMITER``
+and returns field ``N``, where the first field is 1. A negative ``N`` counts
+from the end, so -1 is the last field. A field that doesn't exist is an empty
+string, and ``N`` = 0 is a ``22023`` error.
+
+The delimiter is matched as plain text, case-sensitive. An empty delimiter
+doesn't split the string, so it's the only field. The result is a
+``CHARACTER VARYING`` with the length of ``STRING``, like ``SUBSTRING``.
+
+``SPLIT_PART`` is a vsql extension flagged by ``V404-07`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'SQRT'
+		category:          'Exponent and Logarithm'
+		short_description: 'Square root'
+		long_description:  "Square root. The result is approximate, even for a perfect square. The argument
+can't be negative, otherwise it's a ``2201F`` error (invalid argument for power
+function), because ``SQRT(x)`` is the same as ``POWER(x, 0.5)``."
+	},
+	FunctionDoc{
+		name:              'STARTS_WITH'
+		category:          'String'
+		short_description: 'Whether a string starts with a prefix'
+		long_description:  "``TRUE`` if ``STRING`` starts with ``PREFIX``. Unlike ``LIKE``, no character is
+special, so ``%`` and ``_`` are only themselves. An empty prefix is always
+``TRUE``, and a prefix that's longer than the string is ``FALSE``. If either
+argument is ``NULL``, the result is ``NULL``.
+
+The comparison is exact, by code point, and case-sensitive. Unlike ``=``,
+nothing is padded with spaces, so spaces at the end, and the padding of a
+``CHARACTER(n)``, count (see :doc:`text`). Both arguments can also be binary
+strings (see :doc:`binary`), which are compared by octet.
+
+``STARTS_WITH`` is a vsql extension flagged by ``V404-12`` (see
+:doc:`sql-flagging`). It can't use an index yet."
+	},
+	FunctionDoc{
+		name:              'STDDEV_POP'
+		category:          'Statistical'
+		short_description: 'Population standard deviation'
+		long_description:  '``STDDEV_POP(X)`` is the population standard deviation, the square root of
+``VAR_POP``.'
+	},
+	FunctionDoc{
+		name:              'STDDEV_SAMP'
+		category:          'Statistical'
+		short_description: 'Sample standard deviation'
+		long_description:  '``STDDEV_SAMP(X)`` is the sample standard deviation, the square root of
+``VAR_SAMP``. The result is ``NULL`` if there are less than two values.'
+	},
+	FunctionDoc{
+		name:              'SUBSTRING'
+		category:          'String'
+		short_description: 'Part of a string'
+		long_description:  'Returns part of ``STRING``. The result is a ``CHARACTER VARYING`` with the
+maximum length of ``STRING``.
+
+``START`` starts at 1 for the first character or byte. If ``START`` is after
+the end the returned value will be empty.
+
+If ``LENGTH`` is not provided, all characters or bytes until the end will be
+included. Otherwise, only ``LENGTH`` will be included. If ``LENGTH`` goes
+beyond the end of the string it will only be used until the end. ``LENGTH``
+must not be negative, otherwise a ``22011`` error (substring error) is raised.
+
+``START`` and ``LENGTH`` must be integers (or a ``NUMERIC`` or ``DECIMAL`` with
+a scale of 0), so ``SUBSTRING(\'hello\' FROM 2.5)`` is an error. A dynamic
+parameter (``?``) can be any number that\'s a whole number.
+
+A ``START`` before 1 is allowed, but the positions before the first character
+still count towards ``LENGTH``. So ``SUBSTRING(\'hello\' FROM 0 FOR 3)`` is
+``\'he\'``, and ``SUBSTRING(\'hello\' FROM -5 FOR 3)`` is empty.
+
+If ``CHARACTERS`` is specified ``START`` and ``LENGTH`` will count in characters
+(this works with multibyte characters) whereas ``OCTETS`` will strictly count
+in bytes. If ``USING`` is not provided, ``CHARACTERS`` will be used.
+
+``STRING`` can also be a binary string (see :doc:`binary`), which is counted in
+octets and can\'t have ``USING``. The result is a ``BINARY VARYING`` with the
+maximum length of ``STRING``, or a ``BINARY LARGE OBJECT`` for one, which only
+reads the octets of a large value that are in the result.
+
+With ``SIMILAR``, the part of ``STRING`` that is returned is found with a
+pattern instead. ``PATTERN`` must have exactly two of ``ESCAPE_CHARACTER``
+followed by a double quote (``"``), otherwise a ``2200C`` error (invalid use of
+escape character) is raised. They split it into three patterns, and the whole
+of ``STRING`` must match all three together, the same as ``SIMILAR TO`` (see
+:doc:`expressions`). The result is the part that matches the middle pattern,
+or ``NULL`` if ``STRING`` doesn\'t match.
+
+The first pattern matches as little as it can from the start, and the last
+pattern matches as little as it can from the end, so the middle pattern gets
+the rest. Each pattern can be empty, otherwise it must be a valid pattern on
+its own (a ``2201B`` error).'
+	},
+	FunctionDoc{
+		name:              'SUM'
+		category:          'Aggregate'
+		short_description: 'Sum of the values'
+		long_description:  "Returns the sum (total) of all values. The sum of integers is a ``BIGINT``, so
+it can be larger than any one value. The sum of exact numbers keeps their scale
+but has no limit on the precision. A ``22003`` error is returned if the sum is
+out of range for the result type (such as a sum of ``BIGINT`` values that is
+larger than 9223372036854775807). The sum of intervals has the same fields,
+with a leading field precision of 8, and it's a ``2200P`` error if it doesn't
+fit.
+
+The sum of no rows (or only ``NULL`` values) is ``NULL``, not 0. Use
+``COALESCE(SUM(x), 0)`` to get 0.
+
+A value that isn't a number or an interval (such as a ``VARCHAR``) is a
+``42883`` error."
+	},
+	FunctionDoc{
+		name:              'TAN'
+		category:          'Trigonometric'
+		short_description: 'Tangent'
+		long_description:  'Tangent of an angle in radians.'
+	},
+	FunctionDoc{
+		name:              'TANH'
+		category:          'Trigonometric'
+		short_description: 'Hyperbolic tangent'
+		long_description:  'Hyperbolic tangent. The result is between -1 and 1.'
+	},
+	FunctionDoc{
+		name:              'TO_TIMESTAMP'
+		category:          'Date and Time'
+		short_description: 'Timestamp from a Unix epoch'
+		long_description:  "Returns the timestamp that is a number of seconds since 1970-01-01 00:00:00 UTC
+(a Unix epoch), as a ``TIMESTAMP(6) WITH TIME ZONE`` at UTC (``+00:00``). It's
+the reverse of ``EXTRACT(EPOCH FROM ...)``. An integer of any size is an exact
+number of seconds. The seconds can have a fraction, which is kept to
+microseconds and rounded down past that, so ``-0.0000001`` is
+``1969-12-31 23:59:59.999999``. A negative number is before 1970. A NULL epoch
+is NULL.
+
+The result must be from 0001-01-01 00:00:00 to 9999-12-31 23:59:59.999999 (the
+range of a ``TIMESTAMP``), otherwise it's a ``22008`` error. The time zone is
+always UTC, not the time zone of the session, so ``TO_TIMESTAMP`` is
+deterministic and can be used in a ``CHECK`` constraint. ``CAST`` the result to
+a ``TIMESTAMP WITHOUT TIME ZONE`` for the UTC time without a time zone, or use
+``AT LOCAL`` for the time in the time zone of the session.
+
+``TO_TIMESTAMP`` is a vsql extension flagged by ``V402-24`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'TRANSACTION_ACTIVE'
+		category:          'Diagnostics'
+		short_description: 'Whether a transaction is active after the previous statement'
+		long_description:  "``1`` if there's an active transaction after the previous statement, otherwise
+``0``. A statement without ``START TRANSACTION`` is a transaction of its own,
+which has ended by the time the next statement runs. It's the same as
+``DIAGNOSTICS(TRANSACTION_ACTIVE)``."
+	},
+	FunctionDoc{
+		name:              'TRANSLATE'
+		category:          'String'
+		short_description: 'Replace or remove single characters'
+		long_description:  "``TRANSLATE(STRING, FROM, TO)`` replaces each character of ``STRING`` that's in
+``FROM`` with the character at the same position in ``TO``. A character of
+``FROM`` that has no partner in ``TO`` (because ``TO`` is shorter) is removed,
+and extra characters in ``TO`` aren't used. If a character is in ``FROM`` more
+than once, its first position is used. Characters are compared exactly, so
+it's case-sensitive.
+
+It works on characters, not octets, so a multibyte character (such as ``😊``)
+is replaced as one character. The result is a ``CHARACTER VARYING`` with the
+length of ``STRING``, because it can't be longer. If any argument is ``NULL``,
+the result is ``NULL``.
+
+``TRANSLATE`` with three arguments is a vsql extension flagged by ``V404-18``
+(see :doc:`sql-flagging`). It's a different function from the standard's
+``TRANSLATE(string USING transliteration)`` (F695), which vsql doesn't support
+yet. They're told apart by the comma."
+	},
+	FunctionDoc{
+		name:              'TRIM'
+		category:          'String'
+		short_description: 'Remove a character from the ends of a string'
+		long_description:  "Removes ``CHARACTER`` from the start (``LEADING``), the end (``TRAILING``) or
+both ends (``BOTH``) of ``STRING``, as many times as it's repeated. The result
+is a ``CHARACTER VARYING`` with the maximum length of ``STRING``.
+
+If ``LEADING``, ``TRAILING`` or ``BOTH`` is not provided, ``BOTH`` is used.
+
+If ``CHARACTER`` is not provided, a space (``' '``) is used. Only that
+character is removed, not other white space such as tabs or new lines.
+``CHARACTER`` must be exactly one character, otherwise it's a ``22027`` error
+(trim error).
+
+``STRING`` can also be a binary string (see :doc:`binary`), and then
+``CHARACTER`` is a binary string of one octet, which is ``X'00'`` if it's not
+provided. The result is a ``BINARY VARYING`` with the maximum length of
+``STRING``, or a ``BINARY LARGE OBJECT`` for one.
+
+``TRIM(FROM STRING)``, without ``LEADING``, ``TRAILING``, ``BOTH`` or
+``CHARACTER``, is a vsql extension flagged by ``V404-01`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'TRIM_SCALE'
+		category:          'Rounding'
+		short_description: 'Number without trailing zero decimal places'
+		long_description:  "``X`` without the trailing zeros after the decimal point (see ``MIN_SCALE``),
+so ``TRIM_SCALE(8.4100)`` is 8.41. The zeros of a whole number are kept, so
+``TRIM_SCALE(100.0)`` is 100.
+
+Every value of a ``NUMERIC`` or ``DECIMAL`` has exactly the scale of its type,
+so ``AVG`` and division can show many zeros, such as ``2.1875000000000000``.
+The result of ``TRIM_SCALE`` is a ``DECFLOAT`` instead, which has only the
+decimal places of each value (see :doc:`numbers`). An exact number with more
+than 34 significant digits is rounded to 34, like a ``CAST`` to a
+``DECFLOAT``, and a ``DECFLOAT`` that's very small or large (such as
+``0.000000123``) is shown with an exponent (``1.23E-7``). Cast the result to a
+``NUMERIC`` to use its scale again.
+
+``TRIM_SCALE`` is a vsql extension flagged by ``V403-22`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'TRUNC'
+		category:          'Rounding'
+		short_description: 'Truncate towards zero'
+		long_description:  'Truncate towards zero to an integer, or to ``PLACES`` decimal places, so
+``TRUNC(-9.99)`` is -9. ``PLACES`` can be negative, like ``ROUND``, and the type
+of the result is the same as ``ROUND``, but without the extra digit.
+
+``TRUNC`` is a vsql extension flagged by ``V403-03`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'UNICODE'
+		category:          'String'
+		short_description: 'Unicode code point of a character'
+		long_description:  "The Unicode code point of the first character of the string. An empty string is
+0, and the padding of a ``CHARACTER(n)`` counts, so
+``UNICODE(CAST('' AS CHARACTER(3)))`` is 32 (a space). It's the opposite of
+``CHR``.
+
+``UNICODE`` is a vsql extension flagged by ``V404-06`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'UPPER'
+		category:          'String'
+		short_description: 'Convert a string to upper case'
+		long_description:  "Returns the input string converted to upper-case. The result has the same type
+as the input, such as ``CHARACTER(5)`` for ``UPPER('Hello')``.
+
+The full Unicode case mappings are used, so a character may become several
+characters, such as ``ß`` to ``SS``. A result that's longer than the maximum
+length of the type is truncated, with a warning (``01004``) if any of the
+removed characters aren't spaces."
+	},
+	FunctionDoc{
+		name:              'UUID_TO_BINARY'
+		category:          'UUID'
+		short_description: 'Convert a UUID string to 16 octets'
+		long_description:  "Converts the text of a UUID (with digits in upper or lower case) to its 16
+octets. Anything that isn't 8, 4, 4, 4 and 12 hexadecimal digits separated by
+dashes, including without the dashes or in braces, is a ``22018`` error.
+
+``UUID_TO_BINARY`` is a vsql extension flagged by ``V407-03`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'VAR_POP'
+		category:          'Statistical'
+		short_description: 'Population variance'
+		long_description:  '``VAR_POP(X)`` is the population variance, the average of the squares of
+the differences between each value and the average,
+``(SUM(X * X) - SUM(X) * SUM(X) / N) / N`` where ``N`` is the number of values.'
+	},
+	FunctionDoc{
+		name:              'VAR_SAMP'
+		category:          'Statistical'
+		short_description: 'Sample variance'
+		long_description:  '``VAR_SAMP(X)`` is the sample variance, ``(SUM(X * X) - SUM(X) * SUM(X) /
+N) / (N - 1)`` where ``N`` is the number of values. The result is ``NULL`` if
+there are less than two values.'
+	},
+	FunctionDoc{
+		name:              'WIDTH_BUCKET'
+		category:          'Arithmetic'
+		short_description: 'Which equal-width bucket a value is in'
+		long_description:  "``WIDTH_BUCKET(VALUE, BOUND1, BOUND2, COUNT)`` splits the range from
+``BOUND1`` to ``BOUND2`` into ``COUNT`` buckets of the same width, numbered from
+1, and returns the bucket that ``VALUE`` is in. Each bucket includes its start
+but not its end. A ``VALUE`` before the range is in bucket 0, and one at
+``BOUND2`` or after it is in bucket ``COUNT + 1``. ``BOUND1`` can be greater
+than ``BOUND2``, then the buckets go down from ``BOUND1``.
+
+``VALUE`` and the bounds can be any numbers. ``COUNT`` must be an integer (an
+exact number with a scale of 0), and the result has its type. The bucket is
+calculated exactly, even for approximate numbers.
+
+A ``COUNT`` that isn't positive, or bounds that are equal, is a ``2201G`` error
+(invalid argument for width bucket function). If ``COUNT + 1`` is too large
+for the type of ``COUNT`` it's a ``22003`` error, but only when ``VALUE`` is
+after the range."
+	},
+]

@@ -28,6 +28,9 @@ Views
 last ``VACUUM ANALYZE``, see :doc:`vacuum`. Their columns are named and typed
 like the views of the ``INFORMATION_SCHEMA``.
 
+``FUNCTIONS`` and ``FUNCTION_PARAMETERS`` are every function that can be
+called, see `The FUNCTIONS View`_.
+
 Functions
 ---------
 
@@ -35,9 +38,9 @@ The functions that vsql has beyond the SQL standard, such as ``GCD``, ``NOW``
 and ``SPLIT_PART``, are the routines of the ``VSQL`` schema. So are the
 functions that are registered with ``create_function`` (see
 :ref:`language-v:Custom Functions`), and the PostgreSQL functions that a PostgreSQL
-client gets (see :doc:`compatibility-postgresql`). They're described by the
-``ROUTINES`` and ``PARAMETERS`` views of the ``INFORMATION_SCHEMA``, as if each
-one was created as an external function in the ``VSQL`` schema.
+client gets (see :doc:`compatibility-postgresql`). Only the functions that are
+registered with ``create_function`` are routines, so only they are in the
+``ROUTINES`` and ``PARAMETERS`` views of the ``INFORMATION_SCHEMA``.
 
 A function can be qualified by the ``VSQL`` schema (and the catalog), or not:
 
@@ -59,3 +62,79 @@ A function of the SQL standard, such as ``ABS`` or ``UPPER``, isn't a routine.
 It's part of the SQL grammar, so it isn't in the ``VSQL`` schema (or any other
 schema), and it can't be qualified. Neither can an aggregate function, such as
 ``PRODUCT``.
+
+The FUNCTIONS View
+^^^^^^^^^^^^^^^^^^
+
+One row for each function that can be called: each overload of a function that
+vsql has (including the functions of the SQL standard, aggregate functions and
+the PostgreSQL functions), and each function that's registered with
+``create_function``. It has the same columns as
+``INFORMATION_SCHEMA.ROUTINES`` (see :doc:`information-schema`), as if each
+built-in function was created as an external function, and:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``CATEGORY``
+    - The category of the function in :doc:`functions`, such as ``Rounding``.
+
+  * - ``SHORT_DESCRIPTION``
+    - What the function does, in a few words, as it is in the
+      :doc:`functions-index`.
+
+  * - ``LONG_DESCRIPTION``
+    - What the function does, as it is in its page of :doc:`functions` (without
+      the examples), as plain text.
+
+They're ``NULL`` for a function that's registered with ``create_function``.
+
+.. code-block:: sql
+
+  SELECT specific_name, data_type, is_deterministic, category, short_description
+  FROM vsql.functions
+  WHERE specific_name IN ('NOW_1', 'SIGN_2');
+  -- SPECIFIC_NAME: NOW_1 DATA_TYPE: TIMESTAMP WITH TIME ZONE IS_DETERMINISTIC: NO CATEGORY: Date and Time SHORT_DESCRIPTION: Wall clock time when it's called
+  -- SPECIFIC_NAME: SIGN_2 DATA_TYPE: NUMERIC IS_DETERMINISTIC: YES CATEGORY: Arithmetic SHORT_DESCRIPTION: Sign of a number: -1, 0 or 1
+
+The specific name is the name of the function and the number of the overload,
+such as ``SIGN_2``. The ``ROUTINE_CATALOG`` and ``ROUTINE_SCHEMA`` are the
+``VSQL`` schema for a function that can be called as ``VSQL.<name>``, and
+``NULL`` for a function that isn't in a schema, such as ``ABS``.
+
+A function that's part of the SQL grammar, such as ``SUBSTRING``, ``TRIM`` or
+``RANK``, has one row without a data type, external name or parameters.
+``IS_DETERMINISTIC`` is ``NO`` for one that can return a different result for
+the same arguments, such as ``CURRENT_DATE``.
+
+The FUNCTION_PARAMETERS View
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+One row for each parameter of each function in ``FUNCTIONS``, with the same
+columns as ``INFORMATION_SCHEMA.PARAMETERS``. The parameters of a function that
+vsql has beyond the SQL standard have the names in the documentation of the
+function.
+
+.. code-block:: sql
+
+  SELECT specific_name, ordinal_position, parameter_name, data_type
+  FROM vsql.function_parameters
+  WHERE specific_name = 'SPLIT_PART_1';
+  -- SPECIFIC_NAME: SPLIT_PART_1 ORDINAL_POSITION: 1 PARAMETER_NAME: STRING DATA_TYPE: CHARACTER VARYING
+  -- SPECIFIC_NAME: SPLIT_PART_1 ORDINAL_POSITION: 2 PARAMETER_NAME: DELIMITER DATA_TYPE: CHARACTER VARYING
+  -- SPECIFIC_NAME: SPLIT_PART_1 ORDINAL_POSITION: 3 PARAMETER_NAME: N DATA_TYPE: BIGINT
+
+A variadic function, which takes any number of arguments, has a last parameter
+named ``VARIADIC`` for the rest of them. The SQL standard doesn't have variadic
+functions, so it's an ``ARRAY`` without any other type information:
+
+.. code-block:: sql
+
+  SELECT ordinal_position, parameter_name, data_type
+  FROM vsql.function_parameters
+  WHERE specific_name = 'CONCAT_WS_1';
+  -- ORDINAL_POSITION: 1 PARAMETER_NAME: SEPARATOR DATA_TYPE: CHARACTER VARYING
+  -- ORDINAL_POSITION: 2 PARAMETER_NAME: VARIADIC DATA_TYPE: ARRAY

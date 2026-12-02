@@ -327,6 +327,17 @@ fn test_all_keywords() {
 	}
 }
 
+fn test_function_docs() {
+	docs := function_docs()
+	names := docs.map(it.name)
+	assert 'ABS' in names
+	assert 'SUBSTRING' in names
+	mut sorted := names.clone()
+	sorted.sort()
+	assert names == sorted
+	assert docs.all(it.category != '' && it.short_description != '' && it.long_description != '')
+}
+
 // An extension keyword can be an identifier, so it can't be reserved as well.
 fn test_extension_keywords() {
 	words := extension_keywords()

@@ -117,15 +117,17 @@ SELECT table_name, column_name FROM information_schema.view_column_usage WHERE v
 -- TABLE_NAME: T COLUMN_NAME: Y
 -- TABLE_NAME: V COLUMN_NAME: W
 
--- # A view can read the INFORMATION_SCHEMA. A routine of the VSQL schema is
--- # used by its specific name, but a standard function isn't a routine.
+-- # A view can read the INFORMATION_SCHEMA. A routine (a function that CREATE
+-- # FUNCTION registered) is used by its specific name, but a function that's
+-- # built into vsql isn't a routine.
+/* external_function CREATE FUNCTION twice(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL */
 CREATE TABLE t (x INT);
-CREATE VIEW v AS SELECT CBRT(x) AS c, ABS(x) AS a, table_name FROM t, information_schema.tables;
+CREATE VIEW v AS SELECT TWICE(x) AS w, CBRT(x) AS c, ABS(x) AS a, table_name FROM t, information_schema.tables;
 SELECT * FROM information_schema.view_routine_usage;
 SELECT table_schema, table_name, column_name FROM information_schema.view_column_usage;
 -- msg: CREATE TABLE 1
 -- msg: CREATE VIEW 1
--- TABLE_CATALOG: :memory: TABLE_SCHEMA: PUBLIC TABLE_NAME: V SPECIFIC_CATALOG: :memory: SPECIFIC_SCHEMA: VSQL SPECIFIC_NAME: CBRT_1
+-- TABLE_CATALOG: :memory: TABLE_SCHEMA: PUBLIC TABLE_NAME: V SPECIFIC_CATALOG: :memory: SPECIFIC_SCHEMA: VSQL SPECIFIC_NAME: TWICE_1
 -- TABLE_SCHEMA: INFORMATION_SCHEMA TABLE_NAME: TABLES COLUMN_NAME: TABLE_NAME
 -- TABLE_SCHEMA: PUBLIC TABLE_NAME: T COLUMN_NAME: X
 

@@ -98,7 +98,7 @@ VALUES QUOTE_IDENT('');
 -- # They're routines of the VSQL schema. QUOTE has one for each type, and it's
 -- # called with a NULL.
 VALUES ROW(VSQL.QUOTE(1), VSQL.QUOTE_IDENT('a'));
-SELECT COUNT(*), MIN(is_null_call), MAX(is_null_call) FROM information_schema.routines WHERE routine_name = 'QUOTE';
+SELECT COUNT(*), MIN(is_null_call), MAX(is_null_call) FROM vsql.functions WHERE routine_name = 'QUOTE';
 -- COL1: 1 COL2: "a"
 -- COL1: 20 COL2: NO COL3: NO
 

@@ -85,8 +85,8 @@ fn view_definition(c &CatalogConnection, table Table) Value {
 // A table is a base table or a view (including the views of the
 // INFORMATION_SCHEMA) that the query reads, but not the tables that another
 // view reads for it. A column is a column of one of those tables that the query
-// references, including with *. A routine is a routine of the VSQL schema
-// (see vsql_routines) that the query invokes. The views of the
+// references, including with *. A routine is a function that create_function
+// registered (see vsql_routines) that the query invokes. The views of the
 // INFORMATION_SCHEMA don't use anything that's described here.
 //
 // The standard only has the views of schemas that the current user owns, but

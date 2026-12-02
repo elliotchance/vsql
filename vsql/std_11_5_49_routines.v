@@ -2,47 +2,33 @@ module vsql
 
 // ISO/IEC 9075-11:2006, 5.49, ROUTINES view
 //
-// The ROUTINES view has a row for each routine of the VSQL schema (see
-// vsql_routines), which are the functions that vsql has beyond the standard.
-// There's no CREATE FUNCTION yet (T321), so there are no other routines. Each
-// one is an external FUNCTION (ROUTINE_TYPE and ROUTINE_BODY, Description, 5
-// and 7 of ISO/IEC 9075-11:2006, 6.40, ROUTINES base table), as if it had been
-// created with:
+// The ROUTINES view has a row for each SQL-invoked routine: a function that
+// CREATE FUNCTION (or create_function) registered, which is an external
+// FUNCTION in the VSQL schema (see vsql_routines). The functions that are built
+// into vsql aren't routines, so they aren't in the view (VSQL.FUNCTIONS has
+// them, see register_functions_views). Each row is described by its CREATE
+// FUNCTION:
 //
-//   CREATE FUNCTION VSQL.CBRT (DOUBLE PRECISION) RETURNS DOUBLE PRECISION
-//     SPECIFIC CBRT_1 LANGUAGE C PARAMETER STYLE GENERAL DETERMINISTIC
-//     NO SQL RETURNS NULL ON NULL INPUT EXTERNAL NAME 'CBRT'
+// - ROUTINE_TYPE is FUNCTION and ROUTINE_BODY is EXTERNAL (Description, 5 and 7
+//   of ISO/IEC 9075-11:2006, 6.40, ROUTINES base table), with its EXTERNAL
+//   NAME, LANGUAGE C (which is what vsql is compiled to, Description, 12.a) and
+//   PARAMETER STYLE SQL, the implicit style.
 //
-// That is:
+// - IS_DETERMINISTIC is NO, since a function can't be declared DETERMINISTIC
+//   (Description, 9).
 //
-// - The external name is the name of the function, and the language is C,
-//   which is what vsql is compiled to (Description, 12.a). The arguments of a
-//   built-in function are passed as values, without indicators or an SQLSTATE,
-//   which is PARAMETER STYLE GENERAL. A function that's registered with
-//   create_function is described by its CREATE FUNCTION: its EXTERNAL NAME (if
-//   it has one) and PARAMETER STYLE SQL (the implicit style).
+// - It's NO SQL, since that's the only data access that a function can have
+//   (Description, 8).
 //
-// - IS_DETERMINISTIC is NO for a function that can return a different result
-//   for the same arguments, such as NOW (Description, 9). A function that's
-//   registered with create_function (or a PostgreSQL function) is never
-//   deterministic.
-//
-// - Every function is NO SQL: a built-in function (including a PostgreSQL
-//   function) doesn't read or change any data, and a function that's
-//   registered with create_function must be NO SQL (Description, 8).
-//
-// - IS_NULL_CALL is YES for a function that returns NULL when any of its
-//   arguments is NULL, which is every built-in function except CONCAT,
-//   CONCAT_WS and the PostgreSQL ones, and NO for a function that's always
-//   called, such as one that's registered with create_function, unless it's
-//   RETURNS NULL ON NULL INPUT (Description, 10).
+// - IS_NULL_CALL is YES for RETURNS NULL ON NULL INPUT, and NO for CALLED ON
+//   NULL INPUT (Description, 10).
 //
 // - The security characteristic is IMPLEMENTATION DEFINED, since vsql doesn't
 //   have authorization identifiers yet (#732), so a routine runs the same for
 //   every user (Description, 18).
 //
-// - The routines are built into vsql, so they weren't created or altered at any
-//   time, and CREATED and LAST_ALTERED are NULL (Description, 24 and 25).
+// - Functions aren't kept in the file, so CREATED and LAST_ALTERED are NULL
+//   (Description, 24 and 25).
 //
 // - Feature T272, "Enhanced savepoint management", isn't supported, so
 //   NEW_SAVEPOINT_LEVEL is NULL (Description, 21).
@@ -61,13 +47,25 @@ module vsql
 // privilege on. There are no privileges (#732), so it has every routine.
 fn (mut catalog CatalogConnection) register_routines_view() ! {
 	c := &catalog
+	catalog.add_information_schema_table('CREATE TABLE ROUTINES (\n${routines_columns()}\n)',
+		fn [c] (mut t VirtualTable) ! {
+			for routine in t.conn.vsql_routines() {
+				t.next_values(routines_view_row(c.catalog_name, routine.specific_name, vsql_schema_name,
+					routine.func, routine.external))
+			}
+			t.done()
+		})!
+}
+
+// routines_columns are the columns of the ROUTINES view, which VSQL.FUNCTIONS
+// also has (see register_functions_view).
+fn routines_columns() string {
 	id := information_schema_sql_identifier
 	cd := information_schema_character_data
 	cn := information_schema_cardinal_number
 	yn := information_schema_yes_or_no
 	ts := information_schema_time_stamp
-	catalog.add_information_schema_table('CREATE TABLE ROUTINES (
-		SPECIFIC_CATALOG ${id} NOT NULL,
+	return '		SPECIFIC_CATALOG ${id} NOT NULL,
 		SPECIFIC_SCHEMA ${id} NOT NULL,
 		SPECIFIC_NAME ${id} NOT NULL,
 		ROUTINE_CATALOG ${id},
@@ -148,25 +146,21 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 		RESULT_CAST_SCOPE_SCHEMA ${id},
 		RESULT_CAST_SCOPE_NAME ${id},
 		RESULT_CAST_MAX_CARDINALITY ${cn},
-		RESULT_CAST_DTD_IDENTIFIER ${id}
-	)',
-		fn [c] (mut t VirtualTable) ! {
-			for routine in t.conn.vsql_routines() {
-				t.next_values(routines_view_row(c.catalog_name, routine))
-			}
-			t.done()
-		})!
+		RESULT_CAST_DTD_IDENTIFIER ${id}'
 }
 
-fn routines_view_row(catalog_name string, routine VsqlRoutine) []Value {
-	f := routine.func
+// routines_view_row is a row of the ROUTINES view (or VSQL.FUNCTIONS) for a
+// function. Its routine schema is empty for a function that isn't in a schema,
+// such as UPPER. external is the CREATE FUNCTION of a function that
+// create_function registered.
+fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f Func, routine_external ?ExternalFunction) []Value {
 	// A function that's registered by create_function is described by its
 	// CREATE FUNCTION: PARAMETER STYLE SQL (the implicit style), RETURNS NULL ON
 	// NULL INPUT or not, and its EXTERNAL NAME.
 	mut external_name := f.name
 	mut parameter_style := 'GENERAL'
 	mut called_on_null_input := f.called_on_null_input
-	if external := routine.external {
+	if external := routine_external {
 		external_name = external.external_name
 		parameter_style = 'SQL'
 		called_on_null_input = external.called_on_null_input
@@ -176,9 +170,9 @@ fn routines_view_row(catalog_name string, routine VsqlRoutine) []Value {
 	mut row := [
 		new_varchar_value(catalog_name), // SPECIFIC_CATALOG
 		new_varchar_value(vsql_schema_name), // SPECIFIC_SCHEMA
-		new_varchar_value(routine.specific_name), // SPECIFIC_NAME
-		new_varchar_value(catalog_name), // ROUTINE_CATALOG
-		new_varchar_value(vsql_schema_name), // ROUTINE_SCHEMA
+		new_varchar_value(specific_name), // SPECIFIC_NAME
+		if routine_schema == '' { null_varchar } else { new_varchar_value(catalog_name) }, // ROUTINE_CATALOG
+		if routine_schema == '' { null_varchar } else { new_varchar_value(routine_schema) }, // ROUTINE_SCHEMA
 		new_varchar_value(f.name), // ROUTINE_NAME
 		new_varchar_value('FUNCTION'), // ROUTINE_TYPE
 		null_varchar, // MODULE_CATALOG
@@ -280,27 +274,42 @@ fn variadic_data_type(catalog_name string) []Value {
 // ROUTINES view, ordered the same way, then by the ordinal position of the
 // parameter (Description, 2 of ISO/IEC 9075-11:2006, 6.31, PARAMETERS base
 // table). Every parameter is an IN parameter (Description, 4), and isn't a
-// RESULT parameter or passed AS LOCATOR (Description, 5 and 6). A built-in
-// function's parameters have names (see builtin_arg_names), and so do the
-// parameters of a function that's registered with names in its prototype
-// (Description, 7.a). Otherwise, PARAMETER_NAME is NULL (Description, 7.b).
+// RESULT parameter or passed AS LOCATOR (Description, 5 and 6). A parameter
+// has a name if it has one in the CREATE FUNCTION (Description, 7.a).
+// Otherwise, PARAMETER_NAME is NULL (Description, 7.b). There are no
+// transforms, so the from-sql and to-sql routines are NULL (Description, 8 and
+// 9).
 //
-// A variadic function, such as CONCAT, has a last parameter named VARIADIC for
-// the rest of its arguments (see Func.is_variadic). The standard doesn't have
-// variadic routines, so it's described as an ARRAY, without a maximum
-// cardinality (MAXIMUM_CARDINALITY is NULL) or any other type information. There are no transforms, so the from-sql and to-sql
-// routines are NULL (Description, 8 and 9).
+// VSQL.FUNCTION_PARAMETERS also has the parameters of the built-in functions,
+// with the names of builtin_arg_names. A variadic function, such as CONCAT,
+// has a last parameter named VARIADIC for the rest of its arguments (see
+// Func.is_variadic). The standard doesn't have variadic routines, so it's
+// described as an ARRAY, without a maximum cardinality (MAXIMUM_CARDINALITY is
+// NULL) or any other type information.
 //
 // The DTD_IDENTIFIER is the ordinal position of the parameter, since the
 // result is 0 (see ROUTINES).
 fn (mut catalog CatalogConnection) register_parameters_view() ! {
 	c := &catalog
+	catalog.add_information_schema_table('CREATE TABLE PARAMETERS (\n${parameters_columns()}\n)',
+		fn [c] (mut t VirtualTable) ! {
+			for routine in t.conn.vsql_routines() {
+				for row in parameters_view_rows(c.catalog_name, routine.specific_name, routine.func) {
+					t.next_values(row)
+				}
+			}
+			t.done()
+		})!
+}
+
+// parameters_columns are the columns of the PARAMETERS view, which
+// VSQL.FUNCTION_PARAMETERS also has (see register_functions_view).
+fn parameters_columns() string {
 	id := information_schema_sql_identifier
 	cd := information_schema_character_data
 	cn := information_schema_cardinal_number
 	yn := information_schema_yes_or_no
-	catalog.add_information_schema_table('CREATE TABLE PARAMETERS (
-		SPECIFIC_CATALOG ${id} NOT NULL,
+	return '		SPECIFIC_CATALOG ${id} NOT NULL,
 		SPECIFIC_SCHEMA ${id} NOT NULL,
 		SPECIFIC_NAME ${id} NOT NULL,
 		ORDINAL_POSITION ${cn} NOT NULL,
@@ -336,56 +345,57 @@ fn (mut catalog CatalogConnection) register_parameters_view() ! {
 		SCOPE_SCHEMA ${id},
 		SCOPE_NAME ${id},
 		MAXIMUM_CARDINALITY ${cn},
-		DTD_IDENTIFIER ${id}
-	)',
-		fn [c] (mut t VirtualTable) ! {
-			null_varchar := new_null_value(.is_varchar)
-			for routine in t.conn.vsql_routines() {
-				f := routine.func
-				parameters := f.arg_types.len + if f.is_variadic { 1 } else { 0 }
-				for i in 0 .. parameters {
-					is_variadic := i == f.arg_types.len
-					name := if is_variadic {
-						variadic_parameter_name
-					} else if i < f.arg_names.len && f.arg_names[i] != '' {
-						f.arg_names[i]
-					} else {
-						''
-					}
-					mut row := [
-						new_varchar_value(c.catalog_name), // SPECIFIC_CATALOG
-						new_varchar_value(vsql_schema_name), // SPECIFIC_SCHEMA
-						new_varchar_value(routine.specific_name), // SPECIFIC_NAME
-						new_integer_value(i + 1), // ORDINAL_POSITION
-						new_varchar_value('IN'), // PARAMETER_MODE
-						yes_or_no(false), // IS_RESULT
-						yes_or_no(false), // AS_LOCATOR
-						if name == '' { null_varchar } else { new_varchar_value(name) }, // PARAMETER_NAME
-						null_varchar, // FROM_SQL_SPECIFIC_CATALOG
-						null_varchar, // FROM_SQL_SPECIFIC_SCHEMA
-						null_varchar, // FROM_SQL_SPECIFIC_NAME
-						null_varchar, // TO_SQL_SPECIFIC_CATALOG
-						null_varchar, // TO_SQL_SPECIFIC_SCHEMA
-						null_varchar, // TO_SQL_SPECIFIC_NAME
-					]
-					row << if is_variadic {
-						variadic_data_type(c.catalog_name)
-					} else {
-						routine_data_type(c.catalog_name, f.arg_types[i])
-					}
-					row << [
-						null_varchar, // UDT_CATALOG
-						null_varchar, // UDT_SCHEMA
-						null_varchar, // UDT_NAME
-						null_varchar, // SCOPE_CATALOG
-						null_varchar, // SCOPE_SCHEMA
-						null_varchar, // SCOPE_NAME
-						new_null_value(.is_integer), // MAXIMUM_CARDINALITY
-						new_varchar_value('${i + 1}'), // DTD_IDENTIFIER
-					]
-					t.next_values(row)
-				}
-			}
-			t.done()
-		})!
+		DTD_IDENTIFIER ${id}'
+}
+
+// parameters_view_rows are the rows of the PARAMETERS view (or
+// VSQL.FUNCTION_PARAMETERS) for the parameters of a function.
+fn parameters_view_rows(catalog_name string, specific_name string, f Func) [][]Value {
+	null_varchar := new_null_value(.is_varchar)
+	mut rows := [][]Value{}
+	parameters := f.arg_types.len + if f.is_variadic { 1 } else { 0 }
+	for i in 0 .. parameters {
+		is_variadic := i == f.arg_types.len
+		name := if is_variadic {
+			variadic_parameter_name
+		} else if i < f.arg_names.len && f.arg_names[i] != '' {
+			f.arg_names[i]
+		} else {
+			''
+		}
+		mut row := [
+			new_varchar_value(catalog_name), // SPECIFIC_CATALOG
+			new_varchar_value(vsql_schema_name), // SPECIFIC_SCHEMA
+			new_varchar_value(specific_name), // SPECIFIC_NAME
+			new_integer_value(i + 1), // ORDINAL_POSITION
+			new_varchar_value('IN'), // PARAMETER_MODE
+			yes_or_no(false), // IS_RESULT
+			yes_or_no(false), // AS_LOCATOR
+			if name == '' { null_varchar } else { new_varchar_value(name) }, // PARAMETER_NAME
+			null_varchar, // FROM_SQL_SPECIFIC_CATALOG
+			null_varchar, // FROM_SQL_SPECIFIC_SCHEMA
+			null_varchar, // FROM_SQL_SPECIFIC_NAME
+			null_varchar, // TO_SQL_SPECIFIC_CATALOG
+			null_varchar, // TO_SQL_SPECIFIC_SCHEMA
+			null_varchar, // TO_SQL_SPECIFIC_NAME
+		]
+		row << if is_variadic {
+			variadic_data_type(catalog_name)
+		} else {
+			routine_data_type(catalog_name, f.arg_types[i])
+		}
+		row << [
+			null_varchar, // UDT_CATALOG
+			null_varchar, // UDT_SCHEMA
+			null_varchar, // UDT_NAME
+			null_varchar, // SCOPE_CATALOG
+			null_varchar, // SCOPE_SCHEMA
+			null_varchar, // SCOPE_NAME
+			new_null_value(.is_integer), // MAXIMUM_CARDINALITY
+			new_varchar_value('${i + 1}'), // DTD_IDENTIFIER
+		]
+		rows << row
+	}
+
+	return rows
 }

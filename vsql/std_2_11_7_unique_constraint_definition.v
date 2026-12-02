@@ -12,7 +12,7 @@ module vsql
 //
 // ISO/IEC 9075-2:2023, 4.25.3.2, Unique constraints
 
-// The name is empty when the constraint doesn't have a <constraint name
+// The name is empty when the constraint does not have a <constraint name
 // definition> (see Table.name_constraints).
 struct UniqueConstraintDefinition {
 	name            Identifier
@@ -20,16 +20,16 @@ struct UniqueConstraintDefinition {
 	is_primary_key  bool
 	characteristics ConstraintCharacteristics
 	// nulls_not_distinct is NULLS NOT DISTINCT (F292). Without a <unique null
-	// treatment> it's NULLS DISTINCT.
+	// treatment>, the constraint is NULLS DISTINCT.
 	nulls_not_distinct bool
 }
 
-// A UniqueConstraint is a UNIQUE (other than the PRIMARY KEY) of a table, with
-// the names of its columns.
+// A UniqueConstraint is a UNIQUE (not the PRIMARY KEY) of a table, with the
+// names of its columns.
 //
-// The <unique null treatment> can't be given (F292), and the implicit one is
-// implementation-defined. vsql's is NULLS DISTINCT (see
-// check_unique_constraints), so it isn't stored with the constraint.
+// Without a <unique null treatment>, the null treatment is
+// implementation-defined. In vsql, it is NULLS DISTINCT, so the file has only
+// NULLS NOT DISTINCT (see str).
 //
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 5
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, General Rules, 2.d
@@ -40,22 +40,22 @@ struct UniqueConstraint {
 	// nulls_not_distinct is UNIQUE NULLS NOT DISTINCT, where NULLs are the same
 	// as each other (see check_unique_constraints).
 	nulls_not_distinct bool
-	// is_primary_key is only true for a DEFERRABLE PRIMARY KEY, which isn't
-	// one of the Table.unique_constraints (see unique_constraints_to_check).
+	// is_primary_key is true only for a DEFERRABLE PRIMARY KEY. It is not in
+	// Table.unique_constraints (see unique_constraints_to_check).
 	is_primary_key bool
 }
 
-// str is how the constraint is stored in the file as part of the CREATE TABLE
-// (see Table.bytes).
+// str returns the constraint as the file has it in the CREATE TABLE (see
+// Table.bytes).
 fn (c UniqueConstraint) str() string {
 	null_treatment := if c.nulls_not_distinct { ' NULLS NOT DISTINCT' } else { '' }
 	return 'UNIQUE${null_treatment} (${c.columns.map(delimit_identifier(it)).join(', ')})${c.characteristics}'
 }
 
 // check_primary_key returns an error if a row with the same PRIMARY KEY as r
-// already exists in t, or might exist once another transaction finishes. It
-// must be called from inside an isolation block. A PRIMARY KEY column can't be
-// NULL (see Column.not_null).
+// is in t, or can be in t when another transaction ends. Call it only inside
+// an isolation block. A PRIMARY KEY column cannot be NULL (see
+// Column.not_null).
 //
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 6.e.i
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, General Rules, 3
@@ -84,25 +84,26 @@ fn (mut f Storage) check_primary_key(mut r Row, t Table) ! {
 	}
 }
 
-// check_unique_constraints returns an error if a row in rows has the same values
-// for the columns of a UNIQUE constraint as another row in t, or might once
-// another transaction finishes. A row with a NULL in any of the columns never
-// conflicts. The rows must have already been written, because the constraints
-// are checked once all of the rows of a statement have been written, so that
-// UPDATE t SET u = u + 1 works. A deferred constraint isn't checked (see
-// defer_check).
+// check_unique_constraints returns an error if a row in rows and a different
+// row in t have equal values for a UNIQUE constraint. It also
+// returns an error if a different row can have the same values when another
+// transaction ends. A row with a NULL in one of the columns never conflicts.
 //
-// Only the entries of the index of the constraint (see constraint_index) that
-// have the same values are read.
+// The statement must write all of its rows before it calls
+// check_unique_constraints, so that UPDATE t SET u = u + 1 works. A deferred
+// constraint is not checked (see defer_check).
+//
+// check_unique_constraints reads only the entries of the index of the
+// constraint (see constraint_index) that have the same values.
 //
 // ISO/IEC 9075-2:2023, 4.25.2, Checking of constraints
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 6.d.ii
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, General Rules, 3
 //
-// With NULLS NOT DISTINCT, a NULL is the same as another NULL, so a row with a
-// NULL conflicts with another row that has the same values, including NULLs in
-// the same columns. That's also true when every value is NULL, which is
-// implementation-defined.
+// With NULLS NOT DISTINCT, a NULL is the same as a different NULL. Thus, a row
+// with a NULL conflicts with a different row that has the same values, with
+// NULLs in the same columns. This is also true when all of the values are NULL
+// (the standard lets each implementation decide this).
 //
 // ISO/IEC 9075-2:2023, 4.25.3.2, Unique constraints
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, General Rules, 2.d
@@ -133,9 +134,9 @@ fn (mut f Storage) check_unique_list(t Table, constraints []UniqueConstraint, ro
 	}
 }
 
-// key_value is the values of the columns in a row, encoded as the types (which
-// are in the same order as the columns). It's empty if any of the values are
-// NULL.
+// key_value returns the values of the columns in a row, encoded as the types
+// (which are in the same order as the columns). The result is empty if one of
+// the values is NULL.
 fn key_value(row Row, columns []string, types []SQLType, time_zone i16) []u8 {
 	mut key := new_empty_bytes()
 	for i, column in columns {
@@ -149,10 +150,10 @@ fn key_value(row Row, columns []string, types []SQLType, time_zone i16) []u8 {
 	return key.bytes()
 }
 
-// key_type_value converts an exact numeric value, or a datetime without a time
-// zone, to the type that it's compared as in a key (see foreign_key_type). A
+// key_type_value changes an exact numeric value, or a datetime without a time
+// zone, to the type that a key uses to compare it (see foreign_key_type). A
 // datetime without a time zone is in the session time zone (time_zone, in
-// minutes). Any other value is already that type.
+// minutes). Other values already have that type.
 fn key_type_value(value Value, typ SQLType, time_zone i16) Value {
 	match value.typ.typ {
 		.is_time_without_time_zone, .is_timestamp_without_time_zone {
@@ -186,16 +187,17 @@ fn key_type_value(value Value, typ SQLType, time_zone i16) Value {
 	return value
 }
 
-// is_concurrent_write is true if another transaction is creating or deleting
-// the object, so it may or may not exist when that transaction finishes. It
-// must be called from inside an isolation block.
+// is_concurrent_write is true if a different active transaction created or
+// deleted the object. Thus, the object can be in the table or not when that
+// transaction ends. Call it only inside an isolation block.
 //
-// For a REPEATABLE READ transaction, it's also true when another transaction
-// created or deleted it after the snapshot was taken (first committer wins).
-// Otherwise, a change to a row that it can't see (or can still see after it
-// was deleted) would be lost, or a constraint would be checked against rows
-// that aren't the latest, which isn't allowed at any isolation level
-// (ISO/IEC 9075-2:2023, 4.43.4, Isolation levels of SQL-transactions).
+// For a REPEATABLE READ transaction, it is also true when a different
+// transaction created or deleted the object after the snapshot (first
+// committer wins). If not, the transaction can change a row without the
+// latest change to it (or a row that a different transaction deleted), and
+// that latest change is lost. Also, a constraint check can use rows that are
+// not the latest. No isolation level permits this (ISO/IEC 9075-2:2023, 4.43.4,
+// Isolation levels of SQL-transactions).
 fn (mut f Storage) is_concurrent_write(object PageObject) bool {
 	if f.snapshot_isolation {
 		return (object.tid != f.transaction_id

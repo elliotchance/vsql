@@ -15,6 +15,10 @@ invalid time zone displacement value | tn | files: /vsql/std_2_24_1_sqlstate.v /
 # A term of the SQL standard for the offset of a time zone from UTC.
 time zone displacement, time zone displacements | tn
 
+# Terms of the SQL standard for referential constraints.
+referencing table, referencing tables, referencing column, referencing columns, referencing row, referencing rows | tn
+matching row, matching rows, unique matching row, unique matching rows | tn
+
 # DESC in CREATE INDEX and ORDER BY.
 descending order | tn
 

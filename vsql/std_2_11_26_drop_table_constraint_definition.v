@@ -4,8 +4,8 @@ module vsql
 //
 // This file contains DROP CONSTRAINT, which removes a constraint from a table.
 
-// The behavior is RESTRICT when it's not provided (the standard requires it),
-// like DROP TABLE.
+// The standard requires CASCADE or RESTRICT. Without it, the behavior is
+// RESTRICT, like DROP TABLE.
 struct DropTableConstraintDefinition {
 	name     Identifier
 	behavior string // CASCADE or RESTRICT
@@ -13,14 +13,15 @@ struct DropTableConstraintDefinition {
 
 // execute drops the constraint, which must be a constraint of the table. A
 // FOREIGN KEY depends on the PRIMARY KEY or UNIQUE that has its referenced
-// columns, so with RESTRICT that can't be dropped, and CASCADE drops the
-// FOREIGN KEY too.
+// columns. With RESTRICT, you cannot drop that PRIMARY KEY or UNIQUE. CASCADE
+// also drops the FOREIGN KEY.
 //
-// The NOT NULL of a column in the PRIMARY KEY or an identity column can't be
-// dropped. Dropping the PRIMARY KEY doesn't drop the NOT NULL of its columns,
-// because they're separate constraints (see check_constraints_view_rows). The rows are moved, because they're stored by
-// their PRIMARY KEY, and they're written again when a NOT NULL is dropped (see
-// replace_table_definition).
+// You cannot drop the NOT NULL of a column in the PRIMARY KEY, or of an
+// identity column. DROP CONSTRAINT of the PRIMARY KEY does not drop the NOT
+// NULL of its columns, because they are different constraints (see
+// check_constraints_view_rows). When vsql drops a PRIMARY KEY that is not
+// DEFERRABLE, the rows move, because the PRIMARY KEY is their key. When vsql
+// drops a NOT NULL, it writes the rows again (see replace_table_definition).
 //
 // ISO/IEC 9075-2:2023, 11.26, <drop table constraint definition>, Syntax Rules, 2, 3, 11.a, 11.d and 13.a
 // ISO/IEC 9075-2:2023, 11.26, <drop table constraint definition>, General Rules, 1.b and 6 to 8
@@ -102,9 +103,10 @@ fn (d DropTableConstraintDefinition) execute(mut conn Connection, mut catalog Ca
 }
 
 // drop_dependent_foreign_keys drops the FOREIGN KEYs that reference the unique
-// columns of table, which are being dropped from its new definition (new_table),
-// and returns new_table without them (a FOREIGN KEY of the table itself can be
-// dependent). With RESTRICT, it's an error if there are any.
+// columns of table. The new definition (new_table) does not have the PRIMARY
+// KEY or UNIQUE of these columns. drop_dependent_foreign_keys returns new_table
+// without the dependent FOREIGN KEYs (a FOREIGN KEY of the table itself can be
+// dependent). With RESTRICT, a dependent FOREIGN KEY is an error.
 fn (mut f Storage) drop_dependent_foreign_keys(table Table, new_table Table, unique_columns []string, behavior string, name string) !Table {
 	mut sorted := unique_columns.clone()
 	sorted.sort()
@@ -114,7 +116,7 @@ fn (mut f Storage) drop_dependent_foreign_keys(table Table, new_table Table, uni
 		return key.referenced_table.storage_id() == table.name.storage_id() && columns == sorted
 	}
 
-	// The tables are sorted so that they're always changed in the same order.
+	// vsql sorts the tables, so it always changes them in the same order.
 	mut result := new_table
 	mut names := f.tables.keys()
 	names.sort()

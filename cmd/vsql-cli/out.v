@@ -102,7 +102,8 @@ struct OutOptions {
 	no_schema            bool
 }
 
-// check is an error for the flags that can't be used together.
+// check returns an error for a flag value that is not valid, or for flags that
+// you cannot use together.
 fn (o OutOptions) check() ! {
 	if o.format !in ['sql', 'csv', 'tsv', 'json'] {
 		return error('-format must be sql, csv, tsv or json')
@@ -158,8 +159,8 @@ fn (o OutOptions) check() ! {
 }
 
 fn out_command(cmd cli.Command) ! {
-	// The flags after the file are moved before it (see flags_first), so
-	// anything else after the file would be ignored.
+	// vsql moves the flags after the file to before it (see flags_first). Thus,
+	// out_command would ignore any other argument after the file.
 	if cmd.args.len > 1 {
 		return error('unexpected arguments after the file: ${cmd.args[1..].join(' ')}')
 	}
@@ -190,8 +191,8 @@ fn out_command(cmd cli.Command) ! {
 		return
 	}
 
-	// The file is only replaced once it's all written, so a failed export doesn't
-	// leave part of one behind.
+	// Replace the file only after vsql writes all of the export. Thus, an
+	// export that fails does not leave a part of a file.
 	temp := '${options.file}.${os.getpid()}.tmp'
 	mut file := os.create(temp)!
 	options.write(mut db, mut file) or {
@@ -203,7 +204,8 @@ fn out_command(cmd cli.Command) ! {
 	os.mv(temp, options.file)!
 }
 
-// write is the export.
+// write writes the export to w: a dump for sql, or the rows of -query for csv,
+// tsv or json.
 fn (o OutOptions) write(mut db vsql.Connection, mut w os.File) ! {
 	if o.format == 'sql' {
 		db.dump(mut w,
@@ -235,9 +237,9 @@ fn (o OutOptions) write(mut db vsql.Connection, mut w os.File) ! {
 	w.write(sb)!
 }
 
-// run_out_query runs a query, each "?" gets its value from the environment: P1
-// for the first, P2 for the second and so on. A value is a string, or NULL if
-// it's \N.
+// run_out_query runs a query. Each "?" gets its value from an environment
+// variable: P1 for the first, P2 for the second, and continues in that
+// sequence. A value is a string, or NULL if it is \N.
 fn run_out_query(mut db vsql.Connection, query string) !vsql.Result {
 	if vsql.split_statements(query).len != 1 {
 		return error('-query must be a single query')
@@ -268,9 +270,9 @@ fn run_out_query(mut db vsql.Connection, query string) !vsql.Result {
 	return prepared.query(params)!
 }
 
-// write_delimited writes CSV or TSV (RFC 4180, with \r\n for CSV and \n for TSV).
-// A string that's the same as null_value (or empty) is quoted to tell it apart
-// from NULL.
+// write_delimited writes CSV or TSV (RFC 4180, with \r\n for CSV and \n for
+// TSV). A string that is empty, or the same as null_value, has quotes, so that
+// it is different from NULL.
 fn write_delimited(mut sb strings.Builder, result vsql.Result, names []string, delimiter u8, column_names bool, null_value string) !int {
 	eol := if delimiter == `,` { '\r\n' } else { '\n' }
 	sep := delimiter.ascii_str()
@@ -295,8 +297,9 @@ fn write_delimited(mut sb strings.Builder, result vsql.Result, names []string, d
 	return total_rows
 }
 
-// delimited_field is quoted if it's empty or the same as null_value, or has the
-// delimiter, a quote or new line, or white space at either end.
+// delimited_field returns s, with quotes if s is empty or the same as
+// null_value. s also gets quotes if it contains the delimiter, a quote, a CR or
+// an LF, or if it starts or ends with white space.
 fn delimited_field(s string, delimiter string, null_value string) string {
 	if s == '' || s == null_value || s.contains_any('${delimiter}"\r\n') || s != s.trim_space() {
 		return '"${s.replace('"', '""')}"'
@@ -305,10 +308,11 @@ fn delimited_field(s string, delimiter string, null_value string) string {
 	return s
 }
 
-// write_json writes an array with an object for each row, and returns the number
-// of rows. When pretty is true, each value is on its own line (indented),
-// otherwise the array is on one line. When column_names is false, each row is an
-// array of its values instead, which is on its own line when pretty is true.
+// write_json writes an array with an object for each row, and returns the
+// number of rows. When pretty is true, each value is on its own line
+// (indented), otherwise the array is on one line. When column_names is false,
+// each row is an array of its values instead, which is on its own line when
+// pretty is true.
 fn write_json(mut sb strings.Builder, result vsql.Result, names []string, pretty bool, column_names bool) !int {
 	mut rows := []string{}
 	for row in result {
@@ -341,9 +345,13 @@ fn write_json(mut sb strings.Builder, result vsql.Result, names []string, pretty
 	return rows.len
 }
 
-// json_value is a number for an integer, true or false for a BOOLEAN (UNKNOWN
-// is null) and a string for anything else, as it's shown in a result. A
-// DECIMAL or floating-point number is a string so that it's exact.
+// json_value returns the JSON for a value:
+//
+// - A number for an integer.
+// - true or false for a BOOLEAN (UNKNOWN is null).
+// - null for a NULL.
+// - A string for all other values, in the form of a result. Thus, a DECIMAL or
+//   floating-point number is a string, so that it is exact.
 fn json_value(value vsql.Value) string {
 	if value.is_null {
 		return 'null'

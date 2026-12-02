@@ -94,14 +94,14 @@ fn bench_command(cmd cli.Command) ! {
 		return speedtest1(file, if size > 0 { size } else { 10 }, isolation)
 	}
 
-	// tpc-b-oltp and tpc-b-check need the rows that tpc-b-setup inserted, which
-	// a new in-memory database wouldn't have.
+	// tpc-b-oltp and tpc-b-check need the rows that tpc-b-setup inserted. A new
+	// in-memory database does not have these rows.
 	if !setup && !big && file == ':memory:' {
 		return error('-suite ${suite} needs a -file that -suite tpc-b-setup created')
 	}
 
-	// The largest value of the big suite is 10 MiB, so at least 10 MiB means at
-	// least one whole value is always inserted.
+	// The largest value of the big suite is 10 MiB. A size of 10 MiB or more
+	// makes sure that the suite always inserts one or more whole values.
 	if big && size > 0 && size < 10 {
 		return error('-size must be at least 10 (MiB) for -suite big')
 	}
@@ -123,9 +123,9 @@ fn bench_command(cmd cli.Command) ! {
 		benchmark.read_size()!
 	}
 
-	// The output is one "name=value" line for each setting and result, so it
-	// can be read by people, and by a shell (with source). The "#" lines are
-	// headings (and comments to a shell).
+	// The output is one "name=value" line for each setting and result, so
+	// people can read it, and a shell can read it (with source). The "#" lines
+	// are headings (and comments to a shell).
 	println('# vsql bench')
 	print_value('build_version', vsql.build_version())
 	print_value('build_commit', vsql.build_commit())

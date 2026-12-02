@@ -45,7 +45,7 @@ fn version_command(cmd cli.Command) ! {
 	}
 }
 
-// shell_variable is an SQL-implementation information item as a line that a
+// shell_variable returns an item of SQL_IMPLEMENTATION_INFO as a line that a
 // POSIX shell can run, such as "VSQL_BUILD_DATE='2026-11-12'". The variable is
 // empty when the item has no value.
 fn shell_variable(name string, value ?string) string {

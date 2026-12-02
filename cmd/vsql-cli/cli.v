@@ -77,8 +77,8 @@ fn cli_command(cmd cli.Command) ! {
 		return error('-null needs -format table, csv, tsv or sqlite')
 	}
 
-	// Connecting before the first statement shows a problem with the file
-	// straight away.
+	// Connect before the first statement, so that a problem with the file shows
+	// immediately.
 	agent.connect_default()!
 
 	if execute.len > 0 {
@@ -96,8 +96,8 @@ fn cli_command(cmd cli.Command) ! {
 		reader.close()
 	}
 	for {
-		// An empty string means there is no more input. This happens when the
-		// statements are being fed through a pipe like:
+		// An empty string means there is no more input. This occurs when the
+		// statements come through a pipe, such as:
 		//
 		//   echo "VALUES CURRENT_CATALOG;" | vsql cli
 		line := reader.read_line(if unfinished == '' { 'vsql> ' } else { '   -> ' })
@@ -106,8 +106,8 @@ fn cli_command(cmd cli.Command) ! {
 			break
 		}
 
-		// When running on Docker, ctrl+C doesn't always get passed through. Also,
-		// this provides another text based way to break out of the shell.
+		// In Docker, ctrl+C does not always get to vsql. Also, "exit" is a text
+		// command that stops the shell.
 		if unfinished == '' && line.trim_space() == 'exit' {
 			break
 		}
@@ -123,14 +123,16 @@ fn cli_command(cmd cli.Command) ! {
 	}
 	reader.close()
 
-	// A statement without a semicolon at the end of the input is a syntax error.
+	// A statement without a semicolon at the end of the input is a syntax
+	// error.
 	if unfinished != '' {
 		run_direct(mut agent, unfinished, autocommit, options)
 	}
 
-	// Without autocommit, an SQL-transaction that is still active at the end is
-	// committed. If the shell stops any other way (such as with ctrl+C), or a
-	// START TRANSACTION isn't finished with autocommit, it's rolled back.
+	// Without autocommit, vsql commits an SQL-transaction that is still active
+	// at the end. vsql rolls it back if the shell stops in a different way
+	// (such as with ctrl+C), or if autocommit is on and a START TRANSACTION is
+	// not finished.
 	//
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 3.a
 	agent.close(!autocommit) or { print_error('Error', err) }
@@ -218,8 +220,8 @@ struct ResultOptions {
 	null_value   string
 }
 
-// print_result prints the rows of a result as it's set by -format, and returns
-// the number of rows.
+// print_result prints the rows of a result in the format of -format, and
+// returns the number of rows.
 fn print_result(result vsql.Result, options ResultOptions) !int {
 	if options.format == 'table' {
 		return print_table(result, options.column_names, options.null_value)
@@ -245,9 +247,9 @@ fn print_result(result vsql.Result, options ResultOptions) !int {
 }
 
 // print_sqlite prints the rows of a result like the list mode of sqlite3, and
-// returns the number of rows. The values are separated by | without padding or
-// quotes, so it's shorter than a table but a value with a | in it can't be told
-// apart:
+// returns the number of rows. A | separates the values, with no padding or
+// quotes. Thus, the output is shorter than a table, but a | in a value looks
+// the same as a separator:
 //
 //   NAME|PRICE
 //   Bagel|2.25
@@ -329,8 +331,8 @@ fn print_table(result vsql.Result, column_names bool, null_value string) !int {
 	return rows.len
 }
 
-// table_line pads each cell to the width of its column. The last cell isn't
-// padded on the right, so that lines don't end with spaces.
+// table_line pads each cell to the width of its column. It does not pad the
+// last cell on the right, so that lines do not end with spaces.
 fn table_line(cells []string, widths []int, right_align []bool) string {
 	mut padded := []string{}
 	for i, cell in cells {

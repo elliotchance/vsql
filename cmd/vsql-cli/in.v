@@ -75,8 +75,8 @@ fn register_in_command(mut cmd cli.Command) {
 	cmd.add_command(in_cmd)
 }
 
-// in_format is the format of the input, from the extension of its file if it's
-// not given.
+// in_format returns the format of the input. If format is empty, the extension
+// of file gives the format (csv, tsv or json). Any other extension gives sql.
 fn in_format(format string, file string) !string {
 	if format !in ['', 'sql', 'csv', 'tsv', 'json'] {
 		return error('-format must be sql, csv, tsv or json')
@@ -120,7 +120,8 @@ fn in_command(cmd cli.Command) ! {
 		return error('-table is needed for ${format}')
 	}
 
-	// The database is checked before waiting for stdin.
+	// Open the database first, so that an error shows before the command waits
+	// for stdin.
 	mut db := vsql.open(cmd.args[0]) or { return err }
 	db.close()
 	mut input := if file != '' { os.open(file)! } else { os.stdin() }

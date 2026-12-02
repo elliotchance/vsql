@@ -1,7 +1,7 @@
 module main
 
-// Terminal isn't used on Windows. The console already lets a line be edited,
-// and has a history, when reading plain lines.
+// Terminal is not used on Windows. When vsql reads plain lines, the console
+// already lets the user edit a line, and it has a history.
 struct Terminal {}
 
 fn can_edit_lines() bool {

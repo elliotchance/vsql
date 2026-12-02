@@ -2,37 +2,37 @@ module main
 
 import os
 
-// LineReader reads the lines typed at the vsql> prompt. In a terminal, the line
-// can be edited and the up and down keys go through the statements entered
-// before. Otherwise (such as when the input is piped), plain lines are read, so
-// scripts work the same.
+// LineReader reads the lines that the user types at the vsql> prompt. In a
+// terminal, the user can edit the line, and the up and down keys go through the
+// statements that the user typed before. In other cases (such as input from a
+// pipe), LineReader reads plain lines, so scripts work the same.
 struct LineReader {
 mut:
 	terminal Terminal
 	is_tty   bool
 	// entry is the lines typed since the last finished statement.
 	entry []string
-	// history_file is open (to append) when the history file can be written,
-	// and last_entry is the last entry in the history.
+	// history_file is open (to append) when vsql can write to the history file.
+	// last_entry is the last entry in the history.
 	history_file ?os.File
 	last_entry   string
 }
 
-// default_history_path is the history file when -history isn't given, so that
-// every session of the same user shares the history.
+// default_history_path is the history file when there is no -history. Thus,
+// all of the sessions of the same user share the history.
 fn default_history_path() string {
 	return os.join_path(os.home_dir(), '.vsql_history')
 }
 
 // new_line_reader returns a LineReader. In a terminal, the history starts with
-// the entries in the history file (so up starts with the last one), and each
-// statement is appended to the file, which is created if it doesn't exist. The
-// history file isn't used when the input isn't a terminal, so scripts don't
-// fill it.
+// the entries in the history file (so up starts with the last entry). Each
+// statement is added to the end of the file, and the file is created if it does
+// not exist. When the input is not a terminal, the history file is not used, so
+// scripts do not fill it.
 //
-// If the file can't be read or written, a warning is printed and the session
-// goes on without it. It's only tried once, so the shell has to be restarted
-// after fixing it.
+// If vsql cannot read or write the file, it prints a warning and the session
+// continues without the file. vsql tries only one time, so you must start the
+// shell again after you correct the problem.
 fn new_line_reader(history_path string) LineReader {
 	mut r := LineReader{
 		is_tty: can_edit_lines()
@@ -62,8 +62,8 @@ fn new_line_reader(history_path string) LineReader {
 	return r
 }
 
-// read_line prints the prompt and returns the next line with its line ending,
-// or an empty string at the end of the input.
+// read_line prints the prompt and returns the next line with its "\n" at the
+// end, or an empty string at the end of the input.
 fn (mut r LineReader) read_line(prompt string) string {
 	if r.is_tty {
 		line := r.terminal.read_line(prompt) or { return '' }
@@ -76,9 +76,9 @@ fn (mut r LineReader) read_line(prompt string) string {
 	return os.get_raw_line()
 }
 
-// end_statement is called when the input so far doesn't end with an unfinished
-// statement. The lines since the last time become one entry in the history, so
-// a statement over many lines is recalled as one line.
+// end_statement is called when the input until now does not end with an
+// unfinished statement. The lines since the last call become one entry in the
+// history. Thus, the history shows a statement on many lines as one line.
 fn (mut r LineReader) end_statement() {
 	if r.entry.len == 0 {
 		return
@@ -98,8 +98,8 @@ fn (mut r LineReader) end_statement() {
 	}
 }
 
-// add_history adds an entry to the history, unless it's the same as the last
-// one.
+// add_history adds an entry to the history, but not when it is the same as the
+// last entry.
 fn (mut r LineReader) add_history(entry string) {
 	if entry == r.last_entry {
 		return
@@ -109,7 +109,7 @@ fn (mut r LineReader) add_history(entry string) {
 }
 
 // close closes the history file and puts the terminal back to how it was
-// before the first line was read. It can be called more than once.
+// before the first line. You can call it more than one time.
 fn (mut r LineReader) close() {
 	if mut f := r.history_file {
 		f.close()

@@ -1,11 +1,13 @@
-// Loading SQL that's written for another database, see "vsql in -compat" in
-// docs/cli.rst. It's not a parser for the other database. It only handles the
-// quoting of names and the start of each statement, and vsql parses the result.
+// in_compat.v loads SQL that is written for a different database (see
+// "vsql in -compat" in docs/cli.rst). It is not a parser for the other
+// database. It changes only the quotes of names, some data types, and some
+// statements (from their first words). Then vsql parses the result.
 module main
 
 import strings
 
-// SqliteTable is a table created by the file, for its INSERTs.
+// SqliteTable is a table that the file creates. Its columns are necessary to
+// translate the INSERTs into the table.
 struct SqliteTable {
 	columns    []string
 	timestamps map[string]bool
@@ -15,12 +17,12 @@ struct SqliteTable {
 struct SqliteCompat {
 mut:
 	tables map[string]SqliteTable
-	// foreign_keys are run at the end, since they can refer to a table that's
-	// created later and the rows can be in any order.
+	// foreign_keys run at the end, because they can refer to a table that the
+	// file creates later, and the rows can be in any order.
 	foreign_keys []ImportStatement
-	// indexes are run at the end, before foreign_keys, see ImportSql.translated.
+	// indexes run at the end, before foreign_keys (see ImportSql.translated).
 	indexes []ImportStatement
-	// line is the line of the statement being translated.
+	// line is the line of the statement that translate changes.
 	line int
 }
 
@@ -30,8 +32,8 @@ const sqlite_types = {
 	'DATETIME': 'TIMESTAMP(0) WITHOUT TIME ZONE'
 }
 
-// sqlite_end_of_quote is the position after a quoted name or string that starts at
-// i. A doubled quote is part of it, and a [name] has no way to have a ].
+// sqlite_end_of_quote returns the position after the quoted name or string that
+// starts at i. A doubled quote is a part of it. A [name] cannot contain a ].
 fn sqlite_end_of_quote(s string, i int) int {
 	close := if s[i] == `[` { `]` } else { s[i] }
 	mut j := i + 1
@@ -49,10 +51,10 @@ fn sqlite_end_of_quote(s string, i int) int {
 	return s.len
 }
 
-// sqlite_normalize removes the comments, and makes every quoted name upper case
-// with double quotes. A name isn't case sensitive in SQLite, so it can be written
-// differently in each place. A name that isn't quoted is already upper case to
-// vsql, so they all end up as the same name.
+// sqlite_normalize removes the comments. It also changes each quoted name to
+// upper case, in double quotes. A name is not case sensitive in SQLite, so a
+// file can write it differently in each place. A name that has no quotes is
+// already upper case in vsql, so all of the forms become the same name.
 fn sqlite_normalize(stmt string) string {
 	mut sb := strings.new_builder(stmt.len)
 	mut i := 0
@@ -86,12 +88,13 @@ fn sqlite_normalize(stmt string) string {
 	return sb.str().trim_space()
 }
 
-// sqlite_key is a name, to compare it.
+// sqlite_key returns a name (with or without double quotes) in a form that you
+// can compare.
 fn sqlite_key(word string) string {
 	return word.trim('"').replace('""', '"').to_upper()
 }
 
-// sqlite_split splits text on the commas that aren't in parentheses or quotes.
+// sqlite_split splits text on the commas that are not in parentheses or quotes.
 fn sqlite_split(text string) []string {
 	mut items := []string{}
 	mut depth := 0
@@ -118,7 +121,8 @@ fn sqlite_split(text string) []string {
 	return items
 }
 
-// sqlite_parens is the position of a "(" that isn't in quotes, and of its ")".
+// sqlite_parens returns the position of the first "(" that is not in quotes,
+// and the position of its ")".
 fn sqlite_parens(text string, from int) ?(int, int) {
 	mut open := -1
 	mut depth := 0
@@ -146,14 +150,18 @@ fn sqlite_parens(text string, from int) ?(int, int) {
 	return none
 }
 
-// after_word is the position after the first time a word is in sql, in any case.
+// after_word returns the position after the first occurrence of word (which is
+// upper case) in query, in any letter case. It returns 0 when query does not
+// contain word.
 fn after_word(query string, word string) int {
 	index := query.to_upper().index(word) or { return 0 }
 
 	return index + word.len
 }
 
-// translate is what to run for a statement of the file.
+// translate returns the statements to run for a statement of the file. It
+// removes PRAGMA, changes BEGIN and END, and changes CREATE TABLE and INSERT
+// (see create_table and insert).
 fn (mut c SqliteCompat) translate(stmt string) []ImportStatement {
 	query := sqlite_normalize(stmt)
 	words := top_level_words(query)
@@ -194,7 +202,9 @@ fn (mut c SqliteCompat) translate(stmt string) []ImportStatement {
 	}]
 }
 
-// create_table changes the types and moves the FOREIGN KEYs to the end of the file.
+// create_table changes the data types (see sqlite_types) and moves the
+// FOREIGN KEYs to the end of the file. It also keeps the columns of the table
+// for insert.
 fn (mut c SqliteCompat) create_table(query string, name string) string {
 	open, close := sqlite_parens(query, 0) or { return query }
 	mut items := []string{}
@@ -234,9 +244,9 @@ fn (mut c SqliteCompat) create_table(query string, name string) string {
 	return '${query[..open + 1]}${items.join(', ')}${query[close..]}'
 }
 
-// insert changes the strings for a DATETIME column, which aren't converted by
-// themselves, into TIMESTAMP literals. Without columns, the values are in the order
-// of the columns of the table.
+// insert changes the strings for a DATETIME column into TIMESTAMP literals,
+// because vsql does not convert them automatically. If the INSERT has no
+// column names, the values are in the order of the columns of the table.
 fn (c &SqliteCompat) insert(query string, name string) string {
 	table := c.tables[sqlite_key(name)] or { return query }
 	if table.timestamps.len == 0 {
@@ -289,8 +299,8 @@ fn (c &SqliteCompat) insert(query string, name string) string {
 	return sb.str()
 }
 
-// sqlite_timestamp is a string as it's needed for a TIMESTAMP literal. SQLite also
-// allows a date on its own, or a T before the time.
+// sqlite_timestamp returns a string in the form of a TIMESTAMP literal. SQLite
+// also lets a value be only a date, or have a T before the time.
 fn sqlite_timestamp(literal string) string {
 	value := literal.trim("'")
 	if value.len == 10 {

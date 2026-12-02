@@ -1,8 +1,8 @@
 // speedtest1.v is a port of the "main" test set of speedtest1 from SQLite
 // (test/speedtest1.c), which is in the public domain. Each test uses the same
-// tables, row counts and generated values, and is numbered the same, so that
-// the results can be lined up with the same test on SQLite. The differences are
-// described in docs/benchmark.rst.
+// tables, row counts and generated values as SQLite, and has the same number.
+// Thus, you can compare each result with the same test on SQLite. The
+// differences are in docs/benchmark.rst.
 
 module main
 
@@ -12,11 +12,14 @@ import vsql
 struct Speedtest1 {
 mut:
 	conn &vsql.Connection
-	// size is the same as --size. There are 500 * size rows in most of the tables.
+	// size is the same as --size. There are 500 * size rows in most of the
+	// tables.
 	size int
-	// isolation_level is used to start each transaction, unless it's empty.
+	// isolation_level is the isolation level that starts each transaction. If
+	// it is empty, START TRANSACTION has no level.
 	isolation_level string
-	// x and y are the state of random, which starts again for each test.
+	// x and y are the state of random. Each test sets them to the same start
+	// values (see begin_test).
 	x u32
 	y u32
 	// The current test.
@@ -272,10 +275,10 @@ fn (mut s Speedtest1) test_deletes() ! {
 	s.end_test()
 }
 
-// 310 joins four tables on their PRIMARY KEYs and an index, and 320 is a subquery
-// for each row. SQLite's 310 lists the tables after FROM and joins them in the
-// WHERE, which vsql would run as a cross join of all four tables, so it's written
-// with JOIN ... ON instead.
+// 310 joins four tables on their PRIMARY KEYs and an index, and 320 is a
+// subquery for each row. SQLite's 310 lists the tables after FROM and joins
+// them in the WHERE. vsql would run that as a cross join of all four tables, so
+// this 310 uses JOIN ... ON.
 fn (mut s Speedtest1) test_joins() ! {
 	sz := s.size * 500
 	n := sz / 5
@@ -297,8 +300,8 @@ fn (mut s Speedtest1) test_joins() ! {
 	s.end_test()
 }
 
-// 400-520: REPLACE (an UPDATE that's followed by an INSERT if there was no row),
-// and lookups on a PRIMARY KEY.
+// 400-520: REPLACE (an UPDATE, and then an INSERT if there was no row), and
+// lookups on a PRIMARY KEY.
 fn (mut s Speedtest1) test_replace() ! {
 	sz := s.size * 700
 	maxb := roundup_allones(u32(sz / 3))
@@ -413,8 +416,10 @@ fn (mut s Speedtest1) random() u32 {
 	return s.x ^ s.y
 }
 
-// swizzle reverses the low bits of n, for as many bits as there are in limit, so
-// that 1 to limit come out of order, but only once each.
+// swizzle reverses the low bits of n, for the number of bits in limit. When
+// limit is one less than a power of two (see roundup_allones), each number from
+// 0 to limit gives a different number from 0 to limit. Thus, the numbers come
+// out in a different order, but each number comes out only one time.
 fn swizzle(n u32, limit u32) u32 {
 	mut input := n
 	mut remaining := limit
@@ -427,8 +432,8 @@ fn swizzle(n u32, limit u32) u32 {
 	return out
 }
 
-// roundup_allones returns the smallest number that's at least limit, and is one
-// less than a power of two.
+// roundup_allones returns the smallest number that is one less than a power of
+// two, and not less than limit.
 fn roundup_allones(limit u32) u32 {
 	mut m := u32(1)
 	for m < limit {
@@ -476,7 +481,7 @@ fn numbername(n u32) string {
 	return parts.join(' ')
 }
 
-// est_square_root returns about the square root of x.
+// est_square_root returns an approximate square root of x (an integer).
 fn est_square_root(x int) int {
 	mut y0 := x / 2
 	for _ in 0 .. 10 {

@@ -1164,6 +1164,29 @@ pub fn extension_keywords() []string {
 		'TIMEOUT', 'VACUUM', 'VIRTUAL']
 }
 
+// all_keywords are every key word, sorted by name and without duplicates: the
+// reserved words (see reserved_words), the non-reserved words of the SQL
+// standard (such as NAME and SCHEMA), and the key words of vsql extensions (see
+// extension_keywords). Only the reserved words need quotes to be a name. A
+// regular identifier can be any of the others, so they are for display, such
+// as to highlight SQL.
+//
+// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>
+pub fn all_keywords() []string {
+	mut all := reserved_words()
+	all << non_reserved_word_names
+	all << extension_keywords()
+	all.sort()
+	mut words := []string{}
+	for word in all {
+		if words.len == 0 || words.last() != word {
+			words << word
+		}
+	}
+
+	return words
+}
+
 // multi_operator_token returns the token of an operator with two characters, or
 // 0 if a and b aren't one.
 fn multi_operator_token(a u8, b u8) int {

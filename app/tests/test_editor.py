@@ -25,23 +25,25 @@ def test_choose_table(ui):
 
 
 def test_highlight(ui):
-    # The editor colors reserved words (but not non-reserved words like NAME),
-    # strings, numbers and comments as it's typed.
+    # The editor colors key words (even non-reserved words like NAME, which
+    # can also be a name, but not one-letter ones like T), strings, numbers and
+    # comments as it's typed.
     ui.new_tab()
     ui.editor.fill("select name, 'it''s', 1.5e3 FROM t -- done")
-    expect(ui.highlighted.locator('.kw')).to_have_text(['select', 'FROM'])
+    expect(ui.highlighted.locator('.kw')).to_have_text(['select', 'name', 'FROM'])
     expect(ui.highlighted.locator('.str')).to_have_text(["'it''s'"])
     expect(ui.highlighted.locator('.num')).to_have_text(['1.5e3'])
     expect(ui.highlighted.locator('.com')).to_have_text(['-- done'])
 
 
 def test_highlight_extension_keywords(ui):
-    # The words of vsql extensions are colored, but they aren't reserved so a
-    # name doesn't need quotes.
+    # The words of vsql extensions and the non-reserved words are colored, but
+    # they aren't reserved so a name doesn't need quotes.
     ui.new_tab()
-    ui.editor.fill("select name from t limit 1")
-    expect(ui.highlighted.locator('.kw')).to_have_text(['select', 'from', 'limit'])
+    ui.editor.fill("select x from t limit 1; drop schema s cascade")
+    expect(ui.highlighted.locator('.kw')).to_have_text(['select', 'from', 'limit', 'drop', 'schema', 'cascade'])
     assert ui.page.evaluate("toName('limit')") == 'LIMIT'
+    assert ui.page.evaluate("toName('schema')") == 'SCHEMA'
     assert ui.page.evaluate("toName('select')") == '"SELECT"'
 
 

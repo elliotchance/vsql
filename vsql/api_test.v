@@ -309,6 +309,24 @@ fn test_reserved_words() {
 	assert words == sorted
 }
 
+// Every key word, reserved or not, sorted and without duplicates.
+fn test_all_keywords() {
+	words := all_keywords()
+	assert 'SELECT' in words
+	assert 'NAME' in words
+	assert 'SCHEMA' in words
+	assert 'VACUUM' in words
+	assert 'LIMIT' in words
+	assert reserved_words().all(it in words)
+	assert extension_keywords().all(it in words)
+	mut sorted := words.clone()
+	sorted.sort()
+	assert words == sorted
+	for i in 1 .. words.len {
+		assert words[i] != words[i - 1]
+	}
+}
+
 // An extension keyword can be an identifier, so it can't be reserved as well.
 fn test_extension_keywords() {
 	words := extension_keywords()

@@ -16,9 +16,10 @@ fn test_catalog_added_during_transaction() ! {
 	assert false
 }
 
-// An isolation block inside another one (such as the identity value when
-// dropping a table, or NEXT VALUE FOR) is part of the same implicit
-// transaction, so no transaction is left active after each statement (#657).
+// An isolation block inside a different isolation block is part of the same
+// implicit transaction. Examples are NEXT VALUE FOR, and the identity column
+// of a table that DROP TABLE removes. Thus no transaction stays active after
+// each statement (#657).
 fn test_no_active_transactions_after_autocommit() ! {
 	mut db := open(':memory:')!
 	db.query('CREATE SEQUENCE s')!

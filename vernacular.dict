@@ -2,6 +2,9 @@
 # technical noun (tn), so it's one noun for every rule. See the "Dictionaries"
 # section of vernacular's README for the format.
 
+# Object types of the "File Format" docs.
+retained version object | tn | files: /vsql/mvcc.v
+
 # SQLSTATE condition names, as the SQL standard names them.
 null value eliminated in set function | tn | files: /vsql/std_2_24_1_sqlstate.v
 substring error | tn | files: /vsql/std_2_24_1_sqlstate.v

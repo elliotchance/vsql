@@ -1,6 +1,6 @@
-// wal.v implements the write-ahead log, which makes each statement that changes
-// a database file atomic and durable. See "Write-Ahead Log" in the file format
-// docs.
+// wal.v contains the write-ahead log, which makes each statement that changes
+// a database file atomic and durable. See "Write-Ahead Log" in the "File
+// Format" docs.
 
 module vsql
 
@@ -10,9 +10,9 @@ import rand
 
 const wal_magic = 'vsqlwal\n'.bytes()
 
-// wal_version is the version of the layout of the log file. It is separate
-// from file_format_version because the log is only needed until its statements
-// have been synced in the database file.
+// wal_version is the version of the layout of the log file. It is not
+// file_format_version, because vsql needs the log only until it syncs the
+// statements of the log in the database file.
 const wal_version = u16(2)
 
 const wal_header_size = 32
@@ -20,23 +20,25 @@ const wal_header_size = 32
 const wal_frame_header_size = 16
 
 // wal_state_offset, wal_tail_offset and wal_tail_checksum_offset are the
-// positions in the log header that change as statements are added, so they
-// aren't covered by the checksum of the header.
+// positions in the log header that change when vsql adds a statement. Thus the
+// checksum of the header does not include them.
 const wal_state_offset = 10
 
 const wal_tail_offset = 20
 
 const wal_tail_checksum_offset = 24
 
-// wal_max_size is the size that a log starts again at, because everything in the
-// log has to be copied after the power fails. A single statement can be larger.
+// wal_max_size is the size at which a log starts again. After a power failure,
+// vsql must copy all of the log, so the log must not be too large. One
+// statement can be larger.
 //
-// Starting again syncs the database file and the new log, and then each page
-// that a statement in an explicit transaction changes has to be synced in the
-// new log before that statement can skip syncing (see WalLog.can_skip_sync).
-// So a bigger log is synced less often, at the cost of the space it takes up
-// (the log isn't made smaller when it starts again, but the last connection
-// to close removes it, see CatalogConnection.remove_log).
+// When the log starts again, vsql syncs the database file and the new log.
+// After that, a statement in an explicit transaction skips the sync only if
+// vsql synced the frames of its pages in the new log (see
+// WalLog.can_skip_sync). Thus vsql syncs a larger log less frequently, but the
+// log uses more space. The log does not become smaller when it starts again,
+// but the last connection to close removes it (see
+// CatalogConnection.remove_log).
 const wal_max_size = 16 * 1024 * 1024
 
 const wal_state_committed = u8(0)
@@ -51,8 +53,8 @@ fn wal_path(path string) string {
 	return '${path}.wal'
 }
 
-// WalLog is the log of a database file, which stays open between statements
-// (like Storage.file) once it exists.
+// WalLog is the log of a database file. After the log exists, it stays open
+// between statements (like Storage.file).
 struct WalLog {
 	path string
 	// full_fsync is ConnectionOptions.full_fsync.
@@ -60,27 +62,29 @@ struct WalLog {
 mut:
 	file     os.File
 	identity FileIdentity
-	// The rest is what this connection knows about the frames in the log, which
-	// decides whether a statement in an explicit transaction can skip syncing
-	// it, see can_skip_sync. It's for the log with salt, while its tail is at
-	// least tail (another connection starts a new log with a new salt, and a
-	// smaller tail), and it's forgotten when known is false.
+	// The remaining fields are the data that this connection has about the
+	// frames in the log. They tell if a statement in an explicit transaction
+	// can skip the sync of the log (see can_skip_sync). The data is for the log
+	// with salt, while its tail is at tail or after it. (A different connection
+	// starts a new log with a new salt and a smaller tail.) If known is false,
+	// vsql does not use the data.
 	known bool
 	salt  u32
 	tail  int
-	// synced_pages are the pages that this connection wrote frames for and then
-	// synced, and synced_total_pages is the number of pages at the last sync.
-	// unsynced_pages are the pages that it wrote since, which are synced along
-	// with the next statement that syncs the log.
+	// synced_pages are the pages that this connection wrote frames for, and then
+	// synced. synced_total_pages is the number of pages at the last sync.
+	// unsynced_pages are the pages that it wrote after the last sync. The next
+	// statement that syncs the log also syncs them.
 	synced_pages       map[int]bool
 	unsynced_pages     map[int]bool
 	synced_total_pages int
 }
 
-// sync must be called each time the database file is locked, because another
-// connection may have created the log, or something else may have replaced or
-// deleted it, while it wasn't locked. The log is opened again if it isn't the
-// file at path. It's unbuffered, so nothing read before the lock is used.
+// sync opens the log again if the open log is not the file at path. Call it
+// each time vsql locks the database file. While the file was not locked, a
+// different connection possibly created the log, or a different process
+// replaced or deleted it. The log is unbuffered, so vsql does not use data
+// that it read before the lock.
 fn (mut l WalLog) sync() {
 	identity := path_file_identity(l.path) or {
 		l.file.close()
@@ -92,27 +96,28 @@ fn (mut l WalLog) sync() {
 
 	l.file.close()
 	l.known = false
-	// The "b" is needed on Windows, otherwise the file is opened in text mode.
+	// Windows needs the "b". Without it, Windows opens the file in text mode.
 	l.file = os.open_file(l.path, 'rb+') or { return }
 	l.opened()
 }
 
-// create starts a new log, which must not exist yet. It's opened for reading
-// too, because it stays open for the statements after this one.
+// create starts a new log. The log must not exist. vsql also opens the log to
+// read it, because it stays open for the statements after this statement.
 fn (mut l WalLog) create() ! {
 	l.known = false
 	l.file = os.open_file(l.path, 'wb+')!
 	l.opened()
 }
 
-// A WalPosition is where the end of the log is, see WalLog.position.
+// A WalPosition is the position of the end of the log (see WalLog.position).
 struct WalPosition {
 	salt u32
 	tail int
 }
 
-// position returns where the end of the log is. It's none when there's no log,
-// or it isn't valid (so the next statement starts a new one).
+// position returns the position of the end of the log. It is none if there is
+// no log, or if the log is not valid (then the next statement starts a new
+// log).
 fn (mut l WalLog) position(page_size int) ?WalPosition {
 	if !l.file.is_opened {
 		return none
@@ -125,16 +130,21 @@ fn (mut l WalLog) position(page_size int) ?WalPosition {
 	return WalPosition{salt, tail}
 }
 
-// can_skip_sync returns true if the statement can be committed without syncing
-// the log, which is only allowed for a statement in an explicit transaction
-// (see wal_prepare). Its pages are copied into the database file straight
-// away, and some of them may reach the disk before the power fails while the
-// log doesn't. That's safe if replaying the log puts back every page that
-// changed since the database file was last synced (wal_replay copies the
-// statements up to the last one that was synced, and truncates the file to
-// its number of pages). So every page must already have a frame that has been
-// synced in this log, or be past the number of pages at the last sync. (The
-// file never gets smaller, so a page past that can only be a new one.)
+// can_skip_sync returns true if the statement can commit without a sync of the
+// log. Only a statement in an explicit transaction can do this (see
+// wal_prepare).
+//
+// vsql copies the pages of the statement into the database file immediately.
+// If the power fails, some of these pages can be on the disk when the log is
+// not. This is safe only if wal_replay puts back each page that changed after
+// the last sync of the database file. (wal_replay copies the statements until
+// the last synced statement, and truncates the file to its number of pages.)
+//
+// Thus, for each page, one of these conditions must be true:
+//
+// - The log already has a synced frame for the page.
+// - The page number is equal to or more than the number of pages at the last
+//   sync. The file never becomes smaller, so this is a new page.
 fn (l WalLog) can_skip_sync(prepared WalPrepared) bool {
 	if !l.knows(prepared) {
 		return false
@@ -149,8 +159,8 @@ fn (l WalLog) can_skip_sync(prepared WalPrepared) bool {
 	return true
 }
 
-// knows returns true if what this connection knows about the log is still for
-// the log that the statement was added to.
+// knows returns true if the data that this connection has about the log is
+// for the log of the statement.
 fn (l WalLog) knows(prepared WalPrepared) bool {
 	return l.known && !prepared.new_log && prepared.salt == l.salt && prepared.tail >= l.tail
 }
@@ -168,7 +178,7 @@ fn (mut l WalLog) finished(prepared WalPrepared) {
 		l.unsynced_pages[page_number] = true
 	}
 	if prepared.sync {
-		// Syncing the log also syncs the frames before this statement.
+		// A sync of the log also syncs the frames before this statement.
 		for page_number, _ in l.unsynced_pages {
 			l.synced_pages[page_number] = true
 		}
@@ -186,8 +196,8 @@ fn (mut l WalLog) opened() {
 	l.identity = open_file_identity(l.file)
 }
 
-// WalPrepared is a statement that has been added to the log, except for the
-// commit frame, see wal_prepare.
+// WalPrepared is a statement that vsql added to the log, without the commit
+// frame (see wal_prepare).
 struct WalPrepared {
 mut:
 	// log is a copy of WalLog.file, which stays open.
@@ -204,32 +214,36 @@ mut:
 	full_fsync   bool
 	// new_log is true if the statement started a new log.
 	new_log bool
-	// sync is false if the log doesn't need to be synced, see can_skip_sync.
+	// sync is false if the log does not need a sync (see can_skip_sync).
 	sync bool = true
 }
 
-// wal_prepare and wal_finish make the changes of a statement permanent. The
-// changed pages and the header are added to the log, which is synced to the
-// disk. Then they are copied into the database file, without syncing it,
-// because the log still has them. If the process stops or the power fails at
-// any point, the database file can be fixed by wal_recover or wal_replay.
+// wal_prepare and wal_finish make the changes of a statement permanent:
 //
-// in_transaction is true for a statement in an explicit transaction, which
-// doesn't need to survive the power failing, because the transaction would be
-// rolled back anyway. The log isn't synced for it if that's safe, see
-// WalLog.can_skip_sync. The COMMIT syncs it.
+// - vsql adds the changed pages and the header to the log, and syncs the log
+//   to the disk.
+// - Then vsql copies them into the database file. It does not sync the
+//   database file, because the log still has the changes.
 //
-// They must only be called with the database file locked exclusively, and
-// after wal_recover.
+// If the process stops or the power fails at any time, wal_recover or
+// wal_replay repairs the database file.
 //
-// wal_prepare is the first half. It adds the changed pages of a
-// statement to the log, which is everything that's likely to fail, but not the
-// commit frame, so the statement isn't committed yet. That lets a COMMIT that
-// changes several catalogs (each with its own log) find out that one of them
-// can't be written before any of them is committed, see commit_catalogs.
+// in_transaction is true for a statement in an explicit transaction. After a
+// power failure, the transaction rolls back, so the statement does not have
+// to stay. If it is safe, vsql does not sync the log for the statement (see
+// WalLog.can_skip_sync). The COMMIT syncs the log.
 //
-// It must be followed by wal_finish, or the WalPrepared can be dropped to give
-// up. Frames without a commit frame are ignored by wal_read.
+// Call them only while the database file has an exclusive lock, and after
+// wal_recover.
+//
+// wal_prepare is the first half. It adds the changed pages of a statement to
+// the log. This is the part that can fail. It does not add the commit frame, so
+// the statement does not commit yet. Thus a COMMIT that changes many catalogs
+// (each with its own log) can find if it cannot write one of them, before any
+// of them commits (see commit_catalogs).
+//
+// After wal_prepare, call wal_finish, or discard the WalPrepared to stop.
+// wal_read ignores frames that do not have a commit frame after them.
 fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pager &FilePager, in_transaction bool) !WalPrepared {
 	mut page_numbers := pager.dirty.keys().filter(it < pager.total_pages)
 	page_numbers.sort()
@@ -250,8 +264,9 @@ fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pag
 
 	log_path := prepared.log_path
 	is_new := !wal.file.is_opened
-	// A log is reused because replacing it takes longer. Frames left over from
-	// the previous log are never valid, because each log has a new salt.
+	// vsql uses the same log file again, because a new file takes more time.
+	// Frames from the previous log are never valid, because each log has a new
+	// salt.
 	if is_new {
 		wal.create() or { return sqlstate_58030('unable to create ${log_path}: ${err}') }
 	}
@@ -270,11 +285,10 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 	log_path := prepared.log_path
 	mut salt, mut tail, mut checksum := wal_tail(mut log, prepared.page_size)
 	if tail == 0 || tail + prepared.size > wal_max_size {
-		// The statements in the log are about to be lost, so the database file
-		// must have them. The new header has to be on the disk before its frames
-		// replace the old ones, otherwise only some of the old statements could
-		// be found after the power fails, and they would be copied over newer
-		// pages.
+		// The new log replaces the statements in the log, so the database file
+		// must have them. The new header must be on the disk before its frames
+		// replace the old frames. If not, after a power failure, vsql can find
+		// only some of the old statements, and copy them over newer pages.
 		file.flush()
 		fsync(file, path, prepared.full_fsync)!
 		salt = rand.u32()
@@ -286,8 +300,8 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 		log.flush()
 		fsync(log, log_path, prepared.full_fsync)!
 
-		// A new file must also be synced in its directory, otherwise it may not
-		// exist after a crash.
+		// vsql must also sync the directory of a new file. If not, the file
+		// possibly does not exist after a crash.
 		if is_new {
 			fsync_dir(os.dir(os.real_path(log_path)))!
 		}
@@ -296,13 +310,13 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 	wal_corrupt_fault(mut log, wal_header(salt, prepared.page_size, wal_state_committed,
 		tail, checksum), salt)!
 
-	// If the process stops after this point, the next statement has to look for
+	// If the process stops after this line, the next statement must look for
 	// this statement in the log.
 	log.seek(wal_state_offset, .start)!
 	log.write([wal_state_committed])!
 
 	log.seek(tail, .start)!
-	// One frame is reused for every page, rather than a new one for each.
+	// vsql uses one frame for all of the pages, not a new frame for each page.
 	mut frame := []u8{cap: wal_frame_header_size + prepared.page_size}
 	for page_number in page_numbers {
 		crash_point()
@@ -319,9 +333,9 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 	prepared.checksum = checksum
 }
 
-// wal_finish is the second half, see wal_prepare. It adds the commit frame, which
-// commits the statement once it's synced (unless it doesn't need to be, see
-// WalLog.can_skip_sync), and then copies the statement into the database file.
+// wal_finish is the second half (see wal_prepare). It adds the commit frame,
+// which commits the statement after vsql syncs it (if it needs a sync, see
+// WalLog.can_skip_sync). Then it copies the statement into the database file.
 // The log stays open.
 fn wal_finish(mut file os.File, path string, mut prepared WalPrepared) ! {
 	// The copy is the same open file.
@@ -347,18 +361,18 @@ fn wal_finish(mut file os.File, path string, mut prepared WalPrepared) ! {
 		fsync(log, prepared.log_path, prepared.full_fsync)!
 	}
 
-	// This is the point where the statement is committed, so the statement must
-	// not fail after this. If the log can't be copied into the database file,
-	// it's left as it is, and it's copied by wal_recover before the file is
-	// read again (by the next statement or connection).
+	// The statement is committed now, so it must not fail after this line. If
+	// vsql cannot copy the log into the database file, it keeps the log as it
+	// is. Then wal_recover copies it before the next statement or connection
+	// reads the file.
 	crash_point()
 	wal_checkpoint(mut file, path, prepared.page_size, prepared.pages, prepared.header_bytes,
 		prepared.total_pages) or { return }
 
-	// This is a single write so that the state and the tail always agree. It
-	// doesn't need to reach the disk because everything in the log is copied
-	// after the power fails, see wal_has_statements. If it can't be written,
-	// the State stays Committed, so the log is copied again.
+	// This is one write, so the state and the tail always agree. It does not
+	// need to get to the disk, because vsql copies all of the log after a power
+	// failure (see wal_has_statements). If vsql cannot write it, the State
+	// stays Committed, so vsql copies the log again.
 	wal_write_header(mut log, wal_header(prepared.salt, prepared.page_size, wal_state_checkpointed,
 		prepared.tail + prepared.size, commit_checksum)) or {}
 }
@@ -369,9 +383,10 @@ fn wal_write_header(mut log os.File, header []u8) ! {
 	log.write(header)!
 }
 
-// wal_tail returns the salt of the log, where the next statement goes, and the
-// checksum before it. The position is zero if a new log needs to be started.
-// The header is read from the start of the log, wherever the file is.
+// wal_tail returns the salt of the log, the position of the next statement,
+// and the checksum before that position. The position is zero if vsql must
+// start a new log. wal_tail reads the header from the start of the log, at
+// all current positions of the file.
 fn wal_tail(mut log os.File, page_size int) (u32, int, u32) {
 	mut header := []u8{len: wal_header_size}
 	read := log.read_from(0, mut header) or { 0 }
@@ -385,9 +400,9 @@ fn wal_tail(mut log os.File, page_size int) (u32, int, u32) {
 		wal_tail_checksum_offset)
 }
 
-// wal_corrupt_fault writes a log that is corrupt (and then returns an error) if
-// a test has armed one of the faults for a corrupt log. The log looks like it
-// has a committed statement, so it must be ignored by wal_recover.
+// wal_corrupt_fault writes a corrupt log (and then returns an error) if a test
+// armed one of the faults for a corrupt log. The log seems to have a committed
+// statement, so wal_recover must ignore it.
 fn wal_corrupt_fault(mut log os.File, header []u8, salt u32) ! {
 	mut name := ''
 	mut corrupt := header.clone()
@@ -395,7 +410,7 @@ fn wal_corrupt_fault(mut log os.File, header []u8, salt u32) ! {
 		name = 'wal_bad_magic'
 		corrupt[0] ^= 0xff
 	} else if fault_reached('wal_bad_header') {
-		// The page size is covered by the checksum of the header.
+		// The checksum of the header includes the page size.
 		name = 'wal_bad_header'
 		corrupt[12] ^= 0xff
 	} else if fault_reached('wal_unknown_frame') {
@@ -414,7 +429,7 @@ fn wal_corrupt_fault(mut log os.File, header []u8, salt u32) ! {
 }
 
 // wal_checkpoint copies the pages and header of committed statements into the
-// database file. The file isn't synced.
+// database file. It does not sync the file.
 fn wal_checkpoint(mut file os.File, path string, page_size int, pages map[int][]u8, header_bytes []u8, total_pages int) ! {
 	fault_point('checkpoint')!
 
@@ -432,8 +447,8 @@ fn wal_checkpoint(mut file os.File, path string, page_size int, pages map[int][]
 	truncate_file(file, path, u64(header_size) + u64(page_size) * u64(total_pages))!
 }
 
-// wal_read_header returns the header of the log, or none if it doesn't exist or
-// is too short to have one.
+// wal_read_header returns the header of the log. It returns none if the log
+// does not exist, or if the log is too short to have a header.
 fn wal_read_header(mut wal WalLog) ?[]u8 {
 	mut header := []u8{len: wal_header_size}
 	read := wal.file.read_from(0, mut header) or { return none }
@@ -441,19 +456,19 @@ fn wal_read_header(mut wal WalLog) ?[]u8 {
 	return if read == wal_header_size { header } else { none }
 }
 
-// wal_needs_recovery returns true if a process stopped before a statement in
-// the log was copied into the database file. It doesn't need a lock, but
-// wal_recover does.
+// wal_needs_recovery returns true if a process stopped before it copied a
+// statement in the log into the database file. It does not need a lock, but
+// wal_recover needs one.
 fn wal_needs_recovery(mut wal WalLog) bool {
 	header := wal_read_header(mut wal) or { return false }
 
 	return header[wal_state_offset] != wal_state_checkpointed
 }
 
-// wal_has_statements returns true if the log contains statements that may not
-// be on the disk in the database file. They are all in the database file unless
-// the power failed, which can only have happened if this is the first connection
-// to the file, see CatalogConnection.recover_log.
+// wal_has_statements returns true if the log has statements that are possibly
+// not on the disk in the database file. If the power did not fail, the database
+// file has all of them. The power can fail only before the first connection to
+// the file (see CatalogConnection.recover_log).
 fn wal_has_statements(mut wal WalLog) bool {
 	header := wal_read_header(mut wal) or { return false }
 
@@ -461,8 +476,9 @@ fn wal_has_statements(mut wal WalLog) bool {
 		|| int(binary.big_endian_u32_at(header, wal_tail_offset)) > wal_header_size
 }
 
-// wal_recover copies the log into the database file if a process stopped before
-// doing it. It must only be called with the database file locked exclusively.
+// wal_recover copies the log into the database file if a process stopped
+// before it did this. Call it only while the database file has an exclusive
+// lock.
 fn wal_recover(mut file os.File, path string, mut wal WalLog) ! {
 	if wal_needs_recovery(mut wal) {
 		wal_replay(mut file, path, mut wal)!
@@ -470,12 +486,12 @@ fn wal_recover(mut file os.File, path string, mut wal WalLog) ! {
 }
 
 // wal_replay copies the committed statements in the log into the database file,
-// syncs it, and then empties the log. A statement that wasn't committed (it isn't
-// followed by a valid commit frame) is ignored, because the database file wasn't
-// changed. Copying a statement that's already in the database file doesn't change
-// it.
+// syncs the file, and then empties the log. It ignores a statement that did not
+// commit (it does not have a valid commit frame after it), because that
+// statement did not change the database file. A copy of a statement that the
+// database file already has does not change the file.
 //
-// It must only be called with the database file locked exclusively.
+// Call it only while the database file has an exclusive lock.
 fn wal_replay(mut file os.File, path string, mut wal WalLog) ! {
 	fault_point('recover')!
 
@@ -498,8 +514,8 @@ fn wal_replay(mut file os.File, path string, mut wal WalLog) ! {
 	// The copy is the same open file.
 	mut log := wal.file
 
-	// A tail of zero means the next statement starts a new log. This has to be
-	// written first, so that the log isn't added to if the process stops here.
+	// A tail of zero tells the next statement to start a new log. vsql writes it
+	// first, so nothing is added to the log if the process stops here.
 	log.seek(wal_tail_offset, .start)!
 	log.write([]u8{len: 8})!
 	log.seek(wal_state_offset, .start)!
@@ -513,9 +529,9 @@ struct WalCommit {
 	total_pages  int
 }
 
-// wal_read returns the combined changes of the committed statements in the log,
-// or none if there aren't any. Reading stops at the first frame that isn't valid,
-// which is where a process stopped while writing the log.
+// wal_read returns the changes of all of the committed statements in the log,
+// or none if there are no committed statements. It stops at the first frame
+// that is not valid, where a process stopped while it wrote the log.
 fn wal_read(data []u8) ?WalCommit {
 	if data.len < wal_header_size || !wal_header_is_valid(data[..wal_header_size]) {
 		return none
@@ -609,8 +625,9 @@ fn wal_header_is_valid(data []u8) bool {
 		wal_header_size - 4)
 }
 
-// wal_frame returns the bytes of a frame and its checksum, which continues the
-// chain from the previous frame (or the salt for the first frame).
+// wal_frame returns the bytes of a frame and its checksum. The checksum starts
+// from the checksum of the previous frame (or from the salt for the first
+// frame).
 fn wal_frame(kind u8, number int, data []u8, previous_checksum u32) ([]u8, u32) {
 	mut frame := []u8{cap: wal_frame_header_size + data.len}
 	checksum := wal_put_frame(mut frame, kind, number, data, previous_checksum)
@@ -618,7 +635,7 @@ fn wal_frame(kind u8, number int, data []u8, previous_checksum u32) ([]u8, u32) 
 	return frame, checksum
 }
 
-// wal_put_frame replaces what's in frame with a frame (see wal_frame), and
+// wal_put_frame replaces the data in frame with a frame (see wal_frame), and
 // returns its checksum.
 fn wal_put_frame(mut frame []u8, kind u8, number int, data []u8, previous_checksum u32) u32 {
 	frame.clear()
@@ -636,18 +653,18 @@ fn wal_put_frame(mut frame []u8, kind u8, number int, data []u8, previous_checks
 }
 
 // wal_checksum is the CRC-32 of the previous checksum, the frame header and the
-// data, one after the other. It's calculated in parts, so that the data isn't
-// copied.
+// data, one after the other. It calculates each part separately, so it does
+// not copy the data.
 fn wal_checksum(previous_checksum u32, frame_header []u8, data []u8) u32 {
 	checksum := crc32_update(0, binary.big_endian_get_u32(previous_checksum))
 
 	return crc32_update(crc32_update(checksum, frame_header), data)
 }
 
-// crash_point stops the process, without flushing any files, when it has been
-// reached the number of times in the VSQL_CRASH_AT environment variable. It's
-// only used to test that a database can be recovered when a process stops
-// while it's writing.
+// crash_point stops the process (without a flush of the files) at the call
+// number that the VSQL_CRASH_AT environment variable has. Only tests use it,
+// to make sure that vsql can recover a database after a process stops while
+// it writes.
 fn crash_point() {
 	mut state := unsafe { &CrashPoint(crash_point_state) }
 	if state.at == 0 {
@@ -656,8 +673,8 @@ fn crash_point() {
 
 	state.count++
 	if state.count == state.at {
-		// _exit doesn't run the atexit handlers, which is where a coverage build
-		// writes what it covered. So a coverage build exits normally instead (see
+		// _exit does not run the atexit handlers, but a coverage build writes
+		// its coverage in them. Thus a coverage build uses exit (see
 		// test_crash_point).
 		$if coverage ? {
 			exit(1)

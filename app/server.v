@@ -423,10 +423,11 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 			return '/'
 		}
 	}
-	// "Create schema" in the menu of a catalog posts the CREATE SCHEMA, and
-	// "Create index" in the menu of a table posts the CREATE INDEX. Each also
-	// posts the file to run it in.
-	for object in ['schema', 'index'] {
+	// "Create schema" in the menu of a catalog posts the CREATE SCHEMA.
+	// "Create index" and "Add constraint" in the menu of a table post the
+	// CREATE INDEX or the ALTER TABLE ... ADD. Each also posts the file to run
+	// it in.
+	for object in ['schema', 'index', 'constraint'] {
 		if create_sql := form.get('create_${object}') {
 			create_catalog := form.get('create_${object}_catalog') or { '' }
 			if create_catalog !in a.catalog_names {

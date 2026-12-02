@@ -209,6 +209,13 @@ pre.create-sql { margin: 0 0 12px; padding: 8px; font: 13px/1.5 ui-monospace, SF
 table.columns { margin: 12px 0; border-top: 1px solid var(--border); }
 table.columns th, table.columns td { vertical-align: middle; border: 1px solid var(--border); }
 table.columns td:has(input[type=checkbox]) { text-align: center; }
+table.columns .generated { display: flex; gap: 4px; }
+table.columns .generated .fixed { padding: 3px 0; color: var(--muted); cursor: help; white-space: nowrap; }
+table.columns .generated select { padding: 3px 4px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color-scheme: light dark; }
+fieldset.identity { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; }
+fieldset.identity[hidden] { display: none; }
+fieldset.identity legend { padding: 0 4px; font-weight: 600; }
+fieldset.identity input { margin-left: 6px; }
 .create-actions { display: flex; gap: 8px; margin-top: 12px; }
 /* A VACUUM tab (see vacuum.v): each option has a hint under it. */
 .vacuum { padding: 12px; }
@@ -286,6 +293,8 @@ button.new-tab:hover { color: var(--fg); background: var(--border); }
 .import-bar-row { margin: 0 0 12px; }
 .import-bar { width: 360px; max-width: 70%; vertical-align: middle; }
 .confirm fieldset.index-columns { flex: 1 1 100%; margin: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }
+.confirm label.index-unique { font-weight: normal; }
+.confirm label.index-unique input { margin: 0 4px 0 0; }
 .index-columns legend { padding: 0 4px; font-weight: 600; }
 .index-columns ul { max-height: 40vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .index-columns li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
@@ -293,3 +302,7 @@ button.new-tab:hover { color: var(--fg); background: var(--border); }
 .index-columns label { flex: 1; font-weight: normal; }
 .index-columns select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 dialog.create-index .index-name input { width: min(360px, 60%); }
+.confirm label select { margin-left: 6px; padding: 3px 6px; font: inherit; font-weight: normal; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+.confirm fieldset[hidden] { display: none; }
+dialog.add-constraint .constraint-check input { width: min(420px, 70%); }
+dialog.add-constraint .constraint-on-delete, dialog.add-constraint .constraint-on-update { flex: 0 1 auto; }

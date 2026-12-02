@@ -1,5 +1,4 @@
-// walk.v contains the iterator that is able to walk through ranges of the
-// B-tree.
+// walk.v contains the iterator that reads a range of keys from the B-tree.
 
 module vsql
 
@@ -9,33 +8,38 @@ struct PageIterator {
 	max []u8
 mut:
 	btree Btree
-	// leaf is the leaf page that's being iterated, and leaf_end is where its
-	// objects end. Only the objects that are returned are read, rather than all
-	// of them for every page (a search for one key reads one page).
+	// leaf is the leaf page that the iterator reads now, and leaf_end is where
+	// its objects end. The iterator reads only the objects that it returns, not
+	// all of the objects of each page (a search for one key reads one page).
 	leaf     Page
 	leaf_end int
-	// path describes the depth. At each depth is an iterator for that page,
-	// which is the index of a pointer in a page before the leaf, and the offset
-	// of the next object in the leaf.
+	// path has the page numbers from the root page to the leaf.
+	// depth_iterator has a position for each page of path:
+	//
+	// - For a page before the leaf, it is the index of the pointer to the next
+	//   page of path.
+	// - For the leaf, it is the offset of the next object.
 	path           []int
 	depth_iterator []int
-	// parents are the objects of the pages of path before the leaf, kept so that
-	// moving to the next leaf doesn't read them again. They are read when they
-	// are first needed (see parent), so there may be fewer than path.
+	// parents are the objects of the pages of path before the leaf. The
+	// iterator keeps them, so it does not read them again when it goes to the
+	// next leaf. It reads each one when it first needs it (see parent), so
+	// parents can have fewer pages than path.
 	parents [][]PageObject
-	// pages_read is the number of pages of the B-tree that the iteration has
-	// visited (leaf and non-leaf), each counted once. Reading the objects of a
-	// large value (see read_blob) isn't counted again, since they're in leaf
-	// pages of the B-tree.
+	// pages_read is the number of pages of the B-tree that the iterator read
+	// (leaf pages and other pages). It counts each page one time. It does not
+	// count the blob objects of a large object again (see read_blob), because
+	// they are in leaf pages of the B-tree.
 	pages_read int
-	// err is set if a page can't be read, which also ends the iteration. V
-	// iterators can't return an error, so the caller must check it after the
-	// loop.
+	// err is the error when the iterator cannot read a page. The error also
+	// stops the iterator. A V iterator cannot return an error, so the caller
+	// must examine err after the loop.
 	err ?IError
 }
 
-// parent returns the objects of the page at depth in path, which isn't a leaf,
-// reading it (and any parents before it that haven't been read) if needed.
+// parent returns the objects of the page at depth in path, which is not a
+// leaf. If necessary, it reads the page (and each page before it in path that
+// it did not read).
 fn (mut iter PageIterator) parent(depth int) ![]PageObject {
 	for iter.parents.len <= depth {
 		mut objects := []PageObject{}
@@ -46,28 +50,28 @@ fn (mut iter PageIterator) parent(depth int) ![]PageObject {
 	return iter.parents[depth]
 }
 
-// fail ends the iteration because of err, see PageIterator.err.
+// fail stops the iterator because of err (see PageIterator.err).
 fn (mut iter PageIterator) fail(err IError) ?PageObject {
 	iter.err = err
 	return none
 }
 
 fn (mut iter PageIterator) next() ?PageObject {
-	// Special case for no data.
+	// The B-tree has no pages.
 	if iter.btree.pager.total_pages() == 0 {
 		return none
 	}
 
-	// On the first iteration we fast-forward to the starting page.
+	// The first call finds the leaf page that has min.
 	if iter.path.len == 0 {
 		iter.path, iter.depth_iterator = iter.btree.search_page(iter.min) or { return iter.fail(err) }
 		iter.pages_read += iter.path.len
 
-		// search_page does not include the last depth_iterator becuase that
-		// belongs to the leaf not which is does not search.
+		// search_page does not return a position for the leaf, because it does
+		// not search the leaf.
 		iter.depth_iterator << 0
 
-		// Skip over the keys of this leaf that are before min. The keys of a page
+		// Go past the keys of this leaf that are before min. The keys of a page
 		// are in order.
 		iter.leaf = iter.btree.pager.read_page(iter.path[iter.path.len - 1]) or { return iter.fail(err) }
 		iter.leaf_end = int(iter.leaf.used) - page_header_size
@@ -78,10 +82,10 @@ fn (mut iter PageIterator) next() ?PageObject {
 		iter.depth_iterator[iter.depth_iterator.len - 1] = offset
 	}
 
-	// If this page is done, roll up to the parent and continue to traverse
-	// down. This repeats because leaf pages may be empty after objects are
-	// removed by COMMIT, ROLLBACK or isolation_end, since those don't remove
-	// empty pages from the B-tree.
+	// After the last object of the leaf, go up to the first parent that has a
+	// next pointer, and then down to the next leaf. A leaf can be empty, so
+	// this can occur more than one time. For example, ROLLBACK removes objects
+	// from a page, but it does not remove the page from the B-tree.
 	for iter.depth_iterator[iter.depth_iterator.len - 1] >= iter.leaf_end {
 		for {
 			if iter.path.len == 1 {
@@ -102,16 +106,16 @@ fn (mut iter PageIterator) next() ?PageObject {
 			}
 		}
 
-		// Go down to the next leaf. A page that's one of the parents is known to
-		// not be a leaf, so it doesn't need to be read again.
+		// Go down to the next leaf. A page in parents is not a leaf, so the
+		// iterator does not read it again.
 		for {
 			depth := iter.path.len - 1
 			if depth >= iter.parents.len {
 				page := iter.btree.pager.read_page(iter.path[depth]) or { return iter.fail(err) }
 				iter.pages_read++
 				if page.kind != kind_not_leaf {
-					// The page is only used by the iterator, so its objects don't
-					// need to be copied.
+					// Only the iterator uses the page, so it does not copy the
+					// objects.
 					iter.leaf = page
 					iter.leaf_end = int(page.used) - page_header_size
 					break
@@ -131,7 +135,7 @@ fn (mut iter PageIterator) next() ?PageObject {
 	o := iter.leaf.object_in_place(offset)
 	iter.depth_iterator[iter.depth_iterator.len - 1] = offset + iter.leaf.object_len(offset)
 
-	// We also need to bail out if we encounter a value greater the upper bound.
+	// Stop at the first key that is after max.
 	if compare_bytes(o.key, iter.max) > 0 {
 		return none
 	}

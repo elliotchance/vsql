@@ -28,7 +28,8 @@ fn test_default_isolation_level() ! {
 	db.query('START TRANSACTION ISOLATION LEVEL SERIALIZABLE')!
 	assert db.transaction_isolation_level() == 'SERIALIZABLE'
 	db.query('COMMIT')!
-	// A statement on its own, and the next SQL-transaction, are back to it.
+	// A statement on its own, and the next SQL-transaction, use the default
+	// again.
 	db.query('CREATE TABLE t (x INT)')!
 	assert db.transaction_isolation_level() == 'READ COMMITTED'
 	db.query('SET TRANSACTION DIAGNOSTICS SIZE 1')!
@@ -58,14 +59,15 @@ fn test_next_transaction_characteristics() ! {
 	db.query('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED')!
 	assert db.next_transaction_characteristics() == 'ISOLATION LEVEL READ UNCOMMITTED'
 
-	// They're used up by the next SQL-transaction.
+	// The next SQL-transaction uses them, and then they are empty.
 	db.query('START TRANSACTION')!
 	assert db.next_transaction_characteristics() == ''
 	db.query('COMMIT')!
 }
 
-// A connection that's a branch of another connection's SQL-transaction (T262)
-// gets its characteristics, until set_branch_of is called with itself.
+// A connection that is a branch of the SQL-transaction of a different
+// connection (T262) gets the characteristics of that transaction. This stops
+// when set_branch_of gets the connection itself.
 fn test_set_branch_of() ! {
 	mut a := open(':memory:')!
 	mut b := open(':memory:')!
@@ -97,9 +99,9 @@ fn test_direct_isolation_level() ! {
 	db.direct('COMMIT;')!
 }
 
-// A query that starts an SQL-transaction in direct doesn't lock anything, so
-// another connection can commit. The next statement then fails, rather than
-// seeing it.
+// A query that starts an SQL-transaction in direct does not lock a file, so a
+// different connection can commit. Then the next statement fails, and does not
+// see the change.
 fn test_direct_query_isolation() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-direct-query-${os.getpid()}')
 	os.rmdir_all(dir) or {}
@@ -122,8 +124,9 @@ fn test_direct_query_isolation() ! {
 	b.query('CREATE TABLE t (x INT)')!
 	b.query('INSERT INTO t (x) VALUES (1)')!
 
-	// A commit that started after the first query. The transaction is over, so
-	// the next query sees it, and it can be committed.
+	// A different connection commits after the first query. The next query
+	// fails, and the transaction rolls back. The query after it starts a new
+	// transaction, which sees the change and can commit.
 	assert a.direct('SELECT * FROM t;')!.rows.len == 1
 	assert a.direct('SELECT * FROM t;')!.rows.len == 1
 	b.query('INSERT INTO t (x) VALUES (2)')!
@@ -132,8 +135,8 @@ fn test_direct_query_isolation() ! {
 	assert a.direct('SELECT * FROM t;')!.rows.len == 2
 	assert a.direct('COMMIT;')!.msg == 'COMMIT'
 
-	// A transaction that's still active doesn't matter until it commits, whether
-	// it started after the first query or before it.
+	// A transaction that is still active has no effect until it commits. This
+	// is true if it started after the first query or before it.
 	a.direct('SELECT * FROM t;')!
 	b.query('START TRANSACTION')!
 	b.query('INSERT INTO t (x) VALUES (3)')!
@@ -147,17 +150,18 @@ fn test_direct_query_isolation() ! {
 	b.query('COMMIT')!
 	assert direct_error(mut a, 'SELECT * FROM t;') == conflict
 
-	// One that was active when the first query read the file. That's a READ
-	// COMMITTED one, since a SERIALIZABLE one keeps its pages and the header in
-	// memory until it ends (see Storage.prepare_commit). A rollback counts too.
+	// A transaction that was active when the first query read the file. It is
+	// READ COMMITTED, because a SERIALIZABLE transaction keeps its pages and the
+	// header in memory until it ends (see Storage.prepare_commit). A rollback
+	// also causes the error.
 	b.query('START TRANSACTION ISOLATION LEVEL READ COMMITTED')!
 	b.query('INSERT INTO t (x) VALUES (5)')!
 	assert a.direct('SELECT * FROM t;')!.rows.len == 4
 	b.query('ROLLBACK')!
 	assert direct_error(mut a, 'SELECT * FROM t;') == conflict
 
-	// A rollback looks the same in the file. (A transaction that hasn't
-	// changed anything doesn't change the file, see TransactionState.)
+	// In the file, a rollback is the same as a commit. (A transaction that did
+	// not change data does not change the file, see TransactionState.)
 	a.direct('SELECT * FROM t;')!
 	b.query('START TRANSACTION')!
 	b.query('ROLLBACK')!
@@ -167,8 +171,8 @@ fn test_direct_query_isolation() ! {
 	b.query('ROLLBACK')!
 	assert direct_error(mut a, 'SELECT * FROM t;') == conflict
 
-	// The same goes for the statement that starts the transaction in storage,
-	// which is rolled back, and the lock is released.
+	// This is also true for the statement that starts the transaction in
+	// storage. The transaction rolls back, and vsql releases the lock.
 	a.direct('SELECT * FROM t;')!
 	b.query('INSERT INTO t (x) VALUES (5)')!
 	assert direct_error(mut a, 'INSERT INTO t (x) VALUES (6);') == conflict
@@ -176,8 +180,8 @@ fn test_direct_query_isolation() ! {
 	assert b.query('SELECT * FROM t')!.rows.len == 5
 	b.query('INSERT INTO t (x) VALUES (6)')!
 
-	// With nothing in the way, it becomes a normal transaction, which also
-	// holds the lock.
+	// If no different transaction ended, the statement starts a usual
+	// transaction, which also has the lock.
 	a.direct('SELECT * FROM t;')!
 	a.direct('INSERT INTO t (x) VALUES (7);')!
 	assert a.in_transaction()
@@ -185,10 +189,11 @@ fn test_direct_query_isolation() ! {
 	assert a.direct('SELECT * FROM t;')!.rows.len == 7
 	a.direct('COMMIT;')!
 
-	// Queries don't conflict with each other, and don't create the isolation
-	// file, which may not be possible. A connection keeps the file open, which
-	// stops it being removed on Windows, so they're reopened. The last one to
-	// close has already removed it, except on Windows.
+	// Queries do not conflict with each other, and they do not create the
+	// isolation file (possibly vsql cannot create it). On Windows, vsql cannot
+	// remove a file that a connection keeps open, so the test closes the
+	// connections and opens them again. On other systems, the last connection
+	// to close already removed the file.
 	a.close()
 	b.close()
 	os.rm(isolation_path(path)) or {}
@@ -207,15 +212,15 @@ fn test_direct_query_isolation() ! {
 	a.direct('COMMIT;')!
 	c.direct('COMMIT;')!
 
-	// READ COMMITTED is meant to see it.
+	// A READ COMMITTED transaction sees the change, and does not fail.
 	a.direct('SET TRANSACTION ISOLATION LEVEL READ COMMITTED;')!
 	a.direct('SELECT * FROM t;')!
 	b.query('INSERT INTO t (x) VALUES (9)')!
 	assert a.direct('SELECT * FROM t;')!.rows.len == 8
 	a.direct('COMMIT;')!
 
-	// So is REPEATABLE READ, which doesn't take its snapshot until it's started
-	// in storage.
+	// A REPEATABLE READ transaction fails, like a SERIALIZABLE transaction. It
+	// takes its snapshot only when the transaction starts in storage.
 	a.direct('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;')!
 	a.direct('SELECT * FROM t;')!
 	b.query('INSERT INTO t (x) VALUES (10)')!
@@ -252,13 +257,13 @@ fn test_isolation_lock() ! {
 	assert isolation_lock_error(mut b, .exclusive, 0) == '40001 serialization failure: busy'
 	a.release()
 
-	// The file stays open, so it doesn't have to be opened again.
+	// The file stays open, so vsql does not open it again.
 	assert a.file.is_opened && a.state == .unlocked
 	b.acquire(.exclusive, 0, 'busy')!
 	b.release()
 
-	// Shared locks don't conflict with each other, and a lock that is already
-	// held is kept as it is.
+	// Shared locks do not conflict with each other. If a connection already
+	// has a lock, acquire keeps it as it is.
 	a.acquire(.shared, 0, 'busy')!
 	b.acquire(.shared, 0, 'busy')!
 	a.acquire(.exclusive, 0, 'busy')!
@@ -267,15 +272,15 @@ fn test_isolation_lock() ! {
 	b.release()
 	a.release()
 
-	// It waits for up to the timeout.
+	// acquire waits for a maximum of the timeout.
 	a.acquire(.exclusive, 0, 'busy')!
 	t := time.now()
 	assert isolation_lock_error(mut b, .exclusive, 20 * time.millisecond) == '40001 serialization failure: busy'
 	assert time.since(t) >= 20 * time.millisecond
 
-	// Another thread releases it while it's waiting. The waiter only gets it
-	// after the release (a thread can start late, so how long it waited isn't
-	// checked).
+	// A different thread releases the lock while the waiter waits. The waiter
+	// gets the lock only after the release. (A thread can start late, so the
+	// test does not examine the time that the waiter waited.)
 	waiter := spawn fn [path] () !time.Time {
 		mut l := IsolationLock{
 			path: path
@@ -290,8 +295,8 @@ fn test_isolation_lock() ! {
 	a.release()
 	assert waiter.wait()! >= released
 
-	// A connection that releases the lock and needs it again has to wait for
-	// the connection that was already waiting.
+	// A connection that releases the lock and needs it again must wait for the
+	// connection that was already in the queue.
 	a.acquire(.exclusive, 0, 'busy')!
 	next := spawn fn [path] () !time.Time {
 		mut l := IsolationLock{
@@ -310,8 +315,8 @@ fn test_isolation_lock() ! {
 	a.release()
 	assert next.wait()! < again
 
-	// The timeout includes the time spent waiting for a turn, which isn't
-	// needed without a timeout.
+	// The timeout includes the time in the queue. Without a timeout, there is
+	// no queue.
 	mut turn := IsolationLock{
 		path: isolation_queue_path(path)
 	}
@@ -320,7 +325,7 @@ fn test_isolation_lock() ! {
 	a.acquire(.exclusive, 0, 'busy')!
 	turn.release()
 
-	// Closing it releases the lock and closes both files.
+	// close releases the lock and closes the two files.
 	a.close()
 	assert !a.file.is_opened && !a.queue.file.is_opened && a.state == .unlocked
 	b.acquire(.exclusive, 0, 'busy')!
@@ -328,7 +333,7 @@ fn test_isolation_lock() ! {
 	assert !b.file.is_opened && !b.queue.file.is_opened
 	turn.close()
 
-	// A database in memory is never locked, and has no queue.
+	// A database in memory has no lock and no queue.
 	mut m := IsolationLock{}
 	m.acquire(.exclusive, 0, 'busy')!
 	assert m.state == .unlocked
@@ -336,8 +341,8 @@ fn test_isolation_lock() ! {
 	assert isnil(m.queue)
 }
 
-// The isolation files of a connection are kept open between statements, and
-// are closed with the connection.
+// The isolation files of a connection stay open between statements, and they
+// close with the connection.
 fn test_isolation_files_closed_with_connection() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-isolation-files-${os.getpid()}')
 	os.rmdir_all(dir) or {}
@@ -365,10 +370,9 @@ fn isolation_lock_error(mut l IsolationLock, state IsolationLockState, timeout t
 	return ''
 }
 
-// Connections that keep coming back for the isolation lock take turns with the
-// ones that are already waiting for it (#559). Without that, the connection
-// that released the lock would take it straight back, and keep it until all of
-// its work was done.
+// When many connections need the isolation lock again and again, they get it
+// in turns (#559). Without the queue, the connection that released the lock
+// gets it again immediately, and keeps it until it does all of its work.
 fn test_isolation_lock_turns() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-isolation-turns-${os.getpid()}')
 	os.rmdir_all(dir) or {}
@@ -391,10 +395,11 @@ fn test_isolation_lock_turns() ! {
 	a.release()
 	threads.wait()
 
-	// Each one takes 15 turns. They can't take two in a row while another one is
-	// waiting, but one may get a second turn when the machine is slow, so only
-	// three in a row is a failure. Once one of them has finished, the others
-	// aren't always waiting.
+	// Each thread gets the lock 15 times. While a different thread waits, a
+	// thread cannot get the lock two times in sequence. But on a slow computer,
+	// a thread can get a second turn, so only three turns in sequence is a
+	// failure. After one thread stops, the other threads do not always wait, so
+	// the test stops there.
 	rlock turns {
 		assert turns.len == 45
 		mut taken := [0, 0, 0]
@@ -424,8 +429,8 @@ fn isolation_lock_take_turns(path string, id int, shared turns []int) ! {
 	}
 }
 
-// A statement that's waiting for the isolation lock stops waiting as soon as
-// it's canceled (see Connection.cancel), rather than at the end of
+// A statement that waits for the isolation lock stops immediately when it is
+// canceled (see Connection.cancel). It does not wait until the end of
 // lock_timeout.
 fn test_cancel_isolation_lock_wait() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-isolation-cancel-${os.getpid()}')
@@ -459,7 +464,8 @@ fn test_cancel_isolation_lock_wait() ! {
 	assert t.wait() == '57014 query canceled'
 	assert time.since(started) < 10 * time.second
 
-	// The next statement isn't canceled, and waits for the lock as usual.
+	// The next statement is not canceled, and it waits for the lock as
+	// usual.
 	a.query('COMMIT')!
 	b.query('INSERT INTO t (x) VALUES (3)')!
 	assert b.query('SELECT * FROM t')!.rows.map(it.get_int('X')!) == [1, 3]
@@ -471,10 +477,11 @@ fn isolation_test_options(lock_timeout time.Duration) ConnectionOptions {
 	return options
 }
 
-// A transaction includes every catalog, so a SERIALIZABLE transaction locks
-// every database file (and a REPEATABLE READ transaction has a snapshot of
-// each), and committing changes needs every file that was changed to be
-// unlocked.
+// A transaction includes all of the catalogs:
+//
+// - A SERIALIZABLE transaction locks each database file.
+// - A REPEATABLE READ transaction has a snapshot of each database file.
+// - A commit of changes needs each changed file to have no isolation lock.
 fn test_isolation_with_catalogs() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-isolation-catalogs-${os.getpid()}')
 	os.rmdir_all(dir) or {}
@@ -506,8 +513,8 @@ fn test_isolation_with_catalogs() ! {
 	}
 	both.add_catalog('b', path_b, options_b)!
 
-	// A READ COMMITTED transaction that changes both files can't commit while
-	// b is locked, so the change to a is rolled back too.
+	// A READ COMMITTED transaction that changes the two files cannot commit
+	// while b has a lock. Thus the change to a also rolls back.
 	b.query('START TRANSACTION ISOLATION LEVEL SERIALIZABLE')!
 	both.query('START TRANSACTION ISOLATION LEVEL READ COMMITTED')!
 	both.query('INSERT INTO "a".public.t (x) VALUES (1)')!
@@ -516,15 +523,15 @@ fn test_isolation_with_catalogs() ! {
 	assert !both.in_transaction()
 	assert a.query('SELECT * FROM t')!.rows.len == 0
 
-	// Changing only a can still be committed, but a SERIALIZABLE statement on
-	// its own waits for every file.
+	// A change to only a can still commit. But a SERIALIZABLE statement on its
+	// own needs the lock of each file.
 	both.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')!
 	both.query('INSERT INTO "a".public.t (x) VALUES (3)')!
 	assert a.query('SELECT * FROM t')!.rows.len == 1
 	assert query_error(mut both, 'INSERT INTO "a".public.t (x) VALUES (3)') == '40001 serialization failure: another connection has a transaction that must finish first'
 	b.query('COMMIT')!
 
-	// A SERIALIZABLE transaction locks both files.
+	// A SERIALIZABLE transaction locks the two files.
 	both.query('START TRANSACTION')!
 	assert query_error(mut a, 'INSERT INTO t (x) VALUES (4)') != ''
 	assert query_error(mut b, 'INSERT INTO t (x) VALUES (4)') != ''
@@ -532,8 +539,8 @@ fn test_isolation_with_catalogs() ! {
 	a.query('INSERT INTO t (x) VALUES (4)')!
 	b.query('INSERT INTO t (x) VALUES (4)')!
 
-	// A catalog that is added during the transaction joins it, so it's locked
-	// too.
+	// A catalog that the transaction adds joins the transaction, so the
+	// transaction also locks it.
 	mut c := open_database(path_a, options)!
 	defer {
 		c.close()
@@ -559,7 +566,8 @@ fn test_isolation_with_catalogs() ! {
 	e.query('COMMIT')!
 	assert e.query('SELECT * FROM "b".public.t')!.rows.len == 5
 
-	// A catalog can't join a transaction if it's locked.
+	// A catalog cannot join a transaction if a different connection locked
+	// it.
 	mut d := open_database(path_a, isolation_test_options(0))!
 	defer {
 		d.close()
@@ -574,9 +582,9 @@ fn test_isolation_with_catalogs() ! {
 	b.query('COMMIT')!
 }
 
-// A transaction doesn't lock or change the file until it changes something
-// (#672), but it's still isolated at every level, and it works on a database
-// that can only be read.
+// A transaction does not lock or change the file until it changes data (#672).
+// But it is still isolated at each level, and it operates on a database that
+// vsql can only read.
 fn test_read_transaction() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-read-transaction-${os.getpid()}')
 	os.rmdir_all(dir) or {}
@@ -611,9 +619,9 @@ fn test_read_transaction() ! {
 		assert os.read_bytes(path)! == before
 	}
 
-	// A SERIALIZABLE transaction that has only read still stops another
-	// connection from committing. (A query through direct doesn't start one,
-	// see check_direct_query.)
+	// A SERIALIZABLE transaction that only read data still stops the commit of
+	// a different connection. (A query through direct does not start a
+	// transaction, see check_direct_query.)
 	a.query('START TRANSACTION ISOLATION LEVEL SERIALIZABLE')!
 	assert a.query('SELECT * FROM t')!.rows.len == 1
 	assert transaction_state(a) == .reading
@@ -623,8 +631,8 @@ fn test_read_transaction() ! {
 	assert a.query('SELECT * FROM t')!.rows.len == 1
 	a.query('COMMIT')!
 
-	// A READ COMMITTED one sees what's committed by each statement, and the
-	// first statement that changes something gives it a transaction ID.
+	// For each statement, a READ COMMITTED transaction sees the committed data.
+	// The first statement that changes data gives it a transaction ID.
 	a.query('START TRANSACTION ISOLATION LEVEL READ COMMITTED')!
 	assert a.query('SELECT * FROM t')!.rows.len == 1
 	b.query('INSERT INTO t (x) VALUES (2)')!
@@ -635,8 +643,9 @@ fn test_read_transaction() ! {
 	a.query('COMMIT')!
 	assert b.query('SELECT * FROM t')!.rows.len == 3
 
-	// A statement that fails hasn't changed anything, so neither has the
-	// transaction, including when it can't be given a transaction ID.
+	// A statement that fails did not change data, so the transaction also did
+	// not change data. This is also true when vsql cannot give it a transaction
+	// ID.
 	a.query('START TRANSACTION ISOLATION LEVEL READ COMMITTED')!
 	assert query_error(mut a, 'INSERT INTO t (x) VALUES (NULL)').starts_with('23502 ')
 	assert transaction_state(a) == .reading
@@ -648,8 +657,8 @@ fn test_read_transaction() ! {
 	a.query('COMMIT')!
 	assert b.query('SELECT * FROM t')!.rows.len == 5
 
-	// A deferred constraint isn't checked for a statement that failed, since
-	// the transaction still hasn't changed anything.
+	// vsql does not check a deferred constraint for a statement that failed,
+	// because the transaction still did not change data.
 	a.query('CREATE TABLE u (x INT NOT NULL UNIQUE DEFERRABLE INITIALLY DEFERRED)')!
 	a.query('INSERT INTO u (x) VALUES (1)')!
 	a.query('START TRANSACTION ISOLATION LEVEL READ COMMITTED')!
@@ -657,10 +666,10 @@ fn test_read_transaction() ! {
 	assert transaction_state(a) == .reading
 	a.query('COMMIT')!
 
-	// A REPEATABLE READ transaction is given its transaction ID when it starts
-	// instead, so that it can publish its snapshot (see
-	// CatalogConnection.start_transaction). If it can't be given one, there
-	// isn't a transaction.
+	// A REPEATABLE READ transaction gets its transaction ID when it starts, so
+	// it can write its snapshot to the file (see
+	// CatalogConnection.start_transaction). If it cannot get an ID, there is no
+	// transaction.
 	a.query('START TRANSACTION ISOLATION LEVEL REPEATABLE READ')!
 	assert transaction_state(a) == .active
 	b.query('INSERT INTO t (x) VALUES (7)')!
@@ -671,10 +680,10 @@ fn test_read_transaction() ! {
 	assert query_error(mut a, 'START TRANSACTION ISOLATION LEVEL REPEATABLE READ') == '58030 isolation_start failed (fault injected by test)'
 	assert !a.in_transaction()
 
-	// If the database can only be read, it starts without a snapshot, so a
-	// statement fails (and the transaction is rolled back) once a transaction
-	// that it can't see has ended, because the versions of rows it would see
-	// may have been removed.
+	// If vsql can only read the database, the transaction starts without a
+	// snapshot. Then, after a transaction that it cannot see ends, a statement
+	// fails and the transaction rolls back. This is because vsql possibly
+	// removed the versions of rows that the transaction must see.
 	arm_fault('write_version', 1)!
 	a.query('START TRANSACTION ISOLATION LEVEL REPEATABLE READ')!
 	assert transaction_state(a) == .reading
@@ -684,9 +693,10 @@ fn test_read_transaction() ! {
 	assert !a.in_transaction()
 	b.query('DELETE FROM t WHERE x = 7')!
 
-	// Until then, the snapshot it takes when it first changes the database is
-	// the one it would have taken when it started: a transaction that was
-	// active (or started since) still isn't seen once it commits.
+	// Before that, the transaction takes its snapshot when it first changes the
+	// database. This snapshot is the same as a snapshot from the start of the
+	// transaction. A different transaction that was active (or started after
+	// it) is still not visible after it commits.
 	arm_fault('write_version', 1)!
 	a.query('START TRANSACTION ISOLATION LEVEL REPEATABLE READ')!
 	b.query('START TRANSACTION ISOLATION LEVEL READ COMMITTED')!
@@ -699,9 +709,9 @@ fn test_read_transaction() ! {
 	a.query('COMMIT')!
 	assert b.query('SELECT * FROM t')!.rows.len == 7
 
-	// A file with a newer write version can be read in a transaction, but
-	// not changed. Opening the file again first copies the log into it, so
-	// that the log doesn't put the header back.
+	// A transaction can read a file that has a newer Write Version, but it
+	// cannot change it. The test first opens the file again, which copies the
+	// log into the file. Thus the log does not put the old header back.
 	b.close()
 	a.close()
 	a = open_database(path, options)!
@@ -724,8 +734,8 @@ fn test_read_transaction() ! {
 	b = open_database(path, options)!
 }
 
-// A SERIALIZABLE transaction waits for another connection's transaction to
-// finish, rather than failing straight away.
+// A SERIALIZABLE transaction waits for the transaction of a different
+// connection to end. It does not fail immediately.
 fn test_isolation_waits() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-isolation-waits-${os.getpid()}')
 	os.rmdir_all(dir) or {}
@@ -744,8 +754,8 @@ fn test_isolation_waits() ! {
 	db.query('START TRANSACTION')!
 	db.query('INSERT INTO t (x) VALUES (1)')!
 
-	// The other transaction starts once this one commits, so it sees its
-	// changes. So does a statement on its own.
+	// The other transaction starts after this transaction commits, so it sees
+	// the changes. A statement on its own also sees them.
 	other := spawn fn [path, options] () !(int, int) {
 		mut db := open_database(path, options)!
 		defer {
@@ -773,7 +783,7 @@ fn test_isolation_waits() ! {
 	assert total >= 3
 	assert statement.wait()! == 1
 
-	// READ ONLY transactions don't wait for each other.
+	// READ ONLY transactions do not wait for each other.
 	db.query('START TRANSACTION READ ONLY')!
 	reader := spawn fn [path] () !int {
 		mut db := open_database(path, isolation_test_options(0))!
@@ -788,7 +798,7 @@ fn test_isolation_waits() ! {
 	assert reader.wait()! == 4
 	db.query('COMMIT')!
 
-	// It gives up after the timeout.
+	// The transaction stops and fails after the timeout.
 	db.query('START TRANSACTION')!
 	t := time.now()
 	timeout := 30 * time.millisecond
@@ -804,10 +814,10 @@ fn test_isolation_waits() ! {
 	quick.query('COMMIT')!
 }
 
-// A SERIALIZABLE transaction keeps its pages in memory only while it holds the
-// deferral lock exclusively (see Storage.prepare_commit). A statement on
-// another connection that changes the database holds it shared, so until it
-// ends, the pages are written for each statement instead.
+// A SERIALIZABLE transaction keeps its pages in memory only while it has an
+// exclusive deferral lock (see Storage.prepare_commit). A statement on a
+// different connection that changes the database has a shared deferral lock.
+// Until that statement ends, vsql writes the pages for each statement.
 fn test_kept_pages_need_deferral_lock() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-kept-pages-${os.getpid()}')
 	os.rmdir_all(dir) or {}

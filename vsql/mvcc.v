@@ -1,22 +1,24 @@
-// mvcc.v contains the implementation for transactions.
+// mvcc.v contains the multiversion concurrency control (MVCC) of transactions:
+// the IDs of the active transactions, and which versions of an object each
+// transaction can see.
 
 module vsql
 
-// TransactionIDs provides both the storage and mechanisms for a stack of
-// transaction IDs.
-//
-// The 256 slots are stored in the database header - see header.v.
+// TransactionIDs are the IDs of the active transactions. The header of the
+// file has the 256 slots (see Header.active_transaction_ids).
 struct TransactionIDs {
 mut:
-	// tids ensures we reserve up to 256 slots (2kb) for active transaction IDs.
+	// tids has 256 slots (2 KB) for the IDs of the active transactions. An empty
+	// slot is 0.
 	tids [256]u64
-	// end is one more than the last slot in use, so that only the slots before
-	// it need to be searched (there's usually only one). It isn't stored, see
-	// update_end.
+	// end is one more than the last slot that has an ID, so a search examines
+	// only the slots before it (usually there is only one). The file does not
+	// have end (see update_end).
 	end int
 }
 
-// update_end sets end after tids has been changed directly.
+// update_end sets end after a change to tids that did not use add or
+// remove.
 fn (mut t TransactionIDs) update_end() {
 	t.end = 256
 	for t.end > 0 && t.tids[t.end - 1] == 0 {
@@ -49,8 +51,8 @@ fn (mut t TransactionIDs) remove(transaction_id u64) {
 }
 
 // has_other returns true if a transaction other than transaction_id is active.
-// It's called for every row that's written, so t isn't copied (it's 2 KB) and
-// only the slots in use are searched.
+// vsql calls it for each row that it writes. Thus it does not copy t (it is
+// 2 KB), and it examines only the slots before end.
 fn (t &TransactionIDs) has_other(transaction_id u64) bool {
 	for i in 0 .. t.end {
 		if t.tids[i] != 0 && t.tids[i] != transaction_id {
@@ -71,17 +73,17 @@ fn (t &TransactionIDs) exists(transaction_id u64) bool {
 	return false
 }
 
-// object_is_visible is whether an object is visible to a statement of
-// current_tid (READ COMMITTED), where active_tids are the transactions that are
-// active now. A REPEATABLE READ transaction uses its TransactionSnapshot
-// instead, see Storage.is_visible.
+// object_is_visible is true if a statement of the transaction current_tid can
+// see an object. active_tids are the transactions that are active now. READ
+// COMMITTED and SERIALIZABLE use it. A REPEATABLE READ transaction uses its
+// TransactionSnapshot (see Storage.is_visible).
 fn object_is_visible(object_tid u64, object_xid u64, current_tid u64, active_tids &TransactionIDs) bool {
-	// The record was created in active transaction that is not our own.
+	// A different transaction that is still active created the object.
 	if active_tids.exists(object_tid) && object_tid != current_tid {
 		return false
 	}
 
-	// The record is expired or and no transaction holds it that is our own.
+	// This transaction, or a transaction that committed, expired the object.
 	if object_xid != 0 && (!active_tids.exists(object_xid) || object_xid == current_tid) {
 		return false
 	}
@@ -89,36 +91,38 @@ fn object_is_visible(object_tid u64, object_xid u64, current_tid u64, active_tid
 	return true
 }
 
-// snapshot_file_format_version is the version of the file format that the first
-// REPEATABLE READ transaction raises the Write Version of the file to, because
-// an older version of vsql would remove versions of rows that its snapshot
-// still needs. See "Compatibility" in the "File Format" docs.
+// snapshot_file_format_version is the Write Version that the first REPEATABLE
+// READ transaction sets in the file. An older version of vsql removes versions
+// of rows that the snapshot of the transaction still needs. See
+// "Compatibility" in the "File Format" docs.
 const snapshot_file_format_version = u16(3)
 
-// A TransactionSnapshot is what a REPEATABLE READ transaction can see (snapshot
-// isolation): the changes of the transactions that had committed when it
-// started, and its own changes. It's kept in memory (the header is read again
-// for every statement), see take_snapshot.
+// A TransactionSnapshot is the data that a REPEATABLE READ transaction can see:
+// the changes of the transactions that committed before it started, and its
+// own changes. This is snapshot isolation. The snapshot is in memory, because
+// vsql reads the header again for each statement (see take_snapshot).
 //
-// That prevents dirty reads, non-repeatable reads and phantoms (as the
-// standard describes them, for rows that are read again), but it isn't
-// serializable: two transactions can each read rows that the other one
-// changes (write skew). REPEATABLE READ allows phantoms, so it doesn't need to
-// be, and SERIALIZABLE uses the isolation lock instead (see isolation.v).
+// The snapshot prevents dirty reads, non-repeatable reads and phantoms (as the
+// standard describes them, for rows that a transaction reads again). But it is
+// not serializable: each of two transactions can read rows that the other
+// transaction changes (write skew). This is permitted, because REPEATABLE READ
+// permits phantoms. SERIALIZABLE uses the isolation lock (see isolation.v).
 //
 // ISO/IEC 9075-2:2023, 4.43.4, Isolation levels of SQL-transactions
 struct TransactionSnapshot {
-	// xmax is the ID of the transaction itself. Transactions with a higher ID
-	// started after it.
+	// xmax is the ID of the transaction. A transaction with a higher ID started
+	// after it.
 	xmax u64
-	// active are the other transactions that were active when it started.
+	// active are the other transactions that were active when this transaction
+	// started.
 	active []u64
-	// xmin is the lowest of active, or xmax. Every transaction before it had
-	// finished.
+	// xmin is the lowest ID of active, or xmax if active is empty. Each
+	// transaction with a lower ID ended before this transaction started.
 	xmin u64
-	// start_schema_version is the Schema Version when it started, and
-	// schema_version is the Schema Version after its last change to the
-	// schema. See Storage.end_snapshot and Storage.schema_changed.
+	// start_schema_version is the Schema Version when the transaction started.
+	// schema_version is the Schema Version after the last change that the
+	// transaction made to the schema. See Storage.end_snapshot and
+	// Storage.schema_changed.
 	start_schema_version int
 mut:
 	schema_version int
@@ -141,8 +145,8 @@ fn new_transaction_snapshot(xmax u64, active []u64, schema_version int) Transact
 	}
 }
 
-// new_transaction_snapshot_from_bytes reads the value of a Snapshot Object, see
-// TransactionSnapshot.bytes.
+// new_transaction_snapshot_from_bytes reads the value of a Snapshot Object (see
+// TransactionSnapshot.bytes).
 fn new_transaction_snapshot_from_bytes(data []u8) TransactionSnapshot {
 	mut b := new_bytes(data)
 	xmax := b.read_u64()
@@ -155,7 +159,7 @@ fn new_transaction_snapshot_from_bytes(data []u8) TransactionSnapshot {
 }
 
 // bytes is the value of the Snapshot Object of a transaction (see
-// take_snapshot): xmax followed by each of active.
+// take_snapshot): xmax, and then each ID of active.
 fn (s TransactionSnapshot) bytes() []u8 {
 	mut b := new_empty_bytes()
 	b.write_u64(s.xmax)
@@ -166,14 +170,15 @@ fn (s TransactionSnapshot) bytes() []u8 {
 	return b.bytes()
 }
 
-// is_committed is true when the transaction had committed when the snapshot
-// was taken. A transaction that was rolled back by then doesn't have any
-// objects left, so it doesn't matter that it's included.
+// is_committed is true if the transaction tid committed before the snapshot
+// started. It is also true for a transaction that rolled back before then, but
+// that transaction has no objects in the file.
 fn (s &TransactionSnapshot) is_committed(tid u64) bool {
 	return tid < s.xmin || (tid < s.xmax && tid !in s.active)
 }
 
-// is_visible is object_is_visible for the snapshot.
+// is_visible is true if the transaction current_tid can see an object in this
+// snapshot. It is object_is_visible for REPEATABLE READ.
 fn (s &TransactionSnapshot) is_visible(object_tid u64, object_xid u64, current_tid u64) bool {
 	if object_tid != current_tid && !s.is_committed(object_tid) {
 		return false
@@ -182,7 +187,7 @@ fn (s &TransactionSnapshot) is_visible(object_tid u64, object_xid u64, current_t
 	return object_xid == 0 || (object_xid != current_tid && !s.is_committed(object_xid))
 }
 
-// is_visible is whether an object is visible to the current transaction.
+// is_visible is true if the current transaction can see an object.
 fn (f &Storage) is_visible(object_tid u64, object_xid u64) bool {
 	if f.snapshot_isolation {
 		return f.transaction_snapshot.is_visible(object_tid, object_xid, f.transaction_id)
@@ -191,8 +196,8 @@ fn (f &Storage) is_visible(object_tid u64, object_xid u64) bool {
 	return object_is_visible(object_tid, object_xid, f.transaction_id, f.header.active_transaction_ids)
 }
 
-// snapshot_key is the key of the Snapshot Object of a transaction, see
-// take_snapshot.
+// snapshot_key is the key of the Snapshot Object of a transaction (see
+// take_snapshot).
 fn snapshot_key(tid u64) []u8 {
 	mut key := new_empty_bytes()
 	key.write_u8(`P`)
@@ -202,7 +207,7 @@ fn snapshot_key(tid u64) []u8 {
 }
 
 // retained_key is the key of the Retained Version Object for a version of key
-// that was expired by xid, see remove_expired.
+// that the transaction xid expired (see remove_expired).
 fn retained_key(xid u64, key []u8) []u8 {
 	mut buf := new_empty_bytes()
 	buf.write_u8(`G`)
@@ -212,20 +217,22 @@ fn retained_key(xid u64, key []u8) []u8 {
 	return buf.bytes()
 }
 
-// take_snapshot must be called when a REPEATABLE READ transaction starts, once
-// it has its transaction ID (with the file locked exclusively).
+// take_snapshot starts the snapshot of a REPEATABLE READ transaction. Call it
+// when the transaction starts, after it gets its transaction ID (while the
+// file has an exclusive lock).
 //
-// Other transactions can commit while it's active, and COMMIT removes the
-// versions of rows that it expired, which the snapshot may still need. So the
-// snapshot is published as a Snapshot Object, which every COMMIT checks, see
-// remove_expired. It's created by the transaction, so it's removed if the
-// process stops (see recover), as well as by end_snapshot.
+// Other transactions can commit while this transaction is active. COMMIT
+// removes the versions of rows that its transaction expired, but the snapshot
+// can still need them. Thus vsql writes the snapshot to the file as a Snapshot
+// Object, and each COMMIT examines it (see remove_expired). The transaction
+// creates the Snapshot Object, so recover removes it if the process stops.
+// end_snapshot also removes it.
 fn (mut f Storage) take_snapshot() ! {
 	f.transaction_snapshot = new_transaction_snapshot(f.transaction_id, f.other_transaction_ids(f.header),
 		f.header.schema_version)
 	f.snapshot_isolation = true
 
-	// The Write Version is never lowered.
+	// vsql never decreases the Write Version.
 	if f.header.write_version < snapshot_file_format_version {
 		f.header.write_version = snapshot_file_format_version
 	}
@@ -234,10 +241,11 @@ fn (mut f Storage) take_snapshot() ! {
 		f.transaction_snapshot.bytes()))!
 }
 
-// end_snapshot must be called when a REPEATABLE READ transaction commits or
-// rolls back. Its Snapshot Object is removed, and so are the versions of rows
-// that were only kept for it. It returns true if the schema must be loaded again,
-// because it was loaded for the snapshot.
+// end_snapshot ends the snapshot of a REPEATABLE READ transaction. Call it when
+// the transaction commits or rolls back. It removes the Snapshot Object, and
+// the versions of rows that vsql kept only for this snapshot. It returns true
+// if vsql must load the schema again, because it loaded the schema of the
+// snapshot.
 fn (mut f Storage) end_snapshot() !bool {
 	if !f.snapshot_isolation {
 		return false
@@ -251,12 +259,12 @@ fn (mut f Storage) end_snapshot() !bool {
 }
 
 // published_snapshots are the snapshots of the active REPEATABLE READ
-// transactions, other than exclude.
+// transactions, but not the snapshot of exclude.
 fn (mut f Storage) published_snapshots(active &TransactionIDs, exclude u64) ![]TransactionSnapshot {
 	mut snapshots := []TransactionSnapshot{}
 
-	// Only another active transaction can have a snapshot, so there's no need
-	// to read them.
+	// Only a different active transaction can have a snapshot. If there is no
+	// such transaction, do not read the Snapshot Objects.
 	if !active.has_other(exclude) {
 		return snapshots
 	}
@@ -272,8 +280,8 @@ fn (mut f Storage) published_snapshots(active &TransactionIDs, exclude u64) ![]T
 	return snapshots
 }
 
-// raw_objects are all of the objects from start to end (inclusive), whether
-// they're visible or not.
+// raw_objects are all of the objects from start to end (inclusive), visible or
+// not.
 fn (mut f Storage) raw_objects(start []u8, end []u8) ![]PageObject {
 	mut objects := []PageObject{}
 	mut iter := f.btree.new_range_iterator(start, end)
@@ -292,22 +300,23 @@ fn (mut f Storage) raw_objects(start []u8, end []u8) ![]PageObject {
 	return objects
 }
 
-// remove_expired removes the objects on the pages that were expired by the
-// transaction that's committing. That's done straight away, rather than leaving
-// them for something else to clean up later, so that a row can be changed
-// again (there can only be two versions of a key, see Page.add).
+// remove_expired removes the objects in page_numbers that the committing
+// transaction expired. It removes them immediately (not later), so a
+// different transaction can change the row again. A key can have only two
+// versions (see Page.add).
 //
-// Except that an active REPEATABLE READ transaction can still see an object
-// that was created by a transaction that had committed when its snapshot was
-// taken (this transaction hadn't, since it's committing now). Those are kept,
-// with a Retained Version Object, until no snapshot needs them (see
-// remove_retained_versions). Until then, another transaction can't change the
-// row (it gets a 40001), because there are already two versions.
+// But an active REPEATABLE READ transaction can still need an object. This
+// occurs if the transaction that created the object committed before the
+// snapshot started. (The committing transaction did not commit before then.)
+// vsql keeps these objects, with a Retained Version Object, until no snapshot
+// needs them (see remove_retained_versions). Until then, a different
+// transaction cannot change the row (it gets a 40001 error), because the key
+// already has two versions.
 //
-// When check_schema, it returns true if one of the objects the transaction
-// created or expired is part of the schema.
+// If check_schema is true, it returns true if the transaction created or
+// expired an object of the schema.
 fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
-	// There's no need to read the snapshots.
+	// There are no pages, so do not read the snapshots.
 	if page_numbers.len == 0 {
 		return false
 	}
@@ -316,13 +325,13 @@ fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
 	mut blob_refs := []PageObject{}
 	mut retained := []PageObject{}
 	mut schema_changed := false
-	// shrunk has a key that was in each page that's left empty, or less than a
-	// quarter full, so that it can be found to be removed from the B-tree, or
-	// merged with another page (see store_leaf).
+	// shrunk has a key from each page that is now empty, or less than a quarter
+	// full. vsql uses the key to find the page again, and then removes the page
+	// from the B-tree, or merges it with a different page (see store_leaf).
 	mut shrunk := map[int][]u8{}
 	for page_number in page_numbers {
-		// A page is only copied and stored again when it has an object to
-		// remove, see Pager.read_page.
+		// vsql copies a page and writes it again only if it has an object to
+		// remove (see Pager.read_page).
 		page_in_place := f.btree.pager.read_page(page_number)!
 		if !f.commit_locked && page_in_place.has_object_of(f.transaction_id) {
 			f.lock_commit()!
@@ -357,8 +366,8 @@ fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
 		}
 	}
 
-	// The pages are only removed or merged once they've all been visited,
-	// because that changes their parents, and other pages.
+	// vsql removes or merges pages only after it reads all of the pages,
+	// because a remove or a merge changes their parents and other pages.
 	for page_number, key in shrunk {
 		path, _ := f.btree.search_page(key)!
 		if path.last() == page_number {
@@ -370,9 +379,9 @@ fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
 		f.btree.remove_blob(obj)!
 	}
 
-	// The objects are only added once the pages have been visited, because
-	// adding one can split a page, which would move objects that haven't been
-	// removed yet to a page that isn't in page_numbers.
+	// vsql adds the objects only after it reads all of the pages. A new object
+	// can cause a page to become two pages. That can move objects that vsql did
+	// not remove yet to a page that is not in page_numbers.
 	for obj in retained {
 		mut value := new_empty_bytes()
 		value.write_u64(obj.tid)
@@ -383,10 +392,10 @@ fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
 	return schema_changed
 }
 
-// remove_retained_versions removes the objects that were kept by remove_expired
-// that no active snapshot can see anymore, because the transaction that expired
-// it had committed when the snapshot was taken, or the one that created it
-// hadn't.
+// remove_retained_versions removes the objects that remove_expired kept, when
+// no active snapshot needs them now. A snapshot needs an object only if the
+// transaction that created it committed before the snapshot started, and the
+// transaction that expired it did not.
 fn (mut f Storage) remove_retained_versions(active &TransactionIDs) ! {
 	snapshots := f.published_snapshots(active, 0)!
 	for object in f.raw_objects('G'.bytes(), 'H'.bytes())! {
@@ -401,8 +410,8 @@ fn (mut f Storage) remove_retained_versions(active &TransactionIDs) ! {
 	}
 }
 
-// delete_object removes the object with key that was created by tid (and its
-// blob, if it has one), if it exists.
+// delete_object removes the object with key that the transaction tid created,
+// and its blob objects. If the object does not exist, it does nothing.
 fn (mut f Storage) delete_object(key []u8, tid u64) ! {
 	path, _ := f.btree.search_page(key)!
 	page_number := path.last()

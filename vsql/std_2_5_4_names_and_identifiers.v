@@ -4,35 +4,35 @@ module vsql
 //
 // This file contains the names of objects, such as tables, columns and schemas.
 
-// Identifier is used to describe an object within a schema (such as a table
-// name) or a property of an object (like a column name of a table). Do not
-// instantiate this directly. Instead, use the correct ``new_*_identifier()``
-// function.
-//
-// If you need the fully qualified (canonical) form of an identifier, use
-// ``Connection.resolve_schema_identifier()``.
+// Identifier is the name of an object in a schema (such as a table), or of a
+// part of an object (such as a column of a table). vsql makes an Identifier
+// with the correct ``new_*_identifier()`` function, and
+// ``Connection.resolve_schema_identifier()`` gives its fully qualified
+// (canonical) form.
 pub struct Identifier {
 pub:
 	// catalog_name is optional. If it is not given, vsql uses the
 	// CURRENT_CATALOG.
 	catalog_name string
-	// schema_name is optional. If not provided, it will use CURRENT_SCHEMA.
+	// schema_name is optional. If it is not given, vsql uses the
+	// CURRENT_SCHEMA.
 	schema_name string
 	// entity_name is the name of something inside of a schema, such as a table
 	// or sequence. It is case sensitive.
 	entity_name string
-	// sub_entity_name would represent a column name. It is case sensitive.
+	// sub_entity_name is the name of a part of the entity, such as a column.
+	// It is case sensitive.
 	sub_entity_name string
-	// custom_id is a way to override how the identifier is shown and stored.
-	// Only internal identifiers use it.
+	// custom_id changes how vsql shows and stores the identifier. Only internal
+	// identifiers use it.
 	custom_id string
 	// custom_typ is the type of an internal identifier (see custom_id), such as
 	// the result of an aggregate function.
 	custom_typ Type
 }
 
-// new_table_identifier is the correct way to create a new Identifier that
-// represents a table. It can take several forms:
+// new_table_identifier is the correct way to make an Identifier for a table.
+// It can have these forms:
 //
 //   foo                   => FOO
 //   "foo"                 => foo
@@ -40,14 +40,11 @@ pub:
 //   "Schema".bar          => Schema.BAR
 //   "Fully"."Qualified"   => Fully.Qualified
 //
-// It's important to note that when a schema is not provided it will be left
-// blank. You will need to use Connection.resolve_schema_identifier() to fill in
-// the missing schema.
+// If there is no schema, the schema is blank. Use
+// Connection.resolve_schema_identifier() to add the schema.
 //
-// An error is returned if the identifer is not valid (cannot be parsed).
-//
-// Even though it's valid to have a '.' in an entity name (ie. "foo.bar"),
-// new_table_identifier does not correct parse this yet.
+// It returns an error if the identifier is not valid (vsql cannot parse it). A
+// delimited identifier can contain a '.', such as "foo.bar".
 fn new_table_identifier(s string) !Identifier {
 	return new_identifier2(s)
 }
@@ -113,8 +110,8 @@ fn new_identifier2(s string) !Identifier {
 	}
 }
 
-// new_column_identifier is the correct way to create a new Identifier that
-// represents a table column. It can take several forms:
+// new_column_identifier is the correct way to make an Identifier for a column
+// of a table. It can have these forms:
 //
 //   col                            => COL
 //   "col"                          => col
@@ -124,14 +121,11 @@ fn new_identifier2(s string) !Identifier {
 //   "Schema"."Table".bar           => Schema.Table.BAR
 //   "Fully"."Qualified"."Column"   => Fully.Qualified.Column
 //
-// It's important to note that when a schema is not provided it will be left
-// blank. You will need to use Connection.resolve_schema_identifier() to fill in
-// the missing schema.
+// If there is no schema, the schema is blank. Use
+// Connection.resolve_schema_identifier() to add the schema.
 //
-// An error is returned if the identifer is not valid (cannot be parsed).
-//
-// Even though it's valid to have a '.' in an entity name (ie. "foo.bar"),
-// new_column_identifier does not correct parse this yet.
+// It returns an error if the identifier is not valid (vsql cannot parse it). A
+// delimited identifier can contain a '.', such as "foo.bar".
 fn new_column_identifier(s string) !Identifier {
 	return new_identifier3(s)
 }
@@ -169,7 +163,8 @@ fn new_identifier3(s string) !Identifier {
 			}
 		}
 		else {
-			// More parts would be fields of a row type, which aren't supported.
+			// More parts would be fields of a row type, which vsql does not
+			// support.
 			//
 			// ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 5
 			return sqlstate_42601('invalid column reference: ${parts.map(requote_identifier(it)).join('.')}')
@@ -177,9 +172,9 @@ fn new_identifier3(s string) !Identifier {
 	}
 }
 
-// check_schema_name returns an error for a schema name that can't be used. The
-// Definition Schema has this name (ISO/IEC 9075-11:2006, 4.1), so nothing
-// else can.
+// check_schema_name returns an error for a schema name that is not permitted.
+// The Definition Schema has this name (ISO/IEC 9075-11:2006, 4.1), so other
+// schemas cannot have it.
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 10
 fn check_schema_name(name string) ! {
@@ -233,11 +228,11 @@ fn split_identifier_parts(s string) ![]string {
 		}
 	}
 
-	// The maximum length of an identifier is implementation-defined, but F391
-	// (long identifiers) needs at least 128 characters (ISO/IEC 9075-2:2023,
-	// 5.2, <token> and <separator>, Syntax Rules, 13 and 14). Some names (such as of a
-	// schema or sequence) are in the keys of objects in the file, which must fit
-	// in a page.
+	// An identifier can have 128 or fewer characters (ISO/IEC 9075-2:2023,
+	// 5.2, <token> and <separator>, Syntax Rules, 13 and 14). Without F391, it
+	// can have 18 or fewer characters (see is_long_identifier). Some names
+	// (such as of a schema or sequence) are in the keys of objects in the
+	// file, which must fit in a page.
 	for part in parts {
 		if part.runes().len > max_identifier_length {
 			return sqlstate_42601('identifier is longer than ${max_identifier_length} characters: ${part}')
@@ -249,19 +244,20 @@ fn split_identifier_parts(s string) ![]string {
 
 const max_identifier_length = 128
 
-// delimit_identifier always quotes the name, like "foo" or "FOO". Use this
-// (rather than requote_identifier) when the SQL needs to mean the same thing
-// in every version of vsql, even if new reserved words are added.
+// delimit_identifier always quotes the name, such as "foo" or "FOO". When the
+// SQL must mean the same thing in all versions of vsql (also if a version adds
+// reserved words), use this function, not requote_identifier.
 //
 // A quote in the name is doubled ("").
 fn delimit_identifier(s string) string {
 	return '"${s.replace('"', '""')}"'
 }
 
-// requote_identifier only quotes the name if it needs to be, so that the
-// result can be parsed back into the same name.
+// requote_identifier quotes the name only if it must, so that the parser reads
+// the result as the same name.
 fn requote_identifier(s string) string {
-	// The names of subqueries (such as $1) aren't parsed, so they aren't quoted.
+	// vsql does not parse the names of subqueries (such as $1), so it does not
+	// quote them.
 	if s.starts_with('$') || (s.to_upper() == s && is_regular_identifier(s)) {
 		return s
 	}
@@ -272,7 +268,7 @@ fn requote_identifier(s string) string {
 // without_catalog_qualifiers returns a statement with the catalog name removed
 // from each column reference, which is the only name that has four parts. The
 // catalog of a stored definition is always the file (see
-// Compiler.stored_definition), but a dump can be loaded into a file with any
+// Compiler.stored_definition), but you can load a dump into a file with any
 // name.
 fn without_catalog_qualifiers(stmt string) !string {
 	return without_qualifiers(stmt, fn (parts []string) int {
@@ -280,13 +276,14 @@ fn without_catalog_qualifiers(stmt string) !string {
 	})
 }
 
-// without_qualifiers returns a statement with the first parts of some of its
-// names (identifier chains, such as S.T.X) removed. qualifiers is the number of
-// parts to remove from a name, given the parts as they're stored (see
-// name_part). The text is changed rather than the statement because a default
-// or generation expression is kept as it was written, so a name can be in any
-// case, have spaces or comments around its periods, or be in a comment or
-// string that must not be changed. Those are found by the tokens.
+// without_qualifiers returns a statement without the first parts of some of
+// its names (identifier chains, such as S.T.X). qualifiers returns the number
+// of parts to remove from a name, from the parts as vsql stores them (see
+// name_part). It changes the text and not the statement, because vsql keeps a
+// default or generation expression as it was written. Thus, a name can be in
+// lower or upper case, and can have spaces or comments around its periods.
+// Also, a comment or a string that must not change can contain a name. The
+// tokens find these.
 fn without_qualifiers(stmt string, qualifiers fn ([]string) int) !string {
 	tokens := tokenize(stmt)!
 	mut result := []u8{cap: stmt.len}
@@ -315,9 +312,10 @@ fn without_qualifiers(stmt string, qualifiers fn ([]string) int) !string {
 	return result.bytestr()
 }
 
-// name_part is a token that's a part of a name, as the name is stored: a
-// regular identifier or a non-reserved word is upper case, and a delimited
-// identifier is without its quotes. It's none if the token can't be a name.
+// name_part returns a token that is a part of a name, as vsql stores the name.
+// A regular identifier or a non-reserved word is upper case, and a delimited
+// identifier is without its quotes. It returns none if the token cannot be a
+// name.
 fn name_part(text string, t Token) ?string {
 	match t.token {
 		token_literal_identifier {
@@ -340,9 +338,10 @@ fn name_part(text string, t Token) ?string {
 	return none
 }
 
-// is_regular_identifier is true if s is read as a name without quotes. It must
-// only contain identifier characters, and not be a token other than a
-// non-reserved word (see tokenize and "non-reserved words" in grammar.y).
+// is_regular_identifier is true if the lexer reads s as a name without quotes.
+// s must contain only identifier characters. It must not be a token other than
+// a non-reserved word (see non_reserved_word_names), E or LIMIT (see
+// word_token).
 fn is_regular_identifier(s string) bool {
 	for i, c in s.runes() {
 		if !is_identifier_char(c, i > 0) {
@@ -360,8 +359,8 @@ fn is_regular_identifier(s string) bool {
 	return tok_number >= token_a && tok_number <= token_zone
 }
 
-// token_numbers is the token of each name in token_labels, so that a name can be
-// found without going through all of them.
+// token_numbers is the token of each name in token_labels. Thus, vsql can find
+// the token of a name without a search of all of the names.
 const token_numbers = new_token_numbers()
 
 fn new_token_numbers() map[string]int {
@@ -374,12 +373,12 @@ fn new_token_numbers() map[string]int {
 }
 
 fn (e Identifier) compile(mut c Compiler) !CompileResult {
-	// A name in an ORDER BY is the column of the result with that name, if there
-	// is one, even if it's also the name of a column of a table. That column is
-	// already allowed by the select list, so the rules for a column that's in a
-	// sort key (DISTINCT and grouping) don't apply. It isn't in the scope of the
-	// argument of an aggregate function, or of a subquery (a subquery has its own
-	// Compiler).
+	// A name in an ORDER BY is the column of the result with that name, if
+	// there is one. This is also true if a table has a column with that name.
+	// The select list already permits that column, so the rules for a column in
+	// a sort key (DISTINCT and grouping) do not apply. It is not in the scope
+	// of the argument of an aggregate function, or of a subquery (a subquery
+	// has its own Compiler).
 	//
 	// ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 9.a.i and 9.c
 	if e.entity_name == '' && e.custom_id == '' && !c.in_aggregate {
@@ -402,8 +401,9 @@ fn (e Identifier) compile(mut c Compiler) !CompileResult {
 		}
 	}
 
-	// The column must exist before it can be checked against the grouping
-	// columns, otherwise an unknown column would be reported as not grouped.
+	// The column must exist before vsql compares it with the grouping columns.
+	// If not, vsql would report an unknown column as a column that is not
+	// grouped.
 	aggregated_columns := c.aggregated_columns.len
 	outer_references := c.outer_references
 	compiled := e.compile_column(mut c)!
@@ -420,17 +420,17 @@ fn (e Identifier) compile(mut c Compiler) !CompileResult {
 	}
 	c.record_column_usage(e)
 
-	// A sort key of a grouped query that references a column that isn't a
-	// column of the result (one that isn't in the select list, including in an
-	// aggregate function) needs F868.
+	// A sort key of a grouped query needs F868 if it references a column that
+	// is not a column of the result (a column that is not in the select list).
+	// This is also true for a reference in an aggregate function.
 	//
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 25
 	if c.in_sort_key && e.custom_id == '' && c.grouping_columns != none {
 		c.conn.flag('F868')
 	}
 
-	// A column of this query, rather than an outer reference (which is added by
-	// compile_outer).
+	// A column of this query, not an outer reference (compile_outer adds an
+	// outer reference).
 	if c.in_aggregate && e.custom_id == '' && c.aggregated_columns.len == aggregated_columns {
 		c.aggregated_columns << AggregatedColumn{
 			scope: -1
@@ -438,11 +438,11 @@ fn (e Identifier) compile(mut c Compiler) !CompileResult {
 		}
 	}
 
-	// A group-invariant column reference must be a grouping column, since there
-	// are no functional dependencies (Feature T301). An outer reference isn't a
-	// column of this query, so it has one value for each evaluation of it, and
-	// compile_outer has already checked it against the grouping columns of its
-	// own query.
+	// A group-invariant column reference must be a grouping column, because
+	// vsql does not support functional dependencies (Feature T301). An outer
+	// reference is not a column of this query, so it has one value for each
+	// evaluation of this query. compile_outer compared it with the grouping
+	// columns of its own query.
 	//
 	// ISO/IEC 9075-2:2023, 6.7, <column reference>, Conformance Rules, 2
 	// ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 15
@@ -456,11 +456,11 @@ fn (e Identifier) compile(mut c Compiler) !CompileResult {
 			return sqlstate_42803(e.column_str())
 		}
 
-		// A reference (even in an aggregate function) in the select list or
-		// HAVING to a grouping column that's a character string or a datetime
-		// with a time zone. Without functional dependencies (T301), a grouping
-		// column is the only column that's functionally dependent on the
-		// grouping columns. ORDER BY isn't included.
+		// A reference (also in an aggregate function) in the select list or
+		// HAVING to a grouping column that is a character string or a
+		// datetime with a time zone. Without functional dependencies (T301), a
+		// grouping column is the only column that is functionally dependent on
+		// the grouping columns. ORDER BY is not included.
 		//
 		// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.ac
 		if is_column_reference && !c.in_sort_key && is_nondeterministic_type(compiled.typ)
@@ -500,14 +500,14 @@ fn (e Identifier) compile(mut c Compiler) !CompileResult {
 }
 
 // is_position_key is true for a column of a derived table that has the same
-// name as another column of it, which is read with a key for its position (see
-// add_correlation_plan).
+// name as a different column of the table. vsql reads this column with a key
+// for its position (see add_correlation_plan).
 fn (e Identifier) is_position_key() bool {
 	return e.custom_id != '' && e.entity_name != '' && e.sub_entity_name != ''
 }
 
-// column_str is the name of a column reference in a message, which is the
-// table and column name for a position key, rather than the key.
+// column_str returns the name of a column reference for a message. For a
+// position key, it is the table and column name, not the key.
 fn (e Identifier) column_str() string {
 	return Identifier{
 		...e
@@ -529,13 +529,13 @@ fn (e Identifier) is_grouping_column(grouping_columns []Column) bool {
 }
 
 fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
-	// There are lots of ways to reoslve an identifer...
+	// vsql can find the column of an identifier in many ways.
 	//
-	// The id is only made once, rather than for each row.
+	// vsql makes the id only one time, not for each row.
 	id := e.id()
 
-	// 1. custom_id is used as a hack to wrap aggregate functions. This should be
-	// removed in the future.
+	// 1. custom_id is a workaround that wraps aggregate functions. A future
+	// change should remove it.
 	if e.custom_id != '' {
 		return CompileResult{
 			run:          fn [e, id] (mut conn Connection, data Row, params map[string]Value) !Value {
@@ -547,7 +547,7 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 	}
 
 	// A column of a query that contains this subquery (an outer reference),
-	// unless it's a column of this query.
+	// unless it is a column of this query.
 	if c.conn.subquery_scopes.len > 0 && !e.is_column_of(c.conn, c.tables, c.context) {
 		for i := c.conn.subquery_scopes.len - 1; i >= 0; i-- {
 			scope := c.conn.subquery_scopes[i]
@@ -585,9 +585,9 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 		}
 	}
 
-	// 3. Try to use the context, which is the table of an UPDATE. Only that
-	// table is in scope, so a column qualified with another table isn't a column
-	// of it.
+	// 3. Use the context, which is the table of an UPDATE. Only that table is
+	// in scope, so a column that is qualified with a different table is not a
+	// column of it.
 	if c.context.entity_name != '' && e.entity_name != '' {
 		qualifier := if c.stored_definition {
 			c.context
@@ -604,8 +604,8 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 			return sqlstate_42p01_table(qualifier)
 		}
 
-		// The table of a CHECK constraint doesn't exist yet when the CREATE TABLE
-		// is checked (see CheckConstraintDefinition.compile).
+		// The table of a CHECK constraint does not exist yet when vsql checks
+		// the CREATE TABLE (see CheckConstraintDefinition.compile).
 		if table := c.tables[qualifier.id()] {
 			if column := table.column(e.sub_entity_name) {
 				column_id := column.name.id()
@@ -643,14 +643,14 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 	mut catalog := c.conn.catalogs[ident.catalog_name] or {
 		return sqlstate_42703_reference('${ident}', Identifier{}, ident.sub_entity_name)
 	}
-	// The table is looked up by name, rather than going through every table,
-	// since getting the Table of a virtual table copies all of its columns.
+	// vsql finds the table by its name, and does not look at each table. When
+	// vsql gets the Table of a virtual table, it copies all of the columns.
 	table_id := Identifier{
 		schema_name: ident.schema_name
 		entity_name: ident.entity_name
 	}.storage_id()
-	// A view is only a table in the FROM clause (see create_view_plan), and its
-	// columns don't have the catalog in their names.
+	// A view is a table only in the FROM clause (see create_view_plan), and
+	// its columns do not have the catalog in their names.
 	if table_id in catalog.storage.views {
 		if table := c.tables[Identifier{
 			schema_name: ident.schema_name
@@ -709,7 +709,7 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 		}
 	}
 
-	// 3. An bare field in a subquery tables.
+	// 4. An unqualified column of a table in c.tables.
 	ident = c.conn.resolve_identifier(e)
 	for _, table in c.tables {
 		column := table.column(e.sub_entity_name) or { Column{} }
@@ -733,7 +733,7 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 }
 
 // qualifying_table is the table in the FROM clause that a qualified column
-// reference is qualified with, or empty if there isn't one.
+// reference is qualified with, or empty if there is not one.
 fn (e Identifier) qualifying_table(c &Compiler) Identifier {
 	if e.entity_name == '' {
 		return Identifier{}
@@ -808,8 +808,8 @@ fn (e Identifier) is_column_of_table(conn &Connection, table Table) bool {
 		return true
 	}
 
-	// A derived table, or a table with a correlation name, is only known by that
-	// name.
+	// vsql knows a derived table, or a table with a correlation name, only by
+	// that name.
 	if table.name.schema_name == '' {
 		return e.schema_name == '' && e.catalog_name == '' && table.name.id() == e.entity_name
 	}
@@ -826,9 +826,9 @@ fn (e Identifier) is_column_of_table(conn &Connection, table Table) bool {
 }
 
 // compile_outer compiles a reference to a column of the query of
-// conn.subquery_scopes[i], which contains the subquery being compiled. It's the
-// value of the column in the row of that query that the subquery is being
-// evaluated for.
+// conn.subquery_scopes[i], which contains the subquery that vsql compiles now.
+// Its value is the value of the column in the row of that query for which
+// vsql evaluates the subquery.
 //
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 8
 fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
@@ -851,7 +851,7 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
 		return sqlstate_42803(e.str())
 	}
 
-	// It's compiled like it is in that query, which can only see the queries that
+	// vsql compiles it as in that query, which can see only the queries that
 	// contain it.
 	mut outer := Compiler{
 		conn:    c.conn
@@ -877,14 +877,14 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
 	}
 }
 
-// id is the internal canonical name. How it is represented in memory during
-// processing. As opposed to str() which is the human readable form.
+// id returns the internal canonical name, which vsql uses in memory. str
+// returns the form that people read.
 fn (e Identifier) id() string {
 	if e.custom_id != '' {
 		return e.custom_id
 	}
 
-	// This is called for every name that's compiled, so it doesn't build an
+	// vsql calls this for each name that it compiles, so it does not make an
 	// array of the parts to join them.
 	return join_name_part(join_name_part(join_name_part(e.catalog_name, e.schema_name),
 		e.entity_name), e.sub_entity_name)
@@ -906,15 +906,16 @@ fn join_name_part(name string, part string) string {
 // storage_id is the internal canonical name for disk storage, as opposed to
 // str() which is the human readable form.
 fn (e Identifier) storage_id() string {
-	// Note: The catalog name is not included here because its registered
-	// virtually on the connection to the storage.
+	// Note: The catalog name is not included, because the connection registers
+	// the catalog for the storage.
 	return join_name_part(join_name_part(storage_id_part(e.schema_name), storage_id_part(e.entity_name)),
 		storage_id_part(e.sub_entity_name))
 }
 
-// storage_id_part is a part of a storage_id. A name that contains a '.' is
-// quoted, otherwise "A.B".C and A."B.C" would be the same. So is a name with a
-// quote, so that it can't be mistaken for a quoted name.
+// storage_id_part returns a part of a storage_id. vsql quotes a name that
+// contains a '.', because if not, "A.B".C and A."B.C" would be the same. vsql
+// also quotes a name with a quote, so that it is not the same as a quoted
+// name.
 fn storage_id_part(part string) string {
 	if part.contains('.') || part.contains('"') {
 		return delimit_identifier(part)
@@ -983,7 +984,7 @@ fn (mut p Parser) table_name() !Identifier {
 }
 
 // local_or_schema_qualified_name is a <local or schema qualified name>: an
-// identifier that can be qualified by a schema, and a catalog (F651).
+// identifier, with an optional schema, and catalog (F651), before it.
 fn (mut p Parser) local_or_schema_qualified_name() !IdentifierChain {
 	mut parts := []string{}
 	parts << p.identifier()!.identifier
@@ -1007,7 +1008,7 @@ fn (mut p Parser) correlation_name() !Identifier {
 	return new_column_identifier(p.identifier()!.identifier)!
 }
 
-// schema_name is a <schema name>, which can be qualified by a catalog (F651).
+// schema_name is a <schema name>, with an optional catalog (F651) before it.
 fn (mut p Parser) schema_name() !Identifier {
 	name := p.identifier()!.identifier
 	if !p.accept(token_operator_period) {

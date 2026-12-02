@@ -1,25 +1,27 @@
-// lexer.v contains the lexer (tokenizer) that convert a SQL string into tokens
-// to be read by the parser.v
+// lexer.v contains the lexer (tokenizer), which changes the text of a SQL
+// statement into the tokens that the parser reads (see parser.v).
 
 module vsql
 
 import encoding.utf8
 import math.big
 
-// Token is a token of a statement. start and end are where it is in the text
-// that was tokenized, as the byte positions of its first character and the
-// character after it, so the text of the token is text[start..end] (see
-// Token.identifier). Only a token whose value isn't its text has str:
+// Token is a token of a statement. start and end are the byte positions of
+// its first character and of the character after it, in the text that the
+// lexer read. Thus, the text of the token is text[start..end] (see
+// Token.identifier). Only a token whose value is not its text has str:
 //
-// - A number: its digits, without any underscores, and in decimal for a
-//   hexadecimal, octal or binary integer.
+// - A number: its digits, without underscores. A hexadecimal, octal or binary
+//   integer is in decimal.
 // - A parameter: its name, such as "?1" (for "?" or "$1").
-// - A character string literal: its characters, after the quotes, escapes and
-//   parts of a compound literal are taken out.
+// - A character string literal: its characters, without the quotes and the
+//   escapes, and with the parts of a compound literal joined.
 // - A binary string literal: its octets.
-// - A name that's put in place of another token (see syntax_error_hint).
+// - A delimited identifier with a byte that is not valid UTF-8: its text, with
+//   U+FFFD in place of that byte.
+// - A name that syntax_error_hint puts in place of another token.
 //
-// So a keyword, a name or an operator doesn't need any memory of its own.
+// Thus, a keyword, a name or an operator does not need memory of its own.
 struct Token {
 mut:
 	token int
@@ -28,9 +30,9 @@ mut:
 	str   string
 }
 
-// identifier is the name of a <regular identifier> or a <delimited identifier>
-// (with its quotes, and with each quote inside it still doubled, see
-// split_identifier_parts), as it's written in text.
+// identifier returns the name of a <regular identifier> or a
+// <delimited identifier>, as it is in text. A delimited identifier has its
+// quotes, and each quote in it is still doubled (see split_identifier_parts).
 fn (t Token) identifier(text string) string {
 	if t.str != '' {
 		return t.str.clone()
@@ -46,12 +48,16 @@ fn (t Token) is_word(text string, word string) bool {
 		&& equal_upper(text, t.start, t.end, word)
 }
 
-// string_value is the value of a token that isn't a name or a string: the name
-// of a keyword (such as "SELECT", in upper case), the characters of an operator
-// (such as "<>"), or the str of a number or a parameter. It isn't used for a
-// character or binary string literal (see Token.sym). A token that's made of
-// more than one (such as IS TRUE, see tail_substitution) or an E (see
-// tokenize_with_features) is an empty string.
+// string_value returns the value of a token that is not a name or a string:
+//
+// - The name of a keyword, in upper case (such as "SELECT").
+// - The characters of an operator (such as "<>").
+// - The str of a number or a parameter.
+// - An empty string for a token that is made of more than one token (such as
+//   IS TRUE, see tail_substitution), and for an E (see
+//   tokenize_with_features).
+//
+// It is not for a character or binary string literal, whose value is str.
 fn (t Token) string_value() string {
 	return match t.token {
 		token_literal_number, token_operator_question_mark {
@@ -137,24 +143,17 @@ fn tokenize(sql_stmt string) ![]Token {
 	return tokens
 }
 
-// tokenize_with_features also returns the features outside of Core SQL that
-// the tokens use (see flag), which the parser can't see: F271 for a compound
-// character literal, F393 for a Unicode character string literal, T351 for a
-// bracketed comment, T661 for a hexadecimal, octal or binary integer, T662 for
-// an underscore in a number and V304-01 for a numbered parameter ("$1").
-//
-// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 3
-// ISO/IEC 9075-2:2023, 5.3, <literal>, Conformance Rules, 6, 11, 12 and 13
-// The same statement can't use both "?" and "$n", since a "?" is numbered by its
-// position.
+// mixed_parameters_error is the error for a statement that uses "?" and "$n".
+// The number of a "?" comes from its position, so a "$n" can have the same
+// number.
 const mixed_parameters_error = 'cannot use both ? and \$n parameters in a statement'
 
 // max_numbered_parameter is the largest n of a "$n" (the same as PostgreSQL).
 const max_numbered_parameter = 65535
 
-// count_dynamic_parameters is the number of parameter values that a statement
-// needs: the number of "?", or the largest n of a "$n", which can be used more
-// than once or not at all.
+// count_dynamic_parameters returns the number of parameter values that a
+// statement needs. This is the number of "?", or the largest n of a "$n". A
+// statement can use a "$n" more than one time, or not use it.
 fn count_dynamic_parameters(tokens []Token) int {
 	mut count := 0
 	for token in tokens {
@@ -169,12 +168,29 @@ fn count_dynamic_parameters(tokens []Token) int {
 	return count
 }
 
-// tokenize_with_features reads the bytes of sql_stmt, rather than decoding it
-// into runes, since every character that starts or ends a token is ASCII. A
-// non-ASCII character can only be in a string, a delimited identifier, a comment
-// or white space. The semicolons at the start and the end of sql_stmt are left
-// out, so the tokens are only from first to last (but their positions are still
-// in sql_stmt).
+// tokenize_with_features returns the tokens of sql_stmt, and the features
+// outside of Core SQL that the tokens use (see flag), which the parser cannot
+// see:
+//
+// - F271 for a compound character literal.
+// - F393 for a Unicode character string literal.
+// - F421 for a national character string literal.
+// - T023 for a compound binary string literal.
+// - T024 for a space in a binary string literal.
+// - T351 for a bracketed comment.
+// - T661 for a hexadecimal, octal or binary integer.
+// - T662 for an underscore in a number.
+// - V304-01 for a numbered parameter ("$1").
+//
+// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 3
+// ISO/IEC 9075-2:2023, 5.3, <literal>, Conformance Rules, 4, 6 and 9 to 13
+//
+// It reads the bytes of sql_stmt, and does not decode them into runes, because
+// each character that starts or ends a token is ASCII. A non-ASCII character
+// can be only in a string, a delimited identifier, a comment or white space.
+// It does not read the semicolons at the start and the end of sql_stmt. Thus,
+// the tokens are only from first to last, but their positions are still in
+// sql_stmt.
 fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 	mut tokens := []Token{}
 	mut features := []string{}
@@ -200,16 +216,16 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			continue
 		}
 
-		// Every token that is found from here (there can be more than one, such
-		// as "1E") is given the position from start to i.
+		// Each token that the code below finds (there can be more than one,
+		// such as the 1 and the E of "1E5") gets the position from
+		// first_position to i.
 		start_tokens := tokens.len
 		first_position := i
 
-		// ISO/IEC 9075-2:2023, 6.4, <value specification> and <target
-		// specification>
+		// ISO/IEC 9075-2:2023, 6.4, <value specification> and <target specification>
 		//
-		// Each <dynamic parameter specification> ("?") is named by its
-		// position: "?1", "?2", etc.
+		// Each <dynamic parameter specification> ("?") gets its name from its
+		// position: "?1", "?2" and the other numbers.
 		if s[i] == `?` {
 			if numbered_parameters {
 				return sqlstate_42601(mixed_parameters_error)
@@ -220,10 +236,10 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			continue
 		}
 
-		// A numbered parameter ("$1", "$2", etc.) is the PostgreSQL form of a
-		// dynamic parameter, and isn't standard SQL (V304-01). "$n" is the n-th
-		// parameter value ("?n"), so the same "$n" can be used more than once for
-		// the same value.
+		// A numbered parameter ("$1", "$2" and the other numbers) is the
+		// PostgreSQL form of a dynamic parameter, and is not standard SQL
+		// (V304-01). "$n" is the n-th parameter value ("?n"). Thus, a statement
+		// can use the same "$n" more than one time for the same value.
 		if s[i] == `$` && i + 1 < last && s[i + 1] >= `0` && s[i + 1] <= `9` {
 			if dynamic_parameters > 0 {
 				return sqlstate_42601(mixed_parameters_error)
@@ -245,8 +261,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		}
 
 		// Numbers. A hexadecimal, octal or binary integer (T661) is a number
-		// token of its decimal value, and can't be part of an exact numeric
-		// literal with a period or the mantissa of an approximate one.
+		// token with its decimal value. It cannot be a part of an exact
+		// numeric literal with a period, or the mantissa of an approximate
+		// numeric literal.
 		//
 		// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 32
 		if radix := non_decimal_radix_at(s, last, i) {
@@ -274,12 +291,12 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			}
 			tokens << Token{token_literal_number, 0, 0, word}
 
-			// There is a special case for approximate numbers where 'E' is considered
-			// a separate token in the SQL BNF. However, "e2" should not be treated as
-			// two tokens, but rather we need to catch this case only when with a
-			// number token. The literal is a single token (5.2 Syntax Rule 5), so the
-			// exponent must follow the E without any spaces. A mantissa may also end
-			// with a period, such as "1.e5".
+			// The SQL grammar has the E of an approximate numeric literal as a
+			// separate token. But "e2" alone is a name, not two tokens. Thus,
+			// the lexer makes an E token only directly after a number. The
+			// literal is one token (5.2, Syntax Rules, 6), so the exponent must
+			// come directly after the E, without spaces. A mantissa can also
+			// end with a period, such as "1.e5".
 			if is_exponent_at(s, last, i + 1) && s[i] == `.` {
 				tokens << Token{token_operator_period, 0, 0, ''}
 				i++
@@ -317,9 +334,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			}
 		}
 
-		// A national character string literal, like N'abc' (5.3). The national
-		// character set is the same as the character set (UTF8), so it's the same
-		// as a character string literal.
+		// A national character string literal, such as N'abc' (5.3), which
+		// needs F421. The national character set is the same as the character
+		// set (UTF8), so it is the same as a character string literal.
 		if i + 1 < last && (s[i] == `N` || s[i] == `n`) && s[i + 1] == `'` {
 			word, end, literal_features := read_string_literal_at(s, last, i + 1)!
 			i = end
@@ -332,9 +349,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			}
 		}
 
-		// Strings, including a Unicode string like U&'\0041' (5.3). The U may be
-		// lower case, but there must not be a space before the quote (5.3 Syntax
-		// Rules 3 and 11).
+		// A character string literal, or a Unicode string such as U&'\0041'
+		// (5.3). The U can be lower case, but there must not be a space before
+		// the quote (5.3, Syntax Rules, 3 and 11).
 		is_unicode := i + 2 < last && (s[i] == `U` || s[i] == `u`) && s[i + 1] == `&`
 			&& s[i + 2] == `'`
 		if s[i] == `'` || is_unicode {
@@ -359,12 +376,13 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			}
 		}
 
-		// Delimited identifiers. The body must have at least one character (5.2),
-		// and each one must be a source language character (see
+		// Delimited identifiers. The body must have one or more characters
+		// (5.2), and each character must be a source language character (see
 		// is_source_language_character). A doubled quote ("") is a quote
-		// character in the name, but it's kept doubled so that
-		// split_identifier_parts can find the end of each part of the chain. The
-		// name is the text of the token, with its quotes (see Token.identifier).
+		// character in the name. The lexer keeps it doubled, so that
+		// split_identifier_parts can find the end of each part of the chain.
+		// The name is the text of the token, with its quotes (see
+		// Token.identifier).
 		if s[i] == `"` {
 			start := i
 			mut ascii := true
@@ -391,8 +409,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 				return sqlstate_42601('a delimited identifier cannot be empty')
 			}
 			i++
-			// A byte that isn't part of a valid UTF-8 character is U+FFFD, the
-			// same as anywhere else in the statement, so the name isn't its text.
+			// A byte that is not a part of a valid UTF-8 character is U+FFFD,
+			// the same as in all other parts of the statement. Thus, the name
+			// is not the text of the token.
 			mut name := ''
 			if !ascii {
 				fixed := replace_invalid_utf8(s[start..i])
@@ -433,7 +452,7 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			i++
 		}
 
-		// A character that doesn't start a token must be a separator.
+		// A character that does not start a token must be a separator.
 		//
 		// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 3
 		if i == word_start {
@@ -475,9 +494,10 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 	return tokens, features
 }
 
-// word_token is the token of the keyword or regular identifier s[start..end].
-// E is only a token directly after a number (see tokenize_with_features),
-// otherwise it's a regular identifier. LIMIT is the same (see is_limit_clause).
+// word_token returns the token of the keyword or regular identifier
+// s[start..end]. E is a token only directly after a number (see
+// tokenize_with_features). In other positions, it is a regular identifier.
+// LIMIT is the same (see is_limit_clause).
 fn word_token(s string, start int, end int) int {
 	token := keyword_token(s, start, end)
 	if token != 0 && token != token_e && token != token_limit {
@@ -487,9 +507,9 @@ fn word_token(s string, start int, end int) int {
 	return token_literal_identifier
 }
 
-// decode_rune_at is the character that starts at s[i], and how many bytes it
-// is. A byte that isn't part of a valid UTF-8 character is U+FFFD (one byte), the
-// same as string.runes().
+// decode_rune_at returns the character that starts at s[i], and its length in
+// bytes. A byte that is not a part of a valid UTF-8 character is U+FFFD (one
+// byte), the same as in string.runes().
 @[inline]
 fn decode_rune_at(s string, i int) (rune, int) {
 	if s[i] < 0x80 {
@@ -499,8 +519,9 @@ fn decode_rune_at(s string, i int) (rune, int) {
 	return utf8.decode_rune_at(s, i)
 }
 
-// replace_invalid_utf8 is s, with each byte that isn't part of a valid UTF-8
-// character replaced by U+FFFD, the same as decoding it into runes.
+// replace_invalid_utf8 returns s, with U+FFFD in place of each byte that is
+// not a part of a valid UTF-8 character. This is the same as when you decode s
+// into runes.
 fn replace_invalid_utf8(s string) string {
 	if utf8.validate_str(s) {
 		return s.clone()
@@ -510,7 +531,7 @@ fn replace_invalid_utf8(s string) string {
 }
 
 // equal_upper reports whether s[start..end] is word (which must be upper case)
-// in any case, without making a copy of it.
+// in any case. It does not make a copy of s[start..end].
 fn equal_upper(s string, start int, end int, word string) bool {
 	if end - start != word.len {
 		return false
@@ -529,14 +550,14 @@ fn equal_upper(s string, start int, end int, word string) bool {
 }
 
 // is_ilike_operator reports whether the word ILIKE at tokens[i] is the operator
-// rather than a name. ILIKE isn't a word of the standard, so existing SQL can use
-// it as a name, including as an alias without AS. The parser can't choose between
-// those from one token: "x ILIKE FROM" has an alias and "x ILIKE y" doesn't. So
-// it's the operator only if it's after the end of a value (or that and NOT), and
-// before the start of one.
+// and not a name. ILIKE is not a word of the standard, so older SQL can use it
+// as a name, also as an alias without AS. The parser cannot choose between the
+// two from one token: "x ILIKE FROM" has an alias and "x ILIKE y" does not.
+// Thus, it is the operator only if it comes after the end of a value (or after
+// the end of a value and NOT), and before the start of a value.
 //
-// The other case that looks like that is an alias with a column list, in "FROM t
-// ILIKE (a, b)", which is allowed by correlation_or_recognition.
+// The other case that looks the same is an alias with a column list, in
+// "FROM t ILIKE (a, b)", which correlation_or_recognition permits.
 fn is_ilike_operator(tokens []Token, i int) bool {
 	if i == 0 || i + 1 == tokens.len {
 		return false
@@ -549,9 +570,10 @@ fn is_ilike_operator(tokens []Token, i int) bool {
 }
 
 // ends_value reports whether a value can end with the token. All names and
-// literals do, but not most of the reserved words, which can be before a name.
-// Neither do the only non-reserved words that are before a name in the grammar,
-// so a column that's called one of those needs quotes to be the left of ILIKE.
+// literals can, but most of the reserved words cannot, because they can come
+// before a name. The non-reserved words that come before a name in the
+// grammar also cannot. Thus, a column with one of those names needs quotes to
+// be the left operand of ILIKE.
 fn ends_value(token Token, reserved []string) bool {
 	name := token_labels[token.token]
 	if name.starts_with('OPERATOR_') {
@@ -580,18 +602,18 @@ fn starts_value(token Token, reserved []string) bool {
 		'RPAD', 'RTRIM', 'SUBSTRING', 'TRIM', 'UPPER']
 }
 
-// is_limit_clause returns true if tokens[i] is the regular identifier LIMIT and
-// it starts a limit_clause rather than being a name, such as a column or an
-// alias (with or without AS). The parser can't tell them apart because it only
-// sees the next token, and "FROM t limit" can be followed by anything that
-// follows a table. An identifier is never followed by something that starts a
-// row count, so that decides it.
+// is_limit_clause returns true if tokens[i] is the regular identifier LIMIT,
+// and it starts a limit_clause and is not a name (such as a column or an
+// alias, with or without AS). The parser cannot tell the two apart, because it
+// sees only the next token. All of the tokens that can come after a table can
+// come after "FROM t limit". A token that starts a row count never comes after
+// an identifier, so that token decides.
 //
-// The exception is a sign, because "limit - 1" can be an expression. However,
-// that needs an operand to be expected, and a limit_clause can't be there since
-// the query isn't finished. So it's a limit_clause unless the token before it
-// is one that an expression can directly follow in the grammar, or a period for
-// "t.limit - 1".
+// The exception is a sign, because "limit - 1" can be an expression. But then
+// the parser must expect an operand, and a limit_clause cannot be there,
+// because the query is not complete. Thus, LIMIT starts a limit_clause unless
+// an expression can come directly after the token before it, or that token
+// is a period (for "t.limit - 1").
 fn is_limit_clause(tokens []Token, text string, i int) bool {
 	if !tokens[i].is_word(text, 'LIMIT') || i + 1 >= tokens.len {
 		return false
@@ -652,18 +674,16 @@ fn is_limit_clause(tokens []Token, text string, i int) bool {
 	return next in [token_literal_number, token_literal_string, token_true, token_false, token_unknown]
 }
 
-// binary_string_literal_octets is the octets of the BINARY value of the <hexit>s of a <binary
-// string literal>, two for each octet. The declared type is
-// implementation-defined.
+// binary_string_literal_octets returns the octets of the value of a
+// <binary string literal>, from its <hexit>s (two for each octet). The
+// standard lets each implementation decide the declared type. In vsql, it is a
+// BINARY, which needs T021 (see Parser.unsigned_literal).
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 20
-//
-// It's flagged with T021 (see Parser.unsigned_literal).
-//
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Conformance Rules, 8
 //
-// Each part of a compound literal is whole octets (Syntax Rules, 5), so an
-// octet can't be split between two parts.
+// Each part of a compound literal is whole octets (Syntax Rules, 5), so two
+// parts cannot share an octet.
 fn binary_string_literal_octets(parts []string) !string {
 	for part in parts {
 		hexits := part.replace(' ', '')
@@ -682,21 +702,21 @@ fn binary_string_literal_octets(parts []string) !string {
 }
 
 // read_string_literal returns the characters of the string that starts with
-// the quote at cs[i], and the position after it. A doubled quote ('') is a
-// single quote. Strings that are only separated by spaces that include a new
-// line are one string, so 'ab' is the same as:
+// the quote at cs[start], and the position after it. A doubled quote ('') is
+// one quote. Strings with only separators between them are one string, if the
+// separators have a new line. Thus, 'ab' is the same as:
 //
 //   'a'
 //   'b'
 //
 // A string without a closing quote is a syntax error. The last value is the
-// features of a string with more than one part (a compound literal), including
+// features of a string with more than one part (a compound literal), and of
 // the separators between the parts. See tokenize_with_features.
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 1, 2 and 7
 //
-// It's for the parts of a module that are read as runes (see ModuleToken), so
-// it's read_string_literal_at of the text from the quote.
+// It is for the parts of a module that vsql reads as runes (see ModuleToken).
+// Thus, it is read_string_literal_at of the text from the quote.
 fn read_string_literal(cs []rune, start int) !(string, int, []string) {
 	text := cs[start..].string()
 	word, end, features := read_string_literal_at(text, text.len, 0)!
@@ -705,10 +725,10 @@ fn read_string_literal(cs []rune, start int) !(string, int, []string) {
 }
 
 // is_comment returns true if a comment starts at cs[i]. A simple comment
-// starts with two (or more) minus signs and continues to the end of the line. A
-// bracketed comment starts with "/*" and ends with the matching "*/". So
-// "1--1" is 1 followed by a comment, a subtraction of a negative number needs a
-// separator ("1 - -1").
+// starts with two (or more) minus signs, and continues to the end of the line.
+// A bracketed comment starts with "/*" and ends with the matching "*/". Thus,
+// "1--1" is 1 and then a comment, and a subtraction of a negative number needs
+// a separator ("1 - -1").
 //
 // ISO/IEC 9075-2:2023, 5.2, <token> and <separator>
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, Syntax Rules, 4
@@ -717,12 +737,12 @@ fn is_comment(cs []rune, i int) bool {
 		|| (cs[i] == `/` && cs[i + 1] == `*`))
 }
 
-// skip_comment returns the position after the comment that starts at cs[i]. A
-// simple comment ends at the new line (or the end of the SQL), which isn't part
-// of it.
+// skip_comment returns the position after the comment that starts at
+// cs[start]. A simple comment ends at the new line (or the end of the SQL),
+// which is not a part of the comment.
 //
-// A "/*" inside a bracketed comment starts a nested bracketed comment (Syntax
-// Rule 10), so each one needs its own "*/".
+// A "/*" in a bracketed comment starts a nested bracketed comment (5.2, Syntax
+// Rules, 11), so each one needs its own "*/".
 fn skip_comment(cs []rune, start int) !int {
 	mut i := start
 	if cs[i] == `-` {
@@ -751,12 +771,15 @@ fn skip_comment(cs []rune, start int) !int {
 	return sqlstate_42601('unterminated comment: ${cs[start..].string()}')
 }
 
-// unescape_unicode replaces each escape in a Unicode string: the escape
-// character followed by 4 hexits (such as \0041 for A), a plus and 6 hexits
-// (such as \+01F600), or another escape character (for the escape character
-// itself).
+// unescape_unicode replaces each escape in a Unicode string. An escape is the
+// escape character, and then one of these:
 //
-// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 20 to 23
+// - 4 hexits (such as \0041 for A).
+// - A plus sign and 6 hexits (such as \+01F600).
+// - The escape character (for the escape character).
+//
+// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 20
+// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 22 to 24
 fn unescape_unicode(s string, escape rune) !string {
 	cs := s.runes()
 	mut result := []rune{}
@@ -795,7 +818,7 @@ fn unescape_unicode(s string, escape rune) !string {
 }
 
 // The functions from here to is_exponent_at read the bytes of the statement s
-// for tokenize_with_features. Only the bytes before end are read, which is
+// for tokenize_with_features. They read only the bytes before end, which is
 // before the semicolons at the end of the statement.
 
 // is_comment_at is is_comment for the bytes of s.
@@ -860,10 +883,12 @@ fn read_string_literal_at(s string, end int, start int) !(string, int, []string)
 	return parts.join(''), after, features
 }
 
-// read_string_literal_parts_at is read_string_literal_parts for the bytes of s.
-// A part is the bytes between its quotes (a slice of s, unless it has a doubled
-// quote), and a byte that isn't part of a valid UTF-8 character is U+FFFD, the
-// same as decoding the statement into runes.
+// read_string_literal_parts_at returns the parts of the string literal that
+// starts with the quote at s[start] (see read_string_literal), the position
+// after it, and its features. A part is the bytes between its quotes (a slice
+// of s, unless it has a doubled quote). A byte that is not a part of a valid
+// UTF-8 character is U+FFFD, the same as when you decode the statement into
+// runes.
 fn read_string_literal_parts_at(s string, end int, start int) !([]string, int, []string) {
 	mut i := start + 1
 	mut doubled := false
@@ -930,7 +955,7 @@ fn read_string_literal_parts_at(s string, end int, start int) !([]string, int, [
 // string, from the optional UESCAPE '<character>' after the string at s[i], and
 // the position after it. Otherwise, the escape character is a backslash.
 //
-// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 17 to 18
+// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 17 to 19
 fn read_unicode_escape_specifier_at(s string, end int, start int) !(rune, int) {
 	mut i := skip_separators_at(s, end, start)!
 	if i + 7 > end || !equal_upper(s, i, i + 7, 'UESCAPE')
@@ -954,10 +979,11 @@ fn read_unicode_escape_specifier_at(s string, end int, start int) !(rune, int) {
 	return escape, i + 2 + size
 }
 
-// end_of_decimal_integer_at returns the position after the <unsigned decimal
-// integer> that starts at s[start]. An underscore can be between two digits
-// (T662), but not at the end or next to another underscore, so "1_000" ends
-// after the last 0, and "1__0" and "1_" end after the 1.
+// end_of_decimal_integer_at returns the position after the
+// <unsigned decimal integer> that starts at s[start]. An underscore can be
+// between two digits (T662), but not at the end or next to another
+// underscore. Thus, "1_000" ends after the last 0, and "1__0" and "1_" end
+// after the 1.
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 22
 fn end_of_decimal_integer_at(s string, end int, start int) int {
@@ -975,11 +1001,12 @@ fn end_of_decimal_integer_at(s string, end int, start int) int {
 	return i
 }
 
-// non_decimal_radix_at returns the radix (16, 8 or 2) if an <unsigned
-// hexadecimal integer>, <unsigned octal integer> or <unsigned binary integer>
-// starts at s[i]. That's "0X", "0O" or "0B" (in either case), directly followed
-// by a digit of the radix, or an underscore and a digit. Otherwise it's an
-// ordinary 0, such as "0x" (0 followed by the name x).
+// non_decimal_radix_at returns the radix (16, 8 or 2) if an
+// <unsigned hexadecimal integer>, <unsigned octal integer> or
+// <unsigned binary integer> starts at s[i]. That is "0X", "0O" or "0B" (in
+// upper or lower case), with a digit of the radix (or an underscore and a
+// digit) directly after it. If not, it is an ordinary 0, such as "0x" (0 and
+// then the name x).
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 26 and 27
 fn non_decimal_radix_at(s string, end int, i int) ?u32 {
@@ -1013,7 +1040,7 @@ fn is_radix_digit(c u8, radix u32) bool {
 
 // read_non_decimal_integer_at reads the digits of an integer after its radix
 // indicator (see non_decimal_radix_at), with the underscores, and returns them
-// and the position after them. Each underscore must be followed by a digit.
+// and the position after them. A digit must come after each underscore.
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Format
 fn read_non_decimal_integer_at(s string, end int, start int, radix u32) !(string, int) {
@@ -1028,8 +1055,8 @@ fn read_non_decimal_integer_at(s string, end int, start int, radix u32) !(string
 		}
 	}
 
-	// A digit or letter straight after it isn't another token (such as "0b12"
-	// or "0xFG").
+	// A digit or a letter directly after it is an error, not the start of
+	// another token (such as "0b12" or "0xFG").
 	if i < end && is_identifier_byte(s[i], true) && !is_exponent_at(s, end, i) {
 		return sqlstate_42601('invalid ${radix_name(radix)} integer: ${s[start..i + 1]}')
 	}
@@ -1038,7 +1065,7 @@ fn read_non_decimal_integer_at(s string, end int, start int, radix u32) !(string
 }
 
 // is_exponent_at returns true if s[i] is the E of an approximate numeric
-// literal that's immediately followed by the exponent.
+// literal, with the exponent directly after it.
 fn is_exponent_at(s string, end int, i int) bool {
 	return i + 1 < end && (s[i] == `e` || s[i] == `E`)
 		&& ((s[i + 1] >= `0` && s[i + 1] <= `9`) || s[i + 1] == `+` || s[i + 1] == `-`)
@@ -1085,9 +1112,9 @@ fn hexit_value(c rune) int {
 	}
 }
 
-// is_identifier_char is true if c can be in a <regular identifier>. It's only
-// ASCII, rather than the Unicode letters and digits (ISO/IEC 9075-2:2023,
-// 5.2, <token> and <separator>, Syntax Rules, 1 and 2), which is #761.
+// is_identifier_char is true if c can be in a <regular identifier>. It is
+// only ASCII, not the Unicode letters and digits (ISO/IEC 9075-2:2023, 5.2,
+// <token> and <separator>, Syntax Rules, 1 and 2). This is #761.
 @[inline]
 fn is_identifier_char(c rune, is_not_first bool) bool {
 	yes := (c >= `a` && c <= `z`) || (c >= `A` && c <= `Z`) || c == `_`
@@ -1142,8 +1169,9 @@ pub fn reserved_words() []string {
 	mut words := []string{}
 	for name in token_labels {
 		// Only words are tokens in the lexer (operators and literals are not).
-		// E is a regular identifier, unless it's directly after a number, and
-		// LIMIT unless it's directly before a row count.
+		// E is a regular identifier, unless it is directly after a number.
+		// LIMIT is a regular identifier, unless it is directly before a row
+		// count.
 		if name.len > 0 && name[0].is_letter() && !name.starts_with('OPERATOR_')
 			&& !name.starts_with('LITERAL_') && name != 'E'
 			&& name != 'LIMIT' && name !in non_reserved_word_names {
@@ -1164,12 +1192,15 @@ pub fn extension_keywords() []string {
 		'TIMEOUT', 'VACUUM', 'VIRTUAL']
 }
 
-// all_keywords are every key word, sorted by name and without duplicates: the
-// reserved words (see reserved_words), the non-reserved words of the SQL
-// standard (such as NAME and SCHEMA), and the key words of vsql extensions (see
-// extension_keywords). Only the reserved words need quotes to be a name. A
-// regular identifier can be any of the others, so they are for display, such
-// as to highlight SQL.
+// all_keywords returns all of the key words, sorted by name and without
+// duplicates:
+//
+// - The reserved words (see reserved_words).
+// - The non-reserved words of the SQL standard (such as NAME and SCHEMA).
+// - The key words of vsql extensions (see extension_keywords).
+//
+// Only the reserved words need quotes to be a name. A regular identifier can
+// be each of the others, so they are for display, such as to highlight SQL.
 //
 // ISO/IEC 9075-2:2023, 5.2, <token> and <separator>
 pub fn all_keywords() []string {
@@ -1188,7 +1219,7 @@ pub fn all_keywords() []string {
 }
 
 // multi_operator_token returns the token of an operator with two characters, or
-// 0 if a and b aren't one.
+// 0 if a and b are not one.
 fn multi_operator_token(a u8, b u8) int {
 	if a == `<` && b == `>` {
 		return token_operator_not_equals
@@ -1212,9 +1243,9 @@ fn multi_operator_token(a u8, b u8) int {
 	return 0
 }
 
-// single_operator_token is the token of an operator that's one character, or 0
-// if c isn't one. It's a match rather than a map, since it's looked up for the
-// first character of every word.
+// single_operator_token returns the token of an operator that is one
+// character, or 0 if c is not one. It is a match and not a map, because
+// tokenize_with_features calls it for the first character of each word.
 fn single_operator_token(c u8) int {
 	return match c {
 		`(` { token_operator_left_paren }
@@ -1240,15 +1271,15 @@ struct Keyword {
 	token int
 }
 
-// keywords_by_name is every key word, sorted by name, so that
-// keyword_token can find one without a map or making an upper case copy of the
-// word.
+// keywords_by_name is all of the key words, sorted by name. Thus,
+// keyword_token can find a key word without a map, and without an upper case
+// copy of the word.
 const keywords_by_name = new_keywords_by_name()
 
 fn new_keywords_by_name() []Keyword {
 	mut keywords := []Keyword{}
 	for tok_pos, tok_name in token_labels {
-		// The name of an operator or a literal isn't a word.
+		// The name of an operator or a literal is not a word.
 		if tok_name != '' && !tok_name.starts_with('OPERATOR_') && !tok_name.starts_with('LITERAL_') {
 			keywords << Keyword{tok_name, tok_pos}
 		}
@@ -1258,9 +1289,9 @@ fn new_keywords_by_name() []Keyword {
 	return keywords
 }
 
-// keyword_token is the token of the name s[start..end] in any case (such as
-// token_select for "select"), or 0 if it isn't a key word. It's a binary
-// search of keywords_by_name, comparing each byte as upper case.
+// keyword_token returns the token of the name s[start..end] in any case (such
+// as token_select for "select"), or 0 if it is not a key word. It does a binary
+// search of keywords_by_name, and compares each byte as upper case.
 @[direct_array_access]
 fn keyword_token(s string, start int, end int) int {
 	mut low := 0
@@ -1301,15 +1332,21 @@ fn keyword_token(s string, start int, end int) int {
 	return 0
 }
 
-// reserved_word_names is reserved_words, which is only found once.
+// reserved_word_names is reserved_words. vsql finds it only one time.
 const reserved_word_names = reserved_words()
 
-// is_source_language_character reports whether ch can be in an identifier. The
-// characters in the Unicode General Categories Cc, Cf, Cn, Cs, Zl and Zp
-// (controls, format characters, unassigned code points, surrogates, and line and
-// paragraph separators) can't be. The private use characters (Co) and the space
-// separators (Zs) other than the space, which an identifier shouldn't contain,
-// are allowed.
+// is_source_language_character reports whether ch can be in an identifier.
+// The characters in these Unicode General Categories cannot be in an
+// identifier:
+//
+// - Cc (controls).
+// - Cf (format characters).
+// - Cn (unassigned code points).
+// - Cs (surrogates).
+// - Zl and Zp (line and paragraph separators).
+//
+// The private use characters (Co) and the space separators (Zs) other than
+// the space are permitted, but an identifier should not contain them.
 //
 // ISO/IEC 9075-1:2023, 4.10.2, Source language character set
 // ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 7

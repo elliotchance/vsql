@@ -9,17 +9,18 @@ const syntax_error_context_length = 40
 
 const create_table_docs = 'https://vsql.readthedocs.io/en/latest/create-table.html'
 
-// describe_syntax_error adds where the error is to the message of the parser
-// (such as 'unexpected PRIMARY, expecting "("'), and a hint if the mistake is a
-// common one. index is the position of the token that wasn't expected, or the
-// number of tokens if it's the end of the statement. For example:
+// describe_syntax_error adds the position of the error to the message of the
+// parser, such as 'unexpected PRIMARY, expecting "("'. If the mistake is a
+// common one, it also adds a hint. index is the position of the unexpected
+// token, or the number of tokens if it is the end of the statement. For
+// example:
 //
 //   unexpected KEY at line 1, column 25 near "PRIMARY KEY id", expecting "("; hint: ...
 //
-// The message is still one line, so that it can be compared in the tests and by
-// clients.
+// The message is still one line, so that the tests and the clients can compare
+// it.
 fn describe_syntax_error(msg string, source string, tokens []Token, index int) string {
-	// A statement without any tokens (only white space and comments) doesn't have
+	// A statement without tokens (only white space and comments) does not have
 	// a position.
 	if tokens.len == 0 {
 		return msg
@@ -59,10 +60,10 @@ fn syntax_error_position(source string, position int) (int, int) {
 	return line, column
 }
 
-// syntax_error_context is the text around the token at index: up to three
-// tokens before it and one after it that are on the same line. White space
-// (including new lines in a string) is shown as one space, and it's at most
-// syntax_error_context_length characters.
+// syntax_error_context returns the text around the token at index. This is up
+// to three tokens before it and one token after it, if they are on the same
+// line. White space (also new lines in a string) is one space, and the text has
+// syntax_error_context_length or fewer characters.
 fn syntax_error_context(source string, tokens []Token, index int) string {
 	target := if index < tokens.len { index } else { tokens.len - 1 }
 	line, _ := syntax_error_position(source, tokens[target].start)
@@ -82,7 +83,8 @@ fn syntax_error_context(source string, tokens []Token, index int) string {
 		}
 	}
 
-	// The tokens furthest from the error are left out first if it's too long.
+	// If the text is too long, leave out the tokens before the error first (the
+	// furthest token first), and then the token after it.
 	mut text := syntax_error_text(source, tokens[first].start, tokens[last].end)
 	for text.runes().len > syntax_error_context_length && first < target {
 		first++
@@ -96,8 +98,8 @@ fn syntax_error_context(source string, tokens []Token, index int) string {
 	return syntax_error_shorten(text)
 }
 
-// syntax_error_shorten returns the text, or the start of it if it's longer than
-// syntax_error_context_length characters.
+// syntax_error_shorten returns the text, or the start of it if it is longer
+// than syntax_error_context_length characters.
 fn syntax_error_shorten(text string) string {
 	if text.runes().len > syntax_error_context_length {
 		return text.runes()[..syntax_error_context_length - 3].string() + '...'
@@ -152,11 +154,10 @@ fn syntax_error_hint(source string, tokens []Token, index int) string {
 		return 'TOP is not supported, use FETCH FIRST ${text} ROWS ONLY at the end of the query'
 	}
 
-	// A reserved word can only be a name if it's quoted. The words that are also
-	// values (or are used before a value) are left out, because they are more
-	// likely to be in the wrong place than meant as a name.
-	// The word must also be in the statement (it's not CURRENT_TIMESTAMP for
-	// NOW()).
+	// A reserved word can be a name only if it has quotes. This leaves out the
+	// words that are also values (or come before a value). These words are
+	// more likely in the wrong position than a name. The word must also be in
+	// the statement (it is not CURRENT_TIMESTAMP for NOW()).
 	name := token_labels[token.token]
 	if name in reserved_word_names && text.to_upper() == name
 		&& name !in ['ALL', 'DEFAULT', 'DISTINCT', 'FALSE', 'NULL', 'TRUE', 'UNKNOWN'] {
@@ -167,8 +168,8 @@ fn syntax_error_hint(source string, tokens []Token, index int) string {
 		}
 	}
 
-	// Two values or names that are only separated by white space are usually a
-	// list that's missing a comma, if the statement is then correct.
+	// Two values or names with only separators between them are usually a
+	// list without a comma, if the statement is then correct.
 	if token.token in [token_literal_identifier, token_literal_number, token_literal_string]
 		&& index > 0 && tokens[index - 1].end < token.start && is_missing_comma(tokens, source, index) {
 		return 'is a "," missing before ${text}?'
@@ -206,9 +207,9 @@ fn is_missing_comma(tokens []Token, source string, index int) bool {
 	return parses(with_comma, source)
 }
 
-// parses reports whether the tokens are a statement that can be parsed. It's
-// only used to find a hint for a syntax error, so it doesn't say where an error
-// is. source is the text of the tokens.
+// parses reports whether the parser can parse the tokens as a statement. vsql
+// uses it only to find a hint for a syntax error, so it does not tell where an
+// error is. source is the text of the tokens.
 fn parses(tokens []Token, source string) bool {
 	parse_statement(tokens, source, '') or { return false }
 

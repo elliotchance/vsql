@@ -9,7 +9,7 @@ import time
 struct SchemaDefinition {
 	schema_name   Identifier
 	elements      []SchemaElement
-	if_not_exists bool // V101-01, a schema that already exists isn't an error
+	if_not_exists bool // V101-01, a schema that already exists is not an error
 }
 
 type SchemaElement = SequenceGeneratorDefinition | TableDefinition | ViewDefinition
@@ -26,8 +26,9 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 	mut catalog := conn.catalog_for(identifier)
 	schema_name := stmt.schema_name.schema_name
 
-	// The name can't be the same as another schema, including the
-	// INFORMATION_SCHEMA and VSQL schemas, which aren't stored.
+	// The name cannot be the same as a different schema. The
+	// INFORMATION_SCHEMA and VSQL schemas are also not permitted, although the
+	// file does not have them.
 	//
 	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, Syntax Rules, 3
 	if schema_name in catalog.storage.schemas || schema_name in system_schema_names {
@@ -47,16 +48,16 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 	return new_result_msg('CREATE SCHEMA 1', elapsed_parse, t.elapsed())
 }
 
-// create_elements creates each schema element, in the order they're written.
-// The new schema (and its catalog) is the implicit qualifier of every name in an
-// element, which is the same as it being the default for the SQL-session until
-// they're all created.
+// create_elements creates each schema element, in the order of the SQL. The new
+// schema (and its catalog) is the implicit qualifier of each name in an
+// element. Thus, it is the default schema of the SQL-session until
+// create_elements creates all of the elements.
 //
-// The elements aren't in an order, the schema just includes the descriptor that
-// each of them creates. So the tables are created without their foreign keys,
-// which are added once every element has been created, so that a FOREIGN KEY
-// can reference a table that's after it, and two tables can reference each
-// other.
+// In the standard, the elements are not in an order: the schema has the
+// descriptor that each element creates. Thus, vsql creates the tables without
+// their foreign keys, and adds the foreign keys after all of the elements. A
+// FOREIGN KEY can then reference a table that comes after it, and two tables
+// can reference each other.
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 4.b, 13.d.ii and 14.c
 // ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.e
@@ -70,8 +71,8 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 		conn.current_schema = current_schema
 	}
 
-	// The names of the foreign keys that haven't been added yet are reserved,
-	// so that another table can't use them.
+	// The names of the foreign keys that vsql did not add yet are reserved,
+	// so that a different table cannot use them.
 	mut reserved_names := []string{}
 	mut tables := []Table{}
 	for element in stmt.elements {
@@ -109,9 +110,9 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 	}
 }
 
-// check_schema_element_name returns an error if the name of a schema element is
-// qualified by anything other than the schema that's being created, which is
-// the current schema of the connection (see create_elements).
+// check_schema_element_name returns an error if the qualifier of the name of a
+// schema element is not the new schema. The new schema is the current schema
+// of the connection (see create_elements).
 fn check_schema_element_name(conn Connection, name Identifier) ! {
 	resolved := conn.resolve_identifier(name)
 	if resolved.catalog_name != conn.current_catalog
@@ -125,7 +126,7 @@ fn (stmt SchemaDefinition) explain(mut _ Connection, _ map[string]Value, _ time.
 }
 
 // schema_definition is a <schema definition>, which is flagged with F171. IF
-// NOT EXISTS isn't in the standard (V101-01). Its elements are tables, views
+// NOT EXISTS is not in the standard (V101-01). Its elements are tables, views
 // and sequences.
 fn (mut p Parser) schema_definition() !Stmt {
 	p.expect(token_create)!
@@ -162,7 +163,7 @@ fn (mut p Parser) schema_definition() !Stmt {
 }
 
 // if_not_exists reads IF NOT EXISTS, and reports whether it was there. IF is a
-// <non-reserved word>, but a name can't be followed by NOT here.
+// <non-reserved word>, but NOT cannot come after a name here.
 fn (mut p Parser) if_not_exists() !bool {
 	if p.peek() == token_if && p.peek_at(1) == token_not {
 		p.pos += 2
@@ -174,7 +175,7 @@ fn (mut p Parser) if_not_exists() !bool {
 }
 
 // if_exists reads IF EXISTS, and reports whether it was there. IF is a
-// <non-reserved word>, so it's only IF EXISTS when EXISTS follows it.
+// <non-reserved word>, so it is IF EXISTS only when EXISTS comes after it.
 fn (mut p Parser) if_exists() bool {
 	if p.peek() == token_if && p.peek_at(1) == token_exists {
 		p.pos += 2

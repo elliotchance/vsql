@@ -2,37 +2,39 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 15.17, Checking of views that specify CHECK OPTION
 //
-// After an INSERT or UPDATE through a view, each row that was inserted or
-// changed in the base table must be seen through every view with CHECK OPTION
-// that it was changed through (the view, or a view that the view reads), or
-// it's a with check option violation (44000) and the statement fails.
+// After an INSERT or UPDATE through a view, each new or changed row of the base
+// table must be visible through some views. These are the views with CHECK
+// OPTION that the statement went through (the view, or a view that the view
+// reads). If not, it is a with check option violation (44000), and the
+// statement fails.
 //
 // ISO/IEC 9075-2:2023, 15.13, Effect of inserting a table into a viewed table, General Rules, 3.b.i
 // ISO/IEC 9075-2:2023, 15.16, Effect of replacing some rows in a viewed table, General Rules, 3.b.i
 //
-// A view with CASCADED CHECK OPTION is checked with the WHERE of every view
-// that it reads, so it covers every view with CHECK OPTION that it reads too.
-// A view with LOCAL CHECK OPTION is checked without the WHERE of the views that
-// it reads (including in a subquery), so the next view with CHECK OPTION that
-// it reads is checked in its own right. There are no subviews (S081).
+// The check of a view with CASCADED CHECK OPTION uses the WHERE of each view
+// that it reads. Thus, it also covers each view with CHECK OPTION that it
+// reads. The check of a view with LOCAL CHECK OPTION does not use the WHERE of
+// the views that it reads (also in a subquery). Thus, vsql also checks the
+// next view with CHECK OPTION that it reads. There are no subviews (S081).
 //
 // ISO/IEC 9075-2:2023, 15.17, Checking of views that specify CHECK OPTION, General Rules, 4.b.iii.5
 //
-// The rows are checked by reading the view, and finding each new row by its
-// id, which a row read through the view keeps (see ExprOperation.execute). This
-// is the same as comparing the number of rows of the view that are new rows
+// To check the rows, vsql reads the view and finds each new row by its id. A
+// row that vsql reads through the view keeps its id (see
+// ExprOperation.execute).
+// The result is the same as a comparison of the number of new rows in the view
 // with the number of new rows.
 //
 // ISO/IEC 9075-2:2023, 15.17, Checking of views that specify CHECK OPTION, General Rules, 4, 4.c, 4.d, 4.e.i, 4.e.ii and 4.f
 //
-// Only the rows that the INSERT or UPDATE itself made are checked, not the rows
-// changed by a referential action (such as ON UPDATE CASCADE) because of them.
+// vsql checks only the rows that the INSERT or UPDATE wrote, and not the rows
+// that a referential action (such as ON UPDATE CASCADE) changed after it.
 //
 // ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 18
 
-// check_view_option returns a with check option violation (44000) if a row
-// (of the base table of target, after it was inserted or changed) isn't seen
-// through the views with CHECK OPTION of target.
+// check_view_option returns a with check option violation (44000) if a row (of
+// the base table of target, after the INSERT or UPDATE) is not visible through
+// the views with CHECK OPTION of target.
 fn (mut conn Connection) check_view_option(target UpdatableView, rows []Row) ! {
 	if target.checked_views.len == 0 || rows.len == 0 {
 		return
@@ -50,8 +52,8 @@ fn (mut conn Connection) check_view_option(target UpdatableView, rows []Row) ! {
 
 	table := conn.catalog_for(target.table).storage.table(target.table.storage_id())
 	for row in rows {
-		// The id of a row of a table with a PRIMARY KEY is its key, which may
-		// have been changed.
+		// The id of a row of a table with a PRIMARY KEY is its key, which the
+		// statement can change.
 		mut new_row := row
 		new_row.object_key(table)!
 		for i, ids in seen {

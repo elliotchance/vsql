@@ -6,13 +6,14 @@ import time
 //
 // This file contains DROP SEQUENCE.
 
-// The behavior is RESTRICT when it's not provided (the standard requires it).
-// Nothing can depend on a sequence yet (such as a column default), so CASCADE
-// and RESTRICT are the same.
+// The standard requires CASCADE or RESTRICT. Without it, the behavior is
+// RESTRICT. vsql does not record the objects that use a sequence (a column
+// default or a view cannot use NEXT VALUE FOR), so CASCADE and RESTRICT are the
+// same.
 struct DropSequenceGeneratorStatement {
 	sequence_name Identifier
 	behavior      string // CASCADE or RESTRICT
-	if_exists     bool   // V107-02, a sequence that doesn't exist isn't an error
+	if_exists     bool   // V107-02, a missing sequence is not an error
 }
 
 fn (stmt DropSequenceGeneratorStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -23,7 +24,7 @@ fn (stmt DropSequenceGeneratorStatement) execute(mut conn Connection, _ map[stri
 		conn.release_write_connection()
 	}
 
-	// A sequence can't exist in a schema that doesn't exist.
+	// A sequence cannot be in a schema that does not exist.
 	name := conn.resolve_schema_identifier(stmt.sequence_name) or {
 		if stmt.if_exists && err is SQLState3F000 {
 			return new_result_msg('DROP SEQUENCE 0', elapsed_parse, t.elapsed())
@@ -52,8 +53,8 @@ fn (stmt DropSequenceGeneratorStatement) explain(mut _ Connection, _ map[string]
 }
 
 // drop_sequence_generator_statement is a <drop sequence generator statement>,
-// which is flagged with T176. Without a <drop behavior> it's RESTRICT
-// (V103-05), and IF EXISTS isn't in the standard (V103-06).
+// which is flagged with T176. Without a <drop behavior>, the behavior is
+// RESTRICT (V107-01). IF EXISTS is not in the standard (V107-02).
 fn (mut p Parser) drop_sequence_generator_statement() !Stmt {
 	p.expect(token_drop)!
 	p.expect(token_sequence)!

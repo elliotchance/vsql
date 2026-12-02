@@ -13,15 +13,15 @@ pub struct Sequence {
 mut:
 	// The tid is the transaction ID that created this table.
 	tid u64
-	// exhausted is true when current_value is the last value that can be
-	// returned, because adding increment_by would go past the range of a BIGINT.
-	// See next.
+	// exhausted is true when current_value is the last value that NEXT VALUE
+	// FOR can return, because current_value plus increment_by goes past the
+	// range of a BIGINT. See next.
 	exhausted bool
-	// unused is true when current_value plus increment_by (the current base
-	// value) hasn't been returned by NEXT VALUE FOR yet, which is a new sequence
-	// or one that has been restarted. Otherwise current_value is the last value
-	// that was returned. ALTER SEQUENCE needs to know which, see
-	// AlterSequenceGeneratorStatement.
+	// unused is true when NEXT VALUE FOR did not return current_value plus
+	// increment_by (the current base value) yet. This is a new sequence, or a
+	// sequence after a RESTART. Otherwise, current_value is the last value
+	// that NEXT VALUE FOR returned. ALTER SEQUENCE must know which of the two
+	// it is (see AlterSequenceGeneratorStatement).
 	unused bool
 pub mut:
 	// name contains the other parts such as the schema.
@@ -96,15 +96,15 @@ fn (s Sequence) copy() Sequence {
 	}
 }
 
-// is_bigint is true if the data type is BIGINT, which is the default, so it
-// isn't written in the definition.
+// is_bigint is true if the data type is BIGINT. This is the default, so the
+// definition does not have it.
 fn (s Sequence) is_bigint() bool {
 	return s.typ.typ == .is_bigint
 }
 
-// type_range is the smallest and largest values of the data type. A NUMERIC or
-// DECIMAL without a precision (or a precision that's too large) has the range
-// of a BIGINT.
+// type_range returns the smallest and largest values of the data type. A
+// NUMERIC or DECIMAL without a precision (or with a precision that is too
+// large) has the range of a BIGINT.
 fn (s Sequence) type_range() (i64, i64) {
 	if s.typ.typ in [.is_decimal, .is_numeric] && s.typ.size == 0 {
 		return min_i64, max_i64
@@ -113,10 +113,10 @@ fn (s Sequence) type_range() (i64, i64) {
 	return exact_numeric_range(s.typ)
 }
 
-// min is the minimum value of the sequence. Without a MINVALUE, it's
-// implementation-defined. Like PostgreSQL (and identity columns, see
-// identity_range), it's 1 for an ascending sequence, and the smallest value of
-// the data type for a descending one.
+// min returns the minimum value of the sequence. Without a MINVALUE, the
+// standard lets each implementation decide it. Like PostgreSQL (and identity
+// columns, see identity_range), it is 1 for an ascending sequence, and the
+// smallest value of the data type for a descending sequence.
 //
 // ISO/IEC 9075-2:2023, 9.36, Creation of a sequence generator, Syntax Rules, 8
 // ISO/IEC 9075-2:2023, 9.37, Altering a sequence generator, Syntax Rules, 7.a.i
@@ -134,9 +134,10 @@ fn (s Sequence) min() i64 {
 	return min
 }
 
-// max is the maximum value of the sequence. Without a MAXVALUE, it's
-// implementation-defined: the largest value of the data type for an ascending
-// sequence, and -1 for a descending one (see min).
+// max returns the maximum value of the sequence. Without a MAXVALUE, the
+// standard lets each implementation decide it. It is the largest value of the
+// data type for an ascending sequence, and -1 for a descending sequence (see
+// min).
 //
 // ISO/IEC 9075-2:2023, 9.36, Creation of a sequence generator, Syntax Rules, 7
 // ISO/IEC 9075-2:2023, 9.37, Altering a sequence generator, Syntax Rules, 6.a.i
@@ -166,7 +167,8 @@ fn (s Sequence) reset() i64 {
 	return s.max()
 }
 
-// check is used by CREATE SEQUENCE and ALTER SEQUENCE.
+// check returns an error if the options of the sequence are not valid. CREATE
+// SEQUENCE and ALTER SEQUENCE use it.
 //
 // ISO/IEC 9075-2:2023, 9.36, Creation of a sequence generator, Syntax Rules, 5 and 11
 // ISO/IEC 9075-2:2023, 9.37, Altering a sequence generator, Syntax Rules, 5.a.ii and 11
@@ -222,11 +224,12 @@ fn (s Sequence) check_in_range(name string, value i64) ! {
 //
 // ISO/IEC 9075-2:2023, 9.35, Generation of the next value of a sequence generator, General Rules, 3
 pub fn (s Sequence) next_value() ?i64 {
-	// A new sequence stores START WITH minus INCREMENT BY as the current_value,
-	// which can wrap around (for example, START WITH -9223372036854775808). So
-	// when adding increment_by goes past the range of a BIGINT, it's only the
-	// limit of the sequence if the previous value was the last one (exhausted).
-	// Otherwise, the wrapped value is the START WITH.
+	// The current_value of a new sequence is START WITH minus INCREMENT BY,
+	// which can wrap around (for example, START WITH -9223372036854775808).
+	// Thus, current_value plus increment_by can go past the range of a BIGINT.
+	// This is the limit of the sequence only if the previous value was the last
+	// value (exhausted). If not, the wrapped value is the START
+	// WITH.
 	next_value, overflow := add_i64(s.current_value, s.increment_by)
 	if (overflow && s.exhausted) || next_value > s.max() || next_value < s.min() {
 		return none
@@ -235,9 +238,9 @@ pub fn (s Sequence) next_value() ?i64 {
 	return next_value
 }
 
-// next is the sequence after NEXT VALUE FOR, which is current_value. Without
-// CYCLE, it's 2200H (sequence generator limit exceeded) when there are no more
-// values.
+// next returns the sequence after NEXT VALUE FOR, with the new value in
+// current_value. Without CYCLE, it returns 2200H (sequence generator limit
+// exceeded) when there are no more values.
 //
 // ISO/IEC 9075-2:2023, 9.35, Generation of the next value of a sequence generator, General Rules, 1-4
 fn (s Sequence) next() !Sequence {
@@ -276,9 +279,9 @@ fn add_i64(a i64, b i64) (i64, bool) {
 //     INCREMENT BY 5
 //     MINVALUE 10
 //
-// The data type is only written when it isn't BIGINT, so a sequence is stored
-// the same as before AS was supported. The current value is stored separately,
-// see value_bytes.
+// The definition has the data type only when it is not BIGINT. Thus, a sequence
+// in the file is the same as before vsql supported AS. The current value is in
+// a different object (see value_bytes).
 fn (s Sequence) definition_bytes() []u8 {
 	mut parts := ['CREATE SEQUENCE ${s.name.storage_sql()}']
 	if !s.is_bigint() {
@@ -306,10 +309,11 @@ fn (s Sequence) value_bytes() []u8 {
 
 	b.write_i64(s.current_value)
 
-	// These are only written when they're needed, so that a sequence that has
-	// been used and hasn't reached its limit is stored the same as before they
-	// existed. Only unused is new, so a version of vsql before it reads an unused
-	// sequence as a used one, which only differs for ALTER SEQUENCE.
+	// vsql writes these values only when it must. Thus, a used sequence that
+	// is not at its limit is the same in the file as before these values. Only
+	// unused is new, so a version of vsql from before unused reads an unused
+	// sequence as a used sequence. This is different only for ALTER
+	// SEQUENCE.
 	if s.exhausted || s.unused {
 		b.write_bool(s.exhausted)
 	}
@@ -335,8 +339,8 @@ fn new_sequence_from_bytes(definition_data []u8, value_data []u8, tid u64) !Sequ
 	return sqlstate_xx001('not a sequence definition: ${definition_data.bytestr()}')
 }
 
-// with_value returns the sequence with the current value that was stored by
-// value_bytes.
+// with_value returns the sequence with the current value from the file (see
+// value_bytes).
 fn (s Sequence) with_value(value_data []u8) Sequence {
 	mut b := new_bytes(value_data)
 	mut sequence := Sequence{
@@ -355,11 +359,11 @@ fn (s Sequence) with_value(value_data []u8) Sequence {
 	return sequence
 }
 
-// with_old_implicit_limits keeps a sequence from a file created by an older
-// version of vsql working. The implicit MINVALUE and MAXVALUE used to be the
-// range of a BIGINT, and they aren't stored in the definition. So when the START
-// WITH or the current value is outside of the implicit limit (see min and max),
-// the sequence keeps the BIGINT limit instead.
+// with_old_implicit_limits makes sure that a sequence from an older version of
+// vsql continues to operate correctly. In older versions, the implicit MINVALUE
+// and MAXVALUE were the range of a BIGINT, and the definition does not have
+// them. Thus, when the START WITH or the current value is outside of the
+// implicit limit (see min and max), the sequence keeps the BIGINT limit.
 fn (s Sequence) with_old_implicit_limits() Sequence {
 	mut sequence := s.copy()
 	mut values := [s.start_value]

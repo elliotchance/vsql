@@ -39,7 +39,8 @@ fn new_schema_from_bytes(data []u8, tid u64) !Schema {
 	return sqlstate_xx001('not a schema definition: ${data.bytestr()}')
 }
 
-// Returns the CREATE SCHEMA statement for this schema, including the ';'.
+// str returns the CREATE SCHEMA statement for this schema, with the ';' at the
+// end.
 fn (s Schema) str() string {
 	return 'CREATE SCHEMA ${delimit_identifier(s.name)};'
 }

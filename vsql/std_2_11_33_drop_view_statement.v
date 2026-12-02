@@ -6,9 +6,9 @@ import time
 //
 // This file contains DROP VIEW.
 
-// The behavior is RESTRICT when it's not provided (the standard requires it).
-// With RESTRICT, a view that's used by another view can't be dropped. CASCADE
-// drops those views too (see dependent_views).
+// The standard requires CASCADE or RESTRICT. Without it, the behavior is
+// RESTRICT. With RESTRICT, you cannot drop a view that a different view uses.
+// CASCADE also drops those views (see dependent_views).
 //
 // ISO/IEC 9075-2:2023, 11.33, <drop view statement>, Syntax Rules, 5 and 5.a
 // ISO/IEC 9075-2:2023, 11.33, <drop view statement>, General Rules, 3.b and 3.b.i
@@ -52,16 +52,17 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 	return new_result_msg('DROP VIEW 1', elapsed_parse, t.elapsed())
 }
 
-// dependent_views are the views of a catalog that use any of the tables or views
-// in tables, or any of the columns in columns (each by its storage_id, see
-// ViewUsage), and the views that use those views, and so on. A view that can't
-// be read doesn't use anything. They're found before anything is dropped,
-// because a view can't be read once what it uses is gone.
+// dependent_views returns the views of a catalog that use one of the tables or
+// views in tables, or one of the columns in columns (each by its storage_id,
+// see ViewUsage). It also returns the views that use those views, and so on. A
+// view that vsql cannot read does not use anything. vsql finds the views before
+// it drops anything, because it cannot read a view after the objects that it
+// uses are gone.
 //
-// A view that uses another view depends on it (ISO/IEC 9075-1:2023, 6.3.4,
-// Descriptors), so it's dropped with it. Dropping a table or a column of a table
-// does the same, by revoking the privileges that the view needs (ISO/IEC
-// 9075-2:2023, 12.7, <revoke statement>).
+// A view that uses a different view depends on it (ISO/IEC 9075-1:2023, 6.3.4,
+// Descriptors), so a DROP of the used view also drops it. A DROP of a table or
+// of a column of a table does the same, because it revokes the privileges that
+// the view needs (ISO/IEC 9075-2:2023, 12.7, <revoke statement>).
 fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string) []View {
 	views := catalog.sorted_views()
 	mut usages := map[string]ViewUsage{}
@@ -95,8 +96,8 @@ fn (stmt DropViewStatement) explain(mut _ Connection, _ map[string]Value, _ time
 	return sqlstate_42601('Cannot EXPLAIN DROP VIEW')
 }
 
-// drop_view_statement is a <drop view statement>. CASCADE is flagged with F032,
-// and without a <drop behavior> it's RESTRICT (V103-04).
+// drop_view_statement is a <drop view statement>. CASCADE is flagged with F032.
+// Without a <drop behavior>, the behavior is RESTRICT (V119-01).
 fn (mut p Parser) drop_view_statement() !Stmt {
 	p.expect(token_drop)!
 	p.expect(token_view)!

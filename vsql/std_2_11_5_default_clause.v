@@ -10,15 +10,15 @@ type DefaultOption = CurrentCatalog
 	| NullSpecification
 	| Value
 
-// DefaultClause is a <default clause>. text is its <default option> as it was
-// written, which is how it's shown by the INFORMATION_SCHEMA and stored in the
-// file (see Column.default_text).
+// DefaultClause is a <default clause>. text is its <default option> as the SQL
+// has it. The INFORMATION_SCHEMA shows this text, and the file has it (see
+// Column.default_text).
 struct DefaultClause {
 	option DefaultOption
 	text   string
 }
 
-// str returns the SQL for the default, after it's been parsed.
+// str returns the SQL for the default, after the parser read it.
 fn (o DefaultOption) str() string {
 	return match o {
 		CurrentCatalog { 'CURRENT_CATALOG' }
@@ -40,14 +40,17 @@ fn (o DefaultOption) compile(mut c Compiler) !CompileResult {
 	}
 }
 
-// check_default_clause returns an error if the default of the column doesn't
-// suit the type of the column. A datetime value function (such as
-// CURRENT_DATE), CURRENT_CATALOG and CURRENT_SCHEMA aren't evaluated until the
-// default is used, so they're only checked by their type. CURRENT_CATALOG and
-// CURRENT_SCHEMA need a character string of at least 128 characters, or one
-// without a length, which is the maximum. The fractional seconds precision of a
-// datetime value function doesn't have to be the same, since the value is
-// assigned to the column.
+// check_default_clause returns an error if the default of the column is not
+// applicable to the type of the column. vsql evaluates a datetime value
+// function (such as CURRENT_DATE), CURRENT_CATALOG and CURRENT_SCHEMA only when
+// a statement uses the default. Thus, check_default_clause checks only their
+// types:
+//
+// - CURRENT_CATALOG and CURRENT_SCHEMA need a character string of 128
+//   characters or more, or a character string without a length (which is the
+//   maximum).
+// - The fractional seconds precision of a datetime value function can be
+//   different, because vsql assigns the value to the column.
 //
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, Syntax Rules, 4.b and 4.d
 fn check_default_clause(mut conn Connection, column Column) ! {
@@ -80,13 +83,17 @@ fn check_default_clause(mut conn Connection, column Column) ! {
 }
 
 // is_valid_default_literal is true if a literal can be the default of a column
-// of type t. It's stricter than storing the value: a number can't be the
-// default of a character string, an exact numeric can't have an approximate
-// default or lose any significant digits, and a datetime must have the same
-// fields and time zone fields, and can't have more fractional seconds than the
-// column. A binary string column must have a binary string literal that isn't
-// longer than its length. An interval must have the same interval qualifier,
-// including its precisions.
+// of type t. The rules are stricter than for a value that a statement writes:
+//
+// - A number cannot be the default of a character string.
+// - An exact numeric cannot have an approximate default, and the default must
+//   keep all of its significant digits.
+// - A datetime must have the same fields and time zone fields, and it cannot
+//   have more fractional seconds than the column.
+// - A binary string column must have a binary string literal that is not
+//   longer than its length.
+// - An interval must have the same interval qualifier (also its
+//   precisions).
 //
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, Syntax Rules, 4.a
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, Syntax Rules, 4.a.ii
@@ -126,9 +133,9 @@ fn is_valid_default_literal(mut conn Connection, v Value, t Type) bool {
 	}
 }
 
-// keeps_significant_digits is true if the exact number v can be stored as type
-// t without losing any significant digits. For example, 1.50 can be a
-// NUMERIC(3, 1), but 1.5 can't be an INTEGER and 100000 can't be a SMALLINT.
+// keeps_significant_digits is true if the exact number v keeps all of its
+// significant digits as type t. For example, 1.50 can be a NUMERIC(3, 1), but
+// 1.5 cannot be an INTEGER, and 100000 cannot be a SMALLINT.
 fn keeps_significant_digits(mut conn Connection, v Value, t Type) bool {
 	stored := cast(mut conn, '', v, t) or { return false }
 

@@ -22,18 +22,18 @@ struct AlterColumnDefinition {
 }
 
 // execute changes the descriptor of the column, which must be a column of the
-// table. Only the definition of the table is changed, the existing rows keep
-// their values, unless the data type or NOT NULL changes, which writes every row
-// again (and checks a new NOT NULL).
+// table. Usually, only the definition of the table changes, and the rows keep
+// their values. But if the data type or NOT NULL changes, vsql writes all of
+// the rows again (and checks a new NOT NULL).
 //
 // ISO/IEC 9075-2:2023, 11.12, <alter column definition>, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 11.12, <alter column definition>, General Rules, 1
 fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogConnection, table Table) ! {
 	column := table.column(d.column_name.sub_entity_name)!
 
-	// An identity column isn't a generated column, so DROP EXPRESSION is
-	// checked by DropColumnGenerationExpressionClause instead (Syntax Rules,
-	// 8).
+	// An identity column is not a generated column, so
+	// DropColumnGenerationExpressionClause checks DROP EXPRESSION (Syntax
+	// Rules, 8).
 	//
 	// ISO/IEC 9075-2:2023, 11.12, <alter column definition>, Syntax Rules, 6 and 7
 	is_identity := column.identity != none

@@ -2,10 +2,10 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 10 to 13
 //
-// A view can be changed by INSERT, UPDATE and DELETE when its query is simply
-// updatable, which is when it reads the rows of one table (a base table or
-// another view that can be changed), and each column of the view is a different
-// column of that table (see updatable_view). Without Feature T111, a view that
+// INSERT, UPDATE and DELETE can change a view when its query is simply
+// updatable (see updatable_view). The query must read the rows of one table (a
+// base table, or a different view that is updatable). Each column of the view
+// must be a different column of that table. Without Feature T111, a view that
 // is simply updatable is also generally and effectively updatable, and
 // insertable-into.
 //
@@ -28,17 +28,17 @@ module vsql
 //
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, General Rules, 3.d
 //
-// A new row doesn't have to satisfy the
-// WHERE of the view, so it may not be seen through the view, unless the view
-// has a CHECK OPTION (see check_view_option). UPDATE and DELETE only change
-// the rows that are seen through the view. Each row that's read through the
-// view keeps the id of its row in the base table (see ExprOperation.execute),
-// which is how the row of the base table is found (see base_rows).
+// A new row does not have to satisfy the WHERE of the view, so the view can
+// hide it. But a view with a CHECK OPTION does not permit this (see
+// check_view_option). UPDATE and DELETE change only the rows that are visible
+// through the view. Each row that vsql reads through the view keeps the id of
+// its row in the base table (see ExprOperation.execute). vsql uses this id to
+// find the row of the base table (see base_rows).
 
-// UpdatableView is a view that can be changed. table is its leaf underlying
-// table, and columns is the column of table for each column of the view.
-// checked_views are the full names of the view and the views it reads that
-// have a CHECK OPTION, outermost first (see check_view_option).
+// UpdatableView is a view that a statement can change. table is its leaf
+// underlying table, and columns has the column of table for each column of the
+// view. checked_views has the full names of the view and the views that it
+// reads that have a CHECK OPTION, outermost first (see check_view_option).
 struct UpdatableView {
 	view          View
 	table         Identifier
@@ -46,8 +46,8 @@ struct UpdatableView {
 	checked_views []Identifier
 }
 
-// updatable_view returns the view if it's simply updatable, otherwise it's an
-// error. catalog_name is the catalog of the view.
+// updatable_view returns the view if it is simply updatable. If not, it returns
+// an error. catalog_name is the catalog of the view.
 fn (mut conn Connection) updatable_view(view View, catalog_name string, params map[string]Value) !UpdatableView {
 	name := Identifier{
 		...view.name
@@ -71,15 +71,16 @@ fn (mut conn Connection) updatable_view(view View, catalog_name string, params m
 }
 
 // updatable_query returns the leaf underlying table of query, and the column of
-// that table for each of column_names (the names of the columns of query), when
-// query is simply updatable. Otherwise, it returns false.
+// that table for each of column_names (the names of the columns of query). It
+// returns false if query is not simply updatable.
 //
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 22 to 29
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 7, 9 and 11
 //
-// The FROM can also be a derived table (or a WITH query name, which is read as
-// a derived table, see Lexer.with_scopes) whose query is simply updatable, and
-// then its leaf underlying table is the leaf underlying table of query.
+// The FROM can also be a derived table whose query is simply updatable. (vsql
+// reads a WITH query name as a derived table, see Lexer.with_scopes.) Then the
+// leaf underlying table of the derived table is the leaf underlying table of
+// query.
 //
 // ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 21.b and 22.c
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 10 and 12
@@ -157,7 +158,7 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 		base_columns = renamed.clone()
 	}
 
-	// A subquery in the WHERE can't read the base table.
+	// A subquery in the WHERE cannot read the base table.
 	if spec.table_expression.where_clause != none
 		&& table.id() in conn.tables_of_subqueries(spec, params)! {
 		return UpdatableView{}, false

@@ -4,35 +4,40 @@ module vsql
 //
 // This file contains DROP COLUMN, which removes a column from a base table.
 
-// The behavior is RESTRICT when it's not provided (the standard requires it),
-// like DROP CONSTRAINT.
+// The standard requires CASCADE or RESTRICT. Without it, the behavior is
+// RESTRICT, like DROP CONSTRAINT.
 struct DropColumnDefinition {
 	column_name Identifier
 	behavior    string // CASCADE or RESTRICT
 }
 
-// execute drops the column and its values from every row. It can't be the only
-// column of the table.
+// execute drops the column and its values from all of the rows. It cannot be
+// the only column of the table (also after CASCADE drops the generated columns
+// that use it).
 //
-// A constraint of the table that only uses the column (its NOT NULL, a CHECK
-// or a single column PRIMARY KEY or UNIQUE) is dropped with it. Any other
-// constraint that uses the column can only be dropped with CASCADE, otherwise
-// it's an error. That's a PRIMARY KEY or UNIQUE of more than one column, a
-// CHECK that also uses other columns, or a FOREIGN KEY that has the column as
-// one of its columns or referenced columns (of any table), because it also
-// uses the columns of the other side.
+// execute also drops each constraint of the table that uses only the column:
+// its NOT NULL, a CHECK, or a PRIMARY KEY or UNIQUE of one column. Without
+// CASCADE, it is an error if a different constraint uses the column. CASCADE
+// drops these constraints:
 //
-// A generated column whose generation expression uses the column can also only
-// be dropped with CASCADE, which drops it first. So can a column that's in an
-// index, and CASCADE drops the index, and a column that's used by a view, and
-// CASCADE drops the view (see dependent_views).
+// - A PRIMARY KEY or UNIQUE of more than one column.
+// - A CHECK that also uses other columns.
+// - A FOREIGN KEY (of each table) that has the column in its columns or its
+//   referenced columns, because it also uses the columns of the other side.
+//
+// Without CASCADE, these objects are also errors. CASCADE drops them:
+//
+// - A generated column whose expression uses the column. CASCADE drops it
+//   first.
+// - An index that has the column.
+// - A view that uses the column (see dependent_views).
 //
 // ISO/IEC 9075-2:2023, 11.23, <drop column definition>, Syntax Rules, 4, 7.a, 7.b and 7.f
 // ISO/IEC 9075-2:2023, 11.23, <drop column definition>, General Rules, 3.b to 8
 //
-// The rows are written again, because the values of a row are stored in the
-// order of the columns (see Row.bytes). The current value of the sequence of
-// an identity column is dropped with it.
+// vsql writes the rows again, because a row has its values in the order of the
+// columns (see Row.bytes). It also drops the current value of the sequence of
+// an identity column.
 fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConnection, original_table Table) ! {
 	mut table := original_table
 	column := table.column(d.column_name.sub_entity_name)!
@@ -104,8 +109,8 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 		}
 	}
 
-	// The tables are sorted so that the same error is always returned, and
-	// they're always changed in the same order.
+	// vsql sorts the tables, so it always returns the same error and always
+	// changes the tables in the same order.
 	mut referencing_tables := []Table{}
 	mut table_names := catalog.storage.tables.keys()
 	table_names.sort()
@@ -123,7 +128,7 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 			}
 
 			// Only a FOREIGN KEY of the table that references the same column
-			// of the table doesn't use any other columns.
+			// of the table does not use other columns.
 			if !(is_table && is_referenced && key.columns.all(it == name)
 				&& key.referenced_columns.all(it == name)) {
 				dependent << [referencing.name.str(), key.name]

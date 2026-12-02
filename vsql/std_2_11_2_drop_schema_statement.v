@@ -9,7 +9,7 @@ import time
 struct DropSchemaStatement {
 	schema_name Identifier
 	behavior    string // CASCADE or RESTRICT
-	if_exists   bool   // V102-01, a schema that doesn't exist isn't an error
+	if_exists   bool   // V102-01, a schema that does not exist is not an error
 }
 
 fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -103,7 +103,7 @@ fn (stmt DropSchemaStatement) explain(mut _ Connection, _ map[string]Value, _ ti
 }
 
 // drop_schema_statement is a <drop schema statement>, which is flagged with
-// F381 (and CASCADE with F032). IF EXISTS isn't in the standard (V103-01).
+// F381 (and CASCADE with F032). IF EXISTS is not in the standard (V102-01).
 fn (mut p Parser) drop_schema_statement() !Stmt {
 	p.expect(token_drop)!
 	p.expect(token_schema)!
@@ -132,7 +132,8 @@ fn (mut p Parser) drop_behavior() !string {
 	return behavior
 }
 
-// optional_drop_behavior is a <drop behavior>, or none if there isn't one.
+// optional_drop_behavior is a <drop behavior>, or none if the SQL does not
+// have one.
 fn (mut p Parser) optional_drop_behavior() ?string {
 	if p.accept(token_cascade) {
 		return 'CASCADE'

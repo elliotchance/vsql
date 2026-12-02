@@ -8,23 +8,24 @@ import time
 //
 // ISO/IEC 9075-1:2023, 4.8.6, View definitions
 //
-// A view is stored as the text of its <query expression>, which is planned
-// again each time the view is read, as a derived table with the name of the
-// view (General Rules, 2.b.iii, see create_view_plan). The names in the query
-// are resolved in the schema of the view, both when it's created and when it's
-// read, so that a view means the same thing whatever the current schema is.
+// The file has the text of the <query expression> of a view. vsql plans the
+// query again each time that it reads the view, as a derived table with the
+// name of the view (General Rules, 2.b.iii, see create_view_plan). vsql
+// resolves the names in the query in the schema of the view, when it creates
+// the view and when it reads the view. Thus, a view means the same thing for
+// all current schemas.
 //
-// The columns of a view are fixed when it's created. If a table that the query
-// reads with * has columns added later, the view only has the columns that it
-// was created with. A view that's simply updatable can be changed (see
-// updatable_view). The tables, views and columns that it uses
-// (see ViewUsage) can only be dropped with CASCADE, which drops the view too
-// (see dependent_views).
+// CREATE VIEW sets the columns of a view, and they do not change. If an ALTER
+// TABLE adds columns to a table that the query reads with *, the view does not
+// get them. A statement can change a view that is simply updatable (see
+// updatable_view). Without CASCADE, you cannot drop the tables, views and
+// columns that the view uses (see ViewUsage). CASCADE also drops the view (see
+// dependent_views).
 
 const view_file_format_version = u16(5)
 
-// ViewDefinition is a CREATE VIEW. text is its <query expression> as it was
-// written, which is how it's stored in the file (see View.bytes).
+// ViewDefinition is a CREATE VIEW. text is its <query expression> as the SQL
+// has it. The file has this text (see View.bytes).
 struct ViewDefinition {
 	table_name   Identifier
 	columns      []Identifier
@@ -33,14 +34,14 @@ struct ViewDefinition {
 	check_option string
 }
 
-// View is a view that has been created.
+// View is a view that CREATE VIEW created.
 struct View {
 	name    Identifier
 	columns []string
 	// query is the text of the <query expression>, as it was written.
 	query string
 	// check_option is "CASCADED" or "LOCAL" for WITH CHECK OPTION, or empty
-	// when it's omitted (see check_view_option).
+	// without WITH CHECK OPTION (see check_view_option).
 	//
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, General Rules, 1.g
 	check_option string
@@ -122,10 +123,10 @@ fn (stmt ViewDefinition) create(mut conn Connection) ! {
 		check_option: stmt.check_option
 	}
 
-	// A view with CHECK OPTION must be updatable, since the check is made when
-	// it's changed. Only a simply updatable view can be changed (without T111),
-	// which is what LOCAL needs, and it's also effectively updatable, which is
-	// what CASCADED needs.
+	// A view with CHECK OPTION must be updatable, because vsql does the check
+	// when a statement changes the view. Without T111, a statement can change
+	// only a simply updatable view. LOCAL needs this. A simply updatable view
+	// is also effectively updatable, which CASCADED needs.
 	//
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 17 and 18
 	if stmt.check_option != '' {
@@ -142,12 +143,12 @@ fn (stmt ViewDefinition) explain(mut _ Connection, _ map[string]Value, _ time.Du
 }
 
 // check_view_deterministic returns an error if the query of a view with CHECK
-// OPTION contains a potential source of non-determinism, including in a view
-// that it reads, so that a row that's seen through the view when it's checked
-// is still seen through it later. With LOCAL, the view in its FROM (its leaf
-// underlying table) can be non-deterministic, but not a view in a subquery. A
-// subquery is planned (and its expressions are compiled) when the tables that
-// it reads are collected.
+// OPTION has a potential source of non-determinism (also in a view that it
+// reads). Thus, a row that is visible through the view at the check stays
+// visible through it later. With LOCAL, the view in its FROM (its leaf
+// underlying table) can be non-deterministic, but not a view in a subquery.
+// vsql plans a subquery (and compiles its expressions) when it collects the
+// tables that the subquery reads.
 //
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 20
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.p
@@ -173,9 +174,9 @@ fn (mut conn Connection) check_view_deterministic(view View, name Identifier) ! 
 	}
 }
 
-// view_query_plan plans the query of the view called name. Its names are
-// resolved in the schema of the view, both when it's planned and when it's
-// executed (see Plan.execute).
+// view_query_plan plans the query of the view called name. vsql resolves its
+// names in the schema of the view when it plans the query, and when it
+// executes the query (see Plan.execute).
 fn view_query_plan(mut conn Connection, name Identifier, query QueryExpression) !Plan {
 	scope := conn.enter_view(name)
 	defer {
@@ -216,11 +217,11 @@ fn (mut conn Connection) leave_view(scope ViewScope) {
 	conn.in_derived_table = scope.in_derived_table
 }
 
-// view_table is a view as a virtual table, for the INFORMATION_SCHEMA. The
-// types of its columns are the types of the columns of its query
-// (ISO/IEC 9075-11:2006, 6.20, COLUMNS base table, Description, 1.b), which can
-// change when the tables that it reads are changed. A view that can't be read
-// (such as when a table that it reads was dropped) has no columns.
+// view_table returns a view as a virtual table, for the INFORMATION_SCHEMA. The
+// types of its columns are the types of the columns of its query (ISO/IEC
+// 9075-11:2006, 6.20, COLUMNS base table, Description, 1.b). These types can
+// change when the tables that it reads change. A view that vsql cannot read
+// (for example, a table that it reads was dropped) has no columns.
 fn view_table(mut conn Connection, catalog_name string, view View) Table {
 	name := Identifier{
 		...view.name
@@ -304,7 +305,8 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 		...view.name
 		catalog_name: catalog_name
 	}
-	// What the view's query uses isn't used by the query that reads the view.
+	// The objects that the query of the view uses are not objects that the
+	// query that reads the view uses.
 	usage := conn.view_usage
 	conn.view_usage = unsafe { nil }
 	subplan := view_query_plan(mut conn, name, query) or {
@@ -400,7 +402,8 @@ fn view_object_key(name Identifier) []u8 {
 	return 'W${name.storage_id()}'.bytes()
 }
 
-// create_view stores the view. name is its full name, including the catalog.
+// create_view adds the view to the file. name is its full name, with the
+// catalog.
 fn (mut f Storage) create_view(name Identifier, view View) ! {
 	f.isolation_start()!
 	defer {
@@ -410,7 +413,7 @@ fn (mut f Storage) create_view(name Identifier, view View) ! {
 	f.check_concurrent_name(`T`, name)!
 	f.check_concurrent_name(`W`, name)!
 
-	// Older versions of vsql don't know about views, so they could create a
+	// Older versions of vsql do not know about views, so they can create a
 	// table with the same name.
 	if f.header.write_version < view_file_format_version {
 		f.header.write_version = view_file_format_version
@@ -492,9 +495,9 @@ fn (mut p Parser) recursive_view_head(table_name Identifier, columns []Identifie
 	}
 }
 
-// recursive_view_definition is a CREATE RECURSIVE VIEW, which is the same as a
-// view of a WITH RECURSIVE query with the same name and columns. That's also how
-// it's kept.
+// recursive_view_definition is a CREATE RECURSIVE VIEW. This is the same as a
+// view of a WITH RECURSIVE query with the same name and columns, and the file
+// has it as that view.
 //
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 9, 9.b and 9.e
 fn (mut p Parser) recursive_view_definition(head RecursiveViewHead, query QueryExpression, text string) !ViewDefinition {
@@ -554,7 +557,7 @@ fn (mut p Parser) view_definition() !ViewDefinition {
 	last := p.pos - 1
 
 	// A CHECK OPTION without a <levels clause> is CASCADED. A RECURSIVE view
-	// can't have one.
+	// cannot have a CHECK OPTION.
 	//
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 9.c and 16
 	mut check_option := ''

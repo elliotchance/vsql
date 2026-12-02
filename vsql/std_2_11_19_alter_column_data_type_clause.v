@@ -10,17 +10,21 @@ struct AlterColumnDataTypeClause {
 }
 
 // execute returns the column with the new type. The new type must be able to
-// hold every value of the old type, so it's the same kind of type that's at
-// least as big (see Type.can_widen_to), and the existing values are cast to it when
-// the rows are written again (see replace_table_definition).
+// hold all of the values of the old type. Thus, it is the same kind of type,
+// and it is the same size or larger (see Type.can_widen_to). vsql casts the
+// values to the new type when it writes the rows again (see
+// replace_table_definition).
 //
-// The column can't be used by a CHECK constraint that also uses other columns,
-// by the generation expression of a generated column, or by a view (see
-// dependent_views). A FOREIGN KEY, a
-// PRIMARY KEY, UNIQUE and an index can use it.
+// These objects must not use the column:
 //
-// Every type is a predefined type. A character string keeps its character set
-// and collation, because there's only UTF8 and its default collation.
+// - A CHECK constraint that also uses other columns.
+// - The generation expression of a generated column.
+// - A view (see dependent_views).
+//
+// A FOREIGN KEY, a PRIMARY KEY, a UNIQUE and an index can use it.
+//
+// All types are predefined types. A character string keeps its character set
+// and collation, because vsql has only UTF8 and its default collation.
 //
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 6, 9, 10, 12.a, 13 and 14
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, General Rules, 1
@@ -68,15 +72,18 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 	return new_column
 }
 
-// can_widen_to is true when to can hold every value of t: the same kind of
-// type, with at least the same length, precision or scale. A character string
-// must have room for the most characters and the most octets of t (a length can
-// be in either unit). A BINARY or BINARY VARYING must have room for the most
-// octets of t (a BINARY LARGE OBJECT, Feature T041, can only become another
-// one). An integer type is compared to a NUMERIC or DECIMAL by the
-// number of decimal digits that it can always hold (see whole_digits). An
-// interval must keep the same fields of the same kind of interval, with at
-// least the same leading and fractional seconds precisions.
+// can_widen_to is true when to can hold all of the values of t. It must be the
+// same kind of type, with the same or a larger length, precision or scale:
+//
+// - A character string must have space for the maximum number of characters
+//   and the maximum number of octets of t (a length can be in the two units).
+// - A BINARY or BINARY VARYING must have space for the maximum number of
+//   octets of t. A BINARY LARGE OBJECT (Feature T041) can change only to a
+//   BINARY LARGE OBJECT.
+// - vsql compares an integer type to a NUMERIC or DECIMAL by the number of
+//   decimal digits that it can always hold (see whole_digits).
+// - An interval must keep the same fields of the same kind of interval, with
+//   the same or a larger leading precision and fractional seconds precision.
 //
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 15.a, 15.b, 15.c, 15.d, 15.e, 15.f, 15.g, 15.j and 15.k
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 15.h, 15.h.i, 15.h.ii, 15.h.iii, 15.i, 15.i.i, 15.i.ii, 15.i.iii and 15.i.iv
@@ -130,10 +137,10 @@ fn (t Type) digits() int {
 	}
 }
 
-// whole_digits is the number of decimal digits that every value of an exact
-// numeric type can have. That's one less than digits for an integer type,
-// because not every value with that many digits fits, such as 99999 for a
-// SMALLINT.
+// whole_digits is the number of decimal digits that all values of an exact
+// numeric type can have. For an integer type, this is one less than digits.
+// The reason is that some values with that number of digits do not fit, such
+// as 99999 for a SMALLINT.
 fn (t Type) whole_digits() int {
 	return if t.typ in [.is_numeric, .is_decimal] {
 		t.numeric_precision()

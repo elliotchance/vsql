@@ -2,7 +2,7 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.8, CloseCursor
 //
-// Close a cursor.
+// This file contains CloseCursor, which closes the cursor of a statement.
 
 @[export: 'SQLCloseCursor']
 fn sql_close_cursor(statement_handle SQLInteger) i16 {
@@ -22,7 +22,7 @@ fn sql_close_cursor(statement_handle SQLInteger) i16 {
 
 fn close_cursor(mut stmt Stmt) !i16 {
 	// ISO/IEC 9075-3:2003, 6.8, CloseCursor, General Rules, 1 and 2: the
-	// statement must have been executed.
+	// statement must be an executed statement.
 	if !stmt.executed {
 		return cli_error('HY010', 'function sequence error')
 	}
@@ -33,12 +33,13 @@ fn close_cursor(mut stmt Stmt) !i16 {
 		return cli_error('24000', 'invalid cursor state')
 	}
 
-	// ISO/IEC 9075-3:2003, 6.8, CloseCursor, General Rules, 3.b: the cursor
-	// is closed and its rows (including the fetched row) are discarded.
+	// ISO/IEC 9075-3:2003, 6.8, CloseCursor, General Rules, 3.b:
+	// stmt.close_cursor closes the cursor and discards its rows (also the
+	// fetched row).
 	stmt.close_cursor()
 
 	// If AUTOCOMMIT started the transaction and no other cursor of the
-	// connection is open, the transaction is committed (see autocommit).
+	// connection is open, commit the transaction (see autocommit).
 	autocommit(mut stmt.diag, stmt.dbc, true)!
 
 	return sql_success

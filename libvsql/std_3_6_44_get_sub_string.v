@@ -2,14 +2,13 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.44, GetSubString
 //
-// Either retrieve a portion of a string value that is represented by a Large
-// Object locator or create a Large Object value at the server and retrieve a
-// Large Object locator for that value.
+// This file contains GetSubString, which gets a part of the value of a large
+// object locator.
 //
-// vsql doesn't have large objects (or their locators), so a locator is never
-// valid (General Rules, 5) and the rules after that are never applied (see 8.2,
+// vsql has no large object locators. Thus, a locator is never valid (General
+// Rules, 5), and the rules after General Rule 5 never apply (see 8.2,
 // "Additional conformance requirements for SQL/CLI", Note 72). GetFunctions
-// still reports that this routine isn't supported.
+// reports that vsql does not support this routine.
 
 @[export: 'SQLGetSubString']
 fn sql_get_sub_string(statement_handle SQLInteger, locator_type i16, source_locator SQLInteger, from_position SQLInteger, for_length SQLInteger, target_type i16, target_value voidptr, buffer_length SQLInteger, string_length &SQLInteger, indicator_value &SQLInteger) i16 {

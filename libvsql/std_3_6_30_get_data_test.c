@@ -28,7 +28,7 @@ UTEST_F(row, 6_30_get_data_null_needs_indicator) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22002");
 }
 
-/* A character value that doesn't fit is retrieved in pieces. */
+/* GetData returns a character value that is too long in pieces. */
 UTEST_F(row, 6_30_get_data_pieces) {
   char buf[6];
   SQLINTEGER ind;
@@ -67,7 +67,7 @@ UTEST_F(row, 6_30_get_data_pieces_again) {
   EXPECT_STREQ(buf, "hello world");
 }
 
-/* Only a character value can be retrieved in pieces. */
+/* The next piece of a value must have the same type as the first piece. */
 UTEST_F(row, 6_30_get_data_pieces_as_integer) {
   char buf[6];
   SQLINTEGER i, ind;
@@ -155,7 +155,7 @@ UTEST_F(row, 6_30_get_data_numeric_as_double) {
   EXPECT_EQ(d, 12.5);
 }
 
-/* A DATE can only be retrieved as a string. */
+/* GetData returns a DATE only as a string. */
 UTEST_F(row, 6_30_get_data_date) {
   char big[32];
   SQLINTEGER ind;
@@ -175,7 +175,7 @@ UTEST_F(row, 6_30_get_data_date_as_integer) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07006");
 }
 
-/* A DATE doesn't have a C type. */
+/* A DATE does not have a C type. */
 UTEST_F(row, 6_30_get_data_date_as_default) {
   SQLINTEGER i;
 
@@ -221,7 +221,7 @@ UTEST_F(row, 6_30_get_data_null_target) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY009");
 }
 
-/* There's no row after the last row. */
+/* There is no row after the last row. */
 UTEST_F(row, 6_30_get_data_after_last_row) {
   SQLINTEGER i, ind;
 
@@ -255,7 +255,7 @@ UTEST_F(row, 6_30_get_data_ard_type_no_record) {
   EXPECT_EQ(d, 4.56);
 }
 
-/* A NUMERIC TYPE in the ARD doesn't have a C type. */
+/* A NUMERIC TYPE in the ARD does not have a C type. */
 UTEST_F(row, 6_30_get_data_ard_type_numeric) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
   SQLDOUBLE d;
@@ -282,7 +282,7 @@ UTEST_F(row, 6_30_get_data_sets_ard_type) {
   EXPECT_EQ(desc_short(ard, COL_BIGINT, SQL_DESC_TYPE), SQL_INTEGER);
 }
 
-/* A bound column can't be retrieved with GetData. */
+/* GetData cannot get a bound column. */
 UTEST_F(row, 6_30_get_data_bound_column) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
   SQLINTEGER i;
@@ -297,7 +297,7 @@ UTEST_F(row, 6_30_get_data_bound_column) {
       SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07009");
 
-  /* The columns before it can still be retrieved. */
+  /* GetData can still get the columns before it. */
   EXPECT_EQ(
       SQLGetData(utest_fixture->stmt, COL_DOUBLE, SQL_INTEGER, &i, 0, NULL),
       SQL_SUCCESS);

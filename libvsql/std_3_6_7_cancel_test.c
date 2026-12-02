@@ -29,8 +29,9 @@ UTEST_F(db, 6_7_cancel_invalid_handle) {
   EXPECT_EQ(SQLCancel(utest_fixture->dbc), SQL_INVALID_HANDLE);
 }
 
-/* A query that's executing on another thread is canceled. The join compares
- * 4096 * 4096 pairs of rows, which takes much longer than the test waits. */
+/* Cancel cancels a query that executes in a different thread. The join
+ * compares 4096 * 4096 pairs of rows, which takes much longer than the test
+ * waits. */
 struct running {
   SQLHSTMT stmt;
   SQLRETURN rc;
@@ -87,7 +88,7 @@ UTEST_F(db, 6_7_cancel_running) {
   sleep(1);
 #endif
 
-  /* Cancel doesn't wait for the query to finish. */
+  /* Cancel does not wait for the query to finish. */
   EXPECT_EQ(SQLCancel(utest_fixture->stmt), SQL_SUCCESS);
 #ifdef _WIN32
   WaitForSingleObject(thread, INFINITE);
@@ -98,7 +99,7 @@ UTEST_F(db, 6_7_cancel_running) {
   EXPECT_EQ(r.rc, SQL_ERROR);
   EXPECT_STREQ(r.sqlstate, "HY008");
 
-  /* The statement can be used again, and so can the table. */
+  /* You can use the statement and the table again. */
   ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT COUNT(*) FROM t"),
             SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);

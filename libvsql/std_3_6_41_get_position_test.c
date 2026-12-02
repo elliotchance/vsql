@@ -19,7 +19,8 @@ UTEST_F(db, 6_41_get_position) {
             SQL_INVALID_HANDLE);
 }
 
-/* Unlike GetLength and GetSubString, it's an invalid attribute identifier. */
+/* For GetPosition, it is an invalid attribute identifier (for GetLength and
+ * GetSubString, it is an invalid attribute value). */
 UTEST_F(db, 6_41_get_position_invalid_locator_type) {
   SQLINTEGER located_at, indicator;
 
@@ -29,7 +30,7 @@ UTEST_F(db, 6_41_get_position_invalid_locator_type) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY092");
 }
 
-/* The statement handle can't have a prepared or executed statement. */
+/* The statement handle must not have a prepared or executed statement. */
 UTEST_F(db, 6_41_get_position_prepared) {
   SQLINTEGER located_at, indicator;
 

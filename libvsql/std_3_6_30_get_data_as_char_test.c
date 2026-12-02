@@ -89,7 +89,7 @@ AS_CHAR_TEST(timestamp_zone, "TIMESTAMP(0) WITH TIME ZONE",
              "TIMESTAMP '2022-06-30 12:34:56+05:00'",
              "TIMESTAMP '2022-06-30 12:34:56+05:00'")
 
-/* A value that doesn't fit is retrieved from the cast in pieces. */
+/* GetData returns a value that is too long in pieces, from the cast value. */
 UTEST_F(db, 6_30_get_data_as_char_pieces) {
   char buf[10];
   SQLINTEGER ind;
@@ -124,7 +124,7 @@ UTEST_F(db, 5_8_implicit_fetch_as_char_truncated) {
   EXPECT_EQ(ind, 6);
 }
 
-/* A null value isn't cast. */
+/* GetData does not cast a null value. */
 UTEST_F(db, 6_30_get_data_as_char_null) {
   char buf[10];
   SQLINTEGER ind;

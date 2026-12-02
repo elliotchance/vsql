@@ -32,7 +32,7 @@ UTEST_F(db, 6_44_get_sub_string_invalid_locator_type) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY024");
 }
 
-/* The statement handle can't have a prepared or executed statement. */
+/* The statement handle must not have a prepared or executed statement. */
 UTEST_F(db, 6_44_get_sub_string_prepared) {
   SQLCHAR value[32];
   SQLINTEGER length, indicator;

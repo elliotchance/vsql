@@ -110,12 +110,12 @@ UTEST_F(db, 6_22_fetch_scroll_rowset) {
             SQL_SUCCESS);
   EXPECT_EQ(x[0], 1);
   EXPECT_EQ(x[1], 2);
-  /* There's nothing before the first rowset. */
+  /* There are no rows before the first rowset. */
   EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_RELATIVE, -1),
             SQL_NO_DATA);
 }
 
-/* Only NEXT can be used without a scrollable cursor. */
+/* Without a scrollable cursor, you can use only NEXT. */
 UTEST_F(db, 6_22_fetch_scroll_not_scrollable) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1, 2"), SQL_SUCCESS);
   EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_NEXT, 0),

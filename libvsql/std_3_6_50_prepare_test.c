@@ -2,7 +2,7 @@
 
 /* 6.50 Prepare */
 
-/* A prepared query is described before it's executed. */
+/* Prepare describes a query before it executes. */
 UTEST_F(db, 6_50_prepare_describe) {
   SQLSMALLINT n = 0;
   struct column col;
@@ -15,12 +15,13 @@ UTEST_F(db, 6_50_prepare_describe) {
   EXPECT_EQ(describe(utest_fixture->stmt, 2, &col), SQL_SUCCESS);
   EXPECT_EQ(col.type, SQL_CHAR);
 
-  /* But it can't be fetched yet. */
+  /* But Fetch cannot fetch from it yet. */
   EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
 }
 
-/* The IPD describes each parameter, with the type from where it's used. */
+/* The IPD describes each parameter. The position of the parameter in the
+ * statement gives its type. */
 UTEST_F(db, 6_50_prepare_describe_parameter) {
   SQLHDESC ipd = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_PARAM_DESC);
   struct column col;
@@ -77,8 +78,8 @@ UTEST_F(db, 6_50_prepare_describe_parameter_count) {
   EXPECT_EQ(desc_short(ipd, 3, SQL_DESC_TYPE), SQL_BOOLEAN);
 }
 
-/* A parameter can be executed with only the APD, since the IPD is populated.
- * The value is cast to the type of the parameter. */
+/* A statement with a parameter can execute with only the APD, because Prepare
+ * fills the IPD. Execute casts the value to the type of the parameter. */
 UTEST_F(db, 6_50_prepare_populated_ipd) {
   SQLHDESC apd = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_PARAM_DESC);
   char s[] = "42";
@@ -96,7 +97,7 @@ UTEST_F(db, 6_50_prepare_populated_ipd) {
   EXPECT_EQ(y, 43);
 }
 
-/* A parameter whose type can't be determined is a syntax error. */
+/* If Prepare cannot find the type of a parameter, it is a syntax error. */
 UTEST_F(db, 6_50_prepare_undetermined_parameter) {
   EXPECT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES ? + ?", SQL_NTS),
             SQL_ERROR);
@@ -130,8 +131,8 @@ UTEST_F(db, 6_50_prepare_syntax_error) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY090");
 }
 
-/* These fail when they're prepared, rather than when they're executed. */
-/* A table or column that doesn't exist is an error from Prepare. */
+/* These fail in Prepare, not in Execute. */
+/* A table or column that does not exist is an error from Prepare. */
 UTEST_F(db, 6_50_prepare_unknown_name) {
   EXPECT_EQ(
       SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"SELECT * FROM bar", SQL_NTS),
@@ -179,8 +180,8 @@ UTEST_F(db, 6_50_prepare_open_cursor) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
 }
 
-/* The cursor of a positioned statement must exist. An error leaves the prepared
- * statement that was already there. */
+/* The cursor of a positioned statement must exist. An error does not remove
+ * the prepared statement that was there before. */
 UTEST_F(db, 6_50_prepare_positioned_invalid_cursor) {
   SQLHSTMT stmt2;
 
@@ -210,8 +211,8 @@ UTEST_F(db, 6_50_prepare_positioned_invalid_cursor) {
   EXPECT_STREQ(fetch_strings(stmt2, 1), "1");
 }
 
-/* A query that's only been prepared doesn't have a cursor yet, and the cursor
- * has to be of another statement. */
+/* A prepared query that did not execute does not have a cursor yet. The
+ * cursor must be of a different statement. */
 UTEST_F(db, 6_50_prepare_positioned_no_cursor_yet) {
   SQLHSTMT stmt2;
   SQLHSTMT stmt = utest_fixture->stmt;
@@ -234,8 +235,8 @@ UTEST_F(db, 6_50_prepare_positioned_no_cursor_yet) {
   EXPECT_STATE(SQL_HANDLE_STMT, stmt, "34000");
 }
 
-/* A prepared positioned statement can be executed on each row, and it stays
- * prepared while the cursor is closed and opened again. */
+/* You can execute a prepared positioned statement on each row. It stays
+ * prepared when the cursor closes and opens again. */
 UTEST_F(db, 6_50_prepare_positioned) {
   SQLHSTMT stmt2, stmt3;
   SQLHSTMT stmt = utest_fixture->stmt;
@@ -256,7 +257,8 @@ UTEST_F(db, 6_50_prepare_positioned) {
   ASSERT_EQ(SQLFetch(stmt), SQL_SUCCESS);
   EXPECT_EQ(SQLExecute(stmt2), SQL_SUCCESS);
 
-  /* A closed cursor isn't destroyed, so it can still be referenced. */
+  /* A closed cursor is not removed. Thus, a statement can still refer to
+   * it. */
   ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
   EXPECT_EQ(SQLPrepare(stmt3, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1",
                        SQL_NTS),
@@ -272,8 +274,9 @@ UTEST_F(db, 6_50_prepare_positioned) {
   EXPECT_STREQ(fetch_strings(stmt, 1), "21");
 }
 
-/* Preparing another statement destroys the cursor, and the prepared statements
- * that reference it. They don't use a later cursor with the name. */
+/* Prepare of a different statement on the handle removes the cursor, and the
+ * prepared statements that refer to it. They do not use a later cursor with
+ * the same name. */
 UTEST_F(db, 6_50_prepare_positioned_destroyed) {
   SQLHSTMT stmt2, stmt3;
   SQLHSTMT stmt = utest_fixture->stmt;
@@ -297,17 +300,17 @@ UTEST_F(db, 6_50_prepare_positioned_destroyed) {
   EXPECT_EQ(SQLExecute(stmt2), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "HY010");
 
-  /* A statement that doesn't reference it stays prepared. */
+  /* A statement that does not refer to it stays prepared. */
   EXPECT_EQ(SQLExecute(stmt3), SQL_SUCCESS);
 
-  /* The row wasn't deleted. */
+  /* The row is not deleted. */
   ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
   ASSERT_EQ(SQLExecute(stmt), SQL_SUCCESS);
   EXPECT_STREQ(fetch_strings(stmt, 1), "1,2");
 }
 
-/* A cursor is also destroyed by reallocating or freeing its statement, or by
- * giving it another name. */
+/* These also remove a cursor: a new allocation of its statement, a free of
+ * its statement, or a different name. */
 UTEST_F(db, 6_50_prepare_positioned_destroyed_free) {
   SQLHSTMT stmt2, stmt3;
   SQLHSTMT stmt = utest_fixture->stmt;
@@ -322,7 +325,7 @@ UTEST_F(db, 6_50_prepare_positioned_destroyed_free) {
   EXPECT_EQ(SQLExecute(stmt2), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "HY010");
 
-  /* Giving it the same name doesn't. */
+  /* The same name does not remove it. */
   ASSERT_EQ(run_sql(stmt, "SELECT x FROM t"), SQL_SUCCESS);
   ASSERT_EQ(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS), SQL_SUCCESS);
   ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
@@ -334,7 +337,7 @@ UTEST_F(db, 6_50_prepare_positioned_destroyed_free) {
   EXPECT_EQ(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "34000");
 
-  /* Freeing a statement. */
+  /* A free of a statement. */
   ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt3), SQL_SUCCESS);
   ASSERT_EQ(SQLSetCursorName(stmt3, (SQLCHAR *)"c1", SQL_NTS), SQL_SUCCESS);
   ASSERT_EQ(run_sql(stmt3, "SELECT x FROM t"), SQL_SUCCESS);

@@ -19,7 +19,7 @@ UTEST_F(db, 6_55_set_cursor_name) {
   EXPECT_STREQ((char *)name, "\"my cursor\"");
 }
 
-/* Two statements can't have the same name (regular identifiers are case
+/* Two statements cannot have the same name (regular identifiers are case
  * insensitive). */
 UTEST_F(db, 6_55_set_cursor_name_duplicate) {
   SQLHSTMT stmt2;
@@ -59,9 +59,10 @@ UTEST_F(db, 6_55_set_cursor_name_invalid) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "34000");
 }
 
-/* Only a name that is written starting with SQL_CUR or SQLCUR is reserved, so
- * a name in lower case or a delimited identifier can look like a generated
- * name. A statement without a name then gets another generated name. */
+/* Only a name that you write with SQL_CUR or SQLCUR at the start is reserved.
+ * Thus, a name in lower case or a delimited identifier can look like a
+ * generated name. A statement without a name then gets a different generated
+ * name. */
 UTEST_F(db, 6_55_set_cursor_name_generated_prefix) {
   SQLHSTMT stmt2, stmt3;
   SQLCHAR name[200], expected[200];
@@ -99,8 +100,8 @@ UTEST_F(db, 6_55_set_cursor_name_open_cursor) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
 }
 
-/* A positioned UPDATE or DELETE of another statement changes the current row
- * of the cursor with the name. */
+/* A positioned UPDATE or DELETE of a different statement changes the current
+ * row of the cursor with the name. */
 UTEST_F(db, 6_55_set_cursor_name_positioned) {
   SQLHSTMT stmt2;
 
@@ -113,7 +114,7 @@ UTEST_F(db, 6_55_set_cursor_name_positioned) {
             SQL_SUCCESS);
   ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT x FROM t"), SQL_SUCCESS);
 
-  /* The cursor isn't on a row before the first fetch. */
+  /* Before the first fetch, the cursor is not on a row. */
   EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE CURRENT OF c1"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "24000");
 
@@ -132,14 +133,14 @@ UTEST_F(db, 6_55_set_cursor_name_positioned) {
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, stmt2, SQL_DIAG_DYNAMIC_FUNCTION_CODE),
             54);
 
-  /* After the last row the cursor isn't on a row. */
+  /* After the last row, the cursor is not on a row. */
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_NO_DATA);
   EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE CURRENT OF c1"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "24000");
 
-  /* A closed cursor can't be used, but it still exists, and the query can be
-   * executed again. */
+  /* You cannot use a closed cursor, but it still exists. You can execute the
+   * query again. */
   ASSERT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
   EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE CURRENT OF c1"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "24000");
@@ -147,7 +148,7 @@ UTEST_F(db, 6_55_set_cursor_name_positioned) {
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "10,3");
 }
 
-/* A cursor that hasn't been named has the generated name. */
+/* A cursor without a name from SetCursorName has the generated name. */
 UTEST_F(db, 6_55_set_cursor_name_positioned_generated_name) {
   SQLHSTMT stmt2;
   SQLCHAR name[200];
@@ -192,7 +193,7 @@ UTEST_F(db, 6_55_set_cursor_name_positioned_rowset) {
             SQL_SUCCESS);
   EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE CURRENT OF c1"), SQL_SUCCESS);
 
-  /* The last rowset only has one row, so there's no second row. */
+  /* The last rowset has only one row, so there is no second row. */
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
   EXPECT_EQ(run_sql(stmt2, "UPDATE t SET x = 30 WHERE CURRENT OF c1"),
             SQL_SUCCESS);
@@ -210,8 +211,8 @@ UTEST_F(db, 6_55_set_cursor_name_positioned_rowset) {
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "1,30");
 }
 
-/* A holdable cursor stays open after a commit, but it must be fetched again
- * before its current row can be changed. */
+/* A holdable cursor stays open after a commit. But you must fetch again before
+ * you can change its current row. */
 UTEST_F(db, 6_55_set_cursor_name_positioned_holdable) {
   SQLHSTMT stmt2;
 

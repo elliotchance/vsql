@@ -2,11 +2,12 @@
 
 /* 5.3 ImplicitSetConnection */
 
-/* A routine on another connection makes it the current connection. An
+/* A routine on a different connection makes it the current connection. An
  * SQL-transaction can have a branch on each connection (ISO/IEC 9075-2:2023,
- * Feature T262), so that's also the case while the current connection has an
- * active transaction, and the other connection's statements start a branch of
- * it. Ending the transaction of either connection ends both branches. */
+ * Feature T262). Thus, this also occurs when the current connection has an
+ * active transaction. The statements of the other connection then start a
+ * branch of that transaction. The end of the transaction on one of the
+ * connections ends the two branches. */
 UTEST_F(db, 5_3_implicit_set_connection) {
   SQLHDBC dbc2;
   SQLHSTMT stmt2;
@@ -66,9 +67,9 @@ UTEST_F(db, 5_3_implicit_set_connection) {
   EXPECT_EQ(SQLFreeConnect(dbc2), SQL_SUCCESS);
 }
 
-/* A statement or descriptor can be allocated on another connection, and
- * another connection can be made, while the current connection has an active
- * transaction (T262). */
+/* The current connection can have an active transaction (T262). Then, you can
+ * still allocate a statement or a descriptor on a different connection, and
+ * make a different connection. */
 UTEST_F(db, 5_3_implicit_set_connection_alloc_and_connect) {
   SQLHDBC dbc2, dbc3;
   SQLHSTMT stmt2 = 123;
@@ -93,11 +94,12 @@ UTEST_F(db, 5_3_implicit_set_connection_alloc_and_connect) {
   EXPECT_EQ(SQLFreeConnect(dbc2), SQL_SUCCESS);
 }
 
-/* A branch on another connection has the characteristics of the
- * SQL-transaction, unless SET LOCAL TRANSACTION changes them first, which
- * can't make it less strict (ISO/IEC 9075-2:2023, 17.2, <set transaction
- * statement>, General Rules, 1.b). A commit checks the deferred constraints of
- * every branch first, and rolls back every branch if one of them fails. */
+/* A branch on a different connection has the characteristics of the
+ * SQL-transaction, unless SET LOCAL TRANSACTION changes them first. SET LOCAL
+ * TRANSACTION cannot make the branch less strict (ISO/IEC 9075-2:2023, 17.2,
+ * <set transaction statement>, General Rules, 1.b). A commit first checks the
+ * deferred constraints of all of the branches. If one check fails, the commit
+ * rolls back all of the branches. */
 UTEST_F(db, 5_3_implicit_set_connection_branches) {
   SQLHDBC dbc2;
   SQLHSTMT stmt2;
@@ -109,7 +111,7 @@ UTEST_F(db, 5_3_implicit_set_connection_branches) {
             SQL_SUCCESS);
   ASSERT_EQ(SQLEndTran(SQL_HANDLE_DBC, dbc2, SQL_COMMIT), SQL_SUCCESS);
 
-  /* Without an active SQL-transaction there's no branch. */
+  /* Without an active SQL-transaction, there is no branch. */
   EXPECT_EQ(run_sql(stmt2, "SET LOCAL TRANSACTION READ ONLY"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "25005");
 
@@ -142,8 +144,8 @@ UTEST_F(db, 5_3_implicit_set_connection_branches) {
   EXPECT_EQ(SQLFreeConnect(dbc2), SQL_SUCCESS);
 }
 
-/* Disconnecting the current connection leaves no current connection, so any
- * other connection can be used. */
+/* After a disconnect of the current connection, there is no current
+ * connection. Thus, you can use any other connection. */
 UTEST_F(db, 5_3_implicit_set_connection_disconnect) {
   SQLHDBC dbc2;
   SQLHSTMT stmt2;

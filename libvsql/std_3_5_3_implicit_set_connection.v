@@ -4,22 +4,23 @@ import vsql
 
 // ISO/IEC 9075-3:2003, 5.3, Implicit set connection
 //
-// Specify the rules for an implicit SET CONNECTION statement.
+// This file contains implicit_set_connection, which makes the connection of a
+// handle the current SQL-connection.
 //
 // Each SQL-connection is to a different SQL-server (a database file, or a new
-// in-memory database). An SQL-transaction can affect more than one SQL-server
-// (ISO/IEC 9075-2:2023, Feature T262): the part of it on each SQL-connection is
-// a branch, which is started with the same characteristics, unless SET LOCAL
-// TRANSACTION changes them (see set_branch). EndTran with any of the
-// connections ends every branch (see end_tran).
+// in-memory database). An SQL-transaction can change more than one SQL-server
+// (ISO/IEC 9075-2:2023, Feature T262). The part of the SQL-transaction on each
+// SQL-connection is a branch. Each branch starts with the same
+// characteristics, unless SET LOCAL TRANSACTION changes them (see set_branch).
+// EndTran with one of the connections ends all of the branches (see end_tran).
 
 // Each SQL-environment is its own SQL-agent, with its own current
-// SQL-connection (Env.current_connection), so connections that are allocated in
-// different SQL-environments can each have an active SQL-transaction, and can be
-// used from different threads at the same time.
+// SQL-connection (Env.current_connection). Thus, connections in different
+// SQL-environments can each have an active SQL-transaction. Different threads
+// can use them at the same time.
 
 // current_connection is the handle of the current SQL-connection of an
-// SQL-environment, or 0 if there isn't one.
+// SQL-environment, or 0 if there is no current SQL-connection.
 fn current_connection(env i64) i64 {
 	return (envs[env] or { return 0 }).current_connection
 }
@@ -41,9 +42,9 @@ fn implicit_set_connection(dc i64) ! {
 	// vsql supports transactions over more than one SQL-server.
 
 	// ISO/IEC 9075-3:2003, 5.3, Implicit set connection, General Rules, 4-6:
-	// the current SQL-connection becomes dormant, and DC becomes the current
-	// SQL-connection. Each connection keeps its own SQL-session (and server).
-	// Selecting a connection can't fail (General Rules, 3).
+	// the connection of the handle (DC) replaces the current connection. The
+	// old connection keeps its own SQL-session (and server) for later.
+	// This change of connection cannot fail (General Rules, 3).
 	set_current_connection(env, dc)
 }
 
@@ -62,9 +63,10 @@ fn active_branches(dh i64) []i64 {
 	return l
 }
 
-// set_branch makes the next SQL-transaction of the connection dh a branch of
-// the SQL-transaction of its SQL-environment, when that's active on another
-// connection, otherwise it stops it being one (see vsql.Connection.set_branch_of).
+// set_branch sets the next SQL-transaction of the connection dh. If the
+// SQL-transaction of its SQL-environment is active on a different connection,
+// the next SQL-transaction is a branch of it. If not, the next SQL-transaction
+// is not a branch (see vsql.Connection.set_branch_of).
 //
 // ISO/IEC 9075-2:2023, 4.43.7.2, Encompassing transaction belonging to the SQL-agent
 fn set_branch(mut conn vsql.Connection, dh i64) {

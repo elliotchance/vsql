@@ -10,8 +10,8 @@ fn main() {
 fn example() ! {
 	mut db := vsql.open('test.vsql')!
 
-	// no_pennies rounds an amount to 0.05. It's NULL for NULL, and a negative
-	// amount is an error.
+	// no_pennies rounds an amount to the nearest 0.05. It returns NULL for
+	// NULL, and an error for a negative amount.
 	db.create_function('CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL', fn (_ vsql.FunctionContext, a []vsql.Value) !vsql.Value {
 		if a[0].is_null {
 			return vsql.new_null_value(.is_double_precision)

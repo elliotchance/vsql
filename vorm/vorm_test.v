@@ -296,8 +296,8 @@ fn test_drop() {
 		drop table Product
 	}!
 
-	// The sequence for the serial field is dropped too, so the table can be
-	// created again and starts from 1.
+	// DROP TABLE also drops the sequence of the serial field. Thus, you can
+	// create the table again, and its serial field starts from 1.
 	sql db {
 		create table Product
 	}!
@@ -600,7 +600,7 @@ fn test_index() {
 	assert indexes[0].columns.map(it.name) == ['kind', 'sku', 'title', 'stock']
 	assert !indexes[0].unique
 
-	// DROP TABLE drops the index too, so the table can be created again.
+	// DROP TABLE also drops the index, so you can create the table again.
 	sql db {
 		drop table Indexed
 	}!
@@ -684,8 +684,8 @@ fn test_where_operators() {
 	assert grouped.map(it.id) == [3]
 }
 
-// Converted is read from a table that wasn't created by the ORM, so the types of
-// its columns are different from the types of the fields.
+// The ORM did not create the table of Converted, so the types of its columns
+// are different from the types of the fields.
 @[table: 'converted']
 struct Converted {
 	from_double  i64

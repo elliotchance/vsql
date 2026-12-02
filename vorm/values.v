@@ -6,8 +6,9 @@ import orm
 import time
 import vsql
 
-// is_auto_value is true when a serial field should be given the next value of
-// its sequence. That's when the field was left as zero, like other databases.
+// is_auto_value is true when insert must give a serial field the next value
+// of its sequence. That is when the value is NULL or zero (the default value of
+// a V field), as in other databases.
 fn is_auto_value(p orm.Primitive) bool {
 	return match p {
 		orm.Null { true }
@@ -16,8 +17,8 @@ fn is_auto_value(p orm.Primitive) bool {
 	}
 }
 
-// to_column_value converts a value from V to the type of the column, if it's
-// known.
+// to_column_value converts a value from V to the type of the column. When the
+// type of the column is not known, it converts the value with to_value.
 fn (mut db DB) to_column_value(p orm.Primitive, column_type ?vsql.Type) !vsql.Value {
 	typ := column_type or { return to_value(p)! }
 	if p is orm.Null {

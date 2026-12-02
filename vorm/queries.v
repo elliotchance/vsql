@@ -6,7 +6,7 @@ module vorm
 import orm
 import vsql
 
-// select is used internally by V's ORM for processing `SELECT` queries.
+// select runs a `SELECT` query for V's ORM.
 pub fn (mut db DB) select(config orm.SelectConfig, data orm.QueryData, where orm.QueryData) ![][]orm.Primitive {
 	query := orm.orm_select_gen_with_dialect(.vsql, config, quote, true, placeholder, 1,
 		where)
@@ -27,10 +27,11 @@ pub fn (mut db DB) select(config orm.SelectConfig, data orm.QueryData, where orm
 	return rows
 }
 
-// insert is used internally by V's ORM for processing `INSERT` queries.
+// insert runs an `INSERT` query for V's ORM.
 //
-// Each row is inserted with its own statement. A serial field that has no value
-// is given the next value of its sequence (see create).
+// Each row has its own INSERT statement. When the value of a serial field is
+// NULL or zero, insert gives it the next value of its sequence (see create and
+// is_auto_value).
 pub fn (mut db DB) insert(table orm.Table, data orm.QueryData) ! {
 	row_count := if data.batch_rows > 0 { data.batch_rows } else { 1 }
 	for row in 0 .. row_count {
@@ -58,7 +59,7 @@ pub fn (mut db DB) insert(table orm.Table, data orm.QueryData) ! {
 	}
 }
 
-// update is used internally by V's ORM for processing `UPDATE` queries.
+// update runs an `UPDATE` query for V's ORM.
 pub fn (mut db DB) update(table orm.Table, data orm.QueryData, where orm.QueryData) ! {
 	query, _ := orm.orm_stmt_gen(.vsql, table, quote, .update, true, placeholder, 1, data,
 		where)
@@ -67,7 +68,7 @@ pub fn (mut db DB) update(table orm.Table, data orm.QueryData, where orm.QueryDa
 	stmt.query(params)!
 }
 
-// delete is used internally by V's ORM for processing `DELETE` queries.
+// delete runs a `DELETE` query for V's ORM.
 pub fn (mut db DB) delete(table orm.Table, where orm.QueryData) ! {
 	query, _ := orm.orm_stmt_gen(.vsql, table, quote, .delete, true, placeholder, 1,
 		orm.QueryData{}, where)
@@ -76,8 +77,9 @@ pub fn (mut db DB) delete(table orm.Table, where orm.QueryData) ! {
 	stmt.query(params)!
 }
 
-// params turns the values of each QueryData into the placeholders :p1, :p2,
-// etc, in the same order that the ORM numbers them.
+// params gives the values of each QueryData the names of the placeholders
+// (p1, p2, p3 and so on), in the same order as the numbers that the ORM gives
+// them.
 fn (mut db DB) params(table string, data []orm.QueryData) !map[string]vsql.Value {
 	column_types := db.column_types(table)!
 	mut values := map[string]vsql.Value{}
@@ -91,8 +93,9 @@ fn (mut db DB) params(table string, data []orm.QueryData) !map[string]vsql.Value
 		}
 
 		for i, p in d.data {
-			// Updating rows from an array sets each field with a CASE that has a
-			// WHEN (the key) and a THEN (the field) for each row.
+			// An update of the rows from an array sets each field with a CASE.
+			// The CASE has a WHEN (the key) and a THEN (the field) for each
+			// row.
 			typ := if d.batch_rows > 0 {
 				if i % 2 == 0 {
 					?vsql.Type(column_types[d.batch_key])
@@ -120,11 +123,13 @@ fn (mut db DB) params(table string, data []orm.QueryData) !map[string]vsql.Value
 	return values
 }
 
-// dynamic_parameters replaces each placeholder (:p1, :p2, etc) in a statement
-// from the ORM with a dynamic parameter ("?"), and returns the values named by
-// their position ("?1", "?2", etc). The row count of an OFFSET or FETCH FIRST
-// can't be a dynamic parameter, so its value is written in the statement
-// instead.
+// dynamic_parameters replaces each placeholder (:p1, :p2 and so on) in a
+// statement from the ORM with a dynamic parameter ("?"). It returns the values
+// with the names of their positions ("?1", "?2" and so on).
+//
+// The row count of an OFFSET or FETCH FIRST cannot be a dynamic parameter (it
+// is a <simple value specification>), so dynamic_parameters writes its value
+// in the statement.
 fn dynamic_parameters(query string, values map[string]vsql.Value) (string, map[string]vsql.Value) {
 	mut sql_stmt := ''
 	mut params := map[string]vsql.Value{}

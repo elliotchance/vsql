@@ -20,20 +20,20 @@ module vorm
 import orm
 import vsql
 
-// quote is used for all table and column names. Names are delimited so that
-// they keep the same case as the V struct and its fields, and so that names
-// that are reserved words in SQL (such as "user" or "order") can be used.
+// quote delimits all of the table and column names. A delimited name keeps
+// the same case as the V struct and its fields. Also, a name can then be a
+// reserved word of SQL (such as "user" or "order").
 const quote = '"'
 
-// The ORM numbers each placeholder (:p1, :p2, etc), and the number of each
-// placeholder is the order of the value in the QueryData.
+// The ORM gives each placeholder a number (:p1, :p2, :p3 and so on). The
+// number of a placeholder is the position of its value in the QueryData.
 const placeholder = ':p'
 
-// DB is a vsql connection that can be used with V's ORM.
+// DB is a vsql connection for V's ORM.
 pub struct DB {
 pub mut:
-	// conn is the vsql connection. It can be used to run SQL in the same
-	// connection (and transaction) as the ORM.
+	// conn is the vsql connection. Use it to run SQL in the same connection
+	// (and transaction) as the ORM.
 	conn &vsql.Connection
 mut:
 	// last_serial is the last value given to a serial field, see last_id().
@@ -52,13 +52,14 @@ pub fn new(conn &vsql.Connection) DB {
 	}
 }
 
-// last_id is used internally by V's ORM for post-processing `INSERT` queries.
-// It's the last value that was given to a serial field.
+// last_id returns the last value that insert gave to a serial field. V's ORM
+// calls it after an `INSERT` to get the ID of the new row.
 pub fn (mut db DB) last_id() int {
 	return db.last_serial
 }
 
-// execute runs a raw SQL query. All values are returned as strings.
+// execute runs a raw SQL query. It returns each value as a string, and a NULL
+// as the string "NULL".
 pub fn (mut db DB) execute(query string) ![]orm.Row {
 	mut result := db.conn.query(query)!
 	names := result.columns.map(it.name.sub_entity_name)
@@ -108,7 +109,9 @@ pub fn (mut db DB) orm_release_savepoint(name string) ! {
 	db.conn.query('RELEASE SAVEPOINT ${savepoint_name(name)}')!
 }
 
-// savepoint_name delimits a name, so that it's the same name to all of these.
+// savepoint_name makes a delimited identifier from name. Thus, SAVEPOINT,
+// ROLLBACK TO SAVEPOINT and RELEASE SAVEPOINT use the same name, with the same
+// case as the ORM gives it.
 fn savepoint_name(name string) string {
 	return '"${name.replace('"', '""')}"'
 }

@@ -1,7 +1,7 @@
 module vsql
 
-// api_test.v tests the rest of the V API, and the parts of statements that SQL
-// tests can't reach.
+// api_test.v tests the remaining parts of the V API, and the parts of
+// statements that the SQL tests cannot get to.
 
 import os
 import time
@@ -23,8 +23,8 @@ fn test_new_numeric_and_decimal_value() {
 	assert new_decimal_value('1.25').typ.str() == 'DECIMAL(3, 2)'
 }
 
-// A comment doesn't end a statement, even with a semicolon or quote in it, and
-// a statement that is only a comment is left out.
+// A comment does not end a statement, even if it has a semicolon or a quote.
+// split_statements does not return a statement that is only a comment.
 fn test_split_statements_with_comments() {
 	assert split_statements("VALUES 1; -- it's; done") == ['VALUES 1']
 	assert split_statements('VALUES 1 -- a;b\n, 2;\n-- end') == ['VALUES 1 -- a;b\n, 2']
@@ -35,9 +35,9 @@ fn test_split_statements_with_comments() {
 	assert db.query('VALUES 1 -- one')!.rows[0].get_string('COL1')! == '1'
 }
 
-// A semicolon in a bracketed comment (which can be nested) doesn't end a
-// statement either. The text after the last semicolon is returned as it is,
-// unless it's only white space and comments.
+// A semicolon in a bracketed comment (which can contain other bracketed
+// comments) also does not end a statement. The text after the last semicolon is
+// the last statement, as it is, unless it has only white space and comments.
 fn test_split_terminated_statements() {
 	cases := {
 		'VALUES 1 /* a; /* b; */ c; */;': ['VALUES 1 /* a; /* b; */ c; */', '']
@@ -57,8 +57,8 @@ fn test_split_terminated_statements() {
 fn test_direct() {
 	mut db := open(':memory:')!
 
-	// A statement that isn't one statement ending with a semicolon, or that has
-	// a parameter, is a syntax error.
+	// A syntax error occurs if the text is not one statement that ends with a
+	// semicolon, or if it has a parameter.
 	for stmt in ['VALUES 1', 'VALUES 1; VALUES 2;', 'VALUES ?;', 'VALUES :x;'] {
 		db.direct(stmt) or {
 			assert sqlstate_from_int(err.code()) == '42601'
@@ -68,19 +68,21 @@ fn test_direct() {
 	}
 	assert !db.in_transaction()
 
-	// SET CATALOG and SET SCHEMA don't start an SQL-transaction.
+	// SET CATALOG and SET SCHEMA do not start an SQL-transaction.
 	db.direct("SET SCHEMA 'PUBLIC';")!
 	assert !db.in_transaction()
 
-	// Any other statement starts one, which stays active until it's committed.
+	// All other statements start an SQL-transaction, which stays active until
+	// a COMMIT.
 	db.direct('CREATE TABLE t (x INT);')!
 	assert db.in_transaction()
 	db.direct('INSERT INTO t (x) VALUES (1);')!
 	db.direct('COMMIT;')!
 	assert !db.in_transaction()
 
-	// An empty result of a query is no data. A query starts an SQL-transaction
-	// too, but it isn't started in storage until something is changed.
+	// An empty result of a query gives the condition no data (02000). A query
+	// also starts an SQL-transaction, but the storage starts it only when a
+	// statement changes data (direct_query_transaction).
 	db.clear_warnings()
 	assert db.direct('SELECT * FROM t WHERE x = 2;')!.rows.len == 0
 	assert !db.in_transaction() && db.direct_query_transaction
@@ -96,7 +98,7 @@ fn test_direct() {
 	db.direct('COMMIT;')!
 	db.direct('VALUES 1;')!
 
-	// START TRANSACTION can't be used while the SQL-transaction is active.
+	// START TRANSACTION gives an error while an SQL-transaction is active.
 	db.direct('START TRANSACTION;') or {
 		assert sqlstate_from_int(err.code()) == '25001'
 		assert db.direct('ROLLBACK;')!.msg == 'ROLLBACK'
@@ -110,8 +112,9 @@ fn test_direct() {
 		assert db.direct('SELECT * FROM t WHERE x = 3;', autocommit: true)!.rows.len == 1
 		assert !db.in_transaction() && !db.direct_query_transaction
 
-		// AND CHAIN doesn't start an SQL-transaction if there isn't one. The next
-		// one has the same characteristics, even if a query started the last one.
+		// AND CHAIN does not start an SQL-transaction if there is no
+		// SQL-transaction. The next SQL-transaction has the same
+		// characteristics, also if a query started the last one.
 		db.direct('COMMIT AND CHAIN;')!
 		assert !db.is_active()
 		db.direct('ROLLBACK AND CHAIN;')!
@@ -122,8 +125,9 @@ fn test_direct() {
 		db.direct('ROLLBACK;')!
 		assert !db.is_active()
 
-		// The access mode of an SQL-transaction that a query started is kept
-		// when a statement that writes starts it in storage.
+		// A query starts an SQL-transaction. When a statement that writes
+		// starts the SQL-transaction in the storage, the access mode does not
+		// change.
 		db.direct('SET TRANSACTION READ ONLY;')!
 		db.direct('VALUES 1;')!
 		assert db.direct_query_transaction
@@ -134,8 +138,8 @@ fn test_direct() {
 		db.direct('ROLLBACK;')!
 		assert !db.transaction_read_only() || !db.in_transaction()
 
-		// SET TRANSACTION doesn't start an SQL-transaction, and its DIAGNOSTICS
-		// SIZE is for the next one, even if a query starts it.
+		// SET TRANSACTION does not start an SQL-transaction. Its DIAGNOSTICS
+		// SIZE is for the next SQL-transaction, also if a query starts it.
 		db.direct('SET TRANSACTION DIAGNOSTICS SIZE 1;')!
 		assert !db.is_active()
 		db.direct('VALUES 1;')!
@@ -152,8 +156,8 @@ fn test_direct() {
 	assert false
 }
 
-// Each SQL-session starts with a condition area limit of 100, which a SET
-// TRANSACTION in another SQL-session doesn't change.
+// Each SQL-session starts with a condition area limit of 100. A SET
+// TRANSACTION in a different SQL-session does not change it.
 fn test_condition_area_limit_of_new_session() ! {
 	mut db := open(':memory:')!
 	assert db.condition_area_limit == 100
@@ -167,10 +171,11 @@ fn test_condition_area_limit_of_new_session() ! {
 	assert db2.condition_area_limit == 100
 }
 
-// EXPLAIN is transaction-initiating, like the statement it explains, so
-// without autocommit it starts the SQL-transaction, which uses up the SET
-// TRANSACTION. With autocommit it doesn't, because EXPLAIN doesn't run the
-// statement.
+// EXPLAIN is transaction-initiating, as the statement that it explains is.
+// Thus, without autocommit, EXPLAIN starts the SQL-transaction, and the SET
+// TRANSACTION is then used. With autocommit, EXPLAIN does not start it,
+// because EXPLAIN does not run the statement. The SET TRANSACTION then applies
+// to the next statement.
 //
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2.c and 6.b.ii.1.B
 fn test_direct_explain_transaction() ! {
@@ -193,7 +198,7 @@ fn test_direct_explain_transaction() ! {
 	assert false
 }
 
-// c_arm_fault is only called by the C tests of libvsql.
+// Only the C tests of libvsql call c_arm_fault.
 fn test_c_arm_fault() {
 	assert c_arm_fault(c'wal_write', 2) == 0
 	assert fault_points.armed['wal_write'] == 2
@@ -201,16 +206,17 @@ fn test_c_arm_fault() {
 	disarm_faults()
 }
 
-// agent_sqlstate is the SQLSTATE of the error of a statement, or '' if it
-// succeeds.
+// agent_sqlstate gives the SQLSTATE of the error of a statement, or '' if the
+// statement has no error.
 fn agent_sqlstate(mut a Agent, stmt string) string {
 	a.direct(stmt) or { return sqlstate_from_int(err.code()) }
 	return ''
 }
 
 fn test_agent() {
-	// The default SQL-connection is established by the first statement that
-	// isn't a connection statement. The other files are attached as catalogs.
+	// The first statement that is not a connection statement makes the
+	// default SQL-connection. It attaches the other files as catalogs, and an
+	// error when it attaches a file gives 08001.
 	mut a := new_agent(':memory:', catalogs: [':memory:'])
 	assert agent_sqlstate(mut a, 'VALUES 1;') == '08001'
 	a = new_agent(':memory:')
@@ -221,12 +227,13 @@ fn test_agent() {
 	a.direct('CREATE TABLE t (x INT);')!
 	assert a.in_transaction()
 
-	// An SQL-connection with an active SQL-transaction can't be disconnected.
+	// You cannot disconnect an SQL-connection that has an active
+	// SQL-transaction.
 	assert agent_sqlstate(mut a, 'DISCONNECT CURRENT;') == '25001'
 	a.direct('COMMIT;')!
 
-	// A connection name is an identifier, and the SQL-server name is the
-	// connection name when there isn't one.
+	// A connection name must be an identifier. If there is no connection name,
+	// the SQL-server name is the connection name.
 	for name, code in {
 		'':        '2E000'
 		'x y':     '2E000'
@@ -262,11 +269,11 @@ fn test_agent() {
 	a.direct('ROLLBACK;')!
 	assert agent_sqlstate(mut a, "SET CONNECTION 'nope';") == '08003'
 
-	// A connection statement can't be prepared.
+	// You cannot prepare a connection statement.
 	mut conn := a.current
 	conn.query('CONNECT TO DEFAULT') or { assert sqlstate_from_int(err.code()) == '42601' }
 
-	// After a connection statement, there's no implicit connection.
+	// After a connection statement, there is no implicit connection.
 	a.direct('DISCONNECT DEFAULT;')!
 	assert agent_sqlstate(mut a, 'SET CONNECTION DEFAULT;') == '08003'
 	assert agent_sqlstate(mut a, 'DISCONNECT CURRENT;') == '08003'
@@ -289,9 +296,12 @@ fn test_agent() {
 	a.close(false)!
 }
 
-// The reserved words are sorted and leave out the non-reserved words (which
-// can be identifiers, even with a precedence, such as IF), operators,
-// literals, E and the names that are only a precedence (such as SUBQUERY).
+// The reserved words are sorted. The list does not include these words:
+//
+// - The non-reserved words, such as NAME.
+// - The key words of vsql extensions, such as LIMIT and IF.
+// - The names of the operator and literal tokens, and E.
+// - Names that are not key words, such as SUBQUERY and IF_WORD.
 fn test_reserved_words() {
 	words := reserved_words()
 	assert 'SELECT' in words
@@ -309,7 +319,8 @@ fn test_reserved_words() {
 	assert words == sorted
 }
 
-// Every key word, reserved or not, sorted and without duplicates.
+// all_keywords has all of the key words (reserved or not), sorted and without
+// duplicates.
 fn test_all_keywords() {
 	words := all_keywords()
 	assert 'SELECT' in words
@@ -338,7 +349,8 @@ fn test_function_docs() {
 	assert docs.all(it.category != '' && it.short_description != '' && it.long_description != '')
 }
 
-// An extension keyword can be an identifier, so it can't be reserved as well.
+// An extension key word can be an identifier, so it cannot also be a reserved
+// word.
 fn test_extension_keywords() {
 	words := extension_keywords()
 	assert 'LIMIT' in words
@@ -348,8 +360,9 @@ fn test_extension_keywords() {
 	assert words == sorted
 }
 
-// A DEFAULT can be up to the maximum length of a VARCHAR, but its text (with
-// the quotes) is then too long for the COLUMN_DEFAULT of the COLUMNS view.
+// A DEFAULT can have the maximum length of a VARCHAR. Then its text (with the
+// quotes) is too long for the COLUMN_DEFAULT of the COLUMNS view, which shows
+// TRUNCATED.
 fn test_information_schema_truncated_column_default() {
 	column := Column{
 		name:          Identifier{
@@ -363,17 +376,19 @@ fn test_information_schema_truncated_column_default() {
 	assert column_default(column).string_value() == 'TRUNCATED'
 }
 
-// A CHECK_CLAUSE that's too long for the INFORMATION_SCHEMA is NULL.
+// A CHECK_CLAUSE that is too long for the INFORMATION_SCHEMA is NULL.
 fn test_information_schema_truncated_check_clause() {
 	row := check_constraints_view_row('C', Table{}, 'T_CHECK_1', 'a'.repeat(max_character_length + 1))
 
 	assert row[3].is_null
 }
 
-// The DATA SOURCE NAME and SERVER NAME of SQL_IMPLEMENTATION_INFO are the path
-// of the database (which the SQL tests can't show, since it's different for
-// each one), and the DBMS VERSION and BUILD VERSION for a release (which a test
-// build isn't).
+// Two parts of SQL_IMPLEMENTATION_INFO that the SQL tests cannot show:
+//
+// - The DATA SOURCE NAME and SERVER NAME are the path of the database, which
+//   is different for each SQL test.
+// - The DBMS VERSION and BUILD VERSION of a release. A test build is not a
+//   release.
 fn test_sql_implementation_info() ! {
 	mut db := open(':memory:')!
 	defer {
@@ -385,7 +400,7 @@ fn test_sql_implementation_info() ! {
 	}
 	assert names == [':memory:', ':memory:']
 
-	// DEFAULT TRANSACTION ISOLATION is the connection's isolation_level.
+	// DEFAULT TRANSACTION ISOLATION is the isolation_level of the connection.
 	mut options := default_connection_options()
 	options.isolation_level = .read_committed
 	mut rc := open_database(':memory:', options)!
@@ -403,7 +418,7 @@ fn test_sql_implementation_info() ! {
 	assert release_info('v1.2.3')? == 'v1.2.3'
 }
 
-// column_names is only used by vorm, so it's tested directly.
+// Only vorm uses column_names, so this test calls it directly.
 fn test_table_column_names() ! {
 	mut db := open(':memory:')!
 	db.query('CREATE TABLE t (x INTEGER, y INTEGER GENERATED ALWAYS AS (x + 1))')!
@@ -413,8 +428,8 @@ fn test_table_column_names() ! {
 	assert tables[0].column_names() == ['X', 'Y']
 }
 
-// The INFORMATION_SCHEMA and other virtual tables are in the catalog, so they
-// can be listed like any other schema and table.
+// The INFORMATION_SCHEMA and the other virtual tables are in the catalog, so
+// you can list them as you list the other schemas and tables.
 fn test_catalog_virtual_tables() ! {
 	mut db := open(':memory:')!
 	db.create_virtual_table('CREATE VIRTUAL TABLE v (x INTEGER)', fn (mut t VirtualTable) ! {
@@ -438,7 +453,7 @@ fn test_current_catalog_name() {
 	assert db.current_catalog_name() == ':memory:'
 }
 
-// NULL can only be the value of these with a dynamic parameter.
+// Only a dynamic parameter can give a NULL to these statements.
 fn test_set_session_names_null() ! {
 	mut db := open(':memory:')!
 	params := {
@@ -458,8 +473,8 @@ fn test_set_session_names_null() ! {
 	}
 }
 
-// A $n is the parameter ?n, so the count is the largest n, and a $n that isn't
-// used has no type.
+// A $n is the parameter ?n. Thus, the count is the largest n, and a $n that
+// the statement does not use has no type.
 fn test_prepared_stmt_numbered_parameters() {
 	mut db := open(':memory:')!
 	mut stmt := db.prepare('VALUES ROW(CAST($3 AS INTEGER), $3 + 1, CAST($1 AS VARCHAR(1)))')!
@@ -489,7 +504,7 @@ fn test_prepared_stmt_dynamic_parameters() {
 	assert stmt.dynamic_parameter_type(2)?.str() == 'CHARACTER VARYING(1)'
 	assert stmt.dynamic_parameter_type(3) == none
 
-	// Each value is cast to the type of its parameter.
+	// vsql casts each value to the type of its parameter.
 	columns := stmt.columns({
 		'?1': new_varchar_value('1')
 		'?2': new_varchar_value('a')
@@ -503,9 +518,10 @@ fn test_prepared_stmt_dynamic_parameters() {
 		assert false
 	}
 
-	// A statement that can't be compiled when it's parsed (because the table
-	// doesn't exist yet, which prepare would raise) doesn't know the types of
-	// its parameters, so they have the types of their values.
+	// If parse cannot compile a statement (because the table does not exist
+	// yet, which is an error for prepare), the statement does not know the
+	// types of its parameters. Thus, the parameters have the types of their
+	// values.
 	mut insert := db.parse('INSERT INTO later (x) VALUES (?)')!
 	assert insert.dynamic_parameter_type(1) == none
 	db.query('CREATE TABLE later (x DOUBLE PRECISION)')!
@@ -514,8 +530,8 @@ fn test_prepared_stmt_dynamic_parameters() {
 	})!
 	assert db.query('SELECT x FROM later')!.rows[0].get_f64('X')! == 3
 
-	// So a dynamic parameter that is the start position of a SUBSTRING only has
-	// to be a whole number.
+	// Thus, a dynamic parameter that is the start position of a SUBSTRING must
+	// only be a whole number (here, a DOUBLE PRECISION).
 	mut substring := db.parse('SELECT SUBSTRING(s FROM ?) AS s FROM later2')!
 	db.query('CREATE TABLE later2 (s VARCHAR(10))')!
 	db.query("INSERT INTO later2 (s) VALUES ('hello')")!
@@ -523,8 +539,8 @@ fn test_prepared_stmt_dynamic_parameters() {
 		'?1': new_double_precision_value(2)
 	})!.rows[0].get_string('S')! == 'ello'
 
-	// A statement that's prepared while another statement is executing keeps
-	// the closures that are made to find the types of its parameters.
+	// A statement that vsql prepares while a different statement runs keeps
+	// the closures that find the types of its parameters.
 	db.frame_active = true
 	nested := db.prepare('VALUES CAST(? AS INTEGER)')!
 	missing := db.parse('SELECT x FROM missing WHERE x = ?')!
@@ -532,11 +548,11 @@ fn test_prepared_stmt_dynamic_parameters() {
 	assert nested.dynamic_parameter_type(1)?.str() == 'INTEGER'
 	assert missing.dynamic_parameter_type(1) == none
 
-	// The value of a dynamic parameter that's compiled to find its type is
-	// never needed, but it would be the null value.
+	// When vsql compiles a dynamic parameter to find its type, it does not use
+	// the value. If it used the value, the value is the null value.
 	assert parameter_result('', new_type('INTEGER', 0, 0)).run(mut db, Row{}, map[string]Value{})!.is_null
 
-	// A statement that doesn't return rows has no columns.
+	// A statement that does not return rows has no columns.
 	mut create := db.prepare('CREATE TABLE t (x INT)')!
 	assert create.columns({})!.len == 0
 
@@ -544,9 +560,10 @@ fn test_prepared_stmt_dynamic_parameters() {
 	assert explain.columns({})!.map(it.name.sub_entity_name) == ['EXPLAIN']
 }
 
-// A table or column that doesn't exist is an error when a statement is
-// prepared (#651). A schema statement is only checked when it's executed, so
-// the table it creates can only be used by statements prepared after that.
+// A table or column that does not exist is an error when you prepare a
+// statement (#651). vsql checks a schema statement only when it runs. Thus,
+// you can use the table that it makes only in statements that you prepare
+// after it runs.
 fn test_prepare_resolves_names() ! {
 	mut db := open(':memory:')!
 	assert prepare_error(mut db, 'SELECT * FROM t') == '42P01 no such table: ":memory:".PUBLIC.T'
@@ -556,7 +573,7 @@ fn test_prepare_resolves_names() ! {
 	assert prepare_error(mut db, 'SELECT * FROM t') == '42P01 no such table: ":memory:".PUBLIC.T'
 	create.query({})!
 
-	// The table is empty, so none of these would fail when they're executed.
+	// The table is empty, so these statements do not fail when they run.
 	assert prepare_error(mut db, 'SELECT y FROM t') == '42703 no such column: ":memory:".PUBLIC.Y'
 	assert prepare_error(mut db, 'INSERT INTO t (y) VALUES (?)') == '42703 no such column: Y'
 	assert prepare_error(mut db, 'INSERT INTO t (x) SELECT y FROM t') == '42703 no such column: ":memory:".PUBLIC.Y'
@@ -571,15 +588,15 @@ fn test_prepare_resolves_names() ! {
 	assert prepare_error(mut db, 'UPDATE t SET x = DEFAULT') == ''
 	assert prepare_error(mut db, 'DROP TABLE nope') == ''
 
-	// The value of a "?" isn't known yet, so an error that depends on it can only
-	// be found when it's executed.
+	// The value of a "?" is not known when you prepare the statement. Thus, an
+	// error that the value causes can occur only when the statement runs.
 	mut stmt := db.prepare('SELECT ABS(CAST(? AS INTEGER)) AS y FROM t')!
 	db.query('INSERT INTO t (x) VALUES (1)')!
 	assert stmt.query({
 		'?1': new_integer_value(-2)
 	})!.rows[0].get_int('Y')! == 2
 
-	// The names are resolved again each time it's executed.
+	// vsql resolves the names again each time that the statement runs.
 	db.query('DROP TABLE t')!
 	mut failed := false
 	stmt.query({
@@ -663,9 +680,9 @@ fn test_features_of_routine_invocation() ! {
 	assert db.prepare('VALUES twice(?)')!.features() == ['B031', 'B033', 'F641', 'F661']
 }
 
-// A function that's registered with create_function is a routine of the VSQL
-// schema (see tests/std_11_5_49_routines.sql), which is always called and is NO
-// SQL.
+// A function that create_function registers is a routine of the VSQL schema
+// (see tests/std_11_5_49_routines.sql). It is NO SQL and not deterministic,
+// and vsql calls it also when an argument is NULL (IS_NULL_CALL is NO).
 fn test_registered_function_is_routine() ! {
 	mut db := open(':memory:')!
 	db.create_function('CREATE FUNCTION twice(float) RETURNS float LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
@@ -684,8 +701,9 @@ fn test_registered_function_is_routine() ! {
 	assert db.query('VALUES VSQL.twice(3)')!.rows[0].get_string('COL1')! == '6e0'
 }
 
-// A rule that needs the catalog isn't flagged if the catalog can't be read, but
-// it's not an error (see tests/std_1_9_6_flagging_name_resolution.sql).
+// If vsql cannot read the catalog, it does not flag a rule that needs the
+// catalog, and this is not an error (see
+// tests/std_1_9_6_flagging_name_resolution.sql).
 fn test_features_without_catalog() ! {
 	dir := os.join_path(os.temp_dir(), 'vsql-features-${os.getpid()}')
 	os.mkdir_all(dir)!
@@ -705,7 +723,7 @@ fn test_features_without_catalog() ! {
 	assert stmt.features() == []
 }
 
-// A prepared statement has a new statement timestamp each time it's executed.
+// A prepared statement has a new statement timestamp each time that it runs.
 //
 // ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 5
 fn test_prepared_statement_timestamp() ! {
@@ -720,9 +738,10 @@ fn test_prepared_statement_timestamp() ! {
 	}
 }
 
-// A connection keeps each statement that it parses (up to statement_cache_size
-// of them), so the same text isn't parsed again. The statements that keep
-// running stay cached when many others only run once.
+// A connection keeps each statement that it parses (up to
+// statement_cache_size of them), so it does not parse the same text again. A
+// statement that runs again and again stays in the cache when many other
+// statements run only once.
 fn test_statement_cache() ! {
 	mut db := open(':memory:')!
 	db.query('VALUES 0')!
@@ -736,7 +755,7 @@ fn test_statement_cache() ! {
 	assert 'VALUES 1' !in db.statement_cache.slot_of
 	assert 'VALUES ${statement_cache_size * 3 - 1}' in db.statement_cache.slot_of
 
-	// A statement that's too long isn't kept.
+	// The cache does not keep a statement that is too long.
 	long := 'VALUES 0' + ' '.repeat(statement_cache_max_length)
 	assert db.query(long)!.rows[0].get_int('COL1')! == 0
 	assert long !in db.statement_cache.slot_of
@@ -751,8 +770,8 @@ fn test_cast() {
 	assert db.cast(new_varchar_value('true'), new_type('BOOLEAN', 0, 0))!.bool_value() == .is_true
 	assert db.cast(new_boolean_value(true), new_type('CHARACTER VARYING', 10, 0))!.str() == 'TRUE'
 
-	// A TIME that's cast to a TIMESTAMP is on the current date, which is read
-	// each time (it isn't the date of the last statement).
+	// A cast of a TIME to a TIMESTAMP uses the current date. The cast reads
+	// the clock each time (it does not use the date of the last statement).
 	db.now = sql_test_now
 	db.query('VALUES 1')!
 	db.now = fn () (time.Time, i16) {
@@ -771,7 +790,7 @@ fn test_cast() {
 }
 
 fn test_version() {
-	// Tests don't run on a release build, and aren't given the version from
+	// The tests do not run on a release build, and do not get the version from
 	// git.
 	assert build_version() == ''
 	assert build_commit() == ''
@@ -784,8 +803,8 @@ fn test_version() {
 	assert release_value('MISSING_VERSION', 'v0.33.0-1-g1a2b3c4') == 'v0.33.0-1-g1a2b3c4'
 }
 
-// A result column is unnamed when the query didn't name it (it has a name like
-// COL1).
+// A result column is unnamed when the query does not give it a name (it has a
+// name such as COL1).
 fn test_column_unnamed() {
 	mut db := open(':memory:')!
 	result := db.query('SELECT x, x + 1, x + 2 AS y FROM (VALUES 1) AS t (x)')!
@@ -795,8 +814,8 @@ fn test_column_unnamed() {
 	assert values.columns.map(it.unnamed) == [true, true]
 }
 
-// The primary key or preferred candidate key of a result is only known for a
-// query of one base table that isn't grouped (Column.key_type).
+// vsql knows the primary key or preferred candidate key of a result
+// (Column.key_type) only for a query of one base table that is not grouped.
 fn test_column_key_type() ! {
 	mut db := open(':memory:')!
 	db.query('CREATE TABLE t (a INT, b INT NOT NULL, c INT NOT NULL, d INT, e INT NOT NULL, PRIMARY KEY (d, a), UNIQUE (b, c), UNIQUE (c), UNIQUE (e), UNIQUE (a), UNIQUE (b) DEFERRABLE)')!
@@ -836,15 +855,16 @@ fn test_column_key_type() ! {
 	mut tables := db.query('SELECT * FROM information_schema.table_constraints')!
 	assert tables.columns.all(it.key_type == 0)
 
-	// A reference to a column of the outer query isn't a counterpart.
+	// A reference to a column of the outer query is not a counterpart.
 	result := db.query('SELECT (SELECT t.d FROM t AS x) FROM t')!
 	assert result.columns.map(it.key_type) == [0]
 }
 
-// A prepared positioned UPDATE is checked like any other. A cursor opened by
-// PreparedStmt.open_cursor (a dynamic cursor, for the SQL/CLI and a module)
-// without an <updatability clause> isn't updatable if it's ordered, and a sort
-// key column can't be assigned through it.
+// vsql checks a positioned UPDATE that you prepare, as it checks all other
+// positioned UPDATEs. PreparedStmt.open_cursor opens a dynamic cursor (for the
+// SQL/CLI and a module). If such a cursor has no <updatability clause> and is
+// ordered, it is not updatable. An UPDATE through a cursor cannot set a sort
+// key column.
 fn test_positioned_update_of_sort_key() ! {
 	mut db := open(':memory:')!
 	db.query('CREATE TABLE t (x INTEGER, y INTEGER)')!
@@ -875,9 +895,9 @@ fn test_positioned_update_of_sort_key() ! {
 	assert failed
 }
 
-// conflicting_cursor is the cursor of a warning: cursor operation conflict. A row
-// that was deleted through the cursor can be positioned on again (by the
-// SQL/CLI), but it can't be changed.
+// conflicting_cursor gives the cursor of the warning "cursor operation
+// conflict". The SQL/CLI can position the cursor again on a row that it
+// deleted, but it cannot change that row.
 fn test_cursor_operation_conflict() ! {
 	mut db := open(':memory:')!
 	db.query('CREATE TABLE t (x INTEGER)')!
@@ -901,8 +921,9 @@ fn test_cursor_operation_conflict() ! {
 	assert conflicting_cursor(db.warnings[0])? == 'C'
 }
 
-// A cursor opened by PreparedStmt.open_cursor (for the SQL/CLI) is positioned
-// with position_cursor, so a positioned DELETE can change its current row.
+// position_cursor sets the position of a cursor that PreparedStmt.open_cursor
+// opened (for the SQL/CLI). Then a positioned DELETE can change its current
+// row.
 fn test_open_cursor() ! {
 	mut db := open(':memory:')!
 	db.query('CREATE TABLE t (x INTEGER)')!
@@ -922,20 +943,21 @@ fn test_open_cursor() ! {
 	db.position_cursor('C', 0)!
 	assert db.query('DELETE FROM t WHERE CURRENT OF c')!.msg == 'DELETE 1'
 
-	// The name can't be used again until the cursor is removed.
+	// You cannot use the name again until you remove the cursor.
 	stmt.open_cursor('C', false, {
 		'?1': new_integer_value(1)
 	}) or { assert err.code() == sqlstate_to_int('42P03') }
 	db.remove_cursor('C')
 	db.position_cursor('C', 0) or { assert err.code() == sqlstate_to_int('34000') }
 
-	// A cursor that can't be opened isn't declared.
+	// If a cursor does not open, it is not declared.
 	mut divide := db.prepare('SELECT 1 / x FROM t')!
 	divide.open_cursor('C', false, {}) or { assert err.code() == sqlstate_to_int('22012') }
 	mut all := db.prepare('SELECT x FROM t')!
 	assert all.open_cursor('C', false, {})!.rows.len == 2
 
-	// Outside of a transaction, the cursor is closed when the statement ends.
+	// Outside of a transaction, the cursor closes when the statement ends,
+	// unless it is a holdable cursor.
 	db.query('COMMIT')!
 	stmt.open_cursor('D', false, {
 		'?1': new_integer_value(0)
@@ -943,15 +965,16 @@ fn test_open_cursor() ! {
 	assert all.open_cursor('D', true, {})!.rows.len == 2
 }
 
-// A query opened by PreparedStmt.open_cursor can have an <updatability
-// clause>. Without a cursor, it's a syntax error.
+// A query that PreparedStmt.open_cursor opens can have an
+// <updatability clause>. Without a cursor, it is a syntax error.
 fn test_open_cursor_updatability() ! {
 	mut db := open(':memory:')!
 	db.query('CREATE TABLE t (x INTEGER, y INTEGER)')!
 	db.query('INSERT INTO t (x, y) VALUES (1, 2)')!
 	db.query('START TRANSACTION')!
 
-	// FOR READ ONLY isn't updatable, even though the query is.
+	// A cursor that is FOR READ ONLY is not updatable, even if the query is
+	// updatable.
 	mut read_only := db.prepare('SELECT x, y FROM t FOR READ ONLY')!
 	read_only.open_cursor('R', false, {})!
 	db.position_cursor('R', 0)!
@@ -962,7 +985,7 @@ fn test_open_cursor_updatability() ! {
 	}
 	assert failed
 
-	// FOR UPDATE OF only allows the columns in the list.
+	// FOR UPDATE OF lets an UPDATE set only the columns in the list.
 	mut update_y := db.prepare('SELECT x, y FROM t FOR UPDATE OF y')!
 	update_y.open_cursor('U', false, {})!
 	db.position_cursor('U', 0)!
@@ -974,8 +997,8 @@ fn test_open_cursor_updatability() ! {
 	assert failed
 	assert db.query('UPDATE t SET y = 5 WHERE CURRENT OF u')!.msg == 'UPDATE 1'
 
-	// FOR UPDATE makes an ordered query updatable (F833), but the query must be
-	// simply updatable.
+	// FOR UPDATE makes an ordered query updatable (F833), but the query must
+	// be simply updatable.
 	mut ordered := db.prepare('SELECT x, y FROM t ORDER BY x FOR UPDATE')!
 	ordered.open_cursor('O', false, {})!
 	db.position_cursor('O', 0)!
@@ -1010,9 +1033,9 @@ fn test_open_cursor_updatability() ! {
 	}
 }
 
-// A closed cursor (of the SQL/CLI) is still declared until it's removed, so a
-// positioned DELETE is an invalid cursor state, rather than an invalid cursor
-// name.
+// A closed cursor (of the SQL/CLI) is still declared until you remove it. A
+// positioned DELETE then gives an invalid cursor state (24000), not an invalid
+// cursor name (34000).
 fn test_close_cursor() ! {
 	mut db := open(':memory:')!
 	db.query('CREATE TABLE t (x INTEGER)')!
@@ -1040,7 +1063,7 @@ fn test_close_cursor() ! {
 	assert failed
 }
 
-// constraint_violated is the constraint that a statement violated.
+// constraint_violated gives the constraint that a statement violated.
 fn constraint_violated(mut db Connection, stmt string) string {
 	db.query(stmt) or {
 		c := violated_constraint(err) or { return 'none' }
@@ -1067,7 +1090,7 @@ fn test_violated_constraint() ! {
 	assert constraint_violated(mut db, 'SELECT * FROM q') == 'none'
 }
 
-// table_of_condition is the table (and column) that the condition raised by a
+// table_of_condition gives the table (and column) that the condition of a
 // statement identifies.
 fn table_of_condition(mut db Connection, stmt string) string {
 	db.query(stmt) or {
@@ -1077,8 +1100,9 @@ fn table_of_condition(mut db Connection, stmt string) string {
 	return 'ok'
 }
 
-// The table that contains a violated constraint, and the table (and column)
-// that caused a syntax error or access rule violation, see condition_table.
+// condition_table gives the table that contains a violated constraint, and
+// the table (and column) that caused a syntax error or access rule
+// violation.
 fn test_condition_table() ! {
 	mut db := open(':memory:')!
 	db.query('CREATE SCHEMA s')!
@@ -1088,7 +1112,7 @@ fn test_condition_table() ! {
 	db.query('INSERT INTO s.p (id, x, u) VALUES (1, 1, 1)')!
 	db.query('INSERT INTO c (id, y) VALUES (1, 1)')!
 
-	// Integrity constraint violations are of the table that contains the
+	// An integrity constraint violation identifies the table that contains the
 	// constraint (or the UNIQUE index).
 	assert table_of_condition(mut db, 'INSERT INTO s.p (id, x) VALUES (2, NULL)') == ':memory:.S.P.'
 	assert table_of_condition(mut db, 'INSERT INTO c (id, y) VALUES (2, 1)') == ':memory:.PUBLIC.C.'
@@ -1109,7 +1133,8 @@ fn test_condition_table() ! {
 	assert table_of_condition(mut db, 'SELECT q.* FROM c') == ':memory:.PUBLIC.Q.'
 	assert table_of_condition(mut db, 'UPDATE c SET y = q.y') == ':memory:.PUBLIC.Q.'
 
-	// No such column is only of a table if it was looked for in one table.
+	// No such column identifies a table only if vsql looked for the column in
+	// one table.
 	assert table_of_condition(mut db, 'INSERT INTO s.p (id, z) VALUES (3, 1)') == ':memory:.S.P.Z'
 	assert table_of_condition(mut db, 'UPDATE c SET z = 1') == ':memory:.PUBLIC.C.Z'
 	assert table_of_condition(mut db, 'SELECT c.z FROM s.p, c') == ':memory:.PUBLIC.C.Z'
@@ -1119,18 +1144,18 @@ fn test_condition_table() ! {
 	assert table_of_condition(mut db, 'SELECT * FROM c JOIN s.p USING (z)') == '...Z'
 	assert table_of_condition(mut db, 'SELECT id FROM c GROUP BY z') == '...Z'
 
-	// A duplicate table, or a syntax error in the definition of a table, is of
-	// the table that's defined (or changed).
+	// A duplicate table, or a syntax error in the definition of a table,
+	// identifies the table that the statement defines (or changes).
 	assert table_of_condition(mut db, 'CREATE TABLE s.p (x INT)') == ':memory:.S.P.'
 	assert table_of_condition(mut db, 'CREATE TABLE u (a INT, a INT)') == ':memory:.PUBLIC.U.'
 	assert table_of_condition(mut db, 'ALTER TABLE s.p ADD COLUMN x INT') == ':memory:.S.P.'
 	assert table_of_condition(mut db, 'CREATE TABLE u (a INT, PRIMARY KEY (b))') == ':memory:.PUBLIC.U.B'
 
-	// A with check option violation is of the view.
+	// A with check option violation identifies the view.
 	db.query('CREATE VIEW s.v AS SELECT * FROM p WHERE x > 5 WITH CHECK OPTION')!
 	assert table_of_condition(mut db, 'INSERT INTO s.v (id, x) VALUES (5, 1)') == ':memory:.S.V.'
 
-	// Any other condition doesn't identify a table.
+	// The other conditions do not identify a table.
 	assert table_of_condition(mut db, 'CREATE UNIQUE INDEX ci ON c (y)') == 'none'
 	assert table_of_condition(mut db, 'SELECT NEXT VALUE FOR q FROM c') == '...'
 	assert table_of_condition(mut db, 'VALUES NEXT VALUE FOR q') == 'none'
@@ -1150,9 +1175,9 @@ fn test_invalid_cursor() ! {
 	assert name == 'none'
 }
 
-// CREATE INDEX waits up to create_index_timeout for another connection's
-// transaction with changes to the table, then gives up. A new file can be
-// changed by any version until it has an index, which raises its Write Version.
+// CREATE INDEX waits up to create_index_timeout for a transaction of another
+// connection that has changes to the table, and then stops. All versions can
+// change a new file until it has an index, which raises its Write Version.
 fn test_create_index_waits() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-sql-test-index-${os.getpid()}.vsql')
 	defer {
@@ -1177,8 +1202,8 @@ fn test_create_index_waits() ! {
 	file.close()
 	assert header.read_version == 1 && header.write_version == 1 && header.index_id == 0
 
-	// A SERIALIZABLE transaction would make CREATE INDEX wait for it to end
-	// instead (see Storage.prepare_commit).
+	// With a SERIALIZABLE transaction, CREATE INDEX waits for the transaction
+	// to end (see Storage.prepare_commit), so this test uses READ COMMITTED.
 	db2.query('START TRANSACTION ISOLATION LEVEL READ COMMITTED')!
 	db2.query('INSERT INTO t (a) VALUES (1)')!
 	t := start_timer()
@@ -1205,7 +1230,7 @@ fn test_create_index_waits() ! {
 		'CREATE INDEX "T_B" ON "PUBLIC"."T" ("B" DESC, "A");',
 	]
 
-	// The write version stays when the last index is dropped.
+	// When you drop the last index, the Write Version does not change.
 	db1.query('DROP TABLE s RESTRICT')!
 	db1.query('DROP INDEX t_a')!
 	assert db1.catalog().indexes('NOSUCH')!.len == 0
@@ -1217,9 +1242,9 @@ fn test_create_index_waits() ! {
 }
 
 // A table with a column of a type from data_types_file_format_version raises
-// the Read Version and the Write Version, because an older version can't read
-// its rows. A table without one, or a type that's only another name for an
-// older type (such as NCHAR), doesn't.
+// the Read Version and the Write Version, because an older version cannot
+// read its rows. A table without such a column does not, and a type that is
+// only a different name for an older type (such as NCHAR) also does not.
 fn test_data_types_raise_file_format_version() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-sql-test-data-types-${os.getpid()}.vsql')
 	defer {
@@ -1246,7 +1271,7 @@ fn test_data_types_raise_file_format_version() ! {
 	assert header.read_version == data_types_file_format_version
 		&& header.write_version == data_types_file_format_version
 
-	// The values are read back from the file.
+	// The test reads the values from the file again.
 	db = open(path)!
 	defer {
 		db.close()
@@ -1257,9 +1282,9 @@ fn test_data_types_raise_file_format_version() ! {
 	}
 }
 
-// The first view raises the Write Version, because an older version would
-// ignore it (and could create a table with the same name), but it can still
-// read the file. The view is read back from the file.
+// The first view raises the Write Version, because an older version ignores
+// the view (and can create a table with the same name). An older version can
+// still read the file. The test reads the view from the file again.
 fn test_view_raises_write_version() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-sql-test-view-${os.getpid()}.vsql')
 	defer {
@@ -1293,7 +1318,7 @@ fn test_view_raises_write_version() ! {
 	assert result.rows.map(it.get_string('Y')!) == ['10', '20']
 }
 
-// A connection that's used from a thread other than the one that opened it
+// A connection that a different thread uses (not the thread that opened it)
 // still releases the closures of each statement (see PreparedStmt.query).
 fn test_query_from_another_thread() ! {
 	mut db := open(':memory:')!
@@ -1308,8 +1333,8 @@ fn test_query_from_another_thread() ! {
 	assert db.query('SELECT * FROM t')!.rows.len == 2
 }
 
-// cancel stops a statement that's executing on another thread, and does nothing
-// when there isn't one.
+// cancel stops a statement that runs on a different thread. If no statement
+// runs, cancel does nothing.
 fn test_cancel() ! {
 	mut db := open(':memory:')!
 	assert !db.cancel()
@@ -1328,13 +1353,13 @@ fn test_cancel() ! {
 	}
 	assert t.wait() == '57014 query canceled'
 
-	// The next statement isn't canceled.
+	// The cancel does not stop the next statement.
 	assert !db.cancel()
 	assert db.query('SELECT * FROM t')!.rows.len == 1024
 }
 
-// SLEEP stops soon after its statement is canceled, rather than waiting for
-// all of its seconds.
+// SLEEP stops soon after a cancel of its statement. It does not wait for all
+// of its seconds.
 fn test_cancel_sleep() ! {
 	mut db := open(':memory:')!
 	sw := time.new_stopwatch()
@@ -1348,8 +1373,8 @@ fn test_cancel_sleep() ! {
 	assert sw.elapsed() < 30 * time.second
 }
 
-// The maximum length of the result of LISTAGG is too long to reach in a test, so
-// a much smaller one is used to test ON OVERFLOW.
+// A test cannot get to the maximum length of the result of LISTAGG, so this
+// test of ON OVERFLOW uses a much smaller length.
 fn test_listagg_overflow() ! {
 	values := ['aa', 'bb', 'cc', 'dd']
 	error := ListaggOverflow{}
@@ -1369,7 +1394,8 @@ fn test_listagg_overflow() ! {
 		assert err.msg() == 'string data right truncation for CHARACTER VARYING(10)'
 	}
 
-	// As many values as fit with the filler, and the count of the others.
+	// All of the values that fit with the filler, and the count of the other
+	// values.
 	assert listagg_result(values, ',', without_count, 10)! == 'aa,bb,...'
 	assert listagg_result(values, ',', with_count, 10)! == 'aa,...(3)'
 	assert listagg_result(values, ', ', ListaggOverflow{
@@ -1378,7 +1404,7 @@ fn test_listagg_overflow() ! {
 		with_count: true
 	}, 10)! == 'aa, ~(3)'
 
-	// Not even the first value fits.
+	// The first value also does not fit.
 	assert listagg_result(values, ',', with_count, 8)! == ',...(4)'
 	assert listagg_result(values, ',', with_count, 6)! == '...(4)'
 	assert listagg_result(values, ',', without_count, 5)! == ',...'
@@ -1400,8 +1426,8 @@ fn test_listagg_literal_too_long() ! {
 }
 
 // An SQL-transaction can have a branch on each SQL-connection (T262). A branch
-// has the same characteristics, unless SET LOCAL TRANSACTION changes them, and
-// a COMMIT or ROLLBACK on any of them ends every branch.
+// has the same characteristics, unless SET LOCAL TRANSACTION changes them. A
+// COMMIT or ROLLBACK on one branch ends all of the branches.
 //
 // ISO/IEC 9075-2:2023, 4.43.7.2, Encompassing transaction belonging to the SQL-agent
 // ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, General Rules, 1.b
@@ -1412,7 +1438,7 @@ fn test_agent_multiple_server_transactions() ! {
 	a.direct('CREATE TABLE t (x INT);')!
 	a.direct('COMMIT;')!
 
-	// Both branches are committed, from either SQL-connection.
+	// A COMMIT on one of the two SQL-connections commits the two branches.
 	a.direct('START TRANSACTION ISOLATION LEVEL REPEATABLE READ;')!
 	a.direct('INSERT INTO t (x) VALUES (1);')!
 	a.direct("CONNECT TO ':memory:' AS 'b';")!
@@ -1428,7 +1454,7 @@ fn test_agent_multiple_server_transactions() ! {
 	assert a.direct('SELECT * FROM u;')!.rows.len == 0
 	a.direct('COMMIT;')!
 
-	// Both branches are rolled back.
+	// A ROLLBACK rolls back the two branches.
 	a.direct('SET CONNECTION DEFAULT;')!
 	a.direct('INSERT INTO t (x) VALUES (2);')!
 	a.direct("SET CONNECTION 'B';")!
@@ -1441,8 +1467,9 @@ fn test_agent_multiple_server_transactions() ! {
 	assert a.direct('SELECT * FROM t;')!.rows.len == 1
 	a.direct('COMMIT;')!
 
-	// SET LOCAL TRANSACTION sets the characteristics of a branch before it
-	// starts, which can't be less strict than the SQL-transaction.
+	// SET LOCAL TRANSACTION sets the characteristics of a branch before the
+	// branch starts. They cannot be less strict than the characteristics of
+	// the SQL-transaction.
 	assert agent_sqlstate(mut a, 'SET LOCAL TRANSACTION READ ONLY;') == '25005'
 	a.direct('START TRANSACTION READ ONLY, ISOLATION LEVEL REPEATABLE READ;')!
 	a.direct('SELECT * FROM t;')!
@@ -1458,8 +1485,8 @@ fn test_agent_multiple_server_transactions() ! {
 	a.direct('ROLLBACK;')!
 	assert !a.in_transaction()
 
-	// A deferred constraint of any branch that isn't satisfied rolls back every
-	// branch.
+	// If a deferred constraint of a branch is not satisfied, all of the
+	// branches roll back.
 	a.direct('CREATE TABLE d (z INT CHECK (z > 0) INITIALLY DEFERRED);')!
 	a.direct('COMMIT;')!
 	a.direct('INSERT INTO d (z) VALUES (-1);')!
@@ -1470,8 +1497,8 @@ fn test_agent_multiple_server_transactions() ! {
 	assert a.direct('SELECT * FROM t;')!.rows.len == 1
 	a.direct('COMMIT;')!
 
-	// A deferred constraint of the current branch that isn't satisfied also
-	// rolls back every branch.
+	// If a deferred constraint of the current branch is not satisfied, all of
+	// the branches also roll back.
 	a.direct('INSERT INTO t (x) VALUES (6);')!
 	a.direct("SET CONNECTION 'B';")!
 	a.direct('INSERT INTO d (z) VALUES (-1);')!
@@ -1481,8 +1508,9 @@ fn test_agent_multiple_server_transactions() ! {
 	assert a.direct('SELECT * FROM t;')!.rows.len == 1
 	a.direct('COMMIT;')!
 
-	// Only one COMMIT or ROLLBACK ends every branch. Anything else, such as
-	// more than one statement or a syntax error, is run on the current branch.
+	// Only one COMMIT or ROLLBACK ends all of the branches. All other text
+	// (such as more than one statement, or a syntax error) runs on the current
+	// branch.
 	a.direct('INSERT INTO t (x) VALUES (7);')!
 	a.direct("SET CONNECTION 'B';")!
 	a.direct('SELECT * FROM u;')!
@@ -1494,7 +1522,7 @@ fn test_agent_multiple_server_transactions() ! {
 	assert !a.in_transaction()
 	a.direct('SET CONNECTION DEFAULT;')!
 
-	// Closing the SQL-agent commits every branch.
+	// When the SQL-agent closes, it commits all of the branches.
 	a.direct('INSERT INTO t (x) VALUES (5);')!
 	a.direct("SET CONNECTION 'B';")!
 	a.direct('INSERT INTO u (y) VALUES (5);')!
@@ -1502,7 +1530,7 @@ fn test_agent_multiple_server_transactions() ! {
 }
 
 // An error that rolls back a branch of an SQL-transaction, such as a
-// serialization failure, rolls back the other branches too.
+// serialization failure, also rolls back the other branches.
 //
 // ISO/IEC 9075-2:2023, 4.43.7.2, Encompassing transaction belonging to the SQL-agent
 fn test_agent_branch_serialization_failure() ! {

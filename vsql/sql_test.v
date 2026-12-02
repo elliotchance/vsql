@@ -12,20 +12,22 @@ struct SQLTest {
 	file_name   string
 	line_number int
 	// stmts are the statements and directives of the test, in order. A
-	// statement from an include directive starts with "include ", and is run
-	// like the setup: its output isn't checked, and it can't fail.
+	// statement from an include directive starts with "include ". It runs
+	// like the setup: the test does not check its output, and it must not
+	// fail.
 	stmts      []string
 	expected   string
 	show_types bool
 	show_flags bool
 	// extensions are the vsql extensions (such as "V001-01") that the test
-	// uses, see the "extensions" directive.
+	// uses (see the "extensions" directive).
 	extensions []string
-	// page_size is the page size of the test's databases from its
-	// "page_size" directive, or 0 for the one in sql_test_options.
+	// page_size is the page size of the databases of the test, from its
+	// "page_size" directive. If it is 0, the test uses the page size of
+	// sql_test_options.
 	page_size int
-	// postgresql is true if the test registers the functions and tables of
-	// PostgreSQL clients, see the "postgresql" directive.
+	// postgresql is true if the test registers the functions and tables for
+	// PostgreSQL clients (see the "postgresql" directive).
 	postgresql bool
 }
 
@@ -46,7 +48,7 @@ fn get_tests() ![]SQLTest {
 	mut tests := []SQLTest{}
 	test_file_paths := os.walk_ext('tests', 'sql')
 	for test_file_path in test_file_paths {
-		// Skip any tests not in the explicit filter.
+		// Skip the test files that the TEST filter does not include.
 		if filter_test != '' && !test_file_path.contains(filter_test) {
 			continue
 		}
@@ -55,9 +57,9 @@ fn get_tests() ![]SQLTest {
 
 		mut stmts := []string{}
 		mut expected := []string{}
-		// setup runs before every test of the file. defines are the named
-		// groups of statements that the include directive runs, see
-		// SQLTest.stmts.
+		// setup runs before each test of the file. defines are the named
+		// groups of statements that the include directive runs (see
+		// SQLTest.stmts).
 		mut setup := []string{}
 		mut defines := map[string][]string{}
 		mut define_name := ''
@@ -74,8 +76,8 @@ fn get_tests() ![]SQLTest {
 		mut postgresql := false
 		for line in lines {
 			if line == '' {
-				// A block with only a setup or comments isn't a test. A block
-				// with only an expected output is kept, so that it fails.
+				// A block with only a setup or comments is not a test. A block
+				// with only an expected output is a test, so that it fails.
 				if stmts.len > 0 || expected.len > 0 {
 					if define_name != '' {
 						panic('${test_file_path}:${line_number}: define ${define_name} can only have statements')
@@ -95,8 +97,8 @@ fn get_tests() ![]SQLTest {
 			} else if line.starts_with('/*') {
 				contents := line[2..line.len - 2].trim_space()
 				if contents == 'setup' {
-					// The setup is before the first test, so that every test
-					// runs all of it.
+					// The setup must come before the first test, so that each
+					// test runs all of it.
 					if file_tests > 0 || stmts.len > 0 || setup.len > 0 {
 						panic('${test_file_path}:${line_number + 1}: there can only be one setup, before the first test')
 					}
@@ -169,12 +171,12 @@ fn get_tests() ![]SQLTest {
 						setup_stmt = ''
 					}
 				} else {
-					// The first line isn't after a new line, so that the line
+					// There is no new line before the first line, so the line
 					// numbers of a syntax error are the lines of the statement.
 					stmt += if stmt == '' { line } else { '\n${line}' }
 					if line.ends_with(';') {
-						// The statements of a define are kept with "include "
-						// before them, see SQLTest.stmts.
+						// Each statement of a define starts with "include "
+						// (see SQLTest.stmts).
 						if define_name == '' {
 							stmts << replace_unicode(stmt)
 						} else {
@@ -202,8 +204,8 @@ fn get_tests() ![]SQLTest {
 	return tests
 }
 
-// parse_extensions returns the Feature IDs of an "extensions" directive, which
-// must each be a vsql extension (VXXX-YY) and only listed once.
+// parse_extensions returns the Feature IDs of an "extensions" directive. Each
+// ID must be a vsql extension (VXXX-YY), and must occur only once.
 fn parse_extensions(s string) []string {
 	mut extensions := []string{}
 	for id in s.fields() {
@@ -222,17 +224,20 @@ fn is_vsql_extension(id string) bool {
 		&& id[1..4].bytes().all(it.is_digit()) && id[5..].bytes().all(it.is_digit())
 }
 
-// sql_test_extensions returns the vsql extensions that a statement uses, if it
-// can be parsed.
+// sql_test_extensions returns the vsql extensions that a statement uses. If
+// the statement does not parse, the list is empty.
 fn sql_test_extensions(stmt string) []string {
 	_, _, _, features := parse_sql(stmt) or { return [] }
 
 	return features.filter(is_vsql_extension(it))
 }
 
-// parse_params returns the values of a "params" directive, named "?1", "?2",
-// etc. Each value is a character string (such as 'it''s'), NULL followed by its
-// type (such as NULL INTEGER) or a number, which is a DOUBLE PRECISION.
+// parse_params returns the values of a "params" directive, with the names
+// "?1", "?2", and so on. Each value is one of these:
+//
+// - A character string, such as 'it''s'.
+// - NULL and then its type, such as NULL INTEGER.
+// - A number, which is a DOUBLE PRECISION.
 fn parse_params(s string) map[string]Value {
 	mut params := map[string]Value{}
 	mut i := 0
@@ -268,7 +273,8 @@ fn parse_params(s string) map[string]Value {
 	return params
 }
 
-// next_param_word returns the next word in s from i, and the position after it.
+// next_param_word returns the next word in s from the position i, and the
+// position after that word.
 fn next_param_word(s string, i int) (string, int) {
 	mut start := i
 	for start < s.len && s[start] == ` ` {
@@ -283,9 +289,9 @@ fn next_param_word(s string, i int) (string, int) {
 	return s[start..end], end
 }
 
-// substitute_params returns the statement on one line, with each "?" or "$n"
-// replaced by the literal of its value, or none if no parameter has a value. A
-// parameter that doesn't have a value isn't replaced.
+// substitute_params returns the statement on one line, with the literal of its
+// value in place of each "?" or "$n". A parameter that has no value does not
+// change. If no parameter has a value, it returns none.
 fn substitute_params(stmt string, params map[string]Value) ?string {
 	mut sb := strings.new_builder(stmt.len)
 	mut n := 0
@@ -372,8 +378,8 @@ enum SQLTestResult {
 	skipped
 }
 
-// SQLTestMode is how a test is run. Every test runs in each mode it can, and
-// only passes if it passes in all of them.
+// SQLTestMode is how a test runs. Each test runs in all of the modes that it
+// can run in, and it passes only if it passes in all of them.
 enum SQLTestMode {
 	in_memory
 	on_disk
@@ -387,9 +393,10 @@ fn (mode SQLTestMode) str() string {
 }
 
 // modes are the modes that a test can run in. A test that needs more than one
-// connection doesn't run in memory, because connections can't share a database
-// in memory. So does a test with a fault, because faults are in reading and
-// writing the file.
+// connection does not run in memory, because connections cannot share a
+// database in memory. A test with a fault also does not run in memory,
+// because the faults occur when vsql reads and writes the file. The MEMORY=0
+// and FILE=0 environment variables remove a mode.
 fn (test SQLTest) modes() []SQLTestMode {
 	mut modes := []SQLTestMode{}
 	if $env('MEMORY') != '0'
@@ -403,11 +410,11 @@ fn (test SQLTest) modes() []SQLTestMode {
 	return modes
 }
 
-// through_server is true if the statements of the test are sent to a Server
-// from a PostgreSQL client over TCP (in each mode). One server is shared by all
-// of the tests. The server can't run a test that uses something only the V
-// library has, such as faults, dynamic parameters or the type of each value, so
-// those use a Connection directly.
+// through_server is true if a PostgreSQL client sends the statements of the
+// test to a Server over TCP (in each mode). All of the tests of a process use
+// the same server. A test that uses something that only the V API has (such
+// as faults, dynamic parameters, the type of each value or the flags) uses a
+// Connection directly. SERVER=0 makes all of the tests use a Connection.
 fn (test SQLTest) through_server() bool {
 	return $env('SERVER') != '0' && !test.show_types && !test.show_flags
 		&& !test.stmts.any(it.starts_with('params '))
@@ -417,11 +424,11 @@ fn (test SQLTest) through_server() bool {
 		&& !test.stmts.any(is_empty_query(it))
 }
 
-// testsuite_begin runs this process's share of the SQL tests, and nothing else,
-// when it's one of the processes that test_all starts (SQL_TEST_SHARD is set).
-// It's done here, rather than in test_all, so that no other test runs in it
-// when the SQL tests are built with the other tests (see
-// scripts/all-tests.sh).
+// testsuite_begin runs the share of the SQL tests of this process, and then
+// exits, if test_all started this process (SQL_TEST_SHARD is set). It does
+// this here, and not in test_all, so that no other test runs in the process.
+// This is necessary when the SQL tests and the other tests are in one build
+// (see scripts/all-tests.sh).
 fn testsuite_begin() {
 	shard := os.getenv('SQL_TEST_SHARD')
 	if shard == '' {
@@ -429,16 +436,16 @@ fn testsuite_begin() {
 	}
 	install_sql_test_crash_report()
 	parts := shard.split('/')
-	// An error stops this process's tests, but the process that started it
-	// still needs to know about it.
+	// An error stops the tests of this process. The outcome gives the error to
+	// the process that started this process.
 	outcome := run_sql_test_shard(parts[0].int(), parts[1].int()) or {
 		SQLTestOutcome{
 			failed: [err.msg()]
 		}
 	}
 	os.write_file(os.getenv('SQL_TEST_OUTCOME'), outcome.encode()) or { panic(err) }
-	// The other tests are run by the process that started this one. The
-	// coverage is still written, when the process exits.
+	// The process that started this process runs the other tests. The
+	// process still writes the coverage when it exits.
 	exit(0)
 }
 
@@ -455,11 +462,12 @@ fn test_all() ! {
 		return error('MEMORY=0 and FILE=0 leave nothing to test')
 	}
 
-	// The tests are split between SQL_TEST_JOBS processes (by default, one for
-	// each CPU), which are this test program run again with SQL_TEST_SHARD set
-	// (see testsuite_begin). Processes are used rather than threads, because
-	// threads wait on each other to allocate memory. A filter or VERBOSE runs
-	// every test in order in this process, so the output isn't mixed up.
+	// SQL_TEST_JOBS processes (by default, one for each CPU) share the tests.
+	// Each process is this test program again, with SQL_TEST_SHARD set (see
+	// testsuite_begin). The tests use processes and not threads, because
+	// threads wait for each other to allocate memory. With a filter or
+	// VERBOSE, this process runs all of the tests in order, so the output is
+	// in order.
 	tests := get_tests()!
 	jobs := if verbose != '' || filter_test != '' {
 		1
@@ -497,9 +505,9 @@ fn test_all() ! {
 	}
 
 	// The V test summary does not include the failed assertions (only the
-	// passing ones) so we keep our own count. A test is just a group of
-	// statements, so the count is of every statement that was run, see
-	// SQLTestConn.statements.
+	// assertions that pass), so the tests keep their own count. A test is
+	// only a group of statements, so the count is of all of the statements
+	// that ran (see SQLTestConn.statements).
 	mut failed := []string{}
 	mut statements := 0
 	mut assertions := 0
@@ -514,22 +522,22 @@ fn test_all() ! {
 	}
 	failed.sort()
 
-	// The time is for running the tests, not building them, so it's the same
-	// as the "SQL tests" status that CI adds to each pull request.
+	// The time does not include the build of the tests. Thus, it is the same
+	// as the time of the "SQL tests" status that CI adds to a pull request.
 	seconds := stopwatch.elapsed().seconds()
 	println('SQL tests: ${statements} statements, ${assertions} assertions, ${failed.len} failed, ${seconds:.2f} seconds')
 	for location in failed {
 		println('  FAILED ${location}')
 	}
-	// The asserts of the other processes aren't counted, so this catches every
-	// failure.
+	// V does not count the asserts of the other processes, so this assert
+	// shows all of the failures.
 	assert failed == []
 
-	// Every feature that can be flagged (including the vsql extensions) must be
-	// in the flags of at least one test that has the "flags" directive, so it
-	// can't be missed by a test that only happens to use it. A feature that's
-	// only found in an SQL-client module (such as a descriptor name) is checked
-	// by test_flagging_module instead.
+	// Each feature that vsql can flag (also the vsql extensions) must be in
+	// the flags of at least one test that has the "flags" directive. Thus, a
+	// test that uses the feature by accident is not the only test of it.
+	// test_flagging_module checks the features that only an SQL-client module
+	// has (such as a descriptor name), with flagging_modules.
 	if filter_test == '' {
 		mut module_features := []string{}
 		for _, features in flagging_modules {
@@ -540,8 +548,8 @@ fn test_all() ! {
 	}
 }
 
-// SQLTestOutcome is the result of the tests that one process ran, see
-// run_sql_tests.
+// SQLTestOutcome is the result of the tests that one process ran (see
+// run_sql_tests).
 struct SQLTestOutcome {
 mut:
 	failed     []string
@@ -550,10 +558,11 @@ mut:
 	flagged    map[string]bool
 }
 
-// run_sql_tests runs every jobs'th test, starting at the index first, in each
-// mode.
+// run_sql_tests runs the tests at the indexes first, first + jobs,
+// first + 2 * jobs, and so on, in each of their modes.
 fn run_sql_tests(tests []SQLTest, first int, jobs int, verbose bool, filter_line int) !SQLTestOutcome {
-	// One server is shared by all of the tests, see through_server.
+	// All of the tests of this process use the same server (see
+	// through_server).
 	mut server := &Server(unsafe { nil })
 	mut port := 0
 	if $env('SERVER') != '0' {
@@ -581,8 +590,8 @@ fn run_sql_tests(tests []SQLTest, first int, jobs int, verbose bool, filter_line
 		mut skipped := false
 		for mode in modes {
 			set_sql_test_location('${test.file_name}:${test.line_number} (${sql_test_mode_str(mode, through_server)})')
-			// An error (rather than a failed assertion) still says which test it
-			// was.
+			// An error (not a failed assertion) also shows the test that
+			// failed.
 			result := run_single_test(test, verbose, filter_line, mode, through_server, port, mut
 				outcome) or {
 				return error('${test.file_name}:${test.line_number} (${sql_test_mode_str(mode, through_server)}): ${err}')
@@ -606,8 +615,9 @@ fn run_sql_tests(tests []SQLTest, first int, jobs int, verbose bool, filter_line
 	return outcome
 }
 
-// encode is how a process that ran some of the tests gives its outcome to the
-// process that started it, one line for each value.
+// encode gives the outcome as text, with one line for each value. A process
+// that ran some of the tests uses it to give its outcome to the process that
+// started it.
 fn (outcome SQLTestOutcome) encode() string {
 	mut lines := ['statements ${outcome.statements}', 'assertions ${outcome.assertions}']
 	for location in outcome.failed {
@@ -636,8 +646,8 @@ fn decode_sql_test_outcome(s string) SQLTestOutcome {
 	return outcome
 }
 
-// sql_flagger_features returns every Feature ID that the SQL Flagger can flag,
-// which are the quoted Feature IDs (such as 'F591' or 'V001-01') in the
+// sql_flagger_features returns all of the Feature IDs that the SQL Flagger can
+// flag. These are the quoted Feature IDs (such as 'F591' or 'V001-01') in the
 // parser (each fn of Parser), the lexer and the flagger.
 fn sql_flagger_features() ![]string {
 	mut sources := [os.read_file('vsql/lexer.v')!, os.read_file('vsql/std_1_9_6_sql_flagger.v')!]
@@ -664,22 +674,21 @@ fn sql_flagger_features() ![]string {
 	return features
 }
 
-// sql_test_mode_str describes how a test was run, such as "on disk through
-// server".
+// sql_test_mode_str tells how a test ran, such as "on disk through server".
 fn sql_test_mode_str(mode SQLTestMode, through_server bool) string {
 	return if through_server { '${mode} through server' } else { mode.str() }
 }
 
-// start_sql_test_server starts the server that is shared by all of the tests.
-// Each client opens the database it connected with, which is a file, or
-// ":memory:" for a new database in memory. This uses the public API to embed
-// the server, like an application would.
+// start_sql_test_server starts the server for all of the tests of this
+// process. Each client opens the database of its connection, which is a file
+// or ":memory:" (a new database in memory). The server comes from the public
+// API, as in an application that embeds the server.
 fn start_sql_test_server() !&Server {
 	options := sql_test_options()
 	mut server := new_server(ServerOptions{
 		connect: fn [options] (database string) !&Connection {
-			// A test with a "page_size" directive asks for it after the name of
-			// the database, see new_sql_test_conn.
+			// A test with a "page_size" directive puts the page size after the
+			// name of the database (see new_sql_test_conn).
 			mut db_options := options
 			mut path := database
 			if i := database.index(sql_test_page_size_suffix) {
@@ -723,9 +732,11 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 		options.page_size = test.page_size
 	}
 
-	// Connections are never closed (and so keep their locks), so each test
-	// needs its own files. The main file's catalog is still called ":memory:"
-	// (see open_sql_test_database).
+	// Each test has its own directory, because the file names are the same in
+	// each test. Through the server, the thread of the server closes its
+	// connection after the client closes. Thus, the files of the last test can
+	// still be open when the next test starts. The catalog of the main file
+	// still has the name ":memory:" (see open_sql_test_database).
 	dir := os.join_path(sql_test_dir(), test.file_name.replace('/', '_') + '_${test.line_number}')
 	os.mkdir_all(dir)!
 	defer {
@@ -743,15 +754,17 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 		}
 	}
 
-	// If a test needs multiple connections we cannot rely on ":memory:".
-	// The default connection is called "main". The docs explain that "main"
-	// should not be referenced in tests and the "connection" directive must
-	// be the first line in the test.
+	// The named connections ("connection" directive) share the file
+	// test.vsql, which is not the database of the default connection
+	// (main_path). Thus, a test with connections must start with a
+	// "connection" directive (see docs/testing.rst). The default connection
+	// has no name, so its output has no prefix.
 	mut connections := map[string]&SQLTestConn{}
 	mut current_connection_name := ''
 
-	// A test can only use the vsql extensions in its "extensions" directive, and
-	// must use each of them. The setup of a file can't use any.
+	// A test can use only the vsql extensions in its "extensions" directive,
+	// and it must use each of them. The setup of a file must not use a vsql
+	// extension.
 	mut problems := []string{}
 	mut used := []string{}
 	for stmt in test.setup {
@@ -792,16 +805,16 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			continue
 		}
 
-		// "fault <name>" fails the next time it's reached, "fault <name> <n>"
-		// fails the nth time.
+		// "fault <name>" fails the next time that vsql gets to the fault.
+		// "fault <name> <n>" fails the nth time.
 		if stmt.starts_with('fault ') {
 			parts := stmt.split(' ')
 			arm_fault(parts[1], if parts.len > 2 { parts[2].int() } else { 1 })!
 			continue
 		}
 
-		// "disconnect <name>" closes a connection without rolling back its
-		// transaction, like a process that stopped.
+		// "disconnect <name>" closes a connection and does not roll back its
+		// transaction, as if its process stopped.
 		if stmt.starts_with('disconnect ') {
 			connection_name := stmt[11..]
 			mut conn := connections[connection_name] or {
@@ -812,10 +825,6 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			continue
 		}
 
-		// "clock <offset>" sets the time zone of the current connection, such as
-		// "-05:00" (the time is still sql_test_now). "clock real" uses the real
-		// clock and time zone. "clock tick" starts at sql_test_now, but is a
-		// second later each time it's read.
 		// "params <value> ..." sets the value of each "?" for the statements
 		// that follow.
 		if stmt.starts_with('params ') {
@@ -823,6 +832,9 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			continue
 		}
 
+		// "clock <offset>" sets the time zone of the current connection, such
+		// as "-05:00" (the time is still sql_test_now). "clock real" uses the
+		// real clock and time zone. "clock tick" uses SQLTestTickingClock.
 		if stmt.starts_with('clock ') {
 			set_sql_test_clock(mut db.db, stmt[6..])
 			continue
@@ -833,7 +845,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			continue
 		}
 
-		// "external_function CREATE FUNCTION ..." registers a function, whose
+		// "external_function CREATE FUNCTION ..." registers a function. Its
 		// result is the number of arguments that are NULL.
 		if stmt.starts_with('external_function ') {
 			register_test_external_function(mut db.db, stmt[18..]) or {
@@ -851,9 +863,10 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			continue
 		}
 
-		// "out" dumps the database like "vsql out", and "in" replaces it with a
-		// new database that the dump is loaded into, like "vsql in". Only the
-		// errors from loading it are shown.
+		// "out" dumps the database, as "vsql out" does. "in" loads the dump
+		// into a new database and uses it in place of the old database, as
+		// "vsql in" does. The output of "in" shows only the errors of the
+		// load.
 		if stmt == 'out' {
 			if connections.len > 0 {
 				return error('out cannot be used with connection')
@@ -894,9 +907,9 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 		if stmt.starts_with('connection ') {
 			connection_name := stmt[11..]
 			if connection_name !in connections {
-				// A connection that can't be opened (such as because of a fault)
-				// is an error of the test, and the current connection stays the
-				// same.
+				// If the connection does not open (for example, because of a
+				// fault), the error is in the output of the test, and the
+				// current connection does not change.
 				conn := new_sql_test_conn(through_server, file_name, options, port, test.postgresql) or {
 					actual += '${connection_name}: error ${sqlstate_from_int(err.code())}: ${err.msg()}\n'
 					continue
@@ -923,8 +936,8 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			used << id
 		}
 
-		// A statement with a "?" also shows each value it's given, in place of
-		// its "?".
+		// The output of a statement with a "?" also shows the statement with
+		// the value of each "?" (see substitute_params).
 		if substituted := substitute_params(stmt, params) {
 			actual += '${prefix}sql: ${substituted}\n'
 		}
@@ -962,7 +975,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 	actual_trim := at + actual.trim_space()
 
 	assert expected == actual_trim
-	// Each "--" line of the test is an assertion, checked against the output.
+	// Each "--" line of the test is an assertion that the output must match.
 	if test.expected.trim_space() != '' {
 		outcome.assertions += test.expected.trim_space().split_into_lines().len
 	}
@@ -973,10 +986,11 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 		}
 	}
 
-	// Every index must still have an entry for each row of its table, with the
-	// values of the row. The files are opened again, because the test may have
-	// used them through the server. A database that can't be opened anymore
-	// (such as after a fault) is left to the test.
+	// Each index must still have an entry for each row of its table, with the
+	// values of the row. The check opens the files again, because the test
+	// can use them through the server. If a database does not open (for
+	// example, after a fault), the check ignores it, and the test must check
+	// it.
 	disarm_faults()
 	mut checked := []&Connection{}
 	if mode == .on_disk {
@@ -1013,7 +1027,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 // register_test_external_function registers a function from an
 // "external_function" directive, which is a CREATE FUNCTION that returns an
 // INTEGER. Its result is the number of arguments that are NULL, so a test can
-// tell whether it was called for a NULL argument.
+// see if vsql called it with a NULL argument.
 fn register_test_external_function(mut db Connection, create_function string) ! {
 	db.create_function(create_function, fn (_ FunctionContext, args []Value) !Value {
 		return new_integer_value(args.filter(it.is_null).len)
@@ -1021,9 +1035,9 @@ fn register_test_external_function(mut db Connection, create_function string) ! 
 }
 
 // register_test_virtual_table registers a virtual table from a "virtual_table"
-// directive, such as "CREATE TABLE t (x INT) AS VALUES 1, 2". The query is run
-// once, and then each call of the provider function adds the next row, so that
-// it's called once for each row (and once more to finish).
+// directive, such as "CREATE TABLE t (x INT) AS VALUES 1, 2". The query runs
+// once. Then each call of the provider function adds the next row, so vsql
+// calls it once for each row (and one more time to finish).
 fn register_test_virtual_table(mut db Connection, directive string) ! {
 	i := directive.index(') AS ') or { panic('bad virtual_table directive: ${directive}') }
 	create_table := directive[..i + 1]
@@ -1075,18 +1089,18 @@ struct SQLTestConn {
 mut:
 	db     &Connection   = unsafe { nil }
 	client &PGTestClient = unsafe { nil }
-	// statements is how many statements this connection has run.
+	// statements is the number of statements that this connection ran.
 	statements int
 }
 
-// sql_test_main_file is the name of the file of a test that's run on disk.
-// Its catalog is called ":memory:", like the one in memory, so that the tests
-// have the same results either way. The file can't be named ":memory:.vsql",
-// because Windows doesn't allow a colon in a file name.
+// sql_test_main_file is the name of the file of a test that runs on disk. Its
+// catalog has the name ":memory:", as in memory, so the tests have the same
+// results in the two modes. The file name cannot be ":memory:.vsql", because
+// Windows does not let a file name have a colon.
 const sql_test_main_file = 'memory.vsql'
 
-// open_sql_test_database opens the database at path for a test, which is
-// ":memory:" or a file. The catalog of sql_test_main_file is called ":memory:".
+// open_sql_test_database opens the database at path (":memory:" or a file)
+// for a test. The catalog of sql_test_main_file has the name ":memory:".
 fn open_sql_test_database(path string, options ConnectionOptions) !&Connection {
 	if os.base(path) == sql_test_main_file {
 		return open_database_named(path, ':memory:', options)
@@ -1095,13 +1109,13 @@ fn open_sql_test_database(path string, options ConnectionOptions) !&Connection {
 	return open_database(path, options)
 }
 
-// sql_test_page_size_suffix is added to the name of the database that the
-// test server opens, for the page size of a "page_size" directive.
+// sql_test_page_size_suffix and the page size of a "page_size" directive come
+// after the name of the database that the test server opens.
 const sql_test_page_size_suffix = '?page_size='
 
 // new_sql_test_conn opens a connection for a test. postgresql registers the
 // functions and tables that the server registers for its clients (see the
-// "postgresql" directive), so that a test has them in every mode.
+// "postgresql" directive), so a test has them in all of the modes.
 fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions, port int, postgresql bool) !&SQLTestConn {
 	if through_server {
 		database := if options.page_size == sql_test_options().page_size {
@@ -1178,8 +1192,8 @@ fn (mut c SQLTestConn) run(stmt string, params map[string]Value, show_types bool
 	return output
 }
 
-// check_sql_test_getters returns an error if the getters of a row (which an
-// application would use) don't return the value of the column.
+// check_sql_test_getters returns an error if a getter of a row (which an
+// application uses) does not return the value of the column.
 fn check_sql_test_getters(row Row, col Column, value Value) ! {
 	name := if col.name.custom_id != '' { col.name.custom_id } else { col.name.sub_entity_name }
 	if row.get_null(name)! != value.is_null || row.get_string(name)! != value.str() {

@@ -1,7 +1,7 @@
 // testing_crash_windows.h reports a crash of a test process on Windows with
-// more detail than V does, see install_sql_test_crash_report in
-// testing_d_vsqltest.v. V only prints the code and address of the exception,
-// and can't print a backtrace on Windows without debug information.
+// more detail than V gives (see install_sql_test_crash_report in
+// testing_d_vsqltest.v). V prints only the code and address of the exception,
+// and cannot print a backtrace on Windows without debug information.
 
 #include <windows.h>
 #include <stdio.h>
@@ -10,15 +10,16 @@
 static DWORD vsql_test_main_thread;
 static char vsql_test_location[1024] = "(no test has started)";
 
-// vsql_test_set_location remembers the test that is running, which is printed if
-// the process crashes.
+// vsql_test_set_location keeps the name of the test that runs now. If the
+// process crashes, vsql_test_crash_filter prints this name.
 static void vsql_test_set_location(const char *location) {
 	strncpy(vsql_test_location, location, sizeof(vsql_test_location) - 1);
 	vsql_test_location[sizeof(vsql_test_location) - 1] = 0;
 }
 
-// vsql_test_print_address prints an address as the module that it's in and the
-// offset into it, which is the same between runs.
+// vsql_test_print_address prints an address as the module that contains it
+// and the offset into that module. The offset is the same for each run, but
+// the address is not.
 static void vsql_test_print_address(const char *prefix, DWORD64 address) {
 	HMODULE module = NULL;
 	char name[MAX_PATH] = "?";
@@ -31,6 +32,9 @@ static void vsql_test_print_address(const char *prefix, DWORD64 address) {
 		(unsigned long long)(address - (DWORD64)module), (unsigned long long)address);
 }
 
+// vsql_test_crash_filter prints the exception, the thread, the test that ran
+// and a backtrace to stderr. Then it returns EXCEPTION_CONTINUE_SEARCH, so
+// Windows ends the process as usual.
 static LONG WINAPI vsql_test_crash_filter(EXCEPTION_POINTERS *e) {
 	EXCEPTION_RECORD *record = e->ExceptionRecord;
 	DWORD thread = GetCurrentThreadId();
@@ -56,7 +60,8 @@ static LONG WINAPI vsql_test_crash_filter(EXCEPTION_POINTERS *e) {
 		DWORD64 image_base = 0;
 		RUNTIME_FUNCTION *function = RtlLookupFunctionEntry(context.Rip, &image_base, NULL);
 		if (function == NULL) {
-			// A leaf function, which hasn't moved the stack pointer.
+			// A leaf function, which did not move the stack pointer. The
+			// return address is at the top of the stack.
 			context.Rip = *(DWORD64 *)context.Rsp;
 			context.Rsp += 8;
 		} else {

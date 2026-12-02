@@ -12,8 +12,8 @@ module vsql
 // ISO/IEC 9075-2:2023, 4.37, Host parameters
 
 struct ExternallyInvokedProcedure {
-	// The name, and the names of the host parameters, are kept as they were
-	// written since they're also the C names.
+	// vsql keeps the name, and the names of the host parameters, as they are in
+	// the module, because they are also the C names.
 	name       string
 	parameters []HostParameterDeclaration
 mut:
@@ -81,8 +81,9 @@ fn (mut t ModuleTokens) procedure_declaration() !ExternallyInvokedProcedure {
 	}
 }
 
-// parameter is the declaration of the host parameter called name (compared
-// like an identifier), if there is one.
+// parameter returns the declaration of the host parameter with the name name
+// (compared like an identifier), if there is one. It does not return the
+// status parameter.
 fn (p ExternallyInvokedProcedure) parameter(name string) ?HostParameterDeclaration {
 	for parameter in p.parameters {
 		if parameter.typ != none && parameter.name.to_upper() == name.to_upper() {
@@ -114,10 +115,11 @@ fn (p ExternallyInvokedProcedure) c_prototype() string {
 	return 'void ${p.name}(${parameters.join(', ')})'
 }
 
-// c_function is the C definition of the procedure. A host parameter that the
-// statement doesn't use (which is neither an input nor an output host
-// parameter) is cast to void, so that the C compiler doesn't warn about it. The
-// status parameter is always an output host parameter.
+// c_function returns the C definition of the procedure. The C definition
+// casts each host parameter that the statement does not use to void. This
+// stops a warning from the C compiler. Such a host parameter is not an input or
+// output host parameter. The status parameter is always an output host
+// parameter.
 //
 // ISO/IEC 9075-2:2023, 9.8, Host parameter mode determination, Syntax Rules, 3.a and 3.b.v
 fn (p ExternallyInvokedProcedure) c_function() string {

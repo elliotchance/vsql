@@ -6,9 +6,9 @@ module vsql
 // module.
 
 // module_name_clause reads MODULE and the optional <SQL-client module name>.
-// The name isn't used, since the C functions are named after the procedures.
-// A <module character set specification> (NAMES ARE) needs Feature F461,
-// "Named character sets".
+// vsql does not use the name, because the C functions have the names of the
+// procedures. vsql does not support a <module character set specification>
+// (NAMES ARE, Feature F461, "Named character sets").
 fn (mut t ModuleTokens) module_name_clause() ! {
 	t.expect('MODULE')!
 	if tok := t.peek() {

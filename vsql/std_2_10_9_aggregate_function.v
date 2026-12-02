@@ -30,8 +30,8 @@ fn (e AggregateFunction) pstr(params map[string]Value) string {
 fn (e AggregateFunction) compile(mut c Compiler) !CompileResult {
 	match e {
 		AggregateFunctionCount {
-			// COUNT(*) has no argument, so its filter doesn't change the query that
-			// it's an aggregate of (this one).
+			// COUNT(*) has no argument, so its filter does not change the query
+			// that it is an aggregate of (this query).
 			aggregated_columns := c.aggregated_columns
 			c.aggregated_columns = []
 			compile_filter(mut c, e.filter, e.pstr(c.params))!
@@ -42,12 +42,13 @@ fn (e AggregateFunction) compile(mut c Compiler) !CompileResult {
 				custom_typ: new_type('INTEGER', 0, 0)
 			}.compile(mut c)!
 
-			// An aggregate function of an outer query is calculated by that query
-			// (see Subquery.plan), and is a value of its row.
+			// The outer query calculates an aggregate function of the outer
+			// query (see Subquery.plan), and the result is a value of its row.
 			scope := c.aggregation_scope()!
 			if scope >= 0 {
-				// This isn't seen as an aggregate function by an enclosing one, because
-				// it's a value of this query.
+				// An aggregate function that contains this one does not see it
+				// as an aggregate function, because it is a value of this
+				// query.
 				//
 				// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 1
 				if c.in_aggregate {
@@ -122,23 +123,23 @@ fn with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunc
 	}
 }
 
-// aggregate_result is the result of the aggregate function e, after its
-// arguments (and filter) have been compiled with in_aggregate set, where typ is
-// its declared type and in_aggregate is whether it's in the argument of another
-// aggregate function. The result is calculated for each group (see
-// GroupOperation), and stored in the row by the name of the function.
+// aggregate_result returns the result of the aggregate function e, after the
+// compiler compiles its arguments (and filter) with in_aggregate set. typ is
+// its declared type, and in_aggregate tells if it is in the argument of another
+// aggregate function. GroupOperation calculates the result for each group, and
+// keeps it in the row with the name of the function.
 fn aggregate_result(mut c Compiler, e AggregateFunction, typ Type, in_aggregate bool) !CompileResult {
 	compiled := Identifier{
 		custom_id:  e.pstr(c.params)
 		custom_typ: typ
 	}.compile(mut c)!
 
-	// An aggregate function of an outer query is calculated by that query
-	// (see Subquery.plan), and is a value of its row.
+	// The outer query calculates an aggregate function of the outer query (see
+	// Subquery.plan), and the result is a value of its row.
 	scope := c.aggregation_scope()!
 	if scope >= 0 {
-		// This isn't seen as an aggregate function by an enclosing one, because
-		// it's a value of this query.
+		// An aggregate function that contains this one does not see it as an
+		// aggregate function, because it is a value of this query.
 		//
 		// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 1
 		if in_aggregate {
@@ -170,14 +171,15 @@ fn filter_pstr(filter ?&BooleanValueExpression, params map[string]Value) string 
 }
 
 // compile_filter checks the <search condition> of the <filter clause> of the
-// aggregate function agg. Like the argument of an aggregate function, it can use
-// any column of a grouped query, and it can't contain an aggregate function or
-// a subquery (see Subquery.plan). There are no window functions. It's called
-// after the arguments are compiled.
+// aggregate function agg. Like the argument of an aggregate function, it can
+// use all of the columns of a grouped query. It cannot contain an aggregate
+// function or a subquery (see Subquery.plan). vsql has no window functions.
+// Call compile_filter after the compiler compiles the arguments.
 //
 // Only the columns of the arguments are aggregated column references, so the
-// filter doesn't change the query that agg is an aggregate of. The filter is
-// evaluated on the rows of that query, so it can only use its columns.
+// filter does not change the query that agg is an aggregate of. vsql evaluates
+// the filter on the rows of that query, so the filter can use only its
+// columns.
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 4 and 5
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 8
@@ -216,8 +218,8 @@ fn compile_filter(mut c Compiler, filter ?&BooleanValueExpression, agg string) !
 	}
 }
 
-// filter_rows is the rows of a group that an aggregate function is applied to.
-// If there's a <filter clause>, they're only the rows where its search condition
+// filter_rows returns the rows of a group that an aggregate function uses. If
+// there is a <filter clause>, they are only the rows where its search condition
 // is True.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 4
@@ -244,16 +246,17 @@ fn non_null_values(values []Value) []Value {
 }
 
 // distinct_values removes NULLs and duplicates for a general set function with
-// DISTINCT, such as COUNT(DISTINCT x). Values are duplicates if they're equal
-// with =, so 1.5 and 1.50 (or 'a' and 'a ') are the same value. The first of
-// each set of duplicates is kept.
+// DISTINCT, such as COUNT(DISTINCT x). Values are duplicates if they are equal
+// with =, so 1.5 and 1.50 (or 'a' and 'a ') are the same value. The function
+// keeps the first value of each set of duplicates.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.b
 //
-// Values that are equal with = have the same PRIMARY KEY encoding, and values
-// that aren't have different ones, so each value is found by its key rather
-// than compared with every value already kept. The encoding depends on the type,
-// so each value is cast to the declared type of the argument (typ) first.
+// Values that are equal with = have the same key (as in a PRIMARY KEY), and
+// values that are not equal have different keys. Thus, the function finds each
+// value by its key, and does not compare it with each value that it kept. The
+// key depends on the type, so the function first casts each value to the
+// declared type of the argument (typ).
 fn distinct_values(mut conn Connection, values []Value, typ Type) ![]Value {
 	mut seen := map[string]bool{}
 	mut result := []Value{}
@@ -281,10 +284,6 @@ fn set_function_type(name string, t Type) Type {
 		return new_type('INTEGER', 0, 0)
 	}
 
-	// The implementation-defined approximate numeric type of the variance and
-	// standard deviation (SR 7.h.ii, 7.i and 7.j), and of the other binary set
-	// functions (SR 9.c.ii.2). A DOUBLE PRECISION is at least as precise as any
-	// argument.
 	// SUM, AVG and the variance and standard deviation of a DECFLOAT have the
 	// same precision (SR 7.g.v and 7.h.i).
 	if t.typ == .is_decfloat && name in ['SUM', 'AVG', 'STDDEV_POP', 'STDDEV_SAMP', 'VAR_POP',
@@ -292,16 +291,20 @@ fn set_function_type(name string, t Type) Type {
 		return Type{.is_decfloat, decfloat_precision([t]), 0, false, false}
 	}
 
-	// MEDIAN is a DOUBLE PRECISION, like PERCENTILE_CONT (V405-03).
+	// The standard lets each implementation decide the approximate numeric type
+	// of the variance and standard deviation (SR 7.h.ii, 7.i and 7.j), and of
+	// the other binary set functions (SR 9.c.ii.2). A DOUBLE PRECISION is
+	// at least as precise as all arguments. MEDIAN is a DOUBLE PRECISION, like
+	// PERCENTILE_CONT (V405-03).
 	if name in ['STDDEV_POP', 'STDDEV_SAMP', 'VAR_POP', 'VAR_SAMP', 'MEDIAN']
 		|| name in binary_set_functions {
 		return new_type('DOUBLE PRECISION', 0, 0)
 	}
 
 	// The product of integers is a BIGINT, like their sum. The product of exact
-	// numbers can't keep their scale, because its scale would be the sum of the
-	// scales of every value, so it's a DOUBLE PRECISION, like the product of
-	// approximate numbers (V405-02).
+	// numbers cannot keep their scale, because its scale is the sum of the
+	// scales of all of the values. Thus, it is a DOUBLE PRECISION, like the
+	// product of approximate numbers (V405-02).
 	if name == 'PRODUCT' {
 		return match t.typ {
 			.is_smallint, .is_integer, .is_bigint { new_type('BIGINT', 0, 0) }
@@ -309,16 +312,17 @@ fn set_function_type(name string, t Type) Type {
 		}
 	}
 
-	// The sum of exact numbers keeps the scale (SR 7.g.ii). It has no limit on the
-	// precision because the sum may need more digits than any of the values. The
-	// sum of integers is a BIGINT so that it's less likely to overflow.
+	// The sum of exact numbers keeps the scale (SR 7.g.ii). It has no limit on
+	// the precision, because the sum can need more digits than each of the
+	// values. The sum of integers is a BIGINT, so that an overflow is less
+	// probable.
 	if name == 'SUM' {
 		return match t.typ {
 			.is_smallint, .is_integer, .is_bigint { new_type('BIGINT', 0, 0) }
 			.is_numeric, .is_decimal { Type{t.typ, 0, t.scale, false, false} }
 			// The sum of intervals has the same fields, and the leading field
-			// precision is the maximum (SR 7.g.vi). An interval type with a size of
-			// 0 is only used to register the function.
+			// precision is the maximum (SR 7.g.vi). vsql uses an interval type
+			// with a size of 0 only to register the function.
 			.is_interval_year_month, .is_interval_day_time {
 				if t.size == 0 {
 					t
@@ -331,10 +335,10 @@ fn set_function_type(name string, t Type) Type {
 	}
 
 	// The average of exact numbers is a NUMERIC (or a DECIMAL for a DECIMAL)
-	// with the scale of a division (see division_scale), and at least the same
-	// number of digits before the decimal point (SR 7.g.iii). An integer has a
-	// scale of 0, so its average is a NUMERIC too. The average is truncated to
-	// that scale.
+	// with the scale of a division (see division_scale). It has at least the
+	// same number of digits before the decimal point (SR 7.g.iii). An integer
+	// has a scale of 0, so its average is also a NUMERIC. vsql truncates the
+	// average to that scale.
 	if name == 'AVG' && t.typ in [.is_smallint, .is_integer, .is_bigint, .is_numeric, .is_decimal] {
 		p := t.exact_precision()
 		scale := division_scale(t.scale, 0)
@@ -343,10 +347,10 @@ fn set_function_type(name string, t Type) Type {
 		return Type{typ, size, scale, false, false}
 	}
 
-	// MAX, MIN and ANY_VALUE have the type of their argument (SR 7.f), and EVERY, ANY and
-	// SOME are a BOOLEAN like their argument (SR 7.e). So does AVG of an
-	// approximate numeric, which only needs at least the same precision (SR
-	// 7.g.iv).
+	// MAX, MIN and ANY_VALUE have the type of their argument (SR 7.f). EVERY,
+	// ANY and SOME are a BOOLEAN, like their argument (SR 7.e). AVG of an
+	// approximate numeric also has the type of its argument, because it needs
+	// only at least the same precision (SR 7.g.iv).
 	return Type{t.typ, t.size, t.scale, false, false}
 }
 
@@ -371,8 +375,9 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 		}
 	}
 
-	// EVERY is TRUE if every value is TRUE, and ANY (or SOME) is TRUE if any
-	// value is TRUE. Unknown values are NULLs, which have been removed.
+	// EVERY is TRUE if all of the values are TRUE, and ANY (or SOME) is TRUE if
+	// one or more values are TRUE. Unknown values are NULLs, and
+	// non_null_values removed them.
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.d.vii and 7.d.viii
 	if name == 'EVERY' {
@@ -394,10 +399,10 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 		return eval_variance(name, values)!
 	}
 
-	// ANY_VALUE is an implementation-dependent value of the group, which is the
-	// first one that isn't NULL. Which one is first depends on how the rows were
-	// read, so it's possibly non-deterministic, but an aggregate can't be in a
-	// CHECK constraint or a generated column anyway.
+	// ANY_VALUE is an implementation-dependent value of the group. In vsql, it
+	// is the first value that is not NULL. The order in which vsql reads the
+	// rows decides which value is first, so it is possibly non-deterministic.
+	// But an aggregate cannot be in a CHECK constraint or a generated column.
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.d.v
 	// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.ap
@@ -426,9 +431,9 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 		return eval_bitwise(name, values, typ)
 	}
 
-	// SUM or AVG of intervals. It's 2200P (interval value out of range) if the
-	// sum doesn't fit in the result type. The average is truncated to the least
-	// significant field.
+	// SUM or AVG of intervals. If the sum does not fit in the result type, the
+	// result is 2200P (interval value out of range). vsql truncates the average
+	// to the least significant field.
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 3.a
 	if typ.typ.is_interval() {
@@ -446,9 +451,9 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 		return new_interval_value(typ, x)
 	}
 
-	// SUM or AVG. An approximate numeric is added as a DOUBLE PRECISION, and an
-	// exact numeric is added exactly before it's cast to the result type, which
-	// raises 22003 when the sum doesn't fit (GR 3.e and 7.d.v).
+	// SUM or AVG. vsql adds approximate numerics as DOUBLE PRECISION values. It
+	// adds exact numerics exactly, and then casts the sum to the result type.
+	// The cast raises 22003 when the sum does not fit (GR 3.e and 7.d.v).
 	if typ.typ in approximate_types {
 		mut sum := 0.0
 		for value in values {
@@ -472,8 +477,9 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 	return cast(mut conn, name, new_numeric_value_from_numeric(sum), typ)!
 }
 
-// named_aggregate_functions are the general set functions that are named by an
-// identifier rather than a reserved word, so they're a routine_invocation.
+// named_aggregate_functions are the general set functions that have an
+// identifier as their name, not a reserved word. Thus, they are a
+// routine_invocation.
 const named_aggregate_functions = ['PRODUCT', 'MEDIAN', 'BIT_AND', 'BIT_OR', 'BIT_XOR', 'ARG_MIN',
 	'ARG_MAX']
 
@@ -493,11 +499,12 @@ const named_aggregate_features = {
 // have a value and a key of any type (see best_function).
 const arg_extreme_functions = ['ARG_MIN', 'ARG_MAX']
 
-// eval_arg_extreme is ARG_MIN or ARG_MAX of the values and keys of one group,
-// which are the rows where the key isn't NULL, and typ is the type of the
-// value. The result is the value of the row with the lowest (or highest) key,
-// even if that value is NULL. When several rows have that key, it's the first
-// of them, which depends on how the rows were read, like ANY_VALUE.
+// eval_arg_extreme returns ARG_MIN or ARG_MAX of the values and keys of one
+// group (the rows where the key is not NULL). typ is the type of the value. The
+// result is the value of the row with the lowest (or highest) key, also if
+// that value is NULL. When many rows have that key, the result is from the
+// first of these rows. Like for ANY_VALUE, the order in which vsql reads the
+// rows decides which row is first.
 fn eval_arg_extreme(conn &Connection, name string, values []Value, keys []Value, typ Type) !Value {
 	if keys.len == 0 {
 		return Value{
@@ -518,11 +525,11 @@ fn eval_arg_extreme(conn &Connection, name string, values []Value, keys []Value,
 	return values[best]
 }
 
-// eval_bitwise is BIT_AND, BIT_OR or BIT_XOR of the (non-null) integer values,
-// where typ is the type of the argument, which is also the type of the result.
-// A negative value is in two's complement, and the bits of a value of a
-// smaller type are the same when it's widened to an i64 (the sign is
-// extended), so the result of the i64s is always in the range of typ.
+// eval_bitwise returns BIT_AND, BIT_OR or BIT_XOR of the (non-null) integer
+// values. typ is the type of the argument, and also the type of the result. A
+// negative value is in two's complement. The bits of a value of a smaller type
+// do not change when vsql widens it to an i64 (the sign is extended). Thus,
+// the result of the i64s is always in the range of typ.
 fn eval_bitwise(name string, values []Value, typ Type) Value {
 	mut result := values[0].int_value()
 	for value in values[1..] {
@@ -541,11 +548,11 @@ fn eval_bitwise(name string, values []Value, typ Type) Value {
 	}
 }
 
-// eval_median is the median of the (non-null) values of MEDIAN, which is the
-// same as PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY CAST(x AS DOUBLE
-// PRECISION)). The values are cast to DOUBLE PRECISION before they're sorted,
-// so that the median of an even number of integers isn't truncated, the median
-// of 1 and 2 is 1.5.
+// eval_median returns the median of the (non-null) values of MEDIAN, which is
+// the same as PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY CAST(x AS DOUBLE
+// PRECISION)). vsql casts the values to DOUBLE PRECISION before it sorts them,
+// so that it does not truncate the median of an even number of integers. For
+// example, the median of 1 and 2 is 1.5.
 fn eval_median(mut conn Connection, values []Value) !Value {
 	mut xs := []f64{}
 	for value in values {
@@ -559,12 +566,14 @@ fn eval_median(mut conn Connection, values []Value) !Value {
 	return result
 }
 
-// eval_product is the product of the (non-null) values of PRODUCT, where typ
-// is the result type (see set_function_type). A product of integers is exact,
-// and it's a 22003 error when it's out of the range of a BIGINT. That doesn't
-// depend on the order of the values: a value of zero makes the product zero,
-// and otherwise the magnitude can only grow, so it's out of range as soon as
-// the magnitude of a partial product is.
+// eval_product returns the product of the (non-null) values of PRODUCT. typ is
+// the result type (see set_function_type). A product of integers is exact, and
+// it is a 22003 error when it is out of the range of a BIGINT.
+//
+// The order of the values does not change this. A value of zero makes the
+// product zero. If there is no zero, the magnitude can only increase. Thus,
+// the product is out of range when the magnitude of a partial product is out
+// of range.
 fn eval_product(values []Value, typ Type) !Value {
 	if typ.typ in approximate_types {
 		mut product := 1.0
@@ -590,7 +599,7 @@ fn eval_product(values []Value, typ Type) !Value {
 	for value in values {
 		x := value.int_value()
 		negative = negative != (x < 0)
-		// The magnitude of the smallest BIGINT doesn't fit in a BIGINT.
+		// The magnitude of the smallest BIGINT does not fit in a BIGINT.
 		abs_x := if x < 0 { u64(-(x + 1)) + 1 } else { u64(x) }
 		hi, lo := bits.mul_64(magnitude, abs_x)
 		if hi != 0 || lo > u64(1) << 63 {
@@ -615,18 +624,19 @@ fn eval_product(values []Value, typ Type) !Value {
 const binary_set_functions = ['COVAR_POP', 'COVAR_SAMP', 'CORR', 'REGR_SLOPE', 'REGR_INTERCEPT',
 	'REGR_COUNT', 'REGR_R2', 'REGR_AVGX', 'REGR_AVGY', 'REGR_SXX', 'REGR_SYY', 'REGR_SXY']
 
-// Moments are the means and the sums of squared deviations from the means of
-// the pairs of values of a set function, which give the same results as the
-// sums used by the standard (such as S2-S1*S1/N for the sum of squares of a
-// variance), but they don't lose all of their precision when the values are
-// large and close together.
+// Moments are the means, and the sums of squared deviations from the means, of
+// the pairs of values of a set function. They give the same results as the
+// sums that the standard uses (such as S2-S1*S1/N for the sum of squares of a
+// variance). But they do not lose all of their precision when the values are
+// large and near each other:
 //
-// The values are divided by a power of two that's at least the largest
-// magnitude of each column (sx and sy) first, so that the squares can't
-// overflow or underflow, and the results are scaled back at the end. The sums
-// are calculated with the corrected two-pass algorithm, which subtracts the
-// error of the mean. A sum of squares is exactly zero when every value is the
-// same, and otherwise it's positive.
+// - vsql first divides the values of each column by a power of two (sx and sy,
+//   see power_of_two_scale). Thus, the squares cannot overflow or underflow.
+//   vsql multiplies the results by the same powers at the end.
+// - vsql calculates the sums with the corrected two-pass algorithm, which
+//   subtracts the error of the mean.
+// - A sum of squares is exactly zero when all of the values are the same. If
+//   not, it is positive.
 struct Moments {
 mut:
 	n      int
@@ -684,10 +694,10 @@ fn new_moments(xs []f64, ys []f64) Moments {
 	return m
 }
 
-// power_of_two_scale is the largest power of two that isn't more than the
-// largest magnitude x, so that dividing by it is exact and the values are less
-// than 2, or 1 if x is zero. A power of two that's more than x would be
-// infinity for a value near the largest DOUBLE PRECISION.
+// power_of_two_scale returns the largest power of two that is not more than the
+// largest magnitude x, or 1 if x is zero. A division by it is exact, and the
+// results are less than 2. A power of two that is more than x can be infinity
+// for a value near the largest DOUBLE PRECISION.
 fn power_of_two_scale(x f64) f64 {
 	if x == 0 {
 		return 1
@@ -697,10 +707,10 @@ fn power_of_two_scale(x f64) f64 {
 	return math.ldexp(1, exp - 1)
 }
 
-// scaled_value is a result that was calculated from the values divided by sx
-// or sy (x), multiplied by the factors to undo that. If the result is out of
-// the range of a DOUBLE PRECISION, it's the null value for CORR, REGR_R2,
-// REGR_SLOPE and REGR_INTERCEPT (when or_null is true), otherwise it's an
+// scaled_value multiplies x by the factors. x is a result that vsql calculated
+// from the values divided by sx or sy, and the factors undo that division. If
+// the result is out of the range of a DOUBLE PRECISION, it is the null value
+// for REGR_SLOPE and REGR_INTERCEPT (or_null is true). If not, it is an
 // exception.
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 6
@@ -754,10 +764,10 @@ fn eval_variance(name string, values []Value) !Value {
 	return scaled_value(variance, [m.sx, m.sx], false)!
 }
 
-// binary_set_function_type is the declared type of the result of a binary set
-// function with arguments of the types. It's a DECFLOAT with the larger
-// precision of the arguments if either is a DECFLOAT (SR 9.c.ii.1), except for
-// REGR_COUNT, which counts rows (SR 9.c.i).
+// binary_set_function_type returns the declared type of the result of a binary
+// set function with arguments of the types. If an argument is a DECFLOAT, it is
+// a DECFLOAT with the larger precision of the arguments (SR 9.c.ii.1). But
+// REGR_COUNT counts rows, so it is always an INTEGER (SR 9.c.i).
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 9.c
 fn binary_set_function_type(name string, types []Type) Type {
@@ -768,16 +778,16 @@ fn binary_set_function_type(name string, types []Type) Type {
 	return set_function_type(name, types[0])
 }
 
-// eval_binary_set_function is the result of a binary set function, such as
-// REGR_SLOPE(Y, X), for the pairs of (non-null) values of one group, where ys
-// are the values of the <dependent variable expression> and xs are the values
-// of the <independent variable expression>. typ is the type of the result
-// (see binary_set_function_type).
+// eval_binary_set_function returns the result of a binary set function, such
+// as REGR_SLOPE(Y, X), for the pairs of (non-null) values of one group. ys are
+// the values of the <dependent variable expression>, and xs are the values of
+// the <independent variable expression>. typ is the type of the result (see
+// binary_set_function_type).
 //
 // CORR is the correlation coefficient, which has the same sign as the
 // covariance. The standard defines it as the square root of REGR_R2, which
-// can't be negative, but that's not the correlation that it describes, nor what
-// any other database returns.
+// cannot be negative. But that is not the correlation that the standard
+// describes, and other databases do not return it.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 8.b and 8.c
 fn eval_binary_set_function(mut conn Connection, name string, ys []Value, xs []Value, typ Type) !Value {
@@ -801,7 +811,7 @@ fn eval_binary_set_function(mut conn Connection, name string, ys []Value, xs []V
 		return null_double_precision()
 	}
 
-	// Every x (or every y) is the same, so there's no line that fits.
+	// All of the x values (or y values) are the same, so no line fits.
 	if m.sxx == 0 && name in ['CORR', 'REGR_R2', 'REGR_SLOPE', 'REGR_INTERCEPT'] {
 		return null_double_precision()
 	}
@@ -811,9 +821,10 @@ fn eval_binary_set_function(mut conn Connection, name string, ys []Value, xs []V
 
 	slope := m.sxy / m.sxx
 
-	// The product is a statement of its own, so that a C compiler can't fuse it
-	// with the subtraction (into an fma). Clang does that on ARM64, which makes
-	// REGR_INTERCEPT a tiny non-zero number when it should be zero.
+	// The product is a separate statement, so that a C compiler cannot fuse it
+	// with the subtraction (into an fma). Clang does that on ARM64, and then
+	// REGR_INTERCEPT is a very small number that is not zero, when it must be
+	// zero.
 	slope_x := slope * m.mean_x
 	return match name {
 		'REGR_SXX' { scaled_value(m.sxx, [m.sx, m.sx], false)! }
@@ -824,8 +835,8 @@ fn eval_binary_set_function(mut conn Connection, name string, ys []Value, xs []V
 		'COVAR_POP' { scaled_value(m.sxy / m.n, [m.sx, m.sy], false)! }
 		'COVAR_SAMP' { scaled_value(m.sxy / (m.n - 1), [m.sx, m.sy], false)! }
 		'CORR' { new_double_precision_value(m.sxy / (math.sqrt(m.sxx) * math.sqrt(m.syy))) }
-		// REGR_R2 is 1 when every y is the same, because the line that fits is
-		// horizontal (GR 8.c.xi.2).
+		// REGR_R2 is 1 when all of the y values are the same, because the line
+		// that fits is horizontal (GR 8.c.xi.2).
 		'REGR_R2' {
 			new_double_precision_value(if m.syy == 0 { 1.0 } else { slope * (m.sxy / m.syy) })
 		}
@@ -835,16 +846,17 @@ fn eval_binary_set_function(mut conn Connection, name string, ys []Value, xs []V
 	}
 }
 
-// eval_decfloat_binary_set_function is eval_binary_set_function when either
-// argument is a DECFLOAT, so the result is a DECFLOAT of the type typ (SR
-// 9.c.ii.1). The values are cast to DECFLOAT and the sums are exact, so only
-// the result is rounded, like eval_decfloat_set_function. That's why these are
-// the formulas of the standard, which lose precision in a DOUBLE PRECISION
-// (see Moments), but not when they're exact.
+// eval_decfloat_binary_set_function is eval_binary_set_function when an
+// argument is a DECFLOAT. Then the result is a DECFLOAT of the type typ (SR
+// 9.c.ii.1). vsql casts the values to DECFLOAT, and the sums are exact. Thus,
+// vsql rounds only the result, like eval_decfloat_set_function. This is why
+// the function uses the formulas of the standard. They lose precision in a
+// DOUBLE PRECISION (see Moments), but not when they are exact.
 //
-// CORR has the sign of the covariance (see eval_binary_set_function). A CORR,
-// REGR_R2, REGR_SLOPE or REGR_INTERCEPT that's out of the range of typ is the
-// null value, and any other is an exception.
+// CORR has the sign of the covariance (see eval_binary_set_function). A
+// REGR_SLOPE or REGR_INTERCEPT that is out of the range of typ is the null
+// value. Other results that are out of range are an exception. CORR and
+// REGR_R2 are always in the range.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 9.c.ii.1
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 8.c
@@ -879,7 +891,7 @@ fn eval_decfloat_binary_set_function(mut conn Connection, name string, ys []Valu
 	dyy := n * syy - sy * sy
 	dxy := n * sxy - sx * sy
 
-	// Every x (or every y) is the same, so there's no line that fits.
+	// All of the x values (or y values) are the same, so no line fits.
 	if dxx.signum == 0 && name in ['CORR', 'REGR_R2', 'REGR_SLOPE', 'REGR_INTERCEPT'] {
 		return null
 	}
@@ -968,9 +980,9 @@ struct ListaggSetFunction {
 	filter    ?&BooleanValueExpression
 }
 
-// ListaggOverflow is the <listagg overflow clause>. Without one, it's ON
-// OVERFLOW ERROR (truncate is false). The filler is '...' if it isn't
-// specified.
+// ListaggOverflow is the <listagg overflow clause>. Without one, it is ON
+// OVERFLOW ERROR (truncate is false). Without a filler, the filler is
+// '...'.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 11.f and 11.g
 struct ListaggOverflow {
@@ -1001,8 +1013,10 @@ fn (e ListaggSetFunction) pstr(params map[string]Value) string {
 	return 'LISTAGG(${quantifier}${e.value.pstr(params)}, ${e.separator.pstr(params)}${overflow}) WITHIN GROUP (ORDER BY ${order})${filter_pstr(e.filter, params)}'
 }
 
-// listagg_type is the declared type of the result of LISTAGG. It's a VARCHAR
-// with the maximum length (MLRT), rather than a CLOB, which isn't supported.
+// listagg_type returns the declared type of the result of LISTAGG. The
+// standard lets each implementation decide if it is a CHARACTER VARYING or a
+// CHARACTER LARGE OBJECT. In vsql, it is a CHARACTER VARYING with the maximum
+// length (MLRT).
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 11.d
 fn listagg_type() Type {
@@ -1011,10 +1025,10 @@ fn listagg_type() Type {
 
 fn (e ListaggSetFunction) compile(mut c Compiler) !CompileResult {
 	// Like the argument of a general set function, the argument and the sort
-	// keys can use any column of a grouped query, and the columns that they use
-	// find the query that it's an aggregate of (see aggregation_scope). They
-	// can't contain a subquery (see Subquery.plan), and there are no window
-	// functions.
+	// keys can use all of the columns of a grouped query. The columns that they
+	// use decide the query that the function is an aggregate of (see
+	// aggregation_scope). They cannot contain a subquery (see Subquery.plan).
+	// vsql has no window functions.
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 11.a
 	in_aggregate := c.in_aggregate
@@ -1061,7 +1075,7 @@ fn (e ListaggSetFunction) compile(mut c Compiler) !CompileResult {
 }
 
 // check_listagg_literal checks that the separator or the filler of a LISTAGG
-// isn't longer than the result can be.
+// is not longer than the maximum length of the result.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 11.e and 11.g
 fn check_listagg_literal(literal Value) ! {
@@ -1071,14 +1085,17 @@ fn check_listagg_literal(literal Value) ! {
 }
 
 // eval returns the result of the LISTAGG for the rows of a group (after its
-// filter), and whether a null value was eliminated.
+// filter), and whether it removed a null value (for the warning 01003).
 //
-// The rows are sorted by the <within group specification> first, and each
-// value is then in the order of its row. With DISTINCT, the first of the
-// duplicate values (in that order) is kept, so the position of each value is
-// where it's first seen. Rows that are equal for every sort key are in the
-// order they were read in (see OrderOperation.execute). A large object can't be
-// an operand of the grouping operation for DISTINCT (see compile).
+// eval first sorts the rows by the <within group specification>, and then each
+// value is in the order of its row:
+//
+// - With DISTINCT, eval keeps the first of the duplicate values (in that
+//   order). Thus, the position of each value is its first position.
+// - Rows that are equal for all of the sort keys stay in the order in which
+//   vsql read them (see OrderOperation.execute).
+// - A large object cannot be an operand of the grouping operation for DISTINCT
+//   (see compile).
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 11.b
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 11
@@ -1120,15 +1137,15 @@ fn (e ListaggSetFunction) eval(mut c Compiler, rows []Row) !(Value, bool) {
 	}, null_eliminated
 }
 
-// listagg_result joins the values with the separator. If that's longer than
-// mlrt characters, it's an error, or it's truncated after as many of the values
-// as fit with the filler (and the number of values that were removed, WITH
-// COUNT) after them.
+// listagg_result joins the values with the separator. If the result is longer
+// than mlrt characters, it is an error. Or, with ON OVERFLOW TRUNCATE, the
+// result is the largest number of values that fit with the filler after them
+// (and, WITH COUNT, the number of values that it removed).
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 3.d, 11.f and 11.g
 fn listagg_result(values []string, separator string, overflow ListaggOverflow, mlrt int) !string {
 	result := values.join(separator)
-	// The number of characters can't be more than the number of bytes.
+	// The number of characters cannot be more than the number of bytes.
 	if result.len <= mlrt || result.runes().len <= mlrt {
 		return result
 	}
@@ -1143,7 +1160,7 @@ fn listagg_result(values []string, separator string, overflow ListaggOverflow, m
 	n := values.len
 
 	// The greatest i (1 <= i < N) where the first i values (LIRPi) fit, or 0 if
-	// there's no such i. With a count, the space it needs depends on i.
+	// there is no such i. With a count, the space for the count depends on i.
 	separator_len := separator.runes().len
 	mut i := 0
 	mut prefix_len := 0
@@ -1188,9 +1205,10 @@ fn listagg_result(values []string, separator string, overflow ListaggOverflow, m
 // extension "MODE() WITHIN GROUP (ORDER BY x)" (V405-01). name is the <rank
 // function type>, the <inverse distribution function type> or MODE.
 //
-// The args are non-aggregated arguments: they're evaluated once for each group,
-// like an expression of the select list, so a column must be a grouping column
-// (or an outer reference). Only the sort keys (and the filter) are aggregated.
+// The args are non-aggregated arguments. vsql evaluates them one time for each
+// group, like an expression of the select list. Thus, a column must be a
+// grouping column (or an outer reference). Only the sort keys (and the filter)
+// are aggregated.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 14
 struct OrderedSetFunction {
@@ -1200,10 +1218,10 @@ struct OrderedSetFunction {
 	filter ?&BooleanValueExpression
 }
 
-// new_named_ordered_set_function is an ordered set function that's named by an
-// identifier, such as MODE, rather than by a reserved word. Any name can be
-// parsed, but only MODE (or the name of another ordered set function) can be
-// compiled.
+// new_named_ordered_set_function returns an ordered set function that has an
+// identifier as its name, such as MODE, not a reserved word. The parser accepts
+// all names, but the compiler accepts only MODE (or the name of another
+// ordered set function).
 fn (mut p Parser) new_named_ordered_set_function(e RoutineInvocation, order []SortSpecification) OrderedSetFunction {
 	p.flag_if(e.function_name == 'MODE', vsql_mode)
 
@@ -1225,9 +1243,15 @@ fn (e OrderedSetFunction) is_hypothetical() bool {
 	return e.name in ['RANK', 'DENSE_RANK', 'PERCENT_RANK', 'CUME_DIST']
 }
 
-// ordered_set_function_type is the declared type of the result. RANK and
-// DENSE_RANK are an INTEGER, like COUNT. The others are a DOUBLE PRECISION,
-// since there's no decimal floating-point type (or intervals).
+// ordered_set_function_type returns the declared type of the result:
+//
+// - RANK and DENSE_RANK are an INTEGER, like COUNT.
+// - PERCENT_RANK and CUME_DIST are a DOUBLE PRECISION. The standard lets each
+//   implementation decide between an approximate numeric and a DECFLOAT.
+// - PERCENTILE_CONT and PERCENTILE_DISC are a DOUBLE PRECISION, also for a
+//   DECFLOAT sort key (the standard gives a DECFLOAT for it, SR 12.e.ii). vsql
+//   does not support an interval sort key (SR 12.e.iii).
+// - compile gives MODE the type of its sort key.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 10.d and 12.e
 fn ordered_set_function_type(name string) Type {
@@ -1241,8 +1265,9 @@ fn ordered_set_function_type(name string) Type {
 fn (e OrderedSetFunction) compile(mut c Compiler) !CompileResult {
 	name := e.pstr(c.params)
 
-	// The non-aggregated arguments are compiled before the sort keys, so that
-	// their columns don't decide which query it's an aggregate of.
+	// compile compiles the non-aggregated arguments before the sort keys, so
+	// that their columns do not decide the query that the function is an
+	// aggregate of.
 	mut arg_types := []Type{}
 	mut contains_agg := false
 	for arg in e.args {
@@ -1320,8 +1345,8 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !CompileResult {
 }
 
 // eval returns the result for the rows of a group (after its filter), and
-// whether a null value was eliminated. The arguments are evaluated on group_row,
-// which has the grouping columns of the group.
+// whether it removed a null value (for the warning 01003). eval evaluates the
+// arguments on group_row, which has the grouping columns of the group.
 fn (e OrderedSetFunction) eval(mut c Compiler, group_row Row, rows []Row) !(Value, bool) {
 	mut args := []Value{}
 	for arg in e.args {
@@ -1358,11 +1383,11 @@ fn (e OrderedSetFunction) eval(mut c Compiler, group_row Row, rows []Row) !(Valu
 		compiled[0].typ)!
 }
 
-// mode_function is the most frequent of the sorted values of the sort key (with
-// the type typ), after null values are eliminated. When several values are the
-// most frequent, it's the first of them in the order of the sort key, so it's
-// the smallest with ASC and the largest with DESC. Values are the same when
-// they're equal with =, and the first of them is the result.
+// mode_function returns the most frequent of the sorted values of the sort key
+// (with the type typ), after it removes null values. When many values are the
+// most frequent, the result is the first of them in the order of the sort key.
+// This is the smallest with ASC, and the largest with DESC. Values are the
+// same when they are equal with =, and the result is the first of them.
 fn mode_function(conn &Connection, all_values []Value, typ Type) !(Value, bool) {
 	values := non_null_values(all_values)
 	null_eliminated := values.len < all_values.len
@@ -1391,15 +1416,18 @@ fn mode_function(conn &Connection, all_values []Value, typ Type) !(Value, bool) 
 	return result, null_eliminated
 }
 
-// hypothetical_set_function is the rank of a hypothetical row with the values
-// of args (for each sort key) if it was added to the rows of the group, which
-// have the sorted sort keys keys. The rows aren't eliminated for null values.
+// hypothetical_set_function returns the rank of a hypothetical row with the
+// values of args (for each sort key), if vsql adds it to the rows of the
+// group. keys are the sorted sort keys of the rows. The function does not
+// remove rows for null values:
 //
-// RANK is one more than the number of rows before it, and DENSE_RANK is one
-// more than the number of distinct rows (that aren't peers) before it.
-// PERCENT_RANK is (RANK - 1) / N, where N is the number of rows of the group,
-// or 0 when it's the only row. CUME_DIST is the number of rows before it or
-// peers of it, including itself, divided by N + 1.
+// - RANK is one more than the number of rows before the hypothetical row.
+// - DENSE_RANK is one more than the number of distinct rows (that are not
+//   peers) before it.
+// - PERCENT_RANK is (RANK - 1) / N, where N is the number of rows of the
+//   group, or 0 when the hypothetical row is the only row.
+// - CUME_DIST is the number of rows before it or that are its peers (also
+//   itself), divided by N + 1.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 9
 fn hypothetical_set_function(conn &Connection, name string, args []Value, keys [][]Value, order []SortSpecification) !Value {
@@ -1439,16 +1467,18 @@ fn hypothetical_set_function(conn &Connection, name string, args []Value, keys [
 }
 
 // inverse_distribution_function is the value at the fraction p of the sorted
-// values of the sort key (with the type typ), after null values are eliminated.
+// values of the sort key (with the type typ), after it removes null values.
 // p must be from 0 to 1.
 //
-// PERCENTILE_DISC is the first value where at least that fraction of the values
-// are it or before it (its cumulative distribution). PERCENTILE_CONT is the
-// value that's p * (N - 1) positions after the first value, interpolated
-// between the values before and after that position when it isn't a whole
-// number. The interpolation is cast to the type of the sort key before it's
-// returned as a DOUBLE PRECISION, so a percentile of integers is an integer.
-// The position is calculated exactly.
+// - PERCENTILE_DISC is the first value where the values that are the same or
+//   before it are at least that fraction of the values (its cumulative
+//   distribution).
+// - PERCENTILE_CONT is the value that is p * (N - 1) positions after the
+//   first value. When the position is not a whole number, the function
+//   interpolates between the values before and after it. The function casts
+//   the interpolation to the type of the sort key before it returns it as a
+//   DOUBLE PRECISION. Thus, a percentile of integers is an integer. The
+//   function calculates the position exactly.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 10
 fn inverse_distribution_function(mut conn Connection, name string, p Value, all_values []Value, typ Type) !(Value, bool) {
@@ -1476,7 +1506,7 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 	n := values.len
 	if name == 'PERCENTILE_DISC' {
 		// The cumulative distribution of a value is the number of values up to
-		// its last peer, divided by N. It's at least the fraction when that
+		// its last peer, divided by N. It is at least the fraction when that
 		// number is at least fraction * N.
 		at_least := fraction.multiply(new_numeric_from_string(n.str()))
 		for i, value in values {
@@ -1489,8 +1519,8 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 		}
 	}
 
-	// PERCENTILE_CONT. The position isn't negative, so truncating it is the same
-	// as its floor.
+	// PERCENTILE_CONT. The position is not negative, so its truncation is the
+	// same as its floor.
 	position := fraction.multiply(new_numeric_from_string((n - 1).str()))
 	row0 := position.trunc()
 	factor := position.subtract(row0).f64()
@@ -1500,7 +1530,8 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 	}
 
 	// The difference of two values can be too large for a DOUBLE PRECISION,
-	// even when the result isn't, so then each is weighted instead.
+	// also when the result is not too large. Then the function multiplies each
+	// value by its weight.
 	y1 := values[row0.i64() + 1]
 	f0 := y0.as_f64()!
 	f1 := y1.as_f64()!
@@ -1515,11 +1546,11 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 	return cast(mut conn, name, exact, result_type)!, null_eliminated
 }
 
-// eval_decfloat_set_function is SUM, AVG, STDDEV_POP, STDDEV_SAMP, VAR_POP or
-// VAR_SAMP of the (non-null) DECFLOAT values of one group. The sums are exact,
-// and only the result is rounded to the precision of typ, so the order of the
-// values doesn't matter. A standard deviation is the square root of the
-// variance with a few more digits.
+// eval_decfloat_set_function returns SUM, AVG, STDDEV_POP, STDDEV_SAMP,
+// VAR_POP or VAR_SAMP of the (non-null) DECFLOAT values of one group. The sums
+// are exact, and the function rounds only the result to the precision of typ.
+// Thus, the order of the values is not important. A standard deviation is the
+// square root of the variance with some more digits.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.d.v, 7.d.vi and 7.d.ix
 fn eval_decfloat_set_function(name string, values []Value, typ Type) !Value {
@@ -1529,7 +1560,7 @@ fn eval_decfloat_set_function(name string, values []Value, typ Type) !Value {
 		e = int_min(e, value.decfloat_value().exponent)
 	}
 
-	// Every value is a coefficient with the exponent e.
+	// Each value is a coefficient with the exponent e.
 	mut s1 := big.zero_int
 	mut s2 := big.zero_int
 	for value in values {
@@ -1556,7 +1587,7 @@ fn eval_decfloat_set_function(name string, values []Value, typ Type) !Value {
 			}
 
 			// The variance is (n * s2 - s1^2) / (n * n) for the population, or
-			// divided by n * (n - 1) for a sample, with the exponent 2e.
+			// divided by n * (n - 1) for a sample. Its exponent is 2e.
 			d := if name.ends_with('_POP') { n * n } else { n * (n - big.one_int) }
 			if name.starts_with('VAR') {
 				DecFloat{n * s2 - s1 * s1, 2 * e}.divide(DecFloat{d, 0}, p)!
@@ -1569,24 +1600,31 @@ fn eval_decfloat_set_function(name string, values []Value, typ Type) !Value {
 	return new_decfloat_value(typ, result)
 }
 
-// register_aggregate_funcs registers the aggregate functions, including the
+// register_aggregate_funcs registers the aggregate functions, and also the
 // vsql extensions PRODUCT, MEDIAN, BIT_AND, BIT_OR, BIT_XOR, ARG_MIN and
 // ARG_MAX (V405).
 fn register_aggregate_funcs(mut conn Connection) ! {
 	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
 
-	// Aggregate functions. COUNT accepts a value of any type because it only
-	// counts the non-NULL values (GR 7.d.i). MAX and MIN accept any type that can
-	// be ordered, which is every type (SR 7.d), SUM and AVG accept any number
-	// or interval (SR 7.g.i), STDDEV_POP, STDDEV_SAMP, VAR_POP and VAR_SAMP also accept any
-	// number (SR 7.h), and EVERY, ANY and SOME accept a BOOLEAN (SR 7.e). Every
-	// SQLType is registered, so a new type is supported automatically. CHARACTER
-	// uses the CHARACTER VARYING one, and BINARY uses the BINARY VARYING one, see
-	// find_function. The result type depends
-	// on the argument (see set_function_type) and the result is calculated by
-	// eval_set_function. PRODUCT and MEDIAN are vsql extensions (V405-02 and
-	// V405-03) that accept any number, like SUM. BIT_AND, BIT_OR and BIT_XOR are
-	// vsql extensions (V405-04 to V405-06) that only accept an integer.
+	// The general set functions, for each SQLType, so that vsql supports a new
+	// type automatically. CHARACTER uses the CHARACTER VARYING functions, and
+	// BINARY uses the BINARY VARYING functions (see find_function):
+	//
+	// - ANY_VALUE and COUNT accept a value of all types. COUNT counts only the
+	//   values that are not NULL (GR 7.d.i).
+	// - MAX and MIN are for all types, but compile rejects a large object,
+	//   because it cannot be an operand of an ordering operation (SR 7.d, see
+	//   check_ordering_operand).
+	// - SUM and AVG accept a number or an interval (SR 7.g.i).
+	// - STDDEV_POP, STDDEV_SAMP, VAR_POP and VAR_SAMP accept a number (SR 7.h).
+	// - EVERY, ANY and SOME accept a BOOLEAN (SR 7.e).
+	// - PRODUCT and MEDIAN are vsql extensions (V405-02 and V405-03) that
+	//   accept a number, like SUM.
+	// - BIT_AND, BIT_OR and BIT_XOR are vsql extensions (V405-04 to V405-06)
+	//   that accept only an integer.
+	//
+	// The argument decides the result type (see set_function_type), and
+	// eval_set_function calculates the result.
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 7.d, 7.e, 7.g.i and 7.h
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.d.i
@@ -1619,10 +1657,11 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 		}
 	}
 
-	// The binary set functions accept any two numbers, which are used as DOUBLE
-	// PRECISION, or as DECFLOAT if either one is (see binary_set_function_type
-	// and eval_binary_set_function), so they're the only aggregate
-	// functions with arguments that are implicitly cast (see find_function).
+	// The binary set functions accept two numbers of all types. vsql uses them
+	// as DOUBLE PRECISION values, or as DECFLOAT values if one of them is a
+	// DECFLOAT (see binary_set_function_type and eval_binary_set_function).
+	// Thus, they are the only aggregate functions with arguments that vsql
+	// casts implicitly (see find_function).
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Format
 	for name in binary_set_functions {
@@ -1634,10 +1673,10 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 		})!
 	}
 
-	// ARG_MIN and ARG_MAX accept a value and a key of any type, so they're
-	// registered once with two arguments, which are only used for the number of
-	// arguments (see best_function). The result has the type of the value (see
-	// set_function_type).
+	// ARG_MIN and ARG_MAX accept a value and a key of all types. Thus, vsql
+	// registers each of them one time with two arguments, and uses the
+	// arguments only for the number of arguments (see best_function). The
+	// result has the type of the value (see set_function_type).
 	for name in arg_extreme_functions {
 		conn.register_func(Func{
 			name:        name
@@ -1775,8 +1814,8 @@ fn (mut p Parser) aggregate_function() !AggregateFunction {
 	return e
 }
 
-// routine_aggregate_function is a routine_invocation that's an <aggregate
-// function>, because it's followed by a FILTER or a WITHIN GROUP (see
+// routine_aggregate_function is a routine_invocation that is an
+// <aggregate function>, because a FILTER or a WITHIN GROUP comes after it (see
 // new_named_ordered_set_function).
 fn (mut p Parser) routine_aggregate_function(routine RoutineInvocation) !AggregateFunction {
 	mut e := AggregateFunction(routine)

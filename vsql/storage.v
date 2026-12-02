@@ -1,171 +1,180 @@
-// storage.v acts as the gateway for common operations against the raw objects
-// on from the pager, such as fetching tables and rows.
+// storage.v contains Storage, which does the usual operations on the objects
+// in the pages of a catalog, such as to read tables and rows.
 //
-// Storage is maintained over individual operations on the file because it
-// caches the schema.
+// A Storage stays between the operations on the file, because it keeps the
+// schema in memory.
+//
+// ISO/IEC 9075-1:2023, 4.4.12, SQL-data
 
 module vsql
 
 import os
 
-// The concept is described by ISO/IEC 9075-1:2023, 4.4.12, SQL-data.
-
 enum TransactionState {
 	not_active
-	// reading is an SQL-transaction (started by START TRANSACTION, not an
-	// implicit transaction) that hasn't changed anything yet. It doesn't have a
-	// transaction ID, so it doesn't need a write lock or a change to the
-	// header, and it works on a database that can only be read. Each statement
-	// reads like a statement on its own (see isolation_start), and a
-	// SERIALIZABLE transaction is kept isolated by the isolation lock (see
-	// isolation.v). A REPEATABLE READ transaction is only in this state if the
-	// database could only be read when it started, see snapshot_pending. The
-	// first statement that changes the database makes it active, see
-	// CatalogConnection.open_write_connection.
+	// reading is an SQL-transaction (from START TRANSACTION, not an implicit
+	// transaction) that did not change data yet. It does not have a
+	// transaction ID. Thus it does not need a write lock or a change to the
+	// header, and it operates on a database that vsql can only read.
+	//
+	// Each statement reads like a statement on its own (see isolation_start).
+	// The isolation lock keeps a SERIALIZABLE transaction isolated (see
+	// isolation.v). A REPEATABLE READ transaction is in this state only if vsql
+	// could only read the database when the transaction started (see
+	// snapshot_pending). The first statement that changes the database makes
+	// the transaction active (see CatalogConnection.open_write_connection).
 	reading
-	// Whilst in a transaction (specifically START TRANSACTION, not an implicit
-	// transaction) that has changed the database. This is important to stop a
-	// nested transaction from starting or closing an unstarted transaction.
+	// active is an SQL-transaction (from START TRANSACTION, not an implicit
+	// transaction) that changed the database. While a transaction is active,
+	// an isolation block does not start or end a transaction (see
+	// isolation_start).
 	active
 }
 
 struct Storage {
 mut:
 	header Header
-	// catalog is the connection that the storage belongs to, so that a large
-	// value can lock the file to be read after its statement (see
-	// read_large_value). file_locks is how many times the file is locked now.
+	// catalog is the connection of the storage. A large value uses it to lock
+	// the file, to read the value after its statement (see read_large_value).
+	// file_locks is the number of locks on the file now.
 	catalog    &CatalogConnection = unsafe { nil }
 	file_locks int
-	// cache_size is the number of pages the pager of each operation keeps in
-	// memory, see ConnectionOptions.cache_size.
+	// cache_size is the number of pages that the pager of each operation keeps
+	// in memory (see ConnectionOptions.cache_size).
 	cache_size int
-	// btree is replaced for each operation (because it needs a new pager for
-	// each operation).
+	// vsql replaces btree for each operation, because each operation needs a
+	// new pager.
 	btree Btree
-	// We keep the table definitions in memory because they are needed for most
-	// operations (including read and writing rows). All tables must be loaded
-	// when the database is opened.
+	// The table definitions are in memory, because most operations need them
+	// (for example, to read and write rows). vsql loads all of the tables when
+	// it opens the database.
 	tables map[string]Table
-	// views are kept in memory like tables, see View.
+	// views are in memory, like tables (see View).
 	views map[string]View
-	// file is opened by the first statement and stays open (but is only locked
-	// during each statement) until the connection is closed, because opening
-	// and closing it takes longer than the statement. It's unbuffered, so
-	// nothing read before the lock is used. file_identity is used to open it
-	// again if the file at the path is replaced, see lock_file.
+	// The first statement opens file. It stays open until the connection
+	// closes, because to open and close it takes more time than the
+	// statement. vsql locks it only during each statement. It is unbuffered,
+	// so vsql does not use data that it read before the lock. If a different
+	// file replaces the file at the path, vsql uses file_identity to open it
+	// again (see lock_file).
 	file          os.File
 	file_identity FileIdentity
 	// log is the write-ahead log, which also stays open.
 	log WalLog
-	// data_lock is held while file is open. See DataFileLock.
+	// vsql has data_lock while file is open (see DataFileLock).
 	data_lock DataFileLock
-	// See TransactionState for docs.
+	// transaction_state is the state of the SQL-transaction (see
+	// TransactionState).
 	transaction_state TransactionState
-	// transaction_id is the current active transaction ID, or zero if there is
-	// no active transaction. If there is no active transaction, each statement
-	// will be given an implicit transaction.
+	// transaction_id is the ID of the active transaction, or zero if no
+	// transaction is active. If no transaction is active, each statement gets
+	// an implicit transaction.
 	transaction_id u64
-	// isolation_depth is the number of isolation blocks that are open, so that
-	// an isolation block inside another one (such as delete_table calling
-	// delete_identity) is part of the same implicit transaction.
+	// isolation_depth is the number of isolation blocks that are open. Thus an
+	// isolation block inside a different isolation block (such as when
+	// delete_table calls delete_identity) is part of the same implicit
+	// transaction.
 	isolation_depth int
-	// transaction_pages contains all the page numbers that have been modified
-	// during this transaction. This is important for COMMIT and ROLLBACK to
-	// revisit pages that need to be cleaned up or frozen.
+	// transaction_pages has the numbers of all of the pages that this
+	// transaction changed. COMMIT and ROLLBACK read these pages again, to
+	// remove the old versions or the new versions of its objects.
 	transaction_pages map[int]bool
-	// transaction_keys contains the key of every object that has been created
-	// or expired during an explicit transaction. Another connection can split
-	// a page while the transaction is active, which moves its objects to a
-	// page that isn't in transaction_pages, see transaction_page_numbers.
+	// transaction_keys has the key of each object that an explicit
+	// transaction created or expired. While the transaction is active, a
+	// different connection can split a page. This moves objects to a page that
+	// is not in transaction_pages (see transaction_page_numbers).
 	transaction_keys map[string]bool
-	// Like the tables we keep the schemas in memory.
+	// The schemas are in memory, like the tables.
 	schemas map[string]Schema
-	// The indexes are also kept in memory, because every write to a table must
-	// change its indexes. They're keyed by the storage_id of their name (which
-	// is in the schema of their table).
+	// The indexes are also in memory, because each write to a table must change
+	// its indexes. Their keys are the storage_id of their name (which is in the
+	// schema of their table).
 	indexes map[string]Index
-	// read_only is true when the file is only locked for reading. A read only
-	// statement (outside of an explicit transaction) uses a transaction ID of 0
-	// because it must not modify the header, see isolation_start.
+	// read_only is true when the file has only a shared lock. A read only
+	// statement (outside of an explicit transaction) uses the transaction ID 0,
+	// because it must not change the header (see isolation_start).
 	read_only bool
-	// undo is shared with btree (which is replaced for each operation), see UndoLog.
+	// btree uses the same undo (vsql replaces btree for each operation). See
+	// UndoLog.
 	undo &UndoLog = unsafe { nil }
-	// file_pager is the pager of btree when the database is a file. It holds
-	// the pages changed by the current statement until commit.
+	// file_pager is the pager of btree when the database is a file. It keeps
+	// the pages that the current statement changed until the commit.
 	file_pager &FilePager = unsafe { nil }
-	// pager_wal is where the write-ahead log was (its salt and tail) when the
-	// pages in the cache of file_pager were last known to be the same as the
-	// file, see open. It's none when that isn't known.
+	// pager_wal is the position of the write-ahead log (its salt and tail) at
+	// the last time that the cache of file_pager was the same as the file (see
+	// open). It is none when vsql does not know this.
 	pager_wal ?WalPosition
-	// deferred is true while file_pager has pages that statements of the
-	// current SERIALIZABLE transaction changed, which haven't been written to
-	// the file yet, see prepare_commit.
+	// deferred is true while file_pager has pages that vsql did not write to
+	// the file yet. Statements of the current SERIALIZABLE transaction changed
+	// these pages (see prepare_commit).
 	deferred bool
-	// rollback_needs_pages is true once the current transaction has written a
-	// page to the file, or changed a sequence (which a rollback must keep), so
-	// that ROLLBACK can't just drop the pages it kept, see drop_kept_pages.
+	// rollback_needs_pages is true after the current transaction wrote a page
+	// to the file, or changed a sequence (a rollback must keep that change).
+	// Then ROLLBACK cannot only discard the pages that it kept (see
+	// drop_kept_pages).
 	rollback_needs_pages bool
 	// snapshot is the state before the current statement that changes the
-	// database, see begin_statement.
+	// database (see begin_statement).
 	snapshot StatementSnapshot
-	// sequence_values contains the values of sequences changed by the current
-	// statement, so that they can be kept if it fails, see discard_statement.
+	// sequence_values has the values of the sequences that the current
+	// statement changed. vsql keeps them if the statement fails (see
+	// discard_statement).
 	sequence_values map[string]PageObject
-	// session is held for as long as the connection is open. It is used to
-	// detect transactions left behind by connections that no longer exist. See
-	// recover().
+	// vsql has the session lock while the connection is open. It uses the lock
+	// to find transactions of connections that do not exist now (see
+	// recover).
 	session SessionLock
-	// isolation_error is the first error from isolation_end in end_isolation,
-	// which the statement must fail with, see take_isolation_error.
+	// isolation_error is the first error from isolation_end in end_isolation.
+	// The statement must fail with this error (see take_isolation_error).
 	isolation_error ?IError
-	// constraint_modes are the constraint modes set by SET CONSTRAINTS for the
-	// current (or next) transaction, true for DEFERRED, keyed by the schema
-	// and name of the constraint (see constraint_key). A deferrable constraint
-	// that isn't here has its initial constraint mode.
+	// constraint_modes are the constraint modes that SET CONSTRAINTS set for
+	// the current (or next) transaction. The value is true for DEFERRED. The
+	// key is the schema and name of the constraint (see constraint_key). A
+	// deferrable constraint that is not here has its initial constraint mode.
 	constraint_modes map[string]bool
 	// deferred_checks are the deferred constraints that a statement in the
-	// current transaction didn't check, with the storage ID of their table.
-	// Each is checked against every row of its table once it's immediate (see
-	// check_deferred_constraints).
+	// current transaction did not check, with the storage ID of their table.
+	// When a constraint becomes immediate, vsql checks it for all of the rows
+	// of its table (see check_deferred_constraints).
 	deferred_checks map[string]string
-	// isolation is locked by REPEATABLE READ and SERIALIZABLE transactions, and
-	// when committing changes, see isolation.v.
+	// isolation is the isolation lock. SERIALIZABLE transactions lock it, and a
+	// commit of changes needs it (see isolation.v).
 	isolation IsolationLock
-	// commit_locked is true when the current statement has checked that it can
-	// commit, see lock_commit.
+	// commit_locked is true when the current statement knows that it can
+	// commit (see lock_commit).
 	commit_locked bool
-	// deferral is locked exclusively while this connection is keeping pages in
-	// memory (see prepare_commit), and shared by a statement on another
-	// connection that changes the database, see
-	// CatalogConnection.open_write_connection. statement_deferral is true when
-	// it's held for the current statement.
+	// deferral is the deferral lock. This connection has an exclusive lock
+	// while it keeps pages in memory (see prepare_commit). A statement on a
+	// different connection that changes the database has a shared lock (see
+	// CatalogConnection.open_write_connection). statement_deferral is true when
+	// the current statement has the lock.
 	deferral           IsolationLock
 	statement_deferral bool
-	// wal_prepared is the current statement once it has been added to the
-	// write-ahead log, but not committed yet, see prepare_commit.
+	// wal_prepared is the current statement after vsql added it to the
+	// write-ahead log, but before it commits (see prepare_commit).
 	wal_prepared ?WalPrepared
-	// snapshot_isolation is true while a REPEATABLE READ transaction is active,
-	// which sees transaction_snapshot (see take_snapshot).
+	// snapshot_isolation is true while a REPEATABLE READ transaction is active.
+	// The transaction sees transaction_snapshot (see take_snapshot).
 	snapshot_isolation   bool
 	transaction_snapshot TransactionSnapshot
-	// snapshot_pending is true for a REPEATABLE READ transaction that hasn't
-	// taken its snapshot yet, because the database could only be read when it
-	// started (see CatalogConnection.start_transaction). It takes it when it
-	// first changes the database (see begin_transaction). Until then, nothing
-	// it can't see may have committed since snapshot_header, which was the
-	// header when it started, since a COMMIT may remove the versions of rows
-	// that it would have to see (see remove_expired). So a statement fails
-	// with a serialization failure if a transaction has ended since then, see
-	// open.
+	// snapshot_pending is true for a REPEATABLE READ transaction that did not
+	// take its snapshot yet, because vsql could only read the database when it
+	// started (see CatalogConnection.start_transaction). The transaction takes
+	// the snapshot when it first changes the database (see begin_transaction).
+	//
+	// Until then, no transaction that it cannot see can commit after
+	// snapshot_header (the header when it started). This is because a COMMIT
+	// can remove the versions of rows that it must see (see remove_expired).
+	// Thus, if a transaction ended after snapshot_header, a statement fails
+	// with a serialization failure (see open).
 	snapshot_pending bool
 	snapshot_header  Header
 }
 
-// StatementSnapshot is the state of Storage that is kept in memory, from before
-// a statement that changes the database. A statement that fails must not
-// change anything (ISO/IEC 9075-2:2023, 4.41.5), so this is put back, and
-// the pages it changed are never written.
+// StatementSnapshot is the state in memory of Storage before a statement that
+// changes the database. A statement that fails must not change data (ISO/IEC
+// 9075-2:2023, 4.41.5). Thus vsql puts this state back, and never writes the
+// pages that the statement changed.
 struct StatementSnapshot {
 mut:
 	header            Header
@@ -178,37 +187,38 @@ mut:
 	transaction_pages map[int]bool
 	transaction_keys  map[string]bool
 	isolation_depth   int
-	// snapshot_isolation and transaction_snapshot are put back because a
-	// START TRANSACTION, COMMIT or ROLLBACK that fails doesn't change them.
+	// vsql puts back snapshot_isolation and transaction_snapshot, because a
+	// START TRANSACTION, COMMIT or ROLLBACK that fails does not change them.
 	snapshot_isolation   bool
 	transaction_snapshot TransactionSnapshot
 	// in_statement is true between begin_statement and the end of the
 	// statement.
 	in_statement bool
-	// schema_saved is true once tables, schemas and indexes have been copied
-	// (see save_schema), and pages_saved once transaction_pages has been (see
-	// save_transaction_pages). They aren't copied by begin_statement because
-	// most statements don't change them.
+	// schema_saved is true after vsql copies tables, schemas and indexes (see
+	// save_schema). pages_saved is true after vsql copies transaction_pages
+	// (see save_transaction_pages). begin_statement does not copy them,
+	// because most statements do not change them.
 	schema_saved bool
 	pages_saved  bool
-	// added_pages and added_keys are what the statement added to
-	// transaction_pages and transaction_keys (see add_transaction_pages), so
-	// that they can be removed if it fails. They're used instead of copying
-	// them, because they get bigger with every statement of a transaction.
+	// added_pages and added_keys are the pages and keys that the statement
+	// added to transaction_pages and transaction_keys (see
+	// add_transaction_pages). If the statement fails, vsql removes them. vsql
+	// does not copy transaction_pages and transaction_keys, because they become
+	// larger with each statement of a transaction.
 	added_pages []int
 	added_keys  []string
-	// A statement that fails hasn't changed anything, so what it added to the
-	// undo log is removed. A statement that changes older entries also puts a copy
-	// of them in undo_entries, see keep_undo_log.
+	// A statement that fails did not change data, so vsql removes the entries
+	// that it added to the undo log. A statement that changes older entries
+	// also puts a copy of them in undo_entries (see keep_undo_log).
 	undo_length    int
 	undo_recording bool
 	undo_kept      bool
 	undo_entries   []UndoEntry
 }
 
-// begin_statement must be called at the start of a statement that changes the
-// database, once the file is locked. The statement must end with either
-// commit_statement or discard_statement.
+// begin_statement starts a statement that changes the database. Call it at the
+// start of the statement, after vsql locks the file. The statement must end
+// with commit_statement or discard_statement.
 fn (mut f Storage) begin_statement() {
 	f.snapshot = StatementSnapshot{
 		header:               Header{
@@ -232,8 +242,8 @@ fn (mut f Storage) begin_statement() {
 	}
 }
 
-// save_schema must be called before tables, schemas or indexes are changed, so
-// that they can be put back if the statement fails.
+// save_schema copies tables, schemas and indexes, so vsql can put them back if
+// the statement fails. Call it before a change to them.
 fn (mut f Storage) save_schema() {
 	if f.snapshot.in_statement && !f.snapshot.schema_saved {
 		f.snapshot.tables = f.tables.clone()
@@ -244,9 +254,9 @@ fn (mut f Storage) save_schema() {
 	}
 }
 
-// save_transaction_pages must be called before transaction_pages (or
-// transaction_keys) is replaced, so that it can be put back if the statement
-// fails. Adding to them is add_transaction_pages.
+// save_transaction_pages copies transaction_pages and transaction_keys, so
+// vsql can put them back if the statement fails. Call it before vsql replaces
+// them. To add to them, use add_transaction_pages.
 fn (mut f Storage) save_transaction_pages() {
 	if f.snapshot.in_statement && !f.snapshot.pages_saved {
 		f.snapshot.transaction_pages = f.transaction_pages.clone()
@@ -256,8 +266,8 @@ fn (mut f Storage) save_transaction_pages() {
 }
 
 // add_transaction_pages adds the pages and keys that the B-tree wrote to the
-// transaction. Only the ones that are new are remembered, so that they can be
-// removed if the statement fails (see discard_statement).
+// transaction. It records only the new pages and keys, so vsql can remove them
+// if the statement fails (see discard_statement).
 fn (mut f Storage) add_transaction_pages(keys bool) {
 	for page_number, _ in f.btree.written_pages {
 		if page_number !in f.transaction_pages {
@@ -280,15 +290,17 @@ fn (mut f Storage) add_transaction_pages(keys bool) {
 	}
 }
 
-// transaction_page_numbers returns the pages that can have objects created or
-// expired by the explicit transaction: the pages that it changed, and the page
-// that each key it wrote is on now. Another connection can split a page while
-// the transaction is active (it doesn't hold the file between statements),
-// which moves objects into a new page that this connection never wrote. COMMIT
-// and ROLLBACK would otherwise miss them, leaving a rolled back change visible,
-// or an expired version that stops the row from being changed again. A split
-// keeps the versions of a key together (see split_objects), so they're all on
-// the page that the key is found on.
+// transaction_page_numbers returns the pages that can have objects that the
+// explicit transaction created or expired. These are the pages that it
+// changed, and the page that has each key that it wrote now.
+//
+// While the transaction is active, a different connection can split a page
+// (the transaction does not lock the file between statements). This moves
+// objects into a new page that this connection did not write. Without these
+// pages, COMMIT and ROLLBACK do not find those objects. Then a rolled back
+// change stays visible, or an expired version stops all changes to the row. A
+// split keeps the versions of a key together (see split_objects), so they are
+// all on the page that has the key.
 fn (mut f Storage) transaction_page_numbers() ![]int {
 	mut pages := map[int]bool{}
 	for page_number in f.transaction_leaf_pages()! {
@@ -302,13 +314,15 @@ fn (mut f Storage) transaction_page_numbers() ![]int {
 	return pages.keys()
 }
 
-// transaction_leaf_pages returns the pages that the transaction changed, other
-// than the ones that are no longer leaf pages of the B-tree. Another connection
-// can VACUUM while the transaction is active, which replaces every page (see
-// Storage.vacuum), so a page that the transaction changed can be past the end
-// of the file, or a page that isn't a leaf. Any other page is only read for the
-// objects of this transaction, so a page that now has none of them is harmless,
-// and transaction_page_numbers finds the pages of its keys again.
+// transaction_leaf_pages returns the pages that the transaction changed, but
+// not the pages that are no longer leaf pages of the B-tree.
+//
+// While the transaction is active, a different connection can do a VACUUM,
+// which replaces all of the pages (see Storage.vacuum). Then a page that the
+// transaction changed can be after the end of the file, or not a leaf. vsql
+// reads the other pages only for the objects of this transaction. Thus a page
+// that does not have these objects now is not a problem, and
+// transaction_page_numbers finds the pages of its keys again.
 fn (mut f Storage) transaction_leaf_pages() ![]int {
 	mut pages := []int{}
 	total := f.btree.pager.total_pages()
@@ -321,8 +335,9 @@ fn (mut f Storage) transaction_leaf_pages() ![]int {
 	return pages
 }
 
-// keep_undo_log must be called before the current statement removes anything from
-// the undo log, so that it's put back if the statement fails.
+// keep_undo_log copies the undo log, so vsql can put it back if the current
+// statement fails. Call it before the statement removes entries from the undo
+// log.
 fn (mut f Storage) keep_undo_log() {
 	f.snapshot = StatementSnapshot{
 		...f.snapshot
@@ -338,16 +353,17 @@ fn (mut f Storage) end_savepoints() {
 	f.undo.entries = []UndoEntry{}
 }
 
-// commit_statement keeps the changes made by the current statement. For a file,
-// they are written through the write-ahead log, see wal_prepare and wal_finish.
+// commit_statement keeps the changes of the current statement. For a file,
+// vsql writes them through the write-ahead log (see wal_prepare and
+// wal_finish).
 fn (mut f Storage) commit_statement(path string) ! {
 	f.prepare_commit(path)!
 	f.finish_commit(path)!
 }
 
-// prepare_commit is the first half of commit_statement, which does everything
-// that's likely to fail without committing anything, see wal_prepare. It must
-// be followed by finish_commit, or by discard_statement to give up.
+// prepare_commit is the first half of commit_statement. It does the steps that
+// can fail, but it does not commit (see wal_prepare). After it, call
+// finish_commit, or call discard_statement to stop.
 fn (mut f Storage) prepare_commit(path string) ! {
 	if path == ':memory:' {
 		return
@@ -356,18 +372,19 @@ fn (mut f Storage) prepare_commit(path string) ! {
 	f.header.root_page = f.btree.pager.root_page()
 	f.header.free_page = f.btree.pager.first_free_page()
 
-	// A SERIALIZABLE transaction that changes the database holds the isolation
-	// lock exclusively until it ends, and no other connection can change the
-	// file while it's held (see CatalogConnection.open_write_connection). So the
-	// pages that its statements change (and the header) can be kept in memory,
-	// and written to the file once, when it ends. They're written sooner if
-	// they add up to more than max_kept_pages_size.
+	// A SERIALIZABLE transaction that changes the database has an exclusive
+	// isolation lock until it ends. While it has the lock, no other connection
+	// can change the file (see CatalogConnection.open_write_connection). Thus
+	// vsql can keep the pages that its statements change (and the header) in
+	// memory, and write them to the file one time, when it ends. vsql writes
+	// them before that if their total size is more than max_kept_pages_size.
 	//
-	// That's only while no other transaction is active, because one that's
-	// already active may still need to change the file (if only to roll back)
-	// before this one ends. One that starts later waits for this one instead.
-	// It starts with the first statement that changes a page, so that starting
-	// the transaction (which only changes the header) doesn't make others wait.
+	// This occurs only while no other transaction is active. A transaction that
+	// is already active can need to change the file (possibly only to roll
+	// back) before this transaction ends. A transaction that starts later
+	// waits for this transaction. This starts with the first statement that
+	// changes a page. Thus the start of the transaction (which changes only the
+	// header) does not make other transactions wait.
 	if f.transaction_state == .active && f.isolation.state == .exclusive
 		&& f.file_pager.dirty.len > 0
 		&& i64(f.file_pager.dirty.len) * f.header.page_size <= max_kept_pages_size
@@ -384,23 +401,23 @@ fn (mut f Storage) prepare_commit(path string) ! {
 	}
 }
 
-// must_undo_pages is for when writing the kept pages to the log failed. Some
-// of them may be in the log already (without a commit frame), so a ROLLBACK
-// must undo the changes and commit that, rather than drop the pages, see
-// drop_kept_pages. The pages are still kept, since the transaction may still be
-// active.
+// must_undo_pages is for when vsql cannot write the kept pages to the log. Some
+// of them can be in the log already (without a commit frame). Thus a ROLLBACK
+// must undo the changes and commit the undo. It must not only discard the pages
+// (see drop_kept_pages). vsql still keeps the pages, because the transaction
+// can still be active.
 fn (mut f Storage) must_undo_pages() {
 	f.rollback_needs_pages = true
 }
 
-// max_kept_pages_size is the most memory that the pages a transaction keeps
-// until it ends can take up (see prepare_commit), so that a transaction that
-// changes a lot of rows doesn't need as much memory. Once they get bigger, they
-// are written to the file, and it starts keeping them again.
+// max_kept_pages_size is the maximum memory for the pages that a transaction
+// keeps until it ends (see prepare_commit). Thus a transaction that changes
+// many rows needs less memory. When the pages become larger, vsql writes them
+// to the file, and the transaction starts to keep pages again.
 const max_kept_pages_size = i64(64 * 1024 * 1024)
 
-// lock_deferral returns true if the deferral lock is held exclusively, which
-// it tries to get without waiting, see prepare_commit.
+// lock_deferral returns true if this connection has an exclusive deferral
+// lock. It tries to get the lock, but it does not wait (see prepare_commit).
 fn (mut f Storage) lock_deferral() bool {
 	if f.deferral.state == .exclusive {
 		return true
@@ -410,12 +427,12 @@ fn (mut f Storage) lock_deferral() bool {
 	return f.deferral.state == .exclusive
 }
 
-// drop_kept_pages forgets every change that the transaction kept in memory
-// (see prepare_commit), when none of its changes are in the file (see
-// rollback_needs_pages), so that a ROLLBACK doesn't have to undo them. The
-// header is read from the file again, which still has the transaction as
-// active. The IDs that the transaction used are still used up, so they're
-// never used again (like a ROLLBACK that undoes its changes).
+// drop_kept_pages discards all of the changes that the transaction kept in
+// memory (see prepare_commit), when the file has none of its changes (see
+// rollback_needs_pages). Thus a ROLLBACK does not have to undo them. vsql reads
+// the header from the file again. That header still shows the transaction as
+// active. vsql does not use the IDs that the transaction used again (like a
+// ROLLBACK that undoes its changes).
 fn (mut f Storage) drop_kept_pages() ! {
 	mut header := read_header(mut f.file)!
 	f.file_pager.drop_dirty(header.root_page, header.free_page)
@@ -424,7 +441,7 @@ fn (mut f Storage) drop_kept_pages() ! {
 	header.index_id = f.header.index_id
 	f.header = header
 
-	// The pages and keys that the transaction changed aren't in the file.
+	// The file does not have the pages and keys that the transaction changed.
 	f.save_transaction_pages()
 	f.transaction_pages = map[int]bool{}
 	f.transaction_keys = map[string]bool{}
@@ -454,7 +471,8 @@ fn (mut f Storage) finish_commit(path string) ! {
 	}
 
 	mut prepared := f.wal_prepared or {
-		// The pages are kept until the transaction ends, see prepare_commit.
+		// vsql keeps the pages until the transaction ends (see
+		// prepare_commit).
 		return
 	}
 	f.wal_prepared = none
@@ -465,8 +483,8 @@ fn (mut f Storage) finish_commit(path string) ! {
 	}
 	f.log.finished(prepared)
 
-	// The pages are in the file now, so the cache has them too, and the log
-	// has moved on by this statement (see open).
+	// The pages are in the file now, so the cache also has them. The end of the
+	// log is now after this statement (see open).
 	if f.transaction_state == .active && prepared.pages.len > 0 {
 		f.rollback_needs_pages = true
 	}
@@ -476,18 +494,18 @@ fn (mut f Storage) finish_commit(path string) ! {
 	f.deferral.release()
 }
 
-// discard_statement forgets the changes made by the current statement, because
-// it failed. Except that values issued by sequences are kept: "changes to the
+// discard_statement discards the changes of the current statement, because it
+// failed. But it keeps the values that sequences issued: "changes to the
 // current base value of a sequence generator are not controlled by
 // SQL-transactions" (ISO/IEC 9075-2:2023, 4.29.2).
 fn (mut f Storage) discard_statement(path string) ! {
 	sequence_values := f.sequence_values.clone()
 
-	// The frames already in the log are ignored without a commit frame, and
-	// the log stays open for the next statement.
+	// vsql ignores the frames in the log, because they have no commit frame.
+	// The log stays open for the next statement.
 	f.wal_prepared = none
 	// The pages that earlier statements of the transaction kept are still the
-	// newest, see FilePager.discard.
+	// newest pages (see FilePager.discard).
 	if !f.deferred {
 		f.pager_wal = none
 	}
@@ -504,9 +522,9 @@ fn (mut f Storage) discard_statement(path string) ! {
 	f.isolation_depth = f.snapshot.isolation_depth
 	f.snapshot_isolation = f.snapshot.snapshot_isolation
 	f.transaction_snapshot = f.snapshot.transaction_snapshot
-	// A transaction that still hasn't changed anything has no rows for a
-	// deferred constraint to check, and COMMIT doesn't lock its file to check
-	// them (see TransactionState).
+	// A transaction that did not change data has no rows for a deferred
+	// constraint to check. COMMIT does not lock its file to check them (see
+	// TransactionState).
 	if f.transaction_state == .reading {
 		f.deferred_checks = map[string]string{}
 	}
@@ -514,7 +532,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 		f.transaction_pages = f.snapshot.transaction_pages.clone()
 		f.transaction_keys = f.snapshot.transaction_keys.clone()
 	}
-	// The copy may have been made after the statement added to them.
+	// vsql possibly made the copy after the statement added to them.
 	for page_number in f.snapshot.added_pages {
 		f.transaction_pages.delete(page_number)
 	}
@@ -549,40 +567,42 @@ fn new_storage(btree Btree) Storage {
 	}
 }
 
-// open_file must be called before the file is locked, since the lock is placed
-// on the file that is opened. It does nothing if the file is already open.
+// open_file opens the database file. Call it before vsql locks the file,
+// because the lock is on the open file. It does nothing if the file is already
+// open.
 fn (mut f Storage) open_file(path string) ! {
 	fault_point('open')!
 	if f.file.is_opened {
 		return
 	}
 
-	// The "b" is needed on Windows, otherwise the file is opened in text mode.
+	// Windows needs the "b". Without it, Windows opens the file in text mode.
 	f.file = os.open_file(path, 'rb+') or { return sqlstate_58030('unable to open ${path}: ${err}') }
 	f.file.set_unbuffered()
 	f.file_identity = open_file_identity(f.file)
 }
 
-// open must be called after open_file and the file being locked. exclusive
-// must only be true if the file is locked exclusively.
+// open reads the header and makes the B-tree for an operation. Call it after
+// open_file, and after vsql locks the file. exclusive must be true only if the
+// file has an exclusive lock.
 fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	fault_point('read_header')!
 	mut header := read_header(mut f.file)!
 	f.read_only = !exclusive
 
-	// The header and pages in memory are newer than the file, which no other
-	// connection can have changed (see prepare_commit).
+	// The header and pages in memory are newer than the file. No other
+	// connection changed the file (see prepare_commit).
 	if f.deferred {
 		f.btree = new_btree(f.file_pager, f.header.page_size)
 		f.btree.undo = f.undo
 		return
 	}
 
-	// Every change to the file is committed through the log, which moves its
-	// tail (or starts a new log, with a new salt). So if the log is where it
-	// was after the last statement on this connection, no other connection has
-	// changed the file since, and the pages it cached are still the same. That
-	// saves reading them again for each statement.
+	// Each change to the file commits through the log, which moves its tail
+	// (or starts a new log, with a new salt). Thus, if the log is at the same
+	// position as after the last statement of this connection, no other
+	// connection changed the file. Then the cached pages are still correct,
+	// and vsql does not read them again for each statement.
 	wal := f.log.position(header.page_size)
 	if f.file_pager != unsafe { nil } && wal != none && f.pager_wal == wal
 		&& f.file_pager.page_size == header.page_size {
@@ -598,8 +618,8 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 
 	if exclusive && f.other_transaction_ids(header).len > 0 {
 		if f.session.try_exclusive()! {
-			// The session lock must go back to shared even if recovering fails,
-			// otherwise no other connection can open the database.
+			// The session lock must become shared again, also if the recovery
+			// fails. If not, no other connection can open the database.
 			f.recover(mut header) or {
 				f.session.shared() or {}
 				return err
@@ -613,7 +633,7 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 		return sqlstate_40001('another connection has committed since this transaction started reading')
 	}
 
-	// Avoid reloading the schema if it hasn't changed.
+	// If the schema did not change, do not load it again.
 	if header.schema_version == f.header.schema_version {
 		f.header = header
 		return
@@ -623,11 +643,11 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	f.load_schema(catalog_name)!
 }
 
-// load_schema reads the tables, schemas and indexes that are visible to the current
-// transaction from the file.
+// load_schema reads the tables, schemas and indexes that the current
+// transaction can see from the file.
 fn (mut f Storage) load_schema(catalog_name string) ! {
-	// The schema must be read in an isolation block, which may or may not
-	// belong to an active transaction.
+	// vsql must read the schema in an isolation block. The block can be part of
+	// an active transaction, or not.
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -664,8 +684,8 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 	f.load_views()!
 }
 
-// parse_definition parses the definition of a schema object (such as a table),
-// which is stored in the file as SQL. See "Schema Objects" in the "File Format"
+// parse_definition parses the definition of a schema object (such as a table).
+// The file has the definition as SQL. See "Schema Objects" in the "File Format"
 // docs.
 fn parse_definition(data []u8) !Stmt {
 	text := data.bytestr()
@@ -686,16 +706,16 @@ fn (f Storage) other_transaction_ids(header Header) []u64 {
 	return tids
 }
 
-// recover rolls back the transactions that were left active by connections
-// that no longer exist, such as a process that crashed in the middle of a
-// transaction. It must only be called when this is the only connection to the
-// file (the session lock is held exclusively), so that every active
-// transaction other than our own is known to be dead.
+// recover rolls back the active transactions of connections that do not exist
+// now, such as a process that stopped during a transaction. Call it only when
+// this is the only connection to the file (it has an exclusive session lock).
+// Then vsql knows that each active transaction of a different connection is
+// dead.
 fn (mut f Storage) recover(mut header Header) ! {
 	dead_tids := f.other_transaction_ids(header)
 
-	// We do not know which pages a dead transaction modified, so all of them
-	// need to be checked.
+	// vsql does not know which pages a dead transaction changed, so it examines
+	// all of the pages.
 	for page_number in 0 .. f.btree.pager.total_pages() {
 		mut page := f.btree.pager.fetch_page(page_number)!
 		if page.kind != kind_leaf {
@@ -722,21 +742,24 @@ fn (mut f Storage) recover(mut header Header) ! {
 		header.active_transaction_ids.remove(tid)
 	}
 
-	// A dead REPEATABLE READ transaction may have been the only one that
-	// needed the versions that were kept for it.
+	// Possibly only a dead REPEATABLE READ transaction needed the versions that
+	// vsql kept for it.
 	f.remove_retained_versions(header.active_transaction_ids)!
 
-	// The dead transactions may have created or dropped tables, so any cached
-	// schema must be reloaded.
+	// The dead transactions possibly created or dropped tables, so each
+	// connection must load the schema again.
 	header.schema_version++
 }
 
-// schema_changed must be called when the schema is changed, so that other
-// connections load it again. A REPEATABLE READ transaction can only change the
-// schema if no other transaction has changed it since it started (or since its
-// own last change), because the schema it can see might not be the latest one.
-// That's stricter than it needs to be (any change to the schema counts), but
-// it also covers names that are only unique once both transactions commit.
+// schema_changed increases the Schema Version, so other connections load the
+// schema again. Call it when the schema changes.
+//
+// A REPEATABLE READ transaction can change the schema only if no other
+// transaction changed it after the transaction started (or after its own last
+// change). This is because the schema that it can see is possibly not the
+// newest. This rule is stricter than necessary (all changes to the schema
+// count). But it also prevents two names that are unique only until both
+// transactions commit.
 fn (mut f Storage) schema_changed() ! {
 	if f.snapshot_isolation {
 		if f.header.schema_version != f.transaction_snapshot.schema_version {
@@ -745,32 +768,31 @@ fn (mut f Storage) schema_changed() ! {
 		f.transaction_snapshot.schema_version = f.header.schema_version + 1
 	}
 
-	// We don't need to read the header again because write operations on a file
-	// are exclusive so the version (and the header itself) we already have can
-	// be incremented.
+	// vsql does not read the header again. A write to a file has an exclusive
+	// lock, so the header in memory is current.
 	f.header.schema_version++
 }
 
-// close_files closes the database file and the log, when the connection is
-// closed, or when the file is replaced.
+// close_files closes the database file and the log, when the connection
+// closes, or when a different file replaces the file.
 fn (mut f Storage) close_files() {
 	f.file.close()
 	f.log.file.close()
 	f.pager_wal = none
 }
 
-// table returns the definition of a table, which the caller has already found
-// (such as with Connection.resolve_table_identifier). A Table contains pointers
-// (in the search condition of a CHECK constraint), so V would otherwise need an
-// "or" block that's never used.
+// table returns the definition of a table that the caller already found (such
+// as with Connection.resolve_table_identifier). A Table has pointers (in the
+// search condition of a CHECK constraint). Thus, without this function, V
+// needs an "or" block that vsql never uses.
 fn (f Storage) table(storage_id string) Table {
-	// With "or", an empty Table is only made when there's no table, rather
-	// than for every lookup.
+	// With "or", vsql makes an empty Table only when there is no table, not
+	// for each lookup.
 	return f.tables[storage_id] or { Table{} }
 }
 
-// is_referenced is true if a foreign key of any table (including the table
-// itself) references the table.
+// is_referenced is true if a foreign key of a table (also of the table itself)
+// references the table.
 fn (f &Storage) is_referenced(referenced_id string) bool {
 	for _, table in f.tables {
 		for key in table.foreign_keys {
@@ -784,8 +806,8 @@ fn (f &Storage) is_referenced(referenced_id string) bool {
 }
 
 // references is true when the table has a FOREIGN KEY that references the
-// table with referenced_id (see Identifier.storage_id). It doesn't copy the
-// table, so it's cheaper than looking at the foreign keys of table().
+// table with referenced_id (see Identifier.storage_id). It does not copy the
+// table, so it is faster than an examination of the foreign keys of table().
 fn (f &Storage) references(storage_id string, referenced_id string) bool {
 	foreign_keys := (f.tables[storage_id] or { return false }).foreign_keys
 	for key in foreign_keys {
@@ -797,15 +819,14 @@ fn (f &Storage) references(storage_id string, referenced_id string) bool {
 	return false
 }
 
-// data_types_file_format_version is the version of the file format that the
-// first table with a column of a type that's written in a new way (see
-// uses_new_encoding) raises the Read Version and the Write Version to. Every
-// type that's added in the same release shares this version.
+// data_types_file_format_version is the Read Version and Write Version that
+// the first table with a column of a new type (see uses_new_encoding) sets in
+// the file. All types that the same release added use this version.
 const data_types_file_format_version = u16(4)
 
-// use_data_types raises the Read Version and the Write Version when the table
-// has a column with a type that an older version can't read. They are never
-// lowered, even when the table is dropped.
+// use_data_types increases the Read Version and the Write Version when the
+// table has a column with a type that an older version cannot read. vsql never
+// decreases them, also when the table is dropped.
 fn (mut f Storage) use_data_types(t Table) {
 	if !t.columns.any(it.typ.uses_new_encoding()) {
 		return
@@ -848,8 +869,8 @@ fn (mut f Storage) create_table(definition Table) ! {
 	f.tables[table.name.storage_id()] = table
 	f.schema_changed()!
 
-	// The fault makes a table like one from before indexes, which doesn't have
-	// the indexes of its constraints until they're needed.
+	// The fault makes a table like a table from before indexes. It does not
+	// have the indexes of its constraints until vsql needs them.
 	if !fault_reached('constraint_index') {
 		f.build_constraint_indexes(Table{}, table)!
 	}
@@ -867,8 +888,8 @@ fn (f Storage) schema_index_names(table_name Identifier) []string {
 	return names
 }
 
-// schema_constraint_names are the names of the constraints of the tables in the
-// schema of the table, other than the table itself.
+// schema_constraint_names are the names of the constraints of the other tables
+// in the schema of the table.
 fn (f Storage) schema_constraint_names(table_name Identifier) []string {
 	mut names := []string{}
 	for _, table in f.tables {
@@ -881,8 +902,8 @@ fn (f Storage) schema_constraint_names(table_name Identifier) []string {
 	return names
 }
 
-// update_table replaces the definition of a table, which has the same id, with
-// a new version (such as from an ALTER TABLE).
+// update_table replaces the definition of a table with a new version that has
+// the same id (such as from an ALTER TABLE).
 fn (mut f Storage) update_table(definition Table) ! {
 	f.isolation_start()!
 	defer {
@@ -937,21 +958,21 @@ fn (mut f Storage) create_sequence(sequence Sequence) ! {
 		f.end_isolation()
 	}
 
-	// A sequence that another transaction is creating or dropping isn't visible,
-	// see check_concurrent_name.
+	// A sequence that a different active transaction created or dropped is not
+	// visible (see check_concurrent_name).
 	key := 'Q${sequence.name.storage_id()}'.bytes()
 	if f.has_concurrent_objects(key, key)! {
 		return sqlstate_40001('avoiding concurrent write on sequence ${sequence.name}')
 	}
 
-	// The sequence defintion.
+	// The definition of the sequence.
 	obj1 := new_page_object(key, f.transaction_id, 0, sequence.definition_bytes())
 	f.btree.add(obj1)!
 
-	// The value for the sequence is stored as a separate object so that NEXT
-	// VALUE FOR can change it outside of any transaction isolation (see
-	// sequence_next_value). It's created in this transaction, so that it's
-	// removed by a ROLLBACK.
+	// The value of the sequence is a different object, so NEXT VALUE FOR can
+	// change it outside of the transaction isolation (see
+	// sequence_next_value). This transaction creates it, so a ROLLBACK
+	// removes it.
 	obj2 := new_page_object('V${sequence.name.storage_id()}'.bytes(), f.transaction_id, 0,
 		sequence.value_bytes())
 	f.btree.add(obj2)!
@@ -993,7 +1014,7 @@ fn (mut f Storage) sequences() ![]Sequence {
 }
 
 fn (mut f Storage) sequence_next_value(name Identifier) !i64 {
-	// This would be a bug. See PreparedStmt.writes.
+	// This is a bug (see PreparedStmt.writes).
 	if f.read_only {
 		return sqlstate_xx000('cannot use NEXT VALUE FOR without a write connection')
 	}
@@ -1006,8 +1027,8 @@ fn (mut f Storage) sequence_next_value(name Identifier) !i64 {
 	mut sequence := f.sequence(name)!
 	next_sequence := sequence.next()!
 
-	// The new value is not part of the transaction, so the version that's
-	// visible is changed in place, rather than creating a new version.
+	// The new value is not part of the transaction, so vsql changes the
+	// visible version. It does not create a new version.
 	value_object := f.sequence_value_object(name.storage_id())!
 	new_value := next_sequence.value_bytes()
 	f.btree.replace_value(value_object, new_value)!
@@ -1021,16 +1042,17 @@ fn (mut f Storage) sequence_next_value(name Identifier) !i64 {
 }
 
 // sequence_value_object returns the current version of the value of a
-// sequence, see current_object.
+// sequence (see current_object).
 fn (mut f Storage) sequence_value_object(storage_id string) !PageObject {
 	return f.current_object('V${storage_id}'.bytes(), 'value for sequence ${storage_id}')
 }
 
 // current_object returns the version of the value of a sequence (or of an
-// identity column) that's visible now. The value isn't part of any transaction
-// (see sequence_next_value), so a REPEATABLE READ transaction uses the latest
-// one, rather than the one in its snapshot. If there isn't one, but there was
-// when it started, another transaction has dropped the sequence since then.
+// identity column) that is visible now. The value is not part of a
+// transaction (see sequence_next_value). Thus a REPEATABLE READ transaction
+// uses the newest value, not the value in its snapshot. If there is no value,
+// a different transaction dropped the sequence after this transaction
+// started.
 fn (mut f Storage) current_object(key []u8, description string) !PageObject {
 	objects := f.read_current_objects(key, key)!
 	if objects.len == 0 {
@@ -1055,8 +1077,8 @@ fn (mut f Storage) update_sequence(old_sequence Sequence, new_sequence Sequence)
 	new_obj := new_page_object(definition_key, f.transaction_id, 0, new_sequence.definition_bytes())
 	f.btree.update(new_obj)!
 
-	// A new value (such as from RESTART) is a new version, so that it's undone
-	// by a ROLLBACK.
+	// A new value (such as from RESTART) is a new version, so a ROLLBACK
+	// undoes it.
 	if new_sequence.current_value != old_sequence.current_value
 		|| new_sequence.exhausted != old_sequence.exhausted
 		|| new_sequence.unused != old_sequence.unused {
@@ -1066,8 +1088,8 @@ fn (mut f Storage) update_sequence(old_sequence Sequence, new_sequence Sequence)
 	}
 }
 
-// create_identity stores the current value of the sequence of the identity
-// column that's added to a table (see AddColumnDefinition).
+// create_identity stores the current value of the sequence of an identity
+// column that ALTER TABLE adds to a table (see AddColumnDefinition).
 fn (mut f Storage) create_identity(table_id u64, sequence Sequence) ! {
 	f.isolation_start()!
 	defer {
@@ -1078,9 +1100,9 @@ fn (mut f Storage) create_identity(table_id u64, sequence Sequence) ! {
 }
 
 // add_identity adds the current value of the sequence of the identity column of
-// a table. Like the value of a sequence (see create_sequence), it's a separate
-// object, so that it can be changed outside of any transaction isolation (see
-// identity_next_value), and it's created in this transaction.
+// a table. Like the value of a sequence (see create_sequence), it is a
+// different object, so vsql can change it outside of the transaction isolation
+// (see identity_next_value). This transaction creates it.
 fn (mut f Storage) add_identity(table_id u64, sequence Sequence) ! {
 	f.btree.add(new_page_object(identity_key(table_id), f.transaction_id, 0, sequence.value_bytes()))!
 }
@@ -1123,8 +1145,8 @@ fn (mut f Storage) identity_next_value(table Table) !i64 {
 }
 
 // update_identity changes the current value of the sequence of the identity
-// column of a table (such as from RESTART). It's a new version, so that it's
-// undone by a ROLLBACK.
+// column of a table (such as from RESTART). It is a new version, so a ROLLBACK
+// undoes it.
 fn (mut f Storage) update_identity(table_id u64, sequence Sequence) ! {
 	f.isolation_start()!
 	defer {
@@ -1168,8 +1190,8 @@ fn (mut f Storage) delete_table(table_name string, tid u64) ! {
 		f.delete_identity(table_id)!
 	}
 
-	// The rows are expired the same way as a DELETE, so they are removed when
-	// the transaction ends.
+	// vsql expires the rows like a DELETE, so it removes them when the
+	// transaction ends.
 	for object in f.read_objects(row_key_prefix(table_id), row_key_prefix(table_id + 1))! {
 		f.btree.expire(object.key, object.tid, f.transaction_id)!
 	}
@@ -1219,10 +1241,9 @@ fn (mut f Storage) delete_row(table_name string, mut row Row) ! {
 	f.delete_index_entries(f.table(table_name), row)!
 	f.expire_large_values(row, map[u64]bool{})!
 
-	// A negative page_number means the object didn't exist so there's nothing to
-	// save. This should not be possible because the delete_row will only be
-	// issued on a row that already exists, but I guess to be safe let's not let
-	// it panic.
+	// A negative page_number shows that the object does not exist. This is not
+	// possible, because vsql calls delete_row only for a row that exists. But
+	// it is safer to return an error than to panic.
 	if page_number < 0 {
 		return sqlstate_xx001('DELETE: integrity issue, preventing panic')
 	}
@@ -1243,9 +1264,9 @@ fn (mut f Storage) write_row(mut r Row, t Table) ! {
 	f.add_index_entries(t, r)!
 }
 
-// assign_row_id gives a new row in a table without a PRIMARY KEY the next row
-// ID. Writes hold an exclusive lock on the file, so the header we have is
-// current, and flush saves the new value.
+// assign_row_id gives the next row ID to a new row in a table without a
+// PRIMARY KEY. A write has an exclusive lock on the file, so the header in
+// memory is current. The commit writes the new value to the file.
 fn (mut f Storage) assign_row_id(mut r Row, t Table) {
 	if t.key_columns().len > 0 || r.id.len > 0 {
 		return
@@ -1253,15 +1274,15 @@ fn (mut f Storage) assign_row_id(mut r Row, t Table) {
 
 	f.header.row_id++
 
-	// Big-endian keeps the rows in the order they were inserted.
+	// Big-endian keeps the rows in the sequence that they were inserted.
 	mut buf := new_empty_bytes()
 	buf.write_u64(f.header.row_id)
 	r.id = buf.bytes()
 }
 
 // update_row replaces a row (the old version) with a new version that has the
-// same key. A row that gets a new PRIMARY KEY is deleted and written again
-// instead (see UpdateStatementSearched).
+// same key. For a row that gets a new PRIMARY KEY, vsql deletes the row and
+// writes it again (see UpdateStatementSearched).
 fn (mut f Storage) update_row(old Row, mut new Row, t Table) ! {
 	f.isolation_start()!
 	defer {
@@ -1276,31 +1297,31 @@ fn (mut f Storage) update_row(old Row, mut new Row, t Table) ! {
 	f.update_index_entries(t, old, new)!
 }
 
-// check_concurrent_definition returns a SQLSTATE 40001 if another active
-// transaction has changed or dropped the definition of t, or created or dropped
-// an index of t. Otherwise, a row written with the old definition would not
-// have the columns (or pass the constraints) of the new one, would be written
-// into a dropped table, or wouldn't be in an index that's being created. It must
-// be called from inside an isolation block.
+// check_concurrent_definition returns a SQLSTATE 40001 if a different active
+// transaction changed or dropped the definition of t, or created or dropped an
+// index of t. Without this error, a row with the old definition can have
+// incorrect columns (or not satisfy the new constraints). It can also go into
+// a dropped table, or not be in a new index. Call it only in an isolation
+// block.
 fn (mut f Storage) check_concurrent_definition(t Table) ! {
 	f.check_concurrent_objects(table_object_key(t.id), table_object_key(t.id))!
 	f.check_concurrent_objects(index_object_key(t.id, 0), index_object_key(t.id + 1, 0))!
 }
 
-// check_concurrent_rows returns a SQLSTATE 40001 if another active transaction
-// has written or deleted a row of t. Those rows are not visible, so ALTER TABLE
-// and DROP TABLE would otherwise miss them. It must be called from inside an
-// isolation block.
+// check_concurrent_rows returns a SQLSTATE 40001 if a different active
+// transaction wrote or deleted a row of t. Those rows are not visible, so
+// without this error, ALTER TABLE and DROP TABLE do not find them. Call it
+// only in an isolation block.
 fn (mut f Storage) check_concurrent_rows(t Table) ! {
 	f.check_concurrent_objects(row_key_prefix(t.id), row_key_prefix(t.id + 1))!
 }
 
-// check_concurrent_referenced_tables returns a SQLSTATE 40001 if another active
-// transaction has changed, dropped or written a row of a table that's
-// referenced by a FOREIGN KEY of definition (other than the old_keys it already
-// had). Those changes are not visible, so the rows of definition would otherwise
-// not be checked against them. It must be called from inside an isolation
-// block.
+// check_concurrent_referenced_tables returns a SQLSTATE 40001 if a different
+// active transaction changed or dropped a table, or wrote a row of a table. The
+// table is one that a FOREIGN KEY of definition references (but not old_keys,
+// which definition already had). Those
+// changes are not visible, so without this error, vsql does not check the rows
+// of definition against them. Call it only in an isolation block.
 fn (mut f Storage) check_concurrent_referenced_tables(definition Table, old_keys []ForeignKey) ! {
 	old := old_keys.map(it.str())
 	for key in definition.foreign_keys {
@@ -1312,14 +1333,14 @@ fn (mut f Storage) check_concurrent_referenced_tables(definition Table, old_keys
 	}
 }
 
-// check_concurrent_references returns a SQLSTATE 40001 if another active
-// transaction has created, changed or dropped a table with a FOREIGN KEY that
-// references t. That definition is not visible, so deleting or updating a row
-// of t would otherwise not check the rows that reference it. It must be called
-// from inside an isolation block.
+// check_concurrent_references returns a SQLSTATE 40001 if a different active
+// transaction created, changed or dropped a table with a FOREIGN KEY that
+// references t. That definition is not visible. Thus, without this error, a
+// delete or update of a row of t does not check the rows that reference it.
+// Call it only in an isolation block.
 fn (mut f Storage) check_concurrent_references(t Table) ! {
-	// Only another transaction can have written a concurrent object, so
-	// there's no need to read them.
+	// Only a different transaction can write a concurrent object. If there is
+	// no such transaction, do not read the objects.
 	if !f.may_have_concurrent_writes() {
 		return
 	}
@@ -1343,16 +1364,18 @@ fn (mut f Storage) check_concurrent_references(t Table) ! {
 	}
 }
 
-// check_concurrent_name returns a SQLSTATE 40001 if another active transaction
-// has created or dropped a table (when kind is `T`) or an index (`N`) with the
-// same name. It isn't visible, so the name would otherwise be used twice once
-// both transactions are committed. Whether it will exist depends on how that
-// transaction ends, so it's a serialization failure rather than a duplicate
-// name, the same as a PRIMARY KEY (see check_primary_key). It must be called
-// from inside an isolation block.
+// check_concurrent_name returns a SQLSTATE 40001 if a different active
+// transaction created or dropped an object with the same name. The object is a
+// table (when kind is `T`), a view (`W`) or an index (`N`).
+//
+// That object is not visible. Thus, without this error, two objects can have
+// the name after both transactions commit. The object exists only if that
+// transaction commits, so the error is a serialization failure, not a duplicate
+// name. This is the same as for a PRIMARY KEY (see check_primary_key). Call it
+// only in an isolation block.
 fn (mut f Storage) check_concurrent_name(kind u8, name Identifier) ! {
-	// Only another transaction can have written a concurrent object, so there's
-	// no need to read them.
+	// Only a different transaction can write a concurrent object. If there is
+	// no such transaction, do not read the objects.
 	if !f.may_have_concurrent_writes() {
 		return
 	}
@@ -1396,11 +1419,11 @@ fn (mut f Storage) check_concurrent_objects(start []u8, end []u8) ! {
 	}
 }
 
-// has_concurrent_objects is true if another active transaction has created or
+// has_concurrent_objects is true if a different active transaction created or
 // expired an object from start to end (inclusive).
 fn (mut f Storage) has_concurrent_objects(start []u8, end []u8) !bool {
-	// Only another transaction can have written a concurrent object, so
-	// there's no need to read them.
+	// Only a different transaction can write a concurrent object. If there is
+	// no such transaction, do not read the objects.
 	if !f.may_have_concurrent_writes() {
 		return false
 	}
@@ -1428,14 +1451,14 @@ fn (mut f Storage) read_rows(table_name Identifier) ![]Row {
 	return scanner.next_rows(max_int)
 }
 
-// RowScanner reads the visible rows of a table, some at a time (see
-// Plan.execute), so that they don't all need to be in memory at once. It's in
-// an isolation block until finish is called.
+// RowScanner reads the visible rows of a table, some rows at a time (see
+// Plan.execute). Thus they do not all need to be in memory at the same time. It
+// is in an isolation block until vsql calls finish.
 struct RowScanner {
 	table Table
 	ids   []string
-	// needed is whether each column is read, or empty for all of them, see
-	// new_row_from_bytes_needed.
+	// needed tells if vsql reads each column. If it is empty, vsql reads all of
+	// them (see new_row_from_bytes_needed).
 	needed []bool
 mut:
 	storage &Storage
@@ -1455,7 +1478,8 @@ fn (mut f Storage) scan_rows(table_name Identifier, needed []bool) !RowScanner {
 	}
 }
 
-// next_rows returns up to limit more rows, or none after the last row.
+// next_rows returns a maximum of limit more rows, or none after the last
+// row.
 fn (mut s RowScanner) next_rows(limit int) ![]Row {
 	mut rows := []Row{}
 	for rows.len < limit {
@@ -1479,7 +1503,8 @@ fn (mut s RowScanner) finish() {
 }
 
 // read_current_objects is read_objects, but without the snapshot of a
-// REPEATABLE READ transaction, so it's the versions that are visible now.
+// REPEATABLE READ transaction. Thus it returns the versions that are visible
+// now.
 fn (mut f Storage) read_current_objects(start []u8, end []u8) ![]PageObject {
 	snapshot_isolation := f.snapshot_isolation
 	f.snapshot_isolation = false
@@ -1490,9 +1515,9 @@ fn (mut f Storage) read_current_objects(start []u8, end []u8) ![]PageObject {
 	return f.read_objects(start, end)
 }
 
-// may_have_concurrent_writes is false when there can't be any objects that
-// is_concurrent_write would be true for: no other transaction is active, and
-// for a REPEATABLE READ transaction, none could have committed since it
+// may_have_concurrent_writes is false when is_concurrent_write cannot be true
+// for an object. This occurs when no other transaction is active, and (for a
+// REPEATABLE READ transaction) no other transaction committed after it
 // started.
 fn (f &Storage) may_have_concurrent_writes() bool {
 	return f.header.active_transaction_ids.has_other(f.transaction_id)
@@ -1516,34 +1541,33 @@ fn (mut f Storage) read_objects(start []u8, end []u8) ![]PageObject {
 	return objs
 }
 
-// isolation_start signals the start of an operation that shall be atomic until
-// isolation_end is invoked. If there is no active transaction (including a
-// transaction that hasn't changed anything yet, see TransactionState), a new
-// transaction will be created. Otherwise, this isolation block will be part of
-// the current transaction.
+// isolation_start starts an operation that is atomic until isolation_end. If
+// no transaction is active (also a transaction that did not change data yet,
+// see TransactionState), it starts an implicit transaction. If not, this
+// isolation block is part of the active transaction.
 fn (mut f Storage) isolation_start() ! {
 	fault_point('isolation_start')!
 
 	match f.transaction_state {
 		.not_active, .reading {
-			// Fallthrough to the logic below.
+			// Continue below.
 		}
 		.active {
 			return
 		}
 	}
 
-	// An isolation block inside another one is part of its implicit
-	// transaction.
+	// An isolation block inside a different isolation block is part of its
+	// implicit transaction.
 	if f.isolation_depth > 0 {
 		f.isolation_depth++
 		return
 	}
 
-	// A reader holds a shared lock, so it must not write to the header. It
-	// doesn't need its own transaction ID either: no writer can run while the
-	// lock is held, and with an ID of 0 only committed objects (and objects
-	// deleted by transactions that are still active) are visible.
+	// A reader has a shared lock, so it must not write to the header. It also
+	// does not need its own transaction ID. No writer can run while the reader
+	// has the lock. With the ID 0, only committed objects (and objects that
+	// active transactions deleted) are visible.
 	if f.read_only {
 		f.transaction_id = 0
 		f.isolation_depth = 1
@@ -1557,9 +1581,9 @@ fn (mut f Storage) isolation_start() ! {
 	f.isolation_depth = 1
 }
 
-// end_isolation is isolation_end for a defer, which can't return an error. The
-// error is kept for take_isolation_error instead, so that the statement fails
-// (and is discarded) rather than the process stopping.
+// end_isolation is isolation_end for a defer, which cannot return an error. It
+// keeps the error for take_isolation_error. Thus the statement fails (and vsql
+// discards it), and the process does not stop.
 fn (mut f Storage) end_isolation() {
 	f.isolation_end() or {
 		if f.isolation_error == none {
@@ -1568,8 +1592,8 @@ fn (mut f Storage) end_isolation() {
 	}
 }
 
-// take_isolation_error returns (and forgets) the error from end_isolation, if
-// there was one.
+// take_isolation_error returns (and clears) the error from end_isolation, if
+// there is one.
 fn (mut f Storage) take_isolation_error() ! {
 	if err := f.isolation_error {
 		f.isolation_error = none
@@ -1577,13 +1601,12 @@ fn (mut f Storage) take_isolation_error() ! {
 	}
 }
 
-// isolation_end must be called at some point after isolation_start to signal
-// the end of the atomic blocks. At the moment blocks cannot be nested so the
-// state of the active or implicit transaction state is expected to be
-// maintained.
+// isolation_end ends an isolation block that isolation_start started. The
+// implicit transaction ends with the outermost block (see isolation_depth). A
+// block in an active transaction does not end the transaction.
 fn (mut f Storage) isolation_end() ! {
-	// The implicit transaction ends with the outermost isolation block. This
-	// is counted before anything can fail, so that the next statement still
+	// The implicit transaction ends with the outermost isolation block. vsql
+	// decreases the depth before a step can fail, so the next statement still
 	// starts its own transaction.
 	if f.transaction_state != .active {
 		f.isolation_depth--
@@ -1591,21 +1614,21 @@ fn (mut f Storage) isolation_end() ! {
 
 	fault_point('isolation_end')!
 
-	// The B-tree is replaced for each operation, so the pages it changed must
-	// be kept with the transaction before then. An implicit transaction ends in
-	// the same statement, while the file is locked, so its pages can't be split
-	// by another connection, and it doesn't need the keys.
+	// vsql replaces the B-tree for each operation, so the transaction must
+	// keep the pages that the B-tree changed before then. An implicit
+	// transaction ends in the same statement, while the file is locked. Thus no
+	// other connection can split its pages, and it does not need the keys.
 	f.add_transaction_pages(f.transaction_state == .active)
 	f.btree.written_pages.clear()
 	f.btree.written_keys.clear()
 
 	match f.transaction_state {
 		.not_active, .reading {
-			// Fallthrough to logic below.
+			// Continue below.
 		}
 		.active {
-			// Do nothing. COMMIT, ROLLBACK or some other transaction terminator
-			// will take care of this later.
+			// Do nothing. COMMIT, ROLLBACK or a different statement that ends the
+			// transaction does this later.
 			return
 		}
 	}
@@ -1614,8 +1637,8 @@ fn (mut f Storage) isolation_end() ! {
 		return
 	}
 
-	// Revist any remaining pages to clean out any expired rows. Only the
-	// objects expired in this transaction are removed.
+	// vsql reads the pages again and removes the expired rows. It removes only
+	// the objects that this transaction expired.
 	f.remove_expired(f.transaction_leaf_pages()!, false)!
 
 	f.save_transaction_pages()

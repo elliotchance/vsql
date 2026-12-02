@@ -1,24 +1,24 @@
-// statement_cache.v keeps the statements that a connection has parsed, by
-// their text, so that a statement that runs again isn't parsed again.
+// statement_cache.v keeps the statements that a connection parsed, by their
+// text. Thus vsql does not parse a statement again when it runs again.
 
 module vsql
 
 // statement_cache_size is the most statements that a connection keeps parsed.
 const statement_cache_size = 256
 
-// statement_cache_max_length is the longest text (in bytes) of a statement
-// that's kept parsed. A longer statement is unlikely to be repeated, and would
-// take up more memory.
+// statement_cache_max_length is the maximum length (in bytes) of the text of a
+// statement that the cache keeps. A longer statement does not usually run
+// again, and it uses more memory.
 const statement_cache_max_length = 4096
 
-// A ParsedStmt is what parse_sql finds in the text of a statement. It only
-// depends on the text (not the schema, the connection or any values), so it
-// never needs to be invalidated. The plan, which depends on the schema, is
-// still made each time the statement runs.
+// A ParsedStmt is the result of parse_sql for the text of a statement. It
+// depends only on the text (not on the schema, the connection or values), so
+// it never becomes incorrect. vsql still makes the plan, which depends on the
+// schema, each time that the statement runs.
 //
-// The statement is shared by every PreparedStmt made from the same text. That's
-// safe because a statement isn't changed after it's parsed (a PreparedStmt can
-// already run many times).
+// All of the PreparedStmts from the same text use the same statement. This is
+// safe, because vsql does not change a statement after it parses it (a
+// PreparedStmt can already run many times).
 struct ParsedStmt {
 	stmt               Stmt
 	explain            bool
@@ -27,8 +27,8 @@ struct ParsedStmt {
 	features           []string
 }
 
-// A StatementSlot is one entry of a StatementCache. used is set each time it's
-// found, see StatementCache.add.
+// A StatementSlot is one entry of a StatementCache. find sets used each time
+// that it finds the entry (see StatementCache.add).
 struct StatementSlot {
 	sql_stmt string
 	parsed   ParsedStmt
@@ -36,11 +36,12 @@ mut:
 	used bool
 }
 
-// A StatementCache holds up to statement_cache_size ParsedStmts, by their text.
-// When it's full, the slot to replace is chosen with the CLOCK algorithm: the
-// hand skips (and clears) slots that have been used since it last passed them.
-// So statements that keep running stay cached, even when many statements (such
-// as ones with different literal values) only run once.
+// A StatementCache keeps a maximum of statement_cache_size ParsedStmts, by
+// their text. When it is full, the CLOCK algorithm selects the slot to replace.
+// The hand goes past each slot that a statement used after the last time that
+// the hand passed it, and clears used. Thus statements that run frequently stay
+// in the cache, even when many statements run only once (for example,
+// statements with different literal values).
 struct StatementCache {
 mut:
 	slot_of map[string]int

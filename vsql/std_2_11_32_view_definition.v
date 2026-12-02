@@ -479,7 +479,7 @@ fn recursive_view_needs_columns(table_name Identifier) IError {
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, Conformance Rules, 1
 fn (mut p Parser) recursive_view_head(table_name Identifier, columns []Identifier) !RecursiveViewHead {
 	p.flag('T131')
-	p.start_recursive_with()!
+	p.start_recursive_with(false)!
 
 	return RecursiveViewHead{
 		table_name: table_name
@@ -503,6 +503,7 @@ fn (mut p Parser) recursive_view_definition(head RecursiveViewHead, query QueryE
 		TablePrimary{
 			body: query
 		})!
+	finish_recursive_with([element])
 
 	name := head.table_name.entity_name
 	table_expression := TableExpression{TableReference(p.table_or_query_name_primary(Identifier{ entity_name: name }, Correlation{})), none, []Identifier{}, none}

@@ -2,10 +2,9 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 13.5, Data type correspondences
 //
-// Specify the data type correspondences for SQL data types and host language
-// types.
+// This file contains the host language type for each SQL data type.
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.10.3, Parameter passing and data type
 // correspondences

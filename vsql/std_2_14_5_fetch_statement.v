@@ -4,8 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 14.5, <fetch statement>
 //
-// Position a standing cursor on a specified row of the standing cursor's result
-// set and retrieve values from that row.
+// This file contains FETCH, which moves a cursor to a row and reads it.
 
 // The row is returned as the result, instead of being assigned to a <fetch
 // target list> (V110-01).

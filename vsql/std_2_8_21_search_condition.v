@@ -2,8 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.21, <search condition>
 //
-// Specify a condition that is True, False, or Unknown, depending on the value
-// of a <boolean value expression>.
+// This file contains the search conditions, which are TRUE, FALSE or UNKNOWN.
 
 // A WhereOperation executes a condition on each row, only passing through rows
 // that evaluate to TRUE.

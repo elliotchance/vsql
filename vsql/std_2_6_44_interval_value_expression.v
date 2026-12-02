@@ -4,9 +4,10 @@ import math.big
 
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>
 //
-// Specify an interval value.
+// This file contains the arithmetic of datetimes and intervals, such as a
+// datetime minus a datetime.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.7.4, Operations involving datetimes and intervals
 //

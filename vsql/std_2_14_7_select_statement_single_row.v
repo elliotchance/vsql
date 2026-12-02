@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 14.7, <select statement: single row>
 //
-// Retrieve values from a specified row of a table.
+// This file contains SELECT ... INTO, which reads the values of one row.
 //
 // It's only in an SQL-client module, where each target is a host parameter, so
 // it's compiled into C that executes the query with libvsql and gets the

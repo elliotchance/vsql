@@ -4,10 +4,9 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.3, <table definition>
 //
-// Define a persistent base table, a created local temporary table, or a global
-// temporary table.
+// This file contains CREATE TABLE.
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.8.5, Base tables and their components
 // ISO/IEC 9075-1:2023, 4.8.5.1, Base tables

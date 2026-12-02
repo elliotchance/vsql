@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.10, <alter table statement>
 //
-// Change the definition of a table.
+// This file contains ALTER TABLE, which changes the definition of a table.
 
 // ADD COLUMN, ALTER COLUMN, DROP COLUMN, ADD CONSTRAINT and DROP CONSTRAINT
 // are the only <alter table action>s that are supported.

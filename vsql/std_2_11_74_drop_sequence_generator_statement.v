@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.74, <drop sequence generator statement>
 //
-// Destroy an external sequence generator.
+// This file contains DROP SEQUENCE.
 
 // The behavior is RESTRICT when it's not provided (the standard requires it).
 // Nothing can depend on a sequence yet (such as a column default), so CASCADE

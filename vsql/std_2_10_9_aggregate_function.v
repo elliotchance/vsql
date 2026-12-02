@@ -6,9 +6,10 @@ import math.bits
 
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>
 //
-// Specify a value computed from a collection of rows.
+// This file contains the aggregate functions, such as COUNT and SUM, which
+// calculate one value from a group of rows.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.18 (Data analysis operations involving tables)
 

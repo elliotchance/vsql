@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 10.4, <routine invocation>
 //
-// Invoke an SQL-invoked routine.
+// This file contains the call of an SQL-invoked routine, such as a function in
+// an expression.
 //
 // There are no SQL-invoked routines (T321), so a RoutineInvocation is always a
 // built-in function (such as ABS or SUM) that's parsed with the same syntax,
@@ -10,7 +11,7 @@ module vsql
 // standard are the routines of the VSQL schema, so they can also be qualified
 // by its name, such as VSQL.GCD (see find_function_in).
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.12, Routines
 // ISO/IEC 9075-1:2023, 4.12.1, General routine information

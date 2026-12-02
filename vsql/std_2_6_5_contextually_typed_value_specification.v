@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.5, <contextually typed value specification>
 //
-// Specify a value whose data type is to be inferred from its context.
+// This file contains the values that get their data type from where they are,
+// such as NULL and DEFAULT.
 
 // ContextuallyTypedValueSpecification is a NULL or DEFAULT that takes its type
 // from the column it's assigned to.

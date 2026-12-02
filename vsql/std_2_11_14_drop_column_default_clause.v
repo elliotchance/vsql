@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.14, <drop column default clause>
 //
-// Drop the default clause from a column.
+// This file contains DROP DEFAULT, which removes the default of a column.
 
 struct DropColumnDefaultClause {}
 

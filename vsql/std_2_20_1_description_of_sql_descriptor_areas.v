@@ -2,8 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 20.1, Description of SQL descriptor areas
 //
-// Specify the identifiers, data types, and codes used in SQL item descriptor
-// areas.
+// This file contains the fields of an SQL descriptor area, and their data types
+// and codes.
 //
 // Feature B031, "Basic dynamic SQL", is only in an SQL-client module. The C
 // runtime keeps each SQL descriptor area in an SQL-connection (the
@@ -11,7 +11,7 @@ module vsql
 // its IRD), to bind its dynamic parameters and to get the values of its
 // columns.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.32.4, Dynamic SQL statements and descriptor areas
 

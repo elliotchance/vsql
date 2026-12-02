@@ -4,9 +4,10 @@ import strconv
 
 // ISO/IEC 9075-2:2023, 6.1, <data type>
 //
-// Specify a data type.
+// This file contains the data types: their names, lengths, precisions and
+// limits.
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.6.3.2, Character string types
 // ISO/IEC 9075-1:2023, 4.8.2, Descriptors relating to character sets

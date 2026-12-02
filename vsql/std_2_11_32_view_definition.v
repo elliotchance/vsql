@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.32, <view definition>
 //
-// Define a viewed table.
+// This file contains CREATE VIEW.
 //
 // ISO/IEC 9075-1:2023, 4.8.6, View definitions
 //

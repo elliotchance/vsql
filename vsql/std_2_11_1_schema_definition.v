@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.1, <schema definition>
 //
-// Define a schema.
+// This file contains CREATE SCHEMA.
 
 struct SchemaDefinition {
 	schema_name   Identifier

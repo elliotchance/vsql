@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 10.10, <sort specification list>
 //
-// Specify a sort order.
+// This file contains the sort keys of ORDER BY, which give the order of the
+// rows.
 
 struct SortSpecification {
 	expr   ValueExpression

@@ -4,13 +4,10 @@ import time
 
 // ISO/IEC 9075-2:2023, 17.4, <set constraints mode statement>
 //
-// If an SQL-transaction is currently active, then set the constraint mode for
-// that SQL-transaction in the current SQL-session. If no SQL-transaction is
-// currently active, then set the constraint mode for the next SQL-transaction
-// in the current SQL-session for the SQL-agent.
+// This file contains SET CONSTRAINTS, which sets the constraint modes of the
+// active SQL-transaction, or of the next SQL-transaction.
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.9.1, Constraint
-// checking.
+// ISO/IEC 9075-1:2023, 4.9.1, Constraint checking
 
 // The names are empty for ALL.
 struct SetConstraintsModeStatement {

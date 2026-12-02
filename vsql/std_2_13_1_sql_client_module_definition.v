@@ -2,13 +2,13 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 13.1, <SQL-client module definition>
 //
-// Define an SQL-client module.
+// This file contains the definition of an SQL-client module.
 //
 // "vsql module" compiles a module with LANGUAGE C (Feature B112, "Module
 // language C") into a C header and source file. Each <externally-invoked
 // procedure> becomes a C function that calls the SQL/CLI routines in libvsql.
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.4.4, SQL-client modules
 // ISO/IEC 9075-1:2023, 4.11, Modules

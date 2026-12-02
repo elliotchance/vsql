@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>
 //
-// Establish an SQL-session.
+// This file contains CONNECT, which starts an SQL-session.
 //
 // The <SQL-server name> is the path of a database file, or ":memory:". DEFAULT
 // is the default SQL-server of the Agent. The <connection user name> is checked,
@@ -13,7 +13,7 @@ import time
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 8.a and 8.b
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-2:2023, 4.44, SQL-connections
 // ISO/IEC 9075-2:2023, 4.45, SQL-sessions

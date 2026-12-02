@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 18.2, <set connection statement>
 //
-// Select an SQL-connection from the available SQL-connections.
+// This file contains SET CONNECTION, which selects the current SQL-connection.
 
 struct SetConnectionStatement {
 	// connection_name is none for DEFAULT.

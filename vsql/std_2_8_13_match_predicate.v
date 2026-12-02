@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.13, <match predicate>
 //
-// Specify a test for matching rows.
+// This file contains MATCH, which is true if a row matches a row of a subquery.
 
 // MatchPredicate is "x MATCH [UNIQUE] [SIMPLE | PARTIAL | FULL] (SELECT ...)".
 // The match_type is always given (SIMPLE when it's left out). It's never

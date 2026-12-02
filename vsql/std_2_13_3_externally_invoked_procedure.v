@@ -2,12 +2,11 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 13.3, <externally-invoked procedure>
 //
-// Define an externally-invoked procedure.
+// This file contains the PROCEDUREs of an SQL-client module.
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.10.3.5, Indicator
-// parameters.
+// ISO/IEC 9075-1:2023, 4.10.3.5, Indicator parameters
 //
-// The concepts are also described by:
+// The concepts are also in:
 //
 // ISO/IEC 9075-2:2023, 4.34, Externally-invoked procedures
 // ISO/IEC 9075-2:2023, 4.37, Host parameters

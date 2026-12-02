@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.15, <set column not null clause>
 //
-// Add a not null constraint to a column.
+// This file contains SET NOT NULL, which adds a NOT NULL constraint to a
+// column.
 
 struct SetColumnNotNullClause {}
 

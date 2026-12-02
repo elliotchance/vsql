@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>
 //
-// Specify a pattern-match comparison.
+// This file contains LIKE, which compares a string with a pattern.
 
 // CharacterLikePredicate for "LIKE" and "NOT LIKE", with an optional
 // "ESCAPE". It's also "ILIKE" and "NOT ILIKE" if insensitive is true, which is

@@ -4,12 +4,10 @@ import time
 
 // ISO/IEC 9075-2:2023, 19.5, <set catalog statement>
 //
-// Set the default catalog name for unqualified <schema name>s in
-// <preparable statement>s that are prepared in the current SQL-session by an
-// <execute immediate statement> or a <prepare statement> and in
-// <direct SQL statement>s that are invoked directly.
+// This file contains SET CATALOG, which sets the default catalog of the
+// SQL-session for a <schema name> without a catalog.
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.4.9.1, Catalogs.
+// ISO/IEC 9075-1:2023, 4.4.9.1, Catalogs
 
 struct SetCatalogStatement {
 	catalog_name ValueSpecification

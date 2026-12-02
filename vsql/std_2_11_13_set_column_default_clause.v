@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.13, <set column default clause>
 //
-// Set the default clause for a column.
+// This file contains SET DEFAULT, which sets the default of a column.
 
 struct SetColumnDefaultClause {
 	default_clause DefaultClause

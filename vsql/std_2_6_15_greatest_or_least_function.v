@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.15, <greatest or least function>
 //
-// Specify functions yielding the greatest or least value of its arguments.
+// This file contains GREATEST and LEAST, which return the largest or smallest
+// of their arguments.
 
 // GreatestOrLeastFunction is GREATEST(...) or LEAST(...), with at least two
 // arguments.

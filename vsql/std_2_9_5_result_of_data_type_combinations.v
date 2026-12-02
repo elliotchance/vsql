@@ -4,9 +4,8 @@ import math
 
 // ISO/IEC 9075-2:2023, 9.5, Result of data type combinations
 //
-// Specify the declared type of the result of certain combinations of values of
-// compatible data types, such as the rows of a VALUES or the arguments to
-// COALESCE.
+// This file finds the declared type of the result of values of compatible
+// types. Examples are the rows of a VALUES, and the arguments of COALESCE.
 
 const approximate_types = [SQLType.is_real, .is_double_precision]
 const fractional_types = [SQLType.is_numeric, .is_decimal]

@@ -3,10 +3,10 @@ module vsql
 // ISO/IEC 9075-2:2023, 10.8, <constraint name definition> and <constraint
 // characteristics>
 //
-// Specify the name of a constraint and its characteristics.
+// This file contains the CONSTRAINT name of a constraint, and its
+// characteristics (DEFERRABLE and INITIALLY DEFERRED).
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.8.5.4, Table
-// constraints.
+// ISO/IEC 9075-1:2023, 4.8.5.4, Table constraints
 
 // ConstraintCharacteristics are the <constraint characteristic>s of a
 // constraint (DEFERRABLE, NOT DEFERRABLE, INITIALLY DEFERRED or INITIALLY

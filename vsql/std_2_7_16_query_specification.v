@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 7.16, <query specification>
 //
-// Specify a table derived from the result of a <table expression>.
+// This file contains SELECT, which makes a table from a <table expression>.
 
 struct DerivedColumn {
 	expr      ValueExpression

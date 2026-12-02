@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>
 //
-// Specify transaction characteristics.
+// This file contains the transaction characteristics: the access mode, the
+// isolation level and the diagnostics size.
 //
 // The <diagnostics size> is the most conditions that are kept in Connection.warnings during the
 // SQL-transaction.

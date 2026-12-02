@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.11, <unique predicate>
 //
-// Specify a test for the absence of duplicate rows.
+// This file contains UNIQUE, which is true if a subquery has no duplicate rows.
 
 // UniquePredicate is "UNIQUE (SELECT ...)". It's never UNKNOWN.
 struct UniquePredicate {

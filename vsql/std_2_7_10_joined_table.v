@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 7.10, <joined table>
 //
-// Specify a table derived from a Cartesian product, inner join, or outer join.
+// This file contains the joins: INNER JOIN and the outer joins (LEFT, RIGHT and
+// FULL).
 
 struct JoinOperation {
 	left_columns  Columns

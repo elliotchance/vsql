@@ -5,7 +5,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.72, <sequence generator definition>
 //
-// Define an external sequence generator.
+// This file contains CREATE SEQUENCE.
 
 type SequenceGeneratorOption = SequenceGeneratorCycleOption
 	| SequenceGeneratorDataTypeOption

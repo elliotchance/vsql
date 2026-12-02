@@ -4,7 +4,8 @@ import time
 
 // ISO/IEC 9075-2:2023, 17.2, <set transaction statement>
 //
-// Set the characteristics of the next SQL-transaction for the SQL-agent.
+// This file contains SET TRANSACTION, which sets the characteristics of the
+// next SQL-transaction.
 //
 // LOCAL (Feature T251) sets the characteristics of the branch of the
 // SQL-transaction on this SQL-server (T262), before the branch is started. The

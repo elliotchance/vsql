@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.21, <drop identity property clause>
 //
-// Make an identity column a normal column.
+// This file contains DROP IDENTITY, which changes an identity column into a
+// usual column.
 
 struct DropIdentityPropertyClause {}
 

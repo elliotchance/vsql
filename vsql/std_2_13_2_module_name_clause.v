@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 13.2, <module name clause>
 //
-// Name an SQL-client module.
+// This file contains the MODULE clause, which gives the name of an SQL-client
+// module.
 
 // module_name_clause reads MODULE and the optional <SQL-client module name>.
 // The name isn't used, since the C functions are named after the procedures.

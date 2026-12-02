@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.45, <interval value function>
 //
-// Specify a function yielding a value of type interval.
+// This file contains ABS of an interval.
 //
 // The <interval absolute value function> is ABS of an interval, which is a
 // RoutineInvocation like ABS of a number (see compile_interval_abs).

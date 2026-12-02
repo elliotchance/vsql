@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.9, <quantified comparison predicate>
 //
-// Specify a quantified comparison.
+// This file contains the quantified comparisons, which compare a value with
+// ANY, SOME or ALL of the rows of a subquery.
 
 // QuantifiedComparisonPredicate is "x <op> ALL (SELECT ...)", or SOME (or ANY)
 // when all is false.

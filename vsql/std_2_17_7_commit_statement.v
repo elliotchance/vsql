@@ -4,7 +4,8 @@ import time
 
 // ISO/IEC 9075-2:2023, 17.7, <commit statement>
 //
-// Terminate the current SQL-transaction with commit.
+// This file contains COMMIT, which ends the current SQL-transaction and keeps
+// its changes.
 //
 // A COMMIT when there isn't an active SQL-transaction does nothing, even with
 // AND CHAIN. That's only with query (or autocommit), where a statement outside of

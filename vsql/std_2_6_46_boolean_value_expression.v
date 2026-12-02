@@ -2,11 +2,11 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>
 //
-// Specify a boolean value.
+// This file contains the boolean value expressions: AND, OR, NOT and IS.
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.6.3.4, Boolean type.
+// ISO/IEC 9075-1:2023, 4.6.3.4, Boolean type
 //
-// The concept is also described by:
+// The concept is also in:
 //
 // ISO/IEC 9075-2:2023, 4.6, Boolean types
 

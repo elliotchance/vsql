@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 17.6, <release savepoint statement>
 //
-// Destroy a savepoint.
+// This file contains RELEASE SAVEPOINT, which removes a savepoint.
 
 struct ReleaseSavepointStatement {
 	name string

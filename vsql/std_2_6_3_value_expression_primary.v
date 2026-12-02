@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.3, <value expression primary>
 //
-// Specify a value that is syntactically self-delimited.
+// This file contains the value expressions that have their own delimiters, such
+// as a column reference or an expression in parentheses.
 
 type ValueExpressionPrimary = NonparenthesizedValueExpressionPrimary
 	| ParenthesizedValueExpression

@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 7.4, <table expression>
 //
-// Specify a table or a grouped table.
+// This file contains the table expressions: FROM, WHERE, GROUP BY and HAVING.
 
 struct TableExpression {
 	from_clause   TableReference

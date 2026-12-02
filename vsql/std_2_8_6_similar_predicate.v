@@ -2,9 +2,10 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>
 //
-// Specify a character string similarity by means of a regular expression.
+// This file contains SIMILAR TO, which compares a string with a regular
+// expression.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.3.3.1, Regular expression syntaxes
 

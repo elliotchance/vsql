@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 4.28, SQL-schemas
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.4.9, Catalogs and schemas
 // ISO/IEC 9075-1:2023, 4.4.9.2, SQL-schemas

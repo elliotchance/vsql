@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.12, <alter column definition>
 //
-// Change a column and its definition.
+// This file contains ALTER COLUMN, which changes a column of a table.
 
 // SET DEFAULT, DROP DEFAULT, SET NOT NULL, DROP NOT NULL, SET DATA TYPE, DROP
 // IDENTITY, DROP EXPRESSION and the <alter identity column specification> are

@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.73, <alter sequence generator statement>
 //
-// Change the definition of an external sequence generator.
+// This file contains ALTER SEQUENCE.
 
 struct AlterSequenceGeneratorStatement {
 	name    Identifier

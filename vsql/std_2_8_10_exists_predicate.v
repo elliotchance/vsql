@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.10, <exists predicate>
 //
-// Specify a test for a non-empty set.
+// This file contains EXISTS, which is true if a subquery has a row.
 
 // ExistsPredicate is "EXISTS (SELECT ...)". It's never UNKNOWN.
 struct ExistsPredicate {

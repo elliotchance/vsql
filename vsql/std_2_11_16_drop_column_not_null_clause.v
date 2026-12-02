@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.16, <drop column not null clause>
 //
-// Drop a not null constraint on a column.
+// This file contains DROP NOT NULL, which removes the NOT NULL constraint of a
+// column.
 
 struct DropColumnNotNullClause {}
 

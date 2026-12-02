@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.4, <in predicate>
 //
-// Specify a quantified comparison.
+// This file contains IN.
 
 // InPredicate is "x IN (a, b, ...)" or, when there's a subquery,
 // "x IN (SELECT ...)".

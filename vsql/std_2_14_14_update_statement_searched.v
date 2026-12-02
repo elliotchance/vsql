@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 14.14, <update statement: searched>
 //
-// Update rows of a table.
+// This file contains UPDATE ... WHERE, which changes the rows of a table.
 
 struct UpdateStatementSearched {
 	table_name Identifier

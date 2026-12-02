@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.26, <drop table constraint definition>
 //
-// Destroy a constraint on a table.
+// This file contains DROP CONSTRAINT, which removes a constraint from a table.
 
 // The behavior is RESTRICT when it's not provided (the standard requires it),
 // like DROP TABLE.

@@ -2,8 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 4.29, Sequence generators
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.8.10, Sequence
-// generators.
+// ISO/IEC 9075-1:2023, 4.8.10, Sequence generators
 
 // A SEQUENCE definition, which is the sequence generator descriptor. The current
 // base value is current_value plus increment_by when the sequence is unused,

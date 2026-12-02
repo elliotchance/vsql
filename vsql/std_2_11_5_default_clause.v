@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.5, <default clause>
 //
-// Specify the default for a column, domain, or attribute.
+// This file contains the DEFAULT of a column.
 
 type DefaultOption = CurrentCatalog
 	| CurrentSchema

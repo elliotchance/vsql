@@ -4,7 +4,8 @@ import time
 
 // ISO/IEC 9075-2:2023, 14.8, <delete statement: positioned>
 //
-// Delete a row of a table.
+// This file contains DELETE ... WHERE CURRENT OF, which deletes the current row
+// of a cursor.
 
 struct DeleteStatementPositioned {
 	table_name Identifier

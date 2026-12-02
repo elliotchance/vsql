@@ -2,13 +2,13 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>
 //
-// Prepare a statement for execution.
+// This file contains PREPARE, which prepares a statement to execute later.
 //
 // In an SQL-client module (Feature B031, "Basic dynamic SQL"), each prepared
 // statement is a CLI statement that's prepared with SQLPrepare. The other <SQL
 // dynamic statement>s that use it are here too.
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-2:2023, 4.32, Dynamic SQL concepts
 // ISO/IEC 9075-2:2023, 4.41.7, Preparable and immediately executable SQL-statements

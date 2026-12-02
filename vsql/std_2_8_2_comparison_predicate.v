@@ -4,9 +4,9 @@ import strings
 
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>
 //
-// Specify a comparison of two row values.
+// This file contains the comparison operators, such as = and <.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.3.2, Comparison of character strings
 struct ComparisonPredicate {

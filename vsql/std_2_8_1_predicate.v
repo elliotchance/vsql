@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.1, <predicate>
 //
-// Specify a condition that can be evaluated to give a boolean value.
+// This file contains the predicates, which are conditions that give a boolean
+// value.
 
 type Predicate = BetweenPredicate
 	| CharacterLikePredicate

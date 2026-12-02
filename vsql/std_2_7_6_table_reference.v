@@ -2,9 +2,9 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 7.6, <table reference>
 //
-// Reference a table.
+// This file contains the table references in FROM.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.17.11, Range variables
 

@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.23, <drop column definition>
 //
-// Destroy a column of a base table.
+// This file contains DROP COLUMN, which removes a column from a base table.
 
 // The behavior is RESTRICT when it's not provided (the standard requires it),
 // like DROP CONSTRAINT.

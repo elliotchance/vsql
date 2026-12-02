@@ -1,14 +1,15 @@
-// flock_windows.c.v contains file locking functions for windows.
+// flock_windows.c.v contains the file locks for Windows (see flock_nix.c.v for
+// the other systems).
 
 module vsql
 
 import os
 import os.filelock
 
-// DataFileLock is the lock held on the database file while it's being read or
-// written. Windows locks are mandatory, so locking the database file itself
-// would also stop it being read and written through the other handle. Instead,
-// the lock is held on a separate file next to it.
+// DataFileLock is the lock that a connection holds while it reads or writes the
+// database file. Windows locks are mandatory. Thus a lock on the database file
+// also stops reads and writes through the other handle. Instead, the lock is on
+// a different file next to it (the database file name with ".lock").
 struct DataFileLock {
 mut:
 	lock filelock.FileLock
@@ -35,7 +36,7 @@ fn flock_unlock_shared(mut l DataFileLock, _ os.File, _ string) {
 fn lock_data_file(path string, mode filelock.LockMode) !filelock.FileLock {
 	lock_path := '${path}.lock'
 
-	// Make sure the file exists without truncating it.
+	// Make sure that the file exists, but do not truncate it.
 	mut file := os.open_append(lock_path) or {
 		return sqlstate_58030('unable to open ${lock_path}: ${err}')
 	}
@@ -47,10 +48,10 @@ fn lock_data_file(path string, mode filelock.LockMode) !filelock.FileLock {
 	return l
 }
 
-// SessionLock is a shared lock held on the session file for as long as a
-// connection is open. The operating system releases it when the process dies,
-// so a connection that can get it exclusively knows that it is the only
-// connection to the database.
+// SessionLock is a shared lock on the session file, which a connection holds
+// while it is open. The operating system releases the lock when the process
+// stops. Thus, if a connection can get an exclusive lock, it knows that it is
+// the only connection to the database.
 struct SessionLock {
 	path string
 mut:
@@ -58,7 +59,7 @@ mut:
 }
 
 fn session_lock(path string) !SessionLock {
-	// Make sure the file exists without truncating it.
+	// Make sure that the file exists, but do not truncate it.
 	mut file := os.open_append(path) or { return sqlstate_58030('unable to open ${path}: ${err}') }
 	file.close()
 
@@ -71,8 +72,8 @@ fn session_lock(path string) !SessionLock {
 	return l
 }
 
-// try_exclusive returns true if the lock was converted to an exclusive lock.
-// Use shared() to convert it back.
+// try_exclusive returns true if it changed the lock to an exclusive lock. Use
+// shared() to change it back.
 fn (mut l SessionLock) try_exclusive() !bool {
 	l.lock.release()
 	l.lock = filelock.new_file(l.path, mode: .exclusive)
@@ -92,9 +93,9 @@ fn (mut l SessionLock) shared() ! {
 	l.lock.acquire() or { return sqlstate_58030('cannot acquire session lock: ${err}') }
 }
 
-// remove_lock_files does nothing on Windows, which lets a file that's locked
-// be deleted, so a connection couldn't tell that its lock is on a deleted file.
-// The lock files are kept instead.
+// remove_lock_files does nothing on Windows, and the lock files stay. Windows
+// lets a program delete a file that has a lock, and then a connection cannot
+// know that its lock is on a deleted file.
 fn (mut conn CatalogConnection) remove_lock_files() {
 }
 
@@ -103,17 +104,18 @@ fn (mut l SessionLock) close() {
 	l.lock.release()
 }
 
-// IsolationLock is held on the isolation file by REPEATABLE READ and
-// SERIALIZABLE transactions, and by a statement that commits changes. See
-// isolation.v. The file is opened the first time it's locked, and is kept open
-// until close() so that each statement doesn't have to open it again.
+// IsolationLock is a lock on the isolation file. REPEATABLE READ and
+// SERIALIZABLE transactions hold it, and so does a statement that commits
+// changes (see isolation.v). vsql opens the file the first time that it locks
+// it, and keeps it open until close_file(). Thus each statement does not have
+// to open the file again.
 struct IsolationLock {
 	path string
 mut:
 	file  os.File
 	state IsolationLockState
-	// queue is the lock that's taken in turns to wait for this one, see
-	// acquire.
+	// queue is the lock that connections hold one at a time, to wait for this
+	// lock (see acquire).
 	queue &IsolationLock = unsafe { nil }
 }
 
@@ -123,8 +125,8 @@ struct C.OVERLAPPED {}
 fn C.LockFileEx(voidptr, u32, u32, u32, u32, &C.OVERLAPPED) bool
 fn C.UnlockFileEx(voidptr, u32, u32, u32, &C.OVERLAPPED) bool
 
-// try_lock gets the lock, which must not be held yet. It returns false if
-// another connection holds a lock that conflicts.
+// try_lock gets the lock. The connection must not hold the lock yet. It
+// returns false if another connection holds a lock that conflicts.
 fn (mut l IsolationLock) try_lock(state IsolationLockState) !bool {
 	fault_point('isolation_lock')!
 	if !l.file.is_opened {
@@ -133,7 +135,8 @@ fn (mut l IsolationLock) try_lock(state IsolationLockState) !bool {
 		}
 	}
 
-	// The whole file (and beyond) is locked, from the start.
+	// The lock starts at the start of the file, and its length is the maximum.
+	// Thus it locks the full file, and also the bytes after the end.
 	mut flags := u32(C.LOCKFILE_FAIL_IMMEDIATELY)
 	if state == .exclusive {
 		flags |= u32(C.LOCKFILE_EXCLUSIVE_LOCK)
@@ -148,7 +151,7 @@ fn (mut l IsolationLock) try_lock(state IsolationLockState) !bool {
 	return true
 }
 
-// release unlocks the lock, if it's held. The file stays open.
+// release unlocks the lock, if the connection holds it. The file stays open.
 fn (mut l IsolationLock) release() {
 	if l.state != .unlocked {
 		mut overlapped := C.OVERLAPPED{}
@@ -157,19 +160,19 @@ fn (mut l IsolationLock) release() {
 	l.state = .unlocked
 }
 
-// close_file closes the file, if it's open. The lock must be released first.
+// close_file closes the file, if it is open. Release the lock first.
 fn (mut l IsolationLock) close_file() {
 	l.file.close()
 }
 
 #include <io.h>
 
-// V's C for clang on Windows (such as llvm-mingw, which is used on ARM64)
-// doesn't include stdio.h, and defines _IONBF and _IOLBF itself, with values
-// that the Universal C Runtime rejects. V's runtime calls setvbuf with
-// _IONBF when it starts, which ends the program, or the program that loads
-// libvsql.dll. These are the values from stdio.h, which V's C only replaces if
-// they aren't defined.
+// On Windows, the C that V generates for clang (such as llvm-mingw, which is
+// for ARM64) does not include stdio.h. It defines _IONBF and _IOLBF itself,
+// with values that the Universal C Runtime does not accept. When V's runtime
+// starts, it calls setvbuf with _IONBF, and this stops the program (or the
+// program that loads libvsql.dll). These flags have the values from stdio.h.
+// V's C uses its own values only if they are not defined.
 #flag -D_IONBF=4 -D_IOLBF=64
 
 fn C._commit(int) int
@@ -180,9 +183,10 @@ fn C._commit(int) int
 fn C.timeBeginPeriod(u32) u32
 fn C.timeEndPeriod(u32) u32
 
-// begin_precise_sleep makes time.sleep() wake up within a millisecond, until
-// end_precise_sleep(). Otherwise, Windows only wakes a thread every 15.6ms, so
-// polling for a lock every millisecond is really every 15.6ms.
+// begin_precise_sleep makes time.sleep() precise to a millisecond, until
+// end_precise_sleep(). If not, Windows wakes a thread only each 15.6ms. Thus a
+// connection that waits for a lock, and tries again each millisecond, really
+// tries again each 15.6ms.
 fn begin_precise_sleep() {
 	C.timeBeginPeriod(1)
 }
@@ -191,22 +195,21 @@ fn end_precise_sleep() {
 	C.timeEndPeriod(1)
 }
 
-// fsync waits for the file to be written to the disk. It must be flushed first.
-// _commit() already asks the drive to write its cache, so ConnectionOptions.
-// full_fsync makes no difference.
+// fsync waits until the file is on the disk. Flush the file first. _commit()
+// already tells the drive to write its cache, so ConnectionOptions.full_fsync
+// has no effect.
 fn fsync(file os.File, path string, _ bool) ! {
 	if C._commit(file.fd) != 0 {
 		return sqlstate_58030('cannot fsync ${path}')
 	}
 }
 
-// fsync_dir does nothing on Windows, where changes to the entries of a
-// directory don't need to be synced separately.
+// fsync_dir does nothing on Windows. On Windows, vsql does not have to sync a
+// change to the entries of a directory.
 fn fsync_dir(_ string) ! {
 }
 
-// truncate_file changes the size of a file that is open. It must be flushed
-// first.
+// truncate_file changes the size of an open file. Flush the file first.
 fn truncate_file(file os.File, path string, len u64) ! {
 	if C._chsize_s(file.fd, len) != 0 {
 		return sqlstate_58030('cannot truncate ${path}')

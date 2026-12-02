@@ -1,7 +1,9 @@
-// pager.v contains the interface and implementation for a pager that stores
-// pages in memory or on disk.
+// pager.v contains the Pager interface, and the two pagers: MemoryPager keeps
+// the pages in memory, and FilePager keeps them in the database file.
 //
-// A new pager is created for each operation on the file. See btree.v.
+// Storage makes a new Btree for each operation on the file (see btree.v and
+// Storage.open). It keeps the same FilePager, and its cache, for the next
+// operation if no other connection changed the file.
 //
 // See https://github.com/elliotchance/vsql/issues/45.
 
@@ -10,10 +12,10 @@ module vsql
 import encoding.binary
 import os
 
-// A page that's given to store_page or append_page belongs to the pager, so it
-// must not be changed after that. So read_page can return the pager's own copy
-// of a page, which is only for reading. fetch_page returns a copy that can be
-// changed and stored again.
+// A page that a caller gives to store_page or append_page then belongs to the
+// pager, so do not change it after that. Thus read_page can return the copy of
+// the pager, which is only to read. fetch_page returns a copy that the caller
+// can change and store again.
 interface Pager {
 mut:
 	fetch_page(page_number int) !Page
@@ -23,36 +25,37 @@ mut:
 	total_pages() int
 	root_page() int
 	set_root_page(page_number int) !
-	// free_page puts a page that's no longer in the B-tree on the free list, so
-	// that append_page can use it again instead of adding a page to the end.
-	// The free list is a chain of kind_free pages, starting at first_free_page.
+	// free_page puts a page that is not in the B-tree now on the free list.
+	// Then append_page can use the page again, and does not add a page to the
+	// end. The free list is a chain of kind_free pages, which starts at
+	// first_free_page.
 	free_page(page_number int) !
 	first_free_page() int
-	// set_first_free_page starts the free list at page_number (-1 for none),
-	// once the free pages have been linked again. See Btree.shrink.
+	// set_first_free_page starts the free list at page_number (-1 for no free
+	// pages), after Btree.shrink links the free pages again.
 	set_first_free_page(page_number int)
-	// truncate removes the pages from total_pages to the end of the file,
-	// which must not be in the B-tree or on the free list. The file is made
-	// shorter when the statement is committed. See Btree.shrink.
+	// truncate removes the pages from total_pages to the end of the file.
+	// These pages must not be in the B-tree or on the free list. vsql makes
+	// the file shorter after the statement commits. See Btree.shrink.
 	truncate(total_pages int)
-	// replace_pages replaces all of the pages with pages (which are numbered
-	// from 0), and root as the root page. Any other pages are removed from the
-	// end of the file, and there are no free pages. See Storage.vacuum.
+	// replace_pages replaces all of the pages with pages (their numbers start
+	// at 0), and root becomes the root page. It removes the other pages from
+	// the end of the file, and there are no free pages. See Storage.vacuum.
 	replace_pages(pages []Page, root int) !
-	// discard forgets the pages changed by the current statement, because it
-	// failed. See Storage.discard_statement.
+	// discard forgets the pages that the current statement changed, because
+	// the statement failed. See Storage.discard_statement.
 	discard()
 }
 
 struct MemoryPager {
 mut:
-	// root_page is the starting page for a traversal. The root page may change
-	// as balancing happens on the tree.
+	// root_page is the page at the top of the B-tree, where each search starts.
+	// It can change when the B-tree splits or merges pages.
 	root_page int
 	pages     []Page
-	// dirty contains the pages changed by the current statement, which are
-	// only kept once the statement succeeds (see commit). total is the number
-	// of pages including these changes.
+	// dirty contains the pages that the current statement changed. The pager
+	// keeps them only if the statement is successful (see commit). total is
+	// the number of pages, with these changes.
 	dirty           map[int]Page
 	total           int
 	saved_root_page int
@@ -65,9 +68,9 @@ fn new_memory_pager() &MemoryPager {
 	return &MemoryPager{}
 }
 
-// A page is copied by fetch_page because the B-tree changes the data of a page
-// in place before storing it. It's not copied again by store_page and
-// append_page, because the page that's stored isn't changed after that.
+// fetch_page copies the page, because the B-tree changes the data of a page in
+// place before it stores it. store_page and append_page do not copy the page
+// again, because nothing changes a stored page.
 fn (mut p MemoryPager) fetch_page(page_number int) !Page {
 	return (p.read_page(page_number)!).clone()
 }
@@ -144,8 +147,8 @@ fn (mut p MemoryPager) replace_pages(pages []Page, root int) ! {
 
 // commit keeps the pages changed by the current statement.
 fn (mut p MemoryPager) commit() {
-	// Only the changed pages are replaced, rather than copying all of them,
-	// since a page that's stored is never changed in place.
+	// Replace only the pages that changed. Do not copy all of them, because
+	// nothing changes a stored page in place.
 	for p.pages.len < p.total {
 		p.pages << Page{}
 	}
@@ -171,27 +174,31 @@ struct FilePager {
 mut:
 	file        os.File
 	total_pages int
-	// dirty contains the pages that have been changed, which are only written
-	// to the file at the end of the statement, see wal_prepare.
+	// dirty contains the pages that changed. vsql writes them to the file only
+	// at the end of the statement (see wal_prepare).
 	dirty map[int][]u8
-	// root_page is the starting page for a traversal. The root page may change
-	// as balancing happens on the tree.
+	// root_page is the page at the top of the B-tree, where each search starts.
+	// It can change when the B-tree splits or merges pages.
 	root_page int
-	// cache keeps up to cache_size pages that were read from the file, so that
-	// reading them again doesn't read the file. The pager is only used while
-	// the file is locked, so the file can't change underneath it, and it's only
-	// used again by the next statement if no other connection changed the file
-	// in between (see Storage.open). cache_order is the page numbers in the order they were added (a ring
-	// starting at cache_next) so that the oldest one is removed when it's full.
+	// cache keeps a maximum of cache_size pages that the pager read from the
+	// file. Thus, if it reads them again, it does not read the file. vsql uses
+	// the pager only while the file has a lock, so the file cannot change
+	// during that time. The next statement uses the pager again only if no
+	// other connection changed the file before it (see Storage.open).
+	//
+	// cache_order is the page numbers in the order that the pager added them.
+	// It is a ring that starts at cache_next. When the cache is full, the
+	// pager removes the oldest page.
 	cache_size  int
 	cache       map[int][]u8
 	cache_order []int
 	cache_next  int
-	// undo has each page that the current statement changed as it was before
-	// the statement (or is in undo_new if it wasn't dirty), and the total
-	// pages and root page before it, so that discard can put back what was
-	// there before the statement. That's only more than nothing when a
-	// transaction keeps its pages until it ends, see Storage.prepare_commit.
+	// undo has each page that the current statement changed, as it was before
+	// the statement. If the page was not dirty, it is in undo_new instead.
+	// The other undo fields are the values from before the statement. Thus
+	// discard can put back the dirty pages from before the statement. There
+	// are such pages only when a transaction keeps its pages until it ends
+	// (see Storage.prepare_commit).
 	undo             map[int][]u8
 	undo_new         map[int]bool
 	undo_total_pages int
@@ -199,14 +206,14 @@ mut:
 	undo_free_page   int
 	// free is the first free page (see Pager.free_page), or -1 for none.
 	free int = -1
-	// file_total_pages is the number of pages in the file, which is less than
-	// total_pages while new pages haven't been written yet.
+	// file_total_pages is the number of pages in the file. It is less than
+	// total_pages until vsql writes the new pages.
 	file_total_pages int
 }
 
-// new_file_pager requires that the path already exists and has already been
-// initialized as a new database. cache_size is the number of pages to keep in
-// memory (see ConnectionOptions.cache_size), or 0 for none.
+// new_file_pager needs a file that already has a database (see
+// init_database_file). cache_size is the number of pages to keep in memory
+// (see ConnectionOptions.cache_size), or 0 to keep no pages.
 fn new_file_pager(mut file os.File, page_size int, root_page int, cache_size int) !&FilePager {
 	file.seek(0, .end) or { return sqlstate_58030('unable seek end: ${err}') }
 
@@ -216,8 +223,7 @@ fn new_file_pager(mut file os.File, page_size int, root_page int, cache_size int
 		file:             file
 		page_size:        page_size
 		root_page:        root_page
-		// The first page is reserved for header information. We do not include
-		// this in the pages.
+		// The header is before page 0, and it is not a page.
 		total_pages:      int((file_len - header_size) / i64(page_size))
 		file_total_pages: int((file_len - header_size) / i64(page_size))
 		cache_size:       cache_size
@@ -229,8 +235,8 @@ fn (mut p FilePager) fetch_page(page_number int) !Page {
 }
 
 fn (mut p FilePager) read_page(page_number int) !Page {
-	// Any read can fail, even of a page that's in memory, so that a test can
-	// fail a read wherever the page is.
+	// The fault is first, so a test can make each read fail. This includes a
+	// read of a page that is in memory.
 	fault_point('read_page')!
 
 	if data := p.dirty[page_number] {
@@ -241,8 +247,7 @@ fn (mut p FilePager) read_page(page_number int) !Page {
 		return page_view(data)
 	}
 
-	// The first page is reserved for header information. We do not include this
-	// in the pages.
+	// The header is before page 0.
 	p.file.seek(int(header_size) + (p.page_size * page_number), .start) or {
 		return sqlstate_58030('unable to seek: ${err}')
 	}
@@ -254,8 +259,8 @@ fn (mut p FilePager) read_page(page_number int) !Page {
 	return page_view(buf)
 }
 
-// cache_page keeps data (that was just read from the file) in the cache,
-// removing the oldest page if it's full.
+// cache_page keeps data (that the pager read from the file) in the cache. If
+// the cache is full, it removes the oldest page.
 fn (mut p FilePager) cache_page(page_number int, data []u8) {
 	if p.cache_size <= 0 {
 		return
@@ -279,13 +284,13 @@ fn (page Page) clone() Page {
 	}
 }
 
-// page_view is the page in buf (see Page.bytes), which shares its memory, so
-// buf must not be changed while the page is used.
+// page_view is the page in buf (see Page.bytes). The page and buf use the same
+// memory, so do not change buf while you use the page.
 fn page_view(buf []u8) Page {
 	return Page{
 		kind: buf[0]
 		used: binary.big_endian_u16_at(buf, 2)
-		// unsafe stops V from copying the slice.
+		// Without unsafe, V copies the slice.
 		data: unsafe { buf[page_header_size..] }
 	}
 }
@@ -313,8 +318,8 @@ fn (mut p FilePager) store_page(page_number int, page Page) ! {
 	p.dirty[page_number] = page.bytes()
 }
 
-// begin must be called at the start of each statement that changes the
-// database, so that discard knows what to put back.
+// begin starts each statement that changes the database. Call it at the
+// start of the statement, so that discard knows what to put back.
 fn (mut p FilePager) begin() {
 	p.undo = map[int][]u8{}
 	p.undo_new = map[int]bool{}
@@ -323,8 +328,8 @@ fn (mut p FilePager) begin() {
 	p.undo_free_page = p.free
 }
 
-// discard forgets the changes of the current statement. The pages that earlier
-// statements of the transaction changed are kept, see begin.
+// discard forgets the changes of the current statement. It keeps the pages
+// that earlier statements of the transaction changed (see begin).
 fn (mut p FilePager) discard() {
 	for page_number, _ in p.undo_new {
 		p.dirty.delete(page_number)
@@ -337,15 +342,16 @@ fn (mut p FilePager) discard() {
 	p.free = p.undo_free_page
 	p.begin()
 
-	// A page that was committed before (see wal_prepare) may be different to the
-	// cached one, which was read before it was changed.
+	// A page that a statement committed before (see wal_prepare) can be
+	// different from the page in the cache, which the pager read before the
+	// change.
 	p.cache = map[int][]u8{}
 	p.cache_order = []int{}
 	p.cache_next = 0
 }
 
-// committed is called once the dirty pages are in the file, so they're cached
-// as they are now.
+// committed puts the dirty pages in the cache, as they are now. Call it after
+// vsql writes the dirty pages to the file.
 fn (mut p FilePager) committed() {
 	for page_number, _ in p.dirty {
 		if page_number in p.cache {
@@ -358,9 +364,9 @@ fn (mut p FilePager) committed() {
 	p.file_total_pages = p.total_pages
 }
 
-// drop_dirty forgets every page that hasn't been written to the file, so it's
-// read from the file again, see Storage.drop_kept_pages. They're put back if
-// the statement fails, like any other change (see discard).
+// drop_dirty forgets each page that vsql did not write to the file. Thus the
+// next read of the page reads the file (see Storage.drop_kept_pages). If the
+// statement fails, discard puts the pages back, like each other change.
 fn (mut p FilePager) drop_dirty(root_page int, free_page int) {
 	for page_number, data in p.dirty {
 		if page_number !in p.undo && page_number !in p.undo_new {
@@ -385,8 +391,6 @@ fn (mut p FilePager) append_page(page Page) !int {
 		return page_number
 	}
 
-	// The first page is reserved for header information. We do not include this
-	// in the pages.
 	p.store_page(p.total_pages, page) or { return sqlstate_58030('unable to store page: ${err}') }
 	p.total_pages++
 
@@ -410,15 +414,15 @@ fn (mut p FilePager) first_free_page() int {
 	return p.free
 }
 
-// replace_pages only changes the pages in memory. The file is made shorter when
-// they're written, see wal_checkpoint.
 fn (mut p FilePager) set_first_free_page(page_number int) {
 	p.free = page_number
 }
 
-// truncate only changes the number of pages: the pages past it aren't written
-// (see wal_prepare), and the file is cut to it by wal_checkpoint. A page that's
-// cached past the end is forgotten, so a page added there later is read again.
+// truncate changes only the number of pages. vsql does not write the pages
+// after that number (see wal_prepare), and wal_checkpoint makes the file that
+// length. truncate also removes the pages after the end from the cache. Thus,
+// if a statement adds a page there later, the pager does not use an old page
+// from the cache.
 fn (mut p FilePager) truncate(total_pages int) {
 	for page_number, _ in p.cache {
 		if page_number >= total_pages {
@@ -428,6 +432,8 @@ fn (mut p FilePager) truncate(total_pages int) {
 	p.total_pages = total_pages
 }
 
+// replace_pages changes only the pages in memory. wal_checkpoint makes the file
+// shorter when it writes them.
 fn (mut p FilePager) replace_pages(pages []Page, root int) ! {
 	for i, page in pages {
 		p.store_page(i, page)!
@@ -437,8 +443,8 @@ fn (mut p FilePager) replace_pages(pages []Page, root int) ! {
 	p.free = -1
 }
 
-// new_free_page is a kind_free page that's followed on the free list by next
-// (-1 for none).
+// new_free_page is a kind_free page. On the free list, next is after it (-1 if
+// there is no next page).
 fn new_free_page(next int, page_size int) Page {
 	mut page := new_page(kind_free, page_size)
 	binary.big_endian_put_u32(mut page.data, u32(next))

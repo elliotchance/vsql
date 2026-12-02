@@ -1,5 +1,5 @@
-// key_order.v avoids sorting the rows for an ORDER BY when they're already read
-// in that order, by the PRIMARY KEY or an index.
+// key_order.v lets an ORDER BY use the order of the PRIMARY KEY or an index. If
+// vsql reads the rows in that order already, it does not sort them.
 
 module vsql
 
@@ -11,25 +11,34 @@ struct KeyOrderColumn {
 }
 
 // use_key_order is true when the rows of plan are already in the order of the
-// sort keys, so they don't need to be sorted. A table that would be read in
-// full is read through an index instead when that gives the order. The rows are
-// read in the order of a key when every sort key is a column of the table, in
-// the same order as the columns of the key, and the same direction (a PRIMARY
-// KEY is always ASC). A column of the key that's compared with = in the WHERE
-// clause has the same value in every row, so it can be skipped, or be a sort key
-// in either direction.
+// sort keys, so vsql does not have to sort them. If the plan reads the full
+// table, and an index has the order, use_key_order changes the plan to read
+// the index.
 //
-// A NULL is in the same place in an index as in an ORDER BY without a <null
-// ordering> (first for ASC and last for DESC), so a sort key with the other
-// <null ordering> isn't in the order of the key. Rows that are equal for every
-// sort key (peers) are in an implementation-dependent order, which is the order
-// of the rest of the key (and then the row).
+// The rows are in the order of a key when each sort key:
 //
-// ISO/IEC 9075-2:2023, 10.10, <sort specification list>, General Rules, 1
+// - Is a column of the table.
+// - Is in the same position as in the columns of the key.
+// - Has the same direction as its column in the key (a PRIMARY KEY is always
+//   ASC).
+//
+// A column of the key that the WHERE clause compares with = has the same value
+// in each row. Thus the sort keys can skip it, or it can be a sort key in
+// either direction.
+//
+// The default <null ordering> is implementation-defined. In vsql, a NULL is
+// before all other values, as in an index: NULLS FIRST for ASC and NULLS LAST
+// for DESC. Thus a sort key with the other <null ordering> is not in the order
+// of the key. The order of peers (rows that are equal for each sort key) is
+// implementation-dependent. Here it is the order of the remaining columns of
+// the key (and then the row).
+//
+// ISO/IEC 9075-2:2023, 10.10, <sort specification list>, Syntax Rules, 3
+// ISO/IEC 9075-2:2023, 10.10, <sort specification list>, General Rules, 1.c and 1.i
 fn use_key_order(mut plan Plan, order []SortSpecification, result_columns map[string][]ValueExpression, params map[string]Value, mut conn Connection) bool {
-	// Only the rows of one table are read, and they're still the rows of the
-	// table (not groups) when they're sorted. A query specification always has
-	// an operation that reads its rows.
+	// The plan must read the rows of only one table, and the sort must get
+	// the rows of the table (not groups). A query specification always has an
+	// operation that reads its rows, so operations[0] exists.
 	for operation in plan.operations[1..] {
 		if operation !is WhereOperation && operation !is DistinctOperation {
 			return false
@@ -68,10 +77,11 @@ fn use_key_order(mut plan Plan, order []SortSpecification, result_columns map[st
 	return false
 }
 
-// sort_key_column is the name of the column of table that the sort key is, if
-// it's only a column reference. A name that's a column of the result is that
-// column's expression (see set_result_columns). The name can't be ambiguous,
-// that's already an error when the sort key is compiled.
+// sort_key_column is the name of the column of table that is the sort key, if
+// the sort key is only a column reference. If the name is a column of the
+// result, it is the expression of that column (see set_result_columns). The
+// name cannot be ambiguous, because the compiler already returns an error for
+// that.
 fn sort_key_column(spec SortSpecification, table Table, result_columns map[string][]ValueExpression, conn &Connection) ?string {
 	mut column := value_column_reference(spec.expr)?
 	if column.entity_name == '' && column.custom_id == '' {
@@ -115,9 +125,10 @@ fn value_column_reference(expr ValueExpression) ?Identifier {
 	}.column_reference()
 }
 
-// is_key_order is true when the rows in the order of the key_columns are also
-// in the order of the sort keys, which are the columns. equal_columns are the
-// positions of the key_columns that have the same value in every row.
+// is_key_order is true when the rows in the order of key_columns are also in
+// the order of the sort keys. columns are the columns of the sort keys.
+// equal_columns are the positions of the key_columns that have the same value
+// in each row.
 fn is_key_order(order []SortSpecification, columns []string, key_columns []KeyOrderColumn, equal_columns []int) bool {
 	if key_columns.len == 0 {
 		return false
@@ -159,8 +170,8 @@ fn (o &KeyOperation) order_columns() []KeyOrderColumn {
 	return o.table.primary_key.map(KeyOrderColumn{it, false})
 }
 
-// equal_columns are the positions of the columns of the key that are compared
-// with = in the WHERE clause, so every row has the same value for them.
+// equal_columns are the positions of the columns of the key that the WHERE
+// clause compares with =. Each row has the same value for these columns.
 fn (o &KeyOperation) equal_columns() []int {
 	mut columns := []int{}
 	for condition in o.conditions {
@@ -179,9 +190,10 @@ struct KeyOrderRead {
 	key   ?&KeyOperation
 }
 
-// key_order_read is none when the first operation doesn't read the rows of a
-// table (or reads a subquery). It's a separate function so the operation isn't
-// borrowed when use_key_order replaces it.
+// key_order_read is none when the first operation does not read the rows of a
+// table (or reads a subquery). It is a different function from use_key_order,
+// so that use_key_order can replace the operation (V does not let a function
+// replace a value that it borrowed).
 fn key_order_read(mut plan Plan) ?KeyOrderRead {
 	mut operation := &plan.operations[0]
 	if mut operation is TableOperation {

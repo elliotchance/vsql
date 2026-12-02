@@ -17,3 +17,6 @@ time zone displacement, time zone displacements | tn
 
 # DESC in CREATE INDEX and ORDER BY.
 descending order | tn
+
+# Spaces at the end of a string, which a comparison (PAD SPACE) ignores.
+trailing space, trailing spaces | tn

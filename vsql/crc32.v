@@ -1,9 +1,9 @@
 module vsql
 
 // crc32_tables are the tables of crc32_update, which reads 8 bytes at a time
-// ("slicing-by-8"). The first 256 are the usual table of the IEEE polynomial,
-// and each next 256 are for a byte that's one more byte before the end of the
-// 8.
+// ("slicing-by-8"). There are 8 tables of 256 values. Table k is for a byte
+// that has k more bytes after it, in the 8 bytes. Thus table 0 is the usual
+// table of the IEEE polynomial, and it is also the table for one byte.
 const crc32_tables = new_crc32_tables()
 
 fn new_crc32_tables() []u32 {
@@ -25,9 +25,10 @@ fn new_crc32_tables() []u32 {
 	return t
 }
 
-// crc32_update returns the CRC-32 (IEEE) of data, continuing from crc (which is
-// 0 to start). It's the same as hash.crc32, but reads 8 bytes at a time instead
-// of one, since every page that's written is checked (see wal_checksum).
+// crc32_update returns the CRC-32 (IEEE) of data. crc is the CRC-32 of the
+// data before it, or 0 if there is no data before it. The result is equal to
+// hash.crc32. But crc32_update reads 8 bytes at a time instead of one, because
+// vsql calculates a checksum for each page that it writes (see wal_checksum).
 @[direct_array_access]
 fn crc32_update(crc u32, data []u8) u32 {
 	mut c := ~crc

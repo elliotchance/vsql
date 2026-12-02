@@ -3,12 +3,15 @@ module vsql
 import os
 import rand
 
-// Rows that are deleted leave their pages empty (or less than a quarter full),
-// which are put on the free list and used again (see Btree.store_leaf), so the
-// file stops growing when the rows are deleted and others are added. That's
-// true whether the new rows have the same keys as the deleted ones, keys that
-// come after them, or keys in a random order, and when some of the old rows
-// are kept.
+// When a statement deletes rows, their pages become empty (or less than a
+// quarter full). vsql puts these pages on the free list and uses them again
+// (see Btree.store_leaf). Thus, if rows are deleted and other rows are added,
+// the file does not continue to get larger. This is true in these conditions:
+//
+// - The new rows have the same keys as the deleted rows.
+// - The new rows have keys after the deleted rows.
+// - The new rows have keys in a random order.
+// - Some of the old rows stay.
 fn test_page_reuse() ! {
 	rows := 1000
 	rounds := 12
@@ -25,7 +28,7 @@ fn test_page_reuse() ! {
 		mut used := map[int]bool{}
 		for round in 0 .. rounds {
 			if pattern == 'kept' {
-				// Every 10th row is kept, so the old pages are never empty.
+				// Each 10th row stays, so the old pages are never empty.
 				db.query('DELETE FROM t WHERE round < ${round} AND MOD(id, 10) <> 0')!
 			} else {
 				db.query('DELETE FROM t WHERE round < ${round}')!
@@ -61,12 +64,15 @@ fn test_page_reuse() ! {
 		assert count == expected, pattern
 		db.close()
 
-		// Keys in a random order split pages that aren't full, so the pages
-		// are less full than the first rounds, until it settles (about 9% more
-		// pages than the third round, from the 11th round to at least the
-		// 40th).
+		// With keys in a random order, a new row often goes into the middle of a
+		// full page. The page then becomes two pages that are each approximately
+		// half full (see split_objects). Thus the pages have less data than in
+		// the first rounds, until the number of pages becomes stable. From the
+		// 11th round to at least the 40th, there are approximately 9% more pages
+		// than in the third round.
 		if pattern == 'kept' {
-			// Only the kept rows (100 a round, about 5 pages) need more pages.
+			// Only the rows that stay (100 each round, approximately 5 pages)
+			// need more pages.
 			assert sizes.last() - sizes[2] < (rounds - 3) * 10 * 4096, '${pattern}: ${sizes}'
 		} else {
 			assert sizes.last() <= sizes[2] * 11 / 10, '${pattern}: ${sizes}'
@@ -76,8 +82,8 @@ fn test_page_reuse() ! {
 	}
 }
 
-// A page that's freed is the next one that's added, in the order that they're
-// freed (newest first), for the pages of a file or in memory.
+// The next page that vsql adds is the page that it put on the free list last
+// (the newest first). This is the same for a file and for memory.
 fn test_free_page_list() ! {
 	mut pager := new_memory_pager()
 	for _ in 0 .. 3 {

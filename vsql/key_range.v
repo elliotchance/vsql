@@ -1,34 +1,36 @@
-// key_range.v uses the PRIMARY KEY to read only the rows of a table that the
-// WHERE clause can be true for.
+// key_range.v uses the PRIMARY KEY or an index to read only the rows of a table
+// that the WHERE clause can be true for.
 
 module vsql
 
-// A KeyCondition is a condition of the WHERE clause that compares a column of
-// a key (the PRIMARY KEY or an index) with a value that's the same for every
-// row, such as "id >= 10" (or "10 <= id"). The conditions narrow down the rows
-// that are read. The WHERE clause is still applied to each of them, except for
-// the parts that the range is known to cover exactly (see covered_factors).
+// A KeyCondition is a condition of the WHERE clause that compares a column of a
+// key (the PRIMARY KEY or an index) with a value. The value is the same for
+// each row, such as 10 in "id >= 10" (or "10 <= id"). The conditions decrease
+// the number of rows that vsql reads. vsql still applies the WHERE clause to
+// each of these rows, except for the parts that the range covers exactly (see
+// covered_factors).
 struct KeyCondition {
 	// column is the position of the column in the key.
 	column int
-	// op is how the column compares with the value, it's never not_equal.
+	// op is how the column compares with the value. It is never not_equal.
 	op    ComparisonOperator
 	value CompileResult
-	// text is how the condition is shown by EXPLAIN.
+	// text is how EXPLAIN shows the condition.
 	text string
-	// factor is the position of the part of the AND that it's from.
+	// factor is the position of the part of the AND that has the condition.
 	factor int
-	// exact is true when the value is known (before any rows are read) to be
-	// usable in the key exactly, see is_exact_key_value.
+	// exact is true when vsql knows (before it reads rows) that the key can
+	// use the value exactly (see is_exact_key_value).
 	exact bool
 }
 
 // key_operation reads only the rows of a table that the WHERE clause can be
-// true for (see best_key_operation), and knows which parts of it are covered
-// (see covered_factors).
+// true for (see best_key_operation). It knows which parts of the WHERE clause
+// the range covers (see covered_factors).
 //
-// base_table is the stored table and table is how the query names it, which is
-// different with a correlation name, such as "t AS x (a, b)".
+// base_table is the stored table, and table is the table as the query names
+// it. They are different when the query uses a correlation name, such as "t AS
+// x (a, b)".
 fn key_operation(body QuerySpecification, base_table Table, table Table, params map[string]Value, mut conn Connection) ?&KeyOperation {
 	where := body.table_expression.where_clause or { return none }
 	factors := and_factors(where)
@@ -40,15 +42,15 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 }
 
 // best_key_operation reads only the rows of a table that the conditions in
-// factors can be true for, using the PRIMARY KEY or an index, whichever has the
-// most leading columns compared with = (and then a range on the next column).
-// The PRIMARY KEY is used when they're the same, then the index that's first by
-// name. It's none when neither can be used, because there is no condition on the
-// first column of any of them.
+// factors can be true for. It uses the PRIMARY KEY or the index that has the
+// best key_score: the most leading columns that a condition compares with =
+// (and then a range on the next column). If two scores are equal, it uses the
+// PRIMARY KEY, then the index with the first name in alphabetical order. The
+// result is none when no key has a condition on its first column.
 //
-// A value that a column is compared with can only use the columns of
-// value_tables, which are the other tables of a join (see JoinOperation). They
-// come from the row that's passed to KeyOperation.read.
+// The value that a condition compares a column with can use only the columns
+// of value_tables. These are the other tables of a join (see JoinOperation),
+// and their values come from the row that the join gives to KeyOperation.read.
 fn best_key_operation(factors []BooleanTest, base_table Table, table Table, value_tables map[string]&Table, params map[string]Value, mut conn Connection) ?&KeyOperation {
 	if factors.len == 0 {
 		return none
@@ -79,8 +81,9 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 	return best
 }
 
-// and_factors are the parts of a condition when it's one or more conditions
-// joined by AND. Otherwise, there are none, since any row can be true for an OR.
+// and_factors are the parts of a condition, when the condition is one or more
+// conditions with AND between them. If the condition has an OR, there are no
+// parts, because each row can be true for an OR.
 fn and_factors(condition BooleanValueExpression) []BooleanTest {
 	if _ := condition.expr {
 		return []
@@ -115,11 +118,11 @@ fn key_conditions_of(factors []BooleanTest, base_table Table, table Table, key_c
 	return conditions
 }
 
-// key_score is how good the conditions are for finding rows with a key: two for
-// each leading column of the key that's compared with =, and one more if the
-// next column has a range. It's 0 when there is no condition for the first
-// column, since the key is in the order of the first column, so it can't be
-// used.
+// key_score shows how well the conditions find rows with a key. The score is
+// two for each leading column of the key that a condition compares with =. If
+// the next column has a range, the score is one more. It is 0 when there is no
+// condition for the first column. The key is in the order of the first column,
+// so without that condition, the key cannot find the rows.
 fn key_score(conditions []KeyCondition) int {
 	mut score := 0
 	for column := 0; conditions.any(it.column == column); column++ {
@@ -184,11 +187,11 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 }
 
 // key_condition is "column op value", if column is one of key_columns (a column
-// of the PRIMARY KEY or an index) and value doesn't depend on the row. The value
-// can be any expression that doesn't refer to a column (including an outer
-// reference), such as a literal, a parameter or "1 + 2", except a column of
-// value_tables. The types must be comparable, otherwise the WHERE clause (or
-// join condition) has to raise the error, even if no rows would be read.
+// of the PRIMARY KEY or an index) and value does not depend on the row. The
+// value can be an expression such as a literal, a parameter or "1 + 2". It
+// cannot refer to a column (also an outer reference), except a column of
+// value_tables. The types must be comparable. If they are not, the WHERE clause
+// (or join condition) must raise the error, even if vsql reads no rows.
 fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator, value_side RowValueConstructorPredicand, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, params map[string]Value, mut conn Connection) ?KeyCondition {
 	column := new_column_identifier(column_side.pstr(params)) or { return none }
 	if column.custom_id != '' || !column.is_column_of_table(conn, table) {
@@ -211,8 +214,8 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		return none
 	}
 
-	// Without the scopes of the queries that contain this one, a column of
-	// another query is an unknown column rather than an outer reference.
+	// Remove the scopes of the queries that contain this query. Then a column
+	// of a different query is an unknown column, not an outer reference.
 	subquery_scopes := conn.subquery_scopes
 	subquery_tables := conn.subquery_tables.clone()
 	conn.subquery_scopes = []
@@ -221,8 +224,9 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		conn.subquery_tables = subquery_tables
 	}
 
-	// A table with no columns makes any column an unknown column, rather than
-	// one that's only looked up in the row when it's evaluated.
+	// With a table that has no columns, each column is an unknown column. If
+	// not, the compiler accepts the column, and looks for it in the row only
+	// when it evaluates the value.
 	mut c := Compiler{
 		conn:                   conn
 		params:                 params
@@ -249,28 +253,28 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 	}
 }
 
-// is_exact_key_value is true when the value is always used by key_range, and
-// comparing its key with the key of the column gives the same result as
-// comparing the values. That's only when it's a constant integer (so it has the
-// same value when the rows are read, and doesn't raise an error) that the
-// column, also an integer, can hold. Integers are compared exactly as 64-bit
-// integers, whereas other types can be rounded (such as a BIGINT compared with
-// a DOUBLE PRECISION), or compared differently than their keys (such as with
-// trailing spaces).
+// is_exact_key_value is true when key_range always uses the value, and a
+// comparison of the keys gives the same result as a comparison of the values.
+// This is true only for a constant integer that the column (also an integer)
+// can hold. A constant has the same value when vsql reads the rows, and does
+// not raise an error. vsql compares integers exactly, as 64-bit integers. It
+// can round values of other types (such as a BIGINT compared with a DOUBLE
+// PRECISION), and their keys can compare differently from their values (such
+// as with trailing spaces).
 fn is_exact_key_value(mut conn Connection, value CompileResult, typ Type, params map[string]Value) bool {
 	integers := [SQLType.is_smallint, .is_integer, .is_bigint]
 	if !value.constant || typ.typ !in integers || value.typ.typ !in integers {
 		return false
 	}
 
-	// NULL isn't exact either, since it's not equal to itself.
+	// NULL is not exact, because it is not equal to itself.
 	v := value.run(mut conn, Row{}, params) or { return false }
 	exact_cast(mut conn, v, typ) or { return false }
 
 	return true
 }
 
-// is_key_comparable is true when a value of type b can be compared with a
+// is_key_comparable is true when vsql can compare a value of type b with a
 // column of type a (see compare).
 fn is_key_comparable(a SQLType, b SQLType) bool {
 	if a.is_datetime() && b.is_datetime() {
@@ -280,8 +284,8 @@ fn is_key_comparable(a SQLType, b SQLType) bool {
 	return comparable_types(a, b)
 }
 
-// reverse is the operator when the sides are swapped, so that "10 < id" is
-// "id > 10".
+// reverse is the operator when the two sides change positions. For example,
+// "10 < id" becomes "id > 10".
 fn (op ComparisonOperator) reverse() ComparisonOperator {
 	return match op {
 		.less_than { .greater_than }
@@ -292,8 +296,8 @@ fn (op ComparisonOperator) reverse() ComparisonOperator {
 	}
 }
 
-// A KeyOperation reads the rows of a table that are in the range of its
-// PRIMARY KEY, or an index, that the conditions allow.
+// A KeyOperation reads the rows of a table that are in a range of the PRIMARY
+// KEY (or an index). The conditions give the range.
 struct KeyOperation {
 	table Table
 	// index is none for the PRIMARY KEY.
@@ -302,7 +306,7 @@ struct KeyOperation {
 	params     map[string]Value
 mut:
 	conn &Connection
-	// covered is set by key_operation, see covered_factors.
+	// key_operation sets covered (see covered_factors).
 	covered []bool
 }
 
@@ -325,15 +329,19 @@ fn (o &KeyOperation) str() string {
 	return '${columns} RANGE ${o.conditions.map(it.text).join(' AND ')}'
 }
 
-// covered_factors are true for each of the factors (the parts of the AND that
-// the conditions came from) that every row read is known to be true for, so
-// they don't need to be checked again. That's when each condition of the factor
-// (BETWEEN has two) is exact, and is used for the range in the same way by
-// key_range: every column before it in the key is compared with = (the last =
-// of the column, which is the one that's used), and it's the last = of its
-// column, or a >= or <= of the first column that isn't compared with =. A
-// condition with > or < can't be covered, because the bound is part of the
-// range.
+// covered_factors are true for each factor (a part of the AND that has
+// conditions) that is true for each row that the operation reads. Thus the
+// WHERE clause does not have to examine these factors again. A factor is
+// covered when each of its conditions (BETWEEN has two) is exact, and key_range
+// uses it for the range as follows:
+//
+// - A condition compares each column before its column in the key with =.
+//   key_range uses the last = of each column.
+// - The condition is the last = of its column, or a >= or <= of the first
+//   column that no condition compares with =.
+//
+// A condition with > or < is never covered, because the range includes the
+// bound.
 fn (o &KeyOperation) covered_factors(factors []BooleanTest) []bool {
 	key_len := if index := o.index { index.columns.len } else { o.table.primary_key.len }
 	mut used := []bool{len: o.conditions.len}
@@ -376,8 +384,9 @@ fn (o &KeyOperation) covered_factors(factors []BooleanTest) []bool {
 	return covered
 }
 
-// key_conditions_len is how many conditions key_conditions has for a factor when
-// all of it is a condition of the key: two for BETWEEN, otherwise one.
+// key_conditions_len is the number of conditions that key_conditions has for a
+// factor, when all of the factor is a condition of the key. It is two for
+// BETWEEN, and one for all other conditions.
 fn key_conditions_len(test BooleanTest) int {
 	primary := *test.expr
 	predicate := match primary {
@@ -396,13 +405,13 @@ fn (mut o KeyOperation) execute(_ []Row) ![]Row {
 	return o.read(Row{})
 }
 
-// read is the same as execute, except that the values of the conditions can use
-// the columns of row (see best_key_operation).
+// read is the same as execute, but the values of the conditions can use the
+// columns of row (see best_key_operation).
 //
 // With an index, the rows are in the order of the index. An entry is visible
-// when the version of the row that it was written for is, so the row has a
-// visible version. Entries that aren't visible are skipped, because the version
-// of the row that is visible has a different entry (or none).
+// when the version of the row that it is for is visible. Thus the row has a
+// visible version. read skips the entries that are not visible, because the
+// visible version of the row has a different entry (or no entry).
 fn (mut o KeyOperation) read(row Row) ![]Row {
 	mut key_columns := []KeyColumn{}
 	mut prefix := row_key_prefix(o.table.id)
@@ -448,7 +457,7 @@ fn (mut o KeyOperation) read(row Row) ![]Row {
 	return rows
 }
 
-// read_rows are the visible rows from min to max, which only includes max when
+// read_rows are the visible rows from min to max. They include max only when
 // include_max is true.
 fn (o &KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max []u8, include_max bool) ![]Row {
 	mut rows := []Row{}
@@ -471,8 +480,9 @@ fn (o &KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max []u8
 	return rows
 }
 
-// key_operation_columns are the columns of a table read by a KeyOperation. EXPLAIN only shows (pretty) the names, without the table,
-// because the full names would make the output extra verbose.
+// key_operation_columns are the columns of a table that a KeyOperation reads.
+// EXPLAIN (pretty) shows only the names of the columns, without the table,
+// because the full names make the output too long.
 fn key_operation_columns(table Table, pretty bool) Columns {
 	mut columns := []Column{}
 	for column in table.result_columns() {
@@ -492,17 +502,17 @@ fn key_operation_columns(table Table, pretty bool) Columns {
 	return columns
 }
 
-// A KeyColumn is how a column of a key is encoded. The value of a nullable
-// column (of an index) starts with a byte that's 1 (0 is NULL), and every byte
-// of a desc column is flipped, see Index.entry_key.
+// A KeyColumn is how a key encodes a column. The value of a nullable column (of
+// an index) starts with the byte 1 (0 is NULL). Each bit of a desc column is
+// inverted (see Index.entry_key).
 struct KeyColumn {
 	typ      Type
 	nullable bool
 	desc     bool
 }
 
-// part is the start of the key of the column for a value that's already been
-// written with write_key_value (or empty, for the first value that isn't NULL).
+// part is the start of the key of the column, for a value that write_key_value
+// encoded (or an empty value, for the first value that is not NULL).
 fn (c KeyColumn) part(value []u8) []u8 {
 	mut part := if c.nullable { [u8(1)] } else { []u8{} }
 	part << value
@@ -515,21 +525,24 @@ fn (c KeyColumn) part(value []u8) []u8 {
 	return part
 }
 
-// key_range is the first key to read and the key after the last one, of the
-// keys that start with prefix. The key after (from next_key) can be the key of
-// a row, such as the next INTEGER of a PRIMARY KEY, so it isn't read (an index
-// entry is always longer, since it ends with the row ID). Each column of the
-// key that's compared with = adds its value to the start of every key in the
-// range, until a column that isn't, which can have a lower and upper bound. The
-// range can include rows that the conditions aren't true for (such as the row
-// with a value that's equal to the bound of "<"), so the WHERE clause is still
-// applied, except for what covered_factors says the range covers. A column with
-// a lower or upper bound never includes NULL, because a comparison with NULL is
-// never true.
+// key_range is the first key to read, and the key after the last key, of the
+// keys that start with prefix. vsql does not read the key after the last key
+// (from next_key). That key can be the key of a row, such as the next INTEGER
+// of a PRIMARY KEY. (An index entry is always longer, because it ends with the
+// row ID.)
 //
-// The values of the conditions can use the columns of row. It's none when one
-// of them is NULL, since no row can be true for that condition, so none need to
-// be read.
+// Each column of the key that a condition compares with = adds its value to
+// the start of each key in the range. The first column that has no = can have
+// a lower bound and an upper bound. The range can include rows that the
+// conditions are not true for (such as the row with a value that is equal to
+// the bound of "<"). Thus vsql still applies the WHERE clause, except for the
+// parts that covered_factors says the range covers. A column with a lower or
+// upper bound never includes NULL, because a comparison with NULL is never
+// true.
+//
+// The values of the conditions can use the columns of row. The result is none
+// when one of the values is NULL. Then no row can be true for that condition,
+// so vsql does not have to read rows.
 fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8, columns []KeyColumn, conditions []KeyCondition) ?([]u8, []u8) {
 	mut key := prefix.clone()
 	mut min := []u8{}
@@ -595,11 +608,11 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 	return key, next_key(key)
 }
 
-// key_value_bytes is the value encoded like the column in the key (see
-// write_key_value), if it can be used. A condition is ignored (as if it wasn't
-// there) if the column can't hold the value exactly, such as 1.5 for an
-// INTEGER, or a number that's too big. The WHERE clause still decides which rows
-// are returned.
+// key_value_bytes is the value, encoded as the key encodes the column (see
+// write_key_value). If the column cannot hold the value exactly, such as 1.5
+// for an INTEGER or a number that is too large, the result is none. Then
+// key_range ignores the condition, and the WHERE clause still selects the rows
+// to return.
 fn key_value_bytes(mut conn Connection, value Value, typ Type) ?[]u8 {
 	stored := exact_cast(mut conn, value, typ) or { return none }
 	mut buf := new_empty_bytes()
@@ -609,7 +622,7 @@ fn key_value_bytes(mut conn Connection, value Value, typ Type) ?[]u8 {
 }
 
 // exact_cast is the value as the type of the column, or an error if the column
-// can't hold the value exactly.
+// cannot hold the value exactly.
 fn exact_cast(mut conn Connection, value Value, typ Type) !Value {
 	stored := cast(mut conn, '', value, typ)!
 	if compare(conn, stored, value)! != .is_equal {
@@ -619,9 +632,9 @@ fn exact_cast(mut conn Connection, value Value, typ Type) !Value {
 	return stored
 }
 
-// next_key is the first key after every key that starts with key. Every key
-// starts with the prefix of its type of object (such as "R"), so it's never all
-// 0xff bytes.
+// next_key is the first key after all of the keys that start with key. Each key
+// starts with the prefix of its kind of object (such as "R"), so a key is never
+// all 0xff bytes.
 fn next_key(key []u8) []u8 {
 	mut end := key.len - 1
 	for key[end] == 255 {

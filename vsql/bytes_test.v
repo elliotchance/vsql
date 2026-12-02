@@ -2,8 +2,8 @@ module vsql
 
 import math
 
-// Numbers must be stored big-endian on every platform, so these check the
-// exact bytes and that each value reads back the same.
+// Numbers must be big-endian on all platforms. These tests examine the exact
+// bytes, and make sure that each value is the same when it is read again.
 fn test_bytes_are_big_endian() {
 	mut b := new_empty_bytes()
 	b.write_u8(0xab)

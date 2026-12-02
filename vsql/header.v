@@ -8,22 +8,24 @@ import os
 // the file. The header is always this size, regardless of the page size.
 const header_size = 4096
 
-// header_magic identifies a vsql database file. It's always the first 8 bytes
-// of the file. The \r\n, \x1a and \n catch files that have been damaged by
-// line ending conversion or read as text.
+// header_magic identifies a vsql database file. It is always the first 8 bytes
+// of the file. The \r\n, \x1a and \n find files that a conversion of line
+// endings damaged, or that a program read as text.
 const header_magic = 'vsql\r\n\x1a\n'.bytes()
 
 // file_format_version is the newest version of the file format that this
 // version of vsql can read and write. See "Compatibility" in the "File Format"
 // docs for how it relates to the read and write versions in the header.
-// Version 2 added indexes (see index_file_format_version), version 3 added the
-// snapshots of REPEATABLE READ transactions (see snapshot_file_format_version),
-// and version 4 added the binary string, large object, DECFLOAT and INTERVAL
-// types (see data_types_file_format_version).
+//
+// - Version 2 added indexes (see index_file_format_version).
+// - Version 3 added the snapshots of REPEATABLE READ transactions (see
+//   snapshot_file_format_version).
+// - Version 4 added the binary string, large object, DECFLOAT and INTERVAL
+//   types (see data_types_file_format_version).
 const file_format_version = u16(5)
 
 // oldest_file_format_version is the oldest version of the file format that
-// can still be opened. A new file starts with this version, see new_header.
+// vsql can open. A new file starts with this version (see new_header).
 const oldest_file_format_version = u16(1)
 
 // header_reserved_offset is where the reserved space of the header starts.
@@ -31,9 +33,9 @@ const oldest_file_format_version = u16(1)
 // it must be zero until then.
 const header_reserved_offset = 2108
 
-// The Header contains important metadata about the database and always occupies
-// the first header_size bytes of the database. It's encoded by write_header and
-// decoded by read_header, see "File Format" in the docs for the layout.
+// The Header contains important metadata about the database, and is always the
+// first header_size bytes of the file. write_header encodes it and read_header
+// decodes it. See "File Format" in the docs for the layout.
 struct Header {
 mut:
 	// The read_version is the oldest file_format_version that can read this
@@ -42,63 +44,61 @@ mut:
 	// so that any version of vsql can check them.
 	read_version  u16
 	write_version u16
-	// The schema_version is incremented whenever there is a change to the
-	// schema, such as creating or removing a table. This is an optimisation
-	// that prevents connections (even if there is only one) from needing to
-	// reread the schema if it has not changed.
+	// The schema_version increases by one for each change to the schema, such
+	// as CREATE TABLE or DROP TABLE. A connection (even if it is the only
+	// connection) reads the schema again only if the schema changed.
 	schema_version int
-	// The page_size is always set to 4kb (4096 bytes). It's possible we can
-	// make this configurable in the future, but for now changing it may break
-	// stuff.
+	// The page_size is the size of each page in bytes. The default is 4096
+	// bytes (see ConnectionOptions.page_size).
 	page_size int
-	// The root_page is the virtual page number (not including the header) of
-	// the page that is the top of the B-tree. This may move around (potentially
-	// anywhere in the file) as the root page needs to be divided or merged -
-	// although this should be quite infrequent.
+	// The root_page is the number of the page at the top of the B-tree. Page 0
+	// is the first page after the header. When the root page splits or merges,
+	// the root page can move to a different position in the file, but this
+	// does not occur frequently.
 	root_page int
-	// The transaction_id is the next transaction ID. This will be incremented
-	// immediately after being accessed. The transaction ID starts at 2 because
-	// there are two special values reserved:
-	//
-	//   0 indicates not set - specifically for expiries.
-	//   1 indicates the frozen transaction.
+	// The transaction_id is the last transaction ID that vsql issued. A new
+	// transaction adds one to it, and uses the result. A new file starts with
+	// 2, so the first transaction ID is 3. vsql does not issue the IDs 0, 1
+	// and 2. The xid of an object is 0 when the object did not expire, and
+	// vsql does not use 1 and 2.
 	transaction_id u64
 	// The row_id is the last row ID that was issued for a row in a table without
 	// a PRIMARY KEY. Row IDs are never reused, even if the transaction that
 	// used them is rolled back.
 	row_id u64
-	// active_transaction_ids maintains the transactions that are currently
-	// in-flight.
+	// active_transaction_ids are the IDs of the transactions that are active
+	// (they started, but did not commit or roll back).
 	active_transaction_ids TransactionIDs
 	// The table_id is the last table ID that was issued. Table IDs are never
-	// reused, so rows are keyed by the table ID rather than its name.
+	// reused, so the key of a row has the ID of its table, not the name.
 	table_id u64
 	// The index_id is the last index ID that was issued. Like table IDs, index
-	// IDs are never reused. It was added in version 2 of the file format, in
-	// space that was reserved (and so is zero in an older file).
+	// IDs are never reused. Version 2 of the file format added it, in space
+	// that was reserved (so it is zero in an older file).
 	index_id u64
 	// free_page is the first page of the free list (see Pager.free_page), or -1
-	// when there are no free pages. It's stored as the page number plus one, so
-	// that a file from before the free list (where it's zero) doesn't have any.
+	// when there are no free pages. The file has the page number plus one, so
+	// a file from before the free list (where the value is zero) does not have
+	// free pages.
 	free_page int
-	// reserved is the rest of the header. It's written back exactly as it was
-	// read, so that a version of vsql that doesn't know about a field added by
-	// a newer version doesn't erase it.
+	// reserved is the remaining part of the header. vsql writes it again
+	// exactly as it read it. Thus, if a newer version of vsql added a field,
+	// the field stays in the file, even if this version does not know it.
 	reserved []u8
 }
 
 fn new_header(page_size int) Header {
 	return Header{
-		// Set all default here - even if they are zero - to be explicit. A new
-		// file can be read and changed by any version of vsql, until it uses a
-		// feature that needs a newer version (such as an index).
+		// Each field has a value here, even if the value is zero, to make the
+		// defaults clear. All versions of vsql can read and change a new
+		// file, until it uses a feature that needs a newer version (such as an
+		// index).
 		read_version:   oldest_file_format_version
 		write_version:  oldest_file_format_version
 		schema_version: 0
 		page_size:      page_size
 		root_page:      0
-		// 2 is a reserved number for freezing rows, but the transaction_is is
-		// always incremented before returning the next value.
+		// The first transaction ID is 3 (see Header.transaction_id).
 		transaction_id: 2
 		row_id:         0
 		free_page:      -1
@@ -106,8 +106,8 @@ fn new_header(page_size int) Header {
 	}
 }
 
-// is_writable returns false if the file was changed by a newer version of vsql
-// in a way that this version cannot safely change it.
+// is_writable returns false if a newer version of vsql changed the file, and
+// this version cannot safely change it after that.
 fn (h Header) is_writable() bool {
 	return h.write_version <= file_format_version
 }

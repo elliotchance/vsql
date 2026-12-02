@@ -1,51 +1,50 @@
-// page.v contains the operations for manipulating a single page, such as adding
-// and removing objects.
+// page.v contains the operations on one page, such as to add and remove
+// objects.
 
 module vsql
 
 import encoding.binary
 import math
 
-// It would be nice to put this an an enum, but actually keeping it as a u8 (and
-// not the required int is kind of fiddly). Also, there's almost no case where
-// we need to deal with all cases because they are context specific. So let's
-// just keep these as u8 for now.
+// The kinds of page are u8 constants, not an enum, because Page.kind is a u8
+// (the same as in the file).
 const kind_leaf = 0 // page contains only objects.
 
 const kind_not_leaf = 1 // page contains only links to other pages.
 
-// kind_free is a page that isn't in the B-tree, on the free list (see
-// Pager.free_page). It has no objects, so it's never mistaken for an empty
-// leaf page. Its data starts with the next free page (i32), or -1 for none.
+// kind_free is a page on the free list (see Pager.free_page), which is not in
+// the B-tree. It has no objects, but its kind is not kind_leaf, so vsql never
+// reads it as an empty leaf page. Its data starts with the number of the next
+// free page (i32), or -1 if there is no next free page.
 const kind_free = 2
 
-// page_object_prefix_length is the precalculated length that will be the
-// combination of all fixed width meta for the page object.
+// page_object_prefix_length is the length of the fields of an object that have
+// a fixed length (see PageObject.prefix_bytes). These fields are the length (4
+// bytes), tid (8), xid (8), the length of the key (2) and is_blob_ref (1).
 const page_object_prefix_length = 23
 
-// page_object_tid_at and page_object_xid_at are where the tid and xid are in an
-// object, see PageObject.prefix_bytes.
+// page_object_tid_at and page_object_xid_at are the positions of the tid and
+// xid in an object (see PageObject.prefix_bytes).
 const page_object_tid_at = 4
 
 const page_object_xid_at = 12
 
 struct PageObject {
-	// The key is not required to be unique in the page. It becomes unique when
-	// combined with tid. However, no more than two version of the same key can
-	// exist in a page. See the caveats at the top of btree.v.
+	// The key does not have to be unique in the page. The key and tid together
+	// are unique. But a page can have a maximum of two versions of the same
+	// key (see the caveats at the top of btree.v). The first byte of the key
+	// is the kind of object (such as R for a row). Thus the objects of the
+	// same kind are next to each other in the B-tree.
 	key []u8
-	// The value contains the serialized data for the object. The first byte of
-	// key is used to both identify what type of object this is and also keep
-	// objects within the same collection also within the same range.
+	// The value is the encoded data of the object.
 	value []u8
-	// When is_blob_ref is true, the value will be always be 5 bytes. See
-	// blob_info().
+	// When is_blob_ref is true, the value is always 5 bytes (see blob_info()).
 	is_blob_ref bool
 mut:
 	// The tid is the transaction that created the object.
 	tid u64
-	// The xid is the transaciton that deleted the object, or zero if it has
-	// never been deleted.
+	// The xid is the transaction that deleted the object, or zero if no
+	// transaction deleted it.
 	xid u64
 }
 
@@ -91,7 +90,8 @@ fn (o PageObject) length() int {
 	return page_object_prefix_length + o.key.len + o.value.len
 }
 
-// blob_info only applies to blob objects.
+// blob_info is the number of blob objects and if there is a fragment object,
+// from the value of a blob reference (is_blob_ref).
 fn (o PageObject) blob_info() (int, bool) {
 	mut buf := new_bytes(o.value)
 	blob_peices := buf.read_i32()
@@ -100,9 +100,9 @@ fn (o PageObject) blob_info() (int, bool) {
 	return blob_peices, has_fragment
 }
 
-// prefix_bytes is how an object starts in a page, before its value: its length
-// (see length), tid, xid, the length of its key, the key and is_blob_ref. The
-// value comes straight after it (see Page.add).
+// prefix_bytes is the start of an object in a page, before its value. It has
+// the length of the object (see length), tid, xid, the length of the key, the
+// key and is_blob_ref. The value is directly after it (see Page.add).
 fn (o PageObject) prefix_bytes() []u8 {
 	mut buf := new_bytes_with_capacity(page_object_prefix_length + o.key.len)
 	buf.write_i32(o.length())
@@ -115,10 +115,10 @@ fn (o PageObject) prefix_bytes() []u8 {
 	return buf.bytes()
 }
 
-// bytes_range is the bytes from start to end of the object as it would be in a
-// page (prefix, which is prefix_bytes, and then the value). Only the part of
-// the prefix that's in the range is copied, so a long value isn't copied to be
-// split into blob objects (see Btree.add).
+// bytes_range is the bytes from start to end of the object, as they are in a
+// page (prefix, which is prefix_bytes, and then the value). It copies only the
+// part of the prefix that is in the range. Thus, when Btree.add splits a long
+// value into blob objects, it does not copy the full value.
 fn (o PageObject) bytes_range(prefix []u8, start int, end int) []u8 {
 	if start >= prefix.len {
 		return o.value[start - prefix.len..end - prefix.len]
@@ -132,7 +132,7 @@ fn (o PageObject) bytes_range(prefix []u8, start int, end int) []u8 {
 }
 
 fn parse_page_object(data []u8) (int, PageObject) {
-	// The key and value are copied by read_u8s, so data doesn't need to be.
+	// read_u8s copies the key and value, so data does not have to be a copy.
 	mut buf := Bytes{
 		data: data
 	}
@@ -147,16 +147,16 @@ fn parse_page_object(data []u8) (int, PageObject) {
 	return total_len, PageObject{key, value, is_blob_ref, tid, xid}
 }
 
-// page_header_size is the number of reserved bytes at the start of the page
-// that are not writable (because it contains metadata). See "Page" in the file
-// format docs for the layout.
+// page_header_size is the number of bytes at the start of a page that are for
+// the page header, not for objects. See "Page" in the file format docs for the
+// layout.
 const page_header_size = 16
 
 // max_page_size is the largest page possible, because Used in the page header
 // is a u16.
 const max_page_size = 65535
 
-// check_page_size returns an error if a page can't be page_size bytes.
+// check_page_size returns an error if a page cannot be page_size bytes.
 fn check_page_size(page_size int) ! {
 	if page_size <= page_header_size || page_size > max_page_size {
 		return sqlstate_54000('page size ${page_size} must be more than ${page_header_size} and at most ${max_page_size} bytes')
@@ -164,9 +164,9 @@ fn check_page_size(page_size int) ! {
 }
 
 struct Page {
-	kind u8 // 0 = leaf, 1 = non-leaf, see constants at the top of the file.
+	kind u8 // kind_leaf, kind_not_leaf or kind_free.
 mut:
-	used u16  // number of bytes used by this page including the header.
+	used u16  // number of bytes in use, with the header.
 	data []u8 // len = page size - page_header_size
 }
 
@@ -186,9 +186,9 @@ fn (mut p Page) update(old PageObject, tid u64) ! {
 	old_versions := p.versions(old.key)
 	match old_versions.len {
 		1 {
-			// A record created by this transaction is replaced. Otherwise, there
-			// would be two versions with the same tid, and removing the expired
-			// one (see page.delete) would remove both.
+			// If this transaction created the record, it replaces the record.
+			// If not, there are two versions with the same tid, and a delete of
+			// the expired version (see Page.delete) removes the two versions.
 			if old_versions[0] == tid {
 				p.delete(old.key, tid)
 			} else {
@@ -197,25 +197,24 @@ fn (mut p Page) update(old PageObject, tid u64) ! {
 			}
 		}
 		2 {
-			// Attempt to delete the version for the current in-flight
-			// transaction only. If this works, the add() should also work. This
-			// handles the case of allowing a record to be updated by the same
-			// transaction that still holds it.
+			// Delete only the version of this transaction. If the delete
+			// removes it, the add() after this also works. Thus a transaction
+			// can update a record again.
 			//
-			// However, if the version is held not by our transaction the delete
-			// will do nothing and the subsequent add() will fail appropriately
-			// with SQLSTATE 40001 serialization failure.
+			// If the version is from a different transaction, the delete does
+			// nothing. Then the add() after this fails with SQLSTATE 40001
+			// (serialization failure).
 			p.delete(old.key, tid)
 		}
 		else {
-			// This would be 0. Nothing to do here. Falldown to the add() below.
+			// There are no versions. The add() after this adds the record.
 		}
 	}
 }
 
 // compare_key_at compares the key of the object at offset with key, like
-// compare_bytes, but without slicing the key out of the page. It's used for
-// every key that a search looks at.
+// compare_bytes. But it does not make a slice of the key, because a search
+// calls it for each key that it examines.
 @[direct_array_access]
 fn (p Page) compare_key_at(offset int, key []u8) int {
 	key_len := int(binary.big_endian_u16_at(p.data, offset + 20))
@@ -243,8 +242,8 @@ fn (p Page) object_tid(offset int) u64 {
 	return binary.big_endian_u64_at(p.data, offset + page_object_tid_at)
 }
 
-// object_key returns the key of the object at offset, without copying it. It
-// must not be kept after the page is changed.
+// object_key returns the key of the object at offset. It does not copy the
+// key, so do not keep the key after a change to the page.
 fn (p Page) object_key(offset int) []u8 {
 	return p.data[offset + page_object_prefix_length - 1..page_object_value_at(p.data, offset) - 1]
 }
@@ -255,9 +254,9 @@ fn (p Page) object_xid(offset int) u64 {
 	return binary.big_endian_u64_at(p.data, offset + page_object_xid_at)
 }
 
-// expired_objects are the objects of the page that were expired by xid (see
-// Storage.isolation_end), read in place (see object_in_place). The other
-// objects aren't read.
+// expired_objects are the objects of the page that xid expired (see
+// Storage.isolation_end). It reads them in place (see object_in_place), and it
+// does not read the other objects.
 fn (p Page) expired_objects(xid u64) []PageObject {
 	mut expired := []PageObject{}
 	end := int(p.used) - page_header_size
@@ -320,24 +319,23 @@ fn (p Page) versions(key []u8) []u64 {
 	return versions
 }
 
-// add will append the object (in order of key) or return an error if either the
-// object cannot fit or if their already exists two versions of the key - which
-// should be interpreted by the client as a try again. See description below.
+// add puts the object in the page, in the order of the keys. It returns a
+// SQLSTATE 40001 error if the page already has two versions of the key. Then
+// the client must try the transaction again. The object must fit in the page.
+// If not, add panics.
 fn (mut p Page) add(obj PageObject) ! {
 	if p.used + obj.length() > p.page_size() {
 		panic('page cannot fit object of ${obj.length()} b in page using ${p.used} b')
 	}
 
-	// If there are two versions, there must be one version that is
-	// frozen (visible to all transactions) and one version that is
-	// in-flight for a transaction (and hence only visible to that
-	// transaction).
+	// If there are two versions, one version is committed (all transactions
+	// can see it). The other version is from a transaction that did not end
+	// yet, and only that transaction can see it.
 	//
-	// We should not let any other transactions create a new version
-	// because this would cause a conflict when the COMMIT occurs.
+	// A different transaction must not make a new version, because the two
+	// transactions cannot both commit.
 	//
-	// We return a SQLSTATE 40001 to let the client know it should retry the
-	// entire transaction again.
+	// The SQLSTATE 40001 tells the client to try the full transaction again.
 	end := int(p.used) - page_header_size
 	mut versions := 0
 	mut at := 0
@@ -355,9 +353,9 @@ fn (mut p Page) add(obj PageObject) ! {
 		return sqlstate_40001('avoiding concurrent write on individual row')
 	}
 
-	// Objects are kept in order of their key, so the objects after it are moved
-	// to make room. The object is written straight into the page, with the
-	// layout of PageObject.prefix_bytes followed by the value.
+	// The objects are in the order of their keys, so add moves the objects
+	// after it to make space. It writes the object directly into the page:
+	// the layout of PageObject.prefix_bytes, then the value.
 	len := obj.length()
 	if at < end {
 		unsafe { vmemmove(&p.data[at + len], &p.data[at], end - at) }
@@ -374,9 +372,8 @@ fn (mut p Page) add(obj PageObject) ! {
 	p.used += u16(len)
 }
 
-// delete will remove a key from a page if it exists, otherwise no action will
-// be taken. The removed object will be returned, or an object with an empty key
-// if the object did not exist.
+// delete removes each object in the page that has the key and tid. It returns
+// true if it removed an object, and false if there was no object to remove.
 fn (mut p Page) delete(key []u8, tid u64) bool {
 	mut end := int(p.used) - page_header_size
 	mut offset := 0
@@ -388,7 +385,7 @@ fn (mut p Page) delete(key []u8, tid u64) bool {
 			continue
 		}
 
-		// The objects after it are moved over the top of it.
+		// Move the objects after it into its position.
 		if offset + len < end {
 			unsafe { vmemmove(&p.data[offset], &p.data[offset + len], end - offset - len) }
 		}
@@ -400,8 +397,8 @@ fn (mut p Page) delete(key []u8, tid u64) bool {
 	return did_delete
 }
 
-// get returns a copy of the object with the key that was created by tid, or an
-// object with an empty key if there isn't one.
+// get returns a copy of the object that has the key and tid. If there is no
+// object, the result is an object with an empty key.
 fn (p Page) get(key []u8, tid u64) PageObject {
 	offset := p.find(key, tid)
 	if offset < 0 {
@@ -419,8 +416,8 @@ fn (p Page) get_in_place(key []u8, tid u64) PageObject {
 	return if offset < 0 { PageObject{} } else { p.object_in_place(offset) }
 }
 
-// find returns where the object with the key that was created by tid is, or -1
-// if there isn't one.
+// find returns the offset of the object that has the key and tid, or -1 if
+// there is no object.
 fn (p Page) find(key []u8, tid u64) int {
 	end := int(p.used) - page_header_size
 	mut offset := 0
@@ -434,15 +431,15 @@ fn (p Page) find(key []u8, tid u64) int {
 	return -1
 }
 
-// expire will set the expiry transaction ID on an existing object. True is
-// returned if the page was modified.
+// expire sets the xid (the transaction that expired the object) of the object
+// that has the key and tid. It returns true if it changed the page.
 //
-// An object that has already been expired by another transaction cannot be
-// expired again, because rolling back either transaction resets the xid to 0
-// and undoes the other one's delete. Instead, this returns a SQLSTATE 40001 so
-// that the client retries the transaction, the same as concurrent writes in
-// add(). An xid of 0 always succeeds, which is how a rollback or recovery makes
-// the object visible again.
+// If a different transaction already expired the object, expire cannot expire
+// it again. A rollback of one of the transactions sets the xid to 0, and then
+// the delete of the other transaction is gone too. Thus expire returns a
+// SQLSTATE 40001, and the client tries the transaction again (the same as two
+// writes in add()). An xid of 0 always works. A rollback or recovery uses it
+// to make the object visible again.
 fn (mut p Page) expire(key []u8, tid u64, xid u64) !bool {
 	end := int(p.used) - page_header_size
 	mut offset := 0
@@ -462,16 +459,16 @@ fn (mut p Page) expire(key []u8, tid u64, xid u64) !bool {
 	return modified
 }
 
-// objects_in_place sets objects to the objects of the page, reusing its
-// memory. Unlike objects, the key and value of each object are part of the page
-// rather than copies, so the page must not be changed while they are used. See
+// objects_in_place puts the objects of the page into objects, and uses the
+// memory of objects again. The key and value of each object are not copies.
+// They are part of the page, so do not change the page while you use them. See
 // PageObject.prefix_bytes for the layout.
 fn (p Page) objects_in_place(mut objects []PageObject) {
 	objects.clear()
 	end := int(p.used) - page_header_size
 
-	// The objects are counted first so that objects only has to grow once,
-	// rather than doubling for each new iterator.
+	// Count the objects first. Thus objects grows only one time, and does not
+	// double its size again and again.
 	mut count := 0
 	mut offset := 0
 	for offset < end {
@@ -518,8 +515,8 @@ fn (p Page) objects() []PageObject {
 	return objects
 }
 
-// page_object_value_at returns where the value starts of the object at offset,
-// using the layout in PageObject.prefix_bytes.
+// page_object_value_at returns the position of the value of the object at
+// offset (see the layout in PageObject.prefix_bytes).
 fn page_object_value_at(data []u8, offset int) int {
 	key_at := offset + page_object_prefix_length - 1
 	key_len := int(binary.big_endian_u16_at(data, key_at - 2))
@@ -528,9 +525,10 @@ fn page_object_value_at(data []u8, offset int) int {
 }
 
 // find_pointer returns the index and page number of the last pointer in a
-// non-leaf page with a key that's not greater than key. If there isn't one, the
-// key must exist before the first page, so it's the first pointer. The objects
-// are read in place because this is called for each page of every search.
+// non-leaf page that has a key that is not greater than key. If there is no
+// such pointer, key is before the first page, so the result is the first
+// pointer. It reads the objects in place, because each search calls it for each
+// page.
 fn (p Page) find_pointer(key []u8) (int, int) {
 	end := int(p.used) - page_header_size
 	mut offset := 0
@@ -550,8 +548,7 @@ fn (p Page) find_pointer(key []u8) (int, int) {
 	return index, int(i32(binary.big_endian_u32_at(p.data, pointer_at)))
 }
 
-// head returns the first object in the page, but it must only be used for
-// read only (so we can avoid the extra memory copies).
+// head returns a copy of the first object in the page.
 fn (p Page) head() PageObject {
 	_, object := parse_page_object(p.data)
 

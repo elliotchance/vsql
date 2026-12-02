@@ -1,31 +1,43 @@
-// large_value.v stores long character and binary strings outside of their row,
-// so that reading a row (such as for a table scan) doesn't read them.
+// large_value.v stores long character strings and binary strings outside of
+// their row. Thus a read of a row (such as for a table scan) does not read
+// them.
 
 module vsql
 
 import math
 
-// A character string or binary string that's longer than the threshold (see
-// large_value_threshold) is written in a row as a reference, and its octets are
-// stored in Large Value Objects (see large_value_key), in chunks. A row that
-// isn't changed keeps the same reference, so the value isn't copied.
+// If a character string or binary string is longer than the threshold (see
+// large_value_threshold), the row has a reference to the string. The octets of
+// the string are in chunks, in Large Value Objects (see large_value_key). If a
+// row does not change, it keeps the same reference, so vsql does not copy the
+// value.
 //
-// The reference is written where the 4 byte length of the string would be, as
-// large_value_marker (a length can't be negative), then the value ID (u64), the
-// length in octets (i32), the length in characters (i32, the same as the
-// octets for a binary string) and the size of each chunk (i32). Whether a value
-// is inline or a reference is known from each value, so the threshold (and the
-// chunk size) can change without changing the file format.
+// The reference is where the 4 byte length of the string would be. It has these
+// fields:
+//
+// - large_value_marker (i32). A length cannot be negative, so the marker
+//   identifies a reference.
+// - The value ID (u64).
+// - The length in octets (i32).
+// - The length in characters (i32). For a binary string, it is the same as the
+//   length in octets.
+// - The size of each chunk (i32).
+//
+// Each value shows if it is in the row or if it is a reference. Thus the
+// threshold (and the chunk size) can change, and the file format stays the
+// same.
 const large_value_marker = i32(-1)
 
-// large_value_threshold is the most octets that a string is written inline in a
-// row, which is a quarter of a page.
+// large_value_threshold is the maximum number of octets of a string that is in
+// its row. It is a quarter of a page.
 fn large_value_threshold(page_size int) int {
 	return page_size / 4
 }
 
-// large_value_chunk_size is the most octets in each Large Value Object, so that
-// each one fits in a page (see Btree.add).
+// large_value_chunk_size is the maximum number of octets in each Large Value
+// Object. With its prefix and key, an object is not larger than half a page.
+// Two versions of an object must fit in one page (see Btree.add), so the
+// B-tree does not move a chunk to blob storage.
 fn large_value_chunk_size(page_size int) int {
 	return (page_size - page_header_size) / 2 - page_object_prefix_length - large_value_key_length
 }
@@ -44,8 +56,8 @@ fn large_value_key(table_id u64, value_id u64, chunk int) []u8 {
 	return key.bytes()
 }
 
-// LargeValue is a string value that's stored outside of its row. The octets
-// are only read when they're needed (see load), and then they're kept.
+// LargeValue is a string value that is outside of its row. vsql reads the
+// octets only when it needs them (see load), and then it keeps them.
 @[heap]
 struct LargeValue {
 	table_id   u64
@@ -54,14 +66,14 @@ struct LargeValue {
 	characters int
 	chunk_size int
 mut:
-	// storage is where the value is read from, which is set once the row is
-	// read from the storage (see Storage.resolve_row).
+	// storage is where vsql reads the value from. Storage.resolve_row sets it
+	// when it reads the row.
 	storage &Storage = unsafe { nil }
 	loaded  bool
 	data    string
 }
 
-// new_large_value is a Value that's a reference to a large value of type typ.
+// new_large_value is a Value that is a reference to a large value of type typ.
 fn new_large_value(typ Type, lv &LargeValue) Value {
 	return Value{
 		typ:      typ
@@ -82,7 +94,7 @@ fn (lv &LargeValue) chunks() int {
 	return (lv.octets + lv.chunk_size - 1) / lv.chunk_size
 }
 
-// load is the octets of the value, which are read the first time.
+// load is the octets of the value. It reads them the first time only.
 fn (mut lv LargeValue) load() !string {
 	if !lv.loaded {
 		mut buf := []u8{len: lv.octets}
@@ -94,9 +106,9 @@ fn (mut lv LargeValue) load() !string {
 	return lv.data
 }
 
-// read_at reads the octets from offset into buf, and returns how many were
-// read (less than buf.len at the end of the value). Only the chunks that have
-// them are read.
+// read_at reads the octets from offset into buf, and returns how many it read
+// (less than buf.len at the end of the value). It reads only the chunks that
+// have these octets.
 fn (mut lv LargeValue) read_at(offset i64, mut buf []u8) !int {
 	if offset >= lv.octets || buf.len == 0 {
 		return 0
@@ -133,10 +145,10 @@ fn (mut lv LargeValue) read_at(offset i64, mut buf []u8) !int {
 }
 
 // read_large_value is the Large Value Objects of a value, from the chunk first
-// to last. The chunks never change, so they're read whether they're visible or
-// not: the reference to them is in a row that was visible. If the file isn't
-// locked (the value is read after the statement that read the row), it's
-// locked to read them.
+// to last. The chunks never change. Thus it reads them, even if they are not
+// visible, because the reference to them is in a row that was visible. The
+// file has no lock if vsql reads the value after the statement that read the
+// row. Then read_large_value locks the file to read the chunks.
 fn (mut f Storage) read_large_value(table_id u64, value_id u64, first int, last int) ![]PageObject {
 	if !isnil(f.catalog) && f.catalog.path != ':memory:' && f.file_locks == 0 {
 		f.catalog.open_read_connection()!
@@ -153,8 +165,9 @@ fn (mut f Storage) read_large_value(table_id u64, value_id u64, first int, last 
 }
 
 // write_large_value stores the octets of s as a new large value of the table,
-// with the next value ID (the same counter as row IDs). The first one raises
-// the Read Version and the Write Version, since older versions can't read it.
+// with the next value ID (value IDs and row IDs use the same counter). The
+// first large value increases the Read Version and the Write Version, because
+// older versions of vsql cannot read it.
 fn (mut f Storage) write_large_value(table_id u64, s string, characters int) !&LargeValue {
 	f.header.row_id++
 	if f.header.read_version < data_types_file_format_version {
@@ -185,8 +198,8 @@ fn (mut f Storage) write_large_value(table_id u64, s string, characters int) !&L
 	return lv
 }
 
-// expire_large_value expires the chunks of a value, so that they're removed
-// with the version of the row that had it (see remove_expired).
+// expire_large_value expires the chunks of a value. Thus remove_expired
+// removes them with the version of the row that had the value.
 fn (mut f Storage) expire_large_value(lv &LargeValue) ! {
 	for object in f.raw_objects(large_value_key(lv.table_id, lv.value_id, 0), large_value_key(lv.table_id,
 		lv.value_id, max_i32))! {
@@ -196,11 +209,12 @@ fn (mut f Storage) expire_large_value(lv &LargeValue) ! {
 	}
 }
 
-// store_large_values is the row to write for table t, where every string that
-// is longer than the threshold is a reference to a large value. A value that
-// was already a large value of the same column of old (the version of the row
-// that it replaces, if any) keeps the same reference. Any other large value of
-// old isn't used anymore, so it's expired.
+// store_large_values is the row to write for table t. In this row, each string
+// that is longer than the threshold is a reference to a large value. old is
+// the version of the row that the new row replaces, if there is one. If a
+// value was already a large value of the same column of old, it keeps the same
+// reference. The other large values of old are not in use now, so
+// store_large_values expires them.
 fn (mut f Storage) store_large_values(r Row, t Table, old ?Row) !Row {
 	threshold := large_value_threshold(f.btree.page_size)
 	mut kept := map[u64]bool{}
@@ -237,8 +251,9 @@ fn (mut f Storage) store_large_values(r Row, t Table, old ?Row) !Row {
 		} else {
 			v.string_value()
 		}
-		// A large value is always longer than the threshold. If the threshold
-		// changes, a short one is still read the same way.
+		// A large value stays a large value, even if it is not longer than the
+		// threshold now. If the threshold changes, vsql reads a short large
+		// value the same way.
 		if !v.is_large && s.len <= threshold {
 			continue
 		}
@@ -255,8 +270,8 @@ fn (mut f Storage) store_large_values(r Row, t Table, old ?Row) !Row {
 	return new_row
 }
 
-// expire_large_values expires each large value of the row (a version that's
-// being deleted or replaced), other than the ones that are kept.
+// expire_large_values expires each large value of the row, except the values
+// in kept. The row is a version that vsql deletes or replaces.
 fn (mut f Storage) expire_large_values(r Row, kept map[u64]bool) ! {
 	for v in r.data.values {
 		if v.is_large && !v.is_null && v.large_value().value_id !in kept {
@@ -265,9 +280,10 @@ fn (mut f Storage) expire_large_values(r Row, kept map[u64]bool) ! {
 	}
 }
 
-// resolve_row lets the large values of a row that was read from the storage be
-// read. A CHARACTER LARGE OBJECT or BINARY LARGE OBJECT is only read when it's
-// needed, but any other string is read now, like a value in the row.
+// resolve_row makes the large values of a row (that vsql read from the
+// storage) ready to read. vsql reads a CHARACTER LARGE OBJECT or BINARY LARGE
+// OBJECT only when it needs it. But resolve_row reads each other string now,
+// like a value in the row.
 fn (mut f Storage) resolve_row(mut r Row) !Row {
 	for v in r.data.values {
 		if v.is_large && !v.is_null {
@@ -282,8 +298,8 @@ fn (mut f Storage) resolve_row(mut r Row) !Row {
 	return r
 }
 
-// octet_length is the length in octets of a character string or binary string,
-// which doesn't read a large value.
+// octet_length is the length in octets of a character string or binary string.
+// It does not read a large value.
 fn (v Value) octet_length() int {
 	if v.is_large {
 		return v.large_value().octets
@@ -292,8 +308,8 @@ fn (v Value) octet_length() int {
 	return v.string_value().len
 }
 
-// char_length is the length in characters of a character string, which
-// doesn't read a large value.
+// char_length is the length in characters of a character string. It does not
+// read a large value.
 fn (v Value) char_length() int {
 	if v.is_large {
 		return v.large_value().characters
@@ -302,15 +318,17 @@ fn (v Value) char_length() int {
 	return v.string_value().len_utf8()
 }
 
-// is_large_single_octet is true for a large value where every character is one
-// octet (or a binary string), so the characters can be found by their octets
-// without reading the rest of the value.
+// is_large_single_octet is true for a large value where each character is one
+// octet (or a binary string). Thus the position of a character is the position
+// of its octet. To find a character, vsql does not have to read the full
+// value.
 fn (v Value) is_large_single_octet() bool {
 	return v.is_large && v.large_value().characters == v.large_value().octets
 }
 
-// octets is part of a character string or binary string, from the octet start
-// to end (exclusive). Only the chunks of a large value that have them are read.
+// octets is a part of a character string or binary string, from the octet
+// start to end (exclusive). For a large value, it reads only the chunks that
+// have these octets.
 fn (v Value) octets(start int, end int) !string {
 	if v.is_large {
 		mut lv := v.large_value()

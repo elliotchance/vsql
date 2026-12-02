@@ -1,5 +1,5 @@
-// The IMPORT tab of "vsql app". It shows the command of "vsql in" and runs it, see
-// cmd/vsql-cli/in_import.v for what the command does.
+// The IMPORT tab of "vsql app". It shows the command of "vsql in" and runs it.
+// See cmd/vsql-cli/in_import.v for what the command does.
 module app
 
 import json2
@@ -10,30 +10,31 @@ import strings
 import time
 import vsql
 
-// ImportPayload is the PAYLOAD (JSON) of an IMPORT tab. They're the options of the
-// tab, the file itself isn't kept.
+// ImportPayload is the PAYLOAD (JSON) of an IMPORT tab. It has the options of
+// the tab, but not the file.
 struct ImportPayload {
 	schema string
-	// table is an existing table, or empty for a new table.
+	// table is a table that exists, or empty for a new table.
 	table       string
 	on_error    string
 	transaction bool
 	// compat and ignore_unsupported are for a SQL file.
 	compat             string
 	ignore_unsupported bool
-	// demo is what's chosen on a tab of demo data (see demo.v), and it's empty for a
-	// tab that imports a file.
+	// demo is the chosen demo data on a tab of demo data (see demo.v). It is
+	// empty for a tab that imports a file.
 	demo string
-	// running_file is the file while it's being imported, so that the tab can say
-	// if the import didn't finish because the app was stopped.
+	// running_file is the file during its import. If the app stops before the
+	// import is complete, the tab can then tell the user.
 	running_file string
 }
 
 const import_compats = [['', 'vsql'], ['sqlite3', 'sqlite3']]
 const import_on_error = [['stop', 'Stop on first failure'], ['continue', 'Continue']]
 
-// ImportMessage is an ERROR, WARNING or NOTICE that "vsql in" printed, as kind (in
-// lower case). line is 0 if it's not in the file.
+// ImportMessage is an ERROR, WARNING or NOTICE that "vsql in" printed. kind is
+// the type of message, in lower case. line is 0 if the message is not about a
+// line of the file.
 struct ImportMessage {
 	kind     string
 	line     int
@@ -41,8 +42,10 @@ struct ImportMessage {
 	message  string
 }
 
-// ImportOperation is how much of something was done, which is the sum of its
-// counts: the rows for INSERT 200, and how many times for COMMIT.
+// ImportOperation is the total count of one type of statement result, such as
+// INSERT or COMMIT. For a result with a number (such as "INSERT 200"), the
+// count adds the number (the rows). For a result without a number (such as
+// "COMMIT"), the count adds 1.
 pub struct ImportOperation {
 pub:
 	name string
@@ -50,24 +53,25 @@ pub mut:
 	count int
 }
 
-// ImportReport is what happened, from the output of "vsql in".
+// ImportReport is the result of an import, from the output of "vsql in".
 struct ImportReport {
 mut:
 	operations []ImportOperation
-	// messages are in the order they were printed.
+	// messages are in the order that "vsql in" printed them.
 	messages []ImportMessage
-	// executed is the statements that are in the file.
+	// executed is the number of statements of the file that ran.
 	executed    int
 	rolled_back bool
 	left_open   bool
-	// single_transaction is true if it's all in one transaction, which means that
-	// nothing is kept if it doesn't finish.
+	// single_transaction is true if the import is all in one transaction. Then,
+	// if the import does not complete, it changes nothing.
 	single_transaction bool
-	// done is the bytes of the file that have been read.
+	// done is the number of bytes of the file that "vsql in" read.
 	done i64
 }
 
-// add_line handles a line of output of "vsql in", see docs/cli.rst.
+// add_line adds a line of the output of "vsql in" to the report, see
+// docs/cli-in.rst.
 fn (mut r ImportReport) add_line(line string) {
 	parts := line.split_nth(' ', 3)
 	if parts.len != 3 || !parts[1].contains('/') {
@@ -149,7 +153,7 @@ fn (r &ImportReport) count_of(name string) int {
 	return 0
 }
 
-// summary is one line about what happened.
+// summary is one line about the result of the import.
 fn (r &ImportReport) summary(c ImportCommand) string {
 	mut s := if c.format == 'sql' {
 		'${c.file}: ${r.executed} ${vsql.pluralize(r.executed, 'statement')} executed'
@@ -174,13 +178,14 @@ fn (r &ImportReport) summary(c ImportCommand) string {
 	return s
 }
 
-// import_messages_shown is the most messages on the page, and import_sql_shown is
-// the most of each statement. A big file could otherwise make a huge page.
+// import_messages_shown is the maximum number of messages on the page, and
+// import_sql_shown is the maximum number of characters of each statement.
+// Without them, a big file can make a very large page.
 const import_messages_shown = 1000
 const import_sql_shown = 500
 
-// import_source is what's on a line of the file, up to the end of a statement for
-// SQL.
+// import_source is the text of the file at a line. For SQL, it continues to
+// the end of the statement (but not more than 21 lines).
 fn import_source(lines []string, line int, format string) string {
 	if line < 1 || line > lines.len {
 		return ''
@@ -201,7 +206,8 @@ fn import_source(lines []string, line int, format string) string {
 	}
 }
 
-// result is the summary, and the failures with their own messages.
+// result is the result of the tab: the summary, the count of each
+// operation, and the messages (with the statement of each error).
 fn (r &ImportReport) result(c ImportCommand, text string, catalog string) TabResult {
 	if r.executed == 0 && r.messages.len == 0 && c.format == 'sql' {
 		return TabResult{
@@ -252,8 +258,8 @@ fn (r &ImportReport) result(c ImportCommand, text string, catalog string) TabRes
 }
 
 // open_import opens a new tab to import into a file. value is the schema and
-// table from the menu it was chosen from (JSON), which are the first options of
-// the tab. From the menu of a file, it's the PUBLIC schema.
+// the table (JSON) of the menu that the user chose it from. They are the
+// first options of the tab. From the menu of a file, the schema is PUBLIC.
 fn (a &App) open_import(mut conn vsql.Connection, catalog string, value string) ! {
 	names := json2.decode[[]string](value)!
 	schema := names[0] or { 'PUBLIC' }
@@ -284,12 +290,14 @@ struct ImportCommand {
 	file   string
 	format string
 	args   []string
-	// table is the name of the table for "View", if the file goes into a table.
+	// table is the name of the table for the View button, if the file goes into
+	// a table.
 	table string
 }
 
-// import_name is a name as it's entered: upper case, unless it's in double
-// quotes to keep its case. "vsql in" reads -schema and -table the same way.
+// import_name is a name as the user types it. It is in upper case, but a name
+// in double quotes keeps its case. "vsql in" reads -schema and -table the same
+// way.
 fn import_name(name string) string {
 	trimmed := name.trim_space()
 	if trimmed.len >= 2 && trimmed[0] == `"` && trimmed[trimmed.len - 1] == `"` {
@@ -309,16 +317,20 @@ fn isolation_flag(level vsql.IsolationLevel) string {
 	}
 }
 
-// import_quote is a name exactly, for -schema and -table (see import_name).
+// import_quote is the exact name for -schema and -table. It puts a name that
+// is not all upper case in double quotes (see import_name).
 fn import_quote(name string) string {
 	return if name == name.to_upper() { name } else { '"${name.replace('"', '""')}"' }
 }
 
-// import_command is built from what's posted. It's the only place that knows how
-// the options become arguments, so what's shown is what's run. Each mapping is a
-// field and its column, which is empty to skip the field. -map isn't needed if
-// each field goes to the column with its name. -isolation is the isolation level
-// of the app, so that the import doesn't stop the app from changing the file.
+// import_command is the command for the posted form. It is the only function
+// that changes the options into arguments, so the tab runs the command that it
+// shows.
+//
+// Each mapping is a field and its column. An empty column skips the field. If
+// each field goes to the column with the same name, the command has no -map.
+// -isolation is the isolation level of the app, so that the import does not
+// stop the changes that the app makes to the file.
 fn import_command(form urllib.Values, path string, isolation_level vsql.IsolationLevel) !ImportCommand {
 	options := import_form(form)
 	format := form.get('import_format') or { '' }
@@ -377,16 +389,17 @@ fn import_command(form urllib.Values, path string, isolation_level vsql.Isolatio
 	return ImportCommand{form.get('import_file') or { '' }, format, args, table}
 }
 
-// import_column_sql is a column name for -create-table, as it's entered. It's only
-// quoted if it needs to be.
+// import_column_sql is a column name for -create-table, from the name that the
+// user typed. It has quotes only if it needs them.
 fn import_column_sql(name string) string {
 	return vsql.Identifier{
 		sub_entity_name: import_name(name)
 	}.str()
 }
 
-// str is the command to copy, for a POSIX shell. It's run from the folder of the
-// file.
+// str is the command to copy, for a POSIX shell. -file has only the name of
+// the file (the browser does not give its folder), so run the command from the
+// folder of the file.
 fn (c ImportCommand) str() string {
 	mut words := ['vsql', 'in', '-file', shell_quote(c.file)]
 	words << c.args.map(shell_quote(it))
@@ -394,13 +407,17 @@ fn (c ImportCommand) str() string {
 	return words.join(' ')
 }
 
-// import_cancelled is the error of a command that was cancelled.
+// import_cancelled is the error of a command that the user canceled.
 const import_cancelled = 'cancelled'
 
-// run runs the command like it's shown, but the file comes from stdin instead of
-// -file since the browser only has its contents, and -verbose is how the progress
-// goes to the job of the tab. Cancelling kills the process, which leaves the file as
-// if an open transaction was never started.
+// run runs the command as the tab shows it, with two differences:
+//
+// - The file comes from stdin, not -file, because the browser sends only the
+//   contents of the file.
+// - It adds -verbose, which gives the progress to the job of the tab.
+//
+// Cancel kills the process. This leaves the database file as if the open
+// transaction did not start.
 fn (c ImportCommand) run(a &App, tab_ref string, text string) !ImportReport {
 	stdin_path := os.join_path(os.temp_dir(), 'vsql-import-${rand.ulid()}')
 	mut stdin_file := os.open_file(stdin_path, 'w', 0o600)!
@@ -423,7 +440,7 @@ fn (c ImportCommand) run(a &App, tab_ref string, text string) !ImportReport {
 			process.signal_kill()
 			killed = true
 		}
-		// Reading would wait for the next line, which can be a long time.
+		// A read waits for the next line, which can take a long time.
 		chunk := if process.is_pending(.stdout) { process.stdout_read() } else { '' }
 		if chunk == '' {
 			time.sleep(20 * time.millisecond)
@@ -455,8 +472,9 @@ fn (c ImportCommand) run(a &App, tab_ref string, text string) !ImportReport {
 	return report
 }
 
-// update_import_progress is what the progress of a tab shows. total is the size of
-// the file, which "vsql in" doesn't know since it comes from stdin.
+// update_import_progress sets the progress that a tab shows. total is the
+// size of the file. "vsql in" does not know the size, because the file comes
+// from stdin.
 fn (a &App) update_import_progress(tab_ref string, report ImportReport, total int) {
 	lock a.imports {
 		if job := a.imports[tab_ref] {
@@ -477,12 +495,13 @@ struct ImportProgress {
 	messages           []ImportMessage
 }
 
-// ImportJob is a file being imported by a tab, in the background. The other tabs
-// can be used in the meantime.
+// ImportJob is the import of a file by a tab, in the background. You can use
+// the other tabs at the same time.
 struct ImportJob {
 	file     string
 	progress ImportProgress
-	// cancelled is true once Cancel is chosen. closed is true if the tab was closed.
+	// cancelled is true after the user chooses Cancel. closed is true if the
+	// user closed the tab.
 	cancelled bool
 	closed    bool
 }
@@ -494,7 +513,8 @@ fn (a &App) import_job(tab_ref string) ImportJob {
 	}
 }
 
-// running_imports are the tabs that are importing, in order.
+// running_imports are the references of the tabs that import a file now, in
+// order.
 fn (a &App) running_imports() []string {
 	mut refs := rlock a.imports {
 		a.imports.keys()
@@ -510,7 +530,8 @@ fn (a &App) is_importing(tab_ref string) bool {
 	}
 }
 
-// cancel_import is Cancel on a tab, or closing it.
+// cancel_import cancels the import of a tab, for the Cancel button or when
+// the tab closes.
 fn (a &App) cancel_import(tab_ref string, closed bool) {
 	lock a.imports {
 		if job := a.imports[tab_ref] {
@@ -554,8 +575,8 @@ struct ImportPreview {
 	command string
 }
 
-// import_preview is the command of a tab with what's posted, which is also saved
-// so that the options are still there when the tab is opened again.
+// import_preview is the command of a tab with the posted options. It also
+// saves the options, so that the tab still has them when it opens again.
 fn (a &App) import_preview(form urllib.Values) !string {
 	mut conn := a.open()!
 	defer {
@@ -570,8 +591,8 @@ fn (a &App) import_preview(form urllib.Values) !string {
 	return json2.encode(ImportPreview{import_command(form, a.db_path(tab.catalog), a.options[0].isolation_level)!.str()})
 }
 
-// start_import starts a tab, which runs in the background. A tab can only be
-// importing one file at a time.
+// start_import starts the import of a tab, in the background. A tab can
+// import only one file at a time.
 fn (a &App) start_import(form urllib.Values, text string) ! {
 	mut conn := a.open()!
 	defer {
@@ -586,7 +607,9 @@ fn (a &App) start_import(form urllib.Values, text string) ! {
 	}, text)!
 }
 
-// run_in_background starts a command on a tab, with what's saved while it's running.
+// run_in_background starts a command on a tab in the background. payload is
+// the payload of the tab while the command runs. It does nothing if the tab
+// already runs a command.
 fn (a &App) run_in_background(mut conn vsql.Connection, tab Tab, command ImportCommand, payload ImportPayload, text string) ! {
 	file := command.file
 	mut started := false
@@ -609,7 +632,8 @@ fn (a &App) run_in_background(mut conn vsql.Connection, tab Tab, command ImportC
 	spawn a.run_import(tab, command, file, text)
 }
 
-// run_import runs in the background, and what happened is the result of the tab.
+// run_import runs the command in the background, and then sets the result of
+// the tab (if the tab is still open).
 fn (a &App) run_import(tab Tab, command ImportCommand, file string, text string) {
 	result := if report := command.run(a, tab.ref(), text) {
 		report.result(command, text, tab.catalog)
@@ -629,7 +653,7 @@ fn (a &App) run_import(tab Tab, command ImportCommand, file string, text string)
 	}
 }
 
-// import_failed is the result of a command that didn't finish.
+// import_failed is the result of a command that did not complete.
 fn import_failed(a &App, tab Tab, file string, err IError) TabResult {
 	if err.msg() != import_cancelled {
 		return TabResult{
@@ -647,7 +671,8 @@ fn import_failed(a &App, tab Tab, file string, err IError) TabResult {
 	}
 }
 
-// finish_import_payload saves that the tab is no longer importing.
+// finish_import_payload clears running_file in the payload of the tab, because
+// the import is complete.
 fn (a &App) finish_import_payload(tab Tab) ! {
 	mut conn := a.open()!
 	defer {
@@ -661,8 +686,9 @@ fn (a &App) finish_import_payload(tab Tab) ! {
 	}))!
 }
 
-// write_import_progress is an IMPORT tab while it's importing, which is kept up to
-// date by app_import_progress.js. The form is closed.
+// write_import_progress writes an IMPORT tab during its import.
+// app_import_progress.js keeps the progress up to date. It also writes the
+// end of the form (</form>).
 fn write_import_progress(mut sb strings.Builder, job ImportJob) {
 	sb.write_string('<div class="import import-running"><p class="import-status">Importing ${html_escape(job.file)}</p>')
 	sb.write_string('<p class="import-bar-row"><progress class="import-bar"></progress> <span class="import-percent"></span></p>')
@@ -670,8 +696,8 @@ fn write_import_progress(mut sb strings.Builder, job ImportJob) {
 	sb.write_string('<div class="create-actions"><button type="submit" name="import_cancel" value="1" class="delete import-cancel">Cancel</button></div></div></form>')
 }
 
-// ImportTable is a table that a file can be imported into, without the columns
-// that can't be assigned.
+// ImportTable is a table that you can import a file into. columns does not
+// have the columns that you cannot assign a value to (generated columns).
 struct ImportTable {
 	name    string
 	columns []string
@@ -682,7 +708,8 @@ struct ImportSchema {
 	tables []ImportTable
 }
 
-// import_schemas is everything that can be chosen on an IMPORT tab, by name.
+// import_schemas is all of the schemas and tables that you can choose on an
+// IMPORT tab, in order of name.
 fn (a &App) import_schemas(mut conn vsql.Connection, catalog_name string) ![]ImportSchema {
 	set_catalog(mut conn, catalog_name)!
 	mut cat := conn.catalog()
@@ -708,9 +735,9 @@ fn (a &App) import_schemas(mut conn vsql.Connection, catalog_name string) ![]Imp
 	return schemas
 }
 
-// write_import is an IMPORT tab, after the tabs. The options depend on the file
-// that's chosen and it shows the command of "vsql in", see app_import.js. The form
-// is closed.
+// write_import writes an IMPORT tab, after the tabs. The options change with
+// the chosen file, and the tab shows the command of "vsql in" (see
+// app_import.js). It also writes the end of the form (</form>).
 fn (a &App) write_import(mut sb strings.Builder, mut conn vsql.Connection, tab Tab) ! {
 	if a.is_importing(tab.ref()) {
 		write_import_progress(mut sb, a.import_job(tab.ref()))

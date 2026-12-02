@@ -5,11 +5,14 @@ import json2
 import strings
 import vsql
 
-// VacuumPayload is the PAYLOAD (JSON) of a VACUUM tab, which is changed by
-// app_vacuum.js. on is what it's ON: CATALOG (the file of the tab), SCHEMA (the
-// schema) or TABLE (the table, as it's used in SQL, such as FOO.BAR). mode is
-// COMPACT, FULL or FREE PAGES, and timeout is the seconds of TIMEOUT, or empty
-// for none. indexes and large_objects are only used for a TABLE.
+// VacuumPayload is the PAYLOAD (JSON) of a VACUUM tab. app_vacuum.js changes
+// it. Its fields are:
+//
+// - on is the type of object of VACUUM ON: CATALOG (the file of the tab),
+//   SCHEMA (schema) or TABLE (table, as you write it in SQL, such as FOO.BAR).
+// - mode is COMPACT, FULL or FREE PAGES.
+// - timeout is the seconds of TIMEOUT, or empty for no TIMEOUT.
+// - indexes and large_objects are only for a TABLE.
 struct VacuumPayload {
 	on            string = 'CATALOG'
 	schema        string
@@ -21,16 +24,17 @@ struct VacuumPayload {
 	large_objects bool = true
 }
 
-// VacuumSchema is a schema that a VACUUM tab can choose, and its tables, as
-// they're used in SQL.
+// VacuumSchema is a schema that a VACUUM tab can choose, and its tables. The
+// names are as you write them in SQL.
 struct VacuumSchema {
 	name   string
 	tables []string
 }
 
-// new_vacuum_payload is the PAYLOAD of a new VACUUM tab from the menu of a file,
-// schema or table, which is object (such as "TABLE FOO.BAR") in VACUUM ON. It
-// starts ON that, with ANALYZE chosen for Vacuum analyze.
+// new_vacuum_payload is the PAYLOAD of a new VACUUM tab from the menu of a
+// file, schema or table. object is the object of VACUUM ON (such as
+// "TABLE FOO.BAR"), and the tab starts with it. analyze is true for
+// "Vacuum analyze", which chooses ANALYZE.
 fn new_vacuum_payload(object string, analyze bool) string {
 	kind := object.all_before(' ')
 	name := object.all_after(' ')
@@ -42,8 +46,9 @@ fn new_vacuum_payload(object string, analyze bool) string {
 	})
 }
 
-// vacuum_schemas are the schemas of a file that a VACUUM tab can choose (not the
-// system schemas, like the menus of the sidebar), and their tables, in order.
+// vacuum_schemas are the schemas of a file that a VACUUM tab can choose, and
+// their tables, in order of name. It does not have the system schemas (the
+// same as the menus of the sidebar).
 fn (a &App) vacuum_schemas(mut conn vsql.Connection, catalog_name string) ![]VacuumSchema {
 	set_catalog(mut conn, catalog_name)!
 	defer {
@@ -70,12 +75,14 @@ fn (a &App) vacuum_schemas(mut conn vsql.Connection, catalog_name string) ![]Vac
 	return schemas
 }
 
-// write_vacuum is a VACUUM tab, after the tabs. It can be ON the file, any of
-// its schemas or any of its tables (see vacuum_schemas), and the menu that
-// opened it only chose the first options. The VACUUM is built from the options
-// by app_vacuum.js, and shown as they change. Run opens a new tab of the file
-// that runs it (see vacuum_query), so this tab stays open to change the options
-// and run it again. The form is closed.
+// write_vacuum writes a VACUUM tab, after the tabs. The VACUUM can be ON the
+// file, one of its schemas or one of its tables (see vacuum_schemas). The
+// menu that opened the tab chose only the first options. app_vacuum.js makes
+// the VACUUM from the options, and shows it again after each change.
+//
+// Run opens a new tab of the file that runs the VACUUM (see vacuum_query).
+// This tab stays open, so that the user can change the options and run it
+// again. It also writes the end of the form (</form>).
 fn (a &App) write_vacuum(mut sb strings.Builder, mut conn vsql.Connection, tab Tab) ! {
 	catalog_sql := 'CATALOG ' + vsql.Identifier{
 		catalog_name: tab.catalog
@@ -106,11 +113,12 @@ fn (a &App) write_vacuum(mut sb strings.Builder, mut conn vsql.Connection, tab T
 	sb.write_string('<div class="create-actions"><button type="submit" name="run_vacuum" value="1" class="create">Run</button></div></div></form>')
 }
 
-// vacuum_query is the SQL of the tab that Run on a VACUUM tab opens: the
-// VACUUM, then what it did from VSQL.LAST_VACUUM. For VACUUM ANALYZE, it's the
-// size of each table, index and the file, and what VACUUM would leave, from
-// VSQL.LAST_VACUUM_ANALYZE (with FORMAT_SIZE). Both only last as long as the
-// connection, so the VACUUM is in the same tab.
+// vacuum_query is the SQL of the tab that Run on a VACUUM tab opens. It is the
+// VACUUM, and then a query of VSQL.LAST_VACUUM, which shows what the VACUUM
+// did. For VACUUM ANALYZE, the query is of VSQL.LAST_VACUUM_ANALYZE (with
+// FORMAT_SIZE). It shows the size of each table, index and the file, and the
+// size that a VACUUM would leave. The two views keep their rows only until
+// the connection closes, so the VACUUM must be in the same tab.
 fn vacuum_query(statement string) string {
 	if statement.starts_with('VACUUM ANALYZE') {
 		return '${statement};\n\nSELECT OBJECT_SCHEMA, OBJECT_NAME, OBJECT_TYPE, FORMAT_SIZE(TOTAL_BYTES) AS TOTAL_SIZE, FORMAT_SIZE(USED_BYTES) AS USED_SIZE, FORMAT_SIZE(TOTAL_BYTES_AFTER_COMPACT) AS SIZE_AFTER_VACUUM, FORMAT_SIZE(TOTAL_BYTES_AFTER_FULL) AS SIZE_AFTER_FULL\nFROM VSQL.LAST_VACUUM_ANALYZE'

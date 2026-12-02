@@ -5,9 +5,9 @@ import vsql
 // history_limit is the number of queries kept in the history of each tab.
 const history_limit = 100
 
-// History is a query that was run in a tab, with the number of rows (-1 if it's
-// not a query, then it has a message instead, or it failed) or the error, and
-// when it was run.
+// History is a query that a tab ran, with its result and the time that it ran.
+// The result is the number of rows, a message or an error. row_count is -1 if
+// the statement is not a query (then it has a message), or if it failed.
 struct History {
 	query_text string
 	row_count  int = -1
@@ -16,8 +16,8 @@ struct History {
 	ran_at     string
 }
 
-// add_history records a query run in a tab, and removes the oldest so only
-// history_limit are kept.
+// add_history records a query that a tab ran. Then it removes the oldest
+// queries of the tab, so that the tab keeps only history_limit queries.
 fn add_history(mut conn vsql.Connection, catalog string, tab_id int, h History) ! {
 	table := app_table(catalog, 'history')
 	row_count := if h.row_count < 0 {
@@ -46,7 +46,7 @@ fn add_history(mut conn vsql.Connection, catalog string, tab_id int, h History) 
 	}
 }
 
-// remove_history removes the history of a tab that's closed.
+// remove_history removes the history of a tab, when the tab closes.
 fn remove_history(mut conn vsql.Connection, catalog string, tab_id int) ! {
 	mut stmt := conn.prepare('DELETE FROM ${app_table(catalog, 'history')} WHERE tab_id = ?')!
 	stmt.query({
@@ -54,7 +54,7 @@ fn remove_history(mut conn vsql.Connection, catalog string, tab_id int) ! {
 	})!
 }
 
-// history is the queries run in a tab, the latest first.
+// history is the queries that a tab ran, the latest first.
 fn history(mut conn vsql.Connection, catalog string, tab_id int) ![]History {
 	mut stmt := conn.prepare('SELECT query_text, row_count, message, error, ran_at FROM ${app_table(catalog, 'history')} WHERE tab_id = ? ORDER BY id DESC')!
 

@@ -10,15 +10,16 @@ struct AppColumn {
 	definition string
 }
 
-// app_columns are the columns of each table in VSQL_APP, which is in every file.
-// TABS has the type, title and payload of each tab of that file (and which tab
-// is active) so they are restored the next time the file is opened. HISTORY has
-// the SQL run in the tabs of that file (see history.v).
+// app_columns are the columns of each table in VSQL_APP, which is in all of the
+// files. TABS has the type, title and payload of each tab of that file, and
+// which tab is active. Thus, the app can show the same tabs the next time that
+// it opens the file. HISTORY has the SQL that the tabs of that file ran (see
+// history.v).
 //
-// A file keeps the tables and columns it had when it was last opened, so each
-// table is created with just its ID, then each column that's missing is added
-// in this order. A new table or column must be added to the end, and a NOT
-// NULL column needs a DEFAULT for the rows that are already there.
+// A file keeps the tables and columns that it had when the app last opened it.
+// Thus, the app creates each table with only its ID, and then adds each
+// missing column, in this order. Add a new table or column at the end. A
+// NOT NULL column needs a DEFAULT for the rows that the table already has.
 const app_columns = [
 	AppColumn{'TABS', 'TAB_TYPE', "VARCHAR(20) DEFAULT 'QUERY' NOT NULL"},
 	AppColumn{'TABS', 'TITLE', "VARCHAR(50) DEFAULT 'New tab' NOT NULL"},
@@ -32,8 +33,8 @@ const app_columns = [
 	AppColumn{'HISTORY', 'RAN_AT', 'TIMESTAMP(0) WITHOUT TIME ZONE'},
 ]
 
-// create_app_tables creates the schema, tables and columns in VSQL_APP of a file
-// that are missing (see app_columns). A new table starts empty.
+// create_app_tables creates the missing schema, tables and columns of VSQL_APP
+// in a file (see app_columns). A new table starts empty.
 fn create_app_tables(db_file string, options vsql.ConnectionOptions) ! {
 	mut conn := vsql.open_database(db_file, options)!
 	defer {
@@ -62,8 +63,8 @@ fn create_app_tables(db_file string, options vsql.ConnectionOptions) ! {
 	}
 }
 
-// no_tab is shown when there are no tabs, it has no SQL. The ids in
-// VSQL_APP.TABS start at 1.
+// no_tab is the tab that the page shows when there are no tabs. It has no SQL.
+// The ids in VSQL_APP.TABS start at 1, so no_tab has the id 0.
 const no_tab = Tab{
 	id:       0
 	tab_type: query_tab
@@ -72,8 +73,8 @@ const no_tab = Tab{
 // query_tab is a tab with SQL to run.
 const query_tab = 'QUERY'
 
-// history_tab shows the queries of a file (see history.v). There's only one for
-// each file. It has no payload.
+// history_tab shows the queries of a file (see history.v). Each file has a
+// maximum of one. It has no payload.
 const history_tab = 'HISTORY'
 
 // create_table_tab is a tab to create a table, see create_table.v.
@@ -88,7 +89,7 @@ const sequence_tab = 'SEQUENCE'
 // export_tab is a tab to export from a file, see export.v.
 const export_tab = 'EXPORT'
 
-// import_tab is a tab to import a file, see import.v.
+// import_tab is a tab to import a file, see import_tab.v.
 const import_tab = 'IMPORT'
 
 // vacuum_tab is a tab to choose the options of a VACUUM, see vacuum.v.
@@ -102,12 +103,13 @@ struct QueryPayload {
 	// (see Params).
 	params      []string @[omitempty]
 	param_types []string @[omitempty]
-	// schema is what's chosen on the tab, see query_tab_schema.
+	// schema is the schema that the user chose on the tab, see
+	// query_tab_schema.
 	schema string @[omitempty]
 }
 
-// Tab is a row of VSQL_APP.TABS in the file catalog, which is the file that its
-// SQL runs in and its history is saved in.
+// Tab is a row of VSQL_APP.TABS in the file catalog. Its SQL runs in that
+// file, and the app saves its history in that file.
 struct Tab {
 	id         int
 	tab_type   string
@@ -115,14 +117,16 @@ struct Tab {
 	query_text string
 	active     bool
 	params     Params
-	// payload is the PAYLOAD as it's stored, for the other tab types.
+	// payload is the PAYLOAD as the table stores it, for the other tab types.
 	payload string
 	catalog string
-	// schema is what's chosen on a QUERY tab, see query_tab_schema.
+	// schema is the schema that the user chose on a QUERY tab, see
+	// query_tab_schema.
 	schema string
 }
 
-// ref identifies a tab in a form, since the ids are for each file.
+// ref identifies a tab in a form. It has the catalog, because each file has
+// its own ids.
 fn (t Tab) ref() string {
 	return '${t.catalog}:${t.id}'
 }
@@ -132,7 +136,7 @@ fn app_table(catalog string, name string) string {
 	return '"${catalog.replace('"', '""')}".vsql_app.${name}'
 }
 
-// tabs is the tabs of every file, in the order of the files.
+// tabs is the tabs of all of the files, in the order of the files.
 fn (a &App) tabs(mut conn vsql.Connection) ![]Tab {
 	mut tabs := []Tab{}
 	for catalog in a.catalog_names {
@@ -151,7 +155,8 @@ fn (a &App) tabs(mut conn vsql.Connection) ![]Tab {
 	return tabs
 }
 
-// add_tab adds a tab to a file after its others, makes it active and returns it.
+// add_tab adds a tab to a file, after the other tabs of the file. It makes the
+// tab active and returns it.
 fn (a &App) add_tab(mut conn vsql.Connection, catalog string, tab_type string, title string, payload string) !Tab {
 	mut stmt := conn.prepare('INSERT INTO ${app_table(catalog, 'tabs')} (tab_type, title, payload, active) VALUES (?, ?, ?, FALSE)')!
 	stmt.query({
@@ -177,7 +182,8 @@ fn (a &App) add_query_tab(mut conn vsql.Connection, catalog string, query_text s
 	return a.add_tab(mut conn, catalog, query_tab, query_text, json2.encode(QueryPayload{ query_text: query_text }))
 }
 
-// show_history_tab makes the history tab of a file active, adding it if needed.
+// show_history_tab makes the history tab of a file active. If the file has no
+// history tab, it adds one.
 fn (a &App) show_history_tab(mut conn vsql.Connection, all_tabs []Tab, catalog string) ! {
 	for t in all_tabs {
 		if t.tab_type == history_tab && t.catalog == catalog {
@@ -189,8 +195,8 @@ fn (a &App) show_history_tab(mut conn vsql.Connection, all_tabs []Tab, catalog s
 	a.add_tab(mut conn, catalog, history_tab, title, '{}')!
 }
 
-// activate_tab makes a tab active (there's one across all of the files), or no
-// tab if it's no_tab.
+// activate_tab makes a tab active (all of the files together have one active
+// tab). If tab is no_tab, no tab is active.
 fn (a &App) activate_tab(mut conn vsql.Connection, tab Tab) ! {
 	for catalog in a.catalog_names {
 		conn.query('UPDATE ${app_table(catalog, 'tabs')} SET active = FALSE WHERE active')!
@@ -204,7 +210,7 @@ fn (a &App) activate_tab(mut conn vsql.Connection, tab Tab) ! {
 	})!
 }
 
-// title_tab sets the title of a tab when it's run.
+// title_tab sets the title of a tab when it runs.
 fn title_tab(mut conn vsql.Connection, tab Tab, query_text string) ! {
 	mut stmt := conn.prepare('UPDATE ${app_table(tab.catalog, 'tabs')} SET title = ? WHERE id = ?')!
 	stmt.query({
@@ -235,8 +241,8 @@ fn remove_tab(mut conn vsql.Connection, tab Tab) ! {
 	remove_history(mut conn, tab.catalog, tab.id)!
 }
 
-// close_tab removes a tab and its last result. Closing the active tab activates
-// the first tab, if there is one.
+// close_tab removes a tab and its last result, and cancels its import. If tab
+// is the active tab, the first tab (if there is one) becomes active.
 fn (a &App) close_tab(mut conn vsql.Connection, tab Tab, active Tab) ! {
 	remove_tab(mut conn, tab)!
 	a.cancel_import(tab.ref(), true)

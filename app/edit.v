@@ -1,32 +1,33 @@
-// Changing the rows of a result in "vsql app", see docs/cli.rst.
+// How "vsql app" changes the rows of a result, see "Editing Rows" in
+// docs/app.rst.
 module app
 
 import json2
 import net.urllib
 import vsql
 
-// EditTable is a table whose rows can be inserted, updated and deleted from a
-// result, see editable_table.
+// EditTable is a table that the user can change from a result (insert, update
+// and delete rows), see editable_table.
 struct EditTable {
-	// catalog is empty when there is only one file, so it's left out of the
-	// SQL like the sidebar.
+	// catalog is empty when there is only one file. Then the SQL does not name
+	// the catalog, the same as the sidebar.
 	catalog string
 	schema  string
 	name    string
 	columns []EditColumn
-	// primary_key is empty if the table has no PRIMARY KEY, then its rows can't
-	// be changed, because there's no way to say which row to change.
+	// primary_key is empty if the table has no PRIMARY KEY. Then the user
+	// cannot change its rows, because there is no way to identify a row.
 	primary_key []string
 }
 
 struct EditColumn {
 	name string
 	typ  vsql.Type
-	// generated is true if a value can't be assigned to the column, because it
-	// is a generated column or an identity column that's GENERATED ALWAYS.
+	// generated is true if you cannot assign a value to the column, because it
+	// is a generated column or an identity column that is GENERATED ALWAYS.
 	generated bool
-	// required is true if a value must be given, because it's NOT NULL without
-	// a DEFAULT.
+	// required is true if an INSERT must give a value, because the column is
+	// NOT NULL, and has no DEFAULT and is not an identity column.
 	required bool
 }
 
@@ -48,8 +49,8 @@ fn (c EditColumn) sql_name() string {
 	}.str()
 }
 
-// find_edit_table finds a table in a catalog (or the first catalog if it's
-// empty).
+// find_edit_table finds a table in a catalog (or in the first catalog if
+// catalog is empty).
 fn (a &App) find_edit_table(mut conn vsql.Connection, catalog string, schema string, name string) !EditTable {
 	if catalog != '' && catalog !in a.catalog_names {
 		return error('no such catalog: ${catalog}')
@@ -86,9 +87,10 @@ fn (a &App) find_edit_table(mut conn vsql.Connection, catalog string, schema str
 	return EditTable{if a.catalog_names.len == 1 { '' } else { catalog_name }, schema, name, columns, table.primary_key}
 }
 
-// editable_table returns the table that the rows of a result belong to, if the
-// SQL is a single SELECT * FROM a table (see is_select_star) with a PRIMARY KEY.
-// The result columns must be every column of the table, in order.
+// editable_table returns the table that the rows of a result come from. The
+// SQL must be one SELECT * FROM a table (see is_select_star), and the table
+// must have a PRIMARY KEY. The columns of the result must be all of the
+// columns of the table, in order.
 fn (a &App) editable_table(mut conn vsql.Connection, query_text string, result vsql.Result) ?EditTable {
 	stmts := vsql.split_statements(query_text)
 	if stmts.len != 1 || !is_select_star(stmts[0]) || result.columns.len == 0 {
@@ -118,9 +120,9 @@ fn (a &App) editable_table(mut conn vsql.Connection, query_text string, result v
 	return table
 }
 
-// is_select_star is true if query is SELECT * FROM a table, optionally followed
-// by WHERE, ORDER BY, OFFSET or FETCH, so that each row of the result is a row
-// of the table.
+// is_select_star is true if query is SELECT * FROM a table, with an optional
+// WHERE, ORDER BY, OFFSET or FETCH after it. Then each row of the result is a
+// row of the table.
 fn is_select_star(query string) bool {
 	words := top_level_words(query)
 	if words.len < 4 || words[..3] != ['SELECT', '*', 'FROM'] {
@@ -144,9 +146,9 @@ fn is_name(word string) bool {
 	return word.starts_with('"') || word[0].is_letter() || word[0] == `_`
 }
 
-// top_level_words splits query into upper case words, quoted names and strings,
-// and symbols, except for anything inside parentheses (other than the opening
-// parenthesis), comments and semicolons.
+// top_level_words splits query into words (in upper case), quoted names,
+// strings and symbols. It skips comments, semicolons and all of the text in
+// parentheses, but it keeps each opening parenthesis at the top level.
 fn top_level_words(query string) []string {
 	mut words := []string{}
 	mut depth := 0
@@ -204,8 +206,9 @@ fn top_level_words(query string) []string {
 	return words
 }
 
-// change_form is the fields of a change posted from an editable result, without
-// the number of the change that's before each name (such as "0:change").
+// change_form is the fields of change i, from the form that an editable
+// result posts. It removes the number of the change from the start of each
+// name (such as "0:change").
 fn change_form(form urllib.Values, i int) urllib.Values {
 	prefix := '${i}:'
 	mut change := urllib.new_values()
@@ -218,10 +221,10 @@ fn change_form(form urllib.Values, i int) urllib.Values {
 	return change
 }
 
-// build_change returns the INSERT, UPDATE or DELETE for a change posted from an
-// editable result. A value is posted as "value:<column>" (or "null:<column>" for NULL, or
-// "default:<column>" for its DEFAULT) and the primary key of the row as
-// "key:<column>".
+// build_change returns the INSERT, UPDATE or DELETE for a change that an
+// editable result posts. The field of a value is "value:<column>". NULL is
+// "null:<column>", and the DEFAULT of the column is "default:<column>". The
+// fields of the primary key of the row are "key:<column>".
 fn build_change(table EditTable, form urllib.Values) !string {
 	kind := form.get('change') or { '' }
 	match kind {
@@ -264,8 +267,8 @@ fn build_change(table EditTable, form urllib.Values) !string {
 	}
 }
 
-// change_value is the literal for a column that's posted, if it is. A
-// generated column can't be changed.
+// change_value is the literal for a column, if the form has a value for it.
+// It ignores a generated column, because you cannot change it.
 fn change_value(column EditColumn, form urllib.Values) ?string {
 	if column.generated {
 		return none
@@ -283,8 +286,8 @@ fn change_value(column EditColumn, form urllib.Values) ?string {
 	return none
 }
 
-// change_where is the condition for the row with the primary key that's
-// posted.
+// change_where is the condition that finds the row with the posted primary
+// key.
 fn change_where(table EditTable, form urllib.Values) !string {
 	if table.primary_key.len == 0 {
 		return error('${table.sql_name()} has no PRIMARY KEY')
@@ -300,8 +303,8 @@ fn change_where(table EditTable, form urllib.Values) !string {
 	return conditions.join(' AND ')
 }
 
-// sql_literal is value (as it's entered, or as it's shown in the result) as a
-// literal of typ. It's a CAST if there's no simpler literal.
+// sql_literal is value as a literal of typ. value is as the user types it, or
+// as the result shows it. It is a CAST if there is no simpler literal.
 fn sql_literal(typ vsql.Type, value string) string {
 	match typ.typ {
 		.is_varchar, .is_character {
@@ -337,8 +340,8 @@ fn quote_string(s string) string {
 	return "'${s.replace("'", "''")}'"
 }
 
-// castable_datetime changes a datetime as it's shown in a result (such as
-// 2020-01-02T03:04:05.000000+0500) into a string that can be CAST back (such as
+// castable_datetime changes a datetime as a result shows it (such as
+// 2020-01-02T03:04:05.000000+0500) into a string that a CAST can read (such as
 // 2020-01-02 03:04:05.000000+05:00).
 fn castable_datetime(s string) string {
 	mut t := s
@@ -352,8 +355,8 @@ fn castable_datetime(s string) string {
 	return t
 }
 
-// run_changes runs every change in one transaction. Each must change exactly
-// one row, otherwise all of them are rolled back.
+// run_changes runs all of the changes in one transaction. Each change must
+// change exactly one row. If not, it rolls back all of them.
 fn run_changes(mut conn vsql.Connection, queries []string) ! {
 	conn.query('START TRANSACTION')!
 	for query in queries {

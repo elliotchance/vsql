@@ -1,6 +1,7 @@
-// The EXPORT tab of "vsql app". It builds the arguments of "vsql out", which are
-// shown as a command that can be copied. Export runs the same arguments, without
-// -file so that the output comes back as the download. See export_command.
+// The EXPORT tab of "vsql app". It makes the arguments of "vsql out", and shows
+// them as a command that you can copy. The Export button runs "vsql out" with
+// the same arguments, but without -file, so that the output comes back as the
+// download. See export_command.
 module app
 
 import json2
@@ -12,15 +13,16 @@ import vsql
 
 // ExportPayload is the PAYLOAD (JSON) of an EXPORT tab.
 struct ExportPayload {
-	// source is where it was opened from: file, schema, table or query. It decides
-	// which formats there are, see export_formats.
+	// source is the object that the tab is for: file, schema, table or query.
+	// It sets the formats that you can choose, see export_formats.
 	source string
 	format string
 	file   string
-	// selected is each object as SCHEMA.NAME (or SCHEMA.* for a schema without
-	// objects), for the sql format.
+	// selected is the chosen objects for the sql format, each as SCHEMA.NAME
+	// (or SCHEMA.* for a schema without objects).
 	selected []string
-	// query and params (P1, P2, etc) are for the other formats.
+	// query and params (P1, P2 and the other parameters) are for the other
+	// formats.
 	query                string
 	params               []string
 	no_column_names      bool
@@ -34,8 +36,8 @@ struct ExportPayload {
 	contents string
 }
 
-// ExportObject is a sequence, table or foreign key that can be selected. A schema
-// without any objects is one with a name of "*".
+// ExportObject is a sequence, table or foreign key that you can select. A
+// schema without objects has one ExportObject, with the name "*".
 struct ExportObject {
 	schema string
 	name   string
@@ -46,7 +48,8 @@ fn (o ExportObject) key() string {
 	return '${o.schema}.${o.name}'
 }
 
-// export_formats are the formats that can be chosen, the first is the default.
+// export_formats are the formats that you can choose for a source. The first
+// format is the default.
 fn export_formats(source string) []string {
 	return match source {
 		'table' { ['sql', 'csv', 'tsv', 'json'] }
@@ -55,8 +58,8 @@ fn export_formats(source string) []string {
 	}
 }
 
-// export_objects is everything in a file that can be selected, by schema and
-// then by name.
+// export_objects is all of the objects in a file that you can select, in
+// order of schema and then name.
 fn (a &App) export_objects(mut conn vsql.Connection, catalog_name string) ![]ExportObject {
 	set_catalog(mut conn, catalog_name)!
 	defer {
@@ -94,8 +97,11 @@ fn (a &App) export_objects(mut conn vsql.Connection, catalog_name string) ![]Exp
 	return objects
 }
 
-// export_file_name is the default name of a download. It's the time as vsql
-// shows a TIMESTAMP, but a colon can't be in a file name on Windows or FAT32.
+// export_file_name is the default name of a download: the name of the file
+// (catalog) and the current time, as vsql shows a TIMESTAMP. A file name on
+// Windows or FAT32 cannot have a colon. Thus, the time has "-" in place of
+// each ":". The catalog has "_" in place of each character that is not
+// permitted.
 fn export_file_name(catalog_name string, format string) string {
 	catalog := catalog_name.runes().map(if it < ` ` || it in [`<`, `>`, `:`, `"`, `/`, `\\`, `|`,
 		`?`, `*`] {
@@ -133,14 +139,14 @@ fn new_export_payload(catalog string, source string, selected []string, query st
 	})
 }
 
-// open_export adds a tab to export a file (["file"]), schema (["schema", name]) or
-// table (["table", schema, name]).
+// open_export adds a tab to export a file (["file"]), a schema
+// (["schema", name]) or a table (["table", schema, name]).
 fn (a &App) open_export(mut conn vsql.Connection, catalog string, value string) ! {
 	args := json2.decode[[]string](value)!
 	objects := a.export_objects(mut conn, catalog)!
 	if args == ['file'] {
-		// VSQL_APP is the tabs and history of the app, they are created again in any
-		// file that's opened so loading them would fail.
+		// VSQL_APP has the tabs and history of the app. The app creates them
+		// again in each file that it opens, so a load of them would fail.
 		selected := objects.filter(it.schema != 'VSQL_APP').map(it.key())
 		a.add_tab(mut conn, catalog, export_tab, 'Export ${catalog}', new_export_payload(catalog,
 			'file', selected, '', []))!
@@ -165,9 +171,9 @@ fn (a &App) open_export(mut conn vsql.Connection, catalog string, value string) 
 	return error('bad export: ${value}')
 }
 
-// open_query_export adds a tab to export the last statement of a query tab, if
-// it's a query. A "?" that isn't text is changed to a CAST, because the value of
-// P1, P2, etc is always a string.
+// open_query_export adds a tab to export the last statement of a query tab,
+// if that statement is a query. It puts each "?" that is not text in a CAST,
+// because the value of P1, P2 and the other parameters is always a string.
 fn (a &App) open_query_export(mut conn vsql.Connection, tab Tab, query_text string, params Params) ! {
 	statements := vsql.split_statements(query_text)
 	mut query := ''
@@ -201,7 +207,8 @@ fn (a &App) is_query(mut conn vsql.Connection, catalog string, stmt string) bool
 	return function == 'SELECT CURSOR'
 }
 
-// export_param is the value of a "?" and the type that it's cast to, if any.
+// export_param is the value of a "?", and the type of the CAST for it (empty
+// if there is no CAST).
 fn export_param(value string, typ string) (string, string) {
 	return match typ.all_after('auto:') {
 		'null' {
@@ -235,8 +242,8 @@ fn export_param(value string, typ string) (string, string) {
 	}
 }
 
-// question_marks are the offsets of each "?" that's a parameter, which isn't in a
-// string, a delimited identifier or a comment.
+// question_marks are the offsets of each "?" that is a parameter (not in a
+// string, a delimited identifier or a comment).
 fn question_marks(text string) []int {
 	mut offsets := []int{}
 	mut i := 0
@@ -271,14 +278,15 @@ fn with_casts(text string, casts []string) string {
 	return sb.str()
 }
 
-// export_pattern is a name for -include and -exclude, a character that would have
-// another meaning in a pattern matches anything.
+// export_pattern is a name as a pattern for -include and -exclude. A character
+// that has a different meaning in a pattern becomes "?", which matches any
+// character.
 fn export_pattern(name string) string {
 	return name.runes().map(if it in [`.`, `*`, `?`, `[`, `]`] { `?` } else { it }).string()
 }
 
-// export_filters are the -include and -exclude for the selected objects,
-// whichever is shorter. A whole schema is a single pattern.
+// export_filters are the -include or the -exclude patterns for the selected
+// objects, whichever is shorter. A full schema is one pattern.
 fn export_filters(source string, objects []ExportObject, selected []string) ([]string, []string) {
 	chosen := objects.filter(it.key() in selected)
 	if chosen.len == objects.len {
@@ -298,8 +306,9 @@ fn export_filters(source string, objects []ExportObject, selected []string) ([]s
 		of_schema := objects.filter(it.schema == schema)
 		yes := of_schema.filter(it.key() in selected)
 		no := of_schema.filter(it.key() !in selected)
-		// A table is exact even if it's the only object, so that it doesn't pick up
-		// what's added to the schema later.
+		// A table has its exact name, also if it is the only object of the
+		// schema. Thus, the command does not export objects that you add to the
+		// schema later.
 		if no.len == 0 && !(source == 'table' && yes.len == 1) {
 			include << '${name}.*'
 		} else {
@@ -311,7 +320,8 @@ fn export_filters(source string, objects []ExportObject, selected []string) ([]s
 			exclude << no.map('${name}.${export_pattern(it.name)}')
 		}
 	}
-	// A whole file has to leave out VSQL_APP, so it says so if it's just as short.
+	// The export of a full file must leave out VSQL_APP. If -exclude is as
+	// short as -include, the command uses -exclude, which shows this.
 	if exclude.len < include.len || (source == 'file' && exclude.len == include.len) {
 		return []string{}, exclude
 	}
@@ -319,8 +329,8 @@ fn export_filters(source string, objects []ExportObject, selected []string) ([]s
 	return include, []string{}
 }
 
-// ExportCommand is what "vsql out" is run with: the value of each "?" and the
-// arguments. The arguments without a file are for the download.
+// ExportCommand is the input of "vsql out": the value of each "?" and the
+// arguments. The download uses the arguments without the file (-file).
 struct ExportCommand {
 	params []string
 	before []string
@@ -328,8 +338,9 @@ struct ExportCommand {
 	after  []string
 }
 
-// export_command is built from the payload. It's the only place that knows how
-// the options become arguments, so what's shown is what's run.
+// export_command is the command for the payload. It is the only function that
+// changes the options into arguments, so the tab runs the command that it
+// shows.
 fn export_command(payload ExportPayload, objects []ExportObject, path string) ExportCommand {
 	mut before := ['out']
 	mut after := []string{}
@@ -348,7 +359,7 @@ fn export_command(payload ExportPayload, objects []ExportObject, path string) Ex
 		if payload.no_transaction {
 			after << '-no-transaction'
 		}
-		// "vsql out" only allows this for vsql, and without -no-schema.
+		// "vsql out" lets you use this only for vsql, and without -no-schema.
 		if payload.create_public_schema && payload.compat == '' && !payload.no_schema {
 			after << '-create-public-schema'
 		}
@@ -396,8 +407,8 @@ fn (c ExportCommand) str() string {
 	return words.join(' ')
 }
 
-// shell_quote leaves anything that's safe in a shell as it is, a flag or an option
-// is easier to read that way.
+// shell_quote quotes a word for a POSIX shell. It does not quote a word that is
+// safe in a shell, so that a flag or an option is easier to read.
 fn shell_quote(word string) string {
 	if word != '' && word.bytes().all(it.is_alnum() || it in [`-`, `_`, `.`, `/`, `:`, `,`, `=`,
 		`@`, `%`, `+`]) {
@@ -407,8 +418,8 @@ fn shell_quote(word string) string {
 	return "'${word.replace("'", "'\\''")}'"
 }
 
-// run runs the command like it's shown, but the output comes back on stdout
-// instead of going to the file.
+// run runs the command as the tab shows it, but the output comes back on
+// stdout. It does not go to the file.
 fn (c ExportCommand) run() !string {
 	mut env := os.environ()
 	for i, value in c.params {
@@ -446,17 +457,16 @@ fn arrays_join(a []string, b []string) []string {
 	return joined
 }
 
-// export_form is the payload of a tab from what's posted. A file name that's
-// been changed is kept, only its extension follows the format.
-// export_compats and export_contents are the choices of a <select> as value and
-// label. The first is the default, which isn't part of the command.
+// export_compats and export_contents are the choices of a <select>, as value
+// and label. The first choice is the default, which is not in the command.
 const export_compats = [['', 'vsql'], ['sqlite3', 'sqlite3'], ['mysql', 'mysql'],
 	['postgresql', 'postgresql']]
 const export_contents = [['', 'Schema and data'], ['schema-only', 'Schema only'],
 	['data-only', 'Data only']]
 
-// export_choice is a <select> of the form. Anything else is the default, because
-// it would end up in the command.
+// export_choice is the value of a <select> of the form. A value that is not
+// one of the choices becomes the default, because the command must not get
+// it.
 fn export_choice(form urllib.Values, name string, choices [][]string) string {
 	value := form.get(name) or { '' }
 
@@ -474,6 +484,8 @@ fn export_select(name string, label string, choices [][]string, value string) st
 	return '<label><span class="field">${label}</span><select name="${name}">${options}</select></label>'
 }
 
+// export_form is the payload of a tab, from the posted form. It keeps a file
+// name that the user changed, but changes its extension to the format.
 fn export_form(form urllib.Values, source string) ExportPayload {
 	format := form.get('export_format') or { export_formats(source)[0] }
 	mut params := []string{}
@@ -498,8 +510,9 @@ fn export_form(form urllib.Values, source string) ExportPayload {
 	}
 }
 
-// write_export is an EXPORT tab, after the tabs. app_export.js asks the server for
-// the command when anything changes. The form is closed.
+// write_export writes an EXPORT tab, after the tabs. app_export.js gets the
+// command from the server again after each change. It also writes the end of
+// the form (</form>).
 fn (a &App) write_export(mut sb strings.Builder, mut conn vsql.Connection, tab Tab, result TabResult) ! {
 	payload := json2.decode[ExportPayload](tab.payload)!
 	objects := a.export_objects(mut conn, tab.catalog)!
@@ -527,7 +540,7 @@ fn (a &App) write_export(mut sb strings.Builder, mut conn vsql.Connection, tab T
 				sb.write_string('</ul></div>')
 			}
 			last_schema = object.schema
-			// A schema without objects is itself what's selected.
+			// For a schema without objects, you select the schema.
 			if object.name == '*' {
 				checked := if object.key() in payload.selected { ' checked' } else { '' }
 				sb.write_string('<div class="export-schema"><label><input type="checkbox" name="export_object" value="${html_escape(object.key())}"${checked}>${html_escape(object.schema)}</label><ul>')
@@ -567,7 +580,8 @@ fn (a &App) write_export(mut sb strings.Builder, mut conn vsql.Connection, tab T
 	sb.write_string('<div class="create-actions"><button type="submit" name="export_run" value="1" class="create">Export</button></div></div></form>')
 }
 
-// export_param_input is the value of a "?", also see app_export.js.
+// export_param_input is the input for the value of a "?" (also see
+// app_export.js).
 fn export_param_input(number int, value string) string {
 	return '<label class="export-param">P${number} <input name="export_param:${number}" spellcheck="false" value="${html_escape(value)}" placeholder="empty, or \\N for NULL"></label>'
 }
@@ -584,7 +598,8 @@ struct ExportPreview {
 	param_count int
 }
 
-// export_tab_of is the EXPORT tab that was posted, and its payload from the form.
+// export_tab_of is the EXPORT tab that was posted, and its payload from the
+// form.
 fn (a &App) export_tab_of(mut conn vsql.Connection, form urllib.Values) !(Tab, ExportPayload) {
 	tab_ref := form.get('tab') or { '' }
 	tab := a.tabs(mut conn)!.filter(it.ref() == tab_ref)[0] or {
@@ -597,8 +612,8 @@ fn (a &App) export_tab_of(mut conn vsql.Connection, form urllib.Values) !(Tab, E
 	return tab, export_form(form, json2.decode[ExportPayload](tab.payload)!.source)
 }
 
-// export_preview is what a tab would do with what's posted, which is also saved
-// so that the options are still there when the tab is opened again.
+// export_preview is the command that a tab runs with the posted options. It
+// also saves the options, so that the tab still has them when it opens again.
 fn (a &App) export_preview(form urllib.Values) !string {
 	mut conn := a.open()!
 	defer {
@@ -614,8 +629,8 @@ fn (a &App) export_preview(form urllib.Values) !string {
 	return json2.encode(ExportPreview{command.str(), payload.file, command.params.len})
 }
 
-// export_download runs a tab. The connection is closed first, so that "vsql out"
-// isn't waiting for it.
+// export_download runs the command of a tab. It closes the connection first,
+// so that "vsql out" does not wait for it.
 fn (a &App) export_download(form urllib.Values) !Download {
 	mut conn := a.open()!
 	tab, payload := a.export_tab_of(mut conn, form) or {
@@ -637,7 +652,8 @@ fn (a &App) export_download(form urllib.Values) !Download {
 		'tsv' { 'text/tab-separated-values' }
 		else { 'application/json' }
 	}
-	// Only the name is used, a folder in -file is on the command line.
+	// The download uses only the file name. A folder in -file is only for the
+	// command line.
 	mut filename := payload.file.replace('\\', '/').all_after_last('/')
 	if filename == '' {
 		filename = export_file_name(tab.catalog, payload.format)
@@ -646,7 +662,7 @@ fn (a &App) export_download(form urllib.Values) !Download {
 	return Download{filename, '${content_type}; charset=utf-8', output}
 }
 
-// Download is a file that's exported.
+// Download is an exported file.
 struct Download {
 	filename     string
 	content_type string

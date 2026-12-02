@@ -1,15 +1,15 @@
 module app
 
-// docs_link is a small link (an info icon) to the docs about what, which opens
-// in a new tab. The url is written out in full at each use, so that
-// scripts/check-docs-links.vsh can check that its page and heading exist.
+// docs_link is a small link (an info icon) to the docs about what. The link
+// opens in a new tab. Each call has the full url, so that
+// scripts/check-docs-links.vsh can make sure that its page and section exist.
 fn docs_link(url string, what string) string {
 	title := html_escape('${what} in the vsql docs')
 	return '<a class="docs-link" href="${html_escape(url)}" target="_blank" rel="noopener" title="${title}" aria-label="${title}">&#9432;</a>'
 }
 
-// statement_docs_link is the docs link of a statement that the app shows
-// before it's run (such as a DROP), or empty if it doesn't have one.
+// statement_docs_link is the docs link of a statement (such as a DROP) that
+// the app shows before it runs it. It is empty if there is no link for it.
 fn statement_docs_link(statement string) string {
 	upper := statement.to_upper()
 	if upper.starts_with('DROP TABLE ') {

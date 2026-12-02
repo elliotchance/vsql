@@ -1,7 +1,7 @@
 /* section diagnostics_text */
 /*
- * The class (or subclass) of an SQLSTATE that starts with 0 to 4 or A to H is
- * defined by the standard, and any other is defined by vsql.
+ * The standard defines the class (or subclass) of an SQLSTATE that starts with
+ * 0 to 4 or A to H. vsql defines all other classes (and subclasses).
  *
  * ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.b and 4.c
  */
@@ -10,15 +10,19 @@ static const char *vsql_m_origin(char c) {
 }
 
 /*
- * vsql_m_item_text is the value of a character string item in the first
+ * vsql_m_item_text returns the value of a character string item in the first
  * diagnostics area. n is the condition number, or 0 (zero) for a statement
- * information item. The MESSAGE_TEXT is the message of the condition, and the
- * CONNECTION_NAME and SERVER_NAME are of the SQL-connection that raised it.
- * The constraint is only identified for an integrity constraint violation, and
- * the cursor for an invalid cursor state. The table is the one that contains
- * the violated constraint, or the one that caused a syntax error or access
- * rule violation (such as no such table or no such column), and the column is
- * the one that doesn't exist (see vsql.condition_table).
+ * information item:
+ *
+ * - The MESSAGE_TEXT is the message of the condition.
+ * - The CONNECTION_NAME and SERVER_NAME are of the SQL-connection that raised
+ *   the condition.
+ * - The constraint is set only for an integrity constraint violation, and the
+ *   cursor only for an invalid cursor state.
+ * - The table is the table that contains the violated constraint, or the
+ *   table that caused a syntax error or access rule violation (such as no
+ *   such table or no such column).
+ * - The column is the column that does not exist (see vsql.condition_table).
  *
  * ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.d, 4.f, 4.f.i, 4.f.ii.1.B, 4.h.i.1.A, 4.i, 4.m and 4.p
  */
@@ -85,9 +89,9 @@ static const char *vsql_m_item_text(int item, long long n) {
 
 /* section diagnostics_number */
 /*
- * vsql_m_item_number is the value of an exact numeric item, like
+ * vsql_m_item_number returns the value of an exact numeric item, like
  * vsql_m_item_text. NUMBER is the number of conditions of the last statement
- * that isn't GET DIAGNOSTICS, and TRANSACTION_ACTIVE is 1 if the current
+ * that is not GET DIAGNOSTICS. TRANSACTION_ACTIVE is 1 if the current
  * SQL-connection has an active SQL-transaction.
  *
  * ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.a, 2.j, 4.n and 4.o
@@ -121,8 +125,8 @@ static long long vsql_m_item_number(int item, long long n) {
     return (long long)strlen(s);
   }
 
-  /* The MESSAGE_LENGTH is in characters, so the continuation bytes of UTF-8
-   * aren't counted. */
+  /* The MESSAGE_LENGTH is in characters, so do not count the continuation
+   * bytes of UTF-8. */
   for (; *s != '\0'; s++) {
     if ((*s & 0xC0) != 0x80) {
       length++;

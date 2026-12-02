@@ -3,13 +3,13 @@ module vsql
 // ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>
 //
 // An <embedded SQL C program> is C with "EXEC SQL ...;" statements. "vsql
-// precompile" turns it into the implied program, C that calls the procedures of
-// the implied <SQL-client module definition>, which is compiled into the same
-// file (see SQLClientModule.c_source).
+// precompile" changes it into the implied program. This is C that calls the
+// procedures of the implied <SQL-client module definition>, which vsql
+// compiles into the same file (see SQLClientModule.c_source).
 //
-// This is a simple precompiler. It finds each EXEC SQL that isn't in a C
-// comment or string, and the semicolon that ends it, without parsing the C.
-// Only C (Feature B012, "Embedded C") is supported.
+// This is a simple precompiler. It finds each EXEC SQL that is not in a C
+// comment or string, and the semicolon at the end of the statement. It does
+// not parse the C. vsql supports only C (Feature B012, "Embedded C").
 //
 // ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 1 and 17.b
 // ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 21 to 23
@@ -44,13 +44,14 @@ pub:
 // precompile_c precompiles an <embedded SQL C program>. file_name is used for
 // the #line of the C, so that the C compiler reports the lines of the program.
 pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
-	// Git may check out the program with CRLF line endings (on Windows).
+	// On Windows, the line endings of the program can be CRLF (from Git).
 	cs := source.replace('\r\n', '\n').runes()
 	mut program := ''
 
 	// The implied module has no name, and its schema is PUBLIC. It has the
-	// default character set and SQL-path, since there's no <embedded character
-	// set declaration> (F461) or <embedded path specification> (S071).
+	// default character set and SQL-path, because there is no
+	// <embedded character set declaration> (F461) or
+	// <embedded path specification> (S071).
 	//
 	// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 12
 	// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 22.a to 22.c
@@ -58,10 +59,11 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 	// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 22.e.ii
 	mut implied := 'MODULE LANGUAGE C SCHEMA "PUBLIC"\n'
 	mut variables := map[string]CHostVariable{}
-	// The cursors declared so far, each with the C call of the procedure that
-	// opens it, which is empty for a dynamic cursor.
+	// The cursors that the program declared before this statement, each with
+	// the C call of the procedure that opens it. The call is empty for a
+	// dynamic cursor.
 	mut cursors := map[string]string{}
-	// The procedures that open a cursor, which aren't called yet.
+	// The procedures that open a cursor, which the program does not call yet.
 	mut uncalled := []string{}
 	mut whenever := EmbeddedExceptionDeclarations{}
 	mut runtime := []string{}
@@ -137,7 +139,7 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 		mut t := new_module_tokens(text) or { return embedded_error(line, err) }
 		first := t.next_word()
 
-		// A declare section is deleted, other than its definitions.
+		// Delete a declare section, but keep its definitions.
 		//
 		// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 23.a
 		if first == 'BEGIN' || first == 'END' {
@@ -154,7 +156,8 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 			return embedded_error(line, sqlstate_42601('a declare section can only contain host variable definitions'))
 		}
 
-		// SQLSTATE is defined before any <embedded SQL statement>.
+		// A declare section must define SQLSTATE before the first
+		// <embedded SQL statement>.
 		//
 		// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 19 and 20
 		if 'SQLSTATE' !in variables {
@@ -181,10 +184,11 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 					return embedded_error(line, sqlstate_42601('DECLARE SCHEMA and DECLARE AUTHORIZATION are not supported'))
 				}
 
-				// The cursor (or dynamic cursor) is copied to the module, and
-				// it's deleted from the program. There's one procedure that opens
-				// a <declare cursor>, with the host variables in it, whether the
-				// program has no OPEN of the cursor or several.
+				// Copy the cursor (or dynamic cursor) to the module, and delete
+				// it from the program. There is one procedure that opens a
+				// <declare cursor>, with the host variables in it. This is true
+				// also when the program has zero or more than one OPEN of the
+				// cursor.
 				//
 				// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 22.h
 				// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 22.i
@@ -205,7 +209,7 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 				continue
 			}
 			'OPEN' {
-				// A cursor is declared before it's opened.
+				// The DECLARE of a cursor must come before its OPEN.
 				//
 				// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 14 and 15
 				// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 22.l.ii
@@ -226,7 +230,7 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 			call = statement_call
 		}
 
-		// The statement is replaced by a call of its procedure, and the
+		// Replace the statement with a call of its procedure, and the
 		// exception actions.
 		//
 		// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 23.d
@@ -250,7 +254,8 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 		return embedded_procedure_error(procedure_lines, err)
 	}
 
-	// A <C numeric variable> that contains long long, even if it's not used.
+	// A <C numeric variable> that contains long long, also when the program
+	// does not use it.
 	//
 	// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Conformance Rules, 11
 	if variables.values().any(it.typ == 'BIGINT') {
@@ -258,8 +263,8 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 	}
 	features << m.features
 
-	// A static function that isn't called would be a warning of the C compiler,
-	// so it's only in the implied module.
+	// The C compiler gives a warning for a static function that the program
+	// does not call. Thus, such a procedure is only in the implied module.
 	called := SQLClientModule{
 		...m
 		procedures: m.procedures.filter(it.name !in uncalled)
@@ -273,9 +278,10 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 	}
 }
 
-// embedded_procedure returns a procedure of the implied module for an <SQL
-// procedure statement>, with each host variable, which must be defined before
-// it, and the C call of the procedure.
+// embedded_procedure returns a procedure of the implied module for an
+// <SQL procedure statement>, and the C call of the procedure. The procedure
+// has each host variable of the statement. The program must define each host
+// variable before the statement.
 //
 // ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 16
 // ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 22.l.i.1 to 22.l.i.5
@@ -297,7 +303,7 @@ fn embedded_procedure(mut procedure_lines []int, line int, text string, names []
 }
 
 // exec_sql_end returns the position after the "EXEC SQL" (the <SQL prefix>)
-// at cs[i], or -1 if there isn't one. Its words are separated by spaces.
+// at cs[i], or -1 if there is no "EXEC SQL". Spaces separate its words.
 //
 // ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 2.b and 5
 fn exec_sql_end(cs []rune, i int) int {
@@ -348,15 +354,15 @@ fn embedded_variable_names(text string) ![]string {
 	return names
 }
 
-// embedded_open_call is the call of the procedure that opens the cursor of
-// an OPEN statement at line, or empty if the cursor has no procedure.
+// embedded_open_call returns the call of the procedure that opens the cursor
+// of an OPEN statement at line, or empty if the cursor has no procedure.
 fn embedded_open_call(mut t ModuleTokens, cursors map[string]string, line int) !string {
 	name := t.identifier('a cursor name') or { return embedded_error(line, err) }
 	call := cursors[name] or {
 		return embedded_error(line, sqlstate_42601('cursor ${name} must be declared before it is opened'))
 	}
-	// The arguments are the host variables of the cursor, so the statement
-	// can't have any.
+	// The arguments are the host variables of the cursor. Thus, nothing can
+	// come after the cursor name.
 	if call != '' && t.peek() != none {
 		return embedded_error(line, sqlstate_42601('unexpected${t.near()}'))
 	}
@@ -374,7 +380,7 @@ fn embedded_procedure_error(procedure_lines []int, err IError) IError {
 	return error_with_code(message, err.code())
 }
 
-// embedded_error is an error at a line of the program.
+// embedded_error returns an error at a line of the program.
 fn embedded_error(line int, err IError) IError {
 	return error_with_code(err.msg().replace_once('syntax error: ', 'syntax error: line ${line}: '),
 		err.code())

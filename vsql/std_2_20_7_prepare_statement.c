@@ -1,7 +1,7 @@
 /* section prepared */
 /*
- * The prepared statements of the module in an SQL-connection, which is the
- * SQL-session.
+ * The prepared statements of the module in an SQL-connection (the
+ * SQL-session).
  *
  * ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 10
  */
@@ -18,12 +18,13 @@ vsql_m_find_prepared(struct vsql_m_connection *c, const char *name) {
 }
 
 /*
- * vsql_m_deallocate destroys the prepared statement *p. It returns 0 (with the
- * status parameter set) if one of the dynamic cursors that are declared for it
- * is open: invalid cursor state. The attributes of a CLI statement can't be set
- * while its cursor is open, so setting the holdability to the same value finds
- * out if it's open. A closed dynamic cursor has no cursor instance until it's
- * opened again (with the statement that's prepared then).
+ * vsql_m_deallocate destroys the prepared statement *p. If a dynamic cursor
+ * that the module declares for it is open, it returns 0 (and sets the status
+ * parameter): invalid cursor state. A CLI statement does not let you set its
+ * attributes while its cursor is open. Thus, vsql_m_deallocate sets the
+ * holdability to the same value to find if the cursor is open. A closed dynamic
+ * cursor has no cursor instance until the next OPEN (with the statement that
+ * is prepared then).
  *
  * ISO/IEC 9075-2:2023, 20.9, <deallocate prepared statement>, General Rules, 2 and 3
  */
@@ -56,9 +57,9 @@ static int vsql_m_deallocate(char *sqlstate, struct vsql_m_connection *c,
 
 /* section prepared_statement */
 /*
- * vsql_m_prepared_statement is the prepared statement with the name in the
- * current SQL-connection, or NULL (with the status parameter set) if there
- * isn't one: invalid SQL statement name.
+ * vsql_m_prepared_statement returns the prepared statement with the name in the
+ * current SQL-connection. If there is no such statement, it returns NULL (and
+ * sets the status parameter): invalid SQL statement name.
  *
  * ISO/IEC 9075-2:2023, 20.10, <describe statement>, General Rules, 1
  * ISO/IEC 9075-2:2023, 20.13, <execute statement>, General Rules, 1
@@ -83,10 +84,10 @@ static struct vsql_m_prepared *vsql_m_prepared_statement(char *sqlstate,
 
 /* section prepare */
 /*
- * vsql_m_prepare is a <prepare statement>. The statement is prepared with
- * SQLPrepare, which checks that it's a <preparable statement> (and that it
- * doesn't have a <simple comment>). START TRANSACTION, COMMIT and ROLLBACK
- * can't be prepared, since the SQL/CLI only does them with SQLStartTran and
+ * vsql_m_prepare is a <prepare statement>. SQLPrepare prepares the statement.
+ * It checks that the statement is a <preparable statement> (and that it does
+ * not have a <simple comment>). vsql cannot prepare START TRANSACTION, COMMIT
+ * and ROLLBACK, because the SQL/CLI does them only with SQLStartTran and
  * SQLEndTran.
  *
  * ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 6.c and 10
@@ -100,7 +101,7 @@ static void vsql_m_prepare(char *sqlstate, const char *name, const char *sql) {
     return;
   }
 
-  /* A prepared statement with the name is deallocated.
+  /* Deallocate a prepared statement with the same name.
    *
    * ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 9 */
   p = vsql_m_find_prepared(c, name);
@@ -127,8 +128,8 @@ static void vsql_m_prepare(char *sqlstate, const char *name, const char *sql) {
     return;
   }
 
-  /* The <prepare statement> is transaction-initiating, since the statement
-   * is.
+  /* The <prepare statement> is transaction-initiating, because the statement
+   * is transaction-initiating.
    *
    * ISO/IEC 9075-2:2023, 4.41.4, SQL-statements and transaction states */
   c->active = 1;
@@ -177,13 +178,17 @@ static void vsql_m_deallocate_prepare(char *sqlstate, const char *name) {
 /* section describe */
 /*
  * vsql_m_describe_column sets the item descriptor area to the description of
- * a column, from the IRD of the prepared statement. A datetime is the concise
- * data type (such as SQL_TYPE_DATE) in the IRD. LEVEL is 0 (zero), and a
- * collation that isn't set is the zero-length string. The PRECISION of a
- * DECFLOAT is its precision in decimal digits. The LENGTH and OCTET_LENGTH of
- * a binary string are its (maximum) length in octets. An interval is the
- * concise data type (such as SQL_INTERVAL_YEAR) in the IRD, and has its
- * DATETIME_INTERVAL_CODE and DATETIME_INTERVAL_PRECISION.
+ * a column, from the IRD of the prepared statement:
+ *
+ * - In the IRD, the type of a datetime or an interval is the concise data type
+ *   (such as SQL_TYPE_DATE or SQL_INTERVAL_YEAR). In the item, TYPE is
+ *   SQL_DATETIME or SQL_INTERVAL, and DATETIME_INTERVAL_CODE and
+ *   DATETIME_INTERVAL_PRECISION have the details.
+ * - LEVEL is 0 (zero), and a collation that is not set is the zero-length
+ *   string.
+ * - The PRECISION of a DECFLOAT is its precision in decimal digits.
+ * - The LENGTH and OCTET_LENGTH of a binary string are its (maximum) length in
+ *   octets.
  *
  * ISO/IEC 9075-2:2023, 20.10, <describe statement>, General Rules, 7
  * ISO/IEC 9075-2:2023, 20.10, <describe statement>, General Rules, 7.d.ii
@@ -243,7 +248,7 @@ static void vsql_m_describe_column(SQLHSTMT stmt, SQLSMALLINT column,
 }
 
 /*
- * vsql_m_describe is a <describe output statement>. A statement that isn't a
+ * vsql_m_describe is a <describe output statement>. A statement that is not a
  * <dynamic select statement> has no output dynamic parameters, so its COUNT is
  * 0 (zero).
  *
@@ -291,17 +296,17 @@ static void vsql_m_describe(char *sqlstate, const char *statement,
 /* section describe_input */
 /*
  * vsql_m_describe_parameter sets the item descriptor area to the description
- * of dynamic parameter i, from the IPD of the prepared statement, which is set
- * when it's prepared. Like a column, a datetime is SQL_DATETIME and an interval
- * is SQL_INTERVAL. A dynamic
+ * of dynamic parameter i, from the IPD of the prepared statement. SQLPrepare
+ * sets the IPD. As for a column (see vsql_m_describe_column), TYPE is
+ * SQL_DATETIME for a datetime and SQL_INTERVAL for an interval. A dynamic
  * parameter is nullable and unnamed, its NAME is the zero-length string, and
- * it's never a KEY_MEMBER.
+ * it is never a KEY_MEMBER.
  *
  * ISO/IEC 9075-2:2023, 20.10, <describe statement>, General Rules, 7.c.ii
  */
 static void vsql_m_describe_parameter(SQLHDESC ipd, SQLSMALLINT i,
                                       struct vsql_m_item *item) {
-  /* The field, the item component, and whether it's an SQLSMALLINT. */
+  /* The field, the item component, and 1 if the field is an SQLSMALLINT. */
   static const int numbers[][3] = {
       {SQL_DESC_TYPE, VSQL_M_TYPE, 1},
       {SQL_DESC_DATETIME_INTERVAL_CODE, VSQL_M_DATETIME_INTERVAL_CODE, 1},
@@ -359,7 +364,8 @@ static void vsql_m_describe_parameter(SQLHDESC ipd, SQLSMALLINT i,
 
 /*
  * vsql_m_describe_input is a <describe input statement>. Each "?" is one
- * input dynamic parameter, and none of them have subordinate descriptors.
+ * input dynamic parameter, and no dynamic parameter has subordinate
+ * descriptors.
  *
  * ISO/IEC 9075-2:2023, 20.10, <describe statement>, General Rules, 5.a and 6.f.i.1
  */
@@ -401,7 +407,7 @@ static void vsql_m_describe_input(char *sqlstate, const char *statement,
 /* section input */
 /*
  * An <input using clause> is the host parameters (n of them) or an SQL
- * descriptor area. n is -1 when there isn't one.
+ * descriptor area. n is -1 when there is no <input using clause>.
  *
  * ISO/IEC 9075-2:2023, 20.11, <input using clause>
  */
@@ -413,16 +419,19 @@ struct vsql_m_input {
 };
 
 /* vsql_m_bind_item binds DATA of an item descriptor area to dynamic parameter
- * i, or the null value if INDICATOR is negative. The value is bound as its
- * own type, and is cast to the type of the dynamic parameter when the
- * statement is executed (see PreparedStmt.with_parameters).
+ * i, or the null value if INDICATOR is negative. It binds the value as its own
+ * type. When vsql executes the statement, it casts the value to the type of
+ * the dynamic parameter (see PreparedStmt.with_parameters).
  *
- * An interval is its concise data type (such as SQL_INTERVAL_YEAR), and
- * SQLBindParameter works out its leading field precision from its length in
- * positions (the ColumnSize), so that's the length of the fields after the
- * leading field (and their separators), the fractional seconds and a period,
- * and the sign of the value, if it has one (see ISO/IEC 9075-3:2003, 6.6,
- * BindParameter, General Rules, 18.b).
+ * An interval is its concise data type (such as SQL_INTERVAL_YEAR).
+ * SQLBindParameter calculates its leading field precision from its length in
+ * positions (the ColumnSize). Thus, the ColumnSize is the sum of these (see
+ * ISO/IEC 9075-3:2003, 6.6, BindParameter, General Rules, 18.b):
+ *
+ * - The leading field precision.
+ * - The length of the fields after the leading field (with their separators).
+ * - The fractional seconds and a period.
+ * - 1 for the sign of the value, if it has a sign.
  *
  * ISO/IEC 9075-2:2023, 20.11, <input using clause>, General Rules, 6.b.i */
 static SQLRETURN vsql_m_bind_item(SQLHSTMT stmt, SQLSMALLINT i,
@@ -479,8 +488,8 @@ static SQLRETURN vsql_m_bind_item(SQLHSTMT stmt, SQLSMALLINT i,
 
 /*
  * vsql_m_bind binds the <input using clause> to the dynamic parameters of a
- * statement, which was prepared from sql. It returns 0 (with the status
- * parameter set) if they don't match.
+ * statement that vsql prepared from sql. If they do not match, it returns 0
+ * (and sets the status parameter).
  *
  * ISO/IEC 9075-2:2023, 20.11, <input using clause>, General Rules, 2 and 3
  */
@@ -533,7 +542,7 @@ static int vsql_m_bind(char *sqlstate, SQLHSTMT stmt, const char *sql,
 /* section output */
 /*
  * An <output using clause> is the targets (n of them) or an SQL descriptor
- * area. n is -1 when there isn't one.
+ * area. n is -1 when there is no <output using clause>.
  *
  * ISO/IEC 9075-2:2023, 20.12, <output using clause>
  */
@@ -545,8 +554,8 @@ struct vsql_m_output {
 };
 
 /*
- * vsql_m_cut is where a UTF-8 string is cut so that it has at most length
- * characters.
+ * vsql_m_cut returns the position in a UTF-8 string where a cut gives length
+ * characters or less.
  */
 static char *vsql_m_cut(char *s, SQLINTEGER length) {
   for (; *s != '\0'; s++) {
@@ -560,17 +569,24 @@ static char *vsql_m_cut(char *s, SQLINTEGER length) {
 
 /*
  * vsql_m_get_column sets DATA, INDICATOR, RETURNED_LENGTH and
- * RETURNED_OCTET_LENGTH of the item descriptor area to the value of column i,
- * cast to the data type of the item. A CHARACTER is padded with spaces to its
- * length. The returned lengths are of the value that's assigned if the item is
- * a CHARACTER VARYING, otherwise of the value of the column if it's a CHARACTER
- * VARYING (even when it doesn't fit, or the item isn't a string), otherwise
- * they're unchanged.
+ * RETURNED_OCTET_LENGTH of the item descriptor area from the value of column
+ * i. It casts the value to the data type of the item. It pads a CHARACTER with
+ * spaces to its length. The returned lengths are one of these:
  *
- * A string is cut to LENGTH characters, like a <cast specification>, so it's a
- * warning (string data, right truncation) only if a character that's cut isn't
- * a space. That includes the rest of a value that didn't fit DATA, which is
- * read (and discarded) to check it.
+ * - If the item is a CHARACTER VARYING (or BINARY VARYING), the lengths of the
+ *   assigned value.
+ * - If the column is a CHARACTER VARYING and the item is not, the lengths of
+ *   the value of the column. This is also true when the value does not fit, or
+ *   when the item is not a string.
+ * - If the column is a BINARY VARYING and the item is a BINARY, the length of
+ *   the value of the column.
+ * - If not, the lengths do not change.
+ *
+ * vsql_m_get_column cuts a string to LENGTH characters, like a
+ * <cast specification>. Thus, the result is a warning (string data, right
+ * truncation) only if a removed character is not a space. This includes the
+ * remaining part of a value that did not fit DATA. vsql_m_get_column reads
+ * (and discards) that part to check it.
  *
  * ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.d and 12.d
  * ISO/IEC 9075-2:2023, 20.12, <output using clause>, General Rules, 5.d.ii and 5.e.i
@@ -589,9 +605,11 @@ static SQLRETURN vsql_m_get_column(SQLHSTMT stmt, SQLSMALLINT i,
   }
 
   /*
-   * The value of the column is read first because a value that's truncated
-   * below would continue from where it was cut, rather than from its start. An
-   * error here is also an error for the same value below.
+   * If the item is not a CHARACTER VARYING, read the value of a CHARACTER
+   * VARYING column first, to get its lengths. This must occur first, because
+   * after a truncation below, the next read starts at the cut, not at the
+   * start of the value. An error here is also an error for the same value
+   * below.
    */
   if (number[VSQL_M_TYPE] != SQL_VARCHAR && number[VSQL_M_TYPE] != SQL_CLOB) {
     SQLColAttribute(stmt, i, SQL_DESC_TYPE, NULL, 0, NULL, &column_type);
@@ -628,8 +646,8 @@ static SQLRETURN vsql_m_get_column(SQLHSTMT stmt, SQLSMALLINT i,
   }
 
   /*
-   * A binary string is cut to LENGTH octets (with a warning, like a <cast
-   * specification>), and a BINARY is padded with X'00' to LENGTH octets.
+   * Cut a binary string to LENGTH octets (with a warning, like a
+   * <cast specification>), and pad a BINARY with X'00' to LENGTH octets.
    *
    * ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 13.a and 13.b
    */
@@ -683,10 +701,10 @@ static SQLRETURN vsql_m_get_column(SQLHSTMT stmt, SQLSMALLINT i,
 }
 
 /*
- * vsql_m_into assigns the values of the row that stmt was fetched to (rc is the
- * return code of the fetch) to the <output using clause>. It returns 1 if the
- * values were assigned, otherwise the status parameter is set (and no data
- * isn't an assignment).
+ * vsql_m_into assigns the values of the current row of stmt (rc is the return
+ * code of the fetch) to the <output using clause>. It returns 1 if it assigned
+ * the values. If not, it sets the status parameter (no data is not an
+ * assignment).
  *
  * ISO/IEC 9075-2:2023, 20.12, <output using clause>, General Rules, 1 and 2.a
  * ISO/IEC 9075-2:2023, 20.20, <dynamic fetch statement>, General Rules, 4 and 5
@@ -738,10 +756,11 @@ static int vsql_m_into(char *sqlstate, SQLHSTMT stmt, SQLRETURN rc,
 
 /* section execute_prepared */
 /*
- * vsql_m_execute_prepared is an <execute statement>. A <dynamic select
- * statement> can only be executed if it's a <dynamic single row select
- * statement>, with an <output using clause>. Any other statement has no output
- * dynamic parameters. It returns 1 if the values of a row were assigned.
+ * vsql_m_execute_prepared is an <execute statement>. An EXECUTE of a
+ * <dynamic select statement> is permitted only if it is a
+ * <dynamic single row select statement>, with an <output using clause>. Other
+ * statements have no output dynamic parameters. It returns 1 if it assigned
+ * the values of a row.
  *
  * ISO/IEC 9075-2:2023, 20.12, <output using clause>, General Rules, 2.b
  * ISO/IEC 9075-2:2023, 20.13, <execute statement>, General Rules, 2 and 7
@@ -792,8 +811,8 @@ static int vsql_m_execute_prepared(char *sqlstate, const char *name,
     return 0;
   }
 
-  /* The statement initiates an SQL-transaction, other than a <set
-   * transaction statement> (75).
+  /* The statement starts an SQL-transaction, if it is not a
+   * <set transaction statement> (75).
    *
    * ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 10
    * ISO/IEC 9075-2:2023, 20.13, <execute statement>, General Rules, 9 */
@@ -830,9 +849,9 @@ static int vsql_m_execute_prepared(char *sqlstate, const char *name,
 /* section execute_immediate */
 /*
  * vsql_m_execute_immediate is an <execute immediate statement>, which prepares
- * and executes a statement, without a prepared statement. The statement can't
- * be a query, or have a dynamic parameter: syntax error or access rule
- * violation.
+ * and executes a statement, without a prepared statement. If the statement is
+ * a query, or has a dynamic parameter, the result is: syntax error or access
+ * rule violation.
  *
  * ISO/IEC 9075-2:2023, 20.14, <execute immediate statement>, General Rules, 1 to 3
  */
@@ -872,8 +891,8 @@ static void vsql_m_execute_immediate(char *sqlstate, const char *sql) {
     return;
   }
 
-  /* The statement initiates an SQL-transaction, other than a <set
-   * transaction statement> (75).
+  /* The statement starts an SQL-transaction, if it is not a
+   * <set transaction statement> (75).
    *
    * ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 10
    */
@@ -893,11 +912,11 @@ static void vsql_m_execute_immediate(char *sqlstate, const char *sql) {
 
 /* section open_dynamic */
 /*
- * vsql_m_open_dynamic opens the dynamic cursor i, which is declared for a
- * prepared statement. The cursor's CLI statement prepares the statement again,
- * so the cursor stays the same if the prepared statement is prepared again, and
- * more than one cursor can be declared for the same prepared statement. The
- * cursor is updatable if its query is.
+ * vsql_m_open_dynamic opens the dynamic cursor i, which the module declares for
+ * a prepared statement. The CLI statement of the cursor prepares the statement
+ * again. Thus, the cursor stays the same if a later PREPARE changes the
+ * prepared statement, and more than one cursor can use the same prepared
+ * statement. The cursor is updatable if its query is updatable.
  *
  * ISO/IEC 9075-2:2023, 20.19, <dynamic open statement>, General Rules, 4 to 7
  * ISO/IEC 9075-2:2023, 15.1, Effect of opening a cursor, General Rules, 4.b
@@ -926,8 +945,8 @@ static void vsql_m_open_dynamic(char *sqlstate, int i, const char *name,
     return;
   }
 
-  /* A cursor that's already open is an invalid cursor state (from libvsql).
-   * Otherwise, if it can't be opened, the CLI statement is freed, like
+  /* A cursor that is already open is an invalid cursor state (from libvsql).
+   * If not, and the cursor does not open, free the CLI statement, like
    * vsql_m_open_cursor. */
   rc = SQLPrepare(stmt, (SQLCHAR *)p->sql, SQL_NTS);
   if (vsql_m_failed(rc)) {
@@ -951,7 +970,7 @@ static void vsql_m_open_dynamic(char *sqlstate, int i, const char *name,
 /* section fetch_dynamic */
 /*
  * vsql_m_fetch_dynamic moves the dynamic cursor i to the next row and assigns
- * its values to the <output using clause>. It returns 1 if they were assigned.
+ * its values to the <output using clause>. It returns 1 if it assigned them.
  *
  * ISO/IEC 9075-2:2023, 20.20, <dynamic fetch statement>, General Rules, 2 and 3
  */

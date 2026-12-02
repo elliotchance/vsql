@@ -1,9 +1,9 @@
 /* section violated */
 /*
  * vsql_m_violated is 1 if a condition in the first diagnostics area is the
- * violation of the constraint. catalog is NULL for any catalog. When more than
- * one constraint was violated, the first WHENEVER CONSTRAINT (that applies) is
- * chosen.
+ * violation of the constraint. catalog is NULL for all catalogs. When the
+ * statement violated more than one constraint, the first WHENEVER CONSTRAINT
+ * (that applies) wins.
  *
  * ISO/IEC 9075-2:2023, 21.2, <embedded exception declaration>, General Rules, 1.c.i.1 to 1.c.iii
  */

@@ -3,43 +3,46 @@ module vsql
 // ISO/IEC 9075-2:2023, 21.2, <embedded exception declaration>
 //
 // WHENEVER is the action after each later <SQL procedure statement> that
-// raises a condition. SQLSTATE and CONSTRAINT are Feature B041.
+// raises a condition. SQLSTATE and CONSTRAINT are Feature B041, and CONSTRAINT
+// also needs F491.
 //
 // ISO/IEC 9075-2:2023, 21.2, <embedded exception declaration>, Conformance Rules, 1
 
 // EmbeddedExceptionDeclarations are the <embedded exception declaration>s that
 // apply to the next <SQL procedure statement>, and that GOTO a C label
-// (CONTINUE does nothing). The C compiler checks that each label can be used
-// where it's applied.
+// (CONTINUE does nothing). The C compiler checks that each label is valid at
+// each statement that uses it.
 //
 // ISO/IEC 9075-2:2023, 21.2, <embedded exception declaration>, Syntax Rules, 2 and 5
 // ISO/IEC 9075-2:2023, 21.2, <embedded exception declaration>, General Rules, 1.a
 struct EmbeddedExceptionDeclarations {
 mut:
-	// sqlexception, sqlwarning and not_found are the labels of the <major
-	// category>s, or empty for CONTINUE.
+	// sqlexception, sqlwarning and not_found are the labels of the
+	// <major category>s, or empty for CONTINUE.
 	sqlexception string
 	sqlwarning   string
 	not_found    string
 	// sqlstates is the label of each SQLSTATE class code, or class code and
 	// subclass code (such as "22" or "22012").
 	sqlstates map[string]string
-	// constraints are the constraints, in the order that they were declared.
+	// constraints are the constraints, in the order of their declarations.
 	constraints []EmbeddedConstraint
 }
 
+// EmbeddedConstraint is the constraint of a WHENEVER CONSTRAINT, and its
+// label.
 struct EmbeddedConstraint {
-	// catalog is empty when the <constraint name> doesn't have one.
+	// catalog is empty when the <constraint name> does not have a catalog.
 	catalog string
 	schema  string
 	name    string
 	label   string
 }
 
-// declare reads the rest of a WHENEVER. schema is the default schema of the
-// implied module, for a <constraint name> that isn't qualified. Any <SQLSTATE
-// class code> and <SQLSTATE subclass code> can be used, including those of
-// vsql that aren't in Table 40.
+// declare reads the remaining part of a WHENEVER. schema is the default schema
+// of the implied module, for a <constraint name> that is not qualified. All
+// <SQLSTATE class code>s and <SQLSTATE subclass code>s are permitted, also
+// those of vsql that are not in Table 40.
 //
 // ISO/IEC 9075-2:2023, 21.2, <embedded exception declaration>, Syntax Rules, 4
 fn (mut w EmbeddedExceptionDeclarations) declare(mut t ModuleTokens, schema string) ! {
@@ -87,8 +90,8 @@ fn (mut w EmbeddedExceptionDeclarations) declare(mut t ModuleTokens, schema stri
 		return sqlstate_42601('unexpected${t.near()}')
 	}
 
-	// A declaration no longer applies after another one with the same
-	// condition, or with a condition that includes it.
+	// A declaration stops to apply after a different declaration with the
+	// same condition, or with a condition that includes its condition.
 	//
 	// ISO/IEC 9075-2:2023, 21.2, <embedded exception declaration>, Syntax Rules, 2.a to 2.d
 	w.constraints = w.constraints.filter(!(condition == 'SQLEXCEPTION' || condition == '23'
@@ -141,9 +144,9 @@ fn whenever_features(condition string) []string {
 	}
 }
 
-// sqlstate_code reads an <SQLSTATE class code> or <SQLSTATE subclass code>,
-// which may be more than one token (such as 2B), but there can't be a
-// <separator> in it.
+// sqlstate_code reads an <SQLSTATE class code> or <SQLSTATE subclass code>.
+// It can be more than one token (such as 2B), but it cannot contain a
+// <separator>.
 //
 // ISO/IEC 9075-2:2023, 21.2, <embedded exception declaration>, Syntax Rules, 3
 fn (mut t ModuleTokens) sqlstate_code(what string, length int) !string {
@@ -167,10 +170,11 @@ fn (mut t ModuleTokens) sqlstate_code(what string, length int) !string {
 	return code
 }
 
-// c_checks is the C after a statement that goes to the label of the condition
-// that it raised: a violated constraint, then the SQLSTATE, then its class,
-// then its category. The categories are X (any class other than 00, 01 and
-// 02), W (01) and N (02). None of them is successful completion (00).
+// c_checks returns the C after a statement that goes to the label of the
+// condition that the statement raised. The order is: a violated constraint,
+// the SQLSTATE, its class, and then its category. The categories are X (all
+// classes but 00, 01 and 02), W (01) and N (02). No category is successful
+// completion (00).
 //
 // ISO/IEC 9075-2:2023, 21.2, <embedded exception declaration>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 21.2, <embedded exception declaration>, General Rules, 1 and 1.b

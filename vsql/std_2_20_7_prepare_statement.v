@@ -5,16 +5,16 @@ module vsql
 // This file contains PREPARE, which prepares a statement to execute later.
 //
 // In an SQL-client module (Feature B031, "Basic dynamic SQL"), each prepared
-// statement is a CLI statement that's prepared with SQLPrepare. The other <SQL
-// dynamic statement>s that use it are here too.
+// statement is a CLI statement that SQLPrepare prepares. This file also
+// contains the other <SQL dynamic statement>s that use it.
 //
 // The concepts are in:
 //
 // ISO/IEC 9075-2:2023, 4.32, Dynamic SQL concepts
 // ISO/IEC 9075-2:2023, 4.41.7, Preparable and immediately executable SQL-statements
 
-// prepared_statement_names are the <statement name>s of the <prepare
-// statement>s in the statements of a module.
+// prepared_statement_names returns the <statement name>s of the
+// <prepare statement>s in the statements of a module.
 fn prepared_statement_names(statements []string) []string {
 	mut names := []string{}
 	for statement in statements {
@@ -27,9 +27,10 @@ fn prepared_statement_names(statements []string) []string {
 	return names
 }
 
-// statement_name reads a <statement name>, which must be the name of a <prepare
-// statement> in the module. An <extended statement name> (a host parameter) is
-// Feature B032, "Extended dynamic SQL".
+// statement_name reads a <statement name>, which must be the name of a
+// <prepare statement> in the module. vsql does not support an
+// <extended statement name> (a host parameter), which is Feature B032,
+// "Extended dynamic SQL".
 //
 // ISO/IEC 9075-2:2023, 20.9, <deallocate prepared statement>, Syntax Rules, 1.b
 // ISO/IEC 9075-2:2023, 20.10, <describe statement>, Syntax Rules, 1.b
@@ -44,10 +45,11 @@ fn (mut t ModuleTokens) statement_name(p ExternallyInvokedProcedure, prepared []
 	return name
 }
 
-// prepare_statement compiles a <prepare statement>, after PREPARE. The <SQL
-// statement variable> is a host parameter that is a CHARACTER or CHARACTER
-// VARYING, or (as an extension) a literal. An <attributes specification> is
-// Feature B034, "Dynamic specification of cursor attributes".
+// prepare_statement compiles a <prepare statement>, after PREPARE. The
+// <SQL statement variable> is a host parameter that is a CHARACTER or
+// CHARACTER VARYING, or (as an extension) a literal. vsql does not support an
+// <attributes specification>, which is Feature B034, "Dynamic specification of
+// cursor attributes".
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, Syntax Rules, 1 and 2
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, Conformance Rules, 2
@@ -76,10 +78,11 @@ fn (mut t ModuleTokens) deallocate_prepared_statement(p ExternallyInvokedProcedu
 		'  vsql_m_deallocate_prepare(SQLSTATE, ${c_string(name)});\n'}
 }
 
-// describe_statement compiles a <describe input statement> or a <describe
-// output statement>, after DESCRIBE. The structure of a received cursor is
-// Feature T472, "DESCRIBE CURSOR". vsql doesn't have a ROW, ARRAY or MULTISET,
-// so WITH NESTING doesn't change anything.
+// describe_statement compiles a <describe input statement> or a
+// <describe output statement>, after DESCRIBE. vsql does not support the
+// structure of a received cursor, which is Feature T472, "DESCRIBE CURSOR".
+// vsql does not have a ROW, ARRAY or MULTISET type, so WITH NESTING does not
+// change the result.
 //
 // ISO/IEC 9075-2:2023, 20.10, <describe statement>, Syntax Rules, 2
 // ISO/IEC 9075-2:2023, 20.10, <describe statement>, Conformance Rules, 2 and 3
@@ -102,8 +105,8 @@ fn (mut t ModuleTokens) describe_statement(p ExternallyInvokedProcedure, prepare
 		'  vsql_m_${section}(SQLSTATE, ${c_string(name)}, ${descriptor});\n'}
 }
 
-// execute_statement compiles an <execute statement>, after EXECUTE. Its <result
-// using clause> is before its <parameter using clause>.
+// execute_statement compiles an <execute statement>, after EXECUTE. Its
+// <result using clause> comes before its <parameter using clause>.
 //
 // ISO/IEC 9075-2:2023, 20.13, <execute statement>
 fn (mut t ModuleTokens) execute_statement(p ExternallyInvokedProcedure, prepared []string) !ModuleStatement {
@@ -121,8 +124,8 @@ fn (mut t ModuleTokens) execute_statement(p ExternallyInvokedProcedure, prepared
 }
 
 // execute_immediate_statement compiles an <execute immediate statement>, after
-// EXECUTE IMMEDIATE. The <SQL statement variable> is the same as a <prepare
-// statement>.
+// EXECUTE IMMEDIATE. The <SQL statement variable> is the same as in a
+// <prepare statement>.
 //
 // ISO/IEC 9075-2:2023, 20.14, <execute immediate statement>, Syntax Rules, 1
 fn (mut t ModuleTokens) execute_immediate_statement(p ExternallyInvokedProcedure) !ModuleStatement {
@@ -136,7 +139,7 @@ fn (mut t ModuleTokens) execute_immediate_statement(p ExternallyInvokedProcedure
 		'  vsql_m_execute_immediate(SQLSTATE, ${sql});\n'}
 }
 
-// input_using_clause compiles an optional <input using clause>, which is the
+// input_using_clause compiles an optional <input using clause>. It returns the
 // struct vsql_m_input (vsql_m_in) of the C runtime. Each <using argument> is a
 // host parameter, with an optional indicator parameter.
 //
@@ -164,7 +167,7 @@ fn (mut t ModuleTokens) input_using_clause(p ExternallyInvokedProcedure, mut b B
 	return bound.c + '  struct vsql_m_input vsql_m_in = {${bound.args()}, NULL, NULL};\n'
 }
 
-// accept_descriptor_keyword reads "SQL DESCRIPTOR" or "DESCRIPTOR", if it's
+// accept_descriptor_keyword reads "SQL DESCRIPTOR" or "DESCRIPTOR", if it is
 // next.
 fn (mut t ModuleTokens) accept_descriptor_keyword() !bool {
 	if t.accept('SQL') {
@@ -175,11 +178,11 @@ fn (mut t ModuleTokens) accept_descriptor_keyword() !bool {
 	return t.accept('DESCRIPTOR')
 }
 
-// output_using_clause compiles an optional <output using clause>, which is the
-// struct vsql_m_output (vsql_m_out) of the C runtime, and the C that assigns
-// the indicator parameters. Each <into argument> is a host parameter, with an
-// optional indicator parameter. A <result using clause> is Feature B032,
-// "Extended dynamic SQL", but it's allowed as an extension.
+// output_using_clause compiles an optional <output using clause>. It returns
+// the struct vsql_m_output (vsql_m_out) of the C runtime, and the C that
+// assigns the indicator parameters. Each <into argument> is a host parameter,
+// with an optional indicator parameter. A <result using clause> is Feature
+// B032, "Extended dynamic SQL", but vsql permits it as an extension.
 //
 // ISO/IEC 9075-2:2023, 20.12, <output using clause>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 20.13, <execute statement>, Conformance Rules, 1
@@ -199,7 +202,7 @@ fn (mut t ModuleTokens) output_using_clause(p ExternallyInvokedProcedure, mut b 
 }
 
 // dynamic_open_statement compiles a <dynamic open statement>, after OPEN and
-// the cursor name, which is a declared dynamic cursor.
+// the cursor name. The cursor is a declared dynamic cursor.
 //
 // ISO/IEC 9075-2:2023, 20.19, <dynamic open statement>, Syntax Rules, 1
 fn (mut t ModuleTokens) dynamic_open_statement(p ExternallyInvokedProcedure, cursor ModuleCursor) !ModuleStatement {
@@ -215,9 +218,9 @@ fn (mut t ModuleTokens) dynamic_open_statement(p ExternallyInvokedProcedure, cur
 }
 
 // dynamic_fetch_statement compiles a <dynamic fetch statement>, after the
-// cursor name, which is a declared dynamic cursor. The <fetch orientation> can
-// only be NEXT (see fetch_statement), since there are no scrollable cursors
-// (F438).
+// cursor name. The cursor is a declared dynamic cursor. The <fetch orientation>
+// can be only NEXT (see fetch_statement), because a module does not support
+// scrollable cursors (F438).
 //
 // ISO/IEC 9075-2:2023, 20.20, <dynamic fetch statement>, Syntax Rules, 1 and 2
 fn (mut t ModuleTokens) dynamic_fetch_statement(p ExternallyInvokedProcedure, cursor ModuleCursor) !ModuleStatement {

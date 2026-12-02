@@ -10,18 +10,15 @@ module vsql
 // ISO/IEC 9075-2:2023, 4.17.14, Grouped tables
 
 struct GroupOperation {
-	// select_exprs contains the original SELECT expressions, both the aggregate
-	// and non-aggrgate expressions, such as "a, count(*)".
+	// select_exprs has the SELECT expressions of the query, with and without
+	// aggregate functions, such as "a, count(*)".
 	//
 	// It only works with []DerivedColumn because other forms of SelectList are
 	// impossible to use with GROUP BY.
 	select_exprs []DerivedColumn
-	// group_exprs contains the expressions for the GROUP BY itself, such as
-	// "a".
-	//
-	// The SQL standard doesn't actually allow anything other than a identifer
-	// to be used in GROUP BY expressions, but well keep them as []Identifier
-	// because it's easier.
+	// group_exprs has the grouping columns of the GROUP BY, such as "a". The
+	// standard permits only column references in a GROUP BY (see
+	// grouping_element_list), so they are Identifiers.
 	group_exprs []Identifier
 	// having is also used to find aggregate functions that need to be calculated
 	// for each group, such as "COUNT(*)" in "HAVING COUNT(*) > 1".
@@ -32,8 +29,8 @@ struct GroupOperation {
 	tables  map[string]&Table
 mut:
 	conn &Connection
-	// sort_keys is the ORDER BY of the query, which may also use aggregate
-	// functions that aren't in the select list.
+	// sort_keys is the ORDER BY of the query, which can also use aggregate
+	// functions that are not in the select list.
 	sort_keys []SortSpecification
 	// result_columns are the names of the select list, which a sort key can use.
 	result_columns map[string][]ValueExpression
@@ -158,12 +155,12 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 		}
 	}
 
-	// Each set will produce one row. An empty set (only possible without a GROUP
-	// BY) has no row to store the aggregate results in.
+	// Each set makes one row. An empty set (possible only without a GROUP BY)
+	// has no row for the aggregate results, so it gets a new row.
 	//
-	// The data is cloned because the aggregate results are added to it below.
-	// Otherwise the map would be shared with set[0], and growing it can lose
-	// the values of set[0] before the next aggregate function reads them.
+	// vsql copies the data, because it adds the aggregate results to it below.
+	// Without a copy, set[0] has the same map. When the map grows, set[0] can
+	// lose its values before the next aggregate function reads them.
 	mut final_rows := []Row{}
 	for set in sets {
 		final_rows << if set.len > 0 {
@@ -175,15 +172,16 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 		}
 	}
 
-	// Perform the aggregations functions. An expression may contain several
-	// aggregate functions (such as "MIN(x) * AVG(x)"), each result is stored in
-	// the row so that it can be used when the expression is evaluated. The
-	// HAVING and ORDER BY may also use aggregate functions that are not in the
-	// select list.
-	// The argument source of each aggregate function is the set of rows of the
-	// group, or only the rows that its <filter clause> is True for (see
-	// filter_rows). COUNT(*) is the number of rows, and any other function is
-	// applied to the values of its argument.
+	// Calculate the aggregate functions. An expression can have more than one
+	// aggregate function (such as "MIN(x) * AVG(x)"). The row keeps each
+	// result, so that the evaluation of the expression can use it. The HAVING
+	// and ORDER BY can also use aggregate functions that are not in the select
+	// list.
+	//
+	// The argument source of each aggregate function is the rows of the
+	// group, or the rows for which its <filter clause> is True (see
+	// filter_rows). COUNT(*) is the number of rows. All other functions use the
+	// values of their argument.
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 1.d, 4.b and 5
 	mut agg_c := Compiler{
@@ -231,8 +229,9 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 					set := filter_rows(mut c, aggregate.filter, group)!
 					arg := aggregate.args[0].compile(mut c)!
 
-					// A row of ARG_MIN or ARG_MAX is eliminated if its key is
-					// NULL, but not if only its value is (V405-07 and V405-08).
+					// ARG_MIN and ARG_MAX remove a row if its key is NULL,
+					// but not if only its value is NULL (V405-07 and
+					// V405-08).
 					if aggregate.function_name in arg_extreme_functions {
 						key_arg := aggregate.args[1].compile(mut c)!
 						mut values := []Value{}
@@ -252,7 +251,7 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 						continue
 					}
 
-					// A row of a binary set function is eliminated if either of its
+					// A binary set function removes a row if one of its two
 					// values is NULL (GR 8.a).
 					if aggregate.args.len == 2 {
 						arg2 := aggregate.args[1].compile(mut c)!
@@ -307,7 +306,7 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 }
 
 // grouping_element_list is the <grouping element>s of a <group by clause>,
-// which are only column references. There's no ROLLUP, CUBE, GROUPING SETS or
+// which are only column references. There is no ROLLUP, CUBE, GROUPING SETS or
 // empty grouping set (T431), and no GROUP BY DISTINCT (T434).
 fn (mut p Parser) grouping_element_list() ![]Identifier {
 	mut list := []Identifier{}

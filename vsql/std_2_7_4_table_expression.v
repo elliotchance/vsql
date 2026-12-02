@@ -34,7 +34,7 @@ fn (e TableExpression) pstr(params map[string]Value) string {
 }
 
 // table_expression is a <table expression>: a from_clause, and a where_clause,
-// group_by_clause and having_clause if they're there.
+// group_by_clause and having_clause if the SQL has them.
 //
 // ISO/IEC 9075-2:2023, 7.12, <where clause>
 // ISO/IEC 9075-2:2023, 7.14, <having clause>

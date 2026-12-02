@@ -17,14 +17,14 @@ struct QueryExpression {
 	offset ?ValueSpecification
 	order  []SortSpecification
 	// updatability is the <updatability clause> of a <dynamic select statement>
-	// (see cursor_specification), which is only used when it's opened as a
-	// cursor (see PreparedStmt.open_cursor). It's always none for any other
-	// query, including a subquery.
+	// (see cursor_specification). vsql uses it only when a cursor opens the
+	// statement (see PreparedStmt.open_cursor). It is always none for other
+	// queries, also for a subquery.
 	updatability ?UpdatabilityClause
-	// with_list is the <with list> of the <with clause>, if there is one. Each
-	// <query name> that's read is replaced with the query that it names when
-	// it's parsed (see table_or_query_name_primary), so this is only used to
-	// check them (see WithListElement.check).
+	// with_list is the <with list> of the <with clause>, if there is one. The
+	// parser replaces each <query name> that a query reads with the query that
+	// it names (see table_or_query_name_primary). Thus, vsql uses with_list
+	// only to check the queries (see WithListElement.check).
 	with_list []WithListElement
 	// with_recursive is true when the <with clause> contains RECURSIVE.
 	with_recursive bool
@@ -41,7 +41,8 @@ struct WithListElement {
 	// recursive_query is only set for an element of a WITH RECURSIVE, see
 	// RecursiveQuery.
 	recursive_query &RecursiveQuery = unsafe { nil }
-	// with_key identifies an element that isn't of a WITH RECURSIVE, see key.
+	// with_key identifies an element that is not of a WITH RECURSIVE (see
+	// key).
 	with_key &WithKey = unsafe { nil }
 }
 
@@ -49,8 +50,8 @@ struct WithListElement {
 // WithListElement.key).
 @[heap]
 struct WithKey {
-	// V doesn't allocate an empty struct, so each one needs a field to have its
-	// own address.
+	// V does not allocate an empty struct, so each WithKey must have a field
+	// to have its own address.
 	unused bool
 }
 
@@ -64,11 +65,11 @@ fn (e WithListElement) key() voidptr {
 	return voidptr(e.with_key)
 }
 
-// WithResult is the result of the query of a <with list element>, which is the
-// same each time its name is read in the <query expression> that has the
-// <with clause>. It's only run the first time its name is read, each time that
-// <query expression> is run (for example, for each row of a query that contains
-// a subquery with a WITH), see Plan.execute.
+// WithResult is the result of the query of a <with list element>. The result
+// is the same each time that the <query expression> with the <with clause>
+// reads the name. vsql runs the query only at the first read of its name, each
+// time that it runs the <query expression> (for example, for each row of a
+// query that contains a subquery with a WITH). See Plan.execute.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 1.b
 @[heap]
@@ -78,35 +79,36 @@ mut:
 	rows []Row
 }
 
-// A RecursiveQuery is a <with list element> of a WITH RECURSIVE. Every name of
-// the <with list> is in scope in all of its queries (see start_recursive_with),
-// so a query can read itself, or a query that's after it. While the <with list>
-// is being parsed, it isn't known which queries are recursive, so each <query
-// name> that refers to it in the <with list> is a RecursiveQueryReference, which
-// all share this (see table_or_query_name_primary).
+// A RecursiveQuery is a <with list element> of a WITH RECURSIVE. All of the
+// names of the <with list> are in scope in all of its queries (see
+// start_recursive_with). Thus, a query can read itself, or a query that comes
+// after it. While the parser reads the <with list>, it does not know which
+// queries are recursive. Thus, each <query name> that refers to the query in
+// the <with list> is a RecursiveQueryReference. These references all share
+// this RecursiveQuery (see table_or_query_name_primary).
 @[heap]
 struct RecursiveQuery {
 mut:
 	name    Identifier
 	columns []Identifier
 	query   QueryExpression
-	// parsed is true once its query has been parsed.
+	// parsed is true after the parser reads its query.
 	parsed bool
 	// reads are the queries of the same <with list> that its query reads (it
 	// depends immediately on them).
 	reads []&RecursiveQuery
-	// stratum is the queries of the <with list> that it's strongly connected
-	// with, including itself, and recursive is true when it's in a cycle (it
-	// reads itself, maybe through other queries). See finish_recursive_with.
+	// stratum has the queries of the <with list> that are strongly connected
+	// with it (also itself). recursive is true when it is in a cycle (it reads
+	// itself, possibly through other queries). See finish_recursive_with.
 	stratum   []&RecursiveQuery
 	recursive bool
 }
 
 // A RecursiveQueryReference is a <query name> that refers to a RecursiveQuery.
-// from is the RecursiveQuery whose query it's in, if any. When the query it
-// refers to is in the same stratum as from, it reads the rows of the previous
-// iteration (see RecursiveUnionOperation). Otherwise, it reads the result of
-// the RecursiveQuery.
+// from is the RecursiveQuery that contains the reference in its query, if
+// there is one. When the query that it refers to is in the same stratum as
+// from, it reads the rows of the previous iteration (see
+// RecursiveUnionOperation). If not, it reads the result of the RecursiveQuery.
 struct RecursiveQueryReference {
 	query &RecursiveQuery
 	from  &RecursiveQuery = unsafe { nil }
@@ -118,9 +120,9 @@ fn (r RecursiveQueryReference) working() bool {
 	return r.from != unsafe { nil } && r.from.stratum.any(it == r.query)
 }
 
-// add_with_list_element adds element to list, the <with list> that's being
-// parsed. Its name is in scope from now on, for the rest of the <with list> and
-// the <query expression body> (until with_query_expression).
+// add_with_list_element adds element to list, the <with list> that the parser
+// reads now. Its name is in scope from now, for the remaining part of the
+// <with list> and the <query expression body> (until with_query_expression).
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.c and 3.i.i
 fn (mut p Parser) add_with_list_element(list []WithListElement, element WithListElement) ![]WithListElement {
@@ -162,10 +164,11 @@ fn (mut p Parser) with_query_expression(list []WithListElement, query QueryExpre
 }
 
 // start_recursive_with starts the <with list> of a WITH RECURSIVE. The scope of
-// each of its names is the whole <with list> (and the query after it), so
-// they're found before the <with list> is parsed (see recursive_query_names). A
-// WITH RECURSIVE can't be in the query of another WITH RECURSIVE. names_after
-// is false for a CREATE RECURSIVE VIEW, which only has its own name.
+// each of its names is all of the <with list> (and the query after it). Thus,
+// the parser finds them before it reads the <with list> (see
+// recursive_query_names). A WITH RECURSIVE cannot be in the query of a
+// different WITH RECURSIVE. names_after is false for a CREATE RECURSIVE VIEW,
+// which has only its own name.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.e, 3.g and
 // 3.i.ii
@@ -194,12 +197,17 @@ fn (mut p Parser) start_recursive_with(names_after bool) ! {
 	p.with_scopes << scope
 }
 
-// recursive_query_names are the <query name>s of the <with list> after the
-// WITH RECURSIVE that the parser has just read. They're found by skipping over
-// the tokens of each <with list element>: a name, an optional column list in
-// parentheses, AS and a query in parentheses, followed by a comma if there's
-// another one. If the tokens are anything else, the names stop there, and the
-// parser finds the error.
+// recursive_query_names returns the <query name>s of the <with list> after the
+// WITH RECURSIVE that the parser read last. It finds them when it skips the
+// tokens of each <with list element>:
+//
+// - A name.
+// - A column list in parentheses (if there is one).
+// - AS and a query in parentheses.
+// - A comma, if there is a next element.
+//
+// If the tokens are different, the names stop there, and the parser finds the
+// error.
 fn (p Parser) recursive_query_names() ![]Identifier {
 	mut i := p.pos
 	mut names := []Identifier{}
@@ -271,7 +279,7 @@ fn (mut p Parser) add_recursive_query_name(name Identifier) !&RecursiveQuery {
 		}
 	}
 
-	// A CREATE RECURSIVE VIEW isn't in scope yet.
+	// A CREATE RECURSIVE VIEW is not in scope yet.
 	query := &RecursiveQuery{
 		name: name
 	}
@@ -285,9 +293,9 @@ fn (mut p Parser) add_recursive_query_name(name Identifier) !&RecursiveQuery {
 }
 
 // finish_recursive_with is the end of the <with list> of a WITH RECURSIVE. The
-// queries that each query reads (the query name dependency graph) are known
-// now, so the strata (the strongly connected queries) are found, and which
-// queries are recursive.
+// parser now knows the queries that each query reads (the query name
+// dependency graph). Thus, it finds the strata (the strongly connected
+// queries), and the queries that are recursive.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ii,
 // 3.j.ii.1, 3.j.ii.2, 3.j.iii, 3.j.iv, 3.j.v and 3.j.vi
@@ -330,11 +338,11 @@ fn recursive_with_needs_columns(query RecursiveQuery) IError {
 }
 
 // table_or_query_name_primary is the <table primary> of a <table or query name>.
-// An unqualified name that's a <query name> in scope (the innermost one) is the
-// query that it names, which is read like a derived table, with the <query
-// name> as its correlation name. Otherwise, it's a table.
+// A name without a qualifier that is a <query name> in scope (the innermost
+// one) is the query that it names. vsql reads that query like a derived table,
+// with the <query name> as its correlation name. Other names are tables.
 //
-// Every read of the name has the same result, see WithResult.
+// Each read of the name has the same result (see WithResult).
 //
 // ISO/IEC 9075-2:2023, 4.17.4, Transient tables
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, General Rules, 3
@@ -349,8 +357,9 @@ fn (mut p Parser) table_or_query_name_primary(name Identifier, correlation Corre
 					continue
 				}
 
-				// A query of a WITH RECURSIVE is read by its name in the queries
-				// of the <with list>, and after it when it's recursive.
+				// The queries of the <with list> read a query of a WITH
+				// RECURSIVE by its name. When the query is recursive, the
+				// query after the <with list> also reads it by its name.
 				if element.recursive_query != unsafe { nil } {
 					mut query := element.recursive_query
 					mut from := p.parsing_recursive_query
@@ -399,7 +408,8 @@ fn (mut p Parser) table_or_query_name_primary(name Identifier, correlation Corre
 	}
 }
 
-// check checks the query of a <with list element>, even when it's not read.
+// check checks the query of a <with list element>, also when no query reads
+// it.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3 and 3.d
 fn (element WithListElement) check(params map[string]Value, mut conn Connection) ! {
@@ -501,10 +511,10 @@ struct SetOperation {
 fn (e SetOperation) pstr(params map[string]Value) string {
 	op := if e.all { '${e.op} ALL' } else { e.op }
 
-	// A set operation is left associative, so one on the right must have been in
-	// parentheses (or is an INTERSECT, where they don't change anything). A UNION
-	// or EXCEPT on the left of an INTERSECT must have been in parentheses, since
-	// INTERSECT is evaluated first.
+	// A set operation is left associative. Thus, a set operation on the right
+	// was in parentheses (or it is an INTERSECT, where they do not change
+	// anything). A UNION or EXCEPT on the left of an INTERSECT was in
+	// parentheses, because vsql evaluates INTERSECT first.
 	right := if e.right.body is SetOperation {
 		'(${e.right.pstr(params)})'
 	} else {
@@ -558,8 +568,8 @@ fn new_parenthesized_query_expression(expr QueryExpression) SimpleTable {
 	}})
 }
 
-// writes must be true if the query modifies the database, see
-// PreparedStmt.writes.
+// writes must be true if the query changes the database (see
+// PreparedStmt.writes).
 fn (stmt QueryExpression) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration, writes bool) !Result {
 	t := start_timer()
 
@@ -610,14 +620,15 @@ fn new_order_operation(order []SortSpecification, params map[string]Value, conn 
 }
 
 // set_result_columns sets the columns of the result that a name in an ORDER BY
-// can refer to, with the expression of each one. A sort key is evaluated before
-// the select list, on the row that it's calculated from, so the name is evaluated
-// as that expression. More than one column can have the same name, then the name
-// is ambiguous if it's used. The name of an unnamed column is
-// implementation-dependent, so it doesn't hide a column of a table.
+// can refer to, with the expression of each column. vsql evaluates a sort key
+// before the select list, on the row that the select list uses. Thus, vsql
+// evaluates the name as that expression. More than one column can have the
+// same name. Then a sort key that uses the name is ambiguous. The name of an
+// unnamed column is implementation-dependent, so it does not hide a column of
+// a table.
 //
-// Without a query specification, the sort keys are only compiled against the
-// columns of the result, so the expression is just the name.
+// Without a query specification, vsql compiles the sort keys only against the
+// columns of the result, so the expression is only the name.
 //
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 9.a.i and 9.c
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26
@@ -649,13 +660,13 @@ fn (o &OrderOperation) str() string {
 }
 
 fn (o &OrderOperation) columns() Columns {
-	// Ordering doesn't change the columns so just pass through from the last
-	// operation.
+	// The sort does not change the columns, so they are the columns of the
+	// previous operation.
 	return o.columns
 }
 
 fn (mut o OrderOperation) execute(rows []Row) ![]Row {
-	// A single row doesn't need to be sorted, so its sort keys aren't evaluated.
+	// One row does not need a sort, so vsql does not evaluate its sort keys.
 	if rows.len < 2 {
 		return rows
 	}
@@ -682,10 +693,10 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 		keys << key
 	}
 
-	// A merge sort is O(n log n) and stable, so rows that are equal for every
-	// sort key (peers) stay in the order they were read in. It sorts the
-	// positions of the rows, so an error from a comparison is returned as soon
-	// as it happens.
+	// A merge sort is O(n log n) and stable. Thus, rows that are equal for all
+	// of the sort keys (peers) stay in the order that vsql read them. It sorts
+	// the positions of the rows, so it can return the error of a comparison
+	// immediately.
 	mut positions := []int{len: rows.len, init: index}
 	mut buffer := []int{len: rows.len}
 	mut width := 1
@@ -697,7 +708,8 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 			mut j := mid
 			mut k := lo
 			for i < mid && j < hi {
-				// Only a row that's strictly less is taken from the right half.
+				// The sort takes a row from the right half only if it is
+				// strictly less.
 				if sort_keys_cmp(o.conn, keys[positions[j]], keys[positions[i]], o.order)! < 0 {
 					buffer[k] = positions[j]
 					j++
@@ -729,15 +741,18 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 
 // sort_keys_cmp compares the values of the sort keys of two rows.
 fn sort_keys_cmp(conn &Connection, left []Value, right []Value, specs []SortSpecification) !int {
-	// Each sort key is compared in turn, and the first one that isn't equal
-	// decides the order of the two rows. The values are compared like a
-	// <comparison predicate> with < (or > for DESC). Two null values are equal,
-	// and a null value is before every other value for NULLS FIRST, or after
-	// them for NULLS LAST, whichever the direction is. The implementation-defined
-	// default <null ordering> is NULLS FIRST for ASC and NULLS LAST for DESC
-	// (see new_sort_specification). Rows that are equal for every sort key
-	// (peers) are in an implementation-dependent order, which is the order they
-	// were read in since the merge sort in OrderOperation.execute is stable.
+	// vsql compares the sort keys one after the other. The first sort key that
+	// is not equal sets the order of the two rows. vsql compares the values
+	// like a <comparison predicate> with < (or > for DESC):
+	//
+	// - Two null values are equal.
+	// - A null value is before all other values for NULLS FIRST, or after them
+	//   for NULLS LAST, for each direction.
+	// - The implementation-defined default <null ordering> is NULLS FIRST for
+	//   ASC and NULLS LAST for DESC (see new_sort_specification).
+	// - Rows that are equal for all of the sort keys (peers) are in an
+	//   implementation-dependent order. This is the order that vsql read them,
+	//   because the merge sort in OrderOperation.execute is stable.
 	//
 	// ISO/IEC 9075-2:2023, 10.10, <sort specification list>, Syntax Rules, 2 and 3
 	// ISO/IEC 9075-2:2023, 10.10, <sort specification list>, General Rules, 1
@@ -769,8 +784,8 @@ fn sort_keys_cmp(conn &Connection, left []Value, right []Value, specs []SortSpec
 	return 0
 }
 
-// A LimitOperation stops after a specified number of rows have been received.
-// It is also used for OFFSET clauses.
+// A LimitOperation applies the OFFSET, and the FETCH FIRST (or LIMIT), to the
+// rows.
 struct LimitOperation {
 	fetch   ?FetchFirstClause
 	offset  ?ValueSpecification
@@ -778,8 +793,9 @@ struct LimitOperation {
 	columns Columns
 mut:
 	conn &Connection
-	// order, tables and result_columns are what's needed to evaluate the sort
-	// keys of a row (see OrderOperation), to find the peers for WITH TIES.
+	// vsql needs order, tables and result_columns to evaluate the sort keys of
+	// a row (see OrderOperation). It uses them to find the peers for WITH
+	// TIES.
 	order          []SortSpecification
 	tables         map[string]&Table
 	result_columns map[string][]ValueExpression
@@ -810,8 +826,8 @@ fn (o &LimitOperation) str() string {
 }
 
 fn (o &LimitOperation) columns() Columns {
-	// Limit doesn't change the columns so just pass through from the last
-	// operation.
+	// The limit does not change the columns, so they are the columns of the
+	// previous operation.
 	return o.columns
 }
 
@@ -834,7 +850,7 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 		}
 	}
 
-	// The percentage is of all the rows, before any are skipped by OFFSET
+	// The percentage is of all of the rows, before the OFFSET skips rows
 	// (General Rules, 7.b.ii).
 	mut fetch := i64(rows.len)
 	if f := o.fetch {
@@ -845,7 +861,7 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 			row_count('FETCH FIRST', value)!
 		}
 
-		// General Rule 7c: At least one row must be fetched.
+		// The number of rows must be one or more (General Rules, 7.c).
 		if fetch < 1 {
 			return sqlstate_2201w()
 		}
@@ -865,10 +881,10 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 	return rows[offset..end]
 }
 
-// end_of_peers returns where the rows that are peers of the last fetched row
-// (the one before end) end. The rows are already in the order of the ORDER BY,
-// so the peers are the rows straight after it that have the same value for
-// every sort key.
+// end_of_peers returns the position after the last peer of the last fetched
+// row (the row before end). The rows are already in the order of the ORDER BY.
+// Thus, the peers are the rows immediately after it that have the same value
+// for all of the sort keys.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 7.d.i
 fn (mut o LimitOperation) end_of_peers(rows []Row, end int) !int {
@@ -911,13 +927,13 @@ fn row_count(clause string, value Value) !i64 {
 	return exact_integer('${clause} row count', value)
 }
 
-// fetch_percentage returns the number of rows for a <fetch first percentage>,
-// which is the percentage of total rows, rounded up. It's at most total, so
-// that a percentage over 100 doesn't overflow, and it's 0 (an exception for the
-// caller) when it's less than 1, including when there are no rows at all.
+// fetch_percentage returns the number of rows for a <fetch first percentage>.
+// This is the percentage of total rows, rounded up. It is not more than total,
+// so a percentage over 100 does not overflow. It is 0 (an exception for the
+// caller) when the percentage is 0 or less, or when there are no rows.
 //
-// The product of an exact numeric percentage and the number of rows is exact,
-// so that a percentage like 0.07 of 10000 rows is 7 rows, not 8.
+// The product of an exact numeric percentage and the number of rows is exact.
+// Thus, 0.07 percent of 10000 rows is 7 rows, not 8.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 29
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 7.b.ii
@@ -992,11 +1008,11 @@ fn new_set_operation_operation(op SetOperation, left Plan, right Plan, mut conn 
 		if op.op != 'UNION' || !op.all {
 			check_grouping_operand(typ, 'column ${i + 1} of ${op.op}')!
 		}
-		// A column of "SELECT *" is named by the column it refers to, such as
-		// T.A, but the result only has the column name (and the key of a
-		// duplicate name, see new_expr_operation), which is what each row of the
-		// result is read with (#716). The name is always the name of the left
-		// column, so it's unnamed when that is.
+		// A column of "SELECT *" has the name of the column that it refers to,
+		// such as T.A. But the result has only the column name (and the key of
+		// a duplicate name, see new_expr_operation). vsql reads each row of the
+		// result with that name (#716). The name is always the name of the
+		// left column, so it is unnamed when the left column is unnamed.
 		columns << Column{
 			name:      Identifier{
 				custom_id:       column.name.custom_id
@@ -1052,10 +1068,11 @@ fn (mut o SetOperationOperation) execute(_ []Row) ![]Row {
 			}
 		}
 	} else {
-		// Each left row is matched with a duplicate on the right. For ALL, each
-		// row on the right can only be matched once, so it removes one duplicate
-		// from the left for EXCEPT, or keeps one for INTERSECT. Otherwise, it
-		// removes (or keeps) every duplicate, and only the first one is kept.
+		// vsql matches each left row with a duplicate on the right. For ALL,
+		// each row on the right can match only one time. Thus, it removes one
+		// duplicate from the left for EXCEPT, or keeps one for INTERSECT. If
+		// not, it removes (or keeps) all of the duplicates, and keeps only the
+		// first one.
 		mut right_rows := RowSet{}
 		for values in right {
 			right_rows.add(values)
@@ -1109,11 +1126,11 @@ fn (mut o SetOperationOperation) values(rows []Row, columns Columns) ![][]Value 
 	return all_values
 }
 
-// RecursiveQueryState is a RecursiveQuery whose own query is being planned or
-// run. Its query must be a UNION, and only one side (the recursive query) can
-// read it. While the other side (the anchor) is planned, anchor is true, and
-// anchor_read is set if it reads it. depth is how many subqueries the query is
-// in, so that a subquery inside it can't read it either.
+// RecursiveQueryState is a RecursiveQuery when vsql plans or runs its own
+// query. Its query must be a UNION, and only one side (the recursive query) can
+// read it. While vsql plans the other side (the anchor), anchor is true, and
+// anchor_read is set if the anchor reads it. depth is the number of subqueries
+// that contain the query, so that a subquery in it also cannot read it.
 struct RecursiveQueryState {
 mut:
 	anchor      bool
@@ -1124,8 +1141,8 @@ mut:
 	rows []Row
 }
 
-// recursive_query_plan is the plan of a RecursiveQuery that reads itself. The
-// reads in its own query don't count as reads of the query that reads it (see
+// recursive_query_plan returns the plan of a RecursiveQuery that reads itself.
+// The reads in its own query are not reads of the query that reads it (see
 // Connection.recursive_reads).
 fn recursive_query_plan(query &RecursiveQuery, params map[string]Value, mut conn Connection) !Plan {
 	recursive_reads := conn.recursive_reads
@@ -1135,9 +1152,9 @@ fn recursive_query_plan(query &RecursiveQuery, params map[string]Value, mut conn
 		conn.recursive_reads = recursive_reads
 	}
 
-	// The query of the stratum is planned by create_recursive_union_plan. When it
-	// isn't a UNION, the result isn't a query specification either, which would
-	// have its select list applied again.
+	// create_recursive_union_plan plans the query of the stratum. When the
+	// query is not a UNION, the result is also not a query specification.
+	// (vsql applies the select list of a query specification again.)
 	mut stmt := query.query
 	if stmt.body is QuerySpecification {
 		stmt = QueryExpression{
@@ -1175,13 +1192,13 @@ fn working_table_plan(query &RecursiveQuery, mut conn Connection) !Plan {
 	}
 }
 
-// create_recursive_union_plan is the plan of a RecursiveQuery that reads
-// itself, which is planned with the other queries of its stratum (the queries
-// that it reads, which read it). Each cycle of the stratum must have a query
-// that's a UNION of a query (the anchor) that doesn't read the stratum and one
-// that does. The other queries of the stratum don't need to be a UNION. A
-// recursively derived column has the type of the anchor, and any other column
-// has the type of both sides combined.
+// create_recursive_union_plan returns the plan of a RecursiveQuery that reads
+// itself. vsql plans it with the other queries of its stratum (the queries that
+// it reads, which read it). Each cycle of the stratum must have a query that is
+// a UNION of two queries. One query (the anchor) does not read the stratum, and
+// the other query reads it. The other queries of the stratum do not have to be
+// a UNION. A recursively derived column has the type of the anchor, and the
+// other columns have the combined type of the two sides.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.vii,
 // 3.j.vii.1, 3.j.vii.1.A, 3.j.vii.1.B, 3.j.vii.2 and 3.j.viii
@@ -1195,9 +1212,10 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 		}
 	}
 
-	// The anchor of each query that's a UNION is the side that doesn't read the
-	// stratum, which is usually the left. Until the anchor is planned, the
-	// columns aren't known, so planning the other side may fail.
+	// The anchor of each query that is a UNION is the side that does not read
+	// the stratum, which is usually the left side. vsql does not know the
+	// columns until it plans the anchor, so the plan of the other side can
+	// fail.
 	mut members := []RecursiveMember{}
 	mut recursive_sides := []QueryExpression{}
 	for member in stratum {
@@ -1232,8 +1250,8 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 		recursive_sides << recursive_side
 	}
 
-	// Every cycle has an anchor when the queries that aren't anchors don't make
-	// a cycle by themselves. They're planned in the order that they read each
+	// Each cycle has an anchor when the queries that are not anchors do not
+	// make a cycle alone. vsql plans them in the order that they read each
 	// other, after the anchors.
 	mut order := []int{}
 	mut visiting := []bool{len: stratum.len}
@@ -1267,7 +1285,7 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 		plan_recursive_sides(stratum, mut members, recursive_sides, params, mut conn)!
 	}
 
-	// The result isn't recursive outside of its own query.
+	// The result is not recursive outside of its own query.
 	for mut member in members {
 		member.columns = member.columns.map(Column{
 			...it
@@ -1294,11 +1312,11 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 	return plan
 }
 
-// RecursiveMember is a query of a recursive stratum (by its key). When it's an
-// anchor expression (has_anchor), anchor is the side of its UNION that doesn't
-// read the stratum, and recursive is the other side. Otherwise, recursive is
-// its whole query. all is false when the rows that are already in its result
-// aren't added again. columns are the columns of its result.
+// RecursiveMember is a query of a recursive stratum (by its key). When it is an
+// anchor expression (has_anchor), anchor is the side of its UNION that does not
+// read the stratum. Then recursive is the other side. If not, recursive is all
+// of its query. all is false when vsql does not add the rows that are already
+// in its result again. columns are the columns of its result.
 struct RecursiveMember {
 	key        voidptr
 	all        bool
@@ -1309,9 +1327,9 @@ mut:
 	recursive Plan
 }
 
-// recursive_order adds query i of stratum, which isn't an anchor expression, to
-// order, after the other queries that aren't anchor expressions that it reads.
-// It returns false if they read each other in a cycle.
+// recursive_order adds query i of stratum (which is not an anchor expression)
+// to order, after the queries that it reads that are not anchor expressions. It
+// returns false if they read each other in a cycle.
 fn recursive_order(stratum []&RecursiveQuery, members []RecursiveMember, i int, mut visiting []bool, mut order []int) bool {
 	if i in order {
 		return true
@@ -1365,9 +1383,10 @@ fn working_columns(query &RecursiveQuery, columns Columns) !Columns {
 }
 
 // plan_recursive_sides plans the side of each UNION of the stratum that reads
-// it, and gives each column of the anchor expression that isn't recursively
-// derived the type of both sides combined. It returns true if that changed the
-// type of a column of a working table, so it must be planned again.
+// the stratum. Each column of the anchor expression that is not recursively
+// derived gets the combined type of the two sides. It returns true if this
+// changed the type of a column of a working table, because then vsql must plan
+// it again.
 fn plan_recursive_sides(stratum []&RecursiveQuery, mut members []RecursiveMember, recursive_sides []QueryExpression, params map[string]Value, mut conn Connection) !bool {
 	mut changed := false
 	for i in 0 .. members.len {
@@ -1386,8 +1405,8 @@ fn plan_recursive_sides(stratum []&RecursiveQuery, mut members []RecursiveMember
 			return sqlstate_42601('each UNION query must have the same number of columns')
 		}
 
-		// The type of a column that isn't recursively derived doesn't depend on
-		// the types of the working tables, so it's known now.
+		// The type of a column that is not recursively derived does not depend
+		// on the types of the working tables, so vsql knows it now.
 		anchor_columns := members[i].anchor.columns()
 		for j, column in columns {
 			typ := combine_types(column.typ, recursive_columns[j].typ) or {
@@ -1415,8 +1434,8 @@ fn plan_recursive_sides(stratum []&RecursiveQuery, mut members []RecursiveMember
 }
 
 // plan_recursive_member plans side, the query of a member (or the side of its
-// UNION) that reads the working tables, which have the columns of members (when
-// they're known).
+// UNION) that reads the working tables. The working tables have the columns of
+// members (when vsql knows them).
 fn plan_recursive_member(members []RecursiveMember, side QueryExpression, params map[string]Value, mut conn Connection) !Plan {
 	for member in members {
 		if member.columns.len > 0 {
@@ -1433,7 +1452,8 @@ fn plan_recursive_member(members []RecursiveMember, side QueryExpression, params
 }
 
 // plan_recursive_anchor plans side of a UNION of a query of stratum as its
-// anchor. It returns false if side reads the stratum, so it's not the anchor.
+// anchor. It returns false if side reads the stratum, because then it is not
+// the anchor.
 fn plan_recursive_anchor(stratum []&RecursiveQuery, side QueryExpression, params map[string]Value, mut conn Connection) !(Plan, bool) {
 	for member in stratum {
 		conn.recursive_queries[voidptr(member)] = RecursiveQueryState{
@@ -1487,16 +1507,19 @@ fn (mut o WorkingTableOperation) execute(_ []Row) ![]Row {
 }
 
 // A RecursiveUnionOperation is the result of a RecursiveQuery that reads
-// itself, which is query target of the members of its stratum. The rows of each
-// anchor are the first iteration of its query. Each iteration after that is the
-// rows of the side of each query that reads the working tables, when they're the
-// rows of the iteration before it, without the rows that are already in its
-// result for UNION DISTINCT (or a query that's DISTINCT). It stops when an
-// iteration has no rows. The result is the rows of every iteration.
+// itself, which is the query target of the members of its stratum:
 //
-// The standard reads the whole result in each iteration until it stops
-// growing, but since each query must be linearly recursive and can't remove
-// any rows that it reads, both give the same result.
+// - The rows of each anchor are the first iteration of its query.
+// - In each next iteration, the working tables have the rows of the previous
+//   iteration. The iteration is the rows of the side of each query that reads
+//   the working tables. For UNION DISTINCT (or a query that is DISTINCT), the
+//   rows that are already in the result are not in the iteration.
+// - It stops when an iteration has no rows. The result is the rows of all of
+//   the iterations.
+//
+// The standard reads all of the result in each iteration, until the result
+// does not grow. But each query must be linearly recursive, and it cannot
+// remove rows that it reads. Thus, the two methods give the same result.
 //
 // ISO/IEC 9075-2:2023, 4.17.4, Transient tables
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 2, 2.a, 2.b,
@@ -1563,8 +1586,8 @@ fn (mut o RecursiveUnionOperation) execute(_ []Row) ![]Row {
 }
 
 // add_rows adds each of rows (which have columns) to kept, the result of member
-// i, unless it's already there for UNION DISTINCT. It returns the rows that were
-// added.
+// i. For UNION DISTINCT, it does not add a row that is already in kept. It
+// returns the rows that it added.
 fn (mut o RecursiveUnionOperation) add_rows(i int, mut kept RowSet, rows []Row, columns Columns) ![]Row {
 	member := o.members[i]
 	mut added := [][]Value{}
@@ -1596,12 +1619,12 @@ fn (o &RecursiveUnionOperation) rows(i int, all_values [][]Value) []Row {
 	return rows
 }
 
-// query_expression is a <query expression>. A query in parentheses on its own
-// is the query, and if it has a WITH, it needs T122 (or T132), since it's
-// contained in the query of the statement (see flag_query_expression).
+// query_expression is a <query expression>. A query in parentheses alone is the
+// query. If it has a WITH, it needs T122 (or T132), because the query of the
+// statement contains it (see flag_query_expression).
 //
-// There's no SEARCH or CYCLE for WITH RECURSIVE (T133), CORRESPONDING (F301)
-// or FETCH NEXT (#331). LIMIT isn't in the standard, see limit_clause.
+// There is no SEARCH or CYCLE for WITH RECURSIVE (T133), and no CORRESPONDING
+// (F301). LIMIT is not in the standard (see limit_clause).
 fn (mut p Parser) query_expression() !QueryExpression {
 	query, parenthesized := p.any_query_expression()!
 	if parenthesized {
@@ -1616,9 +1639,9 @@ fn (mut p Parser) query_expression() !QueryExpression {
 	return query
 }
 
-// any_query_expression is a query_expression, and whether it's only a query in
-// parentheses (a parenthesized_query_expression), which isn't wrapped in
-// another QueryExpression.
+// any_query_expression is a query_expression, and whether it is only a query in
+// parentheses (a parenthesized_query_expression). In that case, no different
+// QueryExpression contains it.
 fn (mut p Parser) any_query_expression() !(QueryExpression, bool) {
 	if p.peek() != token_with {
 		return p.query_expression_without_with()!
@@ -1653,10 +1676,10 @@ fn (mut p Parser) parenthesized_query_expression() !QueryExpression {
 	return query
 }
 
-// query_expression_without_with is a query_expression after its with_clause, if
-// it has one, and whether it's only a query in parentheses (see
-// any_query_expression). A query in parentheses followed by a set operator or
-// a clause is a query_primary.
+// query_expression_without_with is a query_expression after its with_clause (if
+// it has one), and whether it is only a query in parentheses (see
+// any_query_expression). A query in parentheses with a set operator or a
+// clause after it is a query_primary.
 fn (mut p Parser) query_expression_without_with() !(QueryExpression, bool) {
 	mut first := ?SimpleTable(none)
 	if p.peek() == token_operator_left_paren {
@@ -1714,7 +1737,7 @@ fn (mut p Parser) with_clause() ![]WithListElement {
 	return list
 }
 
-// with_list_element is a <with list element> of a WITH that isn't RECURSIVE.
+// with_list_element is a <with list element> of a WITH that is not RECURSIVE.
 fn (mut p Parser) with_list_element() !WithListElement {
 	name := p.query_name()!
 	mut columns := []Identifier{}
@@ -1753,10 +1776,10 @@ fn (mut p Parser) query_name() !Identifier {
 	return new_column_identifier(p.identifier()!.identifier)!
 }
 
-// query_expression_body is a <query expression body>: query_terms separated by
-// UNION or EXCEPT, which are left associative. first is its first query_primary,
-// if it has already been read. Without ALL or DISTINCT, it's DISTINCT.
-// DISTINCT is flagged with T551, and EXCEPT ALL with F304.
+// query_expression_body is a <query expression body>: query_terms with UNION or
+// EXCEPT between them, which are left associative. first is its first
+// query_primary, if the parser already read it. Without ALL or DISTINCT, it is
+// DISTINCT. DISTINCT is flagged with T551, and EXCEPT ALL with F304.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 6
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 10 and 11
@@ -1807,7 +1830,7 @@ fn (mut p Parser) query_term(first ?SimpleTable) !SimpleTable {
 }
 
 // set_quantifier is a <set quantifier>: true for DISTINCT, false for ALL, or
-// none if there isn't one.
+// none if the SQL does not have one.
 fn (mut p Parser) set_quantifier() ?bool {
 	if p.accept(token_distinct) {
 		return true
@@ -1871,9 +1894,9 @@ fn (mut p Parser) explicit_table() !QuerySpecification {
 // query_expression_clauses is the query_expression of the body, with the
 // ORDER BY, OFFSET, FETCH FIRST and LIMIT after it.
 //
-// An OFFSET without ROW or ROWS (V203-02) and LIMIT (V203-01) aren't in the
-// standard, and "LIMIT offset, count" (V203-03) also sets the offset. A row
-// count that isn't an <unsigned integer> is flagged with F860 or F865.
+// An OFFSET without ROW or ROWS (V203-02) and LIMIT (V203-01) are not in the
+// standard. "LIMIT offset, count" (V203-03) also sets the offset. A row count
+// that is not an <unsigned integer> is flagged with F860 or F865.
 fn (mut p Parser) query_expression_clauses(body SimpleTable) !QueryExpression {
 	mut order := []SortSpecification{}
 	if p.accept(token_order) {
@@ -1942,7 +1965,8 @@ fn (mut p Parser) result_offset_clause() !ValueSpecification {
 	return count
 }
 
-// fetch_first_clause is a <fetch first clause>. Without a row count, it's 1.
+// fetch_first_clause is a <fetch first clause>. Without a row count, the row
+// count is 1.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 7.b.iii
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 23 and 24
@@ -1985,8 +2009,8 @@ fn (mut p Parser) fetch_first_clause() !FetchFirstClause {
 	}
 }
 
-// limit_clause is a LIMIT, which isn't in the standard (V203-01). It's the same
-// as a fetch_first_clause.
+// limit_clause is a LIMIT, which is not in the standard (V203-01). It is the
+// same as a fetch_first_clause.
 fn (mut p Parser) limit_clause() !FetchFirstClause {
 	p.expect(token_limit)!
 	p.flag(vsql_limit)

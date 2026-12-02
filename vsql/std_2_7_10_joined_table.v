@@ -20,8 +20,8 @@ mut:
 	conn &Connection
 	plan Plan
 	// lookup reads the rows of the inner side that can match a row of the
-	// outer side, when the inner side is a table with an index (or PRIMARY KEY)
-	// that the join condition can use.
+	// outer side. vsql uses it when the inner side is a table with an index (or
+	// PRIMARY KEY) that the join condition can use.
 	lookup ?&KeyOperation
 }
 
@@ -40,10 +40,10 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 	return &JoinOperation{left_columns, join_type, right_columns, specification, common_columns, params, tables, names, conn, plan, operation}
 }
 
-// A JoinLookup is how the rows of the inner side of a join (the right side, or
-// the left side of a RIGHT join) are found for each row of the outer side, with
-// the PRIMARY KEY or an index of a table (base_table). The table is how the
-// query names it, which is different with a correlation name, such as
+// A JoinLookup finds the rows of the inner side of a join (the right side, or
+// the left side of a RIGHT join) for each row of the outer side. It uses the
+// PRIMARY KEY or an index of a table (base_table). table has the names that the
+// query uses, which are different with a correlation name, such as
 // "t AS x (a, b)".
 struct JoinLookup {
 	base_table Table
@@ -56,11 +56,10 @@ fn (o &JoinOperation) str() string {
 }
 
 // columns are the common columns (if any), then the other columns of each side.
-// A column of the side that's not preserved by an outer join can be NULL (both
-// sides of a FULL join). A NOT
-// NULL column of the preserved side still can't be, which is an
-// implementation-defined rule (without T101, an outer join is otherwise only ever
-// possibly nullable).
+// A column of the side that an outer join does not preserve can be NULL (both
+// sides of a FULL join). A NOT NULL column of the preserved side stays NOT
+// NULL. The standard lets each implementation decide this rule (without T101,
+// all columns of an outer join are possibly nullable).
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 8, 10.i, 13 and 14
 fn (o &JoinOperation) columns() Columns {
@@ -109,17 +108,18 @@ fn possibly_nullable_columns(columns Columns) Columns {
 	return nullable
 }
 
-// execute joins the rows of both sides. A LEFT (or RIGHT) join also has each
-// row of the left (or right) side that didn't match, with NULLs for the other
-// side. A FULL join has both.
+// execute joins the rows of the two sides. A LEFT join also keeps the rows of
+// the left side that did not match, with NULLs for the right side. A RIGHT
+// join does the same for the right side, and a FULL join for the two sides.
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 3-5
 //
 // The rows are in the order of the outer side (the left side, or the right side
-// of a RIGHT join), then the inner side. Each row of the outer side is compared
-// with every row of the inner side, or only the rows that lookup finds (if
-// any). The whole join condition is still applied to them. The rows of the right
-// side of a FULL join that didn't match are last, in the order they were read.
+// of a RIGHT join), then the inner side. vsql compares each row of the outer
+// side with all of the rows of the inner side. If there is a lookup, it
+// compares only with the rows that lookup finds. It still applies all of the
+// join condition to these rows. The rows of the right side of a FULL join that
+// did not match are last, in the order that vsql read them.
 fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 	outer, inner := if o.join_type == .right { '\$2', '\$1' } else { '\$1', '\$2' }
 	inner_columns := if o.join_type == .right { o.left_columns } else { o.right_columns }
@@ -244,12 +244,12 @@ fn (c CommonColumn) equality() BooleanTest {
 }
 
 // new_common_columns finds the columns of a named columns join (or a NATURAL
-// join). They're always in the order of the left side, not the order of the
-// list. A column is known not null when the join can't produce a NULL for it:
-// both sides are equal (so not NULL) in a matched row, so that only depends on
-// the side that's kept for a row that isn't matched (both sides of a FULL
-// join). That's the same for NATURAL, although it isn't "readily" known not
-// null.
+// join). They are always in the order of the left side, not the order of the
+// list. A column is known not null when the join cannot make a NULL for it. In
+// a matched row, the two sides are equal (so not NULL). Thus, it depends only
+// on the side that the join keeps for a row that did not match (the two sides
+// of a FULL join). This is the same for NATURAL, but there the column is not
+// "readily" known not null.
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 10.c, 10.e, 10.f, 13.b and 14.c
 fn new_common_columns(names []Identifier, join_type JoinType, left_columns Columns, right_columns Columns, range_variable string) ![]CommonColumn {
@@ -312,10 +312,10 @@ fn join_column(columns Columns, name string) !Column {
 	return matching[0]
 }
 
-// natural_join_columns are the names of the columns of the left side of a
-// NATURAL join that are also on the right side, once each. A name that's on
-// either side more than once is an error later (see join_column), only when
-// it's on both sides.
+// natural_join_columns returns the names of the columns of the left side of a
+// NATURAL join that are also on the right side, one time each. A name that is
+// on one side more than one time is an error later (see join_column), but only
+// when it is on the two sides.
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 10.b
 fn natural_join_columns(left_columns Columns, right_columns Columns) []Identifier {
@@ -334,9 +334,9 @@ fn natural_join_columns(left_columns Columns, right_columns Columns) []Identifie
 	return names
 }
 
-// join_equalities is the join condition of a named columns join, or a NATURAL
-// join. Without any common columns, it's TRUE (the join is the same as a CROSS
-// JOIN).
+// join_equalities returns the join condition of a named columns join, or a
+// NATURAL join. Without common columns, it is TRUE (the join is the same as a
+// CROSS JOIN).
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 1.c
 fn join_equalities(common_columns []CommonColumn) BooleanValueExpression {
@@ -361,7 +361,8 @@ fn new_boolean_and(term &BooleanTerm, factor BooleanTest) BooleanTerm {
 	return BooleanTerm{term, factor}
 }
 
-// join_type is a <join type>, or none if there isn't one (which is INNER).
+// join_type is a <join type>, or none if the SQL does not have one (which is
+// INNER).
 // FULL is flagged with F406.
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 5

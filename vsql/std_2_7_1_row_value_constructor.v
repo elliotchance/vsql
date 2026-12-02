@@ -66,7 +66,7 @@ fn (e RowValueConstructorPredicand) compile_fields(mut c Compiler) ![]CompileRes
 	}
 }
 
-// subquery_of returns the subquery that's an entire predicand, such as
+// subquery_of returns the subquery that is all of a predicand, such as
 // "(SELECT x, y FROM t)", which can be a <row subquery>.
 fn subquery_of(e RowValueConstructorPredicand) ?Subquery {
 	primary := primary_of(e) or { return none }
@@ -84,9 +84,10 @@ struct ExplicitRowValueConstructor {
 	exprs []ValueExpression
 }
 
-// new_explicit_row_value_constructor is for a row in parentheses, which is
-// parsed with contextually typed elements. NULL and DEFAULT aren't a
-// <row value constructor element>, so they're rejected here.
+// new_explicit_row_value_constructor makes the row of a ROW (...) or of a row
+// in parentheses. The parser reads the elements as contextually typed
+// elements. NULL and DEFAULT are not a <row value constructor element>, so
+// they are errors here.
 fn new_explicit_row_value_constructor(elements []ContextuallyTypedRowValueConstructorElement) !ExplicitRowValueConstructor {
 	mut exprs := []ValueExpression{}
 	for element in elements {
@@ -176,14 +177,14 @@ fn (r RowValueConstructor) eval_row(mut conn Connection, data Row, params map[st
 }
 
 fn (e ExplicitRowValueConstructor) compile(mut _ Compiler) !CompileResult {
-	// ExplicitRowValueConstructor should never make it to eval because it will
-	// be reformatted into a ValuesOperation.
+	// vsql changes an ExplicitRowValueConstructor in a VALUES into a
+	// ValuesOperation. In other positions, compile returns an error.
 	return sqlstate_42601('missing or invalid expression provided')
 }
 
-// contextually_typed_row_value_constructor_expression is a row of VALUES that's
-// a common_value_expression or a boolean_value_expression, which is flagged
-// with F641 unless it's in parentheses.
+// contextually_typed_row_value_constructor_expression is a row of VALUES that
+// is a common_value_expression or a boolean_value_expression. It is flagged
+// with F641 if it is not in parentheses.
 fn (mut p Parser) contextually_typed_row_value_constructor_expression(e ValueExpression) !ContextuallyTypedRowValueConstructor {
 	match e {
 		CommonValueExpression {
@@ -196,8 +197,8 @@ fn (mut p Parser) contextually_typed_row_value_constructor_expression(e ValueExp
 			if !is_parenthesized_boolean(e) {
 				p.flag('F641')
 			}
-			// It's equivalent to ROW ( X ) (7.1, Syntax Rules, 5.a), so X is a <value
-			// expression> that's a <boolean value expression>.
+			// It is equivalent to ROW ( X ) (7.1, Syntax Rules, 5.a), so X is a
+			// <value expression> that is a <boolean value expression>.
 			//
 			// ISO/IEC 9075-2:2023, 6.29, <value expression>, Conformance Rules, 1
 			if is_boolean_operation(e) {
@@ -251,8 +252,8 @@ fn (mut p Parser) row_value_predicand(operand Operand) !RowValueConstructorPredi
 }
 
 // explicit_row_value_constructor is an <explicit row value constructor> that
-// starts with ROW, which is flagged with T051. A row in parentheses is read by
-// parenthesized.
+// starts with ROW, which is flagged with T051. parenthesized reads a row in
+// parentheses.
 //
 // ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Conformance Rules, 1
 fn (mut p Parser) explicit_row_value_constructor() !ExplicitRowValueConstructor {
@@ -265,8 +266,8 @@ fn (mut p Parser) explicit_row_value_constructor() !ExplicitRowValueConstructor 
 	return new_explicit_row_value_constructor(elements)!
 }
 
-// row_value_constructor is a <row value constructor>, a row of a VALUES that's a
-// query: a common_value_expression, a boolean_value_expression, or an
+// row_value_constructor is a <row value constructor>, a row of a VALUES that is
+// a query: a common_value_expression, a boolean_value_expression, or an
 // explicit_row_value_constructor.
 fn (mut p Parser) row_value_constructor() !RowValueConstructor {
 	if p.peek() in [token_not, token_exists, token_unique] {
@@ -323,7 +324,7 @@ fn (mut p Parser) contextually_typed_row_value_constructor() !ContextuallyTypedR
 }
 
 // at_contextually_typed_value_specification reports whether the next token is
-// a NULL or DEFAULT on its own, which isn't a "NULL::type" cast.
+// a NULL or DEFAULT on its own, which is not a "NULL::type" cast.
 fn (mut p Parser) at_contextually_typed_value_specification() bool {
 	return p.peek() == token_default
 		|| (p.peek() == token_null && p.peek_at(1) != token_operator_double_colon)

@@ -6,10 +6,10 @@ module vsql
 
 type TablePrimaryBody = Identifier | QueryExpression | TableFunction | RecursiveQueryReference
 
-// A Subquery is a <query expression> used in an expression, such as in EXISTS
-// or IN. In a value expression it's a <scalar subquery>. query is a reference
-// because a QueryExpression can contain a Subquery, and V stores a sum type's
-// value inline.
+// A Subquery is a <query expression> in an expression, such as in EXISTS or IN.
+// In a value expression, it is a <scalar subquery>. query is a reference,
+// because a QueryExpression can contain a Subquery, and V keeps the value of a
+// sum type inline.
 struct Subquery {
 	query &QueryExpression
 }
@@ -26,66 +26,67 @@ fn (e Subquery) pstr(params map[string]Value) string {
 // can refer to its columns (a correlated subquery, such as
 // "SELECT * FROM t1 WHERE EXISTS (SELECT * FROM t2 WHERE t2.x = t1.x)").
 //
-// The scope is pushed onto Connection.subquery_scopes while the subquery is
-// planned, so that a column that isn't in the subquery can be found in a query
-// that contains it (the innermost first), see Identifier.compile_outer. It's
-// pushed again with the row of the containing query each time the subquery is
-// evaluated.
+// While vsql plans the subquery, the scope is on Connection.subquery_scopes.
+// Thus, vsql can find a column that is not in the subquery in a query that
+// contains it (the innermost first, see Identifier.compile_outer). Each time
+// that vsql evaluates the subquery, it puts the scope on the stack again, with
+// the row of the containing query.
 //
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 8
 struct SubqueryScope {
 	tables  map[string]&Table
 	context Identifier
 	// grouping_columns is set when the subquery is in the select list (or
-	// HAVING) of a grouped query, so an outer reference must be one of these
+	// HAVING) of a grouped query. Then an outer reference must be one of these
 	// columns.
 	grouping_columns ?[]Column
-	// aggregation_query is set when the subquery is in a VALUES, which isn't a
-	// query specification, see values_aggregation_query.
+	// aggregation_query is set when the subquery is in a VALUES, which is not a
+	// query specification (see values_aggregation_query).
 	aggregation_query ?int
 mut:
 	row Row
 	// aggregates collects the aggregate functions in the subquery that are of
 	// the containing query, see Compiler.aggregation_scope.
 	aggregates []AggregateFunction
-	// varies is set while the subquery is planned or evaluated if its result can
-	// be different each time it's evaluated in a statement, because it refers to
-	// a query that contains it (see vary_subqueries) or it has a non-deterministic
-	// function. Otherwise, it's only evaluated once for each statement (see
-	// run_subquery).
+	// varies is set (while vsql plans or evaluates the subquery) if its result
+	// can be different each time that a statement evaluates it. The reason is
+	// that it refers to a query that contains it (see vary_subqueries), or it
+	// has a non-deterministic function. If not, vsql evaluates it only one time
+	// for each statement (see run_subquery).
 	varies bool
 }
 
-// SubqueryResult is the rows of a subquery that has been evaluated in the
-// statement, or varies is set if it must be evaluated each time.
+// SubqueryResult is the rows of a subquery that the statement evaluated. If
+// vsql must evaluate it each time, varies is set.
 struct SubqueryResult {
 	rows   []Row
 	varies bool
 }
 
 // vary_subqueries marks the subqueries from scope i (and the subqueries in them)
-// as having a result that can be different each time they're evaluated, such as
-// when they have a reference to the row of the query that contains subquery i.
+// as subqueries with a result that can be different each time that vsql
+// evaluates them. For example, they have a reference to the row of the query
+// that contains subquery i.
 fn (mut conn Connection) vary_subqueries(i int) {
 	for j := i; j < conn.subquery_scopes.len; j++ {
 		conn.subquery_scopes[j].varies = true
 	}
 }
 
-// SubqueryPlan is the plan of a subquery, and the scope it's evaluated in.
+// SubqueryPlan is the plan of a subquery, and the scope of its evaluation.
 // contains_agg is true if the subquery has an aggregate function of the
 // containing query, which makes that query grouped.
 struct SubqueryPlan {
 	plan         Plan
 	scope        SubqueryScope
 	contains_agg bool
-	// query identifies the subquery's results in Connection.subquery_results, or
-	// it's nil when the subquery must be evaluated each time (see
-	// SubqueryScope.varies).
+	// query identifies the results of the subquery in
+	// Connection.subquery_results. It is nil when vsql must evaluate the
+	// subquery each time (see SubqueryScope.varies).
 	query voidptr
 }
 
-// plan creates the plan for the subquery. It's evaluated with run_subquery.
+// plan creates the plan for the subquery. run_subquery evaluates it.
 fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	// ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Conformance
 	// Rules, 1 (Feature F671)
@@ -174,9 +175,9 @@ fn (e Subquery) plan_row(mut c Compiler, degree int) !SubqueryPlan {
 // run_subquery returns the rows of a subquery, where data is the row of the
 // query that contains it.
 //
-// A subquery that doesn't refer to the queries that contain it (and doesn't
-// have a non-deterministic function) has the same result every time, so it's
-// only executed the first time it's evaluated in each statement.
+// A subquery that does not refer to the queries that contain it (and does not
+// have a non-deterministic function) always has the same result. Thus, vsql
+// executes it only the first time that each statement evaluates it.
 fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 	cache := plan.query != unsafe { nil }
 	if cache {
@@ -198,12 +199,13 @@ fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 	mut p := plan.plan
 	rows := p.execute([]Row{})!
 
-	// The expressions of a subquery are compiled when it's planned, so that's
-	// when it's found to vary. In case an expression is only compiled when it's
-	// evaluated, the scope is checked again, and once it has varied it's evaluated
-	// each time for the rest of the statement, even if the expression isn't
-	// compiled again. If nothing marked it, the result didn't depend on anything
-	// that can change, so it's the same every time.
+	// vsql compiles the expressions of a subquery when it plans the subquery,
+	// so it usually finds then that the subquery varies. But vsql can compile
+	// an expression only when it evaluates it, so it checks the scope again.
+	// After the subquery varies, vsql evaluates it each time for the remaining
+	// part of the statement, also if it does not compile the expression again.
+	// If nothing marked the subquery, its result does not depend on things that
+	// can change, so the result is always the same.
 	if cache {
 		previous := conn.subquery_results[plan.query] or { SubqueryResult{} }
 		conn.subquery_results[plan.query] = SubqueryResult{rows, previous.varies
@@ -241,7 +243,7 @@ fn subquery_rows(mut conn Connection, plan SubqueryPlan, data Row) ![][]Value {
 	return rows
 }
 
-// compile is a <scalar subquery>. It's NULL when there are no rows.
+// compile is a <scalar subquery>. It is NULL when there are no rows.
 //
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, Syntax Rules, 2 and 5
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, General Rules, 3
@@ -273,11 +275,11 @@ fn compile_scalar_subquery(plan SubqueryPlan) CompileResult {
 	}
 }
 
-// compile_fields is for a subquery that's an entire <row value constructor> or
+// compile_fields is for a subquery that is all of a <row value constructor> or
 // <row value constructor predicand>, such as "(a, b) = (SELECT x, y FROM t)".
-// The parser can't tell a <scalar subquery> from a <row subquery> (F641), so
-// it's a row subquery when it has more than one column, with a field for each
-// column (see RowValueConstructorPredicand.compile_fields).
+// The parser cannot tell a <scalar subquery> from a <row subquery> (F641).
+// Thus, it is a row subquery when it has more than one column, with a field for
+// each column (see RowValueConstructorPredicand.compile_fields).
 //
 // ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Syntax Rules, 3.a
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, Syntax Rules, 3 and 6
@@ -293,8 +295,8 @@ fn (e Subquery) compile_fields(mut c Compiler) ![]CompileResult {
 		c.conn.flag('F641')
 	}
 
-	// The fields are always evaluated in order (see run_fields), so the
-	// subquery is evaluated by the first field, and the others are from the
+	// vsql always evaluates the fields in order (see run_fields). Thus, the
+	// first field evaluates the subquery, and the other fields come from the
 	// same row.
 	mut row := &RowSubqueryValues{}
 	mut fields := []CompileResult{}
@@ -315,15 +317,15 @@ fn (e Subquery) compile_fields(mut c Compiler) ![]CompileResult {
 	return fields
 }
 
-// RowSubqueryValues is the row of a <row subquery> that's being evaluated.
+// RowSubqueryValues is the row of a <row subquery> that vsql evaluates now.
 @[heap]
 struct RowSubqueryValues {
 mut:
 	values []Value
 }
 
-// row_subquery_values is the value of a <row subquery>. It must have at most
-// one row, and it's all NULLs when there are no rows.
+// row_subquery_values returns the value of a <row subquery>. The subquery must
+// have one row or no rows. With no rows, all of the values are NULL.
 //
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, General Rules, 2
 fn row_subquery_values(mut conn Connection, plan SubqueryPlan, data Row) ![]Value {

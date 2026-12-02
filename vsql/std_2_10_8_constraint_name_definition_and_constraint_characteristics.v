@@ -10,15 +10,18 @@ module vsql
 
 // ConstraintCharacteristics are the <constraint characteristic>s of a
 // constraint (DEFERRABLE, NOT DEFERRABLE, INITIALLY DEFERRED or INITIALLY
-// IMMEDIATE), in the order they were given. They're stored in the file the same
-// way (see str).
+// IMMEDIATE), in the order of the SQL. The file has them in the same order (see
+// str).
 struct ConstraintCharacteristics {
 	clauses []string
 }
 
-// add returns the characteristics with another one, or an error if it's the
-// second DEFERRABLE (or NOT DEFERRABLE) or the second INITIALLY, or it's
-// INITIALLY DEFERRED and NOT DEFERRABLE.
+// add returns the characteristics with one more characteristic. It returns an
+// error for:
+//
+// - A second DEFERRABLE or NOT DEFERRABLE.
+// - A second INITIALLY.
+// - INITIALLY DEFERRED and NOT DEFERRABLE together.
 //
 // ISO/IEC 9075-2:2023, 10.8, <constraint name definition> and <constraint characteristics>, Syntax Rules, 2.a.i
 fn (c ConstraintCharacteristics) add(clause string) !ConstraintCharacteristics {
@@ -46,8 +49,8 @@ fn (c ConstraintCharacteristics) is_deferrable() bool {
 }
 
 // is_initially_deferred is true when the constraint mode of the constraint is
-// deferred at the start of each transaction. Otherwise, it's immediate, which
-// is the same as an implicit INITIALLY IMMEDIATE.
+// deferred at the start of each transaction. Otherwise, the constraint mode is
+// immediate, which is the same as an implicit INITIALLY IMMEDIATE.
 //
 // ISO/IEC 9075-2:2023, 10.8, <constraint name definition> and <constraint characteristics>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 10.8, <constraint name definition> and <constraint characteristics>, General Rules, 3
@@ -55,16 +58,16 @@ fn (c ConstraintCharacteristics) is_initially_deferred() bool {
 	return 'INITIALLY DEFERRED' in c.clauses
 }
 
-// str is the characteristics, each after a space, as they're stored in the
-// file after the constraint (see Table.bytes).
+// str returns the characteristics, each after a space. The file has this text
+// after the constraint (see Table.bytes).
 fn (c ConstraintCharacteristics) str() string {
 	return c.clauses.map(' ${it}').join('')
 }
 
 // with_constraint_characteristic adds a <constraint characteristic> to the last
-// of the elements, which is a column followed by the constraints of the column
-// (see add_column_constraint), or a single table constraint. A column without a
-// constraint can't have one.
+// element. A column constraint is an element after its column (see
+// add_column_constraint). The last element must be a constraint, not a column
+// or a LIKE clause.
 fn with_constraint_characteristic(elements []TableElement, clause string) ![]TableElement {
 	mut new_elements := elements.clone()
 	element := elements.last()
@@ -156,8 +159,8 @@ fn (mut f Storage) end_constraint_modes() {
 }
 
 // is_deferred is true if the constraint mode of a constraint of t is deferred.
-// It's always immediate outside of a transaction, because a statement on its
-// own is in a transaction that ends with the statement.
+// Outside of a transaction, the constraint mode is always immediate, because a
+// statement on its own is in a transaction that ends with the statement.
 fn (f Storage) is_deferred(t Table, name string, characteristics ConstraintCharacteristics) bool {
 	if f.transaction_state != .active || !characteristics.is_deferrable() {
 		return false
@@ -168,9 +171,9 @@ fn (f Storage) is_deferred(t Table, name string, characteristics ConstraintChara
 	}
 }
 
-// defer_check is true if a constraint of t is deferred, so a statement doesn't
-// check it. It's remembered so that it's checked once it's immediate (see
-// check_deferred_constraints).
+// defer_check is true if a constraint of t is deferred, so the statement must
+// not check it. defer_check records the constraint, so that
+// check_deferred_constraints checks it when it becomes immediate.
 fn (mut f Storage) defer_check(t Table, name string, characteristics ConstraintCharacteristics) bool {
 	if !f.is_deferred(t, name, characteristics) {
 		return false
@@ -180,10 +183,12 @@ fn (mut f Storage) defer_check(t Table, name string, characteristics ConstraintC
 	return true
 }
 
-// check_deferred_constraints checks each constraint that a statement didn't
-// check (see defer_check), and is now immediate, against every row of its
-// table. A constraint that's still deferred is remembered again, and one that
-// has been dropped (or whose table has been dropped) doesn't need to be checked.
+// check_deferred_constraints checks each constraint that a statement did not
+// check (see defer_check), and that is now immediate, against all of the rows
+// of its table:
+//
+// - If the constraint is still deferred, defer_check records it again.
+// - If a statement dropped the constraint or its table, vsql does not check it.
 fn (mut conn Connection) check_deferred_constraints() ! {
 	for _, mut catalog in conn.catalogs {
 		mut keys := catalog.storage.deferred_checks.keys()

@@ -9,9 +9,9 @@ module vsql
 // ISO/IEC 9075-2:2023, 4.25.3.3, Referential constraints
 
 // A FOREIGN KEY, or a REFERENCES on a column. The referenced_columns are empty
-// when they aren't given, which means the PRIMARY KEY of the referenced table.
-// The match_type, update_rule and delete_rule are empty when there's no MATCH,
-// ON UPDATE or ON DELETE.
+// when the SQL does not have them, which means the PRIMARY KEY of the
+// referenced table. The match_type, update_rule and delete_rule are empty when
+// there is no MATCH, ON UPDATE or ON DELETE.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 1 and 4.b
 struct ReferentialConstraintDefinition {
@@ -32,11 +32,11 @@ fn new_referential_constraint_definition(columns []Identifier, references Refere
 	}
 }
 
-// A ForeignKey is a referential constraint of a table. Once the table has been
-// created, the referenced_table is fully qualified and the referenced_columns
-// are always known (see resolve_foreign_keys), in the order of the columns that
-// they correspond to. The match_type is empty for MATCH SIMPLE, and the
-// update_rule and delete_rule are empty for NO ACTION.
+// A ForeignKey is a referential constraint of a table. After CREATE TABLE, the
+// referenced_table is fully qualified, and the referenced_columns are always
+// set (see resolve_foreign_keys), in the order of their referencing columns.
+// The match_type is empty for MATCH SIMPLE. The update_rule and delete_rule are
+// empty for NO ACTION.
 struct ForeignKey {
 	name               string
 	columns            []string
@@ -48,8 +48,8 @@ struct ForeignKey {
 	characteristics    ConstraintCharacteristics
 }
 
-// str is how the constraint is stored in the file as part of the CREATE TABLE
-// (see Table.bytes).
+// str returns the constraint as the file has it in the CREATE TABLE (see
+// Table.bytes).
 fn (k ForeignKey) str() string {
 	mut s := 'FOREIGN KEY (${k.columns.map(delimit_identifier(it)).join(', ')}) REFERENCES ${k.referenced_table.storage_sql()} (${k.referenced_columns.map(delimit_identifier(it)).join(', ')})'
 	if k.match_type != '' {
@@ -76,8 +76,12 @@ fn (k ForeignKey) delete_action() string {
 }
 
 // is_referencing is true if a row must reference a row of the referenced
-// table. With MATCH SIMPLE, a row with a NULL in any of the columns doesn't,
-// and with MATCH PARTIAL or FULL, a row where every column is NULL doesn't.
+// table:
+//
+// - With MATCH SIMPLE, a row with a NULL in one of the columns does not have to
+//   reference a row.
+// - With MATCH PARTIAL or FULL, a row with a NULL in all of the columns does
+//   not have to reference a row.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 18.b
 fn (k ForeignKey) is_referencing(row Row) bool {
@@ -92,10 +96,10 @@ fn (k ForeignKey) has_null(row Row) bool {
 }
 
 // is_partial_match is true if each column of row (a row of the referencing
-// table) that isn't NULL has the same value as the corresponding column of
-// referenced (a row of the referenced table), which is how MATCH PARTIAL finds
-// the rows that a row references. The values are compared as their key types
-// (see key_value).
+// table) that is not NULL has the same value as its referenced column in
+// referenced (a row of the referenced table). MATCH PARTIAL uses this to find
+// the rows that a row references. The comparison uses the key types of the
+// values (see key_value).
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 6.b.i
 fn (k ForeignKey) is_partial_match(row Row, referenced Row, types []SQLType, time_zone i16) bool {
@@ -109,8 +113,8 @@ fn (k ForeignKey) is_partial_match(row Row, referenced Row, types []SQLType, tim
 	return true
 }
 
-// violation is the error for a row of t (the referencing table) that doesn't
-// reference a row of the referenced table.
+// violation returns the error for a row of t (the referencing table) that does
+// not reference a row of the referenced table.
 fn (k ForeignKey) violation(t Table) IError {
 	return sqlstate_23503('FOREIGN KEY (${k.columns.map(requote_identifier(it)).join(', ')}) REFERENCES ${k.referenced_table} (${k.referenced_columns.map(requote_identifier(it)).join(', ')}) on ${t.name}',
 		t.constraint_identifier(k.name), t.name)
@@ -153,8 +157,10 @@ fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 			return sqlstate_42830('FOREIGN KEY has ${key.columns.len} ${pluralize(key.columns.len, 'column')} but REFERENCES ${name} has ${referenced_columns.len}')
 		}
 
-		// A generated column can't be changed by a referential action, but
-		// RESTRICT doesn't change it.
+		// A referential action must not change a generated column. ON UPDATE
+		// (other than RESTRICT or NO ACTION) changes the column, and so do ON
+		// DELETE SET NULL and ON DELETE SET DEFAULT. ON DELETE CASCADE deletes
+		// the row, and does not change the column.
 		//
 		// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 14
 		for column in key.columns {
@@ -172,7 +178,7 @@ fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 		}
 
 		// The referenced columns must be the columns of a unique constraint,
-		// in any order. Every type can be grouped.
+		// in any order. vsql can group all types.
 		//
 		// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 4.a and 9
 		for j, column in referenced_columns {
@@ -219,9 +225,9 @@ fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 	}
 }
 
-// key_type is the same for types that can be compared as keys, because a value
-// of one type has the same key (see write_key_value) as the same value of the
-// other type.
+// key_type returns the same type for all of the types that a key can compare.
+// For these types, a value of one type has the same key (see write_key_value)
+// as the same value of the other type.
 fn key_type(typ SQLType) SQLType {
 	return match typ {
 		.is_smallint, .is_integer, .is_bigint { .is_bigint }
@@ -233,21 +239,22 @@ fn key_type(typ SQLType) SQLType {
 	}
 }
 
-// is_comparable_key_type is true if a referencing column of type a can reference
-// a column of type b. They must be comparable, so any two numeric types, and
-// datetimes with the same datetime fields, can be used (Feature T201). Both or
-// neither of the datetimes must have a time zone.
+// is_comparable_key_type is true if a referencing column of type a can
+// reference a column of type b. The types must be comparable. Thus, all pairs
+// of numeric types are possible, and also datetimes with the same datetime
+// fields (Feature T201). Both datetimes must have a time zone, or both must not
+// have one.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 11
 fn is_comparable_key_type(a Type, b Type) bool {
 	return key_type(a.typ) == key_type(b.typ) || (a.typ.is_number() && b.typ.is_number())
 }
 
-// foreign_key_type is the type that the values of a referencing column of type
-// a and its referenced column of type b are compared as. An exact numeric is
-// compared with an approximate numeric as a DOUBLE PRECISION, and a datetime
-// without a time zone is compared with one with a time zone in UTC, like any
-// other comparison.
+// foreign_key_type returns the type that compares the values of a referencing
+// column of type a and its referenced column of type b. Like all comparisons,
+// the comparison of an exact numeric and an approximate numeric uses DOUBLE
+// PRECISION. The comparison of a datetime without a time zone and a datetime
+// with a time zone uses UTC.
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 2 and 6
 fn foreign_key_type(a SQLType, b SQLType) SQLType {
@@ -271,20 +278,26 @@ fn foreign_key_type(a SQLType, b SQLType) SQLType {
 	return .is_numeric
 }
 
-// check_foreign_keys returns an error if a row in rows doesn't reference a row
-// of the referenced table of each FOREIGN KEY of t, or might not once another
-// transaction finishes. Only some rows need to reference a row (see
-// is_referencing), and a row with some (but not all) NULLs never does with
-// MATCH FULL. With MATCH PARTIAL, a row with a NULL is found by reading every
-// row of the referenced table (see is_partial_match), and another transaction
-// writing any of its rows is an error (see read_existing_rows). Like
-// check_unique_constraints, the rows must have already been written, so a row
-// can reference a row of the same table that's written by the same statement.
-// A deferred constraint isn't checked (see defer_check).
+// check_foreign_keys returns an error if a row in rows does not reference a row
+// of the referenced table of each FOREIGN KEY of t. It also returns an error if
+// the referenced row can be missing when another transaction ends:
 //
-// The referenced row is found by its PRIMARY KEY, or the index of its UNIQUE
-// constraint (see referenced_range), so only the rows (or entries) with the
-// same key are read.
+// - Only some rows must reference a row (see is_referencing).
+// - With MATCH FULL, a row with some (but not all) NULLs never references a
+//   row.
+// - With MATCH PARTIAL, vsql reads all of the rows of the referenced table to
+//   find the row that a row with a NULL references (see is_partial_match). It
+//   is an error if another transaction writes one of these rows (see
+//   read_existing_rows).
+//
+// Like check_unique_constraints, the statement must write the rows before it
+// calls check_foreign_keys. Thus, a row can reference a row of the same table
+// that the same statement wrote. A deferred constraint is not checked (see
+// defer_check).
+//
+// vsql finds the referenced row by its PRIMARY KEY, or by the index of its
+// UNIQUE constraint (see referenced_range). Thus, it reads only the rows (or
+// entries) with the same key.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 18
 fn (mut f Storage) check_foreign_keys(mut conn Connection, t Table, rows []Row) ! {
@@ -293,8 +306,8 @@ fn (mut f Storage) check_foreign_keys(mut conn Connection, t Table, rows []Row) 
 		f.end_isolation()
 	}
 
-	// The time zone of the statement, rather than conn.now(), which would read
-	// the clock again.
+	// This is the time zone of the statement. conn.now() also has the time
+	// zone, but it reads the clock again.
 	time_zone := conn.statement_time_zone
 	for key in t.foreign_keys {
 		referencing_rows := rows.filter(key.is_referencing(it))
@@ -302,8 +315,8 @@ fn (mut f Storage) check_foreign_keys(mut conn Connection, t Table, rows []Row) 
 			continue
 		}
 
-		// A row that another transaction is writing only matters if there
-		// isn't another row with the same key, so the result doesn't depend on
+		// A row that another transaction writes is important only if no
+		// different row has the same key. Thus, the result does not depend on
 		// the order of the rows.
 		referenced := f.table(key.referenced_table.storage_id())
 		types := foreign_key_types(t, key.columns, referenced, key.referenced_columns)!
@@ -323,8 +336,8 @@ fn (mut f Storage) check_foreign_keys(mut conn Connection, t Table, rows []Row) 
 				continue
 			}
 
-			// A value that the referenced column can't hold can't be
-			// referenced.
+			// A row cannot reference a value that the referenced column cannot
+			// hold.
 			search := search_row(mut conn, row, key.columns, referenced, key.referenced_columns) or {
 				is_missing = true
 				continue
@@ -347,11 +360,11 @@ fn (mut f Storage) check_foreign_keys(mut conn Connection, t Table, rows []Row) 
 	}
 }
 
-// search_row is a row of to_table that has the values of the from_columns of
-// row (of the same or another table) in its to_columns, to find the rows of
-// to_table that have the same key. It's none when a value can't be held
-// exactly by its column of to_table (see exact_cast), so no row of to_table can
-// have the same key. None of the values can be NULL.
+// search_row returns a row of to_table with the values of the from_columns of
+// row (of the same or a different table) in its to_columns. vsql uses it to
+// find the rows of to_table that have the same key. The result is none when a
+// column of to_table cannot hold a value exactly (see exact_cast). Then no row
+// of to_table can have the same key. The values must not be NULL.
 fn search_row(mut conn Connection, row Row, from_columns []string, to_table Table, to_columns []string) ?Row {
 	mut data := RowData{}
 	for i, column in to_columns {
@@ -364,11 +377,12 @@ fn search_row(mut conn Connection, row Row, from_columns []string, to_table Tabl
 	}
 }
 
-// referenced_range is the range of keys (inclusive) of the rows of referenced
-// that have the values of search in the referenced columns of the FOREIGN KEY,
-// when they're the PRIMARY KEY. Otherwise, it's the range of the entries of the
-// index of the UNIQUE constraint that has those columns (see
-// resolve_foreign_keys and constraint_index).
+// referenced_range returns a range of keys (inclusive). The range finds the
+// rows of referenced with the values of search in the referenced columns of the
+// FOREIGN KEY. If the referenced columns are the PRIMARY KEY, these are keys of
+// rows. If not, these are keys of the entries of the index of the UNIQUE
+// constraint that has those columns (see resolve_foreign_keys and
+// constraint_index).
 fn (mut f Storage) referenced_range(key ForeignKey, referenced Table, search Row) !([]u8, []u8) {
 	if is_same_columns(referenced.primary_key, key.referenced_columns) {
 		mut r := search
@@ -394,10 +408,15 @@ fn is_same_columns(a []string, b []string) bool {
 }
 
 // find_objects reads the objects (rows or index entries) from start to end
-// (inclusive). It's found when one of them exists (it hasn't been deleted by
-// this or a committed transaction), and concurrent when another transaction is
-// creating or deleting one, so it might or might not exist once that
-// transaction finishes. It must be called from inside an isolation block.
+// (inclusive). It returns two values:
+//
+// - found is true if one of the objects exists. (This transaction or a
+//   committed transaction did not delete it.)
+// - concurrent is true if a different active transaction created or deleted
+//   one of the objects. Thus, the object can exist or not when that
+//   transaction ends.
+//
+// Call it only inside an isolation block.
 fn (mut f Storage) find_objects(start []u8, end []u8) !(bool, bool) {
 	mut found := false
 	mut concurrent := false
@@ -417,10 +436,10 @@ fn (mut f Storage) find_objects(start []u8, end []u8) !(bool, bool) {
 	return found, concurrent
 }
 
-// read_existing_rows are the rows of t that exist (see
-// read_existing_objects). It's an error if another transaction is writing any
-// of them. Every row is read, so it's only used for MATCH PARTIAL, where a row
-// with a NULL can't be found by its key.
+// read_existing_rows returns the rows of t that exist (see
+// read_existing_objects). It is an error if another transaction writes one of
+// them. read_existing_rows reads all of the rows, so vsql uses it only for
+// MATCH PARTIAL, which cannot find a row with a NULL by its key.
 fn (mut f Storage) read_existing_rows(t Table) ![]Row {
 	f.isolation_start()!
 	defer {
@@ -431,11 +450,12 @@ fn (mut f Storage) read_existing_rows(t Table) ![]Row {
 		it.value, it.tid).for_storage())
 }
 
-// referencing_prefix is the start of the key of every entry of the index that
-// a FOREIGN KEY of referencing uses (see foreign_key_index) for the rows that
-// reference row (a row of the referenced table). It's empty when no row of
-// referencing can reference it, because the referencing columns can't hold the
-// key exactly (see search_row). None of the values of the key can be NULL.
+// referencing_prefix returns the start of the keys of the index entries of a
+// FOREIGN KEY of referencing (see foreign_key_index). These entries are for the
+// rows that reference row (a row of the referenced table). The result is empty
+// when no row of referencing can reference row, because the referencing columns
+// cannot hold the key exactly (see search_row). The values of the key must not
+// be NULL.
 fn (mut f Storage) referencing_prefix(mut conn Connection, key ForeignKey, referencing Table, index Index, row Row) ![]u8 {
 	search := search_row(mut conn, row, key.referenced_columns, referencing, key.columns) or {
 		return []u8{}
@@ -444,17 +464,19 @@ fn (mut f Storage) referencing_prefix(mut conn Connection, key ForeignKey, refer
 	return index.entry_prefix(referencing, search, key.columns.len)!
 }
 
-// scan_referencing_rows reads every row of referencing to find the rows that
-// reference one of the keys (see key_value) by the FOREIGN KEY, when it doesn't
-// have an index (see foreign_key_index). keys has a row of the referenced table
-// with each key. The rows are in the order of the rows of the table. It's
-// concurrent when another transaction is writing or deleting a row that
-// references one of the keys (in either version), so it might or might not
-// reference it once that transaction finishes. It must be called from inside
-// an isolation block.
+// scan_referencing_rows reads all of the rows of referencing to find the rows
+// that reference one of the keys (see key_value) by the FOREIGN KEY. vsql uses
+// it when the FOREIGN KEY does not have an index (see foreign_key_index). keys
+// has a row of the referenced table for each key. The rows are in the order of
+// the rows of the table.
+//
+// The second result (concurrent) is true if another active transaction
+// writes or deletes a row that references one of the keys (in one of the two
+// versions). Thus, the row can reference the key or not when that transaction
+// ends. Call it only inside an isolation block.
 fn (mut f Storage) scan_referencing_rows(key ForeignKey, referencing Table, types []SQLType, keys map[string]Row, time_zone i16) !([]Row, bool) {
-	// The objects are read before any of them are put back together (see
-	// resolve_row), which reads the B-tree as well.
+	// vsql reads all of the objects before it puts a row together again (see
+	// resolve_row), because resolve_row also reads the B-tree.
 	mut objects := []PageObject{}
 	mut iter := f.btree.new_range_iterator(row_key_prefix(referencing.id), row_key_prefix(referencing.id +
 		1))
@@ -490,31 +512,35 @@ fn (mut f Storage) scan_referencing_rows(key ForeignKey, referencing Table, type
 }
 
 // check_referencing_rows returns an error if a row of a table that references
-// t (including t itself) references a key that's in old_rows but not new_rows,
-// or might once another transaction finishes. The old_rows are the rows of t
-// that a statement deleted or updated, and new_rows are the rows that it wrote.
-// The referential actions (see apply_referential_actions) have already been
-// carried out, so it's checked once the whole statement has finished.
+// t (also t itself) references a key that is in old_rows but not in new_rows.
+// It also returns an error if a row can reference such a key when a different
+// transaction ends. The old_rows are the rows of t that a statement deleted or
+// updated, and new_rows are the rows that it wrote. vsql calls it at the end of
+// the statement, after the referential actions (see
+// apply_referential_actions).
 //
 // ISO/IEC 9075-2:2023, 4.25.2, Checking of constraints
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions
 // ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 15 and 17.a
 //
-// The referenced columns are a unique constraint (which has already been
-// checked), so another row of t can't have the same key. A datetime without a
-// time zone is in the session time zone (time_zone, in minutes) when it's
-// compared with one with a time zone. Only the entries of the index of each
-// FOREIGN KEY (see foreign_key_index) that have a removed key are read, or every
-// row of a table when it doesn't have one (see scan_referencing_rows). A
-// deferred constraint isn't checked (see defer_check), it's checked against
-// every referencing row instead.
+// The referenced columns are a unique constraint (which vsql checked before),
+// so a different row of t cannot have the same key. In a comparison with a
+// datetime with a time zone, a datetime without a time zone is in the session
+// time zone (time_zone, in minutes).
+//
+// check_referencing_rows reads only the entries of the index of each FOREIGN
+// KEY (see foreign_key_index) that have a removed key. If the FOREIGN KEY does
+// not have an index, it reads all of the rows of the table (see
+// scan_referencing_rows). It does not check a deferred constraint (see
+// defer_check). Instead, vsql checks all of the referencing rows of that
+// constraint later.
 fn (mut f Storage) check_referencing_rows(mut conn Connection, t Table, old_rows []Row, new_rows []Row, time_zone i16) ! {
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
 	}
 
-	// The tables are sorted so that the same error is always returned.
+	// vsql sorts the tables, so it always returns the same error.
 	mut table_names := f.tables.keys()
 	table_names.sort()
 	for table_name in table_names {
@@ -550,8 +576,8 @@ fn (mut f Storage) check_referencing_rows(mut conn Connection, t Table, old_rows
 				continue
 			}
 
-			// A row that references a removed key is an error, even if another
-			// transaction is also writing a row that references it.
+			// A row that references a removed key is an error, also when a
+			// different transaction writes a row that references it.
 			index := f.foreign_key_index(referencing, key) or {
 				rows, concurrent := f.scan_referencing_rows(key, referencing, types,
 					removed, time_zone)!
@@ -585,8 +611,8 @@ fn (mut f Storage) check_referencing_rows(mut conn Connection, t Table, old_rows
 
 // check_partial_references is check_referencing_rows for a FOREIGN KEY of
 // referencing with MATCH PARTIAL. A row that matched one of the old rows of t
-// must still match a row of t (see is_partial_match), so every row of both
-// tables is read.
+// must still match a row of t (see is_partial_match). Thus, vsql reads all of
+// the rows of the two tables.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 18.b.ii
 fn (mut f Storage) check_partial_references(key ForeignKey, referencing Table, t Table, types []SQLType, old_rows []Row, time_zone i16) ! {
@@ -600,7 +626,8 @@ fn (mut f Storage) check_partial_references(key ForeignKey, referencing Table, t
 }
 
 // A RowChange is a row of a table that a statement (or a referential action)
-// deleted or replaced. The new row is only used when it isn't a delete.
+// deleted or replaced. vsql uses the new row only when the change is not a
+// delete.
 struct RowChange {
 	old       Row
 	new       Row
@@ -608,23 +635,26 @@ struct RowChange {
 }
 
 // ChangedSites are the sites (columns of rows) that the referential actions of
-// a statement have updated, and the rows that they've deleted. A referential
-// action can't update a site to a different value than it was already updated
-// to, or update or delete a row that was deleted or updated (a triggered data
-// change violation).
+// a statement updated, and the rows that they deleted. A referential action
+// cannot do these changes (a triggered data change violation):
 //
-// The changes made by the statement itself aren't included. The matching rows
-// are found when each action is carried out, rather than before the statement
-// (General Rule 7), so a row that the statement deleted can't be matched, and
-// a site that it updated is only matched by its new value.
+// - Update a site to a value that is different from its value after an
+//   earlier update.
+// - Update a row that an earlier action deleted.
+// - Delete a row that an earlier action updated.
+//
+// The changes of the statement are not included. vsql finds the matching rows
+// when it does each action, not before the statement (General Rule 7). Thus,
+// a row that the statement deleted cannot be a matching row, and a site that
+// the statement updated matches only by its new value.
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 12 and 13
 struct ChangedSites {
 mut:
-	// updated is the value that each column was updated to, by the table and
-	// the object key of the row.
+	// updated has the new value of each updated column, by the table and the
+	// object key of the row.
 	updated map[string]map[string]Value
-	// deleted are the rows that were deleted from each table.
+	// deleted has the rows that the actions deleted from each table.
 	deleted map[string][]Row
 }
 
@@ -637,8 +667,8 @@ fn changed_site_key(table Table, row Row) !string {
 // add records the rows that a referential action deleted or replaced, where
 // columns are the columns that it updated.
 fn (mut s ChangedSites) add(conn &Connection, table Table, changes []RowChange, columns []string) ! {
-	// The keys of the rows are from before any of them changed, since a row
-	// can get the PRIMARY KEY of another row (see UpdateStatementSearched).
+	// The keys of the rows are from before the changes, because a row can get
+	// the PRIMARY KEY of a different row (see UpdateStatementSearched).
 	mut updated := map[string]map[string]Value{}
 	mut before_keys := []string{}
 	for change in changes {
@@ -675,8 +705,8 @@ fn (mut s ChangedSites) add(conn &Connection, table Table, changes []RowChange, 
 	}
 }
 
-// is_distinct is true if the values are distinct (8.15, <distinct predicate>),
-// where NULL isn't distinct from NULL.
+// is_distinct is true if the values are distinct (8.15, <distinct predicate>).
+// NULL is not distinct from NULL.
 fn is_distinct(conn &Connection, a Value, b Value) !bool {
 	if a.is_null || b.is_null {
 		return a.is_null != b.is_null
@@ -685,26 +715,27 @@ fn is_distinct(conn &Connection, a Value, b Value) !bool {
 	return compare(conn, a, b)! != .is_equal
 }
 
-// apply_referential_actions carries out the referential actions of the
-// FOREIGN KEYs that reference t (including t itself) for the rows of t that a
-// DELETE or UPDATE changed, and then checks the constraints of each table that
-// has changed rows. A row that's deleted or replaced by a referential action
-// can have its own referencing rows, so this repeats until there are no more
-// changes. A row that's replaced by a referential action is checked like a row
-// that's changed by an UPDATE.
+// apply_referential_actions does the referential actions of the FOREIGN KEYs
+// that reference t (also t itself), for the rows of t that a DELETE or UPDATE
+// changed. Then it checks the constraints of each table that has changed rows.
+// A row that a referential action deletes or replaces can have its own
+// referencing rows, so this continues until there are no more changes. vsql
+// checks a row that a referential action replaces like a row that an UPDATE
+// changes.
 //
-// The rows of t must have already been written, and their UNIQUE and
-// FOREIGN KEY constraints are checked here, after the referential actions,
-// since a referential action can change a row of t when t references itself.
+// The statement must write the rows of t before it calls
+// apply_referential_actions. apply_referential_actions checks their UNIQUE and
+// FOREIGN KEY constraints after the referential actions, because a referential
+// action can change a row of t when t references itself.
 //
 // The referencing tables are in the same catalog as t (see
-// resolve_foreign_keys), so they're all in f.
+// resolve_foreign_keys), so f has all of them.
 //
-// This always ends, even with a cycle of CASCADE keys. A change only causes
-// more changes when it gives a referenced key a distinct value, which means
-// updating a site. Each site can only be updated to one value (see
-// ChangedSites), and there's a finite number of sites, so there can only be a
-// finite number of rounds.
+// This always ends, also with a cycle of CASCADE keys. A change causes more
+// changes only when it gives a referenced key a distinct value, which updates a
+// site. An action can update each site to only one value (see ChangedSites),
+// and the number of sites is finite. Thus, the number of rounds is also
+// finite.
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 9, 10 and 17
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 12 and 13
@@ -713,8 +744,8 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 		return
 	}
 
-	// Without a foreign key that references t there are no actions, and no rows
-	// that reference the old rows, so only the new rows are checked (as below).
+	// If no foreign key references t, there are no actions and no rows that
+	// reference the old rows. Thus, vsql checks only the new rows (as below).
 	if !f.is_referenced(t.name.storage_id()) {
 		table := f.table(t.name.storage_id())
 		mut rows := []Row{cap: changes.len}
@@ -741,9 +772,9 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 	_, time_zone := conn.session_now()
 	mut sites := ChangedSites{}
 
-	// The old rows of each table are the rows that were deleted or replaced,
-	// and the written rows are the latest version of each row that was written
-	// (by its object key).
+	// old has the rows of each table that the statement or an action deleted
+	// or replaced. written has the latest version of each row that the
+	// statement or an action wrote (by its object key).
 	mut old := map[string][]Row{}
 	mut written := map[string]map[string]Row{}
 	for change in changes {
@@ -759,8 +790,7 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 		}
 	}
 
-	// The tables are sorted so that the rows are always changed in the same
-	// order.
+	// vsql sorts the tables, so it always changes the rows in the same order.
 	mut table_names := f.tables.keys()
 	table_names.sort()
 
@@ -782,13 +812,13 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 					continue
 				}
 
-				// A referenced row has an action when it's deleted, or when a
-				// referenced column that isn't NULL is updated to a different
-				// value (General Rules, 9 and 10). The actions are those
-				// changes, except for the changes that RESTRICT doesn't allow
-				// (restricted). keys are the old rows that have each deleted
-				// or updated key, and changes are the changes of those rows,
-				// for MATCH SIMPLE or FULL.
+				// A referenced row has an action when a statement deletes it,
+				// or updates a referenced column that is not NULL to a
+				// different value (General Rules, 9 and 10). The actions are
+				// those changes, but not the changes that RESTRICT does not
+				// permit (restricted). For MATCH SIMPLE or FULL, keys has the
+				// old row for each deleted or updated key, and changes_by_key
+				// has the change of that row.
 				types := foreign_key_types(referencing, key.columns, table, key.referenced_columns)!
 				mut actions := []RowChange{}
 				mut restricted := []RowChange{}
@@ -824,9 +854,9 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 					}
 				}
 
-				// A row that was deleted can't also be updated by an action
-				// (General Rule 13). It's no longer stored, so it isn't one
-				// of the matching rows.
+				// An action cannot update a row that an earlier action
+				// deleted (General Rule 13). The table does not have that row,
+				// so it is not one of the matching rows below.
 				referenced_rows := if key.match_type == 'PARTIAL' {
 					f.read_existing_rows(table)!
 				} else {
@@ -893,9 +923,9 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 
 				sites.add(conn, referencing, new_changes, key.columns)!
 
-				// Like an UPDATE, a row that gets a new PRIMARY KEY is deleted
-				// and only written again once all of the rows have been
-				// deleted.
+				// Like an UPDATE, vsql deletes a row that gets a new PRIMARY
+				// KEY, and writes it again only after it deletes all of these
+				// rows.
 				mut moved := []Row{}
 				for change in new_changes {
 					mut before := change.old
@@ -941,8 +971,8 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 	}
 
 	for table_name in table_names {
-		// The checks only look at the rows that were changed, and each row
-		// that was written replaced an old one.
+		// The checks use only the rows that changed. Each row that vsql wrote
+		// replaced an old row.
 		if table_name !in old {
 			continue
 		}
@@ -963,16 +993,16 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 }
 
 // check_restrict returns an error (23001) if a row of the referencing table
-// references one of the keys that RESTRICT doesn't allow to be deleted or
-// updated, where keys has a row of the referenced table with each key. Unlike
-// NO ACTION, this is checked straight away, before any other referential
-// actions, and even when the FOREIGN KEY is deferred.
+// references the old row of one of the restricted changes. These are the
+// changes of referenced rows that RESTRICT does not permit. Unlike NO ACTION,
+// vsql checks RESTRICT when it finds the change, and not at the end of the
+// statement. It also checks RESTRICT when the FOREIGN KEY is deferred.
 //
-// The matching rows are the rows from before the statement (General Rule 7),
-// so a row of the referencing table that this statement (or one of its
-// referential actions) has already deleted or replaced is also a matching row.
-// Those are the old rows of the referencing table. For example, a DELETE of
-// every row of a table that references itself is still an error.
+// The matching rows are the rows from before the statement (General Rule 7).
+// Thus, a row of the referencing table that this statement (or one of its
+// referential actions) deleted or replaced is also a matching row. These rows
+// are the old rows of the referencing table (old). For example, a DELETE of all
+// of the rows of a table that references itself is an error.
 //
 // With MATCH PARTIAL, only a unique matching row is an error (see
 // is_restricted_partial).
@@ -1006,12 +1036,15 @@ fn (mut f Storage) check_restrict(mut conn Connection, key ForeignKey, referenci
 
 // is_restricted_partial is true if one of rows (of the referencing table) is a
 // unique matching row of the old row of one of the restricted changes, for
-// MATCH PARTIAL. That's a row that matches the old row (see is_partial_match),
-// and doesn't match any other row of the referenced table (referenced_rows,
-// which exist now). The association with every other row that was deleted or
-// updated was dropped (General Rule 7), so they're not in referenced_rows. The
-// new row of an update is the same row, so a row that still matches it (because
-// the updated columns are NULL in the row) is still a unique matching row.
+// MATCH PARTIAL. A unique matching row matches the old row (see
+// is_partial_match), and does not match a different row of the referenced table
+// (referenced_rows, which exist now).
+//
+// The association with each other row that the statement deleted or updated is
+// dropped (General Rule 7), so referenced_rows does not have these rows. The
+// new row of an update is the same row. Thus, a row that still matches it
+// (because the updated columns are NULL in the row) is still a unique matching
+// row.
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 7, 9.b.iv and 10.b.iv
 fn (k ForeignKey) is_restricted_partial(rows []Row, referenced Table, referenced_rows []Row, restricted []RowChange, types []SQLType, time_zone i16) !bool {
@@ -1040,16 +1073,16 @@ fn (k ForeignKey) is_restricted_partial(rows []Row, referenced Table, referenced
 	return false
 }
 
-// A ReferentialMatch is a matching row of a referential action: a row of the
-// referencing table that references a row of the referenced table that was
-// deleted or updated.
+// A ReferentialMatch is a matching row of a referential action. This is a row
+// of the referencing table that references a deleted or updated row of the
+// referenced table.
 struct ReferentialMatch {
 	row        Row
 	referenced RowChange
 }
 
-// is_updated is true if a referenced column of the FOREIGN KEY is updated by
-// change (see is_updated_column).
+// is_updated is true if change updates a referenced column of the FOREIGN KEY
+// (see is_updated_column).
 fn is_updated(key ForeignKey, change RowChange, types []SQLType, time_zone i16) bool {
 	for i, column in key.referenced_columns {
 		if is_updated_column(change, column, types[i], time_zone) {
@@ -1060,8 +1093,8 @@ fn is_updated(key ForeignKey, change RowChange, types []SQLType, time_zone i16) 
 	return false
 }
 
-// is_updated_column is true if change updates a referenced column that isn't
-// NULL to a different value (including NULL).
+// is_updated_column is true if change updates a referenced column that is not
+// NULL to a different value (also NULL).
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 10
 fn is_updated_column(change RowChange, column string, typ SQLType, time_zone i16) bool {
@@ -1070,17 +1103,21 @@ fn is_updated_column(change RowChange, column string, typ SQLType, time_zone i16
 	return old.len > 0 && old != key_value(change.new, [column], [typ], time_zone)
 }
 
-// referential_matches are the rows (of the referencing table) that are matching
-// rows of one of the actions (the changes of the referenced rows that have a
-// referential action). With MATCH SIMPLE or FULL, a row matches the action that
-// has the same key (in changes_by_key). With MATCH PARTIAL, only a unique
-// matching row has an action, which is a row that matches the old row of an
-// action, and doesn't match any row of the referenced table (referenced) now.
-// The rows that match a deleted or updated row more than once only matched
-// that row, because the association with every other row was dropped when it
-// was deleted or updated (General Rule 7). A row that only matches the new row
-// of an update isn't a matching row, but it can't have changed columns anyway
-// (see changed_columns).
+// referential_matches returns the rows (of the referencing table) that are
+// matching rows of one of the actions. The actions are the changes of the
+// referenced rows that have a referential action:
+//
+// - With MATCH SIMPLE or FULL, a row matches the action that has the same key
+//   (in changes_by_key).
+// - With MATCH PARTIAL, only a unique matching row has an action. A unique
+//   matching row matches the old row of an action, and does not match a row of
+//   the referenced table (referenced) now.
+//
+// A row can match more than one deleted or updated row. But then it was a
+// unique matching row of only one of them. When the statement deleted or
+// updated each other row, it dropped the association with that row (General
+// Rule 7). A row that matches only the new row of an update is not a matching
+// row. But its columns do not change in any case (see changed_columns).
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 6 and 7
 fn (k ForeignKey) referential_matches(rows []Row, referenced []Row, actions []RowChange, changes_by_key map[string]RowChange, types []SQLType, time_zone i16) []ReferentialMatch {
@@ -1107,11 +1144,15 @@ fn (k ForeignKey) referential_matches(rows []Row, referenced []Row, actions []Ro
 	return matches
 }
 
-// changed_columns are the indexes of the columns of the FOREIGN KEY that the
-// referential action of m changes. A delete changes every column. An update
-// only changes the columns that correspond to an updated referenced column
-// (see is_updated_column), except that SET NULL with MATCH FULL changes every
-// column. With MATCH PARTIAL, a column that's NULL is never changed.
+// changed_columns returns the indexes of the columns of the FOREIGN KEY that
+// the referential action of m changes:
+//
+// - A delete changes all of the columns.
+// - An update changes only the columns of an updated referenced column (see
+//   is_updated_column). But SET NULL with MATCH FULL changes all of the
+//   columns.
+// - Otherwise, an update does not change a column that is NULL in the row
+//   (only a row of a MATCH PARTIAL can have a NULL).
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 9.a.ii.1, 9.a.iii.1, 9.b.ii.1 and 9.b.iii.1
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 10.a.i.1, 10.a.ii.1.A, 10.a.ii.2.A and 10.a.iii.1
@@ -1130,14 +1171,13 @@ fn (k ForeignKey) changed_columns(m ReferentialMatch, types []SQLType, time_zone
 	return columns
 }
 
-// matching_rows are the rows of the referencing table that reference one of
-// the keys (see key_value) of the referenced table by the FOREIGN KEY, where
-// keys has a row of the referenced table with each key. They're found with the
-// index that the FOREIGN KEY uses (see referencing_prefix), or by reading every
-// row when it doesn't have one (see scan_referencing_rows), and are in the
-// order of the rows of the table. The matching rows are changed by the
-// referential action, so it's an error if another transaction is writing one of
-// them.
+// matching_rows returns the rows of the referencing table that reference one of
+// the keys (see key_value) of the referenced table by the FOREIGN KEY. keys has
+// a row of the referenced table for each key. vsql finds the rows with the
+// index of the FOREIGN KEY (see referencing_prefix). If there is no index, it
+// reads all of the rows (see scan_referencing_rows). The result is in the order
+// of the rows of the table. The referential action changes the matching rows,
+// so it is an error if a different transaction writes one of them.
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 6
 fn (mut f Storage) matching_rows(mut conn Connection, key ForeignKey, referencing Table, types []SQLType, keys map[string]Row, time_zone i16) ![]Row {
@@ -1180,10 +1220,10 @@ fn (mut f Storage) matching_rows(mut conn Connection, key ForeignKey, referencin
 	return row_keys.map(matching[it] or { Row{} })
 }
 
-// read_existing_objects are the objects (index entries or rows) from start to
-// end (inclusive) that exist, which haven't been deleted by this or a committed
-// transaction. It's an error if another transaction is creating or deleting
-// one. It must be called from inside an isolation block.
+// read_existing_objects returns the objects (index entries or rows) from start
+// to end (inclusive) that exist. (This transaction or a committed transaction
+// did not delete them.) It is an error if a different active transaction
+// created or deleted one of them. Call it only inside an isolation block.
 fn (mut f Storage) read_existing_objects(start []u8, end []u8) ![]PageObject {
 	mut objects := []PageObject{}
 	mut iter := f.btree.new_range_iterator(start, end)
@@ -1223,12 +1263,12 @@ fn (f Storage) referencing_tables(t Table) []Identifier {
 }
 
 // drop_foreign_keys_referencing drops the FOREIGN KEYs of the other tables that
-// reference any of the tables (by their storage_id), which are being dropped by
-// a DROP TABLE or DROP SCHEMA with CASCADE.
+// reference one of the tables in table_names (by their storage_id). A DROP
+// TABLE or DROP SCHEMA with CASCADE drops the tables in table_names.
 //
 // ISO/IEC 9075-2:2023, 11.31, <drop table statement>, General Rules, 3
 fn (mut f Storage) drop_foreign_keys_referencing(table_names []string) ! {
-	// The tables are sorted so that they're always changed in the same order.
+	// vsql sorts the tables, so it always changes them in the same order.
 	mut names := f.tables.keys()
 	names.sort()
 	for name in names {
@@ -1245,9 +1285,9 @@ fn (mut f Storage) drop_foreign_keys_referencing(table_names []string) ! {
 	}
 }
 
-// foreign_key_types are the types that the columns of a FOREIGN KEY of
-// referencing and the columns of referenced are compared as (see
-// foreign_key_type and key_value).
+// foreign_key_types returns the types that compare the columns of a FOREIGN KEY
+// of referencing and the columns of referenced (see foreign_key_type and
+// key_value).
 fn foreign_key_types(referencing Table, columns []string, referenced Table, referenced_columns []string) ![]SQLType {
 	mut types := []SQLType{}
 	for i, column in columns {
@@ -1257,8 +1297,9 @@ fn foreign_key_types(referencing Table, columns []string, referenced Table, refe
 	return types
 }
 
-// cascaded_value is the new value of a referencing column for an ON UPDATE
-// CASCADE: the new value of the referenced column.
+// cascaded_value returns the new value of a referencing column for an ON UPDATE
+// CASCADE. This is the new value of the referenced column, cast to the type of
+// the referencing column. A NULL in a NOT NULL column is an error.
 fn cascaded_value(mut conn Connection, referencing Table, column Column, value Value) !Value {
 	v := cast(mut conn, 'for column ${column.name.sub_entity_name}', value, column.typ)!
 	if column.not_null && v.is_null {
@@ -1280,8 +1321,7 @@ fn (mut p Parser) referential_constraint_definition() !ReferentialConstraintDefi
 }
 
 // references_specification is a <references specification>. A MATCH is flagged
-// with F741, an ON UPDATE with F701 and an ON DELETE with F191 (and F701 when
-// there's also an ON UPDATE).
+// with F741, an ON UPDATE with F701 and an ON DELETE with F191.
 fn (mut p Parser) references_specification() !ReferentialConstraintDefinition {
 	p.expect(token_references)!
 	referenced_table := p.table_name()!
@@ -1298,7 +1338,8 @@ fn (mut p Parser) references_specification() !ReferentialConstraintDefinition {
 
 	mut update_rule := ''
 	mut delete_rule := ''
-	// An ON UPDATE and an ON DELETE can be in either order, but only once.
+	// An ON UPDATE and an ON DELETE can be in the two orders, but each one
+	// only one time.
 	for _ in 0 .. 2 {
 		if !p.accept(token_on) {
 			break

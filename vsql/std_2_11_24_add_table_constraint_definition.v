@@ -8,11 +8,16 @@ struct AddTableConstraintDefinition {
 	constraint TableElement
 }
 
-// execute adds the constraint after the other constraints of the same kind. The
-// table is defined again with the constraint, so it's checked the same way as a
-// CREATE TABLE, such as for a second PRIMARY KEY, a name that's already used,
-// or a FOREIGN KEY that doesn't reference a unique constraint. Every row must
-// satisfy the new constraint. The columns of a new PRIMARY KEY become NOT NULL.
+// execute adds the constraint after the other constraints of the same kind. It
+// makes the definition of the table again with the constraint, so the checks
+// are the same as for a CREATE TABLE. For example:
+//
+// - A second PRIMARY KEY.
+// - A name that a different constraint uses.
+// - A FOREIGN KEY that does not reference a unique constraint.
+//
+// All of the rows must satisfy the new constraint. The columns of a new PRIMARY
+// KEY become NOT NULL.
 //
 // ISO/IEC 9075-2:2023, 11.24, <add table constraint definition>, General Rules, 1 and 2
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 10
@@ -36,18 +41,21 @@ fn (d AddTableConstraintDefinition) execute(mut conn Connection, mut catalog Cat
 }
 
 // replace_table_definition replaces the definition of a table with a new
-// definition that has different constraints (or fewer columns), and returns
-// an error if a row doesn't satisfy one of them (in the same way as an INSERT,
-// but for every row of the table). The rows are moved when the key columns
-// change, because they're stored by their PRIMARY KEY (or a row ID when there
-// isn't one, or it's DEFERRABLE, see Table.key_columns). They're written again
-// when a column's NOT NULL changes, because only a nullable column stores
-// whether it's NULL, or when a column is dropped (see Row.bytes).
+// definition that has different constraints (or fewer columns). It returns an
+// error if a row does not satisfy a constraint (like an INSERT, but for all of
+// the rows of the table):
 //
-// When the type of a column changes, its values are cast to the new type, and
-// the rows are written again because a value is stored by its type. They're
-// moved when it's one of the key columns, and an index of the column is
-// created again, because its key also depends on the type.
+// - When the key columns change, the rows move, because their PRIMARY KEY is
+//   their key. (If the table has no PRIMARY KEY, or it is DEFERRABLE, the key
+//   is a row ID, see Table.key_columns.)
+// - When the NOT NULL of a column changes, vsql writes the rows again, because
+//   only a nullable column has a flag for NULL (see Row.bytes). vsql also
+//   writes them again when a column is dropped.
+// - When the type of a column changes, vsql casts its values to the new type.
+//   It writes the rows again, because the encoding of a value depends on its
+//   type. If the column is a key column, the rows move. vsql also creates each
+//   index of the column again, because the type also changes the key of an
+//   entry.
 fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, table Table, new_table Table) ! {
 	check_constraints := new_check_constraints(mut conn, new_table)!
 	mut changed_types := map[string]Type{}
@@ -62,9 +70,10 @@ fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, 
 	for index in indexes {
 		catalog.storage.delete_index(index)!
 	}
-	// A new DEFERRABLE PRIMARY KEY gets an index (see build_constraint_indexes)
-	// that's built from the rows that are stored when the definition is
-	// replaced, so the rows are moved rather than written again after that.
+	// A new DEFERRABLE PRIMARY KEY gets an index (see
+	// build_constraint_indexes). update_table builds it from the rows that are
+	// in the table at that time. Thus, the rows move (vsql writes them after
+	// update_table), and vsql does not write them again before update_table.
 	is_moved := new_table.key_columns() != table.key_columns()
 		|| (is_rewritten && new_table.primary_key != table.primary_key)
 		|| new_table.key_columns().any(it in changed_types)
@@ -74,7 +83,7 @@ fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, 
 	for row in catalog.storage.read_rows(table.name)! {
 		mut r := row.for_storage()
 
-		// A row that's moved is deleted by its key with the old types.
+		// vsql deletes a row that moves by its key with the old types.
 		if is_moved {
 			catalog.storage.delete_row(table.name.storage_id(), mut r)!
 		}
@@ -98,8 +107,8 @@ fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, 
 		}
 	}
 
-	// The rows are written before the definition, because it creates the index
-	// of a constraint again from the rows when it's missing.
+	// vsql writes the rows before the definition, because update_table creates
+	// a missing index of a constraint again from the rows.
 	if is_rewritten {
 		for mut row in rows {
 			catalog.storage.update_row(row, mut row, new_table)!

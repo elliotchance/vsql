@@ -13,32 +13,38 @@ module vsql
 
 struct CheckConstraintDefinition {
 	search_condition BooleanValueExpression
-	// column_name is set for a CHECK on a column, which can only use that
-	// column. It's not in the file, so a CHECK that's read from the file is
-	// always a table constraint.
+	// column_name is set for a CHECK on a column, which can use only that
+	// column. The file does not have it, so a CHECK from the file is always a
+	// table constraint.
 	//
 	// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 17.d
 	column_name string
-	// name is empty when the constraint doesn't have a <constraint name
+	// name is empty when the constraint does not have a <constraint name
 	// definition> (see Table.name_constraints).
 	name            Identifier
 	characteristics ConstraintCharacteristics
 }
 
-// str is the SQL of the constraint, which is how it's stored in the file as part
-// of the CREATE TABLE (see Table.bytes).
+// str returns the SQL of the constraint. The file has this SQL in the CREATE
+// TABLE (see Table.bytes).
 fn (e CheckConstraintDefinition) str() string {
 	return 'CHECK (${e.search_condition.pstr(map[string]Value{})})${e.characteristics}'
 }
 
-// compile returns the search condition to be evaluated for a row of the table,
-// or an error if it can't be used in a CHECK constraint: it can't contain a
-// parameter, an aggregate function (that isn't in a subquery, but a subquery
-// can't be used either) or anything that's possibly non-deterministic (see
-// Compiler.restricted). The table doesn't need to exist yet, so it can be
-// checked by the CREATE TABLE. stored is false for a new constraint, whose names
-// are resolved with the current schema and catalog (see
-// Compiler.stored_definition).
+// compile returns the search condition, to evaluate for a row of the table. It
+// returns an error if a CHECK constraint cannot use the search condition, which
+// cannot contain:
+//
+// - A parameter.
+// - An aggregate function.
+// - A subquery.
+// - A possible source of non-determinism (see Compiler.restricted), other than
+//   a retrospectively deterministic comparison (see compile_retrospective).
+//
+// The table does not have to exist, so the CREATE TABLE can check the
+// constraint before it creates the table. stored is false for a new
+// constraint, which resolves its names with the current schema and catalog
+// (see Compiler.stored_definition).
 //
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Syntax Rules, 1, 2 and 5
 fn (e CheckConstraintDefinition) compile(mut conn Connection, table Table, stored bool) !CompileResult {
@@ -93,8 +99,8 @@ fn (e CheckConstraintDefinition) compile_with(mut c Compiler) !CompileResult {
 	return compiled
 }
 
-// CheckConstraints are the compiled CHECK constraints of a table, so they're
-// only compiled once for a statement that writes many rows.
+// CheckConstraints are the compiled CHECK constraints of a table. Thus, a
+// statement that writes many rows compiles them only one time.
 struct CheckConstraints {
 	table       Table
 	constraints []CompileResult
@@ -109,22 +115,25 @@ fn new_check_constraints(mut conn Connection, table Table) !CheckConstraints {
 	return CheckConstraints{table, constraints}
 }
 
-// check_new_check_constraints checks the new CHECK constraints of a definition,
-// which are the ones from the index first. The others are already stored.
+// check_new_check_constraints checks the CHECK constraints of table from the
+// position first. These are the new constraints. The file already has the
+// constraints before first.
 fn check_new_check_constraints(mut conn Connection, table Table, first int) ! {
 	for constraint in table.check_constraints[first..] {
 		constraint.compile(mut conn, table, false)!
 	}
 }
 
-// verify returns an error if a new row doesn't satisfy one of the CHECK
-// constraints, or has a NULL in a column with a DEFERRABLE NOT NULL (see
-// Table.deferrable_not_nulls), which is checked first, like the other NOT NULL
-// constraints. The row is how it's written to the table, keyed by the column
-// names (see Row.for_storage). A constraint is only violated when its search
-// condition is FALSE, so UNKNOWN (such as when a column is NULL) satisfies it.
-// The whole statement then fails, so none of its rows are written. A deferred
-// constraint isn't checked (see defer_check).
+// verify returns an error if a new row does not satisfy a CHECK constraint, or
+// has a NULL in a column with a DEFERRABLE NOT NULL (see
+// Table.deferrable_not_nulls). It checks the DEFERRABLE NOT NULLs first,
+// like the other NOT NULL constraints. The row has the values that the table
+// gets, with the column names as keys (see Row.for_storage).
+//
+// The row violates a constraint only when its search condition is FALSE. Thus,
+// UNKNOWN (such as when a column is NULL) satisfies the constraint. After an
+// error, the statement fails, and none of its rows stay in the table. A
+// deferred constraint is not checked (see defer_check).
 //
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Syntax Rules, 9
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, General Rules, 3
@@ -145,8 +154,8 @@ fn (c CheckConstraints) verify(mut conn Connection, row Row) ! {
 		}
 	}
 
-	// The search condition uses the full column names, like a row that's read
-	// from the table.
+	// The search condition uses the full column names, like a row from the
+	// table.
 	mut data := map[string]Value{}
 	for column in c.table.columns {
 		data[column.name.id()] = row.data.value(column.name.sub_entity_name)

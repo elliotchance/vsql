@@ -11,5 +11,9 @@ substring error | tn | files: /vsql/std_2_24_1_sqlstate.v
 grouping error | tn | files: /vsql/std_2_24_1_sqlstate.v
 restricted data type attribute violation | tn | files: /vsql/std_2_24_1_sqlstate.v
 
+# Terms of the SQL standard for referential constraints.
+referencing table, referencing tables, referencing column, referencing columns, referencing row, referencing rows | tn
+matching row, matching rows, unique matching row, unique matching rows | tn
+
 # DESC in CREATE INDEX and ORDER BY.
 descending order | tn

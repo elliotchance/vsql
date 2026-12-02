@@ -42,9 +42,9 @@ fn (e ParenthesizedValueExpression) compile(mut c Compiler) !CompileResult {
 	return e.e.compile(mut c)!
 }
 
-// new_ref copies v to the heap. A new_ref of a sum type that's passed to a
-// function is put in a local first: passed straight to a parameter that's a
-// reference, V passes the address of the reference instead
+// new_ref copies v to the heap. Put a new_ref of a sum type in a local variable
+// before you give it to a function. If you give it directly to a parameter that
+// is a reference, V gives the address of the reference instead
 // (https://github.com/vlang/v/issues/33103).
 fn new_ref[T](v T) &T {
 	mut ptr := unsafe { &T(voidptr(malloc(int(sizeof(T))))) }
@@ -54,9 +54,9 @@ fn new_ref[T](v T) &T {
 	return ptr
 }
 
-// The biggest types are references, so that this (and every expression that
-// contains it) is small. The parser copies each node of the syntax tree several
-// times as it's built.
+// The biggest types are references, so that this type (and each expression
+// that contains it) is small. The parser copies each node of the syntax tree
+// many times while it builds the tree.
 type NonparenthesizedValueExpressionPrimary = &AggregateFunction
 	| &DiagnosticsFunction
 	| &GreatestOrLeastFunction
@@ -91,11 +91,11 @@ fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !CompileRe
 
 // value_expression_primary is a <value expression primary>: a
 // nonparenthesized_value_expression_primary, a value expression in parentheses
-// or a subquery, any of which can be followed by casts (see cast_suffixes).
+// or a subquery. Casts can come after each of these (see cast_suffixes).
 //
-// What it is part of depends on what follows it, which the caller decides (see
-// Operand): a nonparenthesized one, or a boolean_value_expression in
-// parentheses, on its own is a boolean_predicand.
+// The tokens after it decide what it is a part of, and the caller decides this
+// (see Operand). A nonparenthesized one, or a boolean_value_expression in
+// parentheses, is a boolean_predicand alone.
 fn (mut p Parser) value_expression_primary() !ValueExpressionPrimary {
 	if p.peek() != token_operator_left_paren {
 		return p.cast_suffixes(ValueExpressionPrimary(p.nonparenthesized_value_expression_primary()!))!
@@ -107,36 +107,36 @@ fn (mut p Parser) value_expression_primary() !ValueExpressionPrimary {
 	return p.cast_suffixes(primary)!
 }
 
-// A ParenItem is what's in parentheses where a value is expected (see
-// Parser.parenthesized). Only one of them is set.
+// A ParenItem is the item in parentheses where the parser expects a value (see
+// Parser.parenthesized). Only one field is set.
 struct ParenItem {
 	// primary is a value expression in parentheses, or a subquery.
 	primary ?ValueExpressionPrimary
 	// elements are the elements of a row, which has more than one.
 	elements []ContextuallyTypedRowValueConstructorElement
-	// specification is a NULL or DEFAULT on its own, which is only allowed in a
+	// specification is a NULL or DEFAULT alone, which is permitted only in a
 	// row of VALUES.
 	specification ?ContextuallyTypedValueSpecification
 }
 
-// parenthesized is the value, row or subquery in parentheses where a value is
-// expected (see ParenItem).
+// parenthesized is the value, row or subquery in parentheses where the parser
+// expects a value (see ParenItem).
 //
-// A query in parentheses, even in more parentheses, is a subquery: "((SELECT
+// A query in parentheses, also in more parentheses, is a subquery. "((SELECT
 // 1))" is a subquery of the parenthesized query "(SELECT 1)", not the scalar
-// subquery "(SELECT 1)" in parentheses (see %prec SUBQUERY in grammar.y). So a
-// subquery is tried first when the first token after the parentheses starts a
-// query, and if it isn't one, such as "((SELECT 1) + 1)", it's read again as a
-// value.
+// subquery "(SELECT 1)" in parentheses. Thus, the parser tries a subquery first
+// when the first token after the parentheses starts a query. If it is not a
+// subquery, such as "((SELECT 1) + 1)", the parser reads it again as a value.
 //
-// A row is read with the elements of a row of VALUES (which allow NULL and
-// DEFAULT), see new_explicit_row_value_constructor. The first element is read
-// without the T031 of a value_expression, since it might be the
+// The parser reads a row with the elements of a row of VALUES (which permit
+// NULL and DEFAULT), see new_explicit_row_value_constructor. It reads the first
+// element without the T031 of a value_expression, because it can be the
 // boolean_value_expression of a parenthesized_boolean_value_expression.
 //
-// A NULL or DEFAULT on its own in parentheses is only read when
-// allow_specification is true (in a row of VALUES). Otherwise a ")" isn't tried
-// after it, so that it isn't in the expected tokens of the syntax error.
+// The parser reads a NULL or DEFAULT alone in parentheses only when
+// allow_specification is true (in a row of VALUES). If not, it does not try a
+// ")" after it, so that the ")" is not in the expected tokens of the syntax
+// error.
 fn (mut p Parser) parenthesized(allow_specification bool) !ParenItem {
 	if p.at_subquery(0) {
 		mark := p.mark()
@@ -184,8 +184,8 @@ fn (mut p Parser) parenthesized(allow_specification bool) !ParenItem {
 }
 
 // at_subquery reports whether the token n tokens after the next one is a left
-// parenthesis that might start a subquery: it's followed by a token that starts
-// a query, after any number of left parentheses.
+// parenthesis that can start a subquery. A token that starts a query must come
+// after it, after zero or more left parentheses.
 fn (mut p Parser) at_subquery(n int) bool {
 	if p.peek_at(n) != token_operator_left_paren {
 		return false
@@ -212,9 +212,9 @@ fn (mut p Parser) cast_suffixes(e ValueExpressionPrimary) !ValueExpressionPrimar
 	return primary
 }
 
-// nonparenthesized_value_expression_primary is a <nonparenthesized value
-// expression primary>. A cast after it is read by cast_suffixes, except for
-// "NULL::type", since NULL on its own isn't a value.
+// nonparenthesized_value_expression_primary is a
+// <nonparenthesized value expression primary>. cast_suffixes reads a cast
+// after it, but not "NULL::type", because NULL alone is not a value.
 fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedValueExpressionPrimary {
 	token := p.peek()
 	match token {
@@ -251,8 +251,9 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 			return p.column_reference_or_routine_invocation()!
 		}
 		token_left, token_right {
-			// LEFT and RIGHT (V404-16 and V404-17) are functions as well as
-			// joins (see routine_name). Without a "(" it's a syntax error.
+			// LEFT and RIGHT (V404-16 and V404-17) are functions and also
+			// joins (see routine_name). Without a "(", they are a syntax
+			// error.
 			return NonparenthesizedValueExpressionPrimary(new_ref(p.routine_invocation()!))
 		}
 		token_diagnostics {
@@ -282,7 +283,7 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 }
 
 // column_reference_or_routine_invocation is a <column reference>, or a
-// <routine invocation> if the identifier chain is followed by "(". A routine
+// <routine invocation> if "(" comes after the identifier chain. A routine
 // invocation can also be an <aggregate function>, with a FILTER or WITHIN
 // GROUP after it.
 fn (mut p Parser) column_reference_or_routine_invocation() !NonparenthesizedValueExpressionPrimary {

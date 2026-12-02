@@ -150,8 +150,8 @@ fn replace_case_mappings(s string, mappings []CaseMapping) string {
 	return result.string()
 }
 
-// find_case_mapping returns the index of the mapping for c, or -1 if it doesn't
-// have one. The mappings are ordered by from.
+// find_case_mapping returns the index of the mapping for c, or -1 if c does not
+// have one. The mappings are in the order of from.
 fn find_case_mapping(c rune, mappings []CaseMapping) int {
 	mut low := 0
 	mut high := mappings.len - 1
@@ -304,8 +304,8 @@ fn func_mod_numeric(_ FunctionContext, args []Value) !Value {
 // MOD(BIGINT, BIGINT) BIGINT
 // (and the other combinations of integer types)
 //
-// The result has the sign of the dividend and the type of the divisor, which it
-// always fits in because it's smaller than the divisor.
+// The result has the sign of the dividend and the type of the divisor. The type
+// can always hold the result, because the result is smaller than the divisor.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 9
 fn func_mod_integer(_ FunctionContext, args []Value) !Value {
@@ -315,7 +315,8 @@ fn func_mod_integer(_ FunctionContext, args []Value) !Value {
 		return sqlstate_22012() // division by zero
 	}
 
-	// The remainder of dividing by -1 is always 0, but min_i64 % -1 overflows.
+	// The remainder of a division by -1 is always 0, but min_i64 % -1
+	// overflows.
 	result := if modulus == -1 { i64(0) } else { value % modulus }
 
 	return match args[1].typ.typ {
@@ -337,8 +338,8 @@ fn func_log(_ FunctionContext, args []Value) !Value {
 
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 11.d
 	//
-	// Bases 2 and 10 are calculated directly, so that LOG(10, 1000) is exactly 3
-	// (the same as LOG10(1000)) instead of 2.9999999999999996.
+	// vsql calculates bases 2 and 10 directly, so that LOG(10, 1000) is
+	// exactly 3 (the same as LOG10(1000)), not 2.9999999999999996.
 	result := if base == 2 {
 		math.log2(x)
 	} else if base == 10 {
@@ -381,7 +382,7 @@ fn func_exp(_ FunctionContext, args []Value) !Value {
 
 // SQRT(DOUBLE PRECISION) DOUBLE PRECISION
 fn func_sqrt(_ FunctionContext, args []Value) !Value {
-	// SQRT(x) is POWER(x, 0.5), so x can't be negative.
+	// SQRT(x) is POWER(x, 0.5), so x cannot be negative.
 	//
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 19
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 14.e
@@ -397,7 +398,7 @@ fn func_power(_ FunctionContext, args []Value) !Value {
 	base := args[0].f64_value()
 	exponent := args[1].f64_value()
 
-	// A zero base can't have a negative exponent, and a negative base needs a
+	// A zero base cannot have a negative exponent, and a negative base needs a
 	// whole number exponent.
 	//
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 14.b and 14.e
@@ -437,7 +438,7 @@ fn func_floor_numeric(_ FunctionContext, args []Value) !Value {
 //
 // An integer is already rounded. The result must have the radix of the
 // argument, which is binary for SMALLINT, INTEGER and BIGINT (6.1, Syntax
-// Rules, 30), so it keeps the argument's type rather than being a NUMERIC.
+// Rules, 30). Thus, it keeps the type of the argument, and is not a NUMERIC.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 20.a
 fn func_floor_integer(_ FunctionContext, args []Value) !Value {
@@ -447,16 +448,18 @@ fn func_floor_integer(_ FunctionContext, args []Value) !Value {
 // WIDTH_BUCKET(NUMERIC, NUMERIC, NUMERIC, COUNT) COUNT
 // WIDTH_BUCKET(DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION, COUNT) COUNT
 //
-// The range between the bounds is split into count buckets of the same width,
-// numbered from 1, and the result is the bucket that the operand is in. The
-// range includes the first bound but not the second. An operand before the
-// range is in bucket 0, and one after it is in bucket count + 1. The bounds can
-// be in either order, so the buckets can go down instead.
+// The function divides the range between the bounds into count buckets of the
+// same width, with numbers from 1. The result is the bucket of the operand:
 //
-// The result is calculated exactly, even for approximate numbers, so an
-// operand is never put in the wrong bucket by rounding. It's cast to the type
-// of the count afterwards, which can be out of range for count + 1 (see
-// RoutineInvocation.compile).
+// - The range includes the first bound but not the second.
+// - An operand before the range is in bucket 0, and an operand after it is in
+//   bucket count + 1.
+// - The bounds can be in the two orders, so the buckets can also go down.
+//
+// vsql calculates the result exactly, also for approximate numbers. Thus, an
+// operand never goes in the wrong bucket because vsql rounded a value. Then it
+// casts the result to the type of the count. count + 1 can be out of range for
+// that type (see RoutineInvocation.compile).
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 17
 fn func_width_bucket(_ FunctionContext, args []Value) !Value {
@@ -484,7 +487,8 @@ fn func_width_bucket(_ FunctionContext, args []Value) !Value {
 		return new_numeric_value_from_numeric(count.add(new_numeric_from_string('1')))
 	}
 
-	// The quotient isn't negative, so truncating it is the same as its floor.
+	// The quotient is not negative, so its truncation is the same as its
+	// floor.
 	bucket := count.multiply(distance).divide(width)!.trunc()
 
 	return new_numeric_value_from_numeric(bucket.add(new_numeric_from_string('1')))
@@ -506,10 +510,9 @@ fn func_ceil_numeric(_ FunctionContext, args []Value) !Value {
 	return new_numeric_value_from_numeric(t)
 }
 
-// numeric_function_type is the declared type of ABS, MOD, FLOOR, CEIL, ROUND,
-// TRUNC and SIGN when
-// they return an exact numeric (NUMERIC or DECIMAL), which depends on the
-// declared types of the arguments.
+// numeric_function_type returns the declared type of ABS, MOD, FLOOR, CEIL,
+// ROUND, TRUNC and SIGN when they return an exact numeric (NUMERIC or
+// DECIMAL). The type depends on the declared types of the arguments.
 fn numeric_function_type(name string, return_type Type, arg_types []Type) Type {
 	// A DECFLOAT has the largest precision of the DECFLOAT arguments (see
 	// register_decfloat_funcs).
@@ -529,10 +532,11 @@ fn numeric_function_type(name string, return_type Type, arg_types []Type) Type {
 			return Type{return_type.typ, p1, s1, false, false}
 		}
 		'MOD' {
-			// The declared type is that of the divisor, which must have a scale of 0.
-			// vsql also allows a scale, so the result has the larger scale of the two,
-			// and it's less than the divisor (V403-01, see flag_mod_argument). The
-			// precision is limited to the maximum precision.
+			// The declared type is the type of the divisor, which must have a
+			// scale of 0. vsql also permits a scale (V403-01, see
+			// flag_mod_argument). Then the result has the larger scale of the
+			// two, and it is less than the divisor. The precision is not more
+			// than the maximum precision.
 			//
 			// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 12
 			p2, s2 := arg_types[1].exact_precision(), arg_types[1].scale
@@ -679,13 +683,17 @@ fn (e ExtractExpression) pstr(params map[string]Value) string {
 	return 'EXTRACT(${e.field} FROM ${e.source.pstr(params)})'
 }
 
-// compile checks that the field is one of the fields of the source: a DATE has
-// YEAR, MONTH and DAY, a TIME has HOUR, MINUTE and SECOND, a TIMESTAMP has all
-// six, and only a TIME or TIMESTAMP WITH TIME ZONE has TIMEZONE_HOUR and
-// TIMEZONE_MINUTE. The result is an INTEGER, except for SECOND, which is a
-// NUMERIC that has the fractional seconds precision of the source as its scale.
-// A time zone field has the sign of the time zone, so -05:30 is -5 hours and
-// -30 minutes.
+// compile checks that the field is one of the fields of the source:
+//
+// - A DATE has YEAR, MONTH and DAY.
+// - A TIME has HOUR, MINUTE and SECOND.
+// - A TIMESTAMP has these six fields.
+// - Only a TIME or TIMESTAMP WITH TIME ZONE has TIMEZONE_HOUR and
+//   TIMEZONE_MINUTE.
+//
+// The result is an INTEGER, but SECOND is a NUMERIC with the fractional
+// seconds precision of the source as its scale. A time zone field has the sign
+// of the time zone, so -05:30 is -5 hours and -30 minutes.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 6.a, 6.b, 7.a and 7.b
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 4.a, 4.b.i and 4.b.ii
@@ -844,10 +852,10 @@ fn (e ExtractExpression) compile(mut c Compiler) !CompileResult {
 
 // compile_interval is EXTRACT of a primary datetime field from an interval,
 // which must be one of its fields. The start field is the whole number of that
-// field (such as 25 for HOUR of INTERVAL '25' HOUR), and every other field is
-// less than the field before it. The result has the sign of the interval. It's
-// an INTEGER, except for SECOND, which is a NUMERIC with the fractional seconds
-// precision of the interval as its scale.
+// field (such as 25 for HOUR of INTERVAL '25' HOUR). Each other field is less
+// than the field before it. The result has the sign of the interval. It is an
+// INTEGER, but SECOND is a NUMERIC with the fractional seconds precision of the
+// interval as its scale.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 6.a, 7.a and 7.b
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 4.a
@@ -1021,7 +1029,8 @@ fn register_numeric_value_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'TANH', [double_precision], false, func_tanh, double_precision, false, true, [], [], false})!
 	// The operand and bounds of WIDTH_BUCKET are exact (NUMERIC) or approximate
 	// (DOUBLE PRECISION). The result has the type of the count, which must be an
-	// exact numeric (see numeric_function_type), so there's one for each.
+	// exact numeric (see numeric_function_type). Thus, there is a function for
+	// each pair.
 	//
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 21
 	for operand in [numeric, double_precision] {
@@ -1140,7 +1149,7 @@ fn (mut p Parser) numeric_char_length_units() !string {
 }
 
 // extract_field is the <extract field> of EXTRACT. Other fields are
-// identifiers, which are upper case unless they're delimited.
+// identifiers, which are upper case if they are not delimited.
 fn (mut p Parser) extract_field() !string {
 	match p.peek() {
 		token_year, token_month, token_day, token_hour, token_minute, token_second,

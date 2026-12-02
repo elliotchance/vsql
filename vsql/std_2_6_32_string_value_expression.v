@@ -94,9 +94,10 @@ fn (e Concatenation) compile(mut c Compiler) !CompileResult {
 	}
 }
 
-// concatenation_type is the declared type of a concatenation, which has the
-// combined length of both operands. It's a CHARACTER LARGE OBJECT if either
-// operand is, and it's only fixed-length (CHARACTER) when both operands are.
+// concatenation_type returns the declared type of a concatenation, which has
+// the sum of the lengths of the two operands. It is a CHARACTER LARGE OBJECT if
+// one operand is, and it is fixed-length (CHARACTER) only when the two operands
+// are.
 //
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 3
 fn concatenation_type(left Type, right Type) !Type {
@@ -143,15 +144,15 @@ fn character_limit(typ Type) int {
 	return max_character_length
 }
 
-// limit_concatenation returns the result of a concatenation of type typ that's
-// no longer than the maximum length (see character_limit). A CHARACTER result
-// can't be longer, since its type would've been rejected. Only <truncating
-// whitespace> can be removed from the end of the result, otherwise it's an
-// error.
+// limit_concatenation returns the result of a concatenation of type typ that is
+// not longer than the maximum length (see character_limit). A CHARACTER result
+// cannot be longer, because concatenation_type returns an error for that type.
+// vsql can remove only <truncating whitespace> from the end of the result. If
+// it must remove other characters, it is an error.
 //
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 2.b.ii.3.A and 2.b.ii.3.B
 fn limit_concatenation(s string, typ Type) !string {
-	// The number of characters can't be more than the number of bytes.
+	// The number of characters cannot be more than the number of bytes.
 	limit := character_limit(typ)
 	if s.len <= limit {
 		return s
@@ -169,9 +170,9 @@ fn limit_concatenation(s string, typ Type) !string {
 	return runes[..limit].string()
 }
 
-// compile_binary_concatenation is a <binary concatenation>, which is any
-// concatenation of two binary strings. A BINARY LARGE OBJECT needs Feature T048,
-// and otherwise it's T021 (either one is enough).
+// compile_binary_concatenation is a <binary concatenation>, which is a
+// concatenation of two binary strings. A BINARY LARGE OBJECT needs Feature
+// T048, and other binary strings need T021 (one of the two is sufficient).
 //
 // ISO/IEC 9075-2:2023, 4.4.3.1, Operators that operate on binary strings and return binary strings
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, Conformance Rules, 2 and 3
@@ -200,10 +201,11 @@ fn compile_binary_concatenation(mut c Compiler, compiled_left CompileResult, com
 	}
 }
 
-// binary_concatenation_type is the declared type of a <binary concatenation>,
-// which has the combined length of both operands, up to the maximum length of
-// its type. A BINARY LARGE OBJECT with a size of 0 has the maximum length, so
-// a result that's as long as the maximum is also a size of 0.
+// binary_concatenation_type returns the declared type of a
+// <binary concatenation>. Its length is the sum of the lengths of the two
+// operands, up to the maximum length of its type. A BINARY LARGE OBJECT with a
+// size of 0 has the maximum length. Thus, a result with the maximum length also
+// has a size of 0.
 //
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 6.a
 fn binary_concatenation_type(left Type, right Type) !Type {
@@ -238,9 +240,10 @@ fn binary_length(t Type) int {
 }
 
 // limit_binary_concatenation returns the result of a <binary concatenation>
-// that's no longer than the maximum length of its type. Only X'00' octets can be
-// removed from the end of the result, otherwise it's an error. A BINARY result
-// can't be longer, since its type would've been rejected.
+// that is not longer than the maximum length of its type. vsql can remove only
+// X'00' octets from the end of the result. If it must remove other octets, it
+// is an error. A BINARY result cannot be longer, because
+// binary_concatenation_type returns an error for that type.
 //
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 3.b.i and 3.b.ii
 fn limit_binary_concatenation(s string, typ Type) !string {

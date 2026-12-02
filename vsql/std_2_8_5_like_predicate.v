@@ -4,9 +4,9 @@ module vsql
 //
 // This file contains LIKE, which compares a string with a pattern.
 
-// CharacterLikePredicate for "LIKE" and "NOT LIKE", with an optional
-// "ESCAPE". It's also "ILIKE" and "NOT ILIKE" if insensitive is true, which is
-// an extension of the standard (V302-01).
+// CharacterLikePredicate is "LIKE" and "NOT LIKE", with or without "ESCAPE".
+// It is "ILIKE" and "NOT ILIKE" if insensitive is true, which is an extension
+// of the standard (V302-01).
 struct CharacterLikePredicate {
 	left        RowValueConstructorPredicand
 	right       CharacterValueExpression
@@ -16,7 +16,7 @@ struct CharacterLikePredicate {
 }
 
 // CharacterLikePredicatePart2 is the "LIKE <pattern>" (or "NOT LIKE") while
-// it's being parsed, before it has the value on the left.
+// the parser reads it, before it has the value on the left.
 struct CharacterLikePredicatePart2 {
 	right       CharacterValueExpression
 	escape      ?&CharacterValueExpression
@@ -24,8 +24,8 @@ struct CharacterLikePredicatePart2 {
 	insensitive bool
 }
 
-// check_string_operands returns an error if either operand of LIKE or SIMILAR
-// TO isn't a character string.
+// check_string_operands returns an error if one of the operands of LIKE or
+// SIMILAR TO is not a character string.
 fn check_string_operands(op string, left CompileResult, right CompileResult) ! {
 	if !left.typ.typ.is_string() || !right.typ.typ.is_string() {
 		return sqlstate_42883('operator does not exist: ${left.typ.typ} ${op} ${right.typ.typ}')
@@ -102,8 +102,9 @@ fn (e CharacterLikePredicate) compile(mut c Compiler) !CompileResult {
 				escape = escape_character(escape_value)!
 			}
 
-			// The escape character is found in the pattern before it's folded, so
-			// it only ever escapes what it's written as.
+			// vsql finds the escape character in the pattern before it folds
+			// the pattern. Thus, it escapes only the character that the SQL
+			// has.
 			pattern := like_pattern(right.string_value(), escape)!
 			result := if e.insensitive {
 				like_matches(ilike_value(left.string_value()), ilike_pattern(pattern))
@@ -138,8 +139,8 @@ fn (mut c Compiler) flag_lob_pattern(value CompileResult, pattern CompileResult)
 
 // compile_octet_like is an <octet like predicate>, which is a LIKE of binary
 // strings (Feature T022). The pattern and the escape octet must be binary
-// strings, and they're matched octet by octet, where the octets of "%" and "_"
-// are the wildcards.
+// strings. vsql matches them octet by octet, and the octets of "%" and "_" are
+// the wildcards.
 //
 // ISO/IEC 9075-2:2023, 4.4.3.2, Other operators involving binary strings
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, Syntax Rules, 2 and 4
@@ -223,9 +224,9 @@ struct LikeChar {
 }
 
 // like_pattern splits pattern into its characters. With an escape character,
-// the escape character followed by "%", "_" or itself is that character
-// matched literally, and any other use of it is a SQLSTATE 22025 error. Without
-// an escape character, every "%" and "_" is a wildcard.
+// the escape character followed by "%", "_" or itself matches that character
+// literally. A different use of it is a SQLSTATE 22025 error. Without an escape
+// character, each "%" and "_" is a wildcard.
 //
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 3.b.i.2
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 3.b.ii
@@ -258,9 +259,9 @@ fn like_pattern_runes(runes []rune, escape ?rune) ![]LikeChar {
 	return chars
 }
 
-// LikeValueChar is one character of the value being matched. A case folded
-// character can become more than one (ß is "ss"), and each one after the first
-// has continues set.
+// LikeValueChar is one character of the value that vsql matches. A case folded
+// character can become more than one character (ß is "ss"). Each character
+// after the first has continues set.
 struct LikeValueChar {
 	ch        rune
 	continues bool
@@ -283,9 +284,9 @@ fn ilike_value(s string) []LikeValueChar {
 	return chars
 }
 
-// ilike_pattern folds the characters of a LIKE pattern. It must be after
-// like_pattern, because a wildcard or an escape character isn't a letter to be
-// folded.
+// ilike_pattern folds the characters of a LIKE pattern. It must come after
+// like_pattern, because a wildcard or an escape character is not a letter to
+// fold.
 fn ilike_pattern(pattern []LikeChar) []LikeChar {
 	mut chars := []LikeChar{cap: pattern.len}
 	for c in pattern {
@@ -302,10 +303,10 @@ fn ilike_pattern(pattern []LikeChar) []LikeChar {
 	return chars
 }
 
-// case_fold returns the characters that c is compared as by ILIKE, using the
-// same mappings as UPPER and LOWER. Characters are the same if UPPER or LOWER
-// makes them the same, so it's LOWER(UPPER(LOWER(c))): the first LOWER is for ẞ,
-// which UPPER doesn't change, but LOWER makes it ß, which UPPER makes SS.
+// case_fold returns the characters that ILIKE compares for c, with the same
+// mappings as UPPER and LOWER. Characters are the same if UPPER or LOWER makes
+// them the same, so it is LOWER(UPPER(LOWER(c))). The first LOWER is for ẞ:
+// UPPER does not change it, but LOWER makes it ß, which UPPER makes SS.
 fn case_fold(c rune) []rune {
 	if c < 0x80 {
 		return [if c >= `A` && c <= `Z` { c + 32 } else { c }]
@@ -317,15 +318,15 @@ fn case_fold(c rune) []rune {
 	return replace_case_mappings(upper, lower_case_mappings).runes()
 }
 
-// like_matches reports whether chars matches pat, where "%" matches any number
-// of characters (including none) and "_" matches exactly one character. All
-// other characters must match exactly, so trailing spaces aren't ignored (the
+// like_matches reports whether chars matches pat. "%" matches any number of
+// characters (also none), and "_" matches exactly one character. All other
+// characters must match exactly, so trailing spaces are important (the
 // collation has NO PAD).
 //
-// A wildcard can't start inside of a character that was folded into several. So
-// with ILIKE, 'ß' matches 'SS' and '_' but not 'S%' or 'S_'. This is the same as
-// the substrings of the standard, each of which is a number of whole characters
-// of the value.
+// A wildcard cannot start in a character that became more than one character
+// when vsql folded it. Thus, with ILIKE, 'ß' matches 'SS' and '_' but not 'S%'
+// or 'S_'. This is the same as the substrings of the standard, which each have
+// a number of whole characters of the value.
 //
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, Syntax Rules, 3.d
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 3.c and 3.d
@@ -333,10 +334,10 @@ fn like_matches(chars []LikeValueChar, pat []LikeChar) bool {
 	mut i := 0 // position in chars
 	mut j := 0 // position in pat
 
-	// When a "%" is found, its position in the pattern and the position in
-	// chars it started matching from are remembered. If the rest of the pattern
-	// fails to match, the "%" takes one more character and the match is tried
-	// again from there.
+	// When vsql finds a "%", it records its position in the pattern and the
+	// position in chars where it started to match. If the remaining part of the
+	// pattern does not match, the "%" takes one more character, and vsql tries
+	// the match again from there.
 	mut percent := -1
 	mut percent_i := 0
 
@@ -379,10 +380,10 @@ fn next_like_char(chars []LikeValueChar, i int) int {
 	return next
 }
 
-// character_like_predicate_part_2 is the rest of a <character like predicate>.
-// A pattern or escape character that isn't a <character value specification>
-// needs F281, and so does the left if it isn't a column (if check_left). ILIKE
-// isn't in the standard (V303-01).
+// character_like_predicate_part_2 is the remaining part of a
+// <character like predicate>. A pattern or escape character that is not a
+// <character value specification> needs F281. The left also needs F281 if it
+// is not a column (if check_left). ILIKE is not in the standard (V302-01).
 //
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, Conformance Rules, 1
 fn (mut p Parser) character_like_predicate_part_2(left RowValueConstructorPredicand, check_left bool) !CharacterLikePredicate {

@@ -4,7 +4,7 @@ module vsql
 //
 // This file contains EXISTS, which is true if a subquery has a row.
 
-// ExistsPredicate is "EXISTS (SELECT ...)". It's never UNKNOWN.
+// ExistsPredicate is "EXISTS (SELECT ...)". It is never UNKNOWN.
 struct ExistsPredicate {
 	subquery Subquery
 }
@@ -14,9 +14,9 @@ fn (e ExistsPredicate) pstr(params map[string]Value) string {
 }
 
 fn (e ExistsPredicate) compile(mut c Compiler) !CompileResult {
-	// Any number of columns is allowed, which is Feature T501, "Enhanced EXISTS
-	// predicate" (ISO/IEC 9075-2:2023, 8.10, <exists predicate>, Conformance
-	// Rules, 1).
+	// The subquery can have any number of columns, which is Feature T501,
+	// "Enhanced EXISTS predicate" (ISO/IEC 9075-2:2023, 8.10,
+	// <exists predicate>, Conformance Rules, 1).
 	plan := e.subquery.plan(mut c)!
 
 	return CompileResult{

@@ -55,9 +55,9 @@ fn (e QuantifiedComparisonPredicate) compile(mut c Compiler) !CompileResult {
 }
 
 // quantified_comparison compares expr with each of the rows (which are single
-// values unless expr is a row), until one decides the result. The values are
-// comparable (see check_row_comparison), so the result doesn't depend on their
-// order.
+// values if expr is not a row), until one row decides the result. The values
+// are comparable (see check_row_comparison), so the result does not depend on
+// their order.
 //
 // ISO/IEC 9075-2:2023, 8.9, <quantified comparison predicate>, General
 // Rules, 2
@@ -67,8 +67,8 @@ fn quantified_comparison(conn &Connection, expr []Value, op ComparisonOperator, 
 	for row in rows {
 		truth := op.row_truth(compare_rows(conn, expr, row)!)
 
-		// b) ALL is FALSE if any comparison is FALSE, and c) SOME is TRUE if any
-		// comparison is TRUE. e) Otherwise, it's UNKNOWN.
+		// b) ALL is FALSE if one comparison is FALSE, and c) SOME is TRUE if
+		// one comparison is TRUE. e) Otherwise, it is UNKNOWN.
 		result = if all { truth_and(result, truth) } else { truth_or(result, truth) }
 		if result == if all { Truth.is_false } else { Truth.is_true } {
 			break

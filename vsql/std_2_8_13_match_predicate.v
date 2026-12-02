@@ -5,8 +5,8 @@ module vsql
 // This file contains MATCH, which is true if a row matches a row of a subquery.
 
 // MatchPredicate is "x MATCH [UNIQUE] [SIMPLE | PARTIAL | FULL] (SELECT ...)".
-// The match_type is always given (SIMPLE when it's left out). It's never
-// UNKNOWN.
+// The match_type is always set (SIMPLE when the SQL does not have one). It is
+// never UNKNOWN.
 struct MatchPredicate {
 	expr       RowValueConstructorPredicand
 	unique     bool
@@ -49,11 +49,13 @@ fn (e MatchPredicate) compile(mut c Compiler) !CompileResult {
 }
 
 // is_match is the result of the match predicate for the row expr (a value that
-// isn't a row is a row with one field). A row with a NULL always matches with
-// SIMPLE, and a row that's all NULL always matches. Otherwise, it matches if
-// one of the rows (or exactly one, when unique) has the same values. The NULLs
-// aren't compared with PARTIAL, and FULL never matches a row with some (but not
-// all) NULLs.
+// is not a row is a row with one field):
+//
+// - With SIMPLE, a row with a NULL always matches.
+// - A row that is all NULL always matches.
+// - Otherwise, it matches if one of the rows (or exactly one, for UNIQUE) has
+//   the same values. PARTIAL does not compare the NULLs, and FULL never
+//   matches a row with some (but not all) NULLs.
 //
 // ISO/IEC 9075-2:2023, 8.13, <match predicate>, General Rules, 1, 2, 3 and 4
 fn is_match(conn &Connection, expr []Value, unique bool, match_type string, rows [][]Value) !bool {
@@ -75,8 +77,8 @@ fn is_match(conn &Connection, expr []Value, unique bool, match_type string, rows
 	return if unique { matches == 1 } else { matches > 0 }
 }
 
-// is_partial_match is true if each value of expr that isn't NULL is equal to
-// the corresponding value of row.
+// is_partial_match is true if each value of expr that is not NULL is equal to
+// the value in the same position of row.
 fn is_partial_match(conn &Connection, expr []Value, row []Value) !bool {
 	for i, value in expr {
 		if !value.is_null && compare(conn, value, row[i])! != .is_equal {
@@ -87,8 +89,8 @@ fn is_partial_match(conn &Connection, expr []Value, row []Value) !bool {
 	return true
 }
 
-// match_predicate_part_2 is the rest of a <match predicate>, which is flagged
-// with F741. Without a match type, it's SIMPLE.
+// match_predicate_part_2 is the remaining part of a <match predicate>, which is
+// flagged with F741. Without a match type, it is SIMPLE.
 //
 // ISO/IEC 9075-2:2023, 8.13, <match predicate>, Conformance Rules, 1
 fn (mut p Parser) match_predicate_part_2(left RowValueConstructorPredicand) !MatchPredicate {
@@ -103,7 +105,7 @@ fn (mut p Parser) match_predicate_part_2(left RowValueConstructorPredicand) !Mat
 	}
 }
 
-// match_type is a <match type>, or none if there isn't one.
+// match_type is a <match type>, or none if the SQL does not have one.
 fn (mut p Parser) match_type() ?string {
 	name := match p.peek() {
 		token_full { 'FULL' }

@@ -28,11 +28,14 @@ fn (e DatetimePrimary) compile(mut c Compiler) !CompileResult {
 	}
 }
 
-// TimeZoneExpression is "<datetime primary> AT LOCAL", which is the datetime in
-// the current default time zone displacement of the SQL-session, or
-// "<datetime primary> AT TIME ZONE <interval primary>", which is the datetime
-// in that time zone displacement. A value without a time zone is taken to be in
-// the time zone of the SQL-session.
+// TimeZoneExpression is one of these:
+//
+// - "<datetime primary> AT LOCAL", which is the datetime in the current default
+//   time zone displacement of the SQL-session.
+// - "<datetime primary> AT TIME ZONE <interval primary>", which is the
+//   datetime in that time zone displacement.
+//
+// vsql uses the time zone of the SQL-session for a value without a time zone.
 struct TimeZoneExpression {
 	expr      DatetimePrimary
 	specifier TimeZoneSpecifier
@@ -99,7 +102,7 @@ fn (e TimeZoneExpression) compile(mut c Compiler) !CompileResult {
 				zone = z.run(mut conn, data, params)!
 			}
 
-			// The time value of a NULL isn't set, so it can't be read (it
+			// The time value of a NULL is not set, so vsql must not read it (it
 			// crashed on Windows).
 			if value.is_null || (has_zone && zone.is_null) {
 				return Value{
@@ -171,12 +174,15 @@ fn floor_div(x i64, y i64) i64 {
 	return if x % y < 0 { q - 1 } else { q }
 }
 
-// datetime_plus_interval is the datetime dt plus (or minus, when subtract is
-// true) the interval iv, as the type typ. The time zone of the result is the
-// time zone of dt, and its UTC component is changed. A year-month interval
-// keeps the day, so it's 22008 (datetime field overflow) if that day isn't in
-// the month, such as 2021-01-31 plus one month. It's also 22008 if the year
-// isn't between 1 and 9999. The HOUR of a TIME is modulo 24.
+// datetime_plus_interval returns the datetime dt plus (or minus, when subtract
+// is true) the interval iv, as the type typ. The time zone of the result is the
+// time zone of dt, and its UTC component changes:
+//
+// - A year-month interval keeps the day. Thus, it is 22008 (datetime field
+//   overflow) if that day is not in the month, such as 2021-01-31 plus one
+//   month.
+// - It is also 22008 if the year is not between 1 and 9999.
+// - The HOUR of a TIME is modulo 24.
 //
 // ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, General Rules, 4, 6.a.i, 6.a.ii and 6.b
 fn datetime_plus_interval(dt Value, iv Value, subtract bool, typ Type) !Value {
@@ -219,14 +225,16 @@ fn datetime_plus_interval(dt Value, iv Value, subtract bool, typ Type) !Value {
 	}
 }
 
-// datetime_difference is "(a - b) IQ", where typ is INTERVAL IQ. Each datetime
-// is converted to a number of the least significant field of IQ (such as days
-// since 1970-01-01, or months since year 0), after a datetime with a time zone
-// is moved to the time zone of the session (like AT LOCAL) and its time zone is
-// removed. The difference of two TIMEs is less than 24 hours. The result is
-// truncated to the fractional seconds precision, and it's 22015 (interval field
-// overflow) if the start field has more digits than the leading field
-// precision.
+// datetime_difference is "(a - b) IQ", where typ is INTERVAL IQ:
+//
+// - vsql moves a datetime with a time zone to the time zone of the session
+//   (like AT LOCAL), and removes its time zone.
+// - Then it changes each datetime to a number of the least significant field
+//   of IQ (such as days since 1970-01-01, or months since year 0).
+// - The difference of two TIMEs is less than 24 hours.
+// - vsql truncates the result to the fractional seconds precision. It is 22015
+//   (interval field overflow) if the start field has more digits than the
+//   leading field precision.
 //
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, General Rules, 7.a.i-7.d
 fn datetime_difference(conn &Connection, a Value, b Value, typ Type) !Value {

@@ -41,7 +41,7 @@ fn (e CommonValueExpression) compile(mut c Compiler) !CompileResult {
 }
 
 // parenthesized_common_value_expression is the common_value_expression of a
-// common_value_expression in parentheses, or none if e isn't one.
+// common_value_expression in parentheses, or none if e is not one.
 fn parenthesized_common_value_expression(e ValueExpressionPrimary) ?CommonValueExpression {
 	if e is ParenthesizedValueExpression {
 		if e.e is CommonValueExpression {
@@ -52,12 +52,16 @@ fn parenthesized_common_value_expression(e ValueExpressionPrimary) ?CommonValueE
 	return none
 }
 
-// An Operand is an operand of a predicate or a boolean operator, before it's
-// known which: a common_value_expression (with an operator), a
-// value_expression_primary on its own, or a row (an
-// explicit_row_value_constructor), so only one of them is set. See
-// Parser.operand. It isn't a sum type, because a ValueExpressionPrimary can
-// also be inside a CommonValueExpression.
+// An Operand is an operand of a predicate or a boolean operator, before the
+// parser knows which one. It is one of these, so only one field is set (see
+// Parser.operand):
+//
+// - A common_value_expression (with an operator).
+// - A value_expression_primary alone.
+// - A row (an explicit_row_value_constructor).
+//
+// It is not a sum type, because a ValueExpressionPrimary can also be in a
+// CommonValueExpression.
 struct Operand {
 	common  ?CommonValueExpression
 	primary ?ValueExpressionPrimary
@@ -80,7 +84,7 @@ fn (mut p Parser) value_expression() !ValueExpression {
 
 // common_or_boolean_value_expression is a common_value_expression or a
 // boolean_value_expression, the same as value_expression, but without its flag
-// (which a boolean_value_expression in parentheses doesn't have).
+// (which a boolean_value_expression in parentheses does not have).
 fn (mut p Parser) common_or_boolean_value_expression() !ValueExpression {
 	if p.peek() in [token_not, token_exists, token_unique] {
 		return ValueExpression(p.boolean_value_expression()!)
@@ -89,16 +93,16 @@ fn (mut p Parser) common_or_boolean_value_expression() !ValueExpression {
 	return p.common_or_boolean_from(p.operand()!)!
 }
 
-// common_or_boolean_from is a common_or_boolean_value_expression whose first
-// operand has been read.
+// common_or_boolean_from is a common_or_boolean_value_expression after the
+// parser read its first operand.
 //
-// A value_expression_primary on its own could be a numeric, string, datetime
-// or boolean expression, its type decides which. The parser can't know the
-// type, so a common_value_expression must have an operator or a function that
-// makes it one of these, and anything else is a boolean_value_expression (see
-// boolean_predicand). The exception is a common_value_expression in
-// parentheses, which can't be a boolean_value_expression. It's a
-// DatetimePrimary because that's how it was parsed before (any type works).
+// A value_expression_primary alone can be a numeric, string, datetime or
+// boolean expression. Its type decides which. The parser cannot know the type.
+// Thus, a common_value_expression must have an operator or a function that
+// makes it one of these, and all other expressions are a
+// boolean_value_expression (see boolean_predicand). But a
+// common_value_expression in parentheses cannot be a boolean_value_expression.
+// It is a DatetimePrimary, as in the earlier parser (all types work).
 fn (mut p Parser) common_or_boolean_from(operand Operand) !ValueExpression {
 	if !p.at_boolean_operator() {
 		if common := operand.common {
@@ -143,13 +147,16 @@ fn (mut p Parser) at_predicate() bool {
 
 // operand is an operand of a predicate or a boolean operator (see Operand).
 //
-// An operand with an arithmetic operator (or a <numeric value function>, or an
-// <interval qualifier>) is a numeric_value_expression, and with a
-// concatenation_operator (or a <string value function>) it's a
-// character_value_expression. They can't be mixed without parentheses, since
-// an operand of one is a primary. A <datetime value function>, or anything with
-// a time zone, on its own is a datetime_value_expression, and with an
-// arithmetic operator it's a numeric_primary (see numeric_primary_of_datetime).
+// The kind of operand depends on what it has:
+//
+// - With an arithmetic operator (or a <numeric value function>, or an
+//   <interval qualifier>), it is a numeric_value_expression.
+// - With a concatenation_operator (or a <string value function>), it is a
+//   character_value_expression. An expression cannot mix these two kinds
+//   without parentheses, because an operand of one is a primary.
+// - A <datetime value function>, or an expression with a time zone, is a
+//   datetime_value_expression alone. With an arithmetic operator, it is a
+//   numeric_primary (see numeric_primary_of_datetime).
 fn (mut p Parser) operand() !Operand {
 	token := p.peek()
 	if token in [token_operator_plus, token_operator_minus] {
@@ -198,8 +205,8 @@ fn (mut p Parser) operand() !Operand {
 	return p.operand_after_primary(p.value_expression_primary()!)!
 }
 
-// operand_after_primary is the operand that starts with the primary, which
-// might be followed by an operator (see operand).
+// operand_after_primary is the operand that starts with the primary. An
+// operator can come after the primary (see operand).
 fn (mut p Parser) operand_after_primary(primary ValueExpressionPrimary) !Operand {
 	e := p.cast_suffixes(primary)!
 	match p.peek() {
@@ -229,8 +236,8 @@ fn (mut p Parser) operand_after_primary(primary ValueExpressionPrimary) !Operand
 	}
 }
 
-// datetime_operand is the operand that starts with a datetime_factor that isn't
-// only a value_expression_primary (see operand).
+// datetime_operand is the operand that starts with a datetime_factor that is
+// not only a value_expression_primary (see operand).
 fn (mut p Parser) datetime_operand(e DatetimePrimary) !Operand {
 	if p.peek() in [token_operator_plus, token_operator_minus, token_operator_asterisk,
 		token_operator_solidus] {

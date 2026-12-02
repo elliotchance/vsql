@@ -5,8 +5,8 @@ module vsql
 // This file contains the values that get their data type from where they are,
 // such as NULL and DEFAULT.
 
-// ContextuallyTypedValueSpecification is a NULL or DEFAULT that takes its type
-// from the column it's assigned to.
+// ContextuallyTypedValueSpecification is a NULL or DEFAULT that gets its type
+// from the column that it is assigned to.
 type ContextuallyTypedValueSpecification = DefaultSpecification | NullSpecification
 
 fn (e ContextuallyTypedValueSpecification) compile(mut c Compiler) !CompileResult {
@@ -17,11 +17,10 @@ fn (e ContextuallyTypedValueSpecification) compile(mut c Compiler) !CompileResul
 	}
 }
 
-// NullSpecification (not to be confused with NullPredicate) represents an
-// untyped NULL. This exists as an expression (rather than a special value)
-// because it's devoid of a type until it's used in an actual expression. Also,
-// having it use it's own SQLType creates a lot of branches in the codebase that
-// require "this should not be possible" comments and panics.
+// NullSpecification (not NullPredicate) is a NULL without a type. It is an
+// expression (not a special value), because it has no type until an expression
+// uses it. Also, a special SQLType for it causes many branches in the code that
+// must have "this should not be possible" comments and panics.
 struct NullSpecification {}
 
 fn (e NullSpecification) pstr(_ map[string]Value) string {
@@ -42,10 +41,10 @@ fn (e NullSpecification) compile(mut c Compiler) !CompileResult {
 	return sqlstate_42601('cannot determine value of untyped NULL')
 }
 
-// DefaultSpecification is the DEFAULT keyword, which is the default value of the
-// column it's assigned to (see Compiler.default_value), or the null value if
-// the column doesn't have one. An identity column gets the next value of its
-// sequence instead.
+// DefaultSpecification is the DEFAULT key word. It is the default value of its
+// column (see Compiler.default_value), or the null value if the column does
+// not have a default. An identity column gets the next
+// value of its sequence.
 //
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, General Rules, 3.a, 3.b and 3.e
 struct DefaultSpecification {}
@@ -57,8 +56,8 @@ fn (e DefaultSpecification) compile(mut c Compiler) !CompileResult {
 
 		return CompileResult{
 			run:          fn [table, mut catalog, start_value] (mut conn Connection, data Row, params map[string]Value) !Value {
-				// Like NEXT VALUE FOR, a value isn't used up when the expression is
-				// only being checked.
+				// Like NEXT VALUE FOR, a check of the expression does not use a
+				// value of the sequence.
 				if conn.dry_run {
 					return new_bigint_value(start_value)
 				}
@@ -90,8 +89,8 @@ fn identity_of(table Table, column Column) ?Table {
 	return none
 }
 
-// is_default_specification is true when the value is DEFAULT, which is the only
-// value that can be assigned to a GENERATED ALWAYS identity column.
+// is_default_specification is true when the value is DEFAULT. This is the only
+// value that a statement can assign to a GENERATED ALWAYS identity column.
 fn is_default_specification(e ContextuallyTypedRowValueConstructorElement) bool {
 	if e is ContextuallyTypedValueSpecification {
 		return e is DefaultSpecification
@@ -100,8 +99,9 @@ fn is_default_specification(e ContextuallyTypedRowValueConstructorElement) bool 
 	return false
 }
 
-// contextually_typed_value_specification is a <contextually typed value
-// specification>, which the caller has seen is NULL or DEFAULT.
+// contextually_typed_value_specification is a
+// <contextually typed value specification>. The caller makes sure that it is
+// NULL or DEFAULT.
 fn (mut p Parser) contextually_typed_value_specification() ContextuallyTypedValueSpecification {
 	p.pos++
 	if p.tokens[p.pos - 1].token == token_null {

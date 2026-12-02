@@ -160,10 +160,10 @@ fn (e NumericPrimary) compile(mut c Compiler) !CompileResult {
 	}
 }
 
-// numeric_primary_of_datetime is the NumericPrimary of a datetime_factor that's
-// an operand of datetime arithmetic. A datetime_factor is never only a
-// ValueExpressionPrimary (that's a numeric_primary already), so it's a datetime
-// value function or has a time zone.
+// numeric_primary_of_datetime returns the NumericPrimary of a datetime_factor
+// that is an operand of datetime arithmetic. A datetime_factor is never only a
+// ValueExpressionPrimary (that is already a numeric_primary), so it is a
+// datetime value function or has a time zone.
 fn numeric_primary_of_datetime(e DatetimePrimary) NumericPrimary {
 	if e is DatetimeValueFunction {
 		return NumericPrimary(e)
@@ -187,19 +187,16 @@ fn (e NumericPrimary) value() ?Value {
 }
 
 fn parse_factor_2(sign string, expr &NumericPrimary) !NumericPrimary {
-	// Due to the graph nature of the parser, a negative number might end up be
-	// parsed as an <unsigned numeric literal> and take the sign from this stage
-	// instead.
+	// A <factor> reads the sign and the <unsigned numeric literal> of a
+	// negative number separately. Usually, this is not a problem, because vsql
+	// negates the value when it evaluates it. But a literal must get the
+	// smallest exact type that can hold the value. A negative range has one
+	// more value than its positive range.
 	//
-	// Normally that wouldn't be an issue because it would negate the value at
-	// runtime. However, literals needs to be given the smallest exact type that
-	// encapsulates the value. This leaves an edge case where negative values need
-	// to support one value lower than their positive counterpart.
-	//
-	// For example, INTEGER range is -2147483648 to 2147483647. However, if we
-	// consume 2147483648 first it would be given a BIGINT type (because it's
-	// out of range) so the negation would also be a BIGINT when -2147483648
-	// really should be an INTEGER.
+	// For example, the range of an INTEGER is -2147483648 to 2147483647. The
+	// literal 2147483648 is a BIGINT (because an INTEGER cannot hold it), so
+	// its negation is also a BIGINT. But -2147483648 must be an INTEGER. The
+	// same is true for the smallest BIGINT.
 	if v := expr.value() {
 		if sign == '-' {
 			if v.typ.typ == .is_bigint && v.int_value() == 2147483648 {
@@ -216,12 +213,12 @@ fn parse_factor_2(sign string, expr &NumericPrimary) !NumericPrimary {
 	return SignedValueExpressionPrimary{sign, expr}
 }
 
-// arithmetic_type is the declared type of a binary arithmetic expression. Two
-// numbers of the same category have the more general type, except that an
-// exact result with a NUMERIC or DECIMAL operand follows exact_arithmetic_type
-// (see division_scale for a division), and it's an error
-// if its scale is more than the maximum (see check_derived_scale). See
-// arithmetic_supertype for an exact and an approximate number.
+// arithmetic_type returns the declared type of a binary arithmetic expression.
+// Two numbers of the same category have the more general type. But an exact
+// result with a NUMERIC or DECIMAL operand uses exact_arithmetic_type (see
+// division_scale for a division). It is an error if its scale is more than the
+// maximum (see check_derived_scale). See arithmetic_supertype for an
+// exact and an approximate number.
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, Syntax Rules, 1
 fn arithmetic_type(t1 Type, t2 Type, op string) !Type {
@@ -237,15 +234,17 @@ fn arithmetic_type(t1 Type, t2 Type, op string) !Type {
 		return check_derived_scale(exact_arithmetic_type(t1, t2, op))!
 	}
 
-	// Two numbers always have one. The operator doesn't exist for anything else,
-	// which eval_binary reports.
+	// Two numbers always have a supertype. For other types, the operator does
+	// not exist, and eval_binary returns that error.
 	return arithmetic_supertype(t1, t2) or { t1 }
 }
 
-// arithmetic_supertype is the type that both operands are cast to. If either is
-// a DECFLOAT, it's a DECFLOAT (see decfloat_supertype). If either is
-// approximate, the result is approximate (Syntax Rule 1b). Like the rows of a
-// VALUES (9.5 Syntax Rule 3d), that's DOUBLE PRECISION, unless both are REAL.
+// arithmetic_supertype returns the type that vsql casts the two operands to:
+//
+// - If one operand is a DECFLOAT, it is a DECFLOAT (see decfloat_supertype).
+// - If one operand is approximate, the result is approximate (Syntax Rule
+//   1b). Like the rows of a VALUES (9.5 Syntax Rule 3d), that is DOUBLE
+//   PRECISION, but REAL if the two operands are REAL.
 fn arithmetic_supertype(t1 Type, t2 Type) !Type {
 	if t := decfloat_supertype(t1, t2) {
 		return t
@@ -289,10 +288,11 @@ fn eval_binary(mut conn Connection, x Value, op string, y Value) !Value {
 	return sqlstate_42883('operator does not exist: ${key}')
 }
 
-// decfloat_supertype is the type of an operation on two numbers when either is
-// a DECFLOAT, or none if neither is. Its precision is implementation-defined,
-// so it's the larger precision of the DECFLOATs, and the other number (an exact
-// or approximate number) is cast to it.
+// decfloat_supertype returns the type of an operation on two numbers when one
+// is a DECFLOAT, or none if neither is a DECFLOAT. The standard lets each
+// implementation decide its precision. In vsql, it is the larger precision of
+// the DECFLOATs, and vsql casts the other number (an exact or approximate
+// number) to it.
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, Syntax Rules, 1.a
 fn decfloat_supertype(t1 Type, t2 Type) ?Type {
@@ -368,9 +368,10 @@ fn (mut p Parser) numeric_value_expression_from(first NumericPrimary) !NumericVa
 
 // numeric_primary is a <numeric primary>: a value_expression_primary, a
 // numeric_value_function, an interval_qualified_primary, or a datetime_factor
-// that isn't only a value_expression_primary (a datetime value function, or
-// anything with a time zone), which is an operand of datetime arithmetic (see
-// numeric_primary_of_datetime and compile_datetime_arithmetic).
+// that is not only a value_expression_primary (a datetime value function, or
+// an expression with a time zone). A datetime_factor is an operand of datetime
+// arithmetic (see numeric_primary_of_datetime and
+// compile_datetime_arithmetic).
 //
 // ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, Format
 fn (mut p Parser) numeric_primary() !NumericPrimary {

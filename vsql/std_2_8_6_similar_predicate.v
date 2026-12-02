@@ -19,7 +19,7 @@ struct SimilarPredicate {
 }
 
 // SimilarPredicatePart2 is the "SIMILAR TO <pattern>" (or "NOT SIMILAR TO")
-// while it's being parsed, before it has the value on the left.
+// while the parser reads it, before it has the value on the left.
 struct SimilarPredicatePart2 {
 	right  CharacterValueExpression
 	escape ?&CharacterValueExpression
@@ -69,10 +69,11 @@ fn (e SimilarPredicate) compile(mut c Compiler) !CompileResult {
 			left := compiled_l.run(mut conn, data, params)!
 			right := compiled_right.run(mut conn, data, params)!
 
-			// The pattern and the escape character are checked before a NULL
-			// operand makes the result UNKNOWN, so they're still an error when
-			// the value is NULL. When the escape character is NULL the format
-			// of the pattern depends on it, so it can't be checked.
+			// vsql checks the pattern and the escape character before a NULL
+			// operand makes the result UNKNOWN. Thus, they are still an error
+			// when the value is NULL. The format of the pattern depends on the
+			// escape character, so vsql cannot check the pattern when the
+			// escape character is NULL.
 			//
 			// ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules,
 			// 2 and 3
@@ -143,16 +144,16 @@ struct RegularSet {
 	exclude []RegularRange
 }
 
-// RegularRange is a <character enumeration>: a single character (from and to
-// are the same), a range of characters or a named class such as "ALPHA".
+// RegularRange is a <character enumeration>: one character (from and to are
+// the same), a range of characters or a named class such as "ALPHA".
 struct RegularRange {
 	from  rune
 	to    rune
 	class string
 }
 
-// The characters that have a special meaning in a <regular expression>, unless
-// they are an <escaped character>.
+// The characters that have a special meaning in a <regular expression>, if
+// they are not an <escaped character>.
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Syntax Rules, 5 and 6
 const regular_special_characters = [`[`, `]`, `(`, `)`, `|`, `^`, `-`, `+`, `*`, `_`, `%`, `?`,
@@ -169,8 +170,8 @@ struct RegularParser {
 	unescaped_escape bool
 mut:
 	pos int
-	// has_class is true once a <regular character set identifier> (such as
-	// "[:ALPHA:]") has been parsed.
+	// has_class is true after the parser reads a
+	// <regular character set identifier> (such as "[:ALPHA:]").
 	has_class bool
 }
 
@@ -192,9 +193,9 @@ fn parse_similar_pattern(pattern string, escape ?rune) !RegularNode {
 	if esc := escape {
 		// ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules, 3.c
 		//
-		// With ":" as the escape character, the ":]" of "[:ALPHA:]" would be
-		// an escaped "]", so the class is found by parsing the pattern as if it
-		// had no escape character.
+		// With ":" as the escape character, the ":]" of "[:ALPHA:]" becomes an
+		// escaped "]". Thus, vsql finds the class when it parses the pattern as
+		// if it had no escape character.
 		if esc == `:` && regular_pattern_has_class(pattern) {
 			return sqlstate_2200b()
 		}
@@ -365,8 +366,9 @@ fn (mut p RegularParser) parse_factor() !RegularNode {
 
 // <repeat factor> ::= "{" <low value> [ "," [ <high value> ] ] "}"
 //
-// Without an upper limit, the high value is the low value. Without a high
-// value, there's no limit (-1), which is the same as the length of the string.
+// Without a comma, the high value is the low value. With a comma and no high
+// value, there is no limit (-1), which is the same as the length of the
+// string.
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules, 6
 fn (mut p RegularParser) parse_repeat_factor() !(int, int) {
@@ -379,8 +381,8 @@ fn (mut p RegularParser) parse_repeat_factor() !(int, int) {
 	}
 	p.expect(`}`)!
 
-	// The low value must be positive and the high value can't be less than
-	// it.
+	// The low value must be positive, and the high value cannot be less than
+	// the low value.
 	//
 	// ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Syntax Rules, 8
 	if low < 1 || (high != -1 && high < low) {
@@ -391,8 +393,8 @@ fn (mut p RegularParser) parse_repeat_factor() !(int, int) {
 }
 
 // parse_unsigned_integer reads a <low value> or <high value>, which is only
-// digits. Unlike an <unsigned integer> elsewhere, it can't contain an
-// underscore.
+// digits. Unlike an <unsigned integer> in other positions, it cannot contain
+// an underscore.
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Syntax Rules, 7
 fn (mut p RegularParser) parse_unsigned_integer() !int {
@@ -402,7 +404,7 @@ fn (mut p RegularParser) parse_unsigned_integer() !int {
 		p.pos++
 	}
 
-	// Very large values are not valid because they can't be stored.
+	// Very large values are not valid, because an int cannot hold them.
 	if p.pos == start || p.pos - start > 9 {
 		return sqlstate_2201b()
 	}
@@ -457,8 +459,8 @@ fn (mut p RegularParser) parse_primary() !RegularNode {
 	}
 }
 
-// <character specifier> is an <escaped character>, or any character other than
-// the escape character and the ones that have a special meaning.
+// <character specifier> is an <escaped character>, or a character that is not
+// the escape character and does not have a special meaning.
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Syntax Rules, 5 and 6
 fn (mut p RegularParser) parse_character_specifier() !rune {
@@ -548,12 +550,12 @@ fn (mut p RegularParser) parse_enumerations() ![]RegularRange {
 	return ranges
 }
 
-// matches reports whether any string in the regular language of the pattern is
-// equal to s. The collation has PAD SPACE, so trailing spaces in either string
-// don't matter: s can be equal to a string of the language that has fewer or
-// more of them. That's why the trailing spaces are removed from s first, and
-// why ends() lets the end of s stand for any number of spaces. This isn't the
-// same as a LIKE, which has NO PAD.
+// matches reports whether a string in the regular language of the pattern is
+// equal to s. The collation has PAD SPACE, so trailing spaces in the two
+// strings are not important. s can be equal to a string of the language that
+// has fewer or more trailing spaces. Thus, vsql removes the trailing spaces
+// from s first, and ends() lets the end of s mean any number of spaces. This is
+// not the same as a LIKE, which has NO PAD.
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules, 8
 fn (n RegularNode) matches(s string) bool {
@@ -564,15 +566,15 @@ fn (n RegularNode) matches(s string) bool {
 	return n.ends(chars, start)[chars.len]
 }
 
-// ends returns every position in s that a match of this node can end at, when
-// the match starts at any of the positions in starts. Keeping every possible
-// position (instead of trying each choice in turn and backtracking) means the
-// time taken only grows with the length of the string and the pattern.
+// ends returns all of the positions in s where a match of this node can end.
+// The match starts at one of the positions in starts. ends keeps all of
+// the possible positions (and does not try each choice and backtrack). Thus,
+// the time increases only with the length of the string and the pattern.
 //
-// The last position stands for the end of s followed by any number of spaces,
-// so a character that matches a space can stay there. It's one position because
-// whatever can follow one of those spaces can follow any of them, so "a {1000}"
-// doesn't need 1000 spaces to be tried.
+// The last position means the end of s with any number of spaces after it, so
+// a character that matches a space can stay there. It is one position, because
+// the things that can come after one of those spaces can come after each of
+// them. Thus, "a {1000}" does not need a try with 1000 spaces.
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules, 7
 fn (n RegularNode) ends(s []rune, starts []bool) []bool {

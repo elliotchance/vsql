@@ -4,8 +4,7 @@ module vsql
 //
 // This file contains IN.
 
-// InPredicate is "x IN (a, b, ...)" or, when there's a subquery,
-// "x IN (SELECT ...)".
+// InPredicate is "x IN (a, b, ...)" or, with a subquery, "x IN (SELECT ...)".
 struct InPredicate {
 	not      bool
 	expr     RowValueConstructorPredicand
@@ -70,9 +69,9 @@ fn (e InPredicate) compile(mut c Compiler) !CompileResult {
 			// So the result is TRUE if any value (or row) is equal, FALSE if
 			// every one is not equal (or there are none) and otherwise UNKNOWN.
 			//
-			// The values are comparable (see check_row_comparison), so it stops
-			// at the first one that's equal, and the rest of the list isn't
-			// evaluated.
+			// The values are comparable (see check_row_comparison). Thus, it
+			// stops at the first value that is equal, and does not evaluate the
+			// remaining values of the list.
 			mut result := Truth.is_false
 			if subquery_plan := plan {
 				result = quantified_comparison(conn, expr, .equal, false, subquery_rows(mut conn,
@@ -98,8 +97,9 @@ fn (e InPredicate) compile(mut c Compiler) !CompileResult {
 	}
 }
 
-// in_predicate_part_2 is the rest of an <in predicate>: a subquery, or a list of
-// values in parentheses. A value that isn't a <value specification> needs F561.
+// in_predicate_part_2 is the remaining part of an <in predicate>: a subquery,
+// or a list of values in parentheses. A value that is not a
+// <value specification> needs F561.
 //
 // ISO/IEC 9075-2:2023, 8.4, <in predicate>, Conformance Rules, 1
 fn (mut p Parser) in_predicate_part_2(left RowValueConstructorPredicand) !InPredicate {

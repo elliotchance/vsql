@@ -32,7 +32,7 @@ type BooleanPredicand = BooleanValueExpression | NonparenthesizedValueExpression
 
 fn (e BooleanPredicand) pstr(params map[string]Value) string {
 	return match e {
-		// The parentheses can't be left out, otherwise "NOT (a AND b)" would be
+		// The parentheses are necessary. Without them, "NOT (a AND b)" becomes
 		// "NOT a AND b".
 		BooleanValueExpression { '(${e.pstr(params)})' }
 		NonparenthesizedValueExpressionPrimary { e.pstr(params) }
@@ -45,7 +45,7 @@ fn (e BooleanPredicand) compile(mut c Compiler) !CompileResult {
 			return e.compile(mut c)!
 		}
 		NonparenthesizedValueExpressionPrimary {
-			// A predicate in it (such as in a CASE) can't be retrospectively
+			// A predicate in it (such as in a CASE) cannot be retrospectively
 			// deterministic.
 			retrospective := c.retrospective
 			c.retrospective = false
@@ -72,7 +72,7 @@ fn (e BooleanValueExpression) pstr(params map[string]Value) string {
 }
 
 // check_boolean_operand returns an error if an operand of a boolean operator
-// isn't a boolean.
+// is not a boolean.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 3
 fn check_boolean_operand(op string, operand CompileResult) ! {
@@ -90,9 +90,10 @@ fn (e BooleanValueExpression) compile(mut c Compiler) !CompileResult {
 
 		return CompileResult{
 			run:          fn [compiled_a, compiled_b] (mut conn Connection, data Row, params map[string]Value) !Value {
-				// When the left side is TRUE, the right side isn't evaluated, so it
-				// can't raise an error (such as ERROR, V414-01). Whether it's
-				// evaluated is implementation-dependent.
+				// When the left side is TRUE, vsql does not evaluate the right
+				// side, so the right side cannot cause an error (such as ERROR,
+				// V414-01). The standard lets each implementation decide if it
+				// evaluates the right side.
 				//
 				// ISO/IEC 9075-1:2023, 6.3.3.3, Rule evaluation order
 				a := compiled_a.run(mut conn, data, params)!
@@ -145,8 +146,8 @@ fn (e BooleanTerm) compile(mut c Compiler) !CompileResult {
 
 		return CompileResult{
 			run:          fn [compiled_a, compiled_b] (mut conn Connection, data Row, params map[string]Value) !Value {
-				// When the left side is FALSE, the right side isn't evaluated, like
-				// OR.
+				// When the left side is FALSE, vsql does not evaluate the right
+				// side, like OR.
 				//
 				// ISO/IEC 9075-1:2023, 6.3.3.3, Rule evaluation order
 				a := compiled_a.run(mut conn, data, params)!
@@ -184,8 +185,8 @@ struct BooleanTest {
 	expr  &BooleanPrimary
 	not   bool
 	value ?Value
-	// If a unary NOT exists before. We do not need to keep this separate as
-	// stacking NOT operations simply inverts this value.
+	// inverse is true if a unary NOT comes before the test. More than one NOT
+	// inverts this value again, so vsql does not keep each NOT.
 	inverse bool
 }
 
@@ -234,8 +235,8 @@ fn (e BooleanTest) is_negative() bool {
 }
 
 fn (e BooleanTest) compile(mut c Compiler) !CompileResult {
-	// A negative boolean factor can't contain anything that's possibly
-	// non-deterministic.
+	// A negative boolean factor cannot contain a possible source of
+	// non-determinism.
 	//
 	// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7.e.ii
 	retrospective := c.retrospective
@@ -298,9 +299,9 @@ fn (mut p Parser) boolean_value_expression() !BooleanValueExpression {
 	return p.boolean_value_expression_from(none)!
 }
 
-// boolean_value_expression_from is a <boolean value expression> whose first
-// operand is first, if it has already been read. The boolean terms are left
-// associative (and the boolean factors in each), so each one has the
+// boolean_value_expression_from is a <boolean value expression>. first is its
+// first operand, if the parser already read it. The boolean terms are left
+// associative (and the boolean factors in each term). Thus, each term has the
 // expression (or term) before it.
 fn (mut p Parser) boolean_value_expression_from(first ?Operand) !BooleanValueExpression {
 	mut left := ?&BooleanValueExpression(none)
@@ -313,8 +314,8 @@ fn (mut p Parser) boolean_value_expression_from(first ?Operand) !BooleanValueExp
 	return BooleanValueExpression{left, *term}
 }
 
-// boolean_term is a <boolean term> whose first operand is first, if it has
-// already been read (see boolean_value_expression_from).
+// boolean_term is a <boolean term>. first is its first operand, if the parser
+// already read it (see boolean_value_expression_from).
 fn (mut p Parser) boolean_term(first ?Operand) !BooleanTerm {
 	mut left := ?&BooleanTerm(none)
 	mut factor := new_ref(p.boolean_factor(first)!)
@@ -345,9 +346,9 @@ fn boolean_predicand(operand Operand) !BooleanPredicand {
 	return unhandled()
 }
 
-// boolean_factor is a <boolean factor>: a boolean_test, with NOT before it or
-// not. first is its operand, if it has already been read (so it can't have
-// NOT).
+// boolean_factor is a <boolean factor>: a boolean_test, with or without NOT
+// before it. first is its operand, if the parser already read it (then it
+// cannot have NOT).
 fn (mut p Parser) boolean_factor(first ?Operand) !BooleanTest {
 	if operand := first {
 		return p.boolean_test(operand)!
@@ -362,8 +363,8 @@ fn (mut p Parser) boolean_factor(first ?Operand) !BooleanTest {
 }
 
 // boolean_test is a <boolean test>, with the operand of its boolean_primary if
-// it has already been read. "BP IS NOT TV" is "NOT (BP IS TV)". A truth value is
-// flagged with F571.
+// the parser already read it. "BP IS NOT TV" is "NOT (BP IS TV)". A truth value
+// is flagged with F571.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Conformance Rules, 2
@@ -406,9 +407,9 @@ fn (mut p Parser) boolean_test(first ?Operand) !BooleanTest {
 	}
 }
 
-// boolean_primary is a <boolean primary>: a predicate, if the operand is
-// followed by one, or a boolean_predicand. An EXISTS or UNIQUE predicate
-// doesn't have an operand before it, so first is none.
+// boolean_primary is a <boolean primary>: a predicate (if one comes after the
+// operand), or a boolean_predicand. An EXISTS or UNIQUE predicate does not
+// have an operand before it, so first is none.
 fn (mut p Parser) boolean_primary(first ?Operand) !BooleanPrimary {
 	mut operand := Operand{}
 	if o := first {

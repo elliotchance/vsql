@@ -25,11 +25,11 @@ fn (e GreatestOrLeastFunction) pstr(params map[string]Value) string {
 // each one is an operand of an ordering operation. The result is the NULL value
 // if any of them is NULL.
 //
-// Two values can be equal without being the same, such as 'a' and 'a ' (the
-// collation has PAD SPACE), or the same time in two different time zones, so
-// the result is possibly non-deterministic when an argument is a character
-// string or a datetime with a time zone. The first one of the equal greatest
-// (or least) values is the result.
+// Two values can be equal but not the same, such as 'a' and 'a ' (the
+// collation has PAD SPACE), or the same time in two different time zones.
+// Thus, the result is possibly non-deterministic when an argument is a
+// character string or a datetime with a time zone. The result is the first of
+// the equal greatest (or least) values.
 //
 // ISO/IEC 9075-2:2023, 6.15, <greatest or least function>, Syntax Rules, 1 to 7
 // ISO/IEC 9075-2:2023, 6.15, <greatest or least function>, General Rules, 1 to 4

@@ -11,11 +11,14 @@ import time
 // ISO/IEC 9075-2:2023, 4.17.6, Table updatability
 // ISO/IEC 9075-2:2023, 4.17.10, Operations involving tables
 
-// overriding is the <override clause>, which is 'USER' (OVERRIDING USER
-// VALUE), 'SYSTEM' (OVERRIDING SYSTEM VALUE), or empty when it's not given. The
-// rows are either values (a <from constructor>) or query (a <from subquery>).
-// columns is empty when there's no <insert column list>. from_default is DEFAULT
-// VALUES (a <from default>), which has no columns or rows of its own.
+// InsertStatement is an <insert statement>:
+//
+// - overriding is the <override clause>: 'USER' (OVERRIDING USER VALUE),
+//   'SYSTEM' (OVERRIDING SYSTEM VALUE), or empty without an <override clause>.
+// - The rows are values (a <from constructor>) or query (a <from subquery>).
+// - columns is empty when there is no <insert column list>.
+// - from_default is DEFAULT VALUES (a <from default>), which has no columns or
+//   rows.
 struct InsertStatement {
 	table_name   Identifier
 	columns      []Identifier
@@ -28,7 +31,7 @@ struct InsertStatement {
 fn (stmt InsertStatement) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	// No column can be listed more than once.
+	// A column can be in the list only one time.
 	//
 	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 8
 	mut insert_columns := map[string]bool{}
@@ -49,18 +52,18 @@ fn (stmt InsertStatement) execute(mut conn Connection, params map[string]Value, 
 	return new_result_msg('INSERT ${count}', elapsed_parse, t.elapsed())
 }
 
-// insert inserts the rows and returns how many there are. The caller must have
-// the write connection open.
+// insert inserts the rows and returns the number of rows. The write connection
+// of the caller must be open.
 fn (stmt InsertStatement) insert(mut conn Connection, params map[string]Value) !int {
 	return stmt.insert_rows(mut conn, params)!.len
 }
 
-// insert_rows inserts the rows and returns them, as they were written to the
-// base table.
+// insert_rows inserts the rows and returns them, with the values that it wrote
+// to the base table.
 fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Value) ![]Row {
-	// The rows of a view are inserted into its base table. Each column of the
-	// view is a column of the table, and the other columns of the table get
-	// their default.
+	// An INSERT into a view inserts the rows into its base table. Each column
+	// of the view is a column of the table, and the other columns of the table
+	// get their default.
 	//
 	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 3 and 7
 	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 8.b
@@ -95,25 +98,25 @@ fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Val
 	mut catalog := conn.catalog_for(table_name)
 	table := catalog.storage.table(table_name.storage_id())
 
-	// Without an <insert column list>, it's every column in the order of the
-	// table.
+	// Without an <insert column list>, the list is all of the columns, in the
+	// order of the table.
 	//
 	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 7
 	columns := if stmt.columns.len > 0 { stmt.columns } else { table.columns.map(it.name) }
 	stmt.check_override_clause(table, columns)!
 
-	// Each element of the VALUES is a row, and so is each row of a query. All
-	// of the rows are checked before any of them are written, so that an error
-	// in one row doesn't leave the rows before it in the table. For the same
-	// reason, a query that reads from the table doesn't see the new rows. A
-	// generated column is set from the other columns of its row.
+	// Each element of the VALUES is a row, and each row of a query is a row.
+	// vsql makes and checks all of the rows before it writes a row. Thus, an
+	// error in one row does not leave the rows before it in the table. For the
+	// same reason, a query that reads from the table does not see the new rows.
+	// vsql sets a generated column from the other columns of its row.
 	//
 	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 5, 6, 7 and 8.a
 	// ISO/IEC 9075-2:2023, 15.11, Effect of inserting tables into base tables, General Rules, 6.a and 8
 	check_constraints := new_check_constraints(mut conn, table)!
 	generated_columns := new_generated_columns(mut conn, table)!
-	// DEFAULT VALUES is the same as a VALUES of one row that's DEFAULT for
-	// every column of the table.
+	// DEFAULT VALUES is the same as a VALUES of one row that has DEFAULT for
+	// each column of the table.
 	//
 	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 6
 	row_values := if query := stmt.query {
@@ -150,7 +153,7 @@ fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Val
 }
 
 // row_elements returns each value of one row of the VALUES. A row with more than
-// one value is in parentheses, otherwise the row has one value.
+// one value is in parentheses. If not, the row has one value.
 fn row_elements(row_value ContextuallyTypedRowValueConstructor) []ContextuallyTypedRowValueConstructorElement {
 	return match row_value {
 		[]ContextuallyTypedRowValueConstructorElement {
@@ -168,9 +171,9 @@ fn row_elements(row_value ContextuallyTypedRowValueConstructor) []ContextuallyTy
 	}
 }
 
-// row_value_constructors returns the rows of a VALUES that turned out to be the
-// start of a query (see insert_query). Only a <from constructor> can contain a
-// NULL or DEFAULT on its own, because they get their type from the column.
+// row_value_constructors returns the rows of a VALUES that is the start of a
+// query (see insert_statement). Only a <from constructor> can contain a NULL or
+// DEFAULT alone, because they get their type from the column.
 //
 // ISO/IEC 9075-2:2023, 7.3, <table value constructor>, Format
 fn row_value_constructors(rows []ContextuallyTypedRowValueConstructor) ![]RowValueConstructor {
@@ -197,12 +200,12 @@ fn row_value_constructors(rows []ContextuallyTypedRowValueConstructor) ![]RowVal
 	return constructors
 }
 
-// query_rows returns the values for each new row from the result of a query. The
-// query is checked against the columns first, so these errors don't depend on
-// the query having any rows. A GENERATED ALWAYS identity column can only be
-// assigned from a query with an <override clause>.
+// query_rows returns the values for each new row from the result of a query.
+// First, it checks the query against the columns. Thus, these errors occur
+// also when the query has no rows. A query can give a value to a
+// GENERATED ALWAYS identity column only with an <override clause>.
 //
-// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.d.i, 15 and 16
+// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.b, 15 and 16
 fn (stmt InsertStatement) query_rows(mut conn Connection, params map[string]Value, table Table, columns []Identifier, query QueryExpression) ![][]ContextuallyTypedRowValueConstructorElement {
 	mut plan := create_plan(query, params, mut conn)!
 	query_columns := plan.columns()
@@ -232,7 +235,7 @@ fn (stmt InsertStatement) query_rows(mut conn Connection, params map[string]Valu
 }
 
 // query_value returns a value from the result of a query as a value of a row. A
-// null value takes the type of the column, like a NULL in VALUES.
+// null value gets the type of the column, like a NULL in VALUES.
 fn query_value(value Value) ContextuallyTypedRowValueConstructorElement {
 	if value.is_null {
 		return ContextuallyTypedValueSpecification(NullSpecification{})
@@ -241,8 +244,8 @@ fn query_value(value Value) ContextuallyTypedRowValueConstructorElement {
 	return ValueExpression(CommonValueExpression(DatetimePrimary(ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(ValueSpecification(value))))))
 }
 
-// check_insert_degree returns an error if a row doesn't have one value for each
-// column.
+// check_insert_degree returns an error if a row does not have one value for
+// each column.
 //
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 15
 fn check_insert_degree(columns int, values int) ! {
@@ -257,8 +260,8 @@ fn check_insert_degree(columns int, values int) ! {
 
 // insert_row returns the values for a new row from one row of the source.
 fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Value, table Table, columns []Identifier, values []ContextuallyTypedRowValueConstructorElement) !map[string]Value {
-	// Each row must have a value for each column, so they all have the same
-	// degree.
+	// Each row must have a value for each column, so all of the rows have the
+	// same degree.
 	//
 	// ISO/IEC 9075-2:2023, 7.3, <table value constructor>, Syntax Rules, 2
 	check_insert_degree(columns.len, values.len)!
@@ -267,10 +270,10 @@ fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Valu
 	for i, column in columns {
 		table_column := table.column(column.sub_entity_name)!
 
-		// The value of a generated column must be DEFAULT in VALUES. It can be
-		// anything in a query (it only has to be assignable), but the value
-		// isn't used. In both cases, it's set once the other columns are known
-		// (see GeneratedColumns.apply).
+		// The value of a generated column must be DEFAULT in VALUES. In a
+		// query, it can be any value that vsql can assign to the column, but
+		// vsql does not use the value. In the two cases, vsql sets the column
+		// when it knows the other columns (see GeneratedColumns.apply).
 		//
 		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 11.b.ii
 		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.c
@@ -282,11 +285,11 @@ fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Valu
 			continue
 		}
 
-		// The value of a GENERATED ALWAYS identity column must be DEFAULT,
-		// unless there's an <override clause>. OVERRIDING USER VALUE ignores the
+		// The value of a GENERATED ALWAYS identity column must be DEFAULT if
+		// there is no <override clause>. OVERRIDING USER VALUE ignores the
 		// value, so the column gets the next value (4.15.12).
 		//
-		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.d
+		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.b
 		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.e
 		// ISO/IEC 9075-2:2023, 15.11, Effect of inserting tables into base tables, General Rules, 3.a
 		mut value := values[i]
@@ -303,7 +306,7 @@ fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Valu
 			value)!
 	}
 
-	// A column that isn't listed gets its default.
+	// A column that is not in the list gets its default.
 	//
 	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.a
 	for col in table.columns {
@@ -316,10 +319,12 @@ fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Valu
 	return row
 }
 
-// check_override_clause returns an error if the <override clause> can't be used
-// for the columns of the INSERT. It can only be used when one of the columns is
-// the identity column, and only OVERRIDING USER VALUE can be used for a
-// GENERATED BY DEFAULT identity column.
+// check_override_clause returns an error if the <override clause> is not
+// permitted for the columns of the INSERT:
+//
+// - One of the columns must be the identity column.
+// - For a GENERATED BY DEFAULT identity column, only OVERRIDING USER VALUE is
+//   permitted.
 //
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.c and 13
 fn (stmt InsertStatement) check_override_clause(table Table, columns []Identifier) ! {
@@ -340,8 +345,8 @@ fn (stmt InsertStatement) check_override_clause(table Table, columns []Identifie
 	}
 }
 
-// insert_value returns the value to store in a column of the table, which may
-// be DEFAULT. Its type is the type of the column.
+// insert_value returns the value to keep in a column of the table. The element
+// can be DEFAULT. The type of the value is the type of the column.
 //
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 14 and 16
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.c
@@ -355,7 +360,8 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 		identity:      identity_of(table, column)
 	}
 
-	// There's no query for an aggregate function to be calculated by.
+	// There is no query for an aggregate function, so an aggregate function
+	// is not permitted.
 	//
 	// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
 	compiled := element.compile(mut c)!
@@ -401,10 +407,14 @@ fn (mut p Parser) override_clause() !string {
 	return if user { 'USER' } else { 'SYSTEM' }
 }
 
-// insert_statement is an <insert statement>. Its source is DEFAULT VALUES
-// (F222), the rows of a VALUES (which can have NULL and DEFAULT), or a query
-// (a <from subquery>). A VALUES followed by a set operator or a clause is the
-// first query_primary of the query (F661).
+// insert_statement is an <insert statement>. Its source is one of these:
+//
+// - DEFAULT VALUES (F222).
+// - The rows of a VALUES (which can have NULL and DEFAULT).
+// - A query (a <from subquery>).
+//
+// If a set operator or a clause comes after a VALUES, the VALUES is the first
+// query_primary of the query (F661).
 fn (mut p Parser) insert_statement() !Stmt {
 	p.expect(token_insert)!
 	p.expect(token_into)!
@@ -460,7 +470,7 @@ fn (mut p Parser) insert_statement() !Stmt {
 	})
 }
 
-// insert_query_expression is the query of a <from subquery>, which can't be a
+// insert_query_expression is the query of a <from subquery>. It cannot be a
 // query in parentheses after a WITH.
 fn (mut p Parser) insert_query_expression() !QueryExpression {
 	if p.peek() != token_with {

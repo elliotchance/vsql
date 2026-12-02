@@ -1,12 +1,16 @@
 /* section put */
 /*
  * vsql_m_put assigns a string to a CHARACTER(length) or CHARACTER
- * VARYING(length) target, which has (length + 1) * 4 bytes since a UTF-8
- * character is up to 4 bytes. A value of more than length characters is cut
- * to its first length characters (never part of a character), and a shorter
- * one is padded with spaces to length characters (rather than length * 4 bytes,
- * which is only meant for a character set where every character has the same
- * size). It returns 1 if the string was truncated (warning: string data, right
+ * VARYING(length) target. The target has (length + 1) * 4 bytes, because a
+ * UTF-8 character is 4 bytes or less:
+ *
+ * - vsql_m_put cuts a value of more than length characters to its first length
+ *   characters (never a part of a character).
+ * - It pads a shorter value with spaces to length characters (not to
+ *   length * 4 bytes, which is only for a character set where all of the
+ *   characters have the same size).
+ *
+ * It returns 1 if it truncated the string (warning: string data, right
  * truncation). The value can be the target.
  *
  * ISO/IEC 9075-2:2023, 9.1, Retrieval assignment, General Rules, 7.a-7.e
@@ -41,7 +45,8 @@ static int vsql_m_put(char *target, size_t length, const char *value) {
  * The target of a value in the row of a <select statement: single row>. The
  * type is the SQL data type of the host parameter, and length is the length in
  * characters of a string (see vsql_m_put). max_indicator is the largest value
- * that the indicator parameter can contain, or 0 (zero) if there isn't one.
+ * that the indicator parameter can contain, or 0 (zero) if there is no
+ * indicator parameter.
  */
 struct vsql_m_target {
   SQLSMALLINT type;
@@ -51,8 +56,8 @@ struct vsql_m_target {
   SQLINTEGER indicator;
 };
 
-/* vsql_m_characters is the number of characters that start in a piece of a
- * UTF-8 string, which can end in the middle of a character. */
+/* vsql_m_characters returns the number of characters that start in a piece of
+ * a UTF-8 string, which can end in the middle of a character. */
 static SQLINTEGER vsql_m_characters(const char *s) {
   SQLINTEGER characters = 0;
 
@@ -66,13 +71,16 @@ static SQLINTEGER vsql_m_characters(const char *s) {
 }
 
 /*
- * vsql_m_assign_binary assigns a binary string to a BINARY(L) target (which is
- * padded with X'00' octets to L octets) or a BINARY VARYING(L) or BINARY LARGE
- * OBJECT(L) target (which gets its length portion set). A value of more than L octets is cut to its
- * first L octets (warning: string data, right truncation), and the indicator
- * is its length in octets. A null value without an indicator parameter is
- * retrieved again without a length, which raises data exception — null value,
- * no indicator parameter.
+ * vsql_m_assign_binary assigns a binary string to one of these targets:
+ *
+ * - A BINARY(L) target, which it pads with X'00' octets to L octets.
+ * - A BINARY VARYING(L) or BINARY LARGE OBJECT(L) target, for which it sets
+ *   the length portion.
+ *
+ * It cuts a value of more than L octets to its first L octets (warning: string
+ * data, right truncation), and the indicator is its length in octets. For a
+ * null value without an indicator parameter, it gets the value again without a
+ * length. This raises data exception — null value, no indicator parameter.
  *
  * ISO/IEC 9075-2:2023, 9.1, Retrieval assignment, General Rules, 7.h to 7.n
  * ISO/IEC 9075-2:2023, 9.4, Passing a value from the SQL-server to a host language, General Rules, 5.h.ii, 5.i and 5.j
@@ -114,10 +122,10 @@ static SQLRETURN vsql_m_assign_binary(SQLHSTMT stmt, SQLSMALLINT i,
 
 /*
  * vsql_m_assign_clob assigns a character string to a CHARACTER LARGE OBJECT(L)
- * target, which is a struct with a length portion (in characters) and a data
- * portion of L*4 octets (without a null character). A value of more than L
- * characters is cut to its first L characters (warning: string data, right
- * truncation), and the indicator is its length in characters.
+ * target. The target is a struct with a length portion (in characters) and a
+ * data portion of L*4 octets (without a null character). It cuts a value of
+ * more than L characters to its first L characters (warning: string data,
+ * right truncation), and the indicator is its length in characters.
  *
  * ISO/IEC 9075-2:2023, 9.1, Retrieval assignment, General Rules, 7.f and 7.g
  * ISO/IEC 9075-2:2023, 9.4, Passing a value from the SQL-server to a host language, General Rules, 5.h, 5.h.i and 5.h.i.1
@@ -161,7 +169,7 @@ static SQLRETURN vsql_m_assign_clob(SQLHSTMT stmt, SQLSMALLINT i,
   characters = vsql_m_characters(b);
   free(b);
 
-  /* The characters of the rest of a long value are counted in pieces. */
+  /* Count the characters of the remaining part of a long value in pieces. */
   while (rc == SQL_SUCCESS_WITH_INFO) {
     rc = SQLGetData(stmt, i, SQL_CHAR, piece, sizeof(piece), NULL);
     if (vsql_m_failed(rc)) {
@@ -183,14 +191,19 @@ static SQLRETURN vsql_m_assign_clob(SQLHSTMT stmt, SQLSMALLINT i,
 
 /*
  * vsql_m_assign assigns the value of column i to the target. The indicator is
- * SQL_NULL_DATA for a null value, the length in characters of a string that was
- * truncated (warning: string data, right truncation), and otherwise 0 (zero). A
- * null value without an indicator parameter is an exception: data exception —
- * null value, no indicator parameter. A length that's too big for the indicator
- * parameter is an exception: data exception — indicator overflow.
+ * one of these:
  *
- * The value is converted by SQLGetData, so one that isn't assignable is cast
- * when it's retrieved, rather than being a syntax error.
+ * - SQL_NULL_DATA for a null value.
+ * - The length in characters of a truncated string (warning: string data,
+ *   right truncation).
+ * - 0 (zero) for all other values.
+ *
+ * A null value without an indicator parameter is an exception: data exception
+ * — null value, no indicator parameter. A length that is too large for the
+ * indicator parameter is an exception: data exception — indicator overflow.
+ *
+ * SQLGetData converts the value. Thus, SQLGetData casts a value that is not
+ * assignable when it gets the value, and it is not a syntax error.
  *
  * ISO/IEC 9075-2:2023, 9.1, Retrieval assignment, Syntax Rules, 3, 4.b and 5.b
  * ISO/IEC 9075-2:2023, 9.1, Retrieval assignment, General Rules, 3 to 6
@@ -206,8 +219,8 @@ static SQLRETURN vsql_m_assign(SQLHSTMT stmt, SQLSMALLINT i,
   char b[256];
 
   /*
-   * An INTEGER is retrieved as an SQLINTEGER (so a value that's out of range of
-   * INTEGER is still an exception) and copied to the long, which can be wider.
+   * Get an INTEGER as an SQLINTEGER (so that a value that is out of the range
+   * of INTEGER is an exception), and copy it to the long, which can be wider.
    *
    * ISO/IEC 9075-2:2023, 13.5, Data type correspondences, Table 20
    */
@@ -221,7 +234,7 @@ static SQLRETURN vsql_m_assign(SQLHSTMT stmt, SQLSMALLINT i,
   }
 
   /*
-   * A BOOLEAN is retrieved as 'TRUE' or 'FALSE', and is 1 or 0 in C.
+   * Get a BOOLEAN as 'TRUE' or 'FALSE'. In C, it is 1 or 0.
    *
    * ISO/IEC 9075-2:2023, 9.1, Retrieval assignment, General Rules, 7.p
    * ISO/IEC 9075-2:2023, 9.4, Passing a value from the SQL-server to a host language, General Rules, 5.g.ii
@@ -248,9 +261,9 @@ static SQLRETURN vsql_m_assign(SQLHSTMT stmt, SQLSMALLINT i,
   }
 
   /*
-   * A string is retrieved into all of the target, which holds any value of
-   * length characters, and is then cut to length characters. A CHARACTER(L)
-   * or CHARACTER VARYING(L) is padded with spaces to its length.
+   * Get a string into all of the target, which can hold all values of length
+   * characters. Then cut it to length characters. Pad a CHARACTER(L) or
+   * CHARACTER VARYING(L) with spaces to its length.
    *
    * ISO/IEC 9075-2:2023, 9.1, Retrieval assignment, General Rules, 7.c and 7.e
    * ISO/IEC 9075-2:2023, 9.4, Passing a value from the SQL-server to a host language, General Rules, 5.b and 5.l
@@ -269,8 +282,8 @@ static SQLRETURN vsql_m_assign(SQLHSTMT stmt, SQLSMALLINT i,
   }
 
   /*
-   * The target only holds the start of a long value, so the characters of the
-   * rest of it are counted in pieces.
+   * The target holds only the start of a long value. Thus, count the
+   * characters of the remaining part of the value in pieces.
    *
    * ISO/IEC 9075-2:2023, 9.1, Retrieval assignment, General Rules, 5.a and 6.a
    */
@@ -290,10 +303,10 @@ static SQLRETURN vsql_m_assign(SQLHSTMT stmt, SQLSMALLINT i,
 }
 
 /*
- * vsql_m_assign_row assigns the values of the row that stmt has been fetched
- * to (rc is the return code of the fetch) to the targets, which are host
- * parameters (or embedded variables of the implied module). truncated is set
- * to 1 if a string was truncated.
+ * vsql_m_assign_row assigns the values of the current row of stmt (rc is the
+ * return code of the fetch) to the targets. The targets are host parameters
+ * (or embedded variables of the implied module). It sets truncated to 1 if it
+ * truncated a string.
  *
  * ISO/IEC 9075-2:2023, 14.5, <fetch statement>, Syntax Rules, 9.b.iv and 9.b.v
  * ISO/IEC 9075-2:2023, 14.5, <fetch statement>, General Rules, 5.b
@@ -316,9 +329,9 @@ static SQLRETURN vsql_m_assign_row(SQLHSTMT stmt, SQLRETURN rc, int m,
 
 /* section assigned */
 /*
- * vsql_m_assigned sets the status parameter after the values of a row are
- * assigned. The first diagnostics area keeps the conditions of executing the
- * statement, and a truncated value is one more.
+ * vsql_m_assigned sets the status parameter after the assignment of the values
+ * of a row. The first diagnostics area keeps the conditions of the execution of
+ * the statement. A truncated value adds one more condition.
  */
 static void vsql_m_assigned(char *sqlstate, int truncated) {
   if (truncated) {
@@ -334,7 +347,7 @@ static void vsql_m_assigned(char *sqlstate, int truncated) {
 /* section select */
 /*
  * vsql_m_select executes the query and assigns the values of its only row to
- * the targets. It returns 1 if the values were assigned.
+ * the targets. It returns 1 if it assigned the values.
  */
 static int vsql_m_select(char *sqlstate, const char *sql, int n,
                          struct vsql_m_param *params, int m,
@@ -349,9 +362,10 @@ static int vsql_m_select(char *sqlstate, const char *sql, int n,
   }
 
   /*
-   * The number of columns must be the number of targets. It's only different
-   * when the select list has an asterisk: dynamic SQL error — using clause
-   * does not match target specifications.
+   * The number of columns must be the number of targets. The two numbers can
+   * be different only when the select list has an asterisk. Then the result
+   * is: dynamic SQL error — using clause does not match target
+   * specifications.
    *
    * ISO/IEC 9075-2:2023, 14.7, <select statement: single row>, Syntax Rules, 3.b.i
    */
@@ -363,7 +377,7 @@ static int vsql_m_select(char *sqlstate, const char *sql, int n,
   }
 
   /*
-   * If there's no row, then a completion condition is raised: no data.
+   * If there is no row, the completion condition is: no data.
    *
    * ISO/IEC 9075-2:2023, 14.7, <select statement: single row>, General Rules, 2.b and 3
    */
@@ -372,7 +386,7 @@ static int vsql_m_select(char *sqlstate, const char *sql, int n,
   }
 
   /*
-   * Otherwise, the values in the row are assigned to the targets.
+   * If not, assign the values in the row to the targets.
    *
    * ISO/IEC 9075-2:2023, 14.7, <select statement: single row>, General Rules, 2.c and 4
    */
@@ -385,8 +399,8 @@ static int vsql_m_select(char *sqlstate, const char *sql, int n,
   }
 
   /*
-   * If there's more than one row, then an exception condition is raised:
-   * cardinality violation. The values of the first row have been assigned.
+   * If there is more than one row, the exception condition is: cardinality
+   * violation. The values of the first row are already in the targets.
    *
    * ISO/IEC 9075-2:2023, 14.7, <select statement: single row>, General Rules, 2.a
    */

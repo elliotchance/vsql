@@ -6,14 +6,15 @@ import time
 //
 // This file contains FETCH, which moves a cursor to a row and reads it.
 
-// The row is returned as the result, instead of being assigned to a <fetch
-// target list> (V110-01).
+// FetchStatement is a <fetch statement>. The result is the row. vsql does not
+// assign the row to a <fetch target list> (V110-01).
 struct FetchStatement {
 	name        string
 	orientation FetchOrientation
 }
 
-// FetchDirection is the <fetch orientation>, which is NEXT if there isn't one.
+// FetchDirection is the <fetch orientation>, which is NEXT if there is no
+// <fetch orientation>.
 //
 // ISO/IEC 9075-2:2023, 14.5, <fetch statement>, Syntax Rules, 2
 enum FetchDirection {
@@ -37,7 +38,7 @@ fn (stmt FetchStatement) execute(mut conn Connection, params map[string]Value, e
 
 	mut cursor := conn.open_cursor(stmt.name)!
 
-	// Only a SCROLL cursor can be fetched in a direction other than NEXT.
+	// Only a FETCH of a SCROLL cursor can use a direction that is not NEXT.
 	//
 	// ISO/IEC 9075-2:2023, 14.5, <fetch statement>, Syntax Rules, 7
 	// ISO/IEC 9075-2:2023, 15.3, Determination of the current row of a cursor, General Rules, 4
@@ -48,9 +49,11 @@ fn (stmt FetchStatement) execute(mut conn Connection, params map[string]Value, e
 	j := stmt.orientation.number(mut conn, params)!
 	cursor.fetched = true
 
-	// The cursor moves to the row, or before the first row or after the last row
-	// with no data. The rows of the cursor's result don't change while it's
-	// open (including a row that it deleted), so the row is found by its index.
+	// The cursor moves to the row. If there is no row, the cursor moves before
+	// the first row or after the last row, and the result is no data. The rows
+	// of the result of the cursor do not change while the cursor is open (also
+	// a row that a DELETE through the cursor removed). Thus, vsql finds the row
+	// by its index.
 	//
 	// ISO/IEC 9075-2:2023, 14.5, <fetch statement>, General Rules, 3 and 4
 	if !cursor.move(stmt.orientation.direction, j) {
@@ -63,8 +66,9 @@ fn (stmt FetchStatement) execute(mut conn Connection, params map[string]Value, e
 		t.elapsed())
 }
 
-// number is the value of ABSOLUTE or RELATIVE, which must be an exact numeric
-// with scale 0. It's 1 for NEXT and FIRST, and -1 for PRIOR and LAST.
+// number returns the value of ABSOLUTE or RELATIVE, which must be an exact
+// numeric with scale 0. It returns 1 for NEXT and FIRST, and -1 for PRIOR and
+// LAST.
 //
 // ISO/IEC 9075-2:2023, 14.5, <fetch statement>, Syntax Rules, 8
 // ISO/IEC 9075-2:2023, 15.3, Determination of the current row of a cursor, General Rules, 5
@@ -79,28 +83,31 @@ fn (o FetchOrientation) number(mut conn Connection, params map[string]Value) !i6
 		Row{}, params)!)
 }
 
-// move positions the cursor for a FETCH, and returns true if it's on a row.
-// J is the result of FetchOrientation.number.
+// move moves the cursor for a FETCH, and returns true if the cursor is on a
+// row. J is the result of FetchOrientation.number.
 //
-// While the cursor isn't on a row, it's between the row at position and the
+// When the cursor is not on a row, it is between the row at position and the
 // row after it (the first row when position is -1). position can also be
 // rows.len, which is after the last row.
 //
-// The rows that the cursor can move to (Tt) are all of the rows for FIRST,
-// LAST and ABSOLUTE, the rows after the cursor for NEXT and a positive
-// RELATIVE, the rows before the cursor for PRIOR and a negative RELATIVE, or
-// the current row (if there is one) for RELATIVE 0. The cursor moves to the
-// K-th of those rows, where K counts from the end when J is negative. If
-// there's no such row, the cursor is after the last row when it was moving
-// forward (or LAST), otherwise it's before the first row. RELATIVE 0 doesn't
-// move the cursor.
+// Tt is the set of rows that the cursor can move to:
+//
+// - All of the rows, for FIRST, LAST and ABSOLUTE.
+// - The rows after the cursor, for NEXT and a positive RELATIVE.
+// - The rows before the cursor, for PRIOR and a negative RELATIVE.
+// - The current row (if there is one), for RELATIVE 0.
+//
+// The cursor moves to row K of Tt. K counts from the end when J is negative.
+// If there is no such row, the cursor goes after the last row when it moved
+// forward (or for LAST). If not, it goes before the first row. RELATIVE 0 does
+// not move the cursor.
 //
 // ISO/IEC 9075-2:2023, 15.3, Determination of the current row of a cursor, General Rules, 6-9
 fn (mut cursor Cursor) move(direction FetchDirection, j i64) bool {
 	n := i64(cursor.rows.len)
 	position := i64(cursor.position)
 	// after is the first row after the cursor, and before is the last row before
-	// it (each can be outside of the rows).
+	// the cursor (each can be outside of the rows).
 	after := position + 1
 	before := if cursor.on_row {
 		position - 1
@@ -146,9 +153,9 @@ fn (stmt FetchStatement) explain(mut _ Connection, _ map[string]Value, _ time.Du
 	return sqlstate_42601('Cannot EXPLAIN FETCH')
 }
 
-// fetch_statement compiles a <fetch statement> in a module, after FETCH. The
-// values of the next row are assigned to the targets, like a <select
-// statement: single row>.
+// fetch_statement compiles a <fetch statement> in a module, after FETCH. It
+// assigns the values of the next row to the targets, like a
+// <select statement: single row>.
 fn (mut t ModuleTokens) fetch_statement(p ExternallyInvokedProcedure, cursors []ModuleCursor) !ModuleStatement {
 	if t.accept('NEXT') {
 		t.expect('FROM')!
@@ -181,8 +188,8 @@ fn (mut t ModuleTokens) fetch_statement(p ExternallyInvokedProcedure, cursors []
 		assign_targets(call, assignments)}
 }
 
-// fetch_statement is a <fetch statement> without INTO (V105-03). Without a
-// <fetch orientation>, it's NEXT.
+// fetch_statement is a <fetch statement> without INTO (V110-01). Without a
+// <fetch orientation>, it is NEXT.
 fn (mut p Parser) fetch_statement() !Stmt {
 	p.expect(token_fetch)!
 	p.flag(vsql_fetch_without_into)
@@ -191,7 +198,7 @@ fn (mut p Parser) fetch_statement() !Stmt {
 			name: p.cursor_name()!
 		})
 	}
-	// A <fetch orientation> is followed by FROM, otherwise it's the name of
+	// FROM comes after a <fetch orientation>. If not, the word is the name of
 	// the cursor (a <non-reserved word>).
 	is_orientation := match p.peek() {
 		token_next, token_prior, token_first, token_last { p.peek_at(1) == token_from }
@@ -210,8 +217,8 @@ fn (mut p Parser) fetch_statement() !Stmt {
 	return Stmt(FetchStatement{p.cursor_name()!, orientation})
 }
 
-// fetch_orientation is a <fetch orientation>, which is flagged with the feature
-// of its direction.
+// fetch_orientation is a <fetch orientation>. It is flagged with the feature of
+// its direction.
 fn (mut p Parser) fetch_orientation() !FetchOrientation {
 	token := p.peek()
 	p.pos++

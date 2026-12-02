@@ -6,6 +6,7 @@ import time
 //
 // This file contains OPEN, which opens a cursor.
 
+// OpenStatement is an <open statement>.
 struct OpenStatement {
 	name string
 }
@@ -33,10 +34,10 @@ fn (stmt OpenStatement) execute(mut conn Connection, _ map[string]Value, elapsed
 		}
 	}
 
-	// The result is found when the cursor is opened (with the values of the
-	// parameters of the DECLARE CURSOR), and the cursor is then before the
-	// first row. Since the rows are a copy, later changes to the table aren't
-	// visible through the cursor.
+	// vsql finds the result when it opens the cursor (with the values of the
+	// parameters of the DECLARE CURSOR). Then the cursor is before the first
+	// row. The rows are a copy, so later changes to the table are not visible
+	// through the cursor.
 	//
 	// ISO/IEC 9075-2:2023, 15.1, Effect of opening a cursor, General Rules, 5.a, 5.g and 5.h
 	mut plan := create_plan(cursor.query, cursor.params, mut conn)!
@@ -56,8 +57,8 @@ fn (stmt OpenStatement) explain(mut _ Connection, _ map[string]Value, _ time.Dur
 }
 
 // open_statement compiles an <open statement> in a module, after OPEN. The
-// query is executed with the host parameters of the procedure, and the
-// cursor's CLI statement is allocated the first time that it's opened.
+// query gets the host parameters of the procedure. The first OPEN of the cursor
+// allocates the CLI statement of the cursor.
 fn (mut t ModuleTokens) open_statement(p ExternallyInvokedProcedure, cursors []ModuleCursor) !ModuleStatement {
 	cursor := t.module_cursor(p, cursors)!
 	if cursor.statement != '' {
@@ -73,8 +74,8 @@ fn (mut t ModuleTokens) open_statement(p ExternallyInvokedProcedure, cursors []M
 		'  vsql_m_open_cursor(SQLSTATE, ${cursor.index}, ${c_string(cursor.sql_name)}, ${hold}, ${c_string(text_sql.trim_space())}, ${b.args()});\n'}
 }
 
-// open_statement is an <open statement>, which is only in a module or embedded
-// SQL (V105-02).
+// open_statement is an <open statement>. Outside of a module or embedded SQL,
+// it is not in the standard (V109-01).
 fn (mut p Parser) open_statement() !Stmt {
 	p.expect(token_open)!
 	name := p.cursor_name()!

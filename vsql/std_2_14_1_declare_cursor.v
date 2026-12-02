@@ -10,9 +10,10 @@ import time
 //
 // ISO/IEC 9075-2:2023, 4.40, Cursors
 
-// A <declare cursor> can only be contained in an SQL-client module, so declaring
-// a cursor by executing it is a vsql extension (V108-01). The cursor belongs to
-// the connection (the SQL-session) until the connection is closed.
+// DeclareCursor is a <declare cursor>. The standard permits a <declare cursor>
+// only in an SQL-client module. Thus, a DECLARE CURSOR that a connection
+// executes is a vsql extension (V108-01). The cursor is part of the connection
+// (the SQL-session) until the connection closes.
 struct DeclareCursor {
 	name         string
 	hold         bool
@@ -44,7 +45,7 @@ fn new_declare_cursor(name string, properties CursorProperties, query QueryExpre
 }
 
 // UpdatabilityClause is "FOR READ ONLY" (for_update is false), or "FOR UPDATE"
-// with an optional list of the columns that can be updated.
+// with an optional list of the columns that a positioned UPDATE can change.
 struct UpdatabilityClause {
 	for_update bool
 	columns    []Identifier
@@ -61,10 +62,10 @@ fn new_cursor_specification(query QueryExpression, updatability UpdatabilityClau
 	}
 }
 
-// Cursor is both the cursor declaration descriptor and the cursor instance
-// descriptor of a standing cursor (ISO/IEC 9075-2:2023, 4.40.2). The rows
-// of an open cursor are a copy, so a change by another statement isn't visible
-// through it, and nothing is disallowed.
+// Cursor is the cursor declaration descriptor and also the cursor instance
+// descriptor of a standing cursor (ISO/IEC 9075-2:2023, 4.40.2). The rows of an
+// open cursor are a copy. Thus, a change by a different statement is not
+// visible through the cursor, and vsql does not disallow a change.
 //
 // ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, General Rules, 4
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 4
@@ -72,64 +73,68 @@ fn new_cursor_specification(query QueryExpression, updatability UpdatabilityClau
 struct Cursor {
 	name string
 	hold bool
-	// scroll is true for a SCROLL cursor, which can be fetched in any direction
-	// (see FetchOrientation), rather than only NEXT.
+	// scroll is true for a SCROLL cursor. A FETCH of a SCROLL cursor can go in
+	// all directions (see FetchOrientation), not only NEXT.
 	scroll bool
 	query  QueryExpression
-	// params are the values of the dynamic parameters of the DECLARE CURSOR,
-	// which are used each time the cursor is opened. writes is true if the
+	// params are the values of the dynamic parameters of the DECLARE CURSOR.
+	// vsql uses them each time that it opens the cursor. writes is true if the
 	// query contains a NEXT VALUE FOR (see PreparedStmt.writes).
 	params map[string]Value
 	writes bool
 	// table is the table that a positioned DELETE or UPDATE changes, or none if
-	// the cursor isn't updatable. If update_columns isn't empty, only those
-	// columns can be changed by a positioned UPDATE. sort_columns can't be changed
-	// by a positioned UPDATE (see DeclareCursor.sort_columns).
+	// the cursor is not updatable. If update_columns is not empty, a positioned
+	// UPDATE can change only those columns. A positioned UPDATE cannot change
+	// sort_columns (see DeclareCursor.sort_columns).
 	table          ?Identifier
 	update_columns []string
 	sort_columns   []string
-	// base_table is the table that a positioned DELETE or UPDATE changes in the
-	// end, which is the base table of table when it's a view (see
+	// base_table is the table that a positioned DELETE or UPDATE changes at the
+	// end. If table is a view, this is the base table of the view (see
 	// updatable_view).
 	base_table Identifier
 mut:
-	// While the cursor is open, rows are all of the rows of the result (they
-	// are found when it's opened) and position is the current row, which is -1
-	// before the first row, and rows.len after the last row. on_row is false
-	// when the cursor isn't positioned on a row, including after the current
-	// row is deleted (then it's before the next row, see Cursor.move).
+	// When the cursor is open, these fields are set:
+	//
+	// - rows are all of the rows of the result. vsql finds them when it opens
+	//   the cursor.
+	// - position is the current row. It is -1 before the first row, and
+	//   rows.len after the last row.
+	// - on_row is false when the cursor is not on a row. This is also true
+	//   after a DELETE of the current row (then the cursor is before the next
+	//   row, see Cursor.move).
 	is_open bool
 	columns Columns
 	// isolation_level is the isolation level of the SQL-transaction that opened
-	// the cursor. A holdable cursor that's still open needs the same one (see
-	// Connection.check_held_cursors).
+	// the cursor. A holdable cursor that is still open needs the same isolation
+	// level (see Connection.check_held_cursors).
 	isolation_level IsolationLevel
 	rows            []Row
 	position        int
 	on_row          bool
-	// fetched is true if a FETCH has been executed in the current transaction.
-	// A holdable cursor must be fetched in a transaction before its current row
-	// can be changed (ISO/IEC 9075-2:2023, 15.6, General Rules, 7).
+	// fetched is true after a FETCH of the cursor in the current transaction.
+	// A positioned DELETE or UPDATE of a holdable cursor needs a FETCH in the
+	// same transaction first (ISO/IEC 9075-2:2023, 15.6, General Rules, 7).
 	fetched bool
-	// row_states has what has happened to each of rows since the cursor was
-	// opened (see Connection.note_row_changes).
+	// row_states tells what occurred to each row in rows after vsql opened the
+	// cursor (see Connection.note_row_changes).
 	row_states []CursorRowState
 }
 
-// CursorRowState is what has happened to a row of an open cursor. The row
-// itself (in Cursor.rows) has the id and tid of the current version of the row
-// in the table.
+// CursorRowState tells what occurred to a row of an open cursor. The row (in
+// Cursor.rows) has the id and tid of the current version of the row in the
+// table.
 struct CursorRowState {
 mut:
-	// changed is true if the row was changed by a statement other than a
-	// positioned DELETE or UPDATE of this cursor.
+	// changed is true if a statement changed the row, and the statement is not
+	// a positioned DELETE or UPDATE of this cursor.
 	changed bool
-	// positioned is true if the row was changed by a positioned DELETE or UPDATE
-	// of this cursor.
+	// positioned is true if a positioned DELETE or UPDATE of this cursor
+	// changed the row.
 	positioned bool
-	// deleted is true if the row is gone. Another row can get the same id, by
-	// having the same PRIMARY KEY, but it isn't this row. changed is false if
-	// the row was deleted through this cursor.
+	// deleted is true if the row is not in the table now. A different row with
+	// the same PRIMARY KEY gets the same id, but it is not this row. changed is
+	// false if a DELETE through this cursor removed the row.
 	deleted bool
 }
 
@@ -140,8 +145,8 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 		return sqlstate_42p03(stmt.name)
 	}
 
-	// The query is planned to find any errors (such as a table that doesn't
-	// exist) before the cursor is declared.
+	// Plan the query to find errors (such as a table that does not exist)
+	// before vsql declares the cursor.
 	conn.open_read_connection()!
 	defer {
 		conn.release_read_connection()
@@ -150,9 +155,15 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 	plan := create_plan(stmt.query, params, mut conn)!
 	simply_updatable := stmt.simply_updatable(plan, params, mut conn)!
 
-	// A cursor is updatable if it's FOR UPDATE, or if it has no <updatability
-	// clause>, isn't SCROLL, has no ORDER BY, and the query is simply updatable.
-	// A SCROLL cursor that's FOR UPDATE is updatable (F832). The columns of
+	// A cursor is updatable if it is FOR UPDATE. A cursor is also updatable if
+	// all of these are true:
+	//
+	// - It has no <updatability clause>.
+	// - It is not SCROLL.
+	// - It has no ORDER BY.
+	// - The query is simply updatable.
+	//
+	// A SCROLL cursor that is FOR UPDATE is updatable (F832). The columns of
 	// FOR UPDATE OF must be in the table.
 	//
 	// ISO/IEC 9075-2:2023, 14.3, <cursor specification>, Syntax Rules, 4 to 9
@@ -201,11 +212,14 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 	return new_result_msg('DECLARE CURSOR', elapsed_parse, t.elapsed())
 }
 
-// simply_updatable is true if the query is a simply updatable <query
-// specification>, which can be changed through the cursor. It must select from
-// one table, without grouping (or an aggregate function) or DISTINCT. Each item
-// of the select list must be a different column of the table, and a subquery in
-// the WHERE can't read the table.
+// simply_updatable is true if the query is a simply updatable
+// <query specification>, which a positioned DELETE or UPDATE can change:
+//
+// - It must select from one table.
+// - It cannot have a GROUP BY, an aggregate function, DISTINCT, OFFSET or
+//   FETCH FIRST.
+// - Each item of the select list must be a different column of the table.
+// - A subquery in the WHERE cannot read the table.
 //
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 22 to 27
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 7 and 9
@@ -246,8 +260,9 @@ fn (stmt DeclareCursor) simply_updatable(plan Plan, params map[string]Value, mut
 }
 
 // has_only_distinct_columns is true if each item of the select list is a column
-// reference, and no column is referenced more than once. A qualified asterisk
-// is every column of the only table, so it can't be used with another item.
+// reference, and each column is in the select list only one time. A qualified
+// asterisk is all of the columns of the only table. Thus, it cannot be in the
+// select list with a different item.
 //
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 22.b, 23.a and 25.c
 fn (e QuerySpecification) has_only_distinct_columns() bool {
@@ -280,10 +295,11 @@ fn (e QuerySpecification) has_only_distinct_columns() bool {
 }
 
 // tables_of_subqueries returns the id of each table that a subquery of a simply
-// updatable query reads, however deeply it's nested (such as in a join or in a
-// derived table of the subquery). The query is planned again because that's the
-// only way to reach them, and without the ORDER BY because only the WHERE counts,
-// which is the only other place in the query that a subquery could be.
+// updatable query reads, at all levels (for example, in a join or in a derived
+// table of the subquery). vsql plans the query again, because this is the only
+// method to find these tables. The plan does not have the ORDER BY, because
+// only the WHERE is important. The WHERE is the only other part of the query
+// that can contain a subquery.
 //
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 25.d
 fn (mut conn Connection) tables_of_subqueries(query QuerySpecification, params map[string]Value) ![]string {
@@ -328,21 +344,24 @@ fn (stmt DeclareCursor) column_names(table_name Identifier, mut conn Connection)
 		return view.columns
 	}
 
-	// create_plan has already found the table.
+	// create_plan found the table.
 	return conn.catalog_for(table_name).storage.table(table_name.storage_id()).column_names()
 }
 
 // sort_columns returns the columns of the table of an updatable cursor that are
-// generally underlying columns of a sort key. That's every column identified by
-// a column reference in the sort key, even inside of a subquery, but not a column
-// of another table that has the same name. A correlation name can rename the
-// columns. A sort key without a column reference has no underlying columns, so
-// "ORDER BY 1" doesn't use any (it isn't the first column of the result).
+// "generally underlying columns" of a sort key:
 //
-// A sort key that's only a name is the column of the result with that name
-// (#332), so the columns of that <derived column> are included. A column of the
-// table with the same name is also included, because that's what the rows are
-// actually ordered by until then.
+// - Each column that a column reference in the sort key identifies, also in a
+//   subquery. A column of a different table with the same name is not one.
+// - A correlation name can rename the columns.
+// - A sort key without a column reference has no underlying columns. Thus,
+//   "ORDER BY 1" does not use a column (it is not the first column of the
+//   result).
+//
+// A sort key that is only a name is the column of the result with that name
+// (#332). Thus, the columns of that <derived column> are in the list. vsql
+// also puts a column of the table with the same name in the list. The standard
+// does not require this, because the alias hides that column.
 //
 // ISO/IEC 9075-2:2023, 6.29, <value expression>, Syntax Rules, 6
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 5
@@ -359,9 +378,9 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 		conn.correlated_columns = map[string][]string{}
 	}
 
-	// The tables are planned again because they aren't kept in the plan. This also
-	// finds where the columns of a correlation name come from. Nothing that's
-	// compiled by this (such as the WHERE) is a sort key.
+	// Plan the tables again, because the plan does not keep them. This also
+	// finds the source of the columns of a correlation name. This does not
+	// compile a sort key (it compiles the WHERE, for example).
 	_, tables := create_basic_plan(stmt.query.body, params, mut conn, true, Correlation{})!
 	conn.collected_columns = map[string]bool{}
 
@@ -371,8 +390,8 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 		tables: tables
 	}
 	for spec in stmt.query.order {
-		// A name that's only the alias of a column of the result isn't a column of
-		// the table.
+		// A name that is only the alias of a column of the result is not a
+		// column of the table.
 		is_alias := stmt.compile_result_column(spec, mut c)!
 		spec.expr.compile(mut c) or {
 			if !is_alias || err !is SQLState42703 {
@@ -392,14 +411,14 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 		}.id() in conn.collected_columns)
 	}
 
-	// create_plan has already found the table.
+	// create_plan found the table.
 	table := conn.catalog_for(table_name).storage.table(table_name.storage_id())
 
 	return table.columns.filter(it.name.id() in conn.collected_columns).map(it.name.sub_entity_name)
 }
 
-// compile_result_column compiles the <derived column> that a sort key is the
-// name of, if any. It returns true when there's one.
+// compile_result_column compiles the <derived column> with the name of the sort
+// key, if there is one. It returns true when it finds one.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26.d.ii
 fn (stmt DeclareCursor) compile_result_column(spec SortSpecification, mut c Compiler) !bool {
@@ -422,8 +441,8 @@ fn (stmt DeclareCursor) compile_result_column(spec SortSpecification, mut c Comp
 }
 
 // collect_column adds the column that a column reference identifies to the
-// collected columns. It's in the innermost query that has a column with the
-// name, see Identifier.compile_column.
+// collected columns. The column is in the innermost query that has a column
+// with the name (see Identifier.compile_column).
 fn (mut conn Connection) collect_column(e Identifier, tables map[string]&Table) {
 	mut scopes := conn.subquery_scopes.map(it.tables)
 	scopes << tables
@@ -438,9 +457,9 @@ fn (mut conn Connection) collect_column(e Identifier, tables map[string]&Table) 
 	}
 }
 
-// collect_column_id adds a column, and the columns that it comes from if it's a
-// column of a correlation name. A subquery can use the same correlation name, so
-// there can be more than one, and they can refer to each other.
+// collect_column_id adds a column. If it is a column of a correlation name, it
+// also adds the source columns. A subquery can use the same correlation name.
+// Thus, there can be more than one source, and they can refer to each other.
 fn (mut conn Connection) collect_column_id(id string) {
 	if id !in conn.collected_columns {
 		conn.collected_columns[id] = true
@@ -454,7 +473,7 @@ fn (stmt DeclareCursor) explain(mut _ Connection, _ map[string]Value, _ time.Dur
 	return sqlstate_42601('Cannot EXPLAIN DECLARE CURSOR')
 }
 
-// cursor returns the cursor that has been declared with the name.
+// cursor returns the declared cursor with the name.
 //
 // ISO/IEC 9075-2:2023, 14.4, <open statement>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 14.5, <fetch statement>, Syntax Rules, 3
@@ -513,8 +532,8 @@ pub fn (mut p PreparedStmt) open_cursor(name string, hold bool, params map[strin
 		...p
 		stmt: OpenStatement{name}
 	}
-	// A cursor that couldn't be opened (or was closed by the end of the
-	// transaction) isn't declared, so the name can be used again.
+	// Remove a cursor that did not open (or that the end of the transaction
+	// closed), so that a new cursor can use the name.
 	open_stmt.query(params) or {
 		p.c.remove_cursor(name)
 		return err
@@ -584,10 +603,10 @@ fn (mut cursor Cursor) close() {
 	cursor.on_row = false
 }
 
-// current_row is the row of the table that the cursor is positioned on, for a
+// current_row returns the cursor, which is on the current row, for a
 // positioned DELETE or UPDATE of table_name. The cursor must be updatable, and
-// table_name must be its table. A holdable cursor must have been fetched in
-// the current transaction.
+// table_name must be its table. A holdable cursor needs a FETCH in the current
+// transaction.
 //
 // ISO/IEC 9075-2:2023, 14.8, <delete statement: positioned>, Syntax Rules, 4 and 6
 // ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>, Syntax Rules, 4 and 6
@@ -612,9 +631,9 @@ fn (mut conn Connection) current_row(name string, table_name Identifier) !&Curso
 		return sqlstate_24000(name, 'cursor ${name} has not been fetched in this transaction')
 	}
 
-	// The SQL/CLI can scroll back to a row that was deleted through the cursor.
-	// Another statement deleting the row isn't an exception, it's a warning (see
-	// note_row_changes).
+	// The SQL/CLI can scroll back to a row that a DELETE through the cursor
+	// removed. If a different statement deleted the row, it is not an
+	// exception, but a warning (see note_row_changes).
 	state := cursor.row_states[cursor.position]
 	if state.deleted && !state.changed {
 		return sqlstate_24000(name, 'the current row of cursor ${name} has been deleted')
@@ -623,13 +642,13 @@ fn (mut conn Connection) current_row(name string, table_name Identifier) !&Curso
 	return cursor
 }
 
-// current_rows returns the row in rows that the cursor (if any) is positioned
-// on. A positioned DELETE or UPDATE is a searched one that only changes that
-// row, which is none if the row has been deleted.
+// current_rows returns the row in rows that the cursor (if there is one) is on.
+// A positioned DELETE or UPDATE is a searched one that changes only that row.
+// If a statement deleted the row, there is no row.
 //
-// A row is identified by its id rather than its values (which is
-// implementation-dependent), so a row that another statement has updated is
-// still found, and is changed.
+// vsql identifies a row by its id, not by its values (the standard lets each
+// implementation decide this). Thus, vsql finds and changes a row that a
+// different statement updated.
 //
 // ISO/IEC 9075-2:2023, 15.6, Effect of a positioned delete, General Rules, 9
 // ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 16
@@ -654,22 +673,27 @@ fn (conn &Connection) has_open_cursor() bool {
 	return false
 }
 
-// note_row_changes is called once a statement can no longer fail, with the rows
-// of table that it identified (rows) and the rows that it deleted or replaced
-// (changes, since an UPDATE doesn't write a row that has the same values).
-// current_of is the cursor of a positioned DELETE or UPDATE, or none for a
-// searched DELETE or UPDATE and for the rows of a referential action.
+// A statement calls note_row_changes when it cannot fail after that. rows are
+// the rows of table that the statement identified. changes are the rows that it
+// deleted or replaced (an UPDATE does not write a row that has the same
+// values). current_of is the cursor of a positioned DELETE or UPDATE. It is
+// none for a searched DELETE or UPDATE, and for the rows of a referential
+// action.
 //
-// A warning (cursor operation conflict) is raised when a positioned statement
-// changes a row that was changed, while the cursor is open, by another
-// statement. That's found by what this function records, and by the tid of the
-// row for a transaction of another connection. It's also raised when any other
-// statement changes a row that was changed by a positioned statement of some
-// open cursor. The cursors of another connection aren't known, so this can't
-// be raised for them. A row that was deleted through the cursor can't be changed
-// by a later statement, so it never causes a warning in that direction. A
-// referential action isn't one of the statements that 15.5 and 15.6 name, but
-// it's a change by another statement all the same.
+// vsql raises the warning 01001 (cursor operation conflict) when:
+//
+// - A positioned statement changes a row, and a different statement changed
+//   that row while the cursor was open. vsql finds this from the records of
+//   this function, and from the tid of the row for a transaction of a
+//   different connection.
+// - A different statement changes a row, and a positioned statement of an
+//   open cursor changed that row.
+//
+// vsql does not know the cursors of a different connection, so it cannot raise
+// the warning for them. A later statement cannot change a row that a DELETE
+// through the cursor removed. Thus, that row never causes the second case.
+// 15.6 and 15.7 do not name a referential action, but it is a change by a
+// different statement.
 //
 // ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, General Rules, 9
 // ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 8
@@ -686,7 +710,7 @@ fn (mut conn Connection) note_row_changes(table Table, rows []Row, changes []Row
 		}
 	}
 
-	// The rows are only looked for in the open cursors.
+	// Look for the rows only in the open cursors.
 	if rows.len == 0 || !conn.has_open_cursor() {
 		return
 	}
@@ -722,7 +746,8 @@ fn (mut conn Connection) note_row_changes(table Table, rows []Row, changes []Row
 			}
 
 			// The rows of the cursor follow the row, so that a change to a
-			// PRIMARY KEY doesn't lose it, even if two rows swap their keys.
+			// PRIMARY KEY does not lose it. This is also true when two rows
+			// swap their keys.
 			change := changed[id] or { continue }
 			if change.is_delete {
 				cursor.row_states[i].deleted = true
@@ -743,17 +768,20 @@ fn (mut conn Connection) note_row_changes(table Table, rows []Row, changes []Row
 	}
 }
 
-// ModuleCursor is a <declare cursor> in an SQL-client module. Each SQL-session
-// has a CLI statement for the cursor, with the cursor name (sql_name is the
-// name as a delimited identifier, for SQLSetCursorName), which is opened by
-// an OPEN with the query. The host parameters of the query are the host
-// parameters of the procedure that opens it. index is the position of the
-// cursor in the module, and degree is the number of columns of the query, or
-// -1 if it isn't known until it's opened. The cursor instance of an
-// SQL-session is closed until it's opened.
+// ModuleCursor is a <declare cursor> in an SQL-client module:
 //
-// A <dynamic declare cursor> has the name of a prepared statement instead of a
-// query, which is its origin.
+// - Each SQL-session has a CLI statement for the cursor, with the cursor name.
+//   An OPEN executes the query on the CLI statement. sql_name is the name as a
+//   delimited identifier, for SQLSetCursorName.
+// - The host parameters of the query are the host parameters of the procedure
+//   that opens it.
+// - index is the position of the cursor in the module.
+// - degree is the number of columns of the query, or -1 if vsql cannot know it
+//   before the OPEN.
+// - The cursor instance of an SQL-session is closed until an OPEN.
+//
+// A <dynamic declare cursor> has the name of a prepared statement (statement),
+// not a query. That prepared statement is its origin.
 //
 // ISO/IEC 9075-2:2023, 20.15, <dynamic declare cursor>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 20.15, <dynamic declare cursor>, General Rules, 1
@@ -772,16 +800,17 @@ struct ModuleCursor {
 	features []string
 }
 
-// begin is begin for a statement of the cursor, which is also the cursor of any
-// invalid cursor state that the statement raises.
+// begin returns the start of the C function of a statement of the cursor (see
+// begin). It also sets the cursor name of the diagnostics area to this cursor,
+// for an invalid cursor state that the statement raises.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 4.i
 fn (cursor ModuleCursor) begin(command_function string, code int) string {
 	return begin(command_function, code) + '  vsql_m_da.cursor_name = ${c_string(cursor.name)};\n'
 }
 
-// declare_module_cursor reads the <declare cursor> of a module. It's parsed
-// with a "?" for each host parameter, to find any syntax errors.
+// declare_module_cursor reads the <declare cursor> of a module. It parses the
+// text with a "?" for each host parameter, to find syntax errors.
 fn declare_module_cursor(text string, index int) !ModuleCursor {
 	tokens := tokenize(text)!
 	if tokens.any(it.token == token_operator_question_mark) {
@@ -789,8 +818,8 @@ fn declare_module_cursor(text string, index int) !ModuleCursor {
 	}
 
 	// A <dynamic declare cursor> is FOR a <statement name>, which is one
-	// identifier. Its <cursor properties> are found by parsing it with a query
-	// instead.
+	// identifier. To find its <cursor properties>, vsql parses it with a query
+	// in place of the name.
 	//
 	// ISO/IEC 9075-2:2023, 20.15, <dynamic declare cursor>, General Rules, 1.e
 	// ISO/IEC 9075-2:2023, 20.15, <dynamic declare cursor>, Conformance Rules, 1
@@ -809,7 +838,7 @@ fn declare_module_cursor(text string, index int) !ModuleCursor {
 	text_sql, _ := replace_host_parameters(declaration_text, fn (_ string) !string {
 		return '?'
 	})!
-	// The text starts with DECLARE, so it's a <declare cursor> if it parses.
+	// The text starts with DECLARE, so it is a <declare cursor> if it parses.
 	stmt, mut features := parse_module_sql(text_sql)!
 	declaration := stmt as DeclareCursor
 	if statement != '' {
@@ -834,10 +863,10 @@ fn declare_module_cursor(text string, index int) !ModuleCursor {
 	}
 }
 
-// cursor_specification is the text after the first FOR (that isn't in a
-// delimited identifier or a comment) of a <declare cursor>, which is the
-// query, including any <updatability clause> (the SQL/CLI opens a cursor with
-// one, see PreparedStmt.open_cursor). There can't be a literal before it.
+// cursor_specification returns the text after the first FOR of a
+// <declare cursor> that is not in a delimited identifier or a comment. This is
+// the query, with its <updatability clause> (the SQL/CLI opens a cursor with
+// it, see PreparedStmt.open_cursor). A literal cannot come before the FOR.
 fn cursor_specification(text string) !string {
 	cs := text.runes()
 	mut i := 0
@@ -862,8 +891,8 @@ fn cursor_specification(text string) !string {
 	return cs[i..].string()
 }
 
-// find_module_cursor is the cursor with the name, in the cursors that are
-// declared before the procedure.
+// find_module_cursor returns the cursor with the name, from the cursors that
+// the module declares before the procedure.
 //
 // ISO/IEC 9075-2:2023, 13.1, <SQL-client module definition>, Syntax Rules, 11 and 12
 fn find_module_cursor(cursors []ModuleCursor, name string, p ExternallyInvokedProcedure) !ModuleCursor {
@@ -881,15 +910,15 @@ fn (mut t ModuleTokens) module_cursor(p ExternallyInvokedProcedure, cursors []Mo
 	return find_module_cursor(cursors, t.identifier('cursor name')!, p)
 }
 
-// end_of_statement checks that there's nothing after the statement.
+// end_of_statement checks that there is nothing after the statement.
 fn (t ModuleTokens) end_of_statement(p ExternallyInvokedProcedure) ! {
 	if t.pos < t.tokens.len {
 		return sqlstate_42601('procedure ${p.name}: unexpected${t.near()}')
 	}
 }
 
-// declare_cursor is a <declare cursor>, which is only in a module or embedded
-// SQL (V105-01).
+// declare_cursor is a <declare cursor>. Outside of a module or embedded SQL,
+// it is not in the standard (V108-01).
 fn (mut p Parser) declare_cursor() !Stmt {
 	p.expect(token_declare)!
 	name := p.cursor_name()!
@@ -908,9 +937,10 @@ fn (mut p Parser) declare_cursor() !Stmt {
 	return Stmt(new_declare_cursor(name, properties, query, updatability))
 }
 
-// cursor_properties is the <cursor properties> of a <declare cursor>, which
-// end with CURSOR and a <cursor holdability>. A <cursor scrollability> is
-// flagged with F438, and WITHOUT HOLD with T551.
+// cursor_properties is the <cursor properties> of a <declare cursor>: an
+// optional <cursor scrollability>, CURSOR and an optional
+// <cursor holdability>. A <cursor scrollability> is flagged with F438, and
+// WITHOUT HOLD is flagged with T551.
 //
 // ISO/IEC 9075-2:2023, 14.2, <cursor properties>
 // ISO/IEC 9075-2:2023, 14.2, <cursor properties>, Conformance Rules, 4

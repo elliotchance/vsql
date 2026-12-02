@@ -1,10 +1,10 @@
 /* section cursors */
 /*
  * The cursors of the module (14.1). Each SQL-connection has a CLI statement for
- * each cursor that has been opened in it, with the cursor name, so that a
- * positioned DELETE or UPDATE (14.8, 14.13) can change its current row.
- * vsql_m_cursors is the CLI statements of the cursors of this module in c, or
- * NULL if there isn't enough memory.
+ * each cursor that an OPEN opened in it. The CLI statement has the cursor name,
+ * so that a positioned DELETE or UPDATE (14.8, 14.13) can change its current
+ * row. vsql_m_cursors returns the CLI statements of the cursors of this module
+ * in c, or NULL if there is not sufficient memory.
  */
 static SQLHSTMT *vsql_m_cursors(struct vsql_m_connection *c) {
   struct vsql_m_cursors *m;
@@ -37,11 +37,10 @@ static SQLHSTMT *vsql_m_cursors(struct vsql_m_connection *c) {
 
 /* section cursor */
 /*
- * vsql_m_cursor is the CLI statement of cursor i in the current
- * SQL-connection. It's allocated (with the name and holdability of the cursor)
- * the first time that the cursor is opened, so for a FETCH or CLOSE (when name
- * is NULL) a cursor that has never been opened is an exception condition:
- * invalid cursor state.
+ * vsql_m_cursor returns the CLI statement of cursor i in the current
+ * SQL-connection. The first OPEN of the cursor allocates it, with the name and
+ * holdability of the cursor. Thus, a FETCH or CLOSE (when name is NULL) of a
+ * cursor that was never open is an exception condition: invalid cursor state.
  */
 static SQLHSTMT vsql_m_cursor(char *sqlstate, int i, const char *name,
                               int hold) {
@@ -88,11 +87,11 @@ static SQLHSTMT vsql_m_cursor(char *sqlstate, int i, const char *name,
 
 /* section open */
 /*
- * vsql_m_open_cursor opens cursor i (15.1), by executing its query. A cursor
- * that's already open is an invalid cursor state (from libvsql). If the query
- * fails, the cursor isn't open, so the CLI statement is freed, otherwise a
- * FETCH would be a function sequence error, instead of an invalid cursor
- * state.
+ * vsql_m_open_cursor opens cursor i (15.1): it executes the query of the
+ * cursor. A cursor that is already open is an invalid cursor state (from
+ * libvsql). If the query fails, the cursor is not open, so this frees the CLI
+ * statement. If not, a FETCH gives a function sequence error, not an invalid
+ * cursor state.
  */
 static void vsql_m_open_cursor(char *sqlstate, int i, const char *name,
                                int hold, const char *sql, int n,
@@ -110,8 +109,8 @@ static void vsql_m_open_cursor(char *sqlstate, int i, const char *name,
 /* section fetch */
 /*
  * vsql_m_fetch moves cursor i to the next row and assigns its values to the
- * targets (15.3). It returns 1 if the values were assigned. After the last row
- * there's no data.
+ * targets (15.3). It returns 1 if it assigned the values. After the last row,
+ * the result is no data.
  */
 static int vsql_m_fetch(char *sqlstate, int i, int m,
                         struct vsql_m_target *targets) {
@@ -125,9 +124,11 @@ static int vsql_m_fetch(char *sqlstate, int i, int m,
   }
 
   /*
-   * The number of columns is only different from the number of targets when
-   * the select list has an asterisk: dynamic SQL error — using clause does not
-   * match target specifications.
+   * The number of columns can be different from the number of targets only
+   * when the module does not know the degree of the query (see
+   * ModuleCursor.degree). For example, the select list has an asterisk, or the
+   * cursor is a <dynamic declare cursor>. Then the result is: dynamic SQL
+   * error — using clause does not match target specifications.
    */
   rc = SQLFetch(stmt);
   if (rc == SQL_SUCCESS || rc == SQL_SUCCESS_WITH_INFO) {

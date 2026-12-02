@@ -6,6 +6,7 @@ import time
 //
 // This file contains CLOSE, which closes a cursor.
 
+// CloseStatement is a <close statement>.
 struct CloseStatement {
 	name string
 }
@@ -42,8 +43,8 @@ fn (mut t ModuleTokens) close_statement(p ExternallyInvokedProcedure, cursors []
 		'  vsql_m_close_cursor(SQLSTATE, ${cursor.index});\n'}
 }
 
-// close_statement is a <close statement>, which is only in a module or embedded
-// SQL (V105-04).
+// close_statement is a <close statement>. Outside of a module or embedded SQL,
+// it is not in the standard (V111-01).
 fn (mut p Parser) close_statement() !Stmt {
 	p.expect(token_close)!
 	name := p.cursor_name()!

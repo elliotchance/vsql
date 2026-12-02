@@ -4,14 +4,17 @@ module vsql
 //
 // This file contains SELECT ... INTO, which reads the values of one row.
 //
-// It's only in an SQL-client module, where each target is a host parameter, so
-// it's compiled into C that executes the query with libvsql and gets the
-// values of the row with SQLGetData.
+// It is only in an SQL-client module, where each target is a host parameter.
+// Thus, vsql compiles it into C that executes the query with libvsql and gets
+// the values of the row with SQLGetData.
 
 // split_select_into splits a statement that starts with SELECT, and has an INTO
-// that isn't in parentheses, into the <query specification> (without INTO and
-// the <select target list>) and the <select target list>. The targets are
-// empty for any other statement.
+// that is not in parentheses, into two parts:
+//
+// - The <query specification>, without INTO and the <select target list>.
+// - The <select target list>.
+//
+// For all other statements, the targets are empty.
 fn split_select_into(text string) !(string, string) {
 	cs := text.runes()
 	mut depth := 0
@@ -28,7 +31,7 @@ fn split_select_into(text string) !(string, string) {
 		} else if cs[i] == `"` {
 			i = skip_delimited_identifier(cs, i)
 		} else if cs[i] == `:` {
-			// A host parameter name isn't a keyword.
+			// A host parameter name is not a keyword.
 			i++
 			for i < cs.len && is_identifier_char(cs[i], true) {
 				i++
@@ -68,7 +71,7 @@ fn split_select_into(text string) !(string, string) {
 }
 
 // SelectTarget is a <target specification> in the <select target list>. The
-// indicator is empty when there's no <indicator parameter>.
+// indicator is empty when there is no <indicator parameter>.
 struct SelectTarget {
 	parameter HostParameterDeclaration
 	indicator string
@@ -82,8 +85,8 @@ fn select_statement(query string, targets_text string, p ExternallyInvokedProced
 	text_sql, references := rewrite_host_parameters(query, p)!
 	stmt := parse_tokens(tokenize(text_sql)!, text_sql) or { return procedure_error(p, err) }
 
-	// The query must be a <query specification>, which can't have ORDER BY,
-	// OFFSET or FETCH. The statement starts with SELECT, so it's a query.
+	// The query must be a <query specification>, which cannot have ORDER BY,
+	// OFFSET or FETCH. The statement starts with SELECT, so it is a query.
 	//
 	// ISO/IEC 9075-2:2023, 14.7, <select statement: single row>, Syntax Rules, 4
 	query_expression := stmt as QueryExpression
@@ -95,8 +98,8 @@ fn select_statement(query string, targets_text string, p ExternallyInvokedProced
 	columns := select_list_degree((body as QuerySpecification).exprs)
 
 	// The number of elements in the <select list> must be the number of
-	// targets. A row type target has no C data type. With an asterisk, it's
-	// checked when the query is executed.
+	// targets. A row type target has no C data type. With an asterisk, vsql
+	// checks the number when it executes the query.
 	//
 	// ISO/IEC 9075-2:2023, 14.7, <select statement: single row>, Syntax Rules, 3.a and 3.b.i
 	if columns >= 0 && columns != targets.len {
@@ -139,8 +142,9 @@ fn bind_targets(targets []SelectTarget, p ExternallyInvokedProcedure, mut b Boun
 	return '  struct vsql_m_target vsql_m_t[${targets.len}] = {\n${elements.join(',\n')}};\n', assignments
 }
 
-// assign_targets calls the C function that assigns the targets (which returns
-// 1 if they were assigned), and then assigns the indicator parameters.
+// assign_targets returns the C that calls the C function that assigns the
+// targets (which returns 1 if it assigned them). Then the C assigns the
+// indicator parameters.
 fn assign_targets(call string, assignments string) string {
 	if assignments == '' {
 		return '  ${call};\n'
@@ -149,8 +153,8 @@ fn assign_targets(call string, assignments string) string {
 	return '  if (${call}) {\n${assignments}  }\n'
 }
 
-// select_list_degree is the number of columns of a <select list>, or -1 if it
-// has an asterisk.
+// select_list_degree returns the number of columns of a <select list>, or -1
+// if it has an asterisk.
 fn select_list_degree(exprs SelectList) int {
 	if exprs is []SelectSublist {
 		for e in exprs {
@@ -165,8 +169,9 @@ fn select_list_degree(exprs SelectList) int {
 	return -1
 }
 
-// select_target_list reads the <select target list>. Each <target
-// specification> is a host parameter, with an optional <indicator parameter>.
+// select_target_list reads the <select target list>. Each
+// <target specification> is a host parameter, with an optional
+// <indicator parameter>.
 //
 // ISO/IEC 9075-2:2023, 14.7, <select statement: single row>, Syntax Rules, 1
 fn select_target_list(text string, p ExternallyInvokedProcedure) ![]SelectTarget {
@@ -179,11 +184,11 @@ fn select_target_list(text string, p ExternallyInvokedProcedure) ![]SelectTarget
 	return targets
 }
 
-// target_list reads a list of <target specification>s (after INTO) or <using
-// argument>s (after USING), each of which is a host parameter with an optional
-// <indicator parameter>. A target after INTO is an output host parameter (and
-// also an input host parameter if it's in a <value specification> too). A
-// target can't be a column reference.
+// target_list reads a list of <target specification>s (after INTO) or
+// <using argument>s (after USING). Each one is a host parameter with an
+// optional <indicator parameter>. A target after INTO is an output host
+// parameter. It is also an input host parameter if a <value specification>
+// also contains it. A target cannot be a column reference.
 //
 // ISO/IEC 9075-2:2023, 9.8, Host parameter mode determination, Syntax Rules, 3.b.iii and 3.b.iv
 // ISO/IEC 9075-2:2023, 14.5, <fetch statement>, Syntax Rules, 1

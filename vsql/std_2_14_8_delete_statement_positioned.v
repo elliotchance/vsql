@@ -7,9 +7,10 @@ import time
 // This file contains DELETE ... WHERE CURRENT OF, which deletes the current row
 // of a cursor.
 
+// DeleteStatementPositioned is a <delete statement: positioned>.
 struct DeleteStatementPositioned {
 	table_name Identifier
-	// correlation_name is empty if there isn't one.
+	// correlation_name is empty if there is no correlation name.
 	correlation_name Identifier
 	cursor_name      string
 }
@@ -22,7 +23,7 @@ fn (stmt DeleteStatementPositioned) execute(mut conn Connection, params map[stri
 		current_of:       cursor
 	}.execute(mut conn, params, elapsed_parse)!
 
-	// The cursor is then before the next row, or after the last row.
+	// Then the cursor is before the next row, or after the last row.
 	//
 	// ISO/IEC 9075-2:2023, 15.6, Effect of a positioned delete, General Rules, 13
 	cursor.on_row = false
@@ -35,7 +36,8 @@ fn (stmt DeleteStatementPositioned) explain(mut _ Connection, _ map[string]Value
 }
 
 // target_correlation_name is the optional [ [ AS ] <correlation name> ] of the
-// target table of a DELETE or UPDATE. It's an empty Identifier without one.
+// target table of a DELETE or UPDATE. Without a correlation name, it is an
+// empty Identifier.
 //
 // ISO/IEC 9075-2:2023, 14.8, <delete statement: positioned>, Format
 // ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, Format

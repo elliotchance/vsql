@@ -2,8 +2,8 @@
 
 /* 6.40 GetParamData */
 
-/* There's no CALL statement, so it's always a function sequence error, before
- * or after a statement is executed. */
+/* There is no CALL statement. Thus, GetParamData always returns a function
+ * sequence error, before and after a statement executes. */
 UTEST_F(db, 6_40_get_param_data) {
   SQLINTEGER value, indicator;
 

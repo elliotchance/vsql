@@ -2,7 +2,7 @@
 
 /* 6.52 PutData */
 
-/* A number can't be given in pieces. */
+/* PutData cannot give a number in pieces. */
 UTEST_F(db, 6_52_put_data_pieces) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC, x = 1;
   SQLPOINTER p;
@@ -18,7 +18,7 @@ UTEST_F(db, 6_52_put_data_pieces) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY019");
 }
 
-/* A NULL can be given, but not in pieces. */
+/* PutData can give a NULL, but not in pieces. */
 UTEST_F(db, 6_52_put_data_null) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC;
   char s[10];
@@ -55,8 +55,8 @@ UTEST_F(db, 6_52_put_data_not_deferred) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
 }
 
-/* A piece can end with part of a character that the next piece completes,
- * but a string that isn't valid UTF-8 can't be given. */
+/* A piece can end with a part of a character, and the next piece completes
+ * the character. But a string that is not valid UTF-8 is an error. */
 UTEST_F(db, 6_52_put_data_partial_character) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC;
   char s[10];
@@ -87,8 +87,8 @@ UTEST_F(db, 6_52_put_data_partial_character) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07001");
 }
 
-/* A string can't be appended to a NULL, and its length can't be negative
- * (other than SQL_NTS). */
+/* PutData cannot add a string after a NULL. The length of a string cannot be
+ * negative (but it can be SQL_NTS). */
 UTEST_F(db, 6_52_put_data_after_null) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC;
   char s[10];

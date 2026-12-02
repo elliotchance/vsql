@@ -7,9 +7,9 @@ import vsql
 // The codes for SQL data types (Table 6 and Table 40) and application data
 // types (Table 7), and the C type for each (Table 45).
 
-// SQLInteger is SQLINTEGER in libvsql.h, the C type for an SQL INTEGER. Table 45
-// says it's a C long, but that's 64 bits on macOS and Linux and 32 bits on
-// Windows, so libvsql.h makes it 32 bits everywhere.
+// SQLInteger is SQLINTEGER in libvsql.h, the C type for an SQL INTEGER. Table
+// 45 makes it a C long. But a C long has 64 bits on macOS and Linux, and 32
+// bits on Windows. Thus, libvsql.h makes it 32 bits on all platforms.
 type SQLInteger = i32
 
 const sql_char = i16(1)
@@ -28,15 +28,15 @@ const sql_bigint = i16(25)
 const sql_blob = i16(30)
 const sql_clob = i16(40)
 
-// DECFLOAT isn't in SQL/CLI 2003, so it has the code for DECFLOAT in dynamic
-// SQL (ISO/IEC 9075-2:2023, 20.1, Description of SQL descriptor areas, Table
-// 30), which isn't used by any other type in SQL/CLI.
+// DECFLOAT is not in SQL/CLI 2003. Thus, it has the code for DECFLOAT in
+// dynamic SQL (ISO/IEC 9075-2:2023, 20.1, Description of SQL descriptor areas,
+// Table 30). No other type in SQL/CLI uses this code.
 const sql_decfloat = i16(26)
 
-// BINARY and BINARY VARYING aren't in SQL/CLI 2003 either, so they have their
-// codes in dynamic SQL (the same Table 30). The C data type of each is an array
-// of octets (unsigned char) with a length, like a BINARY LARGE OBJECT in
-// SQL/CLI (Table 45).
+// BINARY and BINARY VARYING are also not in SQL/CLI 2003. Thus, they have
+// their codes in dynamic SQL (the same Table 30). The C data type of each is an
+// array of octets (unsigned char) with a length, as for a BINARY LARGE OBJECT
+// in SQL/CLI (Table 45).
 const sql_binary = i16(60)
 const sql_varbinary = i16(61)
 const sql_blob_locator = i16(31)
@@ -54,9 +54,9 @@ const sql_null_data = -1
 const sql_no_nulls = i16(0)
 const sql_nullable = i16(1)
 
-// data_type_code is the code for the data type of a column, with the concise
-// code for datetime and interval types (Table 40 and Table 41, which are the
-// datetime interval code plus 90 or 100).
+// data_type_code is the code for the data type of a column. For a datetime or
+// an interval type, it is the concise code (Table 40 and Table 41). The concise
+// code is the datetime interval code, plus 90 or 100.
 fn data_type_code(typ vsql.Type) i16 {
 	return match typ.typ {
 		.is_bigint { sql_bigint }
@@ -84,10 +84,10 @@ fn data_type_code(typ vsql.Type) i16 {
 }
 
 // c_type returns the SQL type for an application data type, or none if the
-// type has no C data type in Table 45. A CHARACTER LARGE OBJECT is a CHARACTER
-// VARYING and every binary string type is a BINARY VARYING, since their C data
-// types are the same. An interval has no C data type, so it can only be
-// retrieved (or bound) as a character string.
+// type has no C data type in Table 45. A CHARACTER LARGE OBJECT becomes a
+// CHARACTER VARYING, and all binary string types become BINARY VARYING,
+// because their C data types are the same. An interval has no C data type.
+// Thus, you can get (or bind) an interval only as a character string.
 fn c_type(code i16) ?vsql.SQLType {
 	return match code {
 		sql_char, sql_clob { vsql.SQLType.is_varchar }
@@ -101,12 +101,15 @@ fn c_type(code i16) ?vsql.SQLType {
 	}
 }
 
-// cast_value is CAST ( SV AS TDT ). For SQL_CHAR the TDT is a CHARACTER VARYING
-// of the maximum length, and there's no maximum length so it's never truncated
-// here (the same for a binary string, which is a BINARY VARYING). A datetime,
-// interval or BOOLEAN can't be cast to a number, and a binary string can only
-// be cast to a binary string: dynamic SQL error — restricted data type
-// attribute violation.
+// cast_value is CAST ( SV AS TDT ), as a store assignment. For SQL_CHAR, TDT
+// is a CHARACTER VARYING of the maximum length. There is no maximum length, so
+// this function never truncates the value. The same is true for a binary
+// string, which is a BINARY VARYING.
+//
+// A datetime, an interval or a BOOLEAN can become only a character string. A
+// binary string can become only a binary string, and only a binary string can
+// become a binary string. If not, the error is 07006 (dynamic SQL error —
+// restricted data type attribute violation).
 //
 // ISO/IEC 9075-3:2003, 5.8, General Rules, 3.h.iii.1
 // ISO/IEC 9075-3:2003, 6.30, General Rules, 24.a
@@ -149,8 +152,8 @@ fn assign_number(value vsql.Value, typ vsql.SQLType, target voidptr) {
 	}
 }
 
-// c_type_size is the size in octets of the C type for typ (from c_type), which
-// is the size of each element of an array of them.
+// c_type_size is the size in octets of the C type for typ (from c_type). This
+// is also the size of each element of an array of that C type.
 fn c_type_size(typ vsql.SQLType) int {
 	return match typ {
 		.is_smallint { 2 }

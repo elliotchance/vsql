@@ -6,7 +6,7 @@ UTEST_F(db, 6_20_execute_not_prepared) {
   EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
 
-  /* ExecDirect doesn't leave a prepared statement. */
+  /* ExecDirect does not keep a prepared statement. */
   ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
             SQL_SUCCESS);
   EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_ERROR);
@@ -38,8 +38,8 @@ UTEST_F(db, 6_20_execute_diagnostics) {
             2);
 }
 
-/* A table is found again when the statement is executed, so one that's been
- * dropped since it was prepared is an error from Execute. */
+/* Execute finds the table again. Thus, if a table is dropped after Prepare,
+ * Execute returns an error. */
 UTEST_F(db, 6_20_execute_error) {
   SQLHSTMT stmt2;
 
@@ -53,8 +53,9 @@ UTEST_F(db, 6_20_execute_error) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42P01");
 }
 
-/* A failed execution doesn't replace the executed statement, so there's still
-   a row count (of the failed statement, which has no rows). */
+/* An execution that fails does not replace the executed statement. Thus,
+   there is still a row count (of the statement that failed, which has no
+   rows). */
 UTEST_F(db, 6_20_execute_failed_keeps_executed) {
   SQLINTEGER rows = 123;
 
@@ -72,7 +73,8 @@ UTEST_F(db, 6_20_execute_failed_keeps_executed) {
   EXPECT_EQ(rows, 0);
 }
 
-/* Nothing was executed before the failed execution, so there's no row count. */
+/* Before the execution that failed, no statement executed. Thus, there is no
+   row count. */
 UTEST_F(db, 6_20_execute_failed_first) {
   SQLINTEGER rows;
 

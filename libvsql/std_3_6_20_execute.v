@@ -2,7 +2,7 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.20, Execute
 //
-// Execute a prepared statement.
+// This file contains Execute, which executes a prepared statement.
 
 @[export: 'SQLExecute']
 fn sql_execute(statement_handle SQLInteger) i16 {
@@ -26,15 +26,15 @@ fn execute(mut stmt Stmt) !i16 {
 	stmt.diag.dynamic_function = stmt.prepared_function
 	stmt.diag.dynamic_function_code = stmt.prepared_function_code
 
-	// ISO/IEC 9075-3:2003, 6.20, Execute, General Rules, 3: there can't be
-	// an open cursor.
+	// ISO/IEC 9075-3:2003, 6.20, Execute, General Rules, 3: the statement
+	// must not have an open cursor.
 	if stmt.cursor != none {
 		return cli_error('24000', 'invalid cursor state')
 	}
 
-	// ISO/IEC 9075-3:2003, 6.20, Execute, General Rules, 4-8: P is executed
-	// with the values of its dynamic parameters. P only becomes the executed
-	// statement if it's successful, otherwise any statement that was already
-	// executed still is.
+	// ISO/IEC 9075-3:2003, 6.20, Execute, General Rules, 4-8: execute P with
+	// the values of its dynamic parameters. P becomes the executed statement
+	// only if it is successful. If not, the executed statement (if there is
+	// one) does not change.
 	return execute_statement(mut stmt, mut prepared)
 }

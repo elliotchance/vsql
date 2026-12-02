@@ -10,9 +10,9 @@ static SQLINTEGER key_member(SQLHSTMT stmt, SQLSMALLINT column) {
   return value;
 }
 
-/* KEY_TYPE is 1 (one) when the select list contains the primary key of the
- * result, and each column of it has a KEY_MEMBER of 1 (one). It's known once
- * the statement is prepared. */
+/* KEY_TYPE is 1 (one) when the select list has the primary key of the result.
+ * Then, each column of that key has a KEY_MEMBER of 1 (one). Prepare sets
+ * these values. */
 UTEST_F(db, 5_5_implicit_describe_key_type_primary_key) {
   SQLHSTMT stmt = utest_fixture->stmt;
   SQLHDESC ird = stmt_desc(stmt, SQL_ATTR_IMP_ROW_DESC);
@@ -54,7 +54,7 @@ UTEST_F(db, 5_5_implicit_describe_key_type_preferred_key) {
   EXPECT_EQ(key_member(stmt, 2), 1);
 }
 
-/* A key isn't known for a join, a grouped query, or a column that can be
+/* There is no known key for a join, a grouped query, or a column that can be
  * NULL. */
 UTEST_F(db, 5_5_implicit_describe_key_type_none) {
   SQLHSTMT stmt = utest_fixture->stmt;

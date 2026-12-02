@@ -2,10 +2,11 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.21, Fetch
 //
-// Fetch the next row of a cursor.
+// This file contains Fetch, which moves the cursor to the next rowset and puts
+// its rows into the bound targets.
 //
-// The next rowset (of ARRAY_SIZE rows from the ARD) is assigned to the bound
-// targets, see 5.8, "Implicit FETCH USING clause".
+// Fetch puts the next rowset (of ARRAY_SIZE rows from the ARD) into the bound
+// targets (see 5.8, "Implicit FETCH USING clause").
 
 @[export: 'SQLFetch']
 fn sql_fetch(statement_handle SQLInteger) i16 {
@@ -23,18 +24,16 @@ fn sql_fetch(statement_handle SQLInteger) i16 {
 	return fetch(mut stmt, sql_fetch_next, 0) or { stmt.diag.error(err) }
 }
 
-// fetch positions the cursor on a rowset (for FetchScroll, or NEXT for Fetch)
-// and assigns its rows to the bound targets.
+// fetch puts the cursor on a rowset (for FetchScroll, or NEXT for Fetch), and
+// puts the rows of the rowset into the bound targets.
 fn fetch(mut stmt Stmt, orientation i16, offset i64) !i16 {
-	// - 2. If there is no executed statement associated with S, then an
-	// exception condition is raised: CLI-specific condition — function sequence
-	// error.
+	// - 2. S must have an executed statement (HY010, CLI-specific condition —
+	// function sequence error).
 	if !stmt.executed {
 		return cli_error('HY010', 'function sequence error')
 	}
 
-	// - 3. If there is no open cursor associated with S, then an exception
-	// condition is raised: invalid cursor state.
+	// - 3. S must have an open cursor (24000, invalid cursor state).
 	if stmt.cursor == none {
 		return cli_error('24000', 'invalid cursor state')
 	}
@@ -45,7 +44,7 @@ fn fetch(mut stmt Stmt, orientation i16, offset i64) !i16 {
 	stmt.fetched = true
 	stmt.fetched_column = 0
 	if is_no_data {
-		// The position is unchanged by a RELATIVE 0 that has no rowset.
+		// A RELATIVE 0 that has no rowset does not change the position.
 		if !(orientation == sql_fetch_relative && offset == 0) {
 			stmt.rowset_start = start
 			stmt.rowset_len = 0
@@ -56,15 +55,15 @@ fn fetch(mut stmt Stmt, orientation i16, offset i64) !i16 {
 	stmt.rowset_start = start
 	stmt.rowset_len = len
 
-	// - 10, 13, 14. The cursor is positioned on the next rowset (see scroll),
-	// and its rows are assigned to the bound targets. The CURRENT OF POSITION
-	// is reset to the first row of the rowset (see
-	// 4.4.6, "Statement attributes").
+	// - 10, 13, 14. Put the cursor on the next rowset (see scroll), and put
+	// its rows into the bound targets. The CURRENT OF POSITION becomes the
+	// first row of the rowset again (see 4.4.6, "Statement attributes").
 	stmt.current_of_position = 1
 	stmt.position_cursor()
 
-	// - 14.a.iv. The bound targets are checked by 5.8, "Implicit FETCH USING
-	// clause". The cursor stays on the new rowset if one of them isn't valid.
+	// - 14.a.iv. 5.8, "Implicit FETCH USING clause", checks the bound
+	// targets. If a bound target is not valid, the cursor stays on the new
+	// rowset.
 	targets := bound_targets(stmt)!
 
 	return fetch_using(mut stmt, targets)

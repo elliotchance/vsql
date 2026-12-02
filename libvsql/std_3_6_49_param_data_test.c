@@ -51,8 +51,8 @@ UTEST_F(db, 6_49_param_data_not_deferred) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
 }
 
-/* While a parameter is deferred, the other statement routines can't be
- * used, until it's cancelled. */
+/* While a parameter is deferred, you cannot use the other statement routines,
+ * until Cancel cancels the statement. */
 UTEST_F(db, 6_49_param_data_sequence) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC, x;
   SQLPOINTER p;
@@ -83,7 +83,7 @@ UTEST_F(db, 6_49_param_data_sequence) {
   EXPECT_EQ(SQLParamData(utest_fixture->stmt, &p), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
 
-  /* An error doesn't end the statement, only Cancel does. */
+  /* An error does not end the statement. Only Cancel does. */
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
   EXPECT_EQ(SQLCancel(utest_fixture->stmt), SQL_SUCCESS);
@@ -107,7 +107,7 @@ UTEST_F(db, 6_49_param_data_cancel) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
 }
 
-/* The value of a string given with PutData doesn't end with part of a
+/* The value of a string from PutData does not end with a part of a
  * character. */
 UTEST_F(db, 6_49_param_data_partial_character) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC;
@@ -129,14 +129,14 @@ UTEST_F(db, 6_49_param_data_partial_character) {
   EXPECT_STREQ(s, "a");
 }
 
-/* A deferred parameter is cast to the type of its implementation parameter
- * descriptor. */
+/* ParamData casts a deferred parameter to the type in its implementation
+ * parameter descriptor. */
 UTEST_F(db, 6_49_param_data_cast) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC, x = 1;
   char s[10];
   SQLPOINTER p;
 
-  /* An INTEGER can't be cast to a DATE. */
+  /* A CAST cannot change an INTEGER to a DATE. */
   ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
                              SQL_INTEGER, SQL_TYPE_DATE, 0, 0, &x, sizeof(x),
                              &at_exec),
@@ -161,9 +161,9 @@ UTEST_F(db, 6_49_param_data_cast) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22018");
 }
 
-/* An exception condition before the last deferred parameter is done leaves
- * the deferred parameter number, so the statement is still waiting for it
- * until it's cancelled. */
+/* An exception condition before the last deferred parameter is complete
+ * keeps the deferred parameter number. Thus, the statement waits for the
+ * parameter until Cancel cancels the statement. */
 UTEST_F(db, 6_49_param_data_cast_failure_stays_deferred) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC;
   char s[10];
@@ -188,8 +188,8 @@ UTEST_F(db, 6_49_param_data_cast_failure_stays_deferred) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
 
-  /* The parameter value is still associated with the deferred parameter, so
-   * another piece is concatenated to it and the cast fails again. */
+  /* The deferred parameter still has its parameter value. Thus, PutData
+   * concatenates the next piece to it, and the cast fails again. */
   EXPECT_EQ(SQLPutData(utest_fixture->stmt, (SQLPOINTER) "1", SQL_NTS),
             SQL_SUCCESS);
   EXPECT_EQ(SQLParamData(utest_fixture->stmt, &p), SQL_ERROR);
@@ -202,8 +202,9 @@ UTEST_F(db, 6_49_param_data_cast_failure_stays_deferred) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
 }
 
-/* The deferred parameter number is removed before the statement is executed,
- * so an exception condition from executing it ends the statement. */
+/* ParamData removes the deferred parameter number before it executes the
+ * statement. Thus, an exception condition from the execution ends the
+ * statement. */
 UTEST_F(db, 6_49_param_data_execution_failure) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC, x = 0;
   SQLPOINTER p;
@@ -223,8 +224,8 @@ UTEST_F(db, 6_49_param_data_execution_failure) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
 }
 
-/* A descriptor of one connection can be the APD of a statement of another
- * connection, which doesn't stop the descriptor from being used. */
+/* A descriptor of one connection can be the APD of a statement of a different
+ * connection. You can still use the descriptor. */
 UTEST_F(db, 5_11_deferred_parameter_check_other_connection) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC, x;
   SQLSMALLINT n;
@@ -249,7 +250,7 @@ UTEST_F(db, 5_11_deferred_parameter_check_other_connection) {
             SQL_SUCCESS);
   EXPECT_EQ(n, 1);
 
-  /* The other statement's IPD is still a descriptor of its connection. */
+  /* The IPD of the other statement is still a descriptor of its connection. */
   EXPECT_EQ(SQLGetDescField(ipd2, 0, SQL_DESC_COUNT, &n, 0, NULL), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DESC, ipd2, "HY010");
 }

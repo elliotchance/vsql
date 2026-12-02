@@ -52,7 +52,7 @@ UTEST_F(db, 6_21_fetch_null_no_indicator) {
   EXPECT_EQ(row, 1);
 }
 
-/* A string that doesn't fit is truncated with a warning. */
+/* A string that is too long is truncated, with a warning. */
 UTEST_F(db, 6_21_fetch_truncated) {
   char s[4];
   SQLINTEGER len;
@@ -71,8 +71,8 @@ UTEST_F(db, 6_21_fetch_truncated) {
   EXPECT_EQ(column, 1);
 }
 
-/* With an ARRAY_SIZE, each Fetch assigns a rowset of rows to arrays. The
- * strings are a CHARACTER(3), so they're padded. */
+/* With an ARRAY_SIZE, each Fetch puts a rowset of rows into arrays. The
+ * strings are a CHARACTER(3), so they have spaces at the end. */
 UTEST_F(db, 6_21_fetch_rowset) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
   SQLHDESC ird = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_ROW_DESC);
@@ -119,8 +119,8 @@ UTEST_F(db, 6_21_fetch_rowset) {
   EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_NO_DATA);
 }
 
-/* A row that can't be assigned is a row error, and the others are still
- * fetched. */
+/* A row that cannot go into the bound targets is a row error. The other rows
+ * are still fetched. */
 UTEST_F(db, 6_21_fetch_row_error) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
   SQLHDESC ird = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_ROW_DESC);
@@ -151,8 +151,8 @@ UTEST_F(db, 6_21_fetch_row_error) {
   EXPECT_EQ(row, 2);
 }
 
-/* The status records are ordered by ROW_NUMBER, and the first of a row is an
- * exception rather than a warning, even when the warning is for an earlier
+/* The status records are in the order of ROW_NUMBER. For each row, an
+ * exception comes before a warning, also when the warning is for an earlier
  * column. */
 UTEST_F(db, 6_21_fetch_status_record_order) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
@@ -241,15 +241,15 @@ UTEST_F(db, 6_21_fetch_rowset_get_data) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY109");
 }
 
-/* The cursor moves to the next rowset before the bound targets are checked, so
-   it stays there if one of them isn't valid. */
+/* The cursor moves to the next rowset before the check of the bound targets.
+   Thus, if a bound target is not valid, the cursor stays on that rowset. */
 UTEST_F(db, 6_21_fetch_invalid_target_moves_cursor) {
   SQLINTEGER value = 0;
   SQLINTEGER length = 0;
 
   ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1, 2, 3"), SQL_SUCCESS);
 
-  /* Column 2 doesn't exist. */
+  /* Column 2 does not exist. */
   ASSERT_EQ(SQLBindCol(utest_fixture->stmt, 2, SQL_INTEGER, &value,
                        sizeof(value), &length),
             SQL_SUCCESS);
@@ -264,8 +264,8 @@ UTEST_F(db, 6_21_fetch_invalid_target_moves_cursor) {
   EXPECT_EQ(value, 2);
 }
 
-/* There's no rowset after the last row, so there's nothing to assign and the
-   bound targets aren't checked. */
+/* There is no rowset after the last row. Thus, there are no values for the
+   bound targets, and Fetch does not check them. */
 UTEST_F(db, 6_21_fetch_invalid_target_no_data) {
   SQLINTEGER value = 0;
   SQLINTEGER length = 0;

@@ -31,6 +31,19 @@ CLI descriptor area, CLI descriptor areas, item descriptor area, item descriptor
 # A term of the SQL standard for the offset of a time zone from UTC.
 time zone displacement, time zone displacements | tn
 
+# SQLSTATE condition names of SQL/CLI, and the NULL TERMINATED code (ISO/IEC
+# 9075-3, Table 26, "Miscellaneous codes used in CLI"), as the SQL standard
+# names them.
+restricted data type attribute violation | tn | files: /libvsql/std_3_5_6_implicit_execute_using_clause.v /libvsql/std_3_5_15_sql_cli_data_type_correspondences.v
+using clause | tn
+NULL TERMINATED | tn
+no additional dynamic result sets returned | tn | files: /libvsql/std_3_6_46_more_results.v
+attempt to concatenate a null value | tn | files: /libvsql/std_3_6_52_put_data.v
+
+# The item descriptor areas of SQL/CLI (ISO/IEC 9075-3, 5.13, Description of
+# CLI item descriptor areas).
+CLI item descriptor area, CLI item descriptor areas | tn
+
 # Terms of the SQL standard for referential constraints.
 referencing table, referencing tables, referencing column, referencing columns, referencing row, referencing rows | tn
 matching row, matching rows, unique matching row, unique matching rows | tn

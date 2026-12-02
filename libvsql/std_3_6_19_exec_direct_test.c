@@ -31,7 +31,7 @@ UTEST_F(db, 6_19_exec_direct_null_text) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY009");
 }
 
-/* A length is used instead of the null terminator. */
+/* The length gives the end of the text, not a null character. */
 UTEST_F(db, 6_19_exec_direct_length) {
   EXPECT_EQ(SQLExecDirect(utest_fixture->stmt,
                           (SQLCHAR *)"CREATE TABLE t (x INT)garbage", 22),
@@ -45,10 +45,10 @@ UTEST_F(db, 6_19_exec_direct_open_cursor) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
 }
 
-/* A DELETE, INSERT or UPDATE of no rows raises a completion condition: no
- * data, which doesn't have a status record. It's still executed (with a row
- * count of 0) and doesn't end the SQL-transaction. 5.2 GR 5.b.ii; ISO/IEC
- * 9075-2:2023 14.9 GR 10, 14.11 GR 9 and 14.14 GR 15. */
+/* A DELETE, INSERT or UPDATE of no rows returns the completion condition no
+ * data, without a status record. The statement still executes (with a row
+ * count of 0), and it does not end the SQL-transaction. See 5.2 GR 5.b.ii,
+ * and ISO/IEC 9075-2:2023 14.9 GR 10, 14.11 GR 9 and 14.14 GR 15. */
 UTEST_F(db, 6_19_exec_direct_no_data) {
   const char *statements[] = {
       "DELETE FROM t",
@@ -82,8 +82,8 @@ UTEST_F(db, 6_19_exec_direct_no_data) {
       1);
 }
 
-/* A transaction is started when there isn't one, and it stays active after an
- * error. */
+/* If there is no transaction, ExecDirect starts one. The transaction stays
+ * active after an error. */
 UTEST_F(db, 6_19_exec_direct_starts_transaction) {
   EXPECT_EQ(
       diag_int(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_DIAG_TRANSACTION_ACTIVE),
@@ -94,7 +94,7 @@ UTEST_F(db, 6_19_exec_direct_starts_transaction) {
       1);
 }
 
-/* A transaction is ended with EndTran. */
+/* Only EndTran can end a transaction. */
 UTEST_F(db, 6_19_exec_direct_transaction_statements) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "START TRANSACTION"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42000");
@@ -104,8 +104,8 @@ UTEST_F(db, 6_19_exec_direct_transaction_statements) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42000");
 }
 
-/* A ROLLBACK TO SAVEPOINT is a rollback statement too, so it's done with
- * SQLEndTran, which the error says. */
+/* A ROLLBACK TO SAVEPOINT is also a rollback statement. Thus, you must use
+ * SQLEndTran for it, as the error message tells you. */
 UTEST_F(db, 6_19_exec_direct_rollback_to_savepoint) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "SAVEPOINT a"), SQL_SUCCESS);
   EXPECT_EQ(run_sql(utest_fixture->stmt, "ROLLBACK TO SAVEPOINT a"), SQL_ERROR);
@@ -116,8 +116,8 @@ UTEST_F(db, 6_19_exec_direct_rollback_to_savepoint) {
                      "SQLEndTran") != NULL);
 }
 
-/* The cursor statements are done with the CLI routines (such as SQLFetch) and
- * the connection statements with SQLConnect and SQLDisconnect, so they aren't
+/* The CLI routines (such as SQLFetch) do the cursor statements. SQLConnect and
+ * SQLDisconnect do the connection statements. Thus, these statements are not
  * preparable. */
 UTEST_F(db, 6_19_exec_direct_not_preparable) {
   const char *statements[] = {
@@ -135,7 +135,7 @@ UTEST_F(db, 6_19_exec_direct_not_preparable) {
     EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42000");
   }
 
-  /* DISCONNECT wasn't executed. */
+  /* DISCONNECT did not execute. */
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
 }
 
@@ -144,7 +144,7 @@ UTEST_F(db, 6_19_exec_direct_simple_comment) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42000");
 }
 
-/* "--" in a literal or a delimited identifier isn't a simple comment. */
+/* "--" in a literal or a delimited identifier is not a simple comment. */
 UTEST_F(db, 6_19_exec_direct_not_simple_comment) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES '--', 'it''s --'"),
             SQL_SUCCESS);
@@ -154,15 +154,14 @@ UTEST_F(db, 6_19_exec_direct_not_simple_comment) {
             SQL_SUCCESS);
 }
 
-/* A bracketed comment is allowed, and "--" inside one isn't a simple comment.
- * (The statement is a syntax error, rather than 42000, until vsql supports
- * bracketed comments.) */
+/* A bracketed comment is permitted, and "--" in a bracketed comment is not a
+ * simple comment. */
 UTEST_F(db, 6_19_exec_direct_bracketed_comment) {
   run_sql(utest_fixture->stmt, "VALUES 1 /* -- not a simple comment */");
   EXPECT_STRNE(sqlstate(SQL_HANDLE_STMT, utest_fixture->stmt), "42000");
 }
 
-/* Every parameter must be bound. */
+/* You must bind all of the parameters. */
 UTEST_F(db, 6_19_exec_direct_parameters) {
   SQLINTEGER x = 7, y = 0;
 
@@ -180,8 +179,8 @@ UTEST_F(db, 6_19_exec_direct_parameters) {
   EXPECT_EQ(y, 8);
 }
 
-/* A parameter that's bound beyond the number of "?" is an error, unless it's
- * been unbound. */
+/* A bound parameter after the last "?" is an error. After an unbind, it is
+ * not an error. */
 UTEST_F(db, 6_19_exec_direct_too_many_parameters) {
   SQLINTEGER x = 7, y = 8;
 
@@ -241,8 +240,8 @@ UTEST_F(db, 6_19_exec_direct_invalid_ipd_datetime_precision) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(? AS TIME)"), SQL_SUCCESS);
 }
 
-/* The length of a character parameter must be greater than 0 (zero) or NULL
- * TERMINATED, so an empty string has to be null terminated. */
+/* The length of a character parameter must be more than 0 (zero) or NULL
+ * TERMINATED. Thus, an empty string must end with a null character. */
 UTEST_F(db, 6_19_exec_direct_character_length) {
   SQLHDESC apd = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_PARAM_DESC);
   char s[] = "";
@@ -257,12 +256,12 @@ UTEST_F(db, 6_19_exec_direct_character_length) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(? AS VARCHAR(5))"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07001");
 
-  /* A negative length that doesn't have a meaning isn't valid either. */
+  /* A negative length that has no meaning is also not valid. */
   len = -100;
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(? AS VARCHAR(5))"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07001");
 
-  /* The length doesn't matter when the value is NULL. */
+  /* When the value is NULL, the length is not important. */
   len = 0;
   ASSERT_EQ(SQLSetDescField(apd, 1, SQL_DESC_INDICATOR_POINTER, &ind, 0),
             SQL_SUCCESS);
@@ -280,7 +279,7 @@ UTEST_F(db, 6_19_exec_direct_character_length) {
   EXPECT_STREQ(out, "0");
   ASSERT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
 
-  /* The rule is only for character types. */
+  /* The rule is only for character and binary string types. */
   len = 0;
   ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
                              SQL_INTEGER, SQL_INTEGER, 0, 0, &x, sizeof(x),
@@ -289,7 +288,7 @@ UTEST_F(db, 6_19_exec_direct_character_length) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(? AS VARCHAR(5))"), SQL_SUCCESS);
 }
 
-/* A failed statement doesn't replace the executed statement. */
+/* A statement that fails does not replace the executed statement. */
 UTEST_F(db, 6_19_exec_direct_failed_keeps_executed) {
   SQLINTEGER rows = 123;
 
@@ -303,8 +302,8 @@ UTEST_F(db, 6_19_exec_direct_failed_keeps_executed) {
   EXPECT_EQ(rows, 0);
 }
 
-/* The cursor of a positioned statement must be of another statement, and an
- * invalid cursor name doesn't destroy the prepared statement. */
+/* The cursor of a positioned statement must be of a different statement. An
+ * invalid cursor name does not remove the prepared statement. */
 UTEST_F(db, 6_19_exec_direct_positioned_invalid_cursor) {
   SQLHSTMT stmt2;
 
@@ -324,8 +323,9 @@ UTEST_F(db, 6_19_exec_direct_positioned_invalid_cursor) {
   EXPECT_EQ(SQLExecute(stmt2), SQL_SUCCESS);
 }
 
-/* Executing another statement destroys the cursor, and the prepared statements
- * that reference it. They don't use a later cursor with the name. */
+/* The execution of a different statement on the handle removes the cursor,
+ * and the prepared statements that refer to it. They do not use a later cursor
+ * with the same name. */
 UTEST_F(db, 6_19_exec_direct_positioned_destroyed) {
   SQLHSTMT stmt2;
   SQLHSTMT stmt = utest_fixture->stmt;

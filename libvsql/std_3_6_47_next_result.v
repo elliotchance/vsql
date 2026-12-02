@@ -2,11 +2,10 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.47, NextResult
 //
-// Determine whether there are more result sets available on a statement handle
-// and, if there are, initialize processing for the next result set on a
-// separate statement handle.
+// This file contains NextResult, which moves the next result set of a statement
+// to a different statement handle, if there is one.
 //
-// A statement only ever has one result set, so there's never a next one.
+// A statement has only one result set, so there is never a next result set.
 
 @[export: 'SQLNextResult']
 fn sql_next_result(statement_handle1 SQLInteger, statement_handle2 SQLInteger) i16 {
@@ -26,12 +25,12 @@ fn sql_next_result(statement_handle1 SQLInteger, statement_handle2 SQLInteger) i
 	}
 
 	// ISO/IEC 9075-3:2003, 6.47, NextResult, General Rules, 3 and 4: the
-	// second statement can't have a prepared statement.
+	// second statement handle must not have a prepared statement.
 	if stmt2.prepared != none {
 		return stmt1.diag.error(cli_error('HY010', 'function sequence error'))
 	}
 
-	// ISO/IEC 9075-3:2003, 6.47, NextResult, General Rules, 5.b: there
-	// isn't another result set.
+	// ISO/IEC 9075-3:2003, 6.47, NextResult, General Rules, 5.b: there is no
+	// other result set.
 	return no_more_results(mut stmt1.diag)
 }

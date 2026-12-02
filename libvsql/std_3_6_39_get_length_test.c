@@ -26,7 +26,7 @@ UTEST_F(db, 6_39_get_length_invalid_locator_type) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY024");
 }
 
-/* The statement handle can't have a prepared or executed statement. */
+/* The statement handle must not have a prepared or executed statement. */
 UTEST_F(db, 6_39_get_length_prepared) {
   SQLINTEGER length, indicator;
 

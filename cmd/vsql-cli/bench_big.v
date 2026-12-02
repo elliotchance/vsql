@@ -1,5 +1,5 @@
 // bench_big.v is the big suite of "vsql bench". It inserts large values, and
-// then reads each one back and checks that it's exactly what was inserted.
+// then reads each one back and checks that it is exactly the inserted value.
 //
 // See https://github.com/elliotchance/vsql/blob/main/docs/benchmark.rst
 
@@ -9,15 +9,15 @@ import time
 import vsql
 
 // big_min_bytes and big_max_bytes are the smallest and largest size of a value
-// of the big suite, in bytes of UTF-8 (1 to 10 MiB). A value that's larger than
-// half a page is split into blob and fragment objects (see "Blob Object" in
-// docs/file-format.rst), so with the default page size each value is split
-// into 512 to 5,120 of them.
+// of the big suite, in bytes of UTF-8 (1 to 10 MiB). vsql splits a value that
+// is larger than half a page into blob and fragment objects (see "Blob Object"
+// in docs/file-format.rst). With the default page size (4,096 bytes), each
+// value becomes approximately 512 to 5,120 of these objects.
 const big_min_bytes = 1024 * 1024
 
 const big_max_bytes = 10 * 1024 * 1024
 
-// big_default_mib is the total size of the values, in MiB, when there's no
+// big_default_mib is the total size of the values, in MiB, when there is no
 // -size.
 const big_default_mib = 100
 
@@ -73,10 +73,10 @@ fn (mut b Benchmark) big(mib int) ! {
 	print_rate('select', mib, 'mib', elapsed)
 }
 
-// big_sizes are the sizes of the values, in bytes, that add up to mib MiB. Each
-// one is a random size from big_min_bytes to big_max_bytes, except that the
-// last one is cut to what's left. The sizes are the same every time, so that
-// runs can be compared.
+// big_sizes returns the sizes of the values, in bytes, that add up to mib MiB.
+// Each size is a random size from big_min_bytes to big_max_bytes, but the last
+// size is only the bytes that are left. The sizes are the same each time, so
+// you can compare the results of two runs.
 fn big_sizes(mib int) []int {
 	mut sizes := []int{}
 	mut left := i64(mib) * 1024 * 1024
@@ -95,13 +95,14 @@ fn big_sizes(mib int) []int {
 	return sizes
 }
 
-// big_value is the value with the id, which is always bytes long, and its
-// length in characters. Every value is different, and so is every part of it,
-// so a value that's put back together from the wrong blob objects (or in the
-// wrong order), or that has changed, doesn't match. Most characters are ASCII
-// letters, but there are also characters of 2, 3 and 4 bytes, so the length in
-// characters is less than the length in bytes, and some characters are split
-// between blob objects.
+// big_value returns the value with the id, which is always bytes long, and its
+// length in characters. All values are different, and all parts of a value are
+// different. Thus, a value does not match if it changed, or if vsql put it back
+// together from the wrong blob objects (or in the wrong order).
+//
+// Most characters are ASCII letters, but there are also characters of 2, 3 and
+// 4 bytes. Thus, the length in characters is less than the length in bytes, and
+// some characters are split between two blob objects.
 fn big_value(id int, bytes int) (string, int) {
 	mut buf := []u8{len: bytes}
 	mut x := u32(id) * 2654435761 + 1

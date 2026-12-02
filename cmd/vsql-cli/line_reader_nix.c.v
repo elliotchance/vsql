@@ -9,20 +9,21 @@ import term.termios
 struct Terminal {
 mut:
 	rl readline.Readline
-	// raw is set when the terminal has been put in raw mode. It stays in raw
-	// mode until close, including while a statement runs, so that keys typed
-	// (or pasted) before the next prompt aren't echoed by the terminal, which
-	// would show them out of place. readline draws them when it reads them.
+	// raw is true when the terminal is in raw mode. It stays in raw mode until
+	// close, also while a statement runs. Thus, the terminal does not echo the
+	// keys that the user types (or pastes) before the next prompt, because they
+	// would show in the wrong place. readline shows them when it reads them.
 	raw bool
-	// original is how the terminal was set up before raw mode.
+	// original is the settings of the terminal before raw mode.
 	original termios.Termios
 	// raw_termios is the raw mode.
 	raw_termios termios.Termios
 }
 
-// can_edit_lines is true when lines can be edited. readline needs the width of
-// the terminal, and can't edit lines on a dumb terminal. (It isn't called
-// is_terminal, which is a function of builtin on Windows.)
+// can_edit_lines is true when the user can edit lines: stdin and stdout are a
+// terminal, and readline can get its width (readline cannot edit lines on a
+// dumb terminal). The name is not is_terminal, because builtin has a function
+// with that name on Windows.
 fn can_edit_lines() bool {
 	if os.is_atty(0) <= 0 || os.is_atty(1) <= 0 || os.getenv('TERM') == 'dumb' {
 		return false
@@ -31,25 +32,26 @@ fn can_edit_lines() bool {
 	return columns > 0
 }
 
-// init sets up readline the first time the terminal is used, which may be to
-// add the entries of the history file before the first line is read.
+// init prepares readline the first time that vsql uses the terminal. This can
+// occur when vsql adds the entries of the history file, before the first line.
 fn (mut t Terminal) init() {
 	if t.rl.previous_lines.len == 0 {
-		// readline uses the first and last entries itself, the history is
+		// readline uses the first and last entries itself. The history is
 		// between them.
 		t.rl.previous_lines = [[]rune{}, []rune{}]
 		t.rl.skip_empty = true
 		os.signal_opt(.int, restore_terminal_and_exit) or {}
 
-		// Raw mode without catching signals, so that ctrl+c still stops the
-		// shell (and rolls back an active transaction) instead of ending the
-		// input.
+		// Raw mode does not catch signals, so that ctrl+c stops the shell (and
+		// rolls back an active transaction). If raw mode caught signals, ctrl+c
+		// would only end the input.
 		t.rl.enable_raw_mode_nosig()
 		if t.rl.is_raw {
 			t.raw = true
 			t.original = t.rl.orig_termios
 			termios.tcgetattr(0, mut t.raw_termios)
-			// A panic exits without going back to the end of cli_command.
+			// A panic stops vsql, and does not go back to the end of
+			// cli_command (which closes the reader).
 			at_exit(restore_terminal) or {}
 		}
 	}
@@ -67,9 +69,9 @@ fn (mut t Terminal) read_line(prompt string) !string {
 		t.rl.enable_raw_mode_nosig()
 	}
 
-	// readline keeps the row of the cursor within the last line from the line
-	// before, which moves the prompt up when that line was wider than the
-	// terminal. The cursor is at the start of a new line.
+	// readline keeps the row of the cursor in the last line from the line
+	// before. This moves the prompt up when that line was wider than the
+	// terminal. The cursor is at the start of a new line, so set the row to 0.
 	t.rl.cursor_row_offset = 0
 	history_len := t.rl.previous_lines.len
 	mut eof := false
@@ -108,15 +110,16 @@ fn (mut t Terminal) close() {
 	}
 }
 
-// restore_terminal_and_exit handles ctrl+c. The terminal may be in raw mode, so
-// it's put back to how a terminal is normally set up before exiting.
+// restore_terminal_and_exit handles ctrl+c. The terminal can be in raw mode, so
+// it puts back the usual settings of a terminal before vsql stops.
 fn restore_terminal_and_exit(_ os.Signal) {
 	restore_terminal()
 	println('')
 	exit(130)
 }
 
-// restore_terminal puts the terminal back to how a terminal is normally set up.
+// restore_terminal puts back the usual settings of a terminal (echo, line
+// mode, and the CR to NL and XON/XOFF input flags).
 fn restore_terminal() {
 	mut t := termios.Termios{}
 	if termios.tcgetattr(0, mut t) == 0 {

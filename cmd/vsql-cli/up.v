@@ -21,16 +21,17 @@ fn register_up_command(mut cmd cli.Command) {
 	cmd.add_command(up_cmd)
 }
 
-// releases_api_url lists the releases, newest first, with the zips of each one.
-// VSQL_RELEASES_API_URL replaces it for the tests (see cmd/tests/up.sh).
+// releases_api_url returns the URL that lists the releases (newest first), with
+// the zips of each release. VSQL_RELEASES_API_URL replaces it for the tests
+// (see cmd/tests/up.sh).
 fn releases_api_url() string {
 	return os.getenv_opt('VSQL_RELEASES_API_URL') or {
 		'https://api.github.com/repos/elliotchance/vsql/releases?per_page=100'
 	}
 }
 
-// A Release is the part of a release in the GitHub API that's needed to find
-// its zip.
+// A Release is the part of a release in the GitHub API that is necessary to
+// find its zip.
 struct Release {
 	tag_name string
 	assets   []ReleaseAsset
@@ -42,9 +43,9 @@ struct ReleaseAsset {
 }
 
 // latest_release returns the version and the zip URL of the newest release
-// that has a zip for this OS and CPU. A release is published as soon as its tag
-// is pushed, and its zips are added when they're built (which can take a while,
-// or fail), so the latest release may not have one yet.
+// that has a zip for this OS and CPU. A release is published immediately when
+// its tag is pushed. Its zips are added after they are built, which can take
+// some time (or fail). Thus, the latest release possibly has no zip yet.
 fn latest_release(curl string, tmp string) !(string, string) {
 	path := os.join_path(tmp, 'releases.json')
 	run_curl(curl, ['-fsSL', '-o', path, releases_api_url()])!
@@ -64,9 +65,9 @@ fn latest_release(curl string, tmp string) !(string, string) {
 	return error("there's no release with a zip for ${release_platform()} yet")
 }
 
-// up_command downloads the zip of the latest release for this OS and CPU (the
-// same one as install.sh, see latest_release) with curl, and replaces the
-// running binary with the one in it.
+// up_command uses curl to download the zip of the latest release for this OS
+// and CPU (the same zip as install.sh, see latest_release). Then it replaces
+// the binary that runs with the binary in the zip.
 fn up_command(cmd cli.Command) ! {
 	force := cmd.flags.get_bool('force') or { false }
 	current := vsql.build_version()
@@ -103,13 +104,13 @@ fn up_command(cmd cli.Command) ! {
 }
 
 // is_release is true for the version of a release, such as "v1.8.5". A build
-// from git between releases has a version like "v1.8.5-12-g1a2b3c4", or one
-// that ends in "-dirty", and any other build has no version.
+// from git between releases has a version such as "v1.8.5-12-g1a2b3c4", or a
+// version that ends in "-dirty". All other builds have no version.
 fn is_release(version string) bool {
 	return version != '' && !version.contains('-')
 }
 
-// release_platform is the end of the name of a release zip, such as
+// release_platform returns the end of the name of a release zip, such as
 // "macos-arm64".
 fn release_platform() string {
 	os_name := $if windows {
@@ -124,7 +125,7 @@ fn release_platform() string {
 	return '${os_name}-${arch}'
 }
 
-// run_curl runs curl with args, and returns what it prints.
+// run_curl runs curl with args, and returns the output (stdout) of curl.
 fn run_curl(curl string, args []string) !string {
 	mut p := os.new_process(curl)
 	p.set_args(args)
@@ -141,11 +142,13 @@ fn run_curl(curl string, args []string) !string {
 	return output
 }
 
-// replace_executable replaces exe with the file at path. It's copied next to
-// exe first, so that the rename is on the same file system. Unix replaces exe
-// in one step, and the running process keeps the old file. Windows can't
-// replace a file that's running, but it can rename it, so the old one is moved
-// to exe.old, which the next "vsql up" deletes.
+// replace_executable replaces exe with the file at path. First, it copies the
+// file into the directory of exe, so that the rename is on the same file
+// system. Unix replaces exe in one step, and the process that runs keeps the
+// old file.
+//
+// Windows cannot replace a file that runs, but it can rename it. Thus, the old
+// file becomes exe.old, and the next "vsql up" deletes it.
 fn replace_executable(exe string, path string) ! {
 	new := '${exe}.new'
 	os.cp(path, new) or { return error('cannot write ${new}: ${err}') }

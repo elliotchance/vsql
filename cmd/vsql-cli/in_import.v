@@ -1,31 +1,34 @@
-// Importing a SQL, CSV, TSV or JSON file, for "vsql in" (see docs/cli.rst). A file
-// is read as it's imported, so it's never all in memory. A problem at the end of a
-// file is only found when it gets there.
+// in_import.v imports an SQL, CSV, TSV or JSON file, for "vsql in" (see
+// docs/cli.rst). vsql reads a file while it imports it, so all of the file is
+// never in memory. vsql finds a problem at the end of a file only when it gets
+// to it.
 module main
 
 import io
 import strings
 import vsql
 
-// import_chunk_size is how much of a file is read at a time.
+// import_chunk_size is the number of bytes of a file that vsql reads at a time.
 const import_chunk_size = 65536
 
-// ImportInput reads a file a byte at a time, and knows where it's up to.
+// ImportInput reads a file one byte at a time, and keeps its position.
 struct ImportInput {
 mut:
 	reader io.Reader
 	buffer []u8
 	pos    int
 	at_eof bool
-	// failure is why the file couldn't be read, which ends it.
+	// failure is the reason why vsql could not read the file. A failure ends
+	// the file.
 	failure string
-	// offset is the bytes that have been used, and line is the line that's next.
+	// offset is the number of bytes that vsql used. line is the next line.
 	offset i64
 	line   int = 1
-	// record_line is the line of the row being read, or the problem with it.
+	// record_line is the line of the row that vsql reads, or the line of the
+	// problem with it.
 	record_line int = 1
-	// json_started and json_finished are how far through the array of a JSON file,
-	// and json_empty is true if it has no rows.
+	// json_started and json_finished show the position in the array of a JSON
+	// file. json_empty is true if the array has no rows.
 	json_started  bool
 	json_finished bool
 	json_empty    bool
@@ -51,7 +54,8 @@ fn (mut input ImportInput) fill() {
 	input.buffer << chunk[..n]
 }
 
-// peek is the byte that's ahead bytes from the next one.
+// peek returns the byte that is ahead bytes after the next byte (0 is the next
+// byte).
 fn (mut input ImportInput) peek(ahead int) ?u8 {
 	for input.pos + ahead >= input.buffer.len && !input.at_eof {
 		input.fill()
@@ -63,7 +67,7 @@ fn (mut input ImportInput) peek(ahead int) ?u8 {
 	return none
 }
 
-// skip uses the next byte, which has been seen with peek.
+// skip moves past the next byte, which peek returned before.
 fn (mut input ImportInput) skip() {
 	if input.buffer[input.pos] == `\n` {
 		input.line++
@@ -77,7 +81,7 @@ fn (mut input ImportInput) skip_bom() {
 	input.accept_text('\xef\xbb\xbf')
 }
 
-// accept_text skips text, if that's what is next.
+// accept_text skips text, if text is next. It returns true if it skipped it.
 fn (mut input ImportInput) accept_text(text string) bool {
 	for i, c in text {
 		next := input.peek(i) or { return false }
@@ -92,8 +96,9 @@ fn (mut input ImportInput) accept_text(text string) bool {
 	return true
 }
 
-// take_chunk is what's left of the buffer, or the next part of the file. It's
-// empty at the end of the file. offset and line aren't changed.
+// take_chunk returns the remaining part of the buffer, or the next part of the
+// file. It is empty at the end of the file. It does not change offset and
+// line.
 fn (mut input ImportInput) take_chunk() string {
 	if input.pos >= input.buffer.len && !input.at_eof {
 		input.fill()
@@ -105,11 +110,11 @@ fn (mut input ImportInput) take_chunk() string {
 	return text
 }
 
-// CellKind is a value, or that there isn't one.
+// CellKind tells if a cell has a value, is NULL, or is not in the row.
 enum CellKind {
 	value
 	null
-	// missing isn't in the row, so the column gets its DEFAULT.
+	// missing is a cell that is not in the row, so the column gets its DEFAULT.
 	missing
 }
 
@@ -118,9 +123,9 @@ struct ImportCell {
 	value string
 }
 
-// delimited_record is the next line of CSV (RFC 4180), or TSV with the same rules,
-// which is empty at the end of the file. A value that's empty is NULL, unless it's
-// quoted (then it's an empty string). A blank line is ignored.
+// delimited_record returns the next line of CSV (RFC 4180), or of TSV with the
+// same rules. It is empty at the end of the file. An empty value is NULL, but
+// an empty value in quotes is an empty string. A blank line is ignored.
 fn (mut input ImportInput) delimited_record(separator u8) ![]ImportCell {
 	for {
 		input.record_line = input.line
@@ -177,7 +182,8 @@ fn (mut input ImportInput) delimited_record(separator u8) ![]ImportCell {
 	return []ImportCell{}
 }
 
-// quoted_field reads up to the closing quote.
+// quoted_field reads the value up to the closing quote (two quotes are one
+// quote in the value).
 fn (mut input ImportInput) quoted_field(mut field strings.Builder) ! {
 	for {
 		c := input.peek(0) or { return error('a quote is never closed') }
@@ -215,9 +221,12 @@ fn check_import_columns(columns []string) ! {
 	}
 }
 
-// The rest of ImportInput reads JSON. It's not json2, so that a number isn't changed
-// (such as 1.50, or an integer that's too big for a f64), the keys stay in the
-// order that they're in the file, and only one row at a time is read.
+// The rest of ImportInput reads JSON. It does not use json2, for these reasons:
+//
+// - A number does not change (such as 1.50, or an integer that is too large for
+//   an f64).
+// - The keys stay in the order of the file.
+// - vsql reads only one row at a time.
 
 fn (mut input ImportInput) json_error(message string) IError {
 	input.record_line = input.line
@@ -235,7 +244,8 @@ fn (mut input ImportInput) json_skip_space() {
 	}
 }
 
-// json_accept skips c (after any white space), if that's what is next.
+// json_accept skips c (after white space), if c is next. It returns true if it
+// skipped it.
 fn (mut input ImportInput) json_accept(c u8) bool {
 	input.json_skip_space()
 	if (input.peek(0) or { return false }) == c {
@@ -246,8 +256,8 @@ fn (mut input ImportInput) json_accept(c u8) bool {
 	return false
 }
 
-// json_row is the next object of a JSON array of objects, where each key is a
-// column. json_finished is true once the last one has been read.
+// json_row returns the next object of a JSON array of objects, where each key
+// is a column. json_finished is true after vsql reads the last object.
 fn (mut input ImportInput) json_row() !map[string]ImportCell {
 	if !input.json_started {
 		if !input.json_accept(`[`) {
@@ -383,8 +393,8 @@ fn (mut input ImportInput) json_string() !string {
 	return input.json_error('a string is never closed')
 }
 
-// json_unicode_escape is the character after "\u", which is two escapes when it's a
-// surrogate pair.
+// json_unicode_escape returns the character after "\u". A surrogate pair is two
+// escapes, and gives one character.
 fn (mut input ImportInput) json_unicode_escape() !string {
 	high := input.json_hex4()!
 	if high >= 0xd800 && high < 0xdc00 && input.accept_text('\\u') {
@@ -419,8 +429,8 @@ struct ImportTable {
 struct ImportColumn {
 	name string
 	typ  vsql.Type
-	// generated is true if a value can't be assigned to the column, because it
-	// is a generated column or an identity column that's GENERATED ALWAYS.
+	// generated is true if an INSERT cannot give a value to the column, because
+	// it is a generated column or a GENERATED ALWAYS identity column.
 	generated bool
 }
 
@@ -454,8 +464,8 @@ fn find_import_table(mut conn vsql.Connection, schema string, name string) !Impo
 	return ImportTable{schema, name, columns}
 }
 
-// sql_literal is value (as it's in a file) as a literal of typ. It's a CAST if
-// there's no simpler literal.
+// sql_literal returns value (as it is in a file) as a literal of typ. It is a
+// CAST if there is no simpler literal.
 fn sql_literal(typ vsql.Type, value string) string {
 	match typ.typ {
 		.is_varchar, .is_character, .is_clob {
@@ -491,8 +501,9 @@ fn quote_string(s string) string {
 	return "'${s.replace("'", "''")}'"
 }
 
-// castable_datetime changes a datetime (such as 2020-01-02T03:04:05.000000+0500)
-// into a string that can be CAST (such as 2020-01-02 03:04:05.000000+05:00).
+// castable_datetime changes a datetime into a string that CAST can read. For
+// example, 2020-01-02T03:04:05.000000+0500 becomes
+// 2020-01-02 03:04:05.000000+05:00.
 fn castable_datetime(s string) string {
 	mut t := s
 	if t.len > 10 && t[10] == `T` {
@@ -506,8 +517,8 @@ fn castable_datetime(s string) string {
 }
 
 // top_level_words splits query into upper case words, quoted names and strings,
-// and symbols, except for anything inside parentheses (other than the opening
-// parenthesis), comments and semicolons.
+// and symbols. It ignores comments, semicolons, and all text in parentheses
+// (but it keeps the first "(").
 fn top_level_words(query string) []string {
 	mut words := []string{}
 	mut depth := 0
@@ -565,8 +576,8 @@ fn top_level_words(query string) []string {
 	return words
 }
 
-// import_name is a name as it's entered: upper case, unless it's in double
-// quotes to keep its case.
+// import_name returns a name as SQL reads it: upper case, but a name in double
+// quotes keeps its case.
 fn import_name(name string) string {
 	trimmed := name.trim_space()
 	if trimmed.len >= 2 && trimmed[0] == `"` && trimmed[trimmed.len - 1] == `"` {
@@ -576,8 +587,9 @@ fn import_name(name string) string {
 	return trimmed.to_upper()
 }
 
-// import_column finds the column of a table for a name in a file, which can be
-// in any case.
+// import_column finds the column of a table for a name in a file. It tries the
+// name as it is, and then the name in upper case. A generated column is an
+// error.
 fn import_column(table ImportTable, name string) !ImportColumn {
 	for column in table.columns {
 		if column.name == name {
@@ -599,21 +611,23 @@ fn import_column(table ImportTable, name string) !ImportColumn {
 	return error('${table.name} has no column named ${name}')
 }
 
-// import_batch_size is the most rows in one INSERT. Parsing one statement with
-// many rows is much faster than parsing a statement for each row.
+// import_batch_size is the maximum number of rows in one INSERT. vsql parses
+// one statement with many rows much faster than one statement for each row.
 const import_batch_size = 200
 
 // ImportRow is a row of a file, ready to be inserted.
 struct ImportRow {
 	names  string
 	values string
-	// line is where it starts in the file, and end is the byte after it.
+	// line is the line in the file where the row starts. end is the position of
+	// the byte after the row.
 	line int
 	end  i64
 }
 
-// import_row is the columns and values for the INSERT of a row of a file. A column
-// that isn't in the row gets its DEFAULT.
+// import_row returns the columns and values for the INSERT of a row of a file.
+// A column that is not in the row gets its DEFAULT. If the row has no columns,
+// first gets its DEFAULT.
 fn import_row(columns []ImportColumn, row []ImportCell, first ImportColumn) (string, string) {
 	mut names := []string{}
 	mut values := []string{}
@@ -631,9 +645,9 @@ fn import_row(columns []ImportColumn, row []ImportCell, first ImportColumn) (str
 	return names.join(', '), '(${values.join(', ')})'
 }
 
-// import_field is the column for a field of a file, or an empty string if it isn't
-// imported. With no mapping (each is the field and its column), each field goes
-// to the column with its name.
+// import_field returns the column for a field of a file, or an empty string if
+// the field is not imported. Each item of mapping is a field and its column.
+// With no mapping, each field goes to the column with its name.
 fn import_field(field string, mapping [][]string) string {
 	if mapping.len == 0 {
 		return field
@@ -653,18 +667,18 @@ struct ImportRows {
 	mapping [][]string
 	table   ImportTable
 mut:
-	// columns and indexes are the columns of a CSV or TSV file, and which field
-	// each one is.
+	// columns are the columns of a CSV or TSV file, and indexes are the
+	// positions of their fields.
 	columns []ImportColumn
 	indexes []int
 	fields  int
-	// seen_mapped is true if a JSON row has had a field that's imported.
+	// seen_mapped is true if a JSON row had a field that is imported.
 	seen_mapped bool
 	rows        int
 }
 
-// read_header reads the first line of a CSV or TSV file, which is the names of the
-// columns.
+// read_header reads the first line of a CSV or TSV file, which has the names of
+// the columns.
 fn (mut r ImportRows) read_header(mut input ImportInput) ! {
 	separator := if r.format == 'csv' { `,` } else { `\t` }
 	cells := input.delimited_record(separator)!
@@ -687,7 +701,8 @@ fn (mut r ImportRows) read_header(mut input ImportInput) ! {
 	check_import_columns(r.columns.map(it.name))!
 }
 
-// next is the next row, or none at the end of the file.
+// next returns the next row. At the end of the file, it returns the error
+// import_end_of_rows.
 fn (mut r ImportRows) next(mut input ImportInput) !ImportRow {
 	mut json_columns := []ImportColumn{}
 	mut cells := []ImportCell{}
@@ -733,19 +748,22 @@ fn (mut r ImportRows) next(mut input ImportInput) !ImportRow {
 // import_end_of_rows is the error of ImportRows.next at the end of the file.
 const import_end_of_rows = 'end of rows'
 
-// ImportStatement is a statement of a SQL file, as it's run.
+// ImportStatement is a statement of an SQL file, in the form that vsql runs.
 struct ImportStatement {
 	sql string
-	// unsupported is what it is if it can be ignored, such as CREATE VIEW, see
-	// unsupported_statement.
+	// unsupported is the kind of statement (such as CREATE VIEW) when vsql can
+	// ignore it (see unsupported_statement).
 	unsupported string
-	// ignore_missing is true if it's fine that the table doesn't exist.
+	// ignore_missing is true if the statement can refer to a table that does
+	// not exist.
 	ignore_missing bool
-	// line is where it is in the file, if it's run later than its place in the file.
+	// line is the line of the statement in the file, when vsql runs it after
+	// the other statements.
 	line int
 }
 
-// is_transaction_statement is a statement that starts or ends a transaction.
+// is_transaction_statement is true for a statement that starts or ends a
+// transaction.
 fn is_transaction_statement(stmt string) bool {
 	words := top_level_words(stmt)
 
@@ -753,10 +771,10 @@ fn is_transaction_statement(stmt string) bool {
 		|| (words.len > 1 && words[0] == 'START' && words[1] == 'TRANSACTION'))
 }
 
-// unsupported_statement is what a statement is if -ignore-unsupported can ignore
-// it. They would be a loss, but the rest of the file is still useful without them.
-// CREATE VIEW and CREATE INDEX are run, but some forms of them (such as a
-// partial index) aren't supported.
+// unsupported_statement returns the kind of a statement that
+// -ignore-unsupported can ignore. Without these statements, something is lost,
+// but the rest of the file is still useful. vsql runs CREATE VIEW and CREATE
+// INDEX, but it does not support some forms of them (such as a partial index).
 fn unsupported_statement(words []string) string {
 	if words.len < 2 || words[0] != 'CREATE' {
 		return ''
@@ -774,17 +792,19 @@ fn is_create_index(stmt string) bool {
 		&& (words[1] == 'INDEX' || (words[1] == 'UNIQUE' && words[2] == 'INDEX'))
 }
 
-// ImportRun prints what happens as statements are run. See docs/cli.rst for the
-// format, which the IMPORT tab of "vsql app" also reads (see import_tab.v).
+// ImportRun runs the statements and prints the result of each one. See
+// docs/cli.rst for the format. The IMPORT tab of "vsql app" also reads this
+// format (see import_tab.v).
 struct ImportRun {
 	options ImportOptions
-	// total is the size of the file, or less than zero if it's not known.
+	// total is the size of the file, or less than zero if it is not known.
 	total i64
 mut:
 	failed bool
 }
 
-// print_line prints a line of output, which all start the same way.
+// print_line prints a line of output. All lines start with the line, done and
+// total.
 fn (r &ImportRun) print_line(line int, done i64, message string) {
 	total := if r.total < 0 { '?' } else { r.total.str() }
 	println('${line} ${done}/${total} ${message}')
@@ -796,8 +816,9 @@ fn (r &ImportRun) print_statement(line int, done i64, message string) {
 	}
 }
 
-// import_general_error is the SQLSTATE of a problem that doesn't have its own, such
-// as a row of a file that can't be read, since every line has one.
+// import_general_error is the SQLSTATE of a problem that does not have its own
+// SQLSTATE, such as a row of a file that vsql cannot read. Each ERROR, WARNING
+// and NOTICE line has an SQLSTATE.
 const import_general_error = 'HY000'
 
 // print_condition prints an ERROR, WARNING or NOTICE.
@@ -806,15 +827,16 @@ fn (r &ImportRun) print_condition(kind string, code int, line int, done i64, mes
 	r.print_line(line, done, '${kind} ${sqlstate} ${message}')
 }
 
-// fail is an error that was caused by line of the file, or 0 if it isn't in the
-// file.
+// fail prints an error, and records that the import failed. line is the line of
+// the file that caused the error, or 0 if the error is not from the file.
 fn (mut r ImportRun) fail(line int, done i64, err IError) {
 	r.failed = true
 	r.print_condition('ERROR', err.code(), line, done, err.msg())
 }
 
-// execute runs a statement and prints the line for it, which is a count of the rows
-// for a statement that has no message, such as a SELECT. An error isn't printed.
+// execute runs a statement and prints the line for it. For a statement that has
+// no message (such as a SELECT), the line has the number of rows. execute does
+// not print an error.
 fn (r &ImportRun) execute(mut conn vsql.Connection, stmt string, line int, done i64) ! {
 	conn.clear_warnings()
 	mut result := conn.query(stmt)!
@@ -839,7 +861,8 @@ fn (r &ImportRun) execute(mut conn vsql.Connection, stmt string, line int, done 
 	r.print_statement(line, done, message)
 }
 
-// generated runs a statement that isn't in the file, and is false if it failed.
+// generated runs a statement that is not in the file. It returns false if the
+// statement failed.
 fn (mut r ImportRun) generated(mut conn vsql.Connection, stmt string, done i64) bool {
 	r.execute(mut conn, stmt, 0, done) or {
 		r.fail(0, done, err)
@@ -849,8 +872,8 @@ fn (mut r ImportRun) generated(mut conn vsql.Connection, stmt string, done i64) 
 	return true
 }
 
-// rollback is shown even if the statements aren't, because it means that what was
-// before it wasn't kept.
+// rollback rolls back the transaction. It always prints the ROLLBACK (also when
+// the statements are not printed), because the changes before it are lost.
 fn (mut r ImportRun) rollback(mut conn vsql.Connection, done i64) {
 	conn.query('ROLLBACK') or {
 		r.fail(0, done, err)
@@ -859,9 +882,10 @@ fn (mut r ImportRun) rollback(mut conn vsql.Connection, done i64) {
 	r.print_line(0, done, 'ROLLBACK')
 }
 
-// insert_batch inserts rows next to each other with the same columns. If the INSERT
-// fails (which changes nothing) the rows are run one at a time, to find the rows
-// that are wrong. It's false if it should stop.
+// insert_batch inserts rows that are next to each other and have the same
+// columns. If the INSERT fails (which changes nothing), insert_batch inserts
+// the rows one at a time, to find the rows that are wrong. It returns false if
+// the import must stop.
 fn (mut r ImportRun) insert_batch(mut conn vsql.Connection, table_name string, batch []ImportRow) bool {
 	last := batch[batch.len - 1]
 	r.execute(mut conn, 'INSERT INTO ${table_name} (${batch[0].names}) VALUES ${batch.map(it.values).join(', ')}',
@@ -880,9 +904,10 @@ fn (mut r ImportRun) insert_batch(mut conn vsql.Connection, table_name string, b
 	return true
 }
 
-// import_rows imports a CSV, TSV or JSON file into a table of a file, which is
-// always in one transaction. A row that the file doesn't let us read stops it, even
-// with continue_on_error, since there's no way to know where the next row is.
+// import_rows imports a CSV, TSV or JSON file into a table, always in one
+// transaction. If vsql cannot read a row of the file, the import stops and
+// rolls back, also with continue_on_error. This is because vsql cannot find
+// where the next row starts.
 fn import_rows(mut conn vsql.Connection, mut input ImportInput, total i64, options ImportOptions) !bool {
 	schema := if options.schema == '' { 'PUBLIC' } else { import_name(options.schema) }
 	name := import_name(options.table)
@@ -907,7 +932,7 @@ fn import_rows(mut conn vsql.Connection, mut input ImportInput, total i64, optio
 	return !run.failed
 }
 
-// import_rows_in_transaction is false if it should be rolled back.
+// import_rows_in_transaction returns false if the transaction must roll back.
 fn (mut r ImportRun) import_rows_in_transaction(mut conn vsql.Connection, schema string, name string, table_name string, mut input ImportInput) bool {
 	options := r.options
 	if options.create_table != ''
@@ -964,21 +989,23 @@ fn (mut r ImportRun) import_rows_in_transaction(mut conn vsql.Connection, schema
 	return !r.failed || options.continue_on_error
 }
 
-// ImportSql runs the statements of a SQL file as they're read.
+// ImportSql runs the statements of an SQL file while it reads them.
 struct ImportSql {
 mut:
 	run    ImportRun
 	compat SqliteCompat
-	// trigger is the start of a trigger, and its line. Its body has semicolons in
-	// it, so it's put back together. Otherwise what's in the body would be run as
-	// statements if the trigger can't be created.
+	// trigger is the start of a trigger, and trigger_line is its line. The body
+	// of a trigger has semicolons, so ImportSql joins the parts again. If it
+	// did not, and vsql could not create the trigger, vsql would run the
+	// statements of the body.
 	trigger      string
 	trigger_line int
-	// stopped is true once it won't run any more of the file.
+	// stopped is true when vsql will not run more of the file.
 	stopped bool
 }
 
-// statement is the next statement in the file, and done is the byte after it.
+// statement runs the next statement of the file. done is the position of the
+// byte after it.
 fn (mut s ImportSql) statement(mut conn vsql.Connection, stmt string, line int, done i64) {
 	words := top_level_words(stmt)
 	if words.len == 0 {
@@ -1014,16 +1041,17 @@ fn (mut s ImportSql) translated(mut conn vsql.Connection, stmt string, line int,
 		''
 	}
 	if options.compat == 'sqlite3' && is_create_index(stmt) {
-		// An index is created at the end, so that it's built once instead of
-		// being changed by every INSERT. Its names are quoted like the rest of
-		// the file.
+		// Create an index at the end, so that vsql builds it one time, and each
+		// INSERT does not change it. Its names get quotes in the same way as
+		// the rest of the file.
 		s.compat.indexes << ImportStatement{
 			sql:         sqlite_normalize(stmt)
 			unsupported: unsupported
 			line:        line
 		}
 	} else if unsupported != '' {
-		// A view is run, so its names are quoted like the rest of the file.
+		// vsql runs a CREATE VIEW (it does not only ignore it), so its names
+		// get quotes in the same way as the rest of the file.
 		s.execute(mut conn, ImportStatement{
 			sql:         if options.compat == 'sqlite3' && unsupported == 'CREATE VIEW' {
 				sqlite_normalize(stmt)
@@ -1071,9 +1099,10 @@ fn (mut s ImportSql) execute(mut conn vsql.Connection, stmt ImportStatement, lin
 	}
 }
 
-// import_sql runs a SQL file. A statement that fails changes nothing. In a single
-// transaction, stopping at a failure rolls it back. A transaction that's still open
-// at the end of the file is rolled back.
+// import_sql runs an SQL file. A statement that fails changes nothing. With
+// -single-transaction, a failure that stops the import rolls back the
+// transaction. A transaction that is still open at the end of the file rolls
+// back.
 fn import_sql(mut conn vsql.Connection, mut input ImportInput, total i64, options ImportOptions) !bool {
 	mut s := ImportSql{
 		run: ImportRun{
@@ -1148,8 +1177,8 @@ fn import_sql(mut conn vsql.Connection, mut input ImportInput, total i64, option
 			s.run.generated(mut conn, 'COMMIT', base)
 		}
 	} else if conn.in_transaction() {
-		// ROLLBACK succeeds outside of a transaction too, so it can't tell us if
-		// the file left one open.
+		// ROLLBACK also succeeds outside of a transaction, so its result does
+		// not show if the file left a transaction open.
 		if _ := conn.query('ROLLBACK') {
 			if !s.stopped {
 				s.run.print_condition('WARNING', vsql.sqlstate_to_int('01000'), 0, base, 'the file left a transaction open')
@@ -1161,36 +1190,41 @@ fn import_sql(mut conn vsql.Connection, mut input ImportInput, total i64, option
 	return !s.run.failed
 }
 
-// ImportOptions are the options of "vsql in", also see in.v.
+// ImportOptions are the options of "vsql in" (also see in.v).
 struct ImportOptions {
 	// format is sql, csv, tsv or json.
 	format string
-	// schema is the current schema for SQL, and the schema of table otherwise. It's
-	// PUBLIC if it's empty. schema and table are as they're entered, see import_name.
+	// schema is the current schema for SQL, and the schema of table for the
+	// other formats. If it is empty, the schema is PUBLIC. schema and table are
+	// in the form that the user typed them (see import_name).
 	schema string
 	table  string
-	// create_table is the definitions of the columns to create table with.
+	// create_table is the column definitions of the CREATE TABLE for table.
 	create_table string
-	// mapping has the field in the file and the column for it. The other fields
-	// aren't imported. With no mapping, each field goes to the column with its name.
+	// mapping has the fields of the file and their columns. The other fields
+	// are not imported. With no mapping, each field goes to the column with its
+	// name.
 	mapping            [][]string
 	continue_on_error  bool
 	single_transaction bool
 	// isolation_level is the level of each transaction (-isolation).
 	isolation_level vsql.IsolationLevel = .serializable
-	// compat is the dialect of a SQL file: empty for vsql, or sqlite3 (see
+	// compat is the dialect of an SQL file: empty for vsql, or sqlite3 (see
 	// in_compat.v).
 	compat string
-	// ignore_unsupported makes a warning of a statement that can't be run, if it
-	// isn't essential to the rest of the file (see unsupported_statement).
+	// ignore_unsupported changes an error into a warning for a statement that
+	// vsql cannot run. This occurs only if the rest of the file does not need
+	// the statement (see unsupported_statement).
 	ignore_unsupported bool
-	// verbose also prints each statement, with where it is in the file.
+	// verbose also prints a line for each statement, with its position in the
+	// file.
 	verbose bool
 }
 
-// import_database is "vsql in", which prints what happens. total is the size of the
-// file, or less than zero if it's not known. It returns false if a statement failed.
-// An error means that nothing could be imported.
+// import_database runs "vsql in", and prints the result of each statement.
+// total is the size of the file, or less than zero if it is not known. It
+// returns false if a statement failed. An error means that vsql could not
+// import anything.
 fn import_database(path string, mut reader io.Reader, total i64, options ImportOptions) !bool {
 	mut connection_options := vsql.default_connection_options()
 	connection_options.isolation_level = options.isolation_level

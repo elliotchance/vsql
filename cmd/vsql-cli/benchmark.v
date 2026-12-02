@@ -1,14 +1,14 @@
-// benchmark.v contains functionality to benchmark the performance of vsql. This is
-// useful as a local tool and provides insights into changes for performance
-// between vsql versions. The test itself is inspired/copied from pgbench.
+// benchmark.v measures the performance of vsql. You can use it to compare the
+// performance of two versions of vsql. The tpc-b suites are almost the same as
+// the default test of pgbench.
 //
 // Usage:
 //
 //   vsql bench
 //
-// The tpc-b suite is the tpc-b-setup suite (which creates the tables and inserts
-// the rows), the tpc-b-oltp suite (which runs the transactions) and then the
-// tpc-b-check suite (which checks the rows and totals).
+// The tpc-b suite is the tpc-b-setup suite (which creates the tables and
+// inserts the rows), the tpc-b-oltp suite (which runs the transactions) and
+// then the tpc-b-check suite (which checks the rows and totals).
 //
 // See https://github.com/elliotchance/vsql/blob/main/docs/benchmark.rst
 
@@ -30,17 +30,17 @@ mut:
 	teller_rows  int
 	branch_rows  int
 	run_for      time.Duration
-	// peak_memory is the most memory (resident set size) the process has used,
-	// in bytes. It's sampled while the benchmark runs (see sample_memory), so
-	// it's 0 if the platform can't report it.
+	// peak_memory is the most memory (resident set size) that the process used,
+	// in bytes. The benchmark samples it while it runs (see sample_memory). It
+	// is 0 if the platform cannot report it.
 	peak_memory u64
-	// isolation_level is used to start each transaction, such as
-	// "READ COMMITTED", unless it's empty.
+	// isolation_level is the isolation level that starts each transaction, such
+	// as "READ COMMITTED". If it is empty, START TRANSACTION has no level.
 	isolation_level string
 }
 
-// new_benchmark creates a benchmark of a size (at least 1), which multiplies the
-// number of rows in each table, like the scale factor of pgbench.
+// new_benchmark creates a benchmark of a size (at least 1), which multiplies
+// the number of rows in each table, like the scale factor of pgbench.
 fn new_benchmark(conn &vsql.Connection, size int) Benchmark {
 	return Benchmark{
 		account_rows: 100000 * size
@@ -55,16 +55,17 @@ fn new_benchmark(conn &vsql.Connection, size int) Benchmark {
 // and inserts the rows.
 fn (mut b Benchmark) setup() ! {
 	// The tables are in their own schema, so that the benchmark can run on an
-	// existing database without touching its other tables. CREATE SCHEMA fails
-	// if the schema already exists, rather than using its tables.
+	// existing database and not change its other tables. If the schema already
+	// exists, CREATE SCHEMA fails (the benchmark does not use the old tables).
 	b.conn.query('CREATE SCHEMA tpc_b') or {
 		return error('${err.msg()} (use DROP SCHEMA tpc_b CASCADE to remove it and its tables)')
 	}
 	b.conn.query('CREATE TABLE tpc_b.accounts ( aid INT, abalance INT, PRIMARY KEY ( aid ) ) ')!
 
-	// The accounts are inserted in transactions of setup_batch_rows, rather
-	// than committing each row, since a commit waits for the file to be written
-	// (which takes about 5 ms on Windows, so the setup took 9 minutes).
+	// Each transaction inserts setup_batch_rows accounts, not one row, because
+	// a commit waits until the file is written. On Windows, this takes
+	// approximately 5 ms, so one commit for each row made the setup take 9
+	// minutes.
 	mut t := vsql.start_timer()
 	b.conn.query('START TRANSACTION')!
 	for aid in 1 .. b.account_rows + 1 {
@@ -110,10 +111,10 @@ fn (mut b Benchmark) read_size() ! {
 	b.branch_rows = size
 }
 
-// oltp is the tpc-b-oltp suite. It reads every row of ACCOUNTS, then runs as
-// many transactions as it can in run_for. A transaction that fails with a 40001
-// serialization failure (because of another connection) has been rolled back,
-// so it's counted and the next one is run, like a client would retry it.
+// oltp is the tpc-b-oltp suite. It reads all of the rows of ACCOUNTS, and then
+// runs as many transactions as it can in run_for. A transaction can fail with a
+// 40001 serialization failure (because of a different connection). Then oltp
+// rolls it back, counts it as a failure, and runs the next transaction.
 fn (mut b Benchmark) oltp() ! {
 	mut t := vsql.start_timer()
 
@@ -156,10 +157,11 @@ fn (mut b Benchmark) oltp() ! {
 }
 
 // check is the tpc-b-check suite. It checks that each table has the number of
-// rows that tpc-b-setup inserted, and that the balances of ACCOUNTS, TELLERS
-// and BRANCHES each add up to the total of the deltas in HISTORY. Every
-// transaction adds its delta to one row of each, so the totals are only
-// different if a transaction was partly lost or applied more than once.
+// rows that tpc-b-setup inserted. It also checks that the sum of the balances
+// of each of ACCOUNTS, TELLERS and BRANCHES is the sum of the deltas in
+// HISTORY. Each transaction adds its delta to one row of each table. Thus, the
+// sums are different only if a part of a transaction was lost, or if a
+// transaction was applied more than one time.
 fn (mut b Benchmark) check() ! {
 	mut t := vsql.start_timer()
 
@@ -212,7 +214,7 @@ fn (mut b Benchmark) print_peak_memory() {
 	}
 }
 
-// sample_memory updates peak_memory with the memory the process is using now.
+// sample_memory updates peak_memory with the memory that the process uses now.
 fn (mut b Benchmark) sample_memory() {
 	used := runtime.used_memory() or { return }
 	if used > b.peak_memory {
@@ -229,8 +231,8 @@ fn print_rate(name string, n int, unit string, elapsed time.Duration) {
 	print_value('${name}_${unit}_per_second', '${n / elapsed.seconds():.3f}')
 }
 
-// print_value prints a "name=value" line. The value is quoted (for a shell)
-// unless it only has characters that a shell doesn't treat specially.
+// print_value prints a "name=value" line. The value has quotes (for a shell),
+// unless it has only characters that a shell does not treat specially.
 fn print_value(name string, value string) {
 	if value.len > 0 && value.bytes().all(it.is_alnum() || it in '_-+.,:/@%'.bytes()) {
 		println('${name}=${value}')
@@ -261,7 +263,7 @@ fn (mut b Benchmark) run_transaction() ! {
 	b.conn.query('COMMIT')!
 }
 
-// random returns a number from min to max (including both).
+// random returns a number from min to max (min and max are possible).
 fn (b Benchmark) random(min int, max int) int {
 	return (rand.int31() % (max - min + 1)) + min
 }

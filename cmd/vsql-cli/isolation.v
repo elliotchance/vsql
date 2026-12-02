@@ -4,7 +4,8 @@ import cli
 import vsql
 
 // add_isolation_flag adds -isolation, which is the isolation level of a
-// transaction that doesn't have one (see ConnectionOptions.isolation_level).
+// transaction that does not set its own level (see
+// ConnectionOptions.isolation_level).
 fn add_isolation_flag(mut cmd cli.Command, default_level string) {
 	cmd.add_flag(cli.Flag{
 		flag:        .string

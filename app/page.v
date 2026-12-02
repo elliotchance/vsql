@@ -70,7 +70,40 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 			selected := if schema == query_schema { ' selected' } else { '' }
 			sb.write_string('<option value="${html_escape(schema)}"${selected}>${html_escape(schema)}</option>')
 		}
+		sb.write_string('</select>')
+		// The isolation level and access mode of each transaction of the tab, see
+		// transaction.v. They can't be changed while it has one open.
+		in_transaction := a.has_transaction(tab.ref())
+		disabled := if in_transaction {
+			' disabled title="It can\'t be changed while a transaction is open"'
+		} else {
+			''
+		}
+		sb.write_string('<select name="query_isolation" class="query-schema query-isolation" aria-label="Isolation level"${if in_transaction {
+			disabled
+		} else {
+			' title="The isolation level of each transaction"'
+		}}>')
+		for level in isolation_levels {
+			selected := if level == tab.isolation_level { ' selected' } else { '' }
+			label := if level == '' { 'Default isolation' } else { level }
+			sb.write_string('<option value="${level}"${selected}>${label}</option>')
+		}
+		sb.write_string('</select><select name="query_access" class="query-schema query-access" aria-label="Access mode"${if in_transaction {
+			disabled
+		} else {
+			' title="The access mode of each transaction"'
+		}}>')
+		for access in ['READ WRITE', 'READ ONLY'] {
+			selected := if (access == 'READ ONLY') == tab.read_only { ' selected' } else { '' }
+			sb.write_string('<option value="${access}"${selected}>${access}</option>')
+		}
 		sb.write_string('</select><span class="status">${html_escape(result.status)}</span>')
+		if in_transaction {
+			sb.write_string('<span class="transaction-open">Transaction open</span>')
+			sb.write_string('<button type="submit" name="end_transaction" value="COMMIT" class="run commit" title="Commit the transaction">Commit</button>')
+			sb.write_string('<button type="submit" name="end_transaction" value="ROLLBACK" class="run rollback" title="Roll back the transaction">Rollback</button>')
+		}
 		if result.has_rows {
 			edit_attrs := if result.editable {
 				''
@@ -293,7 +326,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 		sb.write_string('<button type="submit" form="app" name="new" value="${html_escape(catalog_name)}" class="new-tab" title="New tab" aria-label="New tab in ${html_escape(catalog_name)}">+</button></summary><ul>')
 		for t in catalog_tabs {
 			active := if t.ref() == tab.ref() { ' class="active"' } else { '' }
-			sb.write_string('<li${active}><button type="submit" form="app" name="goto" value="${html_escape(t.ref())}">${a.file_dot(catalog_name)}${html_escape(t.title)}${a.import_mark(t)}</button>')
+			sb.write_string('<li${active}><button type="submit" form="app" name="goto" value="${html_escape(t.ref())}">${a.file_dot(catalog_name)}${html_escape(t.title)}${a.import_mark(t)}${a.transaction_mark(t)}</button>')
 			// The x closes the tab, and so does Close on its menu (see
 			// app_sidebar.js).
 			sb.write_string('<button type="submit" form="app" name="close" value="${html_escape(t.ref())}" class="close-tab" title="Close" aria-label="Close ${html_escape(t.title)}">&times;</button>')
@@ -625,7 +658,7 @@ fn (a &App) write_tabs(mut sb strings.Builder, all_tabs []Tab, tab Tab) {
 		active := if t.ref() == tab.ref() { ' active' } else { '' }
 		// With more than one file, it says which file the tab is in.
 		file := if a.catalog_names.len > 1 { ' title="${html_escape(t.catalog)}"' } else { '' }
-		sb.write_string('<span class="tab${active}"><button type="submit" name="goto" value="${html_escape(t.ref())}"${file}>${a.file_dot(t.catalog)}${html_escape(t.title)}${a.import_mark(t)}</button>')
+		sb.write_string('<span class="tab${active}"><button type="submit" name="goto" value="${html_escape(t.ref())}"${file}>${a.file_dot(t.catalog)}${html_escape(t.title)}${a.import_mark(t)}${a.transaction_mark(t)}</button>')
 		sb.write_string('<button type="submit" name="close" value="${html_escape(t.ref())}" class="close" title="Close">&times;</button></span>')
 	}
 	sb.write_string('<button type="submit" name="new" value="" class="new" title="New tab">+</button></div>')

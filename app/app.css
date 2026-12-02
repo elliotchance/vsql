@@ -61,6 +61,9 @@ button { padding: 5px 16px; font: inherit; font-weight: 600; color: #fff; backgr
 .status { margin-right: auto; color: var(--muted); }
 button.run { padding: 2px 10px; font-size: 12px; }
 button.explain { color: var(--fg); background: var(--side); border-color: var(--border); }
+.transaction-open { color: #9a6700; font-weight: 600; }
+.transaction-mark { padding: 0 4px; font-size: 10px; font-weight: 600; color: #fff; background: #9a6700; border-radius: 4px; }
+button.rollback { color: var(--fg); background: var(--side); border-color: var(--border); }
 .tabs { display: flex; align-items: flex-end; gap: 2px; padding: 4px 12px 0 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
 .tab { display: flex; align-items: center; flex-shrink: 0; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; }
 .tab.active { margin-bottom: -1px; background: var(--side); border-color: var(--border); }

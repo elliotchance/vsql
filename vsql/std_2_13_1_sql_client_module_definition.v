@@ -27,11 +27,15 @@ pub:
 }
 
 struct SQLClientModule {
-	// The schema is the default schema of the module's statements. vsql has no
-	// authorization identifiers, so AUTHORIZATION only gives the schema when
-	// there isn't a SCHEMA. The catalog is always the current catalog of the
-	// SQL-session, since the schema name can't be qualified by a catalog. The
-	// SQL-path only has the schema, since there are no SQL-invoked routines.
+	// The schema is the default schema of the statements of the module:
+	//
+	// - vsql has no authorization identifiers. Thus, AUTHORIZATION gives the
+	//   schema only when there is no SCHEMA.
+	// - The catalog is always the current catalog of the SQL-session, because
+	//   the schema name cannot have a catalog name.
+	// - vsql does not support a <module path specification>. A routine name
+	//   without a schema name finds a function in the same way as in all other
+	//   statements (see find_function_in).
 	//
 	// ISO/IEC 9075-2:2023, 13.1, <SQL-client module definition>, Syntax Rules, 2 to 7
 	schema     string
@@ -41,9 +45,9 @@ struct SQLClientModule {
 	// (see compile_module).
 	features []string
 	// name_features are the features of the names of the module, its
-	// procedures and their host parameters. They're not in features, since an
-	// embedded SQL program's implied module has names that weren't written in
-	// SQL (a <host identifier> isn't an <identifier>).
+	// procedures and their host parameters. They are not in features, because
+	// the implied module of an embedded SQL program has names that are not in
+	// SQL (a <host identifier> is not an <identifier>).
 	name_features []string
 }
 
@@ -58,9 +62,9 @@ fn require(mut sections []string, section string) {
 	}
 }
 
-// The C runtime that the generated source file uses, in sections that are only
-// included when a procedure needs them, otherwise the C compiler warns that a
-// static function isn't used.
+// The C runtime that the generated source file uses. It has sections, and the
+// source file includes a section only when a procedure needs it. If not, the C
+// compiler gives a warning for each static function that it does not use.
 const c_module_runtime = $embed_file('std_2_13_1_sql_client_module_definition.c').to_string() +
 	$embed_file('std_2_14_7_select_statement_single_row.c').to_string() +
 	$embed_file('std_2_14_1_declare_cursor.c').to_string() +
@@ -119,13 +123,18 @@ pub fn compile_module(source string, name string) !CompiledModule {
 }
 
 // parse_sql_client_module reads an <SQL-client module definition>. Each part
-// that ends with a semicolon is a <declare cursor>, a "PROCEDURE ... (...)" or
-// the <SQL procedure statement> after it. The first part also starts with the
-// rest of the module. The cursors are read before the procedures, since a
-// dynamic cursor can be for a statement that's prepared after it, but a
-// procedure can only use the cursors declared before it. There must be exactly
-// one OPEN of each <declare cursor>. A <dynamic declare cursor> doesn't have
-// that rule, so it can have any number of them.
+// that ends with a semicolon is one of these:
+//
+// - A <declare cursor>.
+// - A "PROCEDURE ... (...)".
+// - The <SQL procedure statement> after a "PROCEDURE ... (...)".
+//
+// The first part also starts with the module header. The function reads the
+// cursors before the procedures, because a dynamic cursor can be for a
+// statement that the module prepares after it. But a procedure can use only
+// the cursors before it. Each <declare cursor> must have exactly one OPEN. A
+// <dynamic declare cursor> does not have that rule, so it can have zero or more
+// OPENs.
 //
 // ISO/IEC 9075-2:2023, 13.1, <SQL-client module definition>, Syntax Rules, 11, 12 and 14
 fn parse_sql_client_module(source string) !SQLClientModule {
@@ -170,8 +179,8 @@ fn parse_sql_client_module(source string) !SQLClientModule {
 		i += 2
 	}
 
-	// A dynamic cursor is declared for a statement that's prepared in the
-	// module.
+	// The statement of a dynamic cursor must be a statement that the module
+	// prepares.
 	//
 	// ISO/IEC 9075-2:2023, 20.15, <dynamic declare cursor>, Syntax Rules, 2
 	prepared := prepared_statement_names(statements)
@@ -233,8 +242,9 @@ fn parse_sql_client_module(source string) !SQLClientModule {
 	_, lexical_features := tokenize_with_features(source)!
 	features << lexical_features
 
-	// The indicator parameters must have the same data type without F611. Each
-	// of the exact numeric types that vsql allows is implementation-defined.
+	// Without F611, the indicator parameters must have the same data type. The
+	// standard lets each implementation decide the exact numeric types that it
+	// permits.
 	//
 	// ISO/IEC 9075-2:2023, 6.4, <value specification> and <target specification>, Conformance Rules, 7
 	if unique_features(indicators).len > 1 {
@@ -249,8 +259,8 @@ fn parse_sql_client_module(source string) !SQLClientModule {
 fn (mut t ModuleTokens) module_header() !string {
 	t.module_name_clause()!
 
-	// A <language clause>, which must be C (ISO/IEC 9899), since the other host
-	// languages aren't supported.
+	// A <language clause>, which must be C (ISO/IEC 9899), because vsql does not
+	// support the other host languages.
 	//
 	// ISO/IEC 9075-2:2023, 13.1, <SQL-client module definition>, Syntax Rules, 1
 	// ISO/IEC 9075-2:2023, 10.2, <language clause>, General Rules, 1
@@ -280,8 +290,8 @@ fn (mut t ModuleTokens) module_header() !string {
 		return sqlstate_42601('expected SCHEMA or AUTHORIZATION after LANGUAGE C')
 	}
 
-	// The other optional parts of the module (such as FOR STATIC ONLY or PATH)
-	// aren't supported yet. They each need a feature.
+	// vsql does not support the other optional parts of the module (such as
+	// FOR STATIC ONLY or PATH) at this time. Each of them needs a feature.
 	//
 	// ISO/IEC 9075-2:2023, 13.1, <SQL-client module definition>, Conformance Rules, 1 to 4
 	if t.next_word() !in ['PROCEDURE', 'DECLARE'] {
@@ -292,9 +302,9 @@ fn (mut t ModuleTokens) module_header() !string {
 	return schema
 }
 
-// split_module splits the module at each semicolon that isn't in a literal, a
-// delimited identifier or a comment. There can only be spaces and comments
-// after the last one.
+// split_module splits the module at each semicolon that is not in a literal, a
+// delimited identifier or a comment. After the last semicolon, only spaces and
+// comments are permitted.
 fn split_module(source string) ![]string {
 	cs := source.runes()
 	mut parts := []string{}
@@ -325,8 +335,8 @@ fn split_module(source string) ![]string {
 }
 
 // skip_delimited_identifier returns the position after the delimited
-// identifier that starts at cs[i]. A doubled quote is a quote in the name. It
-// can be after the end, if there's no closing quote.
+// identifier that starts at cs[i]. Two quotes together are one quote in the
+// name. The position can be after the end, if there is no closing quote.
 fn skip_delimited_identifier(cs []rune, i int) int {
 	mut j := i + 1
 	for j < cs.len && (cs[j] != `"` || (j + 1 < cs.len && cs[j + 1] == `"`)) {
@@ -350,9 +360,9 @@ fn (m SQLClientModule) c_header(name string) string {
 }
 
 // c_source defines a C function for each procedure, after the parts of the C
-// runtime that they use. The functions of an embedded SQL program's implied
-// module are static, and there's no header. runtime is the other sections of
-// the C runtime that the embedded SQL program uses.
+// runtime that the procedures use. The functions of the implied module of an
+// embedded SQL program are static, and there is no header. runtime is the
+// other sections of the C runtime that the embedded SQL program uses.
 //
 // ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 21
 fn (m SQLClientModule) c_source(name string, embedded bool, runtime []string) string {
@@ -380,7 +390,7 @@ fn (m SQLClientModule) c_source(name string, embedded bool, runtime []string) st
 	}
 
 	// The name and the prepared statement of each cursor (NULL for a cursor that
-	// isn't dynamic). The last ones are always NULL.
+	// is not dynamic). The last item of each array is always NULL.
 	if 'prepared' in sections {
 		mut names := []string{}
 		mut statements := []string{}
@@ -393,7 +403,7 @@ fn (m SQLClientModule) c_source(name string, embedded bool, runtime []string) st
 		s += 'static const char *const vsql_m_cursor_names[] = {${names.join(', ')}};\n\n'
 		s += 'static const char *const vsql_m_cursor_statements[] = {${statements.join(', ')}};\n\n'
 	}
-	// Git may check out the runtime with CRLF line endings (on Windows).
+	// On Windows, the runtime can have CRLF line endings after a Git checkout.
 	for section in c_module_runtime.replace('\r\n', '\n').split('/* section ')[1..] {
 		section_name := section.all_before(' ')
 		if section_name in sections {
@@ -416,7 +426,7 @@ fn c_string(s string) string {
 		'\\r').replace('\t', '\\t') + '"'
 }
 
-// c_identifier replaces each character of name that can't be in a C
+// c_identifier replaces each character of name that cannot be in a C
 // identifier with an underscore.
 fn c_identifier(name string) string {
 	mut s := ''
@@ -452,8 +462,8 @@ struct ModuleTokens {
 	tokens []ModuleToken
 mut:
 	pos int
-	// names are the identifiers read by identifier, with the quotes of a
-	// <delimited identifier>, which are flagged by name_features.
+	// names are the identifiers that identifier reads, with the quotes of a
+	// <delimited identifier>. name_features flags them.
 	names []string
 }
 
@@ -498,8 +508,9 @@ fn new_module_tokens(text string) !ModuleTokens {
 	}
 }
 
-// next_word is the next token as an upper case word, or the character for
-// another token. It's empty at the end, or for an identifier or literal.
+// next_word reads the next token, and returns it as an upper case word, or the
+// character of an "other" token. It returns an empty string at the end, and for
+// a delimited identifier, a number or a literal.
 fn (mut t ModuleTokens) next_word() string {
 	t.pos++
 	if t.pos > t.tokens.len {
@@ -514,7 +525,7 @@ fn (mut t ModuleTokens) next_word() string {
 	}
 }
 
-// accept reads the next token if it's word.
+// accept reads the next token if it is word.
 fn (mut t ModuleTokens) accept(word string) bool {
 	if t.next_word() == word {
 		return true
@@ -563,8 +574,8 @@ fn (mut t ModuleTokens) identifier(what string) !string {
 	return name.to_upper()
 }
 
-// c_name reads an <identifier> that is also used as a C name, so it must be a
-// regular identifier. It's kept as it was written.
+// c_name reads an <identifier> that is also a C name, so it must be a regular
+// identifier. c_name keeps it as it is in the module.
 fn (mut t ModuleTokens) c_name(what string) !string {
 	if tok := t.peek() {
 		if tok.kind == .word {

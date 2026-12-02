@@ -23,8 +23,8 @@ struct ModuleStatement {
 }
 
 // HostParameterReference is a <host parameter specification> in a statement.
-// The indicator is empty when there's no <indicator parameter>. stored is true
-// when the host parameter is the whole value of a store assignment.
+// The indicator is empty when there is no <indicator parameter>. stored is true
+// when the host parameter is all of the value of a store assignment.
 struct HostParameterReference {
 	name      string
 	indicator string
@@ -32,13 +32,19 @@ mut:
 	stored bool
 }
 
-// parse_module_statement compiles the statement of a procedure. A connection
-// statement is done by the C runtime. Any other statement is checked here (so
-// that a syntax error is found when the module is compiled) and then prepared
-// and executed with libvsql, with a "?" for each host parameter. START
-// TRANSACTION, COMMIT and ROLLBACK can only be done with SQLStartTran and
-// SQLEndTran. It also returns the names that were read by the ModuleTokens,
-// rather than the grammar, for name_features.
+// parse_module_statement compiles the statement of a procedure:
+//
+// - Some statements (such as CONNECT, GET DIAGNOSTICS, PREPARE and FETCH)
+//   become a call to the C runtime (see module_statement).
+// - START TRANSACTION uses SQLStartTran, and COMMIT and ROLLBACK use
+//   SQLEndTran. ROLLBACK TO SAVEPOINT also has its own function in the C
+//   runtime.
+// - vsql parses each other statement when it compiles the module, so that a
+//   syntax error comes at that time. The C function prepares and executes the
+//   statement with libvsql, with a "?" for each host parameter.
+//
+// parse_module_statement also returns the names that the ModuleTokens read
+// (not the grammar), for name_features.
 fn parse_module_statement(text string, p ExternallyInvokedProcedure, cursors []ModuleCursor, prepared []string) !(ModuleStatement, []string) {
 	tokens := tokenize(text) or { return procedure_error(p, err) }
 
@@ -156,11 +162,12 @@ fn (mut t ModuleTokens) module_statement(text string, p ExternallyInvokedProcedu
 		DeclareCursor {
 			sqlstate_42601('procedure ${p.name}: a cursor must be declared in the module, not in a procedure')
 		}
-		// The cursor of a positioned DELETE or UPDATE must be declared in the
-		// module. It's the CLI statement that has the cursor name. A dynamic
-		// cursor is the same, other than the COMMAND_FUNCTION, so the
-		// statement is checked against the cursor (when it's executed) like
-		// any other positioned DELETE or UPDATE.
+		// The module must declare the cursor of a positioned DELETE or
+		// UPDATE. The statement that the C function gives to the CLI has the
+		// cursor name. A dynamic cursor is the same, but it has a different
+		// COMMAND_FUNCTION. Thus, libvsql checks the statement against the
+		// cursor (when it executes the statement), as for all other
+		// positioned DELETE and UPDATE statements.
 		//
 		// ISO/IEC 9075-2:2023, 14.8, <delete statement: positioned>, Syntax Rules, 1
 		// ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>, Syntax Rules, 1
@@ -191,13 +198,15 @@ fn (mut t ModuleTokens) module_statement(text string, p ExternallyInvokedProcedu
 }
 
 // start_transaction_statement starts an SQL-transaction with SQLStartTran,
-// which only has an access mode and an isolation level. The
-// <transaction characteristics> are set first by a SET TRANSACTION, so that
-// SQLStartTran uses its DIAGNOSTICS SIZE. When
-// there isn't one, it's the most conditions, rather than the DIAGNOSTICS SIZE of
-// a SET TRANSACTION before the START TRANSACTION (NOTE 710). The access mode is
-// READ WRITE when there isn't one, except for READ UNCOMMITTED, which is READ
-// ONLY (17.3, <transaction characteristics>, Syntax Rules, 4).
+// which has only an access mode and an isolation level:
+//
+// - A SET TRANSACTION first sets the <transaction characteristics>, so that
+//   SQLStartTran uses its DIAGNOSTICS SIZE.
+// - Without a DIAGNOSTICS SIZE, the size is the maximum number of conditions.
+//   It is not the DIAGNOSTICS SIZE of a SET TRANSACTION before the START
+//   TRANSACTION (NOTE 710).
+// - Without an access mode, the access mode is READ WRITE, but READ ONLY for
+//   READ UNCOMMITTED (17.3, <transaction characteristics>, Syntax Rules, 4).
 //
 // ISO/IEC 9075-2:2023, 17.1, <start transaction statement>, General Rules, 2 to 5
 fn start_transaction_statement(stmt StartTransactionStatement, text_sql string) ModuleStatement {
@@ -225,7 +234,8 @@ fn start_transaction_statement(stmt StartTransactionStatement, text_sql string) 
 		}
 	}
 
-	// The text_sql starts with START, since a comment is replaced by a space.
+	// The text_sql starts with START, because rewrite_host_parameters replaces
+	// each comment with a space.
 	mut sql := 'SET' + text_sql.trim_space()[5..]
 	if !has_size {
 		if stmt.modes.len > 0 {
@@ -238,10 +248,10 @@ fn start_transaction_statement(stmt StartTransactionStatement, text_sql string) 
 		'  vsql_m_start(SQLSTATE, ${access}, ${level}, ${c_string(sql)});\n'}
 }
 
-// begin empties the first diagnostics area for a statement that isn't a
-// <get diagnostics statement>, and sets the COMMAND_FUNCTION and
-// COMMAND_FUNCTION_CODE from Table 39, "SQL-statement codes". They're empty for
-// a statement that libvsql executes, which gives them.
+// begin empties the first diagnostics area for a statement that is not a
+// <get diagnostics statement>. It also sets the COMMAND_FUNCTION and
+// COMMAND_FUNCTION_CODE from Table 39, "SQL-statement codes". They are empty
+// for a statement that libvsql executes, because libvsql sets them.
 //
 // ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 7
 fn begin(command_function string, code int) string {
@@ -286,7 +296,7 @@ fn bind_parameters(sections []string, references []HostParameterReference, p Ext
 	mut params := []string{}
 	mut checks := ''
 	for i, reference in references {
-		// Each host parameter must be declared (see reference).
+		// The procedure must declare each host parameter (see reference).
 		parameter := p.reference(reference.name)!
 		typ := parameter.typ or { HostParameterType{} }
 		params << '    ${typ.c_parameter(parameter.name)}'
@@ -331,12 +341,13 @@ fn bind_parameters(sections []string, references []HostParameterReference, p Ext
 	return b
 }
 
-// mark_stored_parameters finds the host parameters that are the whole value of
-// a column in an INSERT or UPDATE. That's the only place where V of a store
-// assignment is a host parameter, so anything else (such as a comparison, an
-// expression or a CAST) has the value of the <host parameter specification>. A
-// value in parentheses is still that value, and the parentheses of a row with
-// one value can't be told apart from it anyway.
+// mark_stored_parameters finds the host parameters that are all of the value
+// of a column in an INSERT or UPDATE. Only there is V of a store assignment a
+// host parameter. Thus, in all other positions (such as a comparison, an
+// expression or a CAST), the host parameter has the value of the
+// <host parameter specification>. A value in parentheses is the same value.
+// Also, the parser cannot tell a value in parentheses from a row with one
+// value.
 fn mark_stored_parameters(stmt Stmt, mut references []HostParameterReference) {
 	mut sources := []ValueExpression{}
 	match stmt {
@@ -426,8 +437,8 @@ fn (p ExternallyInvokedProcedure) indicator(name string) !HostParameterDeclarati
 	return indicator
 }
 
-// reference is the host parameter for a <host parameter name> in the
-// statement, which must be declared.
+// reference returns the host parameter for a <host parameter name> in the
+// statement. The procedure must declare the host parameter.
 //
 // ISO/IEC 9075-2:2023, 13.3, <externally-invoked procedure>, Syntax Rules, 3
 fn (p ExternallyInvokedProcedure) reference(name string) !HostParameterDeclaration {
@@ -438,9 +449,9 @@ fn (p ExternallyInvokedProcedure) reference(name string) !HostParameterDeclarati
 
 // rewrite_host_parameters replaces each <host parameter specification> (a
 // host parameter name, and an optional indicator parameter) with a "?" that
-// has the declared type of the host parameter, and each comment with a space.
-// Each of them is an input host parameter (and also an output host parameter
-// if it's a target too).
+// has the declared type of the host parameter. It also replaces each comment
+// with a space. Each host parameter is an input host parameter (and also an
+// output host parameter if it is also a target).
 //
 // ISO/IEC 9075-2:2023, 9.8, Host parameter mode determination, Syntax Rules, 3.b.ii and 3.b.iv
 fn rewrite_host_parameters(text string, p ExternallyInvokedProcedure) !(string, []HostParameterReference) {
@@ -593,9 +604,9 @@ fn (t ModuleTokens) connection_statement(a ConnectionArguments, begin string, ca
 	return ModuleStatement{a.sections, a.parameters, '${begin}${a.checks}  ${call};\n'}
 }
 
-// connection_value is the C value of a connection name, SQL-server name or
-// user name. It's a <simple value specification>, which is a character string
-// literal or a host parameter that is a CHARACTER or CHARACTER VARYING.
+// connection_value returns the C value of a connection name, SQL-server name or
+// user name. It is a <simple value specification>: a character string literal,
+// or a host parameter that is a CHARACTER or CHARACTER VARYING.
 fn (mut t ModuleTokens) connection_value(p ExternallyInvokedProcedure, mut a ConnectionArguments) !string {
 	if tok := t.peek() {
 		if tok.kind == .literal {
@@ -620,8 +631,9 @@ fn (mut t ModuleTokens) connection_value(p ExternallyInvokedProcedure, mut a Con
 	return sqlstate_42601('procedure ${p.name}: expected a string or a host parameter${t.near()}')
 }
 
-// cast_host_parameter_of is the name of the host parameter that's the operand
-// of a CAST, such as "CAST(:x AS INTEGER)".
+// cast_host_parameter_of returns the name of the "?" (such as "?1") that is
+// the operand of a CAST. rewrite_host_parameters writes each host parameter as
+// such a CAST, for example ":x" becomes "CAST(? AS INTEGER)".
 fn cast_host_parameter_of(operand CastOperand) ?string {
 	if operand is ValueExpression {
 		return dynamic_parameter_of(ValueExpression(operand))?.name

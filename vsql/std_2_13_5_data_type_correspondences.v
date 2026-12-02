@@ -20,24 +20,27 @@ module vsql
 const max_utf8_octets = 4
 
 // HostParameterType is the <data type> of a host parameter that has a C data
-// type in Table 20, "Data type correspondences for C". The length is only for
-// CHARACTER, CHARACTER VARYING and CHARACTER LARGE OBJECT (in characters), and
-// BINARY, BINARY VARYING and BINARY LARGE OBJECT (in octets). national is
-// true for NATIONAL CHARACTER, NATIONAL CHARACTER VARYING and NATIONAL
-// CHARACTER LARGE OBJECT, which are otherwise the same as CHARACTER, CHARACTER
-// VARYING and CHARACTER LARGE OBJECT, since the national character set is also
-// UTF8.
+// type in Table 20, "Data type correspondences for C". The length is only for:
+//
+// - CHARACTER, CHARACTER VARYING and CHARACTER LARGE OBJECT (in characters).
+// - BINARY, BINARY VARYING and BINARY LARGE OBJECT (in octets).
+//
+// national is true for NATIONAL CHARACTER, NATIONAL CHARACTER VARYING and
+// NATIONAL CHARACTER LARGE OBJECT. Their other properties are the same as
+// CHARACTER, CHARACTER VARYING and CHARACTER LARGE OBJECT, because the
+// national character set is also UTF8.
 struct HostParameterType {
 	typ      SQLType
 	length   int
 	national bool
 }
 
-// host_parameter_type reads a <host parameter data type>. The types that vsql
-// has, but that are 'None' in Table 20 (NUMERIC, DECIMAL, FLOAT, DATE,
-// TIME and TIMESTAMP), can't be used. There's no <locator indication>, and the
-// <large object length> of a CHARACTER LARGE OBJECT or BINARY LARGE OBJECT
-// must be a number of characters (or octets), without K, M or G.
+// host_parameter_type reads a <host parameter data type>. You cannot use the
+// types that vsql has, but that are 'None' in Table 20 (for example NUMERIC,
+// DECIMAL, FLOAT, DATE, TIME and TIMESTAMP). vsql does not support a
+// <locator indication>. The <large object length> of a CHARACTER LARGE OBJECT
+// or BINARY LARGE OBJECT must be a number of characters (or octets), without
+// K, M or G.
 //
 // ISO/IEC 9075-2:2023, 13.3, <externally-invoked procedure>, Syntax Rules, 11.b.ii.1
 fn (mut t ModuleTokens) host_parameter_type(name string) !HostParameterType {
@@ -49,8 +52,8 @@ fn (mut t ModuleTokens) host_parameter_type(name string) !HostParameterType {
 		'CHARACTER', 'CHAR', 'VARCHAR' {
 			return t.character_type(name, word)
 		}
-		// NATIONAL CHARACTER is the same as CHARACTER (F421), but it's kept
-		// so that it's flagged.
+		// NATIONAL CHARACTER is the same as CHARACTER (F421), but vsql keeps
+		// it, so that the flagger can flag it.
 		'NATIONAL', 'NCHAR', 'NCLOB' {
 			if word == 'NCLOB' {
 				return HostParameterType{
@@ -128,8 +131,8 @@ fn (mut t ModuleTokens) character_type(name string, word string) !HostParameterT
 }
 
 // large_object_type reads the length of a CHARACTER LARGE OBJECT (if is_clob
-// is true) or BINARY LARGE OBJECT, which must have one, since it's the size of
-// the data portion of its C struct.
+// is true) or BINARY LARGE OBJECT. The length is necessary, because it is the
+// size of the data portion of the C struct.
 fn (mut t ModuleTokens) large_object_type(name string, is_clob bool) !HostParameterType {
 	typ := if is_clob { SQLType.is_clob } else { SQLType.is_blob }
 	if !t.accept('(') {
@@ -141,13 +144,17 @@ fn (mut t ModuleTokens) large_object_type(name string, is_clob bool) !HostParame
 	return HostParameterType{typ, length, false}
 }
 
-// c_declaration is the C data type of a host parameter, such as "long *x".
-// A string is a char array, and anything else is a pointer. A BINARY(L) is a
-// char array of L octets. A BINARY VARYING(L) is a struct (with a length and
-// the data, see vsql_m_varbinary in the C runtime), which each program declares
-// itself, so it's passed as a void pointer, since two struct types without a
-// tag aren't compatible in C. A CHARACTER LARGE OBJECT(L) and BINARY LARGE
-// OBJECT(L) are the same kind of struct (with L*k and L octets).
+// c_declaration returns the C data type of a host parameter, such as "long *x":
+//
+// - A character string is a char array, and a BINARY(L) is a char array of L
+//   octets.
+// - A BINARY VARYING(L) is a struct with a length and the data (see
+//   vsql_m_varbinary in the C runtime). Each program declares this struct, and
+//   two struct types without a tag are not compatible in C. Thus, the C
+//   function gets it as a void pointer.
+// - A CHARACTER LARGE OBJECT(L) and a BINARY LARGE OBJECT(L) are the same type
+//   of struct (with L*k and L octets), and also a void pointer.
+// - All other types are a pointer to a number.
 //
 // ISO/IEC 9075-2:2023, 9.3, Passing a value from a host language to the SQL-server, General Rules, 3 and 4.b
 // ISO/IEC 9075-2:2023, 9.4, Passing a value from the SQL-server to a host language, General Rules, 2 and 3.b
@@ -165,15 +172,19 @@ fn (t HostParameterType) c_declaration(name string) string {
 	}
 }
 
-// c_parameter is the struct vsql_m_param (see the C runtime) that binds a host
-// parameter to a dynamic parameter. A BOOLEAN is passed as 'TRUE' or 'FALSE',
-// since libvsql can't cast a number to a BOOLEAN. An INTEGER is passed as a
-// VSQL_M_LONG. A BINARY(L) is its L octets, and a BINARY VARYING(L) is the
-// octets of its data portion, with the length of its length portion. A BINARY
-// LARGE OBJECT(L) is the same as a BINARY VARYING(L). The length portion of a
-// CHARACTER LARGE OBJECT(L) is in characters, so the C runtime works out the
-// octets of that many characters (see vsql_m_clob_octets). Any other value is
-// passed as it is.
+// c_parameter returns the struct vsql_m_param (see the C runtime) that binds a
+// host parameter to a dynamic parameter:
+//
+// - A BOOLEAN goes to libvsql as 'TRUE' or 'FALSE', because libvsql cannot cast
+//   a number to a BOOLEAN.
+// - An INTEGER goes to libvsql as a VSQL_M_LONG.
+// - A BINARY(L) goes to libvsql as its L octets.
+// - A BINARY VARYING(L) or BINARY LARGE OBJECT(L) goes to libvsql as the octets
+//   of its data portion, with the length of its length portion.
+// - The length portion of a CHARACTER LARGE OBJECT(L) is in characters. Thus,
+//   the C runtime calculates the octets of that number of characters (see
+//   vsql_m_clob_octets).
+// - All other values go to libvsql with no change.
 //
 // ISO/IEC 9075-2:2023, 9.3, Passing a value from a host language to the SQL-server, General Rules, 5.e.ii and 5.j
 // ISO/IEC 9075-2:2023, 9.3, Passing a value from a host language to the SQL-server, General Rules, 5.h.i and 5.h.ii
@@ -223,8 +234,8 @@ fn (t HostParameterType) max_indicator() int {
 	return if t.typ == .is_smallint { 32767 } else { 2147483647 }
 }
 
-// c_code is the C constant of the SQL data type code (Table 28, "Codes used for
-// SQL data types in Dynamic SQL"), such as SQL_INTEGER.
+// c_code returns the C constant of the code of the SQL data type (Table 28,
+// "Codes used for SQL data types in Dynamic SQL"), such as SQL_INTEGER.
 fn (t HostParameterType) c_code() string {
 	return match t.typ {
 		.is_character { 'SQL_CHAR' }

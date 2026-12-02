@@ -6,14 +6,14 @@ import time
 //
 // This file contains CREATE FUNCTION.
 //
-// Only a <schema function> that's an external routine (a <routine body> that's
-// an <external body reference>) is supported, and only to register the C
-// function that's its body (see Connection.create_function, which
-// VSQLCreateFunction of libvsql uses). It can't be run as a statement, since
-// there's no external routine for it to find (0A000).
+// vsql supports only a <schema function> that is an external routine (its
+// <routine body> is an <external body reference>). Its only use is to register
+// the C function that is its body (see Connection.create_function, which
+// VSQLCreateFunction of libvsql uses). You cannot execute it as a statement,
+// because there is no external routine for it to find (0A000).
 
-// A SchemaFunction is a CREATE FUNCTION. Its characteristics are checked by
-// new_schema_function, which sets the fields after them.
+// A SchemaFunction is a CREATE FUNCTION. new_schema_function checks its
+// characteristics, and sets the fields after them.
 struct SchemaFunction {
 	name            Identifier
 	parameters      []SqlParameterDeclaration
@@ -21,13 +21,14 @@ struct SchemaFunction {
 	characteristics []RoutineCharacteristic
 mut:
 	body ExternalBodyReference
-	// called_on_null_input is false for RETURNS NULL ON NULL INPUT, so the
-	// result is NULL when any argument is NULL, without calling the function.
+	// called_on_null_input is false for RETURNS NULL ON NULL INPUT. Then the
+	// result is NULL when an argument is NULL, and vsql does not call the
+	// function.
 	called_on_null_input bool = true
 }
 
 // A SqlParameterDeclaration is an <SQL parameter declaration>. The name is
-// empty when it doesn't have one.
+// empty when the parameter does not have one.
 struct SqlParameterDeclaration {
 	name string
 	typ  Type
@@ -62,7 +63,8 @@ struct RoutineCharacteristic {
 }
 
 // An ExternalBodyReference is an <external body reference>. The name, the
-// parameter style and the security are empty when they aren't given.
+// parameter style and the security are empty when the statement does not
+// have them.
 struct ExternalBodyReference {
 mut:
 	name            string
@@ -70,9 +72,10 @@ mut:
 	security        string
 }
 
-// new_schema_function checks the Syntax Rules of a CREATE FUNCTION whose body
-// is a C function. A statement that the standard doesn't allow is a syntax error
-// (42601), and one that's valid but isn't supported is 0A000.
+// new_schema_function checks the Syntax Rules of a CREATE FUNCTION with a C
+// function as its body. A statement that the standard does not permit is a
+// syntax error (42601). A valid statement that vsql does not support is
+// 0A000.
 fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaFunction {
 	mut f := SchemaFunction{
 		...spec
@@ -107,8 +110,8 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 		}
 	}
 
-	// Without a <language clause> it's LANGUAGE SQL, and an SQL routine must
-	// have an <SQL routine spec> rather than EXTERNAL. Only C is supported.
+	// Without a <language clause>, the language is SQL, and an SQL routine
+	// must have an <SQL routine spec>, not EXTERNAL. vsql supports only C.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.h, 9.i and 23.a
 	language := characteristics[.language] or { 'SQL' }
@@ -119,7 +122,8 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 		return sqlstate_0a000('LANGUAGE ${language} is not supported, only LANGUAGE C')
 	}
 
-	// The C function can't use the database, so it's NO SQL.
+	// The C function cannot use the database, so the function must be NO
+	// SQL.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.g
 	access := characteristics[.sql_data_access] or {
@@ -129,8 +133,8 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 		return sqlstate_0a000('${access} is not supported for an EXTERNAL function, only NO SQL')
 	}
 
-	// PARAMETER STYLE SQL is implicit, and it's the only style there is for a
-	// C function that gets its arguments with VSQLGetArgument.
+	// PARAMETER STYLE SQL is implicit. It is the only style for a C function
+	// that gets its arguments with VSQLGetArgument.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.x.i
 	if f.body.parameter_style == 'GENERAL' {
@@ -141,7 +145,7 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 		return sqlstate_0a000('SPECIFIC is not supported for CREATE FUNCTION')
 	}
 
-	// A function can't be declared DETERMINISTIC (yet), so it's NOT
+	// A function cannot be DETERMINISTIC (at this time), so it is NOT
 	// DETERMINISTIC.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
@@ -152,14 +156,14 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.f.ii
 	f.called_on_null_input = characteristics[.null_call] or { '' } != 'RETURNS NULL ON NULL INPUT'
 
-	// A function is a routine of the VSQL schema (like every function that's
-	// registered).
+	// A function is a routine of the VSQL schema (like all other functions
+	// that vsql registers).
 	if f.name.schema_name !in ['', vsql_schema_name] {
 		return sqlstate_0a000('a function can only be in the ${vsql_schema_name} schema')
 	}
 
-	// The external routine name is the name of the function when it isn't
-	// given.
+	// Without an external routine name, the external routine name is the name
+	// of the function.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 24.c
 	if f.body.name == '' {
@@ -230,9 +234,9 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		external_name:        f.body.name
 	}
 
-	// The function is always called, like any function that's registered (so
-	// it's a routine of the VSQL schema), and returns NULL itself for RETURNS
-	// NULL ON NULL INPUT.
+	// vsql always calls the function, like all other functions that it
+	// registers (each of them is a routine of the VSQL schema). For RETURNS
+	// NULL ON NULL INPUT, this wrapper returns NULL, and does not call func.
 	mut body := func
 	if !f.called_on_null_input {
 		null_result := new_null_value(f.return_type.typ)
@@ -261,8 +265,8 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 	return external
 }
 
-// external_function is the definition of a function that was registered by
-// create_function, if it was.
+// external_function returns the definition of a function, if create_function
+// registered it.
 fn (conn &Connection) external_function(f Func) ?ExternalFunction {
 	for e in conn.external_functions {
 		if e.name == f.name && same_function_arg_types(e.parameter_types, f.arg_types) {
@@ -304,8 +308,9 @@ fn (mut p Parser) schema_function() !Stmt {
 	return Stmt(new_schema_function(function, p.external_body_reference()!)!)
 }
 
-// sql_parameter_declaration is an <SQL parameter declaration>, with a name or
-// not. A name is followed by the type, which can't be a name.
+// sql_parameter_declaration is an <SQL parameter declaration>, with or without
+// a name. An identifier is a name if a token other than "," or ")" comes after
+// it. The type comes after the name, and it cannot be an identifier.
 fn (mut p Parser) sql_parameter_declaration() !SqlParameterDeclaration {
 	if p.at_identifier() && p.peek_at(1) !in [token_operator_comma, token_operator_right_paren] {
 		name := new_function_identifier(p.identifier()!.identifier)!.entity_name

@@ -4,8 +4,8 @@
  * An interval is SQL_INTERVAL (10) in a descriptor, with its
  * DATETIME_INTERVAL_CODE (SQL_CODE_YEAR, ...) and DATETIME_INTERVAL_PRECISION
  * (the leading field precision). Its concise code (such as the DataType of
- * SQLDescribeCol) is SQL_INTERVAL_YEAR, ... There's no C data type for an
- * interval, so it's retrieved (and bound) as a character string.
+ * SQLDescribeCol) is SQL_INTERVAL_YEAR, ... There is no C data type for an
+ * interval, so it is retrieved (and bound) as a character string.
  */
 
 UTEST_F(db, interval_describe_col) {
@@ -75,9 +75,10 @@ UTEST_F(db, interval_get_data) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07002");
 }
 
-/* The leading field precision of an interval parameter is what's left of its
- * length in positions (ColumnSize), after its other fields, its fractional
- * seconds (DecimalDigits and a period) and its sign (if the value has one). */
+/* The leading field precision of an interval parameter comes from its length
+ * in positions (ColumnSize). libvsql subtracts the positions of the other
+ * fields, the fractional seconds (DecimalDigits and a period) and the sign (if
+ * the value has one). */
 UTEST_F(db, interval_bind_parameter) {
   SQLHDESC ipd = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_PARAM_DESC);
   char s[50];
@@ -112,7 +113,7 @@ UTEST_F(db, interval_bind_parameter) {
   EXPECT_STREQ(s, "INTERVAL '-12' YEAR(2)");
   ASSERT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
 
-  /* A number can't be an interval. */
+  /* A number cannot be an interval. */
   ASSERT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_UNBIND_PARAMETERS),
             SQL_SUCCESS);
   ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
@@ -158,7 +159,7 @@ UTEST_F(db, interval_set_desc_field) {
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DESC, ipd, "HY021");
 
-  /* An interval isn't an application data type. */
+  /* An interval is not an application data type. */
   EXPECT_EQ(
       SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_INTERVAL), 0),
       SQL_ERROR);

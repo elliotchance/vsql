@@ -110,10 +110,11 @@ enum {
 
 /*
  * An SQL descriptor area has max item descriptor areas. A string component is
- * NULL when it's a zero-length string, and DATA is NULL when it's undefined.
- * octets is the length in octets of DATA when it's a binary string. length is
- * the length/indicator of DATA when it's bound to a dynamic parameter. A descriptor name is unique in the module, or in the SQL-session
- * when the module is NULL (GLOBAL).
+ * NULL when it is a zero-length string, and DATA is NULL when it is undefined.
+ * octets is the length in octets of DATA when it is a binary string. length is
+ * the length/indicator of DATA when it is bound to a dynamic parameter. A
+ * descriptor name is unique in the module, or in the SQL-session when the
+ * module is NULL (GLOBAL).
  *
  * ISO/IEC 9075-2:2023, 20.1, Description of SQL descriptor areas, Syntax Rules, 1 and 2
  */
@@ -165,7 +166,7 @@ static void vsql_m_free_prepared(struct vsql_m_prepared *p) {
 }
 
 /* The return code of an assignment that raises data exception — indicator
- * overflow, which isn't a return code of the CLI. See vsql_m_diag. */
+ * overflow, which is not a return code of the CLI. See vsql_m_diag. */
 #define VSQL_M_INDICATOR_OVERFLOW ((SQLRETURN)-100)
 
 static int vsql_m_failed(SQLRETURN rc) {
@@ -177,7 +178,7 @@ static int vsql_m_failed(SQLRETURN rc) {
  * Every other statement empties it, and then it has the conditions that the
  * statement raised. A condition is either copied from the diagnostics area that
  * libvsql keeps for a handle, or raised by this runtime. A string is NULL if
- * there wasn't enough memory for it.
+ * there was not enough memory for it.
  *
  * ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 7 and 22
  */
@@ -197,7 +198,7 @@ struct vsql_m_condition {
   char *cursor_name;
 };
 
-/* The <statement information item name>s that aren't in libvsql.h. */
+/* The <statement information item name>s that are not in libvsql.h. */
 #define VSQL_M_COMMAND_FUNCTION (-1)
 #define VSQL_M_COMMAND_FUNCTION_CODE (-2)
 #define VSQL_M_DYNAMIC_FUNCTION (-3)
@@ -219,16 +220,17 @@ struct vsql_m_da {
   struct vsql_m_condition *conditions;
   char connection_name[129];
   char *server_name;
-  /* The cursor of the last statement that isn't GET DIAGNOSTICS, or NULL. */
+  /* The cursor of the last statement that is not GET DIAGNOSTICS, or NULL. */
   const char *cursor_name;
 };
 
 /*
- * Feature F181, "Multiple module support": Every module that's linked into the
- * program has the same SQL-agent, so they share the SQL-connections (and their
- * SQL-transactions) and the first diagnostics area. The first module that's
- * called keeps it, and the others find it with vsql_module_agent. A module that
- * was compiled with a different version of this struct has its own.
+ * Feature F181, "Multiple module support": All of the modules that are linked
+ * into the program have the same SQL-agent. Thus, they share the
+ * SQL-connections (and their SQL-transactions) and the first diagnostics area.
+ * The first module that the program calls keeps the SQL-agent, and the others
+ * find it with vsql_module_agent. A module that was compiled with a different
+ * version of this struct has its own SQL-agent.
  */
 #define VSQL_M_AGENT_VERSION 4
 
@@ -300,7 +302,7 @@ static void vsql_m_clear(void) {
 
 /*
  * vsql_m_begin empties the first diagnostics area before a statement. The
- * COMMAND_FUNCTION of a statement that libvsql executes is empty, since it's
+ * COMMAND_FUNCTION of a statement that libvsql executes is empty, since it is
  * the DYNAMIC_FUNCTION that libvsql gives it.
  */
 static void vsql_m_begin(const char *command_function, SQLINTEGER code) {
@@ -439,9 +441,9 @@ static void vsql_m_diag_text(char **s, SQLSMALLINT type, SQLINTEGER handle,
 }
 
 /*
- * vsql_m_diag sets the status parameter from a CLI return code, and copies the
- * conditions in the diagnostics area of the handle to the first diagnostics
- * area.
+ * vsql_m_diag sets the status parameter from a CLI return code. It also copies
+ * the conditions in the diagnostics area of the handle to the first
+ * diagnostics area.
  */
 static void vsql_m_diag(char *sqlstate, SQLRETURN rc, SQLSMALLINT type,
                         SQLINTEGER handle) {
@@ -552,9 +554,9 @@ static void vsql_m_close(struct vsql_m_connection *c) {
 }
 
 /*
- * After the last call, a rollback statement is effectively executed and all of
- * the SQL-sessions are terminated. A program that exits without a COMMIT loses
- * its changes.
+ * When the program exits, vsql_m_exit rolls back the SQL-transaction of each
+ * SQL-connection and closes the connection. Thus, a program that exits without
+ * a COMMIT loses its changes.
  *
  * ISO/IEC 9075-2:2023, 13.1, <SQL-client module definition>, General Rules, 4
  */
@@ -658,8 +660,8 @@ static struct vsql_m_connection *vsql_m_open(char *sqlstate, const char *server,
 
 /* section connection */
 /*
- * The SQL-connection for a statement that isn't a connection statement. The
- * default SQL-connection is made when it's needed, unless a connection
+ * The SQL-connection for a statement that is not a connection statement. The
+ * default SQL-connection is made when it is needed, unless a connection
  * statement has been executed.
  *
  * ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 8
@@ -685,8 +687,8 @@ static struct vsql_m_connection *vsql_m_connection(char *sqlstate) {
 /* section param */
 /*
  * VSQL_M_LONG is the C data type of an INTEGER host parameter, which is a long
- * that's as wide as an SQLINTEGER or an SQLBIGINT. So all of it is read, and a
- * value that's out of range of INTEGER is an exception when it's cast.
+ * that is as wide as an SQLINTEGER or an SQLBIGINT. So all of it is read, and a
+ * value that is out of range of INTEGER is an exception when it is cast.
  *
  * ISO/IEC 9075-2:2023, 13.5, Data type correspondences, Table 20
  */
@@ -742,8 +744,8 @@ static int vsql_m_exec(char *sqlstate, struct vsql_m_connection *c,
   }
 
   /*
-   * The statement initiates an SQL-transaction, other than a <set transaction
-   * statement> (75).
+   * Each statement starts an SQL-transaction (if none is active), other than a
+   * <set transaction statement> (command function code 75).
    *
    * ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 10
    */
@@ -807,7 +809,7 @@ static void vsql_m_execute(char *sqlstate, const char *sql, int n,
  * vsql_m_start is a <start transaction statement>. The SET TRANSACTION sql
  * sets its <transaction characteristics> (and checks them), and SQLStartTran
  * starts it with them. A warning of the SET TRANSACTION (such as a DIAGNOSTICS
- * SIZE that's too big) is the condition of the statement.
+ * SIZE that is too big) is the condition of the statement.
  *
  * ISO/IEC 9075-2:2023, 17.1, <start transaction statement>, General Rules, 4 and 5
  */
@@ -855,9 +857,9 @@ static void vsql_m_end(char *sqlstate, SQLSMALLINT completion) {
   }
 
   /*
-   * The SQL-transaction can have a branch on each SQL-connection (T262), and
-   * ending it ends all of them (see EndTran in libvsql), so it's active if any
-   * of them is.
+   * The SQL-transaction can have a branch on each SQL-connection (T262). When
+   * it ends, all of its branches end (see EndTran in libvsql). Thus, it is
+   * active if one of its branches is active.
    */
   active = 0;
   for (n = vsql_m_connections; n != NULL; n = n->next) {
@@ -890,7 +892,8 @@ static void vsql_m_end(char *sqlstate, SQLSMALLINT completion) {
 
 /* section rollback_to */
 /*
- * A <rollback statement> with a <savepoint clause> doesn't end the transaction.
+ * A <rollback statement> with a <savepoint clause> does not end the
+ * transaction.
  *
  * ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 3
  */
@@ -914,7 +917,7 @@ static void vsql_m_rollback_to(char *sqlstate, const char *name) {
 /*
  * A character string host parameter must end with a null character: data
  * exception — unterminated C string. The value is the characters before it
- * (and a CHARACTER(L) is padded with spaces when it's cast to its type).
+ * (and a CHARACTER(L) is padded with spaces when it is cast to its type).
  *
  * ISO/IEC 9075-2:2023, 9.3, Passing a value from a host language to the SQL-server, General Rules, 5.b
  * ISO/IEC 9075-2:2023, 13.3, <externally-invoked procedure>, General Rules, 7
@@ -934,8 +937,8 @@ static int vsql_m_string(char *sqlstate, const char *s, size_t length) {
  * length in characters, and the data portion (of up to L*k octets) has no null
  * character. vsql_m_clob_octets is the number of octets of that many
  * characters, which is SQL_NTS for an empty string (the length of a character
- * string in SQL/CLI can't be 0), and vsql_m_clob_data is its octets (an empty
- * C string when it's empty).
+ * string in SQL/CLI cannot be 0), and vsql_m_clob_data is its octets (an empty
+ * C string when it is empty).
  *
  * ISO/IEC 9075-2:2023, 9.3, Passing a value from a host language to the SQL-server, General Rules, 5.f.i.1
  */
@@ -968,7 +971,7 @@ static SQLINTEGER vsql_m_clob_octets(void *p, SQLINTEGER size) {
 /*
  * vsql_m_name is the connection name (or user name) in s, after leading and
  * trailing spaces are removed. It must be an identifier, which is either
- * delimited ("Name") or upper case (name is NAME). It's empty if it isn't an
+ * delimited ("Name") or upper case (name is NAME). It is empty if it is not an
  * identifier.
  */
 static void vsql_m_name(char *name, const char *s) {
@@ -1033,7 +1036,7 @@ static struct vsql_m_connection *vsql_m_find_default(void) {
 
 /* section switch */
 /*
- * A connection statement can be used while there's an active SQL-transaction,
+ * A connection statement can be used while there is an active SQL-transaction,
  * since it can have a branch on each SQL-connection (Feature T262).
  *
  * ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 1
@@ -1090,7 +1093,7 @@ static void vsql_m_connect(char *sqlstate, const char *server,
   }
 
   /*
-   * The connection name is the server name if there's no AS.
+   * The connection name is the server name if there is no AS.
    *
    * ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 6 and 7
    */

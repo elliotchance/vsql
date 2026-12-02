@@ -1,4 +1,4 @@
-.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify check-standard-index check-function-index check-docs-links test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used.
 .SUFFIXES:
@@ -230,6 +230,13 @@ check-function-index:
 # README) goes to a page and heading (or label) that's in docs/.
 check-docs-links:
 	v run scripts/check-docs-links.vsh
+
+# check-vernacular checks that the comments of the code follow Simplified
+# Technical English (see docs/contributing.rst). VERNACULAR is the vernacular
+# binary.
+VERNACULAR ?= vernacular
+check-vernacular:
+	scripts/check-vernacular.sh $(VERNACULAR)
 
 # Tests
 

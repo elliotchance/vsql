@@ -171,6 +171,24 @@ jobs:
         if: matrix.arch == 'x86-64'
         run: make check-docs-links
 
+      # Checks that the comments of the code follow Simplified Technical English
+      # (see docs/contributing.rst). vernacular has no releases, so it's built
+      # from a fixed commit. Change the commit together with vernacular.baseline,
+      # because a newer vernacular can fix a false positive or find new problems.
+      - name: Verify vernacular
+        if: matrix.arch == 'x86-64'
+        env:
+          VERNACULAR_COMMIT: d4938fc7c65c88b00a17a8300e3bf28bee575cd0
+        run: |
+          mkdir "$RUNNER_TEMP/vernacular"
+          cd "$RUNNER_TEMP/vernacular"
+          git init -q
+          $GITHUB_WORKSPACE/.github/workflows/retry.sh git fetch -q --depth 1 https://github.com/elliotchance/vernacular "$VERNACULAR_COMMIT"
+          git checkout -q FETCH_HEAD
+          v -o vernacular .
+          cd "$GITHUB_WORKSPACE"
+          make check-vernacular VERNACULAR="$RUNNER_TEMP/vernacular/vernacular"
+
       # The venv keeps the system's Python packages out, since Ubuntu's Pygments
       # is too old for Sphinx.
       - name: Verify docs

@@ -53,7 +53,7 @@ struct Citation {
 	path string
 	line int
 	part string
-	// edition is ":2023", or empty when it's missing.
+	// edition is ":2023", or empty when it is missing.
 	edition string
 	ids     []string
 }
@@ -311,8 +311,8 @@ fn parse_citation(path string, line int, s string, mut errors []string) ?Citatio
 }
 
 // starts_with_section is true if s starts with the name of a section and then
-// the rules, so that a title like "Description of CLI item descriptor areas"
-// isn't a section.
+// the rules. Thus, a title such as "Description of CLI item descriptor areas"
+// is not a section.
 fn starts_with_section(s string) bool {
 	for name, _ in sections {
 		if s.starts_with(name) {

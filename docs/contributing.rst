@@ -25,6 +25,33 @@ Before sending a pull request, run ``make fmt`` and make sure ``make test``
 passes (see :doc:`testing`). CI fails if ``make fmt`` would change anything,
 which ``make fmt-verify`` checks.
 
+Comments
+^^^^^^^^
+
+The comments of the code are in Simplified Technical English (ASD-STE100), so
+that they are clear to people (and to LLMs) that do not have English as their
+first language. `vernacular <https://github.com/elliotchance/vernacular>`_
+checks them, and ``vernacular.dict`` has the technical nouns of vsql that it
+must accept. Run the check with:
+
+.. code-block:: sh
+
+  make check-vernacular VERNACULAR=path/to/vernacular
+
+vernacular reports two types of problem:
+
+- A **warning** is a guess, such as a word that can be a noun or a verb. Read
+  it, and change the comment if the warning is correct. Warnings do not fail
+  the check.
+- An **error** fails the check (in CI too), unless ``vernacular.baseline`` has
+  it. The baseline has only the errors that are false positives (bugs of
+  vernacular). If you find a new false positive, add the line that the check
+  shows (without the line and column) to the baseline, with a comment that
+  says why it is wrong.
+
+``libvsql/utest.h`` is not checked, because it is a copy of
+`utest.h <https://github.com/sheredom/utest.h>`_.
+
 Building Faster
 ^^^^^^^^^^^^^^^
 

@@ -12,7 +12,7 @@
 //   (the docs/functions-*.rst page titled "<category> Functions"), after the
 //   types of the function (one or more code blocks after its heading) and
 //   before its first "**...**" line (such as **Examples**). The rest of the
-//   page isn't changed.
+//   page is not changed.
 //
 // Each function must have a heading in the page of its category, and each
 // heading must be a function.

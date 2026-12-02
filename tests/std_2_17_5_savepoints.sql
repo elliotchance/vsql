@@ -736,3 +736,39 @@ COMMIT;
 -- msg: CREATE INDEX 1
 -- X: 1
 -- msg: COMMIT
+
+-- # A view that's created after the savepoint doesn't exist after it's rolled
+-- # back to.
+CREATE TABLE t (x INT);
+START TRANSACTION;
+SAVEPOINT s;
+CREATE VIEW v AS SELECT x FROM t;
+ROLLBACK TO SAVEPOINT s;
+SELECT * FROM v;
+-- msg: CREATE TABLE 1
+-- msg: START TRANSACTION
+-- msg: SAVEPOINT
+-- msg: CREATE VIEW 1
+-- msg: ROLLBACK
+-- error 42P01: no such table: ":memory:".PUBLIC.V
+
+-- # A view that's dropped after the savepoint exists again after it's rolled
+-- # back to.
+CREATE TABLE t (x INT);
+INSERT INTO t (x) VALUES (1);
+CREATE VIEW v AS SELECT x FROM t;
+START TRANSACTION;
+SAVEPOINT s;
+DROP VIEW v RESTRICT;
+ROLLBACK TO SAVEPOINT s;
+SELECT * FROM v;
+COMMIT;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: CREATE VIEW 1
+-- msg: START TRANSACTION
+-- msg: SAVEPOINT
+-- msg: DROP VIEW 1
+-- msg: ROLLBACK
+-- X: 1
+-- msg: COMMIT

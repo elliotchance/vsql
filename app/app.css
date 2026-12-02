@@ -199,6 +199,13 @@ pre.create-sql { margin: 0 0 12px; padding: 8px; font: 13px/1.5 ui-monospace, SF
 .sequence-options .sequence-restart { flex: 1 1 100%; }
 .sequence-options .sequence-restart select { width: auto; }
 .sequence-options input:disabled, .create-sequence .table-schema input:disabled, .create-sequence .table-name input:disabled { color: var(--muted); background: var(--side); }
+.create-view .view-columns, .create-view .view-query, .create-view .view-check { display: block; margin-top: 12px; font-weight: 600; }
+.create-view .view-columns input { margin-left: 6px; width: 24em; font-weight: normal; }
+.create-view .view-query + .editor { margin-top: 6px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.create-view .view-check select { margin-left: 6px; padding: 3px 6px; font: inherit; font-weight: normal; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color-scheme: light dark; }
+.create-view .view-check .help { margin-left: 4px; color: var(--muted); font-weight: normal; text-decoration: none; }
+.create-view .view-check .help:hover { color: var(--accent); }
+.create-view .check-hint { margin: 4px 0 0; color: var(--muted); font-size: 0.9em; }
 table.columns { margin: 12px 0; border-top: 1px solid var(--border); }
 table.columns th, table.columns td { vertical-align: middle; border: 1px solid var(--border); }
 table.columns td:has(input[type=checkbox]) { text-align: center; }
@@ -220,20 +227,22 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 dialog.discard p { margin: 0; }
 .confirm label { flex: 1 1 100%; font-weight: 600; }
 .confirm label input { margin-left: 6px; padding: 3px 6px; font: inherit; font-weight: normal; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
-.sidebar .index-name, .sidebar .field-name { display: block; padding: 2px 12px 2px 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.sidebar .index-name, .sidebar .field-name { display: block; padding: 2px 12px 2px calc(44px + var(--indent, 0px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
 .sidebar li.index:hover, .sidebar li.column:hover, .sidebar li.constraint:hover { background: var(--border); }
 .sidebar .index-name .columns, .sidebar .field-name .type { color: var(--muted); font-size: 12px; }
 .sidebar .field-name .key { margin-left: 4px; font-size: 11px; }
 /* Identifiers and expressions under a table are in a fixed width font. */
 .sidebar li.column .name, .sidebar li.index .name, .sidebar li.index .columns, .sidebar li.constraint .name, .sidebar li.constraint .type { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .sidebar li.not-null .name { text-decoration: underline; }
-.sidebar .entity-name { display: block; padding: 2px 12px 2px 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.sidebar .entity-name { display: block; padding: 2px 12px 2px calc(28px + var(--indent, 0px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
 .sidebar li.sequence:hover { background: var(--border); }
 /* Clicking a table opens its columns, indexes and constraints (see write_fields). */
-.sidebar details.fields > summary { padding: 2px 12px 2px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.sidebar details.fields > summary { padding: 2px 12px 2px calc(14px + var(--indent, 0px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .sidebar details.fields > summary:hover { background: var(--border); }
 .sidebar li:has(> details.menu) > details.fields > summary { padding-right: 28px; }
-.sidebar li.empty { margin: 0; padding: 2px 12px 2px 28px; }
+.sidebar li.empty { margin: 0; padding: 2px 12px 2px calc(28px + var(--indent, 0px)); }
+/* The objects of a schema are indented more, so it's clear they're in it. */
+details.folder[data-folder^="schema:"] { --indent: 12px; }
 details.folder > summary:has(button.new-tab) { position: relative; }
 button.new-tab { position: absolute; top: 2px; right: 4px; padding: 0 6px; font-size: 12px; font-weight: normal; line-height: 1.4; color: var(--muted); background: transparent; border: 0; border-radius: 4px; }
 button.new-tab:hover { color: var(--fg); background: var(--border); }

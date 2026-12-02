@@ -46,6 +46,8 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		write_alter_table(mut sb, tab, result)
 	} else if tab.tab_type == sequence_tab {
 		write_sequence(mut sb, tab, result)!
+	} else if tab.tab_type == view_tab {
+		write_view(mut sb, tab, result)!
 	} else if tab.tab_type == export_tab {
 		a.write_export(mut sb, mut conn, tab, result)!
 	} else if tab.tab_type == import_tab {
@@ -109,10 +111,10 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		sb.write_string('<input type="hidden" name="${html_escape(confirm.name)}" value="${html_escape(confirm.value)}"><p class="confirm-file">${html_escape(confirm.catalog)}</p>${statement_docs_link(confirm.sql)}<pre class="sql">${html_escape(confirm.sql)}</pre>')
 		sb.write_string('<button type="submit"${run_class} autofocus>Run</button><a href="/" class="cancel">Cancel</a></form></dialog>')
 	}
-	// A CREATE_TABLE, ALTER_TABLE, SEQUENCE or EXPORT tab shows the error
-	// itself.
+	// A CREATE_TABLE, ALTER_TABLE, SEQUENCE, VIEW or EXPORT tab shows the
+	// error itself.
 	if result.error != '' && tab.tab_type !in [create_table_tab, alter_table_tab, sequence_tab,
-		export_tab] {
+		view_tab, export_tab] {
 		sb.write_string('<p class="error">${html_escape(result.error)}</p>')
 	}
 	if result.notice != '' {
@@ -173,6 +175,8 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 	}
 	if tab.tab_type == sequence_tab {
 		sb.write_string(app_sequence_js.to_string())
+	} else if tab.tab_type == view_tab {
+		sb.write_string(app_view_js.to_string())
 	}
 	if confirm.sql != '' {
 		sb.write_string(app_confirm_js.to_string())
@@ -259,14 +263,14 @@ const system_schemas = ['INFORMATION_SCHEMA', 'VSQL', 'VSQL_APP']
 //
 // Each schema and table that is not in a system schema (see system_schemas)
 // has a menu to import, export, vacuum or drop it. The menu of a schema can
-// also add a table (see create_table.v) or a sequence (see sequence.v) to it.
-// The menu of a table can also alter it (see alter_table.v) or add an index
-// to it (see app_index.js). These statements run in the file of the catalog,
-// so the SQL does not name the catalog.
+// also add a table (see create_table.v), a view (see view.v) or a sequence
+// (see sequence.v) to it. The menu of a table can also alter it (see
+// alter_table.v) or add an index to it (see app_index.js). These statements
+// run in the file of the catalog, so the SQL does not name the catalog.
 //
 // The columns, indexes and constraints of a table are under it (see
-// write_fields). The sequences of a schema are after its tables (see
-// write_sidebar_sequence).
+// write_fields). The views of a schema are after its tables, and its
+// sequences are after its views (see write_sidebar_sequence).
 fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_tabs []Tab, tab Tab) ! {
 	// A local build has no version.
 	version := if vsql.build_version() == '' { 'v0.0.0' } else { vsql.build_version() }
@@ -296,6 +300,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 		}
 		constraints := table_constraints(mut conn)!
 		sequences := sidebar_sequences(mut conn)!
+		views := sidebar_views(mut conn)!
 		mut schema_names := schemas.keys()
 		schema_names.sort()
 
@@ -331,6 +336,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 			mut tables := schemas[schema_name].clone()
 			tables.sort(a.name.entity_name < b.name.entity_name)
 			schema_sequences := sequences[schema_name] or { []SidebarSequence{} }
+			schema_views := views[schema_name] or { []SidebarView{} }
 			// The menu of a schema (see app_sidebar.js) is next to it, so that
 			// the menu shows when the schema is collapsed.
 			schema_sql := vsql.Identifier{
@@ -339,8 +345,8 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 			sb.write_string('<div class="folder-row schema-row">')
 			is_system := schema_name in system_schemas
 			if !is_system {
-				// A schema with tables or sequences is dropped with them.
-				drop_behavior := if tables.len + schema_sequences.len == 0 {
+				// A schema with tables, views or sequences is dropped with them.
+				drop_behavior := if tables.len + schema_views.len + schema_sequences.len == 0 {
 					'RESTRICT'
 				} else {
 					'CASCADE'
@@ -348,6 +354,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 				sb.write_string('<details class="menu"><summary title="More" aria-label="More">&#9776;</summary><div class="menu-items">')
 				sb.write_string('<button type="submit" form="app" name="add_table:${html_escape(catalog_name)}" value="${html_escape(schema_sql)}">Add table</button>')
 				sb.write_string('<button type="submit" form="app" name="add_sequence:${html_escape(catalog_name)}" value="${html_escape(schema_sql)}">Add sequence</button>')
+				sb.write_string('<button type="submit" form="app" name="add_view:${html_escape(catalog_name)}" value="${html_escape(schema_sql)}">Add view</button>')
 				sb.write_string('<button type="submit" form="app" name="import:${html_escape(catalog_name)}" value="${html_escape(json2.encode([
 					schema_name,
 				]))}">Import</button>')
@@ -358,11 +365,11 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 				write_vacuum_items(mut sb, catalog_name, 'SCHEMA ${schema_sql}')
 				sb.write_string('<button type="submit" form="app" name="drop:${html_escape(catalog_name)}" value="DROP SCHEMA ${html_escape(schema_sql)} ${drop_behavior}" class="danger">Drop schema</button></div></details>')
 			}
-			// Users seldom look at a system schema, so it starts collapsed (see
-			// app_sidebar.js).
-			folder_state := if is_system { ' data-default-closed' } else { ' open' }
-			sb.write_string('<details class="folder" data-folder="schema:${html_escape(catalog_name)}.${html_escape(schema_name)}"${folder_state}><summary><span class="icon" aria-hidden="true">&#128193;</span>${html_escape(schema_name)} <span class="count">${tables.len + schema_sequences.len}</span></summary><ul>')
-			if tables.len == 0 {
+			// Only PUBLIC starts open. The other schemas start collapsed (see
+			// app_sidebar.js), and users seldom look at a system schema.
+			folder_state := if schema_name == 'PUBLIC' { ' open' } else { ' data-default-closed' }
+			sb.write_string('<details class="folder" data-folder="schema:${html_escape(catalog_name)}.${html_escape(schema_name)}"${folder_state}><summary><span class="icon" aria-hidden="true">&#128193;</span>${html_escape(schema_name)} <span class="count">${tables.len + schema_views.len + schema_sequences.len}</span></summary><ul>')
+			if tables.len + schema_views.len == 0 {
 				sb.write_string('<li class="empty">There are no tables.</li>')
 			}
 			for t in tables {
@@ -398,6 +405,9 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 					sb.write_string('<button type="submit" form="app" name="drop:${html_escape(catalog_name)}" value="DROP TABLE ${html_escape(table.str())}" class="danger">Drop table</button>')
 				}
 				sb.write_string('</div></details></li>')
+			}
+			for view in schema_views {
+				write_sidebar_view(mut sb, catalog_name, view)
 			}
 			for sequence in schema_sequences {
 				write_sidebar_sequence(mut sb, catalog_name, sequence, is_system)
@@ -707,6 +717,7 @@ const import_formats = '.sql,.csv,.tsv,.json'
 const app_columns_js = $embed_file('app_columns.js')
 const app_create_table_js = $embed_file('app_create_table.js')
 const app_vacuum_js = $embed_file('app_vacuum.js')
+const app_view_js = $embed_file('app_view.js')
 const app_highlight_js = $embed_file('app_highlight.js')
 const app_history_js = $embed_file('app_history.js')
 const app_alter_table_js = $embed_file('app_alter_table.js')

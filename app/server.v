@@ -400,6 +400,22 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 			a.add_query_tab(mut conn, file, next_value_sql(sequence))!
 			return '/'
 		}
+		// A schema in the sidebar opens a new tab of its file to create a view
+		// in it. A view (its schema and name as JSON) opens a new tab to change
+		// it.
+		if schema := form.get('add_view:${file}') {
+			a.add_tab(mut conn, file, view_tab, 'New view', new_view_payload(schema))!
+			return '/'
+		}
+		if view := form.get('edit_view:${file}') {
+			names := json2.decode[[]string](view)!
+			if names.len != 2 {
+				return error('bad view: ${view}')
+			}
+			a.add_tab(mut conn, file, view_tab, 'Edit ${names[1]}', a.edit_view_payload(mut conn,
+				file, names[0], names[1])!)!
+			return '/'
+		}
 		// A schema in the sidebar opens a new tab of its file to create a table
 		// in it.
 		if schema := form.get('add_table:${file}') {
@@ -515,7 +531,34 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		if _ := form.get('run_vacuum') {
 			a.run_in_new_tab(mut conn, tab.catalog, vacuum_query(form.get('vacuum_sql') or {
 				''
-			}))!
+			}), default_query_schema)!
+		}
+		return '/'
+	}
+	// A VIEW tab is closed once the view is created (and the view it changes
+	// is dropped, in the same transaction), and the view is queried in a new
+	// tab of the file. If it fails, nothing is changed and the error is shown
+	// on the tab.
+	if tab.tab_type == view_tab {
+		// Run opens the query of the view in a new tab, and runs it in the
+		// schema of the view, since that's where its names are looked up. The
+		// VIEW tab is kept.
+		if _ := form.get('run_view') {
+			view := json2.decode[ViewPayload](payload)!
+			a.run_in_new_tab(mut conn, tab.catalog, view.query.trim_space(), entered_name(view.schema))!
+			return '/'
+		}
+		if _ := form.get('save_view') {
+			a.run_in_transaction(mut conn, tab.catalog, form.get('view_sql') or { '' }) or {
+				return a.page(mut conn, all_tabs, Tab{
+					...tab
+					payload: payload
+				}, TabResult{
+					error: err.msg()
+				}, Confirm{})
+			}
+			a.close_tab(mut conn, tab, tab)!
+			a.query_table(mut conn, tab.catalog, form.get('view_name') or { '' })!
 		}
 		return '/'
 	}
@@ -581,7 +624,7 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 	}
 	title_tab(mut conn, tab, query_text)!
 	a.activate_tab(mut conn, tab)!
-	return a.page(mut conn, a.tabs(mut conn)!, Tab{tab.id, tab.tab_type, tab_title(query_text), query_text, true, params, '', catalog, query_schema},
+	return a.page(mut conn, a.tabs(mut conn)!, Tab{tab.id, tab.tab_type, tab_title(query_text), query_text, true, params, '', catalog, query_schema, tab.viewed},
 		result, Confirm{})
 }
 
@@ -604,13 +647,17 @@ fn (a &App) run_in_transaction(mut conn vsql.Connection, catalog string, stateme
 
 // query_table opens a new tab of a file that runs SELECT * on a table.
 fn (a &App) query_table(mut conn vsql.Connection, catalog string, table string) !Tab {
-	return a.run_in_new_tab(mut conn, catalog, 'SELECT * FROM ${table}')
+	return a.run_in_new_tab(mut conn, catalog, 'SELECT * FROM ${table}', default_query_schema)
 }
 
-// run_in_new_tab opens a new tab of a file with query_text, and runs it.
-fn (a &App) run_in_new_tab(mut conn vsql.Connection, catalog string, query_text string) !Tab {
-	new_tab := a.add_query_tab(mut conn, catalog, query_text)!
-	result, h := a.run_query(mut conn, query_text, Params{}, catalog, default_query_schema, false)!
+// run_in_new_tab opens SQL in a new QUERY tab of a file, with a schema chosen
+// (by name), and runs it.
+fn (a &App) run_in_new_tab(mut conn vsql.Connection, catalog string, query_text string, schema string) !Tab {
+	new_tab := a.add_tab(mut conn, catalog, query_tab, query_text, json2.encode(QueryPayload{
+		query_text: query_text
+		schema:     if schema == default_query_schema { '' } else { schema }
+	}))!
+	result, h := a.run_query(mut conn, query_text, Params{}, catalog, schema, false)!
 	add_history(mut conn, catalog, new_tab.id, h)!
 	lock a.results {
 		a.results[new_tab.ref()] = result

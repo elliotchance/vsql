@@ -36,8 +36,8 @@ struct ExportPayload {
 	contents string
 }
 
-// ExportObject is a sequence, table or foreign key that you can select. A
-// schema without objects has one ExportObject, with the name "*".
+// ExportObject is a sequence, table, view or foreign key that you can select.
+// A schema without objects has one ExportObject, with the name "*".
 struct ExportObject {
 	schema string
 	name   string
@@ -70,6 +70,10 @@ fn (a &App) export_objects(mut conn vsql.Connection, catalog_name string) ![]Exp
 	for row in conn.query("SELECT constraint_schema, constraint_name FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE constraint_type = 'FOREIGN KEY'")! {
 		foreign_keys[row.get_string('CONSTRAINT_SCHEMA')!] << row.get_string('CONSTRAINT_NAME')!
 	}
+	mut views := map[string][]string{}
+	for row in conn.query('SELECT table_schema, table_name FROM INFORMATION_SCHEMA.VIEWS WHERE view_definition IS NOT NULL')! {
+		views[row.get_string('TABLE_SCHEMA')!] << row.get_string('TABLE_NAME')!
+	}
 	mut catalog := conn.catalog()
 	mut schemas := catalog.schemas()!.filter(!it.is_virtual).map(it.name)
 	schemas.sort()
@@ -80,6 +84,9 @@ fn (a &App) export_objects(mut conn vsql.Connection, catalog_name string) ![]Exp
 		}
 		for table in catalog.schema_tables(schema)! {
 			names[table.name.entity_name] = 'table'
+		}
+		for name in views[schema] or { []string{} } {
+			names[name] = 'view'
 		}
 		for name in foreign_keys[schema] or { []string{} } {
 			names[name] = 'foreign key'

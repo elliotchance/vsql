@@ -26,11 +26,15 @@ def test_sidebar(ui):
 
 
 def test_sidebar_is_remembered(ui):
-    # A heading or schema can be collapsed, and the sidebar resized (a
-    # double-click goes back to the default width), which the browser
-    # remembers.
-    ui.schema('db', 'FOO').locator('> summary').click()
+    # A heading or schema can be opened or collapsed (only PUBLIC starts
+    # open), and the sidebar resized (a double-click goes back to the default
+    # width), which the browser remembers.
     expect(ui.schema('db', 'FOO')).not_to_have_attribute('open', '')
+    expect(ui.schema('db', 'PUBLIC')).to_have_attribute('open', '')
+    ui.schema('db', 'FOO').locator('> summary').click()
+    expect(ui.schema('db', 'FOO')).to_have_attribute('open', '')
+    ui.schema('db', 'PUBLIC').locator('> summary').click()
+    expect(ui.schema('db', 'PUBLIC')).not_to_have_attribute('open', '')
     ui.folder('tabs:db').locator('> summary').click()
 
     default_width = ui.sidebar_width
@@ -39,9 +43,9 @@ def test_sidebar_is_remembered(ui):
     assert abs(width - 400) < 10
 
     ui.reload()
-    expect(ui.schema('db', 'FOO')).not_to_have_attribute('open', '')
+    expect(ui.schema('db', 'FOO')).to_have_attribute('open', '')
     expect(ui.folder('tabs:db')).not_to_have_attribute('open', '')
-    expect(ui.schema('db', 'PUBLIC')).to_have_attribute('open', '')
+    expect(ui.schema('db', 'PUBLIC')).not_to_have_attribute('open', '')
     assert ui.sidebar_width == width
 
     ui.resizer.dblclick()

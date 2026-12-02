@@ -14,8 +14,9 @@ struct SetConnectionStatement {
 fn (stmt SetConnectionStatement) execute(mut a Agent, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	// An SQL-transaction can have a branch on each SQL-connection (T262), so it
-	// can be changed while it's active.
+	// An SQL-transaction can have a branch on each SQL-connection (T262). Thus
+	// SET CONNECTION can change the connection while the SQL-transaction is
+	// active.
 	//
 	// ISO/IEC 9075-2:2023, 18.2, <set connection statement>, General Rules, 1
 
@@ -25,8 +26,8 @@ fn (stmt SetConnectionStatement) execute(mut a Agent, elapsed_parse time.Duratio
 	return new_result_msg('SET CONNECTION', elapsed_parse, t.elapsed())
 }
 
-// connection is the SQL-connection that is identified by a <connection object>,
-// which is a <connection name>, or none for DEFAULT.
+// connection is the SQL-connection of a <connection object>, which is a
+// <connection name>, or none for DEFAULT.
 //
 // ISO/IEC 9075-2:2023, 18.2, <set connection statement>, General Rules, 2.a and 2.b
 // ISO/IEC 9075-2:2023, 18.3, <disconnect statement>, General Rules, 1 and 2

@@ -15,11 +15,12 @@ struct SetConstraintsModeStatement {
 	is_deferred bool
 }
 
-// execute sets the constraint mode of each constraint. A constraint that
-// becomes immediate is checked straight away, for the rows written while it
-// was deferred. If it's not satisfied, the statement fails and nothing
-// changes, so it's still deferred and checked again later. Outside of an
-// SQL-transaction, it's the constraint mode of the next one.
+// execute sets the constraint mode of each constraint. vsql checks a
+// constraint that becomes immediate immediately, for the rows that it wrote
+// while the constraint was deferred. If the rows do not satisfy it, the
+// statement fails and nothing changes. Then the constraint is still deferred,
+// and vsql checks it again later. Outside of an SQL-transaction, it sets the
+// constraint mode of the next SQL-transaction.
 //
 // ISO/IEC 9075-2:2023, 4.25.2, Checking of constraints
 // ISO/IEC 9075-2:2023, 17.4, <set constraints mode statement>, General Rules, 2 and 3
@@ -67,8 +68,7 @@ fn (stmt SetConstraintsModeStatement) explain(mut _ Connection, _ map[string]Val
 }
 
 // find_constraint returns the catalog, table and characteristics of the
-// constraint that has the name, which can be qualified by its schema and
-// catalog.
+// constraint with the name. The name can have its schema and catalog.
 //
 // ISO/IEC 9075-2:2023, 17.4, <set constraints mode statement>, Syntax Rules, 1
 fn (mut conn Connection) find_constraint(name Identifier) !(&CatalogConnection, Table, ConstraintCharacteristics) {

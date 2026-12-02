@@ -7,8 +7,9 @@ import time
 // This file contains CONNECT, which starts an SQL-session.
 //
 // The <SQL-server name> is the path of a database file, or ":memory:". DEFAULT
-// is the default SQL-server of the Agent. The <connection user name> is checked,
-// but not used, so there isn't an implicit one.
+// is the default SQL-server of the Agent. vsql checks the
+// <connection user name>, but does not use it, so there is no implicit user
+// name.
 //
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 8.a and 8.b
@@ -33,8 +34,8 @@ fn (stmt ConnectStatement) execute(mut a Agent, elapsed_parse time.Duration) !Re
 	t := start_timer()
 
 	// Each SQL-connection is to a different SQL-server, and an SQL-transaction
-	// can have a branch on each of them (T262), so it can be connected to while
-	// it's active.
+	// can have a branch on each of them (T262). Thus a CONNECT can occur while
+	// the SQL-transaction is active.
 	//
 	// ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 1
 
@@ -49,7 +50,7 @@ fn (stmt ConnectStatement) execute(mut a Agent, elapsed_parse time.Duration) !Re
 		return new_result_msg('CONNECT', elapsed_parse, t.elapsed())
 	}
 
-	// There aren't any other restrictions on the user name.
+	// There are no other limits on the user name.
 	//
 	// ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 2 to 5
 	if user_name := target.connection_user_name {
@@ -63,7 +64,8 @@ fn (stmt ConnectStatement) execute(mut a Agent, elapsed_parse time.Duration) !Re
 		return sqlstate_08002(cn)
 	}
 
-	// If it fails, the current SQL-connection doesn't change (NOTE 719).
+	// If the CONNECT fails, the current SQL-connection does not change (NOTE
+	// 719).
 	//
 	// ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 8.b, 9.b and 10
 	conn := open(connection_string(target.server_name)!) or { return sqlstate_08001(err.msg()) }
@@ -74,11 +76,11 @@ fn (stmt ConnectStatement) execute(mut a Agent, elapsed_parse time.Duration) !Re
 }
 
 // connection_string is the value of a <simple value specification> in a
-// connection statement, which can only be a literal in direct SQL.
+// connection statement. In direct SQL, it can only be a literal.
 //
-// The value isn't checked to be a character string of at most 128 octets
-// (ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 23), so
-// an <SQL-server name> can be a longer path.
+// vsql does not make sure that the value is a character string of a maximum of
+// 128 octets (ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules,
+// 23). Thus an <SQL-server name> can be a longer path.
 fn connection_string(spec ValueSpecification) !string {
 	if spec is Value {
 		return spec.str()
@@ -89,7 +91,7 @@ fn connection_string(spec ValueSpecification) !string {
 }
 
 // connection_name is the name of an SQL-connection, the same as an identifier,
-// with leading and trailing spaces removed (ISO/IEC 9075-2:2023, 4.44).
+// without the spaces at the start and end (ISO/IEC 9075-2:2023, 4.44).
 fn connection_name(spec ValueSpecification) !string {
 	cn := connection_string(spec)!.trim(' ')
 
@@ -97,7 +99,7 @@ fn connection_name(spec ValueSpecification) !string {
 }
 
 // normalize_identifier returns the name of an <identifier>, which is upper case
-// for a regular identifier. An error is returned if s isn't one identifier.
+// for a regular identifier. It returns an error if s is not one identifier.
 fn normalize_identifier(s string) !string {
 	tokens := tokenize(s)!
 	if tokens.len != 1 || s.contains(';') {
@@ -113,7 +115,7 @@ fn normalize_identifier(s string) !string {
 		return identifier.to_upper()
 	}
 
-	// A non-reserved word is a regular identifier, but a reserved word isn't
+	// A non-reserved word is a regular identifier, but a reserved word is not
 	// (5.2, Syntax Rule 26).
 	if tokens[0].token >= token_a && tokens[0].token <= token_zone {
 		return tokens[0].string_value()

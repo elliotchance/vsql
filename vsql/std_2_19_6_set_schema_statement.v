@@ -14,8 +14,8 @@ struct SetSchemaStatement {
 fn (stmt SetSchemaStatement) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	// This does not need to hold a write connection with the file, but the schemas
-	// aren't known until the file has been read.
+	// This does not need a write connection to the file. But vsql knows the
+	// schemas only after it reads the file.
 	conn.open_read_connection()!
 	defer {
 		conn.release_read_connection()
@@ -64,8 +64,8 @@ fn (stmt SetSchemaStatement) explain(mut _ Connection, _ map[string]Value, _ tim
 	return sqlstate_42601('Cannot EXPLAIN SET SCHEMA')
 }
 
-// split_name_parts splits a name at each period that isn't in a delimited
-// identifier. The parts aren't checked, or changed in any way.
+// split_name_parts splits a name at each period that is not in a delimited
+// identifier. It does not check or change the parts.
 fn split_name_parts(s string) []string {
 	mut parts := []string{}
 	mut start := 0

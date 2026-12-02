@@ -8,12 +8,13 @@ import time
 // undoes its changes. ROLLBACK TO SAVEPOINT undoes only the changes after a
 // savepoint.
 //
-// Like COMMIT, a ROLLBACK when there isn't an active SQL-transaction does nothing,
-// even with AND CHAIN. TO SAVEPOINT is a savepoint exception then, because there
-// are no savepoints.
+// Like COMMIT, a ROLLBACK when there is no active SQL-transaction does nothing,
+// also with AND CHAIN. Then TO SAVEPOINT is a savepoint exception, because
+// there are no savepoints.
 
 struct RollbackStatement {
-	// chain is AND CHAIN. Without it, or with AND NO CHAIN, it's false.
+	// chain is true for AND CHAIN. Without it, or with AND NO CHAIN, it is
+	// false.
 	//
 	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, Syntax Rules, 2
 	chain bool
@@ -35,7 +36,8 @@ fn (stmt RollbackStatement) execute(mut conn Connection, _ map[string]Value, ela
 		return new_result_msg('ROLLBACK', elapsed_parse, t.elapsed())
 	}
 
-	// Like COMMIT, there's nothing to roll back outside of a transaction.
+	// Like for COMMIT, there is nothing to roll back outside of a
+	// transaction.
 	if !conn.in_transaction() {
 		return new_result_msg('ROLLBACK', elapsed_parse, t.elapsed())
 	}
@@ -58,8 +60,8 @@ fn (stmt RollbackStatement) execute(mut conn Connection, _ map[string]Value, ela
 }
 
 fn (mut catalog CatalogConnection) rollback_transaction() ! {
-	// There's nothing to undo for an SQL-transaction that hasn't changed
-	// anything, so the file isn't locked.
+	// There is nothing to undo for an SQL-transaction that did not change
+	// data, so vsql does not lock the file.
 	if catalog.storage.transaction_state == .reading {
 		catalog.storage.transaction_state = .not_active
 		catalog.storage.end_constraint_modes()
@@ -71,9 +73,10 @@ fn (mut catalog CatalogConnection) rollback_transaction() ! {
 		catalog.release_write_connection()
 	}
 
-	// None of the transaction's changes are in the file (see
-	// Storage.prepare_commit), so they're dropped rather than undone. The schema
-	// it changed (if any) was only in memory, so it's read from the file again.
+	// The file has none of the changes of the transaction (see
+	// Storage.prepare_commit), so vsql discards them and does not undo them.
+	// The schema that the transaction changed (if any) was only in memory, so
+	// vsql reads it from the file again.
 	dropped := catalog.storage.deferred && !catalog.storage.rollback_needs_pages
 	if dropped {
 		catalog.storage.drop_kept_pages()!
@@ -105,8 +108,8 @@ fn (mut catalog CatalogConnection) rollback_transaction() ! {
 
 	reload := catalog.storage.end_snapshot()!
 
-	// We do the reverse of start_transation where we disable the active
-	// transaction before calling isolation_end.
+	// This is the opposite of begin_transaction: the transaction is not
+	// active before isolation_end.
 	catalog.storage.transaction_state = .not_active
 	catalog.storage.rollback_needs_pages = false
 	catalog.storage.isolation_end()!
@@ -118,10 +121,10 @@ fn (mut catalog CatalogConnection) rollback_transaction() ! {
 	catalog.storage.end_constraint_modes()
 	catalog.storage.end_savepoints()
 
-	// Tables, schemas and indexes that were created or dropped in this
-	// transaction must be reloaded, here and in other connections. A
-	// REPEATABLE READ transaction may also have loaded the schema it could see,
-	// which isn't the latest one.
+	// This connection and other connections must load the tables, schemas,
+	// indexes and views that this transaction created or dropped again. A
+	// REPEATABLE READ transaction also possibly loaded the schema that it could
+	// see, which is possibly not the newest schema.
 	if schema_changed {
 		catalog.storage.schema_changed()!
 	}
@@ -135,7 +138,7 @@ fn (stmt RollbackStatement) explain(mut _ Connection, _ map[string]Value, _ time
 }
 
 // rollback_statement is a <rollback statement>. ROLLBACK TRANSACTION and ABORT
-// (with TRANSACTION or WORK) aren't part of the standard (see the V114 feature
+// (with TRANSACTION or WORK) are not part of the standard (see the V114 feature
 // in the SQL Flagger).
 fn (mut p Parser) rollback_statement() !Stmt {
 	if p.accept(token_abort) {

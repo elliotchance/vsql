@@ -43,8 +43,9 @@ fn (stmt SetCatalogStatement) explain(mut _ Connection, _ map[string]Value, _ ti
 }
 
 // session_name_value is the value of a statement that sets a name for the
-// SQL-session, which must be a character string, without the spaces around it.
-// NULL is the empty string, which isn't a name.
+// SQL-session. It must be a character string, and the result does not have the
+// spaces at the start and end. NULL is the empty string, which is not a
+// name.
 fn session_name_value(mut conn Connection, mut c Compiler, value ValueSpecification, statement string) !string {
 	v := value.compile(mut c)!.run(mut conn, Row{}, map[string]Value{})!
 	if !v.typ.typ.is_string() {
@@ -57,10 +58,10 @@ fn session_name_value(mut conn Connection, mut c Compiler, value ValueSpecificat
 	return v.string_value().trim(' ')
 }
 
-// catalog_named is the catalog that a <catalog name> refers to. The name of a
-// catalog comes from a file path, so it often isn't an identifier, such as
-// ":memory:" or a lower case name. So a value that's exactly the name of a catalog
-// is that catalog, otherwise it's an identifier.
+// catalog_named is the catalog of a <catalog name>. The name of a catalog comes
+// from a file path, so it is frequently not an identifier, such as ":memory:"
+// or a lower case name. Thus a value that is exactly the name of a catalog is
+// that catalog. If not, the value is an identifier.
 fn (conn Connection) catalog_named(value string) ?string {
 	if value in conn.catalogs {
 		return value
@@ -74,8 +75,8 @@ fn (conn Connection) catalog_named(value string) ?string {
 	return none
 }
 
-// set_catalog_statement is a <set catalog statement>, which is flagged with F651
-// and F761.
+// set_catalog_statement is a <set catalog statement>, which is flagged with
+// F651 and F761.
 fn (mut p Parser) set_catalog_statement() !Stmt {
 	p.expect(token_set)!
 	p.expect(token_catalog)!

@@ -744,8 +744,8 @@ Connection
 
    .. vfunc:: pub fn (conn Connection) enduring_isolation_level() string
 
-      :vfunc:`enduring_isolation_level <Connection.enduring_isolation_level>` returns the isolation level of an SQL-transaction that
-      does not set its own, such as "SERIALIZABLE".
+      :vfunc:`enduring_isolation_level <Connection.enduring_isolation_level>` returns the isolation level of an SQL-transaction
+      that does not set its own, such as "SERIALIZABLE".
 
    .. vfunc:: pub fn (mut conn Connection) direct(sql_stmt string, options DirectOptions) !Result
 
@@ -1274,8 +1274,8 @@ IsolationLevel
       }
 
    :vtype:`IsolationLevel` is the <level of isolation>. An SQL-implementation may use a
-   stricter level than the one that is asked for, so READ UNCOMMITTED runs as READ
-   COMMITTED. REPEATABLE READ uses snapshot isolation (see
+   stricter level than the one that is asked for, so READ UNCOMMITTED runs as
+   READ COMMITTED. REPEATABLE READ uses snapshot isolation (see
    ``Storage.take_snapshot``). See ``isolation.v``.
 
    ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, General Rules, 6

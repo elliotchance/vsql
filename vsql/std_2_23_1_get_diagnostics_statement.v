@@ -7,7 +7,7 @@ module vsql
 //
 // ISO/IEC 9075-1:2023, 4.10.5, Diagnostic information
 //
-// It's only in an SQL-client module, where each target is a host parameter.
+// It is only in an SQL-client module, where each target is a host parameter.
 // The C runtime keeps the first diagnostics area, from the diagnostics areas
 // that libvsql keeps for its handles.
 //
@@ -15,10 +15,10 @@ module vsql
 //
 // ISO/IEC 9075-2:2023, 4.38, Diagnostics area
 
-// The C constant (in libvsql.h, or the C runtime) of each <statement
-// information item name> and <condition information item name>. An empty
-// constant is always 0 (zero) or a zero-length string, since vsql conditions
-// don't identify the routine, trigger or parameter that it describes.
+// The C constant (in libvsql.h, or the C runtime) of each
+// <statement information item name> and <condition information item name>. An
+// empty constant is always 0 (zero) or a zero-length string, because a
+// condition of vsql does not identify a routine, trigger or parameter.
 const statement_information_items = {
 	'NUMBER':                   'SQL_DIAG_NUMBER'
 	'MORE':                     'SQL_DIAG_MORE'
@@ -69,9 +69,9 @@ const exact_numeric_diagnostics_items = ['NUMBER', 'COMMAND_FUNCTION_CODE', 'DYN
 	'CONDITION_NUMBER', 'MESSAGE_LENGTH', 'MESSAGE_OCTET_LENGTH', 'PARAMETER_ORDINAL_POSITION']
 
 // get_diagnostics_statement compiles a <get diagnostics statement>, after GET
-// DIAGNOSTICS. Unlike any other statement, it doesn't empty the first
-// diagnostics area. An item that's always 0 (zero) or a zero-length string is
-// still valid. ALL (F123) isn't supported.
+// DIAGNOSTICS. Unlike all other statements, it does not empty the first
+// diagnostics area. An item that is always 0 (zero) or a zero-length string is
+// valid. vsql does not support ALL (F123).
 //
 // ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 7
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2, 4, 4.a, 4.h.i.2 and 5
@@ -83,7 +83,7 @@ fn (mut t ModuleTokens) get_diagnostics_statement(p ExternallyInvokedProcedure) 
 	mut kind := 'statement information'
 
 	// The condition number must be the number of a condition in the
-	// diagnostics area: invalid condition number.
+	// diagnostics area. If not, the result is: invalid condition number.
 	//
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 3
 	if t.accept('CONDITION') {
@@ -111,9 +111,11 @@ fn (mut t ModuleTokens) get_diagnostics_statement(p ExternallyInvokedProcedure) 
 		}
 		used << target.name.to_upper()
 
-		// The value is assigned to the target, so they must both be numbers or
-		// strings. A target that's approximate numeric (REAL or DOUBLE
-		// PRECISION) has a different declared type, which needs F122.
+		// vsql assigns the value to the target. Thus, the item and the target
+		// must both be exact numbers, or both be character strings. A
+		// CHARACTER target for a character string item (which is a CHARACTER
+		// VARYING) has a different declared type, which needs F122 (see
+		// diagnostics_features).
 		//
 		// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, Syntax Rules, 1
 		// ISO/IEC 9075-2:2023, 9.1, Retrieval assignment, Syntax Rules, 3 and 5.b
@@ -169,7 +171,7 @@ fn (mut t ModuleTokens) get_diagnostics_statement(p ExternallyInvokedProcedure) 
 	return ModuleStatement{sections, used, c}
 }
 
-// condition_number reads a <condition number>, which is an unsigned integer or
+// condition_number reads a <condition number>, which is an unsigned integer, or
 // a host parameter that is exact numeric.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, Syntax Rules, 3
@@ -178,8 +180,8 @@ fn (mut t ModuleTokens) condition_number(p ExternallyInvokedProcedure, mut used 
 }
 
 // exact_numeric_value reads a <simple value specification> that is exact
-// numeric with scale 0 (zero), which is an integer (that can be negative if
-// signed is true) or a host parameter that is exact numeric. It returns the C
+// numeric with scale 0 (zero). This is an integer (that can be negative if
+// signed is true), or a host parameter that is exact numeric. It returns the C
 // value, as a long long.
 fn (mut t ModuleTokens) exact_numeric_value(p ExternallyInvokedProcedure, mut used []string, what string, signed bool) !string {
 	sign := if signed && t.accept('-') { '-' } else { '' }

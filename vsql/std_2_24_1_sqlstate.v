@@ -2,8 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 24.1, SQLSTATE
 //
-// The SQL standard is pretty flexible on the individual codes, so I've copied
-// the relevant errors code from the definitions in PostgreSQL:
+// The standard does not define a code for each error. For an error without a
+// code in the standard, vsql uses the code of PostgreSQL:
 // https://www.postgresql.org/docs/9.4/errcodes-appendix.html
 //
 // ISO/IEC 9075-1:2023, 4.10.3.4, Status parameters, and the codes by ISO/IEC 9075-1:2023, 8.1, SQLSTATE (in ISO/IEC 9075-1:2023, 8, Status codes)
@@ -125,13 +125,13 @@ pub fn invalid_cursor(err IError) ?string {
 	return if err is SQLState24000 { err.cursor_name } else { none }
 }
 
-// Provides the human-readable message.
+// msg returns the human-readable message.
 fn (err SQLState) msg() string {
 	return err.msg
 }
 
-// Is the integer representation of the SQLSTATE. Convert to a string with
-// sqlstate_from_int.
+// code returns the SQLSTATE as an integer. Use sqlstate_from_int to change it
+// to a string.
 fn (err SQLState) code() int {
 	return err.code
 }
@@ -178,7 +178,8 @@ fn sqlstate_01003() IError {
 }
 
 // SQLState02000 is SQLSTATE 02000, no data (a completion condition, not an
-// error): an UPDATE or DELETE did not match any rows.
+// error). For example, an UPDATE or DELETE did not identify a row, or a FETCH
+// moved after the last row.
 pub struct SQLState02000 {
 	SQLState
 }
@@ -190,8 +191,8 @@ fn sqlstate_02000() IError {
 	}
 }
 
-// SQLState01004 is SQLSTATE 01004, string data, right truncation (a warning). A
-// CAST removed characters that were not spaces.
+// SQLState01004 is SQLSTATE 01004, string data, right truncation (a warning).
+// For example, a CAST removed characters that were not spaces.
 pub struct SQLState01004 {
 	SQLState
 }
@@ -203,8 +204,8 @@ fn sqlstate_01004() IError {
 	}
 }
 
-// SQLState21000 is SQLSTATE 21000, cardinality violation: a scalar subquery
-// returned more than one row.
+// SQLState21000 is SQLSTATE 21000, cardinality violation. For example, a scalar
+// subquery returned more than one row.
 pub struct SQLState21000 {
 	SQLState
 }
@@ -744,8 +745,9 @@ fn sqlstate_42601(message string) IError {
 	}
 }
 
-// sqlstate_42601_table is a syntax error in the definition of a table, such as
-// a column that's defined more than once (see condition_table).
+// sqlstate_42601_table returns a syntax error in the definition of a table, for
+// example a column that the definition defines more than once (see
+// condition_table).
 fn sqlstate_42601_table(message string, table Identifier) IError {
 	return SQLState42601{
 		code:  sqlstate_to_int('42601')
@@ -808,9 +810,9 @@ fn sqlstate_42703(table Identifier, column_name string) IError {
 	}
 }
 
-// sqlstate_42703_reference is a column reference that isn't a column of any
-// table in scope. name is the column reference as it was resolved, and table is
-// the table that it was qualified with, if there's one.
+// sqlstate_42703_reference returns the error for a column reference that is
+// not a column of a table in scope. name is the resolved column reference.
+// table is the table that qualifies it, if there is one.
 fn sqlstate_42703_reference(name string, table Identifier, column_name string) IError {
 	return SQLState42703{
 		code:        sqlstate_to_int('42703')
@@ -820,8 +822,9 @@ fn sqlstate_42703_reference(name string, table Identifier, column_name string) I
 	}
 }
 
-// column_of is the column of a table, for condition_table. The table is left
-// out if it's not a table in a schema (such as a derived table).
+// column_of returns the column of a table, for condition_table. If the table is
+// not a table in a schema (such as a derived table), the result does not have
+// the table.
 fn column_of(table Identifier, column_name string) Identifier {
 	if table.schema_name == '' || table.custom_id != '' {
 		return Identifier{
@@ -841,9 +844,9 @@ fn column_of(table Identifier, column_name string) Identifier {
 pub struct SQLState42704 {
 	SQLState
 pub:
-	// entity_type is 'constraint'
+	// entity_type is 'constraint' or 'index'.
 	entity_type string
-	// entity_name is the name of the object
+	// entity_name is the name of the object.
 	entity_name string
 }
 
@@ -934,8 +937,9 @@ fn sqlstate_42846(from Type, to Type) IError {
 	}
 }
 
-// SQLState428C9 is SQLSTATE 428C9, generated always: an INSERT or UPDATE can
-// only set an identity column that is GENERATED ALWAYS to DEFAULT.
+// SQLState428C9 is SQLSTATE 428C9, generated always. An INSERT or UPDATE can
+// set a generated column, or an identity column that is GENERATED ALWAYS, only
+// to DEFAULT.
 pub struct SQLState428C9 {
 	SQLState
 pub:
@@ -953,7 +957,7 @@ fn sqlstate_428c9(column_name string) IError {
 // SQLState42P01 is SQLSTATE 42P01, no such table.
 pub struct SQLState42P01 {
 	SQLState
-	// table is the table that doesn't exist, or empty for another type of
+	// table is the table that does not exist, or empty for a different type of
 	// object (see condition_table).
 	table Identifier
 pub:
@@ -972,7 +976,7 @@ fn sqlstate_42p01(entity_type string, entity_name string) IError {
 	}
 }
 
-// sqlstate_42p01_table is no such table, for the table name (see
+// sqlstate_42p01_table returns no such table, for the table name (see
 // condition_table).
 fn sqlstate_42p01_table(name Identifier) IError {
 	return SQLState42P01{
@@ -1025,7 +1029,7 @@ fn sqlstate_42p07(entity_type string, entity_name string) IError {
 	}
 }
 
-// sqlstate_42p07_table is a duplicate table, for the table name (see
+// sqlstate_42p07_table returns a duplicate table, for the table name (see
 // condition_table).
 fn sqlstate_42p07_table(name Identifier) IError {
 	return SQLState42P07{
@@ -1150,7 +1154,8 @@ fn sqlstate_08003(msg string) IError {
 	}
 }
 
-// SQLState2C000 is SQLSTATE 2C000, invalid authorization specification.
+// SQLState2C000 is SQLSTATE 2C000, invalid character set name: the value of a
+// SET NAMES is not a character set that vsql supports.
 pub struct SQLState2C000 {
 	SQLState
 }
@@ -1466,8 +1471,8 @@ fn sqlstate_44000(view Identifier) IError {
 	}
 }
 
-// SQLState45000 is SQLSTATE 45000, unhandled user-defined exception, which is
-// raised by ERROR (V414-01).
+// SQLState45000 is SQLSTATE 45000, unhandled user-defined exception. ERROR
+// (V414-01) raises it.
 pub struct SQLState45000 {
 	SQLState
 }

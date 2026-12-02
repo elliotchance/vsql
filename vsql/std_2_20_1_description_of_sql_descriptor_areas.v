@@ -7,9 +7,12 @@ module vsql
 //
 // Feature B031, "Basic dynamic SQL", is only in an SQL-client module. The C
 // runtime keeps each SQL descriptor area in an SQL-connection (the
-// SQL-session), and uses the SQL/CLI to describe a prepared statement (from
-// its IRD), to bind its dynamic parameters and to get the values of its
-// columns.
+// SQL-session). It uses the SQL/CLI for these operations on a prepared
+// statement:
+//
+// - Describe the statement (from its IRD).
+// - Bind its dynamic parameters.
+// - Get the values of its columns.
 //
 // The concept is in:
 //
@@ -32,7 +35,7 @@ const descriptor_string_items = ['NAME', 'CHARACTER_SET_CATALOG', 'CHARACTER_SET
 	'SCOPE_CATALOG', 'SCOPE_SCHEMA', 'SCOPE_NAME', 'USER_DEFINED_TYPE_CATALOG',
 	'USER_DEFINED_TYPE_SCHEMA', 'USER_DEFINED_TYPE_NAME']
 
-// The components that a <set descriptor statement> can't set, for a
+// The components that a <set descriptor statement> cannot set, for a
 // <conventional descriptor name>.
 //
 // ISO/IEC 9075-2:2023, 20.5, <set descriptor statement>, Syntax Rules, 3.a and 3.b
@@ -56,10 +59,13 @@ const descriptor_set_order = ['LEVEL', 'NAME', 'TYPE', 'DATETIME_INTERVAL_CODE',
 const default_descriptor_occurrences = 100
 
 // descriptor_name reads a <descriptor name>, and returns its C arguments: the
-// name, and the module (or NULL for a GLOBAL name). Without Feature B032,
-// "Extended dynamic SQL", it's an identifier (a <non-extended descriptor name>,
-// which is Feature B035), or an <extended descriptor name> that's a literal.
-// The scope of an extended name is LOCAL unless it's GLOBAL (ISO/IEC
+// name, and the module (or NULL for a GLOBAL name). vsql does not support
+// Feature B032, "Extended dynamic SQL", so the name is one of these:
+//
+// - An identifier (a <non-extended descriptor name>, which is Feature B035).
+// - An <extended descriptor name> that is a literal.
+//
+// The scope of an extended name is LOCAL if it is not GLOBAL (ISO/IEC
 // 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 26 and 27).
 fn (mut t ModuleTokens) descriptor_name(p ExternallyInvokedProcedure) !string {
 	mut module := '&vsql_m_own'
@@ -74,7 +80,7 @@ fn (mut t ModuleTokens) descriptor_name(p ExternallyInvokedProcedure) !string {
 	if tok := t.peek() {
 		if tok.kind == .literal {
 			t.pos++
-			// The literal (without leading or trailing spaces) must be an
+			// The literal (without spaces at the start or end) must be an
 			// identifier.
 			//
 			// ISO/IEC 9075-2:2023, 20.2, <allocate descriptor statement>, General Rules, 1.a
@@ -105,7 +111,7 @@ fn (mut t ModuleTokens) descriptor_keyword(p ExternallyInvokedProcedure) ! {
 
 // allocate_descriptor_statement compiles an <allocate descriptor statement>,
 // after ALLOCATE. <occurrences> can be a host parameter, which is Feature B032,
-// "Extended dynamic SQL", as an extension.
+// "Extended dynamic SQL". vsql permits this as an extension.
 //
 // ISO/IEC 9075-2:2023, 20.2, <allocate descriptor statement>, Syntax Rules, 1 and 2
 // ISO/IEC 9075-2:2023, 20.2, <allocate descriptor statement>, Conformance Rules, 1
@@ -145,9 +151,9 @@ struct DescriptorAssignment {
 }
 
 // get_descriptor_statement compiles a <get descriptor statement>, after GET.
-// Each value is assigned to its target, so a number must be assigned to an
-// exact numeric, and a string to a CHARACTER or CHARACTER VARYING (which is
-// truncated with a warning).
+// It assigns each value to its target. Thus, the target of a number must be an
+// exact numeric. The target of a string must be a CHARACTER or CHARACTER
+// VARYING (a value that is too long is truncated, with a warning).
 //
 // ISO/IEC 9075-2:2023, 20.4, <get descriptor statement>, Syntax Rules, 1 to 3
 // ISO/IEC 9075-2:2023, 20.4, <get descriptor statement>, General Rules, 7.a and 7.b
@@ -163,8 +169,8 @@ fn (mut t ModuleTokens) get_descriptor_statement(p ExternallyInvokedProcedure) !
 		assignments := t.descriptor_assignments(p, false)!
 		sections << 'get_item'
 
-		// The target of DATA can be any data type (the C runtime checks that it
-		// matches), and every other component is a number or a string.
+		// The target of DATA can have all data types (the C runtime checks that
+		// it matches). All other components are a number or a string.
 		//
 		// ISO/IEC 9075-2:2023, 20.4, <get descriptor statement>, Syntax Rules, 3
 		mut data := '0, 0'
@@ -214,7 +220,8 @@ fn (mut t ModuleTokens) get_descriptor_statement(p ExternallyInvokedProcedure) !
 		'  vsql_m_status(SQLSTATE, vsql_m_w ? "01004" : "00000");\n'}
 }
 
-// get_number assigns a number to a target, which must be exact numeric.
+// get_number returns the C that assigns a number to a target. The target must
+// be exact numeric.
 fn (t ModuleTokens) get_number(p ExternallyInvokedProcedure, parameter HostParameterDeclaration, value string, item string) !string {
 	typ := parameter.typ or { HostParameterType{} }
 	if !typ.is_exact_numeric() {
@@ -224,8 +231,8 @@ fn (t ModuleTokens) get_number(p ExternallyInvokedProcedure, parameter HostParam
 	return '  *${parameter.name} = (${typ.c_type()})${value};\n'
 }
 
-// get_string assigns a string to a target, which must be CHARACTER or CHARACTER
-// VARYING.
+// get_string returns the C that assigns a string to a target. The target must
+// be CHARACTER or CHARACTER VARYING.
 fn (t ModuleTokens) get_string(p ExternallyInvokedProcedure, parameter HostParameterDeclaration, value string, item string) !string {
 	typ := parameter.typ or { HostParameterType{} }
 	if !typ.is_string() {
@@ -235,8 +242,8 @@ fn (t ModuleTokens) get_string(p ExternallyInvokedProcedure, parameter HostParam
 	return '  vsql_m_w |= vsql_m_put(${parameter.name}, ${typ.length}, ${value});\n'
 }
 
-// descriptor_assignments reads the <get header information>s or <get item
-// information>s of a <get descriptor statement>.
+// descriptor_assignments reads the <get header information>s or
+// <get item information>s of a <get descriptor statement>.
 fn (mut t ModuleTokens) descriptor_assignments(p ExternallyInvokedProcedure, header bool) ![]DescriptorAssignment {
 	mut assignments := []DescriptorAssignment{}
 	for {
@@ -288,7 +295,7 @@ fn (mut t ModuleTokens) set_descriptor_statement(p ExternallyInvokedProcedure) !
 	mut used := []string{}
 	mut c := begin('SET DESCRIPTOR', 70)
 
-	// COUNT is the only header item that can be set.
+	// COUNT is the only header item that a SET DESCRIPTOR can change.
 	//
 	// ISO/IEC 9075-2:2023, 20.5, <set descriptor statement>, Syntax Rules, 2
 	if !t.accept('VALUE') {
@@ -317,7 +324,7 @@ fn (mut t ModuleTokens) set_descriptor_statement(p ExternallyInvokedProcedure) !
 		t.expect('=')!
 
 		if item == 'DATA' {
-			// DATA can't be set to a literal.
+			// The value of DATA cannot be a literal.
 			//
 			// ISO/IEC 9075-2:2023, 20.5, <set descriptor statement>, Syntax Rules, 4
 			if !t.accept(':') {
@@ -351,7 +358,7 @@ fn (mut t ModuleTokens) set_descriptor_statement(p ExternallyInvokedProcedure) !
 	used << a.parameters
 	sections << a.sections
 
-	// The values are set in a fixed order.
+	// Set the values in a fixed order.
 	//
 	// ISO/IEC 9075-2:2023, 20.5, <set descriptor statement>, General Rules, 3
 	mut calls := ['vsql_m_i != NULL']

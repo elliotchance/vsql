@@ -26,20 +26,22 @@ pub:
 //
 // Without autocommit, a statement that is not inside a START TRANSACTION does
 // not run in a transaction of its own, unlike query. Instead, a
-// transaction-initiating statement (any statement other than SET CATALOG, SET
-// SCHEMA and SET CONSTRAINTS) starts an SQL-transaction that stays active until
-// it is committed or rolled back. A schema statement and a data statement can
-// be in the same SQL-transaction. EXPLAIN is transaction-initiating, like the
-// statement it explains, but with autocommit it does not use up a SET
-// TRANSACTION.
+// transaction-initiating statement starts an SQL-transaction that stays active
+// until a COMMIT or ROLLBACK. All statements are transaction-initiating, but
+// not START TRANSACTION, the SQL-session statements, the connection
+// statements, SET CONSTRAINTS, SET TRANSACTION, RELEASE SAVEPOINT and ROLLBACK
+// TO SAVEPOINT. A schema statement and a data statement can be in the same
+// SQL-transaction.
+// EXPLAIN is transaction-initiating, like the statement that it explains. But
+// with autocommit, it does not consume a SET TRANSACTION.
 //
 // An empty result of a query also has the warning 02000 (no data). A query
 // cannot have an <updatability clause> (see ``check_direct_query``).
 //
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2, 6.b.i and 8.a; ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 13.a and 22
 pub fn (mut conn Connection) direct(sql_stmt string, options DirectOptions) !Result {
-	// The statement replaces the diagnostics area when it finishes, even when
-	// it can't be parsed (see begin_diagnostics).
+	// The statement replaces the diagnostics area when it finishes, also when
+	// vsql cannot parse it (see begin_diagnostics).
 	conn.begin_diagnostics()
 	result := conn.direct_statement(sql_stmt, options) or {
 		conn.end_diagnostics(0, err)
@@ -65,12 +67,12 @@ fn (mut conn Connection) direct_statement(sql_stmt string, options DirectOptions
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 6.b.ii.2.B to 5.c.iii.2.D
 	if !options.autocommit && !conn.in_transaction() && prepared.is_transaction_initiating() {
 		if !prepared.writes && prepared.stmt is QueryExpression {
-			// Starting the transaction would take the isolation lock, which
-			// needs the isolation file (that may not be possible to create for
-			// a database that can only be read), and would stop other
-			// connections, so it isn't started until a statement changes
-			// something. Until then, it's isolated by check_direct_query rather
-			// than a lock.
+			// The start of the transaction takes the isolation lock, which
+			// needs the isolation file. vsql possibly cannot create this file
+			// for a read-only database. The lock also stops other connections.
+			// Thus, vsql does not start the transaction until a statement
+			// changes something. Until then, check_direct_query isolates it,
+			// not a lock.
 			if !conn.direct_query_transaction {
 				conn.initiate_transaction(conn.next_transaction or { conn.branch_of or { conn.enduring_characteristics() } })
 				conn.direct_query_headers = map[string]Header{}
@@ -78,15 +80,15 @@ fn (mut conn Connection) direct_statement(sql_stmt string, options DirectOptions
 			conn.direct_query_transaction = true
 		} else if conn.direct_query_transaction
 			&& (prepared.stmt is CommitStatement || prepared.stmt is RollbackStatement) {
-			// With AND CHAIN, the next SQL-transaction has the same characteristics
-			// and hasn't changed anything either.
+			// With AND CHAIN, the next SQL-transaction has the same
+			// characteristics, and it also did not change anything.
 			conn.direct_query_transaction = prepared.is_chain()
 			msg := if prepared.stmt is CommitStatement { 'COMMIT' } else { 'ROLLBACK' }
 			return new_result_msg(msg, prepared.elapsed_parse, 0)
 		} else if prepared.stmt !is CommitStatement && prepared.stmt !is RollbackStatement {
-			// It's started like a START TRANSACTION, which unlocks the file
-			// when it finishes, but it keeps the characteristics of a SET
-			// TRANSACTION (or of the SQL-transaction that a query started).
+			// Start it like a START TRANSACTION, which unlocks the file when it
+			// finishes. But keep the characteristics of a SET TRANSACTION (or
+			// of the SQL-transaction that a query started).
 			characteristics := if conn.direct_query_transaction {
 				conn.current_characteristics()
 			} else {
@@ -150,8 +152,9 @@ fn direct_statement_text(sql_stmt string) !string {
 	return statements[0]
 }
 
-// check_direct_query is an error for a query that has an <updatability
-// clause>, which is only for a cursor (see PreparedStmt.open_cursor).
+// check_direct_query returns an error for a query that has an
+// <updatability clause>, which is only for a cursor (see
+// PreparedStmt.open_cursor).
 //
 // ISO/IEC 9075-2:2023, 22.2, <direct select statement: multiple rows>, Syntax Rules, 1
 fn check_direct_query(stmt Stmt) ! {
@@ -160,10 +163,9 @@ fn check_direct_query(stmt Stmt) ! {
 	}
 }
 
-// check_direct_parameters is an error for a "?" or a host parameter, since
-// there is nothing to provide the value.
+// check_direct_parameters returns an error for a "?" or a host parameter,
+// because nothing gives the value.
 //
-// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, Syntax Rules, 1
 fn check_direct_parameters(tokens []Token) ! {
 	if tokens.any(it.token in [token_operator_question_mark, token_operator_colon]) {
@@ -171,14 +173,6 @@ fn check_direct_parameters(tokens []Token) ! {
 	}
 }
 
-// is_transaction_initiating is true for a statement that starts an
-// SQL-transaction when there isn't one. START TRANSACTION starts one itself.
-// The SQL-session statements, the connection statements, SET CONSTRAINTS and
-// SET TRANSACTION don't start one. A query is a <direct select statement:
-// multiple rows>, which starts one.
-//
-// ISO/IEC 9075-2:2023, 4.41.4, SQL-statements and transaction states
-// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2.a and 2.b
 // is_chain is true for a COMMIT or ROLLBACK with AND CHAIN.
 fn (p PreparedStmt) is_chain() bool {
 	stmt := p.stmt
@@ -188,6 +182,18 @@ fn (p PreparedStmt) is_chain() bool {
 	}
 }
 
+// is_transaction_initiating is true for a statement that starts an
+// SQL-transaction when there is no SQL-transaction:
+//
+// - START TRANSACTION starts a transaction itself.
+// - These statements do not start a transaction: the SQL-session statements,
+//   the connection statements, SET CONSTRAINTS, SET TRANSACTION, RELEASE
+//   SAVEPOINT and ROLLBACK TO SAVEPOINT.
+// - A query is a <direct select statement: multiple rows>, which starts a
+//   transaction.
+//
+// ISO/IEC 9075-2:2023, 4.41.4, SQL-statements and transaction states
+// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2.a and 2.b
 fn (p PreparedStmt) is_transaction_initiating() bool {
 	stmt := p.stmt
 	if stmt is RollbackStatement && stmt.savepoint != '' {
@@ -203,15 +209,15 @@ fn (p PreparedStmt) is_transaction_initiating() bool {
 }
 
 // is_active is true when the connection is an active SQL-connection
-// (ISO/IEC 9075-2:2023, 4.44), which is when it has an SQL-transaction,
-// including one that Connection.direct hasn't started in storage yet.
+// (ISO/IEC 9075-2:2023, 4.44). This is when it has an SQL-transaction, also
+// one that Connection.direct did not start in the storage yet.
 fn (conn Connection) is_active() bool {
 	return conn.in_transaction() || conn.direct_query_transaction
 }
 
-// start_implicit_transaction starts an SQL-transaction the same way as a START
-// TRANSACTION with the characteristics. It's a separate function so conn isn't
-// borrowed by the statement afterwards.
+// start_implicit_transaction starts an SQL-transaction in the same way as a
+// START TRANSACTION with the characteristics. It is a separate function, so
+// that the statement does not borrow conn after it.
 fn (mut conn Connection) start_implicit_transaction(characteristics TransactionCharacteristics) ! {
 	mut start := PreparedStmt{
 		stmt: Stmt(StartTransactionStatement{

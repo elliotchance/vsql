@@ -760,12 +760,14 @@ Connection
 
       Without autocommit, a statement that is not inside a START TRANSACTION does
       not run in a transaction of its own, unlike query. Instead, a
-      transaction-initiating statement (any statement other than SET CATALOG, SET
-      SCHEMA and SET CONSTRAINTS) starts an SQL-transaction that stays active until
-      it is committed or rolled back. A schema statement and a data statement can
-      be in the same SQL-transaction. EXPLAIN is transaction-initiating, like the
-      statement it explains, but with autocommit it does not use up a SET
-      TRANSACTION.
+      transaction-initiating statement starts an SQL-transaction that stays active
+      until a COMMIT or ROLLBACK. All statements are transaction-initiating, but
+      not START TRANSACTION, the SQL-session statements, the connection
+      statements, SET CONSTRAINTS, SET TRANSACTION, RELEASE SAVEPOINT and ROLLBACK
+      TO SAVEPOINT. A schema statement and a data statement can be in the same
+      SQL-transaction.
+      EXPLAIN is transaction-initiating, like the statement that it explains. But
+      with autocommit, it does not consume a SET TRANSACTION.
 
       An empty result of a query also has the warning 02000 (no data). A query
       cannot have an <updatability clause> (see ``check_direct_query``).
@@ -2244,8 +2246,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState01004` is SQLSTATE 01004, string data, right truncation (a warning). A
-   CAST removed characters that were not spaces.
+   :vtype:`SQLState01004` is SQLSTATE 01004, string data, right truncation (a warning).
+   For example, a CAST removed characters that were not spaces.
 
    See :ref:`01004 <sqlstate:\`\`01004\`\` string data, right truncation>` for when it's raised.
 
@@ -2270,7 +2272,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       }
 
    :vtype:`SQLState02000` is SQLSTATE 02000, no data (a completion condition, not an
-   error): an UPDATE or DELETE did not match any rows.
+   error). For example, an UPDATE or DELETE did not identify a row, or a FETCH
+   moved after the last row.
 
    See :ref:`02000 <sqlstate:\`\`02000\`\` no data>` for when it's raised.
 
@@ -2374,8 +2377,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState21000` is SQLSTATE 21000, cardinality violation: a scalar subquery
-   returned more than one row.
+   :vtype:`SQLState21000` is SQLSTATE 21000, cardinality violation. For example, a scalar
+   subquery returned more than one row.
 
    See :ref:`21000 <sqlstate:\`\`21000\`\` cardinality violation>` for when it's raised.
 
@@ -2922,7 +2925,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState2C000` is SQLSTATE 2C000, invalid authorization specification.
+   :vtype:`SQLState2C000` is SQLSTATE 2C000, invalid character set name: the value of a
+   SET NAMES is not a character set that vsql supports.
 
    See :ref:`2C000 <sqlstate:\`\`2C000\`\` invalid character set name>` for when it's raised.
 
@@ -3138,11 +3142,11 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    .. vfield:: SQLState42704.entity_type string
 
-      :vfield:`entity_type <SQLState42704.entity_type>` is 'constraint'
+      :vfield:`entity_type <SQLState42704.entity_type>` is 'constraint' or 'index'.
 
    .. vfield:: SQLState42704.entity_name string
 
-      :vfield:`entity_name <SQLState42704.entity_name>` is the name of the object
+      :vfield:`entity_name <SQLState42704.entity_name>` is the name of the object.
 
 .. vtype:: pub struct SQLState42710
 
@@ -3255,8 +3259,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState428C9` is SQLSTATE 428C9, generated always: an INSERT or UPDATE can
-   only set an identity column that is GENERATED ALWAYS to DEFAULT.
+   :vtype:`SQLState428C9` is SQLSTATE 428C9, generated always. An INSERT or UPDATE can
+   set a generated column, or an identity column that is GENERATED ALWAYS, only
+   to DEFAULT.
 
    See :ref:`428C9 <sqlstate:\`\`428C9\`\` generated always>` for when it's raised.
 
@@ -3415,8 +3420,8 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState45000` is SQLSTATE 45000, unhandled user-defined exception, which is
-   raised by ERROR (V414-01).
+   :vtype:`SQLState45000` is SQLSTATE 45000, unhandled user-defined exception. ERROR
+   (V414-01) raises it.
 
    See :ref:`45000 <sqlstate:\`\`45000\`\` unhandled user-defined exception>` for when it's raised.
 

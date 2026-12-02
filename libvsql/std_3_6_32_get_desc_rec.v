@@ -2,7 +2,8 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.32, GetDescRec
 //
-// Get commonly-used fields from a CLI descriptor area.
+// This file contains GetDescRec, which returns the name, data type and size
+// fields of an item descriptor area in one call.
 
 @[export: 'SQLGetDescRec']
 fn sql_get_desc_rec(descriptor_handle SQLInteger, record_number i16, name &char, buffer_length i16, name_length &i16, type_ &i16, sub_type &i16, length &SQLInteger, precision &i16, scale &i16, nullable &i16) i16 {
@@ -27,8 +28,9 @@ fn sql_get_desc_rec(descriptor_handle SQLInteger, record_number i16, name &char,
 
 fn get_desc_rec(mut desc Desc, rn i16, name &char, buffer_length i16, name_length &i16, type_ &i16, sub_type &i16, length &SQLInteger, precision &i16, scale &i16, nullable &i16) !i16 {
 	// ISO/IEC 9075-3:2003, 6.32, GetDescRec, General Rules, 3 and 4: the
-	// record number must be at least 1, and it's no data after the last
-	// record.
+	// record number must be at least 1 (07009, dynamic SQL error — invalid
+	// descriptor index). A record number after the last record gives no
+	// data.
 	if rn < 1 {
 		return cli_error('07009', 'invalid descriptor index')
 	}
@@ -37,13 +39,14 @@ fn get_desc_rec(mut desc Desc, rn i16, name &char, buffer_length i16, name_lengt
 	}
 
 	// ISO/IEC 9075-3:2003, 6.32, GetDescRec, General Rules, 5: an
-	// implementation row descriptor needs a prepared or executed statement.
+	// IRD needs a prepared or executed statement (HY007, CLI-specific
+	// condition — associated statement is not prepared).
 	if desc.typ == .ird && !desc.has_prepared_or_executed() {
 		return cli_error('HY007', 'associated statement is not prepared')
 	}
 
 	// ISO/IEC 9075-3:2003, 6.32, GetDescRec, General Rules, 6-8.f: each
-	// output that isn't a null pointer is set from the item descriptor area.
+	// output that is not a null pointer is set from the item descriptor area.
 	// An undefined field is 0 (zero).
 	unsafe {
 		if type_ != nil {
@@ -66,9 +69,9 @@ fn get_desc_rec(mut desc Desc, rn i16, name &char, buffer_length i16, name_lengt
 		}
 	}
 
-	// ISO/IEC 9075-3:2003, 6.32, GetDescRec, General Rules, 8.g: the NAME
-	// is retrieved by ISO/IEC 9075-3:2003, 5.9, Character string retrieval,
-	// unless null termination is False and BL is zero.
+	// ISO/IEC 9075-3:2003, 6.32, GetDescRec, General Rules, 8.g: ISO/IEC
+	// 9075-3:2003, 5.9, Character string retrieval, retrieves the NAME, but
+	// not when null termination is False and BL is zero.
 	nts := desc_null_termination(desc)
 	if name != unsafe { nil } && (nts || buffer_length != 0) {
 		v := desc.records[rn - 1][sql_desc_name] or { DescValue('') }

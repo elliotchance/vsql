@@ -10,10 +10,10 @@
 
 /* Threads */
 
-/* THREADS threads each use their own environment at the same time, and
- * aren't created by V, so they aren't registered with the GC. Each inserts
- * ROWS rows into its own table, in a file that they all share, and into an
- * in-memory database, committing each row. */
+/* THREADS threads use their own environments at the same time. V did not
+ * make these threads, so they are not registered with the GC. Each thread
+ * inserts ROWS rows into its own table, in a file that all of the threads
+ * share, and into an in-memory database. It commits after each row. */
 #define THREADS 8
 #define ROWS 50
 #define RETRIES 20

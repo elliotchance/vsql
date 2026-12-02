@@ -2,9 +2,12 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.31, GetDescField
 //
-// Get a field from a CLI descriptor area.
+// This file contains GetDescField, which returns the value of one field of a
+// CLI descriptor area.
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.10.4, Descriptor areas.
+// The concept is in:
+//
+// ISO/IEC 9075-1:2023, 4.10.4, Descriptor areas
 //
 // There are no implementation-defined descriptor fields (General Rules, 14.c
 // and 15.a).
@@ -22,9 +25,8 @@ fn sql_get_desc_field(descriptor_handle SQLInteger, record_number i16, field_ide
 	// 3.b.ii
 	desc.invoke() or { return desc.diag.error(err) }
 
-	// - 3. If FI is not one of the code values in Table 20, then an exception
-	// condition is raised: CLI-specific condition — invalid descriptor field
-	// identifier.
+	// - 3. FieldIdentifier must be a code from Table 20 (HY091, CLI-specific
+	// condition — invalid descriptor field identifier).
 	if int(field_identifier) !in desc_fields {
 		return desc.diag.error(cli_error('HY091', 'invalid descriptor field identifier'))
 	}
@@ -44,14 +46,15 @@ fn sql_get_desc_field(descriptor_handle SQLInteger, record_number i16, field_ide
 
 // desc_field_value is the value of a field of a descriptor (the header field,
 // or the field of the RN-th item descriptor area), or NoData for an item
-// descriptor area that doesn't exist.
+// descriptor area that does not exist.
 fn desc_field_value(desc &Desc, rn int, fi int) !DescValue {
-	// - 3. If FI is not one of the code values in Table 20, then an exception
-	// condition is raised: CLI-specific condition — invalid descriptor field
-	// identifier.
+	// - 3. FieldIdentifier must be a code from Table 20 (HY091, CLI-specific
+	// condition — invalid descriptor field identifier).
 	info := desc_fields[fi] or { return cli_error('HY091', 'invalid descriptor field identifier') }
 
-	// - 7. An item descriptor area must exist.
+	// - 7. The record number of an item field must be at least 1 (07009,
+	// dynamic SQL error — invalid descriptor index). A record number after
+	// the last item descriptor area gives no data.
 	if !info.header {
 		if rn < 1 {
 			return cli_error('07009', 'invalid descriptor index')
@@ -75,19 +78,18 @@ fn desc_field_value(desc &Desc, rn int, fi int) !DescValue {
 		else {}
 	}
 
-	// - 12. If FI indicates a descriptor field whose value is the initially
-	// undefined value created when the descriptor was created, then an
-	// exception condition is raised: CLI-specific condition — invalid
-	// descriptor field identifier.
+	// - 12. vsql does not store a field that is still undefined. Such a field
+	// gives an error (HY091, CLI-specific condition — invalid descriptor field
+	// identifier).
 	fields := if info.header { desc.header } else { desc.records[rn - 1] }
 
 	return fields[fi] or { return cli_error('HY091', 'invalid descriptor field identifier') }
 }
 
 // write_desc_field sets the output of GetDescField (or ColAttribute) to the
-// value of a field. A string is retrieved by the General Rules of Subclause
-// 5.9, "Character string retrieval". If widen is true, a SMALLINT is written as
-// an INTEGER.
+// value of a field. The General Rules of Subclause 5.9, "Character string
+// retrieval", retrieve a string. If widen is true, write_desc_field writes a
+// SMALLINT as an INTEGER.
 fn write_desc_field(mut diag Diagnostics, nts bool, fi int, v DescValue, value voidptr, buffer_length i64, string_length voidptr, string_length_size int, widen bool) ! {
 	if value == unsafe { nil } {
 		return cli_error('HY009', 'invalid use of null pointer')

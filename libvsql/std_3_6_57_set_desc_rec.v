@@ -2,7 +2,8 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.57, SetDescRec
 //
-// Set commonly-used fields in a CLI descriptor area.
+// This file contains SetDescRec, which sets the data type, size and pointer
+// fields of an item descriptor area in one call.
 
 @[export: 'SQLSetDescRec']
 fn sql_set_desc_rec(descriptor_handle SQLInteger, record_number i16, type_ i16, sub_type i16, length SQLInteger, precision i16, scale i16, data voidptr, string_length &SQLInteger, indicator &SQLInteger) i16 {
@@ -26,24 +27,25 @@ fn sql_set_desc_rec(descriptor_handle SQLInteger, record_number i16, type_ i16, 
 }
 
 fn set_desc_rec(mut desc Desc, rn int, type_ i16, sub_type i16, length i64, precision i16, scale i16, data voidptr, string_length &SQLInteger, indicator &SQLInteger) !i16 {
-	// ISO/IEC 9075-3:2003, 6.57, SetDescRec, General Rules, 3: it can't be
-	// an implementation row descriptor.
+	// ISO/IEC 9075-3:2003, 6.57, SetDescRec, General Rules, 3: it cannot
+	// be an implementation row descriptor.
 	if desc.typ == .ird {
-		// The standard doesn't give this condition a SQLSTATE (it's not in Table 4,
-		// "SQLSTATE class and subclass values for SQL/CLI-specific conditions"), so
-		// it's HY016, the same as ODBC.
+		// The standard does not give this condition an SQLSTATE (it is not in
+		// Table 4, "SQLSTATE class and subclass values for SQL/CLI-specific
+		// conditions"). Thus, it is HY016, the same as ODBC.
 		return cli_error('HY016', 'cannot modify an implementation row descriptor')
 	}
 
 	// ISO/IEC 9075-3:2003, 6.57, SetDescRec, General Rules, 4 and 5: the
-	// record number must be at least 1.
+	// record number must be at least 1 (07009, dynamic SQL error — invalid
+	// descriptor index).
 	if rn < 1 {
 		return cli_error('07009', 'invalid descriptor index')
 	}
 
 	// ISO/IEC 9075-3:2003, 6.57, SetDescRec, General Rules, 7 and 8: the
 	// data type, precision, scale and datetime data type are set. The length
-	// is in characters (or positions) for an IPD, otherwise it's in octets.
+	// is in characters (or positions) for an IPD. If not, it is in octets.
 	mut record := if rn <= desc.count() {
 		desc.records[rn - 1].clone()
 	} else {
@@ -64,8 +66,9 @@ fn set_desc_rec(mut desc Desc, rn int, type_ i16, sub_type i16, length i64, prec
 
 	// ISO/IEC 9075-3:2003, 6.57, SetDescRec, General Rules, 9 and 10: with
 	// Data, the record must be consistent (ISO/IEC 9075-3:2003, 5.13,
-	// Description of CLI item descriptor areas). When it's not, the
-	// descriptor (including its COUNT) is unchanged.
+	// Description of CLI item descriptor areas) (HY021, CLI-specific
+	// condition — inconsistent descriptor information). When it is not
+	// consistent, the descriptor (also its COUNT) does not change.
 	if data != unsafe { nil } && !desc.is_consistent(record) {
 		return cli_error('HY021', 'inconsistent descriptor information')
 	}

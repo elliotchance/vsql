@@ -4,23 +4,27 @@ import encoding.utf8
 
 // ISO/IEC 9075-3:2003, 6.56, SetDescField
 //
-// Set a field in a CLI descriptor area.
+// This file contains SetDescField, which changes the value of one field of a
+// CLI descriptor area.
 //
 // Value points to an INTEGER or SMALLINT field (see 5.1, "<CLI routine>"). A
 // pointer field is set to Value itself.
 //
-// A descriptor allocated by the application is always an ARD (General Rules,
-// 5.a), even when it's the current APD, since Table 21 has the same fields
-// for both. Everything is checked before anything is set, so an exception
-// condition doesn't change the descriptor (General Rules, 12). Memory isn't
-// limited (General Rules, 13.a.i). There are no ROW, ARRAY or MULTISET types,
-// so every LEVEL is 0 (zero) (General Rules, 14). Setting the TYPE removes the
-// length, precision, scale, character set and collation (General Rules, 19.a),
-// but setting the DATETIME_INTERVAL_CODE of a datetime only sets the PRECISION
-// (General Rules, 20.a), and both are implementation-dependent. There are no
-// implementation-defined data types (General Rules, 19.b.ix). The restrictions between the
-// implementation and application descriptors (General Rules, 22) are those of
-// 5.6 and 5.8.
+// A descriptor that the application allocated is always an ARD (General Rules,
+// 5.a), also when it is the current APD. This is possible because Table 21 has
+// the same fields for the two. SetDescField checks all of the values before it
+// sets a field, so an exception condition does not change the descriptor
+// (General Rules, 12). Memory is not limited (General Rules, 13.a.i). There are
+// no ROW, ARRAY or MULTISET types, so each LEVEL is 0 (zero) (General Rules,
+// 14).
+//
+// When SetDescField sets the TYPE, it removes the length, precision, scale,
+// character set and collation (General Rules, 19.a). When it sets the
+// DATETIME_INTERVAL_CODE of a datetime, it sets only the PRECISION (General
+// Rules, 20.a). The two are implementation-dependent. There are no
+// implementation-defined data types (General Rules, 19.b.ix). The
+// restrictions between the implementation and application descriptors
+// (General Rules, 22) are those of 5.6 and 5.8.
 
 @[export: 'SQLSetDescField']
 fn sql_set_desc_field(descriptor_handle SQLInteger, record_number i16, field_identifier i16, value voidptr, buffer_length SQLInteger) i16 {
@@ -44,28 +48,29 @@ fn sql_set_desc_field(descriptor_handle SQLInteger, record_number i16, field_ide
 }
 
 fn set_desc_field(mut desc Desc, rn int, fi int, value voidptr, buffer_length i64) !i16 {
-	// - 4. If FI is not one of the code values in Table 20, then an exception
-	// condition is raised: CLI-specific condition — invalid descriptor field
-	// identifier.
+	// - 4. FieldIdentifier must be a code from Table 20 (HY091, CLI-specific
+	// condition — invalid descriptor field identifier).
 	info := desc_fields[fi] or { return cli_error('HY091', 'invalid descriptor field identifier') }
 
-	// - 5, 6, 7. The field must be settable for the type of descriptor (Table
-	// 21, "Ability to set SQL/CLI descriptor fields").
+	// - 5, 6, 7. The application must be able to set the field for the type
+	// of descriptor (Table 21, "Ability to set SQL/CLI descriptor fields")
+	// (HY091, CLI-specific condition — invalid descriptor field identifier).
 	if info.settable[desc.field_index()] == `n` {
 		return cli_error('HY091', 'invalid descriptor field identifier')
 	}
 
-	// - 10. If TYPE is 'ITEM' and RN is less than 1 (one), then an exception
-	// condition is raised: dynamic SQL error — invalid descriptor index.
+	// - 10. The record number of an item field must be at least 1 (one)
+	// (07009, dynamic SQL error — invalid descriptor index).
 	if !info.header && rn < 1 {
 		return cli_error('07009', 'invalid descriptor index')
 	}
 
-	// - 12. The value is checked before anything is set, so that the descriptor
-	// is unchanged by an exception condition.
+	// - 12. The value is checked before anything is set, so that an exception
+	// condition does not change the descriptor.
 	//
 	// Value points to an INTEGER or SMALLINT field (see 5.1, "<CLI routine>").
-	// A pointer field is set to the address of Value (13.c to 13.h).
+	// A pointer field gets Value itself, which is the address that Value
+	// points to (13.c to 13.h).
 	v := match info.kind {
 		.string { DescValue(desc_string_value(mut desc.diag, fi, value, buffer_length)!) }
 		.integer { DescValue(read_integer(value)!) }
@@ -85,23 +90,22 @@ fn set_desc_field(mut desc Desc, rn int, fi int, value voidptr, buffer_length i6
 			}
 		}
 		sql_desc_level {
-			// - 14. There are no ROW, ARRAY or MULTISET types, so every item
-			// descriptor area has a LEVEL of 0 (zero): dynamic SQL error —
-			// invalid LEVEL value.
+			// - 14. There are no ROW, ARRAY or MULTISET types, so the LEVEL
+			// of each item descriptor area must be 0 (zero) (0700E, dynamic SQL
+			// error — invalid LEVEL value).
 			if n != 0 {
 				return cli_error('0700E', 'invalid LEVEL value')
 			}
 		}
 		sql_desc_type {
-			// - 19.b.x. Otherwise, an exception condition is raised: CLI-specific
-			// condition — invalid data type.
+			// - 19.b.x. The TYPE must be a data type for the type of
+			// descriptor (see check_desc_type).
 			check_desc_type(desc, n)!
 		}
 		sql_desc_data_pointer {
-			// - 17. If FI indicates DATA_POINTER, and Value is not a null
-			// pointer, and IDA is not consistent, then an exception condition is
-			// raised: CLI-specific condition — inconsistent descriptor
-			// information.
+			// - 17. A DATA_POINTER that is not a null pointer needs a
+			// consistent item descriptor area (HY021, CLI-specific condition —
+			// inconsistent descriptor information).
 			if n != 0 {
 				record := if rn <= desc.count() {
 					desc.records[rn - 1]
@@ -116,7 +120,7 @@ fn set_desc_field(mut desc Desc, rn int, fi int, value voidptr, buffer_length i6
 		else {}
 	}
 
-	// - 13. Information is set in D.
+	// - 13. SetDescField sets the field.
 	if info.header {
 		if fi == sql_desc_count {
 			desc.set_count(int(n))
@@ -126,8 +130,8 @@ fn set_desc_field(mut desc Desc, rn int, fi int, value voidptr, buffer_length i6
 		return desc.diag.result()
 	}
 
-	// - 15. If TYPE is 'ITEM' and RN is greater than N, then the COUNT field of
-	// D is set to RN.
+	// - 15. A record number after the last item descriptor area makes the
+	// COUNT larger, up to the record number.
 	if rn > desc.count() {
 		desc.set_count(rn)
 	}
@@ -190,8 +194,8 @@ fn desc_string_value(mut diag Diagnostics, fi int, value voidptr, buffer_length 
 		return s
 	}
 
-	// - 13.i.iii. If L is zero, then an exception condition is raised:
-	// CLI-specific condition — invalid string length or buffer length.
+	// - 13.i.iii. The string must not be empty (HY090, CLI-specific
+	// condition — invalid string length or buffer length).
 	if s.len == 0 {
 		return cli_error('HY090', 'invalid string length or buffer length')
 	}
@@ -217,9 +221,9 @@ fn desc_string_value(mut diag Diagnostics, fi int, value voidptr, buffer_length 
 	return fv
 }
 
-// is_identifier is true for a <regular identifier> or a <delimited
-// identifier>, which must be valid UTF-8 (so it can't end with part of a
-// character).
+// is_identifier is true for a <regular identifier> or a
+// <delimited identifier>. It must be valid UTF-8 (so it cannot end with part
+// of a character).
 fn is_identifier(s string) bool {
 	if !utf8.validate_str(s) {
 		return false
@@ -232,9 +236,10 @@ fn is_identifier(s string) bool {
 		&& s.bytes().all(it.is_letter() || it.is_digit() || it == `_` || it > 127)
 }
 
-// check_desc_type returns an error if the code isn't a data type for the type
-// of descriptor: the application data types (Table 7) and DEFAULT for an ARD
-// and APD, or the implementation data types (Table 6) for an IPD.
+// check_desc_type returns an error if the code is not a data type for the
+// type of descriptor. The data types for an ARD and APD are the application
+// data types (Table 7) and DEFAULT. The data types for an IPD are the
+// implementation data types (Table 6).
 fn check_desc_type(desc &Desc, code i64) ! {
 	supported := if desc.is_application() {
 		[i64(sql_default), sql_char, sql_numeric, sql_decimal, sql_integer, sql_smallint, sql_float,
@@ -249,7 +254,8 @@ fn check_desc_type(desc &Desc, code i64) ! {
 	}
 
 	// The other data types in Table 6 and Table 7 (locators, user-defined,
-	// reference, row, array and multiset types) aren't supported by vsql.
+	// reference, row, array and multiset types) are types that vsql does not
+	// support.
 	if code in [i64(17), 18, 19, 20, 31, 41, 50, 51, 55, 56] {
 		return cli_error('HYC00', 'optional feature not implemented')
 	}
@@ -327,9 +333,9 @@ fn (mut desc Desc) set_type_defaults(rn int, code i64) {
 }
 
 // is_consistent is true if an item descriptor area of an ARD or APD has a data
-// type that can be used in C (ISO/IEC 9075-3:2003, 5.13, Description of CLI
-// item descriptor areas, Syntax Rules, 7). NUMERIC, DECIMAL and FLOAT don't
-// have a C data type (Table 45), so they're never consistent (7.b.iii). An
+// type that C can use (ISO/IEC 9075-3:2003, 5.13, Description of CLI item
+// descriptor areas, Syntax Rules, 7). NUMERIC, DECIMAL and FLOAT do not have a
+// C data type (Table 45), so they are never consistent (7.b.iii). An
 // item descriptor area of an IPD must be valid (Syntax Rules, 5). A DATE has no
 // <time precision> or <timestamp precision>, so its PRECISION is always 0
 // (zero) (5.c.viii and General Rules, 20). There are no nested descriptor

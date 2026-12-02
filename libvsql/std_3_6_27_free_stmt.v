@@ -2,7 +2,8 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.27, FreeStmt
 //
-// Deallocate an SQL-statement.
+// This file contains FreeStmt, which closes the cursor of an SQL-statement,
+// unbinds its columns or parameters, or frees it.
 
 // Codes from Table 18, "Codes used for FreeStmt options". The second names are
 // the ones used by ODBC.
@@ -31,8 +32,8 @@ fn sql_free_stmt(statement_handle SQLInteger, option i16) i16 {
 
 	match option {
 		// ISO/IEC 9075-3:2003, 6.27, FreeStmt, General Rules, 6.a: an open
-		// cursor is closed. Unlike CloseCursor, it's not an error if there
-		// isn't an open cursor.
+		// cursor is closed. Unlike CloseCursor, it is not an error if there is
+		// no open cursor.
 		sql_close_cursor {
 			stmt.close_cursor()
 			autocommit(mut stmt.diag, stmt.dbc, true) or { return stmt.diag.error(err) }
@@ -71,7 +72,8 @@ fn sql_free_stmt(statement_handle SQLInteger, option i16) i16 {
 		}
 		else {
 			// ISO/IEC 9075-3:2003, 6.27, FreeStmt, General Rules, 2 and 3: the
-			// option must be one of the codes in Table 18.
+			// option must be one of the codes in Table 18 (HY092, CLI-specific
+			// condition — invalid attribute identifier).
 			return stmt.diag.error(cli_error('HY092', 'invalid attribute identifier'))
 		}
 	}

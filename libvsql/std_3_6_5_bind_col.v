@@ -2,16 +2,17 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.5, BindCol
 //
-// Describe a target specification or array of target specifications.
+// This file contains BindCol, which binds a column of a result to a variable
+// (or an array) of the application.
 //
 // BindCol sets the item descriptor area of the ARD for a column, so that Fetch
 // and FetchScroll assign the value of the column to TargetValue (and
 // StrLen_or_Ind). A null TargetValue unbinds the column.
 //
 // There are no nested descriptor areas, so COUNT is the TOP_LEVEL_COUNT (CN)
-// when the ARD is made larger (General Rules, 6.b), and memory isn't limited
-// (General Rules, 6.a). The ARD isn't changed when an exception condition is
-// raised, since TT and BL are checked first (General Rules, 13). A bound
+// when the ARD becomes larger (General Rules, 6.b), and memory is not limited
+// (General Rules, 6.a). When an exception condition is raised, the ARD does not
+// change, because BindCol checks TT and BL first (General Rules, 13). A bound
 // target's type must have a C data type (see 5.8, "Implicit FETCH USING
 // clause"), which are the only restrictions between the ARD and IRD (General
 // Rules, 20).
@@ -36,29 +37,29 @@ fn sql_bind_col(statement_handle SQLInteger, column_number i16, target_type i16,
 fn bind_col(mut stmt Stmt, column_number i16, target_type i16, target_value voidptr, buffer_length i64, str_len_or_ind &SQLInteger) !i16 {
 	mut ard := descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
 
-	// - 5. If CN is less than 1 (one), then an exception condition is raised:
-	// dynamic SQL error — invalid descriptor index.
+	// - 5. The column number must be at least 1 (one) (07009, dynamic SQL
+	// error — invalid descriptor index).
 	cn := int(column_number)
 	if cn < 1 {
 		return cli_error('07009', 'invalid descriptor index')
 	}
 
-	// - 9. TT must be DEFAULT or an application data type that has a C data
-	// type, otherwise an exception condition is raised: CLI-specific condition
-	// — invalid data type in application descriptor.
+	// - 9. TargetType must be DEFAULT or an application data type that has a
+	// C data type (HY003, CLI-specific condition — invalid data type in
+	// application descriptor).
 	typ := c_type(target_type)
 	if target_type != sql_default && typ == none {
 		return cli_error('HY003', 'invalid data type in application descriptor')
 	}
 
-	// - 11. If BL is not greater than zero, then an exception condition is
-	// raised: CLI-specific condition — invalid string length or buffer length.
+	// - 11. BufferLength must be more than zero (HY090, CLI-specific
+	// condition — invalid string length or buffer length).
 	if buffer_length <= 0 {
 		return cli_error('HY090', 'invalid string length or buffer length')
 	}
 
-	// - 6. If CN is greater than N, then the ARD has a record for each column up
-	// to CN.
+	// - 6. A column number after the last item descriptor area makes the ARD
+	// larger, up to the column number.
 	if cn > ard.count() {
 		ard.set_count(cn)
 	}

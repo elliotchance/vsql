@@ -2,7 +2,8 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.9, ColAttribute
 //
-// Get a column attribute.
+// This file contains ColAttribute, which returns the value of one field of the
+// item descriptor area of a column of a result.
 
 @[export: 'SQLColAttribute']
 fn sql_col_attribute(statement_handle SQLInteger, column_number i16, field_identifier i16, character_attribute &char, buffer_length i16, string_length &i16, numeric_attribute &SQLInteger) i16 {
@@ -22,24 +23,25 @@ fn sql_col_attribute(statement_handle SQLInteger, column_number i16, field_ident
 }
 
 fn col_attribute(mut stmt Stmt, column_number i16, fi i16, character_attribute &char, buffer_length i16, string_length &i16, numeric_attribute &SQLInteger) !i16 {
-	// - 2. If there is no prepared or executed statement associated with S, then
-	// an exception condition is raised: CLI-specific condition — function
-	// sequence error.
+	// - 2. The application must prepare or execute the statement first
+	// (HY010, CLI-specific condition — function sequence error).
 	if !stmt.executed && stmt.prepared == none {
 		return cli_error('HY010', 'function sequence error')
 	}
 
-	// - 3. Let N be the TOP_LEVEL_COUNT of the IRD.
+	// - 3. N is the TOP_LEVEL_COUNT of the IRD.
 	ird := descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
 	n := ird.header_int(sql_desc_top_level_count)
 
-	// - 5. If FI is not one of the code values in Table 20, then an exception
-	// condition is raised: CLI-specific condition — invalid descriptor field
-	// identifier.
+	// - 5. FieldIdentifier must be a code from Table 20 (HY091, CLI-specific
+	// condition — invalid descriptor field identifier).
 	info := desc_fields[fi] or { return cli_error('HY091', 'invalid descriptor field identifier') }
 
-	// - 9, 10. The column number must be a column of the IRD. A header field
-	// also needs a column number.
+	// - 9, 10. For an item field, the statement must have result columns
+	// (07005, dynamic SQL error — prepared statement not a cursor
+	// specification). The column number must be at least 1 (one), also for a
+	// header field (07009, dynamic SQL error — invalid descriptor index). A
+	// column number after the last column gives no data.
 	if !info.header && n == 0 {
 		return cli_error('07005', 'prepared statement not a cursor specification')
 	}
@@ -51,7 +53,7 @@ fn col_attribute(mut stmt Stmt, column_number i16, fi i16, character_attribute &
 	}
 	rn := if info.header { 0 } else { int(column_number) }
 
-	// - 12. The information is retrieved from the IRD by implicitly executing
+	// - 12. ColAttribute gets the information from the IRD with an implicit
 	// GetDescField. A TYPE is the concise code (with a code for each datetime
 	// and interval type).
 	mut v := desc_field_value(ird, rn, fi)!

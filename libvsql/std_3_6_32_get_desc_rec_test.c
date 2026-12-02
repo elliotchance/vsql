@@ -54,8 +54,8 @@ UTEST_F(db, 6_32_get_desc_rec_not_executed) {
       SQL_NO_DATA);
 }
 
-/* Without null termination, a BufferLength of zero doesn't retrieve the
- * NAME, not even its length. */
+/* Without null termination, a BufferLength of zero does not retrieve the
+ * NAME, and also not its length. */
 UTEST(libvsql, 6_32_get_desc_rec_no_null_termination) {
   SQLHENV env;
   SQLHDBC dbc;

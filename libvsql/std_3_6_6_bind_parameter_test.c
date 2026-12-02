@@ -195,10 +195,10 @@ UTEST_F(db, 6_6_bind_parameter_not_finite) {
   EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_SUCCESS);
 }
 
-/* A string that's too long for the type of the dynamic parameter (here, the
- * type of its column) is cut to that length with a warning (01004), because
- * the value is cast to that type before it's stored. A store assignment of
- * the same literal would be an error (22001) instead. */
+/* A string that is too long for the type of the dynamic parameter (here, the
+ * type of its column) is cut to that length with a warning (01004). This is
+ * because the value is cast to that type before it is stored. A store
+ * assignment of the same literal gives an error (22001). */
 UTEST_F(db, 6_6_bind_parameter_right_truncation) {
   const char *columns[] = {"c", "v", "b", "vb"};
   char sql[50], out[10];
@@ -236,7 +236,7 @@ UTEST_F(db, 6_6_bind_parameter_right_truncation) {
   }
 }
 
-/* A number can't be cast to a DATE. */
+/* A number cannot be cast to a DATE. */
 UTEST_F(db, 6_6_bind_parameter_restricted) {
   SQLINTEGER x = 1;
 
@@ -248,8 +248,8 @@ UTEST_F(db, 6_6_bind_parameter_restricted) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07006");
 }
 
-/* The value is cast again to the type of the parameter, which must also be
- * allowed. */
+/* The value is cast again to the type of the parameter, and that cast must
+ * also be valid. */
 UTEST_F(db, 6_6_bind_parameter_restricted_parameter_type) {
   SQLINTEGER x = 1, y = 0;
   char s[] = "2026-10-26";
@@ -275,9 +275,9 @@ UTEST_F(db, 6_6_bind_parameter_restricted_parameter_type) {
   EXPECT_EQ(y, 2);
 }
 
-/* A string with a length in octets is the characters wholly contained in
- * them, so "é" (2 octets) with a length of 1 is a zero-length string. A string
- * that isn't valid UTF-8 can't be used. */
+/* A string with a length in octets has only the full characters in those
+ * octets. Thus, "é" (2 octets) with a length of 1 is a zero-length string. A
+ * string that is not valid UTF-8 is an error. */
 UTEST_F(db, 6_6_bind_parameter_partial_character) {
   char s[10] = "a\xc3\xa9";
   SQLINTEGER len = 2;
@@ -318,7 +318,7 @@ UTEST_F(db, 6_6_bind_parameter_partial_character) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(? AS VARCHAR(5))"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07001");
 
-  /* A null terminated string can't end with part of a character. */
+  /* A null-terminated string cannot end with part of a character. */
   strcpy(s, "a\xc3");
   len = SQL_NTS;
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(? AS VARCHAR(5))"), SQL_ERROR);

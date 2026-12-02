@@ -4,12 +4,12 @@ import vsql
 
 // ISO/IEC 9075-3:2003, 6.15, DescribeCol
 //
-// Get column attributes.
+// This file contains DescribeCol, which returns the name, data type, size,
+// scale and nullability of a column of a result.
 //
 // There are no reference types (General Rules 9.b.iv). DecimalDigits is 0
-// (zero) for a type that doesn't have a scale or
-// fractional seconds precision (General Rules, 9.c.iv), which is
-// implementation-dependent.
+// (zero) for a type that does not have a scale or fractional seconds
+// precision (General Rules, 9.c.iv), which is implementation-dependent.
 
 @[export: 'SQLDescribeCol']
 fn sql_describe_col(statement_handle SQLInteger, column_number i16, column_name &char, buffer_length i16, name_length &i16, data_type &i16, column_size &SQLInteger, decimal_digits &i16, nullable &i16) i16 {
@@ -29,24 +29,23 @@ fn sql_describe_col(statement_handle SQLInteger, column_number i16, column_name 
 }
 
 fn describe_col(mut stmt Stmt, column_number i16, column_name &char, buffer_length i16, name_length &i16, data_type &i16, column_size &SQLInteger, decimal_digits &i16, nullable &i16) !i16 {
-	// - 2. If there is no prepared or executed statement associated with S, then
-	// an exception condition is raised: CLI-specific condition — function
-	// sequence error.
+	// - 2. The application must prepare or execute the statement first
+	// (HY010, CLI-specific condition — function sequence error).
 	if !stmt.executed && stmt.prepared == none {
 		return cli_error('HY010', 'function sequence error')
 	}
 
-	// - 3, 4. If N (the TOP_LEVEL_COUNT of the IRD) is zero, then an exception
-	// condition is raised: dynamic SQL error — prepared statement not a cursor
-	// specification.
+	// - 3, 4. The statement must have result columns. N is the
+	// TOP_LEVEL_COUNT of the IRD, and it must not be zero (07005, dynamic SQL
+	// error — prepared statement not a cursor specification).
 	ird := descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
 	n := ird.header_int(sql_desc_top_level_count)
 	if n == 0 {
 		return cli_error('07005', 'prepared statement not a cursor specification')
 	}
 
-	// - 6. If CN is less than 1 (one) or greater than N, then an exception
-	// condition is raised: dynamic SQL error — invalid descriptor index.
+	// - 6. The column number must be from 1 (one) to N (07009, dynamic SQL
+	// error — invalid descriptor index).
 	if column_number < 1 || column_number > n {
 		return cli_error('07009', 'invalid descriptor index')
 	}
@@ -58,7 +57,8 @@ fn describe_col(mut stmt Stmt, column_number i16, column_name &char, buffer_leng
 		return cli_error('HY009', 'invalid use of null pointer')
 	}
 
-	// - 9. Information is retrieved from the IRD.
+	// - 9. The values come from the item descriptor area of the column in the
+	// IRD.
 	cn := int(column_number)
 	typ := ird.record_int(cn, sql_desc_type)
 	unsafe {
@@ -76,8 +76,8 @@ fn describe_col(mut stmt Stmt, column_number i16, column_name &char, buffer_leng
 		*nullable = i16(ird.record_int(cn, sql_desc_nullable))
 	}
 
-	// - 9.e. The name is retrieved by the General Rules of Subclause 5.9,
-	// "Character string retrieval".
+	// - 9.e. The General Rules of Subclause 5.9, "Character string
+	// retrieval", retrieve the name.
 	name := ird.records[cn - 1][sql_desc_name] or { DescValue('') }
 	retrieve_string(mut stmt.diag, stmt.null_termination(), column_name, name as string,
 		buffer_length, name_length, 2)!
@@ -87,7 +87,7 @@ fn describe_col(mut stmt Stmt, column_number i16, column_name &char, buffer_leng
 
 // - 9.b. describe_column_size is the maximum length in octets of a character
 // string or binary string, the maximum length in decimal digits of a number,
-// or the length in positions of a datetime or interval. For a BOOLEAN, it's
+// or the length in positions of a datetime or interval. For a BOOLEAN, it is
 // the length of FALSE.
 fn describe_column_size(ird &Desc, cn int) i64 {
 	return match ird.record_int(cn, sql_desc_type) {
@@ -113,8 +113,8 @@ fn result_column(cursor vsql.Result, column_number int) !vsql.Column {
 	return cursor.columns[column_number - 1]
 }
 
-// datetime_length is the length in positions of a datetime type, including
-// the fractional seconds.
+// datetime_length is the length in positions of a datetime type, with the
+// fractional seconds (and the period before them).
 fn datetime_length(typ vsql.Type) int {
 	fraction := if typ.size > 0 { typ.size + 1 } else { 0 }
 

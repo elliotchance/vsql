@@ -1,12 +1,12 @@
 module vsql
 
-// A CHARACTER LARGE OBJECT or BINARY LARGE OBJECT can't be grouped or ordered.
-// Their values are stored outside of the row (see large_value.v) so they're only
-// read when they're needed.
+// A grouping or ordering operation cannot use a CHARACTER LARGE OBJECT or
+// BINARY LARGE OBJECT. vsql can keep these values outside of their row (see
+// large_value.v), and reads them only when it must.
 
 // check_grouping_operand returns an error if the declared type of an operand
 // of a grouping operation (such as GROUP BY, DISTINCT or UNION) is a large
-// object. The operand is described by what, such as "column X in GROUP BY".
+// object. what describes the operand, such as "column X in GROUP BY".
 //
 // ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 3
 fn check_grouping_operand(typ Type, what string) ! {
@@ -16,8 +16,8 @@ fn check_grouping_operand(typ Type, what string) ! {
 }
 
 // check_ordering_operand returns an error if the declared type of an operand
-// of an ordering operation (such as ORDER BY, MAX or <) is a large object. The
-// operand is described by what, such as "expression in ORDER BY".
+// of an ordering operation (such as ORDER BY, MAX or <) is a large object. what
+// describes the operand, such as "expression in ORDER BY".
 //
 // ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 3
 fn check_ordering_operand(typ Type, what string) ! {

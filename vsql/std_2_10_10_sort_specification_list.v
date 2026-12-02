@@ -13,18 +13,18 @@ struct SortSpecification {
 	nulls_first bool
 }
 
-// new_sort_specification is a sort specification with an optional <null
-// ordering> (true for NULLS FIRST). Without one, null values are less than every
-// other value, so they're first for ASC and last for DESC.
+// new_sort_specification returns a sort specification, with or without a
+// <null ordering> (true for NULLS FIRST). Without one, null values are less
+// than all other values, so they are first for ASC and last for DESC.
 //
 // ISO/IEC 9075-2:2023, 10.10, <sort specification list>, Syntax Rules, 3
 fn new_sort_specification(expr ValueExpression, is_asc bool, nulls_first ?bool) SortSpecification {
 	return SortSpecification{expr, is_asc, nulls_first or { is_asc }}
 }
 
-// pstr only has the <null ordering> when it isn't the default, so the text of
-// an aggregate function is the same with or without NULLS FIRST for ASC (or
-// NULLS LAST for DESC), and it's different for a different order.
+// pstr has the <null ordering> only when it is not the default. Thus, the text
+// of an aggregate function is the same with or without NULLS FIRST for ASC (or
+// NULLS LAST for DESC), and it is different for a different order.
 fn (e SortSpecification) pstr(params map[string]Value) string {
 	direction := if e.is_asc { 'ASC' } else { 'DESC' }
 	if e.nulls_first == e.is_asc {
@@ -49,8 +49,8 @@ fn (mut p Parser) sort_specification_list() ![]SortSpecification {
 }
 
 // sort_specification is a <sort specification>. A <null ordering> is flagged
-// with T611. Unless is_sort_key, it's a <within group specification>, whose
-// value isn't a sort key that's flagged.
+// with T611. If is_sort_key is false, it is in a <within group specification>.
+// Then its value is not a sort key, so it is not flagged as a sort key.
 //
 // ISO/IEC 9075-2:2023, 10.10, <sort specification list>, Conformance Rules, 1
 fn (mut p Parser) sort_specification(is_sort_key bool) !SortSpecification {

@@ -30,7 +30,7 @@ fn (e SimpleTable) pstr(params map[string]Value) string {
 	}
 }
 
-// A ValuesOperation provides a VALUES derived implicit table.
+// A ValuesOperation gives the rows of a VALUES (a derived implicit table).
 struct ValuesOperation {
 	rows        []RowValueConstructor
 	correlation Correlation
@@ -40,13 +40,14 @@ mut:
 	conn &Connection
 }
 
-// values_aggregation_query is the subquery scope of the query that an aggregate
-// function without any column references is an aggregate of, when it's in a
-// VALUES being planned or evaluated. A VALUES isn't a query specification, so
-// it's the innermost query specification that contains it, such as the SELECT of
-// "SELECT (VALUES COUNT(*)) FROM t". It's -1 if there isn't one. A derived table
-// is in the FROM of its query specification, which can't have an aggregate
-// function, so a VALUES there doesn't have one either.
+// values_aggregation_query returns the subquery scope of the aggregation query
+// of an aggregate function without column references, in a VALUES that vsql
+// plans or evaluates now. A VALUES is not a query specification, so the
+// aggregation query is the innermost query specification that contains the
+// VALUES. For example, the SELECT of "SELECT (VALUES COUNT(*)) FROM t". The
+// result is -1 if there is no query specification. A derived table is in the
+// FROM of its query specification, which cannot have an aggregate function.
+// Thus, a VALUES in a derived table also cannot have one.
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 6.a and 7
 fn values_aggregation_query(conn &Connection) int {
@@ -57,10 +58,11 @@ fn values_aggregation_query(conn &Connection) int {
 	return conn.subquery_scopes.last().aggregation_query or { conn.subquery_scopes.len - 1 }
 }
 
-// It's important we return a pointer, otherwise the rows can disappear.
+// new_values_operation compiles the rows of a VALUES. It must return a pointer,
+// because the rows can disappear without it.
 fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut conn Connection, params map[string]Value) !&ValuesOperation {
 	// NEXT VALUE FOR can be in the VALUES of an INSERT (a <from constructor>,
-	// see InsertStatement), but not in a VALUES that's a query. Use "SELECT
+	// see InsertStatement), but not in a VALUES that is a query. Use "SELECT
 	// NEXT VALUE FOR s FROM (VALUES 1) AS t" instead.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
@@ -86,7 +88,8 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 	mut types := []Type{}
 	for i, compiled in compiled_rows {
 
-		// An aggregate function of an outer query (which is a value here) is allowed.
+		// An aggregate function of an outer query (which is a value here) is
+		// permitted.
 		//
 		// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
 		if compiled.any(it.contains_agg) {
@@ -194,8 +197,8 @@ fn (mut p Parser) contextually_typed_table_value_constructor() ![]ContextuallyTy
 	return rows
 }
 
-// table_value_constructor is a <table value constructor> that's a query, which
-// is flagged with F641.
+// table_value_constructor is a <table value constructor> that is a query,
+// which is flagged with F641.
 //
 // ISO/IEC 9075-2:2023, 7.3, <table value constructor>, Conformance Rules, 2
 fn (mut p Parser) table_value_constructor() ![]RowValueConstructor {

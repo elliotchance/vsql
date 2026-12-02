@@ -11,19 +11,19 @@ module vsql
 struct Correlation {
 	name    Identifier
 	columns []Identifier
-	// degree is the number of columns of a view, when it's not zero. The query
-	// of the view can have more columns than when the view was created (see
-	// create_view_plan), which are left out.
+	// degree is the number of columns of a view, when it is not zero. The query
+	// of the view can have more columns than at CREATE VIEW (see
+	// create_view_plan). vsql leaves out these columns.
 	degree int
 }
 
 struct TablePrimary {
 	body        TablePrimaryBody
 	correlation Correlation
-	// with_query is set when the table primary is a <query name> that's read
-	// like a derived table (see table_or_query_name_primary). It identifies its
-	// <with list element>, so that every read of it has the same result (see
-	// WithResult).
+	// with_query is set when the table primary is a <query name> that vsql
+	// reads like a derived table (see table_or_query_name_primary). It
+	// identifies its <with list element>, so that each read of it has the same
+	// result (see WithResult).
 	with_query voidptr
 }
 
@@ -110,14 +110,14 @@ fn new_qualified_join(left_table &TableReference, join_type JoinType, right_tabl
 }
 
 // new_cross_join is a comma in FROM: the same as an inner join with a condition
-// that's always true.
+// that is always true.
 //
 // ISO/IEC 9075-2:2023, 7.5, <from clause>, General Rules, 1.b
 fn new_cross_join(left_table &TableReference, right_table &TableReference) QualifiedJoin {
 	return new_qualified_join(left_table, .inner, right_table, true_condition())
 }
 
-// true_condition is a search condition that's always TRUE.
+// true_condition is a search condition that is always TRUE.
 fn true_condition() BooleanValueExpression {
 	primary := new_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_boolean_value(true))))))
 	return BooleanValueExpression{
@@ -179,9 +179,9 @@ fn (mut p Parser) table_reference() !TableReference {
 }
 
 // table_factor_or_parenthesized_joined_table is a table_factor, or a joined
-// table in parentheses. A query in parentheses is a <derived table>, unless
-// it's followed by something other than a right parenthesis, such as "((SELECT
-// 1) AS t JOIN u ON TRUE)", so it's tried first (see parenthesized).
+// table in parentheses. The parser tries a <derived table> first (see
+// parenthesized). If that is not possible, it is a joined table in
+// parentheses, such as "((SELECT 1) AS t JOIN u ON TRUE)".
 fn (mut p Parser) table_factor_or_parenthesized_joined_table() !TableReference {
 	if p.peek() != token_operator_left_paren {
 		return TableReference(p.table_primary()!)
@@ -201,8 +201,8 @@ fn (mut p Parser) table_factor_or_parenthesized_joined_table() !TableReference {
 	return TableReference(p.parenthesized_joined_table()!)
 }
 
-// parenthesized_joined_table is a joined table in parentheses (it can't be only
-// a table_factor), with any number of parentheses.
+// parenthesized_joined_table is a joined table in parentheses (it cannot be
+// only a table_factor), with one or more parentheses.
 fn (mut p Parser) parenthesized_joined_table() !QualifiedJoin {
 	p.expect(token_operator_left_paren)!
 	reference := p.table_reference()!
@@ -216,7 +216,7 @@ fn (mut p Parser) parenthesized_joined_table() !QualifiedJoin {
 
 // table_primary is a <table primary>: a table (or query name), a table function
 // or a derived table, with a correlation name or not. A derived table without
-// a name isn't in the standard (V204-01).
+// a name is not in the standard (V201-02).
 fn (mut p Parser) table_primary() !TablePrimary {
 	if p.peek() == token_operator_left_paren {
 		// ISO/IEC 9075-2:2023, 7.6, <table reference>, Conformance Rules, 6
@@ -235,8 +235,8 @@ fn (mut p Parser) table_primary() !TablePrimary {
 	}
 
 	// A function call in FROM, such as GENERATE_SERIES(1, 3), is a vsql
-	// extension (see TableFunction). Its name can't be qualified, since "FROM
-	// a.b" is a table until the "(" that follows it.
+	// extension (see TableFunction). Its name cannot have a qualifier, because
+	// "FROM a.b" is a table until the "(" after it.
 	if p.peek_at(1) == token_operator_left_paren {
 		name := new_function_identifier(p.identifier()!.identifier)!
 		function := TableFunction{
@@ -255,10 +255,10 @@ fn (mut p Parser) table_primary() !TablePrimary {
 	return p.table_or_query_name_primary(name, correlation)
 }
 
-// correlation_or_recognition is the optional correlation name of a table, and
-// its column names. The lexer can't tell that an ILIKE is a name when it's
-// followed by a left parenthesis (see is_ilike_operator), but it can't be an
-// operator here.
+// correlation_or_recognition is the correlation name of a table (if there is
+// one), and its column names. When a left parenthesis comes after ILIKE, the
+// lexer cannot know that ILIKE is a name (see is_ilike_operator). But here, it
+// cannot be an operator.
 fn (mut p Parser) correlation_or_recognition() !Correlation {
 	mut name := Identifier{}
 	if p.peek() == token_operator_ilike && p.peek_at(1) == token_operator_left_paren {

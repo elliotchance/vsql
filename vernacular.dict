@@ -2,6 +2,15 @@
 # technical noun (tn), so it's one noun for every rule. See the "Dictionaries"
 # section of vernacular's README for the format.
 
+# The operations of 9.12, Grouping operations, and 9.14, Ordering operations.
+grouping operation, grouping operations, ordering operation, ordering operations | tn
+
+# The sets of grouping columns of a GROUP BY (<grouping set>).
+grouping set, grouping sets, empty grouping set | tn
+
+# The graph of the queries that each query of a WITH RECURSIVE reads (7.17).
+query name dependency graph | tn
+
 # Object types of the "File Format" docs.
 retained version object | tn | files: /vsql/mvcc.v
 

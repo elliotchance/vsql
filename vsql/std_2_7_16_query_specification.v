@@ -15,9 +15,9 @@ type SelectSublist = DerivedColumn | QualifiedAsteriskExpr
 
 type AsteriskExpr = bool
 
-// QualifiedAsteriskExpr is "t.*" in a select list. A bare "*" with other items
-// in the select list (V204-01) is one without a table_name, and it's every
-// column of every table, the same as AsteriskExpr.
+// QualifiedAsteriskExpr is "t.*" in a select list. A "*" alone with other items
+// in the select list (V204-01) is a QualifiedAsteriskExpr without a table_name.
+// It is all of the columns of all of the tables, the same as AsteriskExpr.
 struct QualifiedAsteriskExpr {
 	table_name Identifier
 }
@@ -37,9 +37,9 @@ struct QuerySpecification {
 	// distinct is true for "SELECT DISTINCT". "SELECT ALL" is the same as no
 	// <set quantifier>.
 	distinct bool
-	// without_from is true for a query that has no <from clause>, which is a vsql
-	// extension (V201-01). Its table_expression isn't used, and it reads a single
-	// row that doesn't have any columns (see SingleRowOperation).
+	// without_from is true for a query that has no <from clause>, which is a
+	// vsql extension (V201-01). vsql does not use its table_expression. The
+	// query reads one row that has no columns (see SingleRowOperation).
 	without_from bool
 }
 
@@ -91,8 +91,8 @@ fn (e QuerySpecification) pstr(params map[string]Value) string {
 }
 
 // A SingleRowOperation is the table of a query without a <from clause>. It has
-// one row and no columns, so the select list is evaluated once and can't refer
-// to a column of this query.
+// one row and no columns. Thus, vsql evaluates the select list one time, and
+// the select list cannot refer to a column of this query.
 struct SingleRowOperation {}
 
 fn (o &SingleRowOperation) str() string {
@@ -110,8 +110,8 @@ fn (mut o SingleRowOperation) execute(_ []Row) ![]Row {
 }
 
 // column_reference returns the column if the select list item is only a column
-// reference, such as "a" or "t.a", so not "a OR b", "a AND b", "NOT a" or
-// "a IS TRUE".
+// reference, such as "a" or "t.a". It is none for "a OR b", "a AND b", "NOT a"
+// or "a IS TRUE".
 fn (e DerivedColumn) column_reference() ?Identifier {
 	if e.expr is BooleanValueExpression {
 		factor := e.expr.term.factor
@@ -134,9 +134,9 @@ fn (e DerivedColumn) column_reference() ?Identifier {
 }
 
 // A DistinctOperation removes the duplicate rows for "SELECT DISTINCT". Rows
-// are duplicates when every value of the select list is equal, where NULLs are
-// equal to each other. The first of the duplicate rows is kept, before the
-// select list is applied, so that the ORDER BY can still be evaluated.
+// are duplicates when all of the values of the select list are equal (two NULLs
+// are equal). vsql keeps the first of the duplicate rows, before it applies the
+// select list, so that it can still evaluate the ORDER BY.
 //
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, General Rules, 2.b
 struct DistinctOperation {
@@ -151,8 +151,8 @@ mut:
 fn new_distinct_operation(mut conn Connection, params map[string]Value, select_list SelectList, tables map[string]&Table, columns Columns) !&DistinctOperation {
 	expr_operation := new_expr_operation(mut conn, params, select_list, tables)!
 
-	// The select list is evaluated for each row here, and again for each row
-	// that remains, which is only safe because NEXT VALUE FOR isn't allowed.
+	// vsql evaluates the select list for each row here, and again for each row
+	// that stays. This is safe only because NEXT VALUE FOR is not permitted.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
 	mut c := Compiler{
@@ -206,31 +206,30 @@ fn (mut o DistinctOperation) execute(rows []Row) ![]Row {
 	return kept_rows
 }
 
-// A RowSet holds rows of values, and finds the one that's a duplicate of
-// another row (see is_duplicate_row) without comparing it with every row. Rows
-// that could be duplicates have the same duplicate_key, so only those are
-// compared.
+// A RowSet holds rows of values. It finds the row that is a duplicate of a
+// different row (see is_duplicate_row) without a comparison with all of the
+// rows. Rows that can be duplicates have the same duplicate_key, so RowSet
+// compares only those rows.
 struct RowSet {
 mut:
 	rows    [][]Value
 	buckets map[string][]int
 }
 
-// add adds a row to the end, even if it's a duplicate of another.
+// add adds a row to the end, also if it is a duplicate of a different row.
 fn (mut s RowSet) add(values []Value) {
 	key := duplicate_key(values)
 	s.buckets[key] << s.rows.len
 	s.rows << values
 }
 
-// candidates returns the positions of the rows (in the order they were added)
-// that could be duplicates of values. Each one must still be checked with
-// is_duplicate_row.
+// candidates returns the positions of the rows (in the order of add) that can
+// be duplicates of values. is_duplicate_row must still check each one.
 fn (s &RowSet) candidates(values []Value) []int {
 	return s.buckets[duplicate_key(values)] or { []int{} }
 }
 
-// find returns the position of the first row that's a duplicate of values, or
+// find returns the position of the first row that is a duplicate of values, or
 // -1.
 fn (s &RowSet) find(conn &Connection, values []Value) !int {
 	for i in s.candidates(values) {
@@ -242,12 +241,16 @@ fn (s &RowSet) find(conn &Connection, values []Value) !int {
 	return -1
 }
 
-// duplicate_key is the same for any two rows that are duplicates (see
-// is_duplicate_row), although rows that aren't duplicates can have the same
-// key too. Numbers of any type are equal when their values are, so they use
-// their approximate value. A string is equal to the same string with spaces on
-// the end (the PAD SPACE characteristic, see compare_strings). Datetimes are
-// compared in UTC, which depends on the session, so they all have the same key.
+// duplicate_key returns the same key for two rows that are duplicates (see
+// is_duplicate_row). Rows that are not duplicates can also have the same key:
+//
+// - Numbers of different types are equal when their values are equal, so they
+//   use their approximate value. A DECFLOAT uses its digits without the
+//   trailing zeros.
+// - A string is equal to the same string with spaces at the end (the PAD SPACE
+//   characteristic, see compare_strings).
+// - vsql compares datetimes in UTC, which depends on the session. Thus, all
+//   datetimes (and the values of other types) have the same key.
 fn duplicate_key(values []Value) string {
 	mut key := []string{cap: values.len}
 	for value in values {
@@ -259,7 +262,7 @@ fn duplicate_key(values []Value) string {
 			key << value.decfloat_value().normalized_str()
 		} else if value.typ.typ.is_number() {
 			n := value.as_f64() or { 0 }
-			// 0 and -0 are equal, but aren't the same string.
+			// 0 and -0 are equal, but they are not the same string.
 			key << if n == 0 { '0' } else { n.str() }
 		} else if value.typ.typ.is_string() {
 			key << value.string_value().trim_right(' ')
@@ -293,9 +296,9 @@ fn is_duplicate_row(conn &Connection, a []Value, b []Value) !bool {
 }
 
 // set_distinct_columns sets the columns that a sort key can use with SELECT
-// DISTINCT, which are the columns of the select list. A sort key that is also
-// in the select list (such as "ORDER BY a + b" for "SELECT DISTINCT a + b") is
-// replaced by that column, so it can use any column.
+// DISTINCT, which are the columns of the select list. vsql replaces a sort key
+// that is also in the select list (such as "ORDER BY a + b" for "SELECT
+// DISTINCT a + b") with that column, so it can use all columns.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26.d
 fn (mut c Compiler) set_distinct_columns(body SimpleTable, sort_key ValueExpression) ! {
@@ -368,9 +371,9 @@ fn (mut p Parser) at_qualified_asterisk() bool {
 	return false
 }
 
-// query_specification is a <query specification>. A query without a FROM isn't
-// in the standard (V201-01), and can't have a bare asterisk. A bare asterisk
-// with other items isn't in the standard either (V204-01).
+// query_specification is a <query specification>. A query without a FROM is
+// not in the standard (V201-01), and cannot have an asterisk alone. An
+// asterisk alone with other items is also not in the standard (V204-01).
 fn (mut p Parser) query_specification() !QuerySpecification {
 	p.expect(token_select)!
 	distinct := p.set_quantifier() or { false }

@@ -3,16 +3,19 @@ module vsql
 // ISO/IEC 9075-11:2006, 5.52, SQL_FEATURES view
 //
 // The SQL_FEATURES view lists the features and subfeatures of the standard, and
-// whether vsql supports them. It's the FEATURE and SUBFEATURE rows of the
-// SQL_CONFORMANCE base table (ISO/IEC 9075-11:2006, 6.43), which only exists
+// whether vsql supports them. It is the FEATURE and SUBFEATURE rows of the
+// SQL_CONFORMANCE base table (ISO/IEC 9075-11:2006, 6.43), which exists only
 // as this view.
 //
-// There's one source of truth: the rows are read from the tables in the
+// There is one source of truth. vsql reads the rows from the tables in the
 // docs/sql-compliance-9075-*.rst pages (one for each part of the standard),
-// which are embedded when vsql is built. A ✅ is supported ('YES'), and a ⭕ or
-// ❌ isn't ('NO'). A feature that's in more than one table (for different parts
-// of the standard) is only supported if it's supported in all of them, and has
-// the name from the first table. There are no packages or parts in the view.
+// which the build puts into vsql. A ✅ is supported ('YES'), and a ⭕ or ❌ is
+// not supported ('NO').
+//
+// A feature can be in more than one table (for different parts of the
+// standard). Then it is supported only if all of the tables support it, and it
+// has the name from the first table. There are no packages or parts in the
+// view.
 
 const sql_compliance_rst = $embed_file('../docs/sql-compliance-9075-2.rst').to_string() +
 	$embed_file('../docs/sql-compliance-9075-3.rst').to_string() +
@@ -66,11 +69,11 @@ fn parse_sql_features(rst string) []SqlFeature {
 	})
 }
 
-// sql_features_view_rows are the rows of the SQL_FEATURES view. A subfeature has
-// the ID and name of its feature, and its own subfeature ID ("01") and name. A
-// feature's SUB_FEATURE_ID and SUB_FEATURE_NAME are a single space. Nothing is
-// verified by a conformance test, and there are no comments, so IS_VERIFIED_BY
-// and COMMENTS are NULL.
+// sql_features_view_rows returns the rows of the SQL_FEATURES view. A
+// subfeature has the ID and name of its feature, and its own subfeature ID
+// ("01") and name. The SUB_FEATURE_ID and SUB_FEATURE_NAME of a feature are
+// one space. No conformance test examines vsql, and there are no comments, so
+// IS_VERIFIED_BY and COMMENTS are NULL.
 //
 // ISO/IEC 9075-11:2006, 6.43, SQL_CONFORMANCE base table, Description, 1-8
 fn sql_features_view_rows(features []SqlFeature) [][]Value {

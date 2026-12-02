@@ -4,13 +4,13 @@ module vsql
 //
 // The COLUMN_COLUMN_USAGE view has a row for each column that a generated
 // column uses in its generation expression (Description, 1 and 2 of ISO/IEC
-// 9075-11:2006, 6.18, COLUMN_COLUMN_USAGE base table). The rows are ordered
-// by schema and table name, then by the generated column, then by the column
-// that it uses (in the order of the columns of the table).
+// 9075-11:2006, 6.18, COLUMN_COLUMN_USAGE base table). The order of the rows
+// is by schema and table name, and then by the generated column and the
+// column that it uses (each in the order of the columns of the table).
 //
-// The view only has the tables of schemas owned by the current user. Every
-// schema is owned by _SYSTEM, which is the only user (see SCHEMATA), so it has
-// every table of the catalog.
+// The view has only the tables of the schemas that the current user owns.
+// _SYSTEM, which is the only user, owns all of the schemas (see SCHEMATA), so
+// the view has all of the tables of the catalog.
 fn (mut catalog CatalogConnection) register_column_column_usage_view() ! {
 	c := &catalog
 	id := information_schema_sql_identifier

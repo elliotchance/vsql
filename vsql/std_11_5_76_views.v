@@ -2,27 +2,28 @@ module vsql
 
 // ISO/IEC 9075-11:2006, 5.76, VIEWS view
 //
-// The VIEWS view has a row for each view that's in the TABLES view (where
-// TABLE_TYPE is VIEW), in the same order (Function of ISO/IEC 9075-11:2006,
-// 6.65, VIEWS base table): the views made by CREATE VIEW and the views of the
-// INFORMATION_SCHEMA itself. A view made by CREATE VIEW is described in the
-// INFORMATION_SCHEMA as soon as it's created:
+// The VIEWS view has a row for each view in the TABLES view (where TABLE_TYPE
+// is VIEW), in the same order (Function of ISO/IEC 9075-11:2006, 6.65, VIEWS
+// base table). These are the views that CREATE VIEW made, and the views of the
+// INFORMATION_SCHEMA. The INFORMATION_SCHEMA describes a view directly after
+// CREATE VIEW makes it:
 //
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, General Rules, 12
 //
-// VIEW_DEFINITION is the text of the view's <query expression> (Description,
-// 2). The standard only shows it to the owner of the view's schema (5.76,
-// VIEWS view), but there are no owners (#732), so it's always shown. The views
-// of the INFORMATION_SCHEMA are built by vsql when they're read, rather than
-// from a <query expression>, so there is no text and it's NULL. The standard
-// would also hide it, since the INFORMATION_SCHEMA is its own owner (ISO/IEC
-// 9075-11:2006, 5.1, INFORMATION_SCHEMA Schema).
+// VIEW_DEFINITION is the text of the <query expression> of the view
+// (Description, 2). The standard shows it only to the owner of the schema of
+// the view (5.76, VIEWS view). There are no owners (#732), so vsql always
+// shows it. vsql makes the views of the INFORMATION_SCHEMA when you read them,
+// not from a <query expression>. Thus, they have no text, and their
+// VIEW_DEFINITION is NULL. The standard would also hide it, because the
+// INFORMATION_SCHEMA is its own owner (ISO/IEC 9075-11:2006, 5.1,
+// INFORMATION_SCHEMA Schema).
 //
-// CHECK_OPTION is CASCADED or LOCAL for a view with CHECK OPTION, otherwise
-// it's NONE. A view made by CREATE VIEW can be updated
-// and inserted into if it's simply updatable (see updatable_view), but the views
-// of the INFORMATION_SCHEMA can't be (Description, 3 and 4). INSERTABLE_INTO is
-// the same as the IS_INSERTABLE_INTO of the TABLES view.
+// CHECK_OPTION is CASCADED or LOCAL for a view with CHECK OPTION. If not, it
+// is NONE. You can update and insert into a view that CREATE VIEW made if it
+// is simply updatable (see updatable_view), but not the views of the
+// INFORMATION_SCHEMA (Description, 3 and 4). INSERTABLE_INTO is the same as
+// the IS_INSERTABLE_INTO of the TABLES view.
 fn (mut catalog CatalogConnection) register_views_view() ! {
 	c := &catalog
 	id := information_schema_sql_identifier
@@ -74,24 +75,25 @@ fn view_definition(c &CatalogConnection, table Table) Value {
 // ISO/IEC 9075-11:2006, 5.74, VIEW_ROUTINE_USAGE view
 // ISO/IEC 9075-11:2006, 5.75, VIEW_TABLE_USAGE view
 //
-// These views have a row for each column, routine or table that the query of a
-// view made by CREATE VIEW uses, which is found by planning the query (see
-// Connection.view_usage_of):
+// These views have a row for each column, routine or table that the query of
+// a view that CREATE VIEW made uses. vsql finds them when it plans the query
+// (see Connection.view_usage_of):
 //
 //   ISO/IEC 9075-11:2006, 6.62, VIEW_COLUMN_USAGE base table
 //   ISO/IEC 9075-11:2006, 6.63, VIEW_ROUTINE_USAGE base table
 //   ISO/IEC 9075-11:2006, 6.64, VIEW_TABLE_USAGE base table
 //
-// A table is a base table or a view (including the views of the
-// INFORMATION_SCHEMA) that the query reads, but not the tables that another
-// view reads for it. A column is a column of one of those tables that the query
-// references, including with *. A routine is a function that create_function
-// registered (see vsql_routines) that the query invokes. The views of the
-// INFORMATION_SCHEMA don't use anything that's described here.
+// A table is a base table or a view that the query reads (also a view of the
+// INFORMATION_SCHEMA). It is not a table that a different view reads for the
+// query. A column is a column of one of those tables that the query references,
+// also with *. A routine is a function that create_function registered (see
+// vsql_routines) that the query invokes. The views of the INFORMATION_SCHEMA do
+// not use the things that these views describe.
 //
-// The standard only has the views of schemas that the current user owns, but
-// there are no owners (#732), so they have every view. A view that can't be read
-// (such as when a table that it reads was dropped) uses nothing.
+// The standard has only the views of the schemas that the current user owns.
+// There are no owners (#732), so these views have all of the views. A
+// view that vsql cannot read (such as when a table that it reads was dropped)
+// uses nothing.
 fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 	c := &catalog
 	id := information_schema_sql_identifier
@@ -197,9 +199,9 @@ mut:
 	columns []Identifier
 	// routines are the specific names of the routines of the VSQL schema.
 	routines []string
-	// correlations are the tables that a table with a correlation name (such as
-	// "t AS x (a, b)") reads, by the id of the correlation name, so that its
-	// columns are the columns of the table.
+	// correlations are the tables that a table with a correlation name (such
+	// as "t AS x (a, b)") reads, by the id of the correlation name. Thus, the
+	// columns of the correlation name are the columns of the table.
 	correlations map[string]ViewUsageCorrelation
 }
 
@@ -228,9 +230,9 @@ fn (mut u ViewUsage) add_correlation(table Table, base_table Identifier, columns
 	u.correlations[table.name.id()] = ViewUsageCorrelation{base_table, columns, table.column_names()}
 }
 
-// add_column adds a column of a table that's in scope, which might be a table
-// with a correlation name. Only the columns of the tables that the query reads
-// are added, not the columns of a derived table.
+// add_column adds a column of a table that is in scope, which can be a table
+// with a correlation name. It adds only the columns of the tables that the
+// query reads, not the columns of a derived table.
 fn (mut u ViewUsage) add_column(table_name Identifier, column_name string) {
 	mut table := table_name
 	mut name := column_name
@@ -271,9 +273,9 @@ fn compare_view_usage(a &Identifier, b &Identifier) int {
 	return a.sub_entity_name.compare(b.sub_entity_name)
 }
 
-// record_column_usage adds a column reference to the usage of the view that's
-// being planned (see ViewUsage). It's only called once the reference has been
-// compiled, so it's known to be valid.
+// record_column_usage adds a column reference to the usage of the view that
+// vsql plans now (see ViewUsage). vsql calls it only after it compiles the
+// reference, so the reference is valid.
 fn (mut c Compiler) record_column_usage(e Identifier) {
 	if isnil(c.conn.view_usage) || e.custom_id != '' {
 		return
@@ -298,8 +300,9 @@ fn (mut c Compiler) record_column_usage(e Identifier) {
 	}
 }
 
-// view_usage_of is what the query of a view uses, found by planning it, or none
-// if it can't be planned (such as when a table that it reads was dropped).
+// view_usage_of returns what the query of a view uses, which vsql finds when
+// it plans the query. It returns none if vsql cannot plan the query (such as
+// when a table that it reads was dropped).
 fn (mut conn Connection) view_usage_of(catalog_name string, view View) ?ViewUsage {
 	name := Identifier{
 		...view.name

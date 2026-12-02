@@ -3,16 +3,17 @@ module vsql
 // ISO/IEC 9075-11:2006, 5.55, SQL_PARTS view
 //
 // The SQL_PARTS view lists the parts of the standard, and whether vsql supports
-// them. It's the PART rows of the SQL_CONFORMANCE base table (ISO/IEC
-// 9075-11:2006, 6.43), which only exists as this view, SQL_FEATURES and
+// them. It is the PART rows of the SQL_CONFORMANCE base table (ISO/IEC
+// 9075-11:2006, 6.43), which exists only as this view, SQL_FEATURES and
 // SQL_PACKAGES.
 //
-// The parts are the ones in ISO/IEC 9075-1:2023, 5.2 to 5.12, with their
-// names. Supporting a part means supporting all of its mandatory features
-// (ISO/IEC 9075-1:2023, 9.3, Conformance to parts), so a part that has a
-// docs/sql-compliance-9075-*.rst page is supported when the page says that all
-// of its mandatory features are, and the COMMENTS has the count from that
-// sentence. A part without a page isn't supported, and has no comments.
+// The parts are the parts in ISO/IEC 9075-1:2023, 5.2 to 5.12, with their
+// names. To support a part, vsql must support all of its mandatory features
+// (ISO/IEC 9075-1:2023, 9.3, Conformance to parts). Thus, vsql supports a part
+// that has a docs/sql-compliance-9075-*.rst page when the page says that vsql
+// supports all of its mandatory features. The COMMENTS have the count from
+// that sentence. vsql does not support a part without a page, and that part
+// has no comments.
 
 // SqlPart is a part of the standard, which is a row of
 // INFORMATION_SCHEMA.SQL_PARTS.
@@ -20,7 +21,7 @@ struct SqlPart {
 	id   string
 	name string
 	// rst is the docs/sql-compliance-9075-*.rst page of the part, or empty if
-	// it doesn't have one.
+	// it does not have one.
 	rst string
 }
 
@@ -39,11 +40,11 @@ const sql_parts = [
 ]
 
 // mandatory_features_supported returns the number of mandatory features that a
-// compliance page says are supported, and how many there are, from its
-// "vsql supports N of the M mandatory features" sentence, or 0 and 0 if it
-// doesn't have one.
+// compliance page says vsql supports, and the number of mandatory features. It
+// reads them from the "vsql supports N of the M mandatory features" sentence.
+// It returns 0 and 0 if the page does not have this sentence.
 fn mandatory_features_supported(rst string) (int, int) {
-	// It's the first sentence like this on the page.
+	// It is the first sentence like this on the page.
 	words := rst.all_after('**vsql supports ').fields()
 
 	return (words[0] or { '' }).int(), (words[3] or { '' }).int()
@@ -64,8 +65,8 @@ fn is_core_sql_supported() bool {
 	return sql_parts.filter(it.id in ['2', '11']).all(all_mandatory_features_supported(it.rst))
 }
 
-// sql_parts_view_row is a row of the SQL_PARTS view. Nothing is verified by a
-// conformance test, so IS_VERIFIED_BY is NULL.
+// sql_parts_view_row returns a row of the SQL_PARTS view. No conformance test
+// examines vsql, so IS_VERIFIED_BY is NULL.
 //
 // ISO/IEC 9075-11:2006, 6.43, SQL_CONFORMANCE base table, Description, 1-8
 fn sql_parts_view_row(part SqlPart) []Value {

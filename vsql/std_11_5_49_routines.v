@@ -2,46 +2,47 @@ module vsql
 
 // ISO/IEC 9075-11:2006, 5.49, ROUTINES view
 //
-// The ROUTINES view has a row for each SQL-invoked routine: a function that
-// CREATE FUNCTION (or create_function) registered, which is an external
-// FUNCTION in the VSQL schema (see vsql_routines). The functions that are built
-// into vsql aren't routines, so they aren't in the view (VSQL.FUNCTIONS has
-// them, see register_functions_views). Each row is described by its CREATE
-// FUNCTION:
+// The ROUTINES view has a row for each SQL-invoked routine. This is a function
+// that CREATE FUNCTION (or create_function) registered, which is an external
+// FUNCTION in the VSQL schema (see vsql_routines). The functions that are
+// built into vsql are not routines, so they are not in the view
+// (VSQL.FUNCTIONS has them, see register_functions_views). The CREATE FUNCTION
+// of a routine gives the values of its row:
 //
 // - ROUTINE_TYPE is FUNCTION and ROUTINE_BODY is EXTERNAL (Description, 5 and 7
 //   of ISO/IEC 9075-11:2006, 6.40, ROUTINES base table), with its EXTERNAL
 //   NAME, LANGUAGE C (which is what vsql is compiled to, Description, 12.a) and
 //   PARAMETER STYLE SQL, the implicit style.
 //
-// - IS_DETERMINISTIC is NO, since a function can't be declared DETERMINISTIC
+// - IS_DETERMINISTIC is NO, because a function cannot be DETERMINISTIC
 //   (Description, 9).
 //
-// - It's NO SQL, since that's the only data access that a function can have
-//   (Description, 8).
+// - SQL_DATA_ACCESS is NO SQL, because that is the only data access that a
+//   function can have (Description, 8).
 //
 // - IS_NULL_CALL is YES for RETURNS NULL ON NULL INPUT, and NO for CALLED ON
 //   NULL INPUT (Description, 10).
 //
-// - The security characteristic is IMPLEMENTATION DEFINED, since vsql doesn't
-//   have authorization identifiers yet (#732), so a routine runs the same for
-//   every user (Description, 18).
+// - The security characteristic is IMPLEMENTATION DEFINED, because vsql does
+//   not have authorization identifiers yet (#732). Thus, a routine runs the
+//   same for all users (Description, 18).
 //
-// - Functions aren't kept in the file, so CREATED and LAST_ALTERED are NULL
+// - The file does not keep functions, so CREATED and LAST_ALTERED are NULL
 //   (Description, 24 and 25).
 //
-// - Feature T272, "Enhanced savepoint management", isn't supported, so
+// - vsql does not support Feature T272, "Enhanced savepoint management", so
 //   NEW_SAVEPOINT_LEVEL is NULL (Description, 21).
 //
 // - There are no modules (Description, 3), user-defined types (Description, 4
 //   and 22), transforms (Description, 19), result casts (Description, 23) or
-//   locators (Description, 20), and none of the routines are user-defined casts
-//   (Description, 16 and 17), so their columns are NULL or NO.
+//   locators (Description, 20). None of the routines are user-defined casts
+//   (Description, 16 and 17). Thus, their columns are NULL or NO.
 //
-// The data type of the result is described like the data type of a column
-// (see routine_data_type). The DTD_IDENTIFIER is implementation-dependent, but
-// must identify the data type within the routine, so it's 0 for the result,
-// and the ordinal position of a parameter (see PARAMETERS).
+// The data type of the result has the same description as the data type of a
+// column (see routine_data_type). The DTD_IDENTIFIER is
+// implementation-dependent, but it must identify the data type in the
+// routine. Thus, it is 0 for the result, and the ordinal position for a
+// parameter (see PARAMETERS).
 //
 // The view only has the routines that the current user has the EXECUTE
 // privilege on. There are no privileges (#732), so it has every routine.
@@ -57,8 +58,8 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 		})!
 }
 
-// routines_columns are the columns of the ROUTINES view, which VSQL.FUNCTIONS
-// also has (see register_functions_view).
+// routines_columns returns the columns of the ROUTINES view, which
+// VSQL.FUNCTIONS also has (see register_functions_views).
 fn routines_columns() string {
 	id := information_schema_sql_identifier
 	cd := information_schema_character_data
@@ -149,14 +150,14 @@ fn routines_columns() string {
 		RESULT_CAST_DTD_IDENTIFIER ${id}'
 }
 
-// routines_view_row is a row of the ROUTINES view (or VSQL.FUNCTIONS) for a
-// function. Its routine schema is empty for a function that isn't in a schema,
-// such as UPPER. external is the CREATE FUNCTION of a function that
+// routines_view_row returns a row of the ROUTINES view (or VSQL.FUNCTIONS) for
+// a function. Its routine schema is empty for a function that is not in a
+// schema, such as UPPER. external is the CREATE FUNCTION of a function that
 // create_function registered.
 fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f Func, routine_external ?ExternalFunction) []Value {
-	// A function that's registered by create_function is described by its
-	// CREATE FUNCTION: PARAMETER STYLE SQL (the implicit style), RETURNS NULL ON
-	// NULL INPUT or not, and its EXTERNAL NAME.
+	// The CREATE FUNCTION of a function that create_function registered gives
+	// PARAMETER STYLE SQL (the implicit style), RETURNS NULL ON NULL INPUT or
+	// not, and the EXTERNAL NAME.
 	mut external_name := f.name
 	mut parameter_style := 'GENERAL'
 	mut called_on_null_input := f.called_on_null_input
@@ -239,11 +240,12 @@ const routines_result_cast_columns = ['RESULT_CAST_FROM_DATA_TYPE', 'RESULT_CAST
 	'RESULT_CAST_SCOPE_SCHEMA', 'RESULT_CAST_SCOPE_NAME', 'RESULT_CAST_MAX_CARDINALITY',
 	'RESULT_CAST_DTD_IDENTIFIER']
 
-// routine_data_type is the values of the ROUTINES and PARAMETERS views, from
-// DATA_TYPE to INTERVAL_PRECISION, that describe the data type of a result or a
-// parameter. They're the same as the COLUMNS view (see data_type_descriptor),
-// in a different order. A character string parameter or result can have any
-// length, so its maximum length is the longest character string.
+// routine_data_type returns the values of the ROUTINES and PARAMETERS views,
+// from DATA_TYPE to INTERVAL_PRECISION, that describe the data type of a
+// result or a parameter. They are the same as the COLUMNS view (see
+// data_type_descriptor), in a different order. A character string parameter
+// or result can have all lengths, so its maximum length is the longest
+// character string.
 fn routine_data_type(catalog_name string, t Type) []Value {
 	mut typ := t
 	if typ.typ.is_string() && typ.size == 0 {
@@ -257,8 +259,9 @@ fn routine_data_type(catalog_name string, t Type) []Value {
 }
 
 // variadic_data_type is routine_data_type for the parameter of a variadic
-// function (see Func.is_variadic). It's an ARRAY, without a maximum cardinality,
-// and without the type of its elements, so every other column is NULL.
+// function (see Func.is_variadic). It is an ARRAY, without a maximum
+// cardinality, and without the type of its elements. Thus, all of the other
+// columns are NULL.
 fn variadic_data_type(catalog_name string) []Value {
 	mut values := [new_varchar_value('ARRAY')]
 	for v in routine_data_type(catalog_name, Type{SQLType.is_varchar, 0, 0, false, false})[1..] {
@@ -271,24 +274,26 @@ fn variadic_data_type(catalog_name string) []Value {
 // ISO/IEC 9075-11:2006, 5.35, PARAMETERS view
 //
 // The PARAMETERS view has a row for each parameter of each routine in the
-// ROUTINES view, ordered the same way, then by the ordinal position of the
-// parameter (Description, 2 of ISO/IEC 9075-11:2006, 6.31, PARAMETERS base
-// table). Every parameter is an IN parameter (Description, 4), and isn't a
-// RESULT parameter or passed AS LOCATOR (Description, 5 and 6). A parameter
-// has a name if it has one in the CREATE FUNCTION (Description, 7.a).
-// Otherwise, PARAMETER_NAME is NULL (Description, 7.b). There are no
+// ROUTINES view. The order is the same as ROUTINES, and then the ordinal
+// position of the parameter (Description, 2 of ISO/IEC 9075-11:2006, 6.31,
+// PARAMETERS base table). Each parameter is an IN parameter (Description, 4).
+// It is not a RESULT parameter, and it is not AS LOCATOR (Description, 5 and
+// 6).
+//
+// A parameter has a name if it has one in the CREATE FUNCTION (Description,
+// 7.a). If not, PARAMETER_NAME is NULL (Description, 7.b). There are no
 // transforms, so the from-sql and to-sql routines are NULL (Description, 8 and
 // 9).
 //
 // VSQL.FUNCTION_PARAMETERS also has the parameters of the built-in functions,
 // with the names of builtin_arg_names. A variadic function, such as CONCAT,
-// has a last parameter named VARIADIC for the rest of its arguments (see
-// Func.is_variadic). The standard doesn't have variadic routines, so it's
-// described as an ARRAY, without a maximum cardinality (MAXIMUM_CARDINALITY is
-// NULL) or any other type information.
+// has a last parameter with the name VARIADIC for its remaining arguments (see
+// Func.is_variadic). The standard does not have variadic routines, so this
+// parameter is an ARRAY, without a maximum cardinality (MAXIMUM_CARDINALITY is
+// NULL) or other type information.
 //
-// The DTD_IDENTIFIER is the ordinal position of the parameter, since the
-// result is 0 (see ROUTINES).
+// The DTD_IDENTIFIER is the ordinal position of the parameter, because the
+// DTD_IDENTIFIER of the result is 0 (see ROUTINES).
 fn (mut catalog CatalogConnection) register_parameters_view() ! {
 	c := &catalog
 	catalog.add_information_schema_table('CREATE TABLE PARAMETERS (\n${parameters_columns()}\n)',
@@ -302,8 +307,8 @@ fn (mut catalog CatalogConnection) register_parameters_view() ! {
 		})!
 }
 
-// parameters_columns are the columns of the PARAMETERS view, which
-// VSQL.FUNCTION_PARAMETERS also has (see register_functions_view).
+// parameters_columns returns the columns of the PARAMETERS view, which
+// VSQL.FUNCTION_PARAMETERS also has (see register_functions_views).
 fn parameters_columns() string {
 	id := information_schema_sql_identifier
 	cd := information_schema_character_data
@@ -348,7 +353,7 @@ fn parameters_columns() string {
 		DTD_IDENTIFIER ${id}'
 }
 
-// parameters_view_rows are the rows of the PARAMETERS view (or
+// parameters_view_rows returns the rows of the PARAMETERS view (or
 // VSQL.FUNCTION_PARAMETERS) for the parameters of a function.
 fn parameters_view_rows(catalog_name string, specific_name string, f Func) [][]Value {
 	null_varchar := new_null_value(.is_varchar)

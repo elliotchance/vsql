@@ -2,42 +2,42 @@ module vsql
 
 // ISO/IEC 9075-11:2006, 5, Information Schema
 //
-// Every catalog has an INFORMATION_SCHEMA that describes its tables. The views
-// of the Information Schema are defined on the base tables of the Definition
-// Schema (6), which "need do no more than simulate the existence of the
-// Definition Schema, as viewed through the Information Schema views" (4.1).
-// Each view of the Information Schema is a virtual table that's built from the
-// table and view definitions when it's read. The INFORMATION_SCHEMA can't be
-// changed, and isn't stored in the file.
+// Each catalog has an INFORMATION_SCHEMA that describes its tables. The
+// standard defines the views of the Information Schema on the base tables of
+// the Definition Schema (6), which "need do no more than simulate the
+// existence of the Definition Schema, as viewed through the Information Schema
+// views" (4.1). Each view of the Information Schema is a virtual table that
+// vsql makes from the table and view definitions when you read it. You cannot
+// change the INFORMATION_SCHEMA, and the file does not keep it.
 //
 // ISO/IEC 9075-1:2023, 4.4.9.3, Information Schema
 //
 // Each INFORMATION_SCHEMA only describes the schemas of its own catalog, which
-// is implementation-defined. The DEFINITION_SCHEMA (6.1) only exists as these
-// views, and its name can't be used for a schema:
+// is implementation-defined. The DEFINITION_SCHEMA (6.1) exists only as these
+// views, and a schema cannot have its name:
 //
 //   ISO/IEC 9075-11:2006, 4.1, Introduction to the Definition Schema
 //   ISO/IEC 9075-11:2006, 6.1, DEFINITION_SCHEMA Schema
 //
-// The views are in every catalog, and they describe themselves (they're
-// TABLES, with the identifiers stored the same way as any other name). Some
-// have a column from a later edition, which is allowed:
+// The views are in all catalogs, and they describe themselves (they are in
+// TABLES, and vsql stores their identifiers the same as all other names). Some
+// views have a column from a later edition, which the standard permits:
 //
 //   ISO/IEC 9075-11:2006, 4.2, Introduction to the Information Schema
 //
-// The schema is always there, and can't be created or dropped. There are no
-// authorization identifiers (#732), so it's owned by _SYSTEM, like every other
-// schema (see SCHEMATA), rather than by itself:
+// The schema is always there, and you cannot create or drop it. There are no
+// authorization identifiers (#732), so _SYSTEM owns it, like all other schemas
+// (see SCHEMATA). It does not own itself:
 //
 //   ISO/IEC 9075-11:2006, 5.1, INFORMATION_SCHEMA Schema
 
 const information_schema_name = 'INFORMATION_SCHEMA'
 
 // The domains of the Information Schema (5.3 to 5.7) are their data types,
-// because vsql doesn't have domains (F251), and every character set is UTF8. An
-// SQL_IDENTIFIER can hold any name (max_identifier_length) and CHARACTER_DATA
-// any character string (max_character_length). Those maximums are the
-// implementation-defined L and ML:
+// because vsql does not have domains (F251), and all character sets are UTF8.
+// An SQL_IDENTIFIER can hold any name (max_identifier_length) and
+// CHARACTER_DATA any character string (max_character_length). Those maximums
+// are the implementation-defined L and ML:
 //
 //   ISO/IEC 9075-11:2006, 5.5, SQL_IDENTIFIER domain, Description, 2
 //   ISO/IEC 9075-11:2006, 5.4, CHARACTER_DATA domain, Description, 2
@@ -57,8 +57,9 @@ const information_schema_yes_or_no = 'CHARACTER VARYING(3)'
 const information_schema_time_stamp = 'TIMESTAMP(2) WITH TIME ZONE'
 
 // check_writable_schema returns an error if the schema of a fully qualified
-// identifier is the INFORMATION_SCHEMA, which only allows SELECT (4.2), or the
-// VSQL schema, which can't be changed either.
+// identifier is the INFORMATION_SCHEMA or the VSQL schema. The
+// INFORMATION_SCHEMA permits only SELECT (4.2), and you cannot change the VSQL
+// schema.
 fn check_writable_schema(ident Identifier) ! {
 	if ident.schema_name in system_schema_names {
 		return sqlstate_42501('${ident.schema_name} is read-only')
@@ -68,7 +69,8 @@ fn check_writable_schema(ident Identifier) ! {
 // register_information_schema adds the views of the INFORMATION_SCHEMA to a
 // catalog.
 fn register_information_schema(mut catalog CatalogConnection) ! {
-	// The views are read from the catalog when they're used, not copied now.
+	// vsql reads the views from the catalog when you use them, and does not
+	// copy them now.
 	c := &catalog
 	id := information_schema_sql_identifier
 	cd := information_schema_character_data
@@ -458,11 +460,11 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 }
 
 // add_short_name_view adds a view of the INFORMATION_SCHEMA that has the same
-// rows as another view (that's already added), with some of its columns
-// renamed. These are the short name views, which have names (of the view and
-// its columns) that are short enough to not need Feature F391, "Long
-// identifiers". Each one selects every column of its view, in the same order
-// (ISO/IEC 9075-11:2006, 5.77, Short name views).
+// rows as a different view (that vsql already added), with some of its
+// columns renamed. These are the short name views. Their names (of the view
+// and its columns) are short, so they do not need Feature F391, "Long
+// identifiers". Each one selects all of the columns of its view, in the same
+// order (ISO/IEC 9075-11:2006, 5.77, Short name views).
 fn (mut catalog CatalogConnection) add_short_name_view(name string, view_name string, renamed map[string]string) ! {
 	view := catalog.virtual_tables[Identifier{
 		catalog_name: catalog.catalog_name
@@ -470,7 +472,7 @@ fn (mut catalog CatalogConnection) add_short_name_view(name string, view_name st
 		entity_name:  view_name
 	}.storage_id()] or { return }
 
-	// Each column is on its own line, and is followed by its type.
+	// Each column is on its own line, and its type comes after it.
 	mut create_table := view.create_table_sql.replace_once('CREATE TABLE ${view_name} (',
 		'CREATE TABLE ${name} (')
 	for column_name, short_name in renamed {
@@ -502,11 +504,11 @@ fn (mut catalog CatalogConnection) add_information_schema_table(create_table str
 }
 
 // information_schema_tables returns the tables that the INFORMATION_SCHEMA
-// describes, ordered by schema and table name: the tables and views of the
-// catalog, and the views of the INFORMATION_SCHEMA itself (Note 1). Virtual
-// tables that are registered on a connection aren't part of the catalog. A view
-// is a virtual table (see view_table), the same as the views of the
-// INFORMATION_SCHEMA. conn is the connection that's reading the
+// describes, ordered by schema and table name. These are the tables and views
+// of the catalog, and the views of the INFORMATION_SCHEMA itself (Note 1).
+// Virtual tables that a connection registers are not part of the catalog. A
+// view is a virtual table (see view_table), the same as the views of the
+// INFORMATION_SCHEMA. conn is the connection that reads the
 // INFORMATION_SCHEMA.
 fn (catalog &CatalogConnection) information_schema_tables(mut conn Connection) []Table {
 	mut tables := []Table{}
@@ -533,18 +535,21 @@ fn (catalog &CatalogConnection) information_schema_tables(mut conn Connection) [
 	return tables
 }
 
-// tables_view_row is a row of the TABLES view (ISO/IEC 9075-11:2006, 6.50,
-// TABLES base table). Every table is a persistent base table, except for the
-// views (made by CREATE VIEW, or of the INFORMATION_SCHEMA). A view is
-// insertable-into if it's simply updatable (see updatable_view), which the views
-// of the INFORMATION_SCHEMA aren't (Description, 2). There are no temporary tables (F531) or typed tables (S081), so the
-// COMMIT_ACTION, the self-referencing column and the structured type are NULL,
-// and IS_TYPED is NO (Description, 3-6 and 8). Without Feature T111, a table is
-// insertable-into if it's also simply updatable (Description, 7.b).
+// tables_view_row returns a row of the TABLES view (ISO/IEC 9075-11:2006,
+// 6.50, TABLES base table). Each table is a persistent base table, except for
+// the views (that CREATE VIEW made, or of the INFORMATION_SCHEMA). There are
+// no temporary tables (F531) or typed tables (S081). Thus, the COMMIT_ACTION,
+// the self-referencing column and the structured type are NULL, and IS_TYPED
+// is NO (Description, 3-6 and 8).
 //
-// Every table is accessible, because there are no privileges (#732), so the
-// view has every table of the catalog (ISO/IEC 9075-11:2006, 5.61, TABLES
-// view).
+// A base table is always insertable-into. Without Feature T111, a view is
+// insertable-into if it is also simply updatable (Description, 7.b, see
+// updatable_view). The views of the INFORMATION_SCHEMA are not
+// insertable-into (Description, 2).
+//
+// All of the tables are accessible, because there are no privileges (#732).
+// Thus, the view has all of the tables of the catalog (ISO/IEC 9075-11:2006,
+// 5.61, TABLES view).
 fn tables_view_row(catalog_name string, table Table) []Value {
 	return [
 		new_varchar_value(catalog_name), // TABLE_CATALOG
@@ -562,26 +567,10 @@ fn tables_view_row(catalog_name string, table Table) []Value {
 	]
 }
 
-// columns_view_row is a row of the COLUMNS view (ISO/IEC 9075-11:2006, 6.20,
-// COLUMNS base table) for the column at index i of a table. The columns of a
-// view are described by the columns of its query (Description, 1.b, see
-// view_table), and the views of the INFORMATION_SCHEMA describe themselves. There are no domains
-// (F251) or typed tables (S081), so the domain is NULL and IS_SELF_REFERENCING
-// is NO (Description, 5 and 9). A column is known not nullable if it's NOT NULL,
-// part of the PRIMARY KEY or has a CHECK that's exactly "c IS NOT NULL"
-// (Description, 8, see is_known_not_nullable). The identity columns are
-// described by Description, 10-16, generated columns by Description, 17 and 18,
-// and IS_UPDATABLE is YES for a column of a view that's simply updatable (see
-// updatable_view), which the views of the INFORMATION_SCHEMA aren't
-// (Description, 19).
-//
-// Every column is accessible, because there are no privileges (#732), so the
-// view has every column of the catalog (ISO/IEC 9075-11:2006, 5.21, COLUMNS
-// view).
-// is_known_not_nullable is true if a column can't be NULL. That's when it's NOT
-// NULL, part of the PRIMARY KEY, or an enforced constraint that isn't deferrable
-// has a readily-known-not-null condition for the column, which is the same thing
-// as NOT NULL.
+// is_known_not_nullable is true if a column cannot be NULL. This is when the
+// column is NOT NULL or a part of the PRIMARY KEY. It is also true when an
+// enforced constraint that is not deferrable has a readily-known-not-null
+// condition for the column (which is the same as NOT NULL).
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 5.a
 fn is_known_not_nullable(table Table, column Column) bool {
@@ -600,6 +589,26 @@ fn is_known_not_nullable(table Table, column Column) bool {
 		&& it.search_condition.pstr(map[string]Value{}) in conditions)
 }
 
+// columns_view_row returns a row of the COLUMNS view (ISO/IEC 9075-11:2006,
+// 6.20, COLUMNS base table) for the column at index i of a table:
+//
+// - The columns of the query of a view describe the columns of the view
+//   (Description, 1.b, see view_table). The views of the INFORMATION_SCHEMA
+//   describe themselves.
+// - There are no domains (F251) or typed tables (S081), so the domain is NULL
+//   and IS_SELF_REFERENCING is NO (Description, 5 and 9).
+// - A column is known not nullable if it is NOT NULL, a part of the PRIMARY
+//   KEY, or has a CHECK that is exactly "c IS NOT NULL" (Description, 8, see
+//   is_known_not_nullable).
+// - Description, 10-16 describe the identity columns, and Description, 17 and
+//   18 describe the generated columns.
+// - IS_UPDATABLE is YES for a column of a base table, or of a view that is
+//   simply updatable (see updatable_view). The views of the
+//   INFORMATION_SCHEMA are not simply updatable (Description, 19).
+//
+// All of the columns are accessible, because there are no privileges (#732).
+// Thus, the view has all of the columns of the catalog (ISO/IEC 9075-11:2006,
+// 5.21, COLUMNS view).
 fn columns_view_row(catalog_name string, table Table, i int, column Column) []Value {
 	column_name := column.name.sub_entity_name
 	mut row := [
@@ -623,10 +632,10 @@ fn columns_view_row(catalog_name string, table Table, i int, column Column) []Va
 		new_null_value(.is_varchar), // SCOPE_SCHEMA
 		new_null_value(.is_varchar), // SCOPE_NAME
 		new_null_value(.is_integer), // MAXIMUM_CARDINALITY
-		// The DTD_IDENTIFIER is implementation-dependent, but must identify the
-		// data type of the column within the table, so it's the ordinal position
-		// (ISO/IEC 9075-11:2006, 6.21, DATA_TYPE_DESCRIPTOR base table,
-		// Description, 2).
+		// The DTD_IDENTIFIER is implementation-dependent, but it must identify
+		// the data type of the column in the table. Thus, it is the ordinal
+		// position (ISO/IEC 9075-11:2006, 6.21, DATA_TYPE_DESCRIPTOR base
+		// table, Description, 2).
 		new_varchar_value('${i + 1}'), // DTD_IDENTIFIER
 		yes_or_no(false), // IS_SELF_REFERENCING
 	]
@@ -640,8 +649,8 @@ fn columns_view_row(catalog_name string, table Table, i int, column Column) []Va
 	return row
 }
 
-// generation_expression is the GENERATION_EXPRESSION of the COLUMNS view, which
-// is NULL for a column that isn't a generated column.
+// generation_expression returns the GENERATION_EXPRESSION of the COLUMNS view,
+// which is NULL for a column that is not a generated column.
 fn generation_expression(column Column) Value {
 	generated := column.generated or { return new_null_value(.is_varchar) }
 
@@ -668,19 +677,20 @@ fn identity_descriptor(column Column) []Value {
 	]
 }
 
-// check_constraints_view_rows are the rows of the CHECK_CONSTRAINTS view
+// check_constraints_view_rows returns the rows of the CHECK_CONSTRAINTS view
 // (ISO/IEC 9075-11:2006, 6.14, CHECK_CONSTRAINTS base table) for a table. A
 // NOT NULL column is the same as a CHECK (column IS NOT NULL) constraint
-// (ISO/IEC 9075-2:2023, 11.4, Syntax Rules, 17.a), so it's included, in the
-// order of the columns, before the CHECK constraints in the order they were
-// defined. The views of the INFORMATION_SCHEMA don't have constraints. There
-// are no domain constraints (F251) or assertions (F521), so these are the only
-// check constraints. The CHECK_CLAUSE is the text of the <search condition>
-// (Description, 2.a).
+// (ISO/IEC 9075-2:2023, 11.4, Syntax Rules, 17.a). Thus, the view has it, in
+// the order of the columns, before the CHECK constraints in the order of
+// their definitions. The views of the INFORMATION_SCHEMA do not have
+// constraints. There are no domain constraints (F251) or assertions (F521), so
+// these are the only check constraints. The CHECK_CLAUSE is the text of the
+// <search condition> (Description, 2.a).
 //
-// The view only has the constraints of schemas owned by the current user. There
-// are no owners (#732), so it has the constraints of every schema of the
-// catalog (ISO/IEC 9075-11:2006, 5.14, CHECK_CONSTRAINTS view).
+// The view has only the constraints of the schemas that the current user
+// owns. There are no owners (#732), so it has the constraints of all of the
+// schemas of the catalog (ISO/IEC 9075-11:2006, 5.14, CHECK_CONSTRAINTS
+// view).
 fn check_constraints_view_rows(catalog_name string, table Table) [][]Value {
 	if table.is_virtual {
 		return [][]Value{}
@@ -701,21 +711,26 @@ fn check_constraints_view_rows(catalog_name string, table Table) [][]Value {
 	return rows
 }
 
-// table_constraints_view_rows are the rows of the TABLE_CONSTRAINTS view
-// (ISO/IEC 9075-11:2006, 6.47, TABLE_CONSTRAINTS base table) for a table:
-// the PRIMARY KEY, then each UNIQUE, then each FOREIGN KEY, then the same check
-// constraints as the CHECK_CONSTRAINTS view, in the same order and with the
-// same names. Constraints can't be NOT ENFORCED yet.
+// table_constraints_view_rows returns the rows of the TABLE_CONSTRAINTS view
+// (ISO/IEC 9075-11:2006, 6.47, TABLE_CONSTRAINTS base table) for a table, in
+// this order:
 //
-// A constraint that wasn't given a name has the default name from
-// constraint_name, which is implementation-defined (Description, 1). The
-// CONSTRAINT_TYPE, IS_DEFERRABLE and INITIALLY_DEFERRED are described by
-// Description, 2, 4 and 5. ENFORCED isn't in this edition, it was added by
-// a later one.
+// - The PRIMARY KEY.
+// - Each UNIQUE.
+// - Each FOREIGN KEY.
+// - The same check constraints as the CHECK_CONSTRAINTS view, in the same
+//   order and with the same names.
 //
-// The view only has the constraints of tables that the current user has a
+// vsql does not support NOT ENFORCED constraints yet.
+//
+// A constraint without a name has the default name from constraint_name,
+// which is implementation-defined (Description, 1). Description, 2, 4 and 5
+// describe the CONSTRAINT_TYPE, IS_DEFERRABLE and INITIALLY_DEFERRED. ENFORCED
+// is not in this edition. A later edition added it.
+//
+// The view has only the constraints of the tables that the current user has a
 // privilege (other than SELECT) on. There are no privileges (#732), so it has
-// the constraints of every table of the catalog (ISO/IEC 9075-11:2006,
+// the constraints of all of the tables of the catalog (ISO/IEC 9075-11:2006,
 // 5.58, TABLE_CONSTRAINTS view).
 fn table_constraints_view_rows(catalog_name string, table Table) [][]Value {
 	if table.is_virtual {
@@ -755,9 +770,8 @@ fn table_constraints_view_rows(catalog_name string, table Table) [][]Value {
 // unique constraint (Description, 2) is the PRIMARY KEY or UNIQUE of the
 // referenced table that has the referenced columns, with its name in the
 // TABLE_CONSTRAINTS view. The MATCH_OPTION is NONE for MATCH SIMPLE (or no
-// MATCH) (Description, 3).
-// The UPDATE_RULE and DELETE_RULE are NO ACTION when they're not specified
-// (Description, 4 and 5).
+// MATCH) (Description, 3). The UPDATE_RULE and DELETE_RULE are NO ACTION when
+// the FOREIGN KEY does not specify them (Description, 4 and 5).
 //
 // The view only has the constraints that are in the TABLE_CONSTRAINTS view,
 // which is every one, because there are no privileges (#732) (ISO/IEC
@@ -800,11 +814,11 @@ fn unique_constraint_for(referenced Table, referenced_columns []string) (string,
 }
 
 // key_column_usage_view_rows are the rows of the KEY_COLUMN_USAGE view (ISO/IEC
-// 9075-11:2006, 6.28, KEY_COLUMN_USAGE base table) for the columns of a
-// PRIMARY KEY, UNIQUE or FOREIGN KEY. The positions are the
+// 9075-11:2006, 6.28, KEY_COLUMN_USAGE base table) for the columns of a PRIMARY
+// KEY, UNIQUE or FOREIGN KEY. The positions are the
 // POSITION_IN_UNIQUE_CONSTRAINT of each column of a FOREIGN KEY: the position
 // of the referenced column in the unique constraint that it references
-// (Description, 4.a). The other constraints don't have positions (Description,
+// (Description, 4.a). The other constraints do not have positions (Description,
 // 4.b). The ORDINAL_POSITION is the position of the column in the constraint
 // (Description, 3).
 //
@@ -850,8 +864,8 @@ fn table_constraints_view_row(catalog_name string, table Table, name string, con
 	]
 }
 
-// check_constraints_view_row is a row of the CHECK_CONSTRAINTS view. A
-// CHECK_CLAUSE that's longer than CHARACTER_DATA can hold is NULL (ISO/IEC
+// check_constraints_view_row returns a row of the CHECK_CONSTRAINTS view. A
+// CHECK_CLAUSE that is longer than CHARACTER_DATA can hold is NULL (ISO/IEC
 // 9075-11:2006, 6.14, CHECK_CONSTRAINTS base table, Description, 2.b).
 fn check_constraints_view_row(catalog_name string, table Table, name string, check_clause string) []Value {
 	return [
@@ -866,9 +880,9 @@ fn check_constraints_view_row(catalog_name string, table Table, name string, che
 	]
 }
 
-// column_default is the text of the DEFAULT of a column as it was written, or
-// NULL if it doesn't have one. A default that's longer than CHARACTER_DATA can
-// hold is "TRUNCATED" (6.20, Description 7).
+// column_default returns the text of the DEFAULT of a column as it was
+// written, or NULL if the column does not have one. A default that is longer
+// than CHARACTER_DATA can hold is "TRUNCATED" (6.20, Description 7).
 fn column_default(column Column) Value {
 	if column.default_value == none {
 		return new_null_value(.is_varchar)
@@ -885,8 +899,8 @@ fn column_default(column Column) Value {
 // COLLATION_NAME, that describe a data type (ISO/IEC 9075-11:2006, 6.21,
 // DATA_TYPE_DESCRIPTOR base table). Character strings are UTF-8, which can use
 // up to 4 bytes for each character, and have no collation (Description, 4.a and
-// 5). The precision of a numeric type and the fractional seconds precision of
-// a datetime type are described by Description, 6. There are no arrays, row
+// 5). Description, 6 describes the precision of a numeric type and the
+// fractional seconds precision of a datetime type. There are no arrays, row
 // types, reference types or user-defined types, so the other values are NULL
 // (Description, 4.d, 8, 9, 11 and 13).
 fn data_type_descriptor(catalog_name string, t Type) []Value {
@@ -976,7 +990,7 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 			// The fields of the interval, without their precisions, and the
 			// leading field precision (Description, 10). A parameter (or the
 			// result) of a function can be an interval with any fields, which
-			// has no qualifier (its size is 0), so they're NULL.
+			// has no qualifier (its size is 0), so they are NULL.
 			if t.size != 0 {
 				q := t.interval_qualifier()
 				interval_type = if q.start == q.end {

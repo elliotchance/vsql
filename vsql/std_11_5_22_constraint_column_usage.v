@@ -9,18 +9,18 @@ module vsql
 // - The columns of a PRIMARY KEY or UNIQUE, in the order of the key.
 // - The columns of the PRIMARY KEY or UNIQUE that a FOREIGN KEY references (in
 //   the referenced table), in the order of that key. The columns of the
-//   FOREIGN KEY itself aren't included.
+//   FOREIGN KEY are not included.
 // - The column of a NOT NULL, which is a check constraint.
 // - Each column that a CHECK uses in its <search condition>, in the order of
 //   the columns of the table (Description, 2 of ISO/IEC 9075-11:2006,
 //   6.12, CHECK_COLUMN_USAGE base table).
 //
-// There are no assertions (F521), and a CHECK can't have a subquery (F671), so
-// it can only use the columns of its own table.
+// There are no assertions (F521), and a CHECK cannot have a subquery (F671),
+// so a constraint can use only the columns of its own table.
 //
-// The view only has the columns of tables in schemas owned by the current
-// user. Every schema is owned by _SYSTEM, which is the only user (see
-// SCHEMATA), so it has every constraint.
+// The view has only the columns of the tables in the schemas that the current
+// user owns. _SYSTEM, which is the only user, owns all of the schemas (see
+// SCHEMATA), so the view has all of the constraints.
 fn (mut catalog CatalogConnection) register_constraint_column_usage_view() ! {
 	c := &catalog
 	id := information_schema_sql_identifier

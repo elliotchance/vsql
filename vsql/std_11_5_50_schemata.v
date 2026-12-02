@@ -2,22 +2,22 @@ module vsql
 
 // ISO/IEC 9075-11:2006, 5.50, SCHEMATA view
 //
-// The SCHEMATA view has a row for each schema of the catalog, including the
+// The SCHEMATA view has a row for each schema of the catalog, also the
 // INFORMATION_SCHEMA and VSQL schemas, ordered by name (Description, 1 and 2
 // of ISO/IEC 9075-11:2006, 6.41, SCHEMATA base table).
 //
-// There are no authorization identifiers yet (#732), so the owner of every
-// schema is _SYSTEM, which is the default (and only) user (Description, 3).
-// It's the special grantor value of the standard, and it can only be written as
-// a delimited identifier, so it can't be the same as a user that's created
-// later. The standard makes the INFORMATION_SCHEMA its own owner, which isn't
-// the same:
+// There are no authorization identifiers yet (#732), so the owner of all of
+// the schemas is _SYSTEM, which is the default (and only) user (Description,
+// 3). It is the special grantor value of the standard. You can write it only
+// as a delimited identifier, so it cannot be the same as a user that a later
+// version adds. The standard makes the INFORMATION_SCHEMA its own owner, which
+// is not the same:
 //
 //   ISO/IEC 9075-11:2006, 5.1, INFORMATION_SCHEMA Schema
 //
 // The default character set of every schema is UTF8 (Description, 4), which is
-// the only one (see CHARACTER_SETS). A schema can't have a <schema path
-// specification>, so SQL_PATH is NULL (Description, 5.b).
+// the only one (see CHARACTER_SETS). A schema cannot have a
+// <schema path specification>, so SQL_PATH is NULL (Description, 5.b).
 //
 // The view only has the schemas owned by the current user, which is every one.
 fn (mut catalog CatalogConnection) register_schemata_view() ! {

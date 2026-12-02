@@ -3,18 +3,18 @@ module vsql
 // ISO/IEC 9075-11:2006, 5.54, SQL_PACKAGES view
 //
 // The SQL_PACKAGES view lists the packages of the standard, and whether vsql
-// supports them. It's the PACKAGE rows of the SQL_CONFORMANCE base table
-// (ISO/IEC 9075-11:2006, 6.43), which only exists as this view, SQL_FEATURES
+// supports them. It is the PACKAGE rows of the SQL_CONFORMANCE base table
+// (ISO/IEC 9075-11:2006, 6.43), which exists only as this view, SQL_FEATURES
 // and SQL_PARTS.
 //
-// The packages are the ones of SQL:2003 (Part 1, Subclause 8.4, Conformance to
-// SQL packages, Table 3), with their features (8.4.1 to 8.4.7). SQL:2023 has
-// no packages, but the view is kept because Part 11 still has it. A package is
-// Core SQL and its features, so it's only supported when Core SQL is (see
-// is_core_sql_supported) and each of its features is supported in the
-// compliance tables (see SQL_FEATURES). A feature that isn't in them (such as
-// the features of Part 4, SQL/PSM) isn't supported. The COMMENTS has how many of
-// its features are supported.
+// The packages are the packages of SQL:2003 (Part 1, Subclause 8.4,
+// Conformance to SQL packages, Table 3), with their features (8.4.1 to 8.4.7).
+// SQL:2023 has no packages, but vsql keeps the view, because Part 11 still has
+// it. A package is Core SQL and its features. Thus, vsql supports a package
+// only when it supports Core SQL (see is_core_sql_supported) and each feature
+// of the package in the compliance tables (see SQL_FEATURES). vsql does not
+// support a feature that is not in the tables (such as the features of Part 4,
+// SQL/PSM). The COMMENTS tell how many of its features vsql supports.
 
 // SqlPackage is a package of the standard, which is a row of
 // INFORMATION_SCHEMA.SQL_PACKAGES.
@@ -65,8 +65,8 @@ const sql_packages = [
 	},
 ]
 
-// sql_packages_view_rows are the rows of the SQL_PACKAGES view. Nothing is
-// verified by a conformance test, so IS_VERIFIED_BY is NULL.
+// sql_packages_view_rows returns the rows of the SQL_PACKAGES view. No
+// conformance test examines vsql, so IS_VERIFIED_BY is NULL.
 //
 // ISO/IEC 9075-11:2006, 6.43, SQL_CONFORMANCE base table, Description, 1-8
 fn sql_packages_view_rows(features []SqlFeature) [][]Value {

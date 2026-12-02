@@ -4,11 +4,11 @@ module vsql
 //
 // The SEQUENCES view has a row for each sequence (CREATE SEQUENCE), ordered by
 // schema and name (Description, 1 of ISO/IEC 9075-11:2006, 6.42, SEQUENCES
-// base table). The sequence of an identity column is internal, so it's in
-// the COLUMNS view instead.
+// base table). The sequence of an identity column is internal, so the
+// COLUMNS view has it.
 //
-// The data type is described the same way as the data type of a column (see
-// data_type_descriptor), and the maximum value, minimum value and increment are
+// The data type has the same description as the data type of a column (see
+// data_type_descriptor). The maximum value, minimum value and increment are
 // text (Description, 2 and 3). A sequence without a MAXVALUE or MINVALUE has
 // the implicit one (see Sequence.min and Sequence.max). CYCLE_OPTION is YES
 // for a CYCLE (Description, 4).

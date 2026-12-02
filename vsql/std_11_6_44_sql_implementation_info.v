@@ -4,23 +4,23 @@ import os
 
 // ISO/IEC 9075-11:2006, 6.44, SQL_IMPLEMENTATION_INFO base table
 //
-// There's one row for each SQL-implementation information item, with its value
-// in either INTEGER_VALUE or CHARACTER_VALUE (the other one is NULL), and a
-// comment of our own (Description, 1 to 4). The items, and what their values
-// mean, are the ones that SQL/CLI defines:
+// There is one row for each SQL-implementation information item, with its
+// value in INTEGER_VALUE or CHARACTER_VALUE (the other one is NULL), and a
+// comment from vsql (Description, 1 to 4). The items, and what their values
+// mean, are the items that SQL/CLI defines:
 //
 //   ISO/IEC 9075-3:2003, 7.1, SQL_IMPLEMENTATION_INFO base table
 //
-// That list doesn't have SEARCH PATTERN ESCAPE (14), but GetInfo reads it from
-// this table too, so it's here as well:
+// That list does not have SEARCH PATTERN ESCAPE (14), but GetInfo reads it
+// from this table too, so this table also has it:
 //
 //   ISO/IEC 9075-3:2003, 6.38, GetInfo, General Rules, 10.b
 //
 // The implementation-defined items have IDs from 11000 (Description, 2 of
-// 7.1). The ones with a name that starts with BUILD were set when vsql was
-// compiled, and the others are read when they're used.
-// SQLGetInfo (libvsql) reads the same rows, so the INFORMATION_SCHEMA and the
-// CLI can't disagree.
+// 7.1). The values of the items with a name that starts with BUILD come from
+// the compilation of vsql. vsql reads the values of the other items when you
+// use them. SQLGetInfo (libvsql) reads the same rows, so the
+// INFORMATION_SCHEMA and the CLI always agree.
 
 // ImplementationInfo is an SQL-implementation information item, which is a row
 // of INFORMATION_SCHEMA.SQL_IMPLEMENTATION_INFO.
@@ -218,11 +218,11 @@ fn implementation_info_view_row(item ImplementationInfo) []Value {
 	]
 }
 
-// for_connection is the item for the connection that reads it. DEFAULT
-// TRANSACTION ISOLATION is the isolation level of an SQL-transaction that
-// doesn't choose one (ConnectionOptions.isolation_level, or the one from SET
-// SESSION CHARACTERISTICS), so the SERIALIZABLE of sql_implementation_info is
-// only the default. Its code is 1 to 4 (ISO/IEC 9075-3:2003, 7.1), in the
+// for_connection returns the item for the connection that reads it. DEFAULT
+// TRANSACTION ISOLATION is the isolation level of an SQL-transaction that does
+// not choose one (ConnectionOptions.isolation_level, or the level from SET
+// SESSION CHARACTERISTICS). Thus, the SERIALIZABLE of sql_implementation_info
+// is only the default. Its code is 1 to 4 (ISO/IEC 9075-3:2003, 7.1), in the
 // same order as IsolationLevel. SQLGetInfo reads it from the connection
 // itself (see default_isolation_level in libvsql).
 fn (item ImplementationInfo) for_connection(conn &Connection) ImplementationInfo {
@@ -239,11 +239,11 @@ fn (item ImplementationInfo) for_connection(conn &Connection) ImplementationInfo
 	}
 }
 
-// dbms_version is the DBMS VERSION for a version (such as "v1.2.3"): two
+// dbms_version returns the DBMS VERSION for a version (such as "v1.2.3"): two
 // digits, a period, two digits, a period and four digits (ISO/IEC
-// 9075-3:2003, 7.1, SQL_IMPLEMENTATION_INFO base table). It's "00.00.0000"
-// when vsql wasn't built for a release (see set_version.sh). The release is
-// also BUILD VERSION, so it isn't added on the end.
+// 9075-3:2003, 7.1, SQL_IMPLEMENTATION_INFO base table). It is "00.00.0000"
+// when vsql is not a release build (see .github/workflows/set_version.sh).
+// BUILD VERSION has the release, so dbms_version does not add it at the end.
 fn dbms_version(version string) string {
 	if version == '' {
 		return '00.00.0000'
@@ -256,8 +256,8 @@ fn dbms_version(version string) string {
 	return '${major:02}.${minor:02}.${patch:04}'
 }
 
-// release_info is the value of an item that's only known for a release, which
-// is NULL (none) for any other build.
+// release_info returns the value of an item that vsql knows only for a
+// release. For other builds, it is NULL (none).
 fn release_info(s string) ?string {
 	if s == '' {
 		return none

@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 7.3, <table value constructor>
 //
-// Specify a set of <row value expression>s to be constructed into a table.
+// This file contains VALUES, which makes a table from rows.
 
 // SimpleTable is also used for the other forms of a <query expression body>
 // (see 7.17), which can contain a SimpleTable.

@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>
 //
-// Define an SQL-invoked routine.
+// This file contains CREATE FUNCTION.
 //
 // Only a <schema function> that's an external routine (a <routine body> that's
 // an <external body reference>) is supported, and only to register the C

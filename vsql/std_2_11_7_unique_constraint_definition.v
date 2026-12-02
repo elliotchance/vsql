@@ -2,13 +2,13 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>
 //
-// Specify a uniqueness constraint for a table.
+// This file contains UNIQUE and PRIMARY KEY constraints.
 //
 // The grammar needs at least one column for a UNIQUE, PRIMARY KEY or FOREIGN
 // KEY, which is the assertion of ISO/IEC 9075-11:2006, 6.3,
 // KEY_DEGREE_GREATER_THAN_OR_EQUAL_TO_1 assertion.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.25.3.2, Unique constraints
 

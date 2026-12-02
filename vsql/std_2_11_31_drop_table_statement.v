@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.31, <drop table statement>
 //
-// Destroy a table.
+// This file contains DROP TABLE.
 
 // The behavior is RESTRICT when it's not provided (the standard requires it).
 // With RESTRICT, a table that's referenced by a FOREIGN KEY of another table,

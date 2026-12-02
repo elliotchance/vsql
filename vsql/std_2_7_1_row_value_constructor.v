@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 7.1, <row value constructor>
 //
-// Specify a value or list of values to be constructed into a row.
+// This file contains the row value constructors, which make a row from one or
+// more values.
 
 type ContextuallyTypedRowValueConstructor = BooleanValueExpression
 	| CommonValueExpression

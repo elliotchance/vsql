@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers
 //
-// Specify names.
+// This file contains the names of objects, such as tables, columns and schemas.
 
 // Identifier is used to describe an object within a schema (such as a table
 // name) or a property of an object (like a column name of a table). Do not

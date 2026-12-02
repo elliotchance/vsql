@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.14, <next value expression>
 //
-// Return the next value of a sequence generator.
+// This file contains NEXT VALUE FOR, which returns the next value of a
+// sequence.
 
 // NextValueExpression for "NEXT VALUE FOR <sequence generator name>"
 struct NextValueExpression {

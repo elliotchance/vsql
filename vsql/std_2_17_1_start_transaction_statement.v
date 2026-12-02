@@ -4,11 +4,12 @@ import time
 
 // ISO/IEC 9075-2:2023, 17.1, <start transaction statement>
 //
-// Start an SQL-transaction and set its characteristics.
+// This file contains START TRANSACTION, which starts an SQL-transaction with
+// its characteristics.
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.10.6, SQL-transactions.
+// ISO/IEC 9075-1:2023, 4.10.6, SQL-transactions
 //
-// The concept is also described by:
+// The concept is also in:
 //
 // ISO/IEC 9075-2:2023, 4.43, SQL-transactions
 

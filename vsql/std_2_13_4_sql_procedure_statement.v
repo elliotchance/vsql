@@ -2,9 +2,10 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 13.4, <SQL procedure statement>
 //
-// Define all of the SQL-statements that are <SQL procedure statement>s.
+// This file contains the list of the statements that an SQL-client module can
+// have.
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.13, SQL-statements
 // ISO/IEC 9075-1:2023, 4.13.1, Classes of SQL-statements

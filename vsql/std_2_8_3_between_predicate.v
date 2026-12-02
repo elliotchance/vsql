@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.3, <between predicate>
 //
-// Specify a range comparison.
+// This file contains BETWEEN.
 
 struct BetweenPredicate {
 	not       bool

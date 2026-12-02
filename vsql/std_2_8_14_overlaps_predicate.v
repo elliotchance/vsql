@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>
 //
-// Specify a test for an overlap between two datetime periods.
+// This file contains OVERLAPS, which is true if two periods of time overlap.
 
 // OverlapsPredicate is "(D1, E1) OVERLAPS (D2, E2)". Each period is a start and
 // an end, in either order, or a start and an interval, which ends at the start

@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.22, <drop column generation expression clause>
 //
-// Make a generated column a base column.
+// This file contains DROP EXPRESSION, which changes a generated column into a
+// base column.
 
 struct DropColumnGenerationExpressionClause {}
 

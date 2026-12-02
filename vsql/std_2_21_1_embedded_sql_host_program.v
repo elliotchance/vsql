@@ -18,7 +18,7 @@ module vsql
 // Embedded SQL is one of the binding styles of a host language, described by
 // ISO/IEC 9075-1:2023, 4.10.1, Host languages.
 //
-// The concepts are also described by:
+// The concepts are also in:
 //
 // ISO/IEC 9075-2:2023, 4.31, Embedded syntax
 // ISO/IEC 9075-2:2023, 4.39, Host languages

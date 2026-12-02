@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.15, <distinct predicate>
 //
-// Specify a test of whether two row values are distinct.
+// This file contains IS DISTINCT FROM, which compares two rows, with NULL equal
+// to NULL.
 
 // DistinctPredicate for "IS DISTINCT FROM" and "IS NOT DISTINCT FROM". Either
 // side can be a row.

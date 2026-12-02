@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 8.8, <null predicate>
 //
-// Specify a test for a null value.
+// This file contains IS NULL.
 
 // NullPredicate for "IS NULL" and "IS NOT NULL". The expression can be a row
 // (F481).

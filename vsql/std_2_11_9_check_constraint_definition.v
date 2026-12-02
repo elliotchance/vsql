@@ -2,12 +2,11 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>
 //
-// Specify a condition for the SQL-data.
+// This file contains CHECK constraints.
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.9, Integrity
-// constraints and constraint checking.
+// ISO/IEC 9075-1:2023, 4.9, Integrity constraints and constraint checking
 //
-// The concept is also described by:
+// The concept is also in:
 //
 // ISO/IEC 9075-2:2023, 4.25, Integrity constraints
 

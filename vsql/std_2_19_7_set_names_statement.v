@@ -4,10 +4,8 @@ import time
 
 // ISO/IEC 9075-2:2023, 19.7, <set names statement>
 //
-// Set the default character set name for <character string literal>s in
-// <preparable statement>s that are prepared in the current SQL-session by an
-// <execute immediate statement> or a <prepare statement> and in
-// <direct SQL statement>s that are invoked directly.
+// This file contains SET NAMES, which sets the default character set of the
+// SQL-session for a <character string literal>.
 //
 // vsql only has UTF-8, which is the character set UTF8 (F461 isn't supported, so
 // there's nothing else that can use the name). There's nothing to change.

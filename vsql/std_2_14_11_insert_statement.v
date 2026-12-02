@@ -4,9 +4,9 @@ import time
 
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>
 //
-// Create new rows in a table.
+// This file contains INSERT.
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-2:2023, 4.17.6, Table updatability
 // ISO/IEC 9075-2:2023, 4.17.10, Operations involving tables

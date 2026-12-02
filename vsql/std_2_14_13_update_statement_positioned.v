@@ -4,7 +4,8 @@ import time
 
 // ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>
 //
-// Update a row of a table.
+// This file contains UPDATE ... WHERE CURRENT OF, which changes the current row
+// of a cursor.
 
 struct UpdateStatementPositioned {
 	table_name Identifier

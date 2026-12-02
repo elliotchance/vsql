@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.33, <drop view statement>
 //
-// Destroy a view.
+// This file contains DROP VIEW.
 
 // The behavior is RESTRICT when it's not provided (the standard requires it).
 // With RESTRICT, a view that's used by another view can't be dropped. CASCADE

@@ -4,7 +4,8 @@ import time
 
 // ISO/IEC 9075-2:2023, 19.1, <set session characteristics statement>
 //
-// Set one or more characteristics for the current SQL-session.
+// This file contains SET SESSION CHARACTERISTICS, which sets characteristics of
+// the SQL-session.
 //
 // These are the enduring transaction characteristics. An SQL-transaction has them
 // unless a SET TRANSACTION or START TRANSACTION says otherwise. It doesn't change

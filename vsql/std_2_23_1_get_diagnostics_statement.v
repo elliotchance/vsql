@@ -2,15 +2,16 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>
 //
-// Get exception or completion condition information from a diagnostics area.
-// The concept is described by ISO/IEC 9075-1:2023, 4.10.5, Diagnostic
-// information.
+// This file contains GET DIAGNOSTICS, which reads the conditions of a
+// diagnostics area.
+//
+// ISO/IEC 9075-1:2023, 4.10.5, Diagnostic information
 //
 // It's only in an SQL-client module, where each target is a host parameter.
 // The C runtime keeps the first diagnostics area, from the diagnostics areas
 // that libvsql keeps for its handles.
 //
-// The concept is also described by:
+// The concept is also in:
 //
 // ISO/IEC 9075-2:2023, 4.38, Diagnostics area
 

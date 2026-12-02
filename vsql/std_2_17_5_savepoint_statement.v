@@ -4,9 +4,10 @@ import time
 
 // ISO/IEC 9075-2:2023, 17.5, <savepoint statement>
 //
-// Establish a savepoint.
+// This file contains SAVEPOINT, which marks a point in the SQL-transaction.
+// ROLLBACK TO SAVEPOINT can go back to that point.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.43.2, Savepoints
 //

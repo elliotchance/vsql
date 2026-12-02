@@ -2,9 +2,9 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.4, <column definition>
 //
-// Define a column of a base table.
+// This file contains the definition of a column in CREATE TABLE and ADD COLUMN.
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.7.3, Nullability
 // ISO/IEC 9075-1:2023, 4.8.5.2, Columns

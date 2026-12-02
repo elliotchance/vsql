@@ -4,10 +4,8 @@ import time
 
 // ISO/IEC 9075-2:2023, 19.6, <set schema statement>
 //
-// Set the default schema name for unqualified <schema qualified name>s in
-// <preparable statement>s that are prepared in the current SQL-session by an
-// <execute immediate statement> or a <prepare statement> and in
-// <direct SQL statement>s that are invoked directly.
+// This file contains SET SCHEMA, which sets the default schema of the
+// SQL-session for a <schema qualified name> without a schema.
 
 struct SetSchemaStatement {
 	schema_name ValueSpecification

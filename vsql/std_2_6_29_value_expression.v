@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.29, <value expression>
 //
-// Specify a value.
+// This file contains the value expressions, which calculate a value.
 
 type ValueExpression = BooleanValueExpression | CommonValueExpression
 

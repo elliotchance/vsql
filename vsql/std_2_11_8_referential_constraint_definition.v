@@ -2,9 +2,9 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>
 //
-// Specify a referential constraint.
+// This file contains FOREIGN KEY constraints.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.25.3.3, Referential constraints
 

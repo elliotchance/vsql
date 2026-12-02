@@ -4,9 +4,9 @@ import time
 
 // ISO/IEC 9075-2:2023, 6.42, <datetime value expression>
 //
-// Specify a datetime value.
+// This file contains the datetime value expressions, such as AT TIME ZONE.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.7.4, Operations involving datetimes and intervals
 

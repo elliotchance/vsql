@@ -4,11 +4,11 @@ import strings
 
 // ISO/IEC 9075-2:2023, 9.2, Store assignment
 //
-// Specify rules for assignments where the target permits null without the use
-// of indicator parameters or indicator variables, such as storing SQL-data or
-// setting the value of SQL parameters.
+// This file contains store assignment. These are the rules to put a value into
+// a target that can be NULL without an indicator. Examples of targets are a
+// column and an SQL parameter.
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.7, Sites and operations on sites
 // ISO/IEC 9075-1:2023, 4.7.1, Sites

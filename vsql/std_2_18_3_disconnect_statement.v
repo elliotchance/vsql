@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 18.3, <disconnect statement>
 //
-// Terminate an SQL-connection.
+// This file contains DISCONNECT, which ends an SQL-connection.
 //
 // Closing an SQL-connection doesn't report errors, so there's never a 01002
 // warning (disconnect error).

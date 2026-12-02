@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 14.6, <close statement>
 //
-// Close a standing cursor.
+// This file contains CLOSE, which closes a cursor.
 
 struct CloseStatement {
 	name string

@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.11, <add column definition>
 //
-// Add a column to a table.
+// This file contains ADD COLUMN, which adds a column to a table.
 
 // The column_definition is the column, followed by the table constraints of
 // its column constraints (see add_column_constraint).

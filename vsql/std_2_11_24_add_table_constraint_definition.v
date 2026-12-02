@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.24, <add table constraint definition>
 //
-// Add a constraint to a table.
+// This file contains ADD CONSTRAINT, which adds a constraint to a table.
 
 struct AddTableConstraintDefinition {
 	constraint TableElement

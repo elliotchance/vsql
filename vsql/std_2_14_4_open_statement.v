@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 14.4, <open statement>
 //
-// Open a standing cursor.
+// This file contains OPEN, which opens a cursor.
 
 struct OpenStatement {
 	name string

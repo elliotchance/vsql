@@ -2,9 +2,10 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>
 //
-// Specify direct execution of SQL.
+// This file contains direct SQL, which executes the SQL text of a statement
+// immediately.
 //
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-2:2023, 4.33, Direct invocation of SQL
 // ISO/IEC 9075-2:2023, 4.41, SQL-statements

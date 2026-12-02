@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 14.15, <set clause list>
 //
-// Specify a list of updates.
+// This file contains the SET clause of an UPDATE.
 
 type UpdateSource = ContextuallyTypedValueSpecification | ValueExpression
 

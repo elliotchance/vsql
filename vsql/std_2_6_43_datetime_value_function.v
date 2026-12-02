@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.43, <datetime value function>
 //
-// Specify a function yielding a value of type datetime.
+// This file contains the datetime functions, such as CURRENT_DATE and
+// CURRENT_TIMESTAMP.
 
 type DatetimeValueFunction = CurrentDate
 	| CurrentTime

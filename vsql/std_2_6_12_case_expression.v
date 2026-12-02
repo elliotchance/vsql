@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.12, <case expression>
 //
-// Specify a conditional value.
+// This file contains CASE, NULLIF and COALESCE, which give a value from a
+// condition.
 
 type CaseExpression = CaseExpressionCoalesce
 	| CaseExpressionNullIf

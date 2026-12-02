@@ -4,8 +4,9 @@ import time
 
 // ISO/IEC 9075-2:2023, 17.8, <rollback statement>
 //
-// Terminate the current SQL-transaction with rollback, or rollback all actions
-// affecting SQL-data and/or schemas since the establishment of a savepoint.
+// This file contains ROLLBACK, which ends the current SQL-transaction and
+// undoes its changes. ROLLBACK TO SAVEPOINT undoes only the changes after a
+// savepoint.
 //
 // Like COMMIT, a ROLLBACK when there isn't an active SQL-transaction does nothing,
 // even with AND CHAIN. TO SAVEPOINT is a savepoint exception then, because there

@@ -4,7 +4,8 @@ import time
 
 // ISO/IEC 9075-2:2023, 19.4, <set local time zone statement>
 //
-// Set the current default time zone displacement for the current SQL-session.
+// This file contains SET TIME ZONE, which sets the time zone displacement that
+// the SQL-session uses by default.
 //
 // SET TIME ZONE LOCAL goes back to the time zone that the SQL-session started
 // with, which is the time zone of Connection.now. SET TIME ZONE with an

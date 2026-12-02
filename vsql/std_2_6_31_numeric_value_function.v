@@ -4,7 +4,7 @@ import math
 
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>
 //
-// Specify a function yielding a value of type numeric.
+// This file contains the numeric functions, such as ABS and MOD.
 
 // POSITION(CHARACTER VARYING IN CHARACTER VARYING) INTEGER
 fn func_position(_ FunctionContext, args []Value) !Value {

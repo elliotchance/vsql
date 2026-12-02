@@ -2,10 +2,9 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 7.13, <group by clause>
 //
-// Specify a grouped table derived by the application of the <group by clause>
-// to the result of the previously specified clause.
+// This file contains GROUP BY, which puts the rows into groups.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.17.14, Grouped tables
 

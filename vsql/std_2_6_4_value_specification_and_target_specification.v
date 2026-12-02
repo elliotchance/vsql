@@ -2,8 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.4, <value specification> and <target specification>
 //
-// Specify one or more values, host parameters, SQL parameters, dynamic
-// parameters, or host variables.
+// This file contains the value specifications (such as a literal or a
+// parameter), and the targets that a statement can put a value in.
 
 type ValueSpecification = GeneralValueSpecification | Value
 

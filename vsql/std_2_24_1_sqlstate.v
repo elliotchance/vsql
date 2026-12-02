@@ -6,9 +6,7 @@ module vsql
 // the relevant errors code from the definitions in PostgreSQL:
 // https://www.postgresql.org/docs/9.4/errcodes-appendix.html
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.10.3.4, Status
-// parameters, and the codes by ISO/IEC 9075-1:2023, 8.1, SQLSTATE (in
-// ISO/IEC 9075-1:2023, 8, Status codes).
+// ISO/IEC 9075-1:2023, 4.10.3.4, Status parameters, and the codes by ISO/IEC 9075-1:2023, 8.1, SQLSTATE (in ISO/IEC 9075-1:2023, 8, Status codes)
 
 // sqlstate_to_int converts the 5 character SQLSTATE code (such as "42P01") into
 // an integer. sqlstate_from_int() converts the integer back to the code.

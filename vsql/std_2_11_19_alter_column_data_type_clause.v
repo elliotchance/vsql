@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>
 //
-// Change the declared type of a column.
+// This file contains SET DATA TYPE, which changes the declared type of a
+// column.
 
 struct AlterColumnDataTypeClause {
 	data_type Type

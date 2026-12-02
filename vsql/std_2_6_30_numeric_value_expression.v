@@ -2,9 +2,10 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>
 //
-// Specify a numeric value.
+// This file contains the numeric value expressions: the operators +, -, * and
+// /.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.5.3, Operations involving numbers
 

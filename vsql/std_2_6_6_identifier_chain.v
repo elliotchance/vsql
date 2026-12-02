@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>
 //
-// Disambiguate a <period>-separated chain of identifiers.
+// This file contains an identifier chain (names with periods between them), and
+// finds what it refers to.
 
 // IdentifierChain wraps a single string that contains the chain of one or more
 // identifiers, such as: "Foo".bar."BAZ"

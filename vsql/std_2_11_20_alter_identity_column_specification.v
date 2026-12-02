@@ -2,7 +2,8 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.20, <alter identity column specification>
 //
-// Change the options specified for an identity column.
+// This file contains the ALTER COLUMN options that change an identity column,
+// such as RESTART.
 
 // The options are RESTART and SET followed by a <basic sequence generator
 // option>, such as "SET INCREMENT BY 2". They can follow a SET GENERATED ALWAYS

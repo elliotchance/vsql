@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 11.2, <drop schema statement>
 //
-// Destroy a schema.
+// This file contains DROP SCHEMA.
 
 struct DropSchemaStatement {
 	schema_name Identifier

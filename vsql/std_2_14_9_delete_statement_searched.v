@@ -4,7 +4,7 @@ import time
 
 // ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>
 //
-// Delete rows of a table.
+// This file contains DELETE ... WHERE, which deletes the rows of a table.
 
 struct DeleteStatementSearched {
 	table_name Identifier

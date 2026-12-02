@@ -4,10 +4,9 @@ import math
 
 // ISO/IEC 9075-2:2023, 6.33, <string value function>
 //
-// Specify a function yielding a value of type character string or binary
-// string.
+// This file contains the string functions, such as SUBSTRING and UPPER.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.3.3, Operations involving character strings
 

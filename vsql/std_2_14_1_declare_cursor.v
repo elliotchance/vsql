@@ -4,9 +4,9 @@ import time
 
 // ISO/IEC 9075-2:2023, 14.1, <declare cursor>
 //
-// Declare a standing cursor.
+// This file contains DECLARE CURSOR.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.40, Cursors
 

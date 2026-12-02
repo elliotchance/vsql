@@ -4,7 +4,8 @@ import math
 
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>
 //
-// Specify a character string value or a binary string value.
+// This file contains the string value expressions, such as the concatenation
+// operator ||.
 
 type CharacterValueExpression = CharacterPrimary | Concatenation
 

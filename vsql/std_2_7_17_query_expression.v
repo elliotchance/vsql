@@ -5,9 +5,9 @@ import time
 
 // ISO/IEC 9075-2:2023, 7.17, <query expression>
 //
-// Specify a table.
+// This file contains the query expressions, such as UNION, WITH and ORDER BY.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.17.3, Derived tables
 

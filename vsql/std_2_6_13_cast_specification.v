@@ -4,9 +4,9 @@ import strings
 
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>
 //
-// Specify a data conversion.
+// This file contains CAST, which converts a value to a different data type.
 //
-// The concept is described by:
+// The concept is in:
 //
 // ISO/IEC 9075-2:2023, 4.13, Data conversions
 

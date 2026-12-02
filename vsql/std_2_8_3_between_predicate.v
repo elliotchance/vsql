@@ -24,10 +24,11 @@ fn (e BetweenPredicate) pstr(params map[string]Value) string {
 	} + '${e.left.pstr(params)} AND ${e.right.pstr(params)}'
 }
 
-// compile_between compiles the predicate. "X BETWEEN Z AND Y" is transformed into
-// "X >= Z AND X <= Y", so if it's retrospective (see Compiler.retrospective) Y can
-// be the current date or timestamp. It can't with NOT, and SYMMETRIC also has
-// "X >= Y". X, Y and Z can also be rows of the same degree.
+// compile_between compiles the predicate. "X BETWEEN Z AND Y" is the same as
+// "X >= Z AND X <= Y". Thus, if it is retrospective (see
+// Compiler.retrospective), Y can be the current date or timestamp. This is not
+// possible with NOT, with SYMMETRIC (which also has "X >= Y"), or when Y is a
+// row. X, Y and Z can also be rows of the same degree.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7.c.iv
 fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !CompileResult {
@@ -68,8 +69,8 @@ fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !Com
 			//   X BETWEEN SYMMETRIC Y AND Z is
 			//     (X BETWEEN ASYMMETRIC Y AND Z) OR (X BETWEEN ASYMMETRIC Z AND Y)
 			//
-			// With three-valued logic a NULL bound doesn't always make the result
-			// UNKNOWN. For example, 5 BETWEEN NULL AND 2 is FALSE.
+			// With three-valued logic, a NULL bound does not always make the
+			// result UNKNOWN. For example, 5 BETWEEN NULL AND 2 is FALSE.
 			mut result := between_asymmetric(compare_rows(conn, expr, left)!, compare_rows(conn,
 				expr, right)!)
 			if e.symmetric {

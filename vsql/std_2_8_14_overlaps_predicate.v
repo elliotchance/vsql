@@ -35,10 +35,10 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !CompileResult {
 	}
 
 	// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, Syntax Rules, 2, 3
-	// and 3.a: every field is a datetime, except that the second field can be
-	// an interval that can be added to the first field, and they must all be
-	// comparable. A dynamic parameter whose value is NULL is allowed, as it is
-	// for a comparison (see check_comparison).
+	// and 3.a: each field is a datetime, but the second field can be an
+	// interval that vsql can add to the first field. All of the fields must be
+	// comparable. A dynamic parameter with the value NULL is permitted, as for
+	// a comparison (see check_comparison).
 	for field in [compiled_left[0], compiled_right[0]] {
 		if !field.null_parameter && !field.typ.typ.is_datetime() {
 			return sqlstate_42804('in OVERLAPS', 'DATE, TIME or TIMESTAMP', field.typ.str())
@@ -72,15 +72,15 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !CompileResult {
 			right := overlaps_end(run_fields(mut conn, compiled_right, data, params)!)!
 
 			// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
-			// Rules, 1: a row that's the null value (every field is NULL) makes
+			// Rules, 1: a row that is the null value (each field is NULL) makes
 			// the result Unknown.
 			if (left[0].is_null && left[1].is_null) || (right[0].is_null && right[1].is_null) {
 				return new_unknown_value()
 			}
 
 			// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
-			// Rules, 2 to 6: each period is put in order, with a NULL start
-			// becoming the end.
+			// Rules, 2 to 6: vsql puts each period in order. A NULL start
+			// becomes the end.
 			s1, t1 := overlaps_period(conn, left[0], left[1])!
 			s2, t2 := overlaps_period(conn, right[0], right[1])!
 
@@ -91,8 +91,8 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !CompileResult {
 			//   OR ( S2 > S1 AND NOT ( S2 >= T1 AND T2 >= T1 ) )
 			//   OR ( S1 = S2 AND ( T1 <> T2 OR T1 = T2 ) )
 			//
-			// Periods that only share an endpoint don't overlap, unless one of
-			// them is a single point at the start of the other.
+			// Periods that share only an endpoint do not overlap, but a period
+			// that is one point at the start of the other period overlaps it.
 			a := truth_and(overlaps_truth(conn, .greater_than, s1, s2)!, truth_not(truth_and(overlaps_truth(conn,
 				.greater_than_or_equal, s1, t2)!, overlaps_truth(conn, .greater_than_or_equal,
 				t1, t2)!)))

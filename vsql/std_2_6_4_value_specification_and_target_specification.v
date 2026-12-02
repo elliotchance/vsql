@@ -31,8 +31,8 @@ struct CurrentCatalog {
 struct CurrentSchema {
 }
 
-// DynamicParameterSpecification is a "?". It's named by its position, such as
-// "?1" for the first "?" in the statement (see tokenize).
+// DynamicParameterSpecification is a "?". Its name comes from its position,
+// such as "?1" for the first "?" in the statement (see tokenize).
 struct DynamicParameterSpecification {
 	name string
 }
@@ -48,8 +48,8 @@ fn (e DynamicParameterSpecification) compile(mut c Compiler) !CompileResult {
 		return sqlstate_42601('parameter ${e.name} cannot be used in ${c.restricted}')
 	}
 
-	// While the statement is being prepared, its type is determined from where
-	// it's used (see describe_parameters).
+	// While vsql prepares the statement, the type of the parameter comes from
+	// the position where the statement uses it (see describe_parameters).
 	if c.conn.describing && e.name !in c.params {
 		c.conn.compiled_parameters[e.name] = true
 		if typ := c.conn.parameter_types[e.name] {
@@ -120,8 +120,8 @@ fn (e GeneralValueSpecification) compile(mut c Compiler) !CompileResult {
 fn (mut p Parser) unsigned_value_specification() !ValueSpecification {
 	match p.peek() {
 		token_operator_question_mark {
-			// A <dynamic parameter specification> is named by its position (see
-			// tokenize_with_features).
+			// The name of a <dynamic parameter specification> comes from its
+			// position (see tokenize_with_features).
 			p.flag('B031')
 			p.pos++
 			return ValueSpecification(GeneralValueSpecification(DynamicParameterSpecification{p.tokens[p.pos - 1].str.clone()}))
@@ -185,15 +185,15 @@ fn (mut p Parser) unsigned_literal() !Value {
 }
 
 // simple_value_specification is a <simple value specification>, which is only
-// a literal. It can also be a <host parameter name>, <SQL parameter reference>
-// or <embedded variable name>, which vsql doesn't support. It can't be a
-// <dynamic parameter specification>.
+// a literal. In the standard, it can also be a <host parameter name>,
+// <SQL parameter reference> or <embedded variable name>, which vsql does not
+// support. It cannot be a <dynamic parameter specification>.
 fn (mut p Parser) simple_value_specification() !ValueSpecification {
 	return ValueSpecification(p.literal()!)
 }
 
-// value_specification is a <value specification>: a literal (which can be
-// signed), or a <general value specification>.
+// value_specification is a <value specification>: a literal (with or without a
+// sign), or a <general value specification>.
 fn (mut p Parser) value_specification() !ValueSpecification {
 	if p.peek() in [token_operator_question_mark, token_current_catalog, token_current_schema] {
 		return p.unsigned_value_specification()!

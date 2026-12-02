@@ -21,11 +21,11 @@ fn (e DatetimeValueFunction) pstr(_ map[string]Value) string {
 	}
 }
 
-// compile gives each function its type, and LOCALTIME and LOCALTIMESTAMP are
+// compile gives each function its type. LOCALTIME and LOCALTIMESTAMP are
 // CURRENT_TIME and CURRENT_TIMESTAMP without the time zone. They all return the
-// statement timestamp (see set_statement_timestamp), which isn't known until
-// the statement is executed, so a prepared statement has a new time each time
-// it's executed.
+// statement timestamp (see set_statement_timestamp). vsql knows this timestamp
+// only when it executes the statement. Thus, a prepared statement has a new
+// time each time that vsql executes it.
 //
 // ISO/IEC 9075-2:2023, 6.43, <datetime value function>, Syntax Rules, 1-3
 // ISO/IEC 9075-2:2023, 6.43, <datetime value function>, General Rules, 1-3

@@ -30,8 +30,9 @@ fn (e Predicate) pstr(params map[string]Value) string {
 
 fn (e Predicate) compile(mut c Compiler) !CompileResult {
 	// Only a comparison or BETWEEN of this predicate can be retrospectively
-	// deterministic, not one in a CASE that's one of its comparands. A quantified
-	// comparison can't be, since a CHECK can't contain a subquery (Feature F671).
+	// deterministic, not a comparison in a CASE that is one of its comparands.
+	// A quantified comparison cannot be retrospectively deterministic, because
+	// a CHECK cannot contain a subquery (Feature F671).
 	retrospective := c.retrospective
 	c.retrospective = false
 	defer {
@@ -53,10 +54,11 @@ fn (e Predicate) compile(mut c Compiler) !CompileResult {
 	}
 }
 
-// predicate_part_2 is the rest of a <predicate>, after its row value predicand
-// (left), which is also the case operand of a <when operand> (see
-// when_operand). The left of a LIKE that isn't a column needs F281, but not in
-// a <when operand> (see flag_simple_case), so it's only flagged if check_left.
+// predicate_part_2 is the remaining part of a <predicate>, after its row value
+// predicand (left). left is also the case operand of a <when operand> (see
+// when_operand). The left of a LIKE that is not a column needs F281, but not
+// in a <when operand> (see flag_simple_case). Thus, it is flagged only if
+// check_left is true.
 fn (mut p Parser) predicate_part_2(left RowValueConstructorPredicand, check_left bool) !Predicate {
 	match p.peek() {
 		token_is {

@@ -4,8 +4,8 @@ module vsql
 //
 // This file contains the search conditions, which are TRUE, FALSE or UNKNOWN.
 
-// A WhereOperation executes a condition on each row, only passing through rows
-// that evaluate to TRUE.
+// A WhereOperation evaluates a condition for each row, and keeps only the rows
+// for which the condition is TRUE.
 //
 // ISO/IEC 9075-2:2023, 7.12, <where clause>, General Rules, 2
 struct WhereOperation {
@@ -15,8 +15,8 @@ struct WhereOperation {
 	tables    map[string]&Table
 mut:
 	conn &Connection
-	// compiled is the condition once it's compiled, which is when the plan is
-	// made for a WHERE (see add_where_plan), or on the first row (see
+	// compiled is the compiled condition. vsql compiles it when it makes the
+	// plan for a WHERE (see add_where_plan), or for the first row (see
 	// eval_as_bool).
 	compiled []CompileResult
 }

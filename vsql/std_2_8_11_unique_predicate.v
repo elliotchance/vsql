@@ -4,10 +4,11 @@ module vsql
 //
 // This file contains UNIQUE, which is true if a subquery has no duplicate rows.
 
-// UniquePredicate is "UNIQUE (SELECT ...)". It's never UNKNOWN.
+// UniquePredicate is "UNIQUE (SELECT ...)". It is never UNKNOWN.
 struct UniquePredicate {
 	subquery Subquery
-	// nulls_not_distinct is NULLS NOT DISTINCT, otherwise it's NULLS DISTINCT.
+	// nulls_not_distinct is NULLS NOT DISTINCT. If it is false, the predicate
+	// is NULLS DISTINCT.
 	nulls_not_distinct bool
 }
 
@@ -35,20 +36,20 @@ fn (e UniquePredicate) compile(mut c Compiler) !CompileResult {
 	}
 }
 
-// is_unique_rows is true if no two rows are duplicates, and it's TRUE when there
-// are no rows. Each column is compared like a grouping operation, the same as for
-// SELECT DISTINCT.
+// is_unique_rows is true if no two rows are duplicates. It is TRUE when there
+// are no rows. vsql compares each column like a grouping operation, the same as
+// for SELECT DISTINCT.
 //
-// The <unique null treatment> is implementation-defined when it isn't given.
-// vsql's is NULLS DISTINCT, which is why a row with a NULL is never a
+// Without a <unique null treatment>, the standard lets each implementation
+// decide it. In vsql, it is NULLS DISTINCT, so a row with a NULL is never a
 // duplicate.
 //
 // ISO/IEC 9075-2:2023, 8.11, <unique predicate>, Syntax Rules, 2 and 3
 // ISO/IEC 9075-2:2023, 8.11, <unique predicate>, General Rules, 2.a, 2.b and 2.d
 //
-// With NULLS NOT DISTINCT, a NULL is the same as another NULL (like a grouping
-// operation), so rows that are all NULL are duplicates too, which is
-// implementation-defined.
+// With NULLS NOT DISTINCT, a NULL is the same as a different NULL (like a
+// grouping operation). Thus, rows that are all NULL are also duplicates (the
+// standard lets each implementation decide this).
 //
 // ISO/IEC 9075-2:2023, 4.25.3.2, Unique constraints
 // ISO/IEC 9075-2:2023, 8.11, <unique predicate>, General Rules, 2.c
@@ -71,7 +72,8 @@ fn is_unique_rows(conn &Connection, rows [][]Value, nulls_not_distinct bool) !bo
 }
 
 // unique_predicate is a <unique predicate>, which is flagged with F291, and a
-// <unique null treatment> with F292. It's true for NULLS NOT DISTINCT.
+// <unique null treatment> with F292. nulls_not_distinct is true for NULLS NOT
+// DISTINCT.
 //
 // ISO/IEC 9075-2:2023, 8.11, <unique predicate>, Conformance Rules, 1 and 2
 fn (mut p Parser) unique_predicate() !UniquePredicate {

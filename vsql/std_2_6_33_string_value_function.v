@@ -43,7 +43,7 @@ struct CharacterSubstringFunction {
 	from  ?&NumericValueExpression
 	@for  ?&NumericValueExpression
 	// CHARACTERS or OCTETS, or '' without USING, which is CHARACTERS for a
-	// character string. A binary string can't have USING.
+	// character string. A binary string cannot have USING.
 	//
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 6
 	using string
@@ -127,8 +127,8 @@ fn (e CharacterSubstringFunction) compile(mut c Compiler) !CompileResult {
 				return new_null_value(.is_varchar).with_type(typ)
 			}
 
-			// A large value where each character is one octet is counted in
-			// octets, so that only the part that's in the result is read.
+			// vsql counts a large value where each character is one octet in
+			// octets, so that it reads only the part that is in the result.
 			if e.using == 'OCTETS' || value.is_large_single_octet() {
 				start, end := substring_range(value.octet_length(), substring_position('SUBSTRING',
 					'start position', from_value)!, e.@for != none, substring_position('SUBSTRING',
@@ -195,10 +195,10 @@ fn (e CharacterSubstringFunction) compile_binary(mut c Compiler, compiled_value 
 	}
 }
 
-// binary_value_function_type is the declared type of a <binary substring
-// function> or <binary trim function>, which is a BINARY VARYING with the
-// (maximum) length of the source, or a BINARY LARGE OBJECT of the same maximum
-// length if the source is one.
+// binary_value_function_type returns the declared type of a
+// <binary substring function> or <binary trim function>. This is a BINARY
+// VARYING with the (maximum) length of the source, or a BINARY LARGE OBJECT of
+// the same maximum length if the source is one.
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 21 and 22.b
 fn binary_value_function_type(source Type) Type {
@@ -223,11 +223,11 @@ fn (mut c Compiler) flag_binary_value_function(typ Type) {
 }
 
 // check_substring_argument returns an error if the start position or string
-// length of a SUBSTRING (or OVERLAY, which is made of SUBSTRINGs) isn't an exact
-// numeric with scale 0. A dynamic parameter ("?") is NUMERIC(1000, 0) (see
-// position_parameter_type), unless its type isn't known when the statement is
-// prepared (see describe_parameters). Then it may be any number that's a whole
-// number (see substring_position).
+// length of a SUBSTRING (or OVERLAY, which is made of SUBSTRINGs) is not an
+// exact numeric with scale 0. A dynamic parameter ("?") is NUMERIC(1000, 0)
+// (see position_parameter_type), if vsql knows its type when it prepares the
+// statement (see describe_parameters). If not, it can be a number of any type
+// that is a whole number (see substring_position).
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 3
 fn check_substring_argument(function_name string, name string, e NumericValueExpression, typ Type) ! {
@@ -289,8 +289,8 @@ fn substring_range(length int, from i64, has_for bool, @for i64) !(int, int) {
 		}
 
 		end = from + @for
-		// The end can only overflow when both are very large, in which case it's
-		// past the end of the string.
+		// The end can overflow only when the two values are very large. Then it
+		// is past the end of the string.
 		if end < from {
 			end = max_i64
 		}
@@ -311,11 +311,11 @@ fn substring_range(length int, from i64, has_for bool, @for i64) !(int, int) {
 }
 
 // OverlayFunction is OVERLAY(value PLACING placing FROM from [ FOR for ]
-// [ USING using ]). It replaces the part of value that starts at from and is
-// for characters (or octets) long with placing.
+// [ USING using ]). It replaces a part of value with placing. The part starts
+// at from, and its length is for characters (or octets).
 //
-// The expressions are references because a CharacterValueExpression can contain
-// an OverlayFunction, and V stores a sum type's value inline.
+// The expressions are references, because a CharacterValueExpression can
+// contain an OverlayFunction, and V keeps the value of a sum type inline.
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 17
 struct OverlayFunction {
@@ -327,7 +327,7 @@ struct OverlayFunction {
 }
 
 fn new_overlay_function(value &CharacterValueExpression, placing &CharacterValueExpression, from &NumericValueExpression, @for ?&NumericValueExpression, using string) OverlayFunction {
-	// from is a new_ref, so it's on the heap.
+	// from is a new_ref, so it is on the heap.
 	return unsafe { OverlayFunction{value, placing, from, @for, using} }
 }
 
@@ -439,10 +439,10 @@ fn (e OverlayFunction) compile(mut c Compiler) !CompileResult {
 	}
 }
 
-// compile_binary is a <binary overlay function>, which is a <binary value
-// function> (Feature T022). It's the same as the concatenation of SUBSTRINGs of
-// the value and the replacement, counted in octets, so its type is the
-// <binary concatenation> of their types.
+// compile_binary is a <binary overlay function>, which is a
+// <binary value function> (Feature T022). It is the same as the concatenation
+// of SUBSTRINGs of the value and the replacement, counted in octets. Thus, its
+// type is the <binary concatenation> of their types.
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 23
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 5
@@ -497,17 +497,17 @@ fn (e OverlayFunction) compile_binary(mut c Compiler, compiled_value CompileResu
 	}
 }
 
-// overlay_before_length is SP - 1, the length of the part of an OVERLAY before
-// the replacement. A start position before 1 makes it negative, which is a
-// substring error. The smallest start position can't be subtracted from, but
-// it's negative anyway.
+// overlay_before_length returns SP - 1, the length of the part of an OVERLAY
+// before the replacement. A start position before 1 makes it negative, which
+// is a substring error. vsql cannot subtract 1 from the smallest start
+// position, but that position is also negative.
 fn overlay_before_length(from i64) i64 {
 	return if from == min_i64 { -1 } else { from - 1 }
 }
 
-// overlay_after is SP + SL, the start of the part of an OVERLAY after the
-// replacement. SP is at least 1 (see overlay_before_length), so the sum can only
-// overflow when SL is large, and then it's past the end of any string.
+// overlay_after returns SP + SL, the start of the part of an OVERLAY after the
+// replacement. SP is 1 or more (see overlay_before_length). Thus, the sum can
+// overflow only when SL is large, and then it is past the end of all strings.
 fn overlay_after(from i64, length i64) i64 {
 	sum := from + length
 	if sum < from && length > 0 {
@@ -517,13 +517,11 @@ fn overlay_after(from i64, length i64) i64 {
 	return sum
 }
 
-// character and source are references because a CharacterValueExpression can
-// contain a TrimFunction, and V stores a sum type's value inline.
 // RegularExpressionSubstringFunction is
-// "SUBSTRING(value SIMILAR pattern ESCAPE escape)". The pattern is split into
-// three SIMILAR TO patterns by the escape character followed by a double quote,
-// and the result is the part of value that matches the middle one. The fields
-// are references for the same reason as CharacterSubstringFunction.
+// "SUBSTRING(value SIMILAR pattern ESCAPE escape)". The escape character with a
+// double quote after it splits the pattern into three SIMILAR TO patterns. The
+// result is the part of value that matches the middle pattern. The fields are
+// references for the same reason as CharacterSubstringFunction.
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Format
 // ISO/IEC 9075-2:2023, 4.3.3.2, Operators that operate on character strings and return character strings
@@ -582,7 +580,7 @@ fn (e RegularExpressionSubstringFunction) compile(mut c Compiler) !CompileResult
 }
 
 // similar_substring returns the part of value that matches the middle of the
-// three parts of pattern. found is false if value doesn't match the whole
+// three parts of pattern. found is false if value does not match all of the
 // pattern.
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.iii, 6.a.iv and 6.a.iv.1-3
@@ -621,16 +619,16 @@ fn similar_substring(value string, pattern string, escape rune) !(string, bool) 
 		return '', false
 	}
 
-	// The "(R2R3)" only groups the two parts, so it's the same as R2 || R3,
-	// which is also a zero-length pattern when both are empty (a "()" is not a
-	// valid <regular expression>).
+	// The "(R2R3)" only groups the two parts, so it is the same as R2 || R3.
+	// This is also a zero-length pattern when the two parts are empty (a "()"
+	// is not a valid <regular expression>).
 	p23 := parse_similar_pattern(r2 + r3, escape)!
 
-	// S1 is the shortest start of value that matches R1 where the rest matches
-	// R2 || R3, and S3 is the shortest end of the rest that matches R3 where
-	// what's before it matches R2. If the parts only match when they are
-	// together (such as R1 being "a|b"), nothing is found and it's the same as
-	// not matching.
+	// S1 is the shortest start of value that matches R1, where the remaining
+	// part matches R2 || R3. S3 is the shortest end of that remaining part that
+	// matches R3, where the part before it matches R2. If the parts match only
+	// when they are together (for example, when R1 is "a|b"), vsql finds
+	// nothing, and the result is the same as no match.
 	//
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.iv.3
 	s := value.runes()
@@ -649,10 +647,14 @@ fn similar_substring(value string, pattern string, escape rune) !(string, bool) 
 	return '', false
 }
 
+// TrimFunction is TRIM. character and source are references, because a
+// CharacterValueExpression can contain a TrimFunction, and V keeps the value of
+// a sum type inline.
 struct TrimFunction {
 	// LEADING, TRAILING or BOTH
 	specification string
-	// Without a trim character it's a space, or X'00' for a binary string.
+	// Without a trim character, the trim character is a space, or X'00' for a
+	// binary string.
 	//
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 14.a.i.3 and 22.a.i.3
 	character ?&CharacterValueExpression
@@ -711,8 +713,8 @@ fn (e TrimFunction) compile(mut c Compiler) !CompileResult {
 				return sqlstate_22027()
 			}
 
-			// Compare whole characters rather than using V's trim functions
-			// which work on bytes and could split a multibyte character.
+			// Compare whole characters. Do not use the trim functions of V,
+			// which operate on bytes and can split a multibyte character.
 			chars := source.string_value().runes()
 			mut start := 0
 			mut end := chars.len
@@ -789,8 +791,8 @@ fn (e TrimFunction) compile_binary(mut c Compiler, compiled_source CompileResult
 	}
 }
 
-// varying_string_type is the declared type of SUBSTRING and TRIM, which is a
-// CHARACTER VARYING with the (maximum) length of the source string, or a
+// varying_string_type returns the declared type of SUBSTRING and TRIM. This is
+// a CHARACTER VARYING with the (maximum) length of the source string, or a
 // CHARACTER LARGE OBJECT of the same maximum length if the source is one.
 //
 // ISO/IEC 9075-2:2023, 4.3.3.4, Operations involving large object character strings
@@ -808,8 +810,8 @@ fn varying_string_type(function_name string, source Type) !Type {
 }
 
 // MultiCharacterTrimFunction is BTRIM, LTRIM or RTRIM. Unlike TRIM, the trim
-// character is a set of characters, any of which are removed. Without one, it's
-// a space.
+// character is a set of characters, and the function removes each of them.
+// Without a set, it is a space.
 struct MultiCharacterTrimFunction {
 	// BTRIM, LTRIM or RTRIM
 	name      string
@@ -898,7 +900,7 @@ fn (e MultiCharacterTrimFunction) compile(mut c Compiler) !CompileResult {
 }
 
 // PadFunction is LPAD or RPAD, which pads (or truncates) a string to a number
-// of characters. Without a padding string, it's a space.
+// of characters. Without a padding string, the padding string is a space.
 struct PadFunction {
 	// LPAD or RPAD
 	name    string
@@ -908,7 +910,7 @@ struct PadFunction {
 }
 
 fn new_pad_function(name string, source &CharacterValueExpression, length &NumericValueExpression, padding ?&CharacterValueExpression) PadFunction {
-	// length is a new_ref, so it's on the heap.
+	// length is a new_ref, so it is on the heap.
 	return unsafe { PadFunction{name.to_upper(), source, length, padding} }
 }
 
@@ -920,12 +922,15 @@ fn (e PadFunction) pstr(params map[string]Value) string {
 	return '${e.name}(${e.source.pstr(params)}, ${e.length.pstr(params)})'
 }
 
-// compile gives the result a CHARACTER VARYING of the maximum length (LR is
-// implementation-defined), which is also the longest result. The length must
-// be an exact number with a scale of 0. A longer string is cut to the length,
-// from the end for both LPAD and RPAD, and a length less than 1 is the empty
-// string. The padding string is repeated, and the last one is cut short to fit.
-// An empty padding string pads nothing.
+// compile gives the result a CHARACTER VARYING of the maximum length (the
+// standard lets each implementation decide LR), which is also the longest
+// result:
+//
+// - The length must be an exact number with a scale of 0.
+// - vsql cuts a longer string to the length, from the end for LPAD and RPAD.
+//   A length less than 1 gives the empty string.
+// - vsql repeats the padding string, and cuts the last copy to fit. An empty
+//   padding string pads nothing.
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 16
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 14
@@ -1027,8 +1032,8 @@ fn (mut c Compiler) flag_clob_function(typ Type) {
 	}
 }
 
-// register_string_value_funcs registers LOWER and UPPER. Of a CHARACTER LARGE
-// OBJECT they're Feature T050.
+// register_string_value_funcs registers LOWER and UPPER. For a CHARACTER LARGE
+// OBJECT, they are Feature T050.
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 17
 fn register_string_value_funcs(mut conn Connection) ! {
@@ -1145,8 +1150,8 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 }
 
 // trim_operands are the <trim operands> of TRIM, and its right parenthesis.
-// FROM without a trim specification or character isn't in the standard
-// (V404-04).
+// FROM without a trim specification or character is not in the standard
+// (V404-01).
 fn (mut p Parser) trim_operands() !TrimFunction {
 	if p.accept(token_from) {
 		p.flag(vsql_trim_only_from)

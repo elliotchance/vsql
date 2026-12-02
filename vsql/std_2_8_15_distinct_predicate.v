@@ -48,10 +48,10 @@ fn (e DistinctPredicate) compile(mut c Compiler) !CompileResult {
 			y := run_fields(mut conn, right, data, params)!
 
 			// ISO/IEC 9075-2:2023, 8.15, <distinct predicate>, General Rules,
-			// 1.c.iv: rows are distinct if any of their respective fields are.
-			// A value that isn't a row is the same as a row with one field.
-			// Every pair is compared, so that fields that can't be compared are
-			// always an error.
+			// 1.c.iv: rows are distinct if one pair of their fields is
+			// distinct. A value that is not a row is the same as a row with one
+			// field. vsql compares all of the pairs, so fields that vsql cannot
+			// compare are always an error.
 			mut distinct := false
 			for i, value in x {
 				if values_are_distinct(conn, value, y[i])! {
@@ -69,17 +69,17 @@ fn (e DistinctPredicate) compile(mut c Compiler) !CompileResult {
 	}
 }
 
-// values_are_distinct is whether two values (that aren't rows) are distinct.
+// values_are_distinct is true if two values (that are not rows) are distinct.
 fn values_are_distinct(conn &Connection, x Value, y Value) !bool {
 	// ISO/IEC 9075-2:2023, 8.15, <distinct predicate>, General Rules, 1.a
-	// and 1.b: two NULLs aren't distinct, and a NULL is distinct from any value
-	// that isn't NULL.
+	// and 1.b: two NULLs are not distinct, and a NULL is distinct from all
+	// values that are not NULL.
 	if x.is_null || y.is_null {
 		return x.is_null != y.is_null
 	}
 
 	// ISO/IEC 9075-2:2023, 8.15, <distinct predicate>, General Rules, 1.c.i:
-	// otherwise they're distinct when they aren't equal (see compare).
+	// otherwise they are distinct when they are not equal (see compare).
 	// User-defined, reference, array and multiset types (1.c.ii, 1.c.iii, 1.c.v
 	// and 1.c.vi) are not supported.
 	return compare(conn, x, y)! != .is_equal

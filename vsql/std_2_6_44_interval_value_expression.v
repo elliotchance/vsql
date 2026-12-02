@@ -11,16 +11,17 @@ import math.big
 //
 // ISO/IEC 9075-2:2023, 4.7.4, Operations involving datetimes and intervals
 //
-// The parser can't tell an interval from a number, a datetime or a character
-// string, so the <plus sign>, <minus sign>, <asterisk> and <solidus> of an
-// <interval value expression> and a <datetime value expression> are parsed as a
-// numeric_value_expression, and the declared types of the operands decide what
-// they are (see compile_datetime_arithmetic). The <sign> of an <interval factor>
-// is a SignedValueExpressionPrimary. Only an <interval primary> with an
-// <interval qualifier> is its own production (see IntervalQualifiedPrimary).
+// The parser cannot tell an interval from a number, a datetime or a character
+// string. Thus, it reads the <plus sign>, <minus sign>, <asterisk> and
+// <solidus> of an <interval value expression> and a <datetime value expression>
+// as a numeric_value_expression. The declared types of the operands decide
+// what they are (see compile_datetime_arithmetic). The <sign> of an
+// <interval factor> is a SignedValueExpressionPrimary. Only an
+// <interval primary> with an <interval qualifier> is its own production (see
+// IntervalQualifiedPrimary).
 //
-// An operand that's a datetime or an interval is flagged with F052, since it
-// can only be one when it's compiled.
+// An operand that is a datetime or an interval is flagged with F052 when vsql
+// compiles it, because only then does vsql know its type.
 //
 // ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, Conformance Rules, 1
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, Conformance Rules, 1
@@ -32,14 +33,17 @@ fn is_datetime_operand(t Type) bool {
 }
 
 // compile_datetime_arithmetic compiles "x op y" when the declared type of x or
-// y is a datetime or an interval. The bool is false when neither is, and it's a
-// <numeric value expression>.
+// y is a datetime or an interval. The bool is false when neither is, and then
+// it is a <numeric value expression>.
 //
 // A dynamic parameter gets the type from 20.7, General Rules, 5.a.x and
-// 5.a.xi, except that "? * i" for an interval i is a NUMERIC like "i * ?",
-// rather than an interval (which can't be multiplied by an interval), and one
-// added to a TIME is an INTERVAL HOUR TO SECOND rather than an INTERVAL DAY TO
-// SECOND, which can't be added to a TIME (6.42, Syntax Rules, 5.a), see #1703.
+// 5.a.xi, with two differences (see #1703):
+//
+// - In "? * i" for an interval i, the parameter is a NUMERIC, like in "i * ?",
+//   not an interval (you cannot multiply an interval by an interval).
+// - A parameter added to a TIME is an INTERVAL HOUR TO SECOND, not an
+//   INTERVAL DAY TO SECOND (you cannot add that to a TIME, 6.42, Syntax
+//   Rules, 5.a).
 //
 // ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, Syntax Rules, 5.a and 5.b
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, Syntax Rules, 1, 2.b, 2.c, 3.a and 3.b
@@ -99,9 +103,9 @@ fn (mut c Compiler) compile_datetime_arithmetic(x CompileResult, op string, y Co
 		}
 	}
 
-	// A datetime without a time zone that's added to a datetime with a time zone
-	// can't happen (the other operand is always an interval), so the result
-	// only depends on the operands.
+	// A datetime without a time zone is never added to a datetime with a time
+	// zone (the other operand is always an interval). Thus, the result depends
+	// only on the operands.
 	return CompileResult{
 		run:          fn [left, op, right, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
 			a := left.run(mut conn, data, params)!
@@ -124,14 +128,19 @@ fn (mut c Compiler) compile_datetime_arithmetic(x CompileResult, op string, y Co
 	}.fold(), true
 }
 
-// implied_difference_type is the declared type of "a - b" for two datetimes
-// without an interval qualifier, and its flagger code, which is the same as "(a - b) IQ"
-// with the implied IQ: DAY for two DATEs, HOUR TO SECOND for two TIMEs and DAY
-// TO SECOND for two TIMESTAMPs. The leading field precision is enough for any
-// difference (the maximum for a DAY, which is more than the 3652058 days from
-// 0001-01-01 to 9999-12-31, and 2 for HOUR, since two TIMEs are less than 24
-// hours apart), and the fractional seconds precision is the larger of the two.
-// A year-month interval is never implied, since it counts calendar months.
+// implied_difference_type returns the declared type of "a - b" for two
+// datetimes without an interval qualifier, and its flagger code. It is the same
+// as "(a - b) IQ" with the implied IQ:
+//
+// - DAY for two DATEs.
+// - HOUR TO SECOND for two TIMEs.
+// - DAY TO SECOND for two TIMESTAMPs.
+//
+// The leading field precision is sufficient for all differences: the maximum
+// for a DAY (which is more than the 3652058 days from 0001-01-01 to
+// 9999-12-31), and 2 for HOUR (two TIMEs are less than 24 hours apart). The
+// fractional seconds precision is the larger of the two. A year-month interval
+// is never implied, because it counts calendar months.
 fn implied_difference_type(a Type, b Type) (Type, string) {
 	precision := int_max(a.size, b.size)
 	return match a.typ {
@@ -147,8 +156,8 @@ fn implied_difference_type(a Type, b Type) (Type, string) {
 	}
 }
 
-// datetime_parameter_type is the type of a dynamic parameter that's an operand
-// of op, where other is the declared type of the other operand, and is_x is
+// datetime_parameter_type returns the type of a dynamic parameter that is an
+// operand of op. other is the declared type of the other operand, and is_x is
 // true when the dynamic parameter is the left operand.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.x and 5.a.xi
@@ -242,10 +251,10 @@ fn combine_interval_types(a Type, b Type, leading_precision int) Type {
 	}})
 }
 
-// with_leading_precision is the interval type t with another leading field
-// precision. The leading field precision of the result of an interval
-// operation is implementation-defined (IV157), and it's the maximum so that
-// the result doesn't overflow.
+// with_leading_precision returns the interval type t, and changes its leading
+// field precision. The standard lets each implementation decide the leading
+// field precision of the result of an interval operation (IV157). In vsql, it
+// is the maximum, so that the result does not overflow.
 //
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, Syntax Rules, 2.b
 fn with_leading_precision(t Type, leading_precision int) Type {
@@ -253,8 +262,8 @@ fn with_leading_precision(t Type, leading_precision int) Type {
 	return new_interval_type(IntervalQualifier{q.start, q.end, leading_precision, q.fractional_precision})
 }
 
-// eval_datetime_arithmetic is "a op b", for operands that aren't NULL, where
-// typ is the declared type of the result (see compile_datetime_arithmetic).
+// eval_datetime_arithmetic is "a op b", for operands that are not NULL. typ is
+// the declared type of the result (see compile_datetime_arithmetic).
 fn eval_datetime_arithmetic(a Value, op string, b Value, typ Type) !Value {
 	if a.typ.typ.is_datetime() {
 		return datetime_plus_interval(a, b, op == '-', typ)!
@@ -281,8 +290,8 @@ fn eval_datetime_arithmetic(a Value, op string, b Value, typ Type) !Value {
 	return new_interval_value(typ, x)
 }
 
-// add_intervals is x + y, which are the values of two intervals of the same
-// class. It's 22015 (interval field overflow) if it doesn't fit.
+// add_intervals returns x + y, the values of two intervals of the same class.
+// It returns 22015 (interval field overflow) if the result does not fit.
 //
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, General Rules, 6
 fn add_intervals(x i64, y i64) !i64 {
@@ -320,8 +329,8 @@ fn divide_interval(i Value, n Value, q IntervalQualifier) !i64 {
 	return interval_from_big(quotient, q)!
 }
 
-// interval_from_big truncates x to the least significant field of q. It's 22015
-// (interval field overflow) if it doesn't fit in an interval.
+// interval_from_big truncates x to the least significant field of q. It returns
+// 22015 (interval field overflow) if x does not fit in an interval.
 fn interval_from_big(x big.Integer, q IntervalQualifier) !i64 {
 	if x.abs() > big.integer_from_i64(max_i64) {
 		return sqlstate_22015()
@@ -389,9 +398,9 @@ fn (e IntervalQualifiedPrimary) compile(mut c Compiler) !CompileResult {
 }
 
 // compile_datetime_difference compiles "(x - y) IQ", where typ is INTERVAL IQ.
-// The datetimes must be comparable, and the difference of a datetime with a
-// time zone and one without is possibly non-deterministic, since the one
-// without a time zone is in the time zone of the session.
+// The datetimes must be comparable. The difference of a datetime with a time
+// zone and a datetime without one is possibly non-deterministic. The reason is
+// that the datetime without a time zone is in the time zone of the session.
 //
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.k
@@ -435,10 +444,11 @@ fn (mut c Compiler) compile_datetime_difference(x CompileResult, y CompileResult
 	}.fold()
 }
 
-// interval_qualified_primary is an <interval primary> with an <interval
-// qualifier>, which is flagged with F052. It's a numeric_primary, like a
-// numeric_value_function, since the operators of an interval value expression
-// are parsed as a numeric_value_expression (see compile_datetime_arithmetic).
+// interval_qualified_primary is an <interval primary> with an
+// <interval qualifier>, which is flagged with F052. It is a numeric_primary,
+// like a numeric_value_function, because the parser reads the operators of an
+// interval value expression as a numeric_value_expression (see
+// compile_datetime_arithmetic).
 fn (mut p Parser) interval_qualified_primary(e ValueExpressionPrimary) !NumericPrimary {
 	qualifier := p.interval_qualifier()!
 	p.flag('F052')

@@ -41,8 +41,8 @@ fn (e CaseExpression) pstr(params map[string]Value) string {
 }
 
 fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
-	// NEXT VALUE FOR can't be used anywhere in a CASE (including NULLIF and
-	// COALESCE), since whether it's evaluated depends on the other values.
+	// NEXT VALUE FOR is not permitted in a CASE (also NULLIF and COALESCE),
+	// because the other values decide if vsql evaluates it.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
 	next_value_not_allowed := c.next_value_not_allowed
@@ -138,14 +138,16 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.c
 			e.check_overlaps_when_operands()!
 
-			// The case operand is compiled (and evaluated) once, rather than once
-			// for each <when operand> of the equivalent searched CASE (Syntax
-			// Rules, 2.i). That's the same, since it must be deterministic and
-			// can't modify SQL-data (Syntax Rules, 2.a and 2.b).
-			// A dynamic parameter in the case operand or a <when operand> has the
-			// type of the others in the same position (see
-			// CaseWhenOperand.compile_typed). The types are recorded, so the
-			// operand and the WHENs are compiled with them.
+			// vsql compiles (and evaluates) the case operand one time, not one
+			// time for each <when operand> of the equivalent searched CASE
+			// (Syntax Rules, 2.i). The result is the same, because the case
+			// operand must be deterministic and cannot change SQL-data (Syntax
+			// Rules, 2.a and 2.b).
+			//
+			// A dynamic parameter in the case operand or a <when operand> has
+			// the type of the others in the same position (see
+			// CaseWhenOperand.compile_typed). vsql records the types, and
+			// compiles the operand and the WHENs with them.
 			//
 			// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xviii
 			if c.conn.describing {
@@ -160,9 +162,10 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 
 			compiled_operand := e.operand.compile_fields(mut c)!
 
-			// A case operand that's a <row subquery> needs F262, like any other
-			// row (see flag_simple_case), and then so does a <when operand> that's
-			// a value, since it must be a row of the same degree.
+			// A case operand that is a <row subquery> needs F262, like all
+			// other rows (see flag_simple_case). Then a <when operand> that is
+			// a value also needs F262, because it must be a row of the same
+			// degree.
 			//
 			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Conformance Rules, 1 and 2
 			if c.conn.flagging && compiled_operand.len > 1 {
@@ -288,8 +291,9 @@ fn compile_case_results(mut c Compiler, thens []CaseResult, else_result CaseResu
 	}
 
 	// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 3: at least
-	// one result must not be NULL so that the CASE has a type.
-	// When every other result is an ERROR, it's the type of the first one.
+	// one result must not be NULL, so that the CASE has a type. When all of
+	// the other results are an ERROR, the type is the type of the first
+	// ERROR.
 	combined_type := typ or {
 		errors := compiled.filter(it.is_error)
 		if errors.len == 0 {
@@ -359,9 +363,9 @@ struct CaseExpressionSimpleWhen {
 	result   CaseResult
 }
 
-// CaseWhenOperand is a <when operand> as the predicate that it's equivalent to,
-// which has the case operand (CaseOperand) on the left. is_value is true if it's
-// a <row value predicand> (WO), so the predicate is "CO = WO".
+// CaseWhenOperand is a <when operand> as its equivalent predicate, which has
+// the case operand (CaseOperand) on the left. is_value is true if it is a
+// <row value predicand> (WO). Then the predicate is "CO = WO".
 //
 // ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.f
 struct CaseWhenOperand {
@@ -369,11 +373,17 @@ struct CaseWhenOperand {
 	is_value  bool
 }
 
-// compile_typed compiles the parts of a <when operand> that have a declared
-// type that's combined with the case operand's, to find the type of a dynamic
-// parameter: a value, the <row value predicand>s of a predicate (and the pattern
-// of a LIKE or SIMILAR), the rows of an IN list, and the row type of a subquery
-// (as fields that are never evaluated). A <null predicate part 2> has none.
+// compile_typed compiles some parts of a <when operand>. vsql combines the
+// declared type of each part with the type of the case operand, to find the
+// type of a dynamic parameter. The parts are:
+//
+// - A value.
+// - The <row value predicand>s of a predicate (and the pattern of a LIKE or
+//   SIMILAR).
+// - The rows of an IN list.
+// - The row type of a subquery (as fields that vsql never evaluates).
+//
+// A <null predicate part 2> has no such parts.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xviii.1
 fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]CompileResult {
@@ -415,18 +425,19 @@ fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]CompileResult {
 	}
 }
 
-// subquery_row_type is a field for each column of a subquery, with its type.
-// They're only for finding the type of a dynamic parameter, so they're never
-// evaluated.
+// subquery_row_type returns a field for each column of a subquery, with its
+// type. vsql uses them only to find the type of a dynamic parameter, so it
+// never evaluates them.
 fn subquery_row_type(mut c Compiler, subquery Subquery) ![]CompileResult {
 	plan := subquery.plan(mut c)!
 
 	return plan.plan.columns().map(parameter_result('', it.typ))
 }
 
-// check_overlaps_when_operands checks that either every <when operand> is an
-// OVERLAPS (the case operand is an <overlaps predicate part 1>) or none of them
-// are (it's a <row value predicand>). Both are parsed the same.
+// check_overlaps_when_operands checks that all of the <when operand>s are an
+// OVERLAPS (the case operand is an <overlaps predicate part 1>), or none of
+// them are (it is a <row value predicand>). The parser reads the two in the
+// same way.
 //
 // ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.c
 fn (e CaseExpressionSimple) check_overlaps_when_operands() ! {
@@ -451,12 +462,13 @@ fn (e CaseWhenOperand) pstr(params map[string]Value) string {
 		return (e.predicate as ComparisonPredicate).right.pstr(params)
 	}
 
-	// The case operand isn't shown, so this is just the <predicate part 2>.
+	// The text does not have the case operand, so this is only the
+	// <predicate part 2>.
 	return e.predicate.pstr(params).trim_space()
 }
 
-// CaseOperand is the case operand of a simple CASE, where it's used in each
-// <when operand>. It's evaluated by the CASE (see CaseOperandValues).
+// CaseOperand is the case operand of a simple CASE, which each <when operand>
+// uses. The CASE evaluates it (see CaseOperandValues).
 struct CaseOperand {}
 
 // case_operand is a CaseOperand as the left of a predicate.
@@ -486,15 +498,15 @@ fn (e RowValueConstructorPredicand) is_case_operand() bool {
 }
 
 // CaseOperandValues is the value of each field of the case operand, for the
-// row that the CASE is being evaluated for.
+// row for which vsql evaluates the CASE now.
 @[heap]
 struct CaseOperandValues {
 mut:
 	values []Value
 }
 
-// field returns the value of the field (at index) of the case operand, that's
-// compiled as compiled_field.
+// field returns the value of the field (at index) of the case operand.
+// compiled_field is the compiled field.
 fn (operand &CaseOperandValues) field(compiled_field CompileResult, index int) CompileResult {
 	return CompileResult{
 		run:            fn [operand, index] (mut conn Connection, data Row, params map[string]Value) !Value {
@@ -526,7 +538,7 @@ fn new_case_expression_searched(whens []CaseExpressionSearchedWhen, else_result 
 	return CaseExpressionSearched{whens, else_result}
 }
 
-// comparable_types is true when values of the types can be compared, such as
+// comparable_types is true when vsql can compare values of the types, such as
 // two numbers or two character strings (4.2 to 4.7).
 fn comparable_types(t1 SQLType, t2 SQLType) bool {
 	return (t1.is_number() && t2.is_number()) || (t1.is_string() && t2.is_string())
@@ -535,7 +547,7 @@ fn comparable_types(t1 SQLType, t2 SQLType) bool {
 		|| (t1.is_binary_string() && t2.is_binary_string())
 }
 
-// case_expression is a <case expression>: NULLIF, COALESCE, IF (which isn't in
+// case_expression is a <case expression>: NULLIF, COALESCE, IF (which is not in
 // the standard, V401-01), or a simple or searched CASE.
 fn (mut p Parser) case_expression() !CaseExpression {
 	match p.peek() {
@@ -625,10 +637,12 @@ fn (mut p Parser) simple_when_clause() !CaseExpressionSimpleWhen {
 	return CaseExpressionSimpleWhen{operands, p.result()!}
 }
 
-// when_operand is a <when operand>: a value that's compared to the case operand,
-// or the rest of a predicate whose left is the case operand (see case_operand),
-// which is flagged with F262 (and so is a row). A SIMILAR is flagged with T141
-// (ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Conformance Rules, 1).
+// when_operand is a <when operand>. It is a value that vsql compares to the
+// case operand, or it is the remaining part of a predicate. The case operand is
+// on the left of that predicate (see case_operand). The predicate is flagged
+// with F262 (and a row is
+// also flagged with F262). A SIMILAR is flagged with T141 (ISO/IEC 9075-2:2023,
+// 8.6, <similar predicate>, Conformance Rules, 1).
 //
 // ISO/IEC 9075-2:2023, 6.12, <case expression>, Conformance Rules, 1
 fn (mut p Parser) when_operand() !CaseWhenOperand {

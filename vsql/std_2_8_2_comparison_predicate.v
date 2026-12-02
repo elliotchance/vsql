@@ -24,9 +24,9 @@ enum ComparisonOperator {
 	greater_than_or_equal
 }
 
-// check_ordering_operands returns an error if a comparison other than = or <>,
-// which is an ordering operation, has an operand (or a field of a row) that's a
-// large object.
+// check_ordering_operands returns an error if a comparison other than = or <>
+// (which is an ordering operation) has an operand (or a field of a row) that
+// is a large object.
 //
 // ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 1.a, 1.b, 2.a and 2.b
 fn (op ComparisonOperator) check_ordering_operands(types []Type) ! {
@@ -70,9 +70,9 @@ fn (op ComparisonOperator) truth(cmp CompareResult) Truth {
 	return if result { Truth.is_true } else { Truth.is_false }
 }
 
-// row_truth is the result of "X <op> Y" for two rows (of the same degree),
-// given the comparison of each pair of corresponding fields. A value that isn't
-// a row is the same as a row with one field.
+// row_truth returns the result of "X <op> Y" for two rows (of the same degree),
+// from the comparison of each pair of fields in the same position. A value that
+// is not a row is the same as a row with one field.
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 1.b.i
 fn (op ComparisonOperator) row_truth(cmps []CompareResult) Truth {
@@ -89,9 +89,9 @@ fn (op ComparisonOperator) row_truth(cmps []CompareResult) Truth {
 		}
 	}
 
-	// 2) X < Y is True if the fields before the first one that isn't equal are
-	// equal, and that one is less. So it's the first field whose comparison
-	// isn't True for Xi = Yi that decides it.
+	// 2) X < Y is True if the fields before the first field that is not equal
+	// are equal, and that field is less. Thus, the first field for which Xi =
+	// Yi is not True decides the result.
 	mut first := CompareResult.is_equal
 	for cmp in cmps {
 		if cmp != .is_equal {
@@ -101,7 +101,7 @@ fn (op ComparisonOperator) row_truth(cmps []CompareResult) Truth {
 	}
 
 	// 4) X < Y is False if X = Y is True or Y < X is True, and 5) otherwise
-	// it's Unknown. Y < X is the same, the other way around.
+	// it is Unknown. Y < X is the same, with the opposite order.
 	less := if first == .is_less {
 		Truth.is_true
 	} else if equal == .is_true || first == .is_greater {
@@ -132,10 +132,11 @@ fn (e ComparisonPredicate) pstr(params map[string]Value) string {
 	return '${e.left.pstr(params)} ${e.op} ${e.right.pstr(params)}'
 }
 
-// check_row_comparison checks that the fields of two predicands (see
-// compile_fields), given their types, can be compared (see check_comparison).
-// They must have the same number of fields. null_parameter is whether each pair
-// has a dynamic parameter whose value is NULL (see null_parameters).
+// check_row_comparison checks that vsql can compare the fields of two
+// predicands (see compile_fields), from their types (see check_comparison).
+// They must have the same number of fields. null_parameter tells, for each
+// pair, if it has a dynamic parameter with the value NULL (see
+// null_parameters).
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, Syntax Rules, 1 and 3
 fn (mut c Compiler) check_row_comparison(left []Type, right []Type, null_parameter []bool) ! {
@@ -148,9 +149,9 @@ fn (mut c Compiler) check_row_comparison(left []Type, right []Type, null_paramet
 	}
 }
 
-// null_parameters is whether either field at each position of left and right
-// is a dynamic parameter whose value is NULL. right may be empty (or shorter)
-// when its fields aren't compiled, such as the columns of a subquery.
+// null_parameters returns, for each position, if the field of left or right is
+// a dynamic parameter with the value NULL. right can be empty (or shorter) when
+// vsql did not compile its fields, such as the columns of a subquery.
 fn null_parameters(left []CompileResult, right []CompileResult) []bool {
 	mut nulls := []bool{len: left.len}
 	for i, field in left {
@@ -170,9 +171,9 @@ fn run_fields(mut conn Connection, fields []CompileResult, data Row, params map[
 	return values
 }
 
-// compare_rows compares each pair of corresponding fields of two rows of the
-// same degree (see row_truth). Every pair is compared, so that fields that
-// can't be compared are always an error.
+// compare_rows compares each pair of fields in the same position of two rows of
+// the same degree (see row_truth). It compares all of the pairs, so fields
+// that vsql cannot compare are always an error.
 fn compare_rows(conn &Connection, x []Value, y []Value) ![]CompareResult {
 	mut cmps := []CompareResult{cap: x.len}
 	for i, value in x {
@@ -182,8 +183,8 @@ fn compare_rows(conn &Connection, x []Value, y []Value) ![]CompareResult {
 	return cmps
 }
 
-// compile_comparison compiles the comparison. If it's retrospective (see
-// Compiler.retrospective) then the greater comparand can be the current date or
+// compile_comparison compiles the comparison. If it is retrospective (see
+// Compiler.retrospective), the greater comparand can be the current date or
 // timestamp.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7.c.ii
@@ -261,8 +262,9 @@ enum CompareResult as i8 {
 	is_greater = 3
 }
 
-// compare() should only be used for comparison predicates (equality) but
-// shouldn't be used for ordering.
+// compare compares two values like a <comparison predicate>. The result is
+// is_unknown if one value is NULL. ORDER BY, MAX, MIN and the grouping
+// operations also use compare, and they decide what a NULL means for them.
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 1-9
 fn compare(conn &Connection, xv Value, yv Value) !CompareResult {
@@ -273,12 +275,13 @@ fn compare(conn &Connection, xv Value, yv Value) !CompareResult {
 	}
 
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules,
-	// 1.b.i-1b.iv describe row, array, multiset and user-defined type
-	// comparisons. A row is compared one field at a time (see row_truth), and
-	// the other types are not supported, so every comparison of two values falls
-	// under 1b.v: X = Y and X < Y are True when XV is respectively equal to, or
-	// less than, YV, and False otherwise. The rest of the General Rules define
-	// equal and less than for each type.
+	// 1.b.i-1b.iv describe the comparisons of rows, arrays, multisets and
+	// user-defined types. vsql compares a row one field at a time (see
+	// row_truth), and does not support the other types. Thus, rule 1b.v
+	// applies to each comparison of two values. X = Y is True when XV is equal
+	// to YV, and X < Y is True when XV is less than YV. If not, they are
+	// False. The other
+	// General Rules define "equal" and "less than" for each type.
 
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 2
 	if xv.typ.typ.is_number() && yv.typ.typ.is_number() {
@@ -297,18 +300,18 @@ fn compare(conn &Connection, xv Value, yv Value) !CompareResult {
 
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 6
 	//
-	// Datetimes are only comparable if they have the same primary datetime
-	// fields (ISO/IEC 9075-2:2023, 4.7.2, Datetimes), so a DATE can't be
-	// compared with a TIME or TIMESTAMP without a CAST.
+	// Datetimes are comparable only if they have the same primary fields
+	// (ISO/IEC 9075-2:2023, 4.7.2, Datetimes). Thus, vsql cannot compare
+	// a DATE with a TIME or TIMESTAMP without a CAST.
 	if xv.typ.typ.is_datetime() && yv.typ.typ.is_datetime()
 		&& datetime_fields(xv.typ.typ) == datetime_fields(yv.typ.typ) {
 		return compare_datetimes(conn, xv, yv)
 	}
 
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 7,
-	// 7.a and 7.b: intervals of the same class are compared by converting both
-	// to integers of their least significant field, which is the number of
-	// months or microseconds that each value already is.
+	// 7.a and 7.b: vsql compares intervals of the same class as integers of
+	// their least significant field. Each value is already a number of months
+	// or microseconds.
 	if xv.typ.typ.is_interval() && xv.typ.typ == yv.typ.typ {
 		x := xv.int_value()
 		y := yv.int_value()
@@ -344,18 +347,18 @@ fn datetime_fields(t SQLType) string {
 	}
 }
 
-// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 6: two
-// datetimes are compared by the sign of the interval from subtracting them, in
-// units of their least significant field (including fractional seconds).
+// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 6: the
+// comparison of two datetimes uses the sign of their difference, in units of
+// their least significant field (also fractional seconds).
 fn compare_datetimes(conn &Connection, xv Value, yv Value) CompareResult {
 	// compare_strings is only invoked when both sides are known to use
 	// time_value.
 	mut x := xv.time_value().i64()
 	mut y := yv.time_value().i64()
 
-	// Datetimes with time zones are compared after adjusting to UTC (General
-	// Rule 6). If only one of them has a time zone, the other one is in the
-	// time zone of the session.
+	// vsql compares datetimes with time zones in UTC (General Rule 6). If only
+	// one of them has a time zone, the other one is in the time zone of the
+	// session.
 	if xv.typ.has_time_zone() || yv.typ.has_time_zone() {
 		_, session_time_zone := conn.session_now()
 		x = xv.time_value().utc_micros(if xv.typ.has_time_zone() {
@@ -386,8 +389,8 @@ fn compare_datetimes(conn &Connection, xv Value, yv Value) CompareResult {
 	return .is_greater
 }
 
-// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 2:
-// numbers are compared by their algebraic value.
+// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 2: vsql
+// compares numbers by their algebraic value.
 fn compare_numbers(xv Value, yv Value) !CompareResult {
 	// A DECFLOAT is compared exactly, with any other number.
 	if xv.typ.typ == .is_decfloat && yv.typ.typ == .is_decfloat {
@@ -446,9 +449,9 @@ fn compare_strings(xv Value, yv Value) CompareResult {
 	mut x := xv.string_value()
 	mut y := yv.string_value()
 
-	// The collation is determined by 9.15, for an equality, grouping or
-	// ordering operation. Only the default collation is supported, which has
-	// the PAD SPACE characteristic.
+	// 9.15 decides the collation of an operation that compares, groups or
+	// orders values. vsql supports only the default collation, which has the
+	// PAD SPACE characteristic.
 	//
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3.a
 	// ISO/IEC 9075-2:2023, 9.11, Equality operations, Syntax Rules, 4
@@ -469,9 +472,9 @@ fn compare_strings(xv Value, yv Value) CompareResult {
 	}
 
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3.c:
-	// the result is given by the collation. Which of several equal strings MAX,
-	// MIN, DISTINCT, UNION, etc. pick is implementation-dependent (General
-	// Rules, 3.d).
+	// the collation gives the result. When strings are equal, the string that
+	// MAX, MIN, DISTINCT, UNION and the other operations keep is
+	// implementation-dependent (General Rules, 3.d).
 	if x < y {
 		return .is_less
 	}
@@ -484,9 +487,10 @@ fn compare_strings(xv Value, yv Value) CompareResult {
 }
 
 // compare_binary_strings compares two binary strings octet by octet. When one
-// is the start of the other, the shorter one is less, even if the rest of the
-// longer one is all X'00' (which is implementation-defined). That's the same
-// order as their keys, see write_key_binary.
+// is the start of the other, the shorter one is less. This is also true if the
+// remaining octets of the longer one are all X'00' (the standard lets each
+// implementation decide this). This is the same order as their keys (see
+// write_key_binary).
 //
 // ISO/IEC 9075-2:2023, 4.4.2, Binary string comparison
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 5.a-5.e
@@ -521,10 +525,10 @@ fn compare_booleans(xv Value, yv Value) CompareResult {
 	return .is_equal
 }
 
-// comparison_predicate_part_2 is the rest of a <comparison predicate>, or of a
-// <quantified comparison predicate> if the comp_op is followed by ALL, SOME or
-// ANY and a subquery. "x = ANY ((SELECT 1) + 1)" is a comparison with the
-// aggregate function ANY (see parenthesized).
+// comparison_predicate_part_2 is the remaining part of a
+// <comparison predicate>. If ALL, SOME or ANY and a subquery come after the
+// comp_op, it is a <quantified comparison predicate>. "x = ANY ((SELECT 1) +
+// 1)" is a comparison with the aggregate function ANY (see parenthesized).
 fn (mut p Parser) comparison_predicate_part_2(left RowValueConstructorPredicand) !Predicate {
 	op := p.comp_op()!
 	if p.peek() == token_all || (p.peek() in [token_some, token_any] && p.at_subquery(1)) {
@@ -549,7 +553,7 @@ fn (mut p Parser) comparison_predicate_part_2(left RowValueConstructorPredicand)
 	return Predicate(ComparisonPredicate{left, op, p.row_value_predicand(p.operand()!)!})
 }
 
-// comp_op is a <comp op>. "!=" isn't in the standard (V301-01).
+// comp_op is a <comp op>. "!=" is not in the standard (V301-01).
 fn (mut p Parser) comp_op() !ComparisonOperator {
 	op := match p.peek() {
 		token_operator_equals {

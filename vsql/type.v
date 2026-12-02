@@ -4,7 +4,7 @@ module vsql
 
 import math
 
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.6, SQL data types
 // ISO/IEC 9075-1:2023, 4.6.1, General data type information
@@ -132,18 +132,19 @@ fn (t SQLType) is_datetime() bool {
 	}
 }
 
-// A greater supertype means a literal value is allowed to be cast up to it.
-// However, you cannot cast between different categories. The same category and
-// supertype does not mean that they are the same type - casting may still be
-// required,
+// supertype returns the category of a type, and its position in the category.
+// vsql can cast a literal value to a type with a greater position in the same
+// category. vsql cannot cast between different categories. Two types with the
+// same category and position are not always the same type. They can still
+// need a cast.
 fn (t SQLType) supertype() (i16, i16) {
 	return match t {
 		// Booleans are on their own.
 		.is_boolean {
 			0, 0
 		}
-		// Character types are all equal but would be subject to limitations of the
-		// allowed size.
+		// All character types have the same position, but their sizes can
+		// limit a cast.
 		.is_character, .is_varchar, .is_clob {
 			1, 0
 		}
@@ -176,8 +177,8 @@ fn (t SQLType) supertype() (i16, i16) {
 			4, 0
 		}
 		// Binary strings, decimal floating-point numbers and the two classes of
-		// intervals are each on their own, until the operators that combine them
-		// with other types are supported.
+		// intervals each have their own category. This stays until vsql has
+		// operators that combine them with other types.
 		.is_binary, .is_varbinary, .is_blob {
 			5, 0
 		}
@@ -194,12 +195,16 @@ fn (t SQLType) supertype() (i16, i16) {
 }
 
 // exact_arithmetic_type is the type of the result of +, -, * or / with two
-// exact numeric operands. The scale is max(S1, S2) for + and -, and S1 + S2 for
-// *. The scale of / is implementation-defined, see min_division_scale.
-// The precision is implementation-defined, so it's large enough to hold any
-// result, up to the maximum precision. It's 0 (the maximum) if either precision
-// is unknown. The scale isn't limited, check_derived_scale rejects a scale that
-// is more than the maximum when the expression is prepared.
+// exact numeric operands:
+//
+// - The scale is max(S1, S2) for + and -, and S1 + S2 for *. The scale of / is
+//   implementation-defined (see min_division_scale).
+// - The precision is implementation-defined. Thus it is large enough for all
+//   results, to a maximum of the maximum precision. It is 0 (the maximum) if
+//   one of the precisions is not known.
+//
+// The scale has no limit here. When vsql prepares the expression,
+// check_derived_scale rejects a scale that is more than the maximum.
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, Syntax Rules, 1.c
 fn exact_arithmetic_type(t1 Type, t2 Type, op string) Type {
@@ -236,21 +241,21 @@ fn exact_arithmetic_type(t1 Type, t2 Type, op string) Type {
 // significant digits, and this is the same for a result less than 10.
 const min_division_scale = 16
 
-// division_scale is the scale of the quotient of two exact numbers with the
-// scales s1 and s2: the larger of the two, but at least min_division_scale.
-// It's implementation-defined.
+// division_scale is the scale of the quotient of two exact numbers, where s1
+// and s2 are their scales. It is the larger of s1 and s2, but not less than
+// min_division_scale. It is implementation-defined.
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, Syntax Rules, 1.c.iv
 fn division_scale(s1 int, s2 int) int {
 	return math.max(min_division_scale, math.max(s1, s2))
 }
 
-// check_derived_scale returns t, or an error if it's a NUMERIC or DECIMAL that
-// was derived from other types (such as the result of an arithmetic operator)
-// with a scale more than the maximum scale. The maximum scale is the same as the
-// maximum precision. The precision of a derived type is implementation-defined,
-// so it's limited to the maximum precision instead, but the scale can't be
-// reduced without changing the result.
+// check_derived_scale returns t. It returns an error if t is a NUMERIC or
+// DECIMAL that comes from other types (such as the result of an arithmetic
+// operator), with a scale more than the maximum scale. The maximum scale is
+// the same as the maximum precision. The precision of a derived type is
+// implementation-defined, so vsql limits it to the maximum precision. But
+// vsql cannot decrease the scale without a change to the result.
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 27.b
 fn check_derived_scale(t Type) !Type {
@@ -282,11 +287,11 @@ fn (t Type) numeric_precision() int {
 	return t.size
 }
 
-// implicit_cast_type is the type to implicitly cast v to when it needs to be
-// the base type of t, such as for an operator or function argument. An exact
-// numeric keeps its own precision and scale because a NUMERIC or DECIMAL without
-// a size has a scale of 0, which would remove any fractional part. An integer
-// gets the precision of its digits, like a literal.
+// implicit_cast_type is the type for an implicit cast of v to the base type of
+// t, such as for an operator or function argument. An exact numeric keeps its
+// own precision and scale. This is because a NUMERIC or DECIMAL without a size
+// has a scale of 0, which removes the fraction. An integer gets the precision
+// of its digits, like a literal.
 fn implicit_cast_type(v Value, t Type) Type {
 	if t.typ == .is_numeric || t.typ == .is_decimal {
 		if v.typ.typ == .is_numeric || v.typ.typ == .is_decimal {
@@ -311,8 +316,8 @@ fn most_specific_type(t1 Type, t2 Type) !Type {
 	t2_category, t2_supertype := t2.typ.supertype()
 
 	if t1_category == t2_category {
-		// It's important that we strip the sizes so that anything that needs to be
-		// cast (like an integer) will get the correct size.
+		// The result has no size, so a value that needs a cast (like an
+		// integer) gets the correct size.
 
 		if t1_supertype > t2_supertype {
 			return Type{t1.typ, 0, 0, false, false}
@@ -324,14 +329,14 @@ fn most_specific_type(t1 Type, t2 Type) !Type {
 	return sqlstate_42601('no supertype of both ${t1} and ${t2}')
 }
 
-// new_type is the type with a name that's known to exist, such as from the
+// new_type is the type with a name that is known to exist, such as from the
 // parser. See type_from_name.
 fn new_type(name string, size int, scale i16) Type {
 	return type_from_name(name, size, scale) or { panic(err) }
 }
 
-// type_from_name returns an error if there's no type with the name, such as for
-// a prototype of a PostgreSQL function (see register_flagged_function).
+// type_from_name returns an error if there is no type with the name, such as
+// for a prototype of a PostgreSQL function (see register_flagged_function).
 fn type_from_name(name string, size int, scale i16) !Type {
 	// The size may appear in the middle of the name, such as
 	// "TIME(6) WITH TIME ZONE".
@@ -408,8 +413,8 @@ fn type_from_name(name string, size int, scale i16) !Type {
 	}
 }
 
-// size_str is the length of a character string type, with " OCTETS" when it's
-// in octets.
+// size_str is the length of a character string type, with " OCTETS" when the
+// length is in octets.
 fn (t Type) size_str() string {
 	return if t.octets { '${t.size} OCTETS' } else { '${t.size}' }
 }
@@ -501,8 +506,8 @@ pub fn (t Type) str() string {
 	return s
 }
 
-// uses_new_encoding is true for a type that's written in a row in a way that
-// file format versions before data_types_file_format_version can't read.
+// uses_new_encoding is true for a type that a row has in a format that file
+// format versions before data_types_file_format_version cannot read.
 fn (t Type) uses_new_encoding() bool {
 	return t.typ in [.is_clob, .is_binary, .is_varbinary, .is_blob, .is_decfloat,
 		.is_interval_year_month, .is_interval_day_time]
@@ -538,7 +543,8 @@ pub fn (t Type) uses_f64() bool {
 	}
 }
 
-// uses_string is true if the value is stored as a string, see Value.string_value().
+// uses_string is true if the value is stored as a string, see
+// Value.string_value().
 pub fn (t Type) uses_string() bool {
 	return match t.typ {
 		.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob {

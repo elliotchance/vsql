@@ -6,10 +6,11 @@ import strings
 //
 // CAST(datetime AS character string FORMAT template).
 
-// check_format_target checks that a datetime of type from can be formatted as
-// the character string type to. Every field is formatted with its maximum field
-// length, so a value that's longer than a VARCHAR is still an error (22001)
-// when it's cast.
+// check_format_target makes sure that vsql can format a datetime of type from
+// as the character string type to. The type must have space for the minimum
+// template length. But vsql formats each field with its maximum field length.
+// Thus a value can be longer than a VARCHAR, and then the CAST fails
+// (22001).
 //
 // ISO/IEC 9075-2:2023, 9.50, Converting a datetime to a formatted character string, Syntax Rules, 2 and 3
 fn (t DatetimeTemplate) check_format_target(from Type, to Type) ! {

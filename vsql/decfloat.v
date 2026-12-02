@@ -4,7 +4,7 @@ module vsql
 
 import math.big
 
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.6.3.1, Numeric types
 // ISO/IEC 9075-2:2023, 4.5.2, Characteristics of numbers
@@ -99,7 +99,7 @@ fn new_decfloat_from_string(s string, p int) !DecFloat {
 		}
 		digits = kept.str()
 		exponent += dropped
-		// Rounding up 999 makes 1000, which has one more digit than p.
+		// When 999 rounds up, it becomes 1000, which has one more digit than p.
 		if digits.len > p {
 			digits = digits[..p]
 			exponent++
@@ -120,10 +120,11 @@ fn new_decfloat_from_string(s string, p int) !DecFloat {
 	return DecFloat{coefficient, exponent}
 }
 
-// str is the number in plain notation when it's not too small or large, such
-// as "1.50", otherwise in scientific notation, such as "1.5E+20". This is the
-// IEEE 754 to-scientific-string conversion. It's the implementation-defined
-// literal of a DECFLOAT cast to a character string.
+// str is the number in plain notation (such as "1.50") when it is not too small
+// or too large. If not, it is in scientific notation (such as "1.5E+20"). This
+// is the IEEE 754 to-scientific-string conversion. It is the
+// implementation-defined literal of a DECFLOAT that is cast to a character
+// string.
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.c and 12.c
 fn (d DecFloat) str() string {
@@ -167,8 +168,9 @@ fn (d DecFloat) exact_str() string {
 	return '${sign}0.${'0'.repeat(places - digits.len)}${digits}'
 }
 
-// bytes is how a DECFLOAT is written in a row: the exponent as an i16, then the
-// coefficient (with a sign) as a string with a 1 byte length.
+// bytes is a DECFLOAT as vsql writes it in a row. It is the exponent as an
+// i16, and then the coefficient (with a sign) as a string with a 1 byte
+// length.
 fn (d DecFloat) bytes() []u8 {
 	mut buf := new_empty_bytes()
 	buf.write_i16(i16(d.exponent))
@@ -213,7 +215,7 @@ fn round_decfloat(coefficient big.Integer, exponent int, sticky bool, p int) !De
 		}
 		digits = kept.str()
 		e += dropped
-		// Rounding up 999 makes 1000, which has one more digit than p.
+		// When 999 rounds up, it becomes 1000, which has one more digit than p.
 		if digits.len > p {
 			digits = digits[..p]
 			e++
@@ -282,9 +284,9 @@ fn (a DecFloat) multiply(b DecFloat, p int) !DecFloat {
 	return round_decfloat(a.coefficient * b.coefficient, a.exponent + b.exponent, false, p)
 }
 
-// divide is a / b rounded to p digits. Like IEEE 754, an exact quotient has
-// the exponent of a minus the exponent of b if it can, so 6 / 2 is 3 and 1 / 4
-// is 0.25, and a quotient that isn't exact has p digits.
+// divide is a / b rounded to p digits. Like in IEEE 754, an exact quotient has
+// the exponent of a minus the exponent of b if possible. Thus 6 / 2 is 3, and
+// 1 / 4 is 0.25. A quotient that is not exact has p digits.
 fn (a DecFloat) divide(b DecFloat, p int) !DecFloat {
 	if b.is_zero() {
 		return sqlstate_22012() // division by zero
@@ -295,7 +297,7 @@ fn (a DecFloat) divide(b DecFloat, p int) !DecFloat {
 		return round_decfloat(big.zero_int, preferred, false, p)
 	}
 
-	// The quotient has at least p + 1 digits, so that it can be rounded.
+	// The quotient has p + 1 digits or more, so vsql can round it.
 	x := a.coefficient.abs()
 	y := b.coefficient.abs()
 	shift := int_max(0, p + 1 + y.str().len - x.str().len)
@@ -342,8 +344,8 @@ fn (d DecFloat) integer_part() DecFloat {
 }
 
 // sqrt is the square root of d rounded to p digits, or a 2201F error if d is
-// negative. The exponent of an exact root is half the exponent of d if it can
-// be, so SQRT(4) is 2 and SQRT(0.25) is 0.5.
+// negative. If possible, the exponent of an exact root is half the exponent of
+// d. Thus SQRT(4) is 2, and SQRT(0.25) is 0.5.
 fn (d DecFloat) sqrt(p int) !DecFloat {
 	if d.coefficient.signum < 0 {
 		return sqlstate_2201f()
@@ -354,8 +356,8 @@ fn (d DecFloat) sqrt(p int) !DecFloat {
 		return round_decfloat(big.zero_int, preferred, false, p)
 	}
 
-	// The coefficient is shifted by an even number of places, so that the root
-	// has at least p + 1 digits, and its exponent is half of an even number.
+	// The coefficient moves by an even number of places. Thus the root has p +
+	// 1 digits or more, and its exponent is half of an even number.
 	mut shift := int_max(0, 2 * (p + 1) - d.coefficient.str().len + 1)
 	if (d.exponent - shift) % 2 != 0 {
 		shift++
@@ -364,8 +366,8 @@ fn (d DecFloat) sqrt(p int) !DecFloat {
 	mut root := n.isqrt()
 	exact := root * root == n
 	mut e := (d.exponent - shift) / 2
-	// An exact root of a coefficient with an even exponent is a whole number,
-	// so it always has the preferred exponent, without losing any digits.
+	// An exact root of a coefficient with an even exponent is a whole number.
+	// Thus it always has the preferred exponent, and it does not lose digits.
 	if exact {
 		root /= pow10(preferred - e)
 		e = preferred
@@ -374,8 +376,8 @@ fn (d DecFloat) sqrt(p int) !DecFloat {
 	return round_decfloat(root, e, !exact, p)
 }
 
-// normalized_str is the value of d without its trailing zeros or an exponent,
-// so that equal values have the same string, such as "1.5" for 1.50.
+// normalized_str is the value of d without its trailing zeros or an exponent.
+// Thus equal values have the same string, such as "1.5" for 1.50.
 fn (d DecFloat) normalized_str() string {
 	s := d.exact_str()
 	if s.contains('.') {
@@ -386,14 +388,17 @@ fn (d DecFloat) normalized_str() string {
 }
 
 // The numeric functions of a DECFLOAT return a DECFLOAT with the largest
-// precision of the arguments (see RoutineInvocation.compile), so each one is
-// registered with DECFLOAT(34) arguments and rounds to the precision of its
-// first argument, which every argument has been cast to. ABS, MOD, FLOOR,
-// CEIL, SQRT, POWER with a whole number exponent, and the vsql extensions
-// ROUND, TRUNC and SIGN are exact (then rounded). The other functions are
-// calculated with a DOUBLE PRECISION, so the result only has about 16
-// significant digits, and an argument or result outside the range of a DOUBLE
-// PRECISION is a 22003 error. Each result's precision is implementation-defined.
+// precision of the arguments (see RoutineInvocation.compile). Thus vsql
+// registers each function with DECFLOAT(34) arguments. The function rounds to
+// the precision of its first argument. vsql casts all of the arguments to
+// that precision.
+//
+// These functions are exact (and then rounded): ABS, MOD, FLOOR, CEIL, SQRT,
+// POWER with a whole number exponent, and the vsql extensions ROUND, TRUNC and
+// SIGN. The other functions use a DOUBLE PRECISION. Thus their result has only
+// approximately 16 significant digits. An argument or result outside the range
+// of a DOUBLE PRECISION is a 22003 error. The precision of each result is
+// implementation-defined.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 11, 12.a, 13.a, 14.a, 16.a, 17.a, 18.a and 20.c
 fn register_decfloat_funcs(mut conn Connection) ! {
@@ -469,8 +474,8 @@ fn func_abs_decfloat(_ FunctionContext, args []Value) !Value {
 
 // MOD(DECFLOAT, DECFLOAT) DECFLOAT
 //
-// The result has the sign of the dividend, like the other numbers. It's exact,
-// with the smaller exponent of the two, so MOD(7.5, 2) is 1.5.
+// The result has the sign of the dividend, like the other numbers. It is exact,
+// with the smaller exponent of the two. Thus MOD(7.5, 2) is 1.5.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 9
 fn func_mod_decfloat(_ FunctionContext, args []Value) !Value {
@@ -516,7 +521,7 @@ fn func_floor_ceil_decfloat(floor bool) fn (FunctionContext, []Value) !Value {
 
 // SQRT(DECFLOAT) DECFLOAT
 //
-// SQRT(x) is POWER(x, 0.5), so x can't be negative.
+// SQRT(x) is POWER(x, 0.5), so x cannot be negative.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 19
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 14.e
@@ -529,7 +534,8 @@ fn func_sqrt_decfloat(_ FunctionContext, args []Value) !Value {
 fn power_decfloat_integer(base DecFloat, exponent DecFloat, n u32, p int) !DecFloat {
 	mut result := round_decfloat(base.coefficient.pow(n), base.exponent * int(n), false,
 		p) or {
-		// A result that's out of range may still have a reciprocal that isn't.
+		// A result that is out of range can have a reciprocal that is in
+		// range.
 		if exponent.coefficient.signum >= 0 {
 			return err
 		}
@@ -566,8 +572,9 @@ fn func_power_decfloat(ctx FunctionContext, args []Value) !Value {
 	whole := exponent.abs().integer_part()
 	if compare_decfloat(whole, exponent.abs()) == .is_equal {
 		k := whole.exact_str()
-		// A result with more digits than this is out of range anyway, unless
-		// the base is a power of 10, so it's left to the DOUBLE PRECISION.
+		// A result with more digits than this is also out of range, if the
+		// base is not a power of 10. Thus vsql uses the DOUBLE PRECISION for
+		// it.
 		if k.len < 6 && base.coefficient.abs().str().len * k.int() <= 20000 {
 			return new_decfloat_value(args[0].typ, power_decfloat_integer(base, exponent,
 				u32(k.int()), p)!)
@@ -588,7 +595,8 @@ fn round_decfloat_value(v Value, places i64, truncate bool) !Value {
 		return v
 	}
 
-	// Every digit is to the right of the place it's rounded to, so it's 0.
+	// All of the digits are to the right of the rounding place, so the
+	// result is 0.
 	digits := d.coefficient.abs().str().len
 	if -places >= i64(digits + d.exponent) + 1 {
 		return new_decfloat_value(v.typ, round_decfloat(big.zero_int, int_min(0, int(-places)),

@@ -5,7 +5,7 @@ module vsql
 import math.big
 import strconv
 
-// The concepts are described by:
+// The concepts are in:
 //
 // ISO/IEC 9075-1:2023, 4.6.3.6, Interval types
 // ISO/IEC 9075-2:2023, 4.7.3, Intervals
@@ -41,13 +41,13 @@ fn (f IntervalField) micros() i64 {
 		.hour { 3_600_000_000 }
 		.minute { 60_000_000 }
 		.second { 1_000_000 }
-		// A year-month field doesn't have a number of microseconds.
+		// A year-month field does not have a number of microseconds.
 		.year, .month { 0 }
 	}
 }
 
 // default_interval_leading_precision is the <interval leading field precision>
-// when it isn't specified.
+// when the qualifier does not have one.
 //
 // ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, Syntax Rules, 5
 const default_interval_leading_precision = 2
@@ -61,7 +61,7 @@ const default_interval_leading_precision = 2
 const max_interval_leading_precision = 8
 
 // default_interval_fractional_precision is the <interval fractional seconds
-// precision> when it isn't specified.
+// precision> when the qualifier does not have one.
 //
 // ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, Syntax Rules, 6
 const default_interval_fractional_precision = 6
@@ -82,10 +82,10 @@ struct IntervalQualifier {
 }
 
 // new_interval_type is the INTERVAL with the qualifier. The size has the start
-// field, the end field and the leading precision, and the scale is the
-// fractional seconds precision. It's a year-month interval if its fields are
-// YEAR or MONTH, otherwise it's a day-time interval, and each value has a
-// value for each of its fields.
+// field, the end field and the leading precision. The scale is the fractional
+// seconds precision. It is a year-month interval if its fields are YEAR or
+// MONTH. If not, it is a day-time interval. Each value has a value for each
+// of its fields.
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 42 and 43
 fn new_interval_type(q IntervalQualifier) Type {
@@ -128,7 +128,7 @@ fn (q IntervalQualifier) str() string {
 
 // parse_interval_range is an <interval qualifier> with a <start field> and an
 // <end field>. The start field must be more significant than the end field,
-// and can't be MONTH. If it's YEAR, the end field must be MONTH.
+// and it cannot be MONTH. If it is YEAR, the end field must be MONTH.
 //
 // ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, Syntax Rules, 2
 fn parse_interval_range(start IntervalFieldPrecision, end IntervalFieldPrecision) !IntervalQualifier {
@@ -140,9 +140,9 @@ fn parse_interval_range(start IntervalFieldPrecision, end IntervalFieldPrecision
 	return parse_interval_qualifier(start.field, end.field, start.precision, end.precision)
 }
 
-// parse_interval_qualifier checks the precisions of an <interval qualifier>,
-// whose fields are already known to be valid. A precision is -1 if it wasn't
-// specified.
+// parse_interval_qualifier checks the precisions of an <interval qualifier>
+// that has valid fields. A precision is -1 if the qualifier does not have
+// it.
 //
 // ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, Syntax Rules, 3-6
 fn parse_interval_qualifier(start IntervalField, end IntervalField, leading_precision int, fractional_precision int) !IntervalQualifier {
@@ -259,9 +259,9 @@ fn new_interval_value_from_string(sign string, s string, q IntervalQualifier) !V
 			return invalid_interval_literal(s, q)
 		}
 
-		// The leading field can have up to the leading precision digits, and
-		// every other field has 2 digits and must be less than the next field
-		// up.
+		// The leading field can have a maximum of the leading precision
+		// digits. Each other field has 2 digits, and it must be less than the
+		// maximum of the field (such as 24 for HOUR).
 		//
 		// ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, Syntax Rules, 7
 		// ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, General Rules, 2
@@ -306,10 +306,11 @@ fn new_interval_value_from_string(sign string, s string, q IntervalQualifier) !V
 	return new_interval_value(new_interval_type(q), if negative { -x } else { x })
 }
 
-// invalid_interval_literal is the error for an <interval string> that doesn't
-// match its <interval qualifier>, or has a field that's too big. It's a syntax
-// error, like an invalid datetime literal. A field is only digits, so it can't
-// have an underscore between them, which only a numeric literal can (T662).
+// invalid_interval_literal is the error for an <interval string> that does not
+// match its <interval qualifier>, or has a field that is too large. It is a
+// syntax error, like an invalid datetime literal. A field has only digits, so
+// it cannot have an underscore between them (only a numeric literal can,
+// T662).
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 38 and 41
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 44, 45 and 46
@@ -355,11 +356,11 @@ fn interval_string(typ Type, x i64) string {
 	return s
 }
 
-// cast_interval converts an interval to another interval type of the same
-// class. The fields after the end field of the target (and the fractional
-// seconds after its precision) are truncated, and the leading field must have
-// no more digits than the leading precision of the target, otherwise it's 22015
-// (interval field overflow).
+// cast_interval converts an interval to a different interval type of the same
+// class. It truncates the fields after the end field of the target (and the
+// fractional seconds after its precision). The leading field must not have
+// more digits than the leading precision of the target. If it does, the error
+// is 22015 (interval field overflow).
 //
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 3.b.xvii
 fn cast_interval(v Value, t Type) !Value {
@@ -374,10 +375,10 @@ fn cast_interval(v Value, t Type) !Value {
 	return new_interval_value(t, x)
 }
 
-// unit is the value of 1 in the least significant field of the qualifier: a
-// number of months for a year-month interval, otherwise a number of
-// microseconds. The unit of SECOND is the last digit of its fractional seconds
-// precision.
+// unit is the value of 1 in the least significant field of the qualifier. It
+// is a number of months for a year-month interval, or a number of microseconds
+// for a day-time interval. The unit of SECOND is the last digit of its
+// fractional seconds precision.
 fn (q IntervalQualifier) unit() i64 {
 	return match q.end {
 		.year {
@@ -420,17 +421,17 @@ fn (q IntervalQualifier) check_leading(x i64) ! {
 }
 
 // IntervalFieldPrecision is a field of an <interval qualifier> and its
-// precision, or -1 if it doesn't have one.
+// precision, or -1 if the field does not have a precision.
 struct IntervalFieldPrecision {
 	field     IntervalField
 	precision int
 }
 
-// cast_character_to_interval is CAST(v AS t) for a character string v. Leading
-// and trailing spaces are removed, and the rest must be an <unquoted interval
-// string> for the qualifier of t, or an <interval literal> whose value can be
-// cast to t (see cast_interval). Otherwise, it's 22006 (invalid interval
-// format).
+// cast_character_to_interval is CAST(v AS t) for a character string v. It
+// removes the spaces at the start and end. The remaining string must be an
+// <unquoted interval string> for the qualifier of t, or an <interval literal>
+// that vsql can cast to t (see cast_interval). If not, the error is 22006
+// (invalid interval format).
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 20.b, 20.b.i and 20.b.ii
 fn cast_character_to_interval(v Value, t Type) !Value {
@@ -489,8 +490,8 @@ fn parse_interval_qualifier_string(s string) ?IntervalQualifier {
 }
 
 // parse_interval_field_precisions is a field and its precisions, such as
-// "SECOND(2,3)", which is SECOND with each precision (only the first one has the
-// field).
+// "SECOND(2,3)", which is SECOND with each precision (only the first one has
+// the field).
 fn parse_interval_field_precisions(s string) ?[]IntervalFieldPrecision {
 	name := s.all_before('(')
 	if name !in ['YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND'] {
@@ -513,10 +514,10 @@ fn parse_interval_field_precisions(s string) ?[]IntervalFieldPrecision {
 }
 
 // cast_exact_numeric_to_interval is CAST(v AS t) for an exact numeric v and an
-// interval t with one field, which v is a number of. The digits after the
-// fractional seconds precision (or any fraction of another field) are
-// truncated, and it's 22015 (interval field overflow) if it has more digits
-// than the leading field precision.
+// interval t with one field. v is a number of that field. It truncates the
+// digits after the fractional seconds precision (or the fraction of a
+// different field). If v has more digits than the leading field precision, the
+// error is 22015 (interval field overflow).
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 20.a, 20.a.i, 20.a.ii and 20.a.iii
 fn cast_exact_numeric_to_interval(v Value, t Type) !Value {
@@ -535,8 +536,8 @@ fn cast_exact_numeric_to_interval(v Value, t Type) !Value {
 
 // cast_interval_to_exact_numeric is the interval v, which has one field, as a
 // number of that field. A number of seconds has the fractional seconds
-// precision as its scale. It's then cast to the exact numeric type (which
-// raises 22003 if it doesn't fit).
+// precision as its scale. Then vsql casts the number to the exact numeric type
+// (a 22003 error if it does not fit).
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 8.c, 8.c.i and 8.c.ii
 fn cast_interval_to_exact_numeric(v Value) Value {

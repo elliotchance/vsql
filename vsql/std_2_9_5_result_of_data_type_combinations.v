@@ -14,10 +14,10 @@ const exact_numeric_types = [SQLType.is_smallint, .is_integer, .is_bigint, .is_n
 const time_types = [SQLType.is_time_without_time_zone, .is_time_with_time_zone]
 const timestamp_types = [SQLType.is_timestamp_without_time_zone, .is_timestamp_with_time_zone]
 
-// combined_string_length is the longest length of two character or binary
-// strings, or 0 if either has no maximum length. A fixed-length string can only
-// have a length of 0 if it's a zero-length literal ('' or X''), so it's a real
-// length.
+// combined_string_length is the larger length of two character or binary
+// strings, or 0 if one of them has no maximum length. A fixed-length string has
+// a length of 0 only for a zero-length literal ('' or X''), so that 0 is a
+// real length.
 fn combined_string_length(t1 Type, t2 Type) int {
 	if (t1.size == 0 && t1.typ !in [.is_character, .is_binary])
 		|| (t2.size == 0 && t2.typ !in [.is_character, .is_binary]) {
@@ -27,19 +27,19 @@ fn combined_string_length(t1 Type, t2 Type) int {
 	return math.max(t1.size, t2.size)
 }
 
-// combine_types returns the type that two types can both be converted to, or
-// none if they aren't compatible. Combining more types is done one at a time,
-// since the result is the same in any order.
+// combine_types returns the type that vsql can convert both types to, or none
+// if they are not compatible. For more types, vsql combines them one at a time,
+// because the result is the same in all orders.
 //
 // A dynamic parameter has the type of its value, so no type is undefined.
 //
 // ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 2 and 3
 fn combine_types(t1 Type, t2 Type) ?Type {
 	match true {
-		// The longest character string, which is only fixed-length if all of
-		// them are. A size of 0 means there is no maximum length, except for a
-		// fixed-length string, where it's the zero-length literal ''. There's
-		// only one character set (UTF8) and collation.
+		// The longest character string, which is fixed-length only if all of
+		// them are fixed-length. A size of 0 means there is no maximum length,
+		// but for a fixed-length string, it is the zero-length literal ''.
+		// There is only one character set (UTF8) and collation.
 		//
 		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.a
 		//
@@ -77,8 +77,8 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 			&& (t1.typ == .is_decfloat || t2.typ == .is_decfloat) {
 			return decfloat_supertype(t1, t2) or { return none }
 		}
-		// Approximate numeric if any of them are. It's REAL if they're all REAL,
-		// otherwise DOUBLE PRECISION.
+		// Approximate numeric if one of them is approximate numeric. It is REAL
+		// if all of them are REAL. If not, it is DOUBLE PRECISION.
 		//
 		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.c.ii.2
 		t1.typ.is_number() && t2.typ.is_number() && (t1.typ in approximate_types
@@ -90,9 +90,9 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 			return Type{.is_double_precision, 0, 0, false, false}
 		}
 		// Exact numeric with the largest scale. The precision is
-		// implementation-defined, so it's enough for the largest integer part and
-		// scale, up to the maximum precision. Integers are the largest integer
-		// type.
+		// implementation-defined, so it is sufficient for the largest integer
+		// part and scale, to a maximum of the maximum precision. For integers, it
+		// is the largest integer type.
 		//
 		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.c.i and 3.c.ii.3
 		t1.typ.is_number() && t2.typ.is_number() {
@@ -163,8 +163,8 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 }
 
 // convert_to_combined_type converts a value to the type from combine_types. A
-// NUMERIC or DECIMAL without a precision has no limit, so a value keeps its own
-// precision and scale rather than being rounded to a scale of 0.
+// NUMERIC or DECIMAL without a precision has no limit. Thus a value keeps its
+// own precision and scale, and vsql does not round it to a scale of 0.
 fn convert_to_combined_type(mut conn Connection, context string, v Value, typ Type) !Value {
 	mut to := Type{typ.typ, typ.size, typ.scale, false, false}
 	if typ.typ in fractional_types && typ.size == 0 && v.typ.typ in fractional_types {

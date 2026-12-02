@@ -425,9 +425,8 @@ Boolean
    .. code-block:: v
 
       pub enum Boolean {
-      	// These must not be negative values because they are encoded as u8 on disk.
-      	// 0 is resevered for encoding NULL on disk, but is not a valid value in
-      	// memory.
+      	// These values must not be negative, because the file has them as a u8.
+      	// In the file, 0 is NULL, but 0 is not a valid value in memory.
       	is_false = 1
       	is_true  = 2
       }
@@ -2041,7 +2040,8 @@ Type
 
    .. vfunc:: pub fn (t Type) uses_string() bool
 
-      :vfunc:`uses_string <Type.uses_string>` is true if the value is stored as a string, see :vfunc:`Value.string_value`\ ().
+      :vfunc:`uses_string <Type.uses_string>` is true if the value is stored as a string, see
+      :vfunc:`Value.string_value`\ ().
 
 Value
 ~~~~~

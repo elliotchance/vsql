@@ -17,10 +17,10 @@ fn (t DatetimeTemplate) check_parse_source(from Type, to Type) ! {
 	}
 }
 
-// is_deterministic is true if a string is always cast to the same datetime of
-// type to, which isn't true if it uses the current year or month: when the
-// type has a date and the template doesn't have a year of 4 digits and a month
-// and day (or a day of year).
+// is_deterministic is true if a CAST of a string to the datetime type to always
+// gives the same datetime. This is not true if the CAST uses the current year
+// or month. That occurs when the type has a date, and the template does not
+// have a year of 4 digits and a month and day (or a day of year).
 //
 // ISO/IEC 9075-2:2023, 9.51, Converting a formatted character string to a datetime, General Rules, 5
 fn (t DatetimeTemplate) is_deterministic(to Type) bool {
@@ -39,7 +39,7 @@ fn (t DatetimeTemplate) is_deterministic(to Type) bool {
 }
 
 // match_string returns the string of each part of the template in s, or none if
-// s doesn't match the regular expression of the template. A delimited field
+// s does not match the regular expression of the template. A delimited field
 // can have from 1 digit up to its maximum field length (a time zone hour is a
 // sign and up to 2 digits), and the longest that matches is used. A digit is
 // 0 to 9.
@@ -247,11 +247,12 @@ fn days_in_month(month int, year int) int {
 	return if month in [4, 6, 9, 11] { 30 } else { 31 }
 }
 
-// rounded_year is the year of an RR (or RRRR with fewer than 4 digits), using
-// the current year for the digits that are missing (IV096). With 1 or 2 digits,
-// it's the nearest year that ends with them (up to 50 years before the current
-// year, or 49 after it). With 3 digits, the first digit is from the current
-// year, like YYY.
+// rounded_year is the year of an RR (or RRRR with fewer than 4 digits). It
+// uses the current year for the digits that are missing (IV096):
+//
+// - With 1 or 2 digits, it is the nearest year that ends with them (a maximum
+//   of 50 years before the current year, or 49 after it).
+// - With 3 digits, the first digit is from the current year, like YYY.
 //
 // ISO/IEC 9075-2:2023, 9.51, Converting a formatted character string to a datetime, General Rules, 6.b
 fn rounded_year(current_year int, digits string) int {

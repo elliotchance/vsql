@@ -32,15 +32,15 @@ type CastFunc = fn (conn &Connection, v Value, to Type) !Value
 // The conversion is the same as when a column of that type stores the value. It
 // returns an error if a column of that type cannot store the value.
 pub fn (mut conn Connection) store_assignment(v Value, to Type) !Value {
-	// This isn't part of a statement, so it has its own statement timestamp
-	// (for the date of a TIME that's converted to a TIMESTAMP).
+	// This is not part of a statement, so it has its own statement timestamp
+	// (for the date of a TIME that vsql converts to a TIMESTAMP).
 	conn.set_statement_timestamp()
 
 	return cast(mut conn, 'for store assignment', v, to)
 }
 
-// cast converts v to the type t by the rules of a store assignment, which are
-// also used for a CAST of most of the supported types.
+// cast converts v to the type t with the rules of a store assignment. A CAST
+// also uses these rules for most types.
 //
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 1-3
 fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
@@ -56,14 +56,14 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 			return v
 		}
 
-		// - GR 3.a.ii and 3.a.iii. The indicator of a host parameter (or a host
-		// variable) is checked by the module, before the statement is executed
-		// (see bind_parameters).
+		// - GR 3.a.ii and 3.a.iii. The module checks the indicator of a host
+		// parameter (or a host variable) before the statement runs (see
+		// bind_parameters).
 	}
 
-	// A large value (see LargeValue) that's already of type T keeps its
-	// reference, so that it isn't read and written again, such as when another
-	// column of the row is updated.
+	// A large value (see LargeValue) that is already of type T keeps its
+	// reference. Thus vsql does not read and write it again, such as when an
+	// UPDATE changes a different column of the row.
 	if v.is_large && v.typ.typ == t.typ && v.typ.size == t.size {
 		return v
 	}
@@ -84,8 +84,8 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 		}
 		.is_numeric, .is_decimal, .is_smallint, .is_integer, .is_bigint, .is_real,
 		.is_double_precision {
-			// - GR 3.b.xv. A number. Infinity and NaN aren't numbers, so they're
-			// out of range (see check_finite).
+			// - GR 3.b.xv. A number. Infinity and NaN are not numbers, so they
+			// are out of range (see check_finite).
 			check_finite(v)!
 
 			// - GR 3.b.xv.1. V is already of the type of T.
@@ -93,9 +93,9 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 				return v
 			}
 
-			// - GR 3.b.xv.2 and 3.b.xv.3. V is rounded or truncated to the type of
-			// T (an exact numeric is truncated), or it's 22003 (numeric value out of
-			// range). Both cases are handled by cast_numeric.
+			// - GR 3.b.xv.2 and 3.b.xv.3. cast_numeric rounds or truncates V to
+			// the type of T (it truncates an exact numeric), or returns a 22003
+			// error (numeric value out of range).
 			if v.typ.typ.is_string() {
 				return cast_character_to_number(mut conn, v, t)
 			}
@@ -120,34 +120,36 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 				return v
 			}
 
-			// - GR 3.b.xvi.2.B. Otherwise, V is rounded or truncated to the type of T
-			// (the fractional seconds are truncated).
+			// - GR 3.b.xvi.2.B. If not, truncate V to the type of T (the
+			// fraction of the seconds).
 			//
-			// I'm going to assume this also leaves open the opportunity to cast
-			// between different types like DATE to TIMESTAMP.
+			// A store assignment has the same kind of datetime (see
+			// check_assignable). But a CAST also uses this function, and it can
+			// convert between kinds, such as DATE to TIMESTAMP. cast_datetime
+			// does those conversions.
 			return cast_datetime(conn, v, t)
 
-			// - GR 3.b.xvi.2.C. A datetime field overflow isn't possible right now
-			// since the range is already validated at the time the timestamp is
-			// created.
+			// - GR 3.b.xvi.2.C. A datetime field overflow is not possible, because
+			// all datetimes are in the range of all datetime types.
 		}
 		.is_decfloat {
-			// - GR 3.b.xv. A DECFLOAT is rounded to its precision, or it's 22003
-			// (numeric value out of range) if its exponent is too large or small.
+			// - GR 3.b.xv. vsql rounds a DECFLOAT to its precision. If the
+			// exponent is too large or too small, the error is 22003 (numeric
+			// value out of range).
 			return cast_to_decfloat(v, t)
 		}
 		.is_interval_year_month, .is_interval_day_time {
-			// - GR 3.b.xvii. An interval is set to V, after the fields after the end
-			// field of T are removed. It's 22015 (interval field overflow) if V
-			// doesn't fit in the leading precision of T.
+			// - GR 3.b.xvii. Set the interval to V, without the fields after the
+			// end field of T. If V does not fit in the leading precision of T,
+			// the error is 22015 (interval field overflow).
 			return cast_interval(v, t)
 		}
 		.is_boolean {
-			// - GR 3.b.xviii. A BOOLEAN is set to V.
+			// - GR 3.b.xviii. Set a BOOLEAN to V.
 			//
-			// This seems oddly ambigious to me, they don't specify that the value
-			// it's coming from must also be a BOOLEAN, so for now we must assume this
-			// is not permitted.
+			// vsql assigns only a BOOLEAN to a BOOLEAN (Syntax Rule 3, see
+			// check_assignable). A CAST can also cast a character string (see
+			// cast_character_to_boolean). Other types are a 42846 error.
 			if v.typ.typ == .is_boolean {
 				return v
 			}
@@ -163,14 +165,15 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 
 // cast_character is the store assignment of v to a CHARACTER(L) t, see cast.
 fn cast_character(v Value, t Type) !Value {
-	// - GR 3.b.i. A CHARACTER(L) is set to V when it has L characters.
+	// - GR 3.b.i. Set a CHARACTER(L) to V when V has L characters.
 	//
-	// It doesn't state that the destination needs to also be a
-	// character-type. This is what allows any string representation (for
-	// example numbers) to be converted to a string, provided they still fit
-	// all the same requirements.
-	// The characters are only counted, rather than decoded with runes()
-	// (which needs 4 bytes for each byte of s), unless it's too long.
+	// A CAST also uses this function, so V can be a different type, such as a
+	// number. cast_character_source makes the string of V, and then the same
+	// rules apply.
+	//
+	// vsql only counts the characters. It does not decode them with runes()
+	// (which needs 4 bytes for each byte of s), if the string is not too
+	// long.
 	l := t.size
 	s := cast_character_source(v, l)
 	if t.octets {
@@ -184,18 +187,18 @@ fn cast_character(v Value, t Type) !Value {
 
 	// - GR 3.b.ii. V is longer than L:
 	if m > l {
-		// - GR 3.b.ii.1. It's truncated if the extra characters are all
-		// <truncating whitespace>.
+		// - GR 3.b.ii.1. If the extra characters are all
+		// <truncating whitespace>, remove them.
 		chars := s.runes()
 		if chars[l..].all(is_truncating_whitespace(it)) {
 			return new_character_value(chars[..l].string())
 		}
 
-		// - GR 3.b.ii.2. Otherwise, it's 22001 (string data, right
+		// - GR 3.b.ii.2. If not, the error is 22001 (string data, right
 		// truncation).
 		return sqlstate_22001(t)
 	} else {
-		// - GR 3.b.iii. V is shorter than L, so it's padded with spaces.
+		// - GR 3.b.iii. V is shorter than L, so add spaces to fill it.
 		pad := strings.repeat(` `, l - m)
 		return new_character_value(s + pad)
 	}
@@ -204,14 +207,15 @@ fn cast_character(v Value, t Type) !Value {
 // cast_varchar is the store assignment of v to a CHARACTER VARYING(L) t, see
 // cast.
 fn cast_varchar(v Value, t Type) !Value {
-	// - GR 3.b.iv. A CHARACTER VARYING(L) is set to V when it isn't longer
-	// than L.
+	// - GR 3.b.iv. Set a CHARACTER VARYING(L) to V when V is not longer than
+	// L.
 	//
-	// See note above about using v.str() instead of string_value().
+	// Like for CHARACTER, V can be a different type (see
+	// cast_character_source).
 	//
 	// A CHARACTER VARYING without a length (such as the declared type of an
-	// expression) has no maximum length. Like CHARACTER, the characters
-	// are only decoded when it's too long.
+	// expression) has no maximum length. Like for CHARACTER, vsql decodes the
+	// characters only when the string is too long.
 	l := t.size
 	s := cast_character_source(v, l)
 	if t.octets {
@@ -225,24 +229,25 @@ fn cast_varchar(v Value, t Type) !Value {
 	// - GR 3.b.v. V is longer than L:
 	chars := s.runes()
 	if chars[l..].all(is_truncating_whitespace(it)) {
-		// - GR 3.b.v.1. It's truncated if the extra characters are all
-		// <truncating whitespace>.
+		// - GR 3.b.v.1. If the extra characters are all
+		// <truncating whitespace>, remove them.
 		return new_varchar_value(chars[..l].string())
 	}
 
-	// - GR 3.b.v.2. Otherwise, it's 22001 (string data, right truncation).
+	// - GR 3.b.v.2. If not, the error is 22001 (string data, right
+	// truncation).
 	return sqlstate_22001(t)
 }
 
 // cast_binary is the store assignment of v to a BINARY(L), BINARY VARYING(L) or
 // BINARY LARGE OBJECT(L) t, see cast.
 fn cast_binary(v Value, t Type) !Value {
-	// - GR 3.b.viii-3.b.xiv. A binary string is set to V when it's not
-	// longer than L (a BINARY LARGE OBJECT without a length has the maximum
-	// length). If V is longer, it's truncated if the extra octets are all
-	// X'00', otherwise it's 22001 (string data, right truncation). A BINARY
-	// that's shorter than L is padded with X'00'. A BINARY has a fixed
-	// length, and the others have a maximum length.
+	// - GR 3.b.viii-3.b.xiv. Set a binary string to V when V is not longer
+	// than L (a BINARY LARGE OBJECT without a length has the maximum length).
+	// If V is longer, remove the extra octets if all of them are X'00'. If
+	// not, the error is 22001 (string data, right truncation). Add X'00' to a
+	// BINARY that is shorter than L. A BINARY has a fixed length, and the
+	// other types have a maximum length.
 	//
 	// ISO/IEC 9075-1:2023, 4.6.3.3, Binary string types
 	// ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 21, 21.a, 21.b and 21.c
@@ -268,11 +273,13 @@ fn cast_binary(v Value, t Type) !Value {
 // cast_clob is the store assignment of v to a CHARACTER LARGE OBJECT(L) t, see
 // cast.
 fn cast_clob(v Value, t Type) !Value {
-	// - GR 3.b.vi. A CHARACTER LARGE OBJECT(L) is set to V when it isn't
-	// longer than L, which is its maximum length.
+	// - GR 3.b.vi. Set a CHARACTER LARGE OBJECT(L) to V when V is not longer
+	// than L, which is its maximum length.
 	//
-	// ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 16.a.iii A CHARACTER LARGE OBJECT without a length (a size of
-	// 0) has the maximum length, which is longer than any row.
+	// A CHARACTER LARGE OBJECT without a length (a size of 0) has the maximum
+	// length, which is longer than all rows.
+	//
+	// ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 16.a.iii
 	l := t.size
 	s := cast_character_source(v, l)
 	if t.octets {
@@ -286,12 +293,13 @@ fn cast_clob(v Value, t Type) !Value {
 	// - GR 3.b.vii. V is longer than L:
 	chars := s.runes()
 	if chars[l..].all(is_truncating_whitespace(it)) {
-		// - GR 3.b.vii.1. It's truncated if the extra characters are all
-		// <truncating whitespace>.
+		// - GR 3.b.vii.1. If the extra characters are all
+		// <truncating whitespace>, remove them.
 		return new_clob_value(chars[..l].string())
 	}
 
-	// - GR 3.b.vii.2. Otherwise, it's 22001 (string data, right truncation).
+	// - GR 3.b.vii.2. If not, the error is 22001 (string data, right
+	// truncation).
 	return sqlstate_22001(t)
 }
 
@@ -329,9 +337,9 @@ fn cast_character_source(v Value, l int) string {
 }
 
 // exact_character_string is the string of an exact number (such as "-0.5") for
-// a character string of length l (0 for no maximum). The shortest literal
-// wouldn't have the 0 before the period (such as "-.5"), but vsql keeps it
-// unless that's the only way the number fits in l characters.
+// a character string of length l (0 for no maximum). The shortest literal does
+// not have the 0 before the period (such as "-.5"). vsql keeps the 0, if the
+// number still fits in l characters.
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.a.i and 12.a.i
 fn exact_character_string(s string, l int) string {
@@ -347,11 +355,12 @@ fn exact_character_string(s string, l int) string {
 	return s
 }
 
-// approximate_character_string converts the shortest representation of an
-// approximate number (such as "-123.0" or "1.234567e+06") to the form of a cast
-// to a character string: one non-zero digit, a period, an unsigned integer and
-// an exponent (such as "-1.23E2" or "1.234567E6"). The period is always required,
-// so one is "1.0E0". Zero is "0E0", which has no sign even if it's negative.
+// approximate_character_string converts the shortest text of an approximate
+// number (such as "-123.0" or "1.234567e+06") to the format of a CAST to a
+// character string. This is one digit that is not zero, a period, an unsigned
+// integer and an exponent (such as "-1.23E2" or "1.234567E6"). There is always
+// a period, so one is "1.0E0". Zero is "0E0", which has no sign, also when it
+// is negative.
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.b and 12.b
 fn approximate_character_string(shortest string) string {
@@ -405,12 +414,12 @@ fn cast_datetime(conn Connection, v Value, t Type) !Value {
 	return sqlstate_42846(v.typ, t)
 }
 
-// check_store_assignment returns an error if a value can't be assigned to a
-// column. Unlike CAST, a character string can't be assigned to a number, or a
-// number to a character string.
+// check_store_assignment returns an error if vsql cannot assign a value to a
+// column. This is different from CAST: vsql does not assign a character string
+// to a number, or a number to a character string.
 //
-// A datetime can only be assigned to the same kind of datetime (4.6.2): both
-// DATE, both TIME or both TIMESTAMP (with or without a time zone).
+// vsql assigns a datetime only to the same kind of datetime (4.6.2): both DATE,
+// both TIME or both TIMESTAMP (with or without a time zone).
 //
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, Syntax Rules, 3
 fn check_store_assignment(v Value, t Type) ! {
@@ -421,16 +430,16 @@ fn check_store_assignment(v Value, t Type) ! {
 	check_assignable(v.typ, t)!
 }
 
-// check_assignable returns an error if a value of type from can't be assigned
-// to t, regardless of the value.
+// check_assignable returns an error if vsql cannot assign a value of type from
+// to t, for all values.
 fn check_assignable(from Type, t Type) ! {
 	if (from.typ.is_string() && t.typ.is_number()) || (from.typ.is_number() && t.typ.is_string()) {
 		return sqlstate_42846(from, t)
 	}
 
-	// A binary string, a DECFLOAT and an interval can only be assigned from their
-	// own kind of type (a DECFLOAT from any number), until the casts between
-	// them and other types are supported.
+	// vsql assigns to a binary string, a DECFLOAT or an interval only from its
+	// own kind of type (to a DECFLOAT from all numbers). This stays until
+	// vsql has the casts between them and other types.
 	if from.typ.is_binary_string() != t.typ.is_binary_string()
 		|| (t.typ == .is_decfloat && !from.typ.is_number() && from.typ != .is_decfloat)
 		|| (from.typ == .is_decfloat && !t.typ.is_number() && t.typ != .is_decfloat)
@@ -455,15 +464,15 @@ fn check_assignable(from Type, t Type) ! {
 }
 
 // cast_character_to_number casts a character string to a number (ISO/IEC
-// 9075-2:2023, 6.13, General Rules, 8.b and 9.b). Leading and trailing
-// <truncating whitespace> is removed, and what's left must be a <signed numeric
-// literal>.
+// 9075-2:2023, 6.13, General Rules, 8.b and 9.b). It removes the
+// <truncating whitespace> at the start and end. The remaining string must be a
+// <signed numeric literal>.
 //
-// The cast is then the same as casting that literal. So an approximate literal
-// is a DOUBLE PRECISION first, even if the target is exact, and one that's too
-// large for a DOUBLE PRECISION (such as '1e309') raises 22003 (numeric value
-// out of range) rather than becoming infinity, whatever the target. One that's
-// too small becomes zero.
+// Then the cast is the same as a cast of that literal. Thus an approximate
+// literal is first a DOUBLE PRECISION, also if the target is exact. If it is
+// too large for a DOUBLE PRECISION (such as '1e309'), the error is 22003
+// (numeric value out of range) for all targets. It does not become infinity. If
+// it is too small, it becomes zero.
 //
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 30 and General Rules, 5
 fn cast_character_to_number(mut conn Connection, v Value, t Type) !Value {
@@ -528,18 +537,18 @@ fn numeric_literal_kind(s string) NumericLiteralKind {
 }
 
 fn cast_numeric(mut _ Connection, v Value, t Type) !Value {
-	// It would be more efficient to build a matrix of every combination, but for
-	// now it's easier to convert to a lossless number then the final destination
-	// type.
+	// A table of all of the combinations is faster. But it is simpler to
+	// convert to a number that keeps all of the digits first, and then to the
+	// target type.
 
-	// A boolean or datetime can't be cast to a number.
+	// A CAST of a boolean or datetime to a number is not possible.
 	//
 	// ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 7
 	if v.typ.typ == .is_boolean || v.typ.typ.is_datetime() {
 		return sqlstate_42846(v.typ, t)
 	}
 
-	// An integer to an integer doesn't need a Numeric, which is much slower.
+	// An integer to an integer does not need a Numeric, which is much slower.
 	if v.typ.typ in [.is_smallint, .is_integer, .is_bigint] {
 		x := v.int_value()
 		match t.typ {
@@ -605,11 +614,12 @@ fn cast_numeric(mut _ Connection, v Value, t Type) !Value {
 		.is_numeric, .is_decimal {
 			mut numeric_value := v.as_numeric()!
 
-			// We must not lose any significant figures. A NUMERIC/DECIMAL without a
-			// precision has the maximum precision. We can't trust the size of the
-			// existing number as all the digits may not be used.
-			// A zero integer part (such as 0.5) uses no integer digits, so it
-			// fits in a NUMERIC(p,p).
+			// The value must not lose significant digits. A NUMERIC or DECIMAL
+			// without a precision has the maximum precision. vsql counts the
+			// digits of the value, not its size, because the value possibly
+			// does not use all of the digits of its size. A zero integer part
+			// (such as 0.5) uses no integer digits, so it fits in a
+			// NUMERIC(p,p).
 			parts := numeric_value.str().split('.')
 			if parts[0].trim_left('-').trim_left('0').len > t.numeric_precision() - t.scale {
 				// numeric value out of range
@@ -631,8 +641,8 @@ fn cast_numeric(mut _ Connection, v Value, t Type) !Value {
 	return sqlstate_42846(v.typ, t)
 }
 
-// cast_to_decfloat converts a number to a DECFLOAT, rounding it to the
-// precision of t, or it's out of range.
+// cast_to_decfloat converts a number to a DECFLOAT, and rounds it to the
+// precision of t. If the number is out of range, it returns an error.
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 10.a
 fn cast_to_decfloat(v Value, t Type) !Value {
@@ -812,10 +822,11 @@ fn check_numeric_range(x Numeric, typ SQLType) ! {
 }
 
 // store_octets assigns the string s to a CHARACTER(L OCTETS), CHARACTER
-// VARYING(L OCTETS) or CHARACTER LARGE OBJECT(L OCTETS), which is the same as for a length in characters, except
-// that the length of s is in octets (UTF-8 bytes). A string that's too long can
-// only lose spaces, which are one octet each, so it's never cut in the middle of
-// a character. A CHARACTER is padded with spaces to L octets.
+// VARYING(L OCTETS) or CHARACTER LARGE OBJECT(L OCTETS). This is the same as
+// for a length in characters, but the length of s is in octets (UTF-8 bytes).
+// A string that is too long can lose only spaces, which are one octet each.
+// Thus vsql never removes part of a character. vsql adds spaces to a
+// CHARACTER to fill L octets.
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 16.b.i, 16.b.ii and 16.b.iii
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 3.b.i to 3.b.vii

@@ -24,8 +24,8 @@ enum TemplatePartKind {
 }
 
 // A DatetimeTemplatePart is a <datetime template part>: a <datetime template
-// field> or a <datetime template delimiter>, as it's written (such as "YYYY" or
-// "-").
+// field> or a <datetime template delimiter>, as it is in the template (such as
+// "YYYY" or "-").
 struct DatetimeTemplatePart {
 	kind TemplatePartKind
 	text string
@@ -36,9 +36,9 @@ struct DatetimeTemplate {
 	parts []DatetimeTemplatePart
 }
 
-// datetime_template_fields are the <datetime template field>s, longest first so
-// that "YYYY" isn't read as "YY" followed by "YY", and "HH24" isn't read as
-// "HH" followed by "24".
+// datetime_template_fields are the <datetime template field>s, longest first.
+// Thus vsql does not read "YYYY" as "YY" and "YY", or "HH24" as "HH" and
+// "24".
 //
 // ISO/IEC 9075-2:2023, 9.52, Datetime templates, Format
 const datetime_template_fields = [
@@ -93,9 +93,9 @@ const datetime_template_names = {
 	.time_zone_minute:     'time zone minute'
 }
 
-// parse_datetime_template checks the Syntax Rules that don't depend on the
-// datetime type (see check_type for the rest). The fields are upper case, as
-// they are in the Format.
+// parse_datetime_template checks the Syntax Rules that do not depend on the
+// datetime type (see check_type for the other rules). The fields are upper
+// case, as they are in the Format.
 //
 // ISO/IEC 9075-2:2023, 9.52, Datetime templates, Syntax Rules, 2 to 11
 fn parse_datetime_template(text string) !DatetimeTemplate {
@@ -182,7 +182,7 @@ fn (t DatetimeTemplate) features() []string {
 	return features
 }
 
-// check_type checks the fields that can be used with a datetime type.
+// check_type makes sure that the fields are permitted for a datetime type.
 //
 // ISO/IEC 9075-2:2023, 9.52, Datetime templates, Syntax Rules, 12
 fn (t DatetimeTemplate) check_type(typ Type) ! {
@@ -220,8 +220,8 @@ fn (t DatetimeTemplate) is_left_delimited(i int) bool {
 		|| t.parts[i - 1].kind in [.delimiter, .am_pm]
 }
 
-// is_right_delimited is true if part i is the last field, an am/pm, or is
-// followed by a delimiter, am/pm or time zone hour.
+// is_right_delimited is true if part i is the last field or an am/pm. It is
+// also true if a delimiter, am/pm or time zone hour comes after part i.
 //
 // ISO/IEC 9075-2:2023, 9.52, Datetime templates, Syntax Rules, 14
 fn (t DatetimeTemplate) is_right_delimited(i int) bool {
@@ -234,9 +234,9 @@ fn (t DatetimeTemplate) is_right_delimited(i int) bool {
 		|| (i + 1 < t.parts.len && t.parts[i + 1].kind in [.delimiter, .am_pm, .time_zone_hour])
 }
 
-// is_delimited is true if part i is both left- and right-delimited, so it can
-// be shorter than its maximum field length in a string that's cast to a
-// datetime.
+// is_delimited is true if part i is left-delimited and right-delimited. Then,
+// in a string that a CAST changes to a datetime, the field can be shorter than
+// its maximum field length.
 //
 // ISO/IEC 9075-2:2023, 9.52, Datetime templates, Syntax Rules, 15
 fn (t DatetimeTemplate) is_delimited(i int) bool {
@@ -255,7 +255,7 @@ fn (t DatetimeTemplate) max_field_length(i int) int {
 	}
 }
 
-// max_template_length is the length of every value that's formatted with the
+// max_template_length is the length of each value that vsql formats with the
 // template.
 //
 // ISO/IEC 9075-2:2023, 9.52, Datetime templates, Syntax Rules, 17
@@ -282,9 +282,9 @@ fn (t DatetimeTemplate) min_field_length(i int) int {
 	return 1
 }
 
-// min_template_length is the shortest string that can be cast to a datetime
-// with the template, which is also the shortest character string type that a
-// datetime can be cast to with it.
+// min_template_length is the length of the shortest string that a CAST to a
+// datetime with the template can accept. A CAST of a datetime with the template
+// also needs a character string type of this length or more.
 //
 // ISO/IEC 9075-2:2023, 9.52, Datetime templates, Syntax Rules, 19
 fn (t DatetimeTemplate) min_template_length() int {

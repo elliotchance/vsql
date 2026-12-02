@@ -1,8 +1,8 @@
 module vsql
 
-// The algorithm for Normalization Form C (NFC), from Unicode Standard Annex #15.
-// The tables are in unicode_tables.v. A syllable of Hangul has no table: its
-// mappings are calculated from these (Unicode Standard, 3.12).
+// The algorithm for Normalization Form C (NFC), from Unicode Standard
+// Annex #15. The tables are in unicode_tables.v. A syllable of Hangul has no
+// table. vsql calculates its mappings (Unicode Standard, 3.12).
 
 const hangul_s_base = rune(0xAC00)
 const hangul_l_base = rune(0x1100)
@@ -16,8 +16,9 @@ const hangul_s_count = hangul_l_count * hangul_n_count
 
 // normalize_nfc returns the NFC form of a string.
 fn normalize_nfc(s string) string {
-	// Everything below U+0300 is already NFC and can't combine with what's before
-	// it. In UTF-8 that's every lead byte below 0xCC.
+	// All code points below U+0300 are already NFC, and they cannot combine
+	// with the code point before them. In UTF-8, these have a lead byte below
+	// 0xCC.
 	if s.bytes().all(it < 0xCC) {
 		return s
 	}
@@ -53,8 +54,9 @@ fn decompose_canonical(r rune, mut out []rune) {
 	}
 }
 
-// reorder_canonical puts each run of combining marks in the order of their
-// combining classes. Marks of the same class must stay in the same order.
+// reorder_canonical puts each sequence of marks that combine in the order of
+// their canonical combining classes. Marks of the same class must stay in the
+// same order.
 fn reorder_canonical(mut runes []rune) {
 	for i in 1 .. runes.len {
 		r := runes[i]
@@ -68,11 +70,12 @@ fn reorder_canonical(mut runes []rune) {
 	}
 }
 
-// compose_canonical replaces each code point with the composite it forms with the
-// last starter (a code point of class zero), unless it's blocked by what's between
-// them. The marks are in order, so only the last one that's left can block it: it
-// does when it's of the same class or higher, which includes this code point being
-// a starter itself.
+// compose_canonical replaces each code point with the composite that it makes
+// with the last starter (a code point of class zero). This does not occur if
+// the code points between them block it. The marks are in order, so only the
+// last remaining mark can block it. It blocks the code point if its class is
+// the same or higher. This is also true when the code point itself is a
+// starter.
 fn compose_canonical(runes []rune) []rune {
 	mut out := []rune{cap: runes.len}
 	mut starter := -1
@@ -114,13 +117,14 @@ fn unicode_composite(a rune, b rune) ?rune {
 	return rune(entry)
 }
 
-// unicode_combining_class returns the canonical combining class of a code point.
+// unicode_combining_class returns the canonical combining class of a code
+// point.
 fn unicode_combining_class(r rune) int {
 	return int(unicode_table_lookup(unicode_combining_classes, u64(r), 8) or { 0 })
 }
 
 // unicode_table_lookup finds the entry with a key (entry >> shift) in a sorted
-// table and returns what's left of the entry.
+// table, and returns the remaining part of the entry.
 fn unicode_table_lookup(table []u64, key u64, shift int) ?u64 {
 	mut low := 0
 	mut high := table.len

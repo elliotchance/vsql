@@ -361,7 +361,7 @@ class AppPage:
 
     @property
     def history_search(self):
-        return self.page.locator('input.history-search')
+        return self.page.locator('input.history-search:not(.function-search)')
 
     def catalog_tabs(self, catalog):
         """catalog_tabs are the tabs of a file in the sidebar."""
@@ -385,6 +385,18 @@ class AppPage:
         """history_entries are the queries shown in the popup, the latest
         first."""
         return self.history.locator('li:not([hidden]) button')
+
+    # The functions (see test_functions.py).
+
+    @property
+    def functions_button(self):
+        return self.page.locator('button.show-functions')
+
+    @property
+    def functions(self):
+        """functions are the functions shown in the popup that match the
+        search."""
+        return self.page.locator('dialog.functions .function-list li:not([hidden]) button')
 
     # Changing the rows of an editable result (see test_edit.py).
 

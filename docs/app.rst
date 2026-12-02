@@ -248,6 +248,28 @@ running it. Both can be searched, in the SQL and its outcome.
 The last 100 queries of each tab are kept, and the history of a tab is removed
 when the tab is closed.
 
+Functions
+---------
+
+**Functions** in a query tab shows every function that can be called in its
+file, from ``VSQL.FUNCTIONS`` and ``VSQL.FUNCTION_PARAMETERS`` (see
+:doc:`vsql-schema`). Each one shows its parameters
+(with their names and types), its category (as in :doc:`functions`), what it
+returns and a short description, and its long description when the pointer is
+over it. The functions that can return a different result for the same
+arguments, such as ``NOW``, say they're not deterministic. There's a line for
+each overload of a function, such as ``ACOSH`` of a ``DOUBLE PRECISION`` and of
+a ``DECFLOAT``. The rest of the arguments of a function such as ``CONCAT`` are
+shown as ``...``, and a function that's part of the SQL grammar, such as
+``SUBSTRING``, only shows its name.
+
+The functions can be shown for one category (or **All**), each with how many
+of its functions match the search, and searched as it's typed, in all of that. Choosing one puts
+an empty call to it, such as ``CBRT()``, in the SQL where the cursor is
+(replacing what's selected), without running it. The cursor is after the
+``(``, to type the arguments. A function that's part of the SQL grammar, such
+as ``CURRENT_DATE``, is only its name, with the cursor after it.
+
 What the App Keeps in a File
 ----------------------------
 

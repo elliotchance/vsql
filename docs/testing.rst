@@ -929,6 +929,8 @@ The faults are:
      - Copying a committed statement from the write-ahead log into the database file (including when it's recovered).
    * - ``constraint_index``
      - A new table doesn't get the indexes of its constraints, like a table from an older version of vsql. This isn't an error.
+   * - ``empty_leaf``
+     - A leaf page of the B-tree that's left without objects is kept, like vsql before v1.7.18. This isn't an error.
    * - ``isolation_end``
      - Ending the isolation block of an operation on the file, which removes the rows that were deleted outside of a transaction.
    * - ``isolation_lock``

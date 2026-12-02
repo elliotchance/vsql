@@ -670,6 +670,10 @@ fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
 // the pages above it don't change. The pages of different parents aren't
 // packed together.
 //
+// A leaf page without objects is freed as well. vsql before v1.7.18 kept them in
+// the B-tree (see store_leaf). It starts at the key of its pointer in the
+// parent, since it has no first key.
+//
 // It stops at the first page with a key that's not less than end (unless end is
 // empty), or after reading about max_pages leaf pages. It returns the number of
 // leaf pages that it read, true if it reached the end, or otherwise the key
@@ -698,6 +702,15 @@ fn (mut p Btree) pack_leaves(start []u8, end []u8, max_pages int, owner string, 
 		mut split := false
 		mut reached_end := false
 		read++
+		if left.used == page_header_size {
+			// The keys of the page are now found in the page before it, or the
+			// first page of the parent, so it carries on from the same key.
+			left_key := parent[positions.last()].key
+			objects.count_read(owner, left_key)
+			objects.count_freed(owner, left_key)
+			p.free_path(path)!
+			continue
+		}
 		objects.count_read(owner, left.object_key(0))
 		for i in positions.last() + 1 .. parent.len {
 			if read >= max_pages {
@@ -708,15 +721,16 @@ fn (mut p Btree) pack_leaves(start []u8, end []u8, max_pages int, owner string, 
 			right_number := page_pointer(parent[i])
 			right := (p.pager.read_page(right_number)!).objects()
 			read++
-			objects.count_read(owner, right[0].key)
-			if end.len > 0 && compare_bytes(right[0].key, end) >= 0 {
+			right_key := if right.len > 0 { right[0].key } else { parent[i].key }
+			objects.count_read(owner, right_key)
+			if end.len > 0 && compare_bytes(right_key, end) >= 0 {
 				reached_end = true
 				break
 			}
 			moved := p.move_objects(mut left, right)!
 			changed = changed || moved > 0
 			if moved == right.len {
-				objects.count_freed(owner, right[0].key)
+				objects.count_freed(owner, right_key)
 				mut right_path := parent_path.clone()
 				right_path << right_number
 				p.free_path(right_path)!
@@ -866,8 +880,9 @@ fn (mut p Btree) shrink(max_pages int) !(int, bool) {
 
 // move_page copies the page from one page number to another (a free page), and
 // changes the pointer to it in its parent, which is found by searching for the
-// first key of the page (or the root page in the header). No other page refers
-// to a page by its number. The page that it was in must then be removed.
+// first key of the page (or the root page in the header), or with parent_of for
+// a leaf page without objects. No other page refers to a page by its number.
+// The page that it was in must then be removed.
 fn (mut p Btree) move_page(from int, to int) ! {
 	page := p.pager.fetch_page(from)!
 	p.store_page(to, page)!
@@ -875,8 +890,13 @@ fn (mut p Btree) move_page(from int, to int) ! {
 		return p.pager.set_root_page(to)
 	}
 
-	path, _ := p.search_page(page.object_key(0))!
-	parent_number := path[path.index(from) - 1]
+	mut parent_number := 0
+	if page.used == page_header_size {
+		parent_number = p.parent_of(from)!
+	} else {
+		path, _ := p.search_page(page.object_key(0))!
+		parent_number = path[path.index(from) - 1]
+	}
 	mut parent := p.pager.fetch_page(parent_number)!
 	for object in parent.objects() {
 		if page_pointer(object) == from {
@@ -888,6 +908,27 @@ fn (mut p Btree) move_page(from int, to int) ! {
 		}
 	}
 	p.store_page(parent_number, parent)!
+}
+
+// parent_of is the page that points to a leaf page without objects (see
+// pack_leaves), which can't be found by searching for a key. The pages above the
+// leaf pages are read until it's found. The leaf pages are all at the same
+// depth, so only the first page that a page points to is read to find out if
+// they're leaf pages.
+fn (mut p Btree) parent_of(page_number int) !int {
+	mut pages := [p.pager.root_page()]
+	for pages.len > 0 {
+		number := pages.pop()
+		pointers := (p.pager.read_page(number)!).objects().map(page_pointer(it))
+		if page_number in pointers {
+			return number
+		}
+		if (p.pager.read_page(pointers[0])!).kind != kind_leaf {
+			pages << pointers
+		}
+	}
+
+	return sqlstate_xx001('page ${page_number} is not in the B-tree')
 }
 
 // vacuum_names has the schema and name of each object of a catalog (see

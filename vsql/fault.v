@@ -17,6 +17,9 @@ module vsql
 //   constraint_index:  a new table doesn't get the indexes of its constraints,
 //                      like a table from before indexes (see
 //                      build_constraint_indexes). This isn't an error.
+//   empty_leaf:        a leaf page that's left without objects is kept in the
+//                      B-tree, like vsql before v1.7.18 (see
+//                      Btree.store_leaf). This isn't an error.
 //   isolation_end:     ending the isolation block of an operation on the file,
 //                      which removes the rows that were deleted outside of a
 //                      transaction, see Storage.isolation_end.
@@ -50,9 +53,9 @@ module vsql
 //   wal_write:         writing a statement to the write-ahead log, before it's
 //                      committed.
 //   write_version:     the file needs a newer version of vsql to be changed.
-const fault_names = ['accept', 'checkpoint', 'constraint_index', 'isolation_end', 'isolation_lock',
-	'isolation_start', 'lock', 'lock_shared', 'open', 'read_header', 'read_page', 'recover',
-	'remove_log', 'session_shared', 'wal_bad_header', 'wal_bad_magic', 'wal_corrupt_frame',
+const fault_names = ['accept', 'checkpoint', 'constraint_index', 'empty_leaf', 'isolation_end',
+	'isolation_lock', 'isolation_start', 'lock', 'lock_shared', 'open', 'read_header', 'read_page',
+	'recover', 'remove_log', 'session_shared', 'wal_bad_header', 'wal_bad_magic', 'wal_corrupt_frame',
 	'wal_torn_frame', 'wal_unknown_frame', 'wal_write', 'write_version']
 
 struct FaultPoints {

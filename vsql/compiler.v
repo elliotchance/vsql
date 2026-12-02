@@ -1,98 +1,109 @@
 module vsql
 
-// The concept is described by ISO/IEC 9075-1:2023, 4.9.2, Determinism and
-// constraints.
+// The concept is in ISO/IEC 9075-1:2023, 4.9.2, Determinism and constraints.
 
+// A Compiler compiles the expressions of a statement into functions that
+// calculate their values for a row (see CompileResult). Its fields are the
+// state of the part of the statement that it compiles now.
 struct Compiler {
 	tables map[string]&Table
 	params map[string]Value @[required]
-	// in_sort_key is true when compiling the <sort key>s of an ORDER BY (see
-	// Identifier.compile).
+	// in_sort_key is true while it compiles the <sort key>s of an ORDER BY
+	// (see Identifier.compile).
 	in_sort_key bool
 mut:
 	conn &Connection @[required]
-	// context is used to describe the indetifier environment. For example, in an
-	// UPDATE statement we know the table we're operating on and so any
-	// identifiers have to be reoslved against that instead of just searching all
-	// tables.
+	// context is the table that a column name refers to, when the statement
+	// has only one table. Examples are the table of an UPDATE or of a CHECK. A
+	// qualified column name must then be a column of this table (see
+	// Identifier.compile_column).
 	context Identifier
-	// Untyped NULLs should be treated as this type.
+	// null_type is the type of an untyped NULL, such as the type of the column
+	// that an INSERT or UPDATE gives the NULL to.
 	null_type ?Type
 	// default_value is the default of the column that a DEFAULT is assigned to.
-	// A column without a default (or when it's not set) has a default of NULL.
+	// A column without a default (or when it is not set) has a default of
+	// NULL.
 	default_value ?&DefaultOption
-	// identity is the table when a DEFAULT is assigned to its identity column,
-	// so that it's the next value of the sequence of the column instead.
+	// identity is the table when a DEFAULT is assigned to its identity column.
+	// The DEFAULT is then the next value of the sequence of the column.
 	identity ?Table
-	// aggregates collects every aggregate function found while compiling an
-	// expression (such as both in "MIN(x) * AVG(x)") so that they can be
-	// calculated for each group before the expression is evaluated.
+	// aggregates are all of the aggregate functions of the expression that it
+	// compiles (such as the two in "MIN(x) * AVG(x)"). vsql calculates them for
+	// each group before it calculates the expression.
 	aggregates []AggregateFunction
-	// next_value_not_allowed is set to the clause being compiled (such as
-	// "WHERE") when it can't contain a NEXT VALUE FOR.
+	// next_value_not_allowed is the clause that it compiles (such as "WHERE"),
+	// when that clause cannot contain a NEXT VALUE FOR.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
 	next_value_not_allowed string
-	// case_operands is the fields of the case operand of each simple CASE that
-	// is being compiled (the innermost is last), see CaseOperand.
+	// case_operands are the fields of the case operand of each simple CASE
+	// that it compiles now (the innermost is last), see CaseOperand.
 	case_operands [][]CompileResult
-	// grouping_columns is set when compiling the select list of a grouped query.
-	// A column reference must then be one of these, unless it's in the argument
-	// of an aggregate function (in_aggregate).
+	// grouping_columns is set while it compiles the select list of a grouped
+	// query. A column reference must then be one of these columns, unless it
+	// is in the argument of an aggregate function (in_aggregate).
 	//
 	// ISO/IEC 9075-2:2023, 7.16, <query specification>, Conformance Rules, 3
 	grouping_columns ?[]Column
 	in_aggregate     bool
-	// recursive_refs counts the column references that have been compiled to a
-	// recursive column (see Column.recursive).
+	// recursive_refs is the number of the column references that it compiled
+	// to a recursive column (see Column.recursive).
 	recursive_refs int
-	// aggregated_columns collects the column references in the argument of the
-	// aggregate function being compiled, to find the query that it's an
-	// aggregate of (see aggregation_scope).
+	// aggregated_columns are the column references in the argument of the
+	// aggregate function that it compiles now. They show which query the
+	// function is an aggregate of (see aggregation_scope).
 	aggregated_columns []AggregatedColumn
-	// outer_references counts the outer references that have been compiled (see
-	// Identifier.compile_outer).
+	// outer_references is the number of the outer references that it compiled
+	// (see Identifier.compile_outer).
 	outer_references int
-	// aggregation_query is set when compiling a VALUES, which isn't a query
+	// aggregation_query is set while it compiles a VALUES, which is not a query
 	// specification, see values_aggregation_query.
 	aggregation_query ?int
-	// distinct is set when compiling the select list of a "SELECT DISTINCT".
+	// distinct is set while it compiles the select list of a "SELECT DISTINCT".
 	distinct bool
-	// distinct_columns is set when compiling an ORDER BY of a "SELECT DISTINCT".
+	// distinct_columns is set while it compiles the ORDER BY of a
+	// "SELECT DISTINCT".
 	// A column reference must then be one of these columns of the select list,
 	// unless the whole sort key is also in the select list.
 	//
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26.d
 	distinct_columns ?[]Column
-	// result_columns is set when compiling an ORDER BY, see set_result_columns.
+	// result_columns is set while it compiles an ORDER BY, see
+	// set_result_columns.
 	result_columns map[string][]ValueExpression
-	// uses_next_value is set when a NEXT VALUE FOR is compiled.
+	// uses_next_value is set when it compiles a NEXT VALUE FOR.
 	uses_next_value bool
-	// next_value_sort_keys are the select list items that a sort key refers to by
-	// name, and that use a NEXT VALUE FOR, see SequenceValuesOperation.
+	// next_value_sort_keys are the select list items that a sort key refers to
+	// by name, and that use a NEXT VALUE FOR, see SequenceValuesOperation.
 	next_value_sort_keys []ValueExpression
-	// restricted is set to what's being compiled (such as "a CHECK constraint")
-	// when it must be deterministic (see check_deterministic) and can't contain a
-	// subquery or a parameter. A CHECK on a column can only use that column,
-	// check_column. A generation expression can't use a generated column, and
-	// generation_column is the column it's for. The columns that a CHECK or a
-	// generation expression uses are collected in check_columns (see
-	// CheckConstraintDefinition.columns). Since a parameter can't be used, it
-	// also can't be in the <table contents source> of a <table definition>.
+	// restricted is the name of the part that it compiles (such as "a CHECK
+	// constraint"). It is set when that part must be deterministic (see
+	// check_deterministic) and cannot contain a subquery or a parameter.
+	//
+	// - A CHECK on a column can use only that column, check_column.
+	// - A generation expression cannot use a generated column.
+	//   generation_column is the column of the generation expression.
+	// - check_columns are the columns that a CHECK or a generation expression
+	//   uses (see CheckConstraintDefinition.columns).
+	//
+	// A parameter is not permitted, so it also cannot be in the
+	// <table contents source> of a <table definition>.
 	//
 	// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 4
 	restricted string
-	// retrospective is set while compiling the search condition of a CHECK, until
-	// it gets to something that isn't a <boolean value expression> that can be
-	// retrospectively deterministic (see compile_retrospective).
+	// retrospective is set while it compiles the search condition of a CHECK.
+	// It stops at a part that cannot be a retrospectively deterministic
+	// <boolean value expression> (see compile_retrospective).
 	retrospective     bool
 	check_column      string
 	generation_column string
 	check_columns     map[string]bool
-	// stored_definition is set when compiling a CHECK or generation expression of
-	// a table that's already defined. Its names were checked when it was defined,
-	// so a qualifier that doesn't have a schema or catalog must still be the table,
-	// whatever the current schema and catalog are now.
+	// stored_definition is set while it compiles a CHECK or generation
+	// expression of a table that is already defined. vsql checked its names
+	// when it defined the table. Thus, a qualifier that does not have a schema
+	// or catalog must still be the table, for all current schemas and
+	// catalogs.
 	//
 	// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 4
 	stored_definition bool
@@ -101,8 +112,8 @@ mut:
 // An AggregatedColumn is a column reference in the argument of an aggregate
 // function. scope is the subquery scope of the query that the column is from
 // (see Identifier.compile_outer), or -1 for a column of this query. ungrouped
-// is set for an outer reference that isn't a grouping column of its (grouped)
-// query.
+// is set for an outer reference that is not a grouping column of its
+// (grouped) query.
 struct AggregatedColumn {
 	scope     int
 	name      string
@@ -110,12 +121,14 @@ struct AggregatedColumn {
 }
 
 // aggregation_scope is the subquery scope of the query that the aggregate
-// function being compiled is an aggregate of, or -1 if it's of this query. It's
-// the innermost query of its column references, so only an aggregate function
-// of outer references is an aggregate of another query, such as the MAX in
-// "SELECT (SELECT MAX(t1.x) FROM t2) FROM t1". Any other outer reference must
-// still be a grouping column of its query. An aggregate function without any
-// column references is of this query, unless it's in a VALUES.
+// function is an aggregate of. It is -1 for an aggregate of this query. It
+// is the innermost query of the column references of the function. Thus, only
+// an aggregate function of outer references is an aggregate of a different
+// query, such as the MAX in "SELECT (SELECT MAX(t1.x) FROM t2) FROM t1".
+//
+// All other outer references must still be grouping columns of their query.
+// An aggregate function without column references is an aggregate of this
+// query, unless it is in a VALUES.
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 6 and 8
 fn (c Compiler) aggregation_scope() !int {
@@ -141,10 +154,11 @@ fn (c Compiler) aggregation_scope() !int {
 	return scope
 }
 
-// set_grouping_columns is called before compiling an ORDER BY. If the query
-// specification is a grouped table, a column of a sort key must be one of its
-// grouping columns. It's still grouped without a GROUP BY when it has a HAVING or
-// an aggregate function, and it doesn't have any grouping columns then.
+// set_grouping_columns sets grouping_columns before vsql compiles an ORDER BY.
+// If the query specification is a grouped table, a column of a sort key must
+// be one of its grouping columns. A query without a GROUP BY is also grouped
+// when it has a HAVING or an aggregate function. It then has no grouping
+// columns.
 fn (mut c Compiler) set_grouping_columns(body SimpleTable) ! {
 	if body !is QuerySpecification {
 		return
@@ -176,14 +190,14 @@ fn (mut c Compiler) set_grouping_columns(body SimpleTable) ! {
 	c.grouping_columns = columns
 }
 
-// check_deterministic returns an error if the expression (described by what)
-// is possibly non-deterministic and it's in a CHECK constraint or a generation
-// expression. Otherwise, the constraint could be satisfied when a row is
-// written but not later, or a generated column could have a different value if
-// the row was written again.
+// check_deterministic returns an error if the expression (what describes it)
+// is possibly not deterministic, and it is in a CHECK constraint or a
+// generation expression. If vsql permitted it, a row could satisfy the
+// constraint when vsql writes it, but not later. Or a generated column could
+// get a different value if vsql wrote the row again.
 //
-// A CHECK constraint only has to be retrospectively deterministic, so a
-// comparison with CURRENT_DATE can be allowed (see compile_retrospective).
+// A CHECK constraint must be only retrospectively deterministic, so it can
+// have a comparison with CURRENT_DATE (see compile_retrospective).
 //
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Syntax Rules, 5
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 10.d
@@ -197,8 +211,8 @@ fn (c Compiler) check_deterministic(what string) ! {
 }
 
 // check_deterministic returns an error if the potential source of
-// non-determinism (described by what) is in the query of a view with CHECK
-// OPTION that's being created (see check_view_deterministic).
+// non-determinism (what describes it) is in the query of a view with CHECK
+// OPTION that vsql creates now (see check_view_deterministic).
 //
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 20
 fn (conn &Connection) check_deterministic(what string) ! {
@@ -207,20 +221,24 @@ fn (conn &Connection) check_deterministic(what string) ! {
 	}
 }
 
-// is_nondeterministic_type is true for a type whose equal values can still be
-// different, so which one is kept by a DISTINCT, GROUP BY, UNION, EXCEPT or
-// INTERSECT isn't decided: a character string (such as 'a' and 'a ') or a
-// datetime with a time zone (the same time in two time zones). There are no
-// user-defined types (S023).
+// is_nondeterministic_type is true for a type that has values that are equal
+// but not the same. Thus, the standard does not say which of them a DISTINCT,
+// GROUP BY, UNION, EXCEPT or INTERSECT keeps. These types are:
+//
+// - A character string (such as 'a' and 'a ').
+// - A datetime with a time zone (the same time in two time zones).
+//
+// There are no user-defined types (S023).
 fn is_nondeterministic_type(t Type) bool {
 	return t.typ.is_string() || t.has_time_zone()
 }
 
 // compile_retrospective compiles the comparand Y of a retrospectively
-// deterministic comparison, such as "X < Y". Once it's true it stays true, since
-// time only moves forward. There are no intervals (F052), so it can't be Y + Z
-// or Y - Z. If it isn't exactly one of the functions, it's compiled the same as
-// any other comparand.
+// deterministic comparison, such as "X < Y". After the comparison is true, it
+// stays true, because time only moves forward. Y must be exactly
+// CURRENT_DATE, CURRENT_TIMESTAMP or LOCALTIMESTAMP. If it is not, vsql
+// compiles it the same as all other comparands. Thus, vsql does not accept the
+// forms with Y + Z and Y - Z yet.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7.c.ii
 fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !CompileResult {
@@ -240,22 +258,24 @@ fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !Compi
 	return e.compile(mut c)!
 }
 
-// check_comparison returns an error if values of the declared types left and
-// right can't be compared, or if the comparison isn't allowed in a CHECK
-// constraint (see check_time_zone_comparison). These are the pairs of types that
-// compare() has a rule for, where datetimes must also have the same primary
-// datetime fields. Checking the declared types once, rather than each pair of
-// values, means a predicate can stop at the first value that decides it without
-// the result depending on the order of the values.
+// check_comparison returns an error if vsql cannot compare values of the
+// declared types left and right. It also returns an error if a CHECK
+// constraint cannot have the comparison (see check_time_zone_comparison).
 //
-// null_parameter is true when either side is a dynamic parameter whose value is
-// NULL (see CompileResult). It compares with any type, as it did when each pair
-// of values was checked, so a prepared statement can still be described with a
-// NULL for each parameter whose type isn't known yet.
+// The types that vsql can compare are the pairs of types that compare() has a
+// rule for. Two datetimes must also have the same primary datetime fields.
+// vsql checks the declared types one time, not each pair of values. Thus, a
+// predicate can stop at the first value that gives its result, and the result
+// does not change with the order of the values.
+//
+// null_parameter is true when a side is a dynamic parameter with the value
+// NULL (see CompileResult). vsql can compare it with all types, as before when
+// it checked each pair of values. Thus, vsql can still describe a prepared
+// statement with a NULL for each parameter that has no known type yet.
 //
 // A large object can be an operand of an equality operation (such as =, <> or
-// IN), which is Feature T042. An ordering operation (such as <) of one is
-// rejected before it's checked here, see check_ordering_operand.
+// IN), which is Feature T042. vsql rejects an ordering operation (such as <)
+// of a large object before this check, see check_ordering_operand.
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, Syntax Rules, 3
 // ISO/IEC 9075-2:2023, 9.11, Equality operations, Conformance Rules, 2
@@ -295,18 +315,19 @@ struct CompileResult {
 	run          CompiledFn @[required]
 	typ          Type       @[required]
 	contains_agg bool       @[required]
-	// null_parameter is true for a dynamic parameter whose value is NULL. Its
-	// type is the type of that value, which isn't always the type it's used as
-	// (see check_comparison).
+	// null_parameter is true for a dynamic parameter with the value NULL. Its
+	// type is the type of that value. That is not always the type that the
+	// expression uses it as (see check_comparison).
 	null_parameter bool
-	// untyped_parameter is the name of the dynamic parameter (such as "?1") that
-	// the expression is, when it's compiled to find its type and that type isn't
-	// known yet (see describe_parameters). A dynamic parameter in parentheses is
-	// the same CompileResult, so it's still the dynamic parameter.
+	// untyped_parameter is the name of the dynamic parameter (such as "?1")
+	// that the expression is. It is set when vsql compiles the expression to
+	// find its type, and that type is not known yet (see describe_parameters).
+	// A dynamic parameter in parentheses has the same CompileResult, so it is
+	// also the dynamic parameter.
 	untyped_parameter string
 	// constant is set when the expression always has the same value for a
-	// statement, because it's only made of literals, parameters (which are known
-	// when it's compiled) and operations on them that only depend on their
+	// statement. It has only literals, parameters (vsql knows their values when
+	// it compiles the expression) and operations on them that use only their
 	// operands, such as "1 + 2", "CAST(:x AS INT)" or "ABS(-3)". See fold.
 	constant bool
 	// is_error is set for ERROR (V414-01), which never has a value. Like an
@@ -327,22 +348,23 @@ fn (c CompileResult) with_agg(contains_agg bool) CompileResult {
 	}
 }
 
-// FoldedValue is the value of a constant expression, once it has been
-// evaluated (see fold).
+// FoldedValue is the value of a constant expression, after vsql calculated
+// it one time (see fold).
 @[heap]
 struct FoldedValue {
 mut:
 	value ?Value
 }
 
-// fold returns c with a run that only evaluates the expression the first time,
-// if it's constant, and returns the same value after that. It's still evaluated
-// for the first row rather than when it's compiled, so an error (such as "1 /
-// 0") is only raised if there's a row, the same as when it isn't constant. The
-// value keeps its type, so "1.5 + 1.5" is still a NUMERIC.
+// fold returns c with a run that calculates a constant expression only the
+// first time, and then returns the same value. vsql calculates it for the
+// first row, not when it compiles it. Thus, an error (such as "1 / 0") occurs
+// only if there is a row, the same as for an expression that is not constant.
+// The value keeps its type, so "1.5 + 1.5" is still a NUMERIC.
 //
-// An expression that can add a warning (such as a CAST that truncates a string)
-// mustn't be constant, otherwise the warning would only be added once.
+// An expression that can add a warning (such as a CAST that truncates a
+// string) must not be constant. If it is, vsql adds the warning only one
+// time.
 fn (c CompileResult) fold() CompileResult {
 	if !c.constant {
 		return c

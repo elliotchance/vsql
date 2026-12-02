@@ -76,8 +76,8 @@ UTEST_F(env, connection_options_invalid) {
   EXPECT_STATE(SQL_HANDLE_DBC, dbc, "HY009");
 }
 
-/* They can't be set while the connection is established, but they can be read,
- * and set again after it's disconnected. */
+/* You cannot set them while the connection is established, but you can read
+ * them. You can set them again after the connection is disconnected. */
 UTEST_F(db, connection_options_connected) {
   EXPECT_EQ(set_attr(utest_fixture->dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, 0),
             SQL_ERROR);
@@ -94,9 +94,9 @@ UTEST_F(db, connection_options_connected) {
   EXPECT_EQ(get_attr(utest_fixture->dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT), 0);
 }
 
-/* A connection with a LOCK_TIMEOUT of 0 fails straight away while another
- * connection has a SERIALIZABLE transaction, and one with an ISOLATION_LEVEL of
- * READ COMMITTED doesn't wait for it. */
+/* While another connection has a SERIALIZABLE transaction, a connection with
+ * a LOCK_TIMEOUT of 0 fails immediately. A connection with an ISOLATION_LEVEL
+ * of READ COMMITTED does not wait for that transaction. */
 UTEST_F(env, connection_options_lock_timeout) {
   SQLHDBC other;
   SQLHSTMT stmt, other_stmt;

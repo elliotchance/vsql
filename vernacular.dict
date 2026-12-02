@@ -5,6 +5,10 @@
 # The operations of 9.12, Grouping operations, and 9.14, Ordering operations.
 grouping operation, grouping operations, ordering operation, ordering operations | tn
 
+# A column of a sort key that is not in the select list
+# (7.17, <query expression>).
+extended sort key column, extended sort key columns | tn
+
 # The sets of grouping columns of a GROUP BY (<grouping set>).
 grouping set, grouping sets, empty grouping set | tn
 

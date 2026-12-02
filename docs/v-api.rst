@@ -648,8 +648,8 @@ Connection
    .. vfunc:: pub fn (mut conn Connection) create_virtual_table(create_table string, data VirtualTableProviderFn) !
 
       :vfunc:`create_virtual_table <Connection.create_virtual_table>` registers a function that gives data at runtime to a
-      virtual table. create_table is a CREATE VIRTUAL TABLE, which
-      only has the name and type of each column, such as
+      virtual table. create_table is a CREATE VIRTUAL TABLE, which has only the
+      name and type of each column, such as
       "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2))".
 
    .. vfunc:: pub fn (mut conn Connection) clear_warnings()
@@ -1428,9 +1428,10 @@ PreparedStmt
 
       :vfunc:`command_function <PreparedStmt.command_function>` returns the identifier and code of the statement, from
       Table 39, "SQL-statement codes" in ISO/IEC 9075-2 (the COMMAND_FUNCTION and
-      DYNAMIC_FUNCTION of a diagnostics area). A query is a <dynamic select
-      statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR, CREATE INDEX, DROP
-      INDEX and VACUUM are not standard statements, so their codes are negative.
+      DYNAMIC_FUNCTION of a diagnostics area). A query is a
+      <dynamic select statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR,
+      CREATE INDEX, DROP INDEX and VACUUM are not standard statements, so their
+      codes are negative.
 
    .. vfunc:: pub fn (p PreparedStmt) positioned_cursor() string
 

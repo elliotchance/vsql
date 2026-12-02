@@ -7,7 +7,7 @@ import v.util.version as v_util_version
 
 // git_version and git_commit are the version (from "git describe", such as
 // "v1.8.5-12-g1a2b3c4") and commit of a build from a git checkout, which the
-// Makefile passes to V with -d. They're empty for any other build.
+// Makefile passes to V with -d. They are empty for all other builds.
 const git_version = $d('vsql_build_version', '')
 const git_commit = $d('vsql_build_commit', '')
 
@@ -17,7 +17,7 @@ const git_commit = $d('vsql_build_commit', '')
 // when the checkout has changes that are not committed. It is an empty string
 // for any other build.
 pub fn build_version() string {
-	// This value is replaced for a release, see set_version.sh.
+	// For a release, .github/workflows/set_version.sh replaces this value.
 	return release_value('MISSING_VERSION', git_version)
 }
 
@@ -25,7 +25,7 @@ pub fn build_version() string {
 // (such as "6b3d76f0a1..."). It is an empty string if vsql was not built for a
 // release or from a git checkout.
 pub fn build_commit() string {
-	// This value is replaced for a release, see set_version.sh.
+	// For a release, .github/workflows/set_version.sh replaces this value.
 	return release_value('MISSING_COMMIT', git_commit)
 }
 
@@ -53,7 +53,8 @@ pub fn build_c_compiler() string {
 	return @CCOMPILER
 }
 
-// release_value returns s, or otherwise if set_version.sh didn't replace it.
+// release_value returns s. If set_version.sh did not replace s, it returns
+// otherwise.
 fn release_value(s string, otherwise string) string {
 	if s.contains('MISSING') {
 		return otherwise

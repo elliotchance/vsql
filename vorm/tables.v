@@ -1,17 +1,17 @@
-// tables.v contains the CREATE TABLE and DROP TABLE statements of the ORM, and
-// finds the tables and sequences it has created.
+// tables.v contains the CREATE TABLE and DROP TABLE statements of the ORM. It
+// also finds the tables and sequences of the current schema.
 
 module vorm
 
 import orm
 import vsql
 
-// create is used internally by V's ORM for processing table creation queries
-// (DDL). Nothing happens if the table already exists.
+// create runs a `CREATE TABLE` query (DDL) for V's ORM. If the table already
+// exists, create does nothing.
 //
-// Each serial field gets a sequence called "<table>_<field>_seq", rather than
-// being an identity column, because insert gets the next value itself so that
-// last_id knows it.
+// Each serial field gets a sequence with the name "<table>_<field>_seq". It is
+// not an identity column, because insert gets the next value itself, so that
+// last_id knows the value.
 //
 // The fields with @[index] (and the fields named by @[index: 'a, b'] on the
 // struct) get one index called "idx_<table>" on those columns, in the same way
@@ -37,9 +37,10 @@ pub fn (mut db DB) create(table orm.Table, fields []orm.TableField) ! {
 	}
 }
 
-// index_columns returns the columns of the table that are indexed, in the order
-// that they are named. A field is matched to its column in the created table, so
-// that a skipped field is left out and a struct field uses its "_id" column.
+// index_columns returns the columns of the table that have an index, in the
+// order of their names in the attributes. Each name must be a column of the
+// new table. Thus, a skipped field is not in the index, and a struct field
+// uses its "_id" column.
 fn index_columns(table_columns []string, table orm.Table, fields []orm.TableField) []string {
 	mut names := []string{}
 	for attr in table.attrs {
@@ -68,8 +69,8 @@ fn index_columns(table_columns []string, table orm.Table, fields []orm.TableFiel
 	return columns
 }
 
-// column_name is the name of the column for a field, which can be changed with
-// @[sql: 'name'].
+// column_name returns the name of the column for a field. The name is the
+// name of the field, or the name in @[sql: 'name'].
 fn column_name(field orm.TableField) string {
 	for attr in field.attrs {
 		if attr.name == 'sql' && attr.has_arg && attr.kind == .string {
@@ -80,8 +81,8 @@ fn column_name(field orm.TableField) string {
 	return field.name
 }
 
-// drop is used internally by V's ORM for processing table destroying queries
-// (DDL). The sequences for serial fields are also dropped.
+// drop runs a `DROP TABLE` query (DDL) for V's ORM. It also drops the
+// sequences of the serial fields.
 pub fn (mut db DB) drop(table orm.Table) ! {
 	schema := db.current_schema()!
 	mut sequences := map[string]bool{}
@@ -122,9 +123,9 @@ fn (mut db DB) current_schema() !string {
 	return error('no current schema')
 }
 
-// column_types returns the type of each column in a table, so that values can
-// be converted to the column's type. For example, a string can be used for a
-// NUMERIC column.
+// column_types returns the type of each column in a table. The ORM then
+// converts each value to the type of its column. For example, a string can
+// then go into a NUMERIC column.
 fn (mut db DB) column_types(table string) !map[string]vsql.Type {
 	mut types := map[string]vsql.Type{}
 	if t := db.tables()![table] {

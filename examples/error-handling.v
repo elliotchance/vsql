@@ -12,7 +12,7 @@ fn example() ! {
 	db.query('SELECT * FROM bar') or {
 		sqlstate := vsql.sqlstate_from_int(err.code())
 		println('${sqlstate}: ${err.msg()}')
-		// 42P01: no such table: BAR
+		// 42P01: no such table: "test".PUBLIC.BAR
 
 		if err.code() == vsql.sqlstate_to_int('42P01') {
 			println('table does not exist')
@@ -21,7 +21,7 @@ fn example() ! {
 
 	db.query('SELECT * FROM bar') or {
 		match err {
-			// 42P01 = table not found
+			// 42P01 is "no such table".
 			vsql.SQLState42P01 {
 				println("I knew '${err.entity_name}' did not exist!")
 			}

@@ -10,7 +10,7 @@ fn example() ! {
 	mut db := vsql.open('test.vsql')!
 	mut catalog := db.catalog()
 
-	// The "public" schema is available by default, but we can create more.
+	// PUBLIC is the default schema. You can create more schemas.
 	db.query('CREATE TABLE foo (x DOUBLE PRECISION)')!
 	db.query('CREATE TABLE public.bar (x INT)')!
 	db.query('CREATE SCHEMA my_schema')!
@@ -18,7 +18,7 @@ fn example() ! {
 
 	mut actual := []string{}
 	for schema in catalog.schemas()! {
-		// Such as the INFORMATION_SCHEMA.
+		// Skip the virtual schemas (INFORMATION_SCHEMA and VSQL).
 		if schema.is_virtual {
 			continue
 		}

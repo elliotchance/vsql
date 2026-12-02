@@ -6,15 +6,17 @@ import strings
 import vsql
 
 // SequencePayload is the PAYLOAD (JSON) of a SEQUENCE tab, which creates a
-// sequence, or changes one. The CREATE SEQUENCE (or ALTER SEQUENCE) is built
-// from it by app_sequence.js, the server only reads original.
+// sequence or changes a sequence. app_sequence.js makes the CREATE SEQUENCE
+// (or ALTER SEQUENCE) from it. The server reads only original and next_value
+// (see write_sequence).
 struct SequencePayload {
-	// schema and name are as they're entered: a name in double quotes keeps its
-	// case, otherwise it's upper case (see toName in app_highlight.js).
+	// schema and name are as the user types them. A name in double quotes keeps
+	// its case, and a different name is in upper case (see toName in
+	// app_highlight.js).
 	schema string
 	name   string
-	// data_type, start_with, increment_by, min_value and max_value are as
-	// they're entered. Each one is left out of the SQL when it's empty, so an
+	// data_type, start_with, increment_by, min_value and max_value are as the
+	// user types them. If one is empty, the SQL does not have it. Thus, an
 	// empty min_value or max_value is NO MINVALUE or NO MAXVALUE.
 	data_type    string
 	start_with   string
@@ -22,19 +24,19 @@ struct SequencePayload {
 	min_value    string
 	max_value    string
 	cycle        bool
-	// restart is "RESTART" (to START WITH), "RESTART WITH" (restart_with), or
-	// empty, when a sequence is changed.
+	// restart is for a change to a sequence. It is "RESTART" (to START WITH),
+	// "RESTART WITH" (to restart_with), or empty.
 	restart      string
 	restart_with string
-	// original is the sequence being changed, as it's used in SQL (such as
-	// FOO.BAR). It's empty for a new sequence. The schema, name, data type and
-	// START WITH of a sequence can't be changed.
+	// original is the name of the sequence that the tab changes, as you write
+	// it in SQL (such as FOO.BAR). It is empty for a new sequence. The tab
+	// cannot change the schema, name, data type or START WITH of a sequence.
 	original string
-	// next_value is the next value of the sequence being changed, when the tab
-	// was opened (see next_value).
+	// next_value is the next value of the sequence that the tab changes, when
+	// the tab opened (see next_value).
 	next_value string
-	// The options of the sequence being changed, as they were, so that only the
-	// ones that are changed are in the ALTER SEQUENCE.
+	// The old options of the sequence that the tab changes. The ALTER SEQUENCE
+	// has only the options that are different.
 	old_increment_by string
 	old_min_value    string
 	old_max_value    string
@@ -49,8 +51,8 @@ struct SidebarSequence {
 }
 
 // new_sequence_payload is the PAYLOAD of a new SEQUENCE tab for a schema (as
-// it's used in SQL, such as FOO). The tab runs in the file of the schema, so the
-// file isn't in the SQL.
+// you write it in SQL, such as FOO). The tab runs in the file of the schema, so
+// the SQL does not name the file (the catalog).
 fn new_sequence_payload(schema string) string {
 	return json2.encode(SequencePayload{
 		schema: schema
@@ -58,7 +60,8 @@ fn new_sequence_payload(schema string) string {
 }
 
 // edit_sequence_payload is the payload of a SEQUENCE tab to change a sequence,
-// with its options as they are. A MINVALUE or MAXVALUE that isn't set is empty.
+// with its current options. A MINVALUE or MAXVALUE that the sequence does not
+// have is empty.
 fn (a &App) edit_sequence_payload(mut conn vsql.Connection, catalog string, schema string, name string) !string {
 	set_catalog(mut conn, catalog)!
 	defer {
@@ -94,16 +97,18 @@ fn (a &App) edit_sequence_payload(mut conn vsql.Connection, catalog string, sche
 	return error('no such sequence: ${schema}.${name}')
 }
 
-// sequence_entered_name is a name as it's entered on a SEQUENCE tab, which is
-// the same as it's used in SQL, so a name that isn't upper case keeps its case.
+// sequence_entered_name is a name as the user types it on a SEQUENCE tab. This
+// is the same as you write it in SQL, so a name that is not in upper case has
+// double quotes (and keeps its case).
 fn sequence_entered_name(name string) string {
 	return vsql.Identifier{
 		sub_entity_name: name
 	}.str()
 }
 
-// sequence_sql is the name of a sequence as it's used in SQL (such as FOO.BAR).
-// It's in the file of the catalog, so it's left out.
+// sequence_sql is the name of a sequence as you write it in SQL (such as
+// FOO.BAR). The SQL runs in the file of the catalog, so the name does not have
+// the catalog.
 fn sequence_sql(sequence vsql.Sequence) string {
 	return vsql.Identifier{
 		schema_name: sequence.name.schema_name
@@ -112,9 +117,9 @@ fn sequence_sql(sequence vsql.Sequence) string {
 }
 
 // sidebar_sequences are the sequences of each schema of the current catalog,
-// sorted by name, with their next values. The limits of a sequence without a
-// MINVALUE or MAXVALUE depend on its data type and direction, so they're from
-// INFORMATION_SCHEMA.SEQUENCES.
+// in order of name, with their next values. The limits of a sequence without a
+// MINVALUE or MAXVALUE change with its data type and direction, so they come
+// from INFORMATION_SCHEMA.SEQUENCES.
 fn sidebar_sequences(mut conn vsql.Connection) !map[string][]SidebarSequence {
 	mut limits := map[string][]i64{}
 	for row in conn.query('SELECT sequence_schema, sequence_name, minimum_value, maximum_value FROM information_schema.sequences')! {
@@ -146,13 +151,17 @@ fn sidebar_sequences(mut conn vsql.Connection) !map[string][]SidebarSequence {
 	return sequences
 }
 
-// next_value is the value that NEXT VALUE FOR would return, without taking it,
-// or "none" if the sequence has reached its limit (without CYCLE). It's the last
-// value plus INCREMENT BY (a new or restarted sequence keeps START WITH minus
-// INCREMENT BY as its last value, so it's the same), and the minimum value (or
-// maximum value, for a negative INCREMENT BY) after the limit with CYCLE. It's
-// empty past the range of a BIGINT, which can't be told apart from a sequence
-// that has reached its limit.
+// next_value is the value that NEXT VALUE FOR returns, but it does not use the
+// value. It is:
+//
+// - The last value plus INCREMENT BY. A new or restarted sequence keeps
+//   START WITH minus INCREMENT BY as its last value, so this is also correct
+//   for it.
+// - With CYCLE, after the limit: the minimum value (or the maximum value, for
+//   a negative INCREMENT BY).
+// - Without CYCLE, after the limit: "none".
+// - Empty, if the next value is outside of the range of a BIGINT. vsql cannot
+//   tell this from a sequence at its limit.
 fn next_value(sequence vsql.Sequence, min i64, max i64) string {
 	current := sequence.current_value
 	increment := sequence.increment_by
@@ -172,9 +181,9 @@ fn next_value(sequence vsql.Sequence, min i64, max i64) string {
 	return if increment > 0 { '${min}' } else { '${max}' }
 }
 
-// write_sidebar_sequence is a sequence in the sidebar, after the tables of its
-// schema. Its definition and next value are its title. Its menu can open a tab
-// to take the next value, change it or drop it.
+// write_sidebar_sequence writes a sequence in the sidebar, after the tables of
+// its schema. Its tooltip is its definition and next value. Its menu can open a
+// tab to get the next value, change the sequence or drop it.
 fn write_sidebar_sequence(mut sb strings.Builder, catalog_name string, s SidebarSequence, is_system bool) {
 	sequence := s.sequence
 	mut title := sequence.str()
@@ -197,23 +206,25 @@ fn write_sidebar_sequence(mut sb strings.Builder, catalog_name string, s Sidebar
 	sb.write_string('</li>')
 }
 
-// next_value_sql is the query that Next value (in the menu of a sequence) opens
-// in a new tab, without running it, since running it takes the value.
+// next_value_sql is the query that "Next value" (in the menu of a sequence)
+// opens in a new tab. The tab does not run it, because the query uses the
+// value.
 fn next_value_sql(sequence string) string {
 	return 'SELECT NEXT VALUE FOR ${sequence} FROM (VALUES 1) AS t'
 }
 
-// write_sequence is a SEQUENCE tab, after the tabs. The schema, sequence name
-// and options are from the payload, and the SQL is built from them by
-// app_sequence.js. Changing a sequence can also RESTART it. Create sequence (or
-// Save sequence) runs the SQL and closes the tab. Cancel closes the tab once
-// it's confirmed. The form is closed.
+// write_sequence writes a SEQUENCE tab, after the tabs. The schema, sequence
+// name and options come from the payload, and app_sequence.js makes the SQL
+// from them. A change to a sequence can also RESTART it. The
+// "Create sequence" (or "Save sequence") button runs the SQL and closes the
+// tab. Cancel closes the tab after the user confirms it. It also writes the
+// end of the form (</form>).
 fn write_sequence(mut sb strings.Builder, tab Tab, result TabResult) ! {
 	payload := json2.decode[SequencePayload](tab.payload)!
 	sb.write_string('<div class="create-table create-sequence" data-payload="${html_escape(tab.payload)}">')
 	sb.write_string('<input type="hidden" name="payload" value="${html_escape(tab.payload)}"><input type="hidden" name="sequence_sql" value="">')
-	// The links to the docs are to CREATE SEQUENCE, or ALTER SEQUENCE when it's
-	// changed.
+	// The links to the docs go to CREATE SEQUENCE, or to ALTER SEQUENCE for a
+	// change to a sequence.
 	is_new := payload.original == ''
 	statement_docs := if is_new {
 		docs_link('https://vsql.readthedocs.io/en/latest/create-sequence.html', 'CREATE SEQUENCE')

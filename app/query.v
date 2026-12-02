@@ -7,38 +7,41 @@ import vsql
 
 struct TabResult {
 	// status is the number of rows (or the message of a statement) and the
-	// time, shown next to the Run button.
+	// time. It shows next to the Run button.
 	status string
-	// output is the HTML of the rows or error.
+	// output is the HTML of the rows or the error.
 	output string
-	// error is from a change to a row (see edit.v), which is shown above the
-	// output. It's not kept.
+	// error is an error to show above the output, such as the error of a change
+	// to a row (see edit.v). The app does not save it.
 	error string
-	// has_rows is true if output is a table of rows, which shows the Edit
-	// button. It's disabled unless editable is true (see edit.v).
+	// has_rows is true if output is a table of rows. Then the tab shows the
+	// Edit button, which is disabled if editable is false (see edit.v).
 	has_rows bool
 	editable bool
-	// notice is what happened (such as a file that was imported), shown above
-	// the output until the tab is run again.
+	// notice tells the user what the app did (such as the import of a file). It
+	// shows above the output until the tab runs again.
 	notice string
 }
 
-// max_result_rows is the most rows of a result that are shown, a page with more
-// would be slow. The query has to change to see the others.
+// max_result_rows is the maximum number of rows of a result that a tab shows.
+// A page with more rows is slow. To see the other rows, change the query.
 const max_result_rows = 10000
 
-// max_cell_length is the most characters of a string shown in a cell, see
-// app_result.js.
+// max_cell_length is the maximum number of characters of a string that a cell
+// shows, see app_result.js.
 const max_cell_length = 50
 
-// explain_terms are the terms that start a line of a plan and have more than
-// one word. The others are the first word, such as EXPR or WHERE.
+// explain_terms are the terms with more than one word that start a line of a
+// plan. Each other term is the first word of the line, such as EXPR or WHERE.
 const explain_terms = ['VIRTUAL TABLE', 'PRIMARY KEY', 'GROUP BY', 'ORDER BY', 'FETCH FIRST',
 	'INNER JOIN', 'LEFT JOIN', 'RIGHT JOIN']
 
-// explain_keywords are the keywords in a line of a plan, after its first term,
-// that are highlighted: the table of an INDEX, the range of a PRIMARY KEY or
-// INDEX, and the condition of a join.
+// explain_keywords are the key words to highlight in a line of a plan, after
+// its first term:
+//
+// - ON, before the table of an INDEX.
+// - RANGE, before the range of a PRIMARY KEY or INDEX.
+// - ON, before the condition of a join.
 const explain_keywords = {
 	'INDEX':       [' ON ', ' RANGE ']
 	'PRIMARY KEY': [' RANGE ']
@@ -73,16 +76,17 @@ fn explain_line(line string) string {
 	return html + html_escape(rest)
 }
 
-// top_level_index is the position of the first s in text that isn't in a
-// quoted name or string, or in parentheses (such as the columns of a table),
-// or -1 if there isn't one.
+// top_level_index is the position of the first s in text that is not in a
+// quoted name, a string or parentheses (such as the columns of a table). It is
+// -1 if there is no such s.
 fn top_level_index(text string, s string) int {
 	mut depth := 0
 	mut quote := u8(0)
 	for i, c in text {
 		if quote != 0 {
-			// A quote in a name or string is doubled, which is the same as the
-			// name or string ending and another one starting.
+			// A quote in a name or string is doubled. For this function, that
+			// is the same as the end of the name or string, and then the start
+			// of a new one.
 			if c == quote {
 				quote = 0
 			}
@@ -100,10 +104,12 @@ fn top_level_index(text string, s string) int {
 	return -1
 }
 
-// default_query_schema is the schema of a QUERY tab, unless another one is chosen.
+// default_query_schema is the schema of a QUERY tab, if the user does not
+// choose a different schema.
 const default_query_schema = 'PUBLIC'
 
-// query_schemas is the schemas that can be chosen on a QUERY tab of a file, by name.
+// query_schemas is the schemas that you can choose on a QUERY tab of a file,
+// in order of name.
 fn (a &App) query_schemas(mut conn vsql.Connection, catalog string) ![]string {
 	set_catalog(mut conn, catalog)!
 	defer {
@@ -116,8 +122,8 @@ fn (a &App) query_schemas(mut conn vsql.Connection, catalog string) ![]string {
 	return names
 }
 
-// query_tab_schema is the schema that a QUERY tab runs in, which is the default if
-// the one that's saved no longer exists.
+// query_tab_schema is the schema that a QUERY tab runs in. If the saved schema
+// does not exist now, it is default_query_schema.
 fn query_tab_schema(schemas []string, schema string) string {
 	return if schema in schemas { schema } else { default_query_schema }
 }
@@ -127,16 +133,16 @@ fn set_schema(mut conn vsql.Connection, name string) ! {
 	conn.query("SET SCHEMA '${name.replace("'", "''")}'")!
 }
 
-// run_query runs every statement in a file and returns the result of the last
-// one, and what to record in the history. If explain is true, a plan is shown
-// as lines of text instead of a table.
+// run_query runs all of the statements of query_text in a file (catalog). It
+// returns the result of the last statement, and the entry for the history. If
+// explain is true, the tab shows a plan as lines of text, not as a table.
 fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params, catalog string, schema string, explain bool) !(TabResult, History) {
 	schemas := a.query_schemas(mut conn, catalog)!
 	set_catalog(mut conn, catalog)!
 	defer {
 		set_catalog(mut conn, a.catalog_names[0]) or {}
 	}
-	// This isn't part of the SQL of the tab, or its history.
+	// The SET SCHEMA is not in the SQL of the tab, or in its history.
 	query_schema := query_tab_schema(schemas, schema)
 	if query_schema in schemas {
 		set_schema(mut conn, query_schema)!
@@ -147,8 +153,8 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 
 	mut status := ''
 	mut output := strings.new_builder(4096)
-	// Every statement is run, the result of the last one is shown. The time
-	// is for all of the statements, like the CLI.
+	// All of the statements run, and the tab shows the result of the last
+	// statement. The time is for all of the statements, the same as the CLI.
 	start := time.ticks()
 	mut result := vsql.Result{}
 	mut failure := ''
@@ -170,8 +176,8 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 		status = '${result.msg} (${elapsed} ms)'
 	} else if explain && result.columns.len == 1
 		&& result.columns[0].name.sub_entity_name == 'EXPLAIN' {
-		// Only the first statement has EXPLAIN in front of it, so the last one
-		// might not be a plan.
+		// Only the first statement has EXPLAIN before it, so the result of the
+		// last statement is possibly not a plan.
 		mut lines := []string{}
 		for row in result {
 			lines << row.get_column(result.columns[0])!.str()
@@ -180,9 +186,9 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 		count = lines.len
 		status = '${count} ${vsql.pluralize(count, 'row')} (${elapsed} ms)'
 	} else if result.columns.len > 0 {
-		// The rows of SELECT * FROM a table with a PRIMARY KEY can be changed
-		// (see edit.v and app_edit.js) after choosing Edit, until then the row
-		// actions are hidden.
+		// The user can change the rows of SELECT * FROM a table with a PRIMARY
+		// KEY (see edit.v and app_edit.js). The row actions are hidden until
+		// the user chooses Edit.
 		edit := a.editable_table(mut conn, query_text, result)
 		if table := edit {
 			is_editable = true
@@ -190,12 +196,14 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 		} else {
 			output.write_string('<table class="result"><thead><tr>')
 		}
-		// A column of a table is NOT NULL, but vsql also says that for a column on
-		// the outer side of a join, which can be NULL, so it's left out for a join.
-		// It's not known for a column that's named in the SELECT (see #897).
+		// A column of a table can be NOT NULL. But vsql also says that a column
+		// on the outer side of a join is NOT NULL, and that column can be NULL.
+		// Thus, the tab does not show NOT NULL if the query has a join. vsql
+		// does not know NOT NULL for a column that the SELECT names (see #897).
 		for i, column in result.columns {
 			is_not_null := column.not_null && !query_text.to_upper().contains('JOIN')
-			// The name of a NOT NULL column is underlined, like in the sidebar.
+			// The name of a NOT NULL column has a line under it, the same as in
+			// the sidebar.
 			mut classes := []string{}
 			if is_number_type(column.typ) {
 				classes << 'number'
@@ -204,7 +212,7 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 				classes << 'not-null'
 			}
 			mut th_attrs := if classes.len > 0 { ' class="${classes.join(' ')}"' } else { '' }
-			// A column without a name (such as COL1) can't be sorted, see
+			// The user cannot sort a column without a name (such as COL1), see
 			// app_result.js.
 			th_attrs += if column.unnamed { ' data-unnamed' } else { ' title="Click to sort"' }
 			if table := edit {
@@ -224,7 +232,7 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 		output.write_string('</tr></thead><tbody>')
 		count = 0
 		for row in result {
-			// The others are only counted.
+			// The rows after max_result_rows are only counted.
 			count++
 			if count > max_result_rows {
 				continue
@@ -256,8 +264,8 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 						}
 					}
 				}
-				// A long string is shortened by app_result.js, which can show all of
-				// it.
+				// app_result.js shows only the start of a long string, and it
+				// can show all of the string (data-full).
 				if !value.is_null && column.typ.typ in [.is_varchar, .is_character]
 					&& text.runes().len > max_cell_length {
 					attrs += ' data-full="${html_escape(text)}"'
@@ -293,16 +301,17 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 	}
 }
 
-// is_number_type is true for a type that's shown as a number.
+// is_number_type is true for a type that the tab shows as a number.
 fn is_number_type(typ vsql.Type) bool {
 	return typ.typ in [.is_smallint, .is_integer, .is_bigint, .is_real, .is_double_precision,
 		.is_decimal, .is_numeric]
 }
 
-// Params are the value and type of each "?" of a tab. The "?"s are numbered
-// through all of the statements of the tab. A parameter isn't cast to the type
-// it's used as, so it needs a type. The type is chosen for each "?" or guessed
-// from its value (see app.js), which is posted as "auto:" and the type.
+// Params are the value and type of each "?" of a tab. The numbers of the "?"s
+// continue through all of the statements of the tab. vsql does not CAST a
+// parameter to the type that it is used as, so each parameter needs a type.
+// The user chooses the type of each "?", or app.js guesses it from the value.
+// The form posts a guessed type as "auto:" and the type.
 struct Params {
 	values []string
 	types  []string
@@ -324,8 +333,9 @@ fn run_statement(mut conn vsql.Connection, stmt string, params Params, mut next_
 	return prepared.query(values)
 }
 
-// param_value is the value of a "?" with its type. TRUE, FALSE, UNKNOWN and NULL
-// are the value. Only text can be empty if it's chosen, a guess needs a value.
+// param_value is the value of a "?" with its type. For the types null, true,
+// false and unknown, the type is the value (text is not used). Only the
+// chosen type "text" can have an empty value. A guessed type needs a value.
 fn param_value(text string, typ string) !vsql.Value {
 	match typ {
 		'null' {
@@ -393,8 +403,9 @@ fn is_decimal(text string) bool {
 		&& digits.bytes().all(it.is_digit() || it == `.`)
 }
 
-// posted_params are the value and type of each "?" posted with the SQL, as
-// param:1 and param_type:1, param:2 and param_type:2, etc.
+// posted_params are the value and type of each "?" that the form posts with
+// the SQL. The fields are param:1 and param_type:1, param:2 and param_type:2,
+// and so on.
 fn posted_params(form urllib.Values) Params {
 	mut values := []string{}
 	mut types := []string{}

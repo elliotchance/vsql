@@ -1,4 +1,4 @@
-// The web server of "vsql app", see docs/cli.rst.
+// The web server of "vsql app", see docs/app.rst and docs/cli-app.rst.
 module app
 
 import io
@@ -9,14 +9,13 @@ import sync
 import time
 import vsql
 
-// serve runs the web server on host and port for the files (see App). It
-// doesn't return unless it can't start.
-// serve runs the app on host and port. isolation_level is the level of each
-// transaction that doesn't have one, including the imports.
+// serve runs the web server of the app on host and port, for the files in
+// paths (see App). It returns only if it cannot start. isolation_level is the
+// isolation level of each transaction that does not set one, also the imports.
 pub fn serve(paths []string, host string, port int, isolation_level vsql.IsolationLevel) ! {
-	// The other files are attached as catalogs, named after their file. The
-	// names must be unique. Each request opens the files again (see below), so
-	// an in-memory database would be empty for each request.
+	// The app attaches the other files as catalogs, with the name of their
+	// file. The names must be unique. Each request opens the files again (see
+	// below), so an in-memory database is empty for each request.
 	mut catalog_names := []string{}
 	for path in paths {
 		if path == ':memory:' {
@@ -29,10 +28,10 @@ pub fn serve(paths []string, host string, port int, isolation_level vsql.Isolati
 		catalog_names << name
 	}
 
-	// Each request opens its own connection (so it sees the latest committed
-	// data), they must share the same mutex for each file like the server, see
-	// ConnectionOptions. A query that uses more than one catalog locks each of
-	// them, so they can't share a mutex.
+	// Each request opens its own connection, so that it sees the latest
+	// committed data. The connections must share one mutex for each file, the
+	// same as the server (see ConnectionOptions). A query that uses more than
+	// one catalog locks each of them, so the files cannot share a mutex.
 	mut options := []vsql.ConnectionOptions{}
 	for _ in paths {
 		mut file_options := vsql.default_connection_options()
@@ -68,24 +67,25 @@ pub fn serve(paths []string, host string, port int, isolation_level vsql.Isolati
 }
 
 struct App {
-	// db_files are the files opened, each has its own VSQL_APP and the first one
-	// is the current catalog. catalog_names and options are for each file.
+	// db_files are the files that the app opens. Each file has its own
+	// VSQL_APP, and the first file is the current catalog. catalog_names and
+	// options have one item for each file.
 	db_files      []string
 	catalog_names []string
 	options       []vsql.ConnectionOptions
 mut:
-	// results is the last result of each tab (by id), so it's shown again
-	// without running the tab when switching back to it. They are not kept
-	// when the app is restarted.
+	// results is the last result of each tab (by its reference, see Tab.ref).
+	// When the user goes back to a tab, the tab shows the result again, but it
+	// does not run again. The app does not save the results when it stops.
 	results shared map[string]TabResult
-	// imports are the files being imported, by tab (see import_tab.v).
+	// imports are the imports that run now, by tab (see import_tab.v).
 	imports shared map[string]ImportJob
 }
 
-// handle answers a single HTTP request and closes the connection. A GET shows
-// the active tab. The tabs and editor are one form that POSTs with the
-// current tab, so the SQL in the editor is always saved before running it, or
-// switching, adding or closing a tab.
+// handle answers one HTTP request and closes the connection. A GET shows the
+// active tab. The tabs and the editor are one form that posts with the current
+// tab. Thus, the app always saves the SQL in the editor before it runs the SQL,
+// or goes to, adds or closes a tab.
 fn (a &App) handle(mut conn net.TcpConn) {
 	defer {
 		conn.close() or {}
@@ -135,7 +135,7 @@ fn (a &App) handle(mut conn net.TcpConn) {
 		write_response(mut conn, '200 OK', 'application/json', preview)
 		return
 	}
-	// The command of an IMPORT tab as its options change, see import.v.
+	// The command of an IMPORT tab as its options change, see import_tab.v.
 	if _ := form.get('import_command') {
 		preview := a.import_preview(form) or {
 			write_response(mut conn, '400 Bad Request', 'text/plain; charset=utf-8', err.msg())
@@ -155,7 +155,7 @@ fn (a &App) handle(mut conn net.TcpConn) {
 		write_response(mut conn, '200 OK', 'text/html; charset=utf-8', html)
 		return
 	}
-	// How an IMPORT tab is going, see import_tab.v.
+	// The progress of an IMPORT tab, see import_tab.v.
 	if _ := form.get('import_status') {
 		write_response(mut conn, '200 OK', 'application/json', a.import_status(form.get('tab') or {
 			''
@@ -167,8 +167,8 @@ fn (a &App) handle(mut conn net.TcpConn) {
 		conn.write_string('HTTP/1.0 303 See Other\r\nLocation: /\r\nContent-Length: 0\r\nConnection: close\r\n\r\n') or {}
 		return
 	}
-	// Load on a tab of demo data, with the file that the browser downloaded. It runs
-	// in the background like any other file.
+	// Load on a tab of demo data, with the file that the browser downloaded. It
+	// runs in the background, the same as the import of a different file.
 	if demo_text := form.get('demo_text') {
 		a.start_demo(form, demo_text) or {
 			write_response(mut conn, '500 Internal Server Error', 'text/plain', err.msg())
@@ -177,8 +177,8 @@ fn (a &App) handle(mut conn net.TcpConn) {
 		conn.write_string('HTTP/1.0 303 See Other\r\nLocation: /\r\nContent-Length: 0\r\nConnection: close\r\n\r\n') or {}
 		return
 	}
-	// The file of an IMPORT tab is only posted by its Import button. It runs in the
-	// background.
+	// Only the Import button of an IMPORT tab posts the file. The import runs
+	// in the background.
 	if import_text := form.get('import_text') {
 		a.start_import(form, import_text) or {
 			write_response(mut conn, '500 Internal Server Error', 'text/plain', err.msg())
@@ -187,8 +187,8 @@ fn (a &App) handle(mut conn net.TcpConn) {
 		conn.write_string('HTTP/1.0 303 See Other\r\nLocation: /\r\nContent-Length: 0\r\nConnection: close\r\n\r\n') or {}
 		return
 	}
-	// Export is a download so the page isn't changed, unless it fails and then the
-	// error is shown on the tab.
+	// Export is a download, so the page does not change. But if the export
+	// fails, the tab shows the error.
 	if _ := form.get('export_run') {
 		a.respond(true, form) or {}
 		ref := form.get('tab') or { '' }
@@ -196,7 +196,7 @@ fn (a &App) handle(mut conn net.TcpConn) {
 			lock a.results {
 				a.results[ref] = TabResult{}
 			}
-			// The filename is quoted, so it can't have a quote.
+			// The filename is in quotes, so it cannot have a quote.
 			filename := download.filename.runes().map(if it < ` ` || it == `"` { `_` } else { it }).string()
 			conn.write_string('HTTP/1.0 200 OK\r\nContent-Type: ${download.content_type}\r\nContent-Disposition: attachment; filename="${filename}"\r\nContent-Length: ${download.body.len}\r\nConnection: close\r\n\r\n${download.body}') or {}
 			return
@@ -237,20 +237,21 @@ fn (a &App) open() !&vsql.Connection {
 	return conn
 }
 
-// respond returns the page, or the URL (starting with /) to redirect to.
+// respond returns the page, or the URL to redirect to (it starts with "/").
 fn (a &App) respond(is_post bool, form urllib.Values) !string {
 	mut conn := a.open()!
 	defer {
 		conn.close()
 	}
 
-	// Showing a tab doesn't run it (that's only done with Run), it shows the
-	// last result.
+	// When the page shows a tab, the tab does not run (only Run does that). It
+	// shows the last result.
 	//
-	// An import that finishes while the page is being made (such as right after
-	// it's cancelled) would leave the page with the tab from before it finished
-	// and no result, which looks like an import that was interrupted. So the
-	// page is made again if an import started or finished in the meantime.
+	// An import can complete while the app makes the page (for example, just
+	// after the user cancels it). Then the page has the tab from before the
+	// import completed, and no result, which looks like an interrupted import.
+	// Thus, the app makes the page again if an import started or completed at
+	// the same time.
 	if !is_post {
 		for {
 			running := a.running_imports()
@@ -289,7 +290,7 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 	if tab.tab_type != query_tab && payload != tab.payload {
 		save_payload(mut conn, tab, payload)!
 	}
-	// With no tab, a new tab is in the first file.
+	// If there is no tab, a new tab is in the first file.
 	catalog := if tab.id == no_tab.id { a.catalog_names[0] } else { tab.catalog }
 
 	// Export on a query tab opens a new tab to export it.
@@ -299,7 +300,8 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 	}
 
 	for file in a.catalog_names {
-		// Export in the menu of a file, schema or table opens a new tab to export it.
+		// Export in the menu of a file, schema or table opens a new tab to
+		// export it.
 		if value := form.get('export:${file}') {
 			a.open_export(mut conn, file, value)!
 			return '/'
@@ -309,22 +311,24 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 			a.open_demo(mut conn, file)!
 			return '/'
 		}
-		// Import in the menu of a file, schema or table opens a new tab to import
-		// into it.
+		// Import in the menu of a file, schema or table opens a new tab to
+		// import into it.
 		if value := form.get('import:${file}') {
 			a.open_import(mut conn, file, value)!
 			return '/'
 		}
-		// A table in the sidebar opens a new tab of its file that runs SELECT * on
-		// it. The tab runs in that file, so the query doesn't need the catalog.
+		// A table in the sidebar opens a new tab of its file that runs SELECT *
+		// on it. The tab runs in that file, so the query does not need the
+		// catalog.
 		if table := form.get('query:${file}') {
 			a.query_table(mut conn, file, table)!
 			return '/'
 		}
-		// A schema, table, index or constraint in the sidebar is dropped (such as
-		// "DROP TABLE FOO.BAR" or "ALTER TABLE FOO.BAR DROP CONSTRAINT C") in its
-		// file once it's confirmed. Then the tab is shown again, its result isn't
-		// run again.
+		// The drop of a schema, table, sequence, index or constraint in the
+		// sidebar (such as "DROP TABLE FOO.BAR" or
+		// "ALTER TABLE FOO.BAR DROP CONSTRAINT C"). It runs in the file of the
+		// object after the user confirms it. Then the page shows the tab again,
+		// with its last result (the tab does not run again).
 		if stmt := form.get('drop:${file}') {
 			last := rlock a.results {
 				a.results[tab.ref()] or { TabResult{} }
@@ -348,9 +352,10 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 			}
 			return '/'
 		}
-		// Vacuum and Vacuum analyze in the menu of a file, schema or table (the
-		// object of VACUUM ON, such as "TABLE FOO.BAR") open a new VACUUM tab of
-		// the file to choose its options (see vacuum.v).
+		// Vacuum and "Vacuum analyze" are in the menu of a file, schema or
+		// table. They open a new VACUUM tab of the file, where the user chooses
+		// the options (see vacuum.v). The posted value is the object of
+		// VACUUM ON, such as "TABLE FOO.BAR".
 		for name, analyze in {
 			'vacuum':  false
 			'analyze': true
@@ -361,8 +366,8 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 				return '/'
 			}
 		}
-		// A table in the sidebar (its schema and name as JSON) opens a new tab of
-		// its file to alter it.
+		// A table in the sidebar (its schema and name as JSON) opens a new tab
+		// of its file to alter it.
 		if table := form.get('alter:${file}') {
 			names := json2.decode[[]string](table)!
 			if names.len != 2 {
@@ -373,8 +378,8 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 			return '/'
 		}
 		// A schema in the sidebar opens a new tab of its file to create a
-		// sequence in it, and a sequence (its schema and name as JSON) to change
-		// it.
+		// sequence in it. A sequence (its schema and name as JSON) opens a new
+		// tab to change it.
 		if schema := form.get('add_sequence:${file}') {
 			a.add_tab(mut conn, file, sequence_tab, 'New sequence', new_sequence_payload(schema))!
 			return '/'
@@ -388,21 +393,23 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 				file, names[0], names[1])!)!
 			return '/'
 		}
-		// Next value on a sequence opens a new tab of its file with NEXT VALUE
-		// FOR, which isn't run, since that takes the value.
+		// "Next value" on a sequence opens a new tab of its file with
+		// NEXT VALUE FOR. The tab does not run it, because the query uses the
+		// value.
 		if sequence := form.get('next_value:${file}') {
 			a.add_query_tab(mut conn, file, next_value_sql(sequence))!
 			return '/'
 		}
-		// A schema in the sidebar opens a new tab of its file to create a table in
-		// it.
+		// A schema in the sidebar opens a new tab of its file to create a table
+		// in it.
 		if schema := form.get('add_table:${file}') {
 			a.add_tab(mut conn, file, create_table_tab, 'New table', new_table_payload(schema))!
 			return '/'
 		}
 	}
-	// Create schema in the menu of a catalog, and Create index in the menu of a
-	// table, post the CREATE SCHEMA or CREATE INDEX, and the file to run it in.
+	// "Create schema" in the menu of a catalog posts the CREATE SCHEMA, and
+	// "Create index" in the menu of a table posts the CREATE INDEX. Each also
+	// posts the file to run it in.
 	for object in ['schema', 'index'] {
 		if create_sql := form.get('create_${object}') {
 			create_catalog := form.get('create_${object}_catalog') or { '' }
@@ -430,7 +437,8 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		a.activate_tab(mut conn, all_tabs.filter(it.ref() == other_tab)[0] or { no_tab })!
 		return '/'
 	}
-	// The sidebar adds a tab to its file, the tab bar to the file of the tab.
+	// The + of the sidebar adds a tab to its file. The + of the tab bar adds a
+	// tab to the file of the current tab.
 	if new_catalog := form.get('new') {
 		a.add_query_tab(mut conn, if new_catalog in a.catalog_names { new_catalog } else { catalog },
 			show_tables_sql)!
@@ -444,8 +452,8 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		}
 		return '/'
 	}
-	// The history tab shows the history of a file, a query from it opens in a new
-	// tab of that file without running it.
+	// The history tab shows the history of a file. A query from it opens in a
+	// new tab of that file, but it does not run.
 	if history_catalog := form.get('history') {
 		a.show_history_tab(mut conn, all_tabs, if history_catalog in a.catalog_names {
 			history_catalog
@@ -455,7 +463,8 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		return '/'
 	}
 	if open_sql := form.get('open') {
-		// It's opened in the schema of the tab that it's from, if it has one.
+		// The new tab uses the schema of the tab that the query comes from, if
+		// that tab has a schema.
 		a.add_tab(mut conn, catalog, query_tab, open_sql, json2.encode(QueryPayload{
 			query_text: open_sql
 			schema:     query_schema
@@ -463,9 +472,9 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		return '/'
 	}
 
-	// An ALTER_TABLE tab is closed once its statements are run (in a
-	// transaction), and the table is queried in a new tab of the file. If it
-	// fails, nothing is changed and the error is shown on the tab.
+	// An ALTER_TABLE tab runs its statements in a transaction. Then it closes,
+	// and a new tab of the file queries the table. If a statement fails, the
+	// transaction changes nothing, and the tab shows the error.
 	if tab.tab_type == alter_table_tab {
 		if _ := form.get('alter_table') {
 			a.run_in_transaction(mut conn, tab.catalog, form.get('alter_sql') or { '' }) or {
@@ -481,10 +490,10 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		}
 		return '/'
 	}
-	// A CREATE_TABLE tab is closed once the table is created, and the table
-	// (which is empty) is queried in a new tab of the file. If it fails, the error
-	// is shown on the tab. Anything else (such as saving the payload) shows it
-	// again.
+	// A CREATE_TABLE tab creates the table. Then it closes, and a new tab of
+	// the file queries the table (which is empty). If the CREATE TABLE fails,
+	// the tab shows the error. A different post (such as a save of the payload)
+	// shows the tab again.
 	if tab.tab_type == create_table_tab {
 		if _ := form.get('create_table') {
 			a.run_in_file(mut conn, tab.catalog, form.get('create_sql') or { '' }) or {
@@ -510,8 +519,8 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		}
 		return '/'
 	}
-	// A SEQUENCE tab is closed once the sequence is created or changed. If it
-	// fails, nothing is changed and the error is shown on the tab.
+	// A SEQUENCE tab closes after it creates or changes the sequence. If the
+	// statement fails, it changes nothing, and the tab shows the error.
 	if tab.tab_type == sequence_tab {
 		if _ := form.get('save_sequence') {
 			a.run_in_file(mut conn, tab.catalog, form.get('sequence_sql') or { '' }) or {
@@ -558,8 +567,8 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 		return '/'
 	}
 
-	// Explain runs the SQL with EXPLAIN in front of it. The SQL of the tab
-	// isn't changed.
+	// Explain runs the SQL with EXPLAIN before it. The SQL of the tab does not
+	// change.
 	mut explain := false
 	if _ := form.get('explain') {
 		explain = true

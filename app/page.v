@@ -5,9 +5,9 @@ import os
 import strings
 import vsql
 
-// Confirm is a change that's shown (as sql) in a popup with the file it runs in,
-// to be confirmed before it's run, such as dropping a table. Confirming posts
-// name with value.
+// Confirm is a change (such as a DROP TABLE) that the user must confirm
+// before it runs. A popup shows the SQL (sql) and the file that it runs in
+// (catalog). When the user confirms it, the popup posts name with value.
 struct Confirm {
 	sql     string
 	name    string
@@ -16,7 +16,7 @@ struct Confirm {
 }
 
 // page renders the sidebar, the tabs, the SQL editor for tab and its last
-// result. If confirm has sql, it's shown to be confirmed.
+// result. If confirm has sql, the page also shows the popup to confirm it.
 fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabResult, confirm Confirm) !string {
 	mut sb := strings.new_builder(4096)
 	sb.write_string('<!doctype html><html><head><meta charset="utf-8">')
@@ -29,7 +29,8 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 	if tab.id == no_tab.id {
 		sb.write_string('</form><p class="empty">Choose a table, or use + to add a tab.</p>')
 	} else if tab.tab_type == history_tab {
-		// Choosing a query opens it in a new tab, it's not run.
+		// When the user chooses a query, it opens in a new tab, but it does not
+		// run.
 		sb.write_string('</form>')
 		entries := all_history(mut conn, tab.catalog)!
 		if entries.len == 0 {
@@ -61,8 +62,8 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		sb.write_string('<textarea name="sql" rows="6" spellcheck="false"${autofocus} placeholder="SELECT * FROM ...">${html_escape(tab.query_text)}</textarea></div>')
 		// The inputs for each "?" are added as the SQL changes (see app.js).
 		sb.write_string('<div class="params" hidden data-values="${html_escape(json2.encode(tab.params.values))}" data-types="${html_escape(json2.encode(tab.params.types))}"></div>')
-		// The file that the SQL runs in.
-		// It's also where the SQL runs, so the names don't need a schema.
+		// The file that the SQL runs in, and a <select> of the schema that the
+		// SQL runs in. Thus, the names in the SQL do not need a schema.
 		schemas := a.query_schemas(mut conn, tab.catalog)!
 		query_schema := query_tab_schema(schemas, tab.schema)
 		sb.write_string('<div class="actions"><span class="catalog">${a.file_dot(tab.catalog)}${html_escape(tab.catalog)}</span><select name="query_schema" class="query-schema" title="The schema that the SQL runs in" aria-label="Schema">')
@@ -87,8 +88,8 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		sb.write_string('<button type="submit" name="export_query_tab" value="1" class="run export-query-tab" title="Export the result of this query">Export</button>')
 		sb.write_string('<button type="submit" name="explain" value="1" class="run explain" title="Run with EXPLAIN">Explain</button>')
 		sb.write_string('<button type="submit" class="run" title="Run (Ctrl+Enter)">Run <span class="shortcut">&#8963;&#8629;</span></button>${docs_link('https://vsql.readthedocs.io/en/latest/app.html#queries', 'Queries')}</div></form>')
-		// Choosing a query from the history puts it in the editor, it's not run
-		// (see app_history.js).
+		// When the user chooses a query from the history, it goes into the
+		// editor, but it does not run (see app_history.js).
 		if entries.len > 0 {
 			sb.write_string('<dialog class="history"><div class="history-header"><strong>Query History</strong>${docs_link('https://vsql.readthedocs.io/en/latest/app.html#query-history', 'Query History')}<button type="button" class="close" title="Close">&times;</button></div>')
 			write_history_search(mut sb)
@@ -102,13 +103,14 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		sb.write_string('<p class="loading">Loading...</p></dialog>')
 	}
 	if confirm.sql != '' {
-		// It's a popup (see app_confirm.js), a DROP is run with a red button.
+		// The popup (see app_confirm.js) has a red Run button for a DROP.
 		run_class := if confirm.sql.starts_with('DROP ') { ' class="delete"' } else { '' }
 		sb.write_string('<dialog class="confirm confirm-sql"><form method="post" action="/"><input type="hidden" name="tab" value="${html_escape(tab.ref())}">')
 		sb.write_string('<input type="hidden" name="${html_escape(confirm.name)}" value="${html_escape(confirm.value)}"><p class="confirm-file">${html_escape(confirm.catalog)}</p>${statement_docs_link(confirm.sql)}<pre class="sql">${html_escape(confirm.sql)}</pre>')
 		sb.write_string('<button type="submit"${run_class} autofocus>Run</button><a href="/" class="cancel">Cancel</a></form></dialog>')
 	}
-	// A CREATE_TABLE, ALTER_TABLE or SEQUENCE tab has its own error.
+	// A CREATE_TABLE, ALTER_TABLE, SEQUENCE or EXPORT tab shows the error
+	// itself.
 	if result.error != '' && tab.tab_type !in [create_table_tab, alter_table_tab, sequence_tab,
 		export_tab] {
 		sb.write_string('<p class="error">${html_escape(result.error)}</p>')
@@ -181,12 +183,14 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 	return sb.str()
 }
 
-// reserved_words_js sets the key words for app_highlight.js: reservedWords (which
-// need quotes to be a name, see toName), and keywords, which is every key word
-// to color, including the ones that can be a name, such as SCHEMA (see
-// vsql.all_keywords). The non-reserved words with one letter (such as T, a
-// size unit) aren't colored, because they're more often a name, such as of a
-// table.
+// reserved_words_js sets the key words for app_highlight.js:
+//
+// - reservedWords are the words that need quotes to be a name (see toName).
+// - keywords are all of the key words to color, also the key words that can be
+//   a name, such as SCHEMA (see vsql.all_keywords).
+//
+// The key words with one letter (such as T, a size unit) do not get a color,
+// because they are usually a name, such as the name of a table.
 fn reserved_words_js() string {
 	reserved_words := vsql.reserved_words().map('"${it}"').join(',')
 
@@ -195,15 +199,17 @@ fn reserved_words_js() string {
 	return 'const reservedWords = new Set([${reserved_words}]);const keywords = new Set([${keywords_js}]);'
 }
 
-// write_history_search writes the search of the history list after it, which
-// filters it as it's typed (see app_history.js).
+// write_history_search writes the search box of the history list. The list
+// comes after it. As the user types, the search filters the list (see
+// app_history.js).
 fn write_history_search(mut sb strings.Builder) {
 	sb.write_string('<input type="search" class="history-search" placeholder="Search..." aria-label="Search the history" autocomplete="off" autofocus>')
 	sb.write_string('<p class="history-no-match" hidden>No queries match.</p>')
 }
 
-// write_history_list writes each query with its outcome. It's chosen in the
-// popup of a tab (see app_history.js), or opened in a new tab if open is true.
+// write_history_list writes each query with its result. If open is false, the
+// user chooses a query in the popup of a tab (see app_history.js). If open is
+// true, a query opens in a new tab.
 fn write_history_list(mut sb strings.Builder, entries []History, open bool) {
 	if entries.len == 0 {
 		return
@@ -227,26 +233,40 @@ fn write_history_list(mut sb strings.Builder, entries []History, open bool) {
 	sb.write_string('</ol>')
 }
 
-// system_schemas are the schemas that the app doesn't change, so they have no
-// menus to change them and start collapsed in the sidebar. INFORMATION_SCHEMA and
-// VSQL are built into every catalog and can't be changed, and VSQL_APP is the tabs
-// and history that the app needs.
+// system_schemas are the schemas that the app does not change. They have no
+// menus to change them, and they start collapsed in the sidebar.
+// INFORMATION_SCHEMA and VSQL are in all catalogs, and you cannot change them.
+// VSQL_APP has the tabs and history that the app needs.
 const system_schemas = ['INFORMATION_SCHEMA', 'VSQL', 'VSQL_APP']
 
-// write_sidebar is the version, a heading for each catalog with its schemas and their tables, both sorted by name, each
-// with its tabs (tab is the active one). Choosing a tab goes to it, and choosing a
-// table queries it in a new tab. Each tab has a menu to close it. The sidebar can
-// be resized, and a heading or schema collapsed (see app_sidebar.js).
+// write_sidebar writes the sidebar: the version, and a heading for each
+// catalog. Under each catalog are its tabs (tab is the active tab) and its
+// schemas, each with its tables. The schemas and tables are in order of name.
 //
-// Each catalog has a menu to create a schema (see app_schema.js), import (see
-// import.v) or export (see export.v) the file, vacuum it (see
-// write_vacuum_items), or open its Query History, and its size is next to it. Each schema and
-// table (other than in a system schema, see system_schemas) has a menu to import, export or drop it, and a schema to add a table to it
-// (see create_table.v) or an index to it (see app_index.js). They run in the
-// file of the catalog, so it's not in the SQL. The columns, indexes and
-// constraints of a table are under it (see write_fields), and the sequences of
-// a schema are after its tables (see write_sidebar_sequence). A schema can also
-// add a sequence to it (see sequence.v).
+// When the user chooses a tab, the page goes to it. When the user chooses a
+// table, a new tab queries it. Each tab has a menu to close it. The user can
+// change the width of the sidebar, and collapse a heading or schema (see
+// app_sidebar.js).
+//
+// The size of each catalog is next to it. Each catalog has a menu with these
+// items:
+//
+// - Create schema (see app_schema.js).
+// - Import into the file (see import_tab.v), or load demo data (see demo.v).
+// - Export the file (see export.v).
+// - Vacuum the file (see write_vacuum_items).
+// - Open its Query History.
+//
+// Each schema and table that is not in a system schema (see system_schemas)
+// has a menu to import, export, vacuum or drop it. The menu of a schema can
+// also add a table (see create_table.v) or a sequence (see sequence.v) to it.
+// The menu of a table can also alter it (see alter_table.v) or add an index
+// to it (see app_index.js). These statements run in the file of the catalog,
+// so the SQL does not name the catalog.
+//
+// The columns, indexes and constraints of a table are under it (see
+// write_fields). The sequences of a schema are after its tables (see
+// write_sidebar_sequence).
 fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_tabs []Tab, tab Tab) ! {
 	// A local build has no version.
 	version := if vsql.build_version() == '' { 'v0.0.0' } else { vsql.build_version() }
@@ -257,8 +277,8 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 		mut schemas := map[string][]vsql.Table{}
 		// The indexes of each table, by its schema and name.
 		mut indexes := map[string][]vsql.Index{}
-		// The names of the columns of each table (by its schema and name), and
-		// how they're used in SQL, for Create index (see app_index.js).
+		// The names of the columns of each table (by its schema and name), each
+		// also as you write it in SQL, for Create index (see app_index.js).
 		mut columns := map[string][][]string{}
 		for schema in catalog.schemas()! {
 			for index in catalog.indexes(schema.name)! {
@@ -311,8 +331,8 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 			mut tables := schemas[schema_name].clone()
 			tables.sort(a.name.entity_name < b.name.entity_name)
 			schema_sequences := sequences[schema_name] or { []SidebarSequence{} }
-			// The menu of a schema (see app_sidebar.js) is next to it, so it's shown
-			// when the schema is collapsed.
+			// The menu of a schema (see app_sidebar.js) is next to it, so that
+			// the menu shows when the schema is collapsed.
 			schema_sql := vsql.Identifier{
 				schema_name: schema_name
 			}.str()
@@ -338,15 +358,16 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 				write_vacuum_items(mut sb, catalog_name, 'SCHEMA ${schema_sql}')
 				sb.write_string('<button type="submit" form="app" name="drop:${html_escape(catalog_name)}" value="DROP SCHEMA ${html_escape(schema_sql)} ${drop_behavior}" class="danger">Drop schema</button></div></details>')
 			}
-			// They are seldom looked at, so they start collapsed (see app_sidebar.js).
+			// Users seldom look at a system schema, so it starts collapsed (see
+			// app_sidebar.js).
 			folder_state := if is_system { ' data-default-closed' } else { ' open' }
 			sb.write_string('<details class="folder" data-folder="schema:${html_escape(catalog_name)}.${html_escape(schema_name)}"${folder_state}><summary><span class="icon" aria-hidden="true">&#128193;</span>${html_escape(schema_name)} <span class="count">${tables.len + schema_sequences.len}</span></summary><ul>')
 			if tables.len == 0 {
 				sb.write_string('<li class="empty">There are no tables.</li>')
 			}
 			for t in tables {
-				// The tab of the table runs in this catalog, so it's left out of
-				// the query.
+				// The tab of the table runs in this catalog, so the query does
+				// not name the catalog.
 				table := vsql.Identifier{
 					...t.name
 					catalog_name: ''
@@ -354,8 +375,8 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 				sb.write_string('<li class="table">')
 				a.write_fields(mut sb, catalog_name, t, indexes['${schema_name}.${table.entity_name}'],
 					constraints['${schema_name}.${table.entity_name}'], is_system)
-				// The menu of a table (see app_sidebar.js). Select queries it in a
-				// new tab.
+				// The menu of a table (see app_sidebar.js). Select queries it
+				// in a new tab.
 				sb.write_string('<details class="menu"><summary title="More" aria-label="More">&#8943;</summary><div class="menu-items">')
 				sb.write_string('<button type="submit" form="app" name="query:${html_escape(catalog_name)}" value="${html_escape(table.str())}" title="SELECT * FROM ${html_escape(table.str())}">Select</button>')
 				if !is_system {
@@ -387,22 +408,22 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 	}
 	set_catalog(mut conn, a.catalog_names[0])!
 
-	// The width and collapsed headings and schemas are set before the page is
-	// shown.
+	// The script sets the width, and collapses the headings and schemas,
+	// before the page shows.
 	sb.write_string('</nav><div class="resizer" title="Drag to resize"></div><script>${app_sidebar_js.to_string()}</script>')
 }
 
-// write_vacuum_items are Vacuum and Vacuum analyze in the menu of a file,
-// schema or table, which is object (such as "TABLE FOO.BAR") in VACUUM ON. Both
-// open a new VACUUM tab ON object (see new_vacuum_payload), Vacuum analyze with
-// ANALYZE chosen.
+// write_vacuum_items writes the Vacuum and "Vacuum analyze" items of the menu
+// of a file, schema or table. object is the object of VACUUM ON (such as
+// "TABLE FOO.BAR"). The two items open a new VACUUM tab for object (see
+// new_vacuum_payload). "Vacuum analyze" also chooses ANALYZE.
 fn write_vacuum_items(mut sb strings.Builder, catalog string, object string) {
 	sb.write_string('<button type="submit" form="app" name="vacuum:${html_escape(catalog)}" value="${html_escape(object)}" title="VACUUM ON ${html_escape(object)}">Vacuum</button>')
 	sb.write_string('<button type="submit" form="app" name="analyze:${html_escape(catalog)}" value="${html_escape(object)}" title="VACUUM ANALYZE ON ${html_escape(object)}">Vacuum analyze</button>')
 }
 
 // file_size is the size of the file of a catalog, such as "24.1 MB" (see
-// FORMAT_SIZE), or empty if it can't be found.
+// FORMAT_SIZE), or empty if the app cannot get it.
 fn (a &App) file_size(mut conn vsql.Connection, catalog string) string {
 	path := a.db_files[a.catalog_names.index(catalog)] or { return '' }
 	bytes := os.file_size(path)
@@ -413,17 +434,17 @@ fn (a &App) file_size(mut conn vsql.Connection, catalog string) string {
 	return ''
 }
 
-// write_fields lists the columns of a table under it, then its indexes and
-// constraints. The table is a folder that starts collapsed (see app_sidebar.js),
-// so clicking it opens and closes them. Each column has an emoji
-// for its type (see type_emoji), and a key if it's in the PRIMARY KEY. The name of
-// a NOT NULL column is underlined.
+// write_fields writes the columns of a table under it, and then its indexes
+// and constraints. The table is a folder that starts collapsed (see
+// app_sidebar.js). A click on the table opens or closes it. Each column has an
+// emoji for its type (see type_emoji), and a key if it is in the PRIMARY KEY.
+// The name of a NOT NULL column has a line under it.
 fn (a &App) write_fields(mut sb strings.Builder, catalog_name string, table vsql.Table, indexes []vsql.Index, constraints []TableConstraint, is_system bool) {
 	folder := 'table:${catalog_name}.${table.name.schema_name}.${table.name.entity_name}'
 	sb.write_string('<details class="fields" data-folder="${html_escape(folder)}" data-default-closed><summary><span class="icon" aria-hidden="true">&#128196;</span>${html_escape(table.name.entity_name)}</summary><ul class="table-columns">')
 	for column in table.columns {
 		name := column.name.sub_entity_name
-		// A NOT NULL column's name is also underlined.
+		// The name of a NOT NULL column also has a line under it.
 		mut typ := column.typ.str()
 		mut classes := 'column'
 		if column.not_null {
@@ -438,8 +459,8 @@ fn (a &App) write_fields(mut sb strings.Builder, catalog_name string, table vsql
 		sb.write_string('<li class="${classes}"><span class="field-name" title="${html_escape(name)} ${html_escape(typ)}"><span class="icon" aria-hidden="true">${type_emoji(column.typ)}</span><span class="name">${html_escape(name)}</span> <span class="type">${html_escape(typ)}</span>${key}</span></li>')
 	}
 	sb.write_string('</ul>')
-	// The indexes of UNIQUE and FOREIGN KEY constraints have the same names as
-	// them, and are only listed as constraints.
+	// The index of a UNIQUE or FOREIGN KEY constraint has the same name as the
+	// constraint, so the sidebar shows it only as a constraint.
 	constraint_names := constraints.map(it.name)
 	a.write_indexes(mut sb, catalog_name, indexes.filter(it.name.entity_name !in constraint_names),
 		is_system)
@@ -458,12 +479,13 @@ struct TableConstraint {
 	// references is the table that a FOREIGN KEY references.
 	references string
 	// referenced is true for a PRIMARY KEY or UNIQUE that a FOREIGN KEY
-	// references, so it can only be dropped with CASCADE.
+	// references. You can drop such a constraint only with CASCADE.
 	referenced bool
 }
 
-// table_constraints are the constraints of every table in the current catalog,
-// by its schema and name, in the order of INFORMATION_SCHEMA.TABLE_CONSTRAINTS.
+// table_constraints are the constraints of all of the tables in the current
+// catalog, by schema and table name, in the order of
+// INFORMATION_SCHEMA.TABLE_CONSTRAINTS.
 fn table_constraints(mut conn vsql.Connection) !map[string][]TableConstraint {
 	mut columns := map[string][]string{}
 	for row in conn.query('SELECT constraint_schema, constraint_name, column_name FROM information_schema.key_column_usage ORDER BY constraint_schema, constraint_name, ordinal_position')! {
@@ -473,7 +495,8 @@ fn table_constraints(mut conn vsql.Connection) !map[string][]TableConstraint {
 	for row in conn.query('SELECT constraint_schema, constraint_name, check_clause FROM information_schema.check_constraints')! {
 		checks['${row.get_string('CONSTRAINT_SCHEMA')!}.${row.get_string('CONSTRAINT_NAME')!}'] = row.get_string('CHECK_CLAUSE')!
 	}
-	// The table of a FOREIGN KEY is the table of the constraint it references.
+	// The referenced table of a FOREIGN KEY is the table of the constraint that
+	// it references.
 	mut references := map[string]string{}
 	mut referenced := map[string]bool{}
 	for row in conn.query('SELECT r.constraint_schema, r.constraint_name, r.unique_constraint_schema, r.unique_constraint_name, t.table_schema, t.table_name FROM information_schema.referential_constraints r JOIN information_schema.table_constraints t ON t.constraint_schema = r.unique_constraint_schema AND t.constraint_name = r.unique_constraint_name')! {
@@ -500,19 +523,21 @@ fn table_constraints(mut conn vsql.Connection) !map[string][]TableConstraint {
 	return constraints
 }
 
-// write_constraints lists the constraints of a table, after its indexes (see
-// write_fields). A NOT NULL constraint is a CHECK, but it's left out, since it's
-// on its column instead. Each one has a menu to drop it (see app_sidebar.js),
-// unless it's in a system schema. One that a FOREIGN KEY references is dropped
-// with CASCADE, which drops the FOREIGN KEY too.
+// write_constraints writes the constraints of a table, after its indexes (see
+// write_fields). A NOT NULL constraint is a CHECK, but the list does not show
+// it, because its column shows it. Each constraint has a menu to drop it (see
+// app_sidebar.js), if it is not in a system schema. If a FOREIGN KEY
+// references the constraint, the menu drops it with CASCADE, which also drops
+// the FOREIGN KEY.
 fn write_constraints(mut sb strings.Builder, catalog_name string, table vsql.Table, constraints []TableConstraint, is_system bool) {
 	shown := constraints.filter(!is_not_null_constraint(table, it))
 	if shown.len == 0 {
 		return
 	}
 
-	// A constraint whose columns are all NOT NULL can't have a NULL, so its name
-	// is underlined like theirs. A CHECK doesn't have columns.
+	// If all of the columns of a constraint are NOT NULL, the constraint cannot
+	// have a NULL. Thus, its name has a line under it, the same as the names of
+	// its columns. A CHECK does not have columns.
 	mut not_null_columns := []string{}
 	for column in table.columns {
 		if column.not_null {
@@ -543,7 +568,8 @@ fn write_constraints(mut sb strings.Builder, catalog_name string, table vsql.Tab
 		}
 		sb.write_string('<li class="${classes}"><span class="field-name" title="${html_escape(c.kind)} ${html_escape(c.name)}"><span class="icon" aria-hidden="true">${icon}</span><span class="name">${html_escape(c.name)}</span> <span class="type">${detail}</span></span>')
 		if !is_system {
-			// The table is altered in the file of the catalog, so it's left out.
+			// The ALTER TABLE runs in the file of the catalog, so it does not
+			// name the catalog.
 			table_sql := vsql.Identifier{
 				schema_name: table.name.schema_name
 				entity_name: table.name.entity_name
@@ -561,7 +587,7 @@ fn write_constraints(mut sb strings.Builder, catalog_name string, table vsql.Tab
 }
 
 // is_not_null_constraint is true for the CHECK of a NOT NULL on a column of
-// table, which is the column and IS NOT NULL.
+// table. Its condition is the name of the column and then IS NOT NULL.
 fn is_not_null_constraint(table vsql.Table, c TableConstraint) bool {
 	if c.kind != 'CHECK' || !c.check.ends_with(' IS NOT NULL') {
 		return false
@@ -571,11 +597,22 @@ fn is_not_null_constraint(table vsql.Table, c TableConstraint) bool {
 		|| column == '"${it.name.sub_entity_name.replace('"', '""')}"')
 }
 
-// type_emoji is the emoji of a column of type t in the sidebar, which is a
-// colored square that's the same for every type in a group. The colors of the
-// groups that aren't supported yet are kept for them: brown for binary, yellow
-// for intervals, red for collections (ROW, ARRAY and MULTISET), black for
-// user-defined types and white for JSON and XML.
+// type_emoji is the emoji of a column of type t in the sidebar. It is a square
+// with one color for all of the types in a group:
+//
+// - Blue for numbers.
+// - Green for character strings.
+// - Orange for dates and times.
+// - Purple for BOOLEAN.
+//
+// The other types (CLOB, BINARY, VARBINARY, BLOB, DECFLOAT and the intervals)
+// have no emoji yet. These colors are kept for the other groups:
+//
+// - Brown for binary strings.
+// - Yellow for intervals.
+// - Red for collections (ROW, ARRAY and MULTISET).
+// - Black for user-defined types.
+// - White for JSON and XML.
 fn type_emoji(t vsql.Type) string {
 	return match t.typ {
 		.is_smallint, .is_integer, .is_bigint, .is_decimal, .is_numeric, .is_real,
@@ -595,10 +632,10 @@ fn type_emoji(t vsql.Type) string {
 	}
 }
 
-// write_indexes lists the indexes of a table, with their columns, after its
-// columns (see write_fields). A UNIQUE index has a snowflake instead of a card
-// index. Each one has a menu to drop it (see app_sidebar.js), unless it's in a
-// system schema.
+// write_indexes writes the indexes of a table, with their columns, after the
+// columns of the table (see write_fields). A UNIQUE index has a snowflake, and
+// the other indexes have a card index. Each index has a menu to drop it (see
+// app_sidebar.js), if it is not in a system schema.
 fn (a &App) write_indexes(mut sb strings.Builder, catalog_name string, indexes []vsql.Index, is_system bool) {
 	if indexes.len == 0 {
 		return
@@ -606,7 +643,8 @@ fn (a &App) write_indexes(mut sb strings.Builder, catalog_name string, indexes [
 
 	sb.write_string('<ul class="indexes">')
 	for index in indexes {
-		// The index is dropped in the file of the catalog, so it's left out.
+		// The DROP INDEX runs in the file of the catalog, so it does not name
+		// the catalog.
 		name := vsql.Identifier{
 			schema_name: index.name.schema_name
 			entity_name: index.name.entity_name
@@ -623,13 +661,14 @@ fn (a &App) write_indexes(mut sb strings.Builder, catalog_name string, indexes [
 	sb.write_string('</ul>')
 }
 
-// write_tabs starts the form, with the tabs of all of the files (tab is the active
-// one). The form must be closed by the caller.
+// write_tabs starts the form, with the tabs of all of the files (tab is the
+// active tab). The caller must close the form (</form>).
 fn (a &App) write_tabs(mut sb strings.Builder, all_tabs []Tab, tab Tab) {
 	sb.write_string('<form method="post" action="/" id="app"><input type="hidden" name="tab" value="${html_escape(tab.ref())}"><div class="tabs">')
 	for t in all_tabs {
 		active := if t.ref() == tab.ref() { ' active' } else { '' }
-		// With more than one file, it says which file the tab is in.
+		// If there is more than one file, the tooltip of the tab is the name of
+		// its file.
 		file := if a.catalog_names.len > 1 { ' title="${html_escape(t.catalog)}"' } else { '' }
 		sb.write_string('<span class="tab${active}"><button type="submit" name="goto" value="${html_escape(t.ref())}"${file}>${a.file_dot(t.catalog)}${html_escape(t.title)}${a.import_mark(t)}</button>')
 		sb.write_string('<button type="submit" name="close" value="${html_escape(t.ref())}" class="close" title="Close">&times;</button></span>')
@@ -637,7 +676,8 @@ fn (a &App) write_tabs(mut sb strings.Builder, all_tabs []Tab, tab Tab) {
 	sb.write_string('<button type="submit" name="new" value="" class="new" title="New tab">+</button></div>')
 }
 
-// file_dots is the number of colors for file_dot, see .dot-0 onwards in app.css.
+// file_dots is the number of colors for file_dot, see .dot-0 onwards in
+// app.css.
 const file_dots = 8
 
 // file_dot is the colored dot of a file, which is next to its name in the
@@ -647,7 +687,7 @@ fn (a &App) file_dot(catalog string) string {
 	return '<span class="dot dot-${a.catalog_names.index(catalog) % file_dots}" aria-hidden="true"></span>'
 }
 
-// repo_url is where vsql in the sidebar goes.
+// repo_url is the address of the "vsql" link in the sidebar.
 const repo_url = 'https://github.com/elliotchance/vsql'
 
 const app_css = $embed_file('app.css')
@@ -662,7 +702,7 @@ const app_import_js = $embed_file('app_import.js')
 const app_import_progress_js = $embed_file('app_import_progress.js')
 const app_demo_js = $embed_file('app_demo.js')
 
-// import_formats are the files that can be imported.
+// import_formats are the file extensions that you can import.
 const import_formats = '.sql,.csv,.tsv,.json'
 const app_columns_js = $embed_file('app_columns.js')
 const app_create_table_js = $embed_file('app_create_table.js')
@@ -694,7 +734,7 @@ fn html_escape(s string) string {
 	return s.replace_each(['&', '&amp;', '<', '&lt;', '>', '&gt;', '"', '&quot;', "'", '&#39;'])
 }
 
-// import_mark is next to the title of a tab that's importing a file.
+// import_mark is next to the title of a tab while it imports a file.
 fn (a &App) import_mark(t Tab) string {
 	return if a.is_importing(t.ref()) { ' &hellip;' } else { '' }
 }

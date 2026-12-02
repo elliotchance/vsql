@@ -1,7 +1,8 @@
-// The demo data of "vsql app". Load demo data in the menu of a file opens a tab to
-// choose what to load. The browser downloads the latest file (see app_demo.js), so
-// that it doesn't make the binary bigger, and it's imported like any other file with
-// the progress of an IMPORT tab (see import_tab.v).
+// The demo data of "vsql app". "Load demo data" in the menu of a file opens a
+// tab where you choose the data to load. The browser downloads the latest file
+// (see app_demo.js), so the data does not make the binary bigger. The app then
+// imports it like any other file, and shows the progress on an IMPORT tab (see
+// import_tab.v).
 module app
 
 import json2
@@ -9,28 +10,30 @@ import net.urllib
 import strings
 import vsql
 
-// DemoData is something that can be loaded. Each one goes in its own new schema,
-// so that it can't touch the tables of a file.
+// DemoData is a set of demo data that you can load. Each set goes into the
+// schema that the user names (by default, a new schema), so that it does not
+// touch the tables of the other schemas.
 struct DemoData {
 	key            string
 	name           string
 	description    string
 	default_schema string
 	file           string
-	// format is the -format of "vsql in", and size is how much is downloaded.
+	// format is the -format of "vsql in", and size is the approximate size of
+	// the download.
 	format string
 	size   string
-	// url is where the file is downloaded from, and project is the page that it's
-	// from.
+	// url is the address of the file to download, and project is the page of
+	// the project that the file comes from.
 	url     string
 	project string
-	// table is the table that the file goes into, if it isn't a SQL file.
+	// table is the table that the file goes into, if it is not a SQL file.
 	table string
 	// args are the options of "vsql in" for the file.
 	args []string
 }
 
-// demo_data is everything that can be chosen on the tab.
+// demo_data is all of the demo data that you can choose on the tab.
 const demo_data = [
 	DemoData{
 		key:            'chinook'
@@ -75,7 +78,7 @@ fn (a &App) open_demo(mut conn vsql.Connection, catalog string) ! {
 	}))!
 }
 
-// demo_form is the options of a tab with what's posted.
+// demo_form is the options of a tab, from the posted form.
 fn demo_form(form urllib.Values) ImportPayload {
 	return ImportPayload{
 		schema: form.get('demo_schema') or { '' }
@@ -83,17 +86,17 @@ fn demo_form(form urllib.Values) ImportPayload {
 	}
 }
 
-// is_demo_schema is true if the name doesn't need quotes. A quoted name isn't allowed
-// since the file can be in the dialect of another database, where the name would
-// be read differently (see -compat in "vsql in").
+// is_demo_schema is true if the name does not need quotes. A quoted name is
+// not permitted, because the file can be in the dialect of another database.
+// That dialect can read the name differently (see -compat in "vsql in").
 fn is_demo_schema(name string) bool {
 	return name != '' && !name[0].is_digit()
 		&& name.bytes().all(it.is_letter() || it.is_digit() || it == `_`)
 }
 
-// create_demo_schema creates the schema if it doesn't exist, since loading into one
-// that does is fine. Only a schema of the app or the database itself is refused.
-// This has the same effect as CREATE SCHEMA IF NOT EXISTS, which isn't on main yet.
+// create_demo_schema creates the schema if it does not exist. You can also
+// load into a schema that exists, but not into a schema of the app or of the
+// database (a virtual schema, or one of system_schemas).
 fn create_demo_schema(mut conn vsql.Connection, catalog string, schema string) ! {
 	set_catalog(mut conn, catalog)!
 	mut cat := conn.catalog()
@@ -105,8 +108,9 @@ fn create_demo_schema(mut conn vsql.Connection, catalog string, schema string) !
 	}
 }
 
-// start_demo is Load on a tab, with the file that the browser downloaded. A schema
-// that's created stays there, even if the import of the file is then rolled back.
+// start_demo runs the Load button of a tab, with the file that the browser
+// downloaded. A schema that it creates stays, also if the import of the file
+// then rolls back.
 fn (a &App) start_demo(form urllib.Values, file_text string) ! {
 	mut conn := a.open()!
 	defer {
@@ -119,7 +123,8 @@ fn (a &App) start_demo(form urllib.Values, file_text string) ! {
 	if !is_demo_schema(schema) {
 		return error('the schema must be a name with only letters, digits and underscores')
 	}
-	// A name that can't be used is shown on the tab, which can then be changed.
+	// If the schema is not permitted, the tab shows the error, and the user can
+	// change the name.
 	create_demo_schema(mut conn, tab.catalog, schema) or {
 		save_payload(mut conn, tab, json2.encode(options))!
 		lock a.results {
@@ -138,8 +143,9 @@ fn (a &App) start_demo(form urllib.Values, file_text string) ! {
 		}, file_text)!
 }
 
-// write_demo is an IMPORT tab that's choosing demo data, after the tabs. The
-// description goes with what's chosen, see app_demo.js. The form is closed.
+// write_demo writes an IMPORT tab where the user chooses demo data, after the
+// tabs. The tab shows the description of the chosen data (see app_demo.js).
+// It also writes the end of the form (</form>).
 fn write_demo(mut sb strings.Builder, payload ImportPayload) {
 	sb.write_string('<div class="import demo-data">')
 	if payload.running_file != '' {

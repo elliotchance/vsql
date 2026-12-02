@@ -6,24 +6,26 @@ import strings
 import vsql
 
 // AlterTablePayload is the PAYLOAD (JSON) of an ALTER_TABLE tab. It has the
-// table as it was when the tab was opened (each column's original), which the
-// ALTER TABLE statements are built from by app_alter_table.js.
+// table as it was when the tab opened (the original of each column).
+// app_alter_table.js makes the ALTER TABLE statements from the differences.
 struct AlterTablePayload {
-	// table is the table as it's used in SQL. The tab runs in its file, so it
-	// doesn't have the catalog.
+	// table is the name of the table as you write it in SQL (SCHEMA.TABLE).
+	// The tab runs in the file of the table, so the name has no catalog.
 	table string
-	// primary_key_name is the PRIMARY KEY to drop when it's changed, or empty
-	// if there's no PRIMARY KEY. primary_key are its columns, in order. Names
-	// are as they're used in SQL.
+	// primary_key_name is the PRIMARY KEY constraint to drop when the key
+	// changes, or empty if the table has no PRIMARY KEY. primary_key are the
+	// columns of the key, in order. Each name is as you write it in SQL.
 	primary_key_name string
 	primary_key      []string
 	columns          []AlterColumn
-	// removed are the columns that were removed (their originals).
+	// removed are the originals of the columns that the tab removed. It is
+	// empty in a new payload, and app_alter_table.js adds to it.
 	removed []OriginalColumn
 }
 
-// AlterColumn is a column as it's edited (like a column of a CREATE_TABLE
-// tab). A new column (added by app_alter_table.js) has no original.
+// AlterColumn is a column on the tab, with the changes that the user made
+// (like a column of a CREATE_TABLE tab). A new column (that
+// app_alter_table.js adds) has no original.
 struct AlterColumn {
 	name           string
 	typ            string @[json: 'type']
@@ -35,15 +37,16 @@ struct AlterColumn {
 }
 
 struct OriginalColumn {
-	// sql_name is the name as it's used in SQL.
+	// sql_name is the name as you write it in SQL.
 	sql_name       string
 	not_null       bool
 	primary_key    bool
 	auto_increment bool
 	generated      bool
 	default_value  string @[json: 'default']
-	// not_null_name is the constraint to drop to remove its NOT NULL, or empty
-	// if it can't be removed.
+	// not_null_name is the CHECK constraint ("A IS NOT NULL") to drop to remove
+	// the NOT NULL of the column, or empty if there is no such constraint. If
+	// it is empty, the tab cannot remove the NOT NULL.
 	not_null_name string
 }
 
@@ -145,10 +148,11 @@ fn sql_constraint_name(name string) string {
 	}.str()
 }
 
-// write_alter_table is an ALTER_TABLE tab, after the tabs. It's like a
+// write_alter_table writes an ALTER_TABLE tab, after the tabs. It is like a
 // CREATE_TABLE tab (see write_create_table), with the ALTER TABLE statements
-// (which can't be edited) at the top. Alter table runs them in a transaction,
-// closes the tab and queries the table in a new tab. The form is closed.
+// at the top (you cannot edit them). The "Alter table" button runs the
+// statements in a transaction, closes the tab and queries the table in a new
+// tab. It also writes the end of the form (</form>).
 fn write_alter_table(mut sb strings.Builder, tab Tab, result TabResult) {
 	sb.write_string('<div class="create-table alter-table" data-payload="${html_escape(tab.payload)}">')
 	sb.write_string('<input type="hidden" name="payload" value="${html_escape(tab.payload)}"><input type="hidden" name="alter_sql" value="">')

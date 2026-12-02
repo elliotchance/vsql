@@ -99,6 +99,11 @@ def test_close_from_sidebar(ui, db_file):
     expect(ui.tab_bar).to_have_count(2)
     close = ui.sidebar_tab_close('VALUES 2')
     expect(close).to_have_attribute('aria-label', 'Close VALUES 2')
+    # It's only as wide as the x, just before the menu, not over the title.
+    close_box = close.bounding_box()
+    menu_box = close.locator('xpath=..').locator('details.menu').bounding_box()
+    assert close_box['width'] < 30
+    assert 0 <= menu_box['x'] - (close_box['x'] + close_box['width']) <= 4
     close.click()
     expect(ui.tab_bar).to_have_count(1)
     expect(ui.active_tab).to_have_text(re.compile('^VALUES 3'))

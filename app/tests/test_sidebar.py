@@ -165,7 +165,7 @@ def test_table_fields(page, db_file, start_app):
     expect(ui.table_fields('C').locator('li.constraint.not-null')).to_have_count(0)
 
     sequence = ui.schema('db', 'PUBLIC').locator('li.sequence')
-    expect(sequence).to_have_text('🎟️S')
+    expect(sequence.locator('.entity-name')).to_have_text('🎟️S')
     expect(sequence.locator('.entity-name')).to_have_attribute('title', re.compile(r'^CREATE SEQUENCE "PUBLIC"."S" START WITH 10'))
     expect(ui.schema('db', 'PUBLIC').locator('summary .count')).to_have_text('4')
 

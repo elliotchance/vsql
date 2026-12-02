@@ -1,10 +1,10 @@
 module vsql
 
-// lexer_test.v tests what the SQL tests can't: a statement that isn't valid
-// UTF-8, which can't be in a test file.
+// lexer_test.v tests what the SQL tests cannot: a statement that is not valid
+// UTF-8, which a test file cannot contain.
 
-// A byte that isn't part of a valid UTF-8 character is U+FFFD, the same as
-// decoding the statement into runes.
+// A byte that is not a part of a valid UTF-8 character is U+FFFD, the same as
+// when you decode the statement into runes.
 fn test_lexer_invalid_utf8() ! {
 	mut db := open(':memory:')!
 
@@ -14,7 +14,7 @@ fn test_lexer_invalid_utf8() ! {
 	result = db.query('SELECT 1 AS "a\xffb"')!
 	assert result.columns[0].name.sub_entity_name == 'a�b'
 
-	// A byte that isn't valid is still one character of the position.
+	// A byte that is not valid is still one character of the position.
 	if _ := db.query("SELECT 'a\xffb' 1") {
 		assert false
 	} else {

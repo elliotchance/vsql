@@ -3,16 +3,23 @@
 // file of the production (such as Parser.commit_statement in
 // std_2_17_7_commit_statement.v).
 //
-// The parser reads one token at a time, and decides what to do with the next
-// token, or the few tokens after it (see peek_at), so it never backtracks,
-// except where noted: a query in parentheses is tried as a subquery first (see
-// parenthesized), and a table in parentheses as a derived table (see
-// table_factor_or_parenthesized_joined_table). See "Parser" in
-// docs/contributing.rst for how each decision is made.
+// The parser reads one token at a time. It decides what to do from the next
+// token, or the few tokens after it (see peek_at), so it does not go back. The
+// exception is a subquery. Where a subquery can start, the parser tries a
+// subquery first. If that is not possible, it goes back (see Parser.mark) and
+// reads the tokens again in a different way. This occurs for:
+//
+// - A query in parentheses (see parenthesized).
+// - A table in parentheses (see table_factor_or_parenthesized_joined_table).
+// - The subquery of IN (see in_predicate_part_2).
+// - The subquery of SOME or ANY (see comparison_predicate_part_2).
+//
+// See "Parser" in docs/contributing.rst for how the parser makes each
+// decision.
 //
 // Each method returns a node of the syntax tree that the caller owns. A node is
-// never in two places in the tree, and doesn't point back at its parent or the
-// tokens, so that the tree can be freed without a garbage collector.
+// never in two places in the tree, and does not point back to its parent or
+// the tokens. Thus, vsql can free the tree without a garbage collector.
 
 module vsql
 
@@ -22,7 +29,7 @@ struct Parser {
 	tokens []Token
 	text   string
 mut:
-	// pos is the token that's read next.
+	// pos is the position of the token that the parser reads next.
 	pos int
 	// features are the features outside of Core SQL that the parsed statement
 	// uses (see flag).
@@ -34,21 +41,22 @@ mut:
 	// with_scopes are the <with list>s whose names are in scope where the parser
 	// is (see add_with_list_element), innermost last.
 	with_scopes [][]WithListElement
-	// parsing_recursive_query is the RecursiveQuery whose query is being parsed,
-	// if any (see add_recursive_query_name).
+	// parsing_recursive_query is the RecursiveQuery whose query the parser
+	// reads now, if there is one (see add_recursive_query_name).
 	parsing_recursive_query &RecursiveQuery = unsafe { nil }
-	// furthest is the furthest token that the parser has looked at, which is
-	// where a syntax error is (see syntax_error). expected are the tokens that it
-	// tried there with accept or expect, and expected_all is false if it also
-	// looked at it another way (see peek), so expected might not be all of them.
+	// furthest is the furthest token that the parser looked at. A syntax error
+	// is at that token (see syntax_error). expected is the tokens that the
+	// parser tried there with accept or expect. expected_all is false if the
+	// parser also looked at that token in a different way (see peek). Then
+	// expected can be incomplete.
 	furthest     int = -1
 	expected     []int
 	expected_all bool
 }
 
-// A ParseUnhandled is a syntax error, which is returned by a method of Parser
-// when the tokens aren't what it parses (see syntax_error). Another method can
-// try something else instead.
+// A ParseUnhandled is a syntax error, which a method of Parser returns when the
+// tokens are not what it parses (see syntax_error). Another method can then
+// try something different.
 struct ParseUnhandled {
 	Error
 }
@@ -58,8 +66,9 @@ fn unhandled() IError {
 	return ParseUnhandled{}
 }
 
-// look records that the parser is looking at the next token (see furthest).
-// token is the token that it tried, or 0 if it's looking at it another way.
+// look records that the parser looks at the next token (see furthest). token
+// is the token that it tried, or 0 if it looks at the token in a different
+// way.
 @[inline]
 fn (mut p Parser) look(token int) {
 	if p.pos < p.furthest {
@@ -77,15 +86,16 @@ fn (mut p Parser) look(token int) {
 	}
 }
 
-// peek is the token that's read next, or 0 at the end of the statement.
+// peek returns the token that the parser reads next, or 0 at the end of the
+// statement.
 @[inline]
 fn (mut p Parser) peek() int {
 	p.look(0)
 	return p.next_token()
 }
 
-// next_token is the token that's read next, like peek, but without looking at
-// it (see look).
+// next_token returns the token that the parser reads next, like peek, but it
+// does not look at the token (see look).
 @[inline]
 fn (mut p Parser) next_token() int {
 	if p.pos < p.tokens.len {
@@ -95,8 +105,8 @@ fn (mut p Parser) next_token() int {
 	return 0
 }
 
-// peek_at is the token n tokens after the one that's read next, or 0 if that's
-// after the end of the statement.
+// peek_at returns the token that is n tokens after the next token, or 0 if
+// that is after the end of the statement.
 @[inline]
 fn (mut p Parser) peek_at(n int) int {
 	if n == 0 {
@@ -109,7 +119,7 @@ fn (mut p Parser) peek_at(n int) int {
 	return 0
 }
 
-// accept reads the next token if it's token, and reports whether it was.
+// accept reads the next token if it is token, and reports whether it was.
 @[inline]
 fn (mut p Parser) accept(token int) bool {
 	p.look(token)
@@ -131,12 +141,12 @@ fn (mut p Parser) expect(token int) ! {
 	p.pos++
 }
 
-// syntax_error is the error for a statement that couldn't be parsed. The token
-// that wasn't expected is the furthest one that the parser looked at, since any
-// way of parsing the statement failed there or before it. The tokens that it
-// expected are only listed if they're known to be all of them (see look), and
-// there are at most four. source is the text, if the error should say where it
-// is (see describe_syntax_error).
+// syntax_error returns the error for a statement that the parser could not
+// parse. The unexpected token is the furthest token that the parser looked at,
+// because each way to parse the statement failed there or before it. The error
+// lists the tokens that the parser expected only if the list is complete (see
+// look), and has four or fewer tokens. source is the text, if the error must
+// tell where it is (see describe_syntax_error).
 fn (mut p Parser) syntax_error(source string) IError {
 	index := if p.furthest < p.tokens.len { p.furthest } else { p.tokens.len }
 	unexpected := if index < p.tokens.len {
@@ -176,7 +186,8 @@ fn token_display_name(token int) string {
 	}
 }
 
-// operator_display_name is an operator in quotes, or none if token isn't one.
+// operator_display_name returns an operator in quotes, or none if token is not
+// an operator.
 fn operator_display_name(token int) ?string {
 	text := match token {
 		token_operator_comma { ',' }
@@ -206,7 +217,7 @@ fn operator_display_name(token int) ?string {
 }
 
 // flag records that the statement uses a feature outside of Core SQL, such as
-// "T241" (see flag).
+// "T241" (see features).
 @[inline]
 fn (mut p Parser) flag(feature string) {
 	p.features << feature
@@ -292,7 +303,7 @@ fn (mut p Parser) start() !Stmt {
 			return unhandled()
 		}
 	}
-	// The statement must end here, so a token that's left over is the error.
+	// The statement must end here, so a token that is left over is the error.
 	if p.peek() != 0 {
 		return unhandled()
 	}
@@ -373,8 +384,8 @@ fn (mut p Parser) mark() ParserMark {
 	return ParserMark{p.pos, p.features.len, p.sort_key_parts.len, p.sort_key_starts.len, p.with_scopes.len, p.parsing_recursive_query}
 }
 
-// reset goes back to where the parser was at the mark, forgetting what it has
-// read since then.
+// reset goes back to where the parser was at the mark. The parser forgets what
+// it read after the mark.
 fn (mut p Parser) reset(mark ParserMark) {
 	p.pos = mark.pos
 	p.features.trim(mark.features)

@@ -10,10 +10,11 @@ import math.big
 
 fn C.strtod(&char, &&char) f64
 
-// approximate_numeric_literal_value parses an approximate numeric literal (such
-// as "1.5e-3") as a whole, rather than multiplying the mantissa by a power of
-// 10, so that it's the closest DOUBLE PRECISION to the exact value. strtod is
-// used because strconv.atof64 isn't always the closest in every version of V.
+// approximate_numeric_literal_value parses an approximate numeric literal
+// (such as "1.5e-3") as a whole, and does not multiply the mantissa by a power
+// of 10. Thus, the value is the closest DOUBLE PRECISION to the exact value.
+// vsql uses strtod, because strconv.atof64 does not always give the closest
+// value in all versions of V.
 fn approximate_numeric_literal_value(x string) !Value {
 	return approximate_value(C.strtod(&char(x.str), unsafe { nil }), .is_double_precision)
 }
@@ -29,8 +30,9 @@ fn signed_numeric_literal(sign string, v Value) !Value {
 }
 
 fn numeric_literal(x string) !Value {
-	// There must be an exact numeric type that can hold the literal, so it can't
-	// have more digits than the maximum precision. Leading zeros don't count.
+	// There must be an exact numeric type that can hold the literal, so it
+	// cannot have more digits than the maximum precision. Leading zeros do not
+	// count.
 	//
 	// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 21 and 29
 	mut digits := 0
@@ -49,25 +51,24 @@ fn numeric_literal(x string) !Value {
 		return sqlstate_42601('numeric literal has more than ${max_numeric_precision} digits')
 	}
 
-	// Any number that contains a decimal (even if its a whole number) must be
-	// treated as a NUMERIC.
+	// A number that contains a decimal point (also a whole number) is a
+	// NUMERIC.
 	if has_point {
-		// The trim handles cases of "123." which should be treated as "123".
+		// The trim changes "123." to "123".
 		return new_numeric_value(x.trim_right('.'))
 	}
 
-	// Otherwise, it's an integer. Its precision is implementation-defined
-	// (Syntax Rule 29 only says it must hold the value), so it's an INTEGER, or
-	// a BIGINT or NUMERIC if it doesn't fit. It's never a SMALLINT, because
-	// arithmetic keeps the type of its operands, so 9000 * 8 would be out of
-	// range.
+	// If not, it is an integer. The standard lets each implementation decide
+	// its precision (Syntax Rules, 29 only says that it must hold the value).
+	// Thus, it is an INTEGER, or a BIGINT or NUMERIC if it does not fit. It is
+	// never a SMALLINT, because arithmetic keeps the type of its operands, so
+	// 9000 * 8 would be out of range.
 	//
-	// Note: There is an edge case where the negative sign may be consumed as part
-	// of <factor> rather than <signed numeric literal>. See parse_factor_2() for
-	// those edge cases.
+	// Note: In some cases, the negative sign is a part of a <factor>, not of a
+	// <signed numeric literal>. See parse_factor_2() for those cases.
 	//
-	// Any integer with up to 18 digits fits in an i64, so only a longer one
-	// needs a big.Integer to find out if it's a BIGINT.
+	// Each integer with 18 or fewer digits fits in an i64. Thus, only a longer
+	// integer needs a big.Integer to find if it is a BIGINT.
 	if digits <= 18 {
 		v := x.i64()
 		if v >= min_i32 && v <= max_i32 {

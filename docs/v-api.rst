@@ -21,12 +21,15 @@ Functions
 
 .. vfunc:: pub fn all_keywords() []string
 
-   :vfunc:`all_keywords` are every key word, sorted by name and without duplicates: the
-   reserved words (see :vfunc:`reserved_words`), the non-reserved words of the SQL
-   standard (such as NAME and SCHEMA), and the key words of vsql extensions (see
-   :vfunc:`extension_keywords`). Only the reserved words need quotes to be a name. A
-   regular identifier can be any of the others, so they are for display, such
-   as to highlight SQL.
+   :vfunc:`all_keywords` returns all of the key words, sorted by name and without
+   duplicates:
+
+   - The reserved words (see :vfunc:`reserved_words`).
+   - The non-reserved words of the SQL standard (such as NAME and SCHEMA).
+   - The key words of vsql extensions (see :vfunc:`extension_keywords`).
+
+   Only the reserved words need quotes to be a name. A regular identifier can
+   be each of the others, so they are for display, such as to highlight SQL.
 
    ISO/IEC 9075-2:2023, 5.2, <token> and <separator>
 
@@ -1139,13 +1142,11 @@ Identifier
       	custom_typ Type
       }
 
-   :vtype:`Identifier` is used to describe an object within a schema (such as a table
-   name) or a property of an object (like a column name of a table). Do not
-   instantiate this directly. Instead, use the correct ``new_*_identifier()``
-   function.
-
-   If you need the fully qualified (canonical) form of an identifier, use
-   ``Connection.resolve_schema_identifier()``.
+   :vtype:`Identifier` is the name of an object in a schema (such as a table), or of a
+   part of an object (such as a column of a table). vsql makes an :vtype:`Identifier`
+   with the correct ``new_*_identifier()`` function, and
+   ``Connection.resolve_schema_identifier()`` gives its fully qualified
+   (canonical) form.
 
    .. vfield:: Identifier.catalog_name string
 
@@ -1154,7 +1155,8 @@ Identifier
 
    .. vfield:: Identifier.schema_name string
 
-      :vfield:`schema_name <Identifier.schema_name>` is optional. If not provided, it will use CURRENT_SCHEMA.
+      :vfield:`schema_name <Identifier.schema_name>` is optional. If it is not given, vsql uses the
+      CURRENT_SCHEMA.
 
    .. vfield:: Identifier.entity_name string
 
@@ -1163,12 +1165,13 @@ Identifier
 
    .. vfield:: Identifier.sub_entity_name string
 
-      :vfield:`sub_entity_name <Identifier.sub_entity_name>` would represent a column name. It is case sensitive.
+      :vfield:`sub_entity_name <Identifier.sub_entity_name>` is the name of a part of the entity, such as a column.
+      It is case sensitive.
 
    .. vfield:: Identifier.custom_id string
 
-      :vfield:`custom_id <Identifier.custom_id>` is a way to override how the identifier is shown and stored.
-      Only internal identifiers use it.
+      :vfield:`custom_id <Identifier.custom_id>` changes how vsql shows and stores the identifier. Only internal
+      identifiers use it.
 
    .. vfield:: Identifier.custom_typ Type
 

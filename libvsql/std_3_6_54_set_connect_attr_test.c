@@ -24,7 +24,7 @@ UTEST_F(env, 6_54_set_connect_attr_savepoint_name) {
   EXPECT_STREQ((char *)name, "ab");
 }
 
-/* A name that doesn't fit is truncated with a warning. */
+/* A name that does not fit is truncated with a warning. */
 UTEST_F(env, 6_54_set_connect_attr_savepoint_name_truncated) {
   SQLCHAR name[3];
   SQLINTEGER len;
@@ -47,7 +47,7 @@ UTEST_F(env, 6_54_set_connect_attr_negative_length) {
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY090");
 }
 
-/* POPULATE IPD can't be set. */
+/* You cannot set POPULATE IPD. */
 UTEST_F(db, 6_54_set_connect_attr_auto_ipd) {
   EXPECT_EQ(SQLSetConnectAttr(utest_fixture->dbc, SQL_ATTR_AUTO_IPD,
                               (SQLPOINTER)SQL_TRUE, 0),

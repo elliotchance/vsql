@@ -1,9 +1,9 @@
 /* load_thread is a program, not one of the tests in libvsql/ that end in
- * _test.c, since the library can only be loaded once in a process. A thread
+ * _test.c. A process can load the library only once. A thread
  * loads the library (its path is the first argument) and makes the first call,
  * then exits. Then THREADS threads each connect and run statements that
  * allocate enough for the GC to collect. The GC must not still have the thread
- * that loaded the library, which it can't stop or scan after it exits. */
+ * that loaded the library, which it cannot stop or scan after it exits. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,9 +40,9 @@ static char query[6000];
 
 static const char *library_path;
 
-/* symbol returns the routine called name, or exits. A function pointer can't
- * be converted to or from void * in ISO C, but POSIX and Windows allow it, so
- * it's copied instead. */
+/* symbol returns the routine with the given name, or exits. ISO C cannot
+ * convert a function pointer to or from void *, but POSIX and Windows permit
+ * it, so symbol copies it instead. */
 #ifdef _WIN32
 static void *symbol(HMODULE library, const char *name) {
   FARPROC address = GetProcAddress(library, name);
@@ -161,7 +161,7 @@ int main(int argc, char **argv) {
   strcpy(query + strlen("VALUES CASE WHEN '") + 5000,
          "' = '' THEN 0 ELSE 1 END");
 
-  /* The thread that loads the library has exited when it's joined. */
+  /* The thread that loads the library exited when the join returns. */
   failed[0] = 1;
 #ifdef _WIN32
   threads[0] = CreateThread(NULL, 0, run_load, &failed[0], 0, NULL);

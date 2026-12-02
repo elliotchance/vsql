@@ -13,7 +13,7 @@
 
 /*
  * CHARS is the size of the char array of a CHARACTER(L) or CHARACTER
- * VARYING(L) host parameter, since a UTF-8 character is up to 4 bytes.
+ * VARYING(L) host parameter. A UTF-8 character is up to 4 bytes.
  */
 #define CHARS(L) (((L) + 1) * 4)
 
@@ -66,9 +66,9 @@ static void get_co(char *sqlstate, long n, struct condition *co) {
   } while (0)
 
 /*
- * padded is whether a CHARACTER(L) or CHARACTER VARYING(L) value in a host
- * parameter is the text, padded on the right with spaces to L characters. The
- * text must be ASCII (9.4 GR 5.b).
+ * padded is whether the value of a CHARACTER(L) or CHARACTER VARYING(L)
+ * host parameter is the text with spaces on the right. The spaces fill it up
+ * to L characters. The text must be ASCII (9.4 GR 5.b).
  */
 static int padded(const char *value, const char *text, int length) {
   char expected[CHARS(100)];
@@ -126,7 +126,7 @@ int main(void) {
   EXPECT(count_rows(sqlstate, &rows), "22012");
 
   /* 9.2 GR 3.a.ii: On a store only -1 is the null value, and the statement
-   * has no effect when it's less than -1. 6.4 GR 4: Any negative indicator is
+   * has no effect when it is less than -1. 6.4 GR 4: Any negative indicator is
    * the null value in a comparison. */
   s_ind = -2;
   EXPECT(insert_indicator(sqlstate, &s, &s_ind), "22010");
@@ -167,7 +167,7 @@ int main(void) {
             d, c, s_ind, f);
     failures++;
   }
-  CHECK(strcmp(v, "xxxxx") == 0); /* A null value isn't assigned. */
+  CHECK(strcmp(v, "xxxxx") == 0); /* A null value is not assigned. */
   i = 3;
   EXPECT(select_row(sqlstate, &s, &i, &b, &r, &d, c, v, &s_ind, &f), "02000");
   i = 2;
@@ -203,9 +203,8 @@ int main(void) {
   b = 3;
 
   /* 9.4 GR 5.b and Table 20: A CHARACTER(L) or CHARACTER VARYING(L) holds L
-   * characters, which are up to 4 bytes each, a value that's too long is cut to
-   * L whole characters, and a shorter one is padded with spaces to L
-   * characters. */
+   * characters, which are up to 4 bytes each. A value that is too long is cut
+   * to L whole characters. A shorter value gets spaces up to L characters. */
   EXPECT(select_utf8(sqlstate, c3, v3, c), "00000");
   CHECK(strcmp(c3, "ééé") == 0 && strcmp(v3, "é€😀") == 0 &&
         strcmp(c, "é    ") == 0);
@@ -214,7 +213,7 @@ int main(void) {
   EXPECT(select_utf8_long(sqlstate, c3, v3), "01004");
   CHECK(strcmp(c3, "é") == 0 && strcmp(v3, "😀😀😀") == 0);
 
-  /* 9.1 GR 5.b: The indicator of a value that isn't truncated is 0 (zero). */
+  /* 9.1 GR 5.b: The indicator of a value that is not truncated is 0 (zero). */
   c_ind = -5;
   s_ind = -5;
   i = -5;
@@ -226,8 +225,8 @@ int main(void) {
         i == 0 && b == 123 && top == 0);
 
   /* 9.1 GR 5.a: The indicator of a truncated string is its length in
-   * characters (of all of it, which is more than the target can hold), and
-   * it's an exception if that's too big for the indicator. */
+   * characters (all of the string, which is more than the target can hold).
+   * If that length is too big for the indicator, it is an exception. */
   strcpy(long_string, "éééé");
   EXPECT(select_long_small(sqlstate, long_string, v3, &s_ind), "01004");
   CHECK(strcmp(v3, "ééé") == 0 && s_ind == 4);
@@ -283,10 +282,10 @@ int main(void) {
   CHECK(padded(co.class_origin, "ISO 9075", 10));
   CHECK(padded(co.subclass_origin, "vsql", 10));
 
-  /* 23.1 GR 4.h.i.1.A: The table that doesn't exist. */
+  /* 23.1 GR 4.h.i.1.A: The table that does not exist. */
   CHECK(padded(co.table, "MISSING", 10));
 
-  /* GR 3: invalid condition number. GET DIAGNOSTICS doesn't empty the
+  /* GR 3: invalid condition number. GET DIAGNOSTICS does not empty the
    * diagnostics area. */
   EXPECT(get_co(sqlstate, 0, &co), "35000");
   EXPECT(get_co(sqlstate, 2, &co), "35000");
@@ -295,10 +294,11 @@ int main(void) {
   EXPECT(get_st(sqlstate, &st), "00000");
   CHECK(st.number == 1);
 
-  /* 18.1 GR 1 and 18.2 GR 1: A connection statement can be run while a
-   * transaction is active, since it can have a branch on each connection
-   * (T262). The new connection doesn't have a branch until a statement is run
-   * on it, so it can be disconnected, but the active one can't be. */
+  /* 18.1 GR 1 and 18.2 GR 1: You can run a connection statement while a
+   * transaction is active. The transaction can have a branch on each
+   * connection (T262). The new connection does not have a branch until a
+   * statement runs on it. Thus, you can disconnect it, but you cannot
+   * disconnect the active connection. */
   EXPECT(connect_literal(sqlstate), "00000");
   EXPECT(set_connection_default(sqlstate), "00000");
   strcpy(name, "literal");
@@ -404,7 +404,7 @@ int main(void) {
   EXPECT(disconnect_default(sqlstate), "00000");
   EXPECT(disconnect_default(sqlstate), "08003");
 
-  /* 13.4 GR 7.c: There's no current connection after it's disconnected. */
+  /* 13.4 GR 7.c: There is no current connection after it is disconnected. */
   EXPECT(create_table(sqlstate), "08003");
   EXPECT(disconnect_current(sqlstate), "08003");
   strcpy(name, "literal");
@@ -417,7 +417,7 @@ int main(void) {
   EXPECT(connect_default(sqlstate), "00000");
   EXPECT(create_table(sqlstate), "00000");
 
-  /* 14.1 <declare cursor>: A cursor that has never been opened isn't open. */
+  /* 14.1 <declare cursor>: A cursor that was never opened is not open. */
   EXPECT(create_cur(sqlstate), "00000");
   x = 1;
   strcpy(v, "one");
@@ -468,7 +468,7 @@ int main(void) {
   EXPECT(get_st(sqlstate, &st), "00000");
   CHECK(padded(st.function, "FETCH", 30) && st.code == 45);
 
-  /* 14.6 <close statement>. The cursor can be opened again. */
+  /* 14.6 <close statement>. You can open the cursor again. */
   EXPECT(close_c1(sqlstate), "00000");
   EXPECT(close_c1(sqlstate), "24000");
   x = 0;
@@ -478,7 +478,7 @@ int main(void) {
 
   /* 15.6 GR 9 and 14.14 GR 8: A cursor operation conflict, in both directions.
    * The CURSOR_NAME is the cursor that caused it, even for a statement that
-   * doesn't have a cursor. */
+   * does not have a cursor. */
   EXPECT(create_conflict(sqlstate), "00000");
   EXPECT(insert_conflict(sqlstate), "00000");
   EXPECT(open_conflict(sqlstate), "00000");
@@ -498,13 +498,13 @@ int main(void) {
   EXPECT(close_long(sqlstate), "00000");
   s_ind = 0;
 
-  /* A commit closes a cursor that isn't holdable. */
+  /* A commit closes a cursor that is not holdable. */
   EXPECT(commit_work(sqlstate), "00000");
   EXPECT(fetch_c1(sqlstate, &x, v3, &i), "24000");
   CHECK_CURSOR("C1");
 
-  /* A holdable cursor stays open, but must be fetched again before its row
-   * can be changed. A rollback closes it. */
+  /* A holdable cursor stays open, but you must fetch again before you can
+   * change its row. A rollback closes it. */
   EXPECT(open_held(sqlstate), "00000");
   EXPECT(fetch_held(sqlstate, &x), "00000");
   CHECK(x == 1);
@@ -518,14 +518,14 @@ int main(void) {
   EXPECT(fetch_held(sqlstate, &x), "24000");
   CHECK_CURSOR("held");
 
-  /* The number of columns of SELECT * is checked when it's fetched. */
+  /* The number of columns of SELECT * is checked when it is fetched. */
   EXPECT(open_all(sqlstate), "00000");
   EXPECT(fetch_all(sqlstate, &x), "07002");
   EXPECT(rollback_work(sqlstate), "00000");
 
   /*
    * 23.1 GR 4.f.ii.1.B and 4.h.i.1.A: The table that contains the violated
-   * constraint, and the table and column that doesn't exist.
+   * constraint, and the table and column that does not exist.
    */
   EXPECT(create_checked(sqlstate), "00000");
   EXPECT(insert_checked(sqlstate), "23514");
@@ -591,7 +591,7 @@ int main(void) {
   EXPECT(select_width(sqlstate, &x, &b), "22002");
   CHECK(x == 7);
 
-  /* A value out of range of INTEGER doesn't fit, even if it fits the long. */
+  /* A value out of range of INTEGER does not fit, even if it fits the long. */
   b = 8589934592LL;
   EXPECT(insert_width_null(sqlstate, &b), "00000");
   EXPECT(select_width_big(sqlstate, &x, &b), "22003");
@@ -605,7 +605,7 @@ int main(void) {
 
   /*
    * Feature F181, "Multiple module support": test_other.mod has the same
-   * SQL-connections, SQL-transactions and first diagnostics area, but the
+   * SQL-connections, SQL-transactions and first diagnostics area. But the
    * schema of the module is the default schema of its statements, and it has
    * its own cursors.
    */
@@ -747,7 +747,7 @@ int main(void) {
          "07009");
 
   /* 20.10 GR 6.d and 7.c.i.3: KEY_TYPE is 1 (one) when the result has a
-   * primary key, and KEY_MEMBER is 1 (one) for each column of it. */
+   * primary key. KEY_MEMBER is 1 (one) for each column of the primary key. */
   strcpy(sql, "CREATE TABLE keyed (k INTEGER PRIMARY KEY, v INTEGER)");
   EXPECT(execute_immediate(sqlstate, sql), "00000");
   strcpy(sql, "SELECT v, k FROM keyed");
@@ -908,7 +908,7 @@ int main(void) {
   EXPECT(set_in(sqlstate, &x), "22003");
 #endif
 
-  /* 20.19 GR 1.a.ii: A dynamic cursor can only be opened for a prepared
+  /* 20.19 GR 1.a.ii: You can open a dynamic cursor only for a prepared
    * <cursor specification>. GR 3: Its dynamic parameters need a USING. */
   strcpy(sql, "DELETE FROM dyn WHERE x = 0");
   EXPECT(prepare_s1(sqlstate, sql), "00000");

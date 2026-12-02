@@ -4,16 +4,18 @@ import vsql
 
 // ISO/IEC 9075-3:2003, 6.38, GetInfo
 //
-// Get information about the implementation.
+// This file contains GetInfo, which reads information about vsql and the
+// connection.
 //
 // The sizes and the implementation information are the rows of the SQL_SIZING
 // and SQL_IMPLEMENTATION_INFO views of the INFORMATION_SCHEMA (General Rules,
-// 10.a, 10.b and 10.c). They're read from vsql.sql_sizing() and
-// vsql.sql_implementation_info(), which the views are built from, rather than
-// by an implicit ExecDirect (General Rules, 4 and 9), so that GetInfo can't
-// start an SQL-transaction or fail. A maximum of 0 (zero) means that there
-// isn't a limit. There are no implementation-defined information types
-// (General Rules, 10.p and 10.q).
+// 10.a, 10.b and 10.c). GetInfo reads them from vsql.sql_sizing() and
+// vsql.sql_implementation_info(), which make the views. It does not use an
+// implicit ExecDirect (General Rules, 4 and 9), so that GetInfo cannot start an
+// SQL-transaction or fail.
+//
+// A maximum of 0 (zero) means that there is not a limit. There are no
+// implementation-defined information types (General Rules, 10.p and 10.q).
 // Cursors are a copy of the result, so CURSOR SENSITIVITY is INSENSITIVE
 // (General Rules, 10.e). There are no users, so USER NAME is a zero-length
 // string (General Rules, 10.n).
@@ -132,20 +134,18 @@ fn sql_get_info(connection_handle SQLInteger, info_type i16, info_value voidptr,
 }
 
 fn get_info(mut dbc Dbc, info_type i16, info_value voidptr, buffer_length i16, string_length &i16) !i16 {
-	// - 2. If there is no established SQL-connection associated with C, then an
-	// exception condition is raised: connection exception — connection does
-	// not exist.
+	// - 2. C must have an established SQL-connection (08003, connection
+	//   exception — connection does not exist).
 	if dbc.conn == none {
 		return cli_error('08003', 'connection does not exist')
 	}
 
-	// - 3. If EC is not the current SQL-connection, then the General Rules of
-	// Subclause 5.3, "Implicit set connection", are applied to EC as the
-	// dormant SQL-connection.
+	// - 3. If EC is not the current SQL-connection, GetInfo makes it the
+	//   current SQL-connection (5.3, "Implicit set connection").
 	implicit_set_connection(dbc.handle)!
 
-	// - 6, 10. The value of IT, or an exception condition is raised:
-	// CLI-specific condition — invalid information type.
+	// - 6, 10. IT must be a known information type (HY096, CLI-specific
+	//   condition — invalid information type).
 	v := info_value_of(dbc, info_type) or {
 		return cli_error('HY096', 'invalid information type')
 	}
@@ -154,7 +154,7 @@ fn get_info(mut dbc Dbc, info_type i16, info_value voidptr, buffer_length i16, s
 		return cli_error('HY009', 'invalid use of null pointer')
 	}
 
-	// - 12. A string is retrieved by the General Rules of Subclause 5.9,
+	// - 12. GetInfo retrieves a string with the General Rules of Subclause 5.9,
 	// "Character string retrieval".
 	match v {
 		string {
@@ -176,7 +176,7 @@ fn get_info(mut dbc Dbc, info_type i16, info_value voidptr, buffer_length i16, s
 	return dbc.diag.result()
 }
 
-// info_value_of is the value of an information type, or none if it's not one
+// info_value_of is the value of an information type, or none if it is not one
 // of the codes.
 fn info_value_of(dbc &Dbc, info_type i16) ?InfoValue {
 	code := int(info_type)
@@ -192,21 +192,25 @@ fn info_value_of(dbc &Dbc, info_type i16) ?InfoValue {
 	}
 
 	// - 10.b, 10.c. The CHARACTER_VALUE or INTEGER_VALUE of the
-	// SQL_IMPLEMENTATION_INFO row, whichever isn't NULL: 10.b reads CURSOR
-	// COMMIT BEHAVIOR and NULL COLLATION from CHARACTER_VALUE, but 7.1,
-	// "SQL_IMPLEMENTATION_INFO base table", has them in INTEGER_VALUE (and
-	// they're a SMALLINT in Table 28). The DATA SOURCE NAME and SERVER NAME are
-	// the ServerName of Connect (which is 'DEFAULT' for the default
-	// connection). An INTEGER_VALUE uses the codes of 7.1, which are different
-	// for two of them: DEFAULT TRANSACTION ISOLATION is a bit of Table 35 (1 to
-	// 4 are 1, 2, 4 and 8), and NULL COLLATION is one more (SQL_NC_HIGH is 1
-	// and SQL_NC_LOW is 2, see Annex A). DEFAULT TRANSACTION ISOLATION is the
-	// level that SET SESSION CHARACTERISTICS chose, rather than the view's, see
-	// default_isolation_level.
+	//   SQL_IMPLEMENTATION_INFO row, the one that is not NULL. 10.b reads
+	//   CURSOR COMMIT BEHAVIOR and NULL COLLATION from CHARACTER_VALUE, but
+	//   7.1, "SQL_IMPLEMENTATION_INFO base table", has them in INTEGER_VALUE
+	//   (and they are a SMALLINT in Table 28).
+	//
+	// The DATA SOURCE NAME and SERVER NAME are the ServerName of Connect (which
+	// is 'DEFAULT' for the default connection). An INTEGER_VALUE uses the codes
+	// of 7.1, but two items have different codes in SQL/CLI:
+	//
+	// - DEFAULT TRANSACTION ISOLATION is a bit of Table 35 (1 to 4 are 1, 2, 4
+	//   and 8). It is the level that SET SESSION CHARACTERISTICS chose, not the
+	//   level of the view, see default_isolation_level.
+	// - NULL COLLATION is one more (SQL_NC_HIGH is 1 and SQL_NC_LOW is 2, see
+	//   Annex A).
+	//
 	// An item without a value is an empty string (such as BUILD VERSION, when
-	// vsql wasn't built for a release), or 0 for the FILE READ VERSION and FILE
-	// WRITE VERSION of ":memory:". get_info has already checked that there's a
-	// connection.
+	// vsql was not built for a release), or 0 for the FILE READ VERSION and
+	// FILE WRITE VERSION of ":memory:". get_info examined before that there is
+	// a connection.
 	mut conn := dbc.conn or { return none }
 	for item in vsql.sql_implementation_info(dbc.server_name, conn.catalog()) {
 		if item.id == code {
@@ -265,7 +269,7 @@ fn info_value_of(dbc &Dbc, info_type i16) ?InfoValue {
 	}
 }
 
-// default_isolation_level is the isolation level of a transaction that doesn't
+// default_isolation_level is the isolation level of a transaction that does not
 // set its own, which SET SESSION CHARACTERISTICS can change.
 fn default_isolation_level(dbc Dbc) int {
 	conn := dbc.conn or { return sql_transaction_serializable }

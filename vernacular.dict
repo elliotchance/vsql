@@ -28,6 +28,9 @@ time zone displacement, time zone displacements | tn
 referencing table, referencing tables, referencing column, referencing columns, referencing row, referencing rows | tn
 matching row, matching rows, unique matching row, unique matching rows | tn
 
+# A C string that ends with a NUL character (SQL_NTS in SQL/CLI).
+null terminated string, null terminated strings, null terminator | tn
+
 # DESC in CREATE INDEX and ORDER BY.
 descending order | tn
 

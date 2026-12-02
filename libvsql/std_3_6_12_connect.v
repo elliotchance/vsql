@@ -2,16 +2,17 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.12, Connect
 //
-// Establish a connection.
+// This file contains Connect, which opens a connection to a database.
 //
 // The ServerName is the path of the database file, or ":memory:". The DEFAULT
 // server (when ServerName is empty or "DEFAULT") is a new in-memory database
 // (General Rules 13.a and 13.b).
 //
-// UserName and Authentication are not used, since vsql doesn't have users
-// (#732): UN isn't checked to be a <user identifier>, and isn't the SQL-session
-// user identifier (General Rules 12.b.ii.2, 12.b.ii.3 and 18). So an SQL-server
-// never rejects the SQL-connection (General Rule 16).
+// Connect does not use UserName and Authentication, because vsql does not have
+// users (#732). Connect does not make sure that UN is a <user identifier>, and
+// UN is not the SQL-session user identifier (General Rules 12.b.ii.2, 12.b.ii.3
+// and 18). Thus, an SQL-server never rejects the SQL-connection (General Rule
+// 16).
 
 @[export: 'SQLConnect']
 fn sql_connect(connection_handle SQLInteger, server_name &char, name_length1 i16, user_name &char, name_length2 i16, authentication &char, name_length3 i16) i16 {
@@ -21,8 +22,8 @@ fn sql_connect(connection_handle SQLInteger, server_name &char, name_length1 i16
 	}
 	h := i64(connection_handle)
 
-	// - 1. ConnectionHandle must identify an allocated SQL-connection, and its
-	// diagnostics area is emptied.
+	// - 1. ConnectionHandle must be an allocated SQL-connection. Connect
+	//   empties its diagnostics area.
 	mut dbc := dbcs[h] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
@@ -35,20 +36,19 @@ fn connect(mut dbc Dbc, h i64, server_name &char, name_length1 i16, user_name &c
 	// since vsql supports transactions that affect more than one SQL-server
 	// (ISO/IEC 9075-2:2023, Feature T262).
 
-	// - 3. If there is an established SQL-connection associated with C, then an
-	// exception condition is raised: connection exception — connection name in
-	// use.
+	// - 3. C must not have an established SQL-connection (08002, connection
+	//   exception — connection name in use).
 	if dbc.conn != none {
 		return cli_error('08002', 'connection name in use')
 	}
 
-	// - 4, 5, 6. ServerName may be a null pointer, and its length can't be more
-	// than 128 octets.
+	// - 4, 5, 6. ServerName may be a null pointer, and its length cannot be
+	//   more than 128 octets.
 	sn := input_string(server_name, name_length1)!
 	if sn.len > 128 {
 		return cli_error('HY090', 'invalid string length or buffer length')
 	}
-	// - 6.a. If L1 is zero, then let 'DEFAULT' be the value of SN.
+	// - 6.a. An empty ServerName (L1 is zero) is 'DEFAULT'.
 	dbc.server_name = if sn == '' { 'DEFAULT' } else { sn }
 	is_default := dbc.server_name == 'DEFAULT'
 
@@ -57,9 +57,9 @@ fn connect(mut dbc Dbc, h i64, server_name &char, name_length1 i16, user_name &c
 	au := input_string(authentication, name_length3)!
 
 	path := if is_default {
-		// - 12.a. If the value of SN is 'DEFAULT', then the user name and
-		// authentication must not be given, and there can only be one default
-		// connection in the SQL-environment.
+		// - 12.a. With the SN 'DEFAULT', there must be no user name and
+		//   authentication, and the SQL-environment can have only one default
+		//   connection.
 		if un != '' || au != '' {
 			return cli_error('HY090', 'invalid string length or buffer length')
 		}
@@ -73,16 +73,15 @@ fn connect(mut dbc Dbc, h i64, server_name &char, name_length1 i16, user_name &c
 		sn
 	}
 
-	// - 15, 17. If the SQL-client cannot establish the SQL-connection, then an
-	// exception condition is raised: connection exception — SQL-client unable
-	// to establish SQL-connection.
+	// - 15, 17. If vsql cannot open the database, Connect fails (08001,
+	//   connection exception — SQL-client unable to establish SQL-connection).
 	dbc.conn = db_open(path, dbc.options) or {
 		return cli_error('08001', 'SQL-client unable to establish SQL-connection: ${err.msg()}')
 	}
 	dbc.is_default = is_default
 
-	// - 14. The current SQL-connection becomes dormant, and the new one becomes
-	// the current SQL-connection.
+	// - 14. The new SQL-connection becomes the current SQL-connection, and the
+	//   connection that was current becomes dormant.
 	set_current_connection(dbc.env, h)
 
 	return sql_success

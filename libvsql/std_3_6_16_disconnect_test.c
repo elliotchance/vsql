@@ -2,7 +2,7 @@
 
 /* 6.16 Disconnect */
 
-/* An active transaction must be ended first. */
+/* You must end an active transaction first. */
 UTEST_F(db, 6_16_disconnect_active_transaction) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
   EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_ERROR);
@@ -23,7 +23,7 @@ UTEST_F(db, 6_16_disconnect_not_connected) {
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "08003");
 }
 
-/* A file database can be opened again after it's disconnected. */
+/* You can open a file database again after you disconnect it. */
 UTEST_F(env, 6_16_disconnect_reopen_file) {
   SQLHSTMT stmt;
   SQLDOUBLE x;
@@ -65,7 +65,7 @@ UTEST_F(db, 6_16_disconnect_frees_descriptors) {
   EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_DESC, desc), SQL_INVALID_HANDLE);
 }
 
-/* A deferred parameter doesn't stop a disconnect when there's no active
+/* A deferred parameter does not stop a disconnect when there is no active
  * transaction. */
 UTEST_F(db, 6_16_disconnect_deferred_parameter) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC, x;

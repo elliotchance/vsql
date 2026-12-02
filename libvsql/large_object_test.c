@@ -38,7 +38,7 @@ UTEST_F(db, lob_describe_col) {
   EXPECT_EQ(desc_int(ird, 2, SQL_DESC_LENGTH), 20);
   EXPECT_EQ(desc_int(ird, 2, SQL_DESC_OCTET_LENGTH), 20);
 
-  /* Without a length, it's the maximum length. */
+  /* Without a length, it is the maximum length. */
   EXPECT_EQ(desc_int(ird, 3, SQL_DESC_LENGTH), 2147483647);
   EXPECT_EQ(desc_int(ird, 3, SQL_DESC_OCTET_LENGTH), 2147483647);
 }
@@ -74,7 +74,7 @@ UTEST_F(db, lob_get_data) {
             SQL_SUCCESS);
   EXPECT_EQ(len, 3);
 
-  /* A BLOB can't be retrieved as a character string. */
+  /* SQLGetData cannot retrieve a BLOB as a character string. */
   EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_CHAR, s, sizeof(s), NULL),
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07006");
@@ -135,7 +135,7 @@ UTEST_F(db, lob_bind_parameter) {
   EXPECT_EQ(memcmp(b, "\xab\x00\xcd", 3), 0);
   ASSERT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
 
-  /* A character string can't be a BLOB. */
+  /* A character string cannot be a BLOB. */
   ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
                              SQL_CHAR, SQL_BLOB, 4, 0, (SQLPOINTER) "ab", 0,
                              NULL),
@@ -194,7 +194,7 @@ UTEST_F(db, lob_set_desc_field) {
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DESC, ipd, "HY021");
 
-  /* Both are application data types, but their locators aren't supported. */
+  /* Both are application data types, but their locators are not supported. */
   EXPECT_EQ(
       SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CLOB), 0),
       SQL_SUCCESS);
@@ -207,7 +207,7 @@ UTEST_F(db, lob_set_desc_field) {
   EXPECT_STATE(SQL_HANDLE_DESC, apd, "HYC00");
 }
 
-/* A CLOB and a BLOB can be given in pieces. */
+/* SQLPutData can give a CLOB and a BLOB in pieces. */
 UTEST_F(db, lob_put_data) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC, len = 0;
   char s[10];

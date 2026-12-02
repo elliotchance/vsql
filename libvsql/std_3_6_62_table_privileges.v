@@ -2,14 +2,13 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.62, TablePrivileges
 //
-// Based on the specified selection criteria, return a result set that contains
-// information about table privileges described by the Information Schema of the
-// connected data source.
+// This file contains TablePrivileges, which would return a result set that
+// describes the privileges of tables.
 //
-// vsql doesn't have privileges (or the TABLE_PRIVILEGES view), so once the
-// arguments have been checked this always raises an exception condition:
-// CLI-specific condition — optional feature not implemented. GetFunctions
-// still reports that this routine isn't supported.
+// vsql does not have privileges (or the TABLE_PRIVILEGES view). Thus, after
+// TablePrivileges examines the arguments, it always fails (HYC00, CLI-specific
+// condition — optional feature not implemented). GetFunctions also reports that
+// vsql does not support this routine.
 
 @[export: 'SQLTablePrivileges']
 fn sql_table_privileges(statement_handle SQLInteger, catalog_name &char, name_length1 i16, schema_name &char, name_length2 i16, table_name &char, name_length3 i16) i16 {
@@ -26,8 +25,7 @@ fn sql_table_privileges(statement_handle SQLInteger, catalog_name &char, name_le
 }
 
 fn table_privileges(stmt &Stmt, catalog_name &char, name_length1 i16, schema_name &char, name_length2 i16, table_name &char, name_length3 i16) !i16 {
-	// - 2. If an open cursor is associated with S, then an exception condition
-	// is raised: invalid cursor state.
+	// - 2. S must not have an open cursor (24000, invalid cursor state).
 	if stmt.cursor != none {
 		return cli_error('24000', 'invalid cursor state')
 	}

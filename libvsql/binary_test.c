@@ -1,7 +1,7 @@
 #include "test.h"
 
 /*
- * BINARY and BINARY VARYING aren't in SQL/CLI 2003, so their codes are
+ * BINARY and BINARY VARYING are not in SQL/CLI 2003. Thus, their codes are
  * SQL_BINARY (60) and SQL_VARBINARY (61), which are their codes in dynamic SQL
  * (Table 30 of Part 2). The C data type of both is an array of octets, with a
  * length in octets.
@@ -48,7 +48,7 @@ UTEST_F(db, binary_get_data) {
   EXPECT_EQ(len, 3);
   EXPECT_EQ(memcmp(b, "\x00\x01\xff\x07", 4), 0);
 
-  /* A BINARY is padded with X'00', and can be retrieved as SQL_DEFAULT. */
+  /* A BINARY is padded with X'00', and SQL_DEFAULT can retrieve it. */
   EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_DEFAULT, b, sizeof(b),
                        &len),
             SQL_SUCCESS);
@@ -62,7 +62,7 @@ UTEST_F(db, binary_get_data) {
   EXPECT_EQ(len, 3);
   EXPECT_EQ(memcmp(b, "\x00\x01", 2), 0);
 
-  /* The rest must be retrieved as a binary string. */
+  /* SQLGetData must retrieve the rest as a binary string. */
   EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, b, 2, &len),
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07009");
@@ -87,8 +87,8 @@ UTEST_F(db, binary_get_data_pieces) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY090");
 }
 
-/* A binary string can only be retrieved as a binary string, and the other way
- * around. */
+/* SQLGetData can retrieve a binary string only as a binary string, and a
+ * binary string only from a binary string. */
 UTEST_F(db, binary_get_data_restricted) {
   char s[10];
   unsigned char b[10];
@@ -117,7 +117,7 @@ UTEST_F(db, binary_bind_col) {
   EXPECT_EQ(memcmp(b, "\xca\xfe", 2), 0);
   ASSERT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
 
-  /* A value that doesn't fit is truncated. */
+  /* A value that does not fit is truncated. */
   ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES X'0102030405'"), SQL_SUCCESS);
   EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS_WITH_INFO);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "01004");
@@ -126,7 +126,7 @@ UTEST_F(db, binary_bind_col) {
 }
 
 /* The length of a binary string parameter is StrLen_or_Ind, or BufferLength
- * if that's a null pointer. A X'00' octet is part of the value. */
+ * if that is a null pointer. A X'00' octet is part of the value. */
 UTEST_F(db, binary_bind_parameter) {
   unsigned char in[] = {0x00, 0x01, 0xff}, out[10];
   SQLINTEGER in_len = 2, len = 0;
@@ -153,7 +153,7 @@ UTEST_F(db, binary_bind_parameter) {
   EXPECT_EQ(memcmp(out, "\x00\x01\xff\x00", 4), 0);
   ASSERT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
 
-  /* The length can be NULL TERMINATED, which is the octets before X'00'. */
+  /* The length can be SQL_NTS, which is the octets before X'00'. */
   in_len = SQL_NTS;
   ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES (CAST(? AS VARBINARY(10)), CAST(? AS BINARY(4)))"), SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
@@ -163,9 +163,9 @@ UTEST_F(db, binary_bind_parameter) {
   EXPECT_EQ(len, 0);
 }
 
-/* The length of a binary string parameter must be greater than 0 (zero) or NULL
- * TERMINATED, the same as a character string, so an empty string of either kind
- * has to be null terminated. */
+/* The length of a binary string parameter must be greater than 0 (zero) or
+ * SQL_NTS, the same as a character string. Thus, an empty string of the two
+ * kinds must be a null terminated string. */
 UTEST_F(db, binary_bind_parameter_empty) {
   unsigned char in[] = {0x00, 0x01};
   SQLINTEGER in_len = 0, len = 0;
@@ -201,7 +201,7 @@ UTEST_F(db, binary_bind_parameter_empty) {
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07001");
 
-  /* A null terminated binary string ends at the first X'00'. */
+  /* With SQL_NTS, a binary string ends at the first X'00'. */
   in_len = SQL_NTS;
   ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
                              SQL_BINARY, SQL_VARBINARY, 4, 0, in, 0, &in_len),
@@ -247,7 +247,7 @@ UTEST_F(db, binary_bind_parameter_insert) {
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07006");
 
-  /* A binary string can't be cast to a character string. */
+  /* A binary string cannot be cast to a character string. */
   ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
                              SQL_BINARY, SQL_VARCHAR, 4, 0, in, 0, &in_len),
             SQL_SUCCESS);
@@ -256,7 +256,7 @@ UTEST_F(db, binary_bind_parameter_insert) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07006");
 }
 
-/* A binary string can be given in pieces. */
+/* SQLPutData can give a binary string in pieces. */
 UTEST_F(db, binary_put_data) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC, len = 0;
   unsigned char b[10];
@@ -274,7 +274,7 @@ UTEST_F(db, binary_put_data) {
   EXPECT_EQ(SQLPutData(utest_fixture->stmt, (SQLPOINTER) "\x02", 1),
             SQL_SUCCESS);
 
-  /* The length can't be negative. */
+  /* The length cannot be negative. */
   EXPECT_EQ(SQLPutData(utest_fixture->stmt, (SQLPOINTER) "\x02", SQL_NTS),
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY024");

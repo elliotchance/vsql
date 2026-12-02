@@ -39,8 +39,8 @@ int main(void) {
   EXPECT(insert_upd(sqlstate), "00000");
   EXPECT(commit_work(sqlstate), "00000");
 
-  /* FOR READ ONLY can't be changed through the cursor, even though the query
-   * is simply updatable. */
+  /* You cannot change a FOR READ ONLY cursor, also when the query is simply
+   * updatable. */
   EXPECT(open_read_only(sqlstate), "00000");
   EXPECT(fetch_read_only(sqlstate, &x, &y), "00000");
   EXPECT(delete_read_only(sqlstate), "34000");

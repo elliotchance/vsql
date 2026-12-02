@@ -2,17 +2,18 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.11, Columns
 //
-// Based on the specified selection criteria, return a result set that contains
-// information about columns of tables stored in the information schemas of the
-// connected data source.
+// This file contains Columns, which returns a result set that describes the
+// columns of tables, from the INFORMATION_SCHEMA.
 //
 // There are no reference types (General Rules, 7.g.vi). The fractional seconds
 // precision of an interval is in DATETIME_PRECISION of the COLUMNS view, not
-// NUMERIC_PRECISION (General Rules, 7.g.v.3), since that's where the
-// INFORMATION_SCHEMA has it. TYPE_NAME is the DATA_TYPE of the COLUMNS view,
-// the COLUMN_SIZE of a number is its decimal digits, and REMARKS is the null
-// value (General Rules, 7.f, 7.g.iii and 7.l), which are
-// implementation-defined.
+// NUMERIC_PRECISION (General Rules, 7.g.v.3), since that is where the
+// INFORMATION_SCHEMA has it. These values are implementation-defined (General
+// Rules, 7.f, 7.g.iii and 7.l):
+//
+// - TYPE_NAME is the DATA_TYPE of the COLUMNS view.
+// - The COLUMN_SIZE of a number is its decimal digits.
+// - REMARKS is the null value.
 
 @[export: 'SQLColumns']
 fn sql_columns(statement_handle SQLInteger, catalog_name &char, name_length1 i16, schema_name &char, name_length2 i16, table_name &char, name_length3 i16, column_name &char, name_length4 i16) i16 {
@@ -29,8 +30,7 @@ fn sql_columns(statement_handle SQLInteger, catalog_name &char, name_length1 i16
 }
 
 fn columns(mut stmt Stmt, catalog_name &char, name_length1 i16, schema_name &char, name_length2 i16, table_name &char, name_length3 i16, column_name &char, name_length4 i16) !i16 {
-	// - 2. If an open cursor is associated with S, then an exception condition
-	// is raised: invalid cursor state.
+	// - 2. S must not have an open cursor (24000, invalid cursor state).
 	if stmt.cursor != none {
 		return cli_error('24000', 'invalid cursor state')
 	}
@@ -50,7 +50,7 @@ fn columns(mut stmt Stmt, catalog_name &char, name_length1 i16, schema_name &cha
 		name_predicate(stmt, 'TABLE_NAME', tbl, true) +
 		name_predicate(stmt, 'COLUMN_NAME', col, true)
 
-	// - 18, 19. ExecDirect is implicitly invoked.
+	// - 18, 19. Columns calls ExecDirect implicitly with the query.
 	return exec_direct_text(mut stmt, 'SELECT * FROM ${columns_query()} AS COLUMNS_QUERY WHERE ${pred}1 = 1 ORDER BY TABLE_CAT, TABLE_SCHEM, TABLE_NAME, ORDINAL_POSITION')
 }
 
@@ -98,7 +98,7 @@ fn columns_query() string {
 
 	// - 7.g. COLUMN_SIZE is the length of a string, the precision of a
 	// DECIMAL or NUMERIC (and the decimal digits of other numbers), or the
-	// length in positions of a datetime or interval (including the fractional
+	// length in positions of a datetime or interval (with the fractional
 	// seconds, see interval_length).
 	fraction := 'CASE WHEN DATETIME_PRECISION > 0 THEN DATETIME_PRECISION + 1 ELSE 0 END'
 	interval_fraction := "CASE WHEN INTERVAL_TYPE LIKE '%SECOND' THEN ${fraction} ELSE 0 END"

@@ -1,14 +1,14 @@
 module main
 
-// The catalog routines (Tables, Columns, etc.) return a result set from the
-// INFORMATION_SCHEMA, by implicitly invoking ExecDirect with a query that the
-// standard defines for each of them (see 4.1, "Introduction to SQL/CLI").
+// The catalog routines (such as Tables and Columns) return a result set from
+// the INFORMATION_SCHEMA. Each routine implicitly calls ExecDirect with a query
+// that the standard defines for it (see 4.1, "Introduction to SQL/CLI").
 //
 // Each name argument is a pattern for LIKE (with the escape character "\"),
-// unless the METADATA ID attribute of the statement is TRUE: then it's an
-// identifier, which is case insensitive unless it's quoted.
+// if the METADATA ID attribute of the statement is not TRUE. If it is TRUE,
+// the name is an identifier, which is case insensitive if it has no quotes.
 //
-// There are no privileges, so feature C041 isn't supported and every row of
+// There are no privileges, so feature C041 is not supported and every row of
 // the INFORMATION_SCHEMA is described (for example ISO/IEC 9075-3:2003,
 // 6.63, Tables, General Rules, 6.b.ii).
 
@@ -43,7 +43,7 @@ fn catalog_arg(name &char, name_length i16) !CatalogArg {
 // check_metadata_id_args raises an exception condition if the METADATA ID
 // attribute is TRUE and an argument is a null pointer: CLI-specific condition
 // — invalid use of null pointer. vsql supports catalog names, so the catalog
-// can't be a null pointer either. The null pointers are checked before the
+// cannot be a null pointer either. The null pointers are checked before the
 // length of any argument is read.
 fn check_metadata_id_args(stmt &Stmt, names []&char) ! {
 	if stmt.metadata_id == sql_true && names.any(isnil(it)) {
@@ -52,8 +52,8 @@ fn check_metadata_id_args(stmt &Stmt, names []&char) ! {
 }
 
 // check_table_name_arg raises an exception condition if the name of a table
-// that must be given is a null pointer: CLI-specific condition — invalid use of
-// null pointer.
+// is a null pointer, and the routine needs the name. The condition is
+// CLI-specific condition — invalid use of null pointer.
 fn check_table_name_arg(name &char) ! {
 	if isnil(name) {
 		return cli_error('HY009', 'invalid use of null pointer')
@@ -62,7 +62,7 @@ fn check_table_name_arg(name &char) ! {
 
 // name_predicate is the condition (followed by "AND") on a column for a name
 // argument, or a zero-length string if the argument is a zero-length string.
-// is_pattern is false for an argument that's compared exactly (the catalog).
+// is_pattern is false for an argument that is compared exactly (the catalog).
 fn name_predicate(stmt &Stmt, column string, arg CatalogArg, is_pattern bool) string {
 	if arg.value == '' {
 		return ''

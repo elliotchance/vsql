@@ -1,8 +1,8 @@
-/* first_call is a program, not one of the tests in libvsql/ that end in _test.c,
- * since the first routine can only be called once in a process. "make
+/* first_call is a program, not one of the tests in libvsql/ that end in
+ * _test.c. A process can call the first routine only once. "make
  * libvsql-test" runs it many times: THREADS threads make the first libvsql call
- * of the process at the same time. A thread that uses libvsql before it's
- * initialized aborts the program. */
+ * of the process at the same time. A thread that uses libvsql before it
+ * initializes aborts the program. */
 
 #include <stdio.h>
 

@@ -19,9 +19,9 @@ UTEST_F(db, 6_59_set_stmt_attr_descriptors) {
   EXPECT_EQ(stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC), ard);
 }
 
-/* A descriptor allocated on another connection can be used (the standard
- * doesn't restrict it). When that connection is disconnected, the statement
- * goes back to its own descriptor. */
+/* You can use a descriptor that is allocated on a different connection (the
+ * standard does not restrict it). When you disconnect that connection, the
+ * statement goes back to its own descriptor. */
 UTEST_F(db, 6_59_set_stmt_attr_descriptor_of_another_connection) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
   SQLHDBC dbc2;
@@ -40,7 +40,7 @@ UTEST_F(db, 6_59_set_stmt_attr_descriptor_of_another_connection) {
   EXPECT_EQ(SQLFreeConnect(dbc2), SQL_SUCCESS);
 }
 
-/* Another statement's descriptor can't be used. */
+/* You cannot use the descriptor of a different statement. */
 UTEST_F(db, 6_59_set_stmt_attr_automatic_descriptor) {
   SQLHSTMT stmt2;
 
@@ -77,7 +77,7 @@ UTEST_F(db, 6_59_set_stmt_attr_cursor_scrollable) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY024");
 }
 
-/* The cursor attributes can't be changed while a cursor is open. */
+/* You cannot change the cursor attributes while a cursor is open. */
 UTEST_F(db, 6_59_set_stmt_attr_open_cursor) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
   EXPECT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_CURSOR_HOLDABLE,
@@ -94,7 +94,7 @@ UTEST_F(db, 6_59_set_stmt_attr_open_cursor) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY011");
 }
 
-/* A cursor is a copy of the result, so it can't be sensitive. */
+/* A cursor is a copy of the result, so it cannot be sensitive. */
 UTEST_F(db, 6_59_set_stmt_attr_cursor_sensitivity) {
   EXPECT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_CURSOR_SENSITIVITY,
                            INTEGER_VALUE(SQL_SENSITIVE), 0),
@@ -102,7 +102,7 @@ UTEST_F(db, 6_59_set_stmt_attr_cursor_sensitivity) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "36001");
 
-  /* A statement that isn't a query doesn't open a cursor. */
+  /* A statement that is not a query does not open a cursor. */
   EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
             SQL_SUCCESS);
 
@@ -128,7 +128,7 @@ UTEST_F(db, 6_59_set_stmt_attr_metadata_id) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY024");
 }
 
-/* NEST DESCRIPTOR can't be changed after the statement is executed. */
+/* You cannot change NEST DESCRIPTOR after the statement executes. */
 UTEST_F(db, 6_59_set_stmt_attr_nest_descriptor) {
   EXPECT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_NEST_DESCRIPTOR,
                            INTEGER_VALUE(SQL_TRUE), 0),

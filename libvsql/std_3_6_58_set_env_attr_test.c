@@ -21,7 +21,7 @@ UTEST(libvsql, 6_58_set_env_attr) {
   EXPECT_EQ(SQLFreeEnv(env), SQL_SUCCESS);
 }
 
-/* The attributes can only be set before allocating a connection. */
+/* You can set the attributes only before you allocate a connection. */
 UTEST_F(env, 6_58_set_env_attr_with_connection) {
   EXPECT_EQ(SQLSetEnvAttr(utest_fixture->env, SQL_ATTR_OUTPUT_NTS,
                           INTEGER_VALUE(SQL_FALSE), 0),
@@ -45,7 +45,7 @@ UTEST(libvsql, 6_58_set_env_attr_invalid) {
 }
 
 /* Without null termination, strings are returned without a null terminator,
- * and a value that fills the buffer isn't truncated. */
+ * and a value that fills the buffer is not truncated. */
 UTEST(libvsql, 6_58_set_env_attr_no_null_termination) {
   SQLHENV env;
   SQLHDBC dbc;
@@ -68,7 +68,8 @@ UTEST(libvsql, 6_58_set_env_attr_no_null_termination) {
   EXPECT_EQ(memcmp(buf, "abcxxx", 6), 0);
   EXPECT_EQ(ind, 3);
 
-  /* Retrieving it in pieces uses the whole buffer each time. */
+  /* When SQLGetData retrieves it in pieces, it uses the whole buffer each
+ * time. */
   ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
   ASSERT_EQ(run_sql(stmt, "VALUES 'hello world'"), SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(stmt), SQL_SUCCESS);
@@ -96,7 +97,7 @@ UTEST(libvsql, 6_58_set_env_attr_no_null_termination) {
             SQL_SUCCESS);
   EXPECT_EQ(buf[0], 'x');
 
-  /* A zero BufferLength isn't an error (it's implementation-defined): nothing
+  /* A zero BufferLength is not an error (it is implementation-defined): nothing
    * is copied, and the length is returned with a warning. A null pointer is
    * still an error. */
   {

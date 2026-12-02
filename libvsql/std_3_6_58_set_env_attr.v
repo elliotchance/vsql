@@ -2,12 +2,13 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.58, SetEnvAttr
 //
-// Set the value of an SQL-environment attribute.
+// This file contains SetEnvAttr, which sets an attribute of an SQL-environment.
 //
 // Value points to the attribute (see 5.1, "<CLI routine>").
 //
-// The concept is described by ISO/IEC 9075-3:2003, 4.4.4, Environment
-// attributes.
+// The concept is in:
+//
+// ISO/IEC 9075-3:2003, 4.4.4, Environment attributes
 
 @[export: 'SQLSetEnvAttr']
 fn sql_set_env_attr(environment_handle SQLInteger, attribute SQLInteger, value voidptr, string_length SQLInteger) i16 {
@@ -21,7 +22,7 @@ fn sql_set_env_attr(environment_handle SQLInteger, attribute SQLInteger, value v
 	mut env := envs[h] or { return sql_invalid_handle }
 	env.diag.clear()
 
-	// ISO/IEC 9075-3:2003, 6.58, SetEnvAttr, General Rules, 2: it can't
+	// ISO/IEC 9075-3:2003, 6.58, SetEnvAttr, General Rules, 2: it cannot
 	// have any allocated SQL-connections.
 	for _, dbc in dbcs {
 		if dbc.env == h {

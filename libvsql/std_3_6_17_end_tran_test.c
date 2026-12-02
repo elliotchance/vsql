@@ -41,7 +41,7 @@ UTEST_F(db, 6_17_end_tran_rollback) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42P01");
 }
 
-/* Every cursor is holdable, so a commit doesn't close it. */
+/* Every cursor is holdable, so a commit does not close it. */
 UTEST_F(db, 6_17_end_tran_commit_keeps_cursor) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1, 2"), SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
@@ -119,7 +119,7 @@ UTEST_F(db, 6_17_end_tran_invalid_completion_type) {
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY012");
 }
 
-/* A savepoint that doesn't exist. */
+/* A savepoint that does not exist. */
 UTEST_F(db, 6_17_end_tran_savepoint_missing) {
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc,
                        SQL_SAVEPOINT_NAME_ROLLBACK),
@@ -133,7 +133,7 @@ UTEST_F(db, 6_17_end_tran_savepoint_missing) {
                        SQL_SAVEPOINT_NAME_ROLLBACK),
             SQL_INVALID_HANDLE);
 
-  /* It isn't an identifier, or it's not a savepoint. */
+  /* It is not an identifier, or it is not a savepoint. */
   const char *names[] = {"a b", "a;b", "\"a\"b\"", "select", "1a"};
   for (int i = 0; i < 5; i++) {
     EXPECT_EQ(SQLSetConnectAttr(utest_fixture->dbc, SQL_ATTR_SAVEPOINT_NAME,
@@ -144,7 +144,7 @@ UTEST_F(db, 6_17_end_tran_savepoint_missing) {
               SQL_ERROR);
     EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "3B001");
     /* "select" is a valid delimited identifier, so the core engine reports
-     * it, in upper case, as a savepoint that doesn't exist. */
+     * it, in upper case, as a savepoint that does not exist. */
     if (i == 3) {
       continue;
     }
@@ -157,7 +157,7 @@ UTEST_F(db, 6_17_end_tran_savepoint_missing) {
   }
 }
 
-/* 13, 15: rolling back to a savepoint, then releasing it. */
+/* 13, 15: roll back to a savepoint, then release it. */
 UTEST_F(db, 6_17_end_tran_savepoint) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
             SQL_SUCCESS);
@@ -175,7 +175,7 @@ UTEST_F(db, 6_17_end_tran_savepoint) {
                        SQL_SAVEPOINT_NAME_ROLLBACK),
             SQL_SUCCESS);
 
-  /* It's still the same transaction, and the savepoint can be used again. */
+  /* It is still the same transaction, and you can use the savepoint again. */
   EXPECT_EQ(
       diag_int(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_DIAG_TRANSACTION_ACTIVE),
       1);
@@ -183,7 +183,7 @@ UTEST_F(db, 6_17_end_tran_savepoint) {
                        SQL_SAVEPOINT_NAME_ROLLBACK),
             SQL_SUCCESS);
 
-  /* A delimited name is the name as it's stored. */
+  /* A delimited name is the name as it is stored. */
   ASSERT_EQ(SQLSetConnectAttr(utest_fixture->dbc, SQL_ATTR_SAVEPOINT_NAME,
                               (SQLPOINTER) "\"S1\"", SQL_NTS),
             SQL_SUCCESS);
@@ -216,7 +216,7 @@ UTEST_F(db, 6_17_end_tran_invalid_handle) {
   EXPECT_EQ(SQLEndTran(7, utest_fixture->dbc, SQL_COMMIT), SQL_INVALID_HANDLE);
 }
 
-/* A commit closes a cursor that isn't holdable. */
+/* A commit closes a cursor that is not holdable. */
 UTEST_F(db, 6_17_end_tran_commit_nonholdable) {
   ASSERT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_CURSOR_HOLDABLE,
                            INTEGER_VALUE(SQL_NONHOLDABLE), 0),
@@ -235,7 +235,7 @@ UTEST_F(db, 6_17_end_tran_descriptor) {
   EXPECT_STATE(SQL_HANDLE_DESC, ard, "HY092");
 }
 
-/* A handle that isn't allocated is invalid, for each type of handle. */
+/* A handle that is not allocated is invalid, for each type of handle. */
 UTEST(libvsql, 6_17_end_tran_unallocated_handle) {
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_STMT, 999999, SQL_COMMIT),
             SQL_INVALID_HANDLE);
@@ -245,9 +245,10 @@ UTEST(libvsql, 6_17_end_tran_unallocated_handle) {
             SQL_INVALID_HANDLE);
 }
 
-/* A COMMIT that fails with an I/O error (rather than a constraint that isn't
- * satisfied) is rolled back, so there's nothing left to commit, and a holdable
- * cursor is closed like any other rollback. General Rules 12.d.iii. */
+/* A COMMIT that fails with an I/O error (not a constraint that is not
+ * satisfied) is rolled back, so there is nothing to commit. The rollback
+ * closes a holdable cursor, the same as all other rollbacks. General Rules
+ * 12.d.iii. */
 UTEST_F(env, 6_17_end_tran_commit_fails) {
   SQLHSTMT stmt;
 
@@ -288,7 +289,7 @@ UTEST_F(env, 6_17_end_tran_commit_fails) {
 }
 
 /* If the rollback of a COMMIT that failed also fails, then the SQL-transaction
- * is still active, and it can be committed again. */
+ * is still active, and you can commit it again. */
 UTEST_F(env, 6_17_end_tran_commit_and_rollback_fail) {
   SQLHSTMT stmt;
 
@@ -327,11 +328,11 @@ UTEST_F(env, 6_17_end_tran_commit_and_rollback_fail) {
   remove("libvsql_end_tran_fail.vsql.session");
 }
 
-/* A statement that fails with a transaction rollback (40001) has already rolled
- * back its transaction, so a commit after it fails with the same SQLSTATE,
- * instead of succeeding without committing anything. A rollback succeeds, and
- * the next transaction can be committed. The second connection is in its own
- * environment, so it isn't part of the same transaction. */
+/* A statement that fails with a transaction rollback (40001) rolls back its
+ * transaction. Thus, a commit after it fails with the same SQLSTATE, and does
+ * not succeed without a commit. A rollback succeeds, and you can commit the
+ * next transaction. The second connection is in its own
+ * environment, so it is not part of the same transaction. */
 UTEST_F(env, 6_17_end_tran_commit_after_rollback) {
   SQLHENV env2;
   SQLHDBC dbc2;

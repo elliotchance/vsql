@@ -2,9 +2,11 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.34, GetDiagRec
 //
-// Get commonly-used information from a CLI diagnostics area.
+// This file contains GetDiagRec, which reads the fields of a status record that
+// programs use most (the SQLSTATE, native error and message) from a CLI
+// diagnostics area.
 //
-// GetDiagRec doesn't generate diagnostic information, so its own exception
+// GetDiagRec does not make diagnostic information, so its own exception
 // conditions only return SQL_ERROR. The NativeError is always 0.
 
 @[export: 'SQLGetDiagRec']
@@ -13,17 +15,17 @@ fn sql_get_diag_rec(handle_type i16, handle SQLInteger, record_number i16, sqlst
 	defer {
 		entry.leave()
 	}
-	// - 2, 3. The handle must identify an allocated resource of HT.
+	// - 2, 3. The handle must be an allocated resource of type HT.
 	diag := handle_diagnostics(handle_type, i64(handle)) or { return sql_invalid_handle }
 
-	// - 6. If RN is less than 1 (one), then an exception condition is raised:
-	// invalid condition number.
+	// - 6. RN must be 1 or more. GetDiagRec does not make diagnostics, so it
+	//   returns SQL_ERROR without a status record.
 	if record_number < 1 {
 		return sql_error
 	}
 
-	// - 7. If RN is greater than N, then a completion condition is raised: no
-	// data.
+	// - 7. If RN is more than the number of status records, GetDiagRec returns
+	//   no data.
 	if record_number > diag.records.len {
 		return sql_no_data
 	}
@@ -44,12 +46,12 @@ fn sql_get_diag_rec(handle_type i16, handle SQLInteger, record_number i16, sqlst
 		}
 	}
 
-	// - 9.c.i. If null termination is False for the current SQL-environment and
-	// BL is zero, then no further rules of this Subclause are applied.
+	// - 9.c.i. If null termination is False and BL is zero, GetDiagRec does not
+	//   copy the message.
 	//
-	// - 9.c.ii. If BL is not greater than zero, then an exception condition is
-	// raised: CLI-specific condition — invalid string length or buffer length.
-	// The message is truncated without a warning.
+	// - 9.c.ii. Otherwise, BL must be greater than zero (SQL_ERROR, because
+	//   GetDiagRec does not make diagnostics). GetDiagRec truncates the message
+	//   without a warning.
 	if message_text != unsafe { nil } && (nts || buffer_length != 0) {
 		if buffer_length <= 0 {
 			return sql_error

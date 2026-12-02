@@ -178,7 +178,7 @@ static void descriptors(void) {
   get_out_short_clob(sqlstate, &out_c1);
   expect("GET DATA of CLOB(5) into CLOB(1)", sqlstate, "22005");
 
-  /* A LENGTH of 0 isn't valid. */
+  /* A LENGTH of 0 is not valid. */
   n = 1;
   length = 0;
   set_in_length(sqlstate, &n, &length);
@@ -214,7 +214,7 @@ int main(void) {
   create_t(sqlstate);
   expect("CREATE TABLE", sqlstate, "00000");
 
-  /* A CLOB is the first c_length characters of its data (the rest isn't
+  /* A CLOB is the first c_length characters of its data (the rest is not
    * used), and a BLOB is the first b_length octets of its data. */
   id = 1;
   memcpy(c.c_data, "h\xc3\xa9llo", 6);
@@ -253,7 +253,7 @@ int main(void) {
   check("indicator of empty CLOB(4)", ci, 0);
   check("indicator of NULL BLOB(6)", bi, -1);
 
-  /* A value that's too long is cut to the first L characters (or octets),
+  /* A value that is too long is cut to the first L characters (or octets),
    * with a warning, and the indicator is its length. */
   id = 1;
   select_short(sqlstate, &id, &c2, &ci, &b1, &bi);

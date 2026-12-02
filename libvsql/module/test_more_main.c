@@ -45,8 +45,7 @@ int main(void) {
   char more[8];
   long number = 0, active = 0, a_ind = 0, b_ind = 0;
 
-  /* It doesn't initiate an SQL-transaction, so it can be the first statement.
-   */
+  /* It does not start an SQL-transaction, so it can be the first statement. */
   EXPECT(set_size_1(sqlstate), "00000");
   EXPECT(get_more(sqlstate, &number, more, &active), "00000");
   CHECK(number == 0 && strcmp(more, "N") == 0 && active == 0);
@@ -98,7 +97,7 @@ int main(void) {
   check_more(__LINE__, 2, "N");
   EXPECT(rollback_work(sqlstate), "00000");
 
-  /* NOTE 710: A SET TRANSACTION doesn't change a START TRANSACTION. */
+  /* NOTE 710: A SET TRANSACTION does not change a START TRANSACTION. */
   EXPECT(set_size_1(sqlstate), "00000");
   EXPECT(start_plain(sqlstate), "00000");
   EXPECT(select_two_warnings(sqlstate, a, b), "01004");
@@ -114,8 +113,8 @@ int main(void) {
   EXPECT(create_table(sqlstate), "25006");
   EXPECT(rollback_work(sqlstate), "00000");
 
-  /* 13.4 GR 9: A dynamic SET TRANSACTION doesn't initiate an SQL-transaction
-   * either. */
+  /* 13.4 GR 9: A dynamic SET TRANSACTION also does not start an
+   * SQL-transaction. */
   EXPECT(execute_set_size_1(sqlstate), "00000");
   EXPECT(get_more(sqlstate, &number, more, &active), "00000");
   CHECK(active == 0);

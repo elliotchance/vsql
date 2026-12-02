@@ -2,7 +2,7 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.25, FreeEnv
 //
-// Deallocate an SQL-environment.
+// This file contains FreeEnv, which frees an SQL-environment.
 
 @[export: 'SQLFreeEnv']
 fn sql_free_env(environment_handle SQLInteger) i16 {

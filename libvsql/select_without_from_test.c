@@ -1,7 +1,7 @@
 #include "test.h"
 
-/* A SELECT without a FROM clause (V201-01) can be prepared and described before
- * it's executed. */
+/* You can prepare and describe a SELECT without a FROM clause (V201-01)
+ * before you execute it. */
 UTEST_F(db, select_without_from_prepare) {
   struct column col;
   SQLSMALLINT columns = 0;

@@ -2,10 +2,10 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.14, DataSources
 //
-// Get server name(s) that the SQL/CLI application can connect to, along with
-// description information, if available.
+// This file contains DataSources, which returns the server names that an
+// application can connect to, with a description of each.
 //
-// A ServerName is the path of a database file, so there isn't a list of them.
+// A ServerName is the path of a database file, so there is not a list of them.
 // The data sources are the special ServerNames: ":memory:" and the DEFAULT
 // server (an empty ServerName).
 

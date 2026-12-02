@@ -101,8 +101,8 @@ UTEST_F(db, 6_33_get_diag_field_dynamic_function) {
             SQL_DIAG_SELECT_CURSOR);
 }
 
-/* Spaces and bracketed comments (which can be nested) before the statement
- * are skipped. */
+/* Spaces and bracketed comments (which can contain other bracketed comments)
+ * before the statement are skipped. */
 UTEST_F(db, 6_33_get_diag_field_dynamic_function_comments) {
   ASSERT_EQ(run_sql(utest_fixture->stmt,
                     "  /* a /* nested */ comment */ UPDATE bar SET x = 1"),
@@ -125,8 +125,8 @@ UTEST_F(db, 6_33_get_diag_field_dynamic_function_unknown) {
             SQL_DIAG_UNKNOWN_STATEMENT);
 }
 
-/* The statement is identified once it's parsed, so a syntax error doesn't have
- * a DYNAMIC_FUNCTION. */
+/* vsql identifies the statement only after it parses it, so a syntax error
+ * does not have a DYNAMIC_FUNCTION. */
 UTEST_F(db, 6_33_get_diag_field_dynamic_function_syntax_error) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO"), SQL_ERROR);
   EXPECT_STREQ(diag_string(SQL_HANDLE_STMT, utest_fixture->stmt,
@@ -137,7 +137,7 @@ UTEST_F(db, 6_33_get_diag_field_dynamic_function_syntax_error) {
             SQL_DIAG_UNKNOWN_STATEMENT);
 }
 
-/* Every statement has a code, even if it's not in the header. */
+/* Every statement has a code, even if it is not in the header. */
 UTEST_F(db, 6_33_get_diag_field_dynamic_function_set_constraints) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "SET CONSTRAINTS ALL DEFERRED"),
             SQL_SUCCESS);
@@ -149,7 +149,7 @@ UTEST_F(db, 6_33_get_diag_field_dynamic_function_set_constraints) {
             68);
 }
 
-/* A routine that doesn't execute a statement has no DYNAMIC_FUNCTION. */
+/* A routine that does not execute a statement has no DYNAMIC_FUNCTION. */
 UTEST_F(db, 6_33_get_diag_field_dynamic_function_fetch) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
@@ -326,7 +326,7 @@ UTEST_F(db, 6_33_get_diag_field_syntax_error_table) {
       diag_string(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_COLUMN_NAME),
       "Y");
 
-  /* An unknown column that isn't qualified with a table. */
+  /* An unknown column that is not qualified with a table. */
   EXPECT_EQ(run_sql(utest_fixture->stmt, "SELECT y FROM qux"), SQL_ERROR);
   EXPECT_STREQ(
       diag_string(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_SQLSTATE),
@@ -457,7 +457,7 @@ UTEST_F(db, 6_33_get_diag_field_zero_buffer_length) {
             SQL_ERROR);
 }
 
-/* The column number is the column that GetData was retrieving. */
+/* The column number is the column that GetData tried to retrieve. */
 UTEST_F(row, 6_33_get_diag_field_column_number) {
   SQLCHAR buf[3];
   SQLINTEGER ind, column;
@@ -515,7 +515,7 @@ UTEST_F(env, 6_33_get_diag_field_server_name) {
       "DEFAULT");
 }
 
-/* GetDiagField doesn't change the diagnostics area. */
+/* GetDiagField does not change the diagnostics area. */
 UTEST_F(db, 6_33_get_diag_field_unchanged) {
   SQLINTEGER i;
 
@@ -539,7 +539,7 @@ UTEST_F(db, 6_33_get_diag_field_cursor_name) {
       "c1");
 }
 
-/* The SERVER_NAME of a statement is of its own connection, even when that's
+/* The SERVER_NAME of a statement is of its own connection, even when that is
  * the dormant connection. */
 UTEST_F(db, 6_33_get_diag_field_server_name_dormant) {
   SQLHDBC dbc2;

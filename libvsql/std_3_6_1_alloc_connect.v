@@ -2,7 +2,8 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.1, AllocConnect
 //
-// Allocate an SQL-connection and assign a handle to it.
+// This file contains AllocConnect, which allocates an SQL-connection and gives
+// it a handle.
 
 @[export: 'SQLAllocConnect']
 fn sql_alloc_connect(environment_handle SQLInteger, connection_handle &SQLInteger) i16 {

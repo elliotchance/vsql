@@ -1,7 +1,7 @@
 /*
- * test_decfloat_main.c tests DECFLOAT in SQL descriptor areas: its TYPE is
- * DECFLOAT (26), and its PRECISION is the precision in decimal digits, which
- * is 16 or 34.
+ * test_decfloat_main.c tests DECFLOAT in SQL descriptor areas. Its TYPE is
+ * DECFLOAT (26). Its PRECISION is the precision in decimal digits, which is 16
+ * or 34.
  *
  * ISO/IEC 9075-2:2023, 20.1, Description of SQL descriptor areas, Syntax
  * Rules, 6.h ISO/IEC 9075-2:2023, 20.5, <set descriptor statement>, General
@@ -65,7 +65,7 @@ int main(void) {
   expect("ALLOCATE in_d", sqlstate, "00000");
 
   /* DESCRIBE sets the PRECISION of a DECFLOAT to its precision, and its SCALE
-   * isn't used (it's 0). */
+   * is not used (it is 0). */
   prepare("SELECT CAST(1.5 AS DECFLOAT(16)), CAST(2 AS DECFLOAT), "
           "CAST(? AS DECFLOAT(16)) FROM (VALUES 1) AS t (x)");
   describe_output(sqlstate);
@@ -119,7 +119,7 @@ int main(void) {
     failures++;
   }
 
-  /* A DOUBLE PRECISION target doesn't match a DECFLOAT. */
+  /* A DOUBLE PRECISION target does not match a DECFLOAT. */
   get_out_double(sqlstate, &d);
   expect("GET DATA as DOUBLE PRECISION", sqlstate, "22005");
 

@@ -1,5 +1,5 @@
 /*
- * test.c has the helpers that are shared by the libvsql unit tests (see
+ * test.c has the helpers that the libvsql unit tests share (see
  * test.h), and runs them all. Build and run them with "make libvsql-test". It
  * uses utest.h (https://github.com/sheredom/utest.h).
  */

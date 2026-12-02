@@ -2,21 +2,25 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.33, GetDiagField
 //
-// Get information from a CLI diagnostics area.
+// This file contains GetDiagField, which reads one field of a CLI diagnostics
+// area.
 //
-// GetDiagField doesn't generate diagnostic information, so its own exception
-// conditions only return SQL_ERROR. The constraint and cursor fields are set
-// for a condition that identifies one. The CATALOG_NAME, SCHEMA_NAME,
-// TABLE_NAME and COLUMN_NAME are set for the conditions that identify a table
-// or column (see vsql.condition_table), and are zero-length strings for any
-// other syntax error or access rule violation (General Rules, 12.i.ii.2.A and
-// 12.i.iii). The table of a with check option violation is the view (General
-// Rules, 12.i.v). There are no routines, triggers, privileges or user-defined
-// exceptions (General Rules, 12.d.i, 12.i.vi to 12.i.ix and 12.k.i), so those
-// fields are always zero-length strings. There's no <merge
-// statement> (General Rules, 11.e.ii). The NATIVE_CODE is always 0 (zero), the
-// MESSAGE_TEXT is the message of the error, and the CONNECTION_NAME is the SERVER_NAME (General
-// Rules, 12.c, 12.d.ii and 12.j), which are implementation-defined. There are
+// GetDiagField does not make diagnostic information, so its own exception
+// conditions only return SQL_ERROR. It sets the constraint and cursor fields
+// for a condition that identifies a constraint or cursor.
+//
+// It sets the CATALOG_NAME, SCHEMA_NAME, TABLE_NAME and COLUMN_NAME for the
+// conditions that identify a table or column (see vsql.condition_table). They
+// are zero-length strings for all other syntax errors or access rule violations
+// (General Rules, 12.i.ii.2.A and 12.i.iii). The table of a with check option
+// violation is the view (General Rules, 12.i.v).
+//
+// There are no routines, triggers, privileges or user-defined exceptions
+// (General Rules, 12.d.i, 12.i.vi to 12.i.ix and 12.k.i), so those fields are
+// always zero-length strings. There is no <merge statement> (General Rules,
+// 11.e.ii). The NATIVE_CODE is always 0 (zero), the MESSAGE_TEXT is the message
+// of the error, and the CONNECTION_NAME is the SERVER_NAME (General Rules,
+// 12.c, 12.d.ii and 12.j). These values are implementation-defined. There are
 // no implementation-defined diagnostics fields (General Rules, 11.j and 12.n).
 
 // Codes from Table 12, "Codes used for SQL/CLI diagnostic fields".
@@ -88,7 +92,7 @@ fn sql_get_diag_field(handle_type i16, handle SQLInteger, record_number i16, dia
 	}
 	h := i64(handle)
 
-	// - 2, 3. The handle must identify an allocated resource of HT.
+	// - 2, 3. The handle must be an allocated resource of type HT.
 	diag := handle_diagnostics(handle_type, h) or { return sql_invalid_handle }
 
 	return get_diag_field(handle_type, h, diag, record_number, diag_identifier, diag_info,
@@ -96,8 +100,8 @@ fn sql_get_diag_field(handle_type i16, handle SQLInteger, record_number i16, dia
 }
 
 fn get_diag_field(handle_type i16, h i64, diag &Diagnostics, record_number i16, diag_identifier i16, diag_info voidptr, buffer_length i16, string_length &i16) !i16 {
-	// - 5. If DI is not one of the code values in Table 12, then an exception
-	// condition is raised: CLI-specific condition — invalid attribute value.
+	// - 5. DI must be a code from Table 12 (HY024, CLI-specific condition —
+	//   invalid attribute value).
 	is_header := diag_identifier in [sql_diag_dynamic_function, sql_diag_dynamic_function_code,
 		sql_diag_more, sql_diag_number, sql_diag_returncode, sql_diag_row_count,
 		sql_diag_transactions_committed, sql_diag_transactions_rolled_back,
@@ -108,8 +112,8 @@ fn get_diag_field(handle_type i16, h i64, diag &Diagnostics, record_number i16, 
 		return cli_error('HY024', 'invalid attribute value')
 	}
 
-	// - 9. A status record must exist, otherwise a completion condition is
-	// raised: no data.
+	// - 9. RN must be 1 or more (35000, invalid condition number). If there is
+	//   no status record RN, GetDiagField returns no data (02000).
 	if !is_header {
 		if record_number < 1 {
 			return cli_error('35000', 'invalid condition number')
@@ -119,9 +123,8 @@ fn get_diag_field(handle_type i16, h i64, diag &Diagnostics, record_number i16, 
 		}
 	}
 
-	// - 10. If DI indicates ROW_COUNT and R is neither Execute nor ExecDirect,
-	// then an exception condition is raised: CLI-specific condition — invalid
-	// attribute identifier.
+	// - 10. ROW_COUNT is permitted only after Execute or ExecDirect (HY092,
+	//   CLI-specific condition — invalid attribute identifier).
 	if diag_identifier == sql_diag_row_count && !diag.is_execute {
 		return cli_error('HY092', 'invalid attribute identifier')
 	}
@@ -139,8 +142,8 @@ fn get_diag_field(handle_type i16, h i64, diag &Diagnostics, record_number i16, 
 
 	match value {
 		int {
-			// - 14. A field that isn't a character string is set directly.
-			// RETURNCODE is the only SMALLINT.
+			// - 14. GetDiagField sets a field that is not a character string
+			//   directly. RETURNCODE is the only SMALLINT.
 			unsafe {
 				if diag_identifier == sql_diag_returncode {
 					*&i16(diag_info) = i16(value)
@@ -150,15 +153,14 @@ fn get_diag_field(handle_type i16, h i64, diag &Diagnostics, record_number i16, 
 			}
 		}
 		string {
-			// - 16. If BL is not greater than zero, then an exception condition is
-			// raised: CLI-specific condition — invalid string length or buffer
-			// length.
+			// - 16. BL must be greater than zero (HY090, CLI-specific condition
+			//   — invalid string length or buffer length).
 			if buffer_length <= 0 {
 				return cli_error('HY090', 'invalid string length or buffer length')
 			}
 
-			// - 17, 18, 19. The value is truncated (without a warning), and null
-			// terminated if null termination is True.
+			// - 17, 18, 19. The value is truncated (without a warning). It ends
+			//   with a null terminator if null termination is True.
 			set_length(string_length, 2, value.len)
 			copy_c_string(diag_info, value, buffer_length, null_termination(handle_env(handle_type,
 				h)))
@@ -212,13 +214,11 @@ fn diag_status_field(handle_type i16, h i64, record DiagnosticRecord, record_num
 		sql_diag_schema_name { record.table.schema_name }
 		sql_diag_table_name { record.table.entity_name }
 		sql_diag_column_name { record.table.sub_entity_name }
-		// - 12.i.i. If the value of SQLSTATE corresponds to warning — cursor
-		// operation conflict, then the value of CURSOR_NAME is the name of the
-		// cursor that caused the condition to be raised.
+		// - 12.i.i. For a warning — cursor operation conflict (01001),
+		//   CURSOR_NAME is the cursor that caused the condition.
 		//
-		// - 12.i.iv. If the value of SQLSTATE corresponds to invalid cursor
-		// state, then the value of CURSOR_NAME is the name of the cursor that
-		// is in the invalid state.
+		// - 12.i.iv. For an invalid cursor state (24000), CURSOR_NAME is the
+		//   cursor that is in the invalid state.
 		sql_diag_cursor_name { cursor_name_of(handle_type, h, record) }
 		sql_diag_column_number { record.column_number }
 		sql_diag_row_number { record.row_number }
@@ -227,9 +227,9 @@ fn diag_status_field(handle_type i16, h i64, record DiagnosticRecord, record_num
 	}
 }
 
-// origin is the naming authority of an SQLSTATE class or subclass. Values that
-// start with a digit from 0 to 4, or a letter from A to H, are defined by the
-// standard (see Subclause 24.1, "SQLSTATE", in ISO/IEC 9075-2).
+// origin is the naming authority of an SQLSTATE class or subclass. The standard
+// defines the values that start with a digit from 0 to 4, or a letter from A to
+// H (see Subclause 24.1, "SQLSTATE", in ISO/IEC 9075-2).
 fn origin(value string) string {
 	return if value[0] in '01234ABCDEFGH'.bytes() { 'ISO 9075' } else { 'vsql' }
 }
@@ -278,8 +278,8 @@ fn connection_active(dh i64) bool {
 }
 
 // skip_bracketed_comment returns the position after the bracketed comment that
-// starts at text[start]. Bracketed comments can be nested, so each "/*" needs
-// its own "*/".
+// starts at text[start]. A bracketed comment can contain other bracketed
+// comments, so each "/*" needs its own "*/".
 fn skip_bracketed_comment(text string, start int) int {
 	mut depth := 0
 	mut i := start
@@ -301,11 +301,12 @@ fn skip_bracketed_comment(text string, start int) int {
 	return text.len
 }
 
-// cursor_name_of is the name of the cursor that is in the invalid state. Without
-// an engine cursor the record was raised by the SQL/CLI routine itself, for the
-// cursor of its own statement. Otherwise it's the name of the cursor as the
-// statement that has it knows it. That statement may have been freed (or the
-// cursor renamed) since, which only leaves the name that the engine keeps.
+// cursor_name_of is the name of the cursor that is in the invalid state. If
+// there is no engine cursor, the SQL/CLI routine raised the record, for the
+// cursor of its own statement. Otherwise, it is the name of the cursor that the
+// statement of the cursor knows. The program can free that statement (or rename
+// the cursor) after the record. Then, only the name that the engine keeps is
+// left.
 fn cursor_name_of(handle_type i16, h i64, record DiagnosticRecord) string {
 	if record.sqlstate == '01001' {
 		return record.cursor_name

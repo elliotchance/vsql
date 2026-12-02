@@ -2,7 +2,8 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.35, GetEnvAttr
 //
-// Get the value of an SQL-environment attribute.
+// This file contains GetEnvAttr, which reads an attribute of an
+// SQL-environment.
 
 // Codes from Table 15, "Codes used for environment attributes".
 const sql_attr_output_nts = 10001

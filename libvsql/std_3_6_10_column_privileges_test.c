@@ -29,7 +29,7 @@ UTEST_F(db, 6_10_column_privileges_invalid) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
 }
 
-/* With the METADATA ID attribute, the catalog, schema and column names can't
+/* With the METADATA ID attribute, the catalog, schema and column names cannot
  * be null pointers, which is checked before any length is read. */
 UTEST_F(db, 6_10_column_privileges_metadata_id) {
   ASSERT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_METADATA_ID,

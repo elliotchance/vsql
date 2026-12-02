@@ -19,7 +19,7 @@ static SQLINTEGER get_autocommit(SQLHDBC dbc) {
   return value;
 }
 
-/* It's off by default, so a statement starts a transaction that lasts until
+/* It is off by default, so a statement starts a transaction that lasts until
  * SQLEndTran. */
 UTEST_F(db, autocommit_off) {
   EXPECT_EQ(get_autocommit(utest_fixture->dbc), SQL_AUTOCOMMIT_OFF);
@@ -28,7 +28,7 @@ UTEST_F(db, autocommit_off) {
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 1);
 }
 
-/* A statement that isn't a query is committed when it finishes. */
+/* A statement that is not a query is committed when it finishes. */
 UTEST_F(db, autocommit_statement) {
   ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON),
             SQL_SUCCESS);
@@ -43,7 +43,7 @@ UTEST_F(db, autocommit_statement) {
                      SQL_DIAG_TRANSACTIONS_COMMITTED),
             1);
 
-  /* It was committed, so a rollback doesn't undo it. */
+  /* It was committed, so a rollback does not undo it. */
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK),
             SQL_SUCCESS);
   EXPECT_EQ(run_sql(utest_fixture->stmt, "SELECT * FROM t"), SQL_SUCCESS);
@@ -67,7 +67,7 @@ UTEST_F(db, autocommit_query) {
   EXPECT_EQ(SQLFreeStmt(stmt2, SQL_CLOSE), SQL_SUCCESS);
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
 
-  /* Freeing the statement, or SQLMoreResults, also closes it. */
+  /* SQLFreeHandle of the statement, or SQLMoreResults, also closes it. */
   EXPECT_EQ(run_sql(stmt2, "VALUES 2"), SQL_SUCCESS);
   EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt2), SQL_SUCCESS);
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
@@ -78,7 +78,7 @@ UTEST_F(db, autocommit_query) {
   EXPECT_EQ(SQLMoreResults(utest_fixture->stmt), SQL_NO_DATA);
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
 
-  /* A connection with an open cursor can be disconnected. */
+  /* You can disconnect a connection that has an open cursor. */
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
   EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
 }
@@ -92,7 +92,7 @@ UTEST_F(db, autocommit_error) {
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
 }
 
-/* A transaction that's started by SQLStartTran lasts until SQLEndTran. */
+/* A transaction that SQLStartTran starts continues until SQLEndTran. */
 UTEST_F(db, autocommit_start_tran) {
   ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON),
             SQL_SUCCESS);
@@ -114,8 +114,8 @@ UTEST_F(db, autocommit_start_tran) {
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
 }
 
-/* Turning it on commits the active transaction. Turning it off makes the
- * transaction of an open cursor last until SQLEndTran. */
+/* When you set it to on, it commits the active transaction. When you set it
+ * to off, the transaction of an open cursor continues until SQLEndTran. */
 UTEST_F(db, autocommit_set) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
             SQL_SUCCESS);

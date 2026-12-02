@@ -4,30 +4,31 @@ import vsql
 
 // ISO/IEC 9075-3:2003, 6.17, EndTran
 //
-// Terminate an SQL-transaction.
+// This file contains EndTran, which commits or rolls back an SQL-transaction.
 //
 // Each SQL-connection has its own branch of the SQL-transaction of its
-// SQL-environment (ISO/IEC 9075-2:2023, Feature T262), so ending the
-// transactions of an SQL-environment ends the branch of each of its
-// connections. L1 is every established SQL-connection, and a connection that
-// doesn't have an active SQL-transaction only has its cursors closed (General
-// Rules 3.c.ii.3 and 3.d.ii.3). Ending the transaction of a connection ends the
-// SQL-transaction, so L1 also has the other connections of its
-// SQL-environment that have an active branch.
+// SQL-environment (ISO/IEC 9075-2:2023, Feature T262). Thus, when EndTran ends
+// the transactions of an SQL-environment, it ends the branch of each of its
+// connections. L1 is all of the established SQL-connections. For a connection
+// that does not have an active SQL-transaction, EndTran only closes its cursors
+// (General Rules 3.c.ii.3 and 3.d.ii.3). When EndTran ends the transaction of a
+// connection, it ends the SQL-transaction. Thus, L1 also has the other
+// connections of its SQL-environment that have an active branch.
 //
-// Before a commit of more than one branch, the deferred constraints of each are
-// checked, so that if any of them aren't satisfied, every branch is rolled
-// back. Committing more than one SQL-server isn't atomic, though: if committing
-// one of them fails after that (which can only be because of the SQL-server,
-// such as a disk error), the ones before it stay committed.
+// Before a commit of more than one branch, EndTran examines the deferred
+// constraints of each branch. If one of them is not satisfied, EndTran rolls
+// back all of the branches. But a commit of more than one SQL-server is not
+// atomic. If the commit of one SQL-server fails after that (which can only be
+// because of the SQL-server, such as a disk error), the SQL-servers before it
+// stay committed.
 //
-// A COMMIT or ROLLBACK is executed on each connection, so its General Rules
-// apply: deferred constraints are checked, and if any constraint (or anything
-// else) prevents the commit, the SQL-transaction is rolled back (General Rules
-// 12.c and 12.d). There's no encompassing transaction, atomic execution
-// context, temporary table, trigger or locator (General Rules 7, 12.a, 12.b,
-// 12.d.ii, 12.f, 14.a, 14.d, 15.d and 15.g). COMMIT and ROLLBACK destroy every
-// savepoint (General Rules 12.e and 14.c).
+// EndTran executes a COMMIT or ROLLBACK on each connection, so its General
+// Rules apply. They examine the deferred constraints. If a constraint (or a
+// different problem) stops the commit, they roll back the SQL-transaction
+// (General Rules 12.c and 12.d). There is no encompassing transaction, atomic
+// execution context, temporary table, trigger or locator (General Rules 7,
+// 12.a, 12.b, 12.d.ii, 12.f, 14.a, 14.d, 15.d and 15.g). COMMIT and ROLLBACK
+// destroy all of the savepoints (General Rules 12.e and 14.c).
 
 // Codes from Table 14, "Codes used for transaction termination".
 const sql_commit = i16(0)
@@ -45,9 +46,9 @@ fn sql_end_tran(handle_type i16, handle SQLInteger, completion_type i16) i16 {
 	}
 	h := i64(handle)
 
-	// - 3. A statement or descriptor can't be used, and the connections are
-	// the established SQL-connection of a connection, or all of them for an
-	// SQL-environment.
+	// - 3. A statement or descriptor handle is not permitted. The connections
+	//   are the established SQL-connection of a connection, or all of them for
+	//   an SQL-environment.
 	mut diag, l1 := transaction_handles(handle_type, h) or { return sql_invalid_handle }
 	diag.clear()
 
@@ -55,31 +56,31 @@ fn sql_end_tran(handle_type i16, handle SQLInteger, completion_type i16) i16 {
 }
 
 fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16) !i16 {
-	// - 3.a.ii, 3.b.ii. A statement or descriptor handle raises an exception
-	// condition: CLI-specific condition — invalid attribute identifier.
+	// - 3.a.ii, 3.b.ii. A statement or descriptor handle is HY092 (CLI-specific
+	//   condition — invalid attribute identifier).
 	if handle_type in [sql_handle_stmt, sql_handle_desc] {
 		return cli_error('HY092', 'invalid attribute identifier')
 	}
 
-	// - 5. If CT is not one of the code values in Table 14, then an exception
-	// condition is raised: CLI-specific condition — invalid transaction
-	// operation code.
+	// - 5. CT must be a code from Table 14 (HY012, CLI-specific condition —
+	//   invalid transaction operation code).
 	if completion_type !in [sql_commit, sql_rollback, sql_savepoint_name_rollback,
 		sql_savepoint_name_release, sql_commit_and_chain, sql_rollback_and_chain] {
 		return cli_error('HY012', 'invalid transaction operation code')
 	}
 
-	// - 6. If L1 is empty, then no further rules of this Subclause are applied.
-	// L1 only has the active connections (General Rules, 3.d.ii.3), so an
-	// SQL-transaction that StartTran started for the SQL-environment, but that
-	// isn't in any of its connections yet, isn't ended and stays active.
+	// - 6. If L1 is empty, EndTran does nothing more.
+	// L1 has only the active connections (General Rules, 3.d.ii.3). StartTran
+	// can start an SQL-transaction for the SQL-environment that is not in one
+	// of its connections yet. EndTran does not end that SQL-transaction, and it
+	// stays active.
 	if l1.len == 0 {
 		return sql_success
 	}
 
-	// - 13, 15. SAVEPOINT NAME RELEASE and SAVEPOINT NAME ROLLBACK can only be
-	// used with a connection, and the SAVEPOINT NAME must be a savepoint of the
-	// current SQL-transaction.
+	// - 13, 15. You can use SAVEPOINT NAME RELEASE and SAVEPOINT NAME ROLLBACK
+	//   only with a connection. The SAVEPOINT NAME must be a savepoint of the
+	//   current SQL-transaction.
 	if completion_type in [sql_savepoint_name_rollback, sql_savepoint_name_release] {
 		if handle_type != sql_handle_dbc {
 			return sql_invalid_handle
@@ -87,9 +88,8 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 		return end_savepoint(l1[0], completion_type == sql_savepoint_name_rollback)
 	}
 
-	// - 9. If any statement of the connections has a deferred parameter number,
-	// then an exception condition is raised: CLI-specific condition — function
-	// sequence error.
+	// - 9. No statement of the connections can have a deferred parameter number
+	//   (HY010, CLI-specific condition — function sequence error).
 	mut branches := l1.clone()
 	if handle_type == sql_handle_dbc {
 		branches << active_branches(l1[0])
@@ -104,12 +104,12 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 	is_chain := completion_type in [sql_commit_and_chain, sql_rollback_and_chain]
 
 	// A statement that raised an exception condition in class 40 (transaction
-	// rollback) has already rolled back the SQL-transaction (ISO/IEC
-	// 9075-2:2023, 4.43.5, Implicit rollbacks), so committing it would commit
-	// nothing. Instead of succeeding, a commit raises the same exception
-	// condition, the same as a commit that can't be completed (General Rules,
-	// 12.d), and every other branch is rolled back. Ending it either way means
-	// it's no longer remembered.
+	// rollback) rolled back the SQL-transaction before (ISO/IEC 9075-2:2023,
+	// 4.43.5, Implicit rollbacks). Thus, a commit of it would commit nothing. A
+	// commit does not succeed. It raises the same exception condition, the same
+	// as a commit that cannot complete (General Rules, 12.d), and EndTran rolls
+	// back all of the other branches. When EndTran ends it (with a commit or a
+	// rollback), it forgets the exception condition.
 	mut rolled_back := ?CLIError(none)
 	for dh in branches {
 		mut dbc := dbcs[dh] or { continue }
@@ -156,17 +156,16 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 		mut conn := dbc.conn or { continue }
 
 		// - 10, 11. A rollback closes every open cursor, and a commit closes
-		// every cursor that isn't holdable.
+		// every cursor that is not holdable.
 		close_cursors(dh, is_commit)
 
 		if !conn.in_transaction() {
 			continue
 		}
 
-		// - 12, 14. The current SQL-transaction is terminated. If CT indicates
-		// COMMIT AND CHAIN or ROLLBACK AND CHAIN, then a new SQL-transaction is
-		// initiated, with the same access mode, isolation level and condition area
-		// limit.
+		// - 12, 14. EndTran ends the current SQL-transaction. For COMMIT AND
+		//   CHAIN or ROLLBACK AND CHAIN, it starts a new SQL-transaction with
+		//   the same access mode, isolation level and condition area limit.
 		end_transaction(mut diag, mut conn, dh, is_commit, is_chain) or {
 			errors << err
 			continue
@@ -187,8 +186,8 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 }
 
 // rollback_branches rolls back the other branches of the SQL-transaction of the
-// connection dh, after its own branch was rolled back by the error err, which
-// a commit of any of them then raises (see mark_rolled_back).
+// connection dh, after err (an error) rolled back its own branch. A commit of
+// any of the branches then raises err (see mark_rolled_back).
 fn rollback_branches(mut diag Diagnostics, dh i64, err IError) {
 	for h in active_branches(dh) {
 		mut conn := (dbcs[h] or { continue }).conn or { continue }
@@ -199,10 +198,11 @@ fn rollback_branches(mut diag Diagnostics, dh i64, err IError) {
 	mark_rolled_back(dh, err)
 }
 
-// mark_rolled_back remembers that the SQL-transaction of the connection dh was
-// rolled back by an exception condition in class 40 (transaction rollback),
-// such as a serialization failure, so that EndTran can't commit it. One that
-// AUTOCOMMIT started isn't ended by EndTran, so it isn't remembered.
+// mark_rolled_back remembers that an exception condition in class 40
+// (transaction rollback), such as a serialization failure, rolled back the
+// SQL-transaction of the connection dh. Thus, EndTran cannot commit it. EndTran
+// does not end an SQL-transaction that AUTOCOMMIT started, so mark_rolled_back
+// does not remember it.
 fn mark_rolled_back(dh i64, err IError) {
 	mut dbc := dbcs[dh] or { return }
 	if dbc.autocommit_transaction {
@@ -216,12 +216,12 @@ fn mark_rolled_back(dh i64, err IError) {
 }
 
 // end_savepoint releases, or rolls back to, the savepoint in the SAVEPOINT NAME
-// attribute, which is an identifier. A rollback closes every cursor that isn't
+// attribute, which is an identifier. A rollback closes every cursor that is not
 // holdable. The others stay open, which is implementation-defined.
 //
-// - 15.h. The status of cursors from before the savepoint is
-// implementation-defined.
-// - 15.i. No prepared statement is deallocated.
+// - 15.h. The standard lets each implementation decide the status of the
+//   cursors from before the savepoint.
+// - 15.i. EndTran does not deallocate the prepared statements.
 fn end_savepoint(dh i64, is_rollback bool) !i16 {
 	mut dbc := dbcs[dh] or { return sql_invalid_handle }
 	mut conn := dbc.conn or { return sql_invalid_handle }
@@ -238,9 +238,9 @@ fn end_savepoint(dh i64, is_rollback bool) !i16 {
 	return sql_success
 }
 
-// savepoint_identifier is a savepoint name as a delimited identifier, so it can't
-// be a reserved word or anything other than a name. An error is returned if it
-// isn't an identifier.
+// savepoint_identifier is a savepoint name as a delimited identifier, so it
+// cannot be a reserved word or a different thing than a name. It returns an
+// error if the name is not an identifier.
 fn savepoint_identifier(name string) !string {
 	if name.len > 2 && name.starts_with('"') && name.ends_with('"') {
 		inner := name[1..name.len - 1]
@@ -261,9 +261,9 @@ fn savepoint_identifier(name string) !string {
 }
 
 // end_transaction commits or rolls back the SQL-transaction of an established
-// connection. A commit that fails rolls back the SQL-transaction instead (General
-// Rules 12.d.i and 12.d.iii), which also closes the holdable cursors, unless that
-// fails too.
+// connection. A commit that fails rolls back the SQL-transaction instead
+// (General Rules 12.d.i and 12.d.iii), which also closes the holdable cursors,
+// if that does not fail too.
 fn end_transaction(mut diag Diagnostics, mut conn vsql.Connection, dh i64, is_commit bool, is_chain bool) ! {
 	statement := if is_commit { 'COMMIT' } else { 'ROLLBACK' }
 	db_query(mut conn, if is_chain { '${statement} AND CHAIN' } else { statement }) or {
@@ -282,8 +282,9 @@ fn end_transaction(mut diag Diagnostics, mut conn vsql.Connection, dh i64, is_co
 }
 
 // transaction_handles returns the diagnostics area of the handle that EndTran
-// or StartTran was given, and its allocated SQL-connections that have an
-// established SQL-connection, or none if it isn't an allocated handle.
+// or StartTran got. It also returns the allocated SQL-connections of the handle
+// that have an established SQL-connection, or none if the handle is not an
+// allocated handle.
 fn transaction_handles(handle_type i16, h i64) ?(&Diagnostics, []i64) {
 	mut diag := handle_diagnostics(handle_type, h)?
 	mut l1 := []i64{}
@@ -299,7 +300,7 @@ fn transaction_handles(handle_type i16, h i64) ?(&Diagnostics, []i64) {
 }
 
 // close_cursors closes the open cursor of every statement of a connection, or
-// only the cursors that aren't holdable for a commit.
+// only the cursors that are not holdable for a commit.
 fn close_cursors(dbc i64, is_commit bool) {
 	for _, mut stmt in stmts {
 		if stmt.dbc == dbc && !(is_commit && stmt.cursor_holdable == sql_holdable) {

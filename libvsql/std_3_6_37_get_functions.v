@@ -2,7 +2,7 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.37, GetFunctions
 //
-// Determine whether a CLI routine is supported.
+// This file contains GetFunctions, which tells if vsql supports a CLI routine.
 
 // Codes from Table 27, "Codes used to identify SQL/CLI routines".
 const sql_api_sqlallocconnect = 1
@@ -147,7 +147,7 @@ fn sql_get_functions(connection_handle SQLInteger, function_id i16, supported &i
 	dbc.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 6.37, GetFunctions, General Rules, 2: the
-	// connection must be established.
+	// connection must be an established connection.
 	if dbc.conn == none {
 		return dbc.diag.error(cli_error('08003', 'connection does not exist'))
 	}

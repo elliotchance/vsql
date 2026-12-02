@@ -42,7 +42,7 @@ UTEST_F(db, 6_34_get_diag_rec) {
   EXPECT_EQ(msg_length, 20);
 }
 
-/* GetDiagRec doesn't change the diagnostics, even when it fails. */
+/* GetDiagRec does not change the diagnostics, even when it fails. */
 UTEST_F(db, 6_34_get_diag_rec_errors) {
   SQLCHAR state[6], msg[8];
 

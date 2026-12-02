@@ -1,8 +1,7 @@
 #include "test.h"
 
 /* A warning: cursor operation conflict has the name of the cursor that caused
- * it, whether it's raised by the positioned statement or by a searched
- * statement. */
+ * it. The positioned statement or a searched statement can raise it. */
 UTEST_F(db, cursor_operation_conflict) {
   SQLHSTMT stmt2;
 
@@ -16,7 +15,7 @@ UTEST_F(db, cursor_operation_conflict) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT * FROM t"), SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
 
-  /* There's no conflict the first time. */
+  /* There is no conflict the first time. */
   EXPECT_EQ(run_sql(stmt2, "UPDATE t SET y = 11 WHERE CURRENT OF c1"),
             SQL_SUCCESS);
 
@@ -33,7 +32,8 @@ UTEST_F(db, cursor_operation_conflict) {
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "01001");
   EXPECT_STREQ(diag_string(SQL_HANDLE_STMT, stmt2, SQL_DIAG_CURSOR_NAME), "C1");
 
-  /* The row can be gone, which isn't no data. */
+  /* A searched DELETE removes the row first. Then, the positioned DELETE is a
+   * conflict, not no data. */
   EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE x = 1"),
             SQL_SUCCESS_WITH_INFO);
   EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE CURRENT OF c1"),
@@ -41,13 +41,13 @@ UTEST_F(db, cursor_operation_conflict) {
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "01001");
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, stmt2, SQL_DIAG_ROW_COUNT), 0);
 
-  /* Another warning from an earlier statement of the connection isn't raised
+  /* Another warning from an earlier statement of the connection is not raised
    * again. */
   EXPECT_EQ(run_sql(stmt2, "UPDATE t SET y = 21 WHERE x = 2"), SQL_SUCCESS);
 }
 
-/* A row that the cursor has deleted can be scrolled back to, but it's not a row
- * that can be changed. */
+/* The cursor can scroll back to a row that it deleted, but it cannot change
+ * that row. */
 UTEST_F(db, cursor_operation_conflict_scrolled_back) {
   SQLHSTMT stmt2;
 

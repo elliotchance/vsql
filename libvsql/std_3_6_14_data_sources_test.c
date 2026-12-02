@@ -59,7 +59,7 @@ UTEST_F(env, 6_14_data_sources_connect) {
   SQLHDBC dbc2;
   SQLHSTMT stmt;
 
-  /* Both data sources can be used as a ServerName. DEFAULT is the default
+  /* You can use the two data sources as a ServerName. DEFAULT is the default
    * connection (the same as an empty ServerName), not a file. */
   EXPECT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)"DEFAULT", SQL_NTS, NULL,
                        0, NULL, 0),

@@ -2,9 +2,9 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.43, GetStmtAttr
 //
-// Get the value of an SQL-statement attribute.
+// This file contains GetStmtAttr, which reads an attribute of an SQL-statement.
 //
-// Scrollable cursors, cursor sensitivity and cursor holdability are supported
+// vsql supports scrollable cursors, cursor sensitivity and cursor holdability
 // (General Rules, 4.e.i, 4.f.i and 4.h.i), and the attribute always has one of
 // the values (General Rules, 4.h.i.3). There are no implementation-defined
 // statement attributes (General Rules, 5).
@@ -47,9 +47,8 @@ fn sql_get_stmt_attr(statement_handle SQLInteger, attribute SQLInteger, value vo
 }
 
 fn get_stmt_attr(stmt &Stmt, attribute SQLInteger, value voidptr) !i16 {
-	// - 3. If A is not one of the code values in Table 17, then an exception
-	// condition is raised: CLI-specific condition — invalid attribute
-	// identifier.
+	// - 3. A must be a code from Table 17 (HY092, CLI-specific condition —
+	//   invalid attribute identifier).
 	v := match i64(attribute) {
 		sql_attr_app_param_desc {
 			stmt.apd
@@ -76,9 +75,8 @@ fn get_stmt_attr(stmt &Stmt, attribute SQLInteger, value voidptr) !i16 {
 			stmt.cursor_holdable
 		}
 		sql_attr_current_of_position {
-			// - 4.i.i. If there is no fetched rowset associated with S, then an
-			// exception condition is raised: CLI-specific condition — invalid
-			// cursor state.
+			// - 4.i.i. S must have a fetched rowset (24000, invalid cursor
+			//   state).
 			if !stmt.fetched {
 				return cli_error('24000', 'invalid cursor state')
 			}

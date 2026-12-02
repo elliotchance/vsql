@@ -2,27 +2,38 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.6, BindParameter
 //
-// Describe a dynamic parameter specification and its value.
+// This file contains BindParameter, which binds a dynamic parameter to a
+// variable of the application and sets its data type.
 //
-// BindParameter sets the item descriptor area of the IPD for a dynamic
-// parameter ("?", numbered from 1) to its SQL data type (ParameterType,
-// ColumnSize and DecimalDigits), and the item descriptor area of the APD to
-// its value (ParameterValue, of ValueType). StrLen_or_Ind is the length of a
-// string (or SQL_NTS), SQL_NULL_DATA for a NULL, or SQL_DATA_AT_EXEC for a
-// value that's given with ParamData and PutData when the statement is
-// executed.
+// BindParameter sets two item descriptor areas for a dynamic parameter ("?",
+// numbered from 1):
+//
+// - The item descriptor area of the IPD gets its SQL data type (ParameterType,
+//   ColumnSize and DecimalDigits).
+// - The item descriptor area of the APD gets its value (ParameterValue, of
+//   ValueType).
+//
+// StrLen_or_Ind is one of these:
+//
+// - The length of a string (or SQL_NTS).
+// - SQL_NULL_DATA for a NULL.
+// - SQL_DATA_AT_EXEC for a value that ParamData and PutData give when the
+//   statement executes.
 //
 // There are no nested descriptor areas, so the TOP_LEVEL_COUNT of the IPD and
-// APD is the same as their COUNT (General Rules, 14.b and 15.b). Memory isn't
-// limited (General Rules, 14.a and 15.a). The value of an interval
-// parameter is a character string, and its leading field precision is worked
-// out from its first character when the parameter is bound (General Rules,
-// 18.b.v and 28), as if it's the whole value. Everything is checked
-// before anything is set, so an exception condition doesn't change the
-// descriptors (General Rules, 20). The parameter mode is set in the IPD
-// (General Rules, 21 says IDA2, the APD, but 5.6 and 5.13 use the
-// PARAMETER_MODE of the IPD). The restrictions between the APD and IPD (General
-// Rules, 29) are those of 5.6.
+// APD is the same as their COUNT (General Rules, 14.b and 15.b). Memory is not
+// limited (General Rules, 14.a and 15.a).
+//
+// The value of an interval parameter is a character string. BindParameter
+// calculates the leading field precision when it binds the parameter. If the
+// first character of the value at that time is a sign, the sign uses one
+// position of the length (General Rules, 18.b.v and 28).
+//
+// BindParameter checks all of the values before it sets a field, so an
+// exception condition does not change the descriptors (General Rules, 20). The
+// parameter mode is set in the IPD (General Rules, 21 says IDA2, the APD, but
+// 5.6 and 5.13 use the PARAMETER_MODE of the IPD). The restrictions between the
+// APD and IPD (General Rules, 29) are those of 5.6.
 
 @[export: 'SQLBindParameter']
 fn sql_bind_parameter(statement_handle SQLInteger, parameter_number i16, input_output_mode i16, value_type i16, parameter_type i16, column_size SQLInteger, decimal_digits i16, parameter_value voidptr, buffer_length SQLInteger, str_len_or_ind &SQLInteger) i16 {
@@ -43,29 +54,28 @@ fn bind_parameter(mut stmt Stmt, parameter_number i16, iom i16, value_type i16, 
 	mut apd := descs[stmt.apd] or { return cli_error('HY010', 'function sequence error') }
 	mut ipd := descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
 
-	// - 5. If PN is less than 1 (one), then an exception condition is raised:
-	// dynamic SQL error — invalid descriptor index.
+	// - 5. The parameter number must be at least 1 (one) (07009, dynamic SQL
+	// error — invalid descriptor index).
 	pn := int(parameter_number)
 	if pn < 1 {
 		return cli_error('07009', 'invalid descriptor index')
 	}
 
-	// - 7. If IOM is not one of the code values in Table 10, then an exception
-	// condition is raised: CLI-specific condition — invalid parameter mode.
+	// - 7. InputOutputMode must be a code from Table 10 (HY105, CLI-specific
+	// condition — invalid parameter mode).
 	if iom !in [sql_param_mode_in, sql_param_mode_inout, sql_param_mode_out] {
 		return cli_error('HY105', 'invalid parameter mode')
 	}
 
-	// - 10. VT must be DEFAULT or an application data type that has a C data
-	// type, otherwise an exception condition is raised: CLI-specific condition
-	// — invalid data type in application descriptor.
+	// - 10. ValueType must be DEFAULT or an application data type that has a
+	// C data type (HY003, CLI-specific condition — invalid data type in
+	// application descriptor).
 	if value_type != sql_default && c_type(value_type) == none {
 		return cli_error('HY003', 'invalid data type in application descriptor')
 	}
 
-	// - 12. PT must be one of the codes in Table 37, "Codes used for concise
-	// data types", otherwise an exception condition is raised: CLI-specific
-	// condition — invalid data type.
+	// - 12. ParameterType must be a code from Table 37, "Codes used for
+	// concise data types" (see check_concise_type).
 	mut ipd_record := map[int]DescValue{}
 	if parameter_type >= sql_type_date && parameter_type <= sql_type_timestamp_with_timezone {
 		// - 18.a. A datetime is DATETIME with the DATETIME_INTERVAL_CODE of the
@@ -117,7 +127,7 @@ fn bind_parameter(mut stmt Stmt, parameter_number i16, iom i16, value_type i16, 
 			}
 		}
 
-		// - 18.b.viii. The leading field precision is what's left of CS.
+		// - 18.b.viii. The leading field precision is the remainder of CS.
 		ipd_record[sql_desc_datetime_interval_precision] = if has_seconds {
 			column_size - il - dd - dp - ls
 		} else {
@@ -138,9 +148,9 @@ fn bind_parameter(mut stmt Stmt, parameter_number i16, iom i16, value_type i16, 
 	}
 	ipd_record[sql_desc_parameter_mode] = i64(iom)
 
-	// - 26. If IOM is PARAM MODE OUT or PARAM MODE INOUT and BL is not greater
-	// than zero, then an exception condition is raised: CLI-specific condition
-	// — invalid string length or buffer length.
+	// - 26. For an output or input/output parameter, BufferLength must be
+	// more than zero (HY090, CLI-specific condition — invalid string length or
+	// buffer length).
 	if iom != sql_param_mode_in && buffer_length <= 0 {
 		return cli_error('HY090', 'invalid string length or buffer length')
 	}
@@ -170,10 +180,13 @@ fn bind_parameter(mut stmt Stmt, parameter_number i16, iom i16, value_type i16, 
 	return sql_success
 }
 
-// check_concise_type raises an exception condition if a data type that isn't a
-// datetime is an unsupported code from Table 37, "Codes used for concise data
-// types", (CLI-specific condition — optional feature not implemented) or it
-// isn't in Table 37 (CLI-specific condition — invalid data type).
+// check_concise_type raises an exception condition for a data type that is not
+// a datetime:
+//
+// - CLI-specific condition — optional feature not implemented, if it is a code
+//   from Table 37, "Codes used for concise data types", that vsql does not
+//   support.
+// - CLI-specific condition — invalid data type, if it is not in Table 37.
 fn check_concise_type(code i16) ! {
 	if code in unsupported_concise_types {
 		return cli_error('HYC00', 'optional feature not implemented')

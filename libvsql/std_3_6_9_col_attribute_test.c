@@ -41,7 +41,7 @@ UTEST_F(row, 6_9_col_attribute_type) {
   EXPECT_EQ(value, SQL_CODE_DATE);
 }
 
-/* A header field needs a column number, but it isn't used. */
+/* A header field needs a column number, but ColAttribute does not use it. */
 UTEST_F(row, 6_9_col_attribute_header) {
   SQLINTEGER value = -1;
 
@@ -71,7 +71,7 @@ UTEST_F(row, 6_9_col_attribute_invalid_field) {
       SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY091");
 
-  /* The DATA_POINTER can't be retrieved from an IRD. */
+  /* ColAttribute cannot retrieve the DATA_POINTER from an IRD. */
   EXPECT_EQ(SQLColAttribute(utest_fixture->stmt, 1, SQL_DESC_DATA_POINTER, NULL,
                             0, NULL, &value),
             SQL_ERROR);

@@ -13,19 +13,19 @@ UTEST_F(db, 6_26_free_handle_wrong_type) {
             SQL_INVALID_HANDLE);
 }
 
-/* An environment with connections can't be freed. */
+/* FreeHandle cannot free an environment that has connections. */
 UTEST_F(db, 6_26_free_handle_env_with_connections) {
   EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_ENV, utest_fixture->env), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_ENV, utest_fixture->env, "HY010");
 }
 
-/* An established connection can't be freed. */
+/* FreeHandle cannot free an established connection. */
 UTEST_F(db, 6_26_free_handle_connected) {
   EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_DBC, utest_fixture->dbc), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY010");
 }
 
-/* A statement with an open cursor can be freed. */
+/* FreeHandle can free a statement that has an open cursor. */
 UTEST_F(db, 6_26_free_handle_open_cursor) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
   EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, utest_fixture->stmt), SQL_SUCCESS);
@@ -70,8 +70,8 @@ UTEST_F(db, 6_26_free_handle_descriptor_in_use) {
   EXPECT_NE(stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_PARAM_DESC), desc);
 }
 
-/* A descriptor can't be freed while it's the application parameter descriptor
- * of a statement that's waiting for a deferred parameter. */
+/* FreeHandle cannot free a descriptor while it is the application parameter
+ * descriptor of a statement that waits for a deferred parameter. */
 UTEST_F(db, 6_26_free_handle_desc_deferred_parameter) {
   SQLINTEGER at_exec = SQL_DATA_AT_EXEC, x = 1;
   SQLHDESC desc;

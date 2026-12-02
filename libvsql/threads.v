@@ -4,40 +4,42 @@ import os
 import sync
 import vsql
 
-// libvsql can be called from any thread, including threads that weren't created
-// by V (such as the threads of a Go program).
+// A program can call libvsql from any thread, also from threads that V did not
+// make (such as the threads of a Go program).
 //
 // Each SQL-environment is an SQL-agent (see 5.3, "Implicit set connection"),
 // which runs one routine at a time: a routine locks the mutex of the
-// SQL-environment of its handle. The handles (envs, dbcs, stmts and descs) are
-// shared by every SQL-environment, so they're protected by the registry mutex,
-// which a routine also holds, except while it waits for the database (see
-// unlocked). So a routine of one SQL-environment can wait for a lock that's held
-// by a transaction in another SQL-environment, which can still commit.
+// SQL-environment of its handle. All of the SQL-environments share the handles
+// (envs, dbcs, stmts and descs). Thus, the registry mutex protects them. A
+// routine also holds the registry mutex, but not while it waits for the
+// database (see release). Thus, a routine of one SQL-environment can wait for a
+// lock that a transaction of a different SQL-environment holds, and that
+// transaction can still commit.
 //
-// A routine that's called by another routine (such as SQLAllocEnv calling
-// SQLAllocHandle) already holds the mutexes, so it doesn't lock them again.
+// When a routine calls a different routine (such as SQLAllocEnv calls
+// SQLAllocHandle), the called routine already holds the mutexes. Thus, it does
+// not lock them again.
 //
-// Cancel is the only routine that doesn't wait for the mutex of the
-// SQL-environment, since it has to stop a routine that's running on another
-// thread (see cancel_running).
+// Cancel must stop a routine that runs on the statement on a different
+// thread (see cancel_running). Thus, in that case, it does not wait for the
+// mutex of the SQL-environment. All other routines wait for it.
 //
-// The GC must know about every thread that has V memory on its stack, so a
-// thread that isn't registered with the GC is registered for the duration of
-// the routine.
+// The GC must know each thread that has V memory on its stack. Thus, if a
+// thread is not registered with the GC, the routine registers it until the
+// routine ends.
 
 __global registry = sync.new_mutex()
 
-// registry_owner is the thread that holds the registry mutex, or 0. It's only
-// compared to the current thread, which is the only thread that can set it to
-// its own ID.
+// registry_owner is the thread that holds the registry mutex, or 0. The code
+// compares it only to the current thread, and only the current thread can set
+// it to its own ID.
 __global registry_owner = u64(0)
 
 // The database files that are open, and the mutex that every connection to the
 // same file must share (see vsql.ConnectionOptions).
 __global file_mutexes = map[string]&sync.RwMutex{}
 
-// Entry is a routine that's been entered with enter, and must be left with
+// Entry is a routine that started with enter. The routine must end with
 // leave.
 struct Entry {
 	env        ?&Env
@@ -45,11 +47,11 @@ struct Entry {
 	registered bool
 }
 
-// enter must be called (and leave deferred) at the start of each routine, with
-// the handle that identifies the SQL-environment. A handle that isn't allocated
-// doesn't lock an SQL-environment, but it still locks the registry. Nothing
-// before it may allocate memory, since the thread may not be registered with
-// the GC yet.
+// Each routine must call enter at its start (and defer leave), with the handle
+// that identifies the SQL-environment. A handle that is not allocated does not
+// lock an SQL-environment, but enter still locks the registry. The routine must
+// not allocate memory before enter, because the thread is possibly not
+// registered with the GC yet.
 fn enter(handle_type i16, h i64) Entry {
 	registered := register_thread()
 	if registry_owner == sync.thread_id() {
@@ -78,8 +80,8 @@ fn enter(handle_type i16, h i64) Entry {
 	}
 }
 
-// alloc_input_type is the type of the InputHandle of AllocHandle, or 0 if it
-// isn't used.
+// alloc_input_type is the type of the InputHandle of AllocHandle, or 0 if
+// AllocHandle does not use it.
 fn alloc_input_type(handle_type i16) i16 {
 	return match handle_type {
 		sql_handle_dbc { sql_handle_env }
@@ -124,12 +126,13 @@ fn (e Entry) leave() {
 	unregister_thread(e.registered)
 }
 
-// cancel_running asks the SQL-statement that's being executed by a routine on
-// statement_handle (on another thread) to stop, and returns true if a routine
-// is running on it. It only locks the registry, which the routine doesn't hold
-// while it waits for the database (see release). So the routine has either not
-// started executing the statement, is executing it, or has finished it. Only a
-// statement that's executing is canceled (see vsql.Connection.cancel).
+// cancel_running tells the SQL-statement that a routine on statement_handle
+// (on a different thread) executes to stop. It returns true if a routine runs
+// on statement_handle. It locks only the registry, which the routine does not
+// hold while it waits for the database (see release). Thus, the routine did not
+// start the statement yet, or it executes the statement now, or the statement
+// is done. vsql.Connection.cancel cancels only a statement that it executes
+// now.
 fn cancel_running(statement_handle i64) bool {
 	registered := register_thread()
 	defer {
@@ -156,20 +159,22 @@ fn cancel_running(statement_handle i64) bool {
 	return true
 }
 
-// register_thread registers the current thread with the GC, if it isn't
-// already, and returns true if it did. GC_register_my_thread returns
-// GC_SUCCESS (0) if it registered the thread, or GC_DUPLICATE if the thread was
-// already registered.
+// register_thread registers the current thread with the GC, if it is not
+// registered, and returns true if it registered it. GC_register_my_thread
+// returns GC_SUCCESS (0) if it registered the thread, or GC_DUPLICATE if the
+// thread was already registered.
 //
-// On Windows, the GC stops the world by suspending the other registered threads
-// wherever they are, and then it marks with a temporary SIGSEGV handler that it
-// sets with signal(). The first signal() for SIGSEGV on a thread allocates the
-// thread's copy of the C runtime's table of handlers. So if the collecting
-// thread hasn't called it before, it waits for the heap lock, and if a
-// suspended thread holds that lock (such as in malloc), the process hangs. So
-// each routine calls signal() first, before the thread registers and can be
-// suspended. A thread that's already registered (such as the one that loaded
-// the library) also needs it, since it may not have called it yet.
+// On Windows, the GC stops the world: it suspends the other registered threads
+// at the point where they are. Then it marks with a temporary SIGSEGV handler
+// that it sets with signal(). The first signal() for SIGSEGV on a thread
+// allocates the copy of the table of handlers of the C runtime for that thread.
+//
+// Thus, if the thread that collects did not call signal() before, it waits for
+// the heap lock. If a suspended thread holds that lock (such as in malloc), the
+// process hangs (the collection never ends). Thus, each routine calls signal()
+// first, before the thread registers and the GC can suspend it. A thread that
+// is already registered (such as the thread that loaded the library) also needs
+// it, because it possibly did not call signal() yet.
 fn register_thread() bool {
 	$if gcboehm ? {
 		$if windows {
@@ -217,7 +222,7 @@ fn reacquire(released bool) {
 	}
 }
 
-// The database operations that may wait (such as for a lock), which unlock the
+// The database operations that can wait (such as for a lock). They unlock the
 // registry while they run.
 
 fn db_open(path string, connection_options vsql.ConnectionOptions) !&vsql.Connection {

@@ -2,7 +2,8 @@
 
 /* 6.31 GetDescField */
 
-/* A column named by a column reference or an AS clause isn't UNNAMED. */
+/* A column that gets its name from a column reference or an AS clause is not
+ * UNNAMED. */
 UTEST_F(db, 6_31_get_desc_field_ird_unnamed) {
   SQLHDESC ird = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_ROW_DESC);
 
@@ -55,8 +56,8 @@ UTEST_F(row, 6_31_get_desc_field_ird) {
   EXPECT_EQ(desc_short(ird, COL_DATE, SQL_DESC_PRECISION), 0);
 }
 
-/* Only the fields in Table 22 can be retrieved from the IRD, and only after a
- * statement is executed. */
+/* GetDescField retrieves from the IRD only the fields in Table 22, and only
+ * after a statement executes. */
 UTEST_F(db, 6_31_get_desc_field_ird_not_executed) {
   SQLHDESC ird = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_ROW_DESC);
   SQLSMALLINT count;
@@ -75,7 +76,7 @@ UTEST_F(db, 6_31_get_desc_field_ird_not_executed) {
   EXPECT_STATE(SQL_HANDLE_DESC, ird, "HY091");
 }
 
-/* A statement that isn't a query has no columns. */
+/* A statement that is not a query has no columns. */
 UTEST_F(db, 6_31_get_desc_field_ird_not_a_query) {
   SQLHDESC ird = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_ROW_DESC);
 
@@ -99,7 +100,7 @@ UTEST_F(db, 6_31_get_desc_field_ard_defaults) {
             SQL_SUCCESS);
   EXPECT_TRUE(p == NULL);
 
-  /* A record that doesn't exist yet. */
+  /* A record that does not exist yet. */
   EXPECT_EQ(SQLGetDescField(ard, 1, SQL_DESC_TYPE, &i, 0, NULL), SQL_NO_DATA);
 
   /* A new record has the defaults. */

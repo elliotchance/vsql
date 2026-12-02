@@ -7,11 +7,11 @@ import vsql
 // A CLI descriptor area describes the dynamic parameters (the application and
 // implementation parameter descriptors, APD and IPD) or the result columns
 // (the application and implementation row descriptors, ARD and IRD) of a
-// statement. Each statement has one of each that's automatically allocated,
-// and the application can allocate more to use as the ARD or APD.
+// statement. Each statement has one of each, which vsql allocates
+// automatically. The application can allocate more to use as the ARD or APD.
 //
-// The fields are stored by their code (Table 20, "Codes used for SQL/CLI
-// descriptor fields"). A field that isn't stored is initially undefined.
+// The key of each stored field is its code (Table 20, "Codes used for SQL/CLI
+// descriptor fields"). A field that is not stored is initially undefined.
 
 // Codes from Table 20, "Codes used for SQL/CLI descriptor fields".
 const sql_desc_array_size = i16(20)
@@ -77,9 +77,9 @@ const sql_code_timestamp = i16(3)
 const sql_code_time_zone = i16(4)
 const sql_code_timestamp_zone = i16(5)
 
-// The type of a descriptor. A descriptor allocated by the application is an
-// .ard, although it can also be used as an APD (the fields that can be set and
-// retrieved are the same).
+// The type of a descriptor. A descriptor that the application allocated is an
+// .ard, but the application can also use it as an APD (the ARD and the APD
+// have the same fields that you can set and retrieve).
 enum DescType {
 	ard
 	ird
@@ -87,7 +87,7 @@ enum DescType {
 	ipd
 }
 
-// The value of a descriptor field. A pointer is stored as its address.
+// The value of a descriptor field. The value of a pointer is its address.
 type DescValue = i64 | string
 
 // An allocated CLI descriptor area.
@@ -97,7 +97,7 @@ mut:
 	dbc  i64
 	typ  DescType
 	// stmt is the statement that automatically allocated the descriptor, or 0
-	// (zero) if it was allocated by the application.
+	// (zero) if the application allocated it.
 	stmt    i64
 	header  map[int]DescValue
 	records []map[int]DescValue
@@ -369,8 +369,8 @@ fn (desc &Desc) count() int {
 	return desc.records.len
 }
 
-// set_count changes the number of item descriptor areas. New item descriptor
-// areas have the default values. There are no nested descriptor areas, so
+// set_count changes the number of item descriptor areas. A new item descriptor
+// area has the default values. There are no nested descriptor areas, so
 // TOP_LEVEL_COUNT is always the same as COUNT.
 fn (mut desc Desc) set_count(n int) {
 	if n < desc.records.len {
@@ -401,7 +401,7 @@ fn (desc &Desc) default_record() map[int]DescValue {
 }
 
 // record_int is an integer (or pointer) field of the RN-th item descriptor
-// area, or 0 (zero) if it doesn't exist or is undefined.
+// area, or 0 (zero) if it does not exist or is undefined.
 fn (desc &Desc) record_int(rn int, field int) i64 {
 	if rn < 1 || rn > desc.records.len {
 		return 0
@@ -428,13 +428,13 @@ fn (desc &Desc) field_index() int {
 	}
 }
 
-// describe sets the IRD and IPD of a statement after it's prepared or executed
-// (ISO/IEC 9075-3:2003, 5.5, Implicit DESCRIBE USING clause). The item
-// descriptor areas of the IPD are only set by Prepare (see
-// describe_parameters), so that the IPD that's set by BindParameter is still
-// used when the statement is executed again. There are no nested descriptors,
-// since there are no ROW, ARRAY or MULTISET types, so the item descriptor areas
-// are the columns in order (General Rules, 5.b).
+// describe sets the IRD and IPD of a statement after Prepare or an execution
+// (ISO/IEC 9075-3:2003, 5.5, Implicit DESCRIBE USING clause). Only Prepare
+// sets the item descriptor areas of the IPD (see describe_parameters). Thus,
+// when the statement executes again, it uses the IPD that BindParameter set.
+// There are no ROW, ARRAY or MULTISET types, so there are no nested
+// descriptors. Thus, the item descriptor areas are the columns in order
+// (General Rules, 5.b).
 fn describe(stmt &Stmt, mut conn vsql.Connection, columns []vsql.Column) {
 	mut ird := descs[stmt.ird] or { return }
 	mut ipd := descs[stmt.ipd] or { return }
@@ -470,13 +470,13 @@ fn describe(stmt &Stmt, mut conn vsql.Connection, columns []vsql.Column) {
 	}
 }
 
-// describe_parameters sets the IPD of a statement after it's prepared to an
-// item descriptor area for each dynamic parameter, since POPULATE IPD is True
+// describe_parameters sets the IPD of a statement after Prepare to an item
+// descriptor area for each dynamic parameter, because POPULATE IPD is True
 // (ISO/IEC 9075-3:2003, 5.5, Implicit DESCRIBE USING clause, General Rules,
-// 7 and 8). Every dynamic parameter is an input parameter, at LEVEL 0 (zero).
-// A dynamic parameter whose type is only known once it has a value (see
-// vsql.PreparedStmt.dynamic_parameter_type) keeps the item descriptor area that
-// the application set, if any.
+// 7 and 8). Each dynamic parameter is an input parameter, at LEVEL 0 (zero).
+// For some dynamic parameters, vsql knows the type only when the parameter has
+// a value (see vsql.PreparedStmt.dynamic_parameter_type). Such a parameter
+// keeps the item descriptor area that the application set, if any.
 fn describe_parameters(stmt &Stmt, prepared vsql.PreparedStmt, catalog string) {
 	mut ipd := descs[stmt.ipd] or { return }
 
@@ -485,12 +485,12 @@ fn describe_parameters(stmt &Stmt, prepared vsql.PreparedStmt, catalog string) {
 	ipd.set_count(prepared.dynamic_parameter_count())
 
 	// - 8.c, 8.d. The i-th item descriptor area describes the i-th dynamic
-	// parameter. Like a column, the fields that aren't applicable to its type
-	// are 0 (zero) or a zero-length string.
+	// parameter. Like a column, the fields that are not applicable to its
+	// type are 0 (zero) or a zero-length string.
 	for i in 1 .. prepared.dynamic_parameter_count() + 1 {
 		typ := prepared.dynamic_parameter_type(i) or { continue }
 
-		// - 8.d.iii, 8.d.v. It's nullable, and it's unnamed.
+		// - 8.d.iii, 8.d.v. It is nullable, and it is unnamed.
 		mut record := describe_type(typ, catalog)
 		record[sql_desc_nullable] = i64(sql_nullable)
 		record[sql_desc_name] = ''
@@ -498,7 +498,8 @@ fn describe_parameters(stmt &Stmt, prepared vsql.PreparedStmt, catalog string) {
 
 		// - 7.b.ii. Every dynamic parameter is an input parameter. Its ordinal
 		// position and the specific name are only for a <call statement>, so
-		// they're 0 (zero) and zero-length strings (5.13, Syntax Rules, 5.c.x).
+		// they are 0 (zero) and zero-length strings (5.13, Syntax Rules,
+		// 5.c.x).
 		record[sql_desc_parameter_mode] = i64(sql_param_mode_in)
 		record[sql_desc_parameter_ordinal_position] = i64(0)
 		record[sql_desc_parameter_specific_catalog] = ''
@@ -512,8 +513,8 @@ fn describe_parameters(stmt &Stmt, prepared vsql.PreparedStmt, catalog string) {
 fn describe_column(column vsql.Column, catalog string) map[int]DescValue {
 	mut record := describe_type(column.typ, catalog)
 
-	// - 5.c.iii.1.B. If the column name is implementation-dependent (such as
-	// COL1 for an expression without an AS), then UNNAMED is set to 1 (one).
+	// - 5.c.iii.1.B. UNNAMED is 1 (one) when vsql made the column name (such
+	// as COL1 for an expression without an AS).
 	record[sql_desc_nullable] = i64(if column.not_null { sql_no_nulls } else { sql_nullable })
 	record[sql_desc_name] = column.name.sub_entity_name
 	record[sql_desc_unnamed] = i64(if column.unnamed { sql_unnamed } else { sql_named })
@@ -523,10 +524,10 @@ fn describe_column(column vsql.Column, catalog string) map[int]DescValue {
 }
 
 // describe_type is an item descriptor area (of an IRD or IPD) for a data type,
-// at LEVEL 0 (zero). The fields for a column or dynamic parameter are set by
-// describe_column and describe_parameters.
+// at LEVEL 0 (zero). describe_column and describe_parameters set the fields
+// for a column or dynamic parameter.
 fn describe_type(typ vsql.Type, catalog string) map[int]DescValue {
-	// Fields that aren't applicable to the data type are implementation-
+	// Fields that are not applicable to the data type are implementation-
 	// dependent values (zero, or a zero-length string).
 	mut record := map[int]DescValue{}
 	for field, info in desc_fields {
@@ -619,16 +620,16 @@ fn implementation_type_code(typ vsql.Type) i16 {
 // INFORMATION_SCHEMA.
 const max_lob_length = i64(max_i32)
 
-// lob_length is the length of a large object type, which is the maximum length
-// when it isn't specified.
+// lob_length is the length of a large object type. If the type does not
+// specify a length, it is the maximum length.
 fn lob_length(typ vsql.Type) i64 {
 	return if typ.size == 0 { max_lob_length } else { i64(typ.size) }
 }
 
 // The codes from Table 9, "Codes associated with <interval qualifier> in
 // SQL/CLI" (ISO/IEC 9075-3:2003, 5.13, Description of CLI item descriptor
-// areas, General Rules, 4), and Table 41, "Concise codes used with interval data types in
-// SQL/CLI" (which is the code plus 100).
+// areas, General Rules, 4), and Table 41, "Concise codes used with interval
+// data types in SQL/CLI" (each is the code plus 100).
 const sql_code_year = i16(1)
 const sql_code_month = i16(2)
 const sql_code_day = i16(3)
@@ -689,8 +690,8 @@ fn interval_code(typ vsql.Type) i16 {
 }
 
 // new_interval_type is the interval type for a code from Table 9, with its
-// leading field precision and fractional seconds precision. A code that isn't
-// in Table 9 is a DAY TO SECOND.
+// leading field precision and fractional seconds precision. A code that is
+// not in Table 9 is a DAY TO SECOND.
 fn new_interval_type(code i64, leading_precision int, fractional_precision int) vsql.Type {
 	mut fields := 36
 	for f, c in interval_codes {
@@ -706,9 +707,13 @@ fn new_interval_type(code i64, leading_precision int, fractional_precision int) 
 	}
 }
 
-// interval_length is the length in positions of an interval type: its sign,
-// the digits of the leading field, 3 for each other field (2 digits and a
-// separator) and the fractional seconds (after a period).
+// interval_length is the length in positions of an interval type. It is the
+// sum of:
+//
+// - 1 for the sign.
+// - The digits of the leading field.
+// - 3 for each other field (2 digits and a separator).
+// - The fractional seconds and the period before them, if any.
 //
 // ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, General Rules, 4
 fn interval_length(typ vsql.Type) int {
@@ -722,7 +727,8 @@ fn interval_length(typ vsql.Type) int {
 }
 
 // datetime_interval_code is the code from Table 8, "Codes associated with
-// datetime data types in SQL/CLI", or 0 (zero) if the type isn't a datetime.
+// datetime data types in SQL/CLI", or 0 (zero) if the type is not a
+// datetime.
 fn datetime_interval_code(typ vsql.Type) i16 {
 	return match typ.typ {
 		.is_date { sql_code_date }
@@ -750,11 +756,11 @@ fn numeric_precision_of(typ vsql.Type) int {
 	}
 }
 
-// concise_type_code converts a TYPE (and DATETIME_INTERVAL_CODE) to the codes
-// used by DescribeCol and ColAttribute, where each datetime type has its own
-// code from Table 40, "Concise codes used with datetime data types in SQL/CLI",
-// and each interval type from Table 41, "Concise codes used with interval data
-// types in SQL/CLI".
+// concise_type_code converts a TYPE (and DATETIME_INTERVAL_CODE) to the code
+// that DescribeCol and ColAttribute use. In these codes, each datetime type has
+// its own code from Table 40, "Concise codes used with datetime data types in
+// SQL/CLI". Each interval type has its own code from Table 41, "Concise codes
+// used with interval data types in SQL/CLI".
 fn concise_type_code(typ i64, datetime_interval_code i64) i64 {
 	return if typ == sql_datetime {
 		90 + datetime_interval_code
@@ -765,12 +771,10 @@ fn concise_type_code(typ i64, datetime_interval_code i64) i64 {
 	}
 }
 
-// desc_statements is the statements for which the descriptor is the current
-// ARD or APD.
-// free_desc frees a descriptor allocated by the application. Each statement
-// that used it as its ARD or APD, which may be a statement of another
-// connection, goes back to its automatically allocated one (see 6.26,
-// FreeHandle, General Rules 3.d.ix and 3.d.x).
+// free_desc frees a descriptor that the application allocated. Each statement
+// that used it as its ARD or APD goes back to its automatically allocated
+// descriptor (see 6.26, FreeHandle, General Rules 3.d.ix and 3.d.x). Such a
+// statement can be a statement of a different connection.
 fn free_desc(h i64) {
 	for sh in desc_statements(h) {
 		mut stmt := stmts[sh] or { continue }
@@ -785,6 +789,8 @@ fn free_desc(h i64) {
 	descs.delete(h)
 }
 
+// desc_statements is the statements for which the descriptor is the current
+// ARD or APD.
 fn desc_statements(h i64) []i64 {
 	mut result := []i64{}
 	for sh, stmt in stmts {
@@ -797,8 +803,8 @@ fn desc_statements(h i64) []i64 {
 	return result
 }
 
-// has_prepared_or_executed is true if the IRD is associated with a statement
-// that's prepared or executed (for the fields that are "PS" in Table 22).
+// has_prepared_or_executed is true if the IRD belongs to a statement that is
+// prepared or executed (for the fields that are "PS" in Table 22).
 fn (desc &Desc) has_prepared_or_executed() bool {
 	stmt := stmts[desc.stmt] or { return false }
 
@@ -806,10 +812,10 @@ fn (desc &Desc) has_prepared_or_executed() bool {
 }
 
 // check_desc_deferred raises an exception condition if the descriptor is the
-// current APD, or the IPD, of a statement that has a deferred parameter number:
-// CLI-specific condition — function sequence error (ISO/IEC 9075-3:2003,
-// 5.11, Deferred parameter check). Only the statements of the descriptor's
-// connection are checked (General Rules, 3).
+// current APD, or the IPD, of a statement that has a deferred parameter number.
+// The condition is CLI-specific condition — function sequence error (ISO/IEC
+// 9075-3:2003, 5.11, Deferred parameter check). It checks only the statements
+// of the connection of the descriptor (General Rules, 3).
 fn check_desc_deferred(h i64) ! {
 	dbc := descs[h] or { return }.dbc
 	for _, stmt in stmts {

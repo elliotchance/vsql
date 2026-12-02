@@ -143,7 +143,7 @@ UTEST_F(db, 6_15_describe_col_null_name_length) {
   EXPECT_STREQ((char *)col.name, "BB");
 }
 
-/* A name that doesn't fit is truncated with a warning. */
+/* A name that does not fit is truncated with a warning. */
 UTEST_F(db, 6_15_describe_col_truncated_name) {
   struct column col;
 

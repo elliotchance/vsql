@@ -24,7 +24,7 @@ UTEST_F(db, 6_57_set_desc_rec) {
             SQL_SUCCESS);
   EXPECT_TRUE(p == &ind);
 
-  /* A null StringLength and Indicator don't change them. */
+  /* A null StringLength and Indicator do not change them. */
   EXPECT_EQ(
       SQLSetDescRec(ard, 2, SQL_DOUBLE, 0, sizeof(d), 0, 0, &d, NULL, NULL),
       SQL_SUCCESS);
@@ -52,8 +52,8 @@ UTEST_F(db, 6_57_set_desc_rec_inconsistent) {
   EXPECT_EQ(desc_short(ard, 0, SQL_DESC_COUNT), 0);
 }
 
-/* The PRECISION of an IPD's datetime must be valid. It's 0 (zero) to 6, other
- * than a DATE which is always 0 (zero). */
+/* The PRECISION of a datetime of an IPD must be valid. It is 0 (zero) to 6,
+ * but for a DATE it is always 0 (zero). */
 UTEST_F(db, 6_57_set_desc_rec_datetime_precision) {
   SQLHDESC ipd = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_PARAM_DESC);
   SQLDOUBLE d;

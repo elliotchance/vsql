@@ -10,7 +10,7 @@ UTEST_F(db, 6_27_free_stmt_close_cursor) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 2"), SQL_SUCCESS);
 }
 
-/* Unlike CloseCursor, there doesn't need to be an open cursor. */
+/* Unlike CloseCursor, an open cursor is not necessary. */
 UTEST_F(db, 6_27_free_stmt_close_no_cursor) {
   EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_CLOSE), SQL_SUCCESS);
   EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),

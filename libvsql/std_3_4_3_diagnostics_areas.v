@@ -4,15 +4,16 @@ import vsql
 
 // ISO/IEC 9075-3:2003, 4.3, Diagnostics areas in SQL/CLI
 //
-// Each handle has a diagnostics area that is emptied at the start of each CLI
-// routine (other than Error, GetDiagField and GetDiagRec) that's given the
-// handle. The conditions are read with GetDiagRec. The status records are kept
-// ordered by ROW_NUMBER, then by precedence, then in the order that they're
-// raised (see DiagnosticRecord.position). There's no status record for a
-// completion condition: no data (see no_data).
+// Each handle has a diagnostics area. Each CLI routine that gets the handle
+// (other than Error, GetDiagField and GetDiagRec) empties it at its start.
+// Error, GetDiagField and GetDiagRec read the conditions. The order of the
+// status records is by ROW_NUMBER, then by precedence, and then in the order
+// that the routine raised them (see DiagnosticRecord.position). A completion
+// condition: no data has no status record (see no_data).
 //
-// The concept is described by ISO/IEC 9075-1:2023, 4.10.5, Diagnostic
-// information.
+// The concept is in:
+//
+// ISO/IEC 9075-1:2023, 4.10.5, Diagnostic information
 
 struct DiagnosticRecord {
 	sqlstate string
@@ -31,17 +32,18 @@ struct DiagnosticRecord {
 	cursor string
 mut:
 	// row_number and column_number are the row of the rowset and the column
-	// that the condition applies to, or 0 (zero) if it doesn't apply to one
-	// (see 4.3.1, "Setting of ROW_NUMBER and COLUMN_NUMBER fields").
+	// that the condition applies to. Each is 0 (zero) if the condition does
+	// not apply to a row or a column (see 4.3.1, "Setting of ROW_NUMBER and
+	// COLUMN_NUMBER fields").
 	row_number    int
 	column_number int
 }
 
-// position is where the status record sorts in a diagnostics area: by
-// ROW_NUMBER, and within a ROW_NUMBER, transaction rollback has precedence over
-// other exceptions, then no data, then warnings. The standard only needs this of
-// the first status record of a ROW_NUMBER, the others are
-// implementation-dependent.
+// position is the sort key of the status record in a diagnostics area. The
+// records sort by ROW_NUMBER. In a ROW_NUMBER, transaction rollback comes
+// first, then the other exceptions, then no data, and then the warnings. The
+// standard needs this order only for the first status record of a ROW_NUMBER.
+// The order of the other records is implementation-dependent.
 fn (r DiagnosticRecord) position() i64 {
 	precedence := match r.sqlstate[..2] {
 		'40' { 0 }
@@ -59,12 +61,12 @@ fn (r DiagnosticRecord) position() i64 {
 struct Diagnostics {
 mut:
 	records []DiagnosticRecord
-	// processed is the number of status records already returned by Error.
+	// processed is the number of status records that Error returned before.
 	processed int
 	// returncode is the return code of the routine.
 	returncode i16
-	// is_execute is true when the routine is ExecDirect, and row_count is the
-	// number of rows affected by the statement that it executed.
+	// is_execute is true when the routine is ExecDirect or Execute.
+	// row_count is the number of rows that the executed statement changed.
 	is_execute bool
 	row_count  int
 	// dynamic_function and dynamic_function_code identify the statement that
@@ -80,10 +82,10 @@ mut:
 	more bool
 }
 
-// CLIError is an exception condition raised by a CLI routine itself, rather
-// than one from executing an SQL statement. Its SQLSTATE is from Table 4 (in
-// ISO/IEC 9075-3:2003, 5.12, CLI-specific status codes), or HY000 when the
-// condition doesn't have a subclass.
+// CLIError is an exception condition that a CLI routine raises itself (not an
+// exception condition of an SQL-statement that it executes). Its SQLSTATE is
+// from Table 4 (in ISO/IEC 9075-3:2003, 5.12, CLI-specific status codes), or
+// HY000 when the condition does not have a subclass.
 struct CLIError {
 	Error
 	sqlstate string
@@ -114,8 +116,9 @@ fn (mut d Diagnostics) clear() {
 	d.more = false
 }
 
-// add inserts a status record after the records that sort before or with it, so
-// that conditions of the same position stay in the order they were raised.
+// add inserts a status record after the records that sort before it or at the
+// same position. Thus, the conditions at the same position stay in the order
+// that the routine raised them.
 fn (mut d Diagnostics) add(record DiagnosticRecord) {
 	mut i := d.records.len
 	for i > 0 && d.records[i - 1].position() > record.position() {
@@ -139,11 +142,11 @@ fn (mut d Diagnostics) warning(sqlstate string, msg string) i16 {
 }
 
 // statement_warnings raises the warnings of the statement that the connection
-// just executed. If the statement failed, then the exception condition also
-// needs a condition area. A completion condition: no data (such as a DELETE,
-// INSERT or UPDATE of no rows) doesn't have a status record, but it's the
-// return code of a statement that succeeded (see no_data), even if there were
-// warnings too.
+// executed last. If the statement failed, the exception condition also needs a
+// condition area. A completion condition: no data (such as a DELETE, INSERT or
+// UPDATE of no rows) does not have a status record. But if the statement was
+// successful, it is the return code (see no_data), also when there are
+// warnings.
 //
 // ISO/IEC 9075-2:2023, 4.38, Diagnostics area
 // ISO/IEC 9075-3:2003, 4.1, Introduction to SQL/CLI
@@ -173,8 +176,8 @@ fn (mut d Diagnostics) statement_warnings(conn &vsql.Connection, failed bool) {
 	}
 }
 
-// row_condition records a condition raised for a column of a row of a rowset
-// by Fetch or FetchScroll, without changing the return code.
+// row_condition records a condition that Fetch or FetchScroll raised for a
+// column of a row of a rowset. It does not change the return code.
 fn (mut d Diagnostics) row_condition(err IError, row_number int, column_number int) {
 	sqlstate := if err is CLIError {
 		err.sqlstate
@@ -193,16 +196,16 @@ fn (mut d Diagnostics) row_condition(err IError, row_number int, column_number i
 	})
 }
 
-// no_data raises a completion condition: no data. There isn't a status record
-// for it.
+// no_data raises a completion condition: no data. It does not add a status
+// record.
 fn (mut d Diagnostics) no_data() i16 {
 	d.returncode = sql_no_data
 
 	return sql_no_data
 }
 
-// NoData is returned (as an error) by a function that raises a completion
-// condition: no data.
+// A function that raises a completion condition: no data returns NoData (as
+// an error).
 struct NoData {
 	Error
 }
@@ -211,9 +214,9 @@ fn no_data() IError {
 	return NoData{}
 }
 
-// error raises an exception condition. err is either a CLIError or an error
-// from vsql (which has the SQLSTATE as its code). A NoData isn't an exception
-// condition, see no_data.
+// error raises an exception condition. err is a CLIError or an error from vsql
+// (which has the SQLSTATE as its code). A NoData is not an exception
+// condition (see no_data).
 fn (mut d Diagnostics) error(err IError) i16 {
 	if err is NoData {
 		return d.no_data()
@@ -228,8 +231,8 @@ fn (mut d Diagnostics) error(err IError) i16 {
 	}
 	mut msg := err.msg()
 
-	// A statement can only be canceled by Cancel, which raises a CLI-specific
-	// condition: operation canceled for the routine that was executing it.
+	// Only Cancel can cancel a statement. Then the routine that executed the
+	// statement raises the CLI-specific condition: operation canceled.
 	//
 	// ISO/IEC 9075-3:2003, 6.7, Cancel, General Rules, 2.a.vii
 	if sqlstate == '57014' {
@@ -248,9 +251,9 @@ fn (mut d Diagnostics) error(err IError) i16 {
 	return sql_error
 }
 
-// result is the return code after a routine succeeds, which may have raised
-// warnings or no data (which comes later in the list of return codes, so it's
-// returned instead of a warning).
+// result is the return code after a routine is successful. The routine can
+// raise warnings or no data. No data comes later in the list of return codes,
+// so result returns it and not SQL_SUCCESS_WITH_INFO.
 fn (d Diagnostics) result() i16 {
 	if d.returncode == sql_no_data {
 		return sql_no_data
@@ -259,9 +262,9 @@ fn (d Diagnostics) result() i16 {
 	return if d.records.len > 0 { sql_success_with_info } else { sql_success }
 }
 
-// handle_diagnostics returns the diagnostics area of the resource identified by
-// a handle of the handle type, or none if it's not an allocated resource of
-// that type.
+// handle_diagnostics returns the diagnostics area of the resource that the
+// handle identifies. It returns none if the handle is not an allocated
+// resource of the handle type.
 fn handle_diagnostics(handle_type i16, h i64) ?&Diagnostics {
 	match handle_type {
 		sql_handle_env {

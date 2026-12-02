@@ -42,7 +42,8 @@ UTEST_F(db, 6_56_set_desc_field_array_size) {
   EXPECT_STATE(SQL_HANDLE_DESC, ard, "HY024");
 }
 
-/* Only the fields in Table 21 can be set for each type of descriptor. */
+/* For each type of descriptor, SetDescField sets only the fields in Table 21.
+ */
 UTEST_F(row, 6_56_set_desc_field_not_settable) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
   SQLHDESC ird = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_ROW_DESC);
@@ -106,7 +107,7 @@ UTEST_F(db, 6_56_set_desc_field_type) {
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DESC, ard, "HYC00");
 
-  /* The descriptor is unchanged by an error. */
+  /* An error does not change the descriptor. */
   EXPECT_EQ(desc_short(ard, 0, SQL_DESC_COUNT), 0);
 
   EXPECT_EQ(
@@ -162,8 +163,8 @@ UTEST_F(db, 6_56_set_desc_field_datetime_precision) {
   EXPECT_EQ(SQLSetDescField(ipd, 1, SQL_DESC_DATA_POINTER, &d, 0), SQL_SUCCESS);
 }
 
-/* A DATA_POINTER needs a TYPE that has a C type, and it's unset when the TYPE
- * changes. */
+/* A DATA_POINTER needs a TYPE that has a C type. When the TYPE changes, the
+ * DATA_POINTER becomes unset. */
 UTEST_F(db, 6_56_set_desc_field_data_pointer) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
   SQLDOUBLE d;
@@ -247,8 +248,8 @@ UTEST_F(db, 6_56_set_desc_field_user) {
   EXPECT_STATE(SQL_HANDLE_DESC, desc, "HY091");
 }
 
-/* Value points to an INTEGER or SMALLINT field, so it can't be a null
- * pointer. A pointer field can be. */
+/* Value points to an INTEGER or SMALLINT field, so it cannot be a null
+ * pointer. For a pointer field, it can be a null pointer. */
 UTEST_F(db, 6_56_set_desc_field_null_value) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
 

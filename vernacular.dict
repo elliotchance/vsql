@@ -21,6 +21,9 @@ grouping error | tn | files: /vsql/std_2_24_1_sqlstate.v
 restricted data type attribute violation | tn | files: /vsql/std_2_24_1_sqlstate.v
 invalid time zone displacement value | tn | files: /vsql/std_2_24_1_sqlstate.v /vsql/std_2_6_13_cast_specification.v
 
+# The descriptor areas of SQL/CLI (ISO/IEC 9075-3, 4.4.7, CLI descriptor areas).
+CLI descriptor area, CLI descriptor areas, item descriptor area, item descriptor areas, CLI item descriptor area, CLI item descriptor areas | tn
+
 # A term of the SQL standard for the offset of a time zone from UTC.
 time zone displacement, time zone displacements | tn
 

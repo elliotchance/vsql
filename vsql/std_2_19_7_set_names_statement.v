@@ -9,8 +9,8 @@ import time
 // <execute immediate statement> or a <prepare statement> and in
 // <direct SQL statement>s that are invoked directly.
 //
-// vsql only has UTF-8, which is the character set UTF8 (F461 isn't supported, so
-// there's nothing else that can use the name). There's nothing to change.
+// vsql has only UTF-8, which is the character set UTF8. vsql does not support
+// F461, so nothing else can use the name. Thus there is nothing to change.
 
 struct SetNamesStatement {
 	value ValueSpecification

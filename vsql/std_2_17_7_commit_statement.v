@@ -6,13 +6,14 @@ import time
 //
 // Terminate the current SQL-transaction with commit.
 //
-// A COMMIT when there isn't an active SQL-transaction does nothing, even with
-// AND CHAIN. That's only with query (or autocommit), where a statement outside of
-// a START TRANSACTION is in an SQL-transaction that ends with it (see
-// Connection.direct).
+// A COMMIT when there is no active SQL-transaction does nothing, also with AND
+// CHAIN. This occurs only with query (or autocommit), where a statement outside
+// of a START TRANSACTION is in an SQL-transaction that ends with the statement
+// (see Connection.direct).
 
 struct CommitStatement {
-	// chain is AND CHAIN. Without it, or with AND NO CHAIN, it's false.
+	// chain is true for AND CHAIN. Without it, or with AND NO CHAIN, it is
+	// false.
 	//
 	// ISO/IEC 9075-2:2023, 17.7, <commit statement>, Syntax Rules, 1
 	chain bool
@@ -21,10 +22,11 @@ struct CommitStatement {
 fn (stmt CommitStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	// Outside of a transaction there's nothing to commit, since every statement
-	// is committed when it finishes. The standard only uses 2D000 (invalid
-	// transaction termination) for transactions that are managed outside of
-	// the database (General Rules 1 and 2), so it succeeds.
+	// Outside of a transaction there is nothing to commit, because each
+	// statement commits when it ends. The standard uses 2D000 (invalid
+	// transaction termination) only for transactions that a program outside of
+	// the database controls (General Rules 1 and 2). Thus the COMMIT
+	// succeeds.
 	if !conn.in_transaction() {
 		return new_result_msg('COMMIT', elapsed_parse, t.elapsed())
 	}
@@ -41,11 +43,11 @@ fn (stmt CommitStatement) execute(mut conn Connection, _ map[string]Value, elaps
 	return new_result_msg('COMMIT', elapsed_parse, t.elapsed())
 }
 
-// commit_transaction commits the SQL-transaction in every catalog. It returns the
-// constraint modes that it ended with, which every constraint is immediate.
+// commit_transaction commits the SQL-transaction in every catalog. It returns
+// the constraint modes that it ended with, which every constraint is immediate.
 fn (mut conn Connection) commit_transaction() !map[string]map[string]bool {
-	// A catalog that the SQL-transaction hasn't changed has nothing to commit,
-	// so it isn't locked (and it can be one that can only be read).
+	// A catalog that the SQL-transaction did not change has nothing to commit,
+	// so vsql does not lock it (and vsql can possibly only read it).
 	for _, mut catalog in conn.catalogs {
 		if catalog.storage.transaction_state == .active {
 			catalog.open_write_connection()!
@@ -53,9 +55,9 @@ fn (mut conn Connection) commit_transaction() !map[string]map[string]bool {
 		}
 	}
 
-	// Every deferred constraint is checked first, as if by SET CONSTRAINTS ALL
-	// IMMEDIATE, so that nothing is committed if one isn't satisfied. The
-	// transaction is then rolled back, see commit_error.
+	// First, vsql checks each deferred constraint, as if by SET CONSTRAINTS ALL
+	// IMMEDIATE. Thus nothing commits if the data does not satisfy a
+	// constraint. Then the transaction rolls back (see commit_error).
 	//
 	// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 5 and 6.a
 	for _, mut catalog in conn.catalogs {
@@ -72,10 +74,10 @@ fn (mut conn Connection) commit_transaction() !map[string]map[string]bool {
 	return constraint_modes
 }
 
-// commit_error is the error for anything that prevents a COMMIT, which is always
-// a transaction rollback, see PreparedStmt.fail. A serialization failure (such as
-// when another connection has a SERIALIZABLE transaction, see isolation.v) is
-// already a transaction rollback, so it's kept as it is.
+// commit_error is the error when a COMMIT cannot complete. This error is always
+// a transaction rollback (see PreparedStmt.fail). A serialization failure (such
+// as when a different connection has a SERIALIZABLE transaction, see
+// isolation.v) is already a transaction rollback, so it stays as it is.
 //
 // ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 6.a and 6.b
 // ISO/IEC 9075-3:2003, 6.17, EndTran, General Rules, 12.d.i and 12.d.iii
@@ -91,8 +93,8 @@ fn commit_error(err IError) IError {
 	}
 }
 
-// commit_transaction must be called with the write connection open, unless the
-// SQL-transaction hasn't changed anything.
+// commit_transaction commits the SQL-transaction in the catalog. Call it while
+// the write connection is open, if the SQL-transaction changed data.
 fn (mut catalog CatalogConnection) commit_transaction() ! {
 	if catalog.storage.transaction_state == .reading {
 		catalog.storage.transaction_state = .not_active
@@ -105,31 +107,32 @@ fn (mut catalog CatalogConnection) commit_transaction() ! {
 		true)!
 	reload := catalog.storage.end_snapshot()!
 
-	// We can erase these now. The pages have already been visited, so
-	// isolation_end doesn't need to visit them (or the pages that were changed
-	// since) again.
+	// vsql can clear these now. It already read the pages, so isolation_end
+	// does not need to read them (or the pages that changed after that)
+	// again.
 	catalog.storage.save_transaction_pages()
 	catalog.storage.transaction_pages.clear()
 	catalog.storage.transaction_keys.clear()
 	catalog.storage.btree.written_pages.clear()
 
-	// We do the reverse of start_transation where we disable the active
-	// transaction before calling isolation_end.
+	// This is the opposite of begin_transaction: the transaction is not
+	// active before isolation_end.
 	catalog.storage.transaction_state = .not_active
 	catalog.storage.rollback_needs_pages = false
 	catalog.storage.isolation_end()!
 	catalog.storage.end_constraint_modes()
 	catalog.storage.end_savepoints()
 
-	// Other connections may have loaded the schema while this transaction was
-	// active, so they could not see the tables, schemas and indexes it created
-	// or dropped. They must reload it now that the changes are committed.
+	// Other connections possibly loaded the schema while this transaction was
+	// active. Thus they could not see the tables, schemas and indexes that it
+	// created or dropped. They must load it again, because the changes are now
+	// committed.
 	if schema_changed {
 		catalog.storage.schema_changed()!
 	}
 
-	// The schema that a REPEATABLE READ transaction loaded is the one it could
-	// see, which isn't the latest one.
+	// A REPEATABLE READ transaction loaded the schema that it could see, which
+	// is possibly not the newest schema.
 	if reload {
 		catalog.storage.load_schema(catalog.catalog_name)!
 	}
@@ -140,8 +143,8 @@ fn (stmt CommitStatement) explain(mut _ Connection, _ map[string]Value, _ time.D
 }
 
 // commit_statement is a <commit statement>. COMMIT TRANSACTION and END (with
-// TRANSACTION or WORK) aren't part of the standard (see the V114 feature in the
-// SQL Flagger).
+// TRANSACTION or WORK) are not part of the standard (see the V114 feature in
+// the SQL Flagger).
 fn (mut p Parser) commit_statement() !Stmt {
 	if p.accept(token_end) {
 		p.flag(vsql_end)

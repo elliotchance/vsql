@@ -6,9 +6,9 @@ import time
 //
 // Set one or more characteristics for the current SQL-session.
 //
-// These are the enduring transaction characteristics. An SQL-transaction has them
-// unless a SET TRANSACTION or START TRANSACTION says otherwise. It doesn't change
-// the current SQL-transaction, so it can be used in one.
+// These are the enduring transaction characteristics. An SQL-transaction has
+// them, if a SET TRANSACTION or START TRANSACTION does not change them. The
+// statement does not change the current SQL-transaction, so it can be in one.
 
 struct SetSessionCharacteristicsStatement {
 	modes []TransactionMode

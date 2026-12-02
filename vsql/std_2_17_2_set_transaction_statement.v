@@ -7,9 +7,9 @@ import time
 // Set the characteristics of the next SQL-transaction for the SQL-agent.
 //
 // LOCAL (Feature T251) sets the characteristics of the branch of the
-// SQL-transaction on this SQL-server (T262), before the branch is started. The
-// characteristics that aren't given are those of the SQL-transaction, and the
-// branch can't be less strict than it.
+// SQL-transaction on this SQL-server (T262), before the branch starts. The
+// characteristics that the statement does not have are those of the
+// SQL-transaction. The branch cannot be less strict than the SQL-transaction.
 
 struct SetTransactionStatement {
 	modes []TransactionMode
@@ -69,14 +69,15 @@ fn (stmt SetTransactionStatement) execute(mut conn Connection, params map[string
 		return new_result_msg('SET LOCAL TRANSACTION', elapsed_parse, t.elapsed())
 	}
 
-	// An SQL-transaction that's active on another SQL-connection is active too.
+	// An SQL-transaction that is active on a different SQL-connection is also
+	// active here.
 	//
 	// ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, General Rules, 1.a.i
 	if conn.is_active() || conn.branch_of != none {
 		return sqlstate_25001()
 	}
 
-	// The SQL-transaction isn't initiated yet.
+	// The SQL-transaction did not start yet.
 	//
 	// ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, General Rules, 7
 	conn.next_transaction = new_transaction_characteristics(mut conn, params, stmt.modes)!

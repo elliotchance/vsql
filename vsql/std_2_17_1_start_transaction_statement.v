@@ -15,9 +15,9 @@ import time
 struct StartTransactionStatement {
 	// modes is empty when there are no <transaction characteristics>.
 	modes []TransactionMode
-	// implicit is set when the SQL-transaction is started for a statement that
-	// isn't a START TRANSACTION, which has these characteristics instead of
-	// modes, see Connection.direct.
+	// implicit is set when a statement that is not a START TRANSACTION starts
+	// the SQL-transaction. Then the statement has these characteristics, not
+	// modes (see Connection.direct).
 	implicit ?TransactionCharacteristics
 }
 
@@ -26,15 +26,16 @@ fn (stmt StartTransactionStatement) execute(mut conn Connection, params map[stri
 
 	check_transaction_modes(stmt.modes)!
 
-	// An SQL-transaction that's active on another SQL-connection (T262) is
-	// active too, unless this is the start of a branch of it.
+	// An SQL-transaction that is active on a different SQL-connection (T262) is
+	// also active here, if this is not the start of a branch of it.
 	//
 	// ISO/IEC 9075-2:2023, 17.1, <start transaction statement>, General Rules, 1
 	if conn.in_transaction() || (stmt.implicit == none && conn.branch_of != none) {
 		return sqlstate_25001()
 	}
 
-	// A SET TRANSACTION before doesn't change the characteristics (NOTE 710).
+	// A SET TRANSACTION before this statement does not change the
+	// characteristics (NOTE 710).
 	//
 	// ISO/IEC 9075-2:2023, 17.1, <start transaction statement>, General Rules, 2 to 5
 	characteristics := stmt.implicit or {
@@ -49,18 +50,20 @@ fn (stmt StartTransactionStatement) execute(mut conn Connection, params map[stri
 	return new_result_msg('START TRANSACTION', elapsed_parse, t.elapsed())
 }
 
-// chain_transaction initiates the SQL-transaction of an AND CHAIN, after the last
-// one has ended. It has the same access mode, isolation level and condition area
-// limit, and the constraint modes aren't reset to their initial modes.
+// chain_transaction starts the SQL-transaction of an AND CHAIN, after the last
+// SQL-transaction ended. The new SQL-transaction has the same access mode,
+// isolation level and condition area limit. Its constraint modes do not go
+// back to their initial modes.
 //
-// A REPEATABLE READ or SERIALIZABLE transaction keeps the isolation lock, so that
-// it can't fail after the last one has ended, and nothing else can commit between
-// them. A lower level must give up the lock that committing took, or it would
-// hold it until the next one ends.
+// A SERIALIZABLE transaction keeps the isolation lock (see
+// IsolationLevel.locks_transaction). Thus the new transaction cannot fail after
+// the last transaction ended, and no other transaction can commit between
+// them. A lower level must release the lock that the commit took. If not, it
+// keeps the lock until the next transaction ends.
 //
-// The end of the last one is finished first, as it is at the end of a statement.
-// That also unlocks the file, and if the next one can't start then the last one
-// has still ended.
+// First, vsql completes the end of the last transaction, as at the end of a
+// statement. This also unlocks the file. If the next transaction cannot
+// start, the last transaction is still ended.
 fn (mut conn Connection) chain_transaction(characteristics TransactionCharacteristics, constraint_modes map[string]map[string]bool) ! {
 	conn.take_isolation_error()!
 	conn.finish_write(true)!
@@ -92,16 +95,17 @@ fn (mut conn Connection) start_transaction(level IsolationLevel) ! {
 	}
 }
 
-// start_transaction starts an SQL-transaction that hasn't changed anything, so
-// it doesn't lock or change the file (see TransactionState). It becomes a
-// transaction that can write with begin_transaction.
+// start_transaction starts an SQL-transaction that did not change data, so it
+// does not lock or change the file (see TransactionState). begin_transaction
+// makes it a transaction that can write.
 //
-// Except for REPEATABLE READ, which takes its snapshot now (see
-// Storage.take_snapshot). The snapshot must be published with the transaction
-// ID, so that a COMMIT in another connection keeps the versions of rows that it
-// can see, so the transaction is given one straight away. If the database can
-// only be read, it can't be, so it starts like the others, without a snapshot
-// until it changes something (see Storage.snapshot_pending).
+// REPEATABLE READ is different, because it takes its snapshot now (see
+// Storage.take_snapshot). vsql must write the snapshot with the transaction
+// ID. Then a COMMIT on a different connection keeps the versions of rows that
+// the snapshot can see. Thus the transaction gets an ID immediately. If vsql
+// can only read the database, this is not possible. Then the transaction
+// starts like the other levels, without a snapshot, until it changes data
+// (see Storage.snapshot_pending).
 fn (mut catalog CatalogConnection) start_transaction(level IsolationLevel) ! {
 	catalog.storage.snapshot_pending = level == .repeatable_read
 	if level != .repeatable_read {
@@ -123,19 +127,19 @@ fn (mut catalog CatalogConnection) start_transaction(level IsolationLevel) ! {
 	catalog.storage.begin_transaction()!
 }
 
-// begin_transaction makes an SQL-transaction that hasn't changed anything yet
-// (see TransactionState) active, so that it can write. It must be called with
-// the write connection open.
+// begin_transaction makes an SQL-transaction that did not change data yet (see
+// TransactionState) active, so it can write. Call it while the write
+// connection is open.
 fn (mut f Storage) begin_transaction() ! {
-	// isolation_start registers the transaction, then transaction_state ensures
-	// that future calls to isolation_start for individual operations use the
-	// same isolation scope (the transaction).
+	// isolation_start registers the transaction. Then, because of
+	// transaction_state, the next calls to isolation_start for each operation
+	// use the same transaction.
 	f.isolation_start()!
 	f.transaction_state = .active
 	f.rollback_needs_pages = false
 
-	// This would fail is a implicit or explicit transaction did not perform
-	// cleanup.
+	// These fail if an implicit or explicit transaction did not clear its
+	// pages and keys.
 	assert f.transaction_pages.len == 0
 	assert f.transaction_keys.len == 0
 
@@ -151,7 +155,7 @@ fn (stmt StartTransactionStatement) explain(mut _ Connection, _ map[string]Value
 }
 
 // start_transaction_statement is a <start transaction statement>. BEGIN (with
-// TRANSACTION or WORK) isn't part of the standard (see the V114 feature in the
+// TRANSACTION or WORK) is not part of the standard (see the V114 feature in the
 // SQL Flagger).
 //
 // ISO/IEC 9075-2:2023, 17.1, <start transaction statement>, Conformance Rules, 1

@@ -6,13 +6,14 @@ import time
 //
 // Terminate an SQL-connection.
 //
-// Closing an SQL-connection doesn't report errors, so there's never a 01002
-// warning (disconnect error).
+// When vsql closes an SQL-connection, it does not report errors. Thus
+// DISCONNECT never returns 01002 (disconnect error).
 //
 // ISO/IEC 9075-2:2023, 18.3, <disconnect statement>, General Rules, 8
 
 struct DisconnectStatement {
-	// connection_name is none for DEFAULT, unless it's ALL or CURRENT.
+	// connection_name is none for DEFAULT. It is not used for ALL or
+	// CURRENT.
 	connection_name ?ValueSpecification
 	all             bool
 	current         bool

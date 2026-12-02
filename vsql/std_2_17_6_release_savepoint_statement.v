@@ -16,7 +16,8 @@ fn (stmt ReleaseSavepointStatement) execute(mut conn Connection, _ map[string]Va
 	// ISO/IEC 9075-2:2023, 17.6, <release savepoint statement>, General Rules, 1 and 3
 	conn.savepoints.trim(conn.savepoint_index(stmt.name)!)
 
-	// The changes so far can't be undone any more, so they aren't needed.
+	// vsql cannot undo the changes before this point now, so it does not need
+	// the undo log.
 	if conn.savepoints.len == 0 {
 		for _, mut catalog in conn.catalogs {
 			catalog.storage.undo.recording = false

@@ -4,11 +4,11 @@ module vsql
 //
 // Specify transaction characteristics.
 //
-// The <diagnostics size> is the most conditions that are kept in Connection.warnings during the
-// SQL-transaction.
+// The <diagnostics size> is the most conditions that are kept in
+// Connection.warnings during the SQL-transaction.
 
-// max_conditions is the most conditions that can be kept in Connection.warnings,
-// and the number when there isn't a <diagnostics size>.
+// max_conditions is the maximum number of conditions in Connection.warnings,
+// and the number when there is no <diagnostics size>.
 //
 // ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>, Syntax Rules, 7
 const max_conditions = 100
@@ -25,8 +25,8 @@ enum TransactionAccessMode {
 }
 
 // IsolationLevel is the <level of isolation>. An SQL-implementation may use a
-// stricter level than the one that is asked for, so READ UNCOMMITTED runs as READ
-// COMMITTED. REPEATABLE READ uses snapshot isolation (see
+// stricter level than the one that is asked for, so READ UNCOMMITTED runs as
+// READ COMMITTED. REPEATABLE READ uses snapshot isolation (see
 // ``Storage.take_snapshot``). See ``isolation.v``.
 //
 // ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, General Rules, 6
@@ -116,13 +116,14 @@ pub fn (conn Connection) transaction_read_only() bool {
 	return conn.read_only
 }
 
-// enduring_isolation_level returns the isolation level of an SQL-transaction that
-// does not set its own, such as "SERIALIZABLE".
+// enduring_isolation_level returns the isolation level of an SQL-transaction
+// that does not set its own, such as "SERIALIZABLE".
 pub fn (conn Connection) enduring_isolation_level() string {
 	return conn.enduring_transaction.isolation_level.str()
 }
 
-// current_characteristics are the characteristics of the current SQL-transaction.
+// current_characteristics are the characteristics of the current
+// SQL-transaction.
 fn (conn Connection) current_characteristics() TransactionCharacteristics {
 	return TransactionCharacteristics{
 		read_only:            conn.read_only
@@ -137,19 +138,19 @@ struct TransactionCharacteristics {
 	//
 	// ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>, Syntax Rules, 4
 	read_only bool
-	// isolation_level is SERIALIZABLE when there isn't an <isolation level> (see
+	// isolation_level is SERIALIZABLE when there is no <isolation level> (see
 	// Connection.enduring_characteristics).
 	//
 	// ISO/IEC 9075-2:2023, 4.43.4, Isolation levels of SQL-transactions
 	// ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>, Syntax Rules, 3
 	isolation_level IsolationLevel = .serializable
-	// condition_area_limit is the <number of conditions>, or 0 if there isn't a
-	// <diagnostics size> (which is max_conditions).
+	// condition_area_limit is the <number of conditions>, or 0 if there is no
+	// <diagnostics size> (then the limit is max_conditions).
 	condition_area_limit int
 }
 
-// check_transaction_modes checks that there's at most one of each kind of mode,
-// and that READ UNCOMMITTED isn't READ WRITE.
+// check_transaction_modes makes sure that there is a maximum of one mode of
+// each kind, and that READ UNCOMMITTED is not READ WRITE.
 //
 // ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>, Syntax Rules, 2 and 5
 fn check_transaction_modes(modes []TransactionMode) ! {
@@ -169,9 +170,8 @@ fn check_transaction_modes(modes []TransactionMode) ! {
 }
 
 // new_transaction_characteristics returns the characteristics of modes, which
-// have been checked by check_transaction_modes.
-// A holdable cursor that's still open is checked against the isolation level,
-// including when it isn't specified.
+// check_transaction_modes checked. It checks a holdable cursor that is still
+// open against the isolation level, also when there is no isolation level.
 //
 // ISO/IEC 9075-2:2023, 17.1, <start transaction statement>, General Rules, 2.a and 4
 // ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>, Syntax Rules, 3
@@ -205,7 +205,7 @@ fn transaction_characteristics(mut conn Connection, params map[string]Value, mod
 		}
 	}
 
-	// READ UNCOMMITTED is always READ ONLY, including when it's the
+	// READ UNCOMMITTED is always READ ONLY. This is also true for the
 	// ConnectionOptions.isolation_level.
 	//
 	// ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>, Syntax Rules, 4
@@ -220,9 +220,9 @@ fn transaction_characteristics(mut conn Connection, params map[string]Value, mod
 	}
 }
 
-// check_held_cursors checks that a holdable cursor that's still open from a
-// previous SQL-transaction has the isolation level that's being set, which is
-// the isolation level of the SQL-transaction that opened it.
+// check_held_cursors makes sure that a holdable cursor that is still open from
+// a previous SQL-transaction has the new isolation level. This must be the
+// isolation level of the SQL-transaction that opened the cursor.
 //
 // ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, General Rules, 1.a.ii
 fn (conn Connection) check_held_cursors(level IsolationLevel) ! {
@@ -262,23 +262,12 @@ fn condition_area_limit(mut conn Connection, params map[string]Value, size Diagn
 	return int(n)
 }
 
-// initiate_transaction sets the access mode, isolation level and condition area
-// limit of an SQL-transaction that is being initiated. The limit is
-// max_conditions if it's 0. The characteristics of a SET TRANSACTION are only for
-// the next SQL-transaction. A new SQL-session, and the SQL-transaction after a
-// COMMIT or ROLLBACK, have the enduring transaction characteristics (see
-// enduring_characteristics).
-//
-// ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, General Rules, 7
-// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 10.b.i
-// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.h.ii.1
-// ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 9.c, 13.b and 13.e
 // enduring_characteristics are the enduring transaction characteristics of the
-// SQL-session, for an SQL-transaction that doesn't have its own. They start as
-// SERIALIZABLE (unless the connection was opened with another
-// ConnectionOptions.isolation_level), READ WRITE and max_conditions, and SET
-// SESSION CHARACTERISTICS changes them. READ WRITE can be set separately from
-// READ UNCOMMITTED, which is still always READ ONLY.
+// SQL-session, for an SQL-transaction that does not have its own. They start
+// as SERIALIZABLE (if the connection did not open with a different
+// ConnectionOptions.isolation_level), READ WRITE and max_conditions. SET
+// SESSION CHARACTERISTICS changes them. It can set READ WRITE and READ
+// UNCOMMITTED separately, but READ UNCOMMITTED is still always READ ONLY.
 //
 // ISO/IEC 9075-2:2023, 4.43.4, Isolation levels of SQL-transactions
 fn (conn Connection) enduring_characteristics() TransactionCharacteristics {
@@ -289,6 +278,17 @@ fn (conn Connection) enduring_characteristics() TransactionCharacteristics {
 	}
 }
 
+// initiate_transaction sets the access mode, isolation level and condition area
+// limit of an SQL-transaction that starts now. If the limit is 0, it is
+// max_conditions. The characteristics of a SET TRANSACTION are only for the
+// next SQL-transaction. A new SQL-session, and the SQL-transaction after a
+// COMMIT or ROLLBACK, have the enduring transaction characteristics (see
+// enduring_characteristics).
+//
+// ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, General Rules, 7
+// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 10.b.i
+// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.h.ii.1
+// ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 9.c, 13.b and 13.e
 fn (mut conn Connection) initiate_transaction(characteristics TransactionCharacteristics) {
 	conn.read_only = characteristics.read_only
 	conn.isolation_level = characteristics.isolation_level
@@ -300,16 +300,18 @@ fn (mut conn Connection) initiate_transaction(characteristics TransactionCharact
 	conn.next_transaction = none
 }
 
-// changes_database is true for a statement that always changes the database. On
-// its own, a SERIALIZABLE transaction must wait for other SERIALIZABLE
-// transactions, see isolation.v. It can't be used in a READ ONLY transaction.
+// changes_database is true for a statement that always changes the database.
+// On its own, such a statement in a SERIALIZABLE transaction must wait for
+// other SERIALIZABLE transactions (see isolation.v). It cannot be in a READ
+// ONLY transaction.
 fn (p PreparedStmt) changes_database() bool {
 	return p.changes_database_name() != ''
 }
 
 // changes_database_name is the name of a statement that always changes the
-// database, otherwise it's empty. NEXT VALUE FOR doesn't count, because changes
-// to a sequence generator aren't part of the SQL-transaction.
+// database. For other statements, it is empty. NEXT VALUE FOR is not one of
+// these statements, because changes to a sequence generator are not part of the
+// SQL-transaction.
 fn (p PreparedStmt) changes_database_name() string {
 	return match p.stmt {
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE' }

@@ -10,19 +10,19 @@ import time
 //
 // ISO/IEC 9075-2:2023, 4.43.2, Savepoints
 //
-// There's only one savepoint level, because there are no SQL-invoked routines
-// (T321) or atomic blocks. There's no maximum number of savepoints, so 3B002
-// (too many) is never raised.
+// There is only one savepoint level, because there are no SQL-invoked routines
+// (T321) or atomic blocks. There is no maximum number of savepoints, so a 3B002
+// error (too many) never occurs.
 //
-// A statement on its own is its own SQL-transaction, so a savepoint outside of
-// one ends straight away.
+// A statement on its own is its own SQL-transaction. Thus a savepoint outside
+// of an SQL-transaction ends immediately.
 
 struct SavepointStatement {
 	name string
 }
 
-// Savepoint is a point in the current SQL-transaction that it can be rolled back
-// to, with the state of each catalog at that point.
+// Savepoint is a point in the current SQL-transaction that a rollback can go
+// back to, with the state of each catalog at that point.
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, General Rules, 26
 struct Savepoint {
@@ -37,8 +37,8 @@ struct SavepointState {
 	deferred_checks map[string]string
 }
 
-// savepoint_state must be called with the transaction started, and starts the
-// undo log.
+// savepoint_state returns the state of the catalog, and starts the undo log.
+// Call it after the transaction starts.
 fn (mut f Storage) savepoint_state() SavepointState {
 	f.undo.recording = true
 
@@ -52,7 +52,8 @@ fn (stmt SavepointStatement) execute(mut conn Connection, _ map[string]Value, el
 	t := start_timer()
 
 	if conn.in_transaction() {
-		// A savepoint that is destroyed doesn't destroy the ones after it.
+		// A savepoint that is destroyed does not destroy the savepoints after
+		// it.
 		//
 		// ISO/IEC 9075-2:2023, 17.5, <savepoint statement>, General Rules, 1 and 2
 		conn.savepoints = conn.savepoints.filter(it.name != stmt.name)
@@ -79,7 +80,7 @@ fn (stmt SavepointStatement) explain(mut _ Connection, _ map[string]Value, _ tim
 // ISO/IEC 9075-2:2023, 17.6, <release savepoint statement>, General Rules, 2
 // ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 3.b
 //
-// That's only needed for 17.6 and 17.8, so it's here beside what they share.
+// Only 17.6 and 17.8 need it, so it is here with the code that they share.
 fn (conn Connection) savepoint_index(name string) !int {
 	for i, savepoint in conn.savepoints {
 		if savepoint.name == name {
@@ -90,11 +91,12 @@ fn (conn Connection) savepoint_index(name string) !int {
 	return sqlstate_3b001(name)
 }
 
-// rollback_to_savepoint cancels the changes after a savepoint, which stays, and
-// destroys the ones after it. A cursor that isn't holdable is closed. A holdable
-// cursor stays open, which is implementation-defined, and it's a copy of its rows
-// so it isn't changed. Nothing changes for other connections, because none of
-// these changes have been committed, so they don't need to reload the schema.
+// rollback_to_savepoint cancels the changes after a savepoint, which stays. It
+// destroys the savepoints after it. It closes a cursor that is not holdable. A
+// holdable cursor stays open (this is implementation-defined), and it has a
+// copy of its rows, so it does not change. Nothing changes for other
+// connections, because these changes did not commit. Thus they do not need to
+// load the schema again.
 //
 // ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 3, 3.d, 3.e, 3.g and 3.h
 fn (mut conn Connection) rollback_to_savepoint(name string) ! {
@@ -118,8 +120,8 @@ fn (mut conn Connection) rollback_to_savepoint(name string) ! {
 }
 
 fn (mut catalog CatalogConnection) rollback_to(state SavepointState) ! {
-	// A table (T), schema (S) or index (N) that's changed means the schema must be
-	// loaded again.
+	// If a table (T), schema (S) or index (N) changed, vsql must load the
+	// schema again.
 	schema_changed := catalog.storage.undo.entries[state.undo_length..].any(it.obj.key[0] in [
 		`T`,
 		`S`,
@@ -148,8 +150,8 @@ fn (mut p Parser) savepoint_statement() !Stmt {
 	return Stmt(SavepointStatement{name})
 }
 
-// savepoint_name is a <savepoint name>, as it's stored (in upper case, unless
-// it's delimited).
+// savepoint_name is a <savepoint name>, as vsql stores it (in upper case, if it
+// is not delimited).
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Conformance Rules, 2
 fn (mut p Parser) savepoint_name() !string {

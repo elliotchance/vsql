@@ -1,0 +1,74 @@
+-- # A leaf page of the B-tree that has no objects is freed by VACUUM (V004-01),
+-- # and VACUUM ANALYZE counts it as a page that COMPACT frees. vsql before
+-- # v1.7.18 kept a leaf page when all of its rows were deleted, and the
+-- # empty_leaf fault keeps one the same way.
+
+/* setup */
+CREATE TABLE t (n INT PRIMARY KEY, v VARCHAR(40));
+INSERT INTO t SELECT * FROM (SELECT g, REPEAT('v', 40) FROM GENERATE_SERIES(1, 200) AS g(g)) AS q;
+
+-- # Each DELETE keeps the first page that it leaves without rows. Some are the
+-- # first page of their parent, and one is the only page left in its parent,
+-- # which is freed as well. VACUUM ANALYZE finds what COMPACT leaves.
+/* page_size 256 */
+/* fault empty_leaf */
+DELETE FROM t WHERE n BETWEEN 1 AND 12;
+/* fault empty_leaf */
+DELETE FROM t WHERE n BETWEEN 40 AND 52;
+/* fault empty_leaf */
+DELETE FROM t WHERE n BETWEEN 80 AND 92;
+/* fault empty_leaf */
+DELETE FROM t WHERE n BETWEEN 120 AND 132;
+/* fault empty_leaf */
+DELETE FROM t WHERE n BETWEEN 160 AND 172;
+/* extensions V004-01 */
+VACUUM ANALYZE;
+SELECT object_name, object_type, pages, pages_after_compact FROM vsql.last_vacuum_analyze;
+VACUUM;
+SELECT object_name, object_type, pages_read, pages_freed FROM vsql.last_vacuum;
+VACUUM ANALYZE;
+SELECT object_name, object_type, pages, pages_after_compact FROM vsql.last_vacuum_analyze;
+SELECT COUNT(*), MIN(n), MAX(n), SUM(n) FROM t;
+-- msg: DELETE 12
+-- msg: DELETE 13
+-- msg: DELETE 13
+-- msg: DELETE 13
+-- msg: DELETE 13
+-- msg: VACUUM ANALYZE 77
+-- OBJECT_NAME: T OBJECT_TYPE: TABLE PAGES: 75 PAGES_AFTER_COMPACT: 70
+-- OBJECT_NAME: NULL OBJECT_TYPE: FILE PAGES: 125 PAGES_AFTER_COMPACT: 94
+-- msg: VACUUM 121 31
+-- OBJECT_NAME: T OBJECT_TYPE: TABLE PAGES_READ: 94 PAGES_FREED: 5
+-- OBJECT_NAME: NULL OBJECT_TYPE: FILE PAGES_READ: 25 PAGES_FREED: 31
+-- msg: VACUUM ANALYZE 72
+-- OBJECT_NAME: T OBJECT_TYPE: TABLE PAGES: 70 PAGES_AFTER_COMPACT: 70
+-- OBJECT_NAME: NULL OBJECT_TYPE: FILE PAGES: 94 PAGES_AFTER_COMPACT: 94
+-- COL1: 136 COL2: 13 COL3: 200 COL4: 14510
+
+-- # VACUUM of another table moves the pages at the end of the file into the
+-- # free pages, which can be a page without rows. It isn't found by its first
+-- # key, since it has none. The next VACUUM frees it.
+/* page_size 256 */
+CREATE TABLE u (n INT PRIMARY KEY, v VARCHAR(40));
+INSERT INTO u SELECT * FROM (SELECT g, REPEAT('u', 40) FROM GENERATE_SERIES(1, 100) AS g(g)) AS q;
+INSERT INTO t SELECT * FROM (SELECT g, REPEAT('w', 40) FROM GENERATE_SERIES(201, 240) AS g(g)) AS q;
+DELETE FROM u WHERE n > 10;
+/* fault empty_leaf */
+DELETE FROM t WHERE n BETWEEN 201 AND 230;
+/* extensions V004-01 */
+VACUUM ON TABLE u;
+SELECT object_name, object_type, pages_read, pages_freed FROM vsql.last_vacuum;
+VACUUM;
+SELECT COUNT(*), MIN(n), MAX(n), SUM(n) FROM t;
+SELECT COUNT(*) FROM u;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 100
+-- msg: INSERT 40
+-- msg: DELETE 90
+-- msg: DELETE 30
+-- msg: VACUUM 20 69
+-- OBJECT_NAME: U OBJECT_TYPE: TABLE PAGES_READ: 8 PAGES_FREED: 0
+-- OBJECT_NAME: NULL OBJECT_TYPE: FILE PAGES_READ: 12 PAGES_FREED: 69
+-- msg: VACUUM 149 2
+-- COL1: 210 COL2: 1 COL3: 240 COL4: 22455
+-- COL1: 10

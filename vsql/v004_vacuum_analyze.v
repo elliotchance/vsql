@@ -117,6 +117,11 @@ mut:
 	// seen are the leaf pages that were counted, since the ranges of two
 	// objects can start and end in the same page. It's only needed for ranges.
 	seen map[int]bool
+	// internal are the pages above the leaf pages (other than the root), and
+	// true for the ones that have a leaf page with objects below them. The
+	// others are freed by COMPACT (see analyze_leaves). It's only kept for
+	// every leaf page.
+	internal map[int]bool
 	// pages_read is the leaf pages that were read. finished is true once every
 	// page was read, otherwise stop is the key that the next batch would have
 	// started at, or the objects in unfinished weren't read.
@@ -132,8 +137,9 @@ fn (a VacuumAnalysis) counts(id string) bool {
 }
 
 // leaf counts the objects of a leaf page, and the page for the object of its
-// first key. It returns false if the page was already counted.
-fn (mut a VacuumAnalysis) leaf(number int, objects []PageObject) bool {
+// first key (see analyze_leaves for a page without objects). It returns false
+// if the page was already counted.
+fn (mut a VacuumAnalysis) leaf(number int, first_key []u8, objects []PageObject) bool {
 	if !a.whole {
 		if number in a.seen {
 			return false
@@ -142,12 +148,12 @@ fn (mut a VacuumAnalysis) leaf(number int, objects []PageObject) bool {
 	}
 
 	a.file.pages++
-	if objects.len > 0 {
-		id := vacuum_object(objects[0].key)
+	if first_key.len > 0 {
+		id := vacuum_object(first_key)
 		if a.counts(id) {
 			mut c := a.objects[id] or { AnalyzeCounts{} }
 			c.pages++
-			c.last_key = objects[0].key.clone()
+			c.last_key = first_key.clone()
 			a.objects[id] = c
 		}
 	}
@@ -251,6 +257,7 @@ fn (mut a VacuumAnalysis) read(mut conn Connection, run VacuumRun, target Vacuum
 		for !run.timed_out() {
 			done, next := a.batch(mut conn, target.catalog, start, []u8{})!
 			if done {
+				a.file.pages_freed += a.internal.values().filter(!it).len
 				a.finished = true
 				return
 			}
@@ -313,6 +320,13 @@ fn (mut p Btree) free_pages() !int {
 // parent while they fit (see objects_that_fit), to find the pages that COMPACT
 // would leave empty.
 //
+// A leaf page without objects (see pack_leaves) starts at the key of its
+// pointer, and COMPACT would free it. A page above the leaf pages that's left
+// without pointers is freed as well (see free_path), unless it's the root. For
+// every leaf page, those are counted once they've all been read (see
+// VacuumAnalysis.internal). For ranges they aren't, since the pages above them
+// can have pointers to the pages of other objects.
+//
 // It stops at the first page with a key that's not less than end (unless end is
 // empty), or once it's read at least max_pages leaf pages, after the last page
 // of a parent. It returns the number of leaf pages that it read, true if it
@@ -325,36 +339,54 @@ fn (mut p Btree) analyze_leaves(start []u8, end []u8, max_pages int, mut a Vacuu
 		if path.len < 2 {
 			// The root is the only page.
 			root := p.pager.read_page(path.last())!
-			a.leaf(path.last(), root.objects())
+			objects := root.objects()
+			a.leaf(path.last(), if objects.len > 0 { objects[0].key } else { []u8{} },
+				objects)
 			return read + 1, true, []u8{}
 		}
 
 		parent := (p.pager.read_page(path[path.len - 2])!).objects()
-		mut used := 0
+		// used is -1 until there's a page to move objects into.
+		mut used := -1
+		mut empty := true
 		for i in positions.last() .. parent.len {
 			number := page_pointer(parent[i])
 			page := p.pager.read_page(number)!
 			objects := page.objects()
 			read++
-			if i == positions.last() {
-				a.leaf(number, objects)
-				used = int(page.used)
-				continue
-			}
-			if end.len > 0 && compare_bytes(objects[0].key, end) >= 0 {
+			first_key := if objects.len > 0 { objects[0].key } else { parent[i].key }
+			if i > positions.last() && end.len > 0 && compare_bytes(first_key, end) >= 0 {
 				return read, true, []u8{}
 			}
 
-			counted := a.leaf(number, objects)
+			counted := a.leaf(number, first_key, objects)
+			if objects.len == 0 {
+				if counted {
+					a.freed(first_key)
+				}
+				continue
+			}
+			empty = false
+			if used < 0 {
+				used = int(page.used)
+				continue
+			}
+
 			moved, size := objects_that_fit(used, objects, p.page_size)
 			if moved == objects.len {
 				used += size
 				if counted {
-					a.freed(objects[0].key)
+					a.freed(first_key)
 				}
 				continue
 			}
 			used = int(page.used) - size
+		}
+
+		if a.whole {
+			for number in path[1..path.len - 1] {
+				a.internal[number] = a.internal[number] || !empty
+			}
 		}
 
 		key = p.next_subtree(path, positions)!

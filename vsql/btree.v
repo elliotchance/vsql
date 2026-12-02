@@ -746,9 +746,15 @@ fn (mut p Btree) replace_value(obj PageObject, value []u8) ! {
 // doesn't keep growing when rows are deleted and others are added. When it's
 // less than a quarter full, it's merged with the page next to it if they fit in
 // one page (see merge_leaf). The root page is always kept.
+//
+// The empty_leaf fault keeps a page without objects, like vsql before v1.7.18
+// did, to test the files that have them (see Btree.pack_leaves).
 fn (mut p Btree) store_leaf(path []int, page Page) ! {
 	if path.len > 1 {
 		if page.used == page_header_size {
+			if fault_reached('empty_leaf') {
+				return p.store_page(path.last(), page)
+			}
 			return p.free_path(path)
 		}
 

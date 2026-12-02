@@ -80,7 +80,9 @@ COMPACT
 1. The objects of each page of the B-tree are moved into the page before it
    while they fit, and a page that's left empty is freed. Only the pages that
    have the same parent page are packed together, so the pages aren't always
-   as full as ``FULL`` makes them.
+   as full as ``FULL`` makes them. A file from vsql before v1.7.18 can have
+   pages that were left empty when their rows were deleted, which are freed as
+   well.
 
 2. The pages at the end of the file are moved into the free pages, and the file
    is cut after the last page that's used. Afterwards, there are no free pages.

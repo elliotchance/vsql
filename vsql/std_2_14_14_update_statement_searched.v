@@ -6,33 +6,33 @@ import time
 //
 // This file contains UPDATE ... WHERE, which changes the rows of a table.
 
+// UpdateStatementSearched is an <update statement: searched>, or a positioned
+// UPDATE when current_of is set.
 struct UpdateStatementSearched {
 	table_name Identifier
-	// correlation_name is empty if there isn't one.
+	// correlation_name is empty if there is no correlation name.
 	correlation_name Identifier
 	set              []SetClause
 	where            ?BooleanValueExpression
-	// current_of is the cursor of a positioned UPDATE, which only updates its
-	// current row (see UpdateStatementPositioned).
+	// current_of is the cursor of a positioned UPDATE, which updates only the
+	// current row of the cursor (see UpdateStatementPositioned).
 	current_of ?&Cursor
 }
 
-// UPDATE under MVCC works by actually executing a DELETE and an INSERT on the
-// record to be updated. There are two important caveats for this:
+// With MVCC, an UPDATE of a row expires the visible version of the row and
+// adds a new version. This is the same as a DELETE and an INSERT (see
+// Btree.update):
 //
-// 1. If there is already two versions that exist for the record, UPDATE will
-// return a SQLSTATE 40001 serialization failure to prevent multiple in-flight
-// transactions form holding different modified version of the same semantic
-// row. Clients that receive this error should retry the entire transaction.
-//
-// 2. If there are two versions that exist for a record but the in-flight
-// version that exists belongs to this transaction we must avoid the
-// DELETE/INSERT and only update the specific version that belongs to this
-// transaction.
+// - If a different active transaction has a version of the row, the UPDATE
+//   returns SQLSTATE 40001 (serialization failure). Thus, two active
+//   transactions cannot have different new versions of the same row. A client
+//   that gets this error must try the full transaction again.
+// - If the current transaction created the version, the UPDATE replaces only
+//   that version, and does not expire it.
 fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	// A column can't be set more than once.
+	// The SET can change a column only one time.
 	//
 	// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 8
 	mut set_columns := map[string]bool{}
@@ -51,8 +51,8 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	mut plan := create_plan(stmt, params, mut conn)!
 	rows := current_rows(plan.execute([]Row{})!, stmt.current_of)
 
-	// The rows of a view are replaced in its base table. Each column that's set
-	// is a column of the table.
+	// An UPDATE of a view replaces the rows in its base table. Each column in
+	// the SET is a column of the table.
 	//
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 14.b
 	// ISO/IEC 9075-2:2023, 15.16, Effect of replacing some rows in a viewed table
@@ -74,9 +74,9 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		}
 	}
 
-	// A correlation name is the only name of the table in the set clauses, as it
-	// is in the search condition. The rows that were read have columns with that
-	// name (see create_update_plan).
+	// A correlation name is the only name of the table in the set clauses, as
+	// in the search condition. The columns of the rows that the plan read have
+	// that name (see create_update_plan).
 	//
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, Syntax Rules, 9.a and 10
 	// ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>, Syntax Rules, 11.a
@@ -102,8 +102,8 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		tables: tables
 	}
 
-	// A generated column, or a GENERATED ALWAYS identity column, can only be
-	// set to DEFAULT.
+	// The only permitted value for a generated column, or a GENERATED ALWAYS
+	// identity column, is DEFAULT.
 	//
 	// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 5
 	for i, clause in stmt.set {
@@ -119,11 +119,11 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		}
 	}
 
-	// The PRIMARY KEY is checked once all of the rows have changed, not after
-	// each row. Otherwise, "SET id = id + 1" would fail on the old key of the
-	// next row. So a row that gets a new key is deleted first, and only added
-	// back after every row has been updated. UNIQUE and FOREIGN KEY constraints
-	// are checked after that, and after the referential actions (see
+	// vsql checks the PRIMARY KEY after all of the rows change, not after each
+	// row. If not, "SET id = id + 1" fails on the old key of the next row.
+	// Thus, vsql first deletes a row that gets a new key, and adds it again
+	// after the update of all of the rows. vsql checks UNIQUE and FOREIGN KEY
+	// constraints after that, and after the referential actions (see
 	// apply_referential_actions).
 	//
 	// ISO/IEC 9075-2:2023, 4.25.2, Checking of constraints
@@ -131,27 +131,27 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	check_constraints := new_check_constraints(mut conn, table)!
 	generated_columns := new_generated_columns(mut conn, table)!
 
-	// Every new row is found before any of them are written. Otherwise, a
-	// subquery (such as "SET x = (SELECT MAX(x) FROM t)") would see the rows that
-	// have already been updated. Each new row is a copy of the old row, with the
-	// value of each <set clause>.
+	// vsql finds all of the new rows before it writes a row. If not, a
+	// subquery (such as "SET x = (SELECT MAX(x) FROM t)") sees the rows that
+	// the UPDATE changed before. Each new row is a copy of the old row, with
+	// the value of each <set clause>.
 	//
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 5.b, 10, 11.b and 12
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 10, 11 and 13
 	// ISO/IEC 9075-2:2023, 15.5, Evaluating a <set clause list>, General Rules, 3.b.ii
 	mut changes := [][]Row{}
-	// The value of each <set clause> is compiled for the first row, then kept
-	// (by its position) for the rows after it.
+	// vsql compiles the value of each <set clause> for the first row. Then it
+	// keeps the result (by its position) for the rows after it.
 	mut compiled_set := map[int]CompileResult{}
 	for r, row in rows {
 		base := base_rows[r]
 		conn.begin_row()
 		mut did_modify := false
 
-		// When creating a new row make sure we also carry across the internal
-		// ID. This allows the underlying storage to indentify it as a different
-		// version of the same semantic row. We also need to maintain the
-		// original tid for the storage to know which version is frozen.
+		// The new row gets the internal id of the old row. Thus, the storage
+		// knows that it is a different version of the same row. It also gets
+		// the tid of the old row, so that the storage knows which version to
+		// expire.
 		mut row2 := Row{
 			data: base.data.clone()
 		}
@@ -162,8 +162,8 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			column_name := column_names[i]
 			table_column := table.column(column_name)!
 
-			// A generated column is set once the other columns are known (see
-			// GeneratedColumns.apply).
+			// vsql sets a generated column when it knows the other columns
+			// (see GeneratedColumns.apply).
 			if table_column.generated != none {
 				continue
 			}
@@ -192,10 +192,9 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 				return sqlstate_23502(table, column_name)
 			}
 
-			// Unlike most comparisons we have to treat NULL like a known value
-			// for this particular case because we want NULL to be set in cases
-			// where the value wasn't NULL, and a NULL that stays NULL isn't a
-			// change.
+			// Here, NULL is like a known value (but not in most comparisons).
+			// A change from a value that is not NULL to NULL is a change, and a
+			// NULL that stays NULL is not a change.
 			check_store_assignment(raw_value, table_column.typ)!
 			column_id := if is_view {
 				table_column.name.id()
@@ -214,9 +213,11 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			}
 		}
 
-		// A row that doesn't change isn't written, but it's still counted.
+		// vsql does not write a row that does not change, but it counts the
+		// row.
 		if did_modify {
-			// To be able to write the row back we need to clean the column names.
+			// Remove the table names from the column names, so that the storage
+			// can write the row.
 			before := base.for_storage()
 			mut after := row2.for_storage()
 			generated_columns.apply(mut conn, mut after)!
@@ -225,7 +226,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		}
 	}
 
-	// Each row is replaced by its new row.
+	// Replace each row with its new row.
 	//
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 14.a
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 17.a
@@ -256,22 +257,20 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		conn.check_view_option(target, changes.map(it[1]))!
 	}
 
-	// There is a case where no records were updated. The potential problem is
-	// that the field assignments might be wrong, but we never knew they were
-	// wrong (because we never actually evaluated them for any rows). So if
-	// nothing was match, we do a dummy match just to catch errors that would
-	// otherwise not be caught.
+	// When the UPDATE identifies no rows, vsql did not evaluate the set
+	// clauses. Thus, it did not find errors in them. To find these errors, vsql
+	// evaluates the set clauses with an empty row and does not write a row.
 	//
-	// We could do this before the UPDATE to catch the error earlier, but that
-	// comes at the cost of evaulating the row when we might not need to.
+	// vsql can do this before the UPDATE, to find the error earlier. But then
+	// it evaluates a row that is possibly not necessary.
 	//
-	// NOT NULL isn't checked, since there's no row that could break it. Every
-	// column of the dummy row is NULL, so a value such as a correlated subquery
-	// would be NULL even though it never would be for a real row.
+	// vsql does not check NOT NULL, because there is no row. Each column of the
+	// empty row is NULL. Thus, a value such as a correlated subquery can be
+	// NULL, also when it is never NULL for a real row.
 	//
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 15
 	if rows.len == 0 {
-		// A positioned UPDATE of a row that has been deleted isn't no data.
+		// A positioned UPDATE of a deleted row is not "no data".
 		//
 		// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 15
 		if stmt.current_of == none {
@@ -308,8 +307,8 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 
 	conn.note_row_changes(table, base_rows, row_changes, stmt.current_of)!
 
-	// The count is every row identified by the UPDATE, even if its values didn't
-	// change.
+	// The count is all of the rows that the UPDATE identified, also when their
+	// values did not change.
 	//
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.f.iii
 	return new_result_msg('UPDATE ${rows.len}', elapsed_parse, t.elapsed())
@@ -326,8 +325,8 @@ fn (stmt UpdateStatementSearched) explain(mut conn Connection, params map[string
 	return plan.explain(elapsed_parse)
 }
 
-// update_statement_searched is an <update statement: searched>, or an <update
-// statement: positioned> (V102-02) if its WHERE is CURRENT OF a cursor.
+// update_statement_searched is an <update statement: searched>, or an
+// <update statement: positioned> (V113-01) if its WHERE is CURRENT OF a cursor.
 fn (mut p Parser) update_statement_searched() !Stmt {
 	p.expect(token_update)!
 	table_name := p.table_name()!

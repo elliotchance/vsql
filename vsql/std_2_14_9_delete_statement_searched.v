@@ -6,13 +6,15 @@ import time
 //
 // This file contains DELETE ... WHERE, which deletes the rows of a table.
 
+// DeleteStatementSearched is a <delete statement: searched>, or a positioned
+// DELETE when current_of is set.
 struct DeleteStatementSearched {
 	table_name Identifier
-	// correlation_name is empty if there isn't one.
+	// correlation_name is empty if there is no correlation name.
 	correlation_name Identifier
 	where            ?BooleanValueExpression
-	// current_of is the cursor of a positioned DELETE, which only deletes its
-	// current row (see DeleteStatementPositioned).
+	// current_of is the cursor of a positioned DELETE, which deletes only the
+	// current row of the cursor (see DeleteStatementPositioned).
 	current_of ?&Cursor
 }
 
@@ -35,7 +37,7 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 		conn.release_write_connection()
 	}
 
-	// The rows of a view are deleted from its base table.
+	// A DELETE from a view deletes the rows from its base table.
 	//
 	// ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, General Rules, 8.b
 	// ISO/IEC 9075-2:2023, 15.10, Effect of deleting some rows from a viewed table
@@ -52,8 +54,8 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 		rows = conn.base_rows(target, rows)!
 	}
 
-	// The rows where the search condition is true are deleted. A positioned
-	// DELETE only deletes the current row of its cursor.
+	// Delete the rows where the search condition is true. A positioned DELETE
+	// deletes only the current row of its cursor.
 	//
 	// ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, General Rules, 5, 6.b and 8.a
 	// ISO/IEC 9075-2:2023, 15.8, Effect of deleting rows from base tables, General Rules, 8
@@ -61,21 +63,21 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 	// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 16.b
 	mut deleted := []Row{}
 	for row in rows {
-		// for_storage() here is important because it will strip the qualified
-		// identifiers down to just their names used in storage.
+		// for_storage() is necessary here, because it removes the table names
+		// from the column names. The storage uses only the column names.
 		mut before := row.for_storage()
 		catalog.storage.delete_row(table_name.storage_id(), mut before)!
 		deleted << before
 	}
 
-	// A FOREIGN KEY is checked once all of the rows have been deleted, so a
-	// DELETE can include rows that reference each other.
+	// vsql checks a FOREIGN KEY after it deletes all of the rows. Thus, a
+	// DELETE can delete rows that reference each other.
 	table := catalog.storage.table(table_name.storage_id())
 	changes := deleted.map(RowChange{ old: it, is_delete: true })
 	apply_referential_actions(mut conn, mut catalog.storage, table, changes)!
 	conn.note_row_changes(table, rows, changes, stmt.current_of)!
 
-	// A positioned DELETE of a row that has already been deleted isn't no data.
+	// A positioned DELETE of a deleted row is not "no data".
 	//
 	// ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, General Rules, 10
 	if rows.len == 0 && stmt.current_of == none {
@@ -85,8 +87,8 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 	return new_result_msg('DELETE ${rows.len}', elapsed_parse, t.elapsed())
 }
 
-// delete_statement_searched is a <delete statement: searched>, or a <delete
-// statement: positioned> (V102-01) if its WHERE is CURRENT OF a cursor.
+// delete_statement_searched is a <delete statement: searched>, or a
+// <delete statement: positioned> (V112-01) if its WHERE is CURRENT OF a cursor.
 fn (mut p Parser) delete_statement_searched() !Stmt {
 	p.expect(token_delete)!
 	p.expect(token_from)!

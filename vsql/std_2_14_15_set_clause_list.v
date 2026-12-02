@@ -6,15 +6,17 @@ module vsql
 
 type UpdateSource = ContextuallyTypedValueSpecification | ValueExpression
 
+// SetClause is a <set clause>: column_name is the <object column>, and source
+// is the <update source>.
 struct SetClause {
 	column_name string
 	source      UpdateSource
 }
 
-// compile compiles the value of a <set clause>. An aggregate function can't be
-// used, since an UPDATE isn't a query that could have a group for it to be
-// calculated over. That includes an aggregate function in a subquery of only
-// the columns of the table being updated.
+// compile compiles the value of a <set clause>. An aggregate function is not
+// permitted, because an UPDATE is not a query, and thus has no group for the
+// aggregate function. This is also true for an aggregate function in a
+// subquery, if its arguments are only columns of the table of the UPDATE.
 //
 // ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 6
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
@@ -43,8 +45,8 @@ fn (mut p Parser) set_clause_list() ![]SetClause {
 	return clauses
 }
 
-// set_clause is a <set clause>: a column (an <object column>) and its <update
-// source>.
+// set_clause is a <set clause>: a column (an <object column>) and its
+// <update source>.
 fn (mut p Parser) set_clause() !SetClause {
 	column_name := p.column_name()!.sub_entity_name
 	p.expect(token_operator_equals)!

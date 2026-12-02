@@ -2,8 +2,8 @@
 
 module vsql
 
-// cursor_specification is a <cursor specification>: a query_expression, which
-// is the statement of a query, with an updatability_clause or not.
+// cursor_specification is a <cursor specification>: a query_expression (the
+// statement of a query), with an optional updatability_clause.
 fn (mut p Parser) cursor_specification() !Stmt {
 	query := p.query_expression()!
 	p.flag_query_expression(query, .cursor)

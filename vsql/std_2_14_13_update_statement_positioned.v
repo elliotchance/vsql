@@ -7,9 +7,10 @@ import time
 // This file contains UPDATE ... WHERE CURRENT OF, which changes the current row
 // of a cursor.
 
+// UpdateStatementPositioned is an <update statement: positioned>.
 struct UpdateStatementPositioned {
 	table_name Identifier
-	// correlation_name is empty if there isn't one.
+	// correlation_name is empty if there is no correlation name.
 	correlation_name Identifier
 	set              []SetClause
 	cursor_name      string
@@ -18,8 +19,8 @@ struct UpdateStatementPositioned {
 fn (stmt UpdateStatementPositioned) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	cursor := conn.current_row(stmt.cursor_name, stmt.table_name)!
 
-	// Each column that's set can't be used by a sort key, and must be in the
-	// <column name list> of FOR UPDATE, if there is one.
+	// A sort key cannot use a column in the SET. If FOR UPDATE has a
+	// <column name list>, each column in the SET must be in it.
 	//
 	// ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>, Syntax Rules, 13 and 14
 	for clause in stmt.set {

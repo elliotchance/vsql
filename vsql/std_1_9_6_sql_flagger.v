@@ -295,6 +295,7 @@ import arrays
 // V415-41: DIAGNOSTICS(TRIGGER_SCHEMA, n).
 //
 // V414: Utility functions.
+// V414-01: ERROR.
 // V414-02: SLEEP.
 //
 // V501: PostgreSQL functions.
@@ -506,6 +507,7 @@ const vsql_build_c_compiler = 'V411-06'
 const vsql_generate_series = 'V412-01'
 const vsql_currval = 'V413-01'
 const vsql_lastval = 'V413-02'
+const vsql_error = 'V414-01'
 const vsql_sleep = 'V414-02'
 const vsql_row_count = 'V415-01'
 const vsql_transaction_active = 'V415-02'

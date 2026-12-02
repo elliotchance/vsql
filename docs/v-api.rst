@@ -3354,6 +3354,19 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    .. vfield:: SQLState44000.table Identifier
 
+.. vtype:: pub struct SQLState45000
+
+   .. code-block:: v
+
+      pub struct SQLState45000 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState45000` is SQLSTATE 45000, unhandled user-defined exception, which is
+   raised by ERROR (V414-01).
+
+   See :ref:`45000 <sqlstate:\`\`45000\`\` unhandled user-defined exception>` for when it's raised.
+
 .. vtype:: pub struct SQLState54000
 
    .. code-block:: v

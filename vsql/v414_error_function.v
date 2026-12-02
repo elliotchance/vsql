@@ -1,0 +1,78 @@
+module vsql
+
+// ERROR(message) (V414-01) fails the statement with the message, as SQLSTATE
+// 45000 (unhandled user-defined exception, see ISO/IEC 9075-2:2023, 24.1,
+// SQLSTATE). It's only raised when it's evaluated, so "CASE WHEN FALSE THEN
+// ERROR('x') END" is fine. That's why it's never constant (see fold), and has
+// its own compile.
+//
+// It never has a value, so like an untyped NULL it has the type of the other
+// results of a CASE or COALESCE (see CompileResult.is_error), or the type of
+// the column that it's the value of. Anywhere else, it's a CHARACTER VARYING.
+//
+// It's deterministic, so it can be used in a CHECK constraint. The right side
+// of an OR isn't evaluated when the left side is TRUE (see
+// BooleanValueExpression.compile), so "CHECK (x > 0 OR ERROR('...') IS NULL)"
+// only fails for a value that isn't positive.
+
+fn register_error_funcs(mut conn Connection) ! {
+	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+	conn.register_func(Func{
+		name:                 'ERROR'
+		arg_types:            [varchar]
+		func:                 func_error
+		return_type:          varchar
+		called_on_null_input: true
+		is_deterministic:     true
+		features:             [vsql_error]
+		arg_names:            ['MESSAGE']
+	})!
+}
+
+fn compile_error(mut c Compiler, e RoutineInvocation) !CompileResult {
+	if e.args.len != 1 {
+		return sqlstate_42883('ERROR has ${e.args.len} ${pluralize(e.args.len, 'argument')} but needs 1 argument')
+	}
+	if e.distinct || e.filter != none {
+		return sqlstate_42601('ERROR is not an aggregate function')
+	}
+
+	message := c.with_type(e.args[0].compile(mut c)!, Type{.is_varchar, max_character_length, 0, false, false})
+	if !message.typ.typ.is_string() {
+		return sqlstate_42883('function does not exist: ERROR(${message.typ})')
+	}
+
+	if c.conn.flagging {
+		c.conn.flag(vsql_error)
+	}
+
+	null_type := c.null_type or { Type{.is_varchar, 0, 0, false, false} }
+	typ := Type{null_type.typ, null_type.size, null_type.scale, false, false}
+
+	return CompileResult{
+		run:          fn [message, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
+			value := message.run(mut conn, data, params)!
+
+			// It isn't raised when the expression is only being checked, such as
+			// for an UPDATE that matched no rows.
+			if conn.dry_run {
+				return new_null_value(typ.typ).with_type(typ)
+			}
+
+			return func_error(FunctionContext{ conn: conn }, [value])
+		}
+		typ:          typ
+		contains_agg: message.contains_agg
+		is_error:     true
+	}
+}
+
+// func_error always fails. ERROR(NULL) has the name of the condition as its
+// message.
+fn func_error(_ FunctionContext, args []Value) !Value {
+	if args[0].is_null {
+		return sqlstate_45000('unhandled user-defined exception')
+	}
+
+	return sqlstate_45000(args[0].string_value())
+}

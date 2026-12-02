@@ -82,6 +82,11 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 	if is_concat_function(e.function_name) && schema_name in ['', vsql_schema_name] {
 		return compile_concat(mut c, e)
 	}
+	// ERROR (V414-01) is only raised when it's evaluated, and takes the type of
+	// where it's used, so it also has its own compile.
+	if e.function_name == 'ERROR' && schema_name in ['', vsql_schema_name] {
+		return compile_error(mut c, e)
+	}
 
 	// The arguments of an aggregate function may use any column of a grouped
 	// query.
@@ -479,6 +484,7 @@ fn register_builtin_funcs(mut conn Connection) ! {
 	register_diagnostics_funcs(mut conn)!
 	register_utility_funcs(mut conn)!
 	register_currval_lastval_funcs(mut conn)!
+	register_error_funcs(mut conn)!
 }
 
 // routine_invocation is a <routine invocation>. A dynamic parameter in its

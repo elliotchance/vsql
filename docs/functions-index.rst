@@ -199,6 +199,9 @@ for a function, and does exactly the same thing:
    * - :ref:`ERFC <functions-error-and-gamma:ERFC>`
      - Complementary error function
      - Error and Gamma
+   * - :ref:`ERROR <functions-utility:ERROR>`
+     - Fail the statement with a message
+     - Utility
    * - :ref:`EVERY <functions-aggregate:EVERY>`
      - ``TRUE`` if every value is ``TRUE``
      - Aggregate

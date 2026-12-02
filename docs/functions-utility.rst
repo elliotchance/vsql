@@ -8,6 +8,61 @@ Utility Functions
 Utility functions don't fit in another category. They're vsql extensions,
 flagged by ``V414`` (see :doc:`sql-flagging`).
 
+ERROR
+^^^^^
+
+.. code-block:: sql
+
+   ERROR(CHARACTER VARYING) ANY
+
+``ERROR(message)`` fails the statement with the message, as a ``45000`` error
+(unhandled user-defined exception, see :doc:`sqlstate`). ``ERROR(NULL)`` still
+fails, with the message ``unhandled user-defined exception``.
+
+It's only an error when it's evaluated, so it can stop a query when a value
+isn't what's expected:
+
+.. code-block:: sql
+
+  SELECT CASE WHEN qty >= 0 THEN qty ELSE ERROR('negative qty') END FROM t;
+
+``CASE WHEN FALSE THEN ERROR('x') END`` is ``NULL``, and ``ERROR`` in a query
+that has no rows is never evaluated. The right side of an ``OR`` isn't
+evaluated when the left side is ``TRUE`` (and the right side of an ``AND``
+isn't evaluated when the left side is ``FALSE``), so it can be used in a
+``CHECK`` constraint to explain what's wrong:
+
+.. code-block:: sql
+
+  CREATE TABLE t (x INT CHECK (x > 0 OR ERROR('x must be positive') IS NULL));
+
+Like ``NULL``, it has the type of where it's used: the type of the other
+results of a ``CASE``, ``IF`` or ``COALESCE``, or the type of the column in an
+``INSERT`` or ``UPDATE``. Anywhere else, it's a ``CHARACTER VARYING``.
+
+``ERROR`` is a vsql extension flagged by ``V414-01`` (see :doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES ERROR('something went wrong');
+  -- error 45000: something went wrong
+
+  VALUES CASE WHEN 1 > 2 THEN ERROR('never') ELSE 'ok' END;
+  -- COL1: ok
+
+  VALUES COALESCE(CAST(NULL AS INTEGER), ERROR('no value'));
+  -- error 45000: no value
+
+**Compatibility**
+
+- **SQL standard:** not standard. ``SIGNAL SQLSTATE '45000'`` in a stored
+  procedure raises the same condition.
+- **Other databases:** ``error`` in DuckDB, ``RAISE`` in an SQLite trigger,
+  ``RAISE EXCEPTION`` in PostgreSQL (only in PL/pgSQL) and ``SIGNAL`` in MySQL
+  (only in a stored program).
+
 SLEEP
 ^^^^^
 

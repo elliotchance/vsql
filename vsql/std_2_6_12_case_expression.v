@@ -97,15 +97,23 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 			compiled_exprs := c.with_types(e.exprs.map(it.compile(mut c)!), same_type)
 
 			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 5: the
-			// result has the combined type of all the arguments (9.5).
-			mut typ := Type{compiled_exprs[0].typ.typ, compiled_exprs[0].typ.size, compiled_exprs[0].typ.scale, false, false}
-			mut contains_agg := compiled_exprs[0].contains_agg
-			for i, compiled_expr in compiled_exprs[1..] {
+			// result has the combined type of all the arguments (9.5). An ERROR
+			// (V414-01) has the type of the others.
+			mut first := 0
+			for first < compiled_exprs.len - 1 && compiled_exprs[first].is_error {
+				first++
+			}
+			first_typ := compiled_exprs[first].typ
+			mut typ := Type{first_typ.typ, first_typ.size, first_typ.scale, false, false}
+			mut contains_agg := compiled_exprs.any(it.contains_agg)
+			for i, compiled_expr in compiled_exprs {
+				if compiled_expr.is_error || i == first {
+					continue
+				}
 				typ = combine_types(typ, compiled_expr.typ) or {
-					return sqlstate_42804('in argument ${i + 2} of COALESCE', typ.str(),
+					return sqlstate_42804('in argument ${i + 1} of COALESCE', typ.str(),
 						compiled_expr.typ.str())
 				}
-				contains_agg = contains_agg || compiled_expr.contains_agg
 			}
 
 			return CompileResult{
@@ -264,6 +272,11 @@ fn compile_case_results(mut c Compiler, thens []CaseResult, else_result CaseResu
 	for compiled_result in compiled {
 		contains_agg = contains_agg || compiled_result.contains_agg
 
+		// An ERROR (V414-01) has the type of the other results, like NULL.
+		if compiled_result.is_error {
+			continue
+		}
+
 		if t := typ {
 			typ = combine_types(t, compiled_result.typ) or {
 				return sqlstate_42804('in CASE', t.str(), compiled_result.typ.str())
@@ -275,7 +288,14 @@ fn compile_case_results(mut c Compiler, thens []CaseResult, else_result CaseResu
 
 	// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 3: at least
 	// one result must not be NULL so that the CASE has a type.
-	combined_type := typ or { return sqlstate_42601('CASE needs at least one result that is not NULL') }
+	// When every other result is an ERROR, it's the type of the first one.
+	combined_type := typ or {
+		errors := compiled.filter(it.is_error)
+		if errors.len == 0 {
+			return sqlstate_42601('CASE needs at least one result that is not NULL')
+		}
+		errors[0].typ
+	}
 
 	mut i := 0
 	mut converted := []CompileResult{}

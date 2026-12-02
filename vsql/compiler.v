@@ -309,6 +309,10 @@ struct CompileResult {
 	// when it's compiled) and operations on them that only depend on their
 	// operands, such as "1 + 2", "CAST(:x AS INT)" or "ABS(-3)". See fold.
 	constant bool
+	// is_error is set for ERROR (V414-01), which never has a value. Like an
+	// untyped NULL, it takes the type of the other results of a CASE or
+	// COALESCE (see compile_error).
+	is_error bool
 }
 
 fn (c CompileResult) with_agg(contains_agg bool) CompileResult {
@@ -319,6 +323,7 @@ fn (c CompileResult) with_agg(contains_agg bool) CompileResult {
 		constant:          c.constant
 		null_parameter:    c.null_parameter
 		untyped_parameter: c.untyped_parameter
+		is_error:          c.is_error
 	}
 }
 

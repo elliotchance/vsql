@@ -186,10 +186,15 @@ check_error 'must be a query, not EXPLAIN' -format csv -query 'EXPLAIN SELECT * 
 check_error 'must be a single query' -format csv -query 'SELECT * FROM baz; SELECT * FROM baz'
 check_error 'must be a single query' -format csv -query '-- nothing'
 
-# Flags after the file would be ignored, so they're an error.
+# Flags can be after the file, but anything else after it is an error.
 if actual="$($VSQL out $VSQL_FILE -format json 2>&1)"; then exit 1; fi
 case "$actual" in
-    *'flags must be before the file'*) ;;
+    *'-format json needs -query'*) ;;
+    *) echo "$actual"; exit 1 ;;
+esac
+if actual="$($VSQL out $VSQL_FILE other.vsql 2>&1)"; then exit 1; fi
+case "$actual" in
+    *'unexpected arguments after the file: other.vsql'*) ;;
     *) echo "$actual"; exit 1 ;;
 esac
 

@@ -25,6 +25,30 @@ right-aligned. Type ``exit`` (or press ctrl+c) to leave:
 Without a file (``vsql cli``), or with ``:memory:`` as the file name, the
 database is in memory (see :doc:`in-memory-database`).
 
+``-execute`` runs statements and exits, instead of reading them from the
+input. Only the results are printed (not the version or a prompt):
+
+.. code-block:: text
+
+   $ vsql cli mydb.vsql -execute "VALUES 1; VALUES 'a'"
+   COL1
+   ----
+      1
+   1 row (0 ms)
+
+   COL1
+   ----
+   a
+   1 row (0 ms)
+
+- Like ``psql -c``, the last statement doesn't need a semicolon.
+- ``-execute`` can be given more than once, and they're run in order.
+- It stops at the first statement that fails, and the exit code is 1.
+  Otherwise it's 0.
+- Each statement is committed when it finishes (autocommit), the same as the
+  shell. With ``-autocommit=false``, the SQL-transaction is committed after the
+  last statement, or rolled back when a statement fails.
+
 In a terminal, the line being typed can be edited:
 
 - Left and right move the cursor, and Home and End (or ctrl+a and ctrl+e) go

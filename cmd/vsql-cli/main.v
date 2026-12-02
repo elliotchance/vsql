@@ -22,7 +22,77 @@ fn main() {
 	register_version_command(mut cmd)
 
 	cmd.setup()
-	cmd.parse(os.args)
+	cmd.parse(flags_first(cmd, os.args))
+}
+
+// flags_first moves the flags of a command that come after its arguments to
+// before them, so that "vsql cli mydb.vsql -execute 'VALUES 1'" is the same
+// as "vsql cli -execute 'VALUES 1' mydb.vsql". The cli module only reads the flags
+// before the first argument. An argument that isn't a flag of the command stays
+// an argument.
+fn flags_first(cmd cli.Command, args []string) []string {
+	if args.len < 3 {
+		return args
+	}
+
+	for command in cmd.commands {
+		if command.name != args[1] {
+			continue
+		}
+
+		mut flags := []string{}
+		mut arguments := []string{}
+		mut i := 2
+		for i < args.len {
+			arg := args[i]
+			i++
+			flag := find_flag(command.flags, arg) or {
+				arguments << arg
+				continue
+			}
+
+			flags << arg
+			if arg.contains('=') {
+				continue
+			}
+			if i >= args.len {
+				// Otherwise the argument before it would become its value.
+				if flag.flag != .bool {
+					eprintln('Failed to parse flag `${arg}`: Missing argument for `${flag.name}`')
+					exit(1)
+				}
+				continue
+			}
+
+			// The value of a flag is the next argument, except for a bool flag,
+			// which only takes true or false.
+			if flag.flag != .bool || args[i] in ['true', 'false'] {
+				flags << args[i]
+				i++
+			}
+		}
+
+		mut reordered := args[..2].clone()
+		reordered << flags
+		reordered << arguments
+		return reordered
+	}
+
+	return args
+}
+
+// find_flag is the flag that arg is (such as -execute or -execute=...), the
+// same as the cli module matches them.
+fn find_flag(flags []cli.Flag, arg string) ?cli.Flag {
+	for flag in flags {
+		for name in [flag.name, flag.abbrev] {
+			if name != '' && (arg == '-${name}' || arg.starts_with('-${name}=')) {
+				return flag
+			}
+		}
+	}
+
+	return none
 }
 
 fn unknown_command(_ cli.Command) ! {

@@ -51,7 +51,7 @@ their names). With ``-no-schema``, the names in the query don't change, so they
 need to be found in the schema that the output is loaded into. ``-data-only``
 leaves them out.
 
-Options must be before the file. These can be used with each ``-format``:
+These options can be used with each ``-format``:
 
 .. list-table::
    :header-rows: 1

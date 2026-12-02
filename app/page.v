@@ -80,6 +80,7 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 			sb.write_string('<span class="edit-hint" hidden>Empty = <code>DEFAULT</code>, <code>\\N</code> = <code>NULL</code>, <code>&quot;&quot;</code> = empty string</span>')
 			sb.write_string('<button type="button" class="cancel-edit" hidden>Cancel edit</button><button type="button" class="edit"${edit_attrs}>Edit...</button>')
 		}
+		sb.write_string('<button type="button" class="show-functions" title="Insert a call to a function">Functions</button>')
 		if entries.len > 0 {
 			sb.write_string('<button type="button" class="show-history" title="Query History">Query History</button>')
 		}
@@ -94,6 +95,11 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 			write_history_list(mut sb, entries, false)
 			sb.write_string('</dialog>')
 		}
+		// The functions are loaded when the popup is first opened (see
+		// functions_html). Choosing one puts a call to
+		// it in the editor, where the cursor is (see app_history.js).
+		sb.write_string('<dialog class="functions" data-catalog="${html_escape(tab.catalog)}"><div class="history-header"><strong>Functions</strong>${docs_link('https://vsql.readthedocs.io/en/latest/app.html#functions', 'Functions')}<button type="button" class="close" title="Close">&times;</button></div>')
+		sb.write_string('<p class="loading">Loading...</p></dialog>')
 	}
 	if confirm.sql != '' {
 		// It's a popup (see app_confirm.js), a DROP is run with a red button.

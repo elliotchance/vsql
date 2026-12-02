@@ -39,7 +39,8 @@ button.expand { margin-left: 4px; padding: 0 2px; font-size: 12px; line-height: 
 .more-rows { margin: 12px; color: var(--muted); }
 dialog.cell-value textarea { flex: 1 1 100%; width: 100%; padding: 8px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); background: var(--side); border: 1px solid var(--border); border-radius: 4px; resize: vertical; }
 button.copy { color: var(--fg); background: var(--side); border-color: var(--border); }
-.error { color: #cf222e; white-space: pre-wrap; }
+/* An error is in a red box, with text in the normal colour so it's easy to read. */
+.error, .import-message, .import-error { padding: 8px 12px; color: var(--fg); white-space: pre-wrap; background: rgba(207, 34, 46, 0.1); border: 1px solid #cf222e; border-radius: 6px; }
 .notice { color: #1a7f37; }
 .empty, .error, .notice { margin: 12px; }
 .editor { position: relative; }
@@ -60,7 +61,7 @@ button { padding: 5px 16px; font: inherit; font-weight: 600; color: #fff; backgr
 .query-schema { max-width: 200px; padding: 2px 4px; font: inherit; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color-scheme: light dark; }
 .status { margin-right: auto; color: var(--muted); }
 button.run { padding: 2px 10px; font-size: 12px; }
-button.explain { color: var(--fg); background: var(--side); border-color: var(--border); }
+button.explain, button.export-query-tab { color: var(--fg); background: var(--side); border-color: var(--border); }
 .tabs { display: flex; align-items: flex-end; gap: 2px; padding: 4px 12px 0 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
 .tab { display: flex; align-items: center; flex-shrink: 0; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; }
 .tab.active { margin-bottom: -1px; background: var(--side); border-color: var(--border); }
@@ -128,19 +129,24 @@ button.undo:hover { background: #d29922; border-color: #d29922; }
 button.add { background: #1f883d; border-color: #1f883d; }
 button.add:hover { background: #1a7f37; border-color: #1a7f37; }
 button.edit:disabled { cursor: not-allowed; opacity: 0.5; }
-dialog.history { width: min(720px, calc(100vw - 32px)); max-height: 80vh; padding: 0; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-sizing: border-box; }
-dialog.history[open] { display: flex; flex-direction: column; }
-dialog.history .history-list { overflow-y: auto; }
-dialog.history::backdrop { background: rgba(0, 0, 0, 0.4); }
+dialog.history, dialog.functions { width: min(720px, calc(100vw - 32px)); max-height: 80vh; padding: 0; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-sizing: border-box; }
+dialog.history[open], dialog.functions[open] { display: flex; flex-direction: column; }
+dialog.functions > .empty, dialog.functions > .loading { margin: 16px; color: var(--muted); }
+dialog.history .history-list, dialog.functions .function-list { overflow-y: auto; }
+dialog.history::backdrop, dialog.functions::backdrop { background: rgba(0, 0, 0, 0.4); }
 .history-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); }
 .history-header .close { padding: 0 8px; font-size: 18px; color: var(--muted); background: transparent; border: 0; }
-.history-list { margin: 0; padding: 0; list-style: none; }
-.history-list li button { display: block; width: 100%; padding: 8px 16px; font-weight: normal; text-align: left; color: var(--fg); background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
-.history-list li button:hover { background: var(--side); }
-.history-list pre { margin: 0; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.history-list .meta { font-size: 12px; color: var(--muted); }
-.history-list .meta .failed { color: #cf222e; }
-button.show-history { padding: 2px 10px; font-size: 12px; color: var(--fg); background: var(--side); border-color: var(--border); }
+.history-list, .function-list { margin: 0; padding: 0; list-style: none; }
+.history-list li button, .function-list li button { display: block; width: 100%; padding: 8px 16px; font-weight: normal; text-align: left; color: var(--fg); background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+.history-list li button:hover, .function-list li button:hover { background: var(--side); }
+.history-list pre, .function-list pre { margin: 0; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.function-list .description { display: block; }
+.function-filters { display: flex; flex-shrink: 0; gap: 8px; margin: 12px; }
+.function-filters .history-search { flex: 1; width: auto; margin: 0; }
+.function-category { padding: 4px 8px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color-scheme: light dark; }
+.history-list .meta, .function-list .meta { font-size: 12px; color: var(--muted); }
+.history-list .meta .failed { padding: 0 4px; color: var(--fg); background: rgba(207, 34, 46, 0.1); border: 1px solid #cf222e; border-radius: 4px; }
+button.show-history, button.show-functions { padding: 2px 10px; font-size: 12px; color: var(--fg); background: var(--side); border-color: var(--border); }
 .sidebar li { position: relative; }
 .sidebar li:has(> details.menu) > button:not(.close-tab), .sidebar li:has(> details.menu) > .index-name, .sidebar li:has(> details.menu) > .field-name, .sidebar li:has(> details.menu) > .entity-name { padding-right: 28px; }
 details.menu { position: absolute; top: 0; right: 4px; }
@@ -156,7 +162,7 @@ details.menu > summary:hover, details.menu[open] > summary { color: var(--fg); b
 .params input { width: 12em; padding: 2px 4px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; }
 .params select { padding: 2px 4px; font: 12px inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; }
 .history-search { display: block; flex-shrink: 0; width: calc(100% - 24px); margin: 12px; padding: 4px 8px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box; }
-.history-no-match { margin: 12px; color: var(--muted); }
+.history-no-match, .no-match { margin: 12px; color: var(--muted); }
 dialog.confirm { width: min(640px, calc(100vw - 32px)); padding: 16px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
 dialog.confirm::backdrop { background: rgba(0, 0, 0, 0.4); }
 .confirm form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -252,7 +258,7 @@ button.new-tab:hover { color: var(--fg); background: var(--border); }
 .import [hidden] { display: none; }
 .import .field { font-weight: 600; margin-right: 8px; }
 .import-choose, .import-options label { display: block; margin-bottom: 12px; }
-.import-message { margin: 0 0 12px; color: #cf222e; }
+.import-message { margin: 0 0 12px; }
 .import-hint { margin: -8px 0 12px; color: var(--muted); }
 .import input:not([type=file]), .import select { padding: 3px 6px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color-scheme: light dark; }
 .import-stats, .import-map { margin-bottom: 12px; border: 1px solid var(--border); }
@@ -263,7 +269,6 @@ button.new-tab:hover { color: var(--fg); background: var(--border); }
 .import-messages li { margin-bottom: 8px; }
 .import-messages pre { margin: 4px 0 0; padding: 6px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); white-space: pre-wrap; background: var(--side); border-radius: 4px; }
 .import-messages .kind { font-weight: 600; }
-.import-error { color: #cf222e; }
 .import-warning { color: #b08800; }
 .import-notice { color: var(--muted); }
 .import-operations { margin-bottom: 12px; border: 1px solid var(--border); }

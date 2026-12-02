@@ -144,6 +144,17 @@ fn (a &App) handle(mut conn net.TcpConn) {
 		write_response(mut conn, '200 OK', 'application/json', preview)
 		return
 	}
+	// The functions of a file, for the Functions popup of a query tab (see
+	// functions.v).
+	if catalog := form.get('functions') {
+		html := a.functions_html(catalog) or {
+			write_response(mut conn, '500 Internal Server Error', 'text/plain; charset=utf-8',
+				err.msg())
+			return
+		}
+		write_response(mut conn, '200 OK', 'text/html; charset=utf-8', html)
+		return
+	}
 	// How an IMPORT tab is going, see import_tab.v.
 	if _ := form.get('import_status') {
 		write_response(mut conn, '200 OK', 'application/json', a.import_status(form.get('tab') or {

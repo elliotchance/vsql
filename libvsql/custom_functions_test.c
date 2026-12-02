@@ -2,7 +2,7 @@
 
 #include "test.h"
 
-/* Custom functions (VSQLCreateFunction), which aren't part of the SQL/CLI. */
+/* Custom functions (VSQLCreateFunction), which are not part of the SQL/CLI. */
 
 static VSQL_FUNCTION(add_one) {
   SQLINTEGER x, ind;
@@ -29,7 +29,8 @@ UTEST_F(db, custom_function) {
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "42");
 }
 
-/* It's called for each row, and with a NULL (which it gets as SQL_NULL_DATA). */
+/* vsql calls it for each row, and with a NULL (which it gets as
+ * SQL_NULL_DATA). */
 UTEST_F(db, custom_function_rows) {
   ASSERT_EQ(VSQL_CREATE_FUNCTION(utest_fixture->dbc,
                                  "CREATE FUNCTION add_one(INTEGER) RETURNS "
@@ -79,7 +80,7 @@ UTEST_F(db, custom_function_string) {
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "HELLO");
 }
 
-/* A string that doesn't fit is truncated with SQL_SUCCESS_WITH_INFO, and the
+/* A string that does not fit is truncated with SQL_SUCCESS_WITH_INFO, and the
  * length is its whole length. */
 static SQLRETURN truncated_rc;
 static SQLINTEGER truncated_len;
@@ -238,7 +239,7 @@ UTEST_F(db, custom_function_null_no_indicator) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22002");
 }
 
-/* A result that can't be cast to the return type is an error. */
+/* A result that cannot be cast to the return type is an error. */
 static VSQL_FUNCTION(not_a_number) {
   return VSQLSetResult(Call, SQL_CHAR, (SQLCHAR *)"abc", SQL_NTS);
 }
@@ -481,7 +482,7 @@ UTEST_F(db, custom_function_macro_nulls) {
 }
 
 /* A character string has room for Length characters of 4 octets, and X_len is
- * its length in octets. One that doesn't fit is 22001. */
+ * its length in octets. One that does not fit is 22001. */
 static VSQL_FUNCTION(macro_string) {
   VSQL_ARG_VARCHAR(1, s, 2);
   char result[40];
@@ -498,7 +499,7 @@ UTEST_F(db, custom_function_macro_string) {
                            macro_string),
       SQL_SUCCESS);
 
-  /* 2 characters of 4 octets each, and 11 octets don't fit in 12 with the
+  /* 2 characters of 4 octets each, and 11 octets do not fit in 12 with the
    * null terminator. */
   ASSERT_EQ(run_sql(utest_fixture->stmt,
                     "VALUES macro_string('\xF0\x9F\x98\x80\xF0\x9F\x98\x80'), "
@@ -800,7 +801,8 @@ UTEST_F(db, custom_function_macro_results) {
                "no such result");
 }
 
-/* An argument that can't be got fails the statement with its error. */
+/* If VSQLGetArgument cannot get an argument, the statement fails with its
+ * error. */
 static VSQL_FUNCTION(macro_bad_argument) {
   VSQL_ARG_INTEGER(2, x);
 
@@ -819,7 +821,7 @@ UTEST_F(db, custom_function_macro_bad_argument) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07009");
 }
 
-/* With RETURNS NULL ON NULL INPUT, the C function isn't called when an
+/* With RETURNS NULL ON NULL INPUT, the C function is not called when an
  * argument is NULL. */
 UTEST_F(db, custom_function_returns_null_on_null_input) {
   SQLINTEGER count = 0;

@@ -25,7 +25,7 @@ UTEST_F(db, 6_60_special_columns) {
 #undef SPECIAL
 }
 
-/* A UNIQUE column that allows nulls can't identify a row. */
+/* A UNIQUE column that permits nulls cannot identify a row. */
 UTEST_F(db, 6_60_special_columns_no_key) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (a INT UNIQUE)"),
             SQL_SUCCESS);
@@ -61,7 +61,7 @@ UTEST_F(db, 6_60_special_columns_unique) {
             SQL_SUCCESS);
   EXPECT_STREQ(BEST_ROWID("U"), "B,A");
 
-  /* Every UNIQUE constraint has a column that allows nulls. */
+  /* Each UNIQUE constraint has a column that permits nulls. */
   ASSERT_EQ(run_sql(utest_fixture->stmt,
                     "CREATE TABLE v (a INT NOT NULL, b INT, UNIQUE (a, b))"),
             SQL_SUCCESS);

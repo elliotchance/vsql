@@ -2,15 +2,15 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.63, Tables
 //
-// Based on the specified selection criteria, return a result set that contains
-// information about tables described by the Information Schema of the
-// connected data source.
+// This file contains Tables, which returns a result set that describes the
+// tables, from the INFORMATION_SCHEMA.
 //
 // A base table is a 'TABLE' and a view of the INFORMATION_SCHEMA is a 'SYSTEM
-// TABLE'. vsql doesn't have other views, and virtual tables registered with
-// the V API aren't described by INFORMATION_SCHEMA.TABLES, so they aren't
-// returned. There are no temporary tables (General Rules, 7.c.iii), and REMARKS
-// is the null value (General Rules, 7.d), which is implementation-defined.
+// TABLE'. vsql does not have other views. INFORMATION_SCHEMA.TABLES does not
+// describe the virtual tables that the V API registers, so Tables does not
+// return them. There are no temporary tables (General Rules, 7.c.iii), and
+// REMARKS is the null value (General Rules, 7.d), which is
+// implementation-defined.
 
 // tables_query is TABLES_QUERY (General Rules 5 to 7).
 const tables_query = "(SELECT
@@ -45,8 +45,7 @@ fn sql_tables(statement_handle SQLInteger, catalog_name &char, name_length1 i16,
 }
 
 fn tables(mut stmt Stmt, catalog_name &char, name_length1 i16, schema_name &char, name_length2 i16, table_name &char, name_length3 i16, table_type &char, name_length4 i16) !i16 {
-	// - 2. If an open cursor is associated with S, then an exception condition
-	// is raised: invalid cursor state.
+	// - 2. S must not have an open cursor (24000, invalid cursor state).
 	if stmt.cursor != none {
 		return cli_error('24000', 'invalid cursor state')
 	}
@@ -75,7 +74,7 @@ fn tables(mut stmt Stmt, catalog_name &char, name_length1 i16, schema_name &char
 	}
 
 	// - 16, 17, 18. The predicate. TableType is a comma-separated list of
-	// types, each of which may be quoted.
+	// types, and each type can have quotes.
 	mut pred := name_predicate(stmt, 'TABLE_CAT', cat, false) +
 		name_predicate(stmt, 'TABLE_SCHEM', sch, true) +
 		name_predicate(stmt, 'TABLE_NAME', tbl, true)
@@ -84,6 +83,6 @@ fn tables(mut stmt Stmt, catalog_name &char, name_length1 i16, schema_name &char
 		pred += '(${types.join(' OR ')}) AND '
 	}
 
-	// - 19.d, 20. ExecDirect is implicitly invoked.
+	// - 19.d, 20. Tables calls ExecDirect implicitly with the query.
 	return exec_direct_text(mut stmt, 'SELECT * FROM ${tables_query} WHERE ${pred}1 = 1 ORDER BY TABLE_TYPE, TABLE_CAT, TABLE_SCHEM, TABLE_NAME')
 }

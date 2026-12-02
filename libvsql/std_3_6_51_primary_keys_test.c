@@ -22,7 +22,7 @@ UTEST_F(db, 6_51_primary_keys) {
                "T_PRIMARY_KEY,T_PRIMARY_KEY");
 }
 
-/* The name isn't a pattern, and a table without a PRIMARY KEY has no rows. */
+/* The name is not a pattern, and a table without a PRIMARY KEY has no rows. */
 UTEST_F(db, 6_51_primary_keys_none) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (a INT PRIMARY KEY)"),
             SQL_SUCCESS);

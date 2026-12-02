@@ -2,15 +2,15 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.59, SetStmtAttr
 //
-// Set the value of an SQL-statement attribute.
+// This file contains SetStmtAttr, which sets an attribute of an SQL-statement.
 //
 // Value points to the attribute (see 5.1, "<CLI routine>"), which is an
-// INTEGER. For APD and ARD it's a descriptor handle.
+// INTEGER. For APD and ARD it is a descriptor handle.
 //
 // A cursor is a copy of the result, so it can be scrollable and holdable, and
-// it's ASENSITIVE or INSENSITIVE (a SENSITIVE cursor can't be opened). So
-// they're supported (General Rules, 5.c.i, 5.d.i and 5.f.i). There are no
-// implementation-defined statement attributes (General Rules, 6).
+// it is ASENSITIVE or INSENSITIVE (you cannot open a SENSITIVE cursor). Thus,
+// vsql supports these attributes (General Rules, 5.c.i, 5.d.i and 5.f.i). There
+// are no implementation-defined statement attributes (General Rules, 6).
 
 @[export: 'SQLSetStmtAttr']
 fn sql_set_stmt_attr(statement_handle SQLInteger, attribute SQLInteger, value voidptr, string_length SQLInteger) i16 {
@@ -32,9 +32,9 @@ fn sql_set_stmt_attr(statement_handle SQLInteger, attribute SQLInteger, value vo
 
 fn set_stmt_attr(mut stmt Stmt, attribute SQLInteger, v i64) !i16 {
 	match i64(attribute) {
-		// - 5.a, 5.b. The APD or ARD becomes a descriptor allocated by the
-		// application (for any connection), or the automatically allocated
-		// one for this statement.
+		// - 5.a, 5.b. The APD or ARD becomes a descriptor that the application
+		//   allocated (on any connection), or the descriptor that vsql
+		//   allocated automatically for this statement.
 		sql_attr_app_param_desc, sql_attr_app_row_desc {
 			is_ard := attribute == sql_attr_app_row_desc
 			desc := descs[v] or { return cli_error('HY024', 'invalid attribute value') }
@@ -64,8 +64,8 @@ fn set_stmt_attr(mut stmt Stmt, attribute SQLInteger, v i64) !i16 {
 			stmt.cursor_holdable = check_attr_value(v, [i64(sql_nonholdable), sql_holdable])!
 		}
 		sql_attr_current_of_position {
-			// - 5.g. The cursor must be open and scrollable, and V can't be more
-			// than the ARRAY_SIZE of the ARD.
+			// - 5.g. The cursor must be open and scrollable, and V cannot be
+			//   more than the ARRAY_SIZE of the ARD.
 			if stmt.cursor == none {
 				return cli_error('24000', 'invalid cursor state')
 			}
@@ -81,18 +81,17 @@ fn set_stmt_attr(mut stmt Stmt, attribute SQLInteger, v i64) !i16 {
 			stmt.position_cursor()
 		}
 		sql_attr_nest_descriptor {
-			// - 5.h.i. If there is a prepared statement associated with
-			// StatementHandle, then an exception condition is raised:
-			// CLI-specific condition — function sequence error.
+			// - 5.h.i. StatementHandle must not have a prepared statement
+			//   (HY010, CLI-specific condition — function sequence error).
 			if stmt.executed || stmt.prepared != none {
 				return cli_error('HY010', 'function sequence error')
 			}
 			stmt.nest_descriptor = check_attr_value(v, [i64(sql_false), sql_true])!
 		}
 		else {
-			// - 3. If A is not one of the code values in Table 17, or it can't be
-			// set (IPD HANDLE and IRD HANDLE), then an exception condition is
-			// raised: CLI-specific condition — invalid attribute identifier.
+			// - 3. A must be a code from Table 17 that you can set, thus not
+			//   IPD HANDLE or IRD HANDLE (HY092, CLI-specific condition —
+			//   invalid attribute identifier).
 			return cli_error('HY092', 'invalid attribute identifier')
 		}
 	}
@@ -100,7 +99,7 @@ fn set_stmt_attr(mut stmt Stmt, attribute SQLInteger, v i64) !i16 {
 	return sql_success
 }
 
-// check_no_cursor raises an exception condition if there's an open cursor:
+// check_no_cursor raises an exception condition if there is an open cursor:
 // CLI-specific condition — attribute cannot be set now.
 fn check_no_cursor(stmt &Stmt) ! {
 	if stmt.cursor != none {
@@ -108,8 +107,8 @@ fn check_no_cursor(stmt &Stmt) ! {
 	}
 }
 
-// check_attr_value returns v if it's one of the allowed values, otherwise an
-// exception condition is raised: CLI-specific condition — invalid attribute
+// check_attr_value returns v if it is one of the permitted values. Otherwise,
+// it raises an exception condition: CLI-specific condition — invalid attribute
 // value.
 fn check_attr_value(v i64, allowed []i64) !i64 {
 	if v !in allowed {

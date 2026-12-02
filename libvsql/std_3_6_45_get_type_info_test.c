@@ -40,7 +40,7 @@ UTEST_F(db, 6_45_get_type_info_decfloat_binary) {
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "BINARY VARYING");
 }
 
-/* A data type that vsql doesn't support has no rows. */
+/* A data type that vsql does not support has no rows. */
 UTEST_F(db, 6_45_get_type_info_unsupported) {
   ASSERT_EQ(SQLGetTypeInfo(utest_fixture->stmt, 50), SQL_SUCCESS);
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "");

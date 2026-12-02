@@ -6,7 +6,7 @@
  *
  *   cc -std=c99 example.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib" -o example && ./example
  *
- * It's also valid C++ (compile it with "c++ -x c++" instead). See
+ * It is also valid C++ (compile it with "c++ -x c++" instead). See
  * https://vsql.readthedocs.io/en/latest/language-c.html for Windows.
  *
  * Or, from the root of the repository, run "make libvsql-example".

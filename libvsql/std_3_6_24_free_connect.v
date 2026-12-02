@@ -2,7 +2,7 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.24, FreeConnect
 //
-// Deallocate an SQL-connection.
+// This file contains FreeConnect, which frees an SQL-connection.
 
 @[export: 'SQLFreeConnect']
 fn sql_free_connect(connection_handle SQLInteger) i16 {

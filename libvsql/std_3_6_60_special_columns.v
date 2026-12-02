@@ -2,19 +2,20 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.60, SpecialColumns
 //
-// Return a result set that contains a list of columns the combined values of
-// which can uniquely identify any row within a single specified table described
-// by the Information Schemas of the connected data source.
+// This file contains SpecialColumns, which returns a result set with the
+// columns that identify a row of a table, from the INFORMATION_SCHEMA.
 //
-// Which columns best identify a row is implementation-dependent (General
-// Rules, 6). They are the PRIMARY KEY or, for a table without one, a UNIQUE
-// constraint whose columns are all NOT NULL (a UNIQUE column that allows nulls
-// can have the null value in more than one row). When there's more than one
-// such UNIQUE constraint the one with the fewest columns is used, then the
-// first by name, so the result is always the same. A table with neither has
-// none. The values are valid for the SQL-session (unless they're updated), and
-// they aren't pseudo-columns (General Rules, 10.a.iii and 10.h). The columns of
-// the key are never null, so General Rules 22.a never applies. There are no
+// Which columns best identify a row is implementation-dependent (General Rules,
+// 6). They are the PRIMARY KEY or, for a table without a PRIMARY KEY, a UNIQUE
+// constraint that has only NOT NULL columns. (A UNIQUE column that permits
+// nulls can have the null value in more than one row.) If more than one UNIQUE
+// constraint is possible, SpecialColumns uses the constraint with the fewest
+// columns, then the first by name. Thus, the result is always the same. A table
+// without the two kinds of constraint has no special columns.
+//
+// The values are valid for the SQL-session (if they are not updated), and they
+// are not pseudo-columns (General Rules, 10.a.iii and 10.h). The columns of the
+// key are never null, so General Rules 22.a never applies. There are no
 // reference types (General Rules, 10.e.vi).
 
 // Codes from Table 43, "Column types and scopes used with SpecialColumns".
@@ -41,8 +42,7 @@ fn sql_special_columns(statement_handle SQLInteger, identifier_type i16, catalog
 }
 
 fn special_columns(mut stmt Stmt, identifier_type i16, catalog_name &char, name_length1 i16, schema_name &char, name_length2 i16, table_name &char, name_length3 i16, scope i16, nullable i16) !i16 {
-	// - 2. If an open cursor is associated with S, then an exception condition
-	// is raised: invalid cursor state.
+	// - 2. S must not have an open cursor (24000, invalid cursor state).
 	if stmt.cursor != none {
 		return cli_error('24000', 'invalid cursor state')
 	}
@@ -59,7 +59,8 @@ fn special_columns(mut stmt Stmt, identifier_type i16, catalog_name &char, name_
 		return cli_error('HY099', 'nullable type out of range')
 	}
 
-	// - 13, 14. The null pointers. The table must be given (it's not a pattern).
+	// - 13, 14. The null pointers. The table is necessary (it is not a
+	//   pattern).
 	check_metadata_id_args(stmt, [catalog_name, schema_name])!
 	check_table_name_arg(table_name)!
 
@@ -68,9 +69,9 @@ fn special_columns(mut stmt Stmt, identifier_type i16, catalog_name &char, name_
 	sch := catalog_arg(schema_name, name_length2)!
 	tbl := catalog_arg(table_name, name_length3)!
 
-	// - 19 to 23. ExecDirect is implicitly invoked. The columns of the key
-	// are never null, so Nullable doesn't change the result. SCOPE is a
-	// reserved word, so it's quoted.
+	// - 19 to 23. SpecialColumns calls ExecDirect implicitly with the query.
+	//   The columns of the key are never null, so Nullable does not change the
+	//   result. SCOPE is a reserved word, so the query has quotes around it.
 	pred := name_predicate(stmt, 'TABLE_CAT', cat, false) +
 		name_predicate(stmt, 'TABLE_SCHEM', sch, false) +
 		name_predicate(stmt, 'TABLE_NAME', tbl, false)
@@ -107,8 +108,8 @@ fn special_columns_query() string {
 }
 
 // special_columns_keys is the constraint that best identifies the rows of each
-// table: the PRIMARY KEY, otherwise the UNIQUE constraint with the fewest
-// columns (then the first by name) whose columns are all NOT NULL. Any other
+// table. It is the PRIMARY KEY, otherwise the UNIQUE constraint with the fewest
+// columns (then the first by name) that has only NOT NULL columns. A different
 // candidate of the same table that comes before it in that order excludes it.
 fn special_columns_keys() string {
 	candidates := special_columns_candidates()

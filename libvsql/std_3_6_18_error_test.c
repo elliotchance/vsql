@@ -30,7 +30,7 @@ UTEST_F(db, 6_18_error_no_more_records) {
   EXPECT_STREQ((char *)state, "00000");
 }
 
-/* Error doesn't change the diagnostics area, so GetDiagRec can still read the
+/* Error does not change the diagnostics area, so GetDiagRec can still read the
  * records. */
 UTEST_F(db, 6_18_error_then_get_diag_rec) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "SELECT * FROM bar"), SQL_ERROR);
@@ -40,7 +40,7 @@ UTEST_F(db, 6_18_error_then_get_diag_rec) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42P01");
 }
 
-/* The records of the next routine can be read again. */
+/* SQLError can read the records of the next routine again. */
 UTEST_F(db, 6_18_error_next_routine) {
   SQLCHAR state[6];
 
@@ -65,7 +65,7 @@ UTEST_F(db, 6_18_error_no_records) {
   EXPECT_STREQ((char *)state, "00000");
 }
 
-/* The connection is used when there's no statement. */
+/* The connection is used when there is no statement. */
 UTEST_F(db, 6_18_error_connection) {
   SQLCHAR state[6];
 
@@ -76,7 +76,7 @@ UTEST_F(db, 6_18_error_connection) {
   EXPECT_STREQ((char *)state, "08002");
 }
 
-/* The environment is used when there's no connection. */
+/* The environment is used when there is no connection. */
 UTEST_F(db, 6_18_error_environment) {
   SQLCHAR state[6];
 
@@ -96,7 +96,7 @@ UTEST_F(db, 6_18_error_invalid_handle) {
             SQL_INVALID_HANDLE);
 }
 
-/* A record that can't be read isn't marked as read. */
+/* SQLError does not mark a record as read if it cannot read it. */
 UTEST_F(db, 6_18_error_zero_buffer_length) {
   SQLCHAR state[6], msg[100];
 

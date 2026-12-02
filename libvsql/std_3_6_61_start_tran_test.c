@@ -12,7 +12,7 @@ UTEST_F(db, 6_61_start_tran) {
       1);
 }
 
-/* READ UNCOMMITTED is satisfied by READ COMMITTED, and it's always READ ONLY. */
+/* READ COMMITTED satisfies READ UNCOMMITTED, which is always READ ONLY. */
 UTEST_F(db, 6_61_start_tran_read_uncommitted) {
   EXPECT_EQ(SQLStartTran(SQL_HANDLE_ENV, utest_fixture->env,
                          SQL_TRANSACTION_READ_ONLY,
@@ -40,7 +40,8 @@ UTEST_F(db, 6_61_start_tran_active) {
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "25001");
 }
 
-/* A READ ONLY transaction can't change the database, and chaining keeps it. */
+/* A READ ONLY transaction cannot change the database, and AND CHAIN keeps
+ * READ ONLY. */
 UTEST_F(db, 6_61_start_tran_read_only) {
   EXPECT_EQ(SQLStartTran(SQL_HANDLE_DBC, utest_fixture->dbc,
                          SQL_TRANSACTION_READ_ONLY,
@@ -101,7 +102,7 @@ UTEST_F(env, 6_61_start_tran_not_connected) {
 
   /* An environment without established connections still starts one, which
    * is started in the first connection that executes a statement. EndTran
-   * doesn't end it, since none of the connections is active. */
+   * does not end it, since none of the connections is active. */
   EXPECT_EQ(SQLStartTran(SQL_HANDLE_ENV, utest_fixture->env,
                          SQL_TRANSACTION_READ_WRITE,
                          SQL_TRANSACTION_READ_COMMITTED),
@@ -116,10 +117,10 @@ UTEST_F(env, 6_61_start_tran_not_connected) {
       1);
 }
 
-/* An environment with more than one connection starts the transaction
- * without it being in any connection, since none of them is active. The first
- * connection that executes a statement starts it, after which the other
- * connections can't be used until it ends (#747). */
+/* An environment with more than one connection starts the transaction, but
+ * the transaction is not in a connection, because none of them is active. The
+ * first connection that executes a statement starts it. After that, you cannot
+ * use the other connections until it ends (#747). */
 UTEST_F(db, 6_61_start_tran_multiple_connections) {
   SQLHDBC dbc2;
   SQLHSTMT stmt2;
@@ -144,7 +145,7 @@ UTEST_F(db, 6_61_start_tran_multiple_connections) {
                          SQL_TRANSACTION_SERIALIZABLE),
             SQL_SUCCESS);
 
-  /* It's started in the second connection. AUTOCOMMIT doesn't end it. A
+  /* It is started in the second connection. AUTOCOMMIT does not end it. A
    * statement on the first connection starts a branch of it (T262). */
   ASSERT_EQ(SQLSetConnectAttr(dbc2, SQL_ATTR_AUTOCOMMIT,
                               INTEGER_VALUE(SQL_AUTOCOMMIT_ON), 0),
@@ -161,7 +162,7 @@ UTEST_F(db, 6_61_start_tran_multiple_connections) {
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_ENV, utest_fixture->env, "25001");
 
-  /* Ending it for the environment ends it in the second connection. */
+  /* EndTran for the environment ends it in the second connection. */
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_ENV, utest_fixture->env, SQL_ROLLBACK),
             SQL_SUCCESS);
   EXPECT_EQ(
@@ -172,8 +173,8 @@ UTEST_F(db, 6_61_start_tran_multiple_connections) {
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_ENV, utest_fixture->env, SQL_ROLLBACK),
             SQL_SUCCESS);
 
-  /* A StartTran for a connection replaces one for the environment that no
-   * connection has started yet, and is started in that connection. */
+  /* A StartTran for a connection replaces a StartTran for the environment
+   * that no connection started yet, and it starts in that connection. */
   EXPECT_EQ(SQLStartTran(SQL_HANDLE_ENV, utest_fixture->env,
                          SQL_TRANSACTION_READ_WRITE,
                          SQL_TRANSACTION_READ_COMMITTED),
@@ -206,8 +207,8 @@ UTEST_F(db, 6_61_start_tran_multiple_connections) {
   EXPECT_EQ(SQLFreeConnect(dbc2), SQL_SUCCESS);
 }
 
-/* The isolation level is that of the StartTran, not of a SET TRANSACTION, which
- * can't be executed while the transaction is active. */
+/* The isolation level comes from the StartTran, not from a SET TRANSACTION.
+ * You cannot execute SET TRANSACTION while the transaction is active. */
 UTEST_F(db, 6_61_start_tran_environment_set_transaction) {
   EXPECT_EQ(SQLStartTran(SQL_HANDLE_ENV, utest_fixture->env,
                          SQL_TRANSACTION_READ_WRITE,
@@ -231,7 +232,7 @@ UTEST_F(db, 6_61_start_tran_environment_set_transaction) {
       diag_int(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_DIAG_TRANSACTION_ACTIVE),
       1);
 
-  /* Once the connection has started it, EndTran ends it. */
+  /* After the connection started it, EndTran ends it. */
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
   EXPECT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_ENV, utest_fixture->env, SQL_COMMIT),
@@ -241,8 +242,8 @@ UTEST_F(db, 6_61_start_tran_environment_set_transaction) {
       0);
 }
 
-/* A handle that isn't allocated is invalid, for each type of handle, and a
- * statement or descriptor can't start an SQL-transaction. */
+/* A handle that is not allocated is invalid, for each type of handle, and a
+ * statement or descriptor cannot start an SQL-transaction. */
 UTEST_F(db, 6_61_start_tran_handle_types) {
   SQLHDESC apd = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_PARAM_DESC);
 
@@ -264,7 +265,7 @@ UTEST_F(db, 6_61_start_tran_handle_types) {
   EXPECT_STATE(SQL_HANDLE_DESC, apd, "HY092");
 }
 
-/* The DIAGNOSTICS SIZE of a SET TRANSACTION is kept, since StartTran doesn't
+/* The DIAGNOSTICS SIZE of a SET TRANSACTION is kept, since StartTran does not
  * have one. */
 UTEST_F(db, 6_61_start_tran_diagnostics_size) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "SET TRANSACTION DIAGNOSTICS SIZE 1"),

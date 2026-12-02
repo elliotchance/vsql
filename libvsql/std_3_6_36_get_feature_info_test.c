@@ -14,16 +14,17 @@ UTEST_F(db, 6_36_get_feature_info) {
             SQL_SUCCESS);
   EXPECT_EQ(supported, 0);
 
-  /* The arguments are trimmed, and the lengths can be given. */
+  /* The arguments are trimmed, and you can give the lengths. */
   EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)" FEATURE ", 9,
                               (SQLCHAR *)"E011xx", 4, NULL, 0, &supported),
             SQL_SUCCESS);
   EXPECT_EQ(supported, 1);
 }
 
-/* The cursor of the query of the SQL_FEATURES view is closed when GetFeatureInfo
- * returns, so it isn't held after a commit, which would stop the next
- * transaction from having another isolation level (#1851). */
+/* GetFeatureInfo closes the cursor of the query of the SQL_FEATURES view
+ * before it returns. Thus, the cursor is not held after a commit. A held
+ * cursor would stop the next transaction from a change to a different
+ * isolation level (#1851). */
 UTEST_F(db, 6_36_get_feature_info_after_commit) {
   SQLSMALLINT supported = -1;
 
@@ -112,7 +113,7 @@ UTEST_F(env, 6_36_get_feature_info_not_connected) {
 }
 
 /* An exception condition raised by the query of the SQL_FEATURES view is
- * returned on the connection handle, and Supported isn't set. */
+ * returned on the connection handle, and Supported is not set. */
 UTEST_F(env, 6_36_get_feature_info_query_fails) {
   SQLSMALLINT supported = -1;
 

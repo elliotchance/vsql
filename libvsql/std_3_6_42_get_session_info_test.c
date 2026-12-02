@@ -6,8 +6,8 @@ UTEST_F(db, 6_42_get_session_info) {
   SQLCHAR value[32];
   SQLSMALLINT length;
 
-  /* vsql doesn't support CURRENT_USER yet, so selecting it is a syntax error,
-   * which is returned on the connection handle. */
+  /* vsql does not support CURRENT_USER yet, so the SELECT of it is a syntax
+   * error, which SQLGetSessionInfo returns on the connection handle. */
   EXPECT_EQ(SQLGetSessionInfo(utest_fixture->dbc, SQL_CURRENT_USER, value,
                               sizeof(value), &length),
             SQL_ERROR);

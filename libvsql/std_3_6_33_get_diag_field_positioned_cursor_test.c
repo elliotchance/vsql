@@ -1,5 +1,5 @@
-/* SQL_DIAG_CURSOR_NAME of an invalid cursor state raised by a positioned
- * statement is the cursor that's in the invalid state, rather than the
+/* A positioned statement can raise an invalid cursor state. Then, its
+ * SQL_DIAG_CURSOR_NAME is the cursor that is in the invalid state, not the
  * statement handle that executed it.
  *
  * ISO/IEC 9075-3:2003, 6.33, GetDiagField, General Rules, 12.i.iv */

@@ -10,8 +10,9 @@
 #include "example.h"
 
 /*
- * trim removes the spaces at the end of a CHARACTER VARYING(L) value, which is
- * padded with spaces to L characters when it's assigned to a host parameter.
+ * trim removes the spaces at the end of a CHARACTER VARYING(L) value. The
+ * value gets spaces up to L characters when it is assigned to a host
+ * parameter.
  */
 static void trim(char *value) {
   size_t length = strlen(value);
@@ -84,7 +85,7 @@ int main(void) {
     }
   }
 
-  /* There's no item 3 (02000 is no data). */
+  /* There is no item 3 (02000 is no data). */
   get_item(sqlstate, &id, name, &price, &price_indicator);
   if (strcmp(sqlstate, "02000") != 0) {
     check("get_item", sqlstate);

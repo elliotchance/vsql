@@ -19,7 +19,7 @@ static int failures = 0;
 
 /*
  * run prepares and executes a statement into the item, and checks the SQLSTATE,
- * lengths and INDICATOR. If describe is 0 the SQL descriptor area isn't
+ * lengths and INDICATOR. If describe is 0 the SQL descriptor area is not
  * described or set again, so the item keeps its other values.
  */
 static void run(const char *statement, int describe, long type, long length,
@@ -48,9 +48,9 @@ static void run(const char *statement, int describe, long type, long length,
 }
 
 /*
- * check_data checks that DATA is expected, read into a host parameter that's
- * long enough for it, so that it isn't cut again. The host parameter is padded
- * with spaces, which are removed (the lengths are checked by run).
+ * check_data checks that DATA is expected, read into a host parameter that is
+ * long enough for it, so that it is not cut again. The host parameter has pad
+ * spaces, which check_data removes (run examines the lengths).
  */
 static void check_data(const char *expected) {
   char sqlstate[6], got[(20 + 1) * 4];
@@ -73,13 +73,13 @@ int main(void) {
 
   allocate_d(sqlstate);
 
-  /* III.1: TYPE is CHARACTER VARYING, so it's the length of TV. */
+  /* III.1: TYPE is CHARACTER VARYING, so it is the length of TV. */
   run("SELECT CAST('a\xC3\xA9' AS VARCHAR(5)) FROM (VALUES 1) AS t(x)", 1,
       CHARACTER_VARYING, 5, "00000", 2, 3, 0);
   run("SELECT CAST('ab' AS CHAR(3)) FROM (VALUES 1) AS t(x)", 1,
       CHARACTER_VARYING, 5, "00000", 3, 3, 0);
 
-  /* III.2: The column is CHARACTER VARYING, so it's the length of SV. */
+  /* III.2: The column is CHARACTER VARYING, so it is the length of SV. */
   run("SELECT CAST('a\xC3\xA9' AS VARCHAR(5)) FROM (VALUES 1) AS t(x)", 1,
       CHARACTER, 5, "00000", 2, 3, 0);
   run("SELECT CAST('12' AS VARCHAR(5)) FROM (VALUES 1) AS t(x)", 1, INTEGER, 0,
@@ -90,7 +90,7 @@ int main(void) {
     failures++;
   }
 
-  /* SV doesn't fit, and DATA is still the start of it. */
+  /* SV does not fit, and DATA is still the start of it. */
   run("SELECT CAST('abcdefghij' AS VARCHAR(10)) FROM (VALUES 1) AS t(x)", 1,
       CHARACTER, 1, "01004", 10, 10, 0);
   get_char(sqlstate, data);
@@ -109,8 +109,9 @@ int main(void) {
   run(statement, 1, CHARACTER, 1, "01004", 301, 601, 0);
 
   /*
-   * A string is cut to LENGTH characters, and it's a warning only if one that's
-   * cut isn't a space. That's also the rest of a value longer than DATA.
+   * A string is cut to LENGTH characters. It is a warning only if a character
+   * that is cut is not a space. That is also the rest of a value that is longer
+   * than DATA.
    */
   run("SELECT CAST('abcdef' AS VARCHAR(10)) FROM (VALUES 1) AS t(x)", 1,
       CHARACTER_VARYING, 2, "01004", 2, 2, 0);
@@ -137,7 +138,7 @@ int main(void) {
       "01004", 0, 0, 0);
   check_data("a");
 
-  /* Otherwise, they're unchanged: Neither is a CHARACTER VARYING. */
+  /* Otherwise, they are unchanged: Neither is a CHARACTER VARYING. */
   run("SELECT CAST('ab' AS CHAR(3)) FROM (VALUES 1) AS t(x)", 1, CHARACTER, 5,
       "00000", 0, 0, 0);
   run("SELECT 12 FROM (VALUES 1) AS t(x)", 1, INTEGER, 0, "00000", 0, 0, 0);

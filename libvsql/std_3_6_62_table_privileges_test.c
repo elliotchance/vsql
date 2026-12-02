@@ -28,7 +28,7 @@ UTEST_F(db, 6_62_table_privileges_invalid) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
 }
 
-/* With the METADATA ID attribute, the names can't be null pointers, which is
+/* With the METADATA ID attribute, the names cannot be null pointers, which is
  * checked before any length is read. */
 UTEST_F(db, 6_62_table_privileges_metadata_id) {
   ASSERT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_METADATA_ID,

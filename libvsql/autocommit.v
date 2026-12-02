@@ -1,19 +1,21 @@
 module main
 
 // AUTOCOMMIT is an implementation-defined connection attribute (it has the
-// same code and values as in ODBC). The standard doesn't have it: the first
-// statement starts an SQL-transaction, which lasts until EndTran. When
-// AUTOCOMMIT is on, an SQL-transaction that a statement started is committed
-// once the statement has finished and no cursor of the connection is open (so
-// a query is committed when its cursor is closed). One that's started by
-// StartTran isn't, so it lasts until EndTran.
+// same code and values as in ODBC). The standard does not have it: the first
+// statement starts an SQL-transaction, which continues until EndTran.
+//
+// When AUTOCOMMIT is on, libvsql commits an SQL-transaction that a statement
+// started when the statement is complete and no cursor of the connection is
+// open. Thus, libvsql commits a query when its cursor closes. libvsql does not
+// commit an SQL-transaction that StartTran started, so it continues until
+// EndTran.
 
 const sql_attr_autocommit = 102
 const sql_autocommit_off = 0
 const sql_autocommit_on = 1
 
-// autocommit ends the SQL-transaction of a connection if it was started by a
-// statement while AUTOCOMMIT was on, and no cursor of the connection is open.
+// autocommit ends the SQL-transaction of a connection if a statement started
+// it while AUTOCOMMIT was on, and no cursor of the connection is open.
 fn autocommit(mut diag Diagnostics, dh i64, is_commit bool) ! {
 	mut dbc := dbcs[dh] or { return }
 	mut conn := dbc.conn or { return }
@@ -30,8 +32,8 @@ fn autocommit(mut diag Diagnostics, dh i64, is_commit bool) ! {
 	end_transaction(mut diag, mut conn, dh, is_commit, false)!
 }
 
-// set_autocommit sets the AUTOCOMMIT attribute. Turning it on commits the
-// SQL-transaction, if there is one, the same as in ODBC.
+// set_autocommit sets the AUTOCOMMIT attribute. When it sets AUTOCOMMIT to on,
+// it commits the SQL-transaction, if there is one, the same as in ODBC.
 fn set_autocommit(mut dbc Dbc, h i64, value voidptr) ! {
 	v := read_integer(value)!
 	if v !in [sql_autocommit_off, sql_autocommit_on] {

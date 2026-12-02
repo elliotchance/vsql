@@ -2,22 +2,22 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.45, GetTypeInfo
 //
-// Get information about one or all of the predefined data types supported by
-// the implementation.
+// This file contains GetTypeInfo, which returns a result set that describes one
+// or all of the data types that vsql supports.
 //
-// There's a row for each data type that vsql supports (FLOAT is a DOUBLE
+// There is a row for each data type that vsql supports (FLOAT is a DOUBLE
 // PRECISION, but it has its own row because it has its own code). Each data
 // type has one row, for its standard name (General Rules, 7 and 8.a). There
 // are no interval or implementation-defined data types (General Rules, 8.c.v,
 // 8.q.ii and 8.s.i), no data type is unsigned or has unique values (General
-// Rules, 8.j.i and 8.l.i), and there's no LOCAL_TYPE_NAME (General Rules,
+// Rules, 8.j.i and 8.l.i), and there is no LOCAL_TYPE_NAME (General Rules,
 // 8.m).
 
 // Codes from Table 26, "Miscellaneous codes used in CLI".
 const sql_all_types = i16(0)
 
 // The codes from Table 37, "Codes used for concise data types", that vsql
-// doesn't support.
+// does not support.
 const unsupported_concise_types = [i16(17), 19, 20, 50, 55]
 
 // TypeInfo is a row of TYPE_INFO. A zero (or zero-length string) is the null
@@ -300,21 +300,19 @@ fn sql_get_type_info(statement_handle SQLInteger, data_type i16) i16 {
 }
 
 fn get_type_info(mut stmt Stmt, data_type i16) !i16 {
-	// - 2. If an open cursor is associated with S, then an exception condition
-	// is raised: invalid cursor state.
+	// - 2. S must not have an open cursor (24000, invalid cursor state).
 	if stmt.cursor != none {
 		return cli_error('24000', 'invalid cursor state')
 	}
 
-	// - 4. D must be ALL TYPES or one of the codes in Table 37, "Codes used for
-	// concise data types", otherwise an exception condition is raised:
-	// CLI-specific condition — invalid data type.
+	// - 4. D must be ALL TYPES or a code from Table 37, "Codes used for concise
+	//   data types" (HY004, CLI-specific condition — invalid data type).
 	if data_type != sql_all_types && data_type !in all_type_info().map(it.code)
 		&& data_type !in unsupported_concise_types {
 		return cli_error('HY004', 'invalid data type')
 	}
 
-	// - 9, 10. ExecDirect is implicitly invoked.
+	// - 9, 10. GetTypeInfo calls ExecDirect implicitly with the query.
 	where := if data_type == sql_all_types { '' } else { 'WHERE DATA_TYPE = ${data_type}' }
 
 	return exec_direct_text(mut stmt, 'SELECT * FROM ${type_info_table()} ${where} ORDER BY DATA_TYPE')

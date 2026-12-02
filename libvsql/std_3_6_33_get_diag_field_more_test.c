@@ -61,8 +61,9 @@ UTEST_F(db, 6_33_get_diag_field_more_exception_fits) {
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_MORE), 0);
 }
 
-/* A <set transaction statement> doesn't initiate an SQL-transaction, and can't
- * be executed in one. The limit is only for the next SQL-transaction. */
+/* A <set transaction statement> does not start an SQL-transaction, and you
+ * cannot execute it in an SQL-transaction. The limit is only for the next
+ * SQL-transaction. */
 UTEST_F(db, 6_33_get_diag_field_more_set_transaction) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "SET TRANSACTION DIAGNOSTICS SIZE 1"),
             SQL_SUCCESS);
@@ -91,7 +92,7 @@ UTEST_F(db, 6_33_get_diag_field_more_limit_reduced) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "01012");
 }
 
-/* A completion condition: no data doesn't have a status record. */
+/* A completion condition: no data does not have a status record. */
 UTEST_F(db, 6_33_get_diag_field_more_no_data) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE foo (x INTEGER)"),
             SQL_SUCCESS);

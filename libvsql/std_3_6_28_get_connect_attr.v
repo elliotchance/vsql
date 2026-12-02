@@ -2,7 +2,8 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.28, GetConnectAttr
 //
-// Get the value of an SQL-connection attribute.
+// This file contains GetConnectAttr, which reads an attribute of an
+// SQL-connection.
 
 // Codes from Table 16, "Codes used for connection attributes".
 const sql_attr_auto_ipd = 10001
@@ -38,9 +39,9 @@ fn get_connect_attr(mut dbc Dbc, attribute SQLInteger, value voidptr, buffer_len
 	}
 
 	// ISO/IEC 9075-3:2003, 6.28, GetConnectAttr, General Rules, 4: for
-	// POPULATE IPD, the connection must be established. Prepare always
-	// populates the IPD with the data type of each dynamic parameter (see
-	// describe_parameters).
+	// POPULATE IPD, the connection must be an established connection. Prepare
+	// always populates the IPD with the data type of each dynamic parameter
+	// (see describe_parameters).
 	if attribute == sql_attr_auto_ipd {
 		if dbc.conn == none {
 			return cli_error('08003', 'connection does not exist')

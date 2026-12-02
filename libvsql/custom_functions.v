@@ -3,30 +3,36 @@ module main
 import sync
 import vsql
 
-// Custom functions aren't part of the SQL/CLI, so their routines start with
+// Custom functions are not part of the SQL/CLI, so their routines start with
 // VSQL instead of SQL. VSQLCreateFunction registers a C function as the body of
 // a CREATE FUNCTION on an established connection (see
 // vsql.Connection.create_function).
-// Each time the SQL function is called, the C function is called with a handle
-// (a VSQLHFUNC) for the call, which it uses to describe (VSQLDescribeArgument)
-// and get (VSQLGetArgument) the arguments, set the result (VSQLSetResult) or raise an exception
-// condition (VSQLSetError). The handle is only valid until the C function
-// returns.
 //
-// The C function is called by the routine that's executing the statement, on
-// the same thread, which still holds the mutex of the SQL-environment (see
-// threads.v). So the C function can only use the VSQL routines, which only
-// lock function_calls_mutex. Any other routine with a handle of the same
+// Each time a statement calls the SQL function, libvsql calls the C function
+// with a handle (a VSQLHFUNC) for the call. The C function uses the handle to:
+//
+// - Describe the arguments (VSQLDescribeArgument).
+// - Get the arguments (VSQLGetArgument).
+// - Set the result (VSQLSetResult).
+// - Raise an exception condition (VSQLSetError).
+//
+// The handle is valid only until the C function returns.
+//
+// The routine that executes the statement calls the C function on the same
+// thread. That routine still holds the mutex of the SQL-environment (see
+// threads.v). Thus, the C function can use only the VSQL routines, which lock
+// only function_calls_mutex. A different routine with a handle of the same
 // SQL-environment would wait for that mutex forever.
 
 // CFunctionPtr is a VSQLFUNCTION.
 type CFunctionPtr = fn (call SQLInteger, argument_count i16, user_data voidptr) i16
 
-// A CFunction is a C function that's registered by VSQLCreateFunction. It's
-// kept by the closure that's registered for it, so it doesn't refer to the
-// connection (which would keep it from being freed, since a closure that's
-// registered on a connection is never freed). return_type is the type of the
-// result, since vsql doesn't cast the result of a custom function.
+// A CFunction is a C function that VSQLCreateFunction registers. The closure
+// that VSQLCreateFunction registers for it keeps it. Thus, it does not refer to
+// the connection. A reference would stop the free of the connection, because
+// vsql never frees a closure that is registered on a connection. return_type is
+// the type of the result. vsql does not cast the result of a custom function,
+// so set_result casts it to return_type.
 @[heap]
 struct CFunction {
 	dbc       i64
@@ -38,9 +44,9 @@ mut:
 }
 
 // A FunctionCall is a call of a CFunction, while the C function runs. nts is
-// the NULL TERMINATION of the SQL-environment. result is set by VSQLSetResult,
-// and err is the exception condition that the call raises if the C function
-// returns SQL_ERROR.
+// the NULL TERMINATION of the SQL-environment. VSQLSetResult sets result. err
+// is the exception condition that the call raises if the C function returns
+// SQL_ERROR.
 @[heap]
 struct FunctionCall {
 	args        []vsql.Value
@@ -54,10 +60,9 @@ mut:
 	diag   Diagnostics
 }
 
-// The calls that are running, by their handles. They're protected by
-// function_calls_mutex rather than the registry, since the routine that
-// executes the statement doesn't hold the registry while the C function runs
-// (see release).
+// The calls that run now, by their handles. function_calls_mutex protects them,
+// not the registry. The routine that executes the statement does not hold the
+// registry while the C function runs (see release).
 __global function_calls = map[i64]&FunctionCall{}
 __global function_calls_mutex = sync.new_mutex()
 __global last_function_call = i64(0)
@@ -129,8 +134,8 @@ fn call_function(f &CFunction, args []vsql.Value) !vsql.Value {
 	return routine_error(call.err)
 }
 
-// new_routine_handle is a handle for a function call or a table read that isn't used
-// by another one. function_calls_mutex must be locked.
+// new_routine_handle is a handle for a function call or a table read that no
+// other call or read uses. The caller must lock function_calls_mutex.
 fn new_routine_handle() i64 {
 	for {
 		last_function_call = if last_function_call >= max_i32 { 1 } else { last_function_call + 1 }
@@ -143,16 +148,16 @@ fn new_routine_handle() i64 {
 }
 
 // routine_error is the error that the statement fails with when a C function
-// returns SQL_ERROR, which is the exception condition it raised. If it didn't
-// raise one with VSQLSetError (or a VSQL routine that failed), it's an external
-// routine exception.
+// returns SQL_ERROR, which is the exception condition it raised. If the C
+// function did not raise one with VSQLSetError (or a VSQL routine that failed),
+// it is an external routine exception.
 fn routine_error(err IError) IError {
 	if err is none {
 		return error_with_code('external routine exception', vsql.sqlstate_to_int('38000'))
 	}
 
-	// The error is raised by the statement, which gets the SQLSTATE from its
-	// code (see Diagnostics.error).
+	// The statement raises the error, and gets the SQLSTATE from its code (see
+	// Diagnostics.error).
 	if err is CLIError {
 		return error_with_code(err.message, vsql.sqlstate_to_int(err.sqlstate))
 	}
@@ -173,7 +178,7 @@ fn function_connection(h i64) !(&vsql.Connection, bool) {
 	return conn, null_termination(dbc.env)
 }
 
-// find_call is the call that's running with the handle, or none.
+// find_call is the call that runs now with the handle, or none.
 fn find_call(h SQLInteger) ?&FunctionCall {
 	function_calls_mutex.lock()
 	defer {
@@ -240,8 +245,8 @@ fn get_argument(mut call FunctionCall, argument_number i16, target_type i16, tar
 
 	tv := cast_to_host_type(mut call.conn, value, value.typ.typ, typ)!
 
-	// A string that doesn't fit is truncated with a warning, and its length
-	// is set, so it can be retrieved again with a larger buffer.
+	// A string that does not fit is truncated with a warning. Its length is set
+	// to the whole length, so you can retrieve it again with a larger buffer.
 	if typ == .is_varchar {
 		retrieve_string(mut call.diag, call.nts, unsafe { &char(target_value) }, tv.string_value(),
 			buffer_length, str_len_or_ind, int(sizeof(SQLInteger)))!
@@ -321,8 +326,8 @@ fn vsql_set_result(call_handle SQLInteger, value_type i16, value voidptr, str_le
 	return set_result(mut call, value_type, value, i64(str_len_or_ind)) or { call.fail(err) }
 }
 
-// set_result sets the result to the value of a host variable, which is CAST
-// to the return type, in the same way as a dynamic parameter (see
+// set_result sets the result to the value of a host variable. It casts the
+// value to the return type, in the same way as a dynamic parameter (see
 // BindParameter).
 fn set_result(mut call FunctionCall, value_type i16, value voidptr, str_len_or_ind i64) !i16 {
 	if str_len_or_ind == sql_null_data {
@@ -359,8 +364,8 @@ fn vsql_set_error(handle SQLInteger, sqlstate &char, message &char, message_leng
 	return sql_success
 }
 
-// routine_exception is the SQLSTATE and message of an exception condition
-// that's raised by a C function, which can't be in the classes of successful
+// routine_exception is the SQLSTATE and message of an exception condition that
+// a C function raises. The SQLSTATE cannot be in the classes of successful
 // completion (00), warning (01) or no data (02).
 fn routine_exception(sqlstate &char, message &char, message_length i64) !(string, string) {
 	if sqlstate == unsafe { nil } {

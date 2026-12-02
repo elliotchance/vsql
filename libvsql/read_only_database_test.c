@@ -1,8 +1,8 @@
 #include "test.h"
 
-/* Each statement runs in an SQL-transaction, which doesn't lock or change the
- * file until a statement changes something (#672). So a file that needs a
- * newer version of vsql to be changed can still be queried. */
+/* Each statement runs in an SQL-transaction, which does not lock or change the
+ * file until a statement changes something (#672). Thus, you can query a file
+ * that needs a newer version of vsql for changes. */
 UTEST_F(env, read_only_database_query) {
   SQLHSTMT stmt;
   FILE *f;
@@ -20,9 +20,9 @@ UTEST_F(env, read_only_database_query) {
   ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
   ASSERT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
 
-  /* Connecting again copies the log into the file, so that the log doesn't
-   * put the header back. Then the write version (at offset 10) is made newer
-   * than this version of vsql. */
+  /* A new connection copies the log into the file, so that the log does not
+   * put the header back. Then, the test makes the write version (at offset 10)
+   * newer than this version of vsql. */
   ASSERT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)"libvsql_read_only.vsql",
                        SQL_NTS, NULL, 0, NULL, 0),
             SQL_SUCCESS);

@@ -2,10 +2,14 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.54, SetConnectAttr
 //
-// Set the value of an SQL-connection attribute.
+// This file contains SetConnectAttr, which sets an attribute of an
+// SQL-connection.
 //
-// The concept is described by ISO/IEC 9075-3:2003, 4.4.5, Connection
-// attributes. POPULATE IPD is always True, and can't be set.
+// The concept is in:
+//
+// ISO/IEC 9075-3:2003, 4.4.5, Connection attributes
+//
+// POPULATE IPD is always True, and you cannot set it.
 
 @[export: 'SQLSetConnectAttr']
 fn sql_set_connect_attr(connection_handle SQLInteger, attribute SQLInteger, value voidptr, string_length SQLInteger) i16 {
@@ -33,8 +37,8 @@ fn sql_set_connect_attr(connection_handle SQLInteger, attribute SQLInteger, valu
 	}
 
 	// ISO/IEC 9075-3:2003, 6.54, SetConnectAttr, General Rules, 2 and 3: the
-	// attribute must be one of the codes in Table 16 that can be set (so not
-	// POPULATE IPD).
+	// attribute must be one of the codes in Table 16 that you can set (thus,
+	// not POPULATE IPD).
 	if attribute != sql_attr_savepoint_name {
 		return dbc.diag.error(cli_error('HY092', 'invalid attribute identifier'))
 	}

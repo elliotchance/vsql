@@ -1,7 +1,7 @@
 /*
  * test_binary_main.c tests BINARY(L) and BINARY VARYING(L) host parameters. A
- * BINARY(L) is a char array of L octets, and a BINARY VARYING(L) is a struct
- * with a length portion and a data portion of L octets.
+ * BINARY(L) is a char array of L octets. A BINARY VARYING(L) is a struct with
+ * a length portion and a data portion of L octets.
  *
  * ISO/IEC 9075-2:2023, 9.1, Retrieval assignment, General Rules, 7.h to 7.l
  * ISO/IEC 9075-2:2023, 9.3, Passing a value from a host language to the
@@ -137,7 +137,7 @@ static void descriptors(void) {
   get_out_char(sqlstate, c);
   expect("GET DATA of BINARY(3) into CHAR(3)", sqlstate, "22005");
 
-  /* A value that's longer than LENGTH is cut, with a warning. */
+  /* A value that is longer than LENGTH is cut, with a warning. */
   length = 1;
   set_out_varbinary(sqlstate, &length);
   execute_s(sqlstate);
@@ -146,7 +146,7 @@ static void descriptors(void) {
   check("length of cut DATA", (long)out.data_length, 1);
   check("RETURNED_LENGTH of cut DATA", returned, 1);
 
-  /* A LENGTH of 0 isn't valid. */
+  /* A LENGTH of 0 is not valid. */
   length = 0;
   set_in_length(sqlstate, &length);
   execute_s(sqlstate);
@@ -171,7 +171,7 @@ int main(void) {
   create_t(sqlstate);
   expect("CREATE TABLE", sqlstate, "00000");
 
-  /* A BINARY(L) is all L octets (including X'00'), and a BINARY VARYING(L)
+  /* A BINARY(L) is all L octets (also X'00'), and a BINARY VARYING(L)
    * is the first hvn_length octets of its data. */
   id = 1;
   memcpy(b, "\x01\x00\x02\x00", 4);
@@ -200,7 +200,7 @@ int main(void) {
   check_octets("VARBINARY(6)", v.v_data, "\xca\xfe\x00", 3);
   check("indicator of VARBINARY(6)", vi, 0);
 
-  /* A value that's too long is truncated (with a warning), and the indicator
+  /* A value that is too long is truncated (with a warning), and the indicator
    * is its length in octets. */
   select_short(sqlstate, &id, b2, &bi, &v3, &vi);
   expect("SELECT short", sqlstate, "01004");
@@ -218,7 +218,7 @@ int main(void) {
   select_no_indicator(sqlstate, &id, &v);
   expect("SELECT NULL without an indicator", sqlstate, "22002");
 
-  /* A character string isn't a binary string. */
+  /* A character string is not a binary string. */
   select_char(sqlstate, b);
   expect("SELECT 'a'", sqlstate, "07006");
 

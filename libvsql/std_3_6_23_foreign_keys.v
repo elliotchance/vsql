@@ -2,20 +2,19 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.23, ForeignKeys
 //
-// Return a result set that contains information about foreign keys either in or
-// referencing a single specified table stored in the Information Schema of the
-// connected data source.
+// This file contains ForeignKeys, which returns a result set that describes
+// foreign keys, from the INFORMATION_SCHEMA.
 //
 // With a PKTableName, the result set is the foreign keys that reference the
-// primary key of the table. With an FKTableName, it's the foreign keys of the
-// table (that reference a primary or unique key). With both, it's the foreign
+// primary key of the table. With an FKTableName, it is the foreign keys of the
+// table (that reference a primary or unique key). With both, it is the foreign
 // keys of the FKTableName that reference the primary or unique keys of the
-// PKTableName, and with neither, it's every foreign key. Both are
-// implementation-defined (General Rules, 7.c), and General Rules 7 doesn't
-// have a case for neither.
+// PKTableName. With neither, it is all of the foreign keys. The standard lets
+// each implementation decide these two cases (General Rules, 7.c), and General
+// Rules 7 does not have a case for neither.
 //
 // With a PKTableName, the predicate is on the UK_ columns. General Rules
-// 7.b.xix says the FK_ columns, which can't be right, since they're the
+// 7.b.xix says the FK_ columns, which cannot be right, since they are the
 // columns of the other tables.
 
 // Codes from Table 26, "Miscellaneous codes used in CLI".
@@ -44,8 +43,7 @@ fn sql_foreign_keys(statement_handle SQLInteger, pk_catalog_name &char, name_len
 }
 
 fn foreign_keys(mut stmt Stmt, names []&char, lengths []i16) !i16 {
-	// - 2. If an open cursor is associated with S, then an exception condition
-	// is raised: invalid cursor state.
+	// - 2. S must not have an open cursor (24000, invalid cursor state).
 	if stmt.cursor != none {
 		return cli_error('24000', 'invalid cursor state')
 	}
@@ -54,8 +52,8 @@ fn foreign_keys(mut stmt Stmt, names []&char, lengths []i16) !i16 {
 	pk_given := catalog_arg(names[2], lengths[2])!.value != ''
 	fk_given := catalog_arg(names[5], lengths[5])!.value != ''
 
-	// - 7.a.xii, 7.b.xiv. With METADATA ID, the names of the given table can't be
-	// null pointers.
+	// - 7.a.xii, 7.b.xiv. With METADATA ID, the names of the given table cannot
+	//   be null pointers.
 	if pk_given {
 		check_metadata_id_args(stmt, names[..3])!
 	}
@@ -82,8 +80,8 @@ fn foreign_keys(mut stmt Stmt, names []&char, lengths []i16) !i16 {
 			name_predicate(stmt, 'FK_TABLE_NAME', args[5], false)
 	}
 
-	// - 7.a.xix, 7.a.xx. ExecDirect is implicitly invoked. The rows of each
-	// foreign key are together.
+	// - 7.a.xix, 7.a.xx. ForeignKeys calls ExecDirect implicitly with the
+	//   query. The rows of each foreign key are together.
 	return exec_direct_text(mut stmt, 'SELECT * FROM ${foreign_keys_query()} WHERE ${pred}1 = 1 ORDER BY FK_TABLE_CAT, FK_TABLE_SCHEM, FK_TABLE_NAME, FK_NAME, ORDINAL_POSITION')
 }
 

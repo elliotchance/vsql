@@ -33,10 +33,10 @@ UTEST_F(db, 6_38_get_info_string) {
   EXPECT_EQ(value[5], '.');
 }
 
-/* vsql's own items (IDs from 11000) are read the same way. An item without a
- * value is an empty string, such as the BUILD VERSION of a build that isn't a
- * release, or 0 for a SMALLINT. CI tests the release build of a tag, which has
- * the tag as its BUILD VERSION (see set_version.sh). */
+/* SQLGetInfo reads the items of vsql (IDs from 11000) in the same way. An item
+ * without a value is an empty string, or 0 for a SMALLINT. An example is the
+ * BUILD VERSION of a build that is not a release. CI tests the release build
+ * of a tag, which has the tag as its BUILD VERSION (see set_version.sh). */
 UTEST_F(db, 6_38_get_info_vsql) {
   SQLCHAR value[100];
   SQLSMALLINT version = -1;
@@ -153,8 +153,8 @@ UTEST_F(env, 6_38_get_info_not_connected) {
 }
 
 /* The sizes and the implementation information are the rows of the SQL_SIZING
- * and SQL_IMPLEMENTATION_INFO views, with the same answers as before they were
- * read from the views. */
+ * and SQL_IMPLEMENTATION_INFO views. The answers are the same as before
+ * SQLGetInfo read them from the views. */
 UTEST_F(db, 6_38_get_info_views) {
   static const struct {
     SQLSMALLINT code;
@@ -217,13 +217,13 @@ UTEST_F(db, 6_38_get_info_views) {
             SQL_SUCCESS);
   EXPECT_EQ(integer, SQL_TRANSACTION_SERIALIZABLE);
 
-  /* The sizing items that SQL/CLI doesn't have an information type for aren't
+  /* The sizing items that SQL/CLI does not have an information type for are not
    * one. */
   EXPECT_EQ(SQLGetInfo(utest_fixture->dbc, 25000, &integer, 0, NULL),
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY096");
 
-  /* The views are read without an implicit ExecDirect, so there's still no
+  /* The views are read without an implicit ExecDirect, so there is still no
    * SQL-transaction. */
   EXPECT_EQ(
       diag_int(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_DIAG_TRANSACTION_ACTIVE),

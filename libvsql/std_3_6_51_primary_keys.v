@@ -2,9 +2,8 @@ module main
 
 // ISO/IEC 9075-3:2003, 6.51, PrimaryKeys
 //
-// Return a result set that contains a list of the column names that comprise
-// the primary key for a single specified table stored in the information
-// schemas of the connected data source.
+// This file contains PrimaryKeys, which returns a result set with the columns
+// of the primary key of a table, from the INFORMATION_SCHEMA.
 
 // primary_keys_query is PRIMARY_KEYS_QUERY (General Rules 5 to 10).
 const primary_keys_query = "(SELECT
@@ -36,13 +35,13 @@ fn sql_primary_keys(statement_handle SQLInteger, catalog_name &char, name_length
 }
 
 fn primary_keys(mut stmt Stmt, catalog_name &char, name_length1 i16, schema_name &char, name_length2 i16, table_name &char, name_length3 i16) !i16 {
-	// - 2. If an open cursor is associated with S, then an exception condition
-	// is raised: invalid cursor state.
+	// - 2. S must not have an open cursor (24000, invalid cursor state).
 	if stmt.cursor != none {
 		return cli_error('24000', 'invalid cursor state')
 	}
 
-	// - 13, 14. The null pointers. The table must be given (it's not a pattern).
+	// - 13, 14. The null pointers. The table is necessary (it is not a
+	//   pattern).
 	check_metadata_id_args(stmt, [catalog_name, schema_name])!
 	check_table_name_arg(table_name)!
 
@@ -51,7 +50,7 @@ fn primary_keys(mut stmt Stmt, catalog_name &char, name_length1 i16, schema_name
 	sch := catalog_arg(schema_name, name_length2)!
 	tbl := catalog_arg(table_name, name_length3)!
 
-	// - 19 to 22. ExecDirect is implicitly invoked.
+	// - 19 to 22. PrimaryKeys calls ExecDirect implicitly with the query.
 	pred := name_predicate(stmt, 'TABLE_CAT', cat, false) +
 		name_predicate(stmt, 'TABLE_SCHEM', sch, false) +
 		name_predicate(stmt, 'TABLE_NAME', tbl, false)

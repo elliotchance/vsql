@@ -4,8 +4,9 @@
 
 #define ACTIVE(dbc) diag_int(SQL_HANDLE_DBC, dbc, SQL_DIAG_TRANSACTION_ACTIVE)
 
-/* Implicit set connection is applied before the InfoType is checked and the
- * value is selected, and after checking that the connection is established. */
+/* SQLGetSessionInfo applies the rules of implicit set connection after it
+ * makes sure that the connection is established. It applies them before it
+ * examines the InfoType and selects the value. */
 UTEST_F(db, 6_42_get_session_info_implicit_set_connection) {
   SQLHDBC dbc2, dbc3;
   SQLCHAR value[32];

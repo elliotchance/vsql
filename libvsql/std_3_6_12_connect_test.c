@@ -24,7 +24,7 @@ UTEST_F(env, 6_12_connect_name_too_long) {
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY090");
 }
 
-/* The DEFAULT server can't have a user name. */
+/* The DEFAULT server cannot have a user name. */
 UTEST_F(env, 6_12_connect_default_with_user_name) {
   EXPECT_EQ(SQLConnect(utest_fixture->dbc, NULL, 0, (SQLCHAR *)"bob", SQL_NTS,
                        NULL, 0),
@@ -59,7 +59,7 @@ UTEST_F(env, 6_12_connect_second_default) {
   EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_DBC, dbc2), SQL_SUCCESS);
 }
 
-/* A file that can't be opened can't be connected to. */
+/* SQLConnect fails if it cannot open the file. */
 UTEST_F(env, 6_12_connect_unable) {
   EXPECT_EQ(SQLConnect(utest_fixture->dbc,
                        (SQLCHAR *)"/nonexistent-vsql-dir/x.vsql", SQL_NTS, NULL,

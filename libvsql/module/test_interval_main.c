@@ -1,8 +1,9 @@
 /*
  * test_interval_main.c tests intervals in SQL descriptor areas. An interval
- * is TYPE 10 (INTERVAL), with its DATETIME_INTERVAL_CODE (Table 32), its
- * leading field precision in DATETIME_INTERVAL_PRECISION, its fractional
- * seconds precision in PRECISION and its length in positions in LENGTH. An
+ * is TYPE 10 (INTERVAL), with its DATETIME_INTERVAL_CODE (Table 32). Its
+ * leading field precision is in DATETIME_INTERVAL_PRECISION, its fractional
+ * seconds precision is in PRECISION, and its length in positions is in
+ * LENGTH. An
  * interval has no C data type, so its DATA is a character string.
  *
  * ISO/IEC 9075-2:2023, 20.1, Description of SQL descriptor areas, Syntax
@@ -43,7 +44,7 @@ static void check(const char *what, long got, long expected) {
   }
 }
 
-/* check_string checks a string that's padded with spaces. */
+/* check_string checks a string that is padded with spaces. */
 static void check_string(const char *what, const char *got,
                          const char *expected) {
   size_t n = strlen(expected);

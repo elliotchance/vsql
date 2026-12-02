@@ -1,4 +1,4 @@
-// dump_compat.v writes a dump that can be loaded by another database. See
+// dump_compat.v writes a dump that another database can load. See
 // DumpOptions.compat and "vsql out -compat".
 
 module vsql
@@ -19,11 +19,12 @@ pub enum DumpCompat {
 const dump_compat_keywords = ['AND', 'BETWEEN', 'FALSE', 'IN', 'IS', 'LIKE', 'NOT', 'NULL', 'OR',
 	'TRUE', 'ABS', 'COALESCE', 'LOWER', 'NULLIF', 'UPPER']
 
-// compat_name is the name of a schema, table, column or constraint. A name that
-// wasn't delimited is stored in upper case, but it's lower case in the other
-// databases (or at least that's how it's usually written), so that "SELECT *
-// FROM foo" still works. It's always delimited because it might be a reserved
-// word there. MySQL understands this because of ANSI_QUOTES, see dump_compat.
+// compat_name is the name of a schema, table, column or constraint. vsql stores
+// a name that was not delimited in upper case. The other databases usually use
+// lower case, so compat_name writes it in lower case, and "SELECT * FROM foo"
+// still works. The name is always delimited, because it can be a reserved word
+// in the other database. MySQL reads the double quotes because of ANSI_QUOTES
+// (see dump_compat).
 fn compat_name(name string) string {
 	return delimit_identifier(if name == name.to_upper() && is_regular_identifier(name) {
 		name.to_lower()
@@ -32,14 +33,17 @@ fn compat_name(name string) string {
 	})
 }
 
-// compat_comment is a line of the output about something that couldn't be kept.
+// compat_comment is a line of the output about something that the output
+// cannot keep. It replaces each line break with a space, so that the comment
+// does not end early.
 fn compat_comment(comment string) string {
 	return '-- ${comment.replace_each(['\r', ' ', '\n', ' '])}'
 }
 
-// table_sql is the name of a table or sequence. PUBLIC is the default schema of
-// the connection that's loading the file. SQLite doesn't have schemas (ATTACH
-// isn't kept with the file), so the schema becomes part of the name.
+// table_sql is the name of a table or sequence. A name in PUBLIC has no schema,
+// so it goes into the default schema of the connection that loads the output.
+// SQLite has no schemas (the file does not keep an ATTACH), so the schema
+// becomes part of the name.
 fn (c DumpCompat) table_sql(name Identifier) string {
 	if name.schema_name in ['', 'PUBLIC'] {
 		return compat_name(name.entity_name)
@@ -51,9 +55,9 @@ fn (c DumpCompat) table_sql(name Identifier) string {
 	return '${compat_name(name.schema_name)}.${compat_name(name.entity_name)}'
 }
 
-// type_sql is the closest type of the database. Types are shown in the table of
-// "vsql out" in docs/cli.rst. A length in OCTETS (T062) is a length in
-// characters, since the other databases don't have it.
+// type_sql is the nearest type of the database. The table in docs/cli-out.rst
+// shows the types. A length in OCTETS (T062) becomes a length in characters,
+// because the other databases do not have OCTETS.
 fn (c DumpCompat) type_sql(typ Type) string {
 	t := Type{
 		...typ
@@ -71,8 +75,8 @@ fn (c DumpCompat) type_sql(typ Type) string {
 		.mysql {
 			match t.typ {
 				.is_character, .is_varchar {
-					// A long VARCHAR is limited by the size of the row, and CHAR is limited
-					// to 255.
+					// The size of the row limits a long VARCHAR, and the limit
+					// of CHAR is 255.
 					if (t.size == 0 && t.typ == .is_varchar) || t.size > 768 {
 						'LONGTEXT'
 					} else if t.typ == .is_character && t.size <= 255 {
@@ -92,7 +96,7 @@ fn (c DumpCompat) type_sql(typ Type) string {
 				.is_time_without_time_zone {
 					'TIME(${t.size})'
 				}
-				// There's no type for this, so that the offset isn't lost.
+				// MySQL has no TIME WITH TIME ZONE. A VARCHAR keeps the offset.
 				.is_time_with_time_zone {
 					'VARCHAR(30)'
 				}
@@ -111,16 +115,16 @@ fn (c DumpCompat) type_sql(typ Type) string {
 	}
 }
 
-// string_sql is a literal that might be a string. A backslash in MySQL is an
-// escape. NO_BACKSLASH_ESCAPES can't be used because MySQL reads a DEFAULT with
-// a quote in it back as if it wasn't set.
+// string_sql is a literal that can be a string. In MySQL, a backslash is an
+// escape, so string_sql doubles it. The output cannot use NO_BACKSLASH_ESCAPES,
+// because then MySQL reads back a DEFAULT that has a quote as no DEFAULT.
 fn (c DumpCompat) string_sql(literal string) string {
 	return if c == .mysql { literal.replace('\\', '\\\\') } else { literal }
 }
 
 // literal_sql is a value in a statement. PostgreSQL ignores the offset of a
-// TIMESTAMP '...' literal, so it needs to know it has one. MySQL and SQLite take
-// a string.
+// TIMESTAMP '...' literal, so the literal of a type WITH TIME ZONE says so.
+// For MySQL and SQLite, a datetime is only the string.
 fn (c DumpCompat) literal_sql(v Value) string {
 	literal := v.literal()
 	if v.is_null || !v.typ.typ.is_datetime() {
@@ -139,8 +143,8 @@ fn (c DumpCompat) literal_sql(v Value) string {
 	}
 }
 
-// default_sql is the expression of a DEFAULT, or none if the database doesn't
-// have one that's the same.
+// default_sql is the expression of a DEFAULT, or none if the database does not
+// have an expression that is the same.
 fn (c DumpCompat) default_sql(option DefaultOption) ?string {
 	sql_text := match option {
 		Value {
@@ -177,13 +181,14 @@ fn (c DumpCompat) default_sql(option DefaultOption) ?string {
 		}
 	}
 
-	// A LONGTEXT or a function can only be a DEFAULT in parentheses.
+	// In MySQL, a DEFAULT of a LONGTEXT or a function must be in parentheses.
 	return if c == .mysql { '(${sql_text})' } else { sql_text }
 }
 
 // expression_sql is the expression of a CHECK or generated column for the
-// other databases, or none if there's anything in it that might not work, or
-// not be the same, such as most functions or the division of integers.
+// other databases. It is none if the expression has a part that can fail or
+// give a different result. Examples are most functions and the division of
+// integers.
 fn (c DumpCompat) expression_sql(expr string, columns []string) ?string {
 	mut result := []u8{}
 	mut i := 0
@@ -237,8 +242,9 @@ fn (c DumpCompat) expression_sql(expr string, columns []string) ?string {
 	return result.bytestr()
 }
 
-// characteristics_sql is what's kept of the characteristics of a UNIQUE or
-// FOREIGN KEY. Only PostgreSQL has them all.
+// characteristics_sql is the part of the characteristics of a UNIQUE or
+// FOREIGN KEY that the output keeps. Only PostgreSQL has all of them, so the
+// other databases get none.
 fn (c DumpCompat) characteristics_sql(characteristics ConstraintCharacteristics) string {
 	return if c == .postgresql { characteristics.str() } else { '' }
 }
@@ -257,22 +263,22 @@ fn (c DumpCompat) is_kept_identity(table Table, col Column) bool {
 		&& (c == .mysql || table.primary_key == [col.name.sub_entity_name])
 }
 
-// is_kept_generated is whether the generated column is still generated. If it's
-// not, it's a normal column, and the rows have its values.
+// is_kept_generated is whether the generated column is still generated. If not,
+// it is a normal column, and the rows have its values.
 fn (c DumpCompat) is_kept_generated(table Table, col Column) bool {
 	generated := col.generated or { return false }
 
 	return c.expression_sql(generated.expr.pstr(map[string]Value{}), table.column_names()) != none
 }
 
-// compat_constraint_name is the CONSTRAINT clause (followed by a space) of a constraint
-// that has a name of its own.
+// compat_constraint_name is the CONSTRAINT clause (followed by a space) of a
+// constraint that has a name of its own, or an empty string.
 fn compat_constraint_name(name string, default_name string) string {
 	return if name == default_name { '' } else { 'CONSTRAINT ${compat_name(name)} ' }
 }
 
-// foreign_key_sql is the FOREIGN KEY, with its name. InnoDB doesn't have SET
-// DEFAULT, so it's the same as if it wasn't given.
+// foreign_key_sql is the FOREIGN KEY, with its name. InnoDB has no SET DEFAULT,
+// so for MySQL the output leaves out that rule (which then is NO ACTION).
 fn (c DumpCompat) foreign_key_sql(key ForeignKey) string {
 	mut s := 'CONSTRAINT ${compat_name(key.name)} FOREIGN KEY (${key.columns.map(compat_name(it)).join(', ')}) REFERENCES ${c.table_sql(key.referenced_table)} (${key.referenced_columns.map(compat_name(it)).join(', ')})'
 	if key.update_rule != '' && !(c == .mysql && key.update_rule == 'SET DEFAULT') {
@@ -286,7 +292,7 @@ fn (c DumpCompat) foreign_key_sql(key ForeignKey) string {
 }
 
 // create_table_sql is the lines of the CREATE TABLE, after a comment for each
-// thing that couldn't be kept. SQLite can't add a FOREIGN KEY later, so
+// thing that the output cannot keep. SQLite cannot add a FOREIGN KEY later, so
 // foreign_keys are part of the definition.
 fn (c DumpCompat) create_table_sql(table Table, foreign_keys []ForeignKey) []string {
 	columns := table.column_names()
@@ -315,7 +321,8 @@ fn (c DumpCompat) create_table_sql(table Table, foreign_keys []ForeignKey) []str
 			if !c.is_kept_identity(table, col) {
 				comments << 'The identity column ${compat_name(name)} is a normal column.'
 			} else if c == .postgresql {
-				// An identity column can't be a DECIMAL or NUMERIC.
+				// In PostgreSQL, an identity column cannot be a DECIMAL or
+				// NUMERIC.
 				if col.typ.typ in [.is_decimal, .is_numeric] {
 					column_type = 'BIGINT'
 				}
@@ -323,7 +330,8 @@ fn (c DumpCompat) create_table_sql(table Table, foreign_keys []ForeignKey) []str
 			} else if c == .mysql {
 				clauses += ' AUTO_INCREMENT'
 			} else {
-				// It's only AUTOINCREMENT if the type is exactly INTEGER.
+				// SQLite uses AUTOINCREMENT only when the type is exactly
+				// INTEGER.
 				column_type = 'INTEGER'
 				clauses += ' PRIMARY KEY AUTOINCREMENT'
 			}
@@ -372,13 +380,14 @@ fn (c DumpCompat) create_table_sql(table Table, foreign_keys []ForeignKey) []str
 	return lines
 }
 
-// create_index_sql is the CREATE INDEX of an index of table, or a comment if it
-// can't be kept. An index is always in the schema of its table, so the name
-// isn't qualified, except that SQLite has no schemas (see table_sql).
+// create_index_sql is the CREATE INDEX of an index of table, or a comment if
+// the output cannot keep it. An index is always in the schema of its table, so
+// the name has no schema. SQLite has no schemas, so there the name has the
+// schema as part of it (see table_sql).
 fn (c DumpCompat) create_index_sql(table Table, index Index) string {
 	if c == .mysql {
-		// InnoDB can't index a LONGTEXT, and the key can be up to 3072 bytes (a
-		// character can be up to 4 bytes).
+		// InnoDB cannot index a LONGTEXT, and the maximum size of the key is
+		// 3072 bytes (the maximum size of a character is 4 bytes).
 		mut size := 0
 		for column in index.columns {
 			typ := (table.column(column.name) or { Column{} }).typ
@@ -413,7 +422,7 @@ fn (c DumpCompat) create_index_sql(table Table, index Index) string {
 }
 
 // identity_restart_sql is the statements that make the identity column continue
-// from next_value, because inserting the rows doesn't move it.
+// from next_value. They are necessary because the INSERTs do not move it.
 fn (c DumpCompat) identity_restart_sql(table Table, column Column, next_value i64) []string {
 	name := c.table_sql(table.name)
 	return match c {
@@ -431,22 +440,25 @@ fn (c DumpCompat) identity_restart_sql(table Table, column Column, next_value i6
 	}
 }
 
-// dump_compat is Connection.dump for another database. It's the same order, but
-// what the database doesn't have is left out with a comment. See the section
-// on -compat in docs/cli.rst.
+// dump_compat is Connection.dump for another database. A comment replaces each
+// thing that the database does not have. The tables are in the order of their
+// names (not dump_order), because all of the FOREIGN KEYs come after the rows
+// (or, in SQLite, the check of foreign keys is off). See "Loading into another
+// database" in docs/cli-out.rst.
 fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, selection DumpFilter, options DumpOptions) ! {
 	c := options.compat
 	mut catalog := conn.catalog()
 	mut foreign_keys := []string{}
 
 	if c == .sqlite3 {
-		// The rows of a table can come before the table they reference. This
-		// doesn't do anything inside of a transaction.
+		// The rows of a table can come before the table that they reference.
+		// SQLite ignores this PRAGMA in a transaction, so it comes before
+		// BEGIN TRANSACTION.
 		write_line(mut w, 'PRAGMA foreign_keys = OFF;')!
 	}
 	if c == .mysql {
-		// These only last for the connection. A datetime that has an offset is
-		// stored as UTC.
+		// These settings are only for the connection. MySQL stores a datetime
+		// that has an offset as UTC.
 		write_line(mut w, "SET SESSION sql_mode = 'ANSI_QUOTES,NO_AUTO_VALUE_ON_ZERO,PIPES_AS_CONCAT,STRICT_ALL_TABLES';")!
 		write_line(mut w, "SET SESSION time_zone = '+00:00';")!
 	}
@@ -588,9 +600,10 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 }
 
 // output_compat_definition is output_definition for a definition in another SQL
-// dialect. Its expressions are printed by vsql (see DumpCompat.expression_sql),
-// including the ones in its comments, which also leave out the schema, so the
-// text can be scanned for the names.
+// dialect. vsql prints its expressions (see DumpCompat.expression_sql). Thus, a
+// qualified column name always has one of the forms in prefixes, and a scan of
+// the text finds it. This also removes the schema from the expressions in the
+// comments of the definition.
 fn (o DumpOptions) output_compat_definition(definition string, name Identifier) string {
 	if !o.no_schema {
 		return definition

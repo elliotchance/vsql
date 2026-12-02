@@ -1,6 +1,6 @@
 module vsql
 
-// dump_test.v tests dumping a database with DumpOptions (see "vsql out").
+// dump_test.v tests Connection.dump with DumpOptions (see "vsql out").
 
 import os
 import strings
@@ -49,8 +49,8 @@ fn test_dump_compat() {
 		assert !rows.contains('ADD CONSTRAINT')
 	}
 
-	// A generated column that isn't kept has its values in the rows, and one that
-	// is doesn't.
+	// The rows have the values of a generated column that is not kept, but not
+	// of a generated column that is kept.
 	mut sb := strings.new_builder(1024)
 	db.dump(mut sb, compat: .postgresql, include: ['public.types'])!
 	assert sb.str().contains('INSERT INTO "types" ("i", "b", "si", "bi", "r", "d", "c", "c2", "c2_more", "vc", "lv", "de", "n", "dt", "t", "tz", "ts", "tstz", "g2", "cat", "sch") OVERRIDING SYSTEM VALUE VALUES')
@@ -67,7 +67,7 @@ fn test_dump_compat() {
 	db.dump(mut schema, compat: .postgresql, include: ['nothing.*'])!
 	assert schema.str() == 'CREATE SCHEMA "nothing";\n\n'
 
-	// Anything that isn't known to be the same is left out.
+	// The output leaves out each expression that is possibly not the same.
 	columns := ['X', 'y z']
 	assert DumpCompat.postgresql.expression_sql('X > 1.5e-3 AND "y z" = \'a\\b\'', columns)? == '"x" > 1.5e-3 AND "y z" = \'a\\b\''
 	assert DumpCompat.mysql.expression_sql("X = 'a\\b'", columns)? == '"x" = \'a\\\\b\''
@@ -75,9 +75,10 @@ fn test_dump_compat() {
 	assert DumpCompat.mysql.expression_sql('NOPE(X)', columns) == none
 	assert DumpCompat.mysql.expression_sql('"other" > 1', columns) == none
 
-	// A comment can't end early because of the name in it.
+	// A line break in a name cannot end a comment early.
 	assert compat_comment('a\nb\rc') == '-- a b c'
-	// A name that wasn't delimited is lower case, and one that was stays the same.
+	// A name that was not delimited becomes lower case, and a delimited name
+	// stays the same.
 	assert compat_name('FOO') == '"foo"'
 	assert compat_name('Foo') == '"Foo"'
 	assert compat_name('FOO BAR') == '"FOO BAR"'
@@ -105,8 +106,8 @@ fn test_dump_data_and_schema_only() {
 	assert schema_sql.contains('CREATE SEQUENCE "FOO"."SEQ1"')
 	assert schema_sql.contains('CREATE TABLE "FOO"."PARENT"')
 	assert schema_sql.contains('CONSTRAINT "FK1" FOREIGN KEY')
-	// A table that references itself has its FOREIGN KEY in its CREATE TABLE when
-	// there are no rows.
+	// A table that references itself has its FOREIGN KEY in its CREATE TABLE
+	// when there are no rows.
 	assert schema_sql.contains('  FOREIGN KEY ("BOSS") REFERENCES "FOO"."EMP" ("ID")')
 	assert !schema_sql.contains('ALTER TABLE')
 	assert !schema_sql.contains('INSERT')
@@ -120,7 +121,7 @@ fn test_dump_data_and_schema_only() {
 	assert !data_sql.contains('CREATE')
 	assert !data_sql.contains('ADD CONSTRAINT')
 
-	// Loading both in that order is the same as loading the whole dump.
+	// To load the two in that order is the same as to load the full dump.
 	mut copy := open(':memory:')!
 	for stmt in split_statements(schema_sql) {
 		copy.query(stmt)!
@@ -178,7 +179,7 @@ fn test_dump_no_schema() {
 	assert output.contains("GENERATED ALWAYS AS (parent.x /* it's */ + 1)")
 	assert output.contains("DEFAULT 'FOO.PARENT.X'")
 
-	// It can be loaded into a schema that's named differently.
+	// You can load it into a schema that has a different name.
 	mut copy := open(':memory:')!
 	for stmt in split_statements(output) {
 		copy.query(stmt)!
@@ -215,7 +216,7 @@ fn test_dump_options() {
 	// The parent comes first, so the FOREIGN KEY is part of the CREATE TABLE of
 	// the child.
 	assert dump_with(mut db)! == [schema_foo, seq1, parent, child, schema_nothing, baz]
-	// "*.*" is the same as leaving it out.
+	// "*.*" is the same as no include.
 	assert dump_with(mut db, include: ['*.*'])! == [schema_foo, seq1, parent, child, schema_nothing,
 		baz]
 	// Case is ignored, and an object can be any type.
@@ -223,16 +224,17 @@ fn test_dump_options() {
 	assert dump_with(mut db, include: ['FOO.SEQ?'])! == [schema_foo, seq1]
 	assert dump_with(mut db, include: ['foo.fk*'])! == [schema_foo, fk1]
 	assert dump_with(mut db, include: ['public.*', 'foo.child'])! == [schema_foo, child, baz]
-	// The FOREIGN KEY is added at the end when the table that it references isn't
-	// in the output.
+	// The FOREIGN KEY is at the end when the table that it references is not in
+	// the output.
 	assert dump_with(mut db, include: ['foo.child', 'foo.fk1'])! == [schema_foo, child, fk1]
-	// exclude is taken from what's included, and it doesn't have to match anything.
+	// exclude removes objects from include, and it does not have to match an
+	// object.
 	assert dump_with(mut db, include: ['foo.*'], exclude: ['foo.fk1', '*.seq1', 'x.y'])! == [
 		schema_foo,
 		parent,
 		child,
 	]
-	// A foreign key isn't left out because its table is.
+	// A foreign key stays in the output when its table is left out.
 	assert dump_with(mut db, exclude: ['foo.parent', 'foo.child', 'public.*'])! == [
 		schema_foo,
 		seq1,
@@ -244,7 +246,7 @@ fn test_dump_options() {
 	assert dump_with(mut db, exclude: ['nothing.*'])! == [schema_foo, seq1, parent, child, baz]
 	assert dump_with(mut db, include: ['nothing.*'])! == [schema_nothing]
 	assert dump_with(mut db, exclude: ['*.*'])! == []
-	// PUBLIC is still only created if it's asked for.
+	// The output has CREATE SCHEMA PUBLIC only with create_public_schema.
 	assert dump_with(mut db, include: ['public.baz'], create_public_schema: true)! == [
 		'CREATE SCHEMA "PUBLIC"',
 		baz,
@@ -308,7 +310,7 @@ fn test_dump_views() {
 	v1 := 'CREATE VIEW "FOO"."V1"'
 	v2 := 'CREATE VIEW "FOO"."V2"'
 
-	// A view is selected by its name, like a table.
+	// A pattern selects a view by its name, like a table.
 	assert dump_with(mut db, include: ['foo.v*'])! == ['CREATE SCHEMA "FOO"', v1, v2]
 	assert dump_with(mut db, include: ['foo.*'], exclude: ['foo.v1', 'foo.parent', 'foo.child'])! == [
 		'CREATE SCHEMA "FOO"',
@@ -343,8 +345,8 @@ fn test_dump_views() {
 	}
 	assert copy.query('SELECT x FROM v2')!.rows[0].get_int('X')! == 2
 
-	// Another database can't load the query, so the view is left out with a
-	// comment.
+	// The query is possibly not correct for another database, so a comment
+	// replaces the view.
 	for compat, view in {
 		DumpCompat.sqlite3:    '"foo_v1"'
 		DumpCompat.mysql:      '"foo"."v1"'

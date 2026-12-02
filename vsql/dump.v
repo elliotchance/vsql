@@ -1,5 +1,6 @@
-// dump.v contains the functions for backing up a database as SQL and loading
-// it again. See "vsql out" and "vsql in".
+// dump.v has the functions that write a database as SQL (a dump), and that
+// split a dump into its statements to load it again. See "vsql out" and
+// "vsql in".
 
 module vsql
 
@@ -30,8 +31,8 @@ pub:
 	// data_only leaves out the definitions, so the output is only the rows and
 	// the positions of the sequences. Do not use it with schema_only.
 	data_only bool
-	// schema_only leaves out the rows and the positions of the sequences, so the
-	// output is only the definitions. Do not use it with data_only.
+	// schema_only leaves out the rows and the positions of the sequences, so
+	// the output is only the definitions. Do not use it with data_only.
 	schema_only bool
 	// no_schema leaves the schema out of every name, and does not write CREATE
 	// SCHEMA, so the output goes into the current schema of whatever loads it.
@@ -40,7 +41,7 @@ pub:
 	no_schema bool
 }
 
-// output_name is the name of an object as it's written.
+// output_name is the name of an object as the output has it.
 fn (o DumpOptions) output_name(name Identifier) Identifier {
 	return if o.no_schema {
 		Identifier{
@@ -52,7 +53,7 @@ fn (o DumpOptions) output_name(name Identifier) Identifier {
 	}
 }
 
-// output_foreign_key is a FOREIGN KEY as it's written.
+// output_foreign_key is a FOREIGN KEY as the output has it.
 fn (o DumpOptions) output_foreign_key(key ForeignKey) ForeignKey {
 	return ForeignKey{
 		...key
@@ -60,9 +61,9 @@ fn (o DumpOptions) output_foreign_key(key ForeignKey) ForeignKey {
 	}
 }
 
-// output_definition is the definition of a table as it's written. A column in a CHECK
-// or generated column can be qualified with the schema, which is removed (see
-// without_qualifiers).
+// output_definition is the definition of a table as the output has it. With
+// no_schema, it removes the schema from a column name in a CHECK or a generated
+// column (see without_qualifiers).
 fn (o DumpOptions) output_definition(definition string, name Identifier) !string {
 	if !o.no_schema {
 		return definition
@@ -77,9 +78,10 @@ fn (o DumpOptions) output_definition(definition string, name Identifier) !string
 	})
 }
 
-// DumpPattern is a "schema.name" pattern for an object, or an empty schema if
-// the name is "*". Each part can have the wildcards of string.match_glob, and
-// case is ignored.
+// DumpPattern is a "schema.name" pattern for an object. Each part can have the
+// wildcards of string.match_glob, and case is ignored. A schema that has no
+// objects has no name to match, so only the schema part of a pattern can
+// select it (see empty_schema_selected).
 struct DumpPattern {
 	schema string
 	name   string
@@ -135,12 +137,13 @@ struct DumpSchema {
 	schema    Schema
 	sequences []Sequence
 	tables    []Table
-	// indexes are the indexes of the tables, by table name then index name,
-	// other than the index of a UNIQUE constraint (which is made by its CREATE
-	// TABLE). An index is in the output with its table.
+	// indexes are the indexes of the tables, by table name and then index name.
+	// They do not include the index of a UNIQUE constraint or of a DEFERRABLE
+	// PRIMARY KEY, because the CREATE TABLE makes it (see
+	// is_constraint_index). An index is in the output with its table.
 	indexes []Index
-	// views are by name. They're in the output after everything else, see
-	// view_dump_order.
+	// views are by name. They are in the output after everything else (see
+	// view_dump_order).
 	views []View
 }
 
@@ -151,11 +154,11 @@ struct DumpTable {
 	foreign_keys []ForeignKey
 }
 
-// dump_order orders tables (which are by name) so that each one comes after the
-// tables that its FOREIGN KEYs reference, so the rows are inserted after the
-// rows that they reference. Otherwise they stay in order. When each of the
-// tables left references another one of them (a cycle), the first of them is
-// next.
+// dump_order puts tables (which are by name) in an order where each table comes
+// after the tables that its FOREIGN KEYs reference. Thus, the output inserts a
+// row after the rows that it references. Other tables keep their order. When
+// each of the remaining tables references another one of them (a cycle), the
+// first of them is next.
 fn dump_order(tables []Table) []Table {
 	mut remaining := tables.clone()
 	mut ordered := []Table{}
@@ -177,11 +180,12 @@ fn dump_order(tables []Table) []Table {
 }
 
 // is_inline_foreign_key is whether a FOREIGN KEY of table can be part of its
-// CREATE TABLE, where written are the tables (by storage_id) that come before it
-// in the output. The table that it references must be one of them. A table that
-// references itself can't be sure that the rows come out in an order where each
-// one references a row before it, so it can only be part of the CREATE TABLE
-// when there are no rows (schema_only).
+// CREATE TABLE. written has the tables (by storage_id) that come before it in
+// the output, and the referenced table must be one of them.
+//
+// The rows of a table that references itself can come out in any order, so a
+// row can reference a row after it. Thus, that FOREIGN KEY can be part of the
+// CREATE TABLE only when there are no rows (schema_only).
 fn (s DumpSchema) is_inline_foreign_key(table Table, key ForeignKey, written map[string]bool, schema_only bool) bool {
 	referenced := key.referenced_table.storage_id()
 	if referenced == table.name.storage_id() {
@@ -216,10 +220,10 @@ fn (s DumpSchema) names() []string {
 	return names
 }
 
-// dump writes the schemas, sequences, tables and rows of the current catalog
-// as SQL. To load the output into a new database, run each statement from
-// split_statements. A pattern of include that does not match anything is an
-// error, and dump cannot include INFORMATION_SCHEMA.
+// dump writes the schemas, sequences, tables, rows, indexes, foreign keys and
+// views of the current catalog as SQL. To load the output into a new database,
+// run each statement from split_statements. A pattern of include that does not
+// match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
 pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	if options.data_only && options.schema_only {
 		return error('data_only and schema_only cannot be used together')
@@ -228,7 +232,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		return error('no_schema and create_public_schema cannot be used together')
 	}
 	mut catalog := conn.catalog()
-	// Virtual schemas and tables aren't in the file.
+	// Virtual schemas and tables are not in the output.
 	mut schemas := catalog.schemas()!.filter(!it.is_virtual)
 
 	for pattern in options.include {
@@ -246,15 +250,15 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		exclude: new_dump_patterns(options.exclude)!
 	}
 
-	// To make the output more deterministic, entities will be ordered by name
-	// (not how the name is printed, which may be quoted). This is not true for
-	// the records however, which can potentially come out in any order.
+	// To make the output the same each time, the objects are in the order of
+	// their names (not of the printed names, which can have quotes). The rows
+	// are in the order that a SELECT * returns them.
 	schemas.sort_with_compare(fn (a &Schema, b &Schema) int {
 		return a.name.compare(b.name)
 	})
 
-	// The objects are read first so that a bad pattern doesn't leave half of the
-	// output behind.
+	// dump reads the objects first, so that a bad pattern does not write a part
+	// of the output.
 	mut objects := []DumpSchema{}
 	for schema in schemas {
 		mut sequences := catalog.sequences(schema.name)!
@@ -300,10 +304,11 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 
 	// A FOREIGN KEY is part of the CREATE TABLE when it can be (see
 	// is_inline_foreign_key), so the tables come after the tables that they
-	// reference (see dump_order). The rest are added once all of the tables and
-	// rows have been loaded, because they reference a table that comes after
-	// them (or another schema that comes after them), a row that might come
-	// after them in the same table, or a table that isn't in the output.
+	// reference (see dump_order). The output adds the other FOREIGN KEYs after
+	// all of the tables and rows, because each one references one of these:
+	// - A table that comes after it (also in a schema that comes after it).
+	// - A row that can come after it in the same table.
+	// - A table that is not in the output.
 	mut written := map[string]bool{}
 	mut dump_tables := [][]DumpTable{}
 	mut inline_keys := map[string]bool{}
@@ -330,9 +335,9 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	for i, object in objects {
 		schema := object.schema
 		names := object.names()
-		// We avoid "CREATE SCHEMA PUBLIC;" because it would break the import.
-		// Although, create_public_schema can be used to enable it when dealing
-		// with other databases.
+		// The output does not have "CREATE SCHEMA PUBLIC;", because every
+		// catalog has PUBLIC, and the statement would fail. For other
+		// databases, create_public_schema adds it.
 		if !options.data_only && !options.no_schema
 			&& (schema.name != 'PUBLIC' || options.create_public_schema)
 			&& (names.any(selection.selected(schema.name, it))
@@ -348,10 +353,10 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 				continue
 			}
 
-			// START WITH is kept for RESTART, so the current position (if it has
-			// moved) needs to be restored separately. A sequence that has been used
-			// returns its last value again, so that it's still used (which matters
-			// for ALTER SEQUENCE, see Sequence.unused).
+			// The output keeps START WITH for RESTART, so it sets the current
+			// position (if it moved) with another statement. A used sequence
+			// returns its last value again, so that it is still used (which is
+			// important for ALTER SEQUENCE, see Sequence.unused).
 			name := options.output_name(sequence.name).storage_sql()
 			if sequence.unused {
 				next_value := sequence.next_value() or { sequence.start_value }
@@ -379,15 +384,16 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			table := dump_table.table
 			indexes := object.table_indexes(table)
 			if !options.data_only {
-				// A column in a CHECK or generation expression can be qualified with
-				// just the table name, which is only found in the table's schema if
-				// that's the current schema when the table is created.
+				// A column in a CHECK or generation expression can have only
+				// the table name as its qualifier. That name refers to the
+				// table only when the schema of the table is the current schema
+				// at the CREATE TABLE.
 				is_schema_needed := !options.no_schema
 					&& table.name.schema_name != default_schema_name
 					&& (table.check_constraints.len > 0 || table.columns.any(it.generated != none))
 				if is_schema_needed {
-					// The value of SET SCHEMA is an identifier, so it's delimited to
-					// keep its case.
+					// The value of SET SCHEMA is an identifier, so the output
+					// delimits it to keep its case.
 					delimited := '"' + table.name.schema_name.replace('"', '""') + '"'
 					write_line(mut w, 'SET SCHEMA ${new_varchar_value(delimited).literal()};')!
 				}
@@ -408,8 +414,8 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			}
 
 			name := options.output_name(table.name).storage_sql()
-			// A generated column can't be inserted, it's set again from the
-			// other columns.
+			// The INSERT cannot have a generated column. The new database
+			// calculates it again from the other columns.
 			mut column_names := []string{}
 			for col in table.columns {
 				if col.generated == none {
@@ -418,8 +424,8 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			}
 			columns := column_names.map(delimit_identifier(it)).join(', ')
 
-			// The values of a GENERATED ALWAYS identity column can only be
-			// inserted with OVERRIDING SYSTEM VALUE.
+			// An INSERT can put a value into a GENERATED ALWAYS identity column
+			// only with OVERRIDING SYSTEM VALUE.
 			identity_column := table.identity_column()
 			mut overriding := ''
 			if column := identity_column {
@@ -429,7 +435,8 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			}
 
 			for row in conn.query('SELECT * FROM ${table.name.storage_sql()}')! {
-				// When every column is generated, there's nothing to insert.
+				// When all of the columns are generated, there are no values to
+				// insert.
 				if column_names.len == 0 {
 					write_line(mut w, 'INSERT INTO ${name} DEFAULT VALUES;')!
 					continue
@@ -443,17 +450,16 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 				write_line(mut w, 'INSERT INTO ${name} (${columns})${overriding} VALUES (${data.join(', ')});')!
 			}
 
-			// The indexes are created after the rows, so that each one is built
-			// once.
+			// The indexes come after the rows, so that the new database builds
+			// each index one time.
 			if !options.data_only {
 				write_indexes(mut w, indexes, options)!
 			}
 
-			// Inserting the rows doesn't move the sequence of the identity
-			// column, so it's restarted at the value that the next row would
-			// get. A sequence that has reached its limit (without CYCLE) can't
-			// be restored, so it's restarted at its last value instead, which
-			// is the closest it can be.
+			// The INSERTs do not move the sequence of the identity column, so
+			// the output restarts it at the value of the next row. A sequence
+			// at its limit (without CYCLE) has no next value. Thus, the output
+			// restarts it at its last value, which is the nearest value.
 			if column := identity_column {
 				sequence := catalog.identity_sequence(table)!
 				next_value := (sequence.next() or { sequence }).current_value
@@ -470,8 +476,8 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		write_line(mut w, foreign_key)!
 	}
 
-	// A view is created after everything else, because it can read any table
-	// (and a table can't read a view).
+	// The views come after everything else, because a view can read any table
+	// (and a table cannot read a view).
 	views := if options.data_only { []View{} } else { selected_views(objects, selection) }
 	if views.len > 0 && foreign_keys.len > 0 {
 		write_line(mut w, '')!
@@ -501,17 +507,18 @@ fn selected_views(objects []DumpSchema, selection DumpFilter) []View {
 	return view_dump_order(views)
 }
 
-// view_dump_order orders views so that each one comes after the views that its
-// query reads, otherwise they stay in order. A view reads another view if its
-// query has a name that's the same as the name of the other view (it might not
-// really be the view, but that only changes the order). When each of the
-// views left reads another one of them, the first of them is next.
+// view_dump_order puts views in an order where each view comes after the views
+// that its query reads. Other views keep their order. A view reads another view
+// if its query has a name that is the same as the name of the other view. The
+// name can refer to a different object, but then only the order changes. When
+// each of the remaining views reads another one of them, the first of them is
+// next.
 fn view_dump_order(views []View) []View {
 	mut names := [][]string{}
 	for view in views {
 		mut view_names := []string{}
-		// The query was tokenized when the view was created. A name that's a
-		// non-reserved word (such as T) is the token of the word.
+		// The query was tokenized when the view was created. A name that is a
+		// non-reserved word (such as T) is the token of that word.
 		for token in tokenize(view.query) or { []Token{} } {
 			match token.token {
 				token_literal_identifier {
@@ -621,12 +628,13 @@ pub fn statement_ranges(script string) ([]StatementRange, StatementRange) {
 		next := if i + 1 < script.len { script[i + 1] } else { u8(0) }
 		if quote != 0 {
 			// A doubled quote ('' or "") is read as two strings next to each
-			// other, which is the same for finding the end of the statement.
+			// other. The end of the statement is the same in the two cases.
 			if c == quote {
 				quote = 0
 			}
 		} else if comment_depth > 0 {
-			// Bracketed comments can be nested, like in skip_comment.
+			// A bracketed comment can have other bracketed comments in it, like
+			// in skip_comment.
 			if c == `/` && next == `*` {
 				comment_depth++
 				i++
@@ -659,7 +667,8 @@ pub fn statement_ranges(script string) ([]StatementRange, StatementRange) {
 		i++
 	}
 
-	// An unterminated string or comment isn't finished, even if it's empty.
+	// A string or comment without an end is not complete, also when it is
+	// empty.
 	if first < 0 && comment_depth > 0 {
 		first = start
 	}

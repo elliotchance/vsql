@@ -663,10 +663,10 @@ Connection
 
    .. vfunc:: pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) !
 
-      dump writes the schemas, sequences, tables and rows of the current catalog
-      as SQL. To load the output into a new database, run each statement from
-      :vfunc:`split_statements`. A pattern of include that does not match anything is an
-      error, and dump cannot include INFORMATION_SCHEMA.
+      dump writes the schemas, sequences, tables, rows, indexes, foreign keys and
+      views of the current catalog as SQL. To load the output into a new database,
+      run each statement from :vfunc:`split_statements`. A pattern of include that does not
+      match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
 
    .. vfunc:: pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction
 
@@ -983,8 +983,8 @@ DumpOptions
 
    .. vfield:: DumpOptions.schema_only bool
 
-      :vfield:`schema_only <DumpOptions.schema_only>` leaves out the rows and the positions of the sequences, so the
-      output is only the definitions. Do not use it with :vfield:`data_only <DumpOptions.data_only>`.
+      :vfield:`schema_only <DumpOptions.schema_only>` leaves out the rows and the positions of the sequences, so
+      the output is only the definitions. Do not use it with :vfield:`data_only <DumpOptions.data_only>`.
 
    .. vfield:: DumpOptions.no_schema bool
 

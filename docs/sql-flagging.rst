@@ -141,6 +141,15 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V005-01``
      - ``CREATE VIRTUAL TABLE`` (see :ref:`language-v:Registering a Virtual Table`).
 
+   * - ``V006``
+     - The functions of vsql.
+
+   * - ``V006-01``
+     - ``VSQL.FUNCTIONS`` (see :doc:`vsql-schema`).
+
+   * - ``V006-02``
+     - ``VSQL.FUNCTION_PARAMETERS`` (see :doc:`vsql-schema`).
+
    * - ``V101``
      - ``CREATE SCHEMA``.
 

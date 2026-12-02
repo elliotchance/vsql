@@ -11,9 +11,11 @@ module vsql
 //   NOW and the PostgreSQL functions).
 // - The functions that create_function registers.
 //
-// The ROUTINES and PARAMETERS views show each of them as if CREATE FUNCTION
-// made it. A standard function (such as ABS or UPPER) is not a routine. It is
-// part of the grammar, so it is not in a schema.
+// Only the functions that create_function registers (or CREATE FUNCTION
+// creates) are SQL-invoked routines, so only they are in the ROUTINES and
+// PARAMETERS views. The VSQL.FUNCTIONS and VSQL.FUNCTION_PARAMETERS views show
+// every function (see register_functions_views). A standard function (such as
+// ABS or UPPER) is not in a schema. It is part of the grammar.
 //
 // The SQL-path finds a routine that has no schema name. It always ends with the
 // VSQL schema, after all other schemas, and you cannot change this. Thus vsql
@@ -27,14 +29,14 @@ const vsql_schema_name = 'VSQL'
 // in the file, and you cannot change them.
 const system_schema_names = [information_schema_name, vsql_schema_name]
 
-// A VsqlRoutine is a function that the views show as a routine of the VSQL
-// schema. Each overload is a different routine, with its own specific name.
+// A VsqlRoutine is a function that create_function registered, which the
+// ROUTINES view shows as a routine of the VSQL schema. Each overload is a
+// different routine, with its own specific name.
 struct VsqlRoutine {
 	specific_name string
 	func          Func
-	// external is the CREATE FUNCTION of a function that create_function
-	// registered.
-	external ?ExternalFunction
+	// external is its CREATE FUNCTION.
+	external ExternalFunction
 }
 
 // is_vsql_routine is true for a function that is a routine of the VSQL schema:
@@ -51,8 +53,9 @@ fn (f Func) is_vsql_routine() bool {
 	return !f.is_agg && (f.features.any(it.starts_with('V')) || f.called_on_null_input)
 }
 
-// vsql_routines returns the routines of the VSQL schema, sorted by name, and
-// then in the sequence that they were registered. The specific name is the
+// vsql_routines returns the functions that create_function registered (see
+// VsqlRoutine), sorted by name, and then in the sequence that they were
+// registered. The specific name is the
 // name and the number of the overload (from 1), such as GCD_1. It is
 // implementation-dependent, but it must be unique in the schema:
 //
@@ -61,9 +64,9 @@ fn (conn &Connection) vsql_routines() []VsqlRoutine {
 	mut overloads := map[string]int{}
 	mut routines := []VsqlRoutine{}
 	for f in conn.funcs {
-		if f.is_vsql_routine() {
+		if external := conn.external_function(f) {
 			overloads[f.name]++
-			routines << VsqlRoutine{'${f.name}_${overloads[f.name]}', f, conn.external_function(f)}
+			routines << VsqlRoutine{'${f.name}_${overloads[f.name]}', f, external}
 		}
 	}
 	routines.sort_with_compare(fn (a &VsqlRoutine, b &VsqlRoutine) int {
@@ -78,12 +81,12 @@ fn (conn &Connection) vsql_routines() []VsqlRoutine {
 	return routines
 }
 
-// vsql_routine_specific_name is the specific name of a routine of the VSQL
-// schema (see vsql_routines).
+// vsql_routine_specific_name is the specific name of a function that
+// create_function registered (see vsql_routines).
 fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 	mut overload := 0
 	for g in conn.funcs {
-		if g.is_vsql_routine() && g.name == f.name {
+		if g.name == f.name && conn.external_function(g) != none {
 			overload++
 			if g.arg_types == f.arg_types {
 				break
@@ -102,8 +105,10 @@ fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 //   (see VacuumTarget.rows).
 // - LAST_VACUUM_ANALYZE has the rows of the last VACUUM ANALYZE (see
 //   VacuumAnalysis.rows).
+// - FUNCTIONS and FUNCTION_PARAMETERS have every function (see
+//   register_functions_views).
 //
-// They are only in memory, and they are removed when the connection closes.
+// The vacuum views are only in memory, and they are removed when the connection closes.
 // Each view is the same in all catalogs, because a VACUUM can be of more than
 // one catalog. The names and types of their columns are like the views of the
 // INFORMATION_SCHEMA. But the byte counts are BIGINT, because they can be
@@ -150,6 +155,8 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		}
 		t.done()
 	})!
+
+	register_functions_views(mut catalog)!
 }
 
 fn register_vsql_view(mut catalog CatalogConnection, create_table string, feature string, data VirtualTableProviderFn) ! {

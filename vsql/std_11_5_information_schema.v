@@ -974,11 +974,19 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 		}
 		.is_interval_year_month, .is_interval_day_time {
 			// The fields of the interval, without their precisions, and the
-			// leading field precision (Description, 10).
-			q := t.interval_qualifier()
-			interval_type = if q.start == q.end { q.start.str() } else { '${q.start} TO ${q.end}' }
-			interval_precision = q.leading_precision
-			datetime_precision = q.fractional_precision
+			// leading field precision (Description, 10). A parameter (or the
+			// result) of a function can be an interval with any fields, which
+			// has no qualifier (its size is 0), so they're NULL.
+			if t.size != 0 {
+				q := t.interval_qualifier()
+				interval_type = if q.start == q.end {
+					q.start.str()
+				} else {
+					'${q.start} TO ${q.end}'
+				}
+				interval_precision = q.leading_precision
+				datetime_precision = q.fractional_precision
+			}
 		}
 	}
 

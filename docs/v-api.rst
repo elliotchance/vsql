@@ -127,6 +127,12 @@ Functions
    are for display, such as to highlight SQL, and must not decide if a
    name needs quotes.
 
+.. vfunc:: pub fn function_docs() []FunctionDoc
+
+   :vfunc:`function_docs` returns the description of each built-in function, sorted by
+   name. The docs are generated from it (see
+   scripts/generate-function-docs.vsh).
+
 .. vfunc:: pub fn invalid_cursor(err IError) ?string
 
    :vfunc:`invalid_cursor` is the name of the cursor that is in the invalid state, for an
@@ -1079,6 +1085,42 @@ FunctionContext
 
       :vfunc:`in_transaction <FunctionContext.in_transaction>` is true if the statement is in a transaction that START
       TRANSACTION started, and false if the statement is its own transaction.
+
+FunctionDoc
+~~~~~~~~~~~
+
+.. vtype:: pub struct FunctionDoc
+
+   .. code-block:: v
+
+      pub struct FunctionDoc {
+      pub:
+      	name string
+      	category string
+      	short_description string
+      	long_description string
+      }
+
+   :vtype:`FunctionDoc` is the description of a built-in function.
+
+   .. vfield:: FunctionDoc.name string
+
+      name is the name of the function, such as CEIL.
+
+   .. vfield:: FunctionDoc.category string
+
+      category is the group of functions that it's in, such as Rounding. Each
+      category has a page of the docs, docs/functions-<category>.rst.
+
+   .. vfield:: FunctionDoc.short_description string
+
+      :vfield:`short_description <FunctionDoc.short_description>` is a few words about what the function does, for the
+      index of the functions in the docs (docs/functions-index.rst).
+
+   .. vfield:: FunctionDoc.long_description string
+
+      :vfield:`long_description <FunctionDoc.long_description>` is what the function does, in reStructuredText, which is
+      after its types in the page of its category.
 
 Identifier
 ~~~~~~~~~~

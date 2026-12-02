@@ -19,7 +19,8 @@ Function Index
 --------------
 
 Every function, in alphabetical order. A function in italics is another name
-for a function, and does exactly the same thing:
+for a function, and does exactly the same thing. The same descriptions are in
+``VSQL.FUNCTIONS`` (see :doc:`vsql-schema`):
 
 .. list-table::
    :header-rows: 1

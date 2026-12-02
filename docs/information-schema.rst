@@ -148,8 +148,9 @@ The columns, routines and tables that the query of each view made by
 - A column is a column of one of those tables that the query references,
   including with ``*``. A column of a table with a correlation name (such as
   ``t AS x (a, b)``) is the column of the table.
-- A routine is a function of the ``VSQL`` schema (see ``ROUTINES``), by its
-  specific name.
+- A routine is a function that's registered with ``create_function`` (see
+  ``ROUTINES``), by its specific name. A function that's built into vsql
+  isn't a routine.
 
 A view that can't be read (such as when a table that it reads was dropped) uses
 nothing. The tables of the ``INFORMATION_SCHEMA`` don't use anything that's
@@ -563,23 +564,13 @@ The sequence of an identity column is in ``COLUMNS`` instead.
 ``ROUTINES``
 ------------
 
-One row for each routine, ordered by name. The routines are the functions of
-the ``VSQL`` schema (see :doc:`vsql-schema`), which are the functions that
-vsql has beyond the SQL standard. A function of the SQL standard (such as
-``ABS``) isn't a routine, and neither is an aggregate function.
-
-.. code-block:: sql
-
-  SELECT specific_name, data_type, is_deterministic
-  FROM information_schema.routines
-  WHERE routine_name IN ('NOW', 'SIGN');
-  -- SPECIFIC_NAME: NOW_1 DATA_TYPE: TIMESTAMP WITH TIME ZONE IS_DETERMINISTIC: NO
-  -- SPECIFIC_NAME: SIGN_1 DATA_TYPE: DOUBLE PRECISION IS_DETERMINISTIC: YES
-  -- SPECIFIC_NAME: SIGN_2 DATA_TYPE: NUMERIC IS_DETERMINISTIC: YES
-  -- SPECIFIC_NAME: SIGN_3 DATA_TYPE: SMALLINT IS_DETERMINISTIC: YES
-  -- SPECIFIC_NAME: SIGN_4 DATA_TYPE: INTEGER IS_DETERMINISTIC: YES
-  -- SPECIFIC_NAME: SIGN_5 DATA_TYPE: BIGINT IS_DETERMINISTIC: YES
-  -- SPECIFIC_NAME: SIGN_6 DATA_TYPE: DECFLOAT IS_DETERMINISTIC: YES
+One row for each routine, ordered by name. The routines are the functions that
+are registered with ``create_function`` (see :ref:`language-v:Custom
+Functions`), which are external functions of the ``VSQL`` schema, each
+described by its ``CREATE FUNCTION``. A function that's built into vsql (such
+as ``ABS`` or ``NOW``) isn't a routine, so it isn't in ``ROUTINES``.
+``VSQL.FUNCTIONS`` has every function that can be called, with the same columns
+(see :doc:`vsql-schema`).
 
 .. list-table::
   :header-rows: 1
@@ -590,7 +581,7 @@ vsql has beyond the SQL standard. A function of the SQL standard (such as
   * - ``SPECIFIC_CATALOG``, ``SPECIFIC_SCHEMA``, ``SPECIFIC_NAME``
     - The specific name of the routine, which is different for each overload
       of a function. It's the name of the function and the number of the
-      overload, such as ``SIGN_2``.
+      overload, such as ``TWICE_2``.
 
   * - ``ROUTINE_CATALOG``, ``ROUTINE_SCHEMA``, ``ROUTINE_NAME``
     - The name of the function, in the ``VSQL`` schema.
@@ -609,28 +600,19 @@ vsql has beyond the SQL standard. A function of the SQL standard (such as
 
   * - ``ROUTINE_BODY``, ``EXTERNAL_NAME``, ``EXTERNAL_LANGUAGE``,
       ``PARAMETER_STYLE``
-    - ``EXTERNAL``, the name of the function, ``C`` and ``GENERAL``. Each
-      function is an external routine that's built into vsql (which is
-      compiled to C), and its arguments are only the values. A function that's
-      registered with ``create_function`` has the ``EXTERNAL NAME`` of its
-      ``CREATE FUNCTION`` (or its name), and ``SQL``.
+    - ``EXTERNAL``, the ``EXTERNAL NAME`` of its ``CREATE FUNCTION`` (or its
+      name), ``C`` and ``SQL``.
 
   * - ``IS_DETERMINISTIC``
-    - ``NO`` for a function that can return a different result for the same
-      arguments, such as ``NOW`` or ``RANDOM``, otherwise ``YES``. A function
-      that's registered with ``create_function`` is always ``NO``.
+    - Always ``NO``, since a function can't be declared ``DETERMINISTIC``.
 
   * - ``SQL_DATA_ACCESS``
-    - ``NO SQL``. A function that's registered with ``create_function`` must be
-      ``NO SQL``.
+    - Always ``NO SQL``, since that's the only data access that a function can
+      have.
 
   * - ``IS_NULL_CALL``
-    - ``YES`` for a function that returns ``NULL`` when any argument is
-      ``NULL`` (every built-in function except ``CONCAT``, ``CONCAT_WS`` and
-      ``QUOTE``), ``NO`` for a function that's always called (``CONCAT``,
-      ``CONCAT_WS``, ``QUOTE``, a function that's registered with
-      ``create_function`` without ``RETURNS NULL ON NULL INPUT``, or a
-      PostgreSQL function).
+    - ``YES`` for ``RETURNS NULL ON NULL INPUT``, and ``NO`` for ``CALLED ON
+      NULL INPUT`` (the default).
 
   * - ``SCHEMA_LEVEL_ROUTINE``, ``MAX_DYNAMIC_RESULT_SETS``,
       ``IS_USER_DEFINED_CAST``, ``AS_LOCATOR``, ``IS_UDT_DEPENDENT``
@@ -641,7 +623,7 @@ vsql has beyond the SQL standard. A function of the SQL standard (such as
       routine runs the same way for everyone.
 
   * - ``CREATED``, ``LAST_ALTERED``
-    - Always ``NULL``, since the routines are built into vsql.
+    - Always ``NULL``, since functions aren't kept in the file.
 
   * - The other columns
     - Always ``NULL``. There are no modules, user-defined types, routine
@@ -651,28 +633,8 @@ vsql has beyond the SQL standard. A function of the SQL standard (such as
 --------------
 
 One row for each parameter of each routine in ``ROUTINES``, in the same order,
-then by position.
-
-.. code-block:: sql
-
-  SELECT specific_name, ordinal_position, parameter_name, data_type
-  FROM information_schema.parameters
-  WHERE specific_name = 'SPLIT_PART_1';
-  -- SPECIFIC_NAME: SPLIT_PART_1 ORDINAL_POSITION: 1 PARAMETER_NAME: STRING DATA_TYPE: CHARACTER VARYING
-  -- SPECIFIC_NAME: SPLIT_PART_1 ORDINAL_POSITION: 2 PARAMETER_NAME: DELIMITER DATA_TYPE: CHARACTER VARYING
-  -- SPECIFIC_NAME: SPLIT_PART_1 ORDINAL_POSITION: 3 PARAMETER_NAME: N DATA_TYPE: BIGINT
-
-A variadic function, which takes any number of arguments, has a last parameter
-named ``VARIADIC`` for the rest of them. The SQL standard doesn't have variadic
-functions, so it's an ``ARRAY`` without any other type information:
-
-.. code-block:: sql
-
-  SELECT ordinal_position, parameter_name, data_type
-  FROM information_schema.parameters
-  WHERE specific_name = 'CONCAT_WS_1';
-  -- ORDINAL_POSITION: 1 PARAMETER_NAME: SEPARATOR DATA_TYPE: CHARACTER VARYING
-  -- ORDINAL_POSITION: 2 PARAMETER_NAME: VARIADIC DATA_TYPE: ARRAY
+then by position. ``VSQL.FUNCTION_PARAMETERS`` has the parameters of every
+function that can be called, with the same columns (see :doc:`vsql-schema`).
 
 .. list-table::
   :header-rows: 1
@@ -690,23 +652,17 @@ functions, so it's an ``ARRAY`` without any other type information:
     - Always ``IN``, ``NO`` and ``NO``.
 
   * - ``PARAMETER_NAME``
-    - The name of the parameter, which is the same as in the documentation of
-      the function. It's ``VARIADIC`` for the rest of the arguments of a
-      variadic function. A function that's registered with
-      ``create_function`` only has names if its ``CREATE FUNCTION`` has them (see
-      :ref:`language-v:Custom Functions`), otherwise it's ``NULL``.
+    - The name of the parameter in the ``CREATE FUNCTION``, or ``NULL`` if it
+      doesn't have one.
 
   * - ``DATA_TYPE`` to ``INTERVAL_PRECISION``
-    - The data type of the parameter, the same as in ``ROUTINES``. It's
-      ``ARRAY`` for the ``VARIADIC`` parameter, and the other columns are
-      ``NULL``.
+    - The data type of the parameter, the same as in ``ROUTINES``.
 
   * - ``DTD_IDENTIFIER``
     - The position of the parameter, as text.
 
   * - The other columns
-    - Always ``NULL``. There are no transforms or user-defined types, and the
-      ``VARIADIC`` parameter has no maximum cardinality.
+    - Always ``NULL``. There are no transforms or user-defined types.
 
 ``CHARACTER_SETS``
 ------------------

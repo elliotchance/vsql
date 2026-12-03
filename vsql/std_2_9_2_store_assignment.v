@@ -144,6 +144,12 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 			// the error is 22015 (interval field overflow).
 			return cast_interval(v, t)
 		}
+		.is_json {
+			// - GR 3.b.xix. Set a JSON to V. vsql assigns only a JSON to a JSON
+			// (Syntax Rule 3, see check_assignable). A CAST also has only a
+			// JSON (see check_cast).
+			return v
+		}
 		.is_boolean {
 			// - GR 3.b.xviii. Set a BOOLEAN to V.
 			//
@@ -156,7 +162,7 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 		}
 	}
 
-	// - GR 3.b.xix-3.b.xxiii. There are no row types (as a site), reference
+	// - GR 3.b.xx-3.b.xxiii. There are no row types (as a site), reference
 	// types (S041), arrays (S091), multisets (S271) or user-defined types
 	// (S023).
 
@@ -449,6 +455,14 @@ fn check_assignable(from Type, t Type) ! {
 
 	if (t.typ == .is_boolean && from.typ != .is_boolean)
 		|| (from.typ == .is_boolean && t.typ.is_number()) {
+		return sqlstate_42846(from, t)
+	}
+
+	// A JSON is assignable only to a JSON. A character string is not JSON
+	// text until it is parsed (see JsonParse).
+	//
+	// ISO/IEC 9075-2:2023, 4.8.2, Comparison and assignment of JSON values
+	if (from.typ == .is_json) != (t.typ == .is_json) {
 		return sqlstate_42846(from, t)
 	}
 

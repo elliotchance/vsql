@@ -29,24 +29,31 @@ fn signed_numeric_literal(sign string, v Value) !Value {
 	return numeric_literal(sign + v.str())!
 }
 
-fn numeric_literal(x string) !Value {
-	// There must be an exact numeric type that can hold the literal, so it
-	// cannot have more digits than the maximum precision. Leading zeros do not
-	// count.
-	//
-	// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 21 and 29
+// exact_literal_digits is the number of digits of the exact numeric literal x,
+// without the leading zeros. An exact numeric type must hold all of them.
+fn exact_literal_digits(x string) int {
 	mut digits := 0
 	mut leading := true
-	mut has_point := false
 	for c in x {
 		if c == `.` {
-			has_point = true
 			leading = false
 		} else if c >= `0` && c <= `9` && !(leading && c == `0`) {
 			digits++
 			leading = false
 		}
 	}
+
+	return digits
+}
+
+fn numeric_literal(x string) !Value {
+	// There must be an exact numeric type that can hold the literal, so it
+	// cannot have more digits than the maximum precision. Leading zeros do not
+	// count.
+	//
+	// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 21 and 29
+	digits := exact_literal_digits(x)
+	has_point := x.contains('.')
 	if digits > max_numeric_precision {
 		return sqlstate_42601('numeric literal has more than ${max_numeric_precision} digits')
 	}

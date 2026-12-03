@@ -85,7 +85,7 @@
 6.1/SR/48                n/a          - - multisets (S271)
 6.1/SR/49                n/a          - - row types (T051)
 6.1/SR/50                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_boolean.sql
-6.1/SR/51                n/a          - - JSON data type (T801)
+6.1/SR/51                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_json.sql
 6.1/SR/52                n/a          - - collection and row types (S091, S271, T051)
 6.1/AR/1                 n/a          - - user-defined types (S023)
 6.1/AR/1.a               n/a          - - user-defined types (S023)
@@ -150,7 +150,7 @@
 6.1/GR/22                n/a          - - row types (T051)
 6.1/GR/23                n/a          - - reference types (S041)
 6.1/GR/24                n/a          - - reference types (S041)
-6.1/GR/25                n/a          - - JSON data type (T801)
+6.1/GR/25                implemented  vsql/type.v tests/std_2_6_1_json.sql
 6.1/CR/1                 n/a          - - user-defined types (S023)
 6.1/CR/2                 implemented  vsql/std_2_6_1_data_type.v tests/std_1_9_6_flagging.sql
 6.1/CR/3                 implemented  vsql/std_2_6_1_data_type.v tests/std_1_9_6_flagging.sql
@@ -178,7 +178,7 @@
 6.1/CR/25                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
 6.1/CR/26                n/a          - - a BINARY VARYING must have a length (6.1/SR/6)
 6.1/CR/27                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
-6.1/CR/28                n/a          - - JSON data type (T801)
+6.1/CR/28                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_40_json_parse.sql
 # 6.2, <field definition>
 6.2                      n/a          - - row types (T051)
 6.2/SR/1                 n/a          - - row types (T051)
@@ -818,7 +818,7 @@
 6.13/GR/21.a.i           implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/GR/21.a.ii          implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/GR/21.b             implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
-6.13/GR/22               n/a          - - JSON data type (T801)
+6.13/GR/22               implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_json.sql
 6.13/GR/23               n/a          - - domains (F251)
 6.13/GR/24               implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/CR/1                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast_lob.sql
@@ -1897,20 +1897,20 @@
 6.39/GR/1                n/a          - - JSON data type (T801)
 6.39/CR/1                n/a          - - JSON data type (T801)
 # 6.40, <JSON parse>
-6.40                     n/a          - - JSON data type (T801)
-6.40/SR/1                n/a          - - JSON data type (T801)
-6.40/SR/2                n/a          - - JSON data type (T801)
-6.40/SR/3                n/a          - - JSON data type (T801)
-6.40/SR/4                n/a          - - JSON data type (T801)
-6.40/SR/5                n/a          - - JSON data type (T801)
-6.40/GR/1                n/a          - - JSON data type (T801)
-6.40/GR/2                n/a          - - JSON data type (T801)
-6.40/GR/3                n/a          - - JSON data type (T801)
-6.40/GR/3.a              n/a          - - JSON data type (T801)
-6.40/GR/3.b              n/a          - - JSON data type (T801)
-6.40/CR/1                n/a          - - JSON data type (T801)
-6.40/CR/2                n/a          - - JSON data type (T801)
-6.40/CR/3                n/a          - - JSON data type (T801)
+6.40                     implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
+6.40/SR/1                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
+6.40/SR/2                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql FORMAT JSON can't be written yet (T851)
+6.40/SR/3                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
+6.40/SR/4                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql WITH UNIQUE KEYS can't be written yet (T802)
+6.40/SR/5                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
+6.40/GR/1                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
+6.40/GR/2                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
+6.40/GR/3                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
+6.40/GR/3.a              implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
+6.40/GR/3.b              implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
+6.40/CR/1                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
+6.40/CR/2                n/a          - - Enhanced JSON data type (T802)
+6.40/CR/3                n/a          - - SQL/JSON: optional keywords for default syntax (T851)
 # 6.41, <JSON scalar>
 6.41                     n/a          - - JSON data type (T801)
 6.41/SR/1                n/a          - - JSON data type (T801)

@@ -597,7 +597,7 @@ fn describe_type(typ vsql.Type, catalog string) map[int]DescValue {
 			// The precision is in decimal digits (16 or 34).
 			record[sql_desc_precision] = i64(typ.size)
 		}
-		.is_boolean {}
+		.is_boolean, .is_json {}
 	}
 
 	return record

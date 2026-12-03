@@ -305,6 +305,10 @@ fn (mut p Parser) data_type() !Type {
 			p.flag('T031')
 			return new_type('BOOLEAN', 0, 0)
 		}
+		token_json {
+			p.flag('T801')
+			return new_type('JSON', 0, 0)
+		}
 		token_date {
 			return new_type('DATE', 0, 0)
 		}

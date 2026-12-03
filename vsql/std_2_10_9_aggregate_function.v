@@ -229,7 +229,7 @@ fn filter_rows(mut c Compiler, filter ?&BooleanValueExpression, rows []Row) ![]R
 	compiled := f.compile(mut c)!
 	mut result := []Row{}
 	for row in rows {
-		if compiled.run(mut c.conn, row, c.params)!.bool_value() == .is_true {
+		if compiled.run(mut c.conn, row, c.params)!.is_true() {
 			result << row
 		}
 	}

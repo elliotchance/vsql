@@ -15,6 +15,7 @@ The SQL Language
    functions-index.rst
    identifiers.rst
    information-schema.rst
+   json.rst
    lexical-structure.rst
    locking.rst
    null.rst

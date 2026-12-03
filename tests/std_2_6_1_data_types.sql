@@ -1,5 +1,6 @@
--- # Every <predefined type> (6.1), other than JSON, can be the type of a
--- # column. Each one is described by the COLUMNS view of the INFORMATION_SCHEMA.
+-- # Every <predefined type> (6.1) can be the type of a column (JSON is in
+-- # std_2_6_1_json.sql). Each one is described by the COLUMNS view of the
+-- # INFORMATION_SCHEMA.
 /* define every_type */
 CREATE TABLE t (
   c01 CHARACTER(2), c02 CHARACTER VARYING(3), c03 CHARACTER LARGE OBJECT(4),

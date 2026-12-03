@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 5. Every version
+The version of the file format that vsql reads and writes is 6. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -217,6 +217,12 @@ the feature is no longer used.
       *Write Version* to 5, because an older version would ignore the view,
       and could create a table with the same name. The *Read Version* isn't
       raised, because older versions ignore the new objects.
+
+  * - 6
+    - The ``JSON`` type (see `JSON Values`_). The first table with a ``JSON``
+      column (from a ``CREATE TABLE`` or an ``ALTER TABLE``) raises the
+      *Read Version* and the *Write Version* to 6, because an older version
+      can't read its values in a row.
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it
@@ -732,6 +738,103 @@ A row that's changed keeps the reference of a large value that isn't changed,
 so the value isn't copied. A large value that's replaced, or whose row is
 deleted, is expired with that version of the row. A large value that's copied
 to another row (or table) is stored again for that row.
+
+JSON Values
+^^^^^^^^^^^
+
+A ``JSON`` value is written like a binary string: a 4 byte length and its
+octets, or a reference to a `Large Value Object`_ when it's long. The octets
+are a binary encoding of the value, so that it doesn't need to be parsed again
+when it's read. The first octet is the *Format*:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Format
+    - Description
+
+  * - 0
+    - The JSON ``null``. There are no more octets.
+
+  * - 1
+    - ``false``. There are no more octets.
+
+  * - 2
+    - ``true``. There are no more octets.
+
+  * - 3
+    - The empty string (``""``). There are no more octets.
+
+  * - 4
+    - The empty array (``[]``). There are no more octets.
+
+  * - 5
+    - The empty object (``{}``). There are no more octets.
+
+  * - 6 to 15
+    - The integers 0 to 9 (6 is 0, 7 is 1, and so on). There are no more
+      octets.
+
+  * - 16 to 31
+    - Reserved for other values that are only one octet.
+
+  * - 32
+    - JSONB version 1. The rest of the octets are one *Node*.
+
+  * - 33 to 255
+    - Reserved for future encodings. A new encoding gets a new *Format*, so
+      that values in an older encoding can still be read.
+
+Each *Node* of JSONB version 1 starts with a *Tag* octet. Tags 0 to 31 are the
+same values as the *Format*\ s 0 to 31, so they have no more octets either.
+The other tags start at 32. All numbers are big-endian:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Tag
+    - Value
+    - Format after the tag
+
+  * - 32
+    - An exact number without a fraction, such as ``-12``, that fits in a
+      ``BIGINT`` (and isn't 0 to 9).
+    - i64 (8 bytes)
+
+  * - 33
+    - Any other exact number, such as ``1.50`` or
+      ``123456789012345678901234567890``.
+    - u32 (4 bytes) length, and then the characters of the number, as it was
+      written. It keeps all of its digits, so ``1.50`` isn't ``1.5``.
+
+  * - 34
+    - An approximate number, which is a number with an exponent, such as
+      ``1e2``.
+    - f64 (8 bytes)
+
+  * - 35
+    - A string that isn't empty.
+    - u32 (4 bytes) length in octets, and then the string in UTF-8, without
+      escapes.
+
+  * - 36
+    - An array that isn't empty.
+    - u32 (4 bytes) *Size*, which is the number of octets after it, then u32
+      (4 bytes) *Count* of elements, then a u32 (4 bytes) *Offset* for each
+      element (from the first element), and then each element as a *Node*.
+
+  * - 37
+    - An object that isn't empty.
+    - u32 (4 bytes) *Size*, which is the number of octets after it, then u32
+      (4 bytes) *Count* of members, then a u32 (4 bytes) *Offset* for each
+      member (from the first member), and then each member: a u32 (4 bytes)
+      length, the key in UTF-8, and the value as a *Node*.
+
+The *Offset*\ s let a reader go to an element of an array, or find a member of
+an object, without reading the nodes before it. The members of an object are
+in the order of the JSON text, but their *Offset*\ s are sorted by key (octet by
+octet), so that a key can be found with a binary search. An object can have
+more than one member with the same key, which keep their order.
 
 Primary Key
 ^^^^^^^^^^^

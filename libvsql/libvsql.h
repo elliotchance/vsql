@@ -109,6 +109,7 @@
  * TIMESTAMP                SQL_TYPE_TIMESTAMP               SQL_CHAR
  * TIMESTAMP WITH TIME ZONE SQL_TYPE_TIMESTAMP_WITH_TIMEZONE SQL_CHAR
  * INTERVAL ...             SQL_INTERVAL_YEAR, ...           SQL_CHAR
+ * JSON                     SQL_JSON                         (none yet)
  * ======================== ================================ ==================
  *
  * An interval is retrieved as its literal, such as
@@ -229,6 +230,16 @@ typedef SQLINTEGER SQLHDESC;
  */
 #define SQL_BINARY    60 /* BINARY */
 #define SQL_VARBINARY 61 /* BINARY VARYING */
+
+/*
+ * JSON type code
+ * ~~~~~~~~~~~~~~
+ *
+ * JSON is not in SQL/CLI 2003, so this is its code in dynamic SQL (Part 2,
+ * Table 30). It has no C data type, so a JSON value cannot be retrieved or
+ * bound yet.
+ */
+#define SQL_JSON 65 /* JSON */
 
 /*
  * Locator types

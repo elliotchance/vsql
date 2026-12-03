@@ -1318,6 +1318,55 @@ fn test_view_raises_write_version() ! {
 	assert result.rows.map(it.get_string('Y')!) == ['10', '20']
 }
 
+// The first table with a JSON column raises the Read Version and the Write
+// Version, because an older version cannot read its values. The test reads the
+// values from the file again.
+fn test_json_raises_file_format_version() ! {
+	path := os.join_path(os.temp_dir(), 'vsql-sql-test-json-${os.getpid()}.vsql')
+	defer {
+		os.rm(path) or {}
+		os.rm(session_path(path)) or {}
+		os.rm(path + '.wal') or {}
+	}
+
+	mut db := open(path)!
+	db.query('CREATE TABLE t (a INT, b CLOB)')!
+	db.close()
+	mut file := os.open(path)!
+	mut header := read_header(mut file)!
+	file.close()
+	assert header.read_version == data_types_file_format_version
+		&& header.write_version == data_types_file_format_version
+
+	db = open(path)!
+	db.query('CREATE TABLE j (a INT, b CLOB, c JSON)')!
+	db.query('INSERT INTO j (a, c) VALUES (1, JSON(\'{"x": [1, 2.50, 3e1, "y"], "z": null}\'))')!
+	db.close()
+	file = os.open(path)!
+	header = read_header(mut file)!
+	file.close()
+	assert header.read_version == json_file_format_version
+		&& header.write_version == json_file_format_version
+
+	db = open(path)!
+	defer {
+		db.close()
+	}
+	result := db.query('SELECT c FROM j')!
+	assert result.rows.map(it.get_string('C')!) == ['{"x":[1,2.50,30.0e0,"y"],"z":null}']
+
+	// A long JSON is a large value, which is read back the same.
+	long := '["${'x'.repeat(5000)}",{"k":true}]'
+	db.query("INSERT INTO j (a, c) VALUES (2, JSON('${long}'))")!
+	long_result := db.query('SELECT c FROM j WHERE a = 2')!
+	assert long_result.rows.map(it.get_string('C')!) == [long]
+	if _ := long_result.rows[0].get_lob('C') {
+		assert false, 'a JSON is not a LOB'
+	} else {
+		assert err.msg() == "cannot use get_lob('C') when type is JSON"
+	}
+}
+
 // A connection that a different thread uses (not the thread that opened it)
 // still releases the closures of each statement (see PreparedStmt.query).
 fn test_query_from_another_thread() ! {

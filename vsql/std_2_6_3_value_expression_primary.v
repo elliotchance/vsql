@@ -61,6 +61,7 @@ type NonparenthesizedValueExpressionPrimary = &AggregateFunction
 	| &DiagnosticsFunction
 	| &GreatestOrLeastFunction
 	| &Identifier
+	| &JsonParse
 	| &NextValueExpression
 	| &RoutineInvocation
 	| CaseExpression
@@ -73,7 +74,7 @@ fn (e NonparenthesizedValueExpressionPrimary) pstr(params map[string]Value) stri
 	return match e {
 		ValueSpecification, &Identifier, &AggregateFunction, &RoutineInvocation, CaseExpression,
 		CaseOperand, CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, Subquery,
-		&DiagnosticsFunction {
+		&DiagnosticsFunction, &JsonParse {
 			e.pstr(params)
 		}
 	}
@@ -83,7 +84,7 @@ fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !CompileRe
 	match e {
 		ValueSpecification, &Identifier, &AggregateFunction, CaseExpression, CaseOperand,
 		CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, &RoutineInvocation,
-		Subquery, &DiagnosticsFunction {
+		Subquery, &DiagnosticsFunction, &JsonParse {
 			return e.compile(mut c)!
 		}
 	}
@@ -240,6 +241,9 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 		}
 		token_cast {
 			return NonparenthesizedValueExpressionPrimary(p.cast_specification()!)
+		}
+		token_json {
+			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_parse()!))
 		}
 		token_greatest, token_least {
 			return NonparenthesizedValueExpressionPrimary(new_ref(p.greatest_or_least_function()!))

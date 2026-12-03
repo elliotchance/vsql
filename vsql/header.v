@@ -22,7 +22,9 @@ const header_magic = 'vsql\r\n\x1a\n'.bytes()
 //   snapshot_file_format_version).
 // - Version 4 added the binary string, large object, DECFLOAT and INTERVAL
 //   types (see data_types_file_format_version).
-const file_format_version = u16(5)
+// - Version 5 added views (see view_file_format_version).
+// - Version 6 added the JSON type (see json_file_format_version).
+const file_format_version = u16(6)
 
 // oldest_file_format_version is the oldest version of the file format that
 // vsql can open. A new file starts with this version (see new_header).

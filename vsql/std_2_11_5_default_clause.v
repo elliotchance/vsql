@@ -130,6 +130,10 @@ fn is_valid_default_literal(mut conn Connection, v Value, t Type) bool {
 			// The size and scale hold the whole interval qualifier.
 			v.typ.typ == t.typ && v.typ.size == t.size && v.typ.scale == t.scale
 		}
+		// There is no JSON literal, so the default of a JSON can only be NULL.
+		.is_json {
+			false
+		}
 	}
 }
 

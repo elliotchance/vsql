@@ -13,6 +13,7 @@ they're stored, written as literals, compared and cast:
 - :doc:`binary` (binary strings)
 - :doc:`booleans`
 - :doc:`dates-times` (datetimes and intervals)
+- :doc:`json`
 
 Any type can be the type of a column (see :doc:`create-table`) or the target of
 a ``CAST``, and any column allows ``NULL`` unless it's declared ``NOT NULL``.
@@ -150,6 +151,11 @@ in the ``INFORMATION_SCHEMA``):
       is from 0 to 6 (6 if it's not specified).
     - *p* digits in the start field
 
+  * - ``JSON``
+    -
+    -
+    - Arrays and objects nested up to 1000 deep
+
 The interval qualifiers are listed in :ref:`dates-times:INTERVAL`. A
 ``NUMERIC``, ``DECIMAL``, ``DECFLOAT`` or ``FLOAT`` without a precision, a
 ``CHARACTER VARYING``, ``CHARACTER LARGE OBJECT`` or ``BINARY LARGE OBJECT``
@@ -162,8 +168,8 @@ as ``NCHAR``) are the same as the character string types. The length of a
 character string type can also be in octets, such as ``VARCHAR(10 OCTETS)``
 (see :doc:`text`).
 
-``ARRAY``, ``MULTISET``, ``ROW``, ``JSON``, reference types and user-defined
-types aren't supported.
+``ARRAY``, ``MULTISET``, ``ROW``, reference types and user-defined types aren't
+supported.
 
 Example
 -------

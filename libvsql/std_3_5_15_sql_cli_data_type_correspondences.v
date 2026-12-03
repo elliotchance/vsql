@@ -40,6 +40,10 @@ const sql_decfloat = i16(26)
 const sql_binary = i16(60)
 const sql_varbinary = i16(61)
 const sql_blob_locator = i16(31)
+
+// JSON is also not in SQL/CLI 2003. Thus, it has its code in dynamic SQL (the
+// same Table 30). It has no C data type, so it cannot be bound or fetched yet.
+const sql_json = i16(65)
 const sql_clob_locator = i16(41)
 const sql_type_date = i16(91)
 const sql_type_time = i16(92)
@@ -74,6 +78,7 @@ fn data_type_code(typ vsql.Type) i16 {
 		.is_varbinary { sql_varbinary }
 		.is_clob { sql_clob }
 		.is_blob { sql_blob }
+		.is_json { sql_json }
 		.is_interval_year_month, .is_interval_day_time { 100 + interval_code(typ) }
 		.is_date { sql_type_date }
 		.is_time_without_time_zone { sql_type_time }

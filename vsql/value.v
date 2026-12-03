@@ -473,7 +473,8 @@ fn (v Value) pstr(_ map[string]Value) string {
 		return v.time_value().str_literal()
 	}
 
-	if v.typ.typ.is_binary_string() || v.typ.typ.is_interval() || v.typ.typ == .is_decfloat {
+	if v.typ.typ.is_binary_string() || v.typ.typ.is_interval()
+		|| v.typ.typ in [.is_decfloat, .is_json] {
 		return v.literal()
 	}
 
@@ -526,6 +527,10 @@ pub fn (v Value) literal() string {
 		}
 		.is_interval_year_month, .is_interval_day_time {
 			"INTERVAL '${v.str()}' ${v.typ.interval_qualifier()}"
+		}
+		// There is no JSON literal, so the literal parses the JSON text.
+		.is_json {
+			"JSON('${v.str().replace("'", "''")}')"
 		}
 	}
 }
@@ -584,14 +589,30 @@ pub fn (v Value) str() string {
 		.is_interval_year_month, .is_interval_day_time {
 			interval_string(v.typ, v.int_value())
 		}
+		// A JSON is shown as JSON text.
+		.is_json {
+			serialize_json(v.string_value())
+		}
 	}
 }
 
-// bool_value is the value of a BOOLEAN.
+// bool_value is the value of a BOOLEAN. It is not defined for UNKNOWN (a NULL),
+// so check is_null first, or use is_true or is_false.
 pub fn (v Value) bool_value() Boolean {
 	unsafe {
 		return Boolean(v.v.bool_value)
 	}
+}
+
+// is_true is true if v is TRUE, but not if it is FALSE or UNKNOWN. A NULL does
+// not set InternalValue, so its bool_value can be any value.
+fn (v Value) is_true() bool {
+	return !v.is_null && v.bool_value() == .is_true
+}
+
+// is_false is true if v is FALSE, but not if it is TRUE or UNKNOWN.
+fn (v Value) is_false() bool {
+	return !v.is_null && v.bool_value() == .is_false
 }
 
 // int_value is the value of a type that is stored as an integer (see

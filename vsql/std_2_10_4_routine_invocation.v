@@ -181,10 +181,8 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 
 	if found_func.is_agg {
 		// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 1
-		for arg in e.args {
-			if arg.compile(mut c)!.contains_agg {
-				return sqlstate_42601('nested set function: ${e.pstr(c.params)}')
-			}
+		if args.any(it.contains_agg) {
+			return sqlstate_42601('nested set function: ${e.pstr(c.params)}')
 		}
 
 		compile_filter(mut c, e.filter, e.pstr(c.params))!
@@ -206,10 +204,10 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 		return sqlstate_42883('${func_name} has ${e.args.len} ${pluralize(e.args.len, 'argument')} but needs ${found_func.arg_types.len} ${pluralize(found_func.arg_types.len, 'argument')}')
 	}
 
-	mut compiled_args := []CompileResult{}
-	for i, _ in arg_types {
-		compiled_args << e.args[i].compile(mut c)!
-	}
+	// The arguments are compiled only once (above). A second compile of each
+	// argument would double the time of each nested function call, such as
+	// REPLACE(REPLACE(...)).
+	compiled_args := args
 
 	// UPPER and LOWER have the declared type of their operand (see fold_result).
 	// So does INITCAP (V404-04).

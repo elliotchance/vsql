@@ -75,8 +75,8 @@ UTEST(libvsql, 6_32_get_desc_rec_no_null_termination) {
   ird = stmt_desc(stmt, SQL_ATTR_IMP_ROW_DESC);
 
   memset(name, 'x', sizeof(name));
-  EXPECT_EQ(SQLGetDescRec(ird, 1, name, 0, &name_length, NULL, NULL, NULL,
-                          NULL, NULL, NULL),
+  EXPECT_EQ(SQLGetDescRec(ird, 1, name, 0, &name_length, NULL, NULL, NULL, NULL,
+                          NULL, NULL),
             SQL_SUCCESS);
   EXPECT_EQ(name[0], 'x');
   EXPECT_EQ(name_length, -1);

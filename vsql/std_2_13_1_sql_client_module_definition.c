@@ -167,7 +167,7 @@ static void vsql_m_free_prepared(struct vsql_m_prepared *p) {
 
 /* The return code of an assignment that raises data exception — indicator
  * overflow, which is not a return code of the CLI. See vsql_m_diag. */
-#define VSQL_M_INDICATOR_OVERFLOW ((SQLRETURN)-100)
+#define VSQL_M_INDICATOR_OVERFLOW ((SQLRETURN)(-100))
 
 static int vsql_m_failed(SQLRETURN rc) {
   return rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO;
@@ -874,10 +874,9 @@ static void vsql_m_end(char *sqlstate, SQLSMALLINT completion) {
       (completion == SQL_COMMIT || completion == SQL_COMMIT_AND_CHAIN) &&
       !vsql_m_failed(rc)) {
     vsql_m_da.transactions_committed = 1;
-  } else if (active &&
-             (completion == SQL_ROLLBACK ||
-              completion == SQL_ROLLBACK_AND_CHAIN ||
-              strncmp(sqlstate, "40", 2) == 0)) {
+  } else if (active && (completion == SQL_ROLLBACK ||
+                        completion == SQL_ROLLBACK_AND_CHAIN ||
+                        strncmp(sqlstate, "40", 2) == 0)) {
     vsql_m_da.transactions_rolled_back = 1;
   }
 
@@ -990,8 +989,7 @@ static void vsql_m_name(char *name, const char *s) {
       return;
     }
     for (i = start + 1; i < end - 1; i++) {
-      if (n == 128 ||
-          (s[i] == '"' && (i + 1 == end - 1 || s[++i] != '"'))) {
+      if (n == 128 || (s[i] == '"' && (i + 1 == end - 1 || s[++i] != '"'))) {
         name[0] = '\0';
         return;
       }
@@ -1056,8 +1054,8 @@ static int vsql_m_switch(char *sqlstate) {
  *
  * ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 12
  */
-static void vsql_m_connect(char *sqlstate, const char *server,
-                           const char *name, const char *user) {
+static void vsql_m_connect(char *sqlstate, const char *server, const char *name,
+                           const char *user) {
   struct vsql_m_connection *c;
   char cn[129], user_name[129];
 

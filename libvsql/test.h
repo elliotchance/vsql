@@ -33,8 +33,8 @@
 
 /* INTEGER_VALUE and SMALLINT_VALUE pass a value by reference, such as the Value
  * of SQLSetStmtAttr. HANDLE_VALUE passes a descriptor handle the same way. */
-#define INTEGER_VALUE(n) ((SQLPOINTER) & (SQLINTEGER){(n)})
-#define SMALLINT_VALUE(n) ((SQLPOINTER) & (SQLSMALLINT){(n)})
+#define INTEGER_VALUE(n) ((SQLPOINTER)(&(SQLINTEGER){(n)}))
+#define SMALLINT_VALUE(n) ((SQLPOINTER)(&(SQLSMALLINT){(n)}))
 #define HANDLE_VALUE(h) INTEGER_VALUE(h)
 
 /* EXPECT_STATE checks the SQLSTATE of the first diagnostic record. */

@@ -87,9 +87,8 @@ UTEST_F(db, 6_23_foreign_keys_null_pointer_before_length) {
   ASSERT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_METADATA_ID,
                            INTEGER_VALUE(SQL_TRUE), 0),
             SQL_SUCCESS);
-  EXPECT_EQ(SQLForeignKeys(utest_fixture->stmt, NULL, 0, NULL, 0, NULL, 0,
-                           NULL, 0, (SQLCHAR *)"A", -5, (SQLCHAR *)"T",
-                           SQL_NTS),
+  EXPECT_EQ(SQLForeignKeys(utest_fixture->stmt, NULL, 0, NULL, 0, NULL, 0, NULL,
+                           0, (SQLCHAR *)"A", -5, (SQLCHAR *)"T", SQL_NTS),
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY009");
   EXPECT_EQ(SQLForeignKeys(utest_fixture->stmt, NULL, 0, (SQLCHAR *)"A", -5,
@@ -109,8 +108,9 @@ UTEST_F(db, 6_23_foreign_keys_open_cursor_before_length) {
 
 /* DEFERABILITY is from the foreign key, not the constraint that it references. */
 UTEST_F(db, 6_23_foreign_keys_deferability) {
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE parent (id INT PRIMARY KEY)"),
-            SQL_SUCCESS);
+  ASSERT_EQ(
+      run_sql(utest_fixture->stmt, "CREATE TABLE parent (id INT PRIMARY KEY)"),
+      SQL_SUCCESS);
   ASSERT_EQ(run_sql(utest_fixture->stmt,
                     "CREATE TABLE child (a INT REFERENCES parent DEFERRABLE "
                     "INITIALLY DEFERRED, b INT REFERENCES parent DEFERRABLE, c "

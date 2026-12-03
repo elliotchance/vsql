@@ -218,9 +218,9 @@ int main(void) {
   s_ind = -5;
   i = -5;
   top = -5;
-  EXPECT(select_zero_indicators(sqlstate, v3, &c_ind, c, &s_ind, &f, &i, &b,
-                                &top),
-         "00000");
+  EXPECT(
+      select_zero_indicators(sqlstate, v3, &c_ind, c, &s_ind, &f, &i, &b, &top),
+      "00000");
   CHECK(strcmp(v3, "é€😀") == 0 && c_ind == 0 && s_ind == 0 && f == 1 &&
         i == 0 && b == 123 && top == 0);
 

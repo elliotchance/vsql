@@ -46,8 +46,7 @@ UTEST_F(db, 6_50_prepare_describe_parameter) {
   EXPECT_EQ(desc_short(ipd, 3, SQL_DESC_PRECISION), 5);
   EXPECT_EQ(desc_short(ipd, 3, SQL_DESC_SCALE), 2);
   EXPECT_EQ(desc_short(ipd, 4, SQL_DESC_TYPE), SQL_DATETIME);
-  EXPECT_EQ(desc_short(ipd, 4, SQL_DESC_DATETIME_INTERVAL_CODE),
-            SQL_CODE_DATE);
+  EXPECT_EQ(desc_short(ipd, 4, SQL_DESC_DATETIME_INTERVAL_CODE), SQL_CODE_DATE);
 
   /* The IRD has the types of the parameters. */
   EXPECT_EQ(describe(utest_fixture->stmt, 1, &col), SQL_SUCCESS);

@@ -25,6 +25,10 @@ Before sending a pull request, run ``make fmt`` and make sure ``make test``
 passes (see :doc:`testing`). CI fails if ``make fmt`` would change anything,
 which ``make fmt-verify`` checks.
 
+If you change a C file, also run ``make c-fmt``. It needs clang-format, and CI
+uses version 21.1.8 (``pip install clang-format==21.1.8``). Another version can
+format a file differently. ``make c-fmt-verify`` checks the C files.
+
 Comments
 ^^^^^^^^
 

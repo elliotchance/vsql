@@ -1,4 +1,4 @@
-.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used.
 .SUFFIXES:
@@ -215,6 +215,17 @@ fmt:
 
 fmt-verify:
 	v fmt -verify app cmd examples libvsql scripts vsql
+
+# c-fmt formats the C files with clang-format (see .clang-format). The files in
+# .clang-format-ignore are left out. CI uses clang-format 21.1.8 (see
+# .github/workflows/ci.yml). Other versions can format a file differently.
+CLANG_FORMAT ?= clang-format
+
+c-fmt:
+	git ls-files '*.c' '*.h' | xargs $(CLANG_FORMAT) -i
+
+c-fmt-verify:
+	git ls-files '*.c' '*.h' | xargs $(CLANG_FORMAT) --dry-run -Werror
 
 # check-standard-index checks docs/standard/ and every citation of the SQL
 # standard in the code (see docs/standard-index.rst).

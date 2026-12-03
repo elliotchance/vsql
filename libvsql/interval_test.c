@@ -34,9 +34,9 @@ UTEST_F(db, interval_describe_col) {
   EXPECT_EQ(describe(utest_fixture->stmt, 4, &col), SQL_SUCCESS);
   EXPECT_EQ(col.type, SQL_INTERVAL_SECOND);
   EXPECT_EQ(col.size, 3);
-  EXPECT_EQ(SQLColAttribute(utest_fixture->stmt, 2, SQL_DESC_TYPE, NULL, 0,
-                            NULL, &n),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLColAttribute(utest_fixture->stmt, 2, SQL_DESC_TYPE, NULL, 0, NULL, &n),
+      SQL_SUCCESS);
   EXPECT_EQ(n, SQL_INTERVAL_DAY_TO_SECOND);
 
   ird = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_ROW_DESC);

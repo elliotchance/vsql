@@ -6,8 +6,8 @@ UTEST_F(db, select_without_from_prepare) {
   struct column col;
   SQLSMALLINT columns = 0;
 
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt,
-                       (SQLCHAR *)"SELECT 1 + 2 AS x, 'a'", SQL_NTS),
+  ASSERT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"SELECT 1 + 2 AS x, 'a'",
+                       SQL_NTS),
             SQL_SUCCESS);
   EXPECT_EQ(SQLNumResultCols(utest_fixture->stmt, &columns), SQL_SUCCESS);
   EXPECT_EQ(columns, 2);

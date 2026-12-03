@@ -30,8 +30,7 @@ UTEST_F(db, autocommit_off) {
 
 /* A statement that is not a query is committed when it finishes. */
 UTEST_F(db, autocommit_statement) {
-  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON),
-            SQL_SUCCESS);
+  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
   EXPECT_EQ(get_autocommit(utest_fixture->dbc), SQL_AUTOCOMMIT_ON);
   EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
             SQL_SUCCESS);
@@ -55,8 +54,7 @@ UTEST_F(db, autocommit_statement) {
 UTEST_F(db, autocommit_query) {
   SQLHSTMT stmt2;
 
-  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON),
-            SQL_SUCCESS);
+  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
   ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
 
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
@@ -85,8 +83,7 @@ UTEST_F(db, autocommit_query) {
 
 /* A statement that fails is rolled back. */
 UTEST_F(db, autocommit_error) {
-  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON),
-            SQL_SUCCESS);
+  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
   EXPECT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO missing (x) VALUES (1)"),
             SQL_ERROR);
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
@@ -94,12 +91,12 @@ UTEST_F(db, autocommit_error) {
 
 /* A transaction that SQLStartTran starts continues until SQLEndTran. */
 UTEST_F(db, autocommit_start_tran) {
-  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON),
-            SQL_SUCCESS);
+  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
   EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
             SQL_SUCCESS);
   EXPECT_EQ(SQLStartTran(SQL_HANDLE_DBC, utest_fixture->dbc,
-                         SQL_TRANSACTION_READ_WRITE, SQL_TRANSACTION_READ_COMMITTED),
+                         SQL_TRANSACTION_READ_WRITE,
+                         SQL_TRANSACTION_READ_COMMITTED),
             SQL_SUCCESS);
   EXPECT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO t (x) VALUES (1)"),
             SQL_SUCCESS);
@@ -120,8 +117,7 @@ UTEST_F(db, autocommit_set) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
             SQL_SUCCESS);
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 1);
-  EXPECT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON),
-            SQL_SUCCESS);
+  EXPECT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
 
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);

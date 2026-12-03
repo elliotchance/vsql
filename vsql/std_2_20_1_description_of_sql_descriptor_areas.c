@@ -166,8 +166,8 @@ static int vsql_m_matches(struct vsql_m_item *item, SQLSMALLINT type,
   case SQL_VARBINARY:
   case SQL_BLOB:
     /* ISO/IEC 9075-2:2023, 20.1, Description of SQL descriptor areas, Syntax Rules, 7.b, 7.d and 7.e */
-    return t == type && (l == length || (type != SQL_BINARY && target &&
-                                         length >= l));
+    return t == type &&
+           (l == length || (type != SQL_BINARY && target && length >= l));
   case SQL_DOUBLE:
     return t == SQL_DOUBLE || t == SQL_FLOAT;
   }
@@ -723,11 +723,11 @@ static int vsql_m_set_data(char *sqlstate, struct vsql_m_item *item,
     break;
   case SQL_INTEGER:
     /* DATA is an SQLINTEGER (see vsql_m_c_type), and a long can be wider. */
-    if (*(const long *)value != (SQLINTEGER)*(const long *)value) {
+    if (*(const long *)value != (SQLINTEGER)(*(const long *)value)) {
       vsql_m_status(sqlstate, "22003");
       return 0;
     }
-    integer = (SQLINTEGER)*(const long *)value;
+    integer = (SQLINTEGER)(*(const long *)value);
     value = &integer;
     size = sizeof(integer);
     break;
@@ -746,8 +746,8 @@ static int vsql_m_set_data(char *sqlstate, struct vsql_m_item *item,
     break;
   case SQL_VARBINARY:
   case SQL_BLOB:
-    item->octets = v->length < (unsigned long)length ? (SQLINTEGER)v->length
-                                                      : length;
+    item->octets =
+        v->length < (unsigned long)length ? (SQLINTEGER)v->length : length;
     value = v->data;
     size = (size_t)item->octets;
     break;

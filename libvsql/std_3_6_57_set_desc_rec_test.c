@@ -71,12 +71,12 @@ UTEST_F(db, 6_57_set_desc_rec_datetime_precision) {
     }
     EXPECT_EQ(desc_short(ipd, 0, SQL_DESC_COUNT), 0);
 
-    EXPECT_EQ(SQLSetDescRec(ipd, 1, SQL_DATETIME, codes[i], 0, 0, 0, &d, NULL,
-                            NULL),
-              SQL_SUCCESS);
-    EXPECT_EQ(SQLSetDescRec(ipd, 1, SQL_DATETIME, codes[i], 0, 6, 0, &d, NULL,
-                            NULL),
-              SQL_SUCCESS);
+    EXPECT_EQ(
+        SQLSetDescRec(ipd, 1, SQL_DATETIME, codes[i], 0, 0, 0, &d, NULL, NULL),
+        SQL_SUCCESS);
+    EXPECT_EQ(
+        SQLSetDescRec(ipd, 1, SQL_DATETIME, codes[i], 0, 6, 0, &d, NULL, NULL),
+        SQL_SUCCESS);
     ASSERT_EQ(SQLSetDescField(ipd, 0, SQL_DESC_COUNT, SMALLINT_VALUE(0), 0),
               SQL_SUCCESS);
   }

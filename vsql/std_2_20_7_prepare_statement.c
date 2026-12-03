@@ -652,8 +652,9 @@ static SQLRETURN vsql_m_get_column(SQLHSTMT stmt, SQLSMALLINT i,
    * ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 13.a and 13.b
    */
   if (c == SQL_BINARY || c == SQL_VARBINARY || c == SQL_BLOB) {
-    item->octets =
-        c == SQL_BINARY || length > (SQLINTEGER)size ? (SQLINTEGER)size : length;
+    item->octets = c == SQL_BINARY || length > (SQLINTEGER)size
+                       ? (SQLINTEGER)size
+                       : length;
     if (c != SQL_BINARY) {
       number[VSQL_M_RETURNED_LENGTH] = item->octets;
       number[VSQL_M_RETURNED_OCTET_LENGTH] = item->octets;

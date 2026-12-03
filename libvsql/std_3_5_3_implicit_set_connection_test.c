@@ -107,8 +107,9 @@ UTEST_F(db, 5_3_implicit_set_connection_branches) {
   ASSERT_EQ(SQLAllocConnect(utest_fixture->env, &dbc2), SQL_SUCCESS);
   ASSERT_EQ(connect_memory(dbc2), SQL_SUCCESS);
   ASSERT_EQ(SQLAllocStmt(dbc2, &stmt2), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "CREATE TABLE d (z INT CHECK (z > 0) INITIALLY DEFERRED)"),
-            SQL_SUCCESS);
+  ASSERT_EQ(
+      run_sql(stmt2, "CREATE TABLE d (z INT CHECK (z > 0) INITIALLY DEFERRED)"),
+      SQL_SUCCESS);
   ASSERT_EQ(SQLEndTran(SQL_HANDLE_DBC, dbc2, SQL_COMMIT), SQL_SUCCESS);
 
   /* Without an active SQL-transaction, there is no branch. */
@@ -123,11 +124,13 @@ UTEST_F(db, 5_3_implicit_set_connection_branches) {
                          SQL_TRANSACTION_SERIALIZABLE),
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DBC, dbc2, "25001");
-  EXPECT_EQ(run_sql(stmt2, "SET LOCAL TRANSACTION ISOLATION LEVEL READ COMMITTED"),
-            SQL_ERROR);
+  EXPECT_EQ(
+      run_sql(stmt2, "SET LOCAL TRANSACTION ISOLATION LEVEL READ COMMITTED"),
+      SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "25004");
-  EXPECT_EQ(run_sql(stmt2, "SET LOCAL TRANSACTION ISOLATION LEVEL SERIALIZABLE"),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      run_sql(stmt2, "SET LOCAL TRANSACTION ISOLATION LEVEL SERIALIZABLE"),
+      SQL_SUCCESS);
   EXPECT_EQ(run_sql(stmt2, "INSERT INTO d (z) VALUES (-1)"), SQL_SUCCESS);
   EXPECT_EQ(run_sql(stmt2, "SET LOCAL TRANSACTION READ ONLY"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "25002");
@@ -159,7 +162,6 @@ UTEST_F(db, 5_3_implicit_set_connection_disconnect) {
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
   EXPECT_EQ(SQLFreeConnect(dbc2), SQL_SUCCESS);
 }
-
 
 /* Each SQL-environment is its own SQL-agent, with its own current connection,
  * so connections in different environments can each have an active

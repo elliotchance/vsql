@@ -151,9 +151,9 @@ UTEST_F(db, 6_17_end_tran_savepoint_missing) {
     char message[64];
     snprintf(message, sizeof(message),
              "savepoint exception: invalid specification: %s", names[i]);
-    EXPECT_STREQ(diag_string(SQL_HANDLE_DBC, utest_fixture->dbc,
-                             SQL_DIAG_MESSAGE_TEXT),
-                 message);
+    EXPECT_STREQ(
+        diag_string(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_DIAG_MESSAGE_TEXT),
+        message);
   }
 }
 
@@ -241,8 +241,7 @@ UTEST(libvsql, 6_17_end_tran_unallocated_handle) {
             SQL_INVALID_HANDLE);
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_DESC, 999999, SQL_COMMIT),
             SQL_INVALID_HANDLE);
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_ENV, 999999, SQL_COMMIT),
-            SQL_INVALID_HANDLE);
+  EXPECT_EQ(SQLEndTran(SQL_HANDLE_ENV, 999999, SQL_COMMIT), SQL_INVALID_HANDLE);
 }
 
 /* A COMMIT that fails with an I/O error (not a constraint that is not
@@ -273,9 +272,9 @@ UTEST_F(env, 6_17_end_tran_commit_fails) {
   EXPECT_EQ(diag_int(SQL_HANDLE_DBC, utest_fixture->dbc,
                      SQL_DIAG_TRANSACTIONS_ROLLED_BACK),
             1);
-  EXPECT_EQ(diag_int(SQL_HANDLE_DBC, utest_fixture->dbc,
-                     SQL_DIAG_TRANSACTION_ACTIVE),
-            0);
+  EXPECT_EQ(
+      diag_int(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_DIAG_TRANSACTION_ACTIVE),
+      0);
   EXPECT_EQ(SQLFetch(stmt), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt, "24000");
   EXPECT_EQ(count_rows(stmt), 0);
@@ -313,9 +312,9 @@ UTEST_F(env, 6_17_end_tran_commit_and_rollback_fail) {
   EXPECT_EQ(diag_int(SQL_HANDLE_DBC, utest_fixture->dbc,
                      SQL_DIAG_TRANSACTIONS_ROLLED_BACK),
             0);
-  EXPECT_EQ(diag_int(SQL_HANDLE_DBC, utest_fixture->dbc,
-                     SQL_DIAG_TRANSACTION_ACTIVE),
-            1);
+  EXPECT_EQ(
+      diag_int(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_DIAG_TRANSACTION_ACTIVE),
+      1);
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
             SQL_SUCCESS);
   EXPECT_EQ(count_rows(stmt), 1);

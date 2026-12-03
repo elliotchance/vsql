@@ -15,8 +15,7 @@ UTEST_F(db, lob_describe_col) {
   ASSERT_EQ(run_sql(utest_fixture->stmt,
                     "CREATE TABLE t (a CLOB(10), b BLOB(20), c CLOB)"),
             SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT a, b, c FROM t"),
-            SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT a, b, c FROM t"), SQL_SUCCESS);
   EXPECT_EQ(describe(utest_fixture->stmt, 1, &col), SQL_SUCCESS);
   EXPECT_EQ(col.type, SQL_CLOB);
   EXPECT_EQ(col.size, 40);
@@ -24,9 +23,9 @@ UTEST_F(db, lob_describe_col) {
   EXPECT_EQ(describe(utest_fixture->stmt, 2, &col), SQL_SUCCESS);
   EXPECT_EQ(col.type, SQL_BLOB);
   EXPECT_EQ(col.size, 20);
-  EXPECT_EQ(SQLColAttribute(utest_fixture->stmt, 2, SQL_DESC_TYPE, NULL, 0,
-                            NULL, &n),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLColAttribute(utest_fixture->stmt, 2, SQL_DESC_TYPE, NULL, 0, NULL, &n),
+      SQL_SUCCESS);
   EXPECT_EQ(n, SQL_BLOB);
 
   ird = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_ROW_DESC);
@@ -145,9 +144,9 @@ UTEST_F(db, lob_bind_parameter) {
 }
 
 UTEST_F(db, lob_columns) {
-  ASSERT_EQ(run_sql(utest_fixture->stmt,
-                    "CREATE TABLE t (a CLOB(10), b BLOB(20))"),
-            SQL_SUCCESS);
+  ASSERT_EQ(
+      run_sql(utest_fixture->stmt, "CREATE TABLE t (a CLOB(10), b BLOB(20))"),
+      SQL_SUCCESS);
 
 #define COLUMNS(column)                                                        \
   (SQLColumns(utest_fixture->stmt, NULL, 0, NULL, 0, (SQLCHAR *)"T", SQL_NTS,  \
@@ -177,14 +176,12 @@ UTEST_F(db, lob_set_desc_field) {
 
   /* Setting TYPE sets the default LENGTH, which is the maximum length, and the
    * character set of a CLOB. */
-  ASSERT_EQ(
-      SQLSetDescField(ipd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CLOB), 0),
-      SQL_SUCCESS);
+  ASSERT_EQ(SQLSetDescField(ipd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CLOB), 0),
+            SQL_SUCCESS);
   EXPECT_EQ(desc_int(ipd, 1, SQL_DESC_LENGTH), 2147483647);
   EXPECT_STREQ(desc_string(ipd, 1, SQL_DESC_CHARACTER_SET_NAME), "UTF8");
-  ASSERT_EQ(
-      SQLSetDescField(ipd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_BLOB), 0),
-      SQL_SUCCESS);
+  ASSERT_EQ(SQLSetDescField(ipd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_BLOB), 0),
+            SQL_SUCCESS);
   EXPECT_EQ(desc_int(ipd, 1, SQL_DESC_LENGTH), 2147483647);
 
   /* The LENGTH must be at least 1 (one) when the DATA_POINTER is set. */
@@ -195,12 +192,10 @@ UTEST_F(db, lob_set_desc_field) {
   EXPECT_STATE(SQL_HANDLE_DESC, ipd, "HY021");
 
   /* Both are application data types, but their locators are not supported. */
-  EXPECT_EQ(
-      SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CLOB), 0),
-      SQL_SUCCESS);
-  EXPECT_EQ(
-      SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_BLOB), 0),
-      SQL_SUCCESS);
+  EXPECT_EQ(SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CLOB), 0),
+            SQL_SUCCESS);
+  EXPECT_EQ(SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_BLOB), 0),
+            SQL_SUCCESS);
   EXPECT_EQ(SQLSetDescField(apd, 1, SQL_DESC_TYPE,
                             SMALLINT_VALUE(SQL_CLOB_LOCATOR), 0),
             SQL_ERROR);
@@ -215,16 +210,14 @@ UTEST_F(db, lob_put_data) {
   SQLPOINTER p;
 
   ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
-                             SQL_CLOB, SQL_CLOB, 10, 0, s, sizeof(s),
-                             &at_exec),
+                             SQL_CLOB, SQL_CLOB, 10, 0, s, sizeof(s), &at_exec),
             SQL_SUCCESS);
   ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 2, SQL_PARAM_MODE_IN,
-                             SQL_BLOB, SQL_BLOB, 10, 0, b, sizeof(b),
-                             &at_exec),
+                             SQL_BLOB, SQL_BLOB, 10, 0, b, sizeof(b), &at_exec),
             SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt,
-                    "VALUES (CAST(? AS CLOB), CAST(? AS BLOB))"),
-            SQL_NEED_DATA);
+  ASSERT_EQ(
+      run_sql(utest_fixture->stmt, "VALUES (CAST(? AS CLOB), CAST(? AS BLOB))"),
+      SQL_NEED_DATA);
   ASSERT_EQ(SQLParamData(utest_fixture->stmt, &p), SQL_NEED_DATA);
   EXPECT_EQ(SQLPutData(utest_fixture->stmt, (SQLPOINTER) "ab", SQL_NTS),
             SQL_SUCCESS);
@@ -250,8 +243,9 @@ UTEST_F(db, lob_put_data) {
 UTEST_F(db, lob_prepare) {
   SQLHDESC ipd = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_PARAM_DESC);
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (a CLOB(5), b BLOB(6))"),
-            SQL_SUCCESS);
+  ASSERT_EQ(
+      run_sql(utest_fixture->stmt, "CREATE TABLE t (a CLOB(5), b BLOB(6))"),
+      SQL_SUCCESS);
   ASSERT_EQ(SQLPrepare(utest_fixture->stmt,
                        (SQLCHAR *)"INSERT INTO t (a, b) VALUES (?, ?)",
                        SQL_NTS),

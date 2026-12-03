@@ -11,8 +11,9 @@ UTEST_F(db, 5_2_failed_statement_has_no_effect) {
             SQL_SUCCESS);
   ASSERT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO t (x) VALUES (1)"),
             SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO t (x) VALUES (2), (1 / 0)"),
-            SQL_ERROR);
+  EXPECT_EQ(
+      run_sql(utest_fixture->stmt, "INSERT INTO t (x) VALUES (2), (1 / 0)"),
+      SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22012");
   ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT COUNT(*) FROM t"),
             SQL_SUCCESS);

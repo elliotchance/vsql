@@ -21,17 +21,17 @@ UTEST_F(db, 6_42_get_session_info_implicit_set_connection) {
   EXPECT_EQ(SQLGetSessionInfo(dbc2, 123, value, sizeof(value), NULL),
             SQL_ERROR);
   EXPECT_STRNE(sqlstate(SQL_HANDLE_DBC, dbc2), "0A001");
-  EXPECT_EQ(SQLGetSessionInfo(dbc3, SQL_CURRENT_USER, value, sizeof(value),
-                              NULL),
-            SQL_ERROR);
+  EXPECT_EQ(
+      SQLGetSessionInfo(dbc3, SQL_CURRENT_USER, value, sizeof(value), NULL),
+      SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DBC, dbc3, "08003");
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 1);
 
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
             SQL_SUCCESS);
-  EXPECT_EQ(SQLGetSessionInfo(dbc2, SQL_CURRENT_USER, value, sizeof(value),
-                              NULL),
-            SQL_ERROR);
+  EXPECT_EQ(
+      SQLGetSessionInfo(dbc2, SQL_CURRENT_USER, value, sizeof(value), NULL),
+      SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DBC, dbc2, "42601");
   EXPECT_EQ(ACTIVE(dbc2), 0);
 

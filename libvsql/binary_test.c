@@ -42,15 +42,14 @@ UTEST_F(db, binary_get_data) {
             SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
   memset(b, 7, sizeof(b));
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_VARBINARY, b, sizeof(b),
-                       &len),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLGetData(utest_fixture->stmt, 1, SQL_VARBINARY, b, sizeof(b), &len),
+      SQL_SUCCESS);
   EXPECT_EQ(len, 3);
   EXPECT_EQ(memcmp(b, "\x00\x01\xff\x07", 4), 0);
 
   /* A BINARY is padded with X'00', and SQL_DEFAULT can retrieve it. */
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_DEFAULT, b, sizeof(b),
-                       &len),
+  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_DEFAULT, b, sizeof(b), &len),
             SQL_SUCCESS);
   EXPECT_EQ(len, 3);
   EXPECT_EQ(memcmp(b, "\x0a\x00\x00", 3), 0);
@@ -98,9 +97,8 @@ UTEST_F(db, binary_get_data_restricted) {
   EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, s, sizeof(s), NULL),
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07006");
-  EXPECT_EQ(
-      SQLGetData(utest_fixture->stmt, 2, SQL_BINARY, b, sizeof(b), NULL),
-      SQL_ERROR);
+  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_BINARY, b, sizeof(b), NULL),
+            SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07006");
 }
 
@@ -108,9 +106,9 @@ UTEST_F(db, binary_bind_col) {
   unsigned char b[4];
   SQLINTEGER len = 0;
 
-  ASSERT_EQ(SQLBindCol(utest_fixture->stmt, 1, SQL_VARBINARY, b, sizeof(b),
-                       &len),
-            SQL_SUCCESS);
+  ASSERT_EQ(
+      SQLBindCol(utest_fixture->stmt, 1, SQL_VARBINARY, b, sizeof(b), &len),
+      SQL_SUCCESS);
   ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES X'CAFE'"), SQL_SUCCESS);
   EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
   EXPECT_EQ(len, 2);
@@ -139,27 +137,31 @@ UTEST_F(db, binary_bind_parameter) {
                              SQL_BINARY, SQL_BINARY, 4, 0, in, sizeof(in),
                              NULL),
             SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES (CAST(? AS VARBINARY(10)), CAST(? AS BINARY(4)))"), SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_BINARY, out, sizeof(out),
-                       &len),
+  ASSERT_EQ(run_sql(utest_fixture->stmt,
+                    "VALUES (CAST(? AS VARBINARY(10)), CAST(? AS BINARY(4)))"),
             SQL_SUCCESS);
+  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLGetData(utest_fixture->stmt, 1, SQL_BINARY, out, sizeof(out), &len),
+      SQL_SUCCESS);
   EXPECT_EQ(len, 2);
   EXPECT_EQ(memcmp(out, "\x00\x01", 2), 0);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_BINARY, out, sizeof(out),
-                       &len),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLGetData(utest_fixture->stmt, 2, SQL_BINARY, out, sizeof(out), &len),
+      SQL_SUCCESS);
   EXPECT_EQ(len, 4);
   EXPECT_EQ(memcmp(out, "\x00\x01\xff\x00", 4), 0);
   ASSERT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
 
   /* The length can be SQL_NTS, which is the octets before X'00'. */
   in_len = SQL_NTS;
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES (CAST(? AS VARBINARY(10)), CAST(? AS BINARY(4)))"), SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_BINARY, out, sizeof(out),
-                       &len),
+  ASSERT_EQ(run_sql(utest_fixture->stmt,
+                    "VALUES (CAST(? AS VARBINARY(10)), CAST(? AS BINARY(4)))"),
             SQL_SUCCESS);
+  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLGetData(utest_fixture->stmt, 1, SQL_BINARY, out, sizeof(out), &len),
+      SQL_SUCCESS);
   EXPECT_EQ(len, 0);
 }
 
@@ -191,8 +193,9 @@ UTEST_F(db, binary_bind_parameter_empty) {
                              SQL_CLOB, SQL_CLOB, 4, 0, (SQLPOINTER) "ab", 0,
                              &in_len),
             SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES CHAR_LENGTH(CAST(? AS CLOB(4)))"),
-            SQL_ERROR);
+  EXPECT_EQ(
+      run_sql(utest_fixture->stmt, "VALUES CHAR_LENGTH(CAST(? AS CLOB(4)))"),
+      SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07001");
   ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
                              SQL_BLOB, SQL_BLOB, 4, 0, in, 0, &in_len),
@@ -209,9 +212,9 @@ UTEST_F(db, binary_bind_parameter_empty) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(? AS VARBINARY(4))"),
             SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_BINARY, out, sizeof(out),
-                       &len),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLGetData(utest_fixture->stmt, 1, SQL_BINARY, out, sizeof(out), &len),
+      SQL_SUCCESS);
   EXPECT_EQ(len, 0);
 }
 
@@ -232,9 +235,9 @@ UTEST_F(db, binary_bind_parameter_insert) {
             SQL_SUCCESS);
   ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT b FROM t"), SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_BINARY, out, sizeof(out),
-                       &len),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLGetData(utest_fixture->stmt, 1, SQL_BINARY, out, sizeof(out), &len),
+      SQL_SUCCESS);
   EXPECT_EQ(len, 2);
   EXPECT_EQ(memcmp(out, "\xab\xcd", 2), 0);
   ASSERT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
@@ -281,9 +284,9 @@ UTEST_F(db, binary_put_data) {
 
   EXPECT_EQ(SQLParamData(utest_fixture->stmt, &p), SQL_SUCCESS);
   ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_VARBINARY, b, sizeof(b),
-                       &len),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLGetData(utest_fixture->stmt, 1, SQL_VARBINARY, b, sizeof(b), &len),
+      SQL_SUCCESS);
   EXPECT_EQ(len, 3);
   EXPECT_EQ(memcmp(b, "\x01\x00\x02", 3), 0);
 }

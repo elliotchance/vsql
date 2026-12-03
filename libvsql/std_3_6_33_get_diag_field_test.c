@@ -250,9 +250,10 @@ UTEST_F(db, 6_33_get_diag_field_record) {
 }
 
 UTEST_F(db, 6_33_get_diag_field_constraint) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt,
-                    "CREATE TABLE baz (x INT CONSTRAINT positive CHECK (x > 0))"),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      run_sql(utest_fixture->stmt,
+              "CREATE TABLE baz (x INT CONSTRAINT positive CHECK (x > 0))"),
+      SQL_SUCCESS);
   EXPECT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO baz (x) VALUES (-1)"),
             SQL_ERROR);
   EXPECT_STREQ(
@@ -563,4 +564,3 @@ UTEST_F(db, 6_33_get_diag_field_server_name_dormant) {
   EXPECT_EQ(SQLDisconnect(dbc2), SQL_SUCCESS);
   EXPECT_EQ(SQLFreeConnect(dbc2), SQL_SUCCESS);
 }
-

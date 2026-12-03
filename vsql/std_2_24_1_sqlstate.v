@@ -82,7 +82,8 @@ pub fn violated_constraint(err IError) ?Identifier {
 // - the table that contains the violated constraint, for an integrity
 //   constraint violation (class 23) or a transaction rollback because of one
 //   (40002).
-// - the table that does not exist, for no such table (42P01).
+// - the table that does not exist, for no such table (42P01). It is none if a
+//   different object (such as a sequence) does not exist.
 // - the table that already exists, for a duplicate table (42P07).
 // - the table (if there is one) and the column, for no such column (42703).
 // - the table that the statement defines, for a syntax error in a CREATE TABLE
@@ -111,7 +112,9 @@ pub fn condition_table(err IError) ?Identifier {
 			}
 		}
 		SQLState42703 { err.table }
-		SQLState42P01 { err.table }
+		SQLState42P01 {
+			if err.table.entity_name == '' { none } else { err.table }
+		}
 		SQLState42P07 {
 			if err.table.entity_name == '' { none } else { err.table }
 		}

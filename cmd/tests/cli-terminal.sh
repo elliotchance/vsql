@@ -25,6 +25,9 @@ def run(chunks):
     pid, fd = pty.fork()
     if pid == 0:
         os.environ['TERM'] = 'xterm'
+        # These checks are for the lines and the cursor, so the output has no
+        # colors.
+        os.environ['NO_COLOR'] = '1'
         os.execv(sys.argv[1], [sys.argv[1], 'cli'])
 
     # readline needs the width of the terminal.

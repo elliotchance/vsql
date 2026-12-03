@@ -750,6 +750,7 @@ fn (mut o TableOperation) execute(_ []Row) ![]Row {
 			return sqlstate_3d000(o.table_name.catalog_name)
 		}
 		rows = catalog.storage.read_rows(o.table_name)!
+		o.conn.counters.rows_read += u64(rows.len)
 	}
 
 	return rows

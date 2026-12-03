@@ -44,6 +44,8 @@ fn (mut o WhereOperation) execute(rows []Row) ![]Row {
 			new_rows << row
 		}
 	}
+	o.conn.counters.filtered_rows += u64(rows.len)
+	o.conn.counters.kept_rows += u64(new_rows.len)
 
 	return new_rows
 }

@@ -136,6 +136,11 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 	sb.write_string('<p class="confirm-file"></p><label class="schema-name">Schema name <input spellcheck="false" placeholder="NAME"></label>${docs_link('https://vsql.readthedocs.io/en/latest/create-schema.html', 'CREATE SCHEMA')}<pre class="sql"></pre>')
 	sb.write_string('<button type="submit" class="create">Create schema</button><button type="button" class="keep">Cancel</button></form></dialog>')
 
+	// Attach file (in the menu of a file) is a popup, see app_attach.js.
+	sb.write_string('<dialog class="confirm attach-file"><form method="post" action="/"><input type="hidden" name="tab" value="${html_escape(tab.ref())}">')
+	sb.write_string('<p class="confirm-file">The catalog of the file has the name of the file, up to the first &ldquo;.&rdquo;</p><label class="file-path">Path <input name="attach_file" spellcheck="false" placeholder="other.vsql"></label>')
+	sb.write_string('<button type="submit" class="create">Attach file</button><button type="button" class="keep">Cancel</button></form></dialog>')
+
 	// Create index (in the menu of a table) is a popup, see app_index.js.
 	sb.write_string('<dialog class="confirm create-index"><form method="post" action="/"><input type="hidden" name="tab" value="${html_escape(tab.ref())}"><input type="hidden" name="create_index" value=""><input type="hidden" name="create_index_catalog" value="">')
 	sb.write_string('<p class="confirm-file"></p><label class="index-name">Index name <input spellcheck="false" placeholder="NAME"></label><label class="index-unique"><input type="checkbox"> Unique</label><fieldset class="index-columns"><legend>Columns, in the order they&rsquo;re chosen</legend><ul></ul></fieldset>${docs_link('https://vsql.readthedocs.io/en/latest/create-index.html', 'CREATE INDEX')}<pre class="sql"></pre>')
@@ -161,7 +166,7 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		sb.write_string('<button type="button" class="create" hidden>Done</button><button type="button" class="copy">Copy</button><button type="button" class="keep">Close</button></form></dialog>')
 	}
 
-	sb.write_string('<script>${reserved_words_js()}${app_highlight_js.to_string()}${app_schema_js.to_string()}${app_index_js.to_string()}${app_constraint_js.to_string()}')
+	sb.write_string('<script>${reserved_words_js()}${app_highlight_js.to_string()}${app_schema_js.to_string()}${app_attach_js.to_string()}${app_index_js.to_string()}${app_constraint_js.to_string()}')
 	if tab.id != no_tab.id && tab.tab_type == query_tab {
 		sb.write_string(app_js.to_string() + app_result_js.to_string() + app_edit_js.to_string())
 	}
@@ -272,6 +277,8 @@ const system_schemas = ['INFORMATION_SCHEMA', 'VSQL', 'VSQL_APP']
 // - Import into the file (see import_tab.v), or load demo data (see demo.v).
 // - Export the file (see export.v).
 // - Vacuum the file (see write_vacuum_items).
+// - Attach another file (see app_attach.js).
+// - Detach the file, if it is not the first file (see App.detach_file).
 // - Open its Query History.
 //
 // Each schema and table that is not in a system schema (see system_schemas)
@@ -288,7 +295,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 	// A local build has no version.
 	version := if vsql.build_version() == '' { 'v0.0.0' } else { vsql.build_version() }
 	sb.write_string('<nav class="sidebar"><div class="brand"><a href="${repo_url}" target="_blank" rel="noopener">vsql</a> <span class="version">${html_escape(version)}</span></div>')
-	for catalog_name in a.catalog_names {
+	for i, catalog_name in a.catalog_names {
 		set_catalog(mut conn, catalog_name)!
 		mut catalog := conn.catalog()
 		mut schemas := map[string][]vsql.Table{}
@@ -343,6 +350,10 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 			catalog_name: catalog_name
 		}.str()
 		write_vacuum_items(mut sb, catalog_name, catalog_sql)
+		sb.write_string('<button type="button" class="attach-file">Attach file</button>')
+		if i > 0 {
+			sb.write_string('<button type="submit" form="app" name="detach_file" value="${html_escape(catalog_name)}">Detach file</button>')
+		}
 		sb.write_string('<button type="submit" form="app" name="history" value="${html_escape(catalog_name)}" class="history-nav" aria-label="Query History of ${html_escape(catalog_name)}">Query History</button><a class="menu-link" href="https://vsql.readthedocs.io/en/latest/app.html" target="_blank" rel="noopener">Help</a></div></details>')
 		// The size of the file is next to its name.
 		sb.write_string('<span class="file-size" title="The size of the file">${html_escape(a.file_size(mut conn, catalog_name))}</span>')
@@ -749,6 +760,7 @@ const app_edit_js = $embed_file('app_edit.js')
 const app_sidebar_js = $embed_file('app_sidebar.js')
 const app_confirm_js = $embed_file('app_confirm.js')
 const app_schema_js = $embed_file('app_schema.js')
+const app_attach_js = $embed_file('app_attach.js')
 const app_index_js = $embed_file('app_index.js')
 const app_constraint_js = $embed_file('app_constraint.js')
 const app_import_js = $embed_file('app_import.js')

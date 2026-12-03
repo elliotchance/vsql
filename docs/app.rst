@@ -21,6 +21,12 @@ Each file is a catalog, named after its file up to the first ``.`` (so
 others are attached to it. Each file has its own colored dot, which is next to
 its name in the sidebar and in front of each of its tabs.
 
+**Attach file** in the menu of a file attaches another file while the app runs.
+The file must exist, and its name must not be the same as the name of a catalog
+that is attached. **Detach file** removes a file from the app, but does not
+change the file. Its tabs come back when it is attached again. A file cannot be
+detached while an import into it runs.
+
 Every tab belongs to a file: its SQL runs in that file, and its tabs and history
 are saved in that file (see `What the App Keeps in a File`_). The tabs are there
 again the next time the file is opened.
@@ -51,6 +57,9 @@ The menu of a file can:
 - **Load demo data**: See `Demo Data`_.
 - **Export**: Export the file (see `Exporting`_).
 - **Vacuum** or **Vacuum analyze**: See `Vacuum`_.
+- **Attach file**: Enter the path of another file to attach (see `Files`_).
+- **Detach file**: Detach the file (see `Files`_). The first file cannot be
+  detached.
 - **Query History**: See `Query History`_.
 - **Help**: Open these docs.
 

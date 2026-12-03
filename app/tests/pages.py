@@ -168,6 +168,11 @@ class AppPage:
         return self.page.locator('.catalog-row').filter(has=self.folder(f'catalog:{catalog}')).locator(':scope > .file-size')
 
     @property
+    def attach_file(self):
+        """attach_file is the popup to attach a file."""
+        return self.page.locator('dialog.attach-file')
+
+    @property
     def create_schema(self):
         """create_schema is the popup to create a schema."""
         return self.page.locator('dialog.create-schema')

@@ -5,6 +5,7 @@ import io
 import json2
 import net
 import net.urllib
+import os
 import sync
 import time
 import vsql
@@ -18,27 +19,14 @@ pub fn serve(paths []string, host string, port int, isolation_level vsql.Isolati
 	// below), so an in-memory database is empty for each request.
 	mut catalog_names := []string{}
 	for path in paths {
-		if path == ':memory:' {
-			return error('${path}: an in-memory database is not supported, use a file')
-		}
-		name := vsql.catalog_name_from_path(path)
-		if name in catalog_names {
-			return error('${path}: there is already a catalog named "${name}" (catalogs are named after their file, up to the first ".")')
-		}
-		catalog_names << name
+		catalog_names << file_catalog_name(path, catalog_names)!
 	}
 
 	// Each request opens its own connection, so that it sees the latest
 	// committed data. The connections must share one mutex for each file, the
 	// same as the server (see ConnectionOptions). A query that uses more than
 	// one catalog locks each of them, so the files cannot share a mutex.
-	mut options := []vsql.ConnectionOptions{}
-	for _ in paths {
-		mut file_options := vsql.default_connection_options()
-		file_options.mutex = sync.new_rwmutex()
-		file_options.isolation_level = isolation_level
-		options << file_options
-	}
+	options := paths.map(file_options(isolation_level))
 
 	mut family := net.AddrFamily.ip
 	mut address := '${host}:${port}'
@@ -56,30 +44,125 @@ pub fn serve(paths []string, host string, port int, isolation_level vsql.Isolati
 	}
 
 	a := &App{
-		db_files:      paths
-		catalog_names: catalog_names
-		options:       options
+		files: AppFiles{
+			db_files:      paths
+			catalog_names: catalog_names
+			options:       options
+		}
 	}
 	for {
 		mut conn := listener.accept() or { continue }
-		spawn a.handle(mut conn)
+		spawn a.with_files().handle(mut conn)
 	}
+}
+
+// file_catalog_name is the name of the catalog of a file (see
+// vsql.catalog_name_from_path). It returns an error if the file is in
+// memory, if the name is empty, or if catalog_names has the name.
+fn file_catalog_name(path string, catalog_names []string) !string {
+	if path == ':memory:' {
+		return error('${path}: an in-memory database is not supported, use a file')
+	}
+	name := vsql.catalog_name_from_path(path)
+	if name == '' {
+		return error('${path}: the file has no name')
+	}
+	if name in catalog_names {
+		return error('${path}: there is already a catalog named "${name}" (catalogs are named after their file, up to the first ".")')
+	}
+
+	return name
+}
+
+// file_options is the options of a new file, with its own mutex.
+fn file_options(isolation_level vsql.IsolationLevel) vsql.ConnectionOptions {
+	mut options := vsql.default_connection_options()
+	options.mutex = sync.new_rwmutex()
+	options.isolation_level = isolation_level
+	return options
 }
 
 struct App {
 	// db_files are the files that the app opens. Each file has its own
 	// VSQL_APP, and the first file is the current catalog. catalog_names and
-	// options have one item for each file.
+	// options have one item for each file. These are a copy of files for one
+	// request (see with_files), so they do not change during the request.
 	db_files      []string
 	catalog_names []string
 	options       []vsql.ConnectionOptions
 mut:
+	// files are the files of the app now. The user can attach or detach a file
+	// while the app runs (see attach_file and detach_file).
+	files shared AppFiles
 	// results is the last result of each tab (by its reference, see Tab.ref).
 	// When the user goes back to a tab, the tab shows the result again, but it
 	// does not run again. The app does not save the results when it stops.
 	results shared map[string]TabResult
 	// imports are the imports that run now, by tab (see import_tab.v).
 	imports shared map[string]ImportJob
+}
+
+// AppFiles are the files of the app, see App.
+struct AppFiles {
+mut:
+	db_files      []string
+	catalog_names []string
+	options       []vsql.ConnectionOptions
+}
+
+// with_files is the app with a copy of the files that it has now. The copy
+// has the same results and imports.
+fn (a &App) with_files() &App {
+	files := rlock a.files {
+		AppFiles{a.files.db_files.clone(), a.files.catalog_names.clone(), a.files.options.clone()}
+	}
+	return &App{
+		...a
+		db_files:      files.db_files
+		catalog_names: files.catalog_names
+		options:       files.options
+	}
+}
+
+// attach_file adds a file to the app as a catalog, after the other files. The
+// file must exist. The next request opens it (see open).
+fn (a &App) attach_file(path string) ! {
+	if path == '' {
+		return error('enter the path of a file')
+	}
+	if path != ':memory:' && !os.is_file(path) {
+		return error('${path}: no such file')
+	}
+	lock a.files {
+		name := file_catalog_name(path, a.files.catalog_names)!
+		options := file_options(a.options[0].isolation_level)
+		create_app_tables(path, options)!
+		a.files.db_files << path
+		a.files.catalog_names << name
+		a.files.options << options
+	}
+}
+
+// detach_file removes a file from the app. The file does not change, and its
+// tabs come back if the user attaches it again. The first file is the current
+// catalog, so the user cannot detach it. The user also cannot detach a file
+// while an import into it runs.
+fn (a &App) detach_file(catalog string) ! {
+	if a.running_imports().any(it.starts_with('${catalog}:')) {
+		return error('${catalog}: wait for the import into the file to complete')
+	}
+	lock a.files {
+		i := a.files.catalog_names.index(catalog)
+		if i < 0 {
+			return error('no such catalog: ${catalog}')
+		}
+		if i == 0 {
+			return error('${catalog}: the first file cannot be detached')
+		}
+		a.files.db_files.delete(i)
+		a.files.catalog_names.delete(i)
+		a.files.options.delete(i)
+	}
 }
 
 // handle answers one HTTP request and closes the connection. A GET shows the
@@ -449,6 +532,34 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 			}
 			return '/'
 		}
+	}
+	// "Attach file" in the menu of a file posts the path of a file to attach
+	// (see app_attach.js). "Detach file" posts the catalog of the file. The
+	// next page has the new files.
+	attach_path := form.get('attach_file') or { '\0' }
+	detach_catalog := form.get('detach_file') or { '\0' }
+	if attach_path != '\0' || detach_catalog != '\0' {
+		mut file_error := ''
+		if attach_path != '\0' {
+			a.attach_file(attach_path.trim_space()) or { file_error = err.msg() }
+		} else {
+			a.detach_file(detach_catalog) or { file_error = err.msg() }
+		}
+		if file_error != '' {
+			last := rlock a.results {
+				a.results[tab.ref()] or { TabResult{} }
+			}
+			return a.page(mut conn, all_tabs, Tab{
+				...tab
+				query_text: query_text
+				params:     params
+				payload:    payload
+			}, TabResult{
+				...last
+				error: file_error
+			}, Confirm{})
+		}
+		return '/'
 	}
 	if other_tab := form.get('goto') {
 		a.activate_tab(mut conn, all_tabs.filter(it.ref() == other_tab)[0] or { no_tab })!

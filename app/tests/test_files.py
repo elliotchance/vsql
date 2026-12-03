@@ -57,3 +57,47 @@ def test_each_file(page, db_file, make_file, start_app):
     ui.page.request.post(ui.app.url, form={'tab': ui.tab_id, 'close': 'other:1'})
     assert count(other, 'SELECT COUNT(*) FROM vsql_app.tabs WHERE id = 1;') == 0
     assert count(db_file, 'SELECT COUNT(*) FROM vsql_app.tabs WHERE id = 1;') == 1
+
+
+def test_attach_and_detach(ui, make_file):
+    other = make_file('other.vsql', 'CREATE TABLE people (id INT PRIMARY KEY);')
+
+    # Attach file in the menu of a file adds another file as a catalog, with
+    # its own VSQL_APP. The first file cannot be detached.
+    menu = ui.catalog_menu('db')
+    expect(menu.get_by_role('button', name='Detach file')).to_have_count(0)
+    menu.get_by_role('button', name='Attach file').click()
+    expect(ui.attach_file).to_be_visible()
+    expect(ui.attach_file.get_by_role('button', name='Attach file')).to_be_disabled()
+    ui.attach_file.locator('.file-path input').fill(str(other))
+    ui.attach_file.get_by_role('button', name='Attach file').click()
+    expect(ui.folder('catalog:other')).to_have_count(1)
+    ui.select_table('PEOPLE', 'other')
+    expect(ui.catalog_tabs('other')).to_have_count(1)
+    ui.run('SELECT * FROM people')
+    expect(ui.status).to_have_text(re.compile(r'^0 rows \('))
+    assert count(other, 'SELECT COUNT(*) FROM vsql_app.tabs;') == 1
+
+    # A file with the same catalog name, or a file that does not exist, is not
+    # attached.
+    def attach(path):
+        ui.catalog_menu('db').get_by_role('button', name='Attach file').click()
+        ui.attach_file.locator('.file-path input').fill(str(path))
+        ui.attach_file.get_by_role('button', name='Attach file').click()
+
+    attach(other)
+    expect(ui.error).to_contain_text('there is already a catalog named "other"')
+    attach(other.parent / 'missing.vsql')
+    expect(ui.error).to_contain_text('missing.vsql: no such file')
+
+    # Detach file removes the file from the app, but the file keeps its tabs.
+    # They come back when the file is attached again.
+    ui.catalog_menu('other').get_by_role('button', name='Detach file').click()
+    expect(ui.folder('catalog:other')).to_have_count(0)
+    expect(ui.tab_bar).to_have_count(0)
+    assert count(other, 'SELECT COUNT(*) FROM vsql_app.tabs;') == 1
+    attach(other)
+    expect(ui.catalog_tabs('other')).to_have_count(1)
+
+    response = ui.page.request.post(ui.app.url, form={'tab': '', 'detach_file': 'db'})
+    assert 'db: the first file cannot be detached' in response.text()

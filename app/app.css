@@ -302,6 +302,8 @@ button.new-tab:hover { color: var(--fg); background: var(--border); }
 .index-columns label { flex: 1; font-weight: normal; }
 .index-columns select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 dialog.create-index .index-name input { width: min(360px, 60%); }
+dialog.attach-file .file-path { display: flex; flex: 1 1 100%; align-items: center; }
+dialog.attach-file .file-path input { flex: 1; }
 .confirm label select { margin-left: 6px; padding: 3px 6px; font: inherit; font-weight: normal; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 .confirm fieldset[hidden] { display: none; }
 dialog.add-constraint .constraint-check input { width: min(420px, 70%); }

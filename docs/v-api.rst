@@ -2137,7 +2137,8 @@ Value
 
    .. vfunc:: pub fn (v Value) bool_value() Boolean
 
-      :vfunc:`bool_value <Value.bool_value>` is the value of a BOOLEAN.
+      :vfunc:`bool_value <Value.bool_value>` is the value of a BOOLEAN. It is not defined for UNKNOWN (a NULL),
+      so check :vfield:`is_null <Value.is_null>` first, or use is_true or is_false.
 
    .. vfunc:: pub fn (v Value) int_value() i64
 

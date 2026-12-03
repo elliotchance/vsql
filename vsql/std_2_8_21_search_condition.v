@@ -64,7 +64,7 @@ fn eval_as_bool(mut conn Connection, data Row, e BooleanValueExpression, params 
 	v := compiled[0].run(mut conn, data, params)!
 
 	if v.typ.typ == .is_boolean {
-		return v.bool_value() == .is_true
+		return v.is_true()
 	}
 
 	return sqlstate_42804('in expression', 'BOOLEAN', v.typ.str())

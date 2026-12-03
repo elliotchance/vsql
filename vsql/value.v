@@ -596,11 +596,23 @@ pub fn (v Value) str() string {
 	}
 }
 
-// bool_value is the value of a BOOLEAN.
+// bool_value is the value of a BOOLEAN. It is not defined for UNKNOWN (a NULL),
+// so check is_null first, or use is_true or is_false.
 pub fn (v Value) bool_value() Boolean {
 	unsafe {
 		return Boolean(v.v.bool_value)
 	}
+}
+
+// is_true is true if v is TRUE, but not if it is FALSE or UNKNOWN. A NULL does
+// not set InternalValue, so its bool_value can be any value.
+fn (v Value) is_true() bool {
+	return !v.is_null && v.bool_value() == .is_true
+}
+
+// is_false is true if v is FALSE, but not if it is TRUE or UNKNOWN.
+fn (v Value) is_false() bool {
+	return !v.is_null && v.bool_value() == .is_false
 }
 
 // int_value is the value of a type that is stored as an integer (see

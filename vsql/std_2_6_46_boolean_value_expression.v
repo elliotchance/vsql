@@ -97,7 +97,7 @@ fn (e BooleanValueExpression) compile(mut c Compiler) !CompileResult {
 				//
 				// ISO/IEC 9075-1:2023, 6.3.3.3, Rule evaluation order
 				a := compiled_a.run(mut conn, data, params)!
-				if !a.is_null && a.bool_value() == .is_true {
+				if a.is_true() {
 					return new_boolean_value(true)
 				}
 				b := compiled_b.run(mut conn, data, params)!
@@ -107,7 +107,7 @@ fn (e BooleanValueExpression) compile(mut c Compiler) !CompileResult {
 				// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, General Rules, 3
 
 				if a.is_null {
-					if b.bool_value() == .is_true {
+					if b.is_true() {
 						return new_boolean_value(true)
 					}
 
@@ -151,7 +151,7 @@ fn (e BooleanTerm) compile(mut c Compiler) !CompileResult {
 				//
 				// ISO/IEC 9075-1:2023, 6.3.3.3, Rule evaluation order
 				a := compiled_a.run(mut conn, data, params)!
-				if !a.is_null && a.bool_value() == .is_false {
+				if a.is_false() {
 					return new_boolean_value(false)
 				}
 				b := compiled_b.run(mut conn, data, params)!
@@ -161,7 +161,7 @@ fn (e BooleanTerm) compile(mut c Compiler) !CompileResult {
 				// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, General Rules, 3
 
 				if a.is_null {
-					if b.bool_value() == .is_false {
+					if b.is_false() {
 						return new_boolean_value(false)
 					}
 
@@ -261,9 +261,9 @@ fn (e BooleanTest) compile(mut c Compiler) !CompileResult {
 				if value.is_null {
 					result = new_boolean_value(v.is_null)
 				} else if value.bool_value() == .is_true {
-					result = new_boolean_value(v.bool_value() == .is_true)
+					result = new_boolean_value(v.is_true())
 				} else {
-					result = new_boolean_value(v.bool_value() == .is_false)
+					result = new_boolean_value(v.is_false())
 				}
 
 				if e.not {

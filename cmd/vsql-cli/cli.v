@@ -139,8 +139,8 @@ fn cli_command(cmd cli.Command) ! {
 }
 
 // run_statements runs the statements of -execute and exits. Unlike the input
-// of the shell, the last statement doesn't need a semicolon (like psql -c). It stops
-// at the first statement that fails, and exits with 1.
+// of the shell, the last statement does not need a semicolon (like psql -c).
+// It stops at the first statement that fails, and exits with 1.
 fn run_statements(mut agent vsql.Agent, execute []string, autocommit bool, options ResultOptions) {
 	for sql in execute {
 		mut statements, rest := vsql.split_terminated_statements(sql)
@@ -152,8 +152,9 @@ fn run_statements(mut agent vsql.Agent, execute []string, autocommit bool, optio
 
 		for stmt in statements {
 			if !run_direct(mut agent, stmt, autocommit, options) {
-				// An SQL-transaction that is still active (without autocommit) is
-				// rolled back, since the statements after this one weren't run.
+				// Roll back an SQL-transaction that is still active (without
+				// autocommit), because the statements after this one did not
+				// run.
 				agent.close(false) or {}
 				exit(1)
 			}
@@ -168,7 +169,7 @@ fn run_statements(mut agent vsql.Agent, execute []string, autocommit bool, optio
 	}
 }
 
-// run_direct runs a statement and prints its result. It's false when the
+// run_direct runs a statement and prints its result. It returns false if the
 // statement failed.
 fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options ResultOptions) bool {
 	start := time.ticks()

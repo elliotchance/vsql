@@ -1,0 +1,46 @@
+# The errors of vernacular that are false positives (bugs of vernacular), so
+# that "make check-vernacular" does not fail for them. Each entry is the file and
+# the message, without the line and column. See docs/contributing.rst.
+
+# A "//" in a URL inside a ${...} interpolation of a string is read as the start
+# of a comment, so the rest of the code line is read as prose.
+app/page.v: STE 8.1: do not use a semicolon (write two sentences)
+app/page.v: STE 8.1: do not use a semicolon (write two sentences)
+
+# A "/* ; */" inside a multi-line string (the SQL of a test module) is read as
+# a comment.
+vsql/module_test.v: STE 8.1: do not use a semicolon (write two sentences)
+
+# A quoted semicolon (';') is a character, not the end of a sentence.
+vsql/std_2_4_28_sql_schemas.v: STE 8.1: do not use a semicolon (write two sentences)
+
+# An RST table (between "====" lines) in a block comment is read as one long
+# sentence or paragraph.
+libvsql/libvsql.h: STE 6.3: descriptive sentence has 33 words (max 25)
+libvsql/libvsql.h: STE 6.3: descriptive sentence has 34 words (max 25)
+libvsql/libvsql.h: STE 6.3: descriptive sentence has 30 words (max 25)
+libvsql/libvsql.h: STE 6.3: descriptive sentence has 70 words (max 25)
+libvsql/libvsql.h: STE 5.1: procedural sentence has 71 words (max 20)
+libvsql/libvsql.h: STE 6.6: paragraph has 8 sentences (max 6)
+libvsql/libvsql.h: STE 6.3: descriptive sentence has 38 words (max 25)
+libvsql/libvsql.h: STE 6.6: paragraph has 7 sentences (max 6)
+libvsql/libvsql.h: STE 6.3: descriptive sentence has 148 words (max 25)
+libvsql/libvsql.h: STE 6.3: descriptive sentence has 181 words (max 25)
+libvsql/libvsql.h: STE 6.3: descriptive sentence has 161 words (max 25)
+
+# An SQL key word in capitals (MODIFIES SQL DATA) is read as a word.
+libvsql/libvsql.h: STE 1.1: "MODIFIES" is not approved (use "CHANGES")
+
+# The Unicode General Category "Cf" (format characters) is read as the Latin
+# abbreviation "cf.".
+vsql/lexer.v: STE GR-6: "Cf" is a Latin abbreviation (write "refer to")
+vsql/unicode_tables.v: STE GR-6: "Cf" is a Latin abbreviation (write "refer to")
+
+# The name of the PostgreSQL message "Terminate" is read as a word.
+vsql/server.v: STE 1.1: "Terminate" is not approved (use "Stop")
+vsql/server_test.v: STE 1.1: "Terminate" is not approved (use "Stop")
+
+# A name such as "b.id." or "T.A." at the end of a sentence is read as an
+# abbreviation, so two short sentences are counted as one.
+vsql/planner.v: STE 6.3: descriptive sentence has 31 words (max 25)
+vsql/std_2_7_17_query_expression.v: STE 6.3: descriptive sentence has 26 words (max 25)

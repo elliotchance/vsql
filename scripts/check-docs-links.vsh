@@ -1,13 +1,14 @@
 #!/usr/bin/env -S v
 
-// check-docs-links.vsh checks that every link to the docs
-// (https://vsql.readthedocs.io/en/<version>/<page>.html#<anchor>) in the
-// files of the repository goes to a page that's in docs/, and that its anchor
-// (if it has one) is a heading or a label (".. _name:") of that page.
+// check-docs-links.vsh checks each link to the docs in the files of the
+// repository, such as
+// https://vsql.readthedocs.io/en/<version>/<page>.html#<anchor>. The page
+// must be in docs/. If the link has an anchor, the anchor must be a heading or
+// a label (".. _name:") of that page.
 //
-// Sphinx makes the anchor of a heading or label like docutils' make_id: it's
-// lowercase, each run of other characters is a "-", and a "-" or digit at the
-// start (or a "-" at the end) is removed.
+// Sphinx makes the anchor of a heading or label like docutils' make_id. The
+// anchor is lowercase, and each run of other characters is a "-". Sphinx
+// removes a "-" or digit at the start, and a "-" at the end.
 import os
 
 fn main() {
@@ -31,7 +32,7 @@ fn main() {
 		for i, line in content.split_into_lines() {
 			for link in find_links(line) {
 				links++
-				// A link at the end of a sentence doesn't include its period.
+				// A link at the end of a sentence does not include its period.
 				url := link.trim_right('.,;:')
 				path := url.all_after('/en/').all_after('/')
 				page_html := path.all_before('#')
@@ -63,7 +64,7 @@ fn main() {
 }
 
 // find_links are the links to the docs in a line, each up to the first
-// character that can't be in it (such as a quote or a space).
+// character that cannot be in it (such as a quote or a space).
 fn find_links(line string) []string {
 	mut links := []string{}
 	mut rest := line

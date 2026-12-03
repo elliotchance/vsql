@@ -23,7 +23,7 @@ fn main() {
 	// The functions of each page, and the category of each page.
 	mut functions := map[string]string{} // name -> page
 	mut categories := map[string]string{} // page -> category
-	mut aliases := map[string]string{} // name -> the function it's another name for
+	mut aliases := map[string]string{} // alias name -> function name
 	for path in os.glob('docs/functions-*.rst')! {
 		page := os.file_name(path).all_before_last('.rst')
 		if page == 'functions-index' {

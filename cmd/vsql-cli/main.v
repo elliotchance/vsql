@@ -26,10 +26,10 @@ fn main() {
 }
 
 // flags_first moves the flags of a command that come after its arguments to
-// before them, so that "vsql cli mydb.vsql -execute 'VALUES 1'" is the same
-// as "vsql cli -execute 'VALUES 1' mydb.vsql". The cli module only reads the flags
-// before the first argument. An argument that isn't a flag of the command stays
-// an argument.
+// before them. Thus, "vsql cli mydb.vsql -execute 'VALUES 1'" is the same as
+// "vsql cli -execute 'VALUES 1' mydb.vsql". The cli module reads only the
+// flags before the first argument. An argument that is not a flag of the
+// command stays an argument.
 fn flags_first(cmd cli.Command, args []string) []string {
 	if args.len < 3 {
 		return args

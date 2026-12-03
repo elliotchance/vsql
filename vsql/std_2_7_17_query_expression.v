@@ -1171,9 +1171,10 @@ fn recursive_query_plan(query &RecursiveQuery, params map[string]Value, mut conn
 // working_table_plan reads the rows of the previous iteration of a
 // RecursiveQuery, in its own query. A subquery can only read it in FROM.
 //
-// The ORDER BY of a query of the stratum is compiled after the stratum has been
-// planned (see create_query_expression_plan), so a subquery in it isn't being
-// planned with the stratum, and it can't read the query either.
+// vsql compiles the ORDER BY of a query of the stratum after it plans the
+// stratum (see create_query_expression_plan). Thus, vsql does not plan a
+// subquery in the ORDER BY with the stratum, and the subquery cannot read the
+// query either.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ix.5.A and
 // 3.j.ix.5.B

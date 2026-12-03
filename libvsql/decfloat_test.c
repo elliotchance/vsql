@@ -1,7 +1,7 @@
 #include "test.h"
 
 /*
- * DECFLOAT isn't in SQL/CLI 2003, so its code is SQL_DECFLOAT (26), which is
+ * DECFLOAT is not in SQL/CLI 2003, so its code is SQL_DECFLOAT (26), which is
  * the code of a DECFLOAT in dynamic SQL (Table 30 of Part 2). Its PRECISION is
  * in decimal digits, and is 16 or 34.
  */

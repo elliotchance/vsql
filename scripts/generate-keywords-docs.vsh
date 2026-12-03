@@ -1,8 +1,8 @@
 #!/usr/bin/env -S v
 
 // generate-keywords-docs.vsh replaces the lists of key words at the end of
-// docs/keywords.rst (everything after the marker line) with the ones of the
-// parser, so that they are always the same.
+// docs/keywords.rst (all of the text after the marker line). It uses the lists
+// of the parser, so that the two are always the same.
 //
 // Run from the repo root: $ make snippets
 //

@@ -4,8 +4,8 @@ import strings
 import vsql
 
 // Function is a function of a file, from VSQL.FUNCTIONS, with its parameters
-// from VSQL.FUNCTION_PARAMETERS. There's one for each overload (SPECIFIC_NAME)
-// of a function. A function that's part of the grammar (such as SUBSTRING) has
+// from VSQL.FUNCTION_PARAMETERS. There is one for each overload (SPECIFIC_NAME)
+// of a function. A function that is part of the grammar (such as SUBSTRING) has
 // no return type or parameters, and is_syntax.
 struct Function {
 	schema            string
@@ -20,7 +20,7 @@ struct Function {
 	long_description  string
 }
 
-// FunctionParam is a parameter of a function. Its name is empty if it doesn't
+// FunctionParam is a parameter of a function. Its name is empty if it does not
 // have one. The last parameter of a variadic function (such as CONCAT) is named
 // VARIADIC, and has the rest of the arguments.
 struct FunctionParam {
@@ -70,9 +70,9 @@ fn optional_string(row vsql.Row, name string) !string {
 	return if row.get_null(name)! { '' } else { row.get_string(name)! }
 }
 
-// qualified_name is how the function is called. A function that isn't in a
+// qualified_name is how the function is called. A function that is not in a
 // schema (such as UPPER) is part of the grammar, so its name is a key word,
-// which isn't quoted. A function in the VSQL schema is found without its
+// which is not quoted. A function in the VSQL schema is found without its
 // schema.
 fn (f Function) qualified_name() string {
 	if f.schema == '' {
@@ -92,7 +92,7 @@ fn (f Function) qualified_name() string {
 
 // signature is the name of the function with the name and type of each
 // parameter, such as "CBRT(X DOUBLE PRECISION)". The rest of the arguments of a
-// variadic function are "...". A function that's part of the grammar is only
+// variadic function are "...". A function that is part of the grammar is only
 // its name, since its syntax is its own (see its docs).
 fn (f Function) signature() string {
 	if f.is_syntax {
@@ -107,7 +107,7 @@ fn (f Function) signature() string {
 }
 
 // call_sql is an empty call to the function, such as "CBRT()", for the
-// arguments to be typed in. A function that's part of the grammar is only its
+// arguments to be typed in. A function that is part of the grammar is only its
 // name, since its syntax is its own.
 fn (f Function) call_sql() string {
 	if f.is_syntax {
@@ -116,9 +116,9 @@ fn (f Function) call_sql() string {
 	return '${f.qualified_name()}()'
 }
 
-// functions_html is the list of the functions of a file (see write_functions),
-// which the Functions popup of a query tab loads when it's first opened (see
-// app_history.js).
+// functions_html is the list of the functions of a file (see
+// write_functions). The Functions popup of a query tab loads it when you open
+// the popup for the first time (see app_history.js).
 fn (a &App) functions_html(catalog string) !string {
 	mut conn := a.open()!
 	defer {
@@ -133,15 +133,19 @@ fn (a &App) functions_html(catalog string) !string {
 	return sb.str()
 }
 
-// write_functions writes the functions of a file, with a category to show
-// (or All), each with how many functions it has (which app_history.js changes
-// to those that match the search), and a search that filters them as it's
-// typed (the same as the history), in their signature, category and
-// descriptions.
-// A function without a category (that's registered with create_function) is
-// in Other. Each one shows its short description,
-// and its long description when the pointer is over it. Choosing one puts a
-// call to it in the editor.
+// write_functions writes the functions of a file, and above them:
+//
+// - A list of the categories (and All) to show. Each category has the number
+//   of its functions, which app_history.js changes to the number that match
+//   the search.
+// - A search box. As you type, it filters the functions by their signature,
+//   category and descriptions (the same as the history).
+//
+// A function without a category (such as one from create_function) is in
+// Other. Each function shows its signature, short description, category,
+// return type and if it is not deterministic. The pointer over a function
+// shows its long description. When you click a function, the app puts a call
+// to it in the editor.
 fn write_functions(mut sb strings.Builder, funcs []Function) {
 	if funcs.len == 0 {
 		sb.write_string('<p class="empty">There are no functions.</p>')
@@ -189,7 +193,7 @@ fn write_functions(mut sb strings.Builder, funcs []Function) {
 	sb.write_string('</ol>')
 }
 
-// category_name is the category of the function, or Other if it doesn't have
+// category_name is the category of the function, or Other if it does not have
 // one.
 fn (f Function) category_name() string {
 	return if f.category == '' { 'Other' } else { f.category }

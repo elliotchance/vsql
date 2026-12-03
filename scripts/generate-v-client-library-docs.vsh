@@ -13,8 +13,8 @@ import document as doc
 import os
 
 // public_content is the source of a symbol without its private struct fields,
-// which aren't part of the API. A field is private unless it's after "pub:" or
-// "pub mut:" (any comment above a field belongs to it).
+// which are not part of the API. A field is private if it is not after "pub:"
+// or "pub mut:". A comment above a field belongs to that field.
 fn public_content(dn doc.DocNode) string {
 	if dn.kind != .struct {
 		return dn.content
@@ -52,9 +52,9 @@ struct Field {
 	comment string
 }
 
-// struct_fields are the public fields of a struct (see public_content), and the
-// struct without the comments of its fields, which are in the entries of the
-// fields instead.
+// struct_fields are the public fields of a struct (see public_content), and
+// the struct without the comments of its fields. The entries of the fields have
+// these comments instead.
 fn struct_fields(dn doc.DocNode) ([]Field, string) {
 	mut fields := []Field{}
 	mut code := []string{}
@@ -146,8 +146,8 @@ fn print_entry(directive string, sig string, code string, comment string, prefix
 	}
 }
 
-// declaration finds the declaration of a type that isn't public (but has public
-// methods), such as "struct Row", and its comment, which vdoc leaves out.
+// declaration finds the declaration of a type that is not public (but has
+// public methods), such as "struct Row", and its comment. vdoc leaves them out.
 fn declaration(name string) (string, string) {
 	for file in os.ls('vsql') or { []string{} } {
 		if !file.ends_with('.v') {
@@ -170,12 +170,12 @@ fn declaration(name string) (string, string) {
 }
 
 // link_names links the names of constants, functions, types and methods (such
-// as Connection.query) in a comment, except in inline literals, interpreted
-// text and URLs. A name that's also a word (such as "open") is only linked as a
-// call, such as "open()". In the comments of a type (typ) and its methods, a
-// method of the type can be named without the type, such as "next()" or
-// "get_lob". A type that's followed by a number (such as "Table 39" of the
-// standard) isn't linked.
+// as Connection.query) in a comment. It does not link them in inline literals,
+// interpreted text and URLs. It links a name that is also a word (such as
+// "open") only as a call, such as "open()". The comments of a type (typ) and
+// its methods can name a method of the type without the type, such as "next()"
+// or "get_lob". It does not link a type with a number after it
+// (such as "Table 39" of the standard).
 fn link_names(s string, symbols map[string]string, typ string) string {
 	mut out := ''
 	mut i := 0

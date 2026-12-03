@@ -1,19 +1,21 @@
 #!/usr/bin/env -S v
 
 // This script generates docs/libvsql.h.rst from the comments and
-// declarations of libvsql/libvsql.h, so each routine, type and constant has its
-// own entry (in Sphinx's C domain) that can be linked to, such as
+// declarations of libvsql/libvsql.h. Each routine, type and constant gets its
+// own entry (in Sphinx's C domain). A link can go to the entry, such as
 // :c:func:`SQLAllocHandle` or :c:macro:`SQL_NTS`.
 //
 // Run from the repo root: $ make snippets
 //
-// The header is read in order as blocks that are separated by blank lines. A
-// block is a comment followed by the declarations that it describes. Every
-// comment is reStructuredText, including the headings of the sections (such as
-// "Constants", underlined with "-") and of the groups in them (such as "Return
-// codes", underlined with "~"), so the page has the same order and sections as
-// the header. The names of symbols (such as SQLAllocHandle) aren't marked up in
-// the header: they're linked here, so the header stays easy to read.
+// The script reads the header in order as blocks, with blank lines between
+// them. A block is a comment and then the declarations that it describes. Each
+// comment is reStructuredText. This includes the headings of the sections
+// (such as "Constants", underlined with "-") and of the groups in them (such as
+// "Return codes", underlined with "~"). Thus, the page has the same order and
+// sections as the header.
+//
+// The header does not mark up the names of symbols (such as SQLAllocHandle).
+// This script links them, so the header stays easy to read.
 import os
 
 // Macros that are only used by the header itself.
@@ -101,7 +103,7 @@ fn main() {
 	}
 }
 
-// is_hidden is true for a helper that's only used by the header itself.
+// is_hidden is true for a helper that is only used by the header itself.
 fn is_hidden(name string) bool {
 	return name in hidden_macros || name.ends_with('_')
 }
@@ -193,8 +195,8 @@ fn parse_decls(code []string) []Decl {
 			decls << parse_macro(line)
 			continue
 		}
-		// A function that's defined in the header (such as a static inline
-		// helper) isn't part of the API.
+		// A function that is defined in the header (such as a static inline
+		// helper) is not part of the API.
 		if depth > 0 || line.contains('{') {
 			depth += line.count('{') - line.count('}')
 			pending = ''
@@ -304,16 +306,16 @@ fn is_heading(comment []string, i int) bool {
 	return under[0] in [`-`, `~`] && under.trim_right(under[0].ascii_str()) == ''
 }
 
-// is_border is true for a line of "=" (and spaces) that's the border of a
+// is_border is true for a line of "=" (and spaces) that is the border of a
 // simple table.
 fn is_border(line string) bool {
 	return line.starts_with('=') && line.trim_right('= ') == ''
 }
 
-// print_text prints the lines of a comment (which are reStructuredText) with the
-// names of symbols linked. The lines of a literal block (after "::" or a
-// directive such as "code-block") are left as they are, and a simple table is
-// printed as a list-table, so that its cells can have links.
+// print_text prints the lines of a comment (which are reStructuredText) with
+// links for the names of symbols. It does not change the lines of a literal
+// block (after "::" or a directive such as "code-block"). It prints a simple
+// table as a list-table, so that its cells can have links.
 fn print_text(comment []string, symbols map[string]Kind, indent string) {
 	mut literal := false
 	mut i := 0
@@ -330,7 +332,7 @@ fn print_text(comment []string, symbols map[string]Kind, indent string) {
 			continue
 		}
 		literal = false
-		// A heading isn't linked, so it stays as long as its underline.
+		// A heading is not linked, so it stays as long as its underline.
 		if is_heading(comment, i) {
 			println(indent + line)
 			println(indent + comment[i + 1])

@@ -52,6 +52,20 @@ VALUES JSON('[1e2, 1E+2, 1.5e-3, -2E0, 0e0, 1.7976931348623157e308]');
 VALUES JSON('1e309');
 -- error 22003: numeric value out of range
 
+-- # An exact number must fit in a NUMERIC, so it can have up to 1000 digits
+-- # (6.1, Syntax Rules, 25), as for a literal. The 0 before the point doesn't
+-- # count, but the zeros after it do, because they're part of the scale.
+SELECT j IS NULL FROM (VALUES JSON(REPEAT('9', 1000))) AS t (j);
+SELECT j IS NULL FROM (VALUES JSON('-0.' || REPEAT('9', 1000))) AS t (j);
+SELECT j IS NULL FROM (VALUES JSON('-0.0' || REPEAT('9', 1000))) AS t (j);
+SELECT j IS NULL FROM (VALUES JSON(REPEAT('9', 999) || '.99')) AS t (j);
+SELECT j IS NULL FROM (VALUES JSON(REPEAT('9', 1001))) AS t (j);
+-- COL1: FALSE
+-- COL1: FALSE
+-- error 22003: numeric value out of range
+-- error 22003: numeric value out of range
+-- error 22003: numeric value out of range
+
 -- # RFC 8259 doesn't allow a + sign, a leading zero, a decimal point without
 -- # digits on both sides, or an exponent without digits.
 VALUES JSON('+1');
@@ -179,11 +193,11 @@ VALUES JSON('{"a": }');
 
 -- # Arrays and objects can be nested up to 1000 deep. The maximum is
 -- # implementation-defined.
-SELECT 1 FROM (VALUES JSON(REPEAT('[', 1000) || REPEAT(']', 1000))) AS t (j);
-SELECT 1 FROM (VALUES JSON(REPEAT('{"a":', 999) || '[]' || REPEAT('}', 999))) AS t (j);
+SELECT j IS NULL FROM (VALUES JSON(REPEAT('[', 1000) || REPEAT(']', 1000))) AS t (j);
+SELECT j IS NULL FROM (VALUES JSON(REPEAT('{"a":', 999) || '[]' || REPEAT('}', 999))) AS t (j);
 VALUES JSON(REPEAT('[', 1001) || REPEAT(']', 1001));
 VALUES JSON(REPEAT('{"a":', 1001) || '1' || REPEAT('}', 1001));
--- COL1: 1
--- COL1: 1
+-- COL1: FALSE
+-- COL1: FALSE
 -- error 54000: JSON text is nested deeper than 1000 arrays and objects
 -- error 54000: JSON text is nested deeper than 1000 arrays and objects

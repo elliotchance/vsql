@@ -359,6 +359,14 @@ fn (mut p JsonTextParser) number() ![]u8 {
 		}
 	}
 
+	// A number is the value of a literal, so it must fit in an exact numeric
+	// type, as for a literal (see numeric_literal). JSON text is a value, not
+	// SQL, so the error is 22003 (numeric value out of range), not a syntax
+	// error.
+	if exact_literal_digits(s) > max_numeric_precision {
+		return sqlstate_22003()
+	}
+
 	return jsonb_string_node(jsonb_exact, s)
 }
 

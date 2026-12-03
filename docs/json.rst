@@ -97,7 +97,97 @@ Limits
 ^^^^^^
 
 Arrays and objects can be nested up to 1000 deep. Deeper text is a ``54000``
-error.
+error. An exact number can have up to 1000 digits (not counting a 0 before
+the point), like a ``NUMERIC``. More is a ``22003`` error.
+
+JSON Text and SQL/JSON Values
+-----------------------------
+
+JSON text (RFC 8259) and a ``JSON`` value aren't the same thing, which can be
+confusing. RFC 8259 only describes text: which characters make a valid
+document. The SQL standard has its own data model, the *SQL/JSON data model*,
+and ``JSON(text)`` converts the text into it. A ``JSON`` value is an
+*SQL/JSON item*, which is one of:
+
+- An *SQL/JSON scalar*, which is an SQL value that isn't ``NULL``: a character
+  string, a number, a ``BOOLEAN`` or a datetime.
+- The *SQL/JSON null*, which is a value. It isn't the SQL ``NULL``.
+- An *SQL/JSON array*, which is an ordered list of items.
+- An *SQL/JSON object*, which is a collection of members. Each member is a key
+  (a character string) and a value (an item).
+
+So every number, string and literal in the text becomes an SQL value, with an
+SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Topic
+    - RFC 8259
+    - SQL:2023 (and vsql)
+
+  * - Numbers
+    - A number is only text that matches the grammar. There's no type, no
+      integer and no limit, though many programs read every number as a
+      64-bit floating point number.
+    - A number is the value of the SQL literal with the same characters (see
+      `Numbers`_). ``1`` and ``1.50`` are exact, and keep their digits and
+      scale. ``1e2`` is a ``DOUBLE PRECISION``. A number that no SQL type can
+      hold is an error, such as ``1e309`` or an exact number with more than
+      1000 digits.
+
+  * - Integers
+    - There are no integers.
+    - There are no integers either: ``1`` is an exact number with a scale of
+      0. vsql stores small exact numbers in less space, but that doesn't make
+      them a different type.
+
+  * - Strings
+    - A string can have any escape, also ``\ud800`` without a pair, which
+      isn't a character.
+    - A string is an SQL character string, so it must be characters: an
+      unpaired surrogate is a ``22032`` error, and a Unicode noncharacter
+      (such as ``\uFFFF``) is a ``22029`` error.
+
+  * - ``null``
+    - One of three literals.
+    - The SQL/JSON null, which is a value. A ``JSON`` column can be ``NULL``
+      (no value) or the SQL/JSON null.
+
+  * - Duplicate keys
+    - The keys of an object should be unique, but what a program does with a
+      duplicate is unpredictable.
+    - Duplicate keys are allowed, and each implementation decides whether to
+      keep them. vsql keeps all of them. ``WITH UNIQUE KEYS`` (which vsql
+      doesn't support yet) rejects them.
+
+  * - Order of members
+    - An object has no order.
+    - An object still has no order, and the order of its members is up to the
+      implementation. vsql keeps the order of the text.
+
+  * - Datetimes
+    - There are no datetimes, only strings.
+    - A scalar can be a datetime, but only from SQL (such as the SQL/JSON path
+      language, which vsql doesn't support yet). Parsing text never makes
+      one: ``"2024-01-01"`` is a string.
+
+  * - Limits
+    - Each program can limit the size, depth and range of what it reads.
+    - The limits are implementation-defined: 1000 nested arrays and objects,
+      and the limits of the SQL types for numbers.
+
+  * - Text that comes out
+    - \-
+    - A ``JSON`` is shown as new JSON text, which isn't always the text it was
+      parsed from: white space is removed, escapes that aren't needed are
+      removed, and an approximate number is shown in its own form (``1E2``
+      becomes ``100.0e0``). Parsing that text again gives the same value.
+
+Comparing two ``JSON`` values also uses SQL rules, for each kind of value. Two
+scalars that are equal SQL values are equivalent, so ``1``, ``1.0`` and ``1e0``
+will be equal once vsql can compare them, even though they have different types
+and are stored and shown differently.
 
 Comparisons
 -----------

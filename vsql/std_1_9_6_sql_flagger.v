@@ -1799,7 +1799,7 @@ fn (mut c Compiler) flag_column_reference(e Identifier) {
 pub fn (p PreparedStmt) features() []string {
 	mut conn := unsafe { p.c }
 
-	return unique_features(p.features, ...conn.resolved_features(p.stmt, p.params))
+	return unique_features(p.features, ...conn.resolved_features(p.stmt, map[string]Value{}))
 }
 
 // any_dynamic_parameter is true if any of values is a dynamic parameter.

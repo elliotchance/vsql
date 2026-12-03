@@ -132,7 +132,14 @@ fn new_pg_test_client(port int, database string) !&PGTestClient {
 	// On a slow machine, a statement can take more time than the default of V
 	// (30 seconds).
 	client.conn.set_read_timeout(10 * time.minute)
+	client.startup(database)!
 
+	return client
+}
+
+// startup sends a StartupMessage, and then reads the replies of the server
+// until it is ready for queries.
+fn (mut c PGTestClient) startup(database string) ! {
 	// StartupMessage: protocol 3.0, then name/value pairs.
 	mut body := []u8{}
 	body << pg_test_int32(196608)
@@ -143,23 +150,23 @@ fn new_pg_test_client(port int, database string) !&PGTestClient {
 	body << 0
 	mut startup := pg_test_int32(body.len + 4)
 	startup << body
-	client.conn.write(startup)!
+	c.conn.write(startup)!
 
 	// AuthenticationOk, ParameterStatus for each parameter, BackendKeyData, and
 	// then ReadyForQuery. An error tells that the server could not open the
 	// database.
 	for {
-		msg_type, msg := client.read_message()!
+		msg_type, msg := c.read_message()!
 		match msg_type {
 			`E` {
 				return error(pg_test_fields(msg)['M'])
 			}
 			`S` {
 				end := pg_test_string_end(msg, 0)
-				client.parameters[msg[..end].bytestr()] = msg[end + 1..msg.len - 1].bytestr()
+				c.parameters[msg[..end].bytestr()] = msg[end + 1..msg.len - 1].bytestr()
 			}
 			`K` {
-				client.backend_key_data = true
+				c.backend_key_data = true
 			}
 			`Z` {
 				break
@@ -167,8 +174,6 @@ fn new_pg_test_client(port int, database string) !&PGTestClient {
 			else {}
 		}
 	}
-
-	return client
 }
 
 fn (mut c PGTestClient) query(stmt string) !SQLTestOutput {

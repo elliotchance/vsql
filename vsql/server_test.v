@@ -249,6 +249,53 @@ fn test_server_client_errors() ! {
 	assert client.query('VALUES 1')!.rows == ['COL1: 1']
 }
 
+// Before its StartupMessage, a client can send an SSLRequest or a
+// GSSENCRequest. The server replies N, because it does not accept encryption,
+// and then the client sends its StartupMessage. A CancelRequest is not followed
+// by a StartupMessage. The server cannot cancel a query, so it closes the
+// connection without a reply.
+fn test_server_startup_requests() ! {
+	mut server := start_sql_test_server_with(ServerOptions{
+		connect: fn (database string) !&Connection {
+			return open(':memory:')
+		}
+	})!
+	defer {
+		server.stop() or {}
+	}
+	port := server.port()!
+
+	// SSLRequest and GSSENCRequest.
+	for code in [80877103, 80877104] {
+		mut client := &PGTestClient{
+			conn: net.dial_tcp('127.0.0.1:${port}')!
+		}
+		defer {
+			client.close()
+		}
+		mut request := pg_test_int32(8)
+		request << pg_test_int32(code)
+		client.conn.write(request)!
+		assert client.read_exactly(1)! == [u8(`N`)]
+		client.startup('db')!
+		assert client.query('VALUES 1')!.rows == ['COL1: 1']
+	}
+
+	// CancelRequest, with a process ID and a secret key.
+	mut cancel := net.dial_tcp('127.0.0.1:${port}')!
+	defer {
+		cancel.close() or {}
+	}
+	mut request := pg_test_int32(16)
+	request << pg_test_int32(80877102)
+	request << pg_test_int32(0)
+	request << pg_test_int32(0)
+	cancel.write(request)!
+	mut buf := []u8{len: 1}
+	read := cancel.read(mut buf) or { 0 }
+	assert read == 0
+}
+
 // verbose prints every message in and out of the server.
 fn test_server_verbose() ! {
 	// On Windows, the test cannot capture stdout in the same way, so the test

@@ -154,11 +154,18 @@ UTEST_F(db, 6_19_exec_direct_not_simple_comment) {
             SQL_SUCCESS);
 }
 
-/* A bracketed comment is permitted, and "--" in a bracketed comment is not a
- * simple comment. */
+/* A bracketed comment is permitted. A "--" in a bracketed comment is not a
+ * simple comment, thus the statement runs and returns 1. */
 UTEST_F(db, 6_19_exec_direct_bracketed_comment) {
-  run_sql(utest_fixture->stmt, "VALUES 1 /* -- not a simple comment */");
-  EXPECT_STRNE(sqlstate(SQL_HANDLE_STMT, utest_fixture->stmt), "42000");
+  SQLINTEGER x = 0;
+
+  ASSERT_EQ(
+      run_sql(utest_fixture->stmt, "VALUES 1 /* -- not a simple comment */"),
+      SQL_SUCCESS);
+  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
+  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_INTEGER, &x, 0, NULL),
+            SQL_SUCCESS);
+  EXPECT_EQ(x, 1);
 }
 
 /* You must bind all of the parameters. */

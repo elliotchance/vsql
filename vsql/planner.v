@@ -1294,8 +1294,17 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 				&& (o.operations[end] is WhereOperation || o.operations[end] is ExprOperation) {
 				end++
 			}
-			if end > 1 && !first.table_is_subplan {
-				rows = o.execute_scan(mut first, end)!
+			// A LIMIT right after these operations needs only its first rows.
+			// Thus, vsql stops reading the table when it has them.
+			mut max_rows := max_int
+			if end < o.operations.len {
+				mut limit := &o.operations[end]
+				if mut limit is LimitOperation {
+					max_rows = limit.max_rows()!
+				}
+			}
+			if (end > 1 || max_rows < max_int) && !first.table_is_subplan {
+				rows = o.execute_scan(mut first, end, max_rows)!
 				next = end
 			}
 		}
@@ -1369,7 +1378,7 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 
 // execute_scan reads the rows of table some at a time, and sends each batch
 // through the operations before end.
-fn (mut o Plan) execute_scan(mut table TableOperation, end int) ![]Row {
+fn (mut o Plan) execute_scan(mut table TableOperation, end int, max_rows int) ![]Row {
 	mut catalog := table.conn.catalog_for(table.table_name)
 	needed := o.needed_columns(mut table, end)!
 	mut scanner := catalog.storage.scan_rows(table.table_name, needed)!
@@ -1378,12 +1387,13 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int) ![]Row {
 	}
 
 	mut rows := []Row{}
-	for {
+	for rows.len < max_rows {
 		table.conn.check_canceled()!
 		mut batch := scanner.next_rows(scan_batch_size)!
 		if batch.len == 0 {
 			break
 		}
+		table.conn.counters.rows_read += u64(batch.len)
 		for i in 1 .. end {
 			batch = o.operations[i].execute(batch)!
 		}

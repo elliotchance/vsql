@@ -666,6 +666,8 @@ fn (o &OrderOperation) columns() Columns {
 }
 
 fn (mut o OrderOperation) execute(rows []Row) ![]Row {
+	o.conn.counters.sorted_rows += u64(rows.len)
+
 	// One row does not need a sort, so vsql does not evaluate its sort keys.
 	if rows.len < 2 {
 		return rows
@@ -879,6 +881,33 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 	}
 
 	return rows[offset..end]
+}
+
+// max_rows is the number of rows (OFFSET + FETCH) that execute uses from the
+// start of the rows. It is max_int if execute can use all of the rows: with no
+// FETCH, a percentage, WITH TIES, or a count that execute rejects (execute then
+// raises the exception). An error from the value of a count is the same error
+// that execute raises.
+fn (mut o LimitOperation) max_rows() !int {
+	f := o.fetch or { return max_int }
+	if f.percent || f.with_ties {
+		return max_int
+	}
+
+	mut c := Compiler{
+		conn:   o.conn
+		params: o.params
+	}
+	mut offset := i64(0)
+	if off := o.offset {
+		offset = row_count('OFFSET', off.compile(mut c)!.run(mut o.conn, Row{}, o.params)!)!
+	}
+	fetch := row_count('FETCH FIRST', f.count.compile(mut c)!.run(mut o.conn, Row{}, o.params)!)!
+	if offset < 0 || fetch < 1 || fetch >= i64(max_int) - offset {
+		return max_int
+	}
+
+	return int(offset + fetch)
 }
 
 // end_of_peers returns the position after the last peer of the last fetched

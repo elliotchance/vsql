@@ -1181,6 +1181,15 @@ whether it was called:
    VALUES ROW(count_nulls(1), count_nulls(CAST(NULL AS INTEGER)));
    -- COL1: 0 COL2: NULL
 
+Or it returns a ``CHARACTER VARYING``, which is each of its arguments between
+square brackets, so a test can see the values that the function gets:
+
+.. code-block:: sql
+
+   /* external_function CREATE FUNCTION show_args(x CHARACTER(3), y INTEGER) RETURNS VARCHAR(50) LANGUAGE C NO SQL EXTERNAL */
+   VALUES show_args('a', 12);
+   -- COL1: [a  ][12]
+
 If it can't be registered, the error is in the output.
 
 unit-test

@@ -265,9 +265,10 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 	}
 	is_exact := func_name in ['ABS', 'MOD', 'FLOOR', 'CEIL', 'CEILING', 'ROUND', 'TRUNC', 'SIGN']
 		&& return_type.typ in [.is_numeric, .is_decimal]
+	is_external := c.conn.external_function(found_func) != none
 
 	return CompileResult{
-		run:          fn [found_func, func_name, arg_types, compiled_args, is_fold, is_text, is_exact, return_type] (mut conn Connection, data Row, params map[string]Value) !Value {
+		run:          fn [found_func, func_name, arg_types, compiled_args, is_fold, is_text, is_exact, is_external, return_type] (mut conn Connection, data Row, params map[string]Value) !Value {
 			mut args := []Value{}
 			for i, typ in arg_types {
 				// The argument can need an implicit cast to the parameter type,
@@ -277,7 +278,15 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 				arg := compiled_args[i].run(mut conn, data, params)!
 				mut target := typ
 				param_typ := found_func.arg_types[i]
-				if param_typ.typ == .is_decfloat && return_type.typ == .is_decfloat {
+				if is_external {
+					// vsql assigns each argument of a function that create_function
+					// registers to the type of its parameter. Thus, a CHARACTER(3)
+					// parameter gets 'a' with two spaces, and a VARCHAR(2) parameter
+					// with 'abc' is a 22001 error.
+					//
+					// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 4.c.i
+					target = param_typ
+				} else if param_typ.typ == .is_decfloat && return_type.typ == .is_decfloat {
 					// Every argument of a DECFLOAT function has the precision of the
 					// result (see register_decfloat_funcs).
 					target = return_type
@@ -292,14 +301,6 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 					//
 					// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 4.b
 					target = param_typ
-				} else if param_typ.typ.is_lob() && !typ.typ.is_lob() {
-					// A shorter string for a large object parameter (see
-					// implicit_cast_cost) is cast to the large object. Like for
-					// a number, the target has no length, so that the cast does
-					// not truncate the value.
-					//
-					// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 4.b
-					target = Type{param_typ.typ, 0, 0, false, false}
 				}
 
 				args << cast(mut conn, 'argument ${i + 1} in ${func_name}', arg, target)!

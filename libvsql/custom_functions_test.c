@@ -537,6 +537,43 @@ UTEST_F(db, custom_function_macro_character_clob) {
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "[ab   ][xyz]");
 }
 
+/* Each argument is assigned to the type of its parameter. Thus, a CHARACTER
+ * has the spaces of its length. A number has the scale (or the precision of a
+ * DECFLOAT) of its parameter. A string that is too long is 22001, and the C
+ * function is not called. */
+static VSQL_FUNCTION(assigned_args) {
+  VSQL_ARG_CHARACTER(1, c, 3);
+  VSQL_ARG_VARCHAR(2, s, 2);
+  VSQL_ARG_NUMERIC(3, n, 5);
+  VSQL_ARG_DECFLOAT(4, f);
+  char result[256];
+
+  snprintf(result, sizeof(result), "[%s][%s][%s][%s]", c, s, n, f);
+  VSQL_RETURN_VARCHAR(result);
+}
+
+UTEST_F(db, custom_function_assigned_arguments) {
+  ASSERT_EQ(VSQL_CREATE_FUNCTION(
+                utest_fixture->dbc,
+                "CREATE FUNCTION assigned_args(CHARACTER(3), VARCHAR(2), "
+                "NUMERIC(5,2), DECFLOAT) RETURNS VARCHAR(100) LANGUAGE C NO "
+                "SQL EXTERNAL",
+                assigned_args),
+            SQL_SUCCESS);
+
+  ASSERT_EQ(run_sql(utest_fixture->stmt,
+                    "VALUES assigned_args('a', 'ab', 1.5, 1.5), "
+                    "assigned_args('abc', 'x  ', 15, 15)"),
+            SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1),
+               "[a  ][ab][1.50][1.5],[abc][x ][15.00][15]");
+
+  EXPECT_EQ(run_sql(utest_fixture->stmt,
+                    "VALUES assigned_args('a', 'abcdef', 1, 1)"),
+            SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22001");
+}
+
 /* A binary string is octets and a length. */
 static VSQL_FUNCTION(macro_reverse) {
   VSQL_ARG_VARBINARY(1, b, 4);

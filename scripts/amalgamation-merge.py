@@ -95,6 +95,20 @@ HEADER = '''\
 
 '''
 
+# The garbage collector is conservative: a value in memory that could be the
+# address of a page of its heap is taken as a pointer to it. When the page is
+# free it's put on a black list instead, and an object that's larger than a
+# page is never put over a page on the black list. A row has the values of a
+# table, and integers (a BIGINT, or an INTERVAL, which is microseconds) that
+# are about as large as the addresses of the heap (4294967296 and up on macOS
+# on arm64, so an INTERVAL of 71 minutes) put the pages they "point" to on the
+# black list. With enough rows there is no run of free pages left for a large
+# array, in the heap or in what it grows by, and the collector gives up with
+# "Too many retries in GC_alloc_large" and aborts. So the black list is turned
+# off. Without it, such a value can keep one object from being freed for as
+# long as the value itself is in memory.
+GC_DEFINES = ['#define NO_BLACK_LISTING 1\n']
+
 # gc.c on macOS has its own semaphores (sem_t, sem_init, ...), since macOS
 # doesn't have unnamed POSIX semaphores, and they clash with the ones from
 # <semaphore.h> that the generated C includes. They're renamed while gc.c is
@@ -190,7 +204,7 @@ def platform_source(folder, program, platform, defines):
     runtime = inline(folder, os.path.join(folder, f'vsql_runtime_{os_}.c'), once,
                      after={'gc.c': gc_redirects(folder)})
     generated = inline(folder, os.path.join(folder, f'{program}_{os_}_{arch}.c'), once)
-    lines = list(defines) + thread_stack_size(generated)
+    lines = list(defines) + GC_DEFINES + thread_stack_size(generated)
     if os_ == 'macos':
         lines += [f'#define {name} vsql_gc_{name}\n' for name in MACOS_SEMAPHORES]
     lines += runtime

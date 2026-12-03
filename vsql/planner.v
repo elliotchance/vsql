@@ -1375,25 +1375,37 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 	// the table, and of each operation, are in memory at the same time. These
 	// operations cannot change the table while vsql reads it. (NEXT VALUE FOR,
 	// which writes, is a different operation, SequenceValuesOperation.)
+	//
+	// A join also sends the joined rows of each outer row through them, when a
+	// LIMIT is after them (see JoinOperation.execute_limited).
 	if o.operations.len > 1 {
+		mut end := 1
+		for end < o.operations.len
+			&& (o.operations[end] is WhereOperation || o.operations[end] is ExprOperation) {
+			end++
+		}
+
+		// A LIMIT right after these operations needs only its first rows.
+		// Thus, vsql stops reading the table, or joining the rows, when it has
+		// them.
+		mut max_rows := max_int
+		if end < o.operations.len {
+			mut limit := &o.operations[end]
+			if mut limit is LimitOperation {
+				max_rows = limit.max_rows()!
+			}
+		}
+
 		mut first := &o.operations[0]
 		if mut first is TableOperation {
-			mut end := 1
-			for end < o.operations.len
-				&& (o.operations[end] is WhereOperation || o.operations[end] is ExprOperation) {
-				end++
-			}
-			// A LIMIT right after these operations needs only its first rows.
-			// Thus, vsql stops reading the table when it has them.
-			mut max_rows := max_int
-			if end < o.operations.len {
-				mut limit := &o.operations[end]
-				if mut limit is LimitOperation {
-					max_rows = limit.max_rows()!
-				}
-			}
 			if (end > 1 || max_rows < max_int) && !first.table_is_subplan {
 				rows = o.execute_scan(mut first, end, max_rows)!
+				next = end
+			}
+		} else if mut first is JoinOperation {
+			if max_rows < max_int {
+				mut after := o.operations[1..end]
+				rows = first.execute_limited(mut after, max_rows)!
 				next = end
 			}
 		}

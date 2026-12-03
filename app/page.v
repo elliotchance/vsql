@@ -651,22 +651,21 @@ fn is_not_null_constraint(table vsql.Table, c TableConstraint) bool {
 // - Green for character strings.
 // - Orange for dates and times.
 // - Purple for BOOLEAN.
-//
-// The other types (CLOB, BINARY, VARBINARY, BLOB, DECFLOAT and the intervals)
-// have no emoji yet. These colors are kept for the other groups:
-//
 // - Brown for binary strings.
 // - Yellow for intervals.
+//
+// These colors are kept for the other groups:
+//
 // - Red for collections (ROW, ARRAY and MULTISET).
 // - Black for user-defined types.
 // - White for JSON and XML.
 fn type_emoji(t vsql.Type) string {
 	return match t.typ {
 		.is_smallint, .is_integer, .is_bigint, .is_decimal, .is_numeric, .is_real,
-		.is_double_precision {
+		.is_double_precision, .is_decfloat {
 			'&#128998;' // blue
 		}
-		.is_character, .is_varchar {
+		.is_character, .is_varchar, .is_clob {
 			'&#129001;' // green
 		}
 		.is_date, .is_time_without_time_zone, .is_time_with_time_zone,
@@ -675,6 +674,12 @@ fn type_emoji(t vsql.Type) string {
 		}
 		.is_boolean {
 			'&#129002;' // purple
+		}
+		.is_binary, .is_varbinary, .is_blob {
+			'&#129003;' // brown
+		}
+		.is_interval_year_month, .is_interval_day_time {
+			'&#129000;' // yellow
 		}
 	}
 }

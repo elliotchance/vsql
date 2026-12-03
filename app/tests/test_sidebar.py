@@ -196,6 +196,26 @@ def test_table_fields(page, db_file, start_app):
     expect(ui.table_fields('C').locator('li.constraint')).to_have_count(0)
 
 
+def test_type_emojis(page, db_file, start_app):
+    # Each group of types has an emoji: blue for numbers, green for character
+    # strings, purple for BOOLEAN, brown for binary strings and yellow for
+    # intervals.
+    cli(db_file, 'CREATE TABLE t (d DECFLOAT, c CLOB, b BOOLEAN, bi BINARY(2), vb VARBINARY(5), bl BLOB, '
+        'ym INTERVAL YEAR TO MONTH, ds INTERVAL DAY TO SECOND);')
+    ui = AppPage(page, start_app(db_file))
+    ui.open_table_fields('T')
+    expect(ui.field_rows('T')).to_have_text([
+        '🟦D DECFLOAT(34)',
+        '🟩C CHARACTER LARGE OBJECT',
+        '🟪B BOOLEAN',
+        '🟫BI BINARY(2)',
+        '🟫VB BINARY VARYING(5)',
+        '🟫BL BINARY LARGE OBJECT',
+        '🟨YM INTERVAL YEAR(2) TO MONTH',
+        '🟨DS INTERVAL DAY(2) TO SECOND(6)',
+    ])
+
+
 def test_table_menu(ui):
     # The tables of INFORMATION_SCHEMA and VSQL_APP can only be selected.
     for schema in ['INFORMATION_SCHEMA', 'VSQL_APP']:

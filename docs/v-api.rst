@@ -1584,6 +1584,7 @@ Row
       only reads the part of the value that you ask for. It is for a CHARACTER
       LARGE OBJECT or BINARY LARGE OBJECT, which vsql does not read with the row
       when it is long (only when it is used). But you can read any string this way.
+      A JSON is not a string (use :vfunc:`get_string <Row.get_string>` for its JSON text).
 
    .. vfunc:: pub fn (r Row) get_bool(name string) !Boolean
 
@@ -1632,6 +1633,7 @@ SQLType
       	is_decfloat                    // DECFLOAT(p) and DECFLOAT
       	is_interval_year_month         // INTERVAL YEAR, MONTH or YEAR TO MONTH
       	is_interval_day_time           // INTERVAL DAY, HOUR, MINUTE, SECOND or a range of them
+      	is_json                        // JSON
       }
 
    :vtype:`SQLType` is the fundamental SQL type, without its size or precision.
@@ -2089,7 +2091,7 @@ Type
    .. vfunc:: pub fn (t Type) uses_string() bool
 
       :vfunc:`uses_string <Type.uses_string>` is true if the value is stored as a string, see
-      :vfunc:`Value.string_value`\ ().
+      :vfunc:`Value.string_value`\ (). A JSON is stored as its encoding (see jsonb.v).
 
 Value
 ~~~~~
@@ -2716,6 +2718,18 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
    :vtype:`SQLState22029` is SQLSTATE 22029, non-character in character string.
 
    See :ref:`22029 <sqlstate:\`\`22029\`\` non-character in character string>` for when it's raised.
+
+.. vtype:: pub struct SQLState22032
+
+   .. code-block:: v
+
+      pub struct SQLState22032 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22032` is SQLSTATE 22032, invalid JSON text.
+
+   See :ref:`22032 <sqlstate:\`\`22032\`\` invalid JSON text>` for when it's raised.
 
 .. vtype:: pub struct SQLState23001
 

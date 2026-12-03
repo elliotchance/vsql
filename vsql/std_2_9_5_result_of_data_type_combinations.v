@@ -155,6 +155,12 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 			q2 := t2.interval_qualifier()
 			return combine_interval_types(t1, t2, math.max(q1.leading_precision, q2.leading_precision))
 		}
+		// All JSON.
+		//
+		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.k
+		t1.typ == .is_json && t2.typ == .is_json {
+			return Type{.is_json, 0, 0, false, false}
+		}
 		else {
 			return none
 		}

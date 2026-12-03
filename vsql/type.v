@@ -9,6 +9,8 @@ import math
 // ISO/IEC 9075-1:2023, 4.6, SQL data types
 // ISO/IEC 9075-1:2023, 4.6.1, General data type information
 // ISO/IEC 9075-1:2023, 4.6.3, Predefined types
+// ISO/IEC 9075-2:2023, 4.8, JSON types
+// ISO/IEC 9075-2:2023, 4.8.1, Introduction to JSON types
 
 // Type is a fully-qualified SQL type, such as the type of a column or a value.
 pub struct Type {
@@ -51,6 +53,7 @@ pub enum SQLType {
 	is_decfloat                    // DECFLOAT(p) and DECFLOAT
 	is_interval_year_month         // INTERVAL YEAR, MONTH or YEAR TO MONTH
 	is_interval_day_time           // INTERVAL DAY, HOUR, MINUTE, SECOND or a range of them
+	is_json                        // JSON
 }
 
 // The SQL representation, such as ``TIME WITHOUT TIME ZONE``.
@@ -77,6 +80,7 @@ fn (t SQLType) str() string {
 		.is_blob { 'BINARY LARGE OBJECT' }
 		.is_decfloat { 'DECFLOAT' }
 		.is_interval_year_month, .is_interval_day_time { 'INTERVAL' }
+		.is_json { 'JSON' }
 	}
 }
 
@@ -190,6 +194,10 @@ fn (t SQLType) supertype() (i16, i16) {
 		}
 		.is_interval_day_time {
 			8, 0
+		}
+		// A JSON can be cast or assigned only from a JSON.
+		.is_json {
+			9, 0
 		}
 	}
 }
@@ -407,6 +415,9 @@ fn type_from_name(name string, size int, scale i16) !Type {
 		'DECFLOAT' {
 			Type{.is_decfloat, size, scale, false, false}
 		}
+		'JSON' {
+			Type{.is_json, size, scale, false, false}
+		}
 		else {
 			return sqlstate_42601('unknown type: ${name_without_size}')
 		}
@@ -497,6 +508,9 @@ pub fn (t Type) str() string {
 		.is_interval_year_month, .is_interval_day_time {
 			'INTERVAL ${t.interval_qualifier()}'
 		}
+		.is_json {
+			'JSON'
+		}
 	}
 
 	if t.not_null {
@@ -544,10 +558,10 @@ pub fn (t Type) uses_f64() bool {
 }
 
 // uses_string is true if the value is stored as a string, see
-// Value.string_value().
+// Value.string_value(). A JSON is stored as its encoding (see jsonb.v).
 pub fn (t Type) uses_string() bool {
 	return match t.typ {
-		.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob {
+		.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob, .is_json {
 			true
 		}
 		else {

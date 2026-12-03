@@ -115,6 +115,9 @@ Explicit Casts
     - ❌
     - ✅ [3]_
 
+A ``JSON`` can only be cast to a ``JSON``. A character string is made into a
+``JSON`` by ``JSON(text)``, which parses it (see :doc:`json`).
+
 A cast that isn't in the table is a ``42846`` error when the statement is
 prepared, even if there are no rows. A cast that is in the table can still fail
 for a value that doesn't fit:
@@ -162,8 +165,10 @@ is converted to the type of the column. It's the same as a ``CAST``, except:
   ``TIMESTAMP`` (with or without a time zone) in the same one of those, and a
   year-month or day-time interval in the same kind of interval. A datetime,
   interval or binary string also can't be stored in any other kind of column.
-  Anything else is a ``42846`` error, so a string must be cast to a number or a
-  date before it's stored.
+  A ``JSON`` column only accepts a ``JSON``, and a ``JSON`` can't be stored in
+  any other kind of column. Anything else is a ``42846`` error, so a string
+  must be cast to a number or a date (or parsed with ``JSON``) before it's
+  stored.
 - A character string that's too long is a ``22001`` error, rather than a
   warning, unless the extra characters are all spaces, which are removed.
 
@@ -238,6 +243,7 @@ The combined type of each kind is:
   any of them has one. A ``DATE``, ``TIME`` and ``TIMESTAMP`` can't be
   combined with each other.
 - **Intervals:** from the first start field to the last end field.
+- **JSON:** a ``JSON``, which can't be combined with any other type.
 
 .. code-block:: sql
 

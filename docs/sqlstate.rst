@@ -585,6 +585,20 @@ the last two code points of each plane).
   VALUES U&'\FFFF';
   -- error 22029: non-character in character string
 
+``22032`` invalid JSON text
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The text given to ``JSON`` isn't valid JSON text (RFC 8259). The message has
+the position of the first character (counted in octets) that isn't valid (see
+:doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON('[1, 2');
+  -- error 22032: invalid JSON text: expected , or ] at position 6
+
 Class ``23``: Integrity Constraint Violation
 --------------------------------------------
 
@@ -1297,6 +1311,13 @@ in half a page.
 
 ``ConnectionOptions.page_size`` must be more than 16 and at most 65535 bytes
 when a database is created.
+
+JSON text can't have arrays and objects that are nested more than 1000 deep:
+
+.. code-block:: sql
+
+  VALUES JSON(REPEAT('[', 1001) || REPEAT(']', 1001));
+  -- error 54000: JSON text is nested deeper than 1000 arrays and objects
 
 Class ``55``: Object Not In Prerequisite State
 ----------------------------------------------

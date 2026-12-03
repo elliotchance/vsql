@@ -215,6 +215,7 @@ enum CastKind {
 	binary
 	interval_year_month
 	interval_day_time
+	json
 }
 
 fn cast_kind(t SQLType) CastKind {
@@ -227,6 +228,7 @@ fn cast_kind(t SQLType) CastKind {
 		.is_time_with_time_zone, .is_time_without_time_zone { .time }
 		.is_timestamp_with_time_zone, .is_timestamp_without_time_zone { .timestamp }
 		.is_boolean { .boolean }
+		.is_json { .json }
 		else { .number }
 	}
 }
@@ -255,9 +257,10 @@ fn check_cast(from Type, to Type) ! {
 
 	// A binary string or an interval can be cast only to its own kind of type.
 	// A DECFLOAT can be cast only to or from a number or a character string.
-	// These limits stay until vsql has the other casts.
-	if from_kind in [.binary, .interval_year_month, .interval_day_time]
-		|| to_kind in [.binary, .interval_year_month, .interval_day_time] {
+	// These limits stay until vsql has the other casts. A JSON can be cast only
+	// to a JSON (the table has "Y" only for JS to JS).
+	if from_kind in [.binary, .interval_year_month, .interval_day_time, .json]
+		|| to_kind in [.binary, .interval_year_month, .interval_day_time, .json] {
 		if from_kind == to_kind {
 			return
 		}

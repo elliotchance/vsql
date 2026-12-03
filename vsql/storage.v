@@ -824,19 +824,27 @@ fn (f &Storage) references(storage_id string, referenced_id string) bool {
 // the file. All types that the same release added use this version.
 const data_types_file_format_version = u16(4)
 
+// json_file_format_version is the Read Version and Write Version that the
+// first table with a JSON column sets in the file (see jsonb.v).
+const json_file_format_version = u16(6)
+
 // use_data_types increases the Read Version and the Write Version when the
 // table has a column with a type that an older version cannot read. vsql never
 // decreases them, also when the table is dropped.
 fn (mut f Storage) use_data_types(t Table) {
-	if !t.columns.any(it.typ.uses_new_encoding()) {
-		return
+	mut version := u16(0)
+	if t.columns.any(it.typ.uses_new_encoding()) {
+		version = data_types_file_format_version
+	}
+	if t.columns.any(it.typ.typ == .is_json) {
+		version = json_file_format_version
 	}
 
-	if f.header.read_version < data_types_file_format_version {
-		f.header.read_version = data_types_file_format_version
+	if f.header.read_version < version {
+		f.header.read_version = version
 	}
-	if f.header.write_version < data_types_file_format_version {
-		f.header.write_version = data_types_file_format_version
+	if f.header.write_version < version {
+		f.header.write_version = version
 	}
 }
 

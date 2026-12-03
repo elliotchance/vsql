@@ -205,8 +205,16 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			if old_value.is_null && raw_value.is_null {
 				continue
 			}
-			cmp := compare(conn, old_value, raw_value)!
-			if cmp != .is_equal {
+			// vsql cannot compare JSON values yet (Feature T879). The UPDATE only
+			// needs to know if the value is the same, so it compares the
+			// encodings.
+			changed := if table_column.typ.typ == .is_json {
+				old_value.is_null || raw_value.is_null
+					|| old_value.string_value() != raw_value.string_value()
+			} else {
+				compare(conn, old_value, raw_value)! != .is_equal
+			}
+			if changed {
 				did_modify = true
 				row2.data.set(column_id, cast(mut conn, 'for column ${column_name}', raw_value,
 					table_column.typ)!)

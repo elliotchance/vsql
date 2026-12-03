@@ -182,9 +182,10 @@ pub fn (r Row) get_string(name string) !string {
 // only reads the part of the value that you ask for. It is for a CHARACTER
 // LARGE OBJECT or BINARY LARGE OBJECT, which vsql does not read with the row
 // when it is long (only when it is used). But you can read any string this way.
+// A JSON is not a string (use get_string for its JSON text).
 pub fn (r Row) get_lob(name string) !Lob {
 	value := r.get(name)!
-	if !value.typ.uses_string() {
+	if !value.typ.uses_string() || value.typ.typ == .is_json {
 		return error("cannot use get_lob('${name}') when type is ${value.typ}")
 	}
 
@@ -296,6 +297,9 @@ fn new_empty_value(typ Type) Value {
 		.is_binary, .is_varbinary, .is_blob {
 			new_binary_string_value(typ.typ, '')
 		}
+		.is_json {
+			new_json_value(json_encoding([jsonb_null]))
+		}
 		.is_decfloat {
 			new_decfloat_value(typ, DecFloat{})
 		}
@@ -367,7 +371,7 @@ fn (r Row) bytes_with_limit(t Table, limit i64) ![]u8 {
 				.is_timestamp_without_time_zone, .is_bigint, .is_double_precision, .is_integer,
 				.is_real, .is_smallint, .is_numeric, .is_decimal, .is_clob, .is_binary,
 				.is_varbinary, .is_blob, .is_decfloat, .is_interval_year_month,
-				.is_interval_day_time {
+				.is_interval_day_time, .is_json {
 					buf.write_bool(v.is_null)
 				}
 				.is_boolean {
@@ -398,7 +402,8 @@ fn (r Row) bytes_with_limit(t Table, limit i64) ![]u8 {
 				.is_smallint {
 					buf.write_i16(i16(v.int_value()))
 				}
-				.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob {
+				.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob,
+				.is_json {
 					// A large value is a reference, see large_value_marker.
 					if v.is_large {
 						lv := v.large_value()
@@ -465,7 +470,7 @@ fn skip_value(mut buf Bytes, typ SQLType) {
 			8
 		}
 		.is_time_with_time_zone, .is_timestamp_with_time_zone { 10 }
-		.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob {
+		.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob, .is_json {
 			// A large value is a reference of 20 more bytes (see
 			// large_value_marker).
 			length := buf.read_i32()
@@ -517,7 +522,7 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 				.is_timestamp_without_time_zone, .is_bigint, .is_double_precision, .is_integer,
 				.is_real, .is_smallint, .is_numeric, .is_decimal, .is_clob, .is_binary,
 				.is_varbinary, .is_blob, .is_decfloat, .is_interval_year_month,
-				.is_interval_day_time {
+				.is_interval_day_time, .is_json {
 					is_null = buf.read_bool()
 				}
 				.is_boolean {
@@ -568,7 +573,8 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 				.is_smallint {
 					iv.int_value = buf.read_i16()
 				}
-				.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob {
+				.is_varchar, .is_character, .is_clob, .is_binary, .is_varbinary, .is_blob,
+				.is_json {
 					// A large value is a reference (see large_value_marker).
 					// vsql reads it when it resolves the row (see
 					// Storage.resolve_row).
@@ -819,7 +825,8 @@ fn write_key_value(mut buf Bytes, value Value, typ SQLType) {
 		.is_character, .is_varchar, .is_clob {
 			write_key_string(mut buf, value.string_value())
 		}
-		.is_binary, .is_varbinary, .is_blob {
+		// A JSON cannot be in a key (see check_groupable_column).
+		.is_binary, .is_varbinary, .is_blob, .is_json {
 			write_key_binary(mut buf, value.string_value())
 		}
 		.is_decfloat {

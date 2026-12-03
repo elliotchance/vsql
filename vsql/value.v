@@ -473,7 +473,8 @@ fn (v Value) pstr(_ map[string]Value) string {
 		return v.time_value().str_literal()
 	}
 
-	if v.typ.typ.is_binary_string() || v.typ.typ.is_interval() || v.typ.typ == .is_decfloat {
+	if v.typ.typ.is_binary_string() || v.typ.typ.is_interval()
+		|| v.typ.typ in [.is_decfloat, .is_json] {
 		return v.literal()
 	}
 
@@ -526,6 +527,10 @@ pub fn (v Value) literal() string {
 		}
 		.is_interval_year_month, .is_interval_day_time {
 			"INTERVAL '${v.str()}' ${v.typ.interval_qualifier()}"
+		}
+		// There is no JSON literal, so the literal parses the JSON text.
+		.is_json {
+			"JSON('${v.str().replace("'", "''")}')"
 		}
 	}
 }
@@ -583,6 +588,10 @@ pub fn (v Value) str() string {
 		}
 		.is_interval_year_month, .is_interval_day_time {
 			interval_string(v.typ, v.int_value())
+		}
+		// A JSON is shown as JSON text.
+		.is_json {
+			serialize_json(v.string_value())
 		}
 	}
 }

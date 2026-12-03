@@ -89,13 +89,13 @@
 # 4.7.4, Operations involving datetimes and intervals
 4.7.4                    implemented  vsql/std_2_6_42_datetime_value_expression.v,vsql/std_2_6_44_interval_value_expression.v tests/std_2_6_42_datetime_arithmetic.sql,tests/std_2_6_44_interval_value_expression.sql
 # 4.8, JSON types
-4.8                      n/a          - - JSON data type (T801)
+4.8                      implemented  vsql/type.v tests/std_2_6_1_json.sql
 # 4.8.1, IntroductiontoJSONtypes
-4.8.1                    n/a          - - JSON data type (T801)
+4.8.1                    implemented  vsql/type.v tests/std_2_6_1_json.sql
 # 4.8.2, Comparison and assignment of JSON values
-4.8.2                    n/a          - - JSON data type (T801)
+4.8.2                    partial      vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_json.sql JSON values can't be compared yet (T879, T880, T881)
 # 4.8.3, Operations involving JSON values
-4.8.3                    n/a          - - JSON data type (T801)
+4.8.3                    partial      vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql only <JSON parse>
 # 4.9, User-defined types
 4.9                      n/a          - - user-defined types (S023)
 # 4.9.1, Introduction to user-defined types

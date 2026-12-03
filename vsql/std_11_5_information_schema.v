@@ -959,7 +959,8 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 		.is_time_with_time_zone, .is_timestamp_with_time_zone {
 			datetime_precision = t.size
 		}
-		.is_boolean {}
+		// A BOOLEAN and a JSON have no length or precision.
+		.is_boolean, .is_json {}
 		.is_clob {
 			// A CHARACTER LARGE OBJECT without a length has the maximum length.
 			length := if t.size == 0 { max_large_object_length } else { t.size }

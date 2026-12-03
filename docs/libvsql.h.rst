@@ -166,6 +166,9 @@ the TargetTypes that :c:func:`SQLGetData` can retrieve it as:
    * - INTERVAL ...
      - :c:macro:`SQL_INTERVAL_YEAR`, ...
      - :c:macro:`SQL_CHAR`
+   * - JSON
+     - :c:macro:`SQL_JSON`
+     - (none yet)
 
 An interval is retrieved as its literal, such as
 "INTERVAL '1-02' YEAR(2) TO MONTH", and bound from a literal or a string such
@@ -461,6 +464,18 @@ unsigned char, with a length in octets.
 .. c:macro:: SQL_VARBINARY
 
    ``61``: BINARY VARYING
+
+
+JSON type code
+~~~~~~~~~~~~~~
+
+JSON is not in SQL/CLI 2003, so this is its code in dynamic SQL (Part 2,
+Table 30). It has no C data type, so a JSON value cannot be retrieved or
+bound yet.
+
+.. c:macro:: SQL_JSON
+
+   ``65``: JSON
 
 
 Locator types

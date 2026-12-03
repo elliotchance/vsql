@@ -100,7 +100,12 @@ VALUES QUOTE_IDENT('');
 VALUES ROW(VSQL.QUOTE(1), VSQL.QUOTE_IDENT('a'));
 SELECT COUNT(*), MIN(is_null_call), MAX(is_null_call) FROM vsql.functions WHERE routine_name = 'QUOTE';
 -- COL1: 1 COL2: "a"
--- COL1: 20 COL2: NO COL3: NO
+-- COL1: 21 COL2: NO COL3: NO
+
+-- # A JSON is quoted as JSON(text), which gives the same value when it's
+-- # parsed again.
+VALUES QUOTE(JSON('{"a": "it''s", "b": [1.50]}'));
+-- COL1: JSON('{"a":"it''s","b":[1.50]}')
 
 -- # The flagger.
 /* flags */

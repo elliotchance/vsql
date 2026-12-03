@@ -201,7 +201,7 @@ fn key_value_length(key []u8, typ SQLType, flip u8) int {
 				n + 1
 			}
 		}
-		.is_binary, .is_varbinary, .is_blob {
+		.is_binary, .is_varbinary, .is_blob, .is_json {
 			// FF comes after each X'00', and the end is 00 00 (see
 			// write_key_binary).
 			mut n := 0
@@ -724,11 +724,13 @@ fn (stmt CreateIndexStatement) create(mut conn Connection) !(bool, bool, time.Du
 
 	mut seen := map[string]bool{}
 	for column in stmt.columns {
-		// A large object has no order, so it cannot be in an index.
+		// A large object has no order, so it cannot be in an index. vsql does
+		// not support JSON in an ordering operation (Feature T881).
 		//
 		// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 3
+		// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Conformance Rules, 2
 		typ := table.column(column.name)!.typ
-		if typ.typ in [.is_clob, .is_blob] {
+		if typ.typ in [.is_clob, .is_blob, .is_json] {
 			return sqlstate_42601('column ${requote_identifier(column.name)} in index ${name} cannot be a ${typ.typ}')
 		}
 		if column.name in seen {

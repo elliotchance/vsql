@@ -148,7 +148,7 @@
 9.2/GR/3.b.xvii.2        impl-defined vsql/interval.v tests/std_2_6_1_interval.sql the fields after the end field are truncated
 9.2/GR/3.b.xvii.3        implemented  vsql/interval.v tests/std_2_6_1_interval.sql
 9.2/GR/3.b.xviii         implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_boolean.sql
-9.2/GR/3.b.xix           n/a          - - JSON data type (T801)
+9.2/GR/3.b.xix           implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_json.sql
 9.2/GR/3.b.xx            n/a          - - there are no row type sites
 9.2/GR/3.b.xx.1          n/a          - - there are no row type sites
 9.2/GR/3.b.xx.2          n/a          - - there are no row type sites
@@ -313,7 +313,7 @@
 9.5/SR/3.j               n/a          - - reference types (S041)
 9.5/SR/3.j.i             n/a          - - reference types (S041)
 9.5/SR/3.j.ii            n/a          - - reference types (S041)
-9.5/SR/3.k               n/a          - - JSON data type (T801)
+9.5/SR/3.k               implemented  vsql/std_2_9_5_result_of_data_type_combinations.v tests/std_2_6_40_json_parse.sql
 9.5/SR/3.l               n/a          - - user-defined types (S023)
 9.5/SR/4                 definition   - -
 9.5/SR/5                 definition   - -
@@ -485,7 +485,7 @@
 9.11/CR/1                n/a          - - structured types (S024)
 9.11/CR/2                implemented  vsql/compiler.v tests/std_2_8_2_lob_comparison.sql
 9.11/CR/3                n/a          - - multisets (S275)
-9.11/CR/4                n/a          - - JSON data type (T801)
+9.11/CR/4                implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_1_json.sql JSON values can't be compared
 # 9.12, Grouping operations
 9.12                     implemented  vsql/std_2_8_2_comparison_predicate.v tests/std_2_7_16_select_distinct.sql
 9.12/SR/1                definition   - -
@@ -517,7 +517,7 @@
 9.12/SR/3                implemented  vsql/std_2_9_12_grouping_operations.v,vsql/std_2_11_3_table_definition.v tests/std_2_9_12_grouping_operations.sql,tests/std_2_6_1_character_large_object.sql there are no arrays, multisets, user-defined types or window functions
 9.12/SR/4                impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_7_16_select_distinct.sql only the default collation
 9.12/CR/1                n/a          - - structured types (S024)
-9.12/CR/2                n/a          - - JSON data type (T801)
+9.12/CR/2                implemented  vsql/std_2_9_12_grouping_operations.v,vsql/std_2_11_3_table_definition.v tests/std_2_6_1_json.sql
 # 9.13, Multiset element grouping operations
 9.13                     n/a          - - multisets (S271)
 9.13/SR/1                n/a          - - multisets (S271)
@@ -567,7 +567,7 @@
 9.14/SR/3                implemented  vsql/std_2_9_12_grouping_operations.v,vsql/v002_index.v tests/std_2_9_14_ordering_operations.sql,tests/std_2_6_1_character_large_object.sql there are no arrays, multisets, reference types or user-defined types
 9.14/SR/4                impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_8_2_comparison_predicate.sql only the default collation
 9.14/CR/1                n/a          - - structured types (S024)
-9.14/CR/2                n/a          - - JSON data type (T801)
+9.14/CR/2                implemented  vsql/std_2_9_12_grouping_operations.v,vsql/v002_index.v tests/std_2_6_1_json.sql
 # 9.15, Collation determination
 9.15                     impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_8_2_comparison_predicate.sql only the default collation, which is PAD SPACE
 9.15/SR/1                definition   - -
@@ -608,7 +608,7 @@
 9.16/SR/1.t              n/a          - - TABLESAMPLE (T613)
 9.16/SR/1.u              n/a          - - JSON data type (T801)
 9.16/SR/1.v              n/a          - - JSON data type (T801)
-9.16/SR/1.w              n/a          - - JSON data type (T801)
+9.16/SR/1.w              implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 9.16/SR/1.x              n/a          - - row pattern recognition (R010)
 9.16/SR/1.y              definition   - -
 9.16/SR/1.z              n/a          - - partitioned join tables (F403)
@@ -1944,36 +1944,36 @@
 9.41/GR/11               n/a          - - row pattern recognition (R010)
 9.41/GR/12               n/a          - - row pattern recognition (R010)
 # 9.42, Parsing JSON text
-9.42                     n/a          - - JSON (T811)
-9.42/GR/1                n/a          - - JSON (T811)
-9.42/GR/2                n/a          - - JSON (T811)
+9.42                     implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/1                implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/2                implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
 9.42/GR/3                container    - -
-9.42/GR/3.a              n/a          - - JSON (T811)
+9.42/GR/3.a              implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
 9.42/GR/3.a.i            container    - -
-9.42/GR/3.a.i.1          n/a          - - JSON (T811)
-9.42/GR/3.a.i.2          n/a          - - JSON (T811)
-9.42/GR/3.a.i.2.A        n/a          - - JSON (T811)
-9.42/GR/3.a.i.2.B        n/a          - - JSON (T811)
-9.42/GR/3.a.ii           n/a          - - JSON (T811)
+9.42/GR/3.a.i.1          implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.i.2          n/a          - - binary string JSON text (T801)
+9.42/GR/3.a.i.2.A        n/a          - - binary string JSON text (T801)
+9.42/GR/3.a.i.2.B        n/a          - - binary string JSON text (T801)
+9.42/GR/3.a.ii           implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
 9.42/GR/3.a.iii          container    - -
-9.42/GR/3.a.iii.1        n/a          - - JSON (T811)
-9.42/GR/3.a.iii.2        n/a          - - JSON (T811)
+9.42/GR/3.a.iii.1        implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.2        n/a          - - Enhanced JSON data type (T802)
 9.42/GR/3.a.iii.3        container    - -
-9.42/GR/3.a.iii.3.A      n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.I    n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.II   n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.III  n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.IV   n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.V    n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.VI   n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.VII  n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.VIII n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.VIII.1 n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.VIII.2 n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.A.VIII.3 n/a          - - JSON (T811)
-9.42/GR/3.a.iii.3.B      n/a          - - JSON (T811)
-9.42/GR/3.b              n/a          - - JSON (T811)
-9.42/GR/4                n/a          - - JSON (T811)
+9.42/GR/3.a.iii.3.A      implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.3.A.I    implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.3.A.II   implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.3.A.III  implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.3.A.IV   implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.3.A.V    implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.3.A.VI   implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.3.A.VII  implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.3.A.VIII implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.3.A.VIII.1 impl-defined vsql/jsonb.v tests/std_2_9_42_parsing_json_text.sql the order of the text
+9.42/GR/3.a.iii.3.A.VIII.2 impl-defined vsql/jsonb.v tests/std_2_9_42_parsing_json_text.sql members with the same key are kept
+9.42/GR/3.a.iii.3.A.VIII.3 implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.a.iii.3.B      implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
+9.42/GR/3.b              n/a          - - FORMAT JSON is the only format
+9.42/GR/4                implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
 # 9.43, Serializing an SQL/JSON item
 9.43                     n/a          - - JSON (T811)
 9.43/SR/1                n/a          - - JSON (T811)

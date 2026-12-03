@@ -594,6 +594,18 @@ fn sqlstate_22029() IError {
 	}
 }
 
+// SQLState22032 is SQLSTATE 22032, invalid JSON text.
+pub struct SQLState22032 {
+	SQLState
+}
+
+fn sqlstate_22032(msg string) IError {
+	return SQLState22032{
+		code: sqlstate_to_int('22032')
+		msg:  'invalid JSON text: ${msg}'
+	}
+}
+
 // SQLState23001 is SQLSTATE 23001, restrict violation.
 pub struct SQLState23001 {
 	SQLState

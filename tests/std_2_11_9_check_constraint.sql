@@ -398,6 +398,32 @@ INSERT INTO c (x, y, z) VALUES (DATE '2100-01-01', DATE '2020-01-01', DATE '2020
 -- error 23514: violates check constraint: CHECK (X BETWEEN DATE '2000-01-01' AND CURRENT_DATE AND (Y <= CURRENT_DATE OR Z < CURRENT_DATE) AND (Z <= CURRENT_DATE) IS TRUE) on ":memory:".PUBLIC.C
 -- error 23514: violates check constraint: CHECK (X BETWEEN DATE '2000-01-01' AND CURRENT_DATE AND (Y <= CURRENT_DATE OR Z < CURRENT_DATE) AND (Z <= CURRENT_DATE) IS TRUE) on ":memory:".PUBLIC.C
 
+-- # The current date or timestamp can have an interval added or subtracted.
+CREATE TABLE a (x DATE CHECK (x < CURRENT_DATE + INTERVAL '1' DAY), y DATE CHECK (CURRENT_DATE - INTERVAL '1' YEAR >= y));
+CREATE TABLE b (x TIMESTAMP WITH TIME ZONE CHECK (x <= CURRENT_TIMESTAMP - INTERVAL '1' HOUR), y TIMESTAMP CHECK (LOCALTIMESTAMP(0) + INTERVAL '10' YEAR > y));
+CREATE TABLE c (x DATE, y INTERVAL DAY(5), CHECK (x BETWEEN DATE '2000-01-01' AND CURRENT_DATE + (INTERVAL '1' DAY * 2) AND x <= CURRENT_DATE - y));
+INSERT INTO a (x, y) VALUES (DATE '2020-01-01', DATE '2020-01-01');
+INSERT INTO a (x) VALUES (DATE '2100-01-01');
+INSERT INTO a (y) VALUES (DATE '2100-01-01');
+INSERT INTO b (x, y) VALUES (TIMESTAMP '2020-01-01 00:00:00+00:00', TIMESTAMP '2030-01-01 00:00:00');
+INSERT INTO b (x) VALUES (TIMESTAMP '2100-01-01 00:00:00+00:00');
+INSERT INTO b (y) VALUES (TIMESTAMP '2100-01-01 00:00:00');
+INSERT INTO c (x, y) VALUES (DATE '2020-01-01', INTERVAL '10' DAY);
+INSERT INTO c (x, y) VALUES (DATE '2100-01-01', INTERVAL '10' DAY);
+INSERT INTO c (x, y) VALUES (DATE '2020-01-01', INTERVAL '36500' DAY(5));
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- error 23514: violates check constraint: CHECK (X < CURRENT_DATE + INTERVAL '1' DAY(2)) on ":memory:".PUBLIC.A
+-- error 23514: violates check constraint: CHECK (CURRENT_DATE - INTERVAL '1' YEAR(2) >= Y) on ":memory:".PUBLIC.A
+-- msg: INSERT 1
+-- error 23514: violates check constraint: CHECK (X <= CURRENT_TIMESTAMP(6) - INTERVAL '1' HOUR(2)) on ":memory:".PUBLIC.B
+-- error 23514: violates check constraint: CHECK (LOCALTIMESTAMP(0) + INTERVAL '10' YEAR(2) > Y) on ":memory:".PUBLIC.B
+-- msg: INSERT 1
+-- error 23514: violates check constraint: CHECK (X BETWEEN DATE '2000-01-01' AND CURRENT_DATE + (INTERVAL '1' DAY(2) * 2) AND X <= CURRENT_DATE - Y) on ":memory:".PUBLIC.C
+-- error 23514: violates check constraint: CHECK (X BETWEEN DATE '2000-01-01' AND CURRENT_DATE + (INTERVAL '1' DAY(2) * 2) AND X <= CURRENT_DATE - Y) on ":memory:".PUBLIC.C
+
 -- # Anything else that's possibly non-deterministic is still rejected.
 CREATE TABLE t (a DATE CHECK (a = CURRENT_DATE));
 CREATE TABLE t (a DATE CHECK (a > CURRENT_DATE));
@@ -415,6 +441,18 @@ CREATE TABLE t (a DATE CHECK (CURRENT_DATE <= CURRENT_DATE));
 CREATE TABLE t (a DATE CHECK (a < COALESCE(CURRENT_DATE, a)));
 CREATE TABLE t (a INT CHECK (CASE WHEN CURRENT_DATE > DATE '2000-01-01' THEN TRUE ELSE FALSE END));
 CREATE TABLE t (a INT CHECK ((CASE WHEN CURRENT_DATE > DATE '2000-01-01' THEN 1 ELSE 0 END) = a));
+CREATE TABLE t (a DATE CHECK (a > CURRENT_DATE + INTERVAL '1' DAY));
+CREATE TABLE t (a DATE CHECK (INTERVAL '1' DAY + CURRENT_DATE > a));
+CREATE TABLE t (a DATE CHECK (a < CURRENT_DATE + INTERVAL '1' DAY + INTERVAL '1' DAY));
+CREATE TABLE t (a DATE CHECK (a < CURRENT_DATE - CURRENT_DATE));
+CREATE TABLE t (a INTERVAL DAY CHECK (a < CURRENT_DATE - DATE '2000-01-01'));
+CREATE TABLE t (a DATE CHECK (a < CURRENT_DATE + (CURRENT_DATE - DATE '2000-01-01') DAY));
+-- error 42601: syntax error: CURRENT_DATE cannot be used in a CHECK constraint
+-- error 42601: syntax error: CURRENT_DATE cannot be used in a CHECK constraint
+-- error 42601: syntax error: CURRENT_DATE cannot be used in a CHECK constraint
+-- error 42601: syntax error: CURRENT_DATE cannot be used in a CHECK constraint
+-- error 42601: syntax error: CURRENT_DATE cannot be used in a CHECK constraint
+-- error 42601: syntax error: CURRENT_DATE cannot be used in a CHECK constraint
 -- error 42601: syntax error: CURRENT_DATE cannot be used in a CHECK constraint
 -- error 42601: syntax error: CURRENT_DATE cannot be used in a CHECK constraint
 -- error 42601: syntax error: CURRENT_DATE cannot be used in a CHECK constraint

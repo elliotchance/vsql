@@ -541,9 +541,9 @@ fn (a &App) respond(is_post bool, form urllib.Values) !string {
 	// tab of the file. If it fails, nothing is changed and the error is shown
 	// on the tab.
 	if tab.tab_type == view_tab {
-		// Run opens the query of the view in a new tab, and runs it in the
-		// schema of the view, since that's where its names are looked up. The
-		// VIEW tab is kept.
+		// Run opens the query of the view in a new tab. The query runs in the
+		// schema of the view, because its names are looked up there. The VIEW
+		// tab is kept.
 		if _ := form.get('run_view') {
 			view := json2.decode[ViewPayload](payload)!
 			a.run_in_new_tab(mut conn, tab.catalog, view.query.trim_space(), entered_name(view.schema))!

@@ -298,7 +298,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 		// also as you write it in SQL, for Create index (see app_index.js) and
 		// Add constraint (see app_constraint.js).
 		mut columns := map[string][][]string{}
-		// The tables (other than in INFORMATION_SCHEMA and VSQL_APP) as they're
+		// The tables (other than in INFORMATION_SCHEMA and VSQL_APP) as they are
 		// used in SQL with their columns, which a FOREIGN KEY can reference (see
 		// app_constraint.js).
 		mut foreign_tables := []ForeignTable{}

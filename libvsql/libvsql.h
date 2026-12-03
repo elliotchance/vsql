@@ -3019,8 +3019,7 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *
  * There is a ``VSQL_COLUMN_*`` macro for each ``VSQL_RETURN_*`` macro (see
  * Custom function macros), with the same name and C type, other than
- * VSQL_RETURN_INTERVAL and VSQL_RETURN_ERROR. It sets column N (the first
- * column is 1) to Value:
+ * VSQL_RETURN_ERROR. It sets column N (the first column is 1) to Value:
  *
  * ==============================================  =============================
  * Macro                                           Sets column N to
@@ -3060,6 +3059,10 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE(N, Value)  Value, a null terminated
  *                                                 string, such as
  *                                                 "2026-11-28 10:20:30-08:00"
+ * VSQL_COLUMN_INTERVAL(N, Value)                  Value, a null terminated
+ *                                                 string, such as "1-2" or
+ *                                                 "INTERVAL '1-2' YEAR TO
+ *                                                 MONTH"
  * VSQL_COLUMN_NULL(N)                             NULL
  * ==============================================  =============================
  *
@@ -3181,6 +3184,7 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
 #define VSQL_COLUMN_TIMESTAMP(N, Value) VSQL_COLUMN_STRING_(N, Value)
 #define VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE(N, Value)                         \
   VSQL_COLUMN_STRING_(N, Value)
+#define VSQL_COLUMN_INTERVAL(N, Value) VSQL_COLUMN_STRING_(N, Value)
 
 #define VSQL_COLUMN_NULL(N)                                                    \
   do {                                                                         \

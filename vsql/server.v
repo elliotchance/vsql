@@ -32,11 +32,6 @@ pub:
 	// choose the database from the name that the client connected with. The
 	// server closes the connection when the client disconnects.
 	connect ConnectFn = unsafe { nil }
-	// select_without_from adds "FROM singlerow" to a query that has a SELECT
-	// but no FROM. This is not valid SQL, but many PostgreSQL clients send it.
-	// The server creates the singlerow table if it does not exist. vsql can
-	// also run a SELECT without a FROM itself (V201-01).
-	select_without_from bool
 	// ignore_pg_set replies "SET" to a PostgreSQL SET of a run-time parameter,
 	// such as "SET LOCAL search_path TO public", but does not run it. These are
 	// not valid SQL, but many PostgreSQL clients send them. A SET of
@@ -434,20 +429,11 @@ fn (s &Server) rewrite_query(query string) (PGQueryKind, string) {
 		return .ignored_set, query
 	}
 
-	mut rewritten := query
 	if s.options.rewrite_pg_syntax {
-		rewritten = rewrite_pg_syntax(rewritten)
+		return .statement, rewrite_pg_syntax(query)
 	}
 
-	// A SELECT without a FROM clause is valid in PostgreSQL, but not in the
-	// SQL standard. vsql runs it without this change too (V201-01).
-	query_upper := rewritten.to_upper()
-	if s.options.select_without_from && query_upper.contains('SELECT')
-		&& !query_upper.contains('FROM') {
-		rewritten = rewritten.trim('; ') + ' FROM singlerow;'
-	}
-
-	return .statement, rewritten
+	return .statement, query
 }
 
 // pg_begin is the result of a query, but the tag of a BEGIN is BEGIN, like
@@ -468,13 +454,6 @@ fn (s &Server) handle_conn(mut db Connection, mut conn PGConn, database string) 
 	// Register the functions and tables that PostgreSQL clients use when they
 	// connect (see Connection.register_postgresql).
 	db.register_postgresql(database)!
-
-	if s.options.select_without_from {
-		db.query('CREATE TABLE singlerow (x INT)') or {}
-		if db.query('SELECT * FROM singlerow')!.rows.len == 0 {
-			db.query('INSERT INTO singlerow (x) VALUES (0)')!
-		}
-	}
 
 	conn.write_ready()!
 	s.log('connected')

@@ -47,8 +47,7 @@ when the statement finishes. A client that disconnects in the middle of a
 transaction rolls it back.
 
 Many PostgreSQL clients send a ``SELECT`` without a ``FROM`` (such as
-``SELECT 1``). ``vsql server`` runs these as if they had ``FROM singlerow``, a
-table with a single row that it creates in the database if it doesn't exist.
+``SELECT 1``). vsql runs these without a change (V201-01).
 
 PostgreSQL clients also set PostgreSQL's run-time parameters, such as
 ``SET LOCAL search_path TO public``. ``vsql server`` replies ``SET`` to any
@@ -133,9 +132,8 @@ Embedding the Server
 The server can also be started from your own V application with
 ``vsql.new_server()`` (see :ref:`language-v:Server`).
 
-Unlike ``vsql server``, the server doesn't add ``FROM singlerow`` to a ``SELECT``
-without a ``FROM`` unless ``select_without_from`` is set, and doesn't ignore PostgreSQL's ``SET``
-of a run-time parameter unless ``ignore_pg_set`` is set. It doesn't accept the
+Unlike ``vsql server``, the server doesn't ignore PostgreSQL's ``SET`` of a
+run-time parameter unless ``ignore_pg_set`` is set. It doesn't accept the
 PostgreSQL syntax of catalog queries unless ``rewrite_pg_syntax`` is set, and
 doesn't send column names in lower case unless ``lower_case_names`` is set.
 

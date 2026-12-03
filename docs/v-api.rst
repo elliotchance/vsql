@@ -1816,7 +1816,6 @@ ServerOptions
       	port int
       	verbose bool
       	connect ConnectFn = unsafe { nil }
-      	select_without_from bool
       	ignore_pg_set bool
       	rewrite_pg_syntax bool
       	lower_case_names bool
@@ -1850,13 +1849,6 @@ ServerOptions
       configure the connection (such as with :vfunc:`Connection.create_function`), or to
       choose the database from the name that the client connected with. The
       server closes the connection when the client disconnects.
-
-   .. vfield:: ServerOptions.select_without_from bool
-
-      :vfield:`select_without_from <ServerOptions.select_without_from>` adds "FROM singlerow" to a query that has a SELECT
-      but no FROM. This is not valid SQL, but many PostgreSQL clients send it.
-      The server creates the singlerow table if it does not exist. vsql can
-      also run a SELECT without a FROM itself (V201-01).
 
    .. vfield:: ServerOptions.ignore_pg_set bool
 

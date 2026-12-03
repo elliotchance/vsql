@@ -1009,8 +1009,7 @@ connected. The ``ServerOptions`` are:
   ``db_file``. It's given the database name that the client connected with
   (which may be empty), and the server closes the connection when the client
   disconnects.
-- ``select_without_from``, ``ignore_pg_set``, ``rewrite_pg_syntax`` and
-  ``lower_case_names``: the things ``vsql server`` does for PostgreSQL
+- ``ignore_pg_set``, ``rewrite_pg_syntax`` and ``lower_case_names``: the things ``vsql server`` does for PostgreSQL
   clients, see :doc:`server`. They're all off by default.
 - ``verbose``: prints every message to and from the server.
 

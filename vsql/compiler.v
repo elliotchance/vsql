@@ -387,5 +387,6 @@ fn (c CompileResult) fold() CompileResult {
 		constant:          true
 		null_parameter:    c.null_parameter
 		untyped_parameter: c.untyped_parameter
+		is_error:          c.is_error
 	}
 }

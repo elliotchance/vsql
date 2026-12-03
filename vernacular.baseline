@@ -16,7 +16,7 @@ vsql/std_2_4_28_sql_schemas.v: STE 8.1: do not use a semicolon (write two senten
 
 # An RST table (between "====" lines) in a block comment is read as one long
 # sentence or paragraph.
-libvsql/libvsql.h: STE 6.3: descriptive sentence has 33 words (max 25)
+libvsql/libvsql.h: STE 6.3: descriptive sentence has 34 words (max 25)
 libvsql/libvsql.h: STE 6.3: descriptive sentence has 34 words (max 25)
 libvsql/libvsql.h: STE 6.3: descriptive sentence has 30 words (max 25)
 libvsql/libvsql.h: STE 6.3: descriptive sentence has 70 words (max 25)

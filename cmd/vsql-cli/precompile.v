@@ -24,7 +24,7 @@ fn precompile_command(cmd cli.Command) ! {
 	path := cmd.args[0]
 	base := path.all_before_last('.')
 	precompiled := vsql.precompile_c(os.read_file(path)!, os.file_name(path)) or {
-		print_error('Error', err)
+		print_error('Error', err, can_color_output() && !no_color_env())
 		exit(1)
 	}
 

@@ -56,6 +56,12 @@ check '[
 ]' -format json -no-column-names
 check '[[1,"a|\"b"],[22,null]]' -format compactjson -no-column-names
 
+# A table right-aligns the numbers, DECFLOAT also.
+printf "SELECT CAST(x AS DECFLOAT) AS d, 'a' AS s FROM (VALUES (1), (22.5)) AS t (x);\n" | $VSQL cli | sed 's/^vsql> //' > $TXT_FILE
+cat $TXT_FILE
+grep -Fx -- ' 1.0 | a' $TXT_FILE
+grep -Fx -- '22.5 | a' $TXT_FILE
+
 fails '-null needs -format table, csv, tsv or sqlite' -format json -null x
 fails '-null needs -format table, csv, tsv or sqlite' -format compactjson -null x
 fails '-format must be table, json, compactjson, csv, tsv or sqlite, not "nope"' -format nope

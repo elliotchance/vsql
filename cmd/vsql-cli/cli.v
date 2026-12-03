@@ -352,5 +352,5 @@ fn table_line(cells []string, widths []int, right_align []bool) string {
 
 fn is_number(typ vsql.Type) bool {
 	return typ.typ in [.is_smallint, .is_integer, .is_bigint, .is_real, .is_double_precision,
-		.is_numeric, .is_decimal]
+		.is_numeric, .is_decimal, .is_decfloat]
 }

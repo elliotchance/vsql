@@ -20,7 +20,7 @@ fn module_command(cmd cli.Command) ! {
 	base := path.all_before_last('.')
 	name := os.file_name(base)
 	compiled := vsql.compile_module(os.read_file(path)!, name) or {
-		print_error('Error', err)
+		print_error('Error', err, can_color_output() && !no_color_env())
 		exit(1)
 	}
 

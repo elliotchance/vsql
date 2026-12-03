@@ -10,6 +10,9 @@ struct LineReader {
 mut:
 	terminal Terminal
 	is_tty   bool
+	// color is true when the line has colors while the user types it (no
+	// -no-color).
+	color bool
 	// entry is the lines typed since the last finished statement.
 	entry []string
 	// history_file is open (to append) when vsql can write to the history file.
@@ -27,15 +30,18 @@ fn default_history_path() string {
 // new_line_reader returns a LineReader. In a terminal, the history starts with
 // the entries in the history file (so up starts with the last entry). Each
 // statement is added to the end of the file, and the file is created if it does
-// not exist. When the input is not a terminal, the history file is not used, so
-// scripts do not fill it.
+// not exist. If color is true, each line has colors while the user types it
+// (see highlight.v). When the input is not a terminal, the history file is not
+// used, so scripts do not fill it.
 //
 // If vsql cannot read or write the file, it prints a warning and the session
 // continues without the file. vsql tries only one time, so you must start the
 // shell again after you correct the problem.
-fn new_line_reader(history_path string) LineReader {
+fn new_line_reader(history_path string, color bool) LineReader {
+	is_tty := can_edit_lines()
 	mut r := LineReader{
-		is_tty: can_edit_lines()
+		is_tty: is_tty
+		color:  color && is_tty
 	}
 	if !r.is_tty || history_path == '' {
 		return r
@@ -72,7 +78,9 @@ fn (mut r LineReader) read_line(prompt string) !string {
 	take_interrupt()
 
 	if r.is_tty {
-		line := r.terminal.read_line(prompt) or {
+		before := if r.color { r.entry.map(it + '\n').join('') } else { '' }
+		colored_prompt := if r.color { color_frame + prompt + color_reset } else { prompt }
+		line := r.terminal.read_line(colored_prompt, r.color, before) or {
 			if err.msg() == 'interrupted' {
 				r.entry = []
 				return err

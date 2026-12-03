@@ -127,9 +127,9 @@ struct Tab {
 	// schema is the schema that the user chose on a QUERY tab, see
 	// query_tab_schema.
 	schema string
-	// viewed is when the tab was last made active, it only goes up (across all
-	// of the files) so that closing the active tab can go back to the tab
-	// that was viewed before it. It's 0 for a tab that hasn't been viewed.
+	// viewed is when the tab was last made active. It only goes up (across all
+	// of the files), so closing the active tab can go back to the tab that was
+	// viewed before it. It is 0 for a tab that has not been viewed.
 	viewed int
 }
 

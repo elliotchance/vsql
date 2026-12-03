@@ -6,11 +6,11 @@ import strings
 import vsql
 
 // ViewPayload is the PAYLOAD (JSON) of a VIEW tab, which creates a view, or
-// changes one. The CREATE VIEW is built from it by app_view.js, the server
-// doesn't need to read it.
+// changes one. The CREATE VIEW is built from it by app_view.js, so the server
+// does not need to read it.
 struct ViewPayload {
-	// schema and name are as they're entered: a name in double quotes keeps its
-	// case, otherwise it's upper case (see toName in app_highlight.js).
+	// schema and name are as they are entered: a name in double quotes keeps
+	// its case, otherwise it is upper case (see toName in app_highlight.js).
 	schema string
 	name   string
 	// columns are the names of the columns, separated by commas, or empty to
@@ -19,8 +19,8 @@ struct ViewPayload {
 	query   string
 	// check_option is "CASCADED" or "LOCAL" for WITH CHECK OPTION, or empty.
 	check_option string
-	// original is the view being changed, as it's used in SQL (such as
-	// FOO.BAR), which is dropped first. It's empty for a new view.
+	// original is the view being changed, as it is used in SQL (such as
+	// FOO.BAR), which is dropped first. It is empty for a new view.
 	original string
 }
 
@@ -30,9 +30,9 @@ struct SidebarView {
 	columns []vsql.Column
 }
 
-// new_view_payload is the PAYLOAD of a new VIEW tab for a schema (as it's used
-// in SQL, such as FOO). The tab runs in the file of the schema, so the file
-// isn't in the SQL.
+// new_view_payload is the PAYLOAD of a new VIEW tab for a schema (as it is
+// used in SQL, such as FOO). The tab runs in the file of the schema, so the
+// file is not in the SQL.
 fn new_view_payload(schema string) string {
 	return json2.encode(ViewPayload{
 		schema: schema
@@ -90,16 +90,17 @@ fn (a &App) edit_view_payload(mut conn vsql.Connection, catalog string, schema s
 	})
 }
 
-// sql_name is a name as it's entered on a VIEW tab, which is the same as it's
-// used in SQL, so a name that isn't upper case keeps its case.
+// sql_name is a name as it is entered on a VIEW tab. That is the same as it is
+// used in SQL, so a name that is not upper case keeps its case.
 fn sql_name(name string) string {
 	return vsql.Identifier{
 		sub_entity_name: name
 	}.str()
 }
 
-// entered_name is the name of a name as it's entered on a VIEW tab (see
-// sql_name): what's in double quotes keeps its case, otherwise it's upper case.
+// entered_name is the name of a name as it is entered on a VIEW tab (see
+// sql_name). A name in double quotes keeps its case. Other names are upper
+// case.
 fn entered_name(name string) string {
 	trimmed := name.trim_space()
 	if trimmed.len >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
@@ -116,7 +117,7 @@ fn result_columns(mut conn vsql.Connection, query string) ![]vsql.Column {
 
 // sidebar_views are the views of each schema of the current catalog (made by
 // CREATE VIEW, not the tables of INFORMATION_SCHEMA), sorted by name. A view
-// that can't be read has no columns.
+// that cannot be read has no columns.
 fn sidebar_views(mut conn vsql.Connection) !map[string][]SidebarView {
 	mut views := map[string][]SidebarView{}
 	for row in conn.query('SELECT table_schema, table_name FROM information_schema.views WHERE view_definition IS NOT NULL ORDER BY table_schema, table_name')! {
@@ -162,7 +163,7 @@ fn write_sidebar_view(mut sb strings.Builder, catalog_name string, view SidebarV
 }
 
 // check_options are the choices of CHECK OPTION on a VIEW tab, with the label
-// of each. CASCADED is the default of WITH CHECK OPTION, so it isn't written.
+// of each. CASCADED is the default of WITH CHECK OPTION, so it is not written.
 const check_options = {
 	'':         'None'
 	'CASCADED': 'CASCADED'
@@ -185,8 +186,9 @@ const check_option_docs = 'https://vsql.readthedocs.io/en/latest/create-view.htm
 // by app_view.js. Changing a view drops it and creates it again, in one
 // transaction. Create view (or Save view) runs the SQL, closes the tab and
 // queries the view (view_name) in a new tab. Run runs only the query, in a
-// new tab, and keeps this one. Cancel closes the tab once it's
-// confirmed. The form is closed.
+// new tab, and keeps this one.
+//
+// Cancel closes the tab when the user confirms it. The form is closed.
 fn write_view(mut sb strings.Builder, tab Tab, result TabResult) ! {
 	payload := json2.decode[ViewPayload](tab.payload)!
 	sb.write_string('<div class="create-table create-view" data-payload="${html_escape(tab.payload)}">')

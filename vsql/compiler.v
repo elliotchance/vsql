@@ -233,20 +233,45 @@ fn is_nondeterministic_type(t Type) bool {
 	return t.typ.is_string() || t.has_time_zone()
 }
 
-// compile_retrospective compiles the comparand Y of a retrospectively
-// deterministic comparison, such as "X < Y". After the comparison is true, it
-// stays true, because time only moves forward. Y must be exactly
-// CURRENT_DATE, CURRENT_TIMESTAMP or LOCALTIMESTAMP. If it is not, vsql
-// compiles it the same as all other comparands. Thus, vsql does not accept the
-// forms with Y + Z and Y - Z yet.
+// compile_retrospective compiles the comparand of a retrospectively
+// deterministic comparison, such as "X < Y", "X < Y + Z" or "X < Y - Z". After
+// the comparison is true, it stays true, because time only moves forward. The
+// comparand must have one of these forms:
+//
+// - Y
+// - Y + Z
+// - Y - Z
+//
+// Y must be exactly CURRENT_DATE, CURRENT_TIMESTAMP or LOCALTIMESTAMP. Z must
+// be an interval that is deterministic. If the comparand does not have one of
+// these forms, vsql compiles it the same as all other comparands.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7.c.ii
 fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !CompileResult {
-	y := e.pstr(c.params)
+	mut y := e.pstr(c.params)
+	mut z := ?Term(none)
+	if e is CommonValueExpression {
+		if e is NumericValueExpression {
+			// The operator of a NumericValueExpression is always + or -.
+			if n := e.n {
+				y = n.pstr(c.params)
+				z = e.term
+			}
+		}
+	}
+
 	if y != 'CURRENT_DATE' && !(y.len == 'CURRENT_TIMESTAMP(0)'.len
 		&& y.starts_with('CURRENT_TIMESTAMP(')) && !(y.len == 'LOCALTIMESTAMP(0)'.len
 		&& y.starts_with('LOCALTIMESTAMP(')) {
 		return e.compile(mut c)!
+	}
+
+	// Z is compiled with the restrictions. Thus, if Z is not deterministic,
+	// this returns an error.
+	if term := z {
+		if !term.compile(mut c)!.typ.typ.is_interval() {
+			return e.compile(mut c)!
+		}
 	}
 
 	restricted := c.restricted

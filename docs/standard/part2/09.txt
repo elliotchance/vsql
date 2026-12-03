@@ -916,7 +916,7 @@
 9.18/GR/4.a              n/a          - - SQL-invoked routines (T321)
 9.18/GR/4.b              implemented  vsql/std_2_10_4_routine_invocation.v vsql/function_test.v only for the built-in functions and register_function, there are no SQL-invoked routines (T321)
 9.18/GR/4.c              container    - -
-9.18/GR/4.c.i            n/a          - - SQL-invoked routines (T321)
+9.18/GR/4.c.i            implemented  vsql/std_2_10_4_routine_invocation.v tests/std_2_10_4_routine_invocation.sql only for the functions that create_function registers, there are no SQL-invoked routines (T321)
 9.18/GR/4.c.ii           n/a          - - SQL-invoked routines (T321)
 9.18/GR/4.c.ii.1         n/a          - - SQL-invoked routines (T321)
 9.18/GR/4.c.ii.2         n/a          - - SQL-invoked routines (T321)

@@ -188,21 +188,23 @@ fn test_custom_function_bad_prototype() ! {
 
 // When vsql finds the function to call, a CHARACTER or BINARY parameter is
 // the same as a CHARACTER VARYING or BINARY VARYING parameter. Thus, vsql can
-// call a function with a CHARACTER or BINARY parameter.
+// call a function with a CHARACTER or BINARY parameter. The function gets each
+// argument with the length of its parameter.
 fn test_custom_function_character_parameter() ! {
 	mut db := open(':memory:')!
 	db.create_function('CREATE FUNCTION fixed(s character(5), b binary(2)) RETURNS integer LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
 		return new_integer_value(a[0].string_value().len + a[1].string_value().len)
 	})!
 	result := db.query("VALUES fixed('ab', X'0102'), fixed(CAST('ab' AS CHARACTER(5)), CAST(X'01' AS BINARY(2)))")!
-	assert result.rows.map(it.get_int('COL1')!) == [i64(4), 7]
+	assert result.rows.map(it.get_int('COL1')!) == [i64(7), 7]
 }
 
 // CHARACTER LARGE OBJECT is in the type precedence list of the other
 // character strings. Thus, you can give a character string to a
-// CHARACTER LARGE OBJECT parameter, and vsql casts it to the large object. The
-// same rule applies to binary strings. vsql selects a function with a
-// CHARACTER VARYING or BINARY VARYING parameter before the large object.
+// CHARACTER LARGE OBJECT parameter, and vsql assigns it to the large object. A
+// string that is longer than the large object is an error. The same rule
+// applies to binary strings. vsql selects a function with a CHARACTER VARYING
+// or BINARY VARYING parameter before the large object.
 fn test_custom_function_large_object_parameter() ! {
 	mut db := open(':memory:')!
 	db.create_function('CREATE FUNCTION describe_clob(clob(2)) RETURNS varchar LANGUAGE C NO SQL EXTERNAL', fn (_ FunctionContext, a []Value) !Value {
@@ -221,8 +223,13 @@ fn test_custom_function_large_object_parameter() ! {
 		return new_varchar_value('varchar')
 	})!
 
-	assert db.query("VALUES describe_clob('xyz')")!.rows[0].get_string('COL1')! == 'CHARACTER LARGE OBJECT(3) xyz'
-	assert db.query("VALUES describe_clob(CAST('xyz' AS VARCHAR(10)))")!.rows[0].get_string('COL1')! == 'CHARACTER LARGE OBJECT(3) xyz'
+	assert db.query("VALUES describe_clob('xy')")!.rows[0].get_string('COL1')! == 'CHARACTER LARGE OBJECT(2) xy'
+	assert db.query("VALUES describe_clob(CAST('xy' AS VARCHAR(10)))")!.rows[0].get_string('COL1')! == 'CHARACTER LARGE OBJECT(2) xy'
+	if _ := db.query("VALUES describe_clob('xyz')") {
+		assert false
+	} else {
+		assert err.msg() == 'string data right truncation for CHARACTER LARGE OBJECT(2)'
+	}
 	assert db.query("VALUES describe_blob(X'0304')")!.rows[0].get_string('COL1')! == 'BINARY LARGE OBJECT(2) 0304'
 	assert db.query("VALUES describe_blob(CAST(X'0304' AS VARBINARY(5)))")!.rows[0].get_string('COL1')! == 'BINARY LARGE OBJECT(2) 0304'
 	assert db.query("VALUES pick('xyz')")!.rows[0].get_string('COL1')! == 'varchar'

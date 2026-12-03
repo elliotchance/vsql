@@ -666,6 +666,8 @@ fn (o &OrderOperation) columns() Columns {
 }
 
 fn (mut o OrderOperation) execute(rows []Row) ![]Row {
+	o.conn.counters.sorted_rows += u64(rows.len)
+
 	// One row does not need a sort, so vsql does not evaluate its sort keys.
 	if rows.len < 2 {
 		return rows

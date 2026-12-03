@@ -1384,6 +1384,7 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int) ![]Row {
 		if batch.len == 0 {
 			break
 		}
+		table.conn.counters.rows_read += u64(batch.len)
 		for i in 1 .. end {
 			batch = o.operations[i].execute(batch)!
 		}

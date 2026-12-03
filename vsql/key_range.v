@@ -413,6 +413,14 @@ fn (mut o KeyOperation) execute(_ []Row) ![]Row {
 // visible version. read skips the entries that are not visible, because the
 // visible version of the row has a different entry (or no entry).
 fn (mut o KeyOperation) read(row Row) ![]Row {
+	rows := o.read_key(row)!
+	o.conn.counters.key_rows_read += u64(rows.len)
+
+	return rows
+}
+
+// read_key is read, without the counters.
+fn (mut o KeyOperation) read_key(row Row) ![]Row {
 	mut key_columns := []KeyColumn{}
 	mut prefix := row_key_prefix(o.table.id)
 	if index := o.index {

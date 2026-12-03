@@ -188,6 +188,7 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 // rows that match the join condition. inner_matched is set for each one that
 // matches (for a FULL join).
 fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, mut inner_matched []bool, mut condition []CompileResult) ![]Row {
+	o.conn.counters.join_pairs += u64(inner_rows.len)
 	mut rows := []Row{}
 	for i, inner_row in inner_rows {
 		mut row := new_row(map[string]Value{})

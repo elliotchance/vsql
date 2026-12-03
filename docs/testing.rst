@@ -820,6 +820,31 @@ Connection names can be any single word including numbers for convenience. The
 default connection name is named "main" but this should not be used or
 referenced in tests to avoid unexpected behavior.
 
+Directive: counters
+^^^^^^^^^^^^^^^^^^^
+
+Use the ``/* counters */`` directive to include the counters of the work of
+each statement after its rows. vsql always counts the work of a statement (see
+``Connection.counters()`` in :doc:`v-api`), and the directive only shows the
+counters. A counter that is zero isn't shown:
+
+- ``rows_read``: rows read from tables without a key.
+- ``key_rows_read``: rows read with a ``PRIMARY KEY`` or an index.
+- ``join_pairs``: pairs of rows that a join evaluated its condition for.
+- ``filtered_rows`` and ``kept_rows``: rows that a ``WHERE`` evaluated, and the
+  ones that it kept.
+- ``sorted_rows``: rows that an ``ORDER BY`` sorted.
+
+This is useful to test that the planner does less work (such as for a join or a
+``FETCH FIRST``), which the result doesn't show:
+
+.. code-block:: sql
+
+   /* counters */
+   SELECT * FROM t WHERE x > 1;
+   -- X: 2
+   -- COUNTERS: rows_read=2 filtered_rows=2 kept_rows=1
+
 Directive: create_catalog
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 

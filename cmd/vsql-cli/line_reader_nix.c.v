@@ -40,11 +40,9 @@ fn (mut t Terminal) init() {
 		// between them.
 		t.rl.previous_lines = [[]rune{}, []rune{}]
 		t.rl.skip_empty = true
-		os.signal_opt(.int, restore_terminal_and_exit) or {}
 
-		// Raw mode does not catch signals, so that ctrl+c stops the shell (and
-		// rolls back an active transaction). If raw mode caught signals, ctrl+c
-		// would only end the input.
+		// Raw mode does not catch signals, so that ctrl+c gets to on_interrupt.
+		// If raw mode caught signals, ctrl+c would only end the input.
 		t.rl.enable_raw_mode_nosig()
 		if t.rl.is_raw {
 			t.raw = true
@@ -108,14 +106,6 @@ fn (mut t Terminal) close() {
 		t.raw = false
 		t.rl.is_raw = false
 	}
-}
-
-// restore_terminal_and_exit handles ctrl+c. The terminal can be in raw mode, so
-// it puts back the usual settings of a terminal before vsql stops.
-fn restore_terminal_and_exit(_ os.Signal) {
-	restore_terminal()
-	println('')
-	exit(130)
 }
 
 // restore_terminal puts back the usual settings of a terminal (echo, line

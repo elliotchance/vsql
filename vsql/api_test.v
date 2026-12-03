@@ -1407,6 +1407,23 @@ fn test_cancel() ! {
 	assert db.query('SELECT * FROM t')!.rows.len == 1024
 }
 
+// Agent.cancel stops the statement that runs on the current SQL-connection.
+fn test_agent_cancel() ! {
+	mut a := new_agent(':memory:')
+	assert !a.cancel()
+	a.connect_default()!
+	assert !a.cancel()
+
+	t := spawn fn (mut a Agent) string {
+		return agent_sqlstate(mut a, 'VALUES SLEEP(60);')
+	}(mut a)
+	for !a.cancel() {
+		time.sleep(time.millisecond)
+	}
+	assert t.wait() == '57014'
+	assert !a.cancel()
+}
+
 // SLEEP stops soon after a cancel of its statement. It does not wait for all
 // of its seconds.
 fn test_cancel_sleep() ! {

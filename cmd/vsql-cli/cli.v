@@ -80,6 +80,7 @@ fn cli_command(cmd cli.Command) ! {
 	// Connect before the first statement, so that a problem with the file shows
 	// immediately.
 	agent.connect_default()!
+	handle_interrupt(&agent)
 
 	if execute.len > 0 {
 		run_statements(mut agent, execute, autocommit, options)
@@ -131,8 +132,8 @@ fn cli_command(cmd cli.Command) ! {
 
 	// Without autocommit, vsql commits an SQL-transaction that is still active
 	// at the end. vsql rolls it back if the shell stops in a different way
-	// (such as with ctrl+C), or if autocommit is on and a START TRANSACTION is
-	// not finished.
+	// (such as with ctrl+C at the prompt), or if autocommit is on and a START
+	// TRANSACTION is not finished.
 	//
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 3.a
 	agent.close(!autocommit) or { print_error('Error', err) }
@@ -173,7 +174,7 @@ fn run_statements(mut agent vsql.Agent, execute []string, autocommit bool, optio
 // statement failed.
 fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options ResultOptions) bool {
 	start := time.ticks()
-	result := agent.direct(stmt, autocommit: autocommit) or {
+	result := run_interruptible(mut agent, stmt, autocommit) or {
 		print_error('Error', err)
 		return false
 	}

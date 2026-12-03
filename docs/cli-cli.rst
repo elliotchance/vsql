@@ -100,9 +100,12 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
   transaction, otherwise it's ``25001``, and other connections don't see the
   changes until it's committed. At the end of the input (or ``exit``), an active
   transaction is committed.
+- ctrl+c while a statement runs stops only that statement. It fails with
+  ``57014`` (query canceled) and leaves the database as it was. An active
+  transaction stays active, and the shell shows the next prompt.
 - A transaction that is still active when the shell stops any other way (such
-  as with ctrl+c), or a ``START TRANSACTION`` that isn't finished with
-  autocommit, is rolled back.
+  as with ctrl+c at the prompt), or a ``START TRANSACTION`` that isn't finished
+  with autocommit, is rolled back.
 - The file is the default connection. :doc:`connect` opens other files as
   other connections, and :doc:`set-connection` and :doc:`disconnect` select
   and close them. Only one connection can have an active transaction.

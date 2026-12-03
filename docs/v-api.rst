@@ -395,6 +395,12 @@ Agent
       not a connection statement, so call it only to connect sooner. It does
       nothing if there is already a current SQL-connection.
 
+   .. vfunc:: pub fn (a &Agent) cancel() bool
+
+      cancel asks the statement that runs on the current SQL-connection to stop
+      (see :vfunc:`Connection.cancel`), and returns true if there was one. You can call it
+      from another thread, or from a signal handler, while direct runs.
+
    .. vfunc:: pub fn (a Agent) in_transaction() bool
 
       :vfunc:`in_transaction <Agent.in_transaction>` is true when any SQL-connection has an active branch of the

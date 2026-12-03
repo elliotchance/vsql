@@ -58,19 +58,26 @@ def test_switch_tabs(ui, db_file):
 
 
 def test_close_tabs(ui, db_file):
-    # Closing the active tab activates the first tab, and closing the last tab
-    # leaves no tab.
+    # Closing the active tab goes back to the tab that was viewed before it
+    # (not the first or the next tab), and closing the last tab leaves no tab.
     ui.new_tab()
-    ui.select_table('my <t>')
+    ui.run('VALUES 1')
     ui.new_tab()
-    ui.tab('SELECT * FROM PUBLIC."my <t>"').click()
+    ui.run('VALUES 2')
+    ui.new_tab()
+    ui.run('VALUES 3')
+    ui.tab('VALUES 1').click()
+    ui.tab('VALUES 2').click()
     ui.close_tab(ui.active_tab)
     expect(ui.tab_bar).to_have_count(2)
-    expect(ui.active_tab).to_have_text(re.compile(r'^SELECT \* FROM INFORMATION_SCHE'))
+    expect(ui.active_tab).to_have_text(re.compile('^VALUES 1'))
     expect(ui.tab_bar.nth(0)).to_have_class(re.compile('active'))
+    ui.close_tab(ui.active_tab)
+    expect(ui.active_tab).to_have_text(re.compile('^VALUES 3'))
+    ui.new_tab()
 
     # Closing a tab that isn't active leaves the active tab.
-    ui.close_tab(ui.tab_bar.nth(1))
+    ui.close_tab(ui.tab_bar.filter(has_text=re.compile('^VALUES 3')))
     expect(ui.tab_bar).to_have_count(1)
     expect(ui.tab_bar.nth(0)).to_have_class(re.compile('active'))
 

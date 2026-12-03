@@ -50,19 +50,25 @@ class AppPage:
     def schema(self, catalog, schema):
         return self.folder(f'schema:{catalog}.{schema}')
 
+    def open_schema(self, catalog, schema):
+        """open_schema opens a schema in the sidebar, if it's there and closed.
+        Only PUBLIC starts open."""
+        folder = self.schema(catalog, schema)
+        if folder.count() and folder.get_attribute('open') is None:
+            folder.locator(':scope > summary').click()
+            expect(folder).to_have_attribute('open', '')
+        return folder
+
     def sidebar_table(self, name, catalog='db', schema='PUBLIC'):
         """sidebar_table is the name of a table in the sidebar, which opens and
         closes its columns, indexes and constraints."""
+        self.open_schema(catalog, schema)
         return self.table_fields(name, catalog, schema).locator(':scope > summary')
 
     def table_menu(self, name, catalog='db', schema='PUBLIC'):
         """table_menu opens the menu of a table in the sidebar, and returns
         it."""
-        # INFORMATION_SCHEMA and VSQL_APP start collapsed.
-        folder = self.schema(catalog, schema)
-        if folder.get_attribute('open') is None:
-            folder.locator(':scope > summary').click()
-            expect(folder).to_have_attribute('open', '')
+        folder = self.open_schema(catalog, schema)
         li = folder.locator('li.table').filter(
             has=self.table_fields(name, catalog, schema))
         li.locator(':scope > details.fields > summary').hover()
@@ -87,6 +93,26 @@ class AppPage:
         """field_rows are the columns, indexes and constraints of a table in the
         sidebar, without the menus of the indexes and constraints."""
         return self.table_fields(table, catalog, schema).locator('li > .field-name, li > .index-name')
+
+    def view_fields(self, view, catalog='db', schema='PUBLIC'):
+        """view_fields is the folder under a view in the sidebar with its
+        columns. It starts collapsed."""
+        return self.folder(f'view:{catalog}.{schema}.{view}')
+
+    def sidebar_view(self, name, catalog='db', schema='PUBLIC'):
+        """sidebar_view is the name of a view in the sidebar, which opens and
+        closes its columns."""
+        self.open_schema(catalog, schema)
+        return self.view_fields(name, catalog, schema).locator(':scope > summary')
+
+    def view_menu(self, name, catalog='db', schema='PUBLIC'):
+        """view_menu opens the menu of a view in the sidebar, and returns
+        it."""
+        li = self.open_schema(catalog, schema).locator('li.view').filter(
+            has=self.view_fields(name, catalog, schema))
+        li.locator(':scope > details.fields > summary').hover()
+        li.locator(':scope > details.menu > summary').click()
+        return li.locator(':scope > details.menu > .menu-items')
 
     def open_table_fields(self, table, catalog='db', schema='PUBLIC'):
         """open_table_fields opens the columns, indexes and constraints of a
@@ -500,6 +526,27 @@ class AppPage:
 
     def cancel_create(self):
         self.page.locator('.create-table').get_by_role('button', name='Cancel').click()
+
+    # A VIEW tab (see test_views.py). Its SQL is create_sql, and its schema and
+    # name are table_schema and table_name.
+
+    @property
+    def view_columns(self):
+        return self.page.locator('.create-view .view-columns input')
+
+    @property
+    def view_query(self):
+        return self.page.locator('.create-view .editor textarea')
+
+    @property
+    def view_check(self):
+        return self.page.locator('.create-view .view-check select')
+
+    @property
+    def view_button(self):
+        """view_button is Create view, or Save view for a view that's
+        changed."""
+        return self.page.locator('.create-view button.create')
 
     @property
     def discard(self):

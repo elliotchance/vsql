@@ -31,8 +31,9 @@ def wait_for(check):
 
 
 def sidebar_sequence(ui, name, schema='PUBLIC'):
-    """sidebar_sequence is a sequence in the sidebar."""
-    return ui.schema('db', schema).locator('li.sequence').filter(
+    """sidebar_sequence is a sequence in the sidebar. It opens the schema, if
+    it is closed."""
+    return ui.open_schema('db', schema).locator('li.sequence').filter(
         has=ui.page.locator('.name').get_by_text(name, exact=True))
 
 

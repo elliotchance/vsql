@@ -30,9 +30,11 @@ Sidebar
 
 The sidebar has a heading for each file (with the size of the file next to it),
 with its tabs and then its schemas.
-Each schema has its tables (and then its sequences), and each table has its
-columns, then its indexes and constraints. Clicking a schema or table opens or
-closes it, and the browser remembers which ones are closed. The sidebar can be
+Each schema has its tables (then its views, and then its sequences). Each
+table has its columns, then its indexes and constraints, and each view has the
+columns of its result. Only the ``PUBLIC`` schema starts open. Clicking a
+schema or table opens or closes it, and the browser remembers which ones are
+open or closed. The sidebar can be
 made wider or narrower by dragging its edge, and double-clicking the edge puts it
 back to its default width.
 
@@ -53,9 +55,10 @@ The menu of a file can:
 - **Help**: Open these docs.
 
 The menu of a schema can **Add table** (see `Creating and Altering Tables`_),
-**Add sequence** (see `Creating and Changing Sequences`_), **Import** into the
-schema, **Export** the schema, **Vacuum** or **Vacuum analyze** it (see
-`Vacuum`_), or **Drop schema**. The menu of a table can:
+**Add sequence** (see `Creating and Changing Sequences`_), **Add view** (see
+`Creating and Changing Views`_), **Import** into the schema, **Export** the
+schema, **Vacuum** or **Vacuum analyze** it (see `Vacuum`_), or
+**Drop schema**. The menu of a table can:
 
 - **Select**: Open a new tab that runs ``SELECT *`` on the table.
 - **Alter table**: See `Creating and Altering Tables`_.
@@ -75,6 +78,9 @@ without ``CYCLE``), without taking it. The menu of a sequence can:
 - **Edit sequence**: See `Creating and Changing Sequences`_.
 - **Drop sequence**.
 
+The menu of a view can **Select** (like a table), **Edit view** (see
+`Creating and Changing Views`_), **Export** it, or **Drop view**.
+
 An index or a constraint has a menu to drop it. A ``PRIMARY KEY`` or ``UNIQUE``
 constraint that a ``FOREIGN KEY`` references is dropped with ``CASCADE``, which
 drops the ``FOREIGN KEY`` too. Each drop shows the statement to confirm it
@@ -90,7 +96,8 @@ tab, which starts with ``SELECT * FROM INFORMATION_SCHEMA.TABLES``. **Run** (or
 Ctrl+Enter, or Cmd+Enter on a Mac) runs every statement in the editor, and shows
 the result of the last one with the number of rows (or the message of the
 statement) and how long they took. An error stops at the statement that failed.
-Going back to a tab shows its last result, it doesn't run it again.
+Going back to a tab shows its last result, it doesn't run it again. Closing the
+tab that's showing goes back to the tab that was showing before it.
 
 Under the result's column names are their types. Clicking a column sorts the
 rows by it, clicking it again sorts the other way, and a third time goes back to
@@ -173,6 +180,27 @@ is ``NO MINVALUE`` or ``NO MAXVALUE``. The schema, name, data type and
 of the sequence, and can go back to its ``START WITH`` or restart it with
 another value. **Save sequence** runs it and closes the tab. If it fails, the
 sequence isn't changed and the error is shown on the tab.
+
+Creating and Changing Views
+---------------------------
+
+**Add view** in the menu of a schema opens a tab with the schema, the name of
+the view, the names of its columns (which can be left empty to use the names
+from the query), its query, and its ``CHECK OPTION``. The ``CREATE VIEW`` is
+shown as it's built. ``CHECK OPTION`` is **None**, **CASCADED** (written as
+``WITH CHECK OPTION``, as it's the default) or **LOCAL**. What the chosen one
+does is shown under it, and the icon next to it links to
+:ref:`create-view:WITH CHECK OPTION`. **Run** runs only the query, in a new query tab in the
+schema of the view (where the names in it are looked up), and keeps the tab of
+the view. **Create view** runs it, closes the tab and opens the new
+view in a query tab.
+
+**Edit view** in the menu of a view opens the same tab with the view as it is.
+The names of its columns are only filled in when they're different from the
+names the query gives. **Save view** drops the view and creates it again (so it
+can also be renamed or moved to another schema) in one transaction, so nothing
+is changed if it fails. A view that another view uses can't be dropped, so it
+can't be changed until that view is dropped.
 
 Importing
 ---------

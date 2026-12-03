@@ -65,8 +65,17 @@ fn (mut t Terminal) init() {
 	}
 }
 
-fn (mut t Terminal) read_line(prompt string) !string {
+// read_line reads a line after the prompt. When color is true, the line has
+// colors while the user types it (see highlight_sql). before is the lines that
+// the user typed before it in the same statement.
+fn (mut t Terminal) read_line(prompt string, color bool, before string) !string {
 	t.init()
+	if color {
+		start := before.len
+		t.rl.highlight_callback = fn [before, start] (text string) string {
+			return highlight_sql(before + text, start)
+		}
+	}
 
 	if t.raw {
 		// readline puts the terminal back to orig_termios at the end of each

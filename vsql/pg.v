@@ -91,8 +91,8 @@ fn (mut c PGConn) write_result(result Result) ! {
 	// always describes its columns, even when there are no rows.
 	if result.msg == '' {
 		c.write_row_description(result.columns, [])!
-		// A loop over the Result itself (not its rows) makes invalid C with the
-		// V3 compiler.
+		// The loop is over the rows, not over the Result itself. A loop over an
+		// immutable Result makes invalid C with V master (vlang/v#33240).
 		for row in result.rows {
 			c.write_data_row(result.columns, row, [])!
 		}

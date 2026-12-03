@@ -34,6 +34,12 @@ same machine can connect. Use ``-host`` to listen on another address, such as
    change the database. Only do this on a trusted network, or block the port
    with a firewall.
 
+The server doesn't support encrypted connections. It replies ``N`` to an
+SSLRequest or a GSSENCRequest, so the client continues without encryption (in
+``psql``, ``sslmode`` and ``gssencmode`` must not be ``require``). The server
+also can't cancel a query, so it closes the connection of a CancelRequest
+without doing anything.
+
 The server is for PostgreSQL clients, so it isn't direct invocation of SQL (see
 :doc:`cli-cli`). Like PostgreSQL, a statement that isn't inside a
 :doc:`start-transaction` runs in a transaction of its own, which is committed

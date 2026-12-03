@@ -200,15 +200,26 @@ fn (mut c PGConn) read_startup_message() !string {
 	// later. The major version is "version >> 16".
 	version := c.read_int32()!
 
-	// This code is an SSLRequest, not a StartupMessage.
-	if version == 80877103 {
-		// The server replies with one byte: S if it accepts SSL, or N if it
-		// does not. The server does not accept SSL, so it sends N.
+	// This code is an SSLRequest or a GSSENCRequest, not a StartupMessage.
+	if version in [80877103, 80877104] {
+		// The server replies with one byte: S (or G) if it accepts the
+		// encryption, or N if it does not. The server does not accept
+		// encryption, so it sends N.
 		c.write_byte(`N`)!
 		c.flush()!
 
 		// Then, the client sends a StartupMessage.
 		return c.read_startup_message()
+	}
+
+	// This code is a CancelRequest, not a StartupMessage. The process ID and
+	// the secret key of the query follow the code. The server cannot cancel a
+	// query, so it reads them and then closes the connection without a reply.
+	if version == 80877102 {
+		c.read_int32()! // process ID
+		c.read_int32()! // secret key
+
+		return error('cannot cancel a query')
 	}
 
 	// Read all the name and value pairs, such as user and database. A zero

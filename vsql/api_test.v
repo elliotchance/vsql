@@ -1157,7 +1157,7 @@ fn test_condition_table() ! {
 
 	// The other conditions do not identify a table.
 	assert table_of_condition(mut db, 'CREATE UNIQUE INDEX ci ON c (y)') == 'none'
-	assert table_of_condition(mut db, 'SELECT NEXT VALUE FOR q FROM c') == '...'
+	assert table_of_condition(mut db, 'SELECT NEXT VALUE FOR q FROM c') == 'none'
 	assert table_of_condition(mut db, 'VALUES NEXT VALUE FOR q') == 'none'
 	assert table_of_condition(mut db, 'SELECT 1 / 0 FROM c') == 'none'
 }

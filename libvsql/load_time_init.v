@@ -31,11 +31,13 @@ module main
 //
 // Thus, this function unregisters the thread after it initializes the
 // library. Like all other threads, the thread is registered only while it runs
-// a routine (see enter).
+// a routine (see enter). The GC must also know the thread that calls fork()
+// while it handles the fork (see set_fork_handlers).
 fn C._vinit_caller()
 
 @[_constructor; markused]
 fn load_time_init() {
 	C._vinit_caller()
+	set_fork_handlers()
 	unregister_thread(true)
 }

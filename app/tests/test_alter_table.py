@@ -41,22 +41,26 @@ def test_alter_tab(alter_ui):
     expect(ui.columns).to_have_count(4)
     expect(ui.column(1, 'type')).to_have_value('CHARACTER VARYING(10)')
     expect(ui.column(1, 'default')).to_have_value("'x'")
-    for field in ['name', 'type', 'auto_increment']:
-        expect(ui.column(1, field)).to_be_disabled()
-    expect(ui.column(0, 'auto_increment')).to_be_checked()
+    expect(ui.column(1, 'name')).to_be_disabled()
+    # A column that isn't generated can't be made generated, so it says so
+    # instead of a select that can't be opened.
+    expect(ui.column(1, 'generated')).to_have_text('Not generated')
+    expect(ui.column(0, 'generated')).to_have_value('identity_by_default')
     expect(ui.column(0, 'default')).to_be_disabled()
     expect(ui.column(3, 'default')).to_be_disabled()
 
-    # A NOT NULL can only be removed.
+    # A NOT NULL can be removed or added.
     expect(ui.column(1, 'not_null')).to_be_enabled()
-    expect(ui.column(2, 'not_null')).to_be_disabled()
+    expect(ui.column(2, 'not_null')).to_be_enabled()
 
-    # A new column can be anything, except auto increment (a table can only
-    # have one identity column).
+    # A new column can be anything, except an identity column (a table can
+    # only have one).
     ui.add_column()
     expect(ui.column(4, 'name')).to_be_enabled()
     expect(ui.column(4, 'type')).to_be_enabled()
-    expect(ui.column(4, 'auto_increment')).to_be_disabled()
+    expect(ui.column(4, 'generated').locator('option[value^="identity"]')).to_have_count(2)
+    for option in ui.column(4, 'generated').locator('option[value^="identity"]').all():
+        expect(option).to_be_disabled()
 
 
 def test_alter(alter_ui, db_file):
@@ -74,7 +78,7 @@ def test_alter(alter_ui, db_file):
     ui.column(3, 'primary_key').check()
     expect(ui.create_sql).to_have_text(
         'ALTER TABLE PUBLIC.PEOPLE DROP CONSTRAINT PEOPLE_PRIMARY_KEY; '
-        'ALTER TABLE PUBLIC.PEOPLE DROP CONSTRAINT PEOPLE_NOT_NULL_2; '
+        'ALTER TABLE PUBLIC.PEOPLE ALTER COLUMN NAME DROP NOT NULL; '
         'ALTER TABLE PUBLIC.PEOPLE DROP COLUMN AGE; '
         "ALTER TABLE PUBLIC.PEOPLE ALTER COLUMN NAME SET DEFAULT 'y'; "
         'ALTER TABLE PUBLIC.PEOPLE ADD COLUMN ACTIVE BOOLEAN DEFAULT TRUE NOT NULL; '

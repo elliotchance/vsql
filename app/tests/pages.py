@@ -513,8 +513,8 @@ class AppPage:
         return self.page.locator('table.columns tbody tr')
 
     def column(self, row, field):
-        """column is the input of a field (name, type, not_null, primary_key
-        or default) of a column."""
+        """column is the input of a field (name, type, not_null, primary_key,
+        generated, expression or default) of a column."""
         return self.columns.nth(row).locator(f'[data-field="{field}"]')
 
     def add_column(self):

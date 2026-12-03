@@ -117,7 +117,7 @@ def test_indexes(page, db_file, start_app):
     assert 'my <i>' not in cli(db_file, 'EXPLAIN SELECT * FROM foo.bar WHERE y;')
 
     # The table menu is still only the table's.
-    expect(ui.table_menu('T').get_by_role('button')).to_have_count(8)
+    expect(ui.table_menu('T').get_by_role('button')).to_have_count(9)
 
 
 def test_table_fields(page, db_file, start_app):

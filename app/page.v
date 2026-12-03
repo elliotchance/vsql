@@ -138,8 +138,21 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 
 	// Create index (in the menu of a table) is a popup, see app_index.js.
 	sb.write_string('<dialog class="confirm create-index"><form method="post" action="/"><input type="hidden" name="tab" value="${html_escape(tab.ref())}"><input type="hidden" name="create_index" value=""><input type="hidden" name="create_index_catalog" value="">')
-	sb.write_string('<p class="confirm-file"></p><label class="index-name">Index name <input spellcheck="false" placeholder="NAME"></label><fieldset class="index-columns"><legend>Columns, in the order they&rsquo;re chosen</legend><ul></ul></fieldset>${docs_link('https://vsql.readthedocs.io/en/latest/create-index.html', 'CREATE INDEX')}<pre class="sql"></pre>')
+	sb.write_string('<p class="confirm-file"></p><label class="index-name">Index name <input spellcheck="false" placeholder="NAME"></label><label class="index-unique"><input type="checkbox"> Unique</label><fieldset class="index-columns"><legend>Columns, in the order they&rsquo;re chosen</legend><ul></ul></fieldset>${docs_link('https://vsql.readthedocs.io/en/latest/create-index.html', 'CREATE INDEX')}<pre class="sql"></pre>')
 	sb.write_string('<button type="submit" class="create">Create index</button><button type="button" class="keep">Cancel</button></form></dialog>')
+
+	// Add constraint (in the menu of a table) is a popup, see app_constraint.js.
+	// NO ACTION is the default ON DELETE and ON UPDATE.
+	actions := ['NO ACTION', 'CASCADE', 'SET NULL', 'SET DEFAULT', 'RESTRICT'].map('<option>${it}</option>').join('')
+	sb.write_string('<dialog class="confirm add-constraint"><form method="post" action="/"><input type="hidden" name="tab" value="${html_escape(tab.ref())}"><input type="hidden" name="create_constraint" value=""><input type="hidden" name="create_constraint_catalog" value="">')
+	sb.write_string('<p class="confirm-file"></p><label class="constraint-type">Type <select><option>CHECK</option><option>UNIQUE</option><option>FOREIGN KEY</option></select></label>')
+	sb.write_string('<label class="constraint-name">Constraint name <input spellcheck="false" placeholder="Optional"></label>')
+	sb.write_string('<label class="constraint-check">CHECK <input spellcheck="false" placeholder="A &gt; 0"></label>')
+	sb.write_string('<fieldset class="index-columns constraint-columns"><legend>Columns, in the order they&rsquo;re chosen</legend><ul></ul></fieldset>')
+	sb.write_string('<label class="constraint-references">REFERENCES <select></select></label>')
+	sb.write_string('<fieldset class="index-columns constraint-referenced"><legend>Referenced columns (none for its PRIMARY KEY)</legend><ul></ul></fieldset>')
+	sb.write_string('<label class="constraint-on-delete">ON DELETE <select>${actions}</select></label><label class="constraint-on-update">ON UPDATE <select>${actions}</select></label>${docs_link('https://vsql.readthedocs.io/en/latest/alter-table.html#add-constraint', 'ADD CONSTRAINT')}<pre class="sql"></pre>')
+	sb.write_string('<button type="submit" class="create">Add constraint</button><button type="button" class="keep">Cancel</button></form></dialog>')
 
 	// The scripts are after the result, so they can find the editable table.
 	// The full value of a cell in a result is a popup, see app_result.js.
@@ -148,7 +161,7 @@ fn (a &App) page(mut conn vsql.Connection, all_tabs []Tab, tab Tab, result TabRe
 		sb.write_string('<button type="button" class="create" hidden>Done</button><button type="button" class="copy">Copy</button><button type="button" class="keep">Close</button></form></dialog>')
 	}
 
-	sb.write_string('<script>${reserved_words_js()}${app_highlight_js.to_string()}${app_schema_js.to_string()}${app_index_js.to_string()}')
+	sb.write_string('<script>${reserved_words_js()}${app_highlight_js.to_string()}${app_schema_js.to_string()}${app_index_js.to_string()}${app_constraint_js.to_string()}')
 	if tab.id != no_tab.id && tab.tab_type == query_tab {
 		sb.write_string(app_js.to_string() + app_result_js.to_string() + app_edit_js.to_string())
 	}
@@ -282,8 +295,13 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 		// The indexes of each table, by its schema and name.
 		mut indexes := map[string][]vsql.Index{}
 		// The names of the columns of each table (by its schema and name), each
-		// also as you write it in SQL, for Create index (see app_index.js).
+		// also as you write it in SQL, for Create index (see app_index.js) and
+		// Add constraint (see app_constraint.js).
 		mut columns := map[string][][]string{}
+		// The tables (other than in INFORMATION_SCHEMA and VSQL_APP) as they're
+		// used in SQL with their columns, which a FOREIGN KEY can reference (see
+		// app_constraint.js).
+		mut foreign_tables := []ForeignTable{}
 		for schema in catalog.schemas()! {
 			for index in catalog.indexes(schema.name)! {
 				indexes['${schema.name}.${index.table_name.entity_name}'] << index
@@ -296,11 +314,21 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 						sub_entity_name: it
 					}.str(),
 				])
+				if schema.name !in ['INFORMATION_SCHEMA', 'VSQL_APP'] {
+					foreign_tables << ForeignTable{
+						table:   vsql.Identifier{
+							...table.name
+							catalog_name: ''
+						}.str()
+						columns: columns['${schema.name}.${table.name.entity_name}']
+					}
+				}
 			}
 		}
 		constraints := table_constraints(mut conn)!
 		sequences := sidebar_sequences(mut conn)!
 		views := sidebar_views(mut conn)!
+		foreign_tables.sort(a.table < b.table)
 		mut schema_names := schemas.keys()
 		schema_names.sort()
 
@@ -318,7 +346,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 		sb.write_string('<button type="submit" form="app" name="history" value="${html_escape(catalog_name)}" class="history-nav" aria-label="Query History of ${html_escape(catalog_name)}">Query History</button><a class="menu-link" href="https://vsql.readthedocs.io/en/latest/app.html" target="_blank" rel="noopener">Help</a></div></details>')
 		// The size of the file is next to its name.
 		sb.write_string('<span class="file-size" title="The size of the file">${html_escape(a.file_size(mut conn, catalog_name))}</span>')
-		sb.write_string('<details class="section" data-folder="catalog:${html_escape(catalog_name)}" open><summary><span class="icon" aria-hidden="true">&#128452;&#65039;</span>${a.file_dot(catalog_name)}${html_escape(catalog_name)}</summary>')
+		sb.write_string('<details class="section" data-folder="catalog:${html_escape(catalog_name)}" data-tables="${html_escape(json2.encode(foreign_tables))}" open><summary><span class="icon" aria-hidden="true">&#128452;&#65039;</span>${a.file_dot(catalog_name)}${html_escape(catalog_name)}</summary>')
 		catalog_tabs := all_tabs.filter(it.catalog == catalog_name)
 		sb.write_string('<details class="folder" data-folder="tabs:${html_escape(catalog_name)}" open><summary><span class="icon" aria-hidden="true">&#128450;&#65039;</span>Tabs <span class="count">${catalog_tabs.len}</span>')
 		sb.write_string('<button type="submit" form="app" name="new" value="${html_escape(catalog_name)}" class="new-tab" title="New tab" aria-label="New tab in ${html_escape(catalog_name)}">+</button></summary><ul>')
@@ -392,6 +420,7 @@ fn (a &App) write_sidebar(mut sb strings.Builder, mut conn vsql.Connection, all_
 						table.entity_name,
 					]))}">Alter table</button>')
 					sb.write_string('<button type="button" class="create-index" data-catalog="${html_escape(catalog_name)}" data-table="${html_escape(table.str())}" data-table-name="${html_escape(table.entity_name)}" data-columns="${html_escape(json2.encode(columns['${schema_name}.${table.entity_name}']))}">Create index</button>')
+					sb.write_string('<button type="button" class="add-constraint" data-catalog="${html_escape(catalog_name)}" data-table="${html_escape(table.str())}" data-columns="${html_escape(json2.encode(columns['${schema_name}.${table.entity_name}']))}">Add constraint</button>')
 					sb.write_string('<button type="submit" form="app" name="import:${html_escape(catalog_name)}" value="${html_escape(json2.encode([
 						schema_name,
 						table.entity_name,
@@ -442,6 +471,14 @@ fn (a &App) file_size(mut conn vsql.Connection, catalog string) string {
 	}
 
 	return ''
+}
+
+// ForeignTable is a table that a FOREIGN KEY can reference, for Add constraint
+// (see app_constraint.js). table is the name as you write it in SQL. Each item
+// of columns is the name of a column, and that name as you write it in SQL.
+struct ForeignTable {
+	table   string
+	columns [][]string
 }
 
 // write_fields writes the columns of a table under it, and then its indexes
@@ -708,6 +745,7 @@ const app_sidebar_js = $embed_file('app_sidebar.js')
 const app_confirm_js = $embed_file('app_confirm.js')
 const app_schema_js = $embed_file('app_schema.js')
 const app_index_js = $embed_file('app_index.js')
+const app_constraint_js = $embed_file('app_constraint.js')
 const app_import_js = $embed_file('app_import.js')
 const app_import_progress_js = $embed_file('app_import_progress.js')
 const app_demo_js = $embed_file('app_demo.js')

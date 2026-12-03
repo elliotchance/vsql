@@ -25,6 +25,11 @@ fn register_cli_command(mut cmd cli.Command) {
 		description:   'The file that keeps the history of the statements entered in a terminal, which is shared by every session that uses it (default ~/.vsql_history). Up starts with its last statement, and each statement entered is appended to it'
 	})
 	cli_cmd.add_flag(cli.Flag{
+		flag:        .bool
+		name:        'no-color'
+		description: 'Do not add colors. By default, the SQL has colors while it is typed in a terminal, and so do the values of a -format table result that goes to a terminal'
+	})
+	cli_cmd.add_flag(cli.Flag{
 		flag:          .string
 		name:          'format'
 		default_value: ['table']
@@ -64,6 +69,7 @@ fn cli_command(cmd cli.Command) ! {
 	mut agent := vsql.new_agent(file, catalogs: catalogs)
 	autocommit := cmd.flags.get_bool('autocommit')!
 	history_path := cmd.flags.get_string('history')!
+	color := !cmd.flags.get_bool('no-color')! && !no_color_env()
 	format := cmd.flags.get_string('format')!
 	if format !in cli_formats {
 		return error('-format must be table, json, compactjson, csv, tsv or sqlite, not "${format}"')
@@ -72,6 +78,7 @@ fn cli_command(cmd cli.Command) ! {
 		format:       format
 		column_names: !cmd.flags.get_bool('no-column-names')!
 		null_value:   cmd.flags.get_string('null')!
+		color:        color && can_color_output()
 	}
 	if options.null_value != 'NULL' && format in ['json', 'compactjson'] {
 		return error('-null needs -format table, csv, tsv or sqlite')
@@ -91,7 +98,7 @@ fn cli_command(cmd cli.Command) ! {
 	//
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>
 	mut unfinished := ''
-	mut reader := new_line_reader(history_path)
+	mut reader := new_line_reader(history_path, color)
 	defer {
 		reader.close()
 	}
@@ -135,7 +142,7 @@ fn cli_command(cmd cli.Command) ! {
 	// not finished.
 	//
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 3.a
-	agent.close(!autocommit) or { print_error('Error', err) }
+	agent.close(!autocommit) or { print_error('Error', err, options.color) }
 }
 
 // run_statements runs the statements of -execute and exits. Unlike the input
@@ -163,68 +170,100 @@ fn run_statements(mut agent vsql.Agent, execute []string, autocommit bool, optio
 	// Without autocommit, an SQL-transaction that is still active is committed,
 	// the same as at the end of the input of the shell.
 	agent.close(!autocommit) or {
-		print_error('Error', err)
+		print_error('Error', err, options.color)
 		exit(1)
 	}
 }
 
-// run_direct runs a statement and prints its result. It's false when the
-// statement failed.
+// run_direct runs a statement and prints its result. The rows (if there are
+// any) are first, then the warnings and notices, and then the status (such as
+// "2 rows (1 ms)"). These lines have no empty lines between them, and one empty
+// line after them. It returns false when the statement failed.
 fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options ResultOptions) bool {
 	start := time.ticks()
 	result := agent.direct(stmt, autocommit: autocommit) or {
-		print_error('Error', err)
+		print_error('Error', err, options.color)
 		return false
+	}
+
+	mut status := result.msg
+	if status == '' {
+		total_rows := print_result(result, options) or {
+			print_error('Error', err, options.color)
+			return false
+		}
+		status = '${total_rows} ${vsql.pluralize(total_rows, 'row')}'
 	}
 
 	for warning in agent.warnings {
 		// 02000 (no data) is a completion condition, not a warning.
-		if vsql.sqlstate_from_int(warning.code()).starts_with('02') {
-			print_error('Notice', warning)
+		prefix := if vsql.sqlstate_from_int(warning.code()).starts_with('02') {
+			'Notice'
 		} else {
-			print_error('Warning', warning)
+			'Warning'
 		}
+		println(message_line(prefix, warning, options.color))
 	}
 
-	if result.msg != '' {
-		println('${result.msg} (${time.ticks() - start} ms)\n')
-		return true
-	}
-
-	total_rows := print_result(result, options) or {
-		print_error('Error', err)
-		return false
-	}
-
-	println('${total_rows} ${vsql.pluralize(total_rows, 'row')} (${time.ticks() - start} ms)\n')
+	println('${status} (${time.ticks() - start} ms)\n')
 	return true
 }
 
-fn print_error(prefix string, err IError) {
+// print_error prints an error, a warning or a notice (prefix) with its
+// SQLSTATE, and an empty line after it. If color is true, the start of the
+// message (such as "Error 42601:") has a color (see error_heading).
+fn print_error(prefix string, err IError, color bool) {
+	println(message_line(prefix, err, color) + '\n')
+}
+
+// message_line is the line of an error, a warning or a notice (prefix), such
+// as "Error 42601: syntax error", without an empty line after it.
+fn message_line(prefix string, err IError, color bool) string {
 	if err.code() > 0 {
 		sqlstate := vsql.sqlstate_from_int(err.code())
-		println('${prefix} ${sqlstate}: ${err.msg()}\n')
-	} else {
-		println('ERROR: ${err}\n')
+		return '${error_heading('${prefix} ${sqlstate}:', color)} ${err.msg()}'
 	}
+	return '${error_heading('ERROR:', color)} ${err}'
+}
+
+// error_heading is the start of a message, before the text of the message. If
+// color is true, the start of an error ("Error" or "ERROR") is red. The start
+// of a warning is yellow, and the start of a notice is gray.
+fn error_heading(heading string, color bool) string {
+	if !color {
+		return heading
+	}
+	start := heading.to_upper()
+	heading_color := if start.starts_with('ERROR') {
+		color_error
+	} else if start.starts_with('WARNING') {
+		color_warning
+	} else if start.starts_with('NOTICE') {
+		color_notice
+	} else {
+		return heading
+	}
+	return heading_color + heading + color_reset
 }
 
 // cli_formats are the values of -format.
 const cli_formats = ['table', 'json', 'compactjson', 'csv', 'tsv', 'sqlite']
 
 // ResultOptions are how the rows of a result are shown: -format,
-// -no-column-names and -null.
+// -no-column-names and -null. color is true when a table has colors (no
+// -no-color, and the output is a terminal).
 struct ResultOptions {
 	format       string
 	column_names bool
 	null_value   string
+	color        bool
 }
 
 // print_result prints the rows of a result in the format of -format, and
 // returns the number of rows.
 fn print_result(result vsql.Result, options ResultOptions) !int {
 	if options.format == 'table' {
-		return print_table(result, options.column_names, options.null_value)
+		return print_table(result, options.column_names, options.null_value, options.color)
 	}
 	if options.format == 'sqlite' {
 		return print_sqlite(result, options.column_names, options.null_value)
@@ -286,15 +325,22 @@ fn print_sqlite(result vsql.Result, column_names bool, null_value string) !int {
 // Numbers are right-aligned so that their digits line up. Nothing is printed
 // when there are no rows. When column_names is false, the column names and the
 // line under them are left out. A NULL is shown as null_value.
-fn print_table(result vsql.Result, column_names bool, null_value string) !int {
+//
+// If color is true, the column names are bold, and each value has the color of
+// its type (see value_color). The lines between the cells are gray.
+fn print_table(result vsql.Result, column_names bool, null_value string, color bool) !int {
 	mut rows := [][]string{}
+	mut colors := [][]string{}
 	for row in result {
 		mut cells := []string{}
+		mut cell_colors := []string{}
 		for column in result.columns {
 			value := row.get_column(column)!
 			cells << if value.is_null { null_value } else { value.str() }
+			cell_colors << if color { value_color(value) } else { '' }
 		}
 		rows << cells
+		colors << cell_colors
 	}
 
 	if rows.len == 0 {
@@ -320,33 +366,39 @@ fn print_table(result vsql.Result, column_names bool, null_value string) !int {
 		}
 	}
 
+	separator := if color { color_frame + ' | ' + color_reset } else { ' | ' }
 	if column_names {
-		println(table_line(names, widths, right_align))
-		println(widths.map('-'.repeat(it)).join('-+-'))
+		name_colors := []string{len: names.len, init: if color { color_column_name } else { '' }}
+		println(table_line(names, name_colors, widths, right_align, separator))
+		line := widths.map('-'.repeat(it)).join('-+-')
+		println(if color { color_frame + line + color_reset } else { line })
 	}
-	for cells in rows {
-		println(table_line(cells, widths, right_align))
+	for i, cells in rows {
+		println(table_line(cells, colors[i], widths, right_align, separator))
 	}
 
 	return rows.len
 }
 
 // table_line pads each cell to the width of its column. It does not pad the
-// last cell on the right, so that lines do not end with spaces.
-fn table_line(cells []string, widths []int, right_align []bool) string {
+// last cell on the right, so that lines do not end with spaces. Each cell has
+// the color with the same index. An empty color is no color. The color is only
+// on the text of the cell, not on its padding. separator is between the cells.
+fn table_line(cells []string, colors []string, widths []int, right_align []bool, separator string) string {
 	mut padded := []string{}
 	for i, cell in cells {
 		padding := ' '.repeat(widths[i] - utf8_str_visible_length(cell))
+		text := if colors[i] == '' { cell } else { colors[i] + cell + color_reset }
 		padded << if right_align[i] {
-			padding + cell
+			padding + text
 		} else if i == cells.len - 1 {
-			cell
+			text
 		} else {
-			cell + padding
+			text + padding
 		}
 	}
 
-	return padded.join(' | ')
+	return padded.join(separator)
 }
 
 fn is_number(typ vsql.Type) bool {

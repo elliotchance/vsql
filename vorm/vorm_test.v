@@ -359,6 +359,14 @@ fn test_execute() {
 	assert rows[0].vals == ['Bagel', '20']
 }
 
+fn test_execute_null() {
+	mut db := open(':memory:')!
+
+	rows := db.execute("VALUES ROW(CAST(NULL AS VARCHAR(10)), 'NULL')")!
+	assert rows.len == 1
+	assert rows[0].vals == ['', 'NULL']
+}
+
 fn test_unique() {
 	mut db := open(':memory:')!
 

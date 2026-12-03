@@ -59,7 +59,8 @@ pub fn (mut db DB) last_id() int {
 }
 
 // execute runs a raw SQL query. It returns each value as a string, and a NULL
-// as the string "NULL".
+// as an empty string. The V drivers for SQLite, PostgreSQL and MySQL also do
+// this, because orm.Row has only strings. To find a NULL, use db.conn.
 pub fn (mut db DB) execute(query string) ![]orm.Row {
 	mut result := db.conn.query(query)!
 	names := result.columns.map(it.name.sub_entity_name)
@@ -68,7 +69,8 @@ pub fn (mut db DB) execute(query string) ![]orm.Row {
 	for row in result {
 		mut vals := []string{}
 		for name in names {
-			vals << row.get(name)!.str()
+			value := row.get(name)!
+			vals << if value.is_null { '' } else { value.str() }
 		}
 		rows << orm.Row{
 			vals:  vals

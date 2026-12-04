@@ -107,13 +107,13 @@ SELECT BIT_OR(bit_and), BIT_XOR(bit_xor) FROM bit_or;
 -- # The flagger.
 /* flags */
 SELECT BIT_AND(x), BIT_OR(x), BIT_XOR(x) FROM t WHERE g = 2;
--- flags: V405-04, V405-05, V405-06
+-- #flags V405-04, V405-05, V405-06
 -- COL1: 1 COL2: 7 COL3: 3
 
 /* flags */
 /* extensions V202-03 */
 SELECT g FROM t GROUP BY g ORDER BY BIT_OR(x);
--- flags: F868, V202-03, V405-05
+-- #flags F868, V202-03, V405-05
 -- warning 01003: null value eliminated in set function
 -- G: 2
 -- G: 1

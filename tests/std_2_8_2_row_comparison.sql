@@ -122,7 +122,7 @@ SELECT (COUNT(*), MAX(x)) IN ((3, 3)) AS i, (COUNT(*), 1) BETWEEN (1, 1) AND (MA
 /* include t */
 /* flags */
 SELECT x FROM t WHERE (x, y) = (1, 1) AND ROW(x) = 1;
--- flags: F641, T051
+-- #flags F641, T051
 -- X: 1
 
 -- # The rows must have the same degree (Syntax Rules, 1).

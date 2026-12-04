@@ -188,5 +188,5 @@ VACUUM VERBOSE;
 -- # Reading LAST_VACUUM is flagged.
 /* flags */
 SELECT COUNT(*) FROM vsql.last_vacuum;
--- flags: V004-02
+-- #flags V004-02
 -- COL1: 0

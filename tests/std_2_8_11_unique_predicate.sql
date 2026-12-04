@@ -91,7 +91,7 @@ CREATE TABLE t3 (x INT CHECK (UNIQUE (SELECT * FROM t1)));
 /* include t2 */
 /* flags */
 SELECT x FROM t1 WHERE UNIQUE (SELECT x FROM t2);
--- flags: F291
+-- #flags F291
 -- X: 1
 -- X: 2
 -- X: 3

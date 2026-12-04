@@ -8,7 +8,7 @@ INSERT INTO t (g, x, s) VALUES (1, 5, 'a'), (1, 5, 'a'), (2, NULL, NULL), (2, 7,
 /* types */
 /* flags */
 SELECT g, ANY_VALUE(x), ANY_VALUE(s) FROM t GROUP BY g ORDER BY g;
--- flags: T626
+-- #flags T626
 -- warning 01003: null value eliminated in set function
 -- G: 1 (INTEGER) COL2: 5 (INTEGER) COL3: a (CHARACTER VARYING(10))
 -- G: 2 (INTEGER) COL2: 7 (INTEGER) COL3: b (CHARACTER VARYING(10))

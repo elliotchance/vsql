@@ -514,32 +514,32 @@ INSERT INTO b (a_id, id) VALUES (2, 2);
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
 -- msg: INSERT 1
--- out: CREATE TABLE "PUBLIC"."A" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   PRIMARY KEY ("ID")
--- out: );
--- out: INSERT INTO "PUBLIC"."A" ("ID") VALUES (1);
--- out: CREATE TABLE "PUBLIC"."B" (
--- out:   "A_ID" INTEGER,
--- out:   "ID" INTEGER,
--- out:   UNIQUE ("ID"),
--- out:   FOREIGN KEY ("A_ID") REFERENCES "PUBLIC"."A" ("ID"),
--- out:   CHECK (ID > 0)
--- out: );
--- out: INSERT INTO "PUBLIC"."B" ("A_ID", "ID") VALUES (1, 1);
--- out: CREATE TABLE "PUBLIC"."A" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   PRIMARY KEY ("ID")
--- out: );
--- out: INSERT INTO "PUBLIC"."A" ("ID") VALUES (1);
--- out: CREATE TABLE "PUBLIC"."B" (
--- out:   "A_ID" INTEGER,
--- out:   "ID" INTEGER,
--- out:   UNIQUE ("ID"),
--- out:   FOREIGN KEY ("A_ID") REFERENCES "PUBLIC"."A" ("ID"),
--- out:   CHECK (ID > 0)
--- out: );
--- out: INSERT INTO "PUBLIC"."B" ("A_ID", "ID") VALUES (1, 1);
+-- #out CREATE TABLE "PUBLIC"."A" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   PRIMARY KEY ("ID")
+-- #out );
+-- #out INSERT INTO "PUBLIC"."A" ("ID") VALUES (1);
+-- #out CREATE TABLE "PUBLIC"."B" (
+-- #out   "A_ID" INTEGER,
+-- #out   "ID" INTEGER,
+-- #out   UNIQUE ("ID"),
+-- #out   FOREIGN KEY ("A_ID") REFERENCES "PUBLIC"."A" ("ID"),
+-- #out   CHECK (ID > 0)
+-- #out );
+-- #out INSERT INTO "PUBLIC"."B" ("A_ID", "ID") VALUES (1, 1);
+-- #out CREATE TABLE "PUBLIC"."A" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   PRIMARY KEY ("ID")
+-- #out );
+-- #out INSERT INTO "PUBLIC"."A" ("ID") VALUES (1);
+-- #out CREATE TABLE "PUBLIC"."B" (
+-- #out   "A_ID" INTEGER,
+-- #out   "ID" INTEGER,
+-- #out   UNIQUE ("ID"),
+-- #out   FOREIGN KEY ("A_ID") REFERENCES "PUBLIC"."A" ("ID"),
+-- #out   CHECK (ID > 0)
+-- #out );
+-- #out INSERT INTO "PUBLIC"."B" ("A_ID", "ID") VALUES (1, 1);
 -- error 23503: violates foreign key constraint: FOREIGN KEY (A_ID) REFERENCES ":memory:".PUBLIC.A (ID) on ":memory:".PUBLIC.B
 
 -- # ALTER TABLE ADD COLUMN keeps the FOREIGN KEYs of the table, and every row
@@ -600,53 +600,53 @@ ALTER TABLE c4 ADD CONSTRAINT c4_a UNIQUE (a);
 -- msg: CREATE TABLE 1
 -- msg: CREATE TABLE 1
 -- msg: ALTER TABLE 1
--- out: CREATE TABLE "PUBLIC"."P" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   PRIMARY KEY ("ID")
--- out: );
--- out: CREATE TABLE "PUBLIC"."C1" (
--- out:   "A" INTEGER,
--- out:   "B" INTEGER,
--- out:   CONSTRAINT "C1_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
--- out: );
--- out: CREATE INDEX "C1_AB" ON "PUBLIC"."C1" ("A", "B");
--- out: CREATE TABLE "PUBLIC"."C2" (
--- out:   "A" INTEGER,
--- out:   CONSTRAINT "C2_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
--- out: );
--- out: CREATE INDEX "C2_A" ON "PUBLIC"."C2" ("A" DESC);
--- out: CREATE TABLE "PUBLIC"."C3" (
--- out:   "A" INTEGER,
--- out:   UNIQUE ("A"),
--- out:   CONSTRAINT "C3_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
--- out: );
--- out: CREATE TABLE "PUBLIC"."C4" (
--- out:   "A" INTEGER,
--- out:   CONSTRAINT "C4_A" UNIQUE ("A"),
--- out:   CONSTRAINT "C4_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
--- out: );
--- out: CREATE TABLE "PUBLIC"."P" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   PRIMARY KEY ("ID")
--- out: );
--- out: CREATE TABLE "PUBLIC"."C1" (
--- out:   "A" INTEGER,
--- out:   "B" INTEGER,
--- out:   CONSTRAINT "C1_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
--- out: );
--- out: CREATE INDEX "C1_AB" ON "PUBLIC"."C1" ("A", "B");
--- out: CREATE TABLE "PUBLIC"."C2" (
--- out:   "A" INTEGER,
--- out:   CONSTRAINT "C2_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
--- out: );
--- out: CREATE INDEX "C2_A" ON "PUBLIC"."C2" ("A" DESC);
--- out: CREATE TABLE "PUBLIC"."C3" (
--- out:   "A" INTEGER,
--- out:   UNIQUE ("A"),
--- out:   CONSTRAINT "C3_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
--- out: );
--- out: CREATE TABLE "PUBLIC"."C4" (
--- out:   "A" INTEGER,
--- out:   CONSTRAINT "C4_A" UNIQUE ("A"),
--- out:   CONSTRAINT "C4_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
--- out: );
+-- #out CREATE TABLE "PUBLIC"."P" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   PRIMARY KEY ("ID")
+-- #out );
+-- #out CREATE TABLE "PUBLIC"."C1" (
+-- #out   "A" INTEGER,
+-- #out   "B" INTEGER,
+-- #out   CONSTRAINT "C1_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
+-- #out );
+-- #out CREATE INDEX "C1_AB" ON "PUBLIC"."C1" ("A", "B");
+-- #out CREATE TABLE "PUBLIC"."C2" (
+-- #out   "A" INTEGER,
+-- #out   CONSTRAINT "C2_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
+-- #out );
+-- #out CREATE INDEX "C2_A" ON "PUBLIC"."C2" ("A" DESC);
+-- #out CREATE TABLE "PUBLIC"."C3" (
+-- #out   "A" INTEGER,
+-- #out   UNIQUE ("A"),
+-- #out   CONSTRAINT "C3_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
+-- #out );
+-- #out CREATE TABLE "PUBLIC"."C4" (
+-- #out   "A" INTEGER,
+-- #out   CONSTRAINT "C4_A" UNIQUE ("A"),
+-- #out   CONSTRAINT "C4_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
+-- #out );
+-- #out CREATE TABLE "PUBLIC"."P" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   PRIMARY KEY ("ID")
+-- #out );
+-- #out CREATE TABLE "PUBLIC"."C1" (
+-- #out   "A" INTEGER,
+-- #out   "B" INTEGER,
+-- #out   CONSTRAINT "C1_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
+-- #out );
+-- #out CREATE INDEX "C1_AB" ON "PUBLIC"."C1" ("A", "B");
+-- #out CREATE TABLE "PUBLIC"."C2" (
+-- #out   "A" INTEGER,
+-- #out   CONSTRAINT "C2_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
+-- #out );
+-- #out CREATE INDEX "C2_A" ON "PUBLIC"."C2" ("A" DESC);
+-- #out CREATE TABLE "PUBLIC"."C3" (
+-- #out   "A" INTEGER,
+-- #out   UNIQUE ("A"),
+-- #out   CONSTRAINT "C3_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
+-- #out );
+-- #out CREATE TABLE "PUBLIC"."C4" (
+-- #out   "A" INTEGER,
+-- #out   CONSTRAINT "C4_A" UNIQUE ("A"),
+-- #out   CONSTRAINT "C4_FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."P" ("ID")
+-- #out );

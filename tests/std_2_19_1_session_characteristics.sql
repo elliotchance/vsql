@@ -172,5 +172,5 @@ CREATE TABLE characteristics (characteristics INT);
 
 /* flags */
 SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY;
--- flags: F761
+-- #flags F761
 -- msg: SET SESSION CHARACTERISTICS

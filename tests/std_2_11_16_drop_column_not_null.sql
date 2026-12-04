@@ -38,7 +38,7 @@ ALTER TABLE t ALTER COLUMN b DROP NOT NULL;
 /* flags */
 CREATE TABLE t (a INT NOT NULL);
 ALTER TABLE t ALTER COLUMN a DROP NOT NULL;
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags: F383, F387
+-- #flags F383, F387
 -- msg: ALTER TABLE 1

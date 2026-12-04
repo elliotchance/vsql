@@ -34,6 +34,6 @@ CREATE TABLE g (a INT, b INT GENERATED ALWAYS AS (SLEEP(0)));
 /* flags */
 CREATE TABLE f (x INT);
 SELECT SLEEP(x) FROM f;
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags: V414-02
+-- #flags V414-02

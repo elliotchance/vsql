@@ -49,5 +49,5 @@ SELECT due, LAST_DAY(paid) AS l FROM bills WHERE LAST_DAY(paid) = due;
 -- # VALUES.
 /* flags */
 VALUES LAST_DAY(DATE '2024-02-10');
--- flags: F641, F661, V402-22
+-- #flags F641, F661, V402-22
 -- COL1: 2024-02-29

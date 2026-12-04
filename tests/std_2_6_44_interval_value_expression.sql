@@ -145,7 +145,7 @@ CREATE TABLE t3 (a TIMESTAMP WITH TIME ZONE, b TIMESTAMP WITH TIME ZONE, CHECK (
 /* types */
 /* params '1 02' */
 VALUES ? DAY TO HOUR;
--- sql: VALUES '1 02' DAY TO HOUR
+-- #params VALUES '1 02' DAY TO HOUR
 -- COL1: 1 02 (INTERVAL DAY(2) TO HOUR)
 
 -- # A dynamic parameter in the difference of two datetimes has the type of the
@@ -153,7 +153,7 @@ VALUES ? DAY TO HOUR;
 /* types */
 /* params '2020-01-10' '2020-01-01' */
 VALUES ((? - DATE '2020-01-01') DAY, (DATE '2020-01-10' - ?) DAY);
--- sql: VALUES (('2020-01-10' - DATE '2020-01-01') DAY, (DATE '2020-01-10' - '2020-01-01') DAY)
+-- #params VALUES (('2020-01-10' - DATE '2020-01-01') DAY, (DATE '2020-01-10' - '2020-01-01') DAY)
 -- COL1: 9 (INTERVAL DAY(2)) COL2: 9 (INTERVAL DAY(2))
 
 -- # A dynamic parameter added to an interval is that interval type, and one
@@ -162,11 +162,11 @@ VALUES ((? - DATE '2020-01-01') DAY, (DATE '2020-01-10' - ?) DAY);
 /* types */
 /* params '3' 2 '1' 3 */
 VALUES (INTERVAL '1' DAY + ?, INTERVAL '1' DAY * ?, ? - INTERVAL '1' HOUR, ? * INTERVAL '1' HOUR);
--- sql: VALUES (INTERVAL '1' DAY + '3', INTERVAL '1' DAY * 2.0e0, '1' - INTERVAL '1' HOUR, 3.0e0 * INTERVAL '1' HOUR)
+-- #params VALUES (INTERVAL '1' DAY + '3', INTERVAL '1' DAY * 2.0e0, '1' - INTERVAL '1' HOUR, 3.0e0 * INTERVAL '1' HOUR)
 -- COL1: 4 (INTERVAL DAY(8)) COL2: 2 (INTERVAL DAY(8)) COL3: 0 (INTERVAL HOUR(8)) COL4: 3 (INTERVAL HOUR(8))
 
 -- # An interval value expression needs F052 (6.44, Conformance Rules, 1).
 /* flags */
 SELECT i + i, i * 2, (a - b) DAY FROM t;
--- flags: F052
+-- #flags F052
 -- COL1: 3:00 COL2: 3:00 COL3: 29

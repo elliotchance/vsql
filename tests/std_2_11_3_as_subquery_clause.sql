@@ -38,20 +38,20 @@ CREATE TABLE u AS (SELECT * FROM t) WITH NO DATA;
 /* out */
 -- msg: CREATE TABLE 1
 -- msg: CREATE TABLE 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "ID" INTEGER GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647) NOT NULL,
--- out:   "A" NUMERIC(5, 2) DEFAULT 1.5 NOT NULL,
--- out:   "B" CHARACTER VARYING(20),
--- out:   "C" TIMESTAMP(3) WITH TIME ZONE,
--- out:   PRIMARY KEY ("ID"),
--- out:   CHECK (B <> '')
--- out: );
--- out: CREATE TABLE "PUBLIC"."U" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   "A" NUMERIC(5, 2) NOT NULL,
--- out:   "B" CHARACTER VARYING(20),
--- out:   "C" TIMESTAMP(3) WITH TIME ZONE
--- out: );
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "ID" INTEGER GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647) NOT NULL,
+-- #out   "A" NUMERIC(5, 2) DEFAULT 1.5 NOT NULL,
+-- #out   "B" CHARACTER VARYING(20),
+-- #out   "C" TIMESTAMP(3) WITH TIME ZONE,
+-- #out   PRIMARY KEY ("ID"),
+-- #out   CHECK (B <> '')
+-- #out );
+-- #out CREATE TABLE "PUBLIC"."U" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   "A" NUMERIC(5, 2) NOT NULL,
+-- #out   "B" CHARACTER VARYING(20),
+-- #out   "C" TIMESTAMP(3) WITH TIME ZONE
+-- #out );
 
 -- # A column of an expression has the type of the expression, and can be
 -- # null.
@@ -109,7 +109,7 @@ CREATE TABLE t (x INT);
 /* params 1 */
 CREATE TABLE u AS (SELECT x, ? AS y FROM t) WITH DATA;
 -- msg: CREATE TABLE 1
--- sql: CREATE TABLE u AS (SELECT x, 1.0e0 AS y FROM t) WITH DATA
+-- #params CREATE TABLE u AS (SELECT x, 1.0e0 AS y FROM t) WITH DATA
 -- error 42601: syntax error: parameter ?1 cannot be used in CREATE TABLE
 
 -- # The table must not exist already (Syntax Rules, 7).
@@ -166,9 +166,9 @@ SELECT * FROM s.u;
 CREATE TABLE t (x INT);
 /* flags */
 CREATE TABLE u AS (SELECT x FROM t) WITH DATA;
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags: T172
+-- #flags T172
 -- warning 02000: no data
 -- msg: CREATE TABLE 1
 
@@ -176,9 +176,9 @@ CREATE TABLE u AS (SELECT x FROM t) WITH DATA;
 CREATE TABLE t (x INT);
 /* flags */
 CREATE TABLE u AS (SELECT x FROM t ORDER BY x) WITH NO DATA;
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags: F850, F851, T172
+-- #flags F850, F851, T172
 -- msg: CREATE TABLE 1
 
 -- # Leaving out the parentheses (V103-02) or WITH DATA (V103-03) is flagged
@@ -189,13 +189,13 @@ INSERT INTO t (x) VALUES (1);
 /* extensions V103-02 V103-03 */
 CREATE TABLE u AS SELECT x FROM t WITH NO DATA;
 CREATE TABLE v AS (SELECT x FROM t);
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags:
+-- #flags
 -- msg: INSERT 1
--- flags: T172, V103-02
+-- #flags T172, V103-02
 -- msg: CREATE TABLE 1
--- flags: T172, V103-03
+-- #flags T172, V103-03
 -- msg: CREATE TABLE 1
 
 -- # A query without parentheses is a vsql extension (V103-02), and so is no

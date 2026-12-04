@@ -3,7 +3,7 @@
 /* flags */
 /* types */
 VALUES CAST(TIMESTAMP '2024-03-05 14:07:09' AS VARCHAR(16) FORMAT 'YYYY-MM-DD HH24:MI');
--- flags: F641, F661, T839
+-- #flags F641, F661, T839
 -- COL1: 2024-03-05 14:07 (CHARACTER VARYING(16))
 
 -- # Every delimiter: - . / , ' ; : and space.
@@ -15,12 +15,12 @@ VALUES CAST(TIME '14:07:09' AS VARCHAR(30) FORMAT ':HH24 MI');
 -- # A fraction of more than 6 digits is F555, and a time zone is F411.
 /* flags */
 VALUES CAST(TIME '14:07:09.123456' AS VARCHAR(20) FORMAT 'HH24:MI:SS.FF9');
--- flags: F555, F641, F661, T839
+-- #flags F555, F641, F661, T839
 -- COL1: 14:07:09.123456000
 
 /* flags */
 VALUES CAST(TIMESTAMP '2024-03-05 14:07:09+05:30' AS VARCHAR(20) FORMAT 'YYYY TZH:TZM');
--- flags: F411, F641, F661, T839
+-- #flags F411, F641, F661, T839
 -- COL1: 2024 +05:30
 
 -- # The fields are upper case.

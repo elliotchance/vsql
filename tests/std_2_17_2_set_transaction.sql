@@ -10,12 +10,12 @@ SET;
 
 /* flags */
 SET TRANSACTION DIAGNOSTICS SIZE 1;
--- flags: F124
+-- #flags F124
 -- msg: SET TRANSACTION
 
 /* flags */
 START TRANSACTION DIAGNOSTICS SIZE 1;
--- flags: F124, T241
+-- #flags F124, T241
 -- msg: START TRANSACTION
 
 -- # DIAGNOSTICS SIZE is the most conditions kept for a statement, so only one

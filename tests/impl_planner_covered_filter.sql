@@ -159,20 +159,20 @@ EXPLAIN SELECT * FROM t WHERE id = 1 + 1;
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = CAST(? AS INT);
 SELECT * FROM t WHERE id = CAST(? AS INT);
--- sql: EXPLAIN SELECT * FROM t WHERE id = CAST(3.0e0 AS INT)
+-- #params EXPLAIN SELECT * FROM t WHERE id = CAST(3.0e0 AS INT)
 -- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = CAST(3 AS INTEGER)
 -- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
--- sql: SELECT * FROM t WHERE id = CAST(3.0e0 AS INT)
+-- #params SELECT * FROM t WHERE id = CAST(3.0e0 AS INT)
 -- ID: 3 NAME: three
 
 /* params 3 */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = ?;
 SELECT * FROM t WHERE id = ?;
--- sql: EXPLAIN SELECT * FROM t WHERE id = 3.0e0
+-- #params EXPLAIN SELECT * FROM t WHERE id = 3.0e0
 -- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = 3
 -- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
--- sql: SELECT * FROM t WHERE id = 3.0e0
+-- #params SELECT * FROM t WHERE id = 3.0e0
 -- ID: 3 NAME: three
 
 -- # A value that isn't an integer is still checked, even when it's equal to
@@ -227,11 +227,11 @@ SELECT * FROM t WHERE id = 1 / 0;
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = ?;
 SELECT * FROM t WHERE id = ?;
--- sql: EXPLAIN SELECT * FROM t WHERE id = CAST(NULL AS INTEGER)
+-- #params EXPLAIN SELECT * FROM t WHERE id = CAST(NULL AS INTEGER)
 -- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = NULL
 -- EXPLAIN: WHERE ID = NULL
 -- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
--- sql: SELECT * FROM t WHERE id = CAST(NULL AS INTEGER)
+-- #params SELECT * FROM t WHERE id = CAST(NULL AS INTEGER)
 
 -- # A value that isn't constant is still checked.
 /* include c */

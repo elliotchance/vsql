@@ -29,5 +29,5 @@ SELECT CHAR_LENGTH(a), SUBSTRING(a FROM 20971519) FROM t;
 -- # A concatenation whose type is a CHARACTER LARGE OBJECT is Feature T040.
 /* flags */
 VALUES CAST('a' AS CLOB) || 'b';
--- flags: F641, F661, T040, T046
+-- #flags F641, F661, T040, T046
 -- COL1: ab

@@ -52,7 +52,7 @@ VALUES ROW(VSQL.LEFT('abc', 1), VSQL.RIGHT('abc', 1));
 /* types */
 /* params 'abc' 2 */
 VALUES LEFT(?, ?);
--- sql: VALUES LEFT('abc', 2.0e0)
+-- #params VALUES LEFT('abc', 2.0e0)
 -- COL1: ab (CHARACTER VARYING(10485760))
 
 -- # n must be an integer.
@@ -66,5 +66,5 @@ VALUES LEFT('abc');
 -- # The flagger.
 /* flags */
 SELECT LEFT(s, 1), RIGHT(b, 1) FROM t WHERE id = 1;
--- flags: V404-16, V404-17
+-- #flags V404-16, V404-17
 -- COL1: h COL2: 03

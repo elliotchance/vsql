@@ -93,21 +93,21 @@ VALUES TIME '10:00:00' - TIMESTAMP '2026-11-17 00:00:00';
 /* types */
 /* params '2026-11-17' */
 VALUES ? - DATE '2026-01-01';
--- sql: VALUES '2026-11-17' - DATE '2026-01-01'
+-- #params VALUES '2026-11-17' - DATE '2026-01-01'
 -- COL1: 320 (INTERVAL DAY(8))
 
 -- # The flagger has a code for each type.
 /* flags */
 VALUES DATE '2026-11-17' - DATE '2026-01-01';
--- flags: F052, F641, F661, V305-01
+-- #flags F052, F641, F661, V305-01
 -- COL1: 320
 
 /* flags */
 VALUES TIME '08:00:00' - TIME '09:15:30';
--- flags: F052, F641, F661, V305-02
+-- #flags F052, F641, F661, V305-02
 -- COL1: -1:15:30
 
 /* flags */
 VALUES TIMESTAMP '2026-11-17 14:30:00' - TIMESTAMP '2026-11-16 12:00:00';
--- flags: F052, F641, F661, V305-03
+-- #flags F052, F641, F661, V305-03
 -- COL1: 1 02:30:00

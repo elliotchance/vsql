@@ -119,7 +119,7 @@ CREATE TABLE foo (x INT, y INT GENERATED ALWAYS AS (NEXT VALUE FOR seq));
 -- # (Syntax Rules, 1).
 /* params 1 */
 CREATE TABLE foo (x INT, y INT GENERATED ALWAYS AS (x + ?));
--- sql: CREATE TABLE foo (x INT, y INT GENERATED ALWAYS AS (x + 1.0e0))
+-- #params CREATE TABLE foo (x INT, y INT GENERATED ALWAYS AS (x + 1.0e0))
 -- error 42601: syntax error: parameter ?1 cannot be used in a generation expression
 
 -- # The product of two columns of different numeric types, stored with the

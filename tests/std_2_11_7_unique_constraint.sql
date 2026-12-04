@@ -280,26 +280,26 @@ INSERT INTO t (id, "a b", c) VALUES (2, 2, 1);
 SELECT * FROM t;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   "a b" INTEGER,
--- out:   "C" INTEGER,
--- out:   PRIMARY KEY ("ID"),
--- out:   UNIQUE ("a b"),
--- out:   UNIQUE ("C", "a b"),
--- out:   CHECK (C > 0)
--- out: );
--- out: INSERT INTO "PUBLIC"."T" ("ID", "a b", "C") VALUES (1, 1, 1);
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   "a b" INTEGER,
--- out:   "C" INTEGER,
--- out:   PRIMARY KEY ("ID"),
--- out:   UNIQUE ("a b"),
--- out:   UNIQUE ("C", "a b"),
--- out:   CHECK (C > 0)
--- out: );
--- out: INSERT INTO "PUBLIC"."T" ("ID", "a b", "C") VALUES (1, 1, 1);
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   "a b" INTEGER,
+-- #out   "C" INTEGER,
+-- #out   PRIMARY KEY ("ID"),
+-- #out   UNIQUE ("a b"),
+-- #out   UNIQUE ("C", "a b"),
+-- #out   CHECK (C > 0)
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("ID", "a b", "C") VALUES (1, 1, 1);
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   "a b" INTEGER,
+-- #out   "C" INTEGER,
+-- #out   PRIMARY KEY ("ID"),
+-- #out   UNIQUE ("a b"),
+-- #out   UNIQUE ("C", "a b"),
+-- #out   CHECK (C > 0)
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("ID", "a b", "C") VALUES (1, 1, 1);
 -- error 23505: violates unique constraint: UNIQUE ("a b") on ":memory:".PUBLIC.T
 -- msg: INSERT 1
 -- ID: 1 a b: 1 C: 1

@@ -9,7 +9,7 @@ INSERT INTO t (id, x, y) VALUES (1, 'b', 5), (2, 'a', NULL), (3, 'c', 1);
 /* extensions V002-01 */
 /* flags */
 CREATE INDEX t_x ON t (x);
--- flags: V002-01
+-- #flags V002-01
 -- msg: CREATE INDEX 1
 
 -- # The index is kept up to date by INSERT, UPDATE and DELETE, including NULLs

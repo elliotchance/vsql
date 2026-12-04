@@ -84,17 +84,17 @@ DROP SCHEMA IF EXISTS if RESTRICT;
 
 /* flags */
 DROP SCHEMA foo RESTRICT;
--- flags: F381
+-- #flags F381
 -- error 3F000: invalid schema name: FOO
 
 /* flags */
 /* extensions V102-01 */
 DROP SCHEMA IF EXISTS foo RESTRICT;
--- flags: F381, V102-01
+-- #flags F381, V102-01
 -- msg: DROP SCHEMA 0
 
 /* flags */
 /* extensions V102-01 */
 DROP SCHEMA IF EXISTS foo CASCADE;
--- flags: F032, F381, V102-01
+-- #flags F032, F381, V102-01
 -- msg: DROP SCHEMA 0

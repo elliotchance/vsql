@@ -165,7 +165,7 @@ fn get_tests() ![]SQLTest {
 				} else {
 					panic('bad directive: "${contents}"')
 				}
-			} else if line.starts_with('-- #') {
+			} else if line == '-- #' || line.starts_with('-- # ') {
 				line_number++
 				continue
 			} else if line.starts_with('-- ') {
@@ -884,7 +884,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			last_dump = dumped
 			for line in dumped.split_into_lines() {
 				if line != '' {
-					actual += 'out: ${line}\n'
+					actual += '#out ${line}\n'
 				}
 			}
 			continue
@@ -946,13 +946,13 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 		// The output of a statement with a "?" also shows the statement with
 		// the value of each "?" (see substitute_params).
 		if substituted := substitute_params(stmt, params) {
-			actual += '${prefix}sql: ${substituted}\n'
+			actual += '${prefix}#params ${substituted}\n'
 		}
 
 		output := db.run(stmt, params, test.show_types, test.show_flags, test.show_counters)!
 		if output.flags != '' {
 			actual += '${prefix}${output.flags}\n'
-			for id in output.flags.all_after('flags:').split(',') {
+			for id in output.flags.all_after('#flags').split(',') {
 				if id.trim_space() != '' {
 					outcome.flagged[id.trim_space()] = true
 				}
@@ -1183,7 +1183,7 @@ fn (mut c SQLTestConn) run(stmt string, params map[string]Value, show_types bool
 		return output
 	}
 	if show_flags {
-		output.flags = 'flags: ${prepared.features().join(', ')}'.trim_space()
+		output.flags = '#flags ${prepared.features().join(', ')}'.trim_space()
 	}
 	c.db.clear_warnings()
 	result := prepared.query(params) or {
@@ -1211,7 +1211,7 @@ fn (mut c SQLTestConn) run(stmt string, params map[string]Value, show_types bool
 	}
 
 	if show_counters {
-		output.counters = 'COUNTERS: ${c.db.counters()}'.trim_space()
+		output.counters = '#counters ${c.db.counters()}'.trim_space()
 	}
 
 	return output

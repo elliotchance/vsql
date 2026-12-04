@@ -16,7 +16,7 @@ INSERT INTO operator_ilike (literal_string) VALUES (1);
 
 /* flags */
 SELECT ilike FROM ilike;
--- flags:
+-- #flags
 -- ILIKE: Ab
 
 SELECT ilike.ilike FROM ilike;
@@ -32,7 +32,7 @@ SELECT ilike AS ilike FROM ilike;
 /* include t */
 /* flags */
 SELECT x ilike FROM t;
--- flags:
+-- #flags
 -- ILIKE: Ab
 
 /* include t */
@@ -159,7 +159,7 @@ SELECT literal_string FROM operator_ilike;
 /* extensions V302-01 */
 /* flags */
 SELECT ilike FROM ilike WHERE ilike ILIKE 'AB';
--- flags: V302-01
+-- #flags V302-01
 -- ILIKE: Ab
 
 /* extensions V302-01 */

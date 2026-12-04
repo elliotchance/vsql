@@ -17,7 +17,7 @@ INSERT INTO t3 (d, e) VALUES (30, 300);
 -- # side's.
 /* flags */
 SELECT * FROM t1 CROSS JOIN t2 ORDER BY a, c;
--- flags: F407
+-- #flags F407
 -- A: 1 B: one C: 10
 -- A: 1 B: one C: 20
 -- A: 1 B: one C: 30

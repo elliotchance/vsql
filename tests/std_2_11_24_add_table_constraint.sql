@@ -207,23 +207,23 @@ INSERT INTO a (id, b_id) VALUES (2, 3);
 -- msg: INSERT 1
 -- msg: INSERT 1
 -- msg: UPDATE 1
--- out: CREATE TABLE "PUBLIC"."A" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   "B_ID" INTEGER,
--- out:   PRIMARY KEY ("ID")
--- out: );
--- out: INSERT INTO "PUBLIC"."A" ("ID", "B_ID") VALUES (1, 2);
--- out: CREATE TABLE "PUBLIC"."B" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   "A_ID" INTEGER,
--- out:   "MANAGER_ID" INTEGER,
--- out:   PRIMARY KEY ("ID"),
--- out:   FOREIGN KEY ("A_ID") REFERENCES "PUBLIC"."A" ("ID")
--- out: );
--- out: INSERT INTO "PUBLIC"."B" ("ID", "A_ID", "MANAGER_ID") VALUES (1, 1, 2);
--- out: INSERT INTO "PUBLIC"."B" ("ID", "A_ID", "MANAGER_ID") VALUES (2, NULL, 1);
--- out: ALTER TABLE "PUBLIC"."A" ADD CONSTRAINT "A_FOREIGN_KEY_1" FOREIGN KEY ("B_ID") REFERENCES "PUBLIC"."B" ("ID");
--- out: ALTER TABLE "PUBLIC"."B" ADD CONSTRAINT "B_FOREIGN_KEY_2" FOREIGN KEY ("MANAGER_ID") REFERENCES "PUBLIC"."B" ("ID");
+-- #out CREATE TABLE "PUBLIC"."A" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   "B_ID" INTEGER,
+-- #out   PRIMARY KEY ("ID")
+-- #out );
+-- #out INSERT INTO "PUBLIC"."A" ("ID", "B_ID") VALUES (1, 2);
+-- #out CREATE TABLE "PUBLIC"."B" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   "A_ID" INTEGER,
+-- #out   "MANAGER_ID" INTEGER,
+-- #out   PRIMARY KEY ("ID"),
+-- #out   FOREIGN KEY ("A_ID") REFERENCES "PUBLIC"."A" ("ID")
+-- #out );
+-- #out INSERT INTO "PUBLIC"."B" ("ID", "A_ID", "MANAGER_ID") VALUES (1, 1, 2);
+-- #out INSERT INTO "PUBLIC"."B" ("ID", "A_ID", "MANAGER_ID") VALUES (2, NULL, 1);
+-- #out ALTER TABLE "PUBLIC"."A" ADD CONSTRAINT "A_FOREIGN_KEY_1" FOREIGN KEY ("B_ID") REFERENCES "PUBLIC"."B" ("ID");
+-- #out ALTER TABLE "PUBLIC"."B" ADD CONSTRAINT "B_FOREIGN_KEY_2" FOREIGN KEY ("MANAGER_ID") REFERENCES "PUBLIC"."B" ("ID");
 -- ID: 1 A_ID: 1 MANAGER_ID: 2
 -- ID: 2 A_ID: NULL MANAGER_ID: 1
 -- error 23503: violates foreign key constraint: FOREIGN KEY (B_ID) REFERENCES ":memory:".PUBLIC.B (ID) on ":memory:".PUBLIC.A

@@ -9,9 +9,9 @@ INSERT INTO t (x, b, s, v) VALUES (1, TRUE, 'a', X'00');
 /* flags */
 UPDATE t SET b = NOT x = 1;
 SELECT b FROM t;
--- flags: T031
+-- #flags T031
 -- msg: UPDATE 1
--- flags:
+-- #flags
 -- B: FALSE
 
 -- # A boolean test of a predicate, and each truth value (F571).
@@ -23,21 +23,21 @@ UPDATE t SET x = 5 WHERE x = 9 IS FALSE;
 UPDATE t SET x = 6 WHERE x = 5 IS NOT TRUE;
 UPDATE t SET x = 7 WHERE b IS UNKNOWN;
 SELECT x FROM t;
--- flags: F571
+-- #flags F571
 -- msg: UPDATE 1
--- flags: F571
+-- #flags F571
 -- msg: UPDATE 1
--- flags: F571
+-- #flags F571
 -- msg: UPDATE 1
--- flags: F571
+-- #flags F571
 -- msg: UPDATE 1
--- flags: F571
+-- #flags F571
 -- warning 02000: no data
 -- msg: UPDATE 0
--- flags: F571
+-- #flags F571
 -- warning 02000: no data
 -- msg: UPDATE 0
--- flags:
+-- #flags
 -- X: 5
 
 -- # A boolean value expression in parentheses is a boolean predicand, also
@@ -46,11 +46,11 @@ SELECT x FROM t;
 UPDATE t SET b = (x = 1) OR b;
 UPDATE t SET x = 8 WHERE (x = 1) = b;
 SELECT x, b FROM t;
--- flags: T031
+-- #flags T031
 -- msg: UPDATE 1
--- flags: T031
+-- #flags T031
 -- msg: UPDATE 1
--- flags:
+-- #flags
 -- X: 8 B: TRUE
 
 -- # A common value expression in parentheses, on its own or in a predicate,
@@ -70,11 +70,11 @@ SELECT x FROM t;
 UPDATE t SET s = CURRENT_SCHEMA;
 UPDATE t SET s = s || CURRENT_CATALOG || '!', v = X'01', b = UNKNOWN;
 SELECT * FROM t;
--- flags: F763
+-- #flags F763
 -- msg: UPDATE 1
--- flags: F762, T021, T031
+-- #flags F762, T021, T031
 -- msg: UPDATE 1
--- flags:
+-- #flags
 -- X: 1 B: UNKNOWN S: PUBLIC:memory:! V: 01
 
 -- # A datetime value function on its own, or as a numeric primary, with or
@@ -87,7 +87,7 @@ SELECT x FROM t;
 /* flags */
 UPDATE t SET x = 13 WHERE CURRENT_TIME(3) IS NOT NULL AND CURRENT_TIMESTAMP(3) IS NOT NULL;
 SELECT x FROM t;
--- flags: F411, F555
+-- #flags F411, F555
 -- msg: UPDATE 1
--- flags:
+-- #flags
 -- X: 13

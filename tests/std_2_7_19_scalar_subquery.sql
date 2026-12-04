@@ -167,7 +167,7 @@ SELECT NEXT VALUE FOR seq1 AS a, (SELECT COUNT(*) FROM t1) AS b, NEXT VALUE FOR 
 -- # A parameter can be used in a subquery.
 /* params 2 */
 SELECT * FROM t1 WHERE x = (SELECT x FROM t1 WHERE x = ?);
--- sql: SELECT * FROM t1 WHERE x = (SELECT x FROM t1 WHERE x = 2.0e0)
+-- #params SELECT * FROM t1 WHERE x = (SELECT x FROM t1 WHERE x = 2.0e0)
 -- X: 2 Y: b
 
 -- # EXPLAIN shows a subquery in the WHERE, and one in the select list is named

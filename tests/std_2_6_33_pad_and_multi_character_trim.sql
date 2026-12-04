@@ -5,7 +5,7 @@
 /* types */
 /* flags */
 VALUES ROW(LPAD('abc', 6), RPAD('abc', 6, 'xy'));
--- flags: F641, F661, T051, T055
+-- #flags F641, F661, T051, T055
 -- COL1:    abc (CHARACTER VARYING(10485760)) COL2: abcxyx (CHARACTER VARYING(10485760))
 
 VALUES ROW(LPAD('abc', 8, 'xy') || '|', RPAD('é', 3, 'ü') || '|');
@@ -41,7 +41,7 @@ VALUES LPAD(1, 2);
 /* types */
 /* flags */
 VALUES ROW(LTRIM('  ab  ') || '|', RTRIM('  ab  ') || '|', BTRIM('  ab  ') || '|');
--- flags: F641, F661, T051, T056
+-- #flags F641, F661, T051, T056
 -- COL1: ab  | (CHARACTER VARYING(7)) COL2:   ab| (CHARACTER VARYING(7)) COL3: ab| (CHARACTER VARYING(7))
 
 VALUES ROW(LTRIM('xyxabcyx', 'xy'), RTRIM('xyxabcyx', 'xy'), BTRIM('xyxabcyx', 'yx'));

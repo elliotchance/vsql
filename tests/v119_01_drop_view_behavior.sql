@@ -13,10 +13,10 @@ DROP VIEW v;
 /* extensions V119-01 */
 /* flags */
 DROP VIEW v;
--- flags: V119-01
+-- #flags V119-01
 -- error 42P01: no such view: ":memory:".PUBLIC.V
 
 /* flags */
 DROP VIEW v CASCADE;
--- flags: F032
+-- #flags F032
 -- error 42P01: no such view: ":memory:".PUBLIC.V

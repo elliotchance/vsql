@@ -81,9 +81,9 @@ INSERT INTO foo DEFAULT VALUES;
 /* flags */
 CREATE TABLE foo (x INT DEFAULT 1);
 INSERT INTO foo DEFAULT VALUES;
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags: F222
+-- #flags F222
 -- msg: INSERT 1
 
 -- # A table where every column is generated can only get rows from DEFAULT
@@ -95,8 +95,8 @@ INSERT INTO foo DEFAULT VALUES;
 SELECT * FROM foo;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
--- out: CREATE TABLE "PUBLIC"."FOO" (
--- out:   "X" INTEGER GENERATED ALWAYS AS (1)
--- out: );
--- out: INSERT INTO "PUBLIC"."FOO" DEFAULT VALUES;
+-- #out CREATE TABLE "PUBLIC"."FOO" (
+-- #out   "X" INTEGER GENERATED ALWAYS AS (1)
+-- #out );
+-- #out INSERT INTO "PUBLIC"."FOO" DEFAULT VALUES;
 -- X: 1

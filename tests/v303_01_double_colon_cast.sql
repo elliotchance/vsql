@@ -9,12 +9,12 @@ VALUES ROW('12'::INT, 1.5::VARCHAR(10), NULL::BIGINT, CAST('3' AS SMALLINT));
 /* extensions V303-01 */
 /* flags */
 VALUES '12'::INT;
--- flags: F641, F661, V303-01
+-- #flags F641, F661, V303-01
 -- COL1: 12
 
 /* flags */
 VALUES CAST('12' AS INT);
--- flags: F641, F661
+-- #flags F641, F661
 -- COL1: 12
 
 -- # It applies to the primary before it, so a sign is outside of the cast, and

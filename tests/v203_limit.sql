@@ -332,41 +332,41 @@ SELECT * FROM t LIMIT ALL;
 /* flags */
 /* extensions V203-01 */
 SELECT * FROM t ORDER BY x LIMIT 1;
--- flags: F857, V203-01
+-- #flags F857, V203-01
 -- X: 1
 
 /* flags */
 SELECT * FROM t ORDER BY x FETCH FIRST 1 ROW ONLY;
--- flags: F857
+-- #flags F857
 -- X: 1
 
 /* flags */
 /* extensions V203-01 V203-02 */
 SELECT * FROM t ORDER BY x LIMIT 1 OFFSET 1;
--- flags: F857, F861, V203-01, V203-02
+-- #flags F857, F861, V203-01, V203-02
 -- X: 2
 
 /* flags */
 SELECT * FROM t ORDER BY x OFFSET 1 ROW FETCH FIRST 1 ROW ONLY;
--- flags: F857, F861
+-- #flags F857, F861
 -- X: 2
 
 /* flags */
 /* extensions V203-01 V203-02 */
 SELECT * FROM t ORDER BY x OFFSET 1.5 LIMIT 2.5;
--- flags: F857, F860, F861, F865, V203-01, V203-02
+-- #flags F857, F860, F861, F865, V203-01, V203-02
 -- error 42601: syntax error: OFFSET row count must be an exact numeric with scale 0, got NUMERIC(2, 1)
 
 /* flags */
 /* extensions V203-02 */
 SELECT * FROM t ORDER BY x OFFSET 1 FETCH FIRST 1 ROW ONLY;
--- flags: F857, F861, V203-02
+-- #flags F857, F861, V203-02
 -- X: 2
 
 /* flags */
 /* extensions V203-03 */
 SELECT * FROM t ORDER BY x LIMIT 1, 1;
--- flags: F857, F861, V203-03
+-- #flags F857, F861, V203-03
 -- X: 2
 
 -- # A SELECT without a FROM (V201-01) can have a LIMIT too.

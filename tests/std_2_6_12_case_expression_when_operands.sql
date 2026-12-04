@@ -155,35 +155,35 @@ VALUES CASE (1, 2) WHEN LIKE 'a' THEN 1 END;
 -- # 2.k).
 /* flags */
 SELECT CASE x WHEN 1 THEN 'a' END FROM t WHERE x = 1;
--- flags:
+-- #flags
 -- COL1: a
 
 /* flags */
 SELECT CASE x WHEN > 1 THEN 'a' END FROM t WHERE x = 5;
--- flags: F262
+-- #flags F262
 -- COL1: a
 
 /* flags */
 SELECT CASE x WHEN 1, 5 THEN 'a' END FROM t WHERE x = 5;
--- flags: F263
+-- #flags F263
 -- COL1: a
 
 /* flags */
 SELECT CASE y WHEN LIKE 'a%' THEN 'a' WHEN SIMILAR TO 'b%' THEN 'b' END FROM t WHERE x = 5;
--- flags: F262, T141
+-- #flags F262, T141
 -- COL1: b
 
 /* flags */
 SELECT CASE 'a' WHEN LIKE 'a%' THEN 'a' END FROM t WHERE x = 1;
--- flags: F262, F281
+-- #flags F262, F281
 -- COL1: a
 
 /* flags */
 SELECT CASE 1 WHEN (1, 2) THEN 'a' ELSE 'b' END FROM t;
--- flags: F262, F641
+-- #flags F262, F641
 -- error 42601: syntax error: cannot compare a row of degree 1 with a row of degree 2
 
 /* flags */
 SELECT CASE (1, 2) WHEN (1, 2) THEN 'a' END FROM t WHERE x = 1;
--- flags: F262, F641
+-- #flags F262, F641
 -- COL1: a

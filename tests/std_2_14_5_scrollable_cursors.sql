@@ -291,37 +291,37 @@ FETCH e;
 UPDATE t SET x = 20 WHERE CURRENT OF e;
 DELETE FROM t WHERE CURRENT OF e;
 CLOSE e;
--- flags: T241
+-- #flags T241
 -- msg: START TRANSACTION
--- flags: F438, V108-01
+-- #flags F438, V108-01
 -- msg: DECLARE CURSOR
--- flags: F438, T551, V108-01
+-- #flags F438, T551, V108-01
 -- msg: DECLARE CURSOR
--- flags: F438, F832, V108-01
+-- #flags F438, F832, V108-01
 -- msg: DECLARE CURSOR
--- flags: F438, F832, V108-01
+-- #flags F438, F832, V108-01
 -- msg: DECLARE CURSOR
--- flags: F438, V108-01
+-- #flags F438, V108-01
 -- msg: DECLARE CURSOR
--- flags: V108-01
+-- #flags V108-01
 -- msg: DECLARE CURSOR
--- flags: V109-01
+-- #flags V109-01
 -- msg: OPEN
--- flags: F435, V110-01
+-- #flags F435, V110-01
 -- warning 02000: no data
--- flags: F433, V110-01
+-- #flags F433, V110-01
 -- X: 1
--- flags: F434, V110-01
+-- #flags F434, V110-01
 -- X: 4
--- flags: F436, V110-01
+-- #flags F436, V110-01
 -- X: 2
--- flags: F437, V110-01
+-- #flags F437, V110-01
 -- X: 1
--- flags: V110-01
+-- #flags V110-01
 -- X: 2
--- flags: V113-01
+-- #flags V113-01
 -- msg: UPDATE 1
--- flags: V112-01
+-- #flags V112-01
 -- msg: DELETE 1
--- flags: V111-01
+-- #flags V111-01
 -- msg: CLOSE

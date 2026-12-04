@@ -137,7 +137,7 @@ SELECT virtual FROM virtual;
 /* extensions V005-01 */
 /* flags */
 CREATE VIRTUAL TABLE fruits (id INT);
--- flags: V005-01
+-- #flags V005-01
 -- error 42601: syntax error: CREATE VIRTUAL TABLE can only be used to register a virtual table
 
 -- # A virtual table can only be read. INSERT, UPDATE, DELETE and DROP TABLE

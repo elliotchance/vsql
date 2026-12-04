@@ -212,7 +212,7 @@ CREATE SCHEMA information_schema CREATE TABLE bar (baz INT);
 -- # sequence needs T176 (11.72, Conformance Rules, 1).
 /* flags */
 CREATE SCHEMA foo CREATE TABLE bar (baz INT) CREATE SEQUENCE seq;
--- flags: F171, T176
+-- #flags F171, T176
 -- msg: CREATE SCHEMA 1
 
 -- # The schema can be in another catalog, and then its tables must be in that

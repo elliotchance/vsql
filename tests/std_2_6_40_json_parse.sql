@@ -29,7 +29,7 @@ VALUES JSON(JSON('1'));
 /* params '{"x": [1]}' */
 /* types */
 VALUES JSON(?);
--- sql: VALUES JSON('{"x": [1]}')
+-- #params VALUES JSON('{"x": [1]}')
 -- COL1: {"x":[1]} (JSON)
 
 -- # A JSON value can be in a view, a subquery and a CASE.
@@ -54,7 +54,7 @@ CREATE TABLE c (s VARCHAR(10), j JSON GENERATED ALWAYS AS (JSON(s)));
 /* flags */
 CREATE TABLE t (j JSON);
 INSERT INTO t VALUES (JSON('{}'));
--- flags: T801
+-- #flags T801
 -- msg: CREATE TABLE 1
--- flags: T801
+-- #flags T801
 -- msg: INSERT 1

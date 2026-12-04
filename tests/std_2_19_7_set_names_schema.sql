@@ -26,7 +26,7 @@ SET NAMES;
 
 /* params 'UTF8' */
 SET NAMES ?;
--- sql: SET NAMES 'UTF8'
+-- #params SET NAMES 'UTF8'
 -- msg: SET NAMES
 
 -- # It doesn't start a transaction or use up a SET TRANSACTION, and it can be used
@@ -52,7 +52,7 @@ CREATE TABLE names (names INT);
 
 /* flags */
 SET NAMES 'UTF8';
--- flags: F461, F761
+-- #flags F461, F761
 -- msg: SET NAMES
 
 -- # The value of SET SCHEMA and SET CATALOG must be a character string (Syntax

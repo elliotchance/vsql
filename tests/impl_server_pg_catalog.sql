@@ -100,31 +100,31 @@ VALUES (obj_description(1, 'pg_class'), pg_total_relation_size(1), pg_table_size
 /* postgresql */
 /* flags */
 VALUES (pg_get_function_identity_arguments(0), version(), current_setting('server_version_num'), pg_get_userbyid(10), obj_description(1, 'pg_class'), pg_total_relation_size(1), pg_table_size(1), pg_indexes_size(1));
--- flags: F391, F641, F661, V501-01, V501-02, V501-03, V501-04, V501-05, V501-06, V501-07, V501-08
+-- #flags F391, F641, F661, V501-01, V501-02, V501-03, V501-04, V501-05, V501-06, V501-07, V501-08
 -- COL1:  COL2: PostgreSQL 9.3.10 on x86_64-unknown-linux-gnu, compiled by gcc (Ubuntu 4.8.2-19ubuntu1) 4.8.2, 64-bit COL3: 90310 COL4: vsql COL5: NULL COL6: NULL COL7: NULL COL8: NULL
 
 /* postgresql */
 /* flags */
 SELECT COUNT(*) FROM pg_database, pg_namespace, pg_class, pg_statio_user_tables, pg_type, pg_enum, pg_proc;
--- flags: F391, V502-01, V502-02, V502-03, V502-04, V502-05, V502-06, V502-07
+-- #flags F391, V502-01, V502-02, V502-03, V502-04, V502-05, V502-06, V502-07
 -- COL1: 0
 
 /* postgresql */
 /* flags */
 SELECT COUNT(*) FROM pg_attribute, pg_attrdef, pg_roles, pg_tablespace, pg_settings, pg_description, pg_shdescription, pg_depend, pg_conversion, pg_collation, pg_am, pg_language;
--- flags: V502-08, V502-09, V502-10, V502-11, V502-12, V502-13, V502-14, V502-15, V502-16, V502-17, V502-18, V502-19
+-- #flags V502-08, V502-09, V502-10, V502-11, V502-12, V502-13, V502-14, V502-15, V502-16, V502-17, V502-18, V502-19
 -- COL1: 0
 
 /* postgresql */
 /* flags */
 SELECT COUNT(*) FROM pg_inherits, pg_constraint, pg_index, pg_trigger, pg_rewrite, pg_aggregate, pg_default_acl, pg_extension, pg_available_extensions, pg_event_trigger, pg_foreign_data_wrapper, pg_foreign_server;
--- flags: F391, V502-20, V502-21, V502-22, V502-23, V502-24, V502-25, V502-26, V502-27, V502-28, V502-29, V502-30, V502-31
+-- #flags F391, V502-20, V502-21, V502-22, V502-23, V502-24, V502-25, V502-26, V502-27, V502-28, V502-29, V502-30, V502-31
 -- COL1: 0
 
 /* postgresql */
 /* flags */
 VALUES (current_database() IS NOT NULL, pg_database_size(1), format_type(23, -1), pg_get_expr('x', 1), pg_get_expr('x', 1, TRUE), pg_tablespace_location(1663), pg_encoding_to_char(6), pg_relation_size(1), pg_stat_get_numscans(1), pg_get_indexdef(1, 0, TRUE), pg_get_constraintdef(1), pg_get_constraintdef(1, TRUE), pg_get_ruledef(1), shobj_description(1, 'pg_database'));
--- flags: F391, F641, F661, T031, V501-09, V501-10, V501-11, V501-12, V501-13, V501-14, V501-15, V501-16, V501-17, V501-18, V501-19, V501-20
+-- #flags F391, F641, F661, T031, V501-09, V501-10, V501-11, V501-12, V501-13, V501-14, V501-15, V501-16, V501-17, V501-18, V501-19, V501-20
 -- COL1: TRUE COL2: NULL COL3: integer COL4: x COL5: x COL6:  COL7: UTF8 COL8: NULL COL9: NULL COL10:  COL11:  COL12:  COL13:  COL14: NULL
 
 -- # pg_class describes each table, and pg_attribute each of its columns (from

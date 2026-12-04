@@ -35,7 +35,7 @@ VALUES ROW(CHAR_LENGTH(CAST('a' AS CHAR(3)) || 'b'), UPPER(CAST('a' AS CHAR(3)) 
 -- # restricted by a Conformance Rule, so it's Core SQL (E021-04).
 /* flags */
 VALUES CHAR_LENGTH('😊£a' USING OCTETS);
--- flags: F641, F661
+-- #flags F641, F661
 -- COL1: 7
 
 VALUES CHARACTER_LENGTH('😊£a' USING CHARACTERS);

@@ -84,18 +84,18 @@ ABORT ROW;
 /* extensions V116-01 */
 START TRANSACTION;
 ROLLBACK TRANSACTION;
--- flags: T241
+-- #flags T241
 -- msg: START TRANSACTION
--- flags: V116-01
+-- #flags V116-01
 -- msg: ROLLBACK
 
 /* flags */
 /* extensions V116-02 */
 START TRANSACTION;
 ABORT;
--- flags: T241
+-- #flags T241
 -- msg: START TRANSACTION
--- flags: V116-02
+-- #flags V116-02
 -- msg: ROLLBACK
 
 -- # ABORT isn't reserved, BEGIN and END already were.

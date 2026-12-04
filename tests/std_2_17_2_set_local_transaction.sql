@@ -48,10 +48,10 @@ EXPLAIN SET LOCAL TRANSACTION READ ONLY;
 
 /* flags */
 SET LOCAL TRANSACTION READ ONLY;
--- flags: T251
+-- #flags T251
 -- error 25005: invalid transaction state: no active sql transaction for branch transaction
 
 /* flags */
 SET TRANSACTION READ ONLY;
--- flags:
+-- #flags
 -- msg: SET TRANSACTION

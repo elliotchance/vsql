@@ -161,12 +161,12 @@ VALUES CAST(CAST(NULL AS VARCHAR(10)) AS DATE FORMAT 'YYYY-MM-DD');
 -- # A dynamic parameter is a character string, which can be any length.
 /* params '2024-03-05' */
 VALUES CAST(? AS DATE FORMAT 'YYYY-MM-DD');
--- sql: VALUES CAST('2024-03-05' AS DATE FORMAT 'YYYY-MM-DD')
+-- #params VALUES CAST('2024-03-05' AS DATE FORMAT 'YYYY-MM-DD')
 -- COL1: 2024-03-05
 
 /* params '2024-03-05x' */
 VALUES CAST(? AS DATE FORMAT 'YYYY-MM-DD');
--- sql: VALUES CAST('2024-03-05x' AS DATE FORMAT 'YYYY-MM-DD')
+-- #params VALUES CAST('2024-03-05x' AS DATE FORMAT 'YYYY-MM-DD')
 -- error 22007: invalid datetime format
 
 -- # A column can be cast.

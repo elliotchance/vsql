@@ -84,7 +84,7 @@ VALUES ERROR(CAST(NULL AS VARCHAR(10)));
 -- # A dynamic parameter is a CHARACTER VARYING.
 /* params 'bad value' */
 VALUES ERROR(?);
--- sql: VALUES ERROR('bad value')
+-- #params VALUES ERROR('bad value')
 -- error 45000: bad value
 
 -- # The message must be a character string.
@@ -106,5 +106,5 @@ VALUES VSQL.ERROR('qualified');
 -- # The flagger.
 /* flags */
 SELECT CASE WHEN qty > 0 THEN qty ELSE ERROR('x') END FROM items WHERE id = 1;
--- flags: V414-01
+-- #flags V414-01
 -- COL1: 3

@@ -72,5 +72,5 @@ SELECT VSQL.NOW() = CURRENT_TIMESTAMP AS same FROM t;
 /* flags */
 /* extensions V402-01 */
 SELECT NOW() = CURRENT_TIMESTAMP AS same FROM t;
--- flags: F411, T031, V402-01
+-- #flags F411, T031, V402-01
 -- SAME: TRUE

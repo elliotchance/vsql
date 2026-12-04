@@ -20,20 +20,20 @@ VALUES OVERLAY(CAST('abcdef' AS CLOB(6)) PLACING 'xy' FROM 2);
 -- # LARGE OBJECT is Feature T050.
 /* flags */
 VALUES UPPER(CAST('ab' AS CLOB));
--- flags: F641, F661, T046, T050
+-- #flags F641, F661, T046, T050
 -- COL1: AB
 
 /* flags */
 VALUES LOWER(CAST('AB' AS CLOB));
--- flags: F641, F661, T046, T050
+-- #flags F641, F661, T046, T050
 -- COL1: ab
 
 /* flags */
 VALUES TRIM(CAST(' ab ' AS CLOB));
--- flags: F641, F661, T046, T050
+-- #flags F641, F661, T046, T050
 -- COL1: ab
 
 /* flags */
 VALUES SUBSTRING(CAST('ab' AS CLOB) FROM 2);
--- flags: F641, F661, T046, T050
+-- #flags F641, F661, T046, T050
 -- COL1: b

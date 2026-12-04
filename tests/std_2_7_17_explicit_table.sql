@@ -35,6 +35,6 @@ TABLE missing;
 -- # An explicit table needs F661 (Conformance Rules, 6).
 /* flags */
 TABLE t;
--- flags: F661
+-- #flags F661
 -- A: 2 B: x
 -- A: 1 B: y

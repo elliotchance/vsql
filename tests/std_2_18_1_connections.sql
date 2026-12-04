@@ -38,21 +38,21 @@ DISCONNECT DEFAULT;
 DISCONNECT 'c';
 DISCONNECT ALL;
 DISCONNECT CURRENT;
--- flags: F771
+-- #flags F771
 -- error 42601: syntax error: a connection statement can only be used in direct SQL
--- flags: F771
+-- #flags F771
 -- error 42601: syntax error: a connection statement can only be used in direct SQL
--- flags: F771
+-- #flags F771
 -- error 42601: syntax error: a connection statement can only be used in direct SQL
--- flags: F771
+-- #flags F771
 -- error 42601: syntax error: a connection statement can only be used in direct SQL
--- flags: F771
+-- #flags F771
 -- error 42601: syntax error: a connection statement can only be used in direct SQL
--- flags: F771
+-- #flags F771
 -- error 42601: syntax error: a connection statement can only be used in direct SQL
--- flags: F771
+-- #flags F771
 -- error 42601: syntax error: a connection statement can only be used in direct SQL
--- flags: F771
+-- #flags F771
 -- error 42601: syntax error: a connection statement can only be used in direct SQL
--- flags: F771
+-- #flags F771
 -- error 42601: syntax error: a connection statement can only be used in direct SQL

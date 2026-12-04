@@ -155,23 +155,23 @@ DROP TABLE IF NOT EXISTS t;
 
 /* flags */
 DROP TABLE t RESTRICT;
--- flags:
+-- #flags
 -- error 42P01: no such table: ":memory:".PUBLIC.T
 
 /* flags */
 /* extensions V104-01 V104-02 */
 DROP TABLE IF EXISTS t;
--- flags: V104-01, V104-02
+-- #flags V104-01, V104-02
 -- msg: DROP TABLE 0
 
 /* flags */
 /* extensions V104-02 */
 DROP TABLE IF EXISTS t RESTRICT;
--- flags: V104-02
+-- #flags V104-02
 -- msg: DROP TABLE 0
 
 /* flags */
 /* extensions V104-02 */
 DROP TABLE IF EXISTS t CASCADE;
--- flags: F032, V104-02
+-- #flags F032, V104-02
 -- msg: DROP TABLE 0

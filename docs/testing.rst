@@ -526,13 +526,21 @@ Comments
 ^^^^^^^^
 
 Ordinary comments are collected for the expected output. If you want to place an
-ignored comment line you can prefix the line with ``-- #``:
+ignored comment line you can prefix the line with ``-- #`` and a space:
 
 .. code-block:: sql
 
    -- # This test adds some numbers.
    VALUES 1 + 2;
    -- COL1: 3
+
+A line that comes from a directive, and not from the statement, starts with
+``-- #`` and the name of the directive, without a space: ``#counters``,
+``#flags``, ``#out`` and ``#params`` (see `Directive: counters`_,
+`Directive: flags`_, `Directive: out`_ and `Directive: params`_). The rest of
+the line is the output of that directive, which has its own format. This
+separates them from the rows, because a row starts with the name of a column,
+and a column can have any name.
 
 While the placement of comment lines does not matter, it is by convention that
 comments pertaining to specific statements be joined (without a blank line) and
@@ -844,7 +852,7 @@ This is useful to test that the planner does less work (such as for a join or a
    /* counters */
    SELECT * FROM t WHERE x > 1;
    -- X: 2
-   -- COUNTERS: rows_read=2 filtered_rows=2 kept_rows=1
+   -- #counters rows_read=2 filtered_rows=2 kept_rows=1
 
 Directive: create_catalog
 ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1007,7 +1015,7 @@ that each statement uses (see :doc:`sql-flagging`):
 
    /* flags */
    SELECT DISTINCT COUNT(DISTINCT x) FROM t;
-   -- flags: F801
+   -- #flags F801
    -- COL1: 1
 
 Every feature that can be flagged, including the vsql extensions, must be in
@@ -1031,10 +1039,10 @@ same:
    SELECT * FROM t;
    -- msg: CREATE TABLE 1
    -- msg: INSERT 1
-   -- out: CREATE TABLE "PUBLIC"."T" (
-   -- out:   "X" INTEGER
-   -- out: );
-   -- out: INSERT INTO "PUBLIC"."T" ("X") VALUES (1);
+   -- #out CREATE TABLE "PUBLIC"."T" (
+   -- #out   "X" INTEGER
+   -- #out );
+   -- #out INSERT INTO "PUBLIC"."T" ("X") VALUES (1);
    -- X: 1
 
 ``out`` and ``in`` can't be used with the ``connection`` directive.
@@ -1067,7 +1075,7 @@ Directive: out
 ^^^^^^^^^^^^^^
 
 The ``out`` directive dumps the database like ``vsql out`` (see :doc:`cli-out`).
-Each line of the dump is in the output, after ``out:``. The ``in`` directive
+Each line of the dump is in the output, after ``#out``. The ``in`` directive
 loads the last dump into a new database (see `Directive: in`_).
 
 Directive: page_size
@@ -1112,9 +1120,9 @@ it, until the next ``params`` or the end of the test. Each statement that has a
    /* params 3 */
    UPDATE t1 SET x = x + ?;
    SELECT * FROM t1;
-   -- sql: INSERT INTO t1 (x, y) VALUES (2.0e0, 'a')
+   -- #params INSERT INTO t1 (x, y) VALUES (2.0e0, 'a')
    -- msg: INSERT 1
-   -- sql: UPDATE t1 SET x = x + 3.0e0
+   -- #params UPDATE t1 SET x = x + 3.0e0
    -- msg: UPDATE 1
    -- X: 5e0 Y: a
 

@@ -9,9 +9,9 @@ INSERT INTO t (id, x, y) VALUES (1, 'b', 5), (2, 'a', NULL), (3, 'c', 1);
 /* flags */
 CREATE INDEX t_x ON t (x);
 DROP INDEX t_x;
--- flags: V002-01
+-- #flags V002-01
 -- msg: CREATE INDEX 1
--- flags: V003-01
+-- #flags V003-01
 -- msg: DROP INDEX 1
 
 -- # An index can be dropped by its qualified name, and the name can then be

@@ -36,11 +36,11 @@ SELECT * FROM foo;
 -- msg: INSERT 1
 -- msg: ALTER TABLE 1
 -- error 23502: violates non-null constraint: column Y
--- out: CREATE TABLE "PUBLIC"."FOO" (
--- out:   "X" CHARACTER VARYING(5),
--- out:   "Y" CHARACTER VARYING(6) NOT NULL
--- out: );
--- out: INSERT INTO "PUBLIC"."FOO" ("X", "Y") VALUES ('hi', 'hi!');
+-- #out CREATE TABLE "PUBLIC"."FOO" (
+-- #out   "X" CHARACTER VARYING(5),
+-- #out   "Y" CHARACTER VARYING(6) NOT NULL
+-- #out );
+-- #out INSERT INTO "PUBLIC"."FOO" ("X", "Y") VALUES ('hi', 'hi!');
 -- X: hi Y: hi!
 
 -- # The column no longer uses the columns of its expression, so they can be
@@ -88,5 +88,5 @@ SELECT * FROM foo;
 -- # ALTER COLUMN.
 /* flags */
 ALTER TABLE foo ALTER COLUMN y DROP EXPRESSION;
--- flags: F385, F387
+-- #flags F385, F387
 -- error 42P01: no such table: ":memory:".PUBLIC.FOO

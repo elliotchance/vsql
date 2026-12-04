@@ -127,12 +127,12 @@ SELECT VAR_POP(STDDEV_POP(x)) FROM p;
 
 /* flags */
 SELECT VAR_POP(x), VAR_SAMP(x), STDDEV_POP(x), STDDEV_SAMP(x) FROM p;
--- flags: T621
+-- #flags T621
 -- warning 01003: null value eliminated in set function
 -- COL1: 1.959183673469e0 COL2: 2.285714285714e0 COL3: 1.399708424448e0 COL4: 1.511857892037e0
 
 /* flags */
 SELECT REGR_COUNT(y, x) FROM p;
--- flags: T621
+-- #flags T621
 -- warning 01003: null value eliminated in set function
 -- COL1: 6

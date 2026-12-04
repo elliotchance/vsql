@@ -77,5 +77,5 @@ SELECT if, IF(if > 1, if, 0) FROM if;
 /* flags */
 /* extensions V401-01 */
 SELECT IF(qty > 0, 'yes', 'no') FROM items WHERE name = 'apple';
--- flags: V401-01
+-- #flags V401-01
 -- COL1: yes

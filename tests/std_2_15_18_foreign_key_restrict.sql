@@ -130,7 +130,7 @@ CREATE TABLE c (x INT, y INT GENERATED ALWAYS AS (x) REFERENCES p ON UPDATE REST
 /* flags */
 CREATE TABLE parent (id INT PRIMARY KEY);
 CREATE TABLE child (parent_id INT REFERENCES parent ON DELETE RESTRICT);
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags: F191, T191
+-- #flags F191, T191
 -- msg: CREATE TABLE 1

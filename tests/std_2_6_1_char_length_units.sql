@@ -5,11 +5,11 @@
 CREATE TABLE t (a CHARACTER(3 CHARACTERS), b VARCHAR(4 OCTETS), c CHAR(4 OCTETS));
 INSERT INTO t (a, b, c) VALUES ('é', 'éé', 'é');
 SELECT a || '|', b || '|', c || '|', OCTET_LENGTH(b), OCTET_LENGTH(c) FROM t;
--- flags: T062
+-- #flags T062
 -- msg: CREATE TABLE 1
--- flags:
+-- #flags
 -- msg: INSERT 1
--- flags:
+-- #flags
 -- COL1: é  | (CHARACTER(4)) COL2: éé| (CHARACTER VARYING(5)) COL3: é  | (CHARACTER(5)) COL4: 4 (INTEGER) COL5: 4 (INTEGER)
 
 -- # A string with more octets than the length is an error, unless the extra
@@ -53,11 +53,11 @@ VALUES CAST('a' AS CHAR(0 OCTETS));
 CREATE TABLE t (a CLOB(3 CHARACTERS), b CLOB(4 OCTETS), c CHARACTER LARGE OBJECT(1K OCTETS), d CHAR LARGE OBJECT(2 OCTETS));
 INSERT INTO t (a, b, c) VALUES ('ééé', 'éé', 'é');
 SELECT a, b, c, OCTET_LENGTH(b) FROM t;
--- flags: T046, T062
+-- #flags T046, T062
 -- msg: CREATE TABLE 1
--- flags:
+-- #flags
 -- msg: INSERT 1
--- flags: T047, T050
+-- #flags T047, T050
 -- A: ééé B: éé C: é COL4: 4
 
 -- # A string with more octets than the length is an error, unless the extra

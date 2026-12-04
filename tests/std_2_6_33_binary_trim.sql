@@ -65,10 +65,10 @@ EXPLAIN SELECT * FROM (VALUES ROW(1)) AS t (x) WHERE TRIM(X'0102') IS NOT NULL A
 -- # it's also Feature T047 for a BINARY LARGE OBJECT.
 /* flags */
 VALUES TRIM(X'0001');
--- flags: F641, F661, T021, T022
+-- #flags F641, F661, T021, T022
 -- COL1: 01
 
 /* flags */
 VALUES TRIM(CAST(X'0001' AS BLOB));
--- flags: F641, F661, T021, T022, T045, T047
+-- #flags F641, F661, T021, T022, T045, T047
 -- COL1: 01

@@ -249,27 +249,27 @@ SELECT table_name, view_definition, check_option FROM information_schema.views W
 -- # Rules, 4).
 /* flags */
 CREATE VIEW v AS SELECT * FROM t WHERE x > 15 WITH CHECK OPTION;
--- flags:
+-- #flags
 -- msg: CREATE VIEW 1
 
 /* flags */
 CREATE VIEW v AS SELECT * FROM t WITH LOCAL CHECK OPTION;
--- flags: F751
+-- #flags F751
 -- msg: CREATE VIEW 1
 
 /* flags */
 CREATE VIEW v AS SELECT * FROM t WITH CASCADED CHECK OPTION;
--- flags: F751
+-- #flags F751
 -- msg: CREATE VIEW 1
 
 /* flags */
 CREATE VIEW v AS SELECT * FROM t WHERE x IN (SELECT x FROM n) WITH CHECK OPTION;
--- flags: F751
+-- #flags F751
 -- msg: CREATE VIEW 1
 
 /* flags */
 CREATE VIEW v AS SELECT * FROM t WHERE x IN (SELECT x FROM n);
--- flags:
+-- #flags
 -- msg: CREATE VIEW 1
 
 -- # The query of a view with CHECK OPTION can't contain a potential source of

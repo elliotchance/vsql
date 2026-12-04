@@ -606,71 +606,71 @@ SELECT * FROM b;
 -- # the same table is F781.
 /* flags */
 INSERT INTO t SELECT x, y FROM t;
--- flags: F781
+-- #flags F781
 -- msg: INSERT 2
 
 /* flags */
 INSERT INTO t VALUES (1, 'a');
--- flags:
+-- #flags
 -- msg: INSERT 1
 
 /* flags */
 INSERT INTO t (x) (SELECT x FROM t);
--- flags: F781
+-- #flags F781
 -- msg: INSERT 2
 
 /* flags */
 INSERT INTO t (x) VALUES (1), (2);
--- flags: F641
+-- #flags F641
 -- msg: INSERT 2
 
 /* flags */
 INSERT INTO t (x) SELECT x FROM t ORDER BY x;
--- flags: F781, F850
+-- #flags F781, F850
 -- msg: INSERT 2
 
 /* flags */
 INSERT INTO t (x) SELECT x FROM t OFFSET 1 ROW;
--- flags: F781, F861
+-- #flags F781, F861
 -- msg: INSERT 1
 
 /* flags */
 INSERT INTO t (x) SELECT x FROM t FETCH FIRST 1 ROW ONLY;
--- flags: F781, F857
+-- #flags F781, F857
 -- msg: INSERT 1
 
 /* flags */
 INSERT INTO t (x) (SELECT x FROM t ORDER BY x OFFSET 1 ROW FETCH FIRST 1 ROW ONLY) UNION ALL SELECT x FROM t;
--- flags: F781, F855, F856, F863
+-- #flags F781, F855, F856, F863
 -- msg: INSERT 3
 
 /* flags */
 INSERT INTO t (x) VALUES (1) UNION ALL VALUES (2);
--- flags: F641, F661
+-- #flags F641, F661
 -- msg: INSERT 2
 
 /* flags */
 INSERT INTO t (x) SELECT x FROM t UNION DISTINCT SELECT x FROM t;
--- flags: F781, T551
+-- #flags F781, T551
 -- msg: INSERT 2
 
 /* include ids */
 /* flags */
 INSERT INTO ids OVERRIDING USER VALUE SELECT x, x FROM t;
--- flags: S043
+-- #flags S043
 -- msg: INSERT 2
 
 -- # A dynamic parameter in the query. It doesn't take the type of the column
 -- # (only in a VALUES), so it needs a CAST.
 /* params 5 */
 INSERT INTO t (x) SELECT ? FROM t WHERE x = 1;
--- sql: INSERT INTO t (x) SELECT 5.0e0 FROM t WHERE x = 1
+-- #params INSERT INTO t (x) SELECT 5.0e0 FROM t WHERE x = 1
 -- error 42601: syntax error: the data type of ?1 cannot be determined
 
 /* params 5 */
 INSERT INTO t (x) SELECT CAST(? AS INT) FROM t WHERE x = 1;
 SELECT x FROM t;
--- sql: INSERT INTO t (x) SELECT CAST(5.0e0 AS INT) FROM t WHERE x = 1
+-- #params INSERT INTO t (x) SELECT CAST(5.0e0 AS INT) FROM t WHERE x = 1
 -- msg: INSERT 1
 -- X: 1
 -- X: 2

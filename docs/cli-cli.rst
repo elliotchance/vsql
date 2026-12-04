@@ -36,6 +36,27 @@ that row from the rows next to it, so it reads as one row:
     2 | two lines
    2 rows (0 ms)
 
+A table that is wider than the terminal is shown in numbered bands of columns.
+The column names have one line for each band, and each row has the same
+lines, with the number of the band at the start, so the values line up under
+their names. A column that is wider than the terminal on its own is wrapped.
+This only occurs when the output is a terminal: in a file, a pipe or with
+``-execute`` the table is not changed. ``-format vertical`` (see below) is
+another way to show a wide table:
+
+.. code-block:: text
+
+   vsql> SELECT * FROM products;
+   1 | ID | NAME
+   2 | DESCRIPTION                 | PRICE
+   --+------------------------------------
+   1 |  1 | Bagel
+   2 | Freshly baked every morning |  2.25
+   --+------------------------------------
+   1 |  2 | Toast
+   2 | Sliced and toasted to order |  3.50
+   2 rows (0 ms)
+
 Without a file (``vsql cli``), or with ``:memory:`` as the file name, the
 database is in memory (see :doc:`in-memory-database`).
 

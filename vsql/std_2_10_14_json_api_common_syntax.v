@@ -77,6 +77,9 @@ fn (mut p Parser) json_api_common_syntax() !JsonApiCommonSyntax {
 	}
 
 	path := parse_json_path(text, passing.map(it.name))!
+	for feature in path.features {
+		p.flag(feature)
+	}
 
 	return JsonApiCommonSyntax{new_ref[ValueExpression](context), format, path, passing}
 }
@@ -111,8 +114,12 @@ struct JsonApiInput {
 // argument> that is a binary string needs a FORMAT JSON, and vsql does not
 // parse a binary string yet. Thus it cannot be a binary string.
 //
+// A variable after starts with in the path must be a character string without
+// a FORMAT JSON. A JSON has an implicit FORMAT JSON, so it cannot be one.
+//
 // ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3 and 7
+// ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 8
 fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApiCommonSyntax {
 	context := c.with_type(e.context.compile(mut c)!, json_type)
 	c.check_json_input(context, e.format, 'in ${name}')!
@@ -121,6 +128,15 @@ fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApi
 	mut contains_agg := context.contains_agg
 	for arg in e.passing {
 		compiled := arg.value.compile(mut c)!
+		if arg.name in e.path.initials {
+			if arg.format {
+				return sqlstate_42601('\$${arg.name} after starts with cannot have FORMAT JSON')
+			}
+			if cast_kind(compiled.typ.typ) != .character {
+				return sqlstate_42804('for \$${arg.name} after starts with', 'a character string',
+					compiled.typ.str())
+			}
+		}
 		if arg.format {
 			c.check_json_input(compiled, true, 'in PASSING')!
 		} else if cast_kind(compiled.typ.typ) == .binary {

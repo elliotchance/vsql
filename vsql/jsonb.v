@@ -293,6 +293,30 @@ fn jsonb_elements(node []u8) [][]u8 {
 	return elements
 }
 
+// jsonb_is_object is true if the node is an object.
+fn jsonb_is_object(node []u8) bool {
+	return node[0] in [jsonb_empty_object, jsonb_object]
+}
+
+// jsonb_values is the value of each member of the object node, in the order of
+// the text. Each value is a part of the node, not a copy.
+fn jsonb_values(node []u8) [][]u8 {
+	if node[0] == jsonb_empty_object {
+		return []
+	}
+
+	count := jsonb_u32(node, 5)
+	mut at := 9 + 4 * count
+	mut values := [][]u8{cap: count}
+	for _ in 0 .. count {
+		value := at + 4 + jsonb_u32(node, at)
+		at = value + jsonb_node_size(node, value)
+		values << node[value..at]
+	}
+
+	return values
+}
+
 // jsonb_member is the value of the member of the object node with the key. If
 // more than one member has the key, it is the last one, as in JavaScript.
 // A node that is not an object, or has no member with the key, has none.

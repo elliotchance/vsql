@@ -647,6 +647,30 @@ An operand of ``+``, ``-``, ``*``, ``/`` or ``%`` in an SQL/JSON path isn't one 
   VALUES JSON_VALUE(JSON('"a"'), 'lax $ * 2' ERROR ON ERROR);
   -- error 22038: singleton SQL/JSON item required
 
+``22039`` SQL/JSON array not found
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An array accessor (such as ``[0]`` or ``[*]``) in a strict SQL/JSON path is applied to an item that isn't an array (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('{"a": 1}'), 'strict $[0]' ERROR ON ERROR);
+  -- error 22039: SQL/JSON array not found
+
+``2203A`` SQL/JSON member not found
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A member accessor (such as ``.a``) in a strict SQL/JSON path is applied to an item that isn't an object, or to an object that doesn't have the member (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('{"a": 1}'), 'strict $.b' ERROR ON ERROR);
+  -- error 2203A: SQL/JSON member not found
+
 ``2203B`` SQL/JSON number not found
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -658,6 +682,18 @@ An operand of ``+`` or ``-`` before an item in an SQL/JSON path isn't a number (
 
   VALUES JSON_VALUE(JSON('"a"'), 'lax -$' ERROR ON ERROR);
   -- error 2203B: SQL/JSON number not found
+
+``2203C`` SQL/JSON object not found
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The wildcard member accessor (``.*``) in a strict SQL/JSON path is applied to an item that isn't an object (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('[1]'), 'strict $.*' ERROR ON ERROR);
+  -- error 2203C: SQL/JSON object not found
 
 ``2203F`` SQL/JSON scalar required
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

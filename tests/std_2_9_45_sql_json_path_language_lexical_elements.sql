@@ -21,12 +21,28 @@ VALUES JSON_VALUE(JSON('1'), 'lax 1e');
 -- error 42601: syntax error: expected a digit at position 7 of SQL/JSON path
 
 -- # A number can't be followed by a digit or a letter, so a number can't start
--- # with 0, and vsql doesn't support hexadecimal numbers (Feature T840).
+-- # with 0.
 VALUES JSON_VALUE(JSON('1'), 'lax 01');
 -- error 42601: syntax error: unexpected character after a number at position 6 of SQL/JSON path
 
+-- # A hexadecimal integer starts with 0x or 0X, and needs Feature T840. It's
+-- # an exact number, and can be larger than a BIGINT.
+/* flags */
 VALUES JSON_VALUE(JSON('1'), 'lax 0x1F');
--- error 42601: syntax error: unexpected character after a number at position 6 of SQL/JSON path
+-- #flags F641, F661, T801, T821, T840
+-- COL1: 31
+
+VALUES (JSON_VALUE(JSON('1'), 'lax 0XfF + 0x0'), JSON_VALUE(JSON('1'), 'lax 0x10000000000000000' RETURNING DECIMAL(30, 0)), JSON_VALUE(JSON('[1, 2]'), 'lax $[0x1]'));
+-- COL1: 255 COL2: 18446744073709551616 COL3: 2
+
+VALUES JSON_VALUE(JSON('1'), 'lax 0x');
+-- error 42601: syntax error: expected a hexadecimal digit at position 7 of SQL/JSON path
+
+VALUES JSON_VALUE(JSON('1'), 'lax 0x1G');
+-- error 42601: syntax error: unexpected character after a number at position 8 of SQL/JSON path
+
+VALUES JSON_VALUE(JSON('1'), 'lax 0x1.5');
+-- error 42601: syntax error: unexpected ".5" at position 8 of SQL/JSON path
 
 VALUES JSON_VALUE(JSON('1'), 'lax 1a');
 -- error 42601: syntax error: unexpected character after a number at position 6 of SQL/JSON path

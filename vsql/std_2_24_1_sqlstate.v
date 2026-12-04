@@ -657,6 +657,30 @@ fn sqlstate_22038() IError {
 	}
 }
 
+// SQLState22039 is SQLSTATE 22039, SQL/JSON array not found.
+pub struct SQLState22039 {
+	SQLState
+}
+
+fn sqlstate_22039() IError {
+	return SQLState22039{
+		code: sqlstate_to_int('22039')
+		msg:  'SQL/JSON array not found'
+	}
+}
+
+// SQLState2203A is SQLSTATE 2203A, SQL/JSON member not found.
+pub struct SQLState2203A {
+	SQLState
+}
+
+fn sqlstate_2203a() IError {
+	return SQLState2203A{
+		code: sqlstate_to_int('2203A')
+		msg:  'SQL/JSON member not found'
+	}
+}
+
 // SQLState2203B is SQLSTATE 2203B, SQL/JSON number not found.
 pub struct SQLState2203B {
 	SQLState
@@ -666,6 +690,18 @@ fn sqlstate_2203b() IError {
 	return SQLState2203B{
 		code: sqlstate_to_int('2203B')
 		msg:  'SQL/JSON number not found'
+	}
+}
+
+// SQLState2203C is SQLSTATE 2203C, SQL/JSON object not found.
+pub struct SQLState2203C {
+	SQLState
+}
+
+fn sqlstate_2203c() IError {
+	return SQLState2203C{
+		code: sqlstate_to_int('2203C')
+		msg:  'SQL/JSON object not found'
 	}
 }
 

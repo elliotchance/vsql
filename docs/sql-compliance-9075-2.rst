@@ -1644,22 +1644,22 @@ Optional Features
    * - ❌ **T830**
      - **Enforcing unique keys in SQL/JSON constructor functions**
 
-   * - ❌ **T831**
+   * - ✅ **T831**
      - **SQL/JSON path language: strict mode**
 
    * - ❌ **T832**
      - **SQL/JSON path language: item method**
 
-   * - ❌ **T833**
+   * - ✅ **T833**
      - **SQL/JSON path language: multiple subscripts**
 
-   * - ❌ **T834**
+   * - ✅ **T834**
      - **SQL/JSON path language: wildcard member accessor**
 
-   * - ❌ **T835**
+   * - ✅ **T835**
      - **SQL/JSON path language: filter expressions**
 
-   * - ❌ **T836**
+   * - ✅ **T836**
      - **SQL/JSON path language: starts with predicate**
 
    * - ❌ **T837**
@@ -1671,7 +1671,7 @@ Optional Features
    * - ✅ **T839**
      - **Formatted cast of datetimes to/from character strings**
 
-   * - ❌ **T840**
+   * - ✅ **T840**
      - **Hex integer literals in SQL/JSON path language**
 
    * - ⭕ **T851**

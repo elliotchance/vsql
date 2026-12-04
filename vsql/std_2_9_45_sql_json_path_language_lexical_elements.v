@@ -15,7 +15,8 @@ import strings
 //
 // vsql does not support every token of JavaScript: a name has only ASCII
 // letters, digits, "_" and "$", or any character that is not ASCII. A name
-// cannot have an escape. A number cannot be hexadecimal (Feature T840).
+// cannot have an escape. A punctuator is one of the punctuators that the
+// SQL/JSON path language uses.
 
 // JsonPathTokenKind is the kind of a token of an SQL/JSON path.
 enum JsonPathTokenKind {
@@ -23,7 +24,7 @@ enum JsonPathTokenKind {
 	name       // a name (an IdentifierName), such as lax, a or $a
 	number     // a number, such as 12 or 1.5e3
 	string     // a string, such as "a b", without its quotes and escapes
-	punctuator // one character, such as "." or "["
+	punctuator // a punctuator, such as ".", "[" or "=="
 }
 
 // JsonPathToken is a token of an SQL/JSON path. pos is the position of its
@@ -93,9 +94,16 @@ fn (mut l JsonPathLexer) next() !JsonPathToken {
 		return JsonPathToken{.string, l.string()!, start}
 	}
 
+	if l.pos + 1 < l.text.len && l.text[l.pos..l.pos + 2] in json_path_punctuators {
+		l.pos += 2
+		return JsonPathToken{.punctuator, l.text[start..l.pos], start}
+	}
 	l.pos++
 	return JsonPathToken{.punctuator, c.ascii_str(), start}
 }
+
+// json_path_punctuators is the punctuators that have two characters.
+const json_path_punctuators = ['==', '!=', '<>', '<=', '>=', '&&', '||']
 
 // is_json_path_name_start is true if c can be the first octet of a name. An
 // octet that is not ASCII is a part of a character that is not ASCII.
@@ -104,22 +112,31 @@ fn is_json_path_name_start(c u8) bool {
 }
 
 // number is the number at the current position. A number with an exponent is
-// approximate. The character after a number cannot be a digit or a letter, so
-// 01 and 1a are not numbers.
+// approximate. A hexadecimal integer, such as 0x1F, is exact (Feature T840).
+// The character after a number cannot be a digit or a letter, so 01 and 1a
+// are not numbers.
 //
 // ISO/IEC 9075-2:2023, 9.45, General Rules, 1.a
 fn (mut l JsonPathLexer) number() !JsonPathToken {
 	start := l.pos
-	if l.text[l.pos] == `0` {
+	if l.pos + 1 < l.text.len && is_json_path_hex(l.text[l.pos..l.pos + 2]) {
+		l.pos += 2
+		for l.pos < l.text.len && l.text[l.pos].is_hex_digit() {
+			l.pos++
+		}
+		if l.pos == start + 2 {
+			return json_path_error('expected a hexadecimal digit', l.pos)
+		}
+	} else if l.text[l.pos] == `0` {
 		l.pos++
 	} else {
 		l.digits()
 	}
-	if l.pos < l.text.len && l.text[l.pos] == `.` {
+	if l.pos < l.text.len && l.text[l.pos] == `.` && !is_json_path_hex(l.text[start..l.pos]) {
 		l.pos++
 		l.digits()
 	}
-	if l.pos < l.text.len && l.text[l.pos] in [`e`, `E`] {
+	if l.pos < l.text.len && l.text[l.pos] in [`e`, `E`] && !is_json_path_hex(l.text[start..l.pos]) {
 		l.pos++
 		if l.pos < l.text.len && l.text[l.pos] in [`+`, `-`] {
 			l.pos++
@@ -133,6 +150,11 @@ fn (mut l JsonPathLexer) number() !JsonPathToken {
 	}
 
 	return JsonPathToken{.number, l.text[start..l.pos], start}
+}
+
+// is_json_path_hex is true if the number s is a hexadecimal integer.
+fn is_json_path_hex(s string) bool {
+	return s.len > 1 && s[0] == `0` && s[1] in [`x`, `X`]
 }
 
 // digits moves past any number of digits. It is false if there are none.

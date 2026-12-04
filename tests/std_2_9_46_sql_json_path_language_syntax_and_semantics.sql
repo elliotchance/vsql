@@ -1,10 +1,15 @@
--- # A path starts with its mode. vsql supports only lax mode, not strict mode
--- # (Feature T831).
+-- # A path starts with its mode, which is lax or strict. Strict mode needs
+-- # Feature T831.
 VALUES JSON_VALUE(JSON('1'), 'lax $');
 -- COL1: 1
 
+/* flags */
 VALUES JSON_VALUE(JSON('1'), 'strict $');
--- error 42601: syntax error: strict mode is not supported at position 1 of SQL/JSON path
+-- #flags F641, F661, T801, T821, T831
+-- COL1: 1
+
+VALUES JSON_VALUE(JSON('1'), 'strict');
+-- error 42601: syntax error: unexpected end at position 7 of SQL/JSON path
 
 VALUES JSON_VALUE(JSON('1'), '$');
 -- error 42601: syntax error: expected lax or strict at position 1 of SQL/JSON path
@@ -27,8 +32,7 @@ VALUES (JSON_VALUE(JSON('1'), 'lax "x"'), JSON_VALUE(JSON('1'), 'lax true' RETUR
 -- COL1: x COL2: TRUE COL3: FALSE COL4: NULL
 
 -- # A named variable must be in the PASSING clause (Syntax Rules, 4). @ can
--- # only be in a filter expression (Syntax Rules, 5), which vsql doesn't
--- # support yet (Feature T835).
+-- # only be in a filter expression (Syntax Rules, 5).
 VALUES JSON_VALUE(JSON('1'), 'lax $x');
 -- error 42601: syntax error: unknown variable $x at position 5 of SQL/JSON path
 
@@ -55,13 +59,9 @@ VALUES (JSON_VALUE(JSON('{"m": 1, "c": 2, "x": 3, "m": 4}'), 'lax $.m'), JSON_EX
 -- COL1: 4 COL2: FALSE COL3: FALSE COL4: FALSE
 
 -- # A key can't start with "$", and must be a name or a string. vsql doesn't
--- # support the wildcard member accessor (Feature T834) or item methods
--- # (Feature T832) yet.
+-- # support item methods (Feature T832) yet.
 VALUES JSON_VALUE(JSON('1'), 'lax $.$a');
 -- error 42601: syntax error: unexpected "$a" at position 7 of SQL/JSON path
-
-VALUES JSON_VALUE(JSON('1'), 'lax $.*');
--- error 42601: syntax error: unexpected "*" at position 7 of SQL/JSON path
 
 VALUES JSON_VALUE(JSON('1'), 'lax $.size()');
 -- error 42601: syntax error: unexpected "(" at position 11 of SQL/JSON path
@@ -104,9 +104,19 @@ VALUES JSON_VALUE(JSON('[10, 20, 30]'), 'lax $[$]' ERROR ON ERROR);
 VALUES JSON_VALUE(JSON('[10, 20, 30]'), 'lax $[1');
 -- error 42601: syntax error: unexpected end at position 8 of SQL/JSON path
 
--- # vsql doesn't support more than one subscript (Feature T833) yet.
-VALUES JSON_VALUE(JSON('[10, 20, 30]'), 'lax $[0, 1]');
--- error 42601: syntax error: unexpected "," at position 8 of SQL/JSON path
+-- # A subscript list has more than one subscript, which needs Feature T833.
+-- # The elements are in the order of the subscripts, and an element can be
+-- # more than once. Each subscript is evaluated for each array.
+/* flags */
+VALUES JSON_QUERY(JSON('[10, 20, 30, 40]'), 'lax $[last, 0, 1 to 2, 0]' WITH WRAPPER);
+-- #flags F641, F661, T801, T821, T828, T829, T833
+-- COL1: [40,10,20,30,10]
+
+VALUES (JSON_QUERY(JSON('[[1, 2], [3, 4, 5]]'), 'lax $[*][0, last]' WITH WRAPPER), JSON_QUERY(JSON('[10, 20]'), 'lax $[5, 1, -1]' WITH WRAPPER));
+-- COL1: [1,2,3,5] COL2: [20]
+
+VALUES JSON_VALUE(JSON('[10, 20, 30]'), 'lax $[0,]');
+-- error 42601: syntax error: unexpected "]" at position 9 of SQL/JSON path
 
 -- # "last" can only be in a subscript (Syntax Rules, 6).
 VALUES JSON_VALUE(JSON('[10, 20, 30]'), 'lax last');
@@ -185,3 +195,218 @@ VALUES JSON_VALUE(JSON('"3"'), 'lax $ * 2' ERROR ON ERROR);
 
 VALUES JSON_VALUE(JSON('1'), 'lax (1 + 2');
 -- error 42601: syntax error: unexpected end at position 11 of SQL/JSON path
+
+-- # In strict mode, an array isn't unwrapped by a member accessor, and an item
+-- # that isn't an object, or has no member with the key, is an error. The
+-- # error is 2203A (SQL/JSON member not found).
+VALUES (JSON_VALUE(JSON('{"a": 1}'), 'strict $.a'), JSON_VALUE(JSON('[{"a": 1}]'), 'strict $.a'), JSON_EXISTS(JSON('{"a": 1}'), 'strict $.b'));
+-- COL1: 1 COL2: NULL COL3: FALSE
+
+VALUES JSON_VALUE(JSON('{"a": 1}'), 'strict $.b' ERROR ON ERROR);
+-- error 2203A: SQL/JSON member not found
+
+VALUES JSON_VALUE(JSON('[{"a": 1}]'), 'strict $.a' ERROR ON ERROR);
+-- error 2203A: SQL/JSON member not found
+
+-- # In strict mode, an array accessor of an item that isn't an array is an
+-- # error. The error is 22039 (SQL/JSON array not found). A subscript that
+-- # isn't in the array, or a range that is backwards, is an error too. The
+-- # error is 22033 (invalid SQL/JSON subscript).
+VALUES (JSON_QUERY(JSON('[1, 2, 3]'), 'strict $[1 to last]' WITH WRAPPER), JSON_QUERY(JSON('[1, 2, 3]'), 'strict $[*]' WITH WRAPPER), JSON_QUERY(JSON('[1, 2, 3]'), 'strict $[2, 0]' WITH WRAPPER));
+-- COL1: [2,3] COL2: [1,2,3] COL3: [3,1]
+
+VALUES JSON_VALUE(JSON('{"a": 1}'), 'strict $[0]' ERROR ON ERROR);
+-- error 22039: SQL/JSON array not found
+
+VALUES JSON_VALUE(JSON('1'), 'strict $[*]' ERROR ON ERROR);
+-- error 22039: SQL/JSON array not found
+
+VALUES JSON_VALUE(JSON('[1, 2, 3]'), 'strict $[3]' ERROR ON ERROR);
+-- error 22033: invalid SQL/JSON subscript
+
+VALUES JSON_VALUE(JSON('[1, 2, 3]'), 'strict $[-1]' ERROR ON ERROR);
+-- error 22033: invalid SQL/JSON subscript
+
+VALUES JSON_VALUE(JSON('[1, 2, 3]'), 'strict $[2 to 1]' ERROR ON ERROR);
+-- error 22033: invalid SQL/JSON subscript
+
+-- # In strict mode, the operand of + or - before an item, and the operands of
+-- # *, / and %, aren't unwrapped.
+VALUES (JSON_VALUE(JSON('3'), 'strict -$ * 2'), JSON_VALUE(JSON('[3]'), 'strict $[0] % 2'));
+-- COL1: -6 COL2: 1
+
+VALUES JSON_VALUE(JSON('[3]'), 'strict -$' ERROR ON ERROR);
+-- error 2203B: SQL/JSON number not found
+
+VALUES JSON_VALUE(JSON('[3]'), 'strict $ * 2' ERROR ON ERROR);
+-- error 22038: singleton SQL/JSON item required
+
+-- # The wildcard member accessor is the value of each member, and needs
+-- # Feature T834 (General Rules, 11.g.ii.2). The order of the members is
+-- # implementation-dependent. vsql uses the order of the text, and keeps each
+-- # member with the same key. In lax mode, an array is unwrapped, and an item
+-- # that isn't an object is skipped.
+/* flags */
+VALUES JSON_QUERY(JSON('{"b": 1, "a": [2], "b": 3}'), 'lax $.*' WITH WRAPPER);
+-- #flags F641, F661, T801, T821, T828, T829, T834
+-- COL1: [1,[2],3]
+
+VALUES (JSON_QUERY(JSON('[{"a": 1, "b": 2}, 3, {"c": {"d": 4}}]'), 'lax $.*' WITH WRAPPER), JSON_EXISTS(JSON('{}'), 'lax $.*'), JSON_EXISTS(JSON('{}'), 'strict $.*'), JSON_VALUE(JSON('{"c": {"d": 4}}'), 'lax $.*.d'));
+-- COL1: [1,2,{"d":4}] COL2: FALSE COL3: FALSE COL4: 4
+
+-- # In strict mode, the wildcard member accessor of an item that isn't an
+-- # object is an error. The error is 2203C (SQL/JSON object not found).
+VALUES JSON_QUERY(JSON('[1]'), 'strict $.*' ERROR ON ERROR);
+-- error 2203C: SQL/JSON object not found
+
+VALUES JSON_QUERY(JSON('[{"a": 1}]'), 'strict $.*' ERROR ON ERROR);
+-- error 2203C: SQL/JSON object not found
+
+-- # A filter expression is each item for which its predicate is True, and
+-- # needs Feature T835 (General Rules, 11.g.ii.5). @ is the item that the
+-- # predicate tests. In lax mode, an array is unwrapped.
+/* flags */
+VALUES JSON_EXISTS(JSON('[1, 2]'), 'lax $ ? (@ > 1)');
+-- #flags F641, F661, T801, T821, T835
+-- COL1: TRUE
+
+CREATE TABLE t (j JSON);
+INSERT INTO t VALUES (JSON('[{"n": "a", "p": 5}, {"n": "b", "p": 15}, {"n": "c"}, {"n": "d", "p": "x"}]'));
+SELECT JSON_VALUE(j, 'lax $[*] ? (@.p > 10).n'), JSON_VALUE(j, 'lax $ ? (@.p > 10).n'), JSON_EXISTS(j, 'strict $ ? (@.p > 10)'), JSON_QUERY(j, 'strict $[*] ? (@.p == 5)'), JSON_QUERY(j, 'lax $.n ? (@ > "a" && @ < "d")' WITH WRAPPER) FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- COL1: b COL2: b COL3: FALSE COL4: {"n":"a","p":5} COL5: ["b","c"]
+
+-- # The predicates are exists, the comparisons, starts with, is unknown, !, &&
+-- # and || (General Rules, 12). The result of each is True, False or Unknown.
+CREATE TABLE t (j JSON);
+INSERT INTO t VALUES (JSON('[{"n": "a", "p": 5}, {"n": "b", "p": 15}, {"n": "c"}, {"n": "d", "p": "x"}]'));
+SELECT JSON_QUERY(j, 'lax $[*] ? (exists (@.p)).n' WITH WRAPPER), JSON_QUERY(j, 'lax $[*] ? (@.p < 10 || @.p == "x").n' WITH WRAPPER), JSON_QUERY(j, 'lax $[*] ? (!(@.p > 10)).n' WITH WRAPPER), JSON_QUERY(j, 'lax $[*] ? ((@.p > 10) is unknown).n' WITH WRAPPER) FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- COL1: ["a","b","d"] COL2: ["a","d"] COL3: ["a","c"] COL4: ["d"]
+
+CREATE TABLE t (j JSON);
+INSERT INTO t VALUES (JSON('[{"n": "a", "p": 5}, {"n": "b", "p": 15}, {"n": "c"}, {"n": "d", "p": "x"}]'));
+SELECT JSON_QUERY(j, 'lax $[*] ? (@.p > 1 && @.p < 10).n' WITH WRAPPER), JSON_QUERY(j, 'lax $[*] ? ((@.p > 1 && @.n == "d") is unknown).n' WITH WRAPPER), JSON_QUERY(j, 'lax $[*] ? ((@.p > 1 || @.n == "z") is unknown).n' WITH WRAPPER), JSON_QUERY(j, 'lax $[*] ? (!(@.n == "a") && !(@.n == "b") || @.n == "a").n' WITH WRAPPER) FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- COL1: ["a"] COL2: ["d"] COL3: ["d"] COL4: ["a","c","d"]
+
+-- # exists is False for an empty sequence, and Unknown for an error.
+VALUES (JSON_EXISTS(JSON('[{"p": 1}]'), 'lax $ ? (exists (@.p.q))'), JSON_EXISTS(JSON('[{"p": 1}]'), 'strict $[*] ? ((exists (@.p.q)) is unknown)'), JSON_EXISTS(JSON('[{"p": 1}]'), 'lax $[*] ? (exists (@.p))'));
+-- COL1: FALSE COL2: TRUE COL3: TRUE
+
+-- # A comparison compares each item on the left with each item on the right.
+-- # In lax mode, an array is unwrapped. The SQL/JSON null is only equal to
+-- # itself. Numbers, strings and Booleans can each be compared, and strings
+-- # are compared by their code points. <> is the same as !=.
+VALUES (JSON_QUERY(JSON('[null, 1]'), 'lax $ ? (@ == null)' WITH WRAPPER), JSON_QUERY(JSON('[null, 1]'), 'lax $ ? (@ != null)' WITH WRAPPER), JSON_QUERY(JSON('[null, 1]'), 'lax $ ? (@ <= null)' WITH WRAPPER), JSON_QUERY(JSON('[null, 1]'), 'lax $ ? (null >= @)' WITH WRAPPER), JSON_EXISTS(JSON('[null, 1]'), 'lax $ ? (@ < null || @ > null)'));
+-- COL1: [null] COL2: [1] COL3: [null] COL4: [null] COL5: FALSE
+
+VALUES (JSON_QUERY(JSON('["a", "b", "ab", "B", ""]'), 'lax $ ? (@ < "b")' WITH WRAPPER), JSON_QUERY(JSON('[true, false]'), 'lax $ ? (@ > false)' WITH WRAPPER), JSON_QUERY(JSON('[1, 1.0, 2]'), 'lax $ ? (@ == 1e0)' WITH WRAPPER), JSON_QUERY(JSON('[1, 2, 3, 4]'), 'lax $ ? (@ >= 2 && @ <= 3 && @ <> 3)' WITH WRAPPER));
+-- COL1: ["a","ab","B",""] COL2: [true] COL3: [1,1.0] COL4: [2]
+
+-- # Items that can't be compared, such as a number and a string, or an array,
+-- # make the comparison Unknown, unless another pair of items makes it True in
+-- # lax mode. In strict mode, it's Unknown. An error in an operand makes the
+-- # comparison Unknown.
+VALUES (JSON_EXISTS(JSON('[1]'), 'lax $ ? (@ == "1")'), JSON_EXISTS(JSON('{"a": [1, "x"]}'), 'lax $ ? (@.a == 1)'), JSON_EXISTS(JSON('{"a": [1, "x"]}'), 'strict $ ? (@.a[*] == 1)'), JSON_EXISTS(JSON('{"a": [1]}'), 'strict $ ? ((@.a == 1) is unknown)'), JSON_EXISTS(JSON('[{}]'), 'lax $ ? ((@ == 1) is unknown)'));
+-- COL1: FALSE COL2: TRUE COL3: FALSE COL4: TRUE COL5: TRUE
+
+VALUES (JSON_QUERY(JSON('["a", 1]'), 'lax $ ? (@ + 1 > 1)' WITH WRAPPER), JSON_QUERY(JSON('["a", 1]'), 'lax $ ? (1 < @ * 2)' WITH WRAPPER), JSON_QUERY(JSON('[1, 2]'), 'lax $ ? ((@ + 1) > 2)' WITH WRAPPER), JSON_QUERY(JSON('[1, 2]'), 'lax $ ? (((@)) == 1)' WITH WRAPPER));
+-- COL1: [1] COL2: [1] COL3: [2] COL4: [1]
+
+VALUES (JSON_QUERY(JSON('[1, 2, 3]'), 'lax $ ? ((@ > 1) && (@ < 3))' WITH WRAPPER), JSON_QUERY(JSON('[1, 2, 3]'), 'lax $ ? (@ > 1e0 && @ < 3e0)' WITH WRAPPER), JSON_QUERY(JSON('[1, 2, 3]'), 'lax $ ? (@ >= 2e0 && 2.5 > @)' WITH WRAPPER));
+-- COL1: [2] COL2: [2] COL3: [2]
+
+-- # starts with is True if a string starts with the string on the right, and
+-- # needs Feature T836 (General Rules, 12.e). The right side is a string or a
+-- # variable.
+/* flags */
+VALUES JSON_QUERY(JSON('["abc", "xab", "ab", 1, ""]'), 'lax $ ? (@ starts with "ab")' WITH WRAPPER);
+-- #flags F641, F661, T801, T821, T828, T829, T835, T836
+-- COL1: ["abc","ab"]
+
+VALUES (JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with $S)' PASSING 'ab' AS s), JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with $S && @ starts with $S)' PASSING CAST('x' AS CHAR(1)) AS s), JSON_EXISTS(JSON('"abc"'), 'lax $ ? ((@ + 1 starts with "a") is unknown)'), JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with "")'));
+-- COL1: TRUE COL2: FALSE COL3: TRUE COL4: TRUE
+
+-- # A variable after starts with must be a character string without FORMAT
+-- # JSON (Syntax Rules, 8). A JSON has an implicit FORMAT JSON, so it can't be
+-- # one. If the variable is NULL, the predicate is Unknown.
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? ((@ starts with $S) is unknown)' PASSING CAST(NULL AS VARCHAR(10)) AS s);
+-- COL1: TRUE
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with $S)' PASSING 1 AS s);
+-- error 42804: data type mismatch for $S after starts with: expected a character string but got INTEGER
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with $S)' PASSING JSON('"a"') AS s);
+-- error 42804: data type mismatch for $S after starts with: expected a character string but got JSON
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with $S)' PASSING '"a"' FORMAT JSON AS s);
+-- error 42601: syntax error: $S after starts with cannot have FORMAT JSON
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ == $S)' PASSING 1 AS s);
+-- COL1: FALSE
+
+VALUES (JSON_EXISTS(JSON('{"a": ["xy", 1]}'), 'lax $ ? (@.a starts with "x")'), JSON_EXISTS(JSON('{"a": ["xy", 1]}'), 'strict $ ? ((@.a[*] starts with "x") is unknown)'), JSON_EXISTS(JSON('{"a": ["y", 1]}'), 'lax $ ? ((@.a starts with "x") is unknown)'), JSON_EXISTS(JSON('{"a": ["y"]}'), 'lax $ ? (@.a starts with "x")'));
+-- COL1: TRUE COL2: TRUE COL3: TRUE COL4: FALSE
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts "a")');
+-- error 42601: syntax error: unexpected "a" at position 19 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with 1)');
+-- error 42601: syntax error: unexpected "1" at position 24 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with $)');
+-- error 42601: syntax error: unexpected "$" at position 24 of SQL/JSON path
+
+-- # vsql doesn't support like_regex (Feature T837) yet.
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex "^a")');
+-- error 42601: syntax error: like_regex is not supported at position 12 of SQL/JSON path
+
+-- # A filter can be in a filter, and @ is the item of the innermost filter.
+VALUES JSON_QUERY(JSON('[{"a": [1, 2]}, {"a": [0]}]'), 'lax $[*] ? (exists (@.a ? (@ > 1)))' WITH WRAPPER);
+-- COL1: [{"a":[1,2]}]
+
+-- # A predicate can only be in a filter, and the comparison operators aren't
+-- # associative. Only a predicate in parentheses or exists can be after "!",
+-- # and only a predicate in parentheses can be before "is unknown".
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (');
+-- error 42601: syntax error: unexpected end at position 10 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? @ > 1');
+-- error 42601: syntax error: unexpected "@" at position 9 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (@)');
+-- error 42601: syntax error: unexpected ")" at position 11 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (1 < 2 < 3)');
+-- error 42601: syntax error: unexpected "<" at position 16 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (!@ > 1)');
+-- error 42601: syntax error: unexpected "@" at position 11 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? ((@ > 1) is known)');
+-- error 42601: syntax error: unexpected "known" at position 21 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? ((@ > 1) == 1)');
+-- error 42601: syntax error: unexpected ">" at position 13 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? ((@ > 1) starts with "a")');
+-- error 42601: syntax error: unexpected ">" at position 13 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (exists (@)');
+-- error 42601: syntax error: unexpected end at position 20 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (exists == 1)');
+-- error 42601: syntax error: unexpected "exists" at position 10 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (@ > 1) + @');
+-- error 42601: syntax error: @ must be in a filter expression at position 19 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (@ > 1');
+-- error 42601: syntax error: unexpected end at position 15 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (@ = 1)');
+-- error 42601: syntax error: unexpected "=" at position 12 of SQL/JSON path

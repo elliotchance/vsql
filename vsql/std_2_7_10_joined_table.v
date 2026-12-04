@@ -122,6 +122,15 @@ fn possibly_nullable_columns(columns Columns) Columns {
 // join condition to these rows. The rows of the right side of a FULL join that
 // did not match are last, in the order that vsql read them.
 fn (mut o JoinOperation) execute(_ []Row) ![]Row {
+	mut after := []PlanOperation{}
+	return o.execute_limited(mut after, max_int)
+}
+
+// execute_limited joins the rows. It sends the joined rows of each outer row
+// through the operations in after (the WHERE and the select list after the
+// join, see Plan.execute_rows), and stops when it has max_rows rows. Thus, a
+// FETCH FIRST of a join does not join all of the rows.
+fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int) ![]Row {
 	outer, inner := if o.join_type == .right { '\$2', '\$1' } else { '\$1', '\$2' }
 	inner_columns := if o.join_type == .right { o.left_columns } else { o.right_columns }
 	mut outer_plan := o.plan.subplans[outer] or { &Plan{} }
@@ -132,30 +141,47 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 		all_inner_rows = inner_plan.execute([]Row{})!
 	}
 
+	// ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 6.a
+	mut c := Compiler{
+		conn:   o.conn
+		params: o.params
+		tables: o.tables
+	}
+	mut common := []CompileResult{cap: o.common_columns.len}
+	for column in o.common_columns {
+		common << column.value().compile(mut c)!
+	}
+
 	mut rows := []Row{}
 	mut condition := []CompileResult{cap: 1}
 	// inner_matched is only for a FULL join, which never has a lookup, so the
 	// inner rows are always all_inner_rows.
 	mut inner_matched := []bool{len: all_inner_rows.len}
 	for outer_row in outer_rows {
-		inner_rows := o.inner_rows(outer_row, all_inner_rows)!
-		matches := o.match_inner_rows(outer_row, inner_rows, mut inner_matched, mut
-			condition)!
-		matched := matches.len > 0
-		rows << matches
+		if rows.len >= max_rows {
+			return rows
+		}
+		o.conn.check_canceled()!
 
-		if !matched && o.join_type != .inner {
+		inner_rows := o.inner_rows(outer_row, all_inner_rows)!
+		mut matches := o.match_inner_rows(outer_row, inner_rows, mut inner_matched, mut
+			condition)!
+
+		if matches.len == 0 && o.join_type != .inner {
 			mut row := new_row(map[string]Value{})
 			row.data = row.data.merged(outer_row.data)
 			for k in inner_columns {
 				row.data.set(k.name.id(), new_null_value(k.typ.typ))
 			}
-			rows << row
+			matches << row
 		}
+
+		rows << o.finish_rows(mut matches, mut after, common)!
 	}
 
 	// ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 5.d
 	if o.join_type == .full {
+		mut unmatched := []Row{}
 		for i, inner_row in all_inner_rows {
 			if !inner_matched[i] {
 				mut row := new_row(map[string]Value{})
@@ -163,25 +189,34 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 					row.data.set(k.name.id(), new_null_value(k.typ.typ))
 				}
 				row.data = row.data.merged(inner_row.data)
-				rows << row
+				unmatched << row
 			}
 		}
-	}
-
-	// ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 6.a
-	mut c := Compiler{
-		conn:   o.conn
-		params: o.params
-		tables: o.tables
-	}
-	for common in o.common_columns {
-		compiled := common.value().compile(mut c)!
-		for mut row in rows {
-			row.data.set(common.column.name.id(), compiled.run(mut o.conn, row, o.params)!)
-		}
+		rows << o.finish_rows(mut unmatched, mut after, common)!
 	}
 
 	return rows
+}
+
+// finish_rows sets the common columns of a named columns join (common is their
+// compiled values) of the joined rows, and sends them through after.
+fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, common []CompileResult) ![]Row {
+	if rows.len == 0 {
+		return rows
+	}
+
+	for i, column in o.common_columns {
+		for mut row in rows {
+			row.data.set(column.column.name.id(), common[i].run(mut o.conn, row, o.params)!)
+		}
+	}
+
+	mut result := rows
+	for mut operation in after {
+		result = operation.execute(result)!
+	}
+
+	return result
 }
 
 // match_inner_rows joins outer_row with each of inner_rows, and returns the

@@ -90,6 +90,8 @@ import arrays
 //
 // V014: SHOW CREATE TABLE.
 // - V014-01: SHOW CREATE TABLE.
+// - V014-02: SHOW CREATE TABLE with ONLY.
+// - V014-03: SHOW CREATE TABLE with WITHOUT.
 //
 // V015: SHOW CREATE VIEW.
 // - V015-01: SHOW CREATE VIEW.
@@ -429,6 +431,8 @@ const vsql_show_views_in = 'V011-03'
 const vsql_show_create_schema = 'V012-01'
 const vsql_show_create_sequence = 'V013-01'
 const vsql_show_create_table = 'V014-01'
+const vsql_show_create_only = 'V014-02'
+const vsql_show_create_without = 'V014-03'
 const vsql_show_create_view = 'V015-01'
 const vsql_create_schema_if_not_exists = 'V101-01'
 const vsql_drop_schema_if_exists = 'V102-01'

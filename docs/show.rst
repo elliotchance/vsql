@@ -18,7 +18,7 @@ Syntax
 
   SHOW CREATE SCHEMA <schema name>
   SHOW CREATE SEQUENCE <sequence name>
-  SHOW CREATE TABLE <table name>
+  SHOW CREATE TABLE <table name> [ { ONLY | WITHOUT } <part> [ , <part> ]... ]
   SHOW CREATE VIEW <view name>
   SHOW FUNCTIONS [ LIKE <pattern> ]
   SHOW SCHEMAS [ LIKE <pattern> ]
@@ -118,14 +118,18 @@ SHOW CREATE TABLE
 
 .. code-block:: text
 
-  SHOW CREATE TABLE <table name>
+  SHOW CREATE TABLE <table name> [ { ONLY | WITHOUT } <part> [ , <part> ]... ]
+
+  <part> ::= COLUMNS | PRIMARY KEY | UNIQUE | FOREIGN KEYS | CHECKS
+    | CONSTRAINTS | INDEXES
 
 ``SHOW CREATE TABLE`` is the ``CREATE TABLE``, with all of its constraints and
 ``FOREIGN KEY``\ s, and then a ``CREATE INDEX`` for each of its indexes. The
 index of a ``UNIQUE`` or ``PRIMARY KEY`` constraint isn't there, because the
 constraint creates it.
 
-It's flagged as ``V014-01``.
+It's flagged as ``V014-01``, ``ONLY`` as ``V014-02`` and ``WITHOUT`` as
+``V014-03`` (see `ONLY and WITHOUT`_).
 
 .. code-block:: sql
 
@@ -142,6 +146,67 @@ It's flagged as ``V014-01``.
    --   PRIMARY KEY ("ID")
    -- );
    -- CREATE INDEX "ALBUMS_TITLE" ON "PUBLIC"."ALBUMS" ("TITLE");
+
+ONLY and WITHOUT
+^^^^^^^^^^^^^^^^
+
+``ONLY`` and ``WITHOUT`` return only some parts of the table. Each part of a
+table is one of these kinds:
+
+- ``COLUMNS`` are the columns, with their data types, defaults, identity,
+  generation and ``NOT NULL``.
+- ``PRIMARY KEY``, ``UNIQUE``, ``FOREIGN KEYS`` and ``CHECKS`` are the
+  constraints of that kind. ``CONSTRAINTS`` is all four of them.
+- ``INDEXES`` are the indexes that :doc:`create-index` created (not the
+  indexes of the constraints).
+
+``ONLY`` returns the parts of the kinds in the list, and ``WITHOUT`` returns
+the parts of all of the other kinds. Without ``ONLY`` or ``WITHOUT``, all of
+the kinds are returned. The kinds can be in any order, but each kind only one
+time (also as part of ``CONSTRAINTS``), else it's a ``42601`` error. The SQL
+is:
+
+- With ``COLUMNS``, a ``CREATE TABLE`` with the columns and the constraints of
+  the other kinds that are returned.
+- Without ``COLUMNS``, an ``ALTER TABLE ... ADD CONSTRAINT`` for each
+  constraint that's returned (see :doc:`alter-table`). They're in the order
+  ``PRIMARY KEY``, ``UNIQUE``, ``CHECK`` and then ``FOREIGN KEY``, so a
+  ``FOREIGN KEY`` of the table comes after the key that it references.
+- With ``INDEXES``, a ``CREATE INDEX`` for each index, at the end.
+
+Each constraint has its name, also a name that vsql gave it. The SQL is empty
+if the table doesn't have parts of the kinds.
+
+``ONLY`` and ``WITHOUT`` with the same list always return all of the table
+between them. Run the SQL that has ``COLUMNS`` first, because it creates the
+table. For example, ``ONLY PRIMARY KEY`` is only the ``ALTER TABLE`` that
+adds the ``PRIMARY KEY``, and ``WITHOUT PRIMARY KEY`` is all of the rest of
+the table. This is how to load a lot of rows into a table without its
+constraints and indexes, and then add them back:
+
+.. code-block:: sql
+
+   SHOW CREATE TABLE albums ONLY COLUMNS;
+   -- DEFINITION: CREATE TABLE "PUBLIC"."ALBUMS" (
+   --   "ID" INTEGER NOT NULL,
+   --   "TITLE" CHARACTER VARYING(100) DEFAULT 'untitled'
+   -- );
+
+   -- Load the rows.
+
+   SHOW CREATE TABLE albums WITHOUT COLUMNS;
+   -- DEFINITION: ALTER TABLE "PUBLIC"."ALBUMS" ADD CONSTRAINT "ALBUMS_PRIMARY_KEY" PRIMARY KEY ("ID");
+   -- CREATE INDEX "ALBUMS_TITLE" ON "PUBLIC"."ALBUMS" ("TITLE");
+
+An ``ALTER TABLE`` reads all of the rows to check a constraint, and a new
+``PRIMARY KEY`` writes all of the rows again, because the rows are stored by
+it. To keep the ``PRIMARY KEY`` while the rows are loaded, use
+``ONLY COLUMNS, PRIMARY KEY`` and then ``WITHOUT COLUMNS, PRIMARY KEY``. Rows
+that are loaded without the constraints can break them. Then the
+``ALTER TABLE`` of that constraint fails, and the constraint isn't added.
+
+A ``FOREIGN KEY`` can reference a key of a different table. Thus, for more
+than one table, add the keys of all of the tables before the ``FOREIGN KEY``\ s.
 
 SHOW CREATE VIEW
 ----------------

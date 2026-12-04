@@ -222,6 +222,13 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V014-01``
      - ``SHOW CREATE TABLE`` (see :ref:`show:SHOW CREATE TABLE`).
 
+   * - ``V014-02``
+     - ``SHOW CREATE TABLE`` with ``ONLY`` (see :ref:`show:ONLY and WITHOUT`).
+
+   * - ``V014-03``
+     - ``SHOW CREATE TABLE`` with ``WITHOUT`` (see
+       :ref:`show:ONLY and WITHOUT`).
+
    * - ``V015``
      - ``SHOW CREATE VIEW``.
 

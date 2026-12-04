@@ -25,7 +25,7 @@ EXPLAIN SELECT a.id, b.id FROM b RIGHT JOIN a ON b.x = a.x;
 -- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3
 -- STEP: 1 DESCRIPTION: Read B by index B_X where B.X = A.X
 -- STEP: 2 DESCRIPTION: Read all of A
--- STEP: 3 DESCRIPTION: RIGHT join each row of step 1 to the rows of B found by index B_X where B.X = A.X
+-- STEP: 3 DESCRIPTION: RIGHT join each row of step 2 to the rows of B found by index B_X where B.X = A.X
 -- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3
 
 /* extensions V002-01 */
@@ -231,8 +231,9 @@ SELECT a.id, b.id FROM a JOIN b ON b.x = a.x OR b.id = 10;
 -- STEP: 2 DESCRIPTION: Read all of B
 -- STEP: 3 DESCRIPTION: Calculate ID, X, Y, Z from step 2
 -- STEP: 4 DESCRIPTION: Use the rows of step 3 as D
--- STEP: 5 DESCRIPTION: INNER join step 1 to step 4 on D.X = A.X
--- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5
+-- STEP: 5 DESCRIPTION: Build a hash table of step 4 by D.X
+-- STEP: 6 DESCRIPTION: INNER join step 1 to the hash table of step 5: D.X = A.X
+-- STEP: 7 DESCRIPTION: Calculate ID, ID from step 6
 -- ID: 1 ID: 10
 -- ID: 1 ID: 12
 -- ID: 2 ID: 10

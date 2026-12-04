@@ -45,10 +45,11 @@ fn (p Plan) add_steps(mut steps []PlanStep) int {
 
 	mut last := 0
 	for operation in p.operations {
-		mut step := operation_step(operation, last, named)
-		step.step = steps.len + 1
-		steps << step
-		last = step.step
+		for mut step in operation_steps(operation, last, named, steps.len + 1) {
+			step.step = steps.len + 1
+			steps << step
+			last = step.step
+		}
 	}
 
 	return last
@@ -56,6 +57,42 @@ fn (p Plan) add_steps(mut steps []PlanStep) int {
 
 // operation_step is the step of operation, which reads the result of the step
 // input. named are the last steps of the subplans, by name.
+// operation_steps are the steps of operation. Most operations have one step,
+// but a hash join has two (see JoinHashKey). next is the number of the first
+// one.
+fn operation_steps(operation PlanOperation, input int, named map[string]int, next int) []PlanStep {
+	if operation is JoinOperation {
+		if operation.lookup == none && operation.hash_keys.len > 0 {
+			outer, inner := if operation.join_type == .right {
+				named['\$2'], named['\$1']
+			} else {
+				named['\$1'], named['\$2']
+			}
+			keys := operation.hash_keys.map(it.inner.pstr(operation.params)).join(', ')
+			predicate := operation.specification.pstr(map[string]Value{})
+			join_type := operation.join_type.str()
+			return [
+				PlanStep{
+					operator:    'HASH_BUILD'
+					input_1:     inner
+					predicate:   keys
+					blocking:    true
+					description: 'Build a hash table of step ${inner} by ${keys}'
+				},
+				PlanStep{
+					operator:    'HASH_JOIN'
+					input_1:     outer
+					input_2:     next
+					join_type:   join_type
+					predicate:   predicate
+					description: '${join_type} join step ${outer} to the hash table of step ${next}: ${predicate}'
+				},
+			]
+		}
+	}
+	return [operation_step(operation, input, named)]
+}
+
 fn operation_step(operation PlanOperation, input int, named map[string]int) PlanStep {
 	of := if input > 0 { ' of step ${input}' } else { '' }
 	match operation {
@@ -151,7 +188,11 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			}
 		}
 		JoinOperation {
-			outer, inner := named['\$1'], named['\$2']
+			outer, inner := if operation.join_type == .right {
+				named['\$2'], named['\$1']
+			} else {
+				named['\$1'], named['\$2']
+			}
 			predicate := operation.specification.pstr(map[string]Value{})
 			join_type := operation.join_type.str()
 			if lookup := operation.lookup {

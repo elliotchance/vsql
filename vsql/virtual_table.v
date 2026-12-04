@@ -1,9 +1,9 @@
 module vsql
 
 // A VirtualTableProviderFn is the function that gives the rows of a virtual
-// table. Each time that a statement reads the table, vsql calls the function
-// until the function calls VirtualTable.done.
-type VirtualTableProviderFn = fn (mut t VirtualTable) !
+// table (see Connection.create_virtual_table). Each time that a statement reads
+// the table, vsql calls the function until the function calls VirtualTable.done.
+pub type VirtualTableProviderFn = fn (mut t VirtualTable) !
 
 // A VirtualTable is the argument of the function that gives the rows of a
 // virtual table (see Connection.create_virtual_table). It adds the rows with

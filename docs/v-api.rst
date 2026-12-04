@@ -2256,6 +2256,15 @@ VirtualTable
       table is the definition of the virtual table (from its CREATE TABLE), with
       each column fully qualified.
 
+VirtualTableProviderFn
+~~~~~~~~~~~~~~~~~~~~~~
+
+.. vtype:: pub type VirtualTableProviderFn = fn (mut t VirtualTable) !
+
+   A :vtype:`VirtualTableProviderFn` is the function that gives the rows of a virtual
+   table (see :vfunc:`Connection.create_virtual_table`). Each time that a statement reads
+   the table, vsql calls the function until the function calls :vfunc:`VirtualTable.done`.
+
 SQLSTATE Errors
 ---------------
 

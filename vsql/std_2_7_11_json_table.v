@@ -31,16 +31,18 @@ enum JsonTableErrorBehavior {
 
 // JsonTable is a <JSON table>. The <JSON table path name> is in common. A
 // path name that is not specified has no name, because vsql does not refer to
-// it. plan is the <JSON table specific plan>, and on_error is none if it is not
-// specified.
+// it. plan is the <JSON table specific plan>, default_plan is the
+// <JSON table default plan choices> of a <JSON table default plan>, and
+// on_error is none if it is not specified.
 //
 // ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>, Syntax Rules, 2.b
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.g.ii
 struct JsonTable {
-	common   JsonApiCommonSyntax
-	columns  []JsonTableColumn
-	plan     ?JsonTablePlan
-	on_error ?JsonTableErrorBehavior
+	common       JsonApiCommonSyntax
+	columns      []JsonTableColumn
+	plan         ?JsonTablePlan
+	default_plan []string
+	on_error     ?JsonTableErrorBehavior
 }
 
 // JsonTablePlanKind is the kind of a JsonTablePlan.
@@ -142,6 +144,9 @@ fn (e JsonTable) pstr(params map[string]Value) string {
 	if plan := e.plan {
 		s += ' PLAN (${plan.pstr()})'
 	}
+	if e.default_plan.len > 0 {
+		s += ' PLAN DEFAULT (${e.default_plan.join(', ')})'
+	}
 	if on_error := e.on_error {
 		s += if on_error == .is_error { ' ERROR ON ERROR' } else { ' EMPTY ON ERROR' }
 	}
@@ -201,20 +206,29 @@ fn (e JsonTableColumn) pstr(params map[string]Value) string {
 }
 
 // json_table is a <JSON table>. It is flagged with T821 (by the <JSON API
-// common syntax>), PLAN is flagged with T824 and ON ERROR is flagged with T825.
+// common syntax>), PLAN is flagged with T824, PLAN DEFAULT is flagged with T838
+// and ON ERROR is flagged with T825.
 //
-// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Conformance Rules, 2, 3 and 5
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Conformance Rules, 2, 3, 4 and 5
 fn (mut p Parser) json_table() !JsonTable {
 	p.expect(token_json_table)!
 	p.expect(token_operator_left_paren)!
 	common := p.json_api_common_syntax(true)!
 	columns := p.json_table_columns_clause()!
 	mut plan := ?JsonTablePlan(none)
+	mut default_plan := []string{}
 	if p.accept(token_plan) {
-		p.expect(token_operator_left_paren)!
-		plan = p.json_table_plan()!
-		p.expect(token_operator_right_paren)!
-		p.flag('T824')
+		if p.accept(token_default) {
+			p.expect(token_operator_left_paren)!
+			default_plan = p.json_table_default_plan_choices()!
+			p.expect(token_operator_right_paren)!
+			p.flag('T838')
+		} else {
+			p.expect(token_operator_left_paren)!
+			plan = p.json_table_plan()!
+			p.expect(token_operator_right_paren)!
+			p.flag('T824')
+		}
 	}
 	mut on_error := ?JsonTableErrorBehavior(none)
 	if p.peek() in [token_error, token_empty] {
@@ -230,15 +244,47 @@ fn (mut p Parser) json_table() !JsonTable {
 	}
 	p.expect(token_operator_right_paren)!
 
-	table := JsonTable{common, columns, plan, on_error}
+	table := JsonTable{common, columns, plan, default_plan, on_error}
 	if table.check_names()! {
 		p.flag('T827')
 	}
 	if plan_ := plan {
 		table.check_plan(plan_)!
 	}
+	if default_plan.len > 0 {
+		mut parents := map[string]string{}
+		json_table_plan_parents('', columns, mut parents)!
+	}
 
 	return table
+}
+
+// json_table_default_plan_choices are the <JSON table default plan choices>:
+// INNER or OUTER, and UNION or CROSS, in either order. Each one is optional,
+// but the choices cannot be empty.
+fn (mut p Parser) json_table_default_plan_choices() ![]string {
+	mut choices := [p.json_table_default_plan_choice([token_inner, token_outer, token_union,
+		token_cross])!]
+	if p.accept(token_operator_comma) {
+		choices << if choices[0] in ['INNER', 'OUTER'] {
+			p.json_table_default_plan_choice([token_union, token_cross])!
+		} else {
+			p.json_table_default_plan_choice([token_inner, token_outer])!
+		}
+	}
+
+	return choices
+}
+
+// json_table_default_plan_choice is one of the tokens.
+fn (mut p Parser) json_table_default_plan_choice(tokens []int) !string {
+	for token in tokens {
+		if p.accept(token) {
+			return token_display_name(token)
+		}
+	}
+
+	return unhandled()
 }
 
 // json_table_plan is a <JSON table plan>.
@@ -294,7 +340,8 @@ fn (mut p Parser) json_table_plan_primary() !JsonTablePlan {
 	}
 }
 
-// check_plan checks the PLAN. Each NESTED PATH must have a path name, and each
+// check_plan checks the PLAN. Each NESTED PATH must have a path name (also with
+// PLAN DEFAULT, see json_table_plan_parents), and each
 // path name must be in the plan once. The path names after OUTER or INNER must
 // be the children of the path name before it, which can be joined with UNION
 // or CROSS. So the plan starts with the path name of the JSON_TABLE.
@@ -323,7 +370,10 @@ fn (e JsonTable) check_plan(plan JsonTablePlan) ! {
 }
 
 // json_table_plan_parents sets the parent of each NESTED COLUMNS in columns,
-// which is parent, and the parents of their NESTED COLUMNS.
+// which is parent, and the parents of their NESTED COLUMNS. Each one must have
+// a path name, because the JSON_TABLE has a PLAN or a PLAN DEFAULT.
+//
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.g.i
 fn json_table_plan_parents(parent string, columns []JsonTableColumn, mut parents map[string]string) ! {
 	for column in columns {
 		if column is JsonTableNestedColumns {
@@ -679,9 +729,12 @@ fn new_json_table_operation(table JsonTable, tables map[string]&Table, params ma
 	common := table.common.compile(mut c, 'JSON_TABLE')!
 	on_error := table.on_error or { JsonTableErrorBehavior.is_empty }
 	mut result := []Column{}
-	mut plans := map[string]JsonTablePlan{}
+	mut plans := JsonTablePlans{
+		inner: 'INNER' in table.default_plan
+		cross: 'CROSS' in table.default_plan
+	}
 	if plan := table.plan {
-		json_table_plans(plan, mut plans)
+		json_table_plans(plan, mut plans.names)
 	}
 	root := compile_json_table_node(mut c, table.common.path, table.common.path_name,
 		table.columns, on_error, plans, mut result)!
@@ -690,6 +743,20 @@ fn new_json_table_operation(table JsonTable, tables map[string]&Table, params ma
 	}
 
 	return &JsonTableOperation{table, params, result, common, root, on_error, conn}
+}
+
+// JsonTablePlans is how the NESTED COLUMNS of a JSON_TABLE are joined. names
+// are the plans of the path names, if the JSON_TABLE has a PLAN. Otherwise,
+// they are joined with INNER if inner is true (or OUTER), and with each other
+// with CROSS if cross is true (or UNION). This is the implicit plan, which
+// PLAN DEFAULT can change.
+//
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.i.i.1, 1.i.i.2, 1.i.ii.1 and 1.i.ii.2
+struct JsonTablePlans {
+	inner bool
+	cross bool
+mut:
+	names map[string]JsonTablePlan
 }
 
 // json_table_plans sets the plan of each path name in the plan, which is a
@@ -704,13 +771,11 @@ fn json_table_plans(plan JsonTablePlan, mut plans map[string]JsonTablePlan) {
 }
 
 // compile_json_table_node compiles a <JSON table columns clause> and its
-// path. path_name is its path name, and plans are the plans of the path names, if
-// the JSON_TABLE has a PLAN. It adds each column to result, in the order of
-// the text. Without a PLAN, the NESTED COLUMNS are joined with OUTER, and with
-// each other with UNION, which is the implicit plan.
+// path. path_name is its path name, and plans is how the NESTED COLUMNS are
+// joined. It adds each column to result, in the order of the text.
 //
-// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.i, 1.i.i.2, 1.i.ii.2, 1.k and 1.l
-fn compile_json_table_node(mut c Compiler, path JsonPath, path_name string, columns []JsonTableColumn, on_error JsonTableErrorBehavior, plans map[string]JsonTablePlan, mut result []Column) !JsonTableNode {
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.i, 1.k and 1.l
+fn compile_json_table_node(mut c Compiler, path JsonPath, path_name string, columns []JsonTableColumn, on_error JsonTableErrorBehavior, plans JsonTablePlans, mut result []Column) !JsonTableNode {
 	mut compiled := []CompiledJsonTableColumn{}
 	mut children := map[string]JsonTableNode{}
 	mut operands := []JsonTableJoin{}
@@ -756,8 +821,9 @@ fn compile_json_table_node(mut c Compiler, path JsonPath, path_name string, colu
 		compiled << col
 	}
 
-	plan := plans[path_name] or {
-		return JsonTableNode{path, compiled, false, JsonTableSiblings{
+	plan := plans.names[path_name] or {
+		return JsonTableNode{path, compiled, plans.inner, JsonTableSiblings{
+			cross:    plans.cross
 			operands: operands
 		}, indexes}
 	}

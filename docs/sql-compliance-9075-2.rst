@@ -1665,7 +1665,7 @@ Optional Features
    * - ❌ **T837**
      - **SQL/JSON path language: regex_like predicate**
 
-   * - ❌ **T838**
+   * - ✅ **T838**
      - **JSON_TABLE: PLAN DEFAULT clause**
 
    * - ✅ **T839**

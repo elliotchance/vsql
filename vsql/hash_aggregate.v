@@ -8,8 +8,7 @@ module vsql
 // are none (such as "SELECT COUNT(*) FROM t" of an empty table).
 //
 // Two rows are in the same group when each grouping column is equal, or both
-// are NULL. The hash value of a row (see join_hash_value) only selects the
-// groups that it can be in.
+// are NULL (see is_duplicate_row), the same as DISTINCT.
 fn (mut o GroupOperation) group_rows(rows []Row) ![][]Row {
 	if o.group_exprs.len == 0 {
 		return [rows]
@@ -28,34 +27,20 @@ fn (mut o GroupOperation) group_rows(rows []Row) ![][]Row {
 		compiled << expr.compile(mut c)!
 	}
 
+	// The values of a column all have the same type, so the keys of RowSet
+	// (see duplicate_key) are the same for equal values.
 	mut sets := [][]Row{}
-	mut set_keys := [][]Value{}
-	mut buckets := map[string][]int{}
+	mut groups := RowSet{}
 	for row in rows {
-		mut keys := []Value{}
-		mut parts := []string{}
+		mut values := []Value{cap: compiled.len}
 		for key in compiled {
-			value := key.run(mut o.conn, row, o.params)!
-			keys << value
-			// A value without a hash value (see join_hash_value) uses the same
-			// one as every other value.
-			part, ok := join_hash_value(value) or { '', true }
-			parts << if ok { part } else { '\x01' }
+			values << key.run(mut o.conn, row, o.params)!
 		}
-		hash := parts.join('\x00')
-
-		mut found := -1
-		for i in buckets[hash] or { []int{} } {
-			if same_group(o.conn, set_keys[i], keys)! {
-				found = i
-				break
-			}
-		}
+		mut found := groups.find(o.conn, values)!
 		if found < 0 {
 			found = sets.len
 			sets << []Row{}
-			set_keys << keys
-			buckets[hash] << found
+			groups.add(values)
 		}
 		sets[found] << row
 	}
@@ -76,22 +61,4 @@ fn (mut o GroupOperation) group_rows(rows []Row) ![][]Row {
 	}
 
 	return sorted
-}
-
-// same_group is true when each value of a is equal to the same value of b, or
-// both are NULL.
-fn same_group(conn &Connection, a []Value, b []Value) !bool {
-	for i, x in a {
-		y := b[i]
-		if x.is_null || y.is_null {
-			if x.is_null != y.is_null {
-				return false
-			}
-			continue
-		}
-		if compare(conn, x, y)! != .is_equal {
-			return false
-		}
-	}
-	return true
 }

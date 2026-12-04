@@ -99,7 +99,9 @@ fn join_hash_value(v Value) !(string, bool) {
 		return '', false
 	}
 	if v.typ.typ.is_number() {
-		return v.as_f64()!.str(), true
+		n := v.as_f64()!
+		// 0 and -0 are equal, but they are not the same string.
+		return if n == 0 { '0' } else { n.str() }, true
 	}
 	if v.typ.typ in [.is_character, .is_varchar] {
 		return v.string_value().trim_right(' ').to_upper(), true

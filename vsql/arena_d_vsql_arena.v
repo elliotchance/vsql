@@ -728,6 +728,14 @@ fn (mut f Storage) chunk_arena_free() {
 	}
 }
 
+// in_current_arena is true if p is memory of the arena that vsql allocates
+// from now. A copy of p in that arena is freed at the same time as p (see
+// own_string).
+fn in_current_arena(p voidptr) bool {
+	h := unsafe { v_arena_current() }
+	return !isnil(h) && unsafe { v_arena_owns(h, p) }
+}
+
 // arena_close frees each arena that the connection keeps between statements,
 // when the connection is closed (but not when a statement that runs closes
 // it).

@@ -192,8 +192,8 @@ stored and shown differently.
 Querying JSON
 -------------
 
-``JSON_VALUE`` and ``JSON_EXISTS`` find items in a ``JSON`` with an *SQL/JSON
-path*, such as ``'lax $.items[0].price'`` (Feature T821):
+``JSON_VALUE``, ``JSON_QUERY`` and ``JSON_EXISTS`` find items in a ``JSON``
+with an *SQL/JSON path*, such as ``'lax $.items[0].price'`` (Feature T821):
 
 .. code-block:: sql
 
@@ -238,6 +238,54 @@ An error of ``ON EMPTY`` (such as ``ERROR ON EMPTY``, which is a ``22035``
 error) is handled by ``ON ERROR`` too. The ``DEFAULT`` is cast to the type of
 the result. It can be any value expression, such as a column (Feature T826).
 
+JSON_QUERY
+^^^^^^^^^^
+
+``JSON_QUERY`` is the ``JSON`` value that the path finds, which can also be an
+array or an object (Feature T828):
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('{"tags": ["a", "b"]}'), 'lax $.tags');
+  -- COL1: ["a","b"]
+
+The path must find one item. A wrapper puts the items in an array, so the path
+can find any number of them (Feature T829):
+
+- ``WITHOUT ARRAY WRAPPER`` (the default) doesn't use an array.
+- ``WITH ARRAY WRAPPER`` (or ``WITH UNCONDITIONAL ARRAY WRAPPER``) always puts
+  the items in an array.
+- ``WITH CONDITIONAL ARRAY WRAPPER`` only puts the items in an array when
+  there's more than one.
+
+``ARRAY`` is optional in each of them:
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('{"items": [{"id": 1}, {"id": 2}]}'), 'lax $.items[*].id' WITH ARRAY WRAPPER);
+  -- COL1: [1,2]
+
+  VALUES JSON_QUERY(JSON('[[1, 2]]'), 'lax $[0]' WITH CONDITIONAL WRAPPER);
+  -- COL1: [1,2]
+
+When the path finds nothing, the result is ``NULL``, even with a wrapper. When
+there's an error, such as more than one item without a wrapper, the result is
+also ``NULL``. ``ON EMPTY`` and ``ON ERROR`` change this (Feature T825). Each
+is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or ``EMPTY OBJECT``:
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('{}'), 'lax $.tags' EMPTY ARRAY ON EMPTY);
+  -- COL1: []
+
+  VALUES JSON_QUERY(JSON('[1, 2]'), 'lax $[*]' ERROR ON ERROR);
+  -- error 22034: more than one SQL/JSON item
+
+The JSON ``null`` is a ``JSON`` value, so it's not ``NULL``. The result is a
+``JSON``, and ``RETURNING`` can only be ``JSON`` until vsql supports character
+strings (Feature T803). So ``OMIT QUOTES`` can't be used yet, but
+``KEEP QUOTES`` (the default) can.
+
 JSON_EXISTS
 ^^^^^^^^^^^
 
@@ -268,6 +316,9 @@ T831). The result of a path is a sequence of zero or more items. A path has:
 
   * - ``$``
     - The ``JSON`` (the context item).
+
+  * - ``$name``
+    - The value of a variable of ``PASSING`` (see below).
 
   * - ``.key`` or ``."key"``
     - The member of an object with the key. If the object has more than one
@@ -304,8 +355,27 @@ A key name has letters, digits, ``_`` and ``$`` (it can't start with ``$``).
 Other keys must be in quotes. A path that isn't valid is a ``42601`` error.
 vsql doesn't support item methods (such as ``.size()``, Feature T832), more than
 one subscript (``[0, 2]``, Feature T833), the wildcard member accessor
-(``.*``, Feature T834), filter expressions (``?(...)``, Feature T835) or
-variables (``PASSING``, Feature T823) yet.
+(``.*``, Feature T834) or filter expressions (``?(...)``, Feature T835) yet.
+
+Variables
+^^^^^^^^^
+
+``PASSING`` gives values to the variables of the path (Feature T823). Each
+value is followed by ``AS`` and its name:
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('[10, 20, 30]'), 'lax $[$I] * $M' PASSING 1 AS i, 3 AS m);
+  -- COL1: 60
+
+The name of a variable is case sensitive, and is the name of the identifier as
+vsql stores it. So ``AS i`` is the variable ``$I``, and ``AS "i"`` is the
+variable ``$i``. A variable that isn't in ``PASSING`` is a ``42601`` error.
+
+A ``JSON`` value is that JSON, and a ``NULL`` ``JSON`` is an empty sequence. A
+character string, number or ``BOOLEAN`` is a scalar with the same value, and
+another ``NULL`` is the JSON ``null``. Other values, including datetimes and
+intervals, are cast to a character string. A binary string can't be a variable.
 
 JSON_VALUE and JSON_EXISTS can't be in a ``CHECK`` constraint or a generated
 column, because which member they find is up to the implementation when a key

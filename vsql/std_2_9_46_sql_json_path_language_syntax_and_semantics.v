@@ -12,8 +12,8 @@ import math
 //
 // vsql supports only lax mode, and these parts of the language:
 //
-// - The context item ($), and the literals (numbers, strings, true, false and
-//   null).
+// - The context item ($), the variables of the PASSING clause ($name) and the
+//   literals (numbers, strings, true, false and null).
 // - A member accessor (.key or ."key").
 // - An array accessor with one subscript ([1], [last] or [1 to last]), and the
 //   wildcard array accessor ([*]).
@@ -26,7 +26,6 @@ import math
 // - More than one subscript (Feature T833).
 // - The wildcard member accessor (Feature T834).
 // - Filter expressions (Feature T835).
-// - Named variables (Feature T823, the PASSING clause).
 //
 // The concepts are in:
 //
@@ -36,6 +35,7 @@ import math
 enum JsonPathOp {
 	literal        // a literal (node)
 	context_item   // $
+	named_variable // $key
 	last           // last, in a subscript
 	member         // args[0].key
 	wildcard_array // args[0][*]
@@ -53,7 +53,7 @@ enum JsonPathOp {
 struct JsonPathNode {
 	op   JsonPathOp
 	node []u8   // the node of a literal
-	key  string // the key of a member accessor
+	key  string // the key of a member accessor, or the name of a variable
 	args []JsonPathNode
 }
 
@@ -63,10 +63,12 @@ struct JsonPath {
 	wff  JsonPathNode
 }
 
-// JsonPathParser reads the tokens of an SQL/JSON path. subscripts is the
-// number of subscripts that contain the current token.
+// JsonPathParser reads the tokens of an SQL/JSON path. names is the names of
+// the variables of the PASSING clause. subscripts is the number of subscripts
+// that contain the current token.
 struct JsonPathParser {
 	tokens []JsonPathToken
+	names  []string
 mut:
 	pos        int
 	subscripts int
@@ -76,9 +78,10 @@ mut:
 // error) if it is not a path that vsql supports.
 //
 // ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 3
-fn parse_json_path(text string) !JsonPath {
+fn parse_json_path(text string, names []string) !JsonPath {
 	mut p := JsonPathParser{
 		tokens: tokenize_json_path(text)!
+		names:  names
 	}
 	mode := p.peek()
 	if mode.kind == .name && mode.text == 'strict' {
@@ -288,8 +291,19 @@ fn (mut p JsonPathParser) primary() !JsonPathNode {
 					}
 				}
 				else {
+					// - SR 4. The name is case sensitive, and is the name of
+					// the variable as vsql stores it. So $X is the variable
+					// of "PASSING 1 AS x", and $x is the variable of "PASSING
+					// 1 AS "x"".
 					if token.text.starts_with('$') {
-						return json_path_error('unknown variable ${token.text}', token.pos)
+						if token.text[1..] !in p.names {
+							return json_path_error('unknown variable ${token.text}',
+								token.pos)
+						}
+						return JsonPathNode{
+							op:  .named_variable
+							key: token.text[1..]
+						}
 					}
 				}
 			}
@@ -318,11 +332,21 @@ fn json_path_literal(node []u8) JsonPathNode {
 	}
 }
 
-// eval is the SQL/JSON sequence of the path for the context item root (a node).
+// JsonPathEnv is the values that a path can use. root is the node of the
+// context item. vars is the SQL/JSON sequence of each variable of the PASSING
+// clause, by its name. errors is the error of each variable that does not have
+// a sequence (see JsonApiInput).
+struct JsonPathEnv {
+	root   []u8
+	vars   map[string][][]u8
+	errors map[string]IError
+}
+
+// eval is the SQL/JSON sequence of the path for the values of env.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 9, 10, 13 and 14
-fn (path JsonPath) eval(root []u8) ![][]u8 {
-	return path.wff.eval(root, -1)!
+fn (path JsonPath) eval(env JsonPathEnv) ![][]u8 {
+	return path.wff.eval(env, -1)!
 }
 
 // eval is the SQL/JSON sequence of the node. last is the last subscript of
@@ -330,7 +354,7 @@ fn (path JsonPath) eval(root []u8) ![][]u8 {
 // contains the node.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11
-fn (n JsonPathNode) eval(root []u8, last int) ![][]u8 {
+fn (n JsonPathNode) eval(env JsonPathEnv, last int) ![][]u8 {
 	match n.op {
 		.literal {
 			// - GR 11.e
@@ -338,7 +362,15 @@ fn (n JsonPathNode) eval(root []u8, last int) ![][]u8 {
 		}
 		.context_item {
 			// - GR 11.a. The context item is already a JSON.
-			return [root]
+			return [env.root]
+		}
+		.named_variable {
+			// - GR 11.b.ii. The variable is already an SQL/JSON sequence, or
+			// its error.
+			if n.key in env.errors {
+				return env.errors[n.key]
+			}
+			return env.vars[n.key]
 		}
 		.last {
 			// - GR 11.d
@@ -349,7 +381,7 @@ fn (n JsonPathNode) eval(root []u8, last int) ![][]u8 {
 			// that is not an object (or has no member with the key) is
 			// skipped.
 			mut seq := [][]u8{}
-			for item in json_path_unwrap(n.args[0].eval(root, last)!) {
+			for item in json_path_unwrap(n.args[0].eval(env, last)!) {
 				if value := jsonb_member(item, n.key) {
 					seq << value
 				}
@@ -360,19 +392,19 @@ fn (n JsonPathNode) eval(root []u8, last int) ![][]u8 {
 			// - GR 11.g.ii.4. In lax mode, an item that is not an array is
 			// wrapped in an array.
 			mut seq := [][]u8{}
-			for item in n.args[0].eval(root, last)! {
+			for item in n.args[0].eval(env, last)! {
 				seq << json_path_wrap(item)
 			}
 			return seq
 		}
 		.subscript {
-			return n.eval_subscript(root, last)!
+			return n.eval_subscript(env, last)!
 		}
 		.plus, .minus {
-			return n.eval_unary(root, last)!
+			return n.eval_unary(env, last)!
 		}
 		.add, .subtract, .multiply, .divide, .modulo {
-			return n.eval_arithmetic(root, last)!
+			return n.eval_arithmetic(env, last)!
 		}
 	}
 }
@@ -408,12 +440,12 @@ fn json_path_unwrap(seq [][]u8) [][]u8 {
 // last is different for each one.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.3
-fn (n JsonPathNode) eval_subscript(root []u8, last int) ![][]u8 {
+fn (n JsonPathNode) eval_subscript(env JsonPathEnv, last int) ![][]u8 {
 	mut seq := [][]u8{}
-	for item in n.args[0].eval(root, last)! {
+	for item in n.args[0].eval(env, last)! {
 		elements := json_path_wrap(item)
-		from := json_path_subscript(n.args[1].eval(root, elements.len - 1)!)!
-		to := json_path_subscript(n.args[n.args.len - 1].eval(root, elements.len - 1)!)!
+		from := json_path_subscript(n.args[1].eval(env, elements.len - 1)!)!
+		to := json_path_subscript(n.args[n.args.len - 1].eval(env, elements.len - 1)!)!
 		for i := math.max(from, 0); i <= to && i < elements.len; i++ {
 			seq << elements[i]
 		}
@@ -441,8 +473,8 @@ fn json_path_subscript(seq [][]u8) !int {
 // Each item must be a number. The error is 2203B (SQL/JSON number not found).
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.h
-fn (n JsonPathNode) eval_unary(root []u8, last int) ![][]u8 {
-	seq := json_path_unwrap(n.args[0].eval(root, last)!)
+fn (n JsonPathNode) eval_unary(env JsonPathEnv, last int) ![][]u8 {
+	seq := json_path_unwrap(n.args[0].eval(env, last)!)
 	for item in seq {
 		if !jsonb_is_number(item) {
 			return sqlstate_2203b()
@@ -475,9 +507,9 @@ fn (n JsonPathNode) eval_unary(root []u8, last int) ![][]u8 {
 // MOD.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.i and 11.j
-fn (n JsonPathNode) eval_arithmetic(root []u8, last int) ![][]u8 {
-	mut a := n.args[0].eval(root, last)!
-	mut b := n.args[1].eval(root, last)!
+fn (n JsonPathNode) eval_arithmetic(env JsonPathEnv, last int) ![][]u8 {
+	mut a := n.args[0].eval(env, last)!
+	mut b := n.args[1].eval(env, last)!
 	if n.op in [.multiply, .divide, .modulo] {
 		a = json_path_unwrap(a)
 		b = json_path_unwrap(b)
@@ -510,4 +542,78 @@ fn (n JsonPathNode) eval_arithmetic(root []u8, last int) ![][]u8 {
 	}
 
 	return [jsonb_number_node_of(z)!]
+}
+
+// json_path_variable is the SQL/JSON sequence of the value of a variable of the
+// PASSING clause:
+//
+// - A JSON is its SQL/JSON item. A JSON has FORMAT JSON when it does not
+//   specify a <JSON input clause> (10.12, Syntax Rules, 5), and a NULL JSON is
+//   the empty sequence.
+// - Another NULL is the SQL/JSON null.
+// - A character string, a number or a BOOLEAN is the SQL/JSON scalar with the
+//   same value.
+// - Another value is cast to a character string, which is
+//   implementation-defined. vsql uses VARCHAR(10485760).
+//
+// vsql does not have SQL/JSON items that are datetimes yet, so a datetime is
+// also cast to a character string. It gives the same results until vsql
+// supports the item methods (Feature T832) and the filter expressions (Feature
+// T835).
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.b
+fn json_path_variable(mut conn Connection, v Value) ![][]u8 {
+	// - GR 11.b.i.1.A and 11.b.i.1.B
+	if v.typ.typ == .is_json {
+		if v.is_null {
+			return [][]u8{}
+		}
+		return [jsonb_root(v.string_value())]
+	}
+
+	// - GR 11.b.ii.2
+	if v.is_null {
+		return [[jsonb_null]]
+	}
+
+	// - GR 11.b.i.2.A and 11.b.ii.3
+	match cast_kind(v.typ.typ) {
+		.character {
+			return [json_path_string(v.string_value())]
+		}
+		.boolean {
+			return [[if v.bool_value() == .is_true { jsonb_true } else { jsonb_false }]]
+		}
+		.number {
+			return [json_path_number(mut conn, v)!]
+		}
+		else {
+			// - GR 11.b.i.2.B
+			s := cast_specification(mut conn, v, json_value_type)!.string_value()
+			return [json_path_string(s)]
+		}
+	}
+}
+
+// json_path_string is the node of the SQL/JSON string s.
+fn json_path_string(s string) []u8 {
+	if s == '' {
+		return [jsonb_empty_string]
+	}
+
+	return jsonb_string_node(jsonb_string, s)
+}
+
+// json_path_number is the node of the SQL/JSON number with the value of v. An
+// integer, a NUMERIC, a DECIMAL and a DECFLOAT that has no exponent are exact.
+// A REAL, a DOUBLE PRECISION and a DECFLOAT with an exponent (such as 1E+20)
+// are approximate, as a DOUBLE PRECISION.
+fn json_path_number(mut conn Connection, v Value) ![]u8 {
+	s := v.str()
+	if v.typ.typ in [.is_real, .is_double_precision] || s.contains('E') {
+		return jsonb_number_node_of(cast_specification(mut conn, v, new_type('DOUBLE PRECISION',
+			0, 0))!)!
+	}
+
+	return jsonb_number_node(s, !s.contains('.'), false)!
 }

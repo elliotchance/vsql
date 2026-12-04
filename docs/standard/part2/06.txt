@@ -1809,30 +1809,30 @@
 6.34/CR/4                n/a          - - JSON (T811)
 6.34/CR/5                n/a          - - JSON (T811)
 # 6.35, <JSON query>
-6.35                     n/a          - - SQL/JSON query functions (T821)
-6.35/SR/1                n/a          - - SQL/JSON query functions (T821)
-6.35/SR/1.a              n/a          - - SQL/JSON query functions (T821)
-6.35/SR/1.b              n/a          - - SQL/JSON query functions (T821)
-6.35/SR/2                n/a          - - SQL/JSON query functions (T821)
-6.35/SR/3                n/a          - - SQL/JSON query functions (T821)
-6.35/SR/4                n/a          - - SQL/JSON query functions (T821)
-6.35/SR/5                n/a          - - SQL/JSON query functions (T821)
-6.35/SR/6                n/a          - - SQL/JSON query functions (T821)
-6.35/SR/7                n/a          - - SQL/JSON query functions (T821)
-6.35/SR/8                n/a          - - SQL/JSON query functions (T821)
-6.35/SR/9                n/a          - - SQL/JSON query functions (T821)
-6.35/GR/1                n/a          - - SQL/JSON query functions (T821)
-6.35/GR/2                n/a          - - SQL/JSON query functions (T821)
-6.35/GR/3                n/a          - - SQL/JSON query functions (T821)
-6.35/GR/4                n/a          - - SQL/JSON query functions (T821)
+6.35                     partial      vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql only RETURNING JSON, until vsql has string-based JSON (T803)
+6.35/SR/1                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/SR/1.a              implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/SR/1.b              n/a          - - the context item is always a JSON, until vsql has string-based JSON (T803)
+6.35/SR/2                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/SR/3                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/SR/4                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/SR/5                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/SR/6                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/SR/7                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/SR/8                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/SR/9                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/GR/1                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/GR/2                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/GR/3                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/GR/4                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/GR/5                container    - -
-6.35/GR/5.a              n/a          - - SQL/JSON query functions (T821)
-6.35/GR/5.b              n/a          - - SQL/JSON query functions (T821)
-6.35/GR/6                n/a          - - SQL/JSON query functions (T821)
-6.35/CR/1                n/a          - - SQL/JSON query functions (T821)
-6.35/CR/2                n/a          - - SQL/JSON query functions (T821)
-6.35/CR/3                n/a          - - SQL/JSON query functions (T821)
-6.35/CR/4                n/a          - - SQL/JSON query functions (T821)
+6.35/GR/5.a              implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/GR/5.b              n/a          - - string-based JSON (T803)
+6.35/GR/6                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/CR/1                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/CR/2                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/CR/3                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+6.35/CR/4                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 # 6.36, <JSON simplified accessor>
 6.36                     n/a          - - JSON data type (T801)
 6.36/SR/1                n/a          - - JSON data type (T801)

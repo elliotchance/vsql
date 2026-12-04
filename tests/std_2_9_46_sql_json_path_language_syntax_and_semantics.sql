@@ -26,9 +26,9 @@ VALUES JSON_VALUE(JSON('1'), 'lax abc');
 VALUES (JSON_VALUE(JSON('1'), 'lax "x"'), JSON_VALUE(JSON('1'), 'lax true' RETURNING BOOLEAN), JSON_VALUE(JSON('1'), 'lax false' RETURNING BOOLEAN), JSON_VALUE(JSON('1'), 'lax null'));
 -- COL1: x COL2: TRUE COL3: FALSE COL4: NULL
 
--- # A named variable needs a PASSING clause (Feature T823), which vsql doesn't
--- # support yet (Syntax Rules, 4). @ can only be in a filter expression
--- # (Syntax Rules, 5), which vsql doesn't support yet (Feature T835).
+-- # A named variable must be in the PASSING clause (Syntax Rules, 4). @ can
+-- # only be in a filter expression (Syntax Rules, 5), which vsql doesn't
+-- # support yet (Feature T835).
 VALUES JSON_VALUE(JSON('1'), 'lax $x');
 -- error 42601: syntax error: unknown variable $x at position 5 of SQL/JSON path
 

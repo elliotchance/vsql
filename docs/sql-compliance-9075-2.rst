@@ -1620,7 +1620,7 @@ Optional Features
    * - ❌ **T822**
      - **SQL/JSON: IS JSON WITH UNIQUE KEYS predicate**
 
-   * - ❌ **T823**
+   * - ⭕ **T823**
      - **SQL/JSON: PASSING clause**
 
    * - ❌ **T824**
@@ -1635,10 +1635,10 @@ Optional Features
    * - ❌ **T827**
      - **JSON_TABLE: sibling NESTED COLUMNS clauses**
 
-   * - ❌ **T828**
+   * - ⭕ **T828**
      - **JSON_QUERY**
 
-   * - ❌ **T829**
+   * - ✅ **T829**
      - **JSON_QUERY: array wrapper options**
 
    * - ❌ **T830**

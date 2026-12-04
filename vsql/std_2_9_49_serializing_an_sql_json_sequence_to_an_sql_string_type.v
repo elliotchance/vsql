@@ -19,6 +19,10 @@ module vsql
 //
 // ISO/IEC 9075-2:2023, 9.49, Serializing an SQL/JSON sequence to an SQL string type, General Rules, 3, 4 and 5
 fn serialize_json_sequence(mut conn Connection, seq [][]u8, wrapper JsonWrapper, omit_quotes bool, on_empty JsonQueryBehavior, to Type) !Value {
+	// - 9.43, GR 2.a.ii.2. No JSON text is an SQL/JSON datetime when it is
+	// parsed.
+	check_no_json_datetime(seq)!
+
 	// - GR 4.a
 	wrap := seq.len > 0 && match wrapper {
 		.without {

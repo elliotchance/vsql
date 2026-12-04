@@ -2798,6 +2798,18 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`22029 <sqlstate:\`\`22029\`\` non-character in character string>` for when it's raised.
 
+.. vtype:: pub struct SQLState22031
+
+   .. code-block:: v
+
+      pub struct SQLState22031 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22031` is SQLSTATE 22031, invalid argument for SQL/JSON datetime function.
+
+   See :ref:`22031 <sqlstate:\`\`22031\`\` invalid argument for SQL/JSON datetime function>` for when it's raised.
+
 .. vtype:: pub struct SQLState22032
 
    .. code-block:: v
@@ -2845,6 +2857,18 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
    :vtype:`SQLState22035` is SQLSTATE 22035, no SQL/JSON item.
 
    See :ref:`22035 <sqlstate:\`\`22035\`\` no SQL/JSON item>` for when it's raised.
+
+.. vtype:: pub struct SQLState22036
+
+   .. code-block:: v
+
+      pub struct SQLState22036 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22036` is SQLSTATE 22036, non-numeric SQL/JSON item.
+
+   See :ref:`22036 <sqlstate:\`\`22036\`\` non-numeric SQL/JSON item>` for when it's raised.
 
 .. vtype:: pub struct SQLState22038
 

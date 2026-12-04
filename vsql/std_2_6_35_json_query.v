@@ -83,12 +83,12 @@ fn (e JsonQuery) compile(mut c Compiler) !CompileResult {
 			// - GR 2 to 6. An error of the path, or of the sequence, is the
 			// result of the ON ERROR behavior.
 			if to.typ == .is_json {
-				seq := eval_json_path(e.common.path, input) or { return on_error.result(err)! }
+				seq := eval_json_path(mut conn, e.common.path, input) or { return on_error.result(err)! }
 				return json_sequence_item(seq, wrapper, on_empty) or {
 					return on_error.result(err)!
 				}
 			}
-			seq := eval_json_path(e.common.path, input) or {
+			seq := eval_json_path(mut conn, e.common.path, input) or {
 				return on_error.text_result(mut conn, to, err)!
 			}
 			return serialize_json_sequence(mut conn, seq, wrapper, omit_quotes, on_empty,

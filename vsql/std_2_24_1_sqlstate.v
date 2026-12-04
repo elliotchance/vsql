@@ -609,6 +609,18 @@ fn sqlstate_22029() IError {
 	}
 }
 
+// SQLState22031 is SQLSTATE 22031, invalid argument for SQL/JSON datetime function.
+pub struct SQLState22031 {
+	SQLState
+}
+
+fn sqlstate_22031() IError {
+	return SQLState22031{
+		code: sqlstate_to_int('22031')
+		msg:  'invalid argument for SQL/JSON datetime function'
+	}
+}
+
 // SQLState22032 is SQLSTATE 22032, invalid JSON text.
 pub struct SQLState22032 {
 	SQLState
@@ -654,6 +666,18 @@ fn sqlstate_22035() IError {
 	return SQLState22035{
 		code: sqlstate_to_int('22035')
 		msg:  'no SQL/JSON item'
+	}
+}
+
+// SQLState22036 is SQLSTATE 22036, non-numeric SQL/JSON item.
+pub struct SQLState22036 {
+	SQLState
+}
+
+fn sqlstate_22036() IError {
+	return SQLState22036{
+		code: sqlstate_to_int('22036')
+		msg:  'non-numeric SQL/JSON item'
 	}
 }
 

@@ -598,6 +598,18 @@ the last two code points of each plane).
   VALUES U&'\FFFF';
   -- error 22029: non-character in character string
 
+``22031`` invalid argument for SQL/JSON datetime function
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The item method ``datetime()`` in an SQL/JSON path is applied to an item that isn't a string, or to a string that isn't a datetime (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('"2024-02-30"'), 'lax $.datetime()' ERROR ON ERROR);
+  -- error 22031: invalid argument for SQL/JSON datetime function
+
 ``22032`` invalid JSON text
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -647,6 +659,18 @@ The SQL/JSON path of ``JSON_VALUE`` found no item, and it has ``ERROR ON EMPTY``
 
   VALUES JSON_VALUE(JSON('{}'), 'lax $.a' ERROR ON EMPTY ERROR ON ERROR);
   -- error 22035: no SQL/JSON item
+
+``22036`` non-numeric SQL/JSON item
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An item method of numbers (such as ``double()`` or ``abs()``) in an SQL/JSON path is applied to an item that isn't a number (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('true'), 'lax $.abs()' ERROR ON ERROR);
+  -- error 22036: non-numeric SQL/JSON item
 
 ``22038`` singleton SQL/JSON item required
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

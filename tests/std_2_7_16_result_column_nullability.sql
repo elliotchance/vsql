@@ -48,9 +48,8 @@ EXPLAIN SELECT id + 1, (id), 1, COALESCE(id, 1) FROM a;
 /* extensions V001-01 */
 EXPLAIN SELECT id, COUNT(*) FROM a GROUP BY id;
 -- STEP: 1 DESCRIPTION: Read all of A
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by ID ASC
--- STEP: 3 DESCRIPTION: Group the rows of step 2 into ID, COUNT(*)
--- STEP: 4 DESCRIPTION: Calculate ID, COL2 from step 3
+-- STEP: 2 DESCRIPTION: Group the rows of step 1 by ID with a hash table, then sort the groups: ID, COUNT(*)
+-- STEP: 3 DESCRIPTION: Calculate ID, COL2 from step 2
 
 /* extensions V001-01 */
 EXPLAIN SELECT i, x FROM (SELECT id AS i, x FROM a) AS d;

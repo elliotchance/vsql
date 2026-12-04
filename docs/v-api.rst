@@ -2481,6 +2481,18 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`22003 <sqlstate:\`\`22003\`\` numeric value out of range>` for when it's raised.
 
+.. vtype:: pub struct SQLState22004
+
+   .. code-block:: v
+
+      pub struct SQLState22004 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22004` is SQLSTATE 22004: a value that must not be NULL is NULL.
+
+   See :ref:`22004 <sqlstate:\`\`22004\`\` null value not allowed>` for when it's raised.
+
 .. vtype:: pub struct SQLState22006
 
    .. code-block:: v

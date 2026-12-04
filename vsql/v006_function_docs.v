@@ -1134,6 +1134,32 @@ to make a ``JSON`` from text. See :doc:`json` for the numbers, strings and
 limits."
 	},
 	FunctionDoc{
+		name:              'JSON_ARRAY'
+		category:          'JSON'
+		short_description: 'Make a JSON array'
+		long_description:  "Makes a JSON array of the values, in order. A ``NULL`` is removed, unless
+there's ``NULL ON NULL``. A query with one column can be used instead of the
+values, and then its rows are the elements.
+
+A character string, number or ``BOOLEAN`` is a string, number or boolean, and a
+``JSON`` is its own value. With ``FORMAT JSON``, a character string is JSON
+text, which is parsed. Other values are cast to a character string. The result
+is a ``JSON`` if a value is a ``JSON``. Otherwise, it's the JSON text in a
+``CHARACTER VARYING(10485760)``, unless there's a ``RETURNING``. See
+:doc:`json`."
+	},
+	FunctionDoc{
+		name:              'JSON_ARRAYAGG'
+		category:          'JSON'
+		short_description: 'Make a JSON array of the values of a group'
+		long_description:  "An aggregate function that makes a JSON array of the values of a group. The
+order of the elements is the order of the rows. A ``NULL`` is removed, unless
+there's ``NULL ON NULL``. With no rows, the result is ``NULL``.
+
+The values and the result are the same as for ``JSON_ARRAY``. See
+:doc:`json`."
+	},
+	FunctionDoc{
 		name:              'JSON_EXISTS'
 		category:          'JSON'
 		short_description: 'Whether an SQL/JSON path finds an item'
@@ -1144,6 +1170,17 @@ An error of the path (such as ``'lax $ * 2'`` of a string) is ``FALSE``, unless
 ``ON ERROR`` is ``TRUE``, ``FALSE``, ``UNKNOWN`` or ``ERROR``. The path must be
 a character string literal, and ``PASSING`` gives the values of its variables.
 See :doc:`json` for the paths."
+	},
+	FunctionDoc{
+		name:              'JSON_OBJECT'
+		category:          'JSON'
+		short_description: 'Make a JSON object'
+		long_description:  "Makes a JSON object of the members, in order. Each member is a key, which is a
+character string, and a value. A ``NULL`` key is a ``22004`` error. A member
+with a ``NULL`` value is kept, unless there's ``ABSENT ON NULL``.
+
+The values and the result are the same as for ``JSON_ARRAY``. See
+:doc:`json`."
 	},
 	FunctionDoc{
 		name:              'JSON_QUERY'

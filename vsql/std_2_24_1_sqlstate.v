@@ -291,6 +291,18 @@ fn sqlstate_22003() IError {
 	}
 }
 
+// SQLState22004 is SQLSTATE 22004: a value that must not be NULL is NULL.
+pub struct SQLState22004 {
+	SQLState
+}
+
+fn sqlstate_22004(msg string) IError {
+	return SQLState22004{
+		code: sqlstate_to_int('22004')
+		msg:  'null value not allowed: ${msg}'
+	}
+}
+
 // SQLState22007 is SQLSTATE 22007, invalid datetime format.
 pub struct SQLState22007 {
 	SQLState

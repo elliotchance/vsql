@@ -14,6 +14,7 @@ import math.bits
 // ISO/IEC 9075-2:2023, 4.18 (Data analysis operations involving tables)
 
 type AggregateFunction = AggregateFunctionCount
+	| JsonArrayAggregate
 	| ListaggSetFunction
 	| OrderedSetFunction
 	| RoutineInvocation
@@ -21,6 +22,7 @@ type AggregateFunction = AggregateFunctionCount
 fn (e AggregateFunction) pstr(params map[string]Value) string {
 	return match e {
 		AggregateFunctionCount { 'COUNT(*)${filter_pstr(e.filter, params)}' }
+		JsonArrayAggregate { e.pstr(params) }
 		ListaggSetFunction { e.pstr(params) }
 		OrderedSetFunction { e.pstr(params) }
 		RoutineInvocation { e.pstr(params) }
@@ -76,6 +78,9 @@ fn (e AggregateFunction) compile(mut c Compiler) !CompileResult {
 				contains_agg: true
 			}
 		}
+		JsonArrayAggregate {
+			return e.compile(mut c)!
+		}
 		ListaggSetFunction {
 			return e.compile(mut c)!
 		}
@@ -95,6 +100,14 @@ struct AggregateFunctionCount {
 // with_filter adds the <search condition> of a <filter clause> to a general set
 // function or an ordered set function.
 fn with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunction {
+	if e is JsonArrayAggregate {
+		return JsonArrayAggregate{
+			...e
+			filter: &BooleanValueExpression{
+				...filter
+			}
+		}
+	}
 	if e is ListaggSetFunction {
 		return ListaggSetFunction{
 			...e
@@ -1726,6 +1739,9 @@ fn (mut p Parser) aggregate_function() !AggregateFunction {
 			p.flag('T625')
 			e = AggregateFunction(new_listagg_set_function(distinct, value, separator,
 				overflow, order))
+		}
+		token_json_arrayagg {
+			e = AggregateFunction(p.json_array_aggregate()!)
 		}
 		token_rank, token_dense_rank, token_percent_rank, token_cume_dist {
 			args := p.value_expression_list()!

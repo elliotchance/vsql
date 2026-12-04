@@ -189,6 +189,119 @@ scalars that are equal SQL values are equivalent, so ``1``, ``1.0`` and ``1e0``
 are equal (see `Comparisons`_), even though they have different types and are
 stored and shown differently.
 
+Constructing JSON
+-----------------
+
+``JSON_OBJECT`` and ``JSON_ARRAY`` make an object or an array from SQL values,
+and ``JSON_ARRAYAGG`` makes an array from the values of a group (Feature T811):
+
+.. code-block:: sql
+
+  VALUES JSON_OBJECT('name' VALUE 'Bob', 'tags' VALUE JSON_ARRAY('a', 'b'));
+  -- COL1: {"name":"Bob","tags":["a","b"]}
+
+  CREATE TABLE items (id INT, name VARCHAR(20));
+  INSERT INTO items VALUES (1, 'pen'), (2, 'cup');
+  SELECT JSON_ARRAYAGG(name) FROM items;
+  -- msg: CREATE TABLE 1
+  -- msg: INSERT 2
+  -- COL1: ["pen","cup"]
+
+Each value becomes an SQL/JSON item:
+
+- A character string, a number or a ``BOOLEAN`` is a string, a number or
+  ``true`` or ``false``.
+- A ``JSON`` is its own value, so it isn't a string.
+- A ``NULL`` is the JSON ``null``.
+- With ``FORMAT JSON`` after it, a character string is JSON text, which is
+  parsed (Feature T803). Text that isn't valid is a ``22032`` error.
+- A datetime is a string with its value in ISO 8601 form, so other systems can
+  read it. For example, ``DATE '2024-01-01'`` is ``"2024-01-01"`` and
+  ``TIMESTAMP '2024-01-02 03:04:05'`` is ``"2024-01-02T03:04:05"``. The SQL
+  standard says to cast it, which would give the SQL literal (such as
+  ``"DATE '2024-01-01'"``), so this is a deviation.
+- Other values, such as intervals, are cast to a character string. A cast gives
+  the SQL literal, so ``INTERVAL '3' DAY`` is ``"INTERVAL '3' DAY(2)"``. A
+  binary string can't be a value.
+
+``JSON_OBJECT``, ``JSON_ARRAY`` and ``JSON_ARRAYAGG`` are JSON-returning
+functions, so their JSON text is parsed when they're a value of another one,
+without ``FORMAT JSON``. Any other expression of them (such as
+``JSON_ARRAY(1) || ''``) is a character string.
+
+Results
+^^^^^^^
+
+The SQL standard says that the result is a ``JSON`` only if one of the values
+is a ``JSON``. Otherwise, it's JSON text in a character string, which is a
+``VARCHAR(10485760)`` in vsql (Feature T803). ``RETURNING`` can have ``JSON``
+or another character string type. JSON text that's longer than the type is a
+``22001`` error:
+
+.. code-block:: sql
+
+  VALUES JSON_ARRAY(1, 2 RETURNING JSON);
+  -- COL1: [1,2]
+
+  VALUES JSON_ARRAY(1, 2, 3 RETURNING VARCHAR(6));
+  -- error 22001: string data right truncation for CHARACTER VARYING(6)
+
+Use ``RETURNING JSON`` to store the result in a ``JSON`` column.
+
+NULLs
+^^^^^
+
+``NULL ON NULL`` keeps the members or elements whose value is the JSON
+``null``, and ``ABSENT ON NULL`` removes them. ``NULL ON NULL`` is the default
+of ``JSON_OBJECT``, and ``ABSENT ON NULL`` is the default of ``JSON_ARRAY`` and
+``JSON_ARRAYAGG``. A ``JSON`` that is ``null`` is also removed:
+
+.. code-block:: sql
+
+  VALUES JSON_OBJECT('a' VALUE CAST(NULL AS INT), 'b' VALUE JSON('null') ABSENT ON NULL);
+  -- COL1: {}
+
+  VALUES JSON_ARRAY(1, CAST(NULL AS INT) NULL ON NULL);
+  -- COL1: [1,null]
+
+JSON_OBJECT
+^^^^^^^^^^^
+
+Each member is a key, ``VALUE`` and a value. ``KEY`` can be before the key, so
+``KEY 'a' VALUE 1`` is the same as ``'a' VALUE 1``. The key is any character
+string expression, and a ``NULL`` key is a ``22004`` error. The members are in
+the order of the arguments, and a key can be in more than one member, as in
+`Objects`_.
+
+JSON_ARRAY
+^^^^^^^^^^
+
+The elements are in the order of the arguments. ``JSON_ARRAY`` can also have a
+query with one column, instead of values. Its rows are the elements:
+
+.. code-block:: sql
+
+  CREATE TABLE t (x INT);
+  INSERT INTO t VALUES (1), (2);
+  VALUES JSON_ARRAY(SELECT x FROM t);
+  -- msg: CREATE TABLE 1
+  -- msg: INSERT 2
+  -- COL1: [1,2]
+
+A value of a query isn't a value of the constructor, so the result is a
+character string without ``RETURNING JSON``, even for a ``JSON`` column. To
+put ``FORMAT JSON`` after the query, put the query in parentheses:
+``JSON_ARRAY((SELECT s FROM t) FORMAT JSON)``. Without them, ``FORMAT`` is the
+name of the table.
+
+JSON_ARRAYAGG
+^^^^^^^^^^^^^
+
+``JSON_ARRAYAGG`` is an aggregate function (see :doc:`functions-aggregate`).
+The elements are in the order of the rows, which is up to the implementation.
+With no rows, the result is ``NULL``, but with only ``NULL`` values, it's
+``[]``. It can have a ``FILTER``.
+
 Querying JSON
 -------------
 

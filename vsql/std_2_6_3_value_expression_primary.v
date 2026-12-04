@@ -61,6 +61,8 @@ type NonparenthesizedValueExpressionPrimary = &AggregateFunction
 	| &DiagnosticsFunction
 	| &GreatestOrLeastFunction
 	| &Identifier
+	| &JsonArrayConstructor
+	| &JsonObjectConstructor
 	| &JsonParse
 	| &JsonQuery
 	| &JsonSimplifiedAccessor
@@ -77,7 +79,8 @@ fn (e NonparenthesizedValueExpressionPrimary) pstr(params map[string]Value) stri
 	return match e {
 		ValueSpecification, &Identifier, &AggregateFunction, &RoutineInvocation, CaseExpression,
 		CaseOperand, CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, Subquery,
-		&DiagnosticsFunction, &JsonParse, &JsonQuery, &JsonSimplifiedAccessor, &JsonValueFunction {
+		&DiagnosticsFunction, &JsonArrayConstructor, &JsonObjectConstructor, &JsonParse, &JsonQuery,
+		&JsonSimplifiedAccessor, &JsonValueFunction {
 			e.pstr(params)
 		}
 	}
@@ -87,7 +90,8 @@ fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !CompileRe
 	match e {
 		ValueSpecification, &Identifier, &AggregateFunction, CaseExpression, CaseOperand,
 		CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, &RoutineInvocation,
-		Subquery, &DiagnosticsFunction, &JsonParse, &JsonQuery, &JsonSimplifiedAccessor, &JsonValueFunction {
+		Subquery, &DiagnosticsFunction, &JsonArrayConstructor, &JsonObjectConstructor, &JsonParse,
+		&JsonQuery, &JsonSimplifiedAccessor, &JsonValueFunction {
 			return e.compile(mut c)!
 		}
 	}
@@ -238,7 +242,8 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 		token_covar_pop, token_covar_samp, token_corr, token_regr_slope, token_regr_intercept,
 		token_regr_count, token_regr_r2, token_regr_avgx, token_regr_avgy, token_regr_sxx,
 		token_regr_syy, token_regr_sxy, token_listagg, token_rank, token_dense_rank,
-		token_percent_rank, token_cume_dist, token_percentile_cont, token_percentile_disc {
+		token_percent_rank, token_cume_dist, token_percentile_cont, token_percentile_disc,
+		token_json_arrayagg {
 			return NonparenthesizedValueExpressionPrimary(new_ref[AggregateFunction](p.aggregate_function()!))
 		}
 		token_case, token_nullif, token_coalesce {
@@ -255,6 +260,12 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 		}
 		token_json {
 			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_parse()!))
+		}
+		token_json_array {
+			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_array_constructor()!))
+		}
+		token_json_object {
+			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_object_constructor()!))
 		}
 		token_json_query {
 			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_query()!))

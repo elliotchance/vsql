@@ -479,6 +479,29 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 		return approximate_value(sum, typ.typ)
 	}
 
+	// Integers are added as 64-bit integers, unless the sum overflows. This
+	// does not make a NUMERIC for each value.
+	if values.all(it.typ.typ in [.is_smallint, .is_integer, .is_bigint]) {
+		mut total := i64(0)
+		mut overflow := false
+		for value in values {
+			n := value.int_value()
+			if (n > 0 && total > max_i64 - n) || (n < 0 && total < min_i64 - n) {
+				overflow = true
+				break
+			}
+			total += n
+		}
+		if !overflow {
+			mut exact := new_numeric_from_string(total.str())
+			if name == 'AVG' {
+				exact = exact.divide(new_numeric_from_string(values.len.str()))!
+			}
+
+			return cast(mut conn, name, new_numeric_value_from_numeric(exact), typ)!
+		}
+	}
+
 	mut sum := values[0].as_numeric()!
 	for value in values[1..] {
 		sum = sum.add(value.as_numeric()!)

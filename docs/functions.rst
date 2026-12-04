@@ -47,10 +47,10 @@ The functions are in these categories:
    functions-random.rst
    functions-rounding.rst
    functions-sequences.rst
+   functions-series.rst
    functions-session.rst
    functions-statistical.rst
    functions-string.rst
-   functions-table.rst
    functions-trigonometric.rst
    functions-utility.rst
    functions-uuid.rst

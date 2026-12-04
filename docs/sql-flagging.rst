@@ -730,7 +730,7 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
      - ``BUILD_C_COMPILER``.
 
    * - ``V412``
-     - Table functions (see :doc:`functions-table`).
+     - Series functions (see :doc:`functions-series`).
 
    * - ``V412-01``
      - ``GENERATE_SERIES``.

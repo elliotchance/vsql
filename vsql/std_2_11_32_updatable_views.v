@@ -80,9 +80,9 @@ fn (mut conn Connection) updatable_view(view View, catalog_name string, params m
 // The FROM can also be a derived table whose query is simply updatable. (vsql
 // reads a WITH query name as a derived table, see Lexer.with_scopes.) Then the
 // leaf underlying table of the derived table is the leaf underlying table of
-// query.
+// query. A JSON_TABLE is not updatable.
 //
-// ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 21.b and 22.c
+// ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 21.a, 21.b and 22.c
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 10 and 12
 fn (mut conn Connection) updatable_query(query QueryExpression, column_names []string, params map[string]Value) !(UpdatableView, bool) {
 	body := query.body
@@ -96,6 +96,7 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 	}
 	table_primary := from_clause as TablePrimary
 	if table_primary.body is RecursiveQueryReference || table_primary.body is TableFunction
+		|| table_primary.body is JsonTable
 		|| !spec.has_only_distinct_columns() {
 		return UpdatableView{}, false
 	}
@@ -144,7 +145,7 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 			base_columns = updatable.columns.clone()
 			checked_views << updatable.checked_views
 		}
-		RecursiveQueryReference, TableFunction {}
+		RecursiveQueryReference, TableFunction, JsonTable {}
 	}
 
 	// A derived column list renames the columns.

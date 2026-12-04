@@ -40,6 +40,7 @@ fn (e TableReference) pstr(params map[string]Value) string {
 				Identifier { e.body.str() }
 				QueryExpression { '(${e.body.pstr(params)})' }
 				TableFunction { e.body.pstr(params) }
+				JsonTable { e.body.pstr(params) }
 				RecursiveQueryReference { e.body.query.name.str() }
 			}
 
@@ -230,6 +231,21 @@ fn (mut p Parser) table_primary() !TablePrimary {
 		}
 		return TablePrimary{
 			body:        subquery.body
+			correlation: correlation
+		}
+	}
+
+	// A JSON_TABLE must have a correlation name.
+	//
+	// ISO/IEC 9075-2:2023, 7.6, <table reference>, Format
+	if p.peek() == token_json_table {
+		table := p.json_table()!
+		correlation := p.correlation_or_recognition()!
+		if correlation.name.sub_entity_name == '' {
+			return sqlstate_42601('JSON_TABLE needs a correlation name')
+		}
+		return TablePrimary{
+			body:        table
 			correlation: correlation
 		}
 	}

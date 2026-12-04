@@ -58,7 +58,7 @@ SELECT COUNT(DISTINCT routine_name), COUNT(DISTINCT category) FROM vsql.function
 SELECT COUNT(*) FROM vsql.functions WHERE short_description LIKE '%`%' OR long_description LIKE '%`%' OR long_description LIKE '%:doc:%' OR long_description LIKE '%.. code-block::%';
 SELECT DISTINCT routine_name, short_description FROM vsql.functions WHERE routine_name IN ('CEILING', 'CHARACTER_LENGTH');
 SELECT REPLACE(long_description, CHR(10), ' ') FROM vsql.functions WHERE routine_name = 'CURRENT_CATALOG';
--- COL1: 171 COL2: 19
+-- COL1: 172 COL2: 19
 -- COL1: 0
 -- ROUTINE_NAME: CEILING SHORT_DESCRIPTION: Same as CEIL
 -- ROUTINE_NAME: CHARACTER_LENGTH SHORT_DESCRIPTION: Same as CHAR_LENGTH

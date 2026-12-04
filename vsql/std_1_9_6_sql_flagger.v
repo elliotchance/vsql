@@ -279,7 +279,7 @@ import arrays
 // - V411-05: BUILD_V_COMMIT.
 // - V411-06: BUILD_C_COMPILER.
 //
-// V412: Table functions.
+// V412: Series functions.
 // - V412-01: GENERATE_SERIES.
 //
 // V413: Sequence functions.

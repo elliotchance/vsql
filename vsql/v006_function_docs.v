@@ -997,7 +997,7 @@ BIGINT``. A result that doesn't fit in it, such as
 	},
 	FunctionDoc{
 		name:              'GENERATE_SERIES'
-		category:          'Table'
+		category:          'Series'
 		short_description: 'Rows from a start to a stop, by a step'
 		long_description:  "A table with one column, ``GENERATE_SERIES``, and a row for each value from
 ``start`` to ``stop``, adding ``step`` each time. ``stop`` is included if a
@@ -1203,6 +1203,25 @@ there's an error, the result is also ``NULL``. ``ON EMPTY`` and ``ON ERROR``
 change this, and each is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or
 ``EMPTY OBJECT``. The path must be a character string literal, and ``PASSING``
 gives the values of its variables. See :doc:`json` for the paths."
+	},
+	FunctionDoc{
+		name:              'JSON_TABLE'
+		category:          'JSON'
+		short_description: 'A table of the items that an SQL/JSON path finds'
+		long_description:  "A table in ``FROM`` with a row for each item that the SQL/JSON path finds in
+the ``JSON``. ``COLUMNS`` has the columns of the table, and the path of each
+column starts at the item of the row. A ``FOR ORDINALITY`` column is the
+position of the item, from 1. Any other column is found like ``JSON_VALUE``,
+or like ``JSON_QUERY`` if its type is ``JSON`` or it has ``FORMAT JSON``.
+Without ``PATH``, the path of a column is its name, in lax mode. A
+``NESTED PATH`` has its own columns, with a row for each item that its path
+finds in the item of the row, and ``NULL`` columns if it finds none.
+
+It needs a correlation name, and it's lateral: it can refer to the tables
+before it in ``FROM``. A ``NULL`` is no rows. When a path has an error, there
+are no rows, unless ``ERROR ON ERROR`` is after ``COLUMNS``. The path must be a
+character string literal, and ``PASSING`` gives the values of its variables.
+See :doc:`json` for the paths and the columns."
 	},
 	FunctionDoc{
 		name:              'JSON_VALUE'

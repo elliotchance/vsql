@@ -24,9 +24,13 @@ mut:
 	// outer side. vsql uses it when the inner side is a table with an index (or
 	// PRIMARY KEY) that the join condition can use.
 	lookup ?&KeyOperation
+	// lateral is true when the right side has a JSON_TABLE, which can refer
+	// to the left side. vsql then reads the right side again for each row of
+	// the left side (see Connection.lateral_rows).
+	lateral bool
 }
 
-fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup) &JoinOperation {
+fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool) &JoinOperation {
 	mut names := map[string]string{}
 	mut operation := ?&KeyOperation(none)
 	if l := lookup {
@@ -38,7 +42,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		operation = l.operation
 	}
 
-	return &JoinOperation{left_columns, join_type, right_columns, specification, common_columns, params, tables, names, conn, plan, operation}
+	return &JoinOperation{left_columns, join_type, right_columns, specification, common_columns, params, tables, names, conn, plan, operation, lateral}
 }
 
 // A JoinLookup finds the rows of the inner side of a join (the right side, or
@@ -136,7 +140,7 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 	mut outer_plan := o.plan.subplans[outer] or { &Plan{} }
 	outer_rows := outer_plan.execute([]Row{})!
 	mut all_inner_rows := []Row{}
-	if o.lookup == none {
+	if o.lookup == none && !o.lateral {
 		mut inner_plan := o.plan.subplans[inner] or { &Plan{} }
 		all_inner_rows = inner_plan.execute([]Row{})!
 	}
@@ -244,6 +248,15 @@ fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, mut i
 // inner_rows are the rows of the inner side that might match outer_row, which
 // is all of them without a lookup.
 fn (mut o JoinOperation) inner_rows(outer_row Row, all_inner_rows []Row) ![]Row {
+	if o.lateral {
+		o.conn.lateral_rows << outer_row
+		defer {
+			o.conn.lateral_rows.pop()
+		}
+		mut inner_plan := o.plan.subplans['\$2'] or { &Plan{} }
+		return inner_plan.execute([]Row{})!
+	}
+
 	mut lookup := o.lookup or { return all_inner_rows }
 	mut rows := lookup.read(outer_row)!
 	if o.names.len == 0 {

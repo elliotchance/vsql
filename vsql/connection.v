@@ -172,6 +172,18 @@ mut:
 	// recursive_query is the RecursiveQuery of the next query expression that
 	// vsql plans, see create_query_expression_plan.
 	recursive_query &RecursiveQuery = unsafe { nil }
+	// lateral_tables are the tables before a JSON_TABLE in FROM, which its
+	// arguments can refer to, while vsql plans the JSON_TABLE (see
+	// json_table_plan). lateral_hidden are the tables that it cannot refer to,
+	// which are on the left of a RIGHT or FULL join that contains it.
+	//
+	// ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 4
+	lateral_tables map[string]&Table
+	lateral_hidden []string
+	// lateral_rows are the rows of the tables before a JSON_TABLE, while vsql
+	// reads the rows of the JSON_TABLE (see JoinOperation.lateral and
+	// lateral_row).
+	lateral_rows []Row
 	// recursive_reads is the number of the reads of a RecursiveQuery (in its
 	// own query) that vsql planned, see check_recursive_reads.
 	recursive_reads int
@@ -1869,6 +1881,17 @@ fn (mut conn Connection) add_warning(warning IError) {
 		conn.warnings = conn.warnings[conn.warnings.len - conn.condition_area_limit..]
 		conn.more_conditions = true
 	}
+}
+
+// lateral_row is the row of the tables before a JSON_TABLE in FROM (see
+// lateral_rows).
+fn (conn &Connection) lateral_row() Row {
+	mut row := Row{}
+	for r in conn.lateral_rows {
+		row.data = row.data.merged(r.data)
+	}
+
+	return row
 }
 
 // flag adds features that a statement uses to flagged_features.

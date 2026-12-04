@@ -245,11 +245,16 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 		])!
 	before_right := tables.keys()
 	reads_before_right := conn.recursive_reads
+	lateral_hidden := conn.lateral_hidden.clone()
+	if join.join_type in [.right, .full] {
+		conn.lateral_hidden << before_right.filter(it !in before_left)
+	}
 	right := create_table_reference_plan(body, join.right_table,
 		params, mut conn, allow_virtual, mut tables, preserved && join.join_type !in [
 			.left,
 			.full,
 		])!
+	conn.lateral_hidden = lateral_hidden
 
 	// In its own query, a WITH RECURSIVE query cannot be on the NULL-extended
 	// side of an outer join (also a NATURAL join).
@@ -314,8 +319,14 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	left_names := before_right.filter(it !in before_left)
 	right_names := tables.keys().filter(it !in before_right)
 	// A FULL join needs all of the rows of the right side to find the rows
-	// that did not match. Thus, it does not use a lookup.
-	lookup := if join.join_type == .full {
+	// that did not match. Thus, it does not use a lookup. A JSON_TABLE on the
+	// right side of an INNER or LEFT join can refer to the left side. Thus,
+	// vsql reads the right side again for each row of the left side
+	// (lateral).
+	//
+	// ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 5
+	lateral := join.join_type in [.inner, .left] && contains_json_table(join.right_table)
+	lookup := if join.join_type == .full || lateral {
 		none
 	} else if join.join_type == .right {
 		join_lookup(join.left_table, left_names, right_names, specification, tables,
@@ -356,7 +367,7 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	}
 
 	plan.operations << new_join_operation(left_columns, join.join_type, right_columns,
-		specification, common_columns, params, conn, plan, join_tables, lookup)
+		specification, common_columns, params, conn, plan, join_tables, lookup, lateral)
 
 	if common_columns.len > 0 {
 		tables = add_common_columns_range_variable(tables, first_table, range_variable,
@@ -382,7 +393,7 @@ fn join_lookup(inner_reference TableReference, inner_names []string, outer_names
 	}
 	name := match inner.body {
 		Identifier { inner.body }
-		QueryExpression, TableFunction, RecursiveQueryReference { return none }
+		QueryExpression, TableFunction, RecursiveQueryReference, JsonTable { return none }
 	}
 
 	inner_name := conn.resolve_table_identifier(name, allow_virtual) or { return none }
@@ -456,6 +467,16 @@ fn reads_stored_table(op PlanOperation) bool {
 fn create_table_reference_plan(body QuerySpecification, table_reference TableReference, params map[string]Value, mut conn Connection, allow_virtual bool, mut tables map[string]&Table, preserved bool) !Plan {
 	match table_reference {
 		TablePrimary {
+			// A JSON_TABLE can refer to the tables before it, except the
+			// tables on the left of a RIGHT or FULL join that contains it.
+			//
+			// ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 20.a
+			if table_reference.body is JsonTable {
+				conn.lateral_tables = tables.clone()
+				for name in conn.lateral_hidden {
+					conn.lateral_tables.delete(name)
+				}
+			}
 			mut plan, table := create_select_plan_without_join(body, table_reference,
 				params, mut conn, allow_virtual, false)!
 
@@ -701,6 +722,18 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				}
 			} else {
 				return sqlstate_42p01_table(table_name)
+			}
+		}
+		JsonTable {
+			table = json_table_plan(mut &plan, from_clause.body, from_clause.correlation,
+				params, mut conn)!
+
+			if filter {
+				add_where_plan(mut &plan, body, params, conn, {
+					table.name.id(): &Table{
+						...table
+					}
+				}, [])!
 			}
 		}
 		TableFunction {

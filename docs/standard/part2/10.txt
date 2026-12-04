@@ -499,14 +499,14 @@
 10.12/CR/2               n/a          - - JSON (T811)
 10.12/CR/3               n/a          - - JSON (T811)
 # 10.13, <JSON output clause>
-10.13                    n/a          - - JSON (T811)
+10.13                    partial      vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql only RETURNING JSON, without FORMAT (T803, T851)
 10.13/SR/1               n/a          - - JSON (T811)
-10.13/SR/2               n/a          - - JSON (T811)
+10.13/SR/2               implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 10.13/SR/2.a             n/a          - - JSON (T811)
 10.13/SR/2.b             n/a          - - JSON (T811)
 10.13/SR/3               n/a          - - JSON (T811)
 10.13/SR/4               n/a          - - JSON (T811)
-10.13/CR/1               n/a          - - JSON (T811)
+10.13/CR/1               implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 10.13/CR/2               n/a          - - JSON (T811)
 10.13/CR/3               n/a          - - JSON (T811)
 # 10.14, <JSON API common syntax>

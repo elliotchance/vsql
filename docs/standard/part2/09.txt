@@ -1993,39 +1993,39 @@
 9.43/GR/2.b              n/a          - - JSON (T811)
 9.43/GR/3                n/a          - - JSON (T811)
 # 9.44, ConvertinganSQL/JSONsequencetoanSQL/JSONitem
-9.44                     n/a          - - JSON_TABLE (T824)
-9.44/GR/1                n/a          - - JSON_TABLE (T824)
-9.44/GR/2                n/a          - - JSON_TABLE (T824)
-9.44/GR/3                n/a          - - JSON_TABLE (T824)
-9.44/GR/4                n/a          - - JSON_TABLE (T824)
+9.44                     implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/1                implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/2                implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/3                implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4                implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
 9.44/GR/4.a              container    - -
-9.44/GR/4.a.i            n/a          - - JSON_TABLE (T824)
-9.44/GR/4.a.ii           n/a          - - JSON_TABLE (T824)
-9.44/GR/4.a.iii          n/a          - - JSON_TABLE (T824)
-9.44/GR/4.a.iv           n/a          - - JSON_TABLE (T824)
-9.44/GR/4.a.iv.1         n/a          - - JSON_TABLE (T824)
-9.44/GR/4.a.iv.2         n/a          - - JSON_TABLE (T824)
+9.44/GR/4.a.i            implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.a.ii           implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.a.iii          implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.a.iv           implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.a.iv.1         implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.a.iv.2         implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
 9.44/GR/4.b              container    - -
-9.44/GR/4.b.i            n/a          - - JSON_TABLE (T824)
-9.44/GR/4.b.ii           n/a          - - JSON_TABLE (T824)
+9.44/GR/4.b.i            implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.b.ii           implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
 9.44/GR/4.c              container    - -
-9.44/GR/4.c.i            n/a          - - JSON_TABLE (T824)
-9.44/GR/4.c.i.1          n/a          - - JSON_TABLE (T824)
-9.44/GR/4.c.i.2          n/a          - - JSON_TABLE (T824)
-9.44/GR/4.c.i.3          n/a          - - JSON_TABLE (T824)
-9.44/GR/4.c.ii           n/a          - - JSON_TABLE (T824)
-9.44/GR/4.c.iii          n/a          - - JSON_TABLE (T824)
+9.44/GR/4.c.i            implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.c.i.1          implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.c.i.2          implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.c.i.3          implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.c.ii           implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/4.c.iii          implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
 9.44/GR/5                container    - -
-9.44/GR/5.a              n/a          - - JSON_TABLE (T824)
-9.44/GR/5.a.i            n/a          - - JSON_TABLE (T824)
-9.44/GR/5.a.ii           n/a          - - JSON_TABLE (T824)
-9.44/GR/5.b              n/a          - - JSON_TABLE (T824)
-9.44/GR/5.b.i            n/a          - - JSON_TABLE (T824)
-9.44/GR/5.b.ii           n/a          - - JSON_TABLE (T824)
-9.44/GR/5.b.ii.1         n/a          - - JSON_TABLE (T824)
-9.44/GR/5.b.ii.2         n/a          - - JSON_TABLE (T824)
-9.44/GR/5.b.ii.3         n/a          - - JSON_TABLE (T824)
-9.44/GR/6                n/a          - - JSON_TABLE (T824)
+9.44/GR/5.a              implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/5.a.i            implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/5.a.ii           implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/5.b              implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/5.b.i            implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/5.b.ii           implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/5.b.ii.1         implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/5.b.ii.2         implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/5.b.ii.3         implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
+9.44/GR/6                implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
 # 9.45, SQL/JSON path language: lexical elements
 9.45                     implemented  vsql/std_2_9_45_sql_json_path_language_lexical_elements.v tests/std_2_9_45_sql_json_path_language_lexical_elements.sql
 9.45/SR/1                implemented  vsql/std_2_9_45_sql_json_path_language_lexical_elements.v tests/std_2_9_45_sql_json_path_language_lexical_elements.sql

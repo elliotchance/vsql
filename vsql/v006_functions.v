@@ -41,6 +41,7 @@ const non_deterministic_syntax_functions = [
 	'DIAGNOSTICS',
 	'JSON',
 	'JSON_EXISTS',
+	'JSON_QUERY',
 	'JSON_VALUE',
 	'LOCALTIME',
 	'LOCALTIMESTAMP',

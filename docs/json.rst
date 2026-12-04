@@ -192,8 +192,8 @@ and are stored and shown differently.
 Querying JSON
 -------------
 
-``JSON_VALUE`` and ``JSON_EXISTS`` find items in a ``JSON`` with an *SQL/JSON
-path*, such as ``'lax $.items[0].price'`` (Feature T821):
+``JSON_VALUE``, ``JSON_QUERY`` and ``JSON_EXISTS`` find items in a ``JSON``
+with an *SQL/JSON path*, such as ``'lax $.items[0].price'`` (Feature T821):
 
 .. code-block:: sql
 
@@ -237,6 +237,54 @@ such as when the path finds more than one item or an array, the result is also
 An error of ``ON EMPTY`` (such as ``ERROR ON EMPTY``, which is a ``22035``
 error) is handled by ``ON ERROR`` too. The ``DEFAULT`` is cast to the type of
 the result. It can be any value expression, such as a column (Feature T826).
+
+JSON_QUERY
+^^^^^^^^^^
+
+``JSON_QUERY`` is the ``JSON`` value that the path finds, which can also be an
+array or an object (Feature T828):
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('{"tags": ["a", "b"]}'), 'lax $.tags');
+  -- COL1: ["a","b"]
+
+The path must find one item. A wrapper puts the items in an array, so the path
+can find any number of them (Feature T829):
+
+- ``WITHOUT ARRAY WRAPPER`` (the default) doesn't use an array.
+- ``WITH ARRAY WRAPPER`` (or ``WITH UNCONDITIONAL ARRAY WRAPPER``) always puts
+  the items in an array.
+- ``WITH CONDITIONAL ARRAY WRAPPER`` only puts the items in an array when
+  there's more than one.
+
+``ARRAY`` is optional in each of them:
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('{"items": [{"id": 1}, {"id": 2}]}'), 'lax $.items[*].id' WITH ARRAY WRAPPER);
+  -- COL1: [1,2]
+
+  VALUES JSON_QUERY(JSON('[[1, 2]]'), 'lax $[0]' WITH CONDITIONAL WRAPPER);
+  -- COL1: [1,2]
+
+When the path finds nothing, the result is ``NULL``, even with a wrapper. When
+there's an error, such as more than one item without a wrapper, the result is
+also ``NULL``. ``ON EMPTY`` and ``ON ERROR`` change this (Feature T825). Each
+is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or ``EMPTY OBJECT``:
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('{}'), 'lax $.tags' EMPTY ARRAY ON EMPTY);
+  -- COL1: []
+
+  VALUES JSON_QUERY(JSON('[1, 2]'), 'lax $[*]' ERROR ON ERROR);
+  -- error 22034: more than one SQL/JSON item
+
+The JSON ``null`` is a ``JSON`` value, so it's not ``NULL``. The result is a
+``JSON``, and ``RETURNING`` can only be ``JSON`` until vsql supports character
+strings (Feature T803). So ``OMIT QUOTES`` can't be used yet, but
+``KEEP QUOTES`` (the default) can.
 
 JSON_EXISTS
 ^^^^^^^^^^^

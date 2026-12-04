@@ -1635,10 +1635,10 @@ Optional Features
    * - ❌ **T827**
      - **JSON_TABLE: sibling NESTED COLUMNS clauses**
 
-   * - ❌ **T828**
+   * - ⭕ **T828**
      - **JSON_QUERY**
 
-   * - ❌ **T829**
+   * - ✅ **T829**
      - **JSON_QUERY: array wrapper options**
 
    * - ❌ **T830**

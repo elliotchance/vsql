@@ -90,6 +90,58 @@ See :doc:`json` for the paths.
   - SQL Server: ``JSON_PATH_EXISTS`` (SQL Server 2022).
   - Oracle: ``JSON_EXISTS``.
 
+JSON_QUERY
+^^^^^^^^^^
+
+.. code-block:: sql
+
+   JSON_QUERY(context JSON, path [PASSING value AS name, ...]) JSON
+   JSON_QUERY(context JSON, path ... [RETURNING JSON] [wrapper WRAPPER] [KEEP QUOTES] [behavior ON EMPTY] [behavior ON ERROR]) JSON
+
+   wrapper: WITHOUT [ARRAY] | WITH [CONDITIONAL | UNCONDITIONAL] [ARRAY]
+   behavior: NULL | ERROR | EMPTY ARRAY | EMPTY OBJECT
+
+The ``JSON`` value that the SQL/JSON path finds in the ``JSON``, which can also
+be an array or an object. The JSON ``null`` is the JSON ``null``, not ``NULL``.
+``RETURNING`` can only be ``JSON``.
+
+The path must find one item. A wrapper puts the items in an array, so the path
+can find any number of them. ``WITHOUT ARRAY WRAPPER`` (the default) doesn't
+use an array, ``WITH ARRAY WRAPPER`` (or ``WITH UNCONDITIONAL``) always does,
+and ``WITH CONDITIONAL ARRAY WRAPPER`` only does when there's more than one
+item.
+
+When the path finds nothing, the result is ``NULL``, even with a wrapper. When
+there's an error, the result is also ``NULL``. ``ON EMPTY`` and ``ON ERROR``
+change this, and each is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or
+``EMPTY OBJECT``. The path must be a character string literal, and ``PASSING``
+gives the values of its variables. See :doc:`json` for the paths.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('{"tags": ["a", "b"]}'), 'lax $.tags');
+  -- COL1: ["a","b"]
+
+  VALUES JSON_QUERY(JSON('{"items": [{"id": 1}, {"id": 2}]}'), 'lax $.items[*].id' WITH ARRAY WRAPPER);
+  -- COL1: [1,2]
+
+  VALUES JSON_QUERY(JSON('{}'), 'lax $.tags' EMPTY ARRAY ON EMPTY);
+  -- COL1: []
+
+**Compatibility**
+
+- **SQL standard:** T828 (JSON_QUERY). A wrapper is T829, ``PASSING`` is T823,
+  and ``ON EMPTY`` and ``ON ERROR`` are T825.
+- **Other databases:**
+
+  - PostgreSQL: ``JSON_QUERY`` (PostgreSQL 17).
+  - MySQL: ``JSON_EXTRACT(j, path)`` or ``j -> path``.
+  - SQLite: ``json_extract(j, path)`` or ``j -> path``.
+  - SQL Server: ``JSON_QUERY``, without ``RETURNING`` or ``PASSING``.
+  - Oracle: ``JSON_QUERY``.
+
 JSON_VALUE
 ^^^^^^^^^^
 

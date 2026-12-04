@@ -1146,6 +1146,26 @@ a character string literal, and ``PASSING`` gives the values of its variables.
 See :doc:`json` for the paths."
 	},
 	FunctionDoc{
+		name:              'JSON_QUERY'
+		category:          'JSON'
+		short_description: 'The JSON value that an SQL/JSON path finds'
+		long_description:  "The ``JSON`` value that the SQL/JSON path finds in the ``JSON``, which can also
+be an array or an object. The JSON ``null`` is the JSON ``null``, not ``NULL``.
+``RETURNING`` can only be ``JSON``.
+
+The path must find one item. A wrapper puts the items in an array, so the path
+can find any number of them. ``WITHOUT ARRAY WRAPPER`` (the default) doesn't
+use an array, ``WITH ARRAY WRAPPER`` (or ``WITH UNCONDITIONAL``) always does,
+and ``WITH CONDITIONAL ARRAY WRAPPER`` only does when there's more than one
+item.
+
+When the path finds nothing, the result is ``NULL``, even with a wrapper. When
+there's an error, the result is also ``NULL``. ``ON EMPTY`` and ``ON ERROR``
+change this, and each is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or
+``EMPTY OBJECT``. The path must be a character string literal, and ``PASSING``
+gives the values of its variables. See :doc:`json` for the paths."
+	},
+	FunctionDoc{
 		name:              'JSON_VALUE'
 		category:          'JSON'
 		short_description: 'The scalar that an SQL/JSON path finds'

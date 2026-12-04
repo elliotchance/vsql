@@ -5,6 +5,16 @@ import readline
 import term
 import term.termios
 
+fn C.siginterrupt(sig i32, flag i32) i32
+
+// interrupt_reads makes a ctrl+c stop a read of stdin that waits for the user,
+// when on is true. The read fails, and take_interrupt is true. When on is
+// false, the C library starts the read again after on_interrupt. Only readline
+// can continue after a read fails, so only its reads stop.
+fn interrupt_reads(on bool) {
+	C.siginterrupt(C.SIGINT, if on { 1 } else { 0 })
+}
+
 // Terminal edits lines with V's readline module.
 struct Terminal {
 mut:
@@ -73,10 +83,12 @@ fn (mut t Terminal) read_line(prompt string) !string {
 	t.rl.cursor_row_offset = 0
 	history_len := t.rl.previous_lines.len
 	mut eof := false
+	interrupt_reads(true)
 	line := t.rl.read_line(prompt) or {
 		eof = true
 		''
 	}
+	interrupt_reads(false)
 
 	// readline adds every line to the history, but the history is whole
 	// statements (see LineReader.end_statement).
@@ -85,6 +97,12 @@ fn (mut t Terminal) read_line(prompt string) !string {
 	}
 
 	if eof {
+		// ctrl+c stops the read. Show it as in other shells, and go to a new
+		// line for the next prompt.
+		if take_interrupt() {
+			println('^C')
+			return error('interrupted')
+		}
 		return error('end of input')
 	}
 

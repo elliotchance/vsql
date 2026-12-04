@@ -2,34 +2,42 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>
 //
-// This file contains the arguments that JSON_VALUE and JSON_EXISTS share: the
-// context item, the SQL/JSON path and the PASSING clause, such as "j, 'lax
-// $.a[$i]' PASSING 2 AS i". The context item must be a JSON. vsql does not
-// support a character string (Feature T803) or FORMAT JSON (Feature T851)
-// yet.
+// This file contains the arguments that JSON_VALUE, JSON_QUERY and JSON_EXISTS
+// share: the context item, the SQL/JSON path and the PASSING clause, such as
+// "j, 'lax $.a[$i]' PASSING 2 AS i". The context item is a JSON, or a character
+// string that is JSON text (Feature T803).
 //
 // The SQL/JSON path is a character string literal. vsql parses it with the
 // statement, so a path that is not valid is a syntax error.
 
 // JsonArgument is a <JSON argument> of the PASSING clause. name is the name as
-// vsql stores it (in upper case, if it is not delimited).
+// vsql stores it (in upper case, if it is not delimited). format is true if it
+// has a FORMAT JSON.
 struct JsonArgument {
-	value &ValueExpression
-	name  string
+	value  &ValueExpression
+	format bool
+	name   string
 }
 
-// JsonApiCommonSyntax is a <JSON API common syntax>.
+// JsonApiCommonSyntax is a <JSON API common syntax>. format is true if the
+// context item has a FORMAT JSON.
 struct JsonApiCommonSyntax {
 	context &ValueExpression
+	format  bool
 	path    JsonPath
 	passing []JsonArgument
 }
 
+// format_json is " FORMAT JSON" if format is true.
+fn format_json(format bool) string {
+	return if format { ' FORMAT JSON' } else { '' }
+}
+
 fn (e JsonApiCommonSyntax) pstr(params map[string]Value) string {
-	mut s := "${e.context.pstr(params)}, '${e.path.text.replace("'", "''")}'"
+	mut s := "${e.context.pstr(params)}${format_json(e.format)}, '${e.path.text.replace("'", "''")}'"
 	if e.passing.len > 0 {
 		s += ' PASSING ' +
-			e.passing.map('${it.value.pstr(params)} AS ${requote_identifier(it.name)}').join(', ')
+			e.passing.map('${it.value.pstr(params)}${format_json(it.format)} AS ${requote_identifier(it.name)}').join(', ')
 	}
 
 	return s
@@ -45,6 +53,7 @@ fn (e JsonApiCommonSyntax) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 2
 fn (mut p Parser) json_api_common_syntax() !JsonApiCommonSyntax {
 	context := p.value_expression()!
+	format := p.json_input_clause()!
 	p.expect(token_operator_comma)!
 	text := p.character_string_literal()!.string_value()
 	p.flag('T821')
@@ -54,12 +63,13 @@ fn (mut p Parser) json_api_common_syntax() !JsonApiCommonSyntax {
 		p.flag('T823')
 		for {
 			value := p.value_expression()!
+			arg_format := p.json_input_clause()!
 			p.expect(token_as)!
 			name := new_column_identifier(p.identifier()!.identifier)!.sub_entity_name
 			if passing.any(it.name == name) {
 				return sqlstate_42601('${requote_identifier(name)} is in PASSING more than once')
 			}
-			passing << JsonArgument{new_ref[ValueExpression](value), name}
+			passing << JsonArgument{new_ref[ValueExpression](value), arg_format, name}
 			if !p.accept(token_operator_comma) {
 				break
 			}
@@ -68,7 +78,7 @@ fn (mut p Parser) json_api_common_syntax() !JsonApiCommonSyntax {
 
 	path := parse_json_path(text, passing.map(it.name))!
 
-	return JsonApiCommonSyntax{new_ref[ValueExpression](context), path, passing}
+	return JsonApiCommonSyntax{new_ref[ValueExpression](context), format, path, passing}
 }
 
 // CompiledJsonApiCommonSyntax is the compiled context item and <JSON
@@ -76,40 +86,44 @@ fn (mut p Parser) json_api_common_syntax() !JsonApiCommonSyntax {
 struct CompiledJsonApiCommonSyntax {
 	context      CompileResult
 	args         []CompileResult
+	formats      []bool
 	names        []string
 	contains_agg bool
 }
 
 // JsonApiInput is the values of the context item and the variables for a row.
-// context is NULL if the context item is NULL, and then vars is empty. errors
-// has the error of each variable that does not have an SQL/JSON sequence. The
-// error is the result of the variable, so it is handled by ON ERROR only when
-// the path uses it.
+// context is NULL if the context item is NULL, and then vars is empty.
+// Otherwise, it is a JSON, or the error of JSON text that is not valid.
+// errors has the error of each variable that does not have an SQL/JSON
+// sequence. The error is the result of the variable, so it is handled by ON
+// ERROR only when the path uses it.
 struct JsonApiInput {
-	context Value
-	vars    map[string][][]u8
-	errors  map[string]IError
+	context       Value
+	context_error ?IError
+	vars          map[string][][]u8
+	errors        map[string]IError
 }
 
-// compile compiles the context item, which must be a JSON, and the value of
-// each <JSON argument>. name is the function, for the error. A dynamic
-// parameter is a JSON in the context item. The value of a <JSON argument>
-// cannot be a binary string, because it needs a <JSON input clause>, which
-// vsql does not support (Feature T851).
+// compile compiles the context item and the value of each <JSON argument>.
+// name is the function, for the error. The context item always has an
+// explicit or implicit FORMAT JSON, so it must be a JSON or a character string.
+// A dynamic parameter is a JSON in the context item. The value of a <JSON
+// argument> that is a binary string needs a FORMAT JSON, and vsql does not
+// parse a binary string yet. Thus it cannot be a binary string.
 //
 // ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>, Syntax Rules, 1
-// ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3, 5 and 7
+// ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3 and 7
 fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApiCommonSyntax {
-	context := c.with_type(e.context.compile(mut c)!, Type{.is_json, 0, 0, false, false})
-	if !context.null_parameter && context.typ.typ != .is_json {
-		return sqlstate_42804('in ${name}', 'JSON', context.typ.str())
-	}
+	context := c.with_type(e.context.compile(mut c)!, json_type)
+	c.check_json_input(context, e.format, 'in ${name}')!
 
 	mut args := []CompileResult{}
 	mut contains_agg := context.contains_agg
 	for arg in e.passing {
 		compiled := arg.value.compile(mut c)!
-		if cast_kind(compiled.typ.typ) == .binary {
+		if arg.format {
+			c.check_json_input(compiled, true, 'in PASSING')!
+		} else if cast_kind(compiled.typ.typ) == .binary {
 			return sqlstate_42804('in PASSING', 'a type that is not a binary string',
 				compiled.typ.str())
 		}
@@ -117,24 +131,36 @@ fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApi
 		contains_agg = contains_agg || compiled.contains_agg
 	}
 
-	return CompiledJsonApiCommonSyntax{context, args, e.passing.map(it.name), contains_agg}
+	return CompiledJsonApiCommonSyntax{context, args, e.passing.map(it.format), e.passing.map(it.name), contains_agg}
 }
 
 // run is the values of the context item and the variables for the row. The
-// variables are not evaluated if the context item is NULL.
+// variables are not evaluated if the context item is NULL. A character string
+// is parsed before the path is evaluated, even if the path does not use it,
+// which is implementation-defined.
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 4
 fn (e CompiledJsonApiCommonSyntax) run(mut conn Connection, data Row, params map[string]Value) !JsonApiInput {
-	context := e.context.run(mut conn, data, params)!
+	mut context := e.context.run(mut conn, data, params)!
+	mut context_error := ?IError(none)
 	mut vars := map[string][][]u8{}
 	mut errors := map[string]IError{}
 	if !context.is_null {
+		if context.typ.typ != .is_json {
+			if root := json_input_root(context) {
+				context = new_json_value(json_encoding(root))
+			} else {
+				context_error = err
+			}
+		}
 		for i, arg in e.args {
 			value := arg.run(mut conn, data, params)!
-			vars[e.names[i]] = json_path_variable(mut conn, value) or {
+			vars[e.names[i]] = json_path_variable(mut conn, value, e.formats[i]) or {
 				errors[e.names[i]] = err
 				continue
 			}
 		}
 	}
 
-	return JsonApiInput{context, vars, errors}
+	return JsonApiInput{context, context_error, vars, errors}
 }

@@ -11,15 +11,16 @@ module vsql
 // ISO/IEC 9075-2:2023, 4.8, JSON types
 // ISO/IEC 9075-2:2023, 4.8.3, Operations involving JSON values
 
-// JsonParse is "JSON ( <string value expression> )". vsql does not support a
-// <JSON input clause> (FORMAT JSON) or a <JSON key uniqueness constraint>
-// (Feature T802) yet.
+// JsonParse is "JSON ( <string value expression> [ FORMAT JSON ] )". format is
+// true if FORMAT JSON is explicit. vsql does not support a <JSON key
+// uniqueness constraint> (Feature T802) yet.
 struct JsonParse {
-	e &ValueExpression
+	e      &ValueExpression
+	format bool
 }
 
 fn (e JsonParse) pstr(params map[string]Value) string {
-	return 'JSON(${e.e.pstr(params)})'
+	return 'JSON(${e.e.pstr(params)}${format_json(e.format)})'
 }
 
 // compile checks that the operand is a character string. vsql does not parse a
@@ -60,13 +61,19 @@ fn (e JsonParse) compile(mut c Compiler) !CompileResult {
 	}.fold()
 }
 
-// json_parse is a <JSON parse>, after the JSON.
+// json_parse is a <JSON parse>. FORMAT JSON is implicit, and an explicit
+// FORMAT JSON is flagged with T851.
+//
+// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, Syntax Rules, 2
+// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, Conformance Rules, 3
 fn (mut p Parser) json_parse() !JsonParse {
 	p.expect(token_json)!
 	p.expect(token_operator_left_paren)!
 	e := p.value_expression()!
+	format := p.json_input_clause()!
+	p.flag_if(format, 'T851')
 	p.expect(token_operator_right_paren)!
 	p.flag('T801')
 
-	return JsonParse{new_ref[ValueExpression](e)}
+	return JsonParse{new_ref[ValueExpression](e), format}
 }

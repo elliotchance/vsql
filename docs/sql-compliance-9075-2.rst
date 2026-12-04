@@ -1599,7 +1599,7 @@ Optional Features
    * - ❌ **T802**
      - **Enhanced JSON data type**
 
-   * - ❌ **T803**
+   * - ⭕ **T803**
      - **String-based JSON**
 
    * - ❌ **T811**
@@ -1635,7 +1635,7 @@ Optional Features
    * - ❌ **T827**
      - **JSON_TABLE: sibling NESTED COLUMNS clauses**
 
-   * - ⭕ **T828**
+   * - ✅ **T828**
      - **JSON_QUERY**
 
    * - ✅ **T829**
@@ -1674,7 +1674,7 @@ Optional Features
    * - ❌ **T840**
      - **Hex integer literals in SQL/JSON path language**
 
-   * - ❌ **T851**
+   * - ⭕ **T851**
      - **SQL/JSON: optional keywords for default syntax**
 
    * - ❌ **T860**

@@ -484,38 +484,38 @@
 10.11/CR/4               n/a          - - JSON aggregate functions (T811)
 10.11/CR/5               n/a          - - JSON aggregate functions (T811)
 # 10.12, <JSON input expression>
-10.12                    n/a          - - JSON (T811)
-10.12/SR/1               n/a          - - JSON (T811)
-10.12/SR/2               n/a          - - JSON (T811)
+10.12                    partial      vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql without a binary string or ENCODING, and a JSON_QUERY in PASSING is not FORMAT JSON
+10.12/SR/1               implemented  vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql
+10.12/SR/2               n/a          - - vsql has no implementation-defined JSON representation option
 10.12/SR/3               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql
-10.12/SR/4               n/a          - - JSON (T811)
-10.12/SR/4.a             n/a          - - JSON (T811)
-10.12/SR/4.b             n/a          - - JSON (T811)
+10.12/SR/4               missing      - - a JSON_QUERY that returns a character string in PASSING is a string, not JSON text (#2127)
+10.12/SR/4.a             missing      - - a JSON_QUERY that returns a character string in PASSING is a string, not JSON text (#2127)
+10.12/SR/4.b             n/a          - - vsql has no implementation-defined JSON representation option
 10.12/SR/5               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql
-10.12/SR/6               n/a          - - JSON (T811)
+10.12/SR/6               partial      vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql vsql does not parse a binary string yet
 10.12/SR/7               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql
-10.12/SR/8               n/a          - - JSON (T811)
-10.12/CR/1               n/a          - - JSON (T811)
-10.12/CR/2               n/a          - - JSON (T811)
-10.12/CR/3               n/a          - - JSON (T811)
+10.12/SR/8               implemented  vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql
+10.12/CR/1               implemented  vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql
+10.12/CR/2               implemented  vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql
+10.12/CR/3               implemented  vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql
 # 10.13, <JSON output clause>
-10.13                    partial      vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql only RETURNING JSON, without FORMAT (T803, T851)
-10.13/SR/1               n/a          - - JSON (T811)
+10.13                    partial      vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql only JSON and character string types, until vsql can encode JSON text in a binary string
+10.13/SR/1               implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 10.13/SR/2               implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
-10.13/SR/2.a             n/a          - - JSON (T811)
-10.13/SR/2.b             n/a          - - JSON (T811)
-10.13/SR/3               n/a          - - JSON (T811)
-10.13/SR/4               n/a          - - JSON (T811)
+10.13/SR/2.a             implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+10.13/SR/2.b             missing      - - vsql does not encode JSON text in a binary string yet (#2126)
+10.13/SR/3               implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+10.13/SR/4               n/a          - - vsql has no implementation-defined JSON representation option
 10.13/CR/1               implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
-10.13/CR/2               n/a          - - JSON (T811)
-10.13/CR/3               n/a          - - JSON (T811)
+10.13/CR/2               implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
+10.13/CR/3               implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 # 10.14, <JSON API common syntax>
-10.14                    partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql no PASSING (T823), FORMAT JSON (T851) or character strings (T803)
-10.14/SR/1               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql only a JSON, not a character string (T803)
+10.14                    partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql no binary strings (they need ENCODING, T851)
+10.14/SR/1               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql not a binary string
 10.14/SR/2               container    - -
 10.14/SR/2.a             implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql
 10.14/SR/2.b             n/a          - - JSON_TABLE (T821)
-10.14/SR/3               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql no PASSING (T823), FORMAT JSON (T851) or character strings (T803)
+10.14/SR/3               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql
 10.14/SR/4               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql
-10.14/SR/5               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql no FORMAT JSON (T851) or character strings (T803)
+10.14/SR/5               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql
 10.14/CR/1               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql

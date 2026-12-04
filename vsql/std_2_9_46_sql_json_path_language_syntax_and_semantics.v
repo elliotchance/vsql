@@ -545,11 +545,12 @@ fn (n JsonPathNode) eval_arithmetic(env JsonPathEnv, last int) ![][]u8 {
 }
 
 // json_path_variable is the SQL/JSON sequence of the value of a variable of the
-// PASSING clause:
+// PASSING clause. format is true if it has a FORMAT JSON:
 //
 // - A JSON is its SQL/JSON item. A JSON has FORMAT JSON when it does not
-//   specify a <JSON input clause> (10.12, Syntax Rules, 5), and a NULL JSON is
-//   the empty sequence.
+//   specify a <JSON input clause> (10.12, Syntax Rules, 5).
+// - A character string with FORMAT JSON is JSON text, which is parsed.
+// - A NULL with FORMAT JSON is the empty sequence.
 // - Another NULL is the SQL/JSON null.
 // - A character string, a number or a BOOLEAN is the SQL/JSON scalar with the
 //   same value.
@@ -562,13 +563,13 @@ fn (n JsonPathNode) eval_arithmetic(env JsonPathEnv, last int) ![][]u8 {
 // T835).
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.b
-fn json_path_variable(mut conn Connection, v Value) ![][]u8 {
-	// - GR 11.b.i.1.A and 11.b.i.1.B
-	if v.typ.typ == .is_json {
+fn json_path_variable(mut conn Connection, v Value, format bool) ![][]u8 {
+	// - GR 11.b.i.1
+	if format || v.typ.typ == .is_json {
 		if v.is_null {
 			return [][]u8{}
 		}
-		return [jsonb_root(v.string_value())]
+		return [json_input_root(v)!]
 	}
 
 	// - GR 11.b.ii.2

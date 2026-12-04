@@ -82,6 +82,18 @@ import arrays
 // - V011-02: SHOW VIEWS with LIKE.
 // - V011-03: SHOW VIEWS with IN.
 //
+// V012: SHOW CREATE SCHEMA.
+// - V012-01: SHOW CREATE SCHEMA.
+//
+// V013: SHOW CREATE SEQUENCE.
+// - V013-01: SHOW CREATE SEQUENCE.
+//
+// V014: SHOW CREATE TABLE.
+// - V014-01: SHOW CREATE TABLE.
+//
+// V015: SHOW CREATE VIEW.
+// - V015-01: SHOW CREATE VIEW.
+//
 // V101: CREATE SCHEMA.
 // - V101-01: CREATE SCHEMA IF NOT EXISTS.
 //
@@ -414,6 +426,10 @@ const vsql_show_tables_in = 'V010-03'
 const vsql_show_views = 'V011-01'
 const vsql_show_views_like = 'V011-02'
 const vsql_show_views_in = 'V011-03'
+const vsql_show_create_schema = 'V012-01'
+const vsql_show_create_sequence = 'V013-01'
+const vsql_show_create_table = 'V014-01'
+const vsql_show_create_view = 'V015-01'
 const vsql_create_schema_if_not_exists = 'V101-01'
 const vsql_drop_schema_if_exists = 'V102-01'
 const vsql_create_table_if_not_exists = 'V103-01'

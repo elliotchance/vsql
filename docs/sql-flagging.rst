@@ -204,6 +204,30 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V011-03``
      - ``SHOW VIEWS`` with ``IN`` (see :ref:`show:SHOW VIEWS`).
 
+   * - ``V012``
+     - ``SHOW CREATE SCHEMA``.
+
+   * - ``V012-01``
+     - ``SHOW CREATE SCHEMA`` (see :ref:`show:SHOW CREATE SCHEMA`).
+
+   * - ``V013``
+     - ``SHOW CREATE SEQUENCE``.
+
+   * - ``V013-01``
+     - ``SHOW CREATE SEQUENCE`` (see :ref:`show:SHOW CREATE SEQUENCE`).
+
+   * - ``V014``
+     - ``SHOW CREATE TABLE``.
+
+   * - ``V014-01``
+     - ``SHOW CREATE TABLE`` (see :ref:`show:SHOW CREATE TABLE`).
+
+   * - ``V015``
+     - ``SHOW CREATE VIEW``.
+
+   * - ``V015-01``
+     - ``SHOW CREATE VIEW`` (see :ref:`show:SHOW CREATE VIEW`).
+
    * - ``V101``
      - ``CREATE SCHEMA``.
 

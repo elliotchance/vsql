@@ -955,6 +955,7 @@ DumpOptions
       	data_only bool
       	schema_only bool
       	no_schema bool
+      	// ... private fields
       }
 
    :vtype:`DumpOptions` are the options for :vfunc:`Connection.dump`.

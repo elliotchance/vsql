@@ -9,6 +9,10 @@ import io
 // DumpOptions are the options for Connection.dump.
 @[params]
 pub struct DumpOptions {
+	// only_schema only writes this schema, which can be in any catalog (see
+	// ShowCreateStatement). It is not public, because include does this for
+	// the users of dump.
+	only_schema Identifier
 pub:
 	// create_public_schema includes CREATE SCHEMA "PUBLIC". dump does
 	// not include it by default, because every catalog already has it.
@@ -231,9 +235,15 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	if options.no_schema && options.create_public_schema {
 		return error('no_schema and create_public_schema cannot be used together')
 	}
-	mut catalog := conn.catalog()
+	only_schema := options.only_schema.schema_name
+	mut catalog := if only_schema == '' {
+		conn.catalog()
+	} else {
+		conn.catalog_for(options.only_schema)
+	}
 	// Virtual schemas and tables are not in the output.
-	mut schemas := catalog.schemas()!.filter(!it.is_virtual)
+	mut schemas := catalog.schemas()!.filter(!it.is_virtual
+		&& (only_schema == '' || it.name == only_schema))
 
 	for pattern in options.include {
 		schema_name := pattern.to_upper().all_before('.')

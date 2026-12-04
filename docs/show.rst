@@ -5,7 +5,8 @@ SHOW
 schema, such as its tables. Each subcommand of ``SHOW`` is a short way to write
 a query of the :doc:`INFORMATION_SCHEMA <information-schema>` (or the
 :doc:`VSQL schema <vsql-schema>`), so its rows are the same as the rows of that
-query.
+query. ``SHOW CREATE`` is different: it returns the SQL of one object (see
+`SHOW CREATE TABLE`_, for example).
 
 .. contents::
    :local:
@@ -15,6 +16,10 @@ Syntax
 
 .. code-block:: text
 
+  SHOW CREATE SCHEMA <schema name>
+  SHOW CREATE SEQUENCE <sequence name>
+  SHOW CREATE TABLE <table name>
+  SHOW CREATE VIEW <view name>
   SHOW FUNCTIONS [ LIKE <pattern> ]
   SHOW SCHEMAS [ LIKE <pattern> ]
   SHOW SEQUENCES [ IN <schema> ] [ LIKE <pattern> ]
@@ -47,13 +52,116 @@ as this query:
      AND table_name ILIKE 'a%'
    ORDER BY table_name
 
-A ``SHOW`` is a query, so it can be prepared, and :doc:`explain` shows the plan
-of its query.
+A ``SHOW`` (other than ``SHOW CREATE``) is a query, so it can be prepared, and
+:doc:`explain` shows the plan of its query.
 
 ``SHOW`` is a vsql extension, not standard SQL. Each subcommand has its own
 Feature ID (see :doc:`sql-flagging`): ``VXXX-01`` is the subcommand,
 ``VXXX-02`` is ``LIKE`` and ``VXXX-03`` is ``IN``. The features of its query
 aren't flagged, because the statement doesn't have the query in it.
+
+``SHOW CREATE`` returns one row with a ``DEFINITION`` column, which is the SQL
+that creates the object again. vsql builds the SQL from the object as it is
+now, the same way as :doc:`vsql out <cli-out>`. So it means the same as the
+statement that created the object, but the layout can be different, the names
+are quoted and have their schema, and values that were left out (such as the
+defaults of a sequence) are there. The ``INFORMATION_SCHEMA`` and ``VSQL``
+schemas, and their views, aren't in the database, so they can't be shown.
+``SHOW CREATE`` isn't a query, so it can't be explained. Each kind of object
+has its own Feature ID.
+
+SHOW CREATE SCHEMA
+------------------
+
+.. code-block:: text
+
+  SHOW CREATE SCHEMA <schema name>
+
+``SHOW CREATE SCHEMA`` is the ``CREATE SCHEMA``, and then all of the objects
+in the schema, in an order that can be run. It's the same as ``vsql out`` of
+only that schema, without the rows and the empty lines.
+
+It's flagged as ``V012-01``.
+
+.. code-block:: sql
+
+   CREATE SCHEMA s1;
+   CREATE TABLE s1.t1 (x INT);
+
+   SHOW CREATE SCHEMA s1;
+   -- DEFINITION: CREATE SCHEMA "S1";
+   -- CREATE TABLE "S1"."T1" (
+   --   "X" INTEGER
+   -- );
+
+SHOW CREATE SEQUENCE
+--------------------
+
+.. code-block:: text
+
+  SHOW CREATE SEQUENCE <sequence name>
+
+``SHOW CREATE SEQUENCE`` is the ``CREATE SEQUENCE``. It doesn't have the
+current value of the sequence.
+
+It's flagged as ``V013-01``.
+
+.. code-block:: sql
+
+   CREATE SEQUENCE seq1 START WITH 10 INCREMENT BY 5;
+
+   SHOW CREATE SEQUENCE seq1;
+   -- DEFINITION: CREATE SEQUENCE "PUBLIC"."SEQ1" START WITH 10 INCREMENT BY 5;
+
+SHOW CREATE TABLE
+-----------------
+
+.. code-block:: text
+
+  SHOW CREATE TABLE <table name>
+
+``SHOW CREATE TABLE`` is the ``CREATE TABLE``, with all of its constraints and
+``FOREIGN KEY``\ s, and then a ``CREATE INDEX`` for each of its indexes. The
+index of a ``UNIQUE`` or ``PRIMARY KEY`` constraint isn't there, because the
+constraint creates it.
+
+It's flagged as ``V014-01``.
+
+.. code-block:: sql
+
+   CREATE TABLE albums (
+     id INT PRIMARY KEY,
+     title VARCHAR(100) DEFAULT 'untitled'
+   );
+   CREATE INDEX albums_title ON albums (title);
+
+   SHOW CREATE TABLE albums;
+   -- DEFINITION: CREATE TABLE "PUBLIC"."ALBUMS" (
+   --   "ID" INTEGER NOT NULL,
+   --   "TITLE" CHARACTER VARYING(100) DEFAULT 'untitled',
+   --   PRIMARY KEY ("ID")
+   -- );
+   -- CREATE INDEX "ALBUMS_TITLE" ON "PUBLIC"."ALBUMS" ("TITLE");
+
+SHOW CREATE VIEW
+----------------
+
+.. code-block:: text
+
+  SHOW CREATE VIEW <view name>
+
+``SHOW CREATE VIEW`` is the ``CREATE VIEW``. The query of the view is the same
+text as it was written.
+
+It's flagged as ``V015-01``.
+
+.. code-block:: sql
+
+   CREATE TABLE t1 (x INT);
+   CREATE VIEW v1 (a) AS SELECT x * 2 FROM t1 WHERE x > 1;
+
+   SHOW CREATE VIEW v1;
+   -- DEFINITION: CREATE VIEW "PUBLIC"."V1" ("A") AS SELECT x * 2 FROM t1 WHERE x > 1;
 
 SHOW FUNCTIONS
 --------------

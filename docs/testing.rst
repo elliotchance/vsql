@@ -1295,8 +1295,9 @@ Linux, macOS and Windows, each on x86-64 and ARM64, with V master:
   ``make check-vernacular``,
   ``make clean-docs docs`` (warnings are errors, and
   ``docs/v-api.rst`` and ``docs/libvsql.h.rst`` must not
-  change), ``make app-test`` and
-  ``make zig-example`` (with the Zig release that the example is written for).
+  change), ``make app-test`` (except on a pull request whose base isn't
+  ``main``) and ``make zig-example`` (with the Zig release that the example is
+  written for).
 - **Windows** on ARM64 builds V and everything else with llvm-mingw's native
   toolchain.
 

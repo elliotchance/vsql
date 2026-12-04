@@ -299,11 +299,6 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context="Stats for nerds" \
             -f description="$description" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null
 
-      # The tests for "vsql app" drive it in a headless Chromium (see
-      # docs/testing.rst). The page is the same everywhere, so they only run
-      # here. They use the Google Chrome that's already on the runner, rather
-      # than "playwright install --with-deps chromium", which needs apt and
-      # fails whenever the Ubuntu mirrors can't be reached.
       # Runs the Zig example (see docs/language-zig.rst). Zig isn't on the
       # runner, so the release that the example is written for is downloaded,
       # and its checksum (from https://ziglang.org/download/index.json) is
@@ -316,8 +311,18 @@ jobs:
           tar xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
           make zig-example ZIG="$RUNNER_TEMP/zig-x86_64-linux-0.17.1/zig"
 
+      # The tests for "vsql app" drive it in a headless Chromium (see
+      # docs/testing.rst). The page is the same everywhere, so they only run
+      # here. They use the Google Chrome that's already on the runner, rather
+      # than "playwright install --with-deps chromium", which needs apt and
+      # fails whenever the Ubuntu mirrors can't be reached.
+      #
+      # They're skipped for a pull request whose base isn't main (such as one
+      # that's stacked on another pull request), because they're slow and the
+      # app is tested again when the pull request's base becomes main. They
+      # always run for a tag.
       - name: Run app tests
-        if: matrix.arch == 'x86-64'
+        if: matrix.arch == 'x86-64' && (github.event_name != 'pull_request' || github.base_ref == 'main')
         run: |
           python3 -m venv "$RUNNER_TEMP/app-venv"
           . "$RUNNER_TEMP/app-venv/bin/activate"

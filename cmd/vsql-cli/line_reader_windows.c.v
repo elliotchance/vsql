@@ -15,3 +15,6 @@ fn (mut t Terminal) read_line(prompt string) !string {
 fn (mut t Terminal) add_history(entry string) {}
 
 fn (mut t Terminal) close() {}
+
+// restore_terminal does nothing, because vsql does not change the console.
+fn restore_terminal() {}

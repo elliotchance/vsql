@@ -230,6 +230,17 @@ pub fn (mut a Agent) connect_default() ! {
 	a.current = a.default_connection
 }
 
+// cancel asks the statement that runs on the current SQL-connection to stop
+// (see Connection.cancel), and returns true if there was one. You can call it
+// from another thread, or from a signal handler, while direct runs.
+pub fn (a &Agent) cancel() bool {
+	if a.current == unsafe { nil } {
+		return false
+	}
+
+	return a.current.cancel()
+}
+
 // parse_connection_statement returns the statement if sql_stmt is one
 // connection statement that ends with a semicolon.
 fn parse_connection_statement(sql_stmt string) ?Stmt {

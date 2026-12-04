@@ -86,24 +86,24 @@
 8.2/GR/9                 n/a          - - reference types (S041)
 8.2/GR/10                implemented  vsql/std_2_8_2_comparison_predicate.v,vsql/row.v tests/std_2_8_2_json_comparison.sql
 8.2/GR/10.a              implemented  vsql/std_2_8_2_comparison_predicate.v,vsql/row.v tests/std_2_8_2_json_comparison.sql
-8.2/GR/10.b              n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.i            n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.ii           n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.iii          n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.iv           n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.v            n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.vi           n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.vii          n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.viii         n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.viii.1       n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.viii.2       n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.viii.3       n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.viii.4       n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.viii.5       n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.ix           n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.ix.1         n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.ix.2         n/a          - - JSON in ordering operations (T881)
-8.2/GR/10.b.x            n/a          - - JSON in ordering operations (T881)
+8.2/GR/10.b              implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
+8.2/GR/10.b.i            implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
+8.2/GR/10.b.ii           implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
+8.2/GR/10.b.iii          implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
+8.2/GR/10.b.iv           impl-defined vsql/row.v tests/std_2_9_14_json_ordering.sql strings, then numbers, then Booleans
+8.2/GR/10.b.v            implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
+8.2/GR/10.b.vi           implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
+8.2/GR/10.b.vii          implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
+8.2/GR/10.b.viii         n/a          - - no SQL/JSON datetimes yet
+8.2/GR/10.b.viii.1       n/a          - - no SQL/JSON datetimes yet
+8.2/GR/10.b.viii.2       n/a          - - no SQL/JSON datetimes yet
+8.2/GR/10.b.viii.3       n/a          - - no SQL/JSON datetimes yet
+8.2/GR/10.b.viii.4       n/a          - - no SQL/JSON datetimes yet
+8.2/GR/10.b.viii.5       n/a          - - no SQL/JSON datetimes yet
+8.2/GR/10.b.ix           implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
+8.2/GR/10.b.ix.1         implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql compares all elements of the shorter array, as in 4.8.2 (i < CX would not be an order)
+8.2/GR/10.b.ix.2         implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
+8.2/GR/10.b.x            impl-defined vsql/row.v tests/std_2_9_14_json_ordering.sql sorted members compared in order, like arrays
 # 8.3, <between predicate>
 8.3                      implemented  vsql/std_2_8_3_between_predicate.v tests/std_2_8_3_between.sql
 8.3/SR/1                 implemented  vsql/std_2_8_3_between_predicate.v tests/std_2_8_3_between.sql

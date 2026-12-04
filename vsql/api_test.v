@@ -1318,6 +1318,37 @@ fn test_view_raises_write_version() ! {
 	assert result.rows.map(it.get_string('Y')!) == ['10', '20']
 }
 
+// The first index with a JSON column raises the Read Version and the Write
+// Version, because an older version writes a different key for a JSON. A
+// PRIMARY KEY does not need an index.
+fn test_json_index_raises_file_format_version() ! {
+	path := os.join_path(os.temp_dir(), 'vsql-sql-test-json-index-${os.getpid()}.vsql')
+	defer {
+		os.rm(path) or {}
+		os.rm(session_path(path)) or {}
+		os.rm(path + '.wal') or {}
+	}
+
+	mut db := open(path)!
+	db.query('CREATE TABLE t (a INT, j JSON PRIMARY KEY)')!
+	db.query('CREATE INDEX i ON t (a)')!
+	db.close()
+	mut file := os.open(path)!
+	mut header := read_header(mut file)!
+	file.close()
+	assert header.read_version == json_file_format_version
+		&& header.write_version == json_file_format_version
+
+	db = open(path)!
+	db.query('CREATE INDEX k ON t (a, j)')!
+	db.close()
+	file = os.open(path)!
+	header = read_header(mut file)!
+	file.close()
+	assert header.read_version == json_index_file_format_version
+		&& header.write_version == json_index_file_format_version
+}
+
 // The first table with a JSON column raises the Read Version and the Write
 // Version, because an older version cannot read its values. The test reads the
 // values from the file again.

@@ -63,7 +63,7 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !CompileResult {
 	}
 	for pair in pairs {
 		c.check_comparison(pair[0].typ, pair[1].typ, pair[0].null_parameter
-			|| pair[1].null_parameter)!
+			|| pair[1].null_parameter, false)!
 	}
 
 	return CompileResult{

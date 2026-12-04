@@ -34,7 +34,7 @@ fn (e MatchPredicate) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 8.13, <match predicate>, Syntax Rules, 1 and 2
 fn (e MatchPredicate) compile(mut c Compiler) !CompileResult {
 	mut compiled_expr := e.expr.compile_fields(mut c)!
-	plan := plan_compared_subquery(mut c, e.subquery, mut compiled_expr)!
+	plan := plan_compared_subquery(mut c, e.subquery, mut compiled_expr, true)!
 
 	return CompileResult{
 		run:          fn [e, compiled_expr, plan] (mut conn Connection, data Row, params map[string]Value) !Value {

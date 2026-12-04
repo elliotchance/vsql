@@ -11,6 +11,11 @@ import time
 // a row. See "Compatibility" in the "File Format" docs.
 const index_file_format_version = u16(2)
 
+// json_index_file_format_version is the Read Version and the Write Version
+// that the first index with a JSON column sets in the header (see
+// Storage.create_index).
+const json_index_file_format_version = u16(7)
+
 // An Index is a copy of the values of some columns of a table, with the row ID
 // of each row. The copy is in the order of those values. It is stored as an
 // index object (the definition) and an index entry object for each row. See
@@ -370,6 +375,22 @@ fn (mut f Storage) create_index(definition Index, t Table, check_unique bool) ! 
 	// dropped.
 	if f.header.write_version < index_file_format_version {
 		f.header.write_version = index_file_format_version
+	}
+
+	// An older version cannot read the key of a JSON (see write_key_json) in
+	// an index, but it can parse the definition of the index. Thus, the first
+	// index that has a JSON column raises the Read Version and the Write
+	// Version. The index of a UNIQUE constraint also does this, but it does not
+	// need to, because an older version rejects the definition of its table.
+	for column in definition.columns {
+		if t.column(column.name)!.typ.typ == .is_json {
+			if f.header.read_version < json_index_file_format_version {
+				f.header.read_version = json_index_file_format_version
+			}
+			if f.header.write_version < json_index_file_format_version {
+				f.header.write_version = json_index_file_format_version
+			}
+		}
 	}
 
 	f.check_concurrent_name(`N`, definition.name)!
@@ -772,13 +793,11 @@ fn (stmt CreateIndexStatement) create(mut conn Connection) !(bool, bool, time.Du
 
 	mut seen := map[string]bool{}
 	for column in stmt.columns {
-		// A large object has no order, so it cannot be in an index. vsql does
-		// not support JSON in an ordering operation (Feature T881).
+		// A large object has no order, so it cannot be in an index.
 		//
 		// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 3
-		// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Conformance Rules, 2
 		typ := table.column(column.name)!.typ
-		if typ.typ in [.is_clob, .is_blob, .is_json] {
+		if typ.typ in [.is_clob, .is_blob] {
 			return sqlstate_42601('column ${requote_identifier(column.name)} in index ${name} cannot be a ${typ.typ}')
 		}
 		if column.name in seen {

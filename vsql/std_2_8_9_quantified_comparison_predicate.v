@@ -22,25 +22,28 @@ fn (e QuantifiedComparisonPredicate) pstr(params map[string]Value) string {
 
 // plan_compared_subquery plans a subquery whose rows are compared with expr,
 // which is a row or a single value (see compile_fields).
-fn plan_compared_subquery(mut c Compiler, subquery Subquery, mut expr []CompileResult) !SubqueryPlan {
+fn plan_compared_subquery(mut c Compiler, subquery Subquery, mut expr []CompileResult, equality bool) !SubqueryPlan {
 	plan := subquery.plan_row(mut c, expr.len)!
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxii and 5.a.xxiii
 	expr = c.with_field_types(expr, plan.plan.columns().map(it.typ))
 	c.check_row_comparison(expr.map(it.typ), plan.plan.columns().map(it.typ), null_parameters(expr,
-		[]))!
+		[]), equality)!
 
 	return plan
 }
 
 fn (e QuantifiedComparisonPredicate) compile(mut c Compiler) !CompileResult {
 	mut compiled_expr := e.expr.compile_fields(mut c)!
-	plan := plan_compared_subquery(mut c, e.subquery, mut compiled_expr)!
+	plan := plan_compared_subquery(mut c, e.subquery, mut compiled_expr, e.op in [
+		.equal,
+		.not_equal,
+	])!
 	mut types := compiled_expr.map(it.typ)
 	for column in plan.plan.columns() {
 		types << column.typ
 	}
-	e.op.check_ordering_operands(types)!
+	e.op.check_ordering_operands(mut c.conn, types)!
 
 	return CompileResult{
 		run:          fn [e, compiled_expr, plan] (mut conn Connection, data Row, params map[string]Value) !Value {

@@ -44,13 +44,13 @@ fn (e InPredicate) compile(mut c Compiler) !CompileResult {
 	compiled_values := rows[1..]
 	for compiled in compiled_values {
 		c.check_row_comparison(compiled_expr.map(it.typ), compiled.map(it.typ), null_parameters(compiled_expr,
-			compiled))!
+			compiled), true)!
 		contains_agg = contains_agg || compiled.any(it.contains_agg)
 	}
 
 	mut plan := ?SubqueryPlan(none)
 	if subquery := e.subquery {
-		subquery_plan := plan_compared_subquery(mut c, subquery, mut compiled_expr)!
+		subquery_plan := plan_compared_subquery(mut c, subquery, mut compiled_expr, true)!
 		contains_agg = contains_agg || subquery_plan.contains_agg
 		plan = subquery_plan
 	}

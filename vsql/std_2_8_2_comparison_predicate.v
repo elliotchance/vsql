@@ -29,12 +29,12 @@ enum ComparisonOperator {
 // is a large object.
 //
 // ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 1.a, 1.b, 2.a and 2.b
-fn (op ComparisonOperator) check_ordering_operands(types []Type) ! {
+fn (op ComparisonOperator) check_ordering_operands(mut conn Connection, types []Type) ! {
 	if op in [.equal, .not_equal] {
 		return
 	}
 	for typ in types {
-		check_ordering_operand(typ, 'operand of ${op}')!
+		check_ordering_operand(mut conn, typ, 'operand of ${op}')!
 	}
 }
 
@@ -136,16 +136,17 @@ fn (e ComparisonPredicate) pstr(params map[string]Value) string {
 // predicands (see compile_fields), from their types (see check_comparison).
 // They must have the same number of fields. null_parameter tells, for each
 // pair, if it has a dynamic parameter with the value NULL (see
-// null_parameters).
+// null_parameters). equality is true for an equality operation (see
+// check_comparison).
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, Syntax Rules, 1 and 3
-fn (mut c Compiler) check_row_comparison(left []Type, right []Type, null_parameter []bool) ! {
+fn (mut c Compiler) check_row_comparison(left []Type, right []Type, null_parameter []bool, equality bool) ! {
 	if left.len != right.len {
 		return sqlstate_42601('cannot compare a row of degree ${left.len} with a row of degree ${right.len}')
 	}
 
 	for i, typ in left {
-		c.check_comparison(typ, right[i], null_parameter[i])!
+		c.check_comparison(typ, right[i], null_parameter[i], equality)!
 	}
 }
 
@@ -210,9 +211,9 @@ fn (e ComparisonPredicate) compile_comparison(mut c Compiler, retrospective bool
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxi
 	compiled_left, compiled_right = c.with_pair_types(compiled_left, compiled_right, same_type)
-	e.op.check_ordering_operands([compiled_left.typ, compiled_right.typ])!
+	e.op.check_ordering_operands(mut c.conn, [compiled_left.typ, compiled_right.typ])!
 	c.check_comparison(compiled_left.typ, compiled_right.typ, compiled_left.null_parameter
-		|| compiled_right.null_parameter)!
+		|| compiled_right.null_parameter, e.op in [.equal, .not_equal])!
 
 	return CompileResult{
 		run:          fn [e, compiled_left, compiled_right] (mut conn Connection, data Row, params map[string]Value) !Value {
@@ -233,8 +234,9 @@ fn (e ComparisonPredicate) compile_row_comparison(mut c Compiler) !CompileResult
 	left, right := typed[0], typed[1]
 	mut types := left.map(it.typ)
 	types << right.map(it.typ)
-	e.op.check_ordering_operands(types)!
-	c.check_row_comparison(left.map(it.typ), right.map(it.typ), null_parameters(left, right))!
+	e.op.check_ordering_operands(mut c.conn, types)!
+	c.check_row_comparison(left.map(it.typ), right.map(it.typ), null_parameters(left, right),
+		e.op in [.equal, .not_equal])!
 
 	return CompileResult{
 		run:          fn [e, left, right] (mut conn Connection, data Row, params map[string]Value) !Value {

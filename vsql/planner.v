@@ -1236,7 +1236,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 			//
 			// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
 			compiled := spec.expr.compile(mut c)!
-			check_ordering_operand(compiled.typ, '${spec.expr.pstr(params)} in ORDER BY')!
+			check_ordering_operand(mut conn, compiled.typ, '${spec.expr.pstr(params)} in ORDER BY')!
 			if compiled.contains_agg
 				&& !(stmt.body is QuerySpecification && plan.operations.any(it is GroupOperation)) {
 				return sqlstate_42601('an aggregate function cannot be used in ORDER BY unless the query is grouped')

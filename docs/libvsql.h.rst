@@ -4329,8 +4329,7 @@ fails with that error.
 
 There is a ``VSQL_COLUMN_*`` macro for each ``VSQL_RETURN_*`` macro (see
 Custom function macros), with the same name and C type, other than
-:c:macro:`VSQL_RETURN_INTERVAL` and :c:macro:`VSQL_RETURN_ERROR`. It sets column N (the first
-column is 1) to Value:
+:c:macro:`VSQL_RETURN_ERROR`. It sets column N (the first column is 1) to Value:
 
 .. list-table::
    :widths: auto
@@ -4377,6 +4376,8 @@ column is 1) to Value:
      - Value, a null terminated string, such as "2026-11-28 10:20:30"
    * - :c:macro:`VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE`\ (N, Value)
      - Value, a null terminated string, such as "2026-11-28 10:20:30-08:00"
+   * - :c:macro:`VSQL_COLUMN_INTERVAL`\ (N, Value)
+     - Value, a null terminated string, such as "1-2" or "INTERVAL '1-2' YEAR TO MONTH"
    * - :c:macro:`VSQL_COLUMN_NULL`\ (N)
      - NULL
 
@@ -4510,6 +4511,9 @@ For a batch, the C function checks Batch::
 
 
 .. c:macro:: VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE(N, Value)
+
+
+.. c:macro:: VSQL_COLUMN_INTERVAL(N, Value)
 
 
 

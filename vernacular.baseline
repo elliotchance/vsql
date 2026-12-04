@@ -26,7 +26,7 @@ libvsql/libvsql.h: STE 6.3: descriptive sentence has 38 words (max 25)
 libvsql/libvsql.h: STE 6.6: paragraph has 7 sentences (max 6)
 libvsql/libvsql.h: STE 6.3: descriptive sentence has 148 words (max 25)
 libvsql/libvsql.h: STE 6.3: descriptive sentence has 181 words (max 25)
-libvsql/libvsql.h: STE 6.3: descriptive sentence has 161 words (max 25)
+libvsql/libvsql.h: STE 6.3: descriptive sentence has 173 words (max 25)
 
 # An SQL key word in capitals (MODIFIES SQL DATA) is read as a word.
 libvsql/libvsql.h: STE 1.1: "MODIFIES" is not approved (use "CHANGES")

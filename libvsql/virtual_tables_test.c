@@ -171,6 +171,8 @@ static VSQL_TABLE(all_types) {
   VSQL_COLUMN_TIME_WITH_TIME_ZONE(18, "10:20:30+05:30");
   VSQL_COLUMN_TIMESTAMP(19, "2026-11-28 10:20:30.123456");
   VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE(20, "2026-11-28 10:20:30-08:00");
+  VSQL_COLUMN_INTERVAL(21, "1-2");
+  VSQL_COLUMN_INTERVAL(22, "INTERVAL '3 04:05:06.5' DAY TO SECOND");
   VSQL_ADD_ROW();
 
   VSQL_COLUMN_BOOLEAN(9, 0);
@@ -189,7 +191,8 @@ UTEST_F(db, virtual_table_types) {
           "i BOOLEAN, j CHARACTER(3), k VARCHAR(5), l CLOB(10), m BINARY(2), "
           "n VARBINARY(4), o BLOB(4), p DATE, q TIME(1), "
           "r TIME(0) WITH TIME ZONE, s TIMESTAMP(6), "
-          "t TIMESTAMP(0) WITH TIME ZONE)",
+          "t TIMESTAMP(0) WITH TIME ZONE, u INTERVAL YEAR TO MONTH, "
+          "v INTERVAL DAY TO SECOND(1))",
           all_types),
       SQL_SUCCESS);
 
@@ -225,6 +228,14 @@ UTEST_F(db, virtual_table_types) {
   EXPECT_STREQ(column(utest_fixture->stmt,
                       "SELECT p, q, r, s, t FROM all_types WHERE i", 5),
                "TIMESTAMP '2026-11-28 10:20:30-08:00'");
+
+  /* An interval is a string with or without its literal. */
+  EXPECT_STREQ(column(utest_fixture->stmt,
+                      "SELECT CAST(u AS VARCHAR(50)) || ' ' || "
+                      "CAST(v AS VARCHAR(50)) FROM all_types WHERE i",
+                      1),
+               "INTERVAL '1-02' YEAR(2) TO MONTH "
+               "INTERVAL '3 04:05:06.5' DAY(2) TO SECOND(1)");
 }
 
 /* An error from the C function fails the statement that reads the table. */

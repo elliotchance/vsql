@@ -110,20 +110,20 @@ ROLLBACK WORK;
 /* flags */
 EXPLAIN VALUES 1;
 -- flags: F641, F661, V001-01
--- EXPLAIN: VALUES (COL1 INTEGER) = ROW(1)
+-- STEP: 1 DESCRIPTION: VALUES (COL1 INTEGER) = ROW(1)
 
 /* extensions V001-02 */
 /* flags */
 EXPLAIN DELETE FROM t WHERE x = 1;
 -- flags: V001-02
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER NOT NULL, Y CHARACTER VARYING(10), B BOOLEAN, D DATE)
--- EXPLAIN: WHERE X = 1
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 1
 
 /* extensions V001-03 */
 /* flags */
 EXPLAIN UPDATE t SET x = 2;
 -- flags: V001-03
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER NOT NULL, Y CHARACTER VARYING(10), B BOOLEAN, D DATE)
+-- STEP: 1 DESCRIPTION: Read all of T
 
 /* flags */
 EXPLAIN COMMIT;

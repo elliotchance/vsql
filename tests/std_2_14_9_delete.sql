@@ -57,6 +57,6 @@ SELECT * FROM PrimaryProduct;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
 -- msg: INSERT 1
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.PRIMARYPRODUCT (ID INTEGER NOT NULL) RANGE ID = 1
+-- STEP: 1 DESCRIPTION: Read PRIMARYPRODUCT by its primary key: ID = 1
 -- msg: DELETE 1
 -- ID: 2

@@ -128,8 +128,8 @@ SELECT w.y, * FROM w WHERE w.x = 1;
 /* include t */
 /* extensions V001-01 V204-01 */
 EXPLAIN SELECT 1 AS o, * FROM t;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER NOT NULL, Y CHARACTER VARYING(10))
--- EXPLAIN: EXPR (O INTEGER, ":memory:".PUBLIC.T.X INTEGER NOT NULL, ":memory:".PUBLIC.T.Y CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate O, X, Y from step 1
 
 -- # A * still needs a FROM.
 SELECT 1, *;

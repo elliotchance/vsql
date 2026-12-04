@@ -90,9 +90,9 @@ EXPLAIN SELECT * FROM t WHERE (a, b) MATCH UNIQUE FULL (SELECT a, b FROM t);
 -- A: 2 COL2: yes
 -- A: 3 COL2: no
 -- A: 3 COL2: no
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (A INTEGER, B INTEGER)
--- EXPLAIN: WHERE ROW(A, B) MATCH UNIQUE FULL (SELECT A, B FROM T)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.A INTEGER, ":memory:".PUBLIC.T.B INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ROW(A, B) MATCH UNIQUE FULL (SELECT A, B FROM T)
+-- STEP: 3 DESCRIPTION: Calculate A, B from step 2
 
 -- # The match predicate needs F741.
 /* flags */

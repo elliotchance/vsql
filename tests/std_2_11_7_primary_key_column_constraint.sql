@@ -10,8 +10,8 @@ SELECT * FROM t;
 -- msg: INSERT 1
 -- error 23505: violates unique constraint: PRIMARY KEY on ":memory:".PUBLIC.T
 -- error 23502: violates non-null constraint: column ID
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X INTEGER) RANGE ID = 1
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = 1
+-- STEP: 2 DESCRIPTION: Calculate ID, X from step 1
 -- ID: 1 X: 10
 
 -- # NOT NULL can also be given, before or after PRIMARY KEY, though it's

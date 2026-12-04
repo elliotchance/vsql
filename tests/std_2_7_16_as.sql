@@ -6,16 +6,16 @@ INSERT INTO t1 (x) VALUES (0);
 -- # an unquoted name is folded to upper case and a quoted one keeps its case.
 /* extensions V001-01 */
 EXPLAIN SELECT 1 AS bob FROM t1;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T1 (X INTEGER)
--- EXPLAIN: EXPR (BOB INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate BOB from step 1
 
 SELECT 1 AS bob FROM t1;
 -- BOB: 1
 
 /* extensions V001-01 */
 EXPLAIN SELECT 1 AS "Bob" FROM t1;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T1 (X INTEGER)
--- EXPLAIN: EXPR ("Bob" INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate Bob from step 1
 
 SELECT 1 AS "Bob" FROM t1;
 -- Bob: 1

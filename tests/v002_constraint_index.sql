@@ -7,8 +7,8 @@ EXPLAIN SELECT * FROM t WHERE u = 20;
 SELECT * FROM t WHERE u = 20;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 2
--- EXPLAIN: INDEX ":memory:".PUBLIC.T_UNIQUE_1 ON ":memory:".PUBLIC.T (ID INTEGER NOT NULL, U INTEGER) RANGE U = 20
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.U INTEGER)
+-- STEP: 1 DESCRIPTION: Read T by index T_UNIQUE_1: U = 20
+-- STEP: 2 DESCRIPTION: Calculate ID, U from step 1
 -- ID: 2 U: 20
 
 -- # The index of a UNIQUE constraint can't be dropped, it's dropped with the

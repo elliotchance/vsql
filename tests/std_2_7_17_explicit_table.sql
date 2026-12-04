@@ -25,8 +25,8 @@ TABLE t EXCEPT TABLE t;
 -- # EXPLAIN shows a scan of the whole table, as for SELECT * FROM t.
 /* extensions V001-01 */
 EXPLAIN TABLE t;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (A INTEGER, B CHARACTER VARYING(10))
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.A INTEGER, ":memory:".PUBLIC.T.B CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate A, B from step 1
 
 -- # A table that doesn't exist is an error, the same as in a FROM clause.
 TABLE missing;

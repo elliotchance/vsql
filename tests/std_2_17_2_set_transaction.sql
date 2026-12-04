@@ -278,8 +278,8 @@ EXPLAIN SELECT * FROM t;
 INSERT INTO t (x) VALUES (1);
 -- msg: CREATE TABLE 1
 -- msg: SET TRANSACTION
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate X from step 1
 -- error 25006: read-only sql transaction: cannot execute INSERT
 
 -- # A positioned UPDATE and DELETE are changes too.
@@ -313,5 +313,5 @@ EXPLAIN DELETE FROM t;
 ROLLBACK;
 -- msg: CREATE TABLE 1
 -- msg: START TRANSACTION
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
 -- msg: ROLLBACK

@@ -1,7 +1,7 @@
 -- # LIKE is kept when it's shown.
 /* extensions V001-01 */
 EXPLAIN VALUES 'a' LIKE 'a';
--- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW('a' LIKE 'a')
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW('a' LIKE 'a')
 
 -- # Without wildcards the whole string must match, including its case.
 VALUES 'a' LIKE 'a';

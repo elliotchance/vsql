@@ -1512,39 +1512,27 @@ fn (p Plan) columns() Columns {
 
 fn (p Plan) explain(elapsed_parse time.Duration) Result {
 	mut rows := []Row{}
-	for line in p.explain_lines() {
+	for step in p.plan_steps() {
 		rows << new_row({
-			'EXPLAIN': new_varchar_value(line)
+			'STEP':        new_integer_value(step.step)
+			'DESCRIPTION': new_varchar_value(step.description)
 		})
 	}
 
 	return new_result([
 		Column{
 			name: Identifier{
-				sub_entity_name: 'EXPLAIN'
+				sub_entity_name: 'STEP'
+			}
+			typ:  new_type('INTEGER', 0, 0)
+		},
+		Column{
+			name: Identifier{
+				sub_entity_name: 'DESCRIPTION'
 			}
 			typ:  new_type('VARCHAR', 0, 0)
 		},
 	], rows, elapsed_parse, 0)
-}
-
-// explain_lines lists the subplans (indented under their names), and then the
-// operations. A subplan of a join can also be a join, so this is recursive.
-fn (p Plan) explain_lines() []string {
-	mut lines := []string{}
-
-	for name, subplan in p.subplans {
-		lines << name + ':'
-		for line in subplan.explain_lines() {
-			lines << '  ' + line
-		}
-	}
-
-	for operation in p.operations {
-		lines << operation.str()
-	}
-
-	return lines
 }
 
 // An ExprOperation calculates the expressions of a select list for each row.

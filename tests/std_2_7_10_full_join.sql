@@ -50,12 +50,10 @@ SELECT * FROM t1 FULL OUTER JOIN t2 ON f1 = f3;
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 FULL JOIN t2 ON f1 = f3;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (F1 INTEGER, F2 INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (F3 INTEGER, F4 INTEGER)
--- EXPLAIN: FULL JOIN ON F1 = F3 (":memory:".PUBLIC.T1.F1 INTEGER, ":memory:".PUBLIC.T1.F2 INTEGER, ":memory:".PUBLIC.T2.F3 INTEGER, ":memory:".PUBLIC.T2.F4 INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.F1 INTEGER, ":memory:".PUBLIC.T1.F2 INTEGER, ":memory:".PUBLIC.T2.F3 INTEGER, ":memory:".PUBLIC.T2.F4 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Read all of T2
+-- STEP: 3 DESCRIPTION: FULL join step 1 to step 2: F1 = F3
+-- STEP: 4 DESCRIPTION: Calculate F1, F2, F3, F4 from step 3
 
 -- # A row that matches more than one row on the other side is in each pair.
 SELECT * FROM t1 FULL JOIN t2 ON f1 < f3 ORDER BY f1, f3;
@@ -110,23 +108,19 @@ SELECT * FROM k1 FULL JOIN k2 ON k1.id = k2.id;
 /* include k */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM k1 FULL JOIN k2 ON k1.id = k2.id;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.K1 (ID INTEGER NOT NULL, A INTEGER NOT NULL)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.K2 (ID INTEGER NOT NULL, B INTEGER NOT NULL)
--- EXPLAIN: FULL JOIN ON K1.ID = K2.ID (":memory:".PUBLIC.K1.ID INTEGER, ":memory:".PUBLIC.K1.A INTEGER, ":memory:".PUBLIC.K2.ID INTEGER, ":memory:".PUBLIC.K2.B INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.K1.ID INTEGER, ":memory:".PUBLIC.K1.A INTEGER, ":memory:".PUBLIC.K2.ID INTEGER, ":memory:".PUBLIC.K2.B INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of K1
+-- STEP: 2 DESCRIPTION: Read all of K2
+-- STEP: 3 DESCRIPTION: FULL join step 1 to step 2: K1.ID = K2.ID
+-- STEP: 4 DESCRIPTION: Calculate ID, A, ID, B from step 3
 
 /* include k */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM k1 FULL JOIN k2 ON k1.id = k2.id WHERE k1.id = 1;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.K1 (ID INTEGER NOT NULL, A INTEGER NOT NULL)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.K2 (ID INTEGER NOT NULL, B INTEGER NOT NULL)
--- EXPLAIN: FULL JOIN ON K1.ID = K2.ID (":memory:".PUBLIC.K1.ID INTEGER, ":memory:".PUBLIC.K1.A INTEGER, ":memory:".PUBLIC.K2.ID INTEGER, ":memory:".PUBLIC.K2.B INTEGER)
--- EXPLAIN: WHERE K1.ID = 1
--- EXPLAIN: EXPR (":memory:".PUBLIC.K1.ID INTEGER, ":memory:".PUBLIC.K1.A INTEGER, ":memory:".PUBLIC.K2.ID INTEGER, ":memory:".PUBLIC.K2.B INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of K1
+-- STEP: 2 DESCRIPTION: Read all of K2
+-- STEP: 3 DESCRIPTION: FULL join step 1 to step 2: K1.ID = K2.ID
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where K1.ID = 1
+-- STEP: 5 DESCRIPTION: Calculate ID, A, ID, B from step 4
 
 /* include k */
 SELECT * FROM k1 FULL JOIN k2 ON k1.id = k2.id WHERE k1.id = 1;
@@ -145,12 +139,10 @@ SELECT * FROM u1 FULL JOIN u2 USING (x);
 /* include k */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM k1 FULL JOIN k2 USING (id);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.K1 (ID INTEGER NOT NULL, A INTEGER NOT NULL)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.K2 (ID INTEGER NOT NULL, B INTEGER NOT NULL)
--- EXPLAIN: FULL JOIN ON ":memory:".PUBLIC.K1.ID = ":memory:".PUBLIC.K2.ID ($USING2.ID INTEGER NOT NULL, ":memory:".PUBLIC.K1.A INTEGER, ":memory:".PUBLIC.K2.B INTEGER)
--- EXPLAIN: EXPR ($USING2.ID INTEGER NOT NULL, ":memory:".PUBLIC.K1.A INTEGER, ":memory:".PUBLIC.K2.B INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of K1
+-- STEP: 2 DESCRIPTION: Read all of K2
+-- STEP: 3 DESCRIPTION: FULL join step 1 to step 2: ":memory:".PUBLIC.K1.ID = ":memory:".PUBLIC.K2.ID
+-- STEP: 4 DESCRIPTION: Calculate ID, A, B from step 3
 
 /* include k */
 SELECT * FROM k1 FULL JOIN k2 USING (id);
@@ -162,16 +154,12 @@ SELECT * FROM k1 FULL JOIN k2 USING (id);
 /* include u */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM k1 FULL JOIN u2 ON TRUE FULL JOIN k2 USING (b);
--- EXPLAIN: $1:
--- EXPLAIN:   $1:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.K1 (ID INTEGER NOT NULL, A INTEGER NOT NULL)
--- EXPLAIN:   $2:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.U2 (X INTEGER, B INTEGER)
--- EXPLAIN:   FULL JOIN ON TRUE (":memory:".PUBLIC.K1.ID INTEGER, ":memory:".PUBLIC.K1.A INTEGER, ":memory:".PUBLIC.U2.X INTEGER, ":memory:".PUBLIC.U2.B INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.K2 (ID INTEGER NOT NULL, B INTEGER NOT NULL)
--- EXPLAIN: FULL JOIN ON ":memory:".PUBLIC.U2.B = ":memory:".PUBLIC.K2.B ($USING3.B INTEGER, ":memory:".PUBLIC.K1.ID INTEGER, ":memory:".PUBLIC.K1.A INTEGER, ":memory:".PUBLIC.U2.X INTEGER, ":memory:".PUBLIC.K2.ID INTEGER)
--- EXPLAIN: EXPR ($USING3.B INTEGER, ":memory:".PUBLIC.K1.ID INTEGER, ":memory:".PUBLIC.K1.A INTEGER, ":memory:".PUBLIC.U2.X INTEGER, ":memory:".PUBLIC.K2.ID INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of K1
+-- STEP: 2 DESCRIPTION: Read all of U2
+-- STEP: 3 DESCRIPTION: FULL join step 1 to step 2: TRUE
+-- STEP: 4 DESCRIPTION: Read all of K2
+-- STEP: 5 DESCRIPTION: FULL join step 3 to step 4: ":memory:".PUBLIC.U2.B = ":memory:".PUBLIC.K2.B
+-- STEP: 6 DESCRIPTION: Calculate B, ID, A, X, ID from step 5
 
 -- # FULL joins can be nested and mixed with other joins.
 /* include u */
@@ -199,9 +187,9 @@ SELECT COUNT(*) FROM t1 FULL JOIN t2 ON f1 = f3 FULL JOIN u1 ON f2 = x;
 -- # A FULL join in a subquery.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t0 WHERE EXISTS (SELECT * FROM t1 FULL JOIN t2 ON f1 = f3);
--- EXPLAIN: TABLE ":memory:".PUBLIC.T0 (F5 INTEGER)
--- EXPLAIN: WHERE EXISTS (SELECT * FROM T1 FULL JOIN T2 ON F1 = F3)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T0.F5 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T0
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM T1 FULL JOIN T2 ON F1 = F3)
+-- STEP: 3 DESCRIPTION: Calculate F5 from step 2
 
 -- # FULL needs JOIN.
 SELECT * FROM t1 FULL t2 ON TRUE;

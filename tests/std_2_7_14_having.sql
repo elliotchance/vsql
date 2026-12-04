@@ -11,11 +11,11 @@ INSERT INTO t (a, b) VALUES (3, 50);
 -- # (General Rules, 1).
 /* extensions V001-01 */
 EXPLAIN SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (A INTEGER, B INTEGER)
--- EXPLAIN: ORDER BY A ASC
--- EXPLAIN: GROUP BY (":memory:".PUBLIC.T.A INTEGER, COUNT(*) INTEGER)
--- EXPLAIN: WHERE COUNT(*) > 1
--- EXPLAIN: EXPR (A INTEGER, COL2 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Sort the rows of step 1 by A ASC
+-- STEP: 3 DESCRIPTION: Group the rows of step 2 into A, COUNT(*)
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where COUNT(*) > 1
+-- STEP: 5 DESCRIPTION: Calculate A, COL2 from step 4
 
 SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1;
 -- A: 1 COL2: 2

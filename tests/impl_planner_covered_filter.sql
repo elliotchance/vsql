@@ -32,8 +32,8 @@ INSERT INTO n (id, v, w) VALUES (1, 1, 1), (2, 2, NULL), (3, NULL, 2), (4, 3, 3)
 -- # next key (3) isn't read.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 2;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = 2
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = 2
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 SELECT * FROM t WHERE id = 2;
 SELECT * FROM t WHERE id = 4;
@@ -46,15 +46,15 @@ SELECT * FROM t WHERE id = -2;
 -- # Only the other conditions are left.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 2 AND name = 'two';
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = 2
--- EXPLAIN: WHERE NAME = 'two'
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = 2
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where NAME = 'two'
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE name <> 'x' AND id = 2 AND (name = 'two' OR name = 'one') AND TRUE;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = 2
--- EXPLAIN: WHERE NAME <> 'x' AND (NAME = 'two' OR NAME = 'one') AND TRUE
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = 2
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where NAME <> 'x' AND (NAME = 'two' OR NAME = 'one') AND TRUE
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 SELECT * FROM t WHERE id = 2 AND name = 'two';
 SELECT * FROM t WHERE id = 2 AND name = 'one';
@@ -65,13 +65,13 @@ SELECT * FROM t WHERE name <> 'x' AND id = 3 AND (name = 'two' OR name = 'three'
 -- # >=, <= and BETWEEN are covered, the last key (6) isn't read for <= 5.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id >= 1 AND id <= 5;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID >= 1 AND ID <= 5
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID >= 1 AND ID <= 5
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id BETWEEN 1 AND 5;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID >= 1 AND ID <= 5
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID >= 1 AND ID <= 5
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 SELECT * FROM t WHERE id >= 1 AND id <= 5;
 SELECT * FROM t WHERE id BETWEEN 2 AND 3;
@@ -94,8 +94,8 @@ SELECT * FROM t WHERE id BETWEEN 3 AND 1;
 -- # used.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id >= 1 AND id >= 2 AND id <= 5 AND id <= 3;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID >= 1 AND ID >= 2 AND ID <= 5 AND ID <= 3
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID >= 1 AND ID >= 2 AND ID <= 5 AND ID <= 3
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 SELECT * FROM t WHERE id >= 1 AND id >= 2 AND id <= 5 AND id <= 3;
 -- ID: 2 NAME: two
@@ -104,9 +104,9 @@ SELECT * FROM t WHERE id >= 1 AND id >= 2 AND id <= 5 AND id <= 3;
 -- # > and < include the bound in the range, so they're still checked.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id > 1 AND id <= 5;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID > 1 AND ID <= 5
--- EXPLAIN: WHERE ID > 1
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID > 1 AND ID <= 5
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 1
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 SELECT * FROM t WHERE id > 1 AND id < 5;
 SELECT * FROM t WHERE id > 1 AND id >= 1 AND id < 3;
@@ -118,15 +118,15 @@ SELECT * FROM t WHERE id > 1 AND id >= 1 AND id < 3;
 -- # bounds of the same column) are still checked.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 2 AND id = 3;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = 2 AND ID = 3
--- EXPLAIN: WHERE ID = 2
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = 2 AND ID = 3
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = 2
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id >= 5 AND id = 3;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID >= 5 AND ID = 3
--- EXPLAIN: WHERE ID >= 5
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID >= 5 AND ID = 3
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID >= 5
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 SELECT * FROM t WHERE id = 2 AND id = 3;
 SELECT * FROM t WHERE id = 3 AND id = 3;
@@ -138,9 +138,9 @@ SELECT * FROM t WHERE id >= 2 AND id = 3;
 -- # An OR can be true for any row, so it reads the whole table.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 1 OR id = 2;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10))
--- EXPLAIN: WHERE ID = 1 OR ID = 2
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = 1 OR ID = 2
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 SELECT * FROM t WHERE id = 1 OR id = 2 OR id = 4;
 SELECT * FROM t WHERE (id = 1 OR id = 2) AND id >= 2;
@@ -152,16 +152,16 @@ SELECT * FROM t WHERE (id = 1 OR id = 2) AND id >= 2;
 -- # cast to the type that it's compared with (an integer).
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 1 + 1;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = 1 + 1
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = 1 + 1
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 /* params 3 */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = CAST(? AS INT);
 SELECT * FROM t WHERE id = CAST(? AS INT);
 -- sql: EXPLAIN SELECT * FROM t WHERE id = CAST(3.0e0 AS INT)
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = CAST(3 AS INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = CAST(3 AS INTEGER)
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 -- sql: SELECT * FROM t WHERE id = CAST(3.0e0 AS INT)
 -- ID: 3 NAME: three
 
@@ -170,8 +170,8 @@ SELECT * FROM t WHERE id = CAST(? AS INT);
 EXPLAIN SELECT * FROM t WHERE id = ?;
 SELECT * FROM t WHERE id = ?;
 -- sql: EXPLAIN SELECT * FROM t WHERE id = 3.0e0
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = 3
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = 3
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 -- sql: SELECT * FROM t WHERE id = 3.0e0
 -- ID: 3 NAME: three
 
@@ -179,9 +179,9 @@ SELECT * FROM t WHERE id = ?;
 -- # one, since it may not be compared the same way.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 2.0;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = 2.0
--- EXPLAIN: WHERE ID = 2.0
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = 2.0
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = 2.0
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 SELECT * FROM t WHERE id = 2.0;
 SELECT * FROM t WHERE id = 2.5;
@@ -197,9 +197,9 @@ SELECT * FROM t WHERE id = 3e0;
 /* include si */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM si WHERE id <= 100000 AND id >= 2;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.SI (ID SMALLINT NOT NULL) RANGE ID <= 100000 AND ID >= 2
--- EXPLAIN: WHERE ID <= 100000
--- EXPLAIN: EXPR (":memory:".PUBLIC.SI.ID SMALLINT NOT NULL)
+-- STEP: 1 DESCRIPTION: Read SI by its primary key: ID <= 100000 AND ID >= 2
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID <= 100000
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2
 
 /* include si */
 SELECT * FROM si WHERE id <= 100000 AND id >= 2;
@@ -213,9 +213,9 @@ SELECT * FROM si WHERE id = 32767;
 -- # still raise it.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = CAST(NULL AS INT);
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = CAST(NULL AS INTEGER)
--- EXPLAIN: WHERE ID = CAST(NULL AS INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = CAST(NULL AS INTEGER)
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = CAST(NULL AS INTEGER)
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 SELECT * FROM t WHERE id = CAST(NULL AS INT);
 SELECT * FROM t WHERE id >= 1 AND id <= CAST(NULL AS INT);
@@ -228,18 +228,18 @@ SELECT * FROM t WHERE id = 1 / 0;
 EXPLAIN SELECT * FROM t WHERE id = ?;
 SELECT * FROM t WHERE id = ?;
 -- sql: EXPLAIN SELECT * FROM t WHERE id = CAST(NULL AS INTEGER)
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = NULL
--- EXPLAIN: WHERE ID = NULL
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = NULL
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 -- sql: SELECT * FROM t WHERE id = CAST(NULL AS INTEGER)
 
 -- # A value that isn't constant is still checked.
 /* include c */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = (SELECT MAX(x) FROM c);
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE ID = (SELECT MAX(X) FROM C)
--- EXPLAIN: WHERE ID = (SELECT MAX(X) FROM C)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: ID = (SELECT MAX(X) FROM C)
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = (SELECT MAX(X) FROM C)
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 /* include c */
 SELECT * FROM t WHERE id = (SELECT MAX(x) FROM c);
@@ -258,9 +258,9 @@ SELECT * FROM bi WHERE id >= 9007199254740993;
 /* include s */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM s WHERE code = 'a';
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.S (CODE CHARACTER VARYING(10) NOT NULL) RANGE CODE = 'a'
--- EXPLAIN: WHERE CODE = 'a'
--- EXPLAIN: EXPR (":memory:".PUBLIC.S.CODE CHARACTER VARYING(10) NOT NULL)
+-- STEP: 1 DESCRIPTION: Read S by its primary key: CODE = 'a'
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where CODE = 'a'
+-- STEP: 3 DESCRIPTION: Calculate CODE from step 2
 
 /* include s */
 SELECT * FROM s WHERE code = 'a';
@@ -273,35 +273,35 @@ SELECT * FROM s WHERE code = 'a ';
 /* include c */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM c WHERE a = 1 AND b = 2;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.C (A INTEGER NOT NULL, B INTEGER NOT NULL, X INTEGER) RANGE A = 1 AND B = 2
--- EXPLAIN: EXPR (":memory:".PUBLIC.C.A INTEGER NOT NULL, ":memory:".PUBLIC.C.B INTEGER NOT NULL, ":memory:".PUBLIC.C.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read C by its primary key: A = 1 AND B = 2
+-- STEP: 2 DESCRIPTION: Calculate A, B, X from step 1
 
 /* include c */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM c WHERE a = 1 AND b >= 2;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.C (A INTEGER NOT NULL, B INTEGER NOT NULL, X INTEGER) RANGE A = 1 AND B >= 2
--- EXPLAIN: EXPR (":memory:".PUBLIC.C.A INTEGER NOT NULL, ":memory:".PUBLIC.C.B INTEGER NOT NULL, ":memory:".PUBLIC.C.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read C by its primary key: A = 1 AND B >= 2
+-- STEP: 2 DESCRIPTION: Calculate A, B, X from step 1
 
 /* include c */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM c WHERE a >= 2 AND b = 1;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.C (A INTEGER NOT NULL, B INTEGER NOT NULL, X INTEGER) RANGE A >= 2 AND B = 1
--- EXPLAIN: WHERE B = 1
--- EXPLAIN: EXPR (":memory:".PUBLIC.C.A INTEGER NOT NULL, ":memory:".PUBLIC.C.B INTEGER NOT NULL, ":memory:".PUBLIC.C.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read C by its primary key: A >= 2 AND B = 1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where B = 1
+-- STEP: 3 DESCRIPTION: Calculate A, B, X from step 2
 
 /* include c */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM c WHERE a = 1.5 AND b = 1;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.C (A INTEGER NOT NULL, B INTEGER NOT NULL, X INTEGER) RANGE A = 1.5 AND B = 1
--- EXPLAIN: WHERE A = 1.5 AND B = 1
--- EXPLAIN: EXPR (":memory:".PUBLIC.C.A INTEGER NOT NULL, ":memory:".PUBLIC.C.B INTEGER NOT NULL, ":memory:".PUBLIC.C.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read C by its primary key: A = 1.5 AND B = 1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where A = 1.5 AND B = 1
+-- STEP: 3 DESCRIPTION: Calculate A, B, X from step 2
 
 /* include c */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM c WHERE b = 1;
--- EXPLAIN: TABLE ":memory:".PUBLIC.C (A INTEGER NOT NULL, B INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: WHERE B = 1
--- EXPLAIN: EXPR (":memory:".PUBLIC.C.A INTEGER NOT NULL, ":memory:".PUBLIC.C.B INTEGER NOT NULL, ":memory:".PUBLIC.C.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of C
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where B = 1
+-- STEP: 3 DESCRIPTION: Calculate A, B, X from step 2
 
 /* include c */
 SELECT x FROM c WHERE a = 1 AND b = 2;
@@ -326,8 +326,8 @@ SELECT x FROM c WHERE a = 2;
 CREATE INDEX n_v ON n (v);
 EXPLAIN SELECT id FROM n WHERE v = 2;
 -- msg: CREATE INDEX 1
--- EXPLAIN: INDEX ":memory:".PUBLIC.N_V ON ":memory:".PUBLIC.N (ID INTEGER NOT NULL, V INTEGER, W INTEGER) RANGE V = 2
--- EXPLAIN: EXPR (ID INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read N by index N_V: V = 2
+-- STEP: 2 DESCRIPTION: Calculate ID from step 1
 
 /* include n */
 /* extensions V002-01 */
@@ -360,10 +360,9 @@ SELECT id FROM n WHERE w BETWEEN 2 AND 3;
 -- # A correlation name is the same.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t AS x WHERE x.id = 1;
--- EXPLAIN: X:
--- EXPLAIN:   PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10)) RANGE X.ID = 1
--- EXPLAIN: TABLE X (ID INTEGER NOT NULL, NAME CHARACTER VARYING(10))
--- EXPLAIN: EXPR (X.ID INTEGER NOT NULL, X.NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read T by its primary key: X.ID = 1
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as X
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 SELECT * FROM t AS x (a, b) WHERE a = 1 AND b = 'one';
 SELECT * FROM t AS x (a, b) WHERE a = 1 AND b = 'two';

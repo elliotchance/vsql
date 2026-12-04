@@ -26,6 +26,20 @@ fn (e TableFunction) pstr(params map[string]Value) string {
 // AS t (n). Without a correlation name, the range variable has the name of the
 // function.
 fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, params map[string]Value, mut conn Connection) !Table {
+	if f.name.entity_name == 'PLAN_OF' {
+		if f.args.len != 1 {
+			return sqlstate_42883('function does not exist: PLAN_OF with ${f.args.len} arguments')
+		}
+		table_name := if correlation.name.sub_entity_name != '' {
+			correlation.name
+		} else {
+			new_column_identifier('PLAN_OF')!
+		}
+		operation := &PlanOfOperation{f.args[0], params, conn}
+		return add_correlation_plan(mut plan, table_name, Plan{
+			operations: [PlanOperation(operation)]
+		}, correlation, params, mut conn)!
+	}
 	if f.name.entity_name != 'GENERATE_SERIES' {
 		return sqlstate_42883('table function does not exist: ${f.name}')
 	}

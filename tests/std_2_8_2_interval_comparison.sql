@@ -42,9 +42,9 @@ EXPLAIN SELECT y FROM t WHERE y = INTERVAL '3' HOUR;
 SELECT y FROM t WHERE y = INTERVAL '180' MINUTE(3);
 SELECT y FROM t WHERE y = INTERVAL '181' MINUTE(3);
 -- msg: CREATE INDEX 1
--- EXPLAIN: INDEX ":memory:".PUBLIC.TY ON ":memory:".PUBLIC.T (X INTERVAL DAY(2) TO SECOND(6), Y INTERVAL HOUR(2)) RANGE Y = INTERVAL '3' HOUR(2)
--- EXPLAIN: WHERE Y = INTERVAL '3' HOUR(2)
--- EXPLAIN: EXPR (Y INTERVAL HOUR(2))
+-- STEP: 1 DESCRIPTION: Read T by index TY: Y = INTERVAL '3' HOUR(2)
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = INTERVAL '3' HOUR(2)
+-- STEP: 3 DESCRIPTION: Calculate Y from step 2
 -- Y: 3
 
 -- # The result of a CASE (or another combination of intervals) has every field

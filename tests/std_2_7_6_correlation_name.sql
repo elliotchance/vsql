@@ -35,10 +35,9 @@ SELECT x.* FROM t1 AS x WHERE x.id = 1;
 
 /* extensions V001-01 */
 EXPLAIN SELECT x.name FROM t1 AS x;
--- EXPLAIN: X:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (ID INTEGER, PARENT_ID INTEGER, NAME CHARACTER VARYING(10))
--- EXPLAIN: TABLE X (ID INTEGER, PARENT_ID INTEGER, NAME CHARACTER VARYING(10))
--- EXPLAIN: EXPR (NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as X
+-- STEP: 3 DESCRIPTION: Calculate NAME from step 2
 
 -- # A derived column list renames the columns. It must have one name for
 -- # each column, and no name twice (Syntax Rules, 11.b.ii.1).

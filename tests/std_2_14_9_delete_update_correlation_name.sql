@@ -296,16 +296,14 @@ DELETE FROM t AS a.b;
 -- # EXPLAIN.
 /* extensions V001-02 */
 EXPLAIN DELETE FROM t AS u WHERE u.x = 10;
--- EXPLAIN: U:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: TABLE U (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: WHERE U.X = 10
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as U
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where U.X = 10
 
 /* extensions V001-03 */
 EXPLAIN UPDATE t u SET x = 1 WHERE u.id = 1;
--- EXPLAIN: U:
--- EXPLAIN:   PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X INTEGER) RANGE U.ID = 1
--- EXPLAIN: TABLE U (ID INTEGER NOT NULL, X INTEGER)
+-- STEP: 1 DESCRIPTION: Read T by its primary key: U.ID = 1
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as U
 
 -- # A positioned DELETE.
 /* extensions V108-01 V109-01 V110-01 V111-01 V112-01 */

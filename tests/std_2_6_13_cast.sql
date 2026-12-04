@@ -125,7 +125,7 @@ VALUES CAST(FALSE AS VARCHAR(4));
 -- # The declared type of a CAST is the target type (Syntax Rules, 2).
 /* extensions V001-01 */
 EXPLAIN VALUES CAST(123 AS SMALLINT);
--- EXPLAIN: VALUES (COL1 SMALLINT) = ROW(CAST(123 AS SMALLINT))
+-- STEP: 1 DESCRIPTION: VALUES (COL1 SMALLINT) = ROW(CAST(123 AS SMALLINT))
 
 -- # A string cast to a number is trimmed and must be a numeric literal, or it's
 -- # an error (General Rules, 8.b.i and 9.b.i). It's then cast as that literal,

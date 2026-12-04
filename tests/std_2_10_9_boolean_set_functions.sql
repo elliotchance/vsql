@@ -55,9 +55,9 @@ SELECT g, (SELECT EVERY(c.f) FROM b AS c WHERE c.g = b.g) FROM b GROUP BY g;
 -- # The functions are kept as they're written when the plan is shown.
 /* extensions V001-01 */
 EXPLAIN SELECT EVERY(f), ANY(DISTINCT f), SOME(f) FROM b;
--- EXPLAIN: TABLE ":memory:".PUBLIC.B (G INTEGER, F BOOLEAN)
--- EXPLAIN: GROUP BY (EVERY(F) BOOLEAN, ANY(DISTINCT F) BOOLEAN, SOME(F) BOOLEAN)
--- EXPLAIN: EXPR (COL1 BOOLEAN, COL2 BOOLEAN, COL3 BOOLEAN)
+-- STEP: 1 DESCRIPTION: Read all of B
+-- STEP: 2 DESCRIPTION: Group the rows of step 1 into EVERY(F), ANY(DISTINCT F), SOME(F)
+-- STEP: 3 DESCRIPTION: Calculate COL1, COL2, COL3 from step 2
 
 -- # The argument must be a boolean (Syntax Rules, 7.e).
 SELECT EVERY(g) FROM b;

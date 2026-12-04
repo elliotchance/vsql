@@ -18,8 +18,8 @@ CREATE INDEX IF NOT EXISTS t_x ON t (x);
 EXPLAIN SELECT * FROM t WHERE x = 10;
 SELECT * FROM t WHERE x = 10;
 -- msg: CREATE INDEX 1
--- EXPLAIN: INDEX ":memory:".PUBLIC.T_X ON ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X INTEGER, Y INTEGER) RANGE X = 10
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.X INTEGER, ":memory:".PUBLIC.T.Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read T by index T_X: X = 10
+-- STEP: 2 DESCRIPTION: Calculate ID, X, Y from step 1
 -- ID: 1 X: 10 Y: 100
 
 -- # The existing index is kept: the new definition isn't compared with it, or
@@ -33,11 +33,11 @@ EXPLAIN SELECT * FROM t WHERE x = 10;
 -- msg: CREATE INDEX 1
 -- msg: CREATE INDEX 0
 -- msg: CREATE INDEX 0
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X INTEGER, Y INTEGER)
--- EXPLAIN: WHERE Y = 100
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.X INTEGER, ":memory:".PUBLIC.T.Y INTEGER)
--- EXPLAIN: INDEX ":memory:".PUBLIC.T_X ON ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X INTEGER, Y INTEGER) RANGE X = 10
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.X INTEGER, ":memory:".PUBLIC.T.Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 100
+-- STEP: 3 DESCRIPTION: Calculate ID, X, Y from step 2
+-- STEP: 1 DESCRIPTION: Read T by index T_X: X = 10
+-- STEP: 2 DESCRIPTION: Calculate ID, X, Y from step 1
 
 /* extensions V002-01 */
 CREATE INDEX t_x ON t (x);

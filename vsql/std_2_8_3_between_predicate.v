@@ -45,14 +45,14 @@ fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !Com
 	typed := c.with_row_types([untyped_expr, untyped_left, untyped_right])
 	compiled_expr, compiled_left, compiled_right := typed[0], typed[1], typed[2]
 	c.check_row_comparison(compiled_expr.map(it.typ), compiled_left.map(it.typ), null_parameters(compiled_expr,
-		compiled_left))!
+		compiled_left), false)!
 	c.check_row_comparison(compiled_expr.map(it.typ), compiled_right.map(it.typ), null_parameters(compiled_expr,
-		compiled_right))!
+		compiled_right), false)!
 
 	// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 1.c
 	for field in [compiled_expr, compiled_left, compiled_right] {
 		for f in field {
-			check_ordering_operand(f.typ, 'operand of BETWEEN')!
+			check_ordering_operand(mut c.conn, f.typ, 'operand of BETWEEN')!
 		}
 	}
 

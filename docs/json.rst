@@ -432,9 +432,31 @@ KEY``, ``UNIQUE`` constraint or ``FOREIGN KEY``:
 The value of a group is one of its values, so ``SELECT DISTINCT`` can show
 ``1.50`` or ``1.5``.
 
-``JSON`` values can't be ordered yet, so a ``JSON`` can't be used with ``<``,
-or in ``ORDER BY``, ``MIN`` or ``MAX`` (``42601``). It also can't be in an
-index. This is Feature T881.
+``JSON`` values also have an order, so a ``JSON`` can be used with ``<``,
+``BETWEEN``, ``GREATEST`` and ``LEAST``, in ``ORDER BY``, ``MIN`` and ``MAX``,
+and in an index (Feature T881):
+
+- The JSON ``null`` is less than everything else.
+- Then come strings, then numbers, then ``false`` and ``true``.
+- Then arrays. Arrays compare their elements in order, and an array that has
+  the first elements of a longer array is less than it, so ``[1, 2]`` is less
+  than ``[1, 2, 0]``, which is less than ``[1, 3]``.
+- Then objects. vsql sorts the members of each object by key and then by
+  value, and compares them in that order, like arrays.
+
+.. code-block:: sql
+
+   SELECT j FROM (VALUES JSON('[1]'), JSON('"a"'), JSON('2'), JSON('{}')) AS t (j)
+   ORDER BY j;
+   -- J: "a"
+   -- J: 2
+   -- J: [1]
+   -- J: {}
+
+The standard leaves the order of different kinds of scalars and the order of
+objects up to the implementation. vsql's order of strings, numbers and Booleans
+is the same as PostgreSQL's ``jsonb``, but arrays and objects are compared as
+above, not by their size first.
 
 There's no ``JSON`` literal, so the ``DEFAULT`` of a ``JSON`` column can only
 be ``NULL``.

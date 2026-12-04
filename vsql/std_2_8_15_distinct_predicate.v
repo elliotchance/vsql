@@ -40,7 +40,8 @@ fn (e DistinctPredicate) compile(mut c Compiler) !CompileResult {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxi
 	typed := c.with_row_types([e.left.compile_fields(mut c)!, e.right.compile_fields(mut c)!])
 	left, right := typed[0], typed[1]
-	c.check_row_comparison(left.map(it.typ), right.map(it.typ), null_parameters(left, right))!
+	c.check_row_comparison(left.map(it.typ), right.map(it.typ), null_parameters(left, right),
+		true)!
 
 	return CompileResult{
 		run:          fn [e, left, right] (mut conn Connection, data Row, params map[string]Value) !Value {

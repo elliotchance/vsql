@@ -1740,7 +1740,7 @@ Optional Features
    * - ✅ **T880**
      - **JSON in grouping operations**
 
-   * - ❌ **T881**
+   * - ✅ **T881**
      - **JSON in ordering operations**
 
    * - ❌ **T882**

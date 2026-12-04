@@ -293,6 +293,9 @@ fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !Compi
 // predicate can stop at the first value that gives its result, and the result
 // does not change with the order of the values.
 //
+// equality is true if the comparison is an equality operation (such as = or
+// IN), and not an ordering operation (such as <).
+//
 // null_parameter is true when a side is a dynamic parameter with the value
 // NULL (see CompileResult). vsql can compare it with all types, as before when
 // it checked each pair of values. Thus, vsql can still describe a prepared
@@ -304,7 +307,7 @@ fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !Compi
 // before this check, see check_ordering_operand.
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, Syntax Rules, 3
-fn (mut c Compiler) check_comparison(left Type, right Type, null_parameter bool) ! {
+fn (mut c Compiler) check_comparison(left Type, right Type, null_parameter bool, equality bool) ! {
 	if null_parameter {
 		return
 	}
@@ -314,7 +317,9 @@ fn (mut c Compiler) check_comparison(left Type, right Type, null_parameter bool)
 		return sqlstate_42883('cannot compare ${left} and ${right}')
 	}
 
-	c.flag_equality_operands(left, right)
+	if equality {
+		c.flag_equality_operands(left, right)
+	}
 
 	c.check_time_zone_comparison(left, right)!
 }

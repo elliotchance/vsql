@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 6. Every version
+The version of the file format that vsql reads and writes is 7. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -223,6 +223,15 @@ the feature is no longer used.
       column (from a ``CREATE TABLE`` or an ``ALTER TABLE``) raises the
       *Read Version* and the *Write Version* to 6, because an older version
       can't read its values in a row.
+
+  * - 7
+    - A ``JSON`` column in an index. The first index with a ``JSON`` column
+      (from a ``CREATE INDEX`` or a ``UNIQUE`` constraint) raises the
+      *Read Version* and the *Write Version* to 7, because an older version
+      would read and write a different key for a ``JSON`` (see
+      `Primary Key`_). A ``PRIMARY KEY`` or ``FOREIGN KEY`` with a ``JSON``
+      column doesn't need this, because an older version refuses the
+      definition of its table.
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it

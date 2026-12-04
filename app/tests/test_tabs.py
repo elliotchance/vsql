@@ -138,9 +138,11 @@ def test_query_schema(ui, db_file):
     expect(ui.error).to_have_count(0)
     assert count(db_file, "SELECT COUNT(*) FROM vsql_app.history WHERE query_text LIKE '%SET SCHEMA%';") == 0
 
-    # Explain runs in it too.
+    # Explain runs in it too. BAR is only in FOO, so the plan reads it only
+    # when the tab runs in FOO.
     ui.page.get_by_role('button', name='Explain').click()
-    expect(ui.page.locator('main pre.explain')).to_contain_text('FOO')
+    expect(ui.error).to_have_count(0)
+    expect(ui.page.locator('main pre.explain')).to_contain_text('Read all of BAR')
 
     # It's kept with the tab.
     ui.new_tab()

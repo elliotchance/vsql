@@ -866,8 +866,8 @@ directive:
    CREATE TABLE foo.public.bar (baz INTEGER);
    EXPLAIN SELECT * FROM foo.public.bar;
    -- msg: CREATE TABLE 1
-   -- EXPLAIN: TABLE FOO.PUBLIC.BAR (BAZ INTEGER)
-   -- EXPLAIN: EXPR (FOO.PUBLIC.BAR.BAZ INTEGER)
+   -- STEP: 1 DESCRIPTION: Read all of BAR
+   -- STEP: 2 DESCRIPTION: Calculate BAZ from step 1
 
 Directive: define
 ^^^^^^^^^^^^^^^^^
@@ -922,7 +922,7 @@ by at least one statement in the test:
 
    /* extensions V001-01 */
    EXPLAIN VALUES 1;
-   -- EXPLAIN: VALUES (COL1 SMALLINT) = ROW(1)
+   -- STEP: 1 DESCRIPTION: VALUES (COL1 SMALLINT) = ROW(1)
 
 A test fails if it uses an extension that isn't listed, or lists one that it
 doesn't use. The setup and the statements of a define (see `Directive: setup`_

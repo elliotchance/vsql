@@ -29,13 +29,11 @@ SELECT * FROM t1 JOIN t2 ON t1.id = t2.t1_id WHERE id = 2;
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 JOIN t2 ON t1.id = t2.t1_id WHERE id = 2;
--- EXPLAIN: $1:
--- EXPLAIN:   PRIMARY KEY ":memory:".PUBLIC.T1 (ID INTEGER NOT NULL, X INTEGER) RANGE ID = 2
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (T1_ID INTEGER, Y INTEGER)
--- EXPLAIN: INNER JOIN ON T1.ID = T2.T1_ID (":memory:".PUBLIC.T1.ID INTEGER NOT NULL, ":memory:".PUBLIC.T1.X INTEGER, ":memory:".PUBLIC.T2.T1_ID INTEGER, ":memory:".PUBLIC.T2.Y INTEGER)
--- EXPLAIN: WHERE ID = 2
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.ID INTEGER NOT NULL, ":memory:".PUBLIC.T1.X INTEGER, ":memory:".PUBLIC.T2.T1_ID INTEGER, ":memory:".PUBLIC.T2.Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read T1 by its primary key where ID = 2
+-- STEP: 2 DESCRIPTION: Read all of T2
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on T1.ID = T2.T1_ID
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where ID = 2
+-- STEP: 5 DESCRIPTION: Calculate ID, X, T1_ID, Y from step 4
 
 -- # With an outer join, WHERE sees the NULLs that were added, so IS NULL finds
 -- # the rows with no match. A condition in ON only decides what matches, so

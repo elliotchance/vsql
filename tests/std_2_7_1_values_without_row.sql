@@ -10,7 +10,7 @@ VALUES (1, 'a', TRUE, 1.5);
 
 /* extensions V001-01 */
 EXPLAIN VALUES (1, 'a');
--- EXPLAIN: VALUES (COL1 INTEGER, COL2 CHARACTER(1)) = ROW(1, 'a')
+-- STEP: 1 DESCRIPTION: VALUES (COL1 INTEGER, COL2 CHARACTER(1)) = ROW(1, 'a')
 
 -- # One value in parentheses is an expression, so it's one column.
 VALUES (1);
@@ -145,10 +145,9 @@ SELECT * FROM ((VALUES (1, 2)));
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM (VALUES (123, 'hi'), ROW(456, 'there')) AS foo (bar, baz);
--- EXPLAIN: FOO:
--- EXPLAIN:   VALUES (BAR INTEGER, BAZ CHARACTER(5)) = ROW(123, 'hi'), ROW(456, 'there')
--- EXPLAIN: TABLE FOO (BAR INTEGER, BAZ CHARACTER(5))
--- EXPLAIN: EXPR (FOO.BAR INTEGER, FOO.BAZ CHARACTER(5))
+-- STEP: 1 DESCRIPTION: VALUES (BAR INTEGER, BAZ CHARACTER(5)) = ROW(123, 'hi'), ROW(456, 'there')
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as FOO
+-- STEP: 3 DESCRIPTION: Calculate BAR, BAZ from step 2
 
 /* include t */
 SELECT t.x, v.b FROM t INNER JOIN (VALUES (1, 'one'), (2, 'two')) AS v (a, b) ON t.x = v.a;

@@ -841,6 +841,13 @@ result is too large) or less than about -745.13 (the result is too small) is a
 ``EXP(1)`` is *e* itself, there's no separate ``E()`` function."
 	},
 	FunctionDoc{
+		name:              'EXPLAIN'
+		category:          'Diagnostics'
+		short_description: 'The plan of a statement'
+		long_description:  'The plan of ``statement`` (a query, ``UPDATE`` or ``DELETE``), with a row for
+each step. See :doc:`explain` for what each column means.'
+	},
+	FunctionDoc{
 		name:              'EXTRACT'
 		category:          'Date and Time'
 		short_description: 'One field of a datetime'

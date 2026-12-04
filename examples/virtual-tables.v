@@ -38,12 +38,12 @@ fn example() ! {
 	explain := db.query('EXPLAIN SELECT * FROM produce')!
 	mut lines := []string{}
 	for row in explain {
-		lines << row.get_string('EXPLAIN')!
+		lines << '${row.get_int('STEP')!}: ${row.get_string('DESCRIPTION')!}'
 	}
 
 	assert lines == [
-		'VIRTUAL TABLE PUBLIC.PRODUCE (NAME CHARACTER VARYING(50), PRICE NUMERIC(5, 2), ORGANIC BOOLEAN, PICKED DATE)',
-		'EXPR ("test".PUBLIC.PRODUCE.NAME CHARACTER VARYING(50), "test".PUBLIC.PRODUCE.PRICE NUMERIC(5, 2), "test".PUBLIC.PRODUCE.ORGANIC BOOLEAN, "test".PUBLIC.PRODUCE.PICKED DATE)',
+		'1: VIRTUAL TABLE PUBLIC.PRODUCE (NAME CHARACTER VARYING(50), PRICE NUMERIC(5, 2), ORGANIC BOOLEAN, PICKED DATE)',
+		'2: Calculate NAME, PRICE, ORGANIC, PICKED from step 1',
 	]
 
 	result := db.query('SELECT name, price, picked FROM produce WHERE organic ORDER BY price')!

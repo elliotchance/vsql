@@ -14,6 +14,6 @@ INSERT INTO ex VALUES (2);
 -- msg: SET TRANSACTION
 -- msg: INSERT 1
 -- msg: SET TRANSACTION
--- EXPLAIN: TABLE ":memory:".PUBLIC.EX (A INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.EX.A INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of EX
+-- STEP: 2 DESCRIPTION: Calculate A from step 1
 -- error 25006: read-only sql transaction: cannot execute INSERT

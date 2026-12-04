@@ -226,12 +226,10 @@ SELECT a, b FROM t1, t2 WHERE t1.x = t2.x UNION ALL SELECT a, c FROM t1, t3 WHER
 -- # A comma is planned as an INNER JOIN ON TRUE.
 /* extensions V001-01 */
 EXPLAIN SELECT a FROM t1, t3;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (A INTEGER, X INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T3 (C INTEGER)
--- EXPLAIN: INNER JOIN ON TRUE (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.X INTEGER, ":memory:".PUBLIC.T3.C INTEGER)
--- EXPLAIN: EXPR (A INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Read all of T3
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on TRUE
+-- STEP: 4 DESCRIPTION: Calculate A from step 3
 
 -- # A cursor over more than one table can only read.
 /* extensions V108-01 */

@@ -1,11 +1,11 @@
 -- # ESCAPE is kept when it's shown.
 /* extensions V001-01 */
 EXPLAIN VALUES 'a%' LIKE 'a!%' ESCAPE '!';
--- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW('a%' LIKE 'a!%' ESCAPE '!')
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW('a%' LIKE 'a!%' ESCAPE '!')
 
 /* extensions V001-01 */
 EXPLAIN VALUES 'a%' NOT LIKE 'a!%' ESCAPE '!';
--- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW('a%' NOT LIKE 'a!%' ESCAPE '!')
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW('a%' NOT LIKE 'a!%' ESCAPE '!')
 
 -- # The escape character makes the next % or _ (or the escape character
 -- # itself) match only that character.

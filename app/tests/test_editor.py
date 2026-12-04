@@ -85,30 +85,29 @@ def test_explain(ui):
     ui.page.get_by_role('button', name='Explain').click()
     expect(ui.editor).to_have_value('SELECT * FROM foo.bar WHERE y')
     expect(ui.active_tab).to_have_text(re.compile(r'^SELECT \* FROM foo\.bar WHERE y'))
-    # The plan is lines of text, not a table.
+    # The plan is a line of text for each step, not a table.
     expect(ui.headers).to_have_count(0)
     plan = ui.page.locator('pre.explain')
-    expect(plan).to_contain_text('TABLE "db".FOO.BAR (Y BOOLEAN)')
+    expect(plan).to_contain_text('1 Read all of BAR')
     assert len(plan.inner_text().splitlines()) == 3
-    # The first term of each line is highlighted.
-    expect(plan.locator('.kw')).to_have_text(['TABLE', 'WHERE', 'EXPR'])
+    # The number of each step is highlighted.
+    expect(plan.locator('.kw')).to_have_text(['1', '2', '3'])
     expect(ui.status).to_have_text(re.compile(r'^3 rows \('))
 
 
-def test_explain_keywords(page, db_file, start_app):
-    # The range of a PRIMARY KEY (or an INDEX) and the condition of a join are
-    # highlighted too, but not the same words in a name, a string or the
-    # columns.
-    cli(db_file, 'CREATE TABLE "a ON b" (" RANGE " INT PRIMARY KEY, x VARCHAR(10)); CREATE TABLE c (y VARCHAR(10));')
+def test_explain_names(page, db_file, start_app):
+    # A name in a step is quoted if it must be, and its HTML is escaped.
+    cli(db_file, 'CREATE TABLE "a <b>" (" RANGE " INT PRIMARY KEY, x VARCHAR(10)); CREATE TABLE c (y VARCHAR(10));')
     ui = AppPage(page, start_app(db_file))
     ui.new_tab()
-    ui.editor.fill("""SELECT * FROM "a ON b" WHERE " RANGE " = 3 AND x <> ' RANGE '""")
+    ui.editor.fill("""SELECT * FROM "a <b>" WHERE " RANGE " = 3 AND x <> ' RANGE '""")
     ui.page.get_by_role('button', name='Explain').click()
     plan = ui.page.locator('pre.explain')
-    expect(plan.locator('.kw')).to_have_text(['PRIMARY KEY', 'RANGE', 'WHERE', 'EXPR'])
-    expect(plan).to_contain_text('PRIMARY KEY "db".PUBLIC."a ON b" (" RANGE " INTEGER NOT NULL, X CHARACTER VARYING(10)) RANGE " RANGE " = 3')
+    expect(plan.locator('.kw')).to_have_text(['1', '2', '3'])
+    expect(plan).to_contain_text('1 Read "a <b>" by its primary key where " RANGE " = 3')
+    expect(plan).to_contain_text('3 Calculate " RANGE ", X from step 2')
 
-    ui.editor.fill("""SELECT * FROM "a ON b" JOIN c ON c.y = ' ON '""")
+    ui.editor.fill("""SELECT * FROM "a <b>" JOIN c ON c.y = ' ON '""")
     ui.page.get_by_role('button', name='Explain').click()
-    expect(plan.locator('.kw')).to_have_text(['$1:', 'TABLE', '$2:', 'TABLE', 'INNER JOIN', 'ON', 'EXPR'])
-
+    expect(plan.locator('.kw')).to_have_text(['1', '2', '3', '4'])
+    expect(plan).to_contain_text("3 INNER join step 1 to step 2 on C.Y = ' ON '")

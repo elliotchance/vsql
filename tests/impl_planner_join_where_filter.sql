@@ -11,15 +11,13 @@ INSERT INTO t2 VALUES (1, 100), (2, 200), (4, 400);
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 JOIN t2 ON a = c WHERE b > 10 AND d < 300;
 SELECT * FROM t1 JOIN t2 ON a = c WHERE b > 10 AND d < 300;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (A INTEGER, B INTEGER)
--- EXPLAIN:   WHERE B > 10
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (C INTEGER, D INTEGER)
--- EXPLAIN:   WHERE D < 300
--- EXPLAIN: INNER JOIN ON A = C (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
--- EXPLAIN: WHERE B > 10 AND D < 300
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where B > 10
+-- STEP: 3 DESCRIPTION: Read all of T2
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where D < 300
+-- STEP: 5 DESCRIPTION: INNER join step 2 to step 4 on A = C
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where B > 10 AND D < 300
+-- STEP: 7 DESCRIPTION: Calculate A, B, C, D from step 6
 -- A: 2 B: 20 C: 2 D: 200
 
 -- # Each table has 3 rows, and the factors keep 2 of each, so the join
@@ -39,50 +37,42 @@ SELECT * FROM t1 JOIN t2 ON a = c WHERE b + d > 0;
 -- # the join.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 JOIN t2 ON a = c WHERE b + d > 0 AND (b = 10 OR d = 200);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (A INTEGER, B INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (C INTEGER, D INTEGER)
--- EXPLAIN: INNER JOIN ON A = C (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
--- EXPLAIN: WHERE B + D > 0 AND (B = 10 OR D = 200)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Read all of T2
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on A = C
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where B + D > 0 AND (B = 10 OR D = 200)
+-- STEP: 5 DESCRIPTION: Calculate A, B, C, D from step 4
 
 -- # The side of an outer join that is NULL-extended is not filtered, because a
 -- # row that the factor is false for still makes a NULL-extended row.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 LEFT JOIN t2 ON a = c WHERE b > 10 AND d IS NULL;
 SELECT * FROM t1 LEFT JOIN t2 ON a = c WHERE b > 10 AND d IS NULL;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (A INTEGER, B INTEGER)
--- EXPLAIN:   WHERE B > 10
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (C INTEGER, D INTEGER)
--- EXPLAIN: LEFT JOIN ON A = C (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
--- EXPLAIN: WHERE B > 10 AND D IS NULL
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where B > 10
+-- STEP: 3 DESCRIPTION: Read all of T2
+-- STEP: 4 DESCRIPTION: LEFT join step 2 to step 3 on A = C
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where B > 10 AND D IS NULL
+-- STEP: 6 DESCRIPTION: Calculate A, B, C, D from step 5
 -- A: 3 B: 30 C: NULL D: NULL
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 RIGHT JOIN t2 ON a = c WHERE b IS NULL AND d > 100;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (A INTEGER, B INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (C INTEGER, D INTEGER)
--- EXPLAIN:   WHERE D > 100
--- EXPLAIN: RIGHT JOIN ON A = C (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
--- EXPLAIN: WHERE B IS NULL AND D > 100
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Read all of T2
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where D > 100
+-- STEP: 4 DESCRIPTION: RIGHT join step 1 to step 3 on A = C
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where B IS NULL AND D > 100
+-- STEP: 6 DESCRIPTION: Calculate A, B, C, D from step 5
 
 -- # A factor with a subquery, or without a column, is only after the join.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 JOIN t2 ON a = c WHERE b IN (SELECT d / 10 FROM t2) AND 1 = 1;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (A INTEGER, B INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (C INTEGER, D INTEGER)
--- EXPLAIN: INNER JOIN ON A = C (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
--- EXPLAIN: WHERE B IN (SELECT D / 10 FROM T2) AND 1 = 1
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Read all of T2
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on A = C
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where B IN (SELECT D / 10 FROM T2) AND 1 = 1
+-- STEP: 5 DESCRIPTION: Calculate A, B, C, D from step 4
 
 -- # A factor that uses a column of an outer query is only after the join.
 SELECT a, (SELECT COUNT(*) FROM t1 AS x JOIN t2 AS y ON x.a = y.c WHERE x.b > t1.b) AS n FROM t1;
@@ -93,11 +83,9 @@ SELECT a, (SELECT COUNT(*) FROM t1 AS x JOIN t2 AS y ON x.a = y.c WHERE x.b > t1
 -- # A comma is a join too.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1, t2 WHERE b > 10;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (A INTEGER, B INTEGER)
--- EXPLAIN:   WHERE B > 10
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (C INTEGER, D INTEGER)
--- EXPLAIN: INNER JOIN ON TRUE (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
--- EXPLAIN: WHERE B > 10
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T1.B INTEGER, ":memory:".PUBLIC.T2.C INTEGER, ":memory:".PUBLIC.T2.D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where B > 10
+-- STEP: 3 DESCRIPTION: Read all of T2
+-- STEP: 4 DESCRIPTION: INNER join step 2 to step 3 on TRUE
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where B > 10
+-- STEP: 6 DESCRIPTION: Calculate A, B, C, D from step 5

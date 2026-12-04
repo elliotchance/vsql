@@ -12,7 +12,8 @@ module vsql
 // same FROM. But they can refer to the columns of an outer query.
 
 // TableFunction is a function call in FROM, such as "GENERATE_SERIES(1, 3)".
-// The others is READ_DIR (see v416_file_functions.v).
+// They are GENERATE_SERIES, EXPLAIN (see ExplainOperation) and READ_DIR (see
+// v416_file_functions.v).
 struct TableFunction {
 	name Identifier
 	args []ValueExpression
@@ -26,6 +27,20 @@ fn (e TableFunction) pstr(params map[string]Value) string {
 // AS t (n). Without a correlation name, the range variable has the name of the
 // function.
 fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, params map[string]Value, mut conn Connection) !Table {
+	if f.name.entity_name == 'EXPLAIN' {
+		if f.args.len != 1 {
+			return sqlstate_42883('function does not exist: EXPLAIN with ${f.args.len} arguments')
+		}
+		table_name := if correlation.name.sub_entity_name != '' {
+			correlation.name
+		} else {
+			new_column_identifier('EXPLAIN')!
+		}
+		operation := &ExplainOperation{f.args[0], params, conn}
+		return add_correlation_plan(mut plan, table_name, Plan{
+			operations: [PlanOperation(operation)]
+		}, correlation, params, mut conn)!
+	}
 	operation := match f.name.entity_name {
 		'GENERATE_SERIES' {
 			PlanOperation(new_generate_series_operation(f.args, params, mut conn)!)

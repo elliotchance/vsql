@@ -100,12 +100,10 @@ fn is_demo_schema(name string) bool {
 fn create_demo_schema(mut conn vsql.Connection, catalog string, schema string) ! {
 	set_catalog(mut conn, catalog)!
 	mut cat := conn.catalog()
-	existing := cat.schemas()!.filter(it.name == schema)
-	if existing.len == 0 {
-		conn.query('CREATE SCHEMA ${schema}')!
-	} else if existing[0].is_virtual || schema in system_schemas {
+	if schema in system_schemas || cat.schemas()!.any(it.name == schema && it.is_virtual) {
 		return error('demo data cannot be loaded into ${schema}')
 	}
+	conn.query('CREATE SCHEMA IF NOT EXISTS ${schema}')!
 }
 
 // start_demo runs the Load button of a tab, with the file that the browser

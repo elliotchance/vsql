@@ -229,6 +229,30 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V014-01``
      - ``SHOW CREATE VIEW`` (see :ref:`show:SHOW CREATE VIEW`).
 
+   * - ``V015``
+     - ``SHOW STORAGE``.
+
+   * - ``V015-01``
+     - ``SHOW STORAGE`` of ``TABLES``, also without ``FOR`` or with ``ALL``
+       (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V015-02``
+     - ``SHOW STORAGE`` of ``INDEXES``, also without ``FOR`` or with ``ALL``
+       (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V015-03``
+     - ``SHOW STORAGE`` of ``LARGE OBJECTS``, also without ``FOR`` or with
+       ``ALL`` (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V015-04``
+     - ``SHOW STORAGE FOR CATALOG`` (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V015-05``
+     - ``SHOW STORAGE`` with ``LIKE`` (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V015-06``
+     - ``SHOW STORAGE`` with ``IN`` (see :ref:`show:SHOW STORAGE`).
+
    * - ``V101``
      - ``CREATE SCHEMA``.
 

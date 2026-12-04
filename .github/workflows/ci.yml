@@ -328,6 +328,32 @@ jobs:
           name: release-linux-${{ matrix.arch }}
           path: vsql-*-linux-${{ matrix.arch }}.zip
 
+  # The V that builds vsql without a garbage collector (-autofree). It needs
+  # fixes to V that aren't in V master yet, so V is pinned (V_COMMIT, built
+  # from the generated C of VC, see setup-v.sh) and the patches in v-patches/
+  # are applied to it. Each vlang-v-<PR>.patch is the diff of an open pull
+  # request in vlang/v. scripts/update-v-patches.sh refreshes them, and removes
+  # each one once its pull request is merged into the pinned V, so move the pin
+  # forward first.
+  autofree:
+    name: Autofree (Linux x86-64)
+    needs: v
+    if: ${{ !cancelled() && needs.v.outputs.vc != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      VC: 71feb21488003593d5a2573e01785baf86ccf327
+      V_COMMIT: 9f3c8b365323450ad4032cf9b3ef72fd87c461cb
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up V
+        run: V_PATCHES=$PWD/.github/workflows/v-patches .github/workflows/setup-v.sh $VC
+
+      - name: Show V version
+        run: v version
+
   macos:
     name: macOS (${{ matrix.name }})
     needs: v

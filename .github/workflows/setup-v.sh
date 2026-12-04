@@ -16,13 +16,25 @@
 # commit builds is the only way to tell.
 #
 # V is in ~/vlang (or $V_DIR).
+#
+# V_COMMIT builds that commit of V instead of the one that the vc commit was
+# generated from (V's build compiles V again from its own source, so a vc from
+# before it works). V_PATCHES is a folder of patches (*.patch, in name order)
+# that are applied to V before it's built, for fixes that aren't in V yet. They
+# are applied with a three-way merge, so two patches that make the same change
+# (such as the pull requests of two fixes that share a helper) both apply.
 
 dir="${V_DIR:-$HOME/vlang}"
 tries=10
 retry=.github/workflows/retry.sh
 
 rm -rf "$dir"
-$retry git clone -q --filter=blob:none https://github.com/vlang/v "$dir" || exit 1
+# A three-way merge needs the blob that each patch changes, which a patch
+# names only by an abbreviated hash. git can't fetch a blob by an abbreviated
+# hash, so with V_PATCHES V is cloned with all of its blobs.
+v_filter=--filter=blob:none
+[ -n "$V_PATCHES" ] && v_filter=
+$retry git clone -q $v_filter https://github.com/vlang/v "$dir" || exit 1
 $retry git clone -q --filter=blob:none https://github.com/vlang/vc "$dir/vc" || exit 1
 git -C "$dir/vc" config branch.master.remote .
 git -C "$dir/vc" config branch.master.merge refs/heads/master
@@ -50,8 +62,14 @@ for vc in $(git -C "$dir/vc" rev-list --max-count=$tries "$first"); do
   [ -n "$v" ] || continue
 
   git -C "$dir/vc" checkout -q -B master "$vc" || exit 1
-  git -C "$dir" checkout -q -f "$v" || exit 1
+  git -C "$dir" checkout -q -f "${V_COMMIT:-$v}" || exit 1
   git -C "$dir" clean -qfdx -e /vc/
+  if [ -n "$V_PATCHES" ]; then
+    for patch in "$V_PATCHES"/*.patch; do
+      echo "Applying $patch"
+      git -C "$dir" apply --3way "$(cd "$(dirname "$patch")" && pwd)/$(basename "$patch")" || exit 1
+    done
+  fi
 
   # The first commit is built twice before giving up on it, since a build
   # sometimes fails for reasons that have nothing to do with V (such as

@@ -81,8 +81,9 @@ EXPLAIN SELECT * FROM p INNER JOIN "q r" ON id = "s t";
 -- msg: CREATE TABLE 1
 -- STEP: 1 DESCRIPTION: Read all of P
 -- STEP: 2 DESCRIPTION: Read all of "q r"
--- STEP: 3 DESCRIPTION: INNER join step 1 to step 2: ID = "s t"
--- STEP: 4 DESCRIPTION: Calculate ID, X, Y, s t from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by "s t"
+-- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: ID = "s t"
+-- STEP: 5 DESCRIPTION: Calculate ID, X, Y, s t from step 4
 
 -- # The CHECK only changes what a query knows about a column. The rows are
 -- # stored and read the same way, including through a derived table.

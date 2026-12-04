@@ -38,8 +38,9 @@ SELECT * FROM t1 LEFT JOIN t2 ON TRUE;
 EXPLAIN SELECT * FROM t1 LEFT JOIN t2 ON f1 = f3;
 -- STEP: 1 DESCRIPTION: Read all of T1
 -- STEP: 2 DESCRIPTION: Read all of T2
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2: F1 = F3
--- STEP: 4 DESCRIPTION: Calculate F1, F2, F3, F4 from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by F3
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: F1 = F3
+-- STEP: 5 DESCRIPTION: Calculate F1, F2, F3, F4 from step 4
 
 SELECT * FROM t1 LEFT JOIN t2 ON f1 = f3;
 -- F1: 123 F2: 1 F3: 123 F4: 5
@@ -51,9 +52,10 @@ SELECT * FROM t1 LEFT JOIN t2 ON f1 = f3;
 EXPLAIN SELECT * FROM t1 LEFT JOIN t2 ON f1 = f3 ORDER BY f3, f1;
 -- STEP: 1 DESCRIPTION: Read all of T1
 -- STEP: 2 DESCRIPTION: Read all of T2
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2: F1 = F3
--- STEP: 4 DESCRIPTION: Sort the rows of step 3 by F3 ASC, F1 ASC
--- STEP: 5 DESCRIPTION: Calculate F1, F2, F3, F4 from step 4
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by F3
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: F1 = F3
+-- STEP: 5 DESCRIPTION: Sort the rows of step 4 by F3 ASC, F1 ASC
+-- STEP: 6 DESCRIPTION: Calculate F1, F2, F3, F4 from step 5
 
 SELECT * FROM t1 LEFT JOIN t2 ON f1 = f3 ORDER BY f3, f1;
 -- F1: 234 F2: 4 F3: NULL F4: NULL

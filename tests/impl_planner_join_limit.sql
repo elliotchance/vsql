@@ -55,7 +55,7 @@ SELECT * FROM t1 LEFT JOIN t2 ON a = b FETCH FIRST 2 ROWS ONLY;
 SELECT * FROM t1 LEFT JOIN t2 ON a = b + 100 FETCH FIRST 2 ROWS ONLY;
 -- A: 1 B: 1 C: 10
 -- A: 2 B: 2 C: 20
--- COUNTERS: rows_read=7 join_pairs=6
+-- COUNTERS: rows_read=7 join_pairs=2
 -- A: 1 B: NULL C: NULL
 -- A: 2 B: NULL C: NULL
 -- COUNTERS: rows_read=7 join_pairs=6
@@ -76,4 +76,4 @@ SELECT * FROM t1 FULL JOIN t2 ON a + 100 = b FETCH FIRST 6 ROWS ONLY;
 /* counters */
 SELECT * FROM u1 FULL JOIN u2 USING (x) WHERE x > 1 FETCH FIRST 1 ROW ONLY;
 -- X: 2 P: 2 Q: 20
--- COUNTERS: rows_read=5 join_pairs=4 filtered_rows=2 kept_rows=1
+-- COUNTERS: rows_read=5 join_pairs=1 filtered_rows=2 kept_rows=1

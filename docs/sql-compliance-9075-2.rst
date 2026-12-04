@@ -1677,7 +1677,7 @@ Optional Features
    * - ⭕ **T851**
      - **SQL/JSON: optional keywords for default syntax**
 
-   * - ❌ **T860**
+   * - ⭕ **T860**
      - **SQL/JSON simplified accessor: column reference only**
 
    * - ❌ **T861**
@@ -1689,7 +1689,7 @@ Optional Features
    * - ❌ **T863**
      - **SQL/JSON simplified accessor: string literal as member accessor**
 
-   * - ❌ **T864**
+   * - ✅ **T864**
      - **SQL/JSON simplified accessor**
 
    * - ❌ **T865**

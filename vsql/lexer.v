@@ -131,6 +131,12 @@ fn (t Token) string_value() string {
 		token_operator_colon {
 			':'
 		}
+		token_operator_left_bracket {
+			'['
+		}
+		token_operator_right_bracket {
+			']'
+		}
 		else {
 			token_labels[t.token]
 		}
@@ -1261,6 +1267,8 @@ fn single_operator_token(c u8) int {
 		`>` { token_operator_greater_than }
 		`.` { token_operator_period }
 		`:` { token_operator_colon }
+		`[` { token_operator_left_bracket }
+		`]` { token_operator_right_bracket }
 		else { 0 }
 	}
 }

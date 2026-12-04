@@ -306,6 +306,37 @@ truncated, with a ``01004`` warning.
 string: it puts one scalar in an array, so the text is always an array or an
 object.
 
+Simplified Accessor
+^^^^^^^^^^^^^^^^^^^
+
+The accessors of a path can also come directly after a ``JSON`` value, such as
+a column. This is the same as ``JSON_QUERY`` with the path ``lax $`` followed
+by the accessors, ``WITH CONDITIONAL ARRAY WRAPPER``, and ``NULL`` on empty and
+on error:
+
+.. code-block:: sql
+
+  VALUES JSON('{"items": [{"id": 1}, {"id": 2}]}')."items"[1]."id";
+  -- COL1: 2
+
+  VALUES JSON('[1, 2, 3]')[1 to 2];
+  -- COL1: [2,3]
+
+The accessors are a member accessor with a key in double quotes (``."key"``,
+which keeps its case), an array accessor (``[0]``, ``[last]`` or ``[1 to
+2]``) and the wildcard array accessor (``[*]``). The value must be a ``JSON``,
+but it can be any value, such as a column, a function or an expression in
+parentheses (Features T860 and T864).
+
+vsql doesn't support these yet:
+
+- A member accessor directly after a column name, such as ``t.j."key"``
+  (Feature T860).
+- A key that's not in double quotes, such as ``.key`` (Feature T861) or
+  ``.'key'`` (Feature T863).
+- The wildcard member accessor (``.*``, Feature T862).
+- An item method, such as ``.size()``.
+
 JSON_EXISTS
 ^^^^^^^^^^^
 

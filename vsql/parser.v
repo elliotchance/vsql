@@ -203,6 +203,8 @@ fn operator_display_name(token int) ?string {
 		token_operator_solidus { '/' }
 		token_operator_double_colon { '::' }
 		token_operator_colon { ':' }
+		token_operator_left_bracket { '[' }
+		token_operator_right_bracket { ']' }
 		token_operator_question_mark { '?' }
 		token_operator_less_than { '<' }
 		token_operator_greater_than { '>' }

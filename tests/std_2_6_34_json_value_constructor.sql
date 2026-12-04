@@ -256,3 +256,39 @@ SELECT * FROM v;
 -- msg: INSERT 2
 -- msg: CREATE VIEW 1
 -- O: {"a":[1],"b":2} A: [1,2] Q: [1,1]
+
+-- # WITH UNIQUE KEYS is an error for two members with the same key (General
+-- # Rules, 2.d.ii.2), also when ABSENT ON NULL removes one of them. It's
+-- # flagged with T830 (Conformance Rules, 5). KEYS is optional, and WITHOUT
+-- # UNIQUE KEYS is the default (Syntax Rules, 6.b).
+/* flags */
+VALUES JSON_OBJECT('a' VALUE 1, 'b' VALUE 2 WITH UNIQUE KEYS);
+VALUES JSON_OBJECT('a' VALUE 1, 'a' VALUE 2 WITHOUT UNIQUE);
+VALUES JSON_OBJECT('a' VALUE 1, 'a' VALUE CAST(NULL AS INT) ABSENT ON NULL WITH UNIQUE RETURNING JSON);
+-- #flags F641, F661, T803, T811, T830
+-- COL1: {"a":1,"b":2}
+-- #flags F641, F661, T803, T811, T830
+-- COL1: {"a":1,"a":2}
+-- #flags F641, F661, T801, T811, T830
+-- error 22030: duplicate JSON object key value: a
+
+-- # The JSON text of a value with FORMAT JSON is parsed with the same
+-- # uniqueness constraint (General Rules, 2.d.ii.1.F.III). A JSON isn't
+-- # parsed, so it isn't checked.
+VALUES JSON_OBJECT('a' VALUE '{"x": 1, "x": 2}' FORMAT JSON WITH UNIQUE KEYS);
+VALUES JSON_OBJECT('a' VALUE JSON('{"x": 1, "x": 2}') WITH UNIQUE KEYS);
+VALUES JSON_OBJECT('a' VALUE JSON_OBJECT('x' VALUE 1, 'x' VALUE 2) WITH UNIQUE KEYS);
+VALUES JSON_OBJECT('a' VALUE '{"x": 1, "x": 2}' FORMAT JSON);
+-- error 22037: non-unique keys in a JSON object: x
+-- COL1: {"a":{"x":1,"x":2}}
+-- error 22037: non-unique keys in a JSON object: x
+-- COL1: {"a":{"x":1,"x":2}}
+
+CREATE TABLE t (k VARCHAR(10));
+INSERT INTO t VALUES ('a');
+CREATE VIEW v AS SELECT JSON_OBJECT(k VALUE 1 WITH UNIQUE KEYS) AS a, JSON_OBJECT(k : 1 NULL ON NULL WITHOUT UNIQUE KEYS RETURNING JSON) AS b FROM t;
+SELECT * FROM v;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: CREATE VIEW 1
+-- A: {"a":1} B: {"a":1}

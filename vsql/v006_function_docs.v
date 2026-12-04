@@ -1179,7 +1179,8 @@ case mappings, so it can also be truncated with a ``01004`` warning.
 		long_description:  "Parses JSON text (RFC 8259) into a ``JSON`` value. The text must be one JSON
 value, with only white space around it. Otherwise it's a ``22032`` error, with
 the position of the first character that isn't valid. ``JSON(NULL)`` is
-``NULL``, but ``JSON('null')`` is the JSON ``null``.
+``NULL``, but ``JSON('null')`` is the JSON ``null``. With ``WITH UNIQUE KEYS``,
+an object with two members that have the same key is a ``22037`` error.
 
 A character string can't be cast or assigned to a ``JSON``, so this is the way
 to make a ``JSON`` from text. The text can also be a binary string in UTF8,
@@ -1233,7 +1234,8 @@ See :doc:`json` for the paths."
 		long_description:  "Makes a JSON object of the members, in order. Each member is a key, which is a
 character string, and a value, after ``VALUE`` or ``:``. A ``NULL`` key is a
 ``22004`` error. A member with a ``NULL`` value is kept, unless there's
-``ABSENT ON NULL``.
+``ABSENT ON NULL``. With ``WITH UNIQUE KEYS``, two members with the same key
+are a ``22030`` error.
 
 The values and the result are the same as for ``JSON_ARRAY``. See
 :doc:`json`."
@@ -1245,7 +1247,8 @@ The values and the result are the same as for ``JSON_ARRAY``. See
 		long_description:  "An aggregate function that makes a JSON object with a member for each row of a
 group. The order of the members is the order of the rows. A ``NULL`` key is a
 ``22004`` error. A member with a ``NULL`` value is kept, unless there's
-``ABSENT ON NULL``. With no rows, the result is ``NULL``.
+``ABSENT ON NULL``. With ``WITH UNIQUE KEYS``, two rows with the same key are a
+``22030`` error. With no rows, the result is ``NULL``.
 
 The member, the values and the result are the same as for ``JSON_OBJECT``. See
 :doc:`json`."

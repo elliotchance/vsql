@@ -38,13 +38,14 @@ fn (e JsonNameAndValue) compile(mut c Compiler, place string) !(CompileResult, C
 struct JsonObjectConstructor {
 	members     []JsonNameAndValue
 	null_clause JsonNullClause
+	uniqueness  JsonUniqueness
 	returning   ?JsonOutputClause
 }
 
 fn (e JsonObjectConstructor) pstr(params map[string]Value) string {
 	returning := if r := e.returning { r.str() } else { '' }
 
-	return 'JSON_OBJECT(${e.members.map(it.pstr(params)).join(', ')}${e.null_clause}${returning})'
+	return 'JSON_OBJECT(${e.members.map(it.pstr(params)).join(', ')}${e.null_clause}${e.uniqueness}${returning})'
 }
 
 // compile checks that each name is a character string.
@@ -63,21 +64,26 @@ fn (e JsonObjectConstructor) compile(mut c Compiler) !CompileResult {
 	to := c.json_constructor_type(e.returning, values)!
 	encoding := json_output_encoding(e.returning)
 	null_on_null := e.null_clause != .absent_on_null
+	unique := e.uniqueness == .with_unique
 
 	return CompileResult{
-		run:          fn [names, values, null_on_null, to, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
+		run:          fn [names, values, null_on_null, unique, to, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
 			// - GR 2.d. A member with the SQL/JSON null is removed with ABSENT
 			// ON NULL, also when the value is a JSON that is the SQL/JSON null.
+			// With WITH UNIQUE KEYS, two members with the same key are an
+			// error, also when one of them is removed.
 			// The members are in the order of the arguments, and the order is
 			// implementation-dependent.
 			mut members := []JsonbMember{cap: names.len}
+			mut keys := map[string]bool{}
 			for i, name in names {
 				key := name.run(mut conn, data, params)!
 				if key.is_null {
 					return sqlstate_22004('key of a JSON object member')
 				}
+				check_unique_json_key(mut keys, unique, key.string_value())!
 				v := values[i].value.run(mut conn, data, params)!
-				item := json_constructor_item(mut conn, v, values[i].format, values[i].encoding)!
+				item := json_constructor_item(mut conn, v, values[i].format, values[i].encoding, unique)!
 				if null_on_null || item[0] != jsonb_null {
 					members << JsonbMember{key.string_value(), item}
 				}
@@ -92,15 +98,16 @@ fn (e JsonObjectConstructor) compile(mut c Compiler) !CompileResult {
 }
 
 // json_object_constructor is a <JSON object constructor>, which is flagged
-// with T811.
+// with T811. A <JSON key uniqueness constraint> is flagged with T830.
 //
-// ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, Conformance Rules, 1 and 2
+// ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, Conformance Rules, 1, 2 and 5
 fn (mut p Parser) json_object_constructor() !JsonObjectConstructor {
 	p.expect(token_json_object)!
 	p.expect(token_operator_left_paren)!
 	p.flag('T811')
 	mut members := []JsonNameAndValue{}
 	mut null_clause := JsonNullClause.unspecified
+	mut uniqueness := JsonUniqueness.unspecified
 	if p.peek() !in [token_operator_right_paren, token_returning] {
 		for {
 			members << p.json_name_and_value()!
@@ -109,6 +116,7 @@ fn (mut p Parser) json_object_constructor() !JsonObjectConstructor {
 			}
 		}
 		null_clause = p.json_constructor_null_clause()!
+		uniqueness = p.json_key_uniqueness_constraint('T830')!
 	}
 	mut returning := ?JsonOutputClause(none)
 	if p.peek() == token_returning {
@@ -116,7 +124,7 @@ fn (mut p Parser) json_object_constructor() !JsonObjectConstructor {
 	}
 	p.expect(token_operator_right_paren)!
 
-	return JsonObjectConstructor{members, null_clause, returning}
+	return JsonObjectConstructor{members, null_clause, uniqueness, returning}
 }
 
 // json_name_and_value is a <JSON name and value>. KEY is a non-reserved word,
@@ -204,6 +212,21 @@ fn ends_json_name(token int) bool {
 		|| is_non_reserved_word(token)
 }
 
+// check_unique_json_key is a 22030 error if unique is true (WITH UNIQUE KEYS)
+// and keys already has key. Otherwise, it adds key to keys.
+//
+// ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, General Rules, 2.d.ii.2
+// ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, General Rules, 4.b.ii.3
+fn check_unique_json_key(mut keys map[string]bool, unique bool, key string) ! {
+	if !unique {
+		return
+	}
+	if key in keys {
+		return sqlstate_22030(key)
+	}
+	keys[key] = true
+}
+
 // JsonArrayConstructor is a <JSON array constructor>. It is a <JSON array
 // constructor by query> if query is not none. Then query_format is its <JSON
 // input clause>, and there are no elements.
@@ -252,7 +275,7 @@ fn (e JsonArrayConstructor) compile(mut c Compiler) !CompileResult {
 				// - GR 4
 				mut items := [][]u8{}
 				for v in subquery_values(mut conn, plan, data)! {
-					item := json_constructor_item(mut conn, v, format, input_encoding)!
+					item := json_constructor_item(mut conn, v, format, input_encoding, false)!
 					if null_on_null || item[0] != jsonb_null {
 						items << item
 					}
@@ -281,7 +304,7 @@ fn (e JsonArrayConstructor) compile(mut c Compiler) !CompileResult {
 			mut items := [][]u8{cap: elements.len}
 			for element in elements {
 				v := element.value.run(mut conn, data, params)!
-				item := json_constructor_item(mut conn, v, element.format, element.encoding)!
+				item := json_constructor_item(mut conn, v, element.format, element.encoding, false)!
 				if null_on_null || item[0] != jsonb_null {
 					items << item
 				}

@@ -1596,7 +1596,7 @@ Optional Features
    * - ⭕ **T801**
      - **JSON data type**
 
-   * - ❌ **T802**
+   * - ✅ **T802**
      - **Enhanced JSON data type**
 
    * - ✅ **T803**
@@ -1641,7 +1641,7 @@ Optional Features
    * - ✅ **T829**
      - **JSON_QUERY: array wrapper options**
 
-   * - ❌ **T830**
+   * - ✅ **T830**
      - **Enforcing unique keys in SQL/JSON constructor functions**
 
    * - ✅ **T831**

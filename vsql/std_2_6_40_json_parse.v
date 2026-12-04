@@ -12,16 +12,50 @@ module vsql
 // ISO/IEC 9075-2:2023, 4.8, JSON types
 // ISO/IEC 9075-2:2023, 4.8.3, Operations involving JSON values
 
-// JsonParse is "JSON ( <string value expression> [ <JSON input clause> ] )".
-// format is the <JSON input clause>. vsql does not support a <JSON key
-// uniqueness constraint> (Feature T802) yet.
+// JsonParse is "JSON ( <string value expression> [ <JSON input clause> ] [
+// <JSON key uniqueness constraint> ] )". format is the <JSON input clause>.
 struct JsonParse {
-	e      &ValueExpression
-	format JsonFormat
+	e          &ValueExpression
+	format     JsonFormat
+	uniqueness JsonUniqueness
 }
 
 fn (e JsonParse) pstr(params map[string]Value) string {
-	return 'JSON(${e.e.pstr(params)}${e.format})'
+	return 'JSON(${e.e.pstr(params)}${e.format}${e.uniqueness})'
+}
+
+// JsonUniqueness is a <JSON key uniqueness constraint>, if any. WITHOUT
+// UNIQUE KEYS is implicit, so .unspecified is the same as .without_unique.
+// The keyword KEYS is optional, and it is always in the SQL text (see str).
+enum JsonUniqueness {
+	unspecified
+	with_unique
+	without_unique
+}
+
+fn (u JsonUniqueness) str() string {
+	return match u {
+		.unspecified { '' }
+		.with_unique { ' WITH UNIQUE KEYS' }
+		.without_unique { ' WITHOUT UNIQUE KEYS' }
+	}
+}
+
+// json_key_uniqueness_constraint is a <JSON key uniqueness constraint>, if
+// the next tokens are one. feature is the feature that flags it.
+fn (mut p Parser) json_key_uniqueness_constraint(feature string) !JsonUniqueness {
+	if p.peek() !in [token_with, token_without] || p.peek_at(1) != token_unique {
+		return .unspecified
+	}
+	with := p.accept(token_with)
+	if !with {
+		p.expect(token_without)!
+	}
+	p.expect(token_unique)!
+	p.accept(token_keys)
+	p.flag(feature)
+
+	return if with { .with_unique } else { .without_unique }
 }
 
 // compile checks that the operand is a character string or a binary string.
@@ -30,6 +64,7 @@ fn (e JsonParse) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 6.40, <JSON parse>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 8
 fn (e JsonParse) compile(mut c Compiler) !CompileResult {
+	unique := e.uniqueness == .with_unique
 	compiled := c.with_type(e.e.compile(mut c)!, Type{
 		typ:  .is_varchar
 		size: max_character_length
@@ -50,7 +85,7 @@ fn (e JsonParse) compile(mut c Compiler) !CompileResult {
 	c.check_deterministic('JSON')!
 
 	return CompileResult{
-		run:          fn [compiled, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
+		run:          fn [compiled, encoding, unique] (mut conn Connection, data Row, params map[string]Value) !Value {
 			value := compiled.run(mut conn, data, params)!
 
 			// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 2
@@ -59,7 +94,7 @@ fn (e JsonParse) compile(mut c Compiler) !CompileResult {
 			}
 
 			// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 3
-			return new_json_value(parse_json_text(json_text_of(value, encoding)!)!)
+			return new_json_value(parse_json_text_with(json_text_of(value, encoding)!, unique)!)
 		}
 		typ:          Type{.is_json, 0, 0, false, false}
 		contains_agg: compiled.contains_agg
@@ -68,18 +103,20 @@ fn (e JsonParse) compile(mut c Compiler) !CompileResult {
 }
 
 // json_parse is a <JSON parse>. FORMAT JSON is implicit, and an explicit
-// FORMAT JSON is flagged with T851.
+// FORMAT JSON is flagged with T851. WITHOUT UNIQUE KEYS is implicit, and a
+// <JSON key uniqueness constraint> is flagged with T802.
 //
-// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, Syntax Rules, 2
-// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, Conformance Rules, 3
+// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, Syntax Rules, 2, 4 and 5
+// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, Conformance Rules, 2 and 3
 fn (mut p Parser) json_parse() !JsonParse {
 	p.expect(token_json)!
 	p.expect(token_operator_left_paren)!
 	e := p.value_expression()!
 	format := p.json_input_clause()!
 	p.flag_if(format.explicit, 'T851')
+	uniqueness := p.json_key_uniqueness_constraint('T802')!
 	p.expect(token_operator_right_paren)!
 	p.flag('T801')
 
-	return JsonParse{new_ref[ValueExpression](e), format}
+	return JsonParse{new_ref[ValueExpression](e), format, uniqueness}
 }

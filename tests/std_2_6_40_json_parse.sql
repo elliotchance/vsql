@@ -63,3 +63,31 @@ INSERT INTO t VALUES (JSON('{}'));
 -- msg: CREATE TABLE 1
 -- #flags T801
 -- msg: INSERT 1
+
+-- # WITH UNIQUE KEYS is an error for an object with two members that have the
+-- # same key (9.42, General Rules, 3.a.iii.2), in any object of the text.
+-- # WITHOUT UNIQUE KEYS is the default (Syntax Rules, 4). KEYS is optional.
+-- # Both are flagged with T802 (Conformance Rules, 2).
+/* flags */
+VALUES JSON('{"a": 1, "b": {"a": 2}}' WITH UNIQUE KEYS);
+VALUES JSON('{"a": 1, "a": 2}' WITHOUT UNIQUE);
+VALUES JSON('[{"a": 1}, {"b": 1, "b": 2}]' WITH UNIQUE);
+-- #flags F641, F661, T801, T802
+-- COL1: {"a":1,"b":{"a":2}}
+-- #flags F641, F661, T801, T802
+-- COL1: {"a":1,"a":2}
+-- #flags F641, F661, T801, T802
+-- error 22037: non-unique keys in a JSON object: b
+
+CREATE VIEW v AS SELECT JSON(s FORMAT JSON WITH UNIQUE KEYS) AS a, JSON(s WITHOUT UNIQUE KEYS) AS b FROM (VALUES '{"x": 1}') AS t (s);
+SELECT * FROM v;
+VALUES JSON('{"x": 1, "x": 1}' FORMAT JSON WITH UNIQUE KEYS);
+-- msg: CREATE VIEW 1
+-- A: {"x":1} B: {"x":1}
+-- error 22037: non-unique keys in a JSON object: x
+
+-- # A binary string with an ENCODING can also have WITH UNIQUE KEYS.
+VALUES JSON(X'007B0022006100220020003A00200031007D' FORMAT JSON ENCODING UTF16 WITH UNIQUE KEYS);
+VALUES JSON(X'7B2261223A312C2261223A327D' WITH UNIQUE KEYS);
+-- COL1: {"a":1}
+-- error 22037: non-unique keys in a JSON object: a

@@ -45,7 +45,7 @@ fn (e JsonScalar) compile(mut c Compiler) !CompileResult {
 			// ISO 8601 value, because a JSON value cannot have a datetime
 			// yet (#2135).
 			return new_json_value(json_encoding(json_constructor_item(mut conn, value,
-				false, .unspecified)!))
+				false, .unspecified, false)!))
 		}
 		typ:          json_type
 		contains_agg: compiled.contains_agg

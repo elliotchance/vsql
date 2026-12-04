@@ -12,6 +12,7 @@ module vsql
 struct JsonObjectAggregate {
 	member      JsonNameAndValue
 	null_clause JsonNullClause
+	uniqueness  JsonUniqueness
 	returning   ?JsonOutputClause
 	filter      ?&BooleanValueExpression
 }
@@ -19,7 +20,7 @@ struct JsonObjectAggregate {
 fn (e JsonObjectAggregate) pstr(params map[string]Value) string {
 	returning := if r := e.returning { r.str() } else { '' }
 
-	return 'JSON_OBJECTAGG(${e.member.pstr(params)}${e.null_clause}${returning})${filter_pstr(e.filter, params)}'
+	return 'JSON_OBJECTAGG(${e.member.pstr(params)}${e.null_clause}${e.uniqueness}${returning})${filter_pstr(e.filter, params)}'
 }
 
 // compile compiles the name and the value, which cannot contain an aggregate
@@ -51,7 +52,8 @@ fn (e JsonObjectAggregate) compile(mut c Compiler) !CompileResult {
 // eval is the result of JSON_OBJECTAGG for the rows of a group, after its
 // FILTER (see filter_rows). With no rows, it is NULL. A NULL name is an error
 // (22004), and a member with a NULL value is kept (NULL ON NULL is the
-// default). The members are in the order in which vsql reads the rows, which
+// default). With WITH UNIQUE KEYS, two rows with the same name are an error
+// (22030). The members are in the order in which vsql reads the rows, which
 // is implementation-dependent, and vsql keeps the members that have the same
 // key.
 //
@@ -70,14 +72,17 @@ fn (e JsonObjectAggregate) eval(mut c Compiler, rows []Row) !Value {
 
 	// - GR 4.b.ii and 4.c
 	null_on_null := e.null_clause != .absent_on_null
+	unique := e.uniqueness == .with_unique
 	mut members := []JsonbMember{cap: rows.len}
+	mut keys := map[string]bool{}
 	for row in rows {
 		k := key.run(mut c.conn, row, c.params)!
 		if k.is_null {
 			return sqlstate_22004('key of a JSON object member')
 		}
+		check_unique_json_key(mut keys, unique, k.string_value())!
 		v := value.value.run(mut c.conn, row, c.params)!
-		item := json_constructor_item(mut c.conn, v, value.format, value.encoding)!
+		item := json_constructor_item(mut c.conn, v, value.format, value.encoding, unique)!
 		if null_on_null || item[0] != jsonb_null {
 			members << JsonbMember{k.string_value(), item}
 		}
@@ -88,12 +93,14 @@ fn (e JsonObjectAggregate) eval(mut c Compiler, rows []Row) !Value {
 }
 
 // json_object_aggregate is a <JSON object aggregate constructor>, after the
-// "JSON_OBJECTAGG (". It is flagged with T812.
+// "JSON_OBJECTAGG (". It is flagged with T812, and a <JSON key uniqueness
+// constraint> is flagged with T830.
 //
-// ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Conformance Rules, 2
+// ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Conformance Rules, 2 and 5
 fn (mut p Parser) json_object_aggregate() !JsonObjectAggregate {
 	member := p.json_name_and_value()!
 	null_clause := p.json_constructor_null_clause()!
+	uniqueness := p.json_key_uniqueness_constraint('T830')!
 	mut returning := ?JsonOutputClause(none)
 	if p.peek() == token_returning {
 		returning = p.json_output_clause()!
@@ -104,6 +111,7 @@ fn (mut p Parser) json_object_aggregate() !JsonObjectAggregate {
 	return JsonObjectAggregate{
 		member:      member
 		null_clause: null_clause
+		uniqueness:  uniqueness
 		returning:   returning
 	}
 }
@@ -202,7 +210,7 @@ fn (e JsonArrayAggregate) eval(mut c Compiler, rows []Row) !Value {
 	mut items := [][]u8{cap: sorted.len}
 	for row in sorted {
 		v := value.value.run(mut c.conn, row, c.params)!
-		item := json_constructor_item(mut c.conn, v, value.format, value.encoding)!
+		item := json_constructor_item(mut c.conn, v, value.format, value.encoding, false)!
 		if null_on_null || item[0] != jsonb_null {
 			items << item
 		}

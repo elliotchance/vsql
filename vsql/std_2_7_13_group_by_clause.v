@@ -40,7 +40,7 @@ fn new_group_operation(select_exprs []DerivedColumn, group_exprs []Identifier, h
 
 	for expr in group_exprs {
 		column := group_column(expr, tables)!
-		check_grouping_operand(column.typ, 'column ${requote_identifier(expr.sub_entity_name)} in GROUP BY')!
+		check_grouping_operand(mut conn, column.typ, 'column ${requote_identifier(expr.sub_entity_name)} in GROUP BY')!
 		columns << column
 	}
 

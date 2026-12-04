@@ -22,7 +22,7 @@ fn (e UniquePredicate) compile(mut c Compiler) !CompileResult {
 
 	// ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 1.h
 	for i, column in plan.plan.columns() {
-		check_grouping_operand(column.typ, 'column ${i + 1} of UNIQUE')!
+		check_grouping_operand(mut c.conn, column.typ, 'column ${i + 1} of UNIQUE')!
 	}
 
 	return CompileResult{

@@ -1035,7 +1035,7 @@ fn new_set_operation_operation(op SetOperation, left Plan, right Plan, mut conn 
 		// UNION ALL keeps every row, but any other set operation is a grouping
 		// operation (9.12, Syntax Rules, 1.e-1.g).
 		if op.op != 'UNION' || !op.all {
-			check_grouping_operand(typ, 'column ${i + 1} of ${op.op}')!
+			check_grouping_operand(mut conn, typ, 'column ${i + 1} of ${op.op}')!
 		}
 		// A column of "SELECT *" has the name of the column that it refers to,
 		// such as T.A. But the result has only the column name (and the key of
@@ -1459,7 +1459,7 @@ fn plan_recursive_sides(stratum []&RecursiveQuery, mut members []RecursiveMember
 				}
 			}
 			if !members[i].all {
-				check_grouping_operand(columns[j].typ, 'column ${j + 1} of UNION')!
+				check_grouping_operand(mut conn, columns[j].typ, 'column ${j + 1} of UNION')!
 			}
 		}
 		members[i].recursive = recursive

@@ -662,13 +662,13 @@ fn (stmt TableDefinition) column_type(name string) Type {
 // check_groupable_column returns an error if a key cannot compare a column of a
 // PRIMARY KEY, UNIQUE or FOREIGN KEY, because its type is a CHARACTER LARGE
 // OBJECT or BINARY LARGE OBJECT. vsql can keep these values outside of the row,
-// and reads them only when it must. vsql does not support JSON in a grouping
-// operation (Feature T880).
+// and reads them only when it must. A JSON can be in a key (Feature T880, see
+// flag_json_keys).
 //
 // ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 3
 // ISO/IEC 9075-2:2023, 9.12, Grouping operations, Conformance Rules, 2
 fn check_groupable_column(column string, typ Type, context string) ! {
-	if typ.typ in [.is_clob, .is_blob, .is_json] {
+	if typ.typ in [.is_clob, .is_blob] {
 		return sqlstate_42601('column ${requote_identifier(column)} in ${context} cannot be a ${typ.typ}')
 	}
 }
@@ -717,6 +717,7 @@ fn (mut p Parser) table_definition() !TableDefinition {
 	}
 	p.expect(token_operator_right_paren)!
 	p.flag_unique_columns(elements)
+	p.flag_json_keys(elements)
 
 	return TableDefinition{
 		table_name:     table_name

@@ -907,9 +907,11 @@ fn write_key_value(mut buf Bytes, value Value, typ SQLType) {
 		.is_character, .is_varchar, .is_clob {
 			write_key_string(mut buf, value.string_value())
 		}
-		// A JSON cannot be in a key (see check_groupable_column).
-		.is_binary, .is_varbinary, .is_blob, .is_json {
+		.is_binary, .is_varbinary, .is_blob {
 			write_key_binary(mut buf, value.string_value())
+		}
+		.is_json {
+			write_key_json(mut buf, jsonb_root(value.string_value()))
 		}
 		.is_decfloat {
 			write_key_decfloat(mut buf, value.decfloat_value())

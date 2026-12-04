@@ -1737,7 +1737,7 @@ Optional Features
    * - ✅ **T879**
      - **JSON in equality operations**
 
-   * - ❌ **T880**
+   * - ✅ **T880**
      - **JSON in grouping operations**
 
    * - ❌ **T881**

@@ -1059,7 +1059,7 @@ fn (e ListaggSetFunction) compile(mut c Compiler) !CompileResult {
 	// ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 1.c
 	// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 1.e
 	if e.distinct {
-		check_grouping_operand(value.typ, 'DISTINCT argument of LISTAGG')!
+		check_grouping_operand(mut c.conn, value.typ, 'DISTINCT argument of LISTAGG')!
 	}
 	for spec in e.order {
 		check_ordering_operand(spec.expr.compile(mut c)!.typ, '${spec.expr.pstr(c.params)} in WITHIN GROUP')!

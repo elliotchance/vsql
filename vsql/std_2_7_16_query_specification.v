@@ -163,7 +163,7 @@ fn new_distinct_operation(mut conn Connection, params map[string]Value, select_l
 	}
 	for i, expr in expr_operation.exprs {
 		compiled := expr.expr.compile(mut c)!
-		check_grouping_operand(compiled.typ, 'column ${i + 1} of SELECT DISTINCT')!
+		check_grouping_operand(mut conn, compiled.typ, 'column ${i + 1} of SELECT DISTINCT')!
 	}
 
 	return &DistinctOperation{params, columns, tables, conn, expr_operation.exprs}
@@ -268,6 +268,11 @@ fn duplicate_key(values []Value) string {
 			key << value.string_value().trim_right(' ')
 		} else if value.typ.typ == .is_boolean {
 			key << value.bool_value().str()
+		} else if value.typ.typ == .is_json {
+			// Two JSON values are equal when they have the same key.
+			mut json_key := new_empty_bytes()
+			write_key_json(mut json_key, jsonb_root(value.string_value()))
+			key << json_key.bytes().bytestr()
 		} else {
 			key << ''
 		}

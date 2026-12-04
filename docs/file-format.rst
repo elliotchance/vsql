@@ -912,6 +912,25 @@ be read without reading the whole table.
     - The number of months (for a year-month interval) or microseconds (for a
       day-time interval) as an 8 byte integer (like ``BIGINT``).
 
+  * - ``JSON``
+    - One byte for the kind of the value, and then the value. Values that are
+      equal (such as ``1.5`` and ``1.50``, or two objects with the same members
+      in a different order) have the same key:
+
+      - ``01``: the JSON ``null``.
+      - ``02``: a string, then its UTF-8 bytes (like ``BINARY``).
+      - ``03``: a number, then the number (like ``NUMERIC``). An approximate
+        number uses the shortest exact number with the same value, so ``1e-1``
+        is the same as ``0.1``.
+      - ``04``: ``false``, and ``05``: ``true``.
+      - ``06``: an array, then each element (each a key like this one), then
+        ``00``.
+      - ``07``: an object, then each member, then ``00``. A member is its key
+        (like ``BINARY``), then its value (a key like this one). The members
+        are sorted by these bytes.
+
+      For example, ``[1.5, "a"]`` is ``06 03 02 8001 02 06 00 02 61 00 00 00``.
+
 A ``CHARACTER LARGE OBJECT`` or ``BINARY LARGE OBJECT`` can't be in a
 ``PRIMARY KEY``, a ``UNIQUE`` or ``FOREIGN KEY`` constraint, or an index.
 

@@ -254,6 +254,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`JSON_EXISTS <functions-json:JSON_EXISTS>`
      - Whether an SQL/JSON path finds an item
      - JSON
+   * - :ref:`JSON_QUERY <functions-json:JSON_QUERY>`
+     - The JSON value that an SQL/JSON path finds
+     - JSON
    * - :ref:`JSON_VALUE <functions-json:JSON_VALUE>`
      - The scalar that an SQL/JSON path finds
      - JSON

@@ -45,7 +45,7 @@ const json_value_type = Type{
 // ISO/IEC 9075-2:2023, 6.28, <JSON value function>, Syntax Rules, 1, 2 and 3
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.g
 fn (e JsonValueFunction) compile(mut c Compiler) !CompileResult {
-	context := e.common.compile(mut c, 'JSON_VALUE')!
+	common := e.common.compile(mut c, 'JSON_VALUE')!
 	to := e.returning or { json_value_type }
 	if cast_kind(to.typ) !in [.number, .character, .date, .time, .timestamp, .boolean] {
 		return sqlstate_42804('in RETURNING', 'character string, number, BOOLEAN or datetime',
@@ -56,11 +56,11 @@ fn (e JsonValueFunction) compile(mut c Compiler) !CompileResult {
 	c.check_deterministic('JSON_VALUE')!
 
 	return CompileResult{
-		run:          fn [e, context, on_empty, on_error, to] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := context.run(mut conn, data, params)!
+		run:          fn [e, common, on_empty, on_error, to] (mut conn Connection, data Row, params map[string]Value) !Value {
+			input := common.run(mut conn, data, params)!
 
 			// - GR 2
-			if value.is_null {
+			if input.context.is_null {
 				return Value{
 					typ:     to
 					is_null: true
@@ -69,7 +69,7 @@ fn (e JsonValueFunction) compile(mut c Compiler) !CompileResult {
 
 			// - GR 3 to 6. An error of the path or of the cast is the result
 			// of the ON ERROR behavior.
-			seq := eval_json_path(e.common.path, value) or {
+			seq := eval_json_path(e.common.path, input) or {
 				return on_error.result(mut conn, data, params, to, err)!
 			}
 			return cast_json_sequence(mut conn, data, params, seq, on_empty, to) or {
@@ -77,7 +77,7 @@ fn (e JsonValueFunction) compile(mut c Compiler) !CompileResult {
 			}
 		}
 		typ:          to
-		contains_agg: context.contains_agg
+		contains_agg: common.contains_agg
 	}
 }
 

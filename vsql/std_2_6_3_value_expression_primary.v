@@ -63,6 +63,7 @@ type NonparenthesizedValueExpressionPrimary = &AggregateFunction
 	| &Identifier
 	| &JsonParse
 	| &JsonQuery
+	| &JsonSimplifiedAccessor
 	| &JsonValueFunction
 	| &NextValueExpression
 	| &RoutineInvocation
@@ -76,7 +77,7 @@ fn (e NonparenthesizedValueExpressionPrimary) pstr(params map[string]Value) stri
 	return match e {
 		ValueSpecification, &Identifier, &AggregateFunction, &RoutineInvocation, CaseExpression,
 		CaseOperand, CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, Subquery,
-		&DiagnosticsFunction, &JsonParse, &JsonQuery, &JsonValueFunction {
+		&DiagnosticsFunction, &JsonParse, &JsonQuery, &JsonSimplifiedAccessor, &JsonValueFunction {
 			e.pstr(params)
 		}
 	}
@@ -86,7 +87,7 @@ fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !CompileRe
 	match e {
 		ValueSpecification, &Identifier, &AggregateFunction, CaseExpression, CaseOperand,
 		CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, &RoutineInvocation,
-		Subquery, &DiagnosticsFunction, &JsonParse, &JsonQuery, &JsonValueFunction {
+		Subquery, &DiagnosticsFunction, &JsonParse, &JsonQuery, &JsonSimplifiedAccessor, &JsonValueFunction {
 			return e.compile(mut c)!
 		}
 	}
@@ -202,10 +203,18 @@ fn (mut p Parser) at_subquery(n int) bool {
 }
 
 // cast_suffixes is the primary e, followed by any number of PostgreSQL casts
-// (V302-01), such as "x::INT::VARCHAR".
+// (V302-01), such as "x::INT::VARCHAR", and JSON simplified accessors (see
+// json_simplified_accessor), such as "x[0]".
 fn (mut p Parser) cast_suffixes(e ValueExpressionPrimary) !ValueExpressionPrimary {
 	mut primary := e
-	for p.accept(token_operator_double_colon) {
+	for {
+		if p.at_json_simplified_accessor_op() {
+			primary = p.json_simplified_accessor(primary)!
+			continue
+		}
+		if !p.accept(token_operator_double_colon) {
+			break
+		}
 		p.flag(vsql_double_colon_cast)
 		operand := new_ref[CastOperand](CastOperand(ValueExpression(CommonValueExpression(DatetimePrimary(primary)))))
 		primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_cast_specification(operand,

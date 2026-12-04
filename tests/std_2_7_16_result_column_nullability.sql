@@ -86,29 +86,33 @@ EXPLAIN SELECT id FROM a UNION ALL SELECT id FROM b;
 EXPLAIN SELECT a.id AS p, b.id AS q, y FROM a INNER JOIN b ON a.id = b.id;
 -- STEP: 1 DESCRIPTION: Read all of A
 -- STEP: 2 DESCRIPTION: Read all of B
--- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on A.ID = B.ID
--- STEP: 4 DESCRIPTION: Calculate P, Q, Y from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by B.ID
+-- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: A.ID = B.ID
+-- STEP: 5 DESCRIPTION: Calculate P, Q, Y from step 4
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM a LEFT JOIN b ON a.id = b.id;
 -- STEP: 1 DESCRIPTION: Read all of A
 -- STEP: 2 DESCRIPTION: Read all of B
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on A.ID = B.ID
--- STEP: 4 DESCRIPTION: Calculate ID, X, ID, Y from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by B.ID
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: A.ID = B.ID
+-- STEP: 5 DESCRIPTION: Calculate ID, X, ID, Y from step 4
 
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, b.id AS q FROM a LEFT JOIN b ON a.id = b.id;
 -- STEP: 1 DESCRIPTION: Read all of A
 -- STEP: 2 DESCRIPTION: Read all of B
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on A.ID = B.ID
--- STEP: 4 DESCRIPTION: Calculate P, Q from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by B.ID
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: A.ID = B.ID
+-- STEP: 5 DESCRIPTION: Calculate P, Q from step 4
 
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, b.* FROM a RIGHT JOIN b ON a.id = b.id;
 -- STEP: 1 DESCRIPTION: Read all of A
 -- STEP: 2 DESCRIPTION: Read all of B
--- STEP: 3 DESCRIPTION: RIGHT join step 1 to step 2 on A.ID = B.ID
--- STEP: 4 DESCRIPTION: Calculate P, ID, Y from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 1 by A.ID
+-- STEP: 4 DESCRIPTION: RIGHT join step 2 to the hash table of step 3: A.ID = B.ID
+-- STEP: 5 DESCRIPTION: Calculate P, ID, Y from step 4
 
 CREATE TABLE c (id INT NOT NULL);
 /* extensions V001-01 */
@@ -116,10 +120,12 @@ EXPLAIN SELECT a.id AS p, b.id AS q, c.id AS r FROM a LEFT JOIN b ON a.id = b.id
 -- msg: CREATE TABLE 1
 -- STEP: 1 DESCRIPTION: Read all of A
 -- STEP: 2 DESCRIPTION: Read all of B
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on A.ID = B.ID
--- STEP: 4 DESCRIPTION: Read all of C
--- STEP: 5 DESCRIPTION: INNER join step 3 to step 4 on A.ID = C.ID
--- STEP: 6 DESCRIPTION: Calculate P, Q, R from step 5
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by B.ID
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: A.ID = B.ID
+-- STEP: 5 DESCRIPTION: Read all of C
+-- STEP: 6 DESCRIPTION: Build a hash table of step 5 by C.ID
+-- STEP: 7 DESCRIPTION: INNER join step 4 to the hash table of step 6: A.ID = C.ID
+-- STEP: 8 DESCRIPTION: Calculate P, Q, R from step 7
 
 CREATE TABLE c (id INT NOT NULL);
 /* extensions V001-01 */
@@ -127,10 +133,12 @@ EXPLAIN SELECT a.id AS p, b.id AS q, c.id AS r FROM a INNER JOIN b ON a.id = b.i
 -- msg: CREATE TABLE 1
 -- STEP: 1 DESCRIPTION: Read all of A
 -- STEP: 2 DESCRIPTION: Read all of B
--- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on A.ID = B.ID
--- STEP: 4 DESCRIPTION: Read all of C
--- STEP: 5 DESCRIPTION: RIGHT join step 3 to step 4 on A.ID = C.ID
--- STEP: 6 DESCRIPTION: Calculate P, Q, R from step 5
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by B.ID
+-- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: A.ID = B.ID
+-- STEP: 5 DESCRIPTION: Read all of C
+-- STEP: 6 DESCRIPTION: Build a hash table of step 4 by A.ID
+-- STEP: 7 DESCRIPTION: RIGHT join step 5 to the hash table of step 6: A.ID = C.ID
+-- STEP: 8 DESCRIPTION: Calculate P, Q, R from step 7
 
 CREATE TABLE c (id INT NOT NULL);
 /* extensions V001-01 */
@@ -139,9 +147,11 @@ EXPLAIN SELECT a.id AS p, b.id AS q, c.id AS r FROM a LEFT JOIN (b INNER JOIN c 
 -- STEP: 1 DESCRIPTION: Read all of A
 -- STEP: 2 DESCRIPTION: Read all of B
 -- STEP: 3 DESCRIPTION: Read all of C
--- STEP: 4 DESCRIPTION: INNER join step 2 to step 3 on B.ID = C.ID
--- STEP: 5 DESCRIPTION: LEFT join step 1 to step 4 on A.ID = B.ID
--- STEP: 6 DESCRIPTION: Calculate P, Q, R from step 5
+-- STEP: 4 DESCRIPTION: Build a hash table of step 3 by C.ID
+-- STEP: 5 DESCRIPTION: INNER join step 2 to the hash table of step 4: B.ID = C.ID
+-- STEP: 6 DESCRIPTION: Build a hash table of step 5 by B.ID
+-- STEP: 7 DESCRIPTION: LEFT join step 1 to the hash table of step 6: A.ID = B.ID
+-- STEP: 8 DESCRIPTION: Calculate P, Q, R from step 7
 
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, d.i FROM a LEFT JOIN (SELECT id AS i FROM b) AS d ON a.id = d.i;
@@ -149,18 +159,20 @@ EXPLAIN SELECT a.id AS p, d.i FROM a LEFT JOIN (SELECT id AS i FROM b) AS d ON a
 -- STEP: 2 DESCRIPTION: Read all of B
 -- STEP: 3 DESCRIPTION: Calculate I from step 2
 -- STEP: 4 DESCRIPTION: Use the rows of step 3 as D
--- STEP: 5 DESCRIPTION: LEFT join step 1 to step 4 on A.ID = D.I
--- STEP: 6 DESCRIPTION: Calculate P, I from step 5
+-- STEP: 5 DESCRIPTION: Build a hash table of step 4 by D.I
+-- STEP: 6 DESCRIPTION: LEFT join step 1 to the hash table of step 5: A.ID = D.I
+-- STEP: 7 DESCRIPTION: Calculate P, I from step 6
 
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, b.id AS q FROM a LEFT JOIN b ON a.id = b.id WHERE a.id > 0 ORDER BY a.id;
 -- STEP: 1 DESCRIPTION: Read all of A
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where A.ID > 0
 -- STEP: 3 DESCRIPTION: Read all of B
--- STEP: 4 DESCRIPTION: LEFT join step 2 to step 3 on A.ID = B.ID
--- STEP: 5 DESCRIPTION: Keep the rows of step 4 where A.ID > 0
--- STEP: 6 DESCRIPTION: Sort the rows of step 5 by A.ID ASC
--- STEP: 7 DESCRIPTION: Calculate P, Q from step 6
+-- STEP: 4 DESCRIPTION: Build a hash table of step 3 by B.ID
+-- STEP: 5 DESCRIPTION: LEFT join step 2 to the hash table of step 4: A.ID = B.ID
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where A.ID > 0
+-- STEP: 7 DESCRIPTION: Sort the rows of step 6 by A.ID ASC
+-- STEP: 8 DESCRIPTION: Calculate P, Q from step 7
 
 -- # The NULLs that an outer join puts in a NOT NULL column.
 SELECT a.id AS p, b.id AS q FROM a LEFT JOIN b ON a.id = b.id;

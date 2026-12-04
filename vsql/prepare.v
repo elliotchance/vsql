@@ -41,6 +41,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| SetSessionCharacteristicsStatement
 	| SetTransactionStatement
 	| ShowCreateStatement
+	| ShowStorageStatement
 	| StartTransactionStatement
 	| TableDefinition
 	| UpdateStatementPositioned
@@ -236,8 +237,8 @@ fn (mut p PreparedStmt) with_parameters(params map[string]Value) !map[string]Val
 // Table 39, "SQL-statement codes" in ISO/IEC 9075-2 (the COMMAND_FUNCTION and
 // DYNAMIC_FUNCTION of a diagnostics area). A query is a
 // <dynamic select statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR,
-// CREATE INDEX, DROP INDEX and VACUUM are not standard statements, so their
-// codes are negative.
+// CREATE INDEX, DROP INDEX, VACUUM, SHOW CREATE and SHOW STORAGE are not
+// standard statements, so their codes are negative.
 pub fn (p PreparedStmt) command_function() (string, int) {
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.c to 2.e
 	if p.explain {
@@ -279,6 +280,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		SetSessionCharacteristicsStatement { 'SET SESSION CHARACTERISTICS', 109 }
 		SetTransactionStatement { 'SET TRANSACTION', 75 }
 		ShowCreateStatement { 'SHOW CREATE', -6 }
+		ShowStorageStatement { 'SHOW STORAGE', -7 }
 		StartTransactionStatement { 'START TRANSACTION', 111 }
 		TableDefinition { 'CREATE TABLE', 77 }
 		UpdateStatementPositioned { 'UPDATE CURSOR', 81 }
@@ -316,6 +318,9 @@ pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column {
 	stmt := p.stmt
 	if stmt is ShowCreateStatement {
 		return [show_create_column()]
+	}
+	if stmt is ShowStorageStatement {
+		return show_storage_columns()
 	}
 	if stmt !is QueryExpression {
 		return []Column{}
@@ -595,6 +600,13 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 		ShowCreateStatement {
 			if p.explain {
 				return sqlstate_42601('Cannot EXPLAIN SHOW CREATE')
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		ShowStorageStatement {
+			if p.explain {
+				return sqlstate_42601('Cannot EXPLAIN SHOW STORAGE')
 			}
 
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)

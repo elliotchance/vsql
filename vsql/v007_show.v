@@ -136,6 +136,9 @@ fn (mut p Parser) show_statement() !Stmt {
 	if p.peek() == token_create {
 		return p.show_create_statement()!
 	}
+	if p.pos < p.tokens.len && p.tokens[p.pos].is_word(p.text, 'STORAGE') {
+		return p.show_storage_statement()!
+	}
 	// The subcommand is a word in any case, such as "tables" for TABLES.
 	mut show := ShowQuery{}
 	for name, query in show_queries {

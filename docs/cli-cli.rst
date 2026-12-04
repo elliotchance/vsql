@@ -139,6 +139,9 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
 ``-format`` changes how the rows of a result are shown:
 
 - ``table`` is the default.
+- ``vertical`` is each value on its own line, after its column name, with a
+  divider between the rows. It's easier to read than a ``table`` when a row
+  has many columns, or long values.
 - ``json`` is an array of objects with the column names as keys, with each
   value on its own line (the same as ``vsql out -format json``).
 - ``compactjson`` is the same as ``json`` on one line.
@@ -147,6 +150,17 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
 - ``sqlite`` is the values separated by ``|``, without padding or quotes, like
   the list mode of ``sqlite3``. It's shorter than a ``table``, but a value with
   a ``|`` in it can't be told apart.
+
+.. code-block:: text
+
+   $ vsql cli -format vertical test.vsql
+   vsql> SELECT * FROM products;
+   NAME  | Bagel
+   PRICE | 2.25
+   ------+-------
+   NAME  | Coffee
+   PRICE | 4.50
+   2 rows (0 ms)
 
 The JSON values are the same as ``vsql out`` (see :doc:`cli-out`): integers are
 numbers, booleans are ``true`` or ``false``, ``NULL`` and ``UNKNOWN`` are
@@ -172,9 +186,9 @@ numbers, booleans are ``true`` or ``false``, ``NULL`` and ``UNKNOWN`` are
    2 rows (0 ms)
 
 ``-no-column-names`` leaves out the column names. For a ``table``, that's the
-first two lines. For ``csv``, ``tsv`` and ``sqlite``, it's the first line. For
-``json`` and ``compactjson``, each row is an array of its values instead of an
-object:
+first two lines. For ``vertical``, each line is only the value. For ``csv``,
+``tsv`` and ``sqlite``, it's the first line. For ``json`` and ``compactjson``,
+each row is an array of its values instead of an object:
 
 .. code-block:: text
 
@@ -189,9 +203,9 @@ object:
    [[1234,"a"],[5678,"b"]]
    2 rows (0 ms)
 
-``-null`` changes how a ``NULL`` is shown in a ``table``, ``csv``, ``tsv`` or
-``sqlite``, which is ``NULL`` by default. In JSON it's always ``null``, so
-``-null`` is an error with ``json`` or ``compactjson``:
+``-null`` changes how a ``NULL`` is shown in a ``table``, ``vertical``,
+``csv``, ``tsv`` or ``sqlite``, which is ``NULL`` by default. In JSON it's
+always ``null``, so ``-null`` is an error with ``json`` or ``compactjson``:
 
 .. code-block:: text
 

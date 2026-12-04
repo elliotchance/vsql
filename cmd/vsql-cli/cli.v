@@ -28,18 +28,18 @@ fn register_cli_command(mut cmd cli.Command) {
 		flag:          .string
 		name:          'format'
 		default_value: ['table']
-		description:   'How the rows of a result are shown: table (the default), json (each value on its own line, the same as "vsql out -format json"), compactjson (on one line), csv, tsv or sqlite (separated by | without padding, like sqlite3)'
+		description:   'How the rows of a result are shown: table (the default), vertical (each value on its own line, after its column name), json (each value on its own line, the same as "vsql out -format json"), compactjson (on one line), csv, tsv or sqlite (separated by | without padding, like sqlite3)'
 	})
 	cli_cmd.add_flag(cli.Flag{
 		flag:        .bool
 		name:        'no-column-names'
-		description: 'Leave out the column names: the first lines of a table, the first line of csv or tsv, and each row of json or compactjson is an array instead of an object'
+		description: 'Leave out the column names: the first lines of a table, the names before the values of vertical, the first line of csv or tsv, and each row of json or compactjson is an array instead of an object'
 	})
 	cli_cmd.add_flag(cli.Flag{
 		flag:          .string
 		name:          'null'
 		default_value: ['NULL']
-		description:   'Show NULL as this with -format table, csv, tsv or sqlite (default NULL)'
+		description:   'Show NULL as this with -format table, vertical, csv, tsv or sqlite (default NULL)'
 	})
 	cli_cmd.add_flag(cli.Flag{
 		flag:        .string_array
@@ -66,7 +66,7 @@ fn cli_command(cmd cli.Command) ! {
 	history_path := cmd.flags.get_string('history')!
 	format := cmd.flags.get_string('format')!
 	if format !in cli_formats {
-		return error('-format must be table, json, compactjson, csv, tsv or sqlite, not "${format}"')
+		return error('-format must be table, vertical, json, compactjson, csv, tsv or sqlite, not "${format}"')
 	}
 	options := ResultOptions{
 		format:       format
@@ -74,7 +74,7 @@ fn cli_command(cmd cli.Command) ! {
 		null_value:   cmd.flags.get_string('null')!
 	}
 	if options.null_value != 'NULL' && format in ['json', 'compactjson'] {
-		return error('-null needs -format table, csv, tsv or sqlite')
+		return error('-null needs -format table, vertical, csv, tsv or sqlite')
 	}
 
 	// Connect before the first statement, so that a problem with the file shows
@@ -212,7 +212,7 @@ fn print_error(prefix string, err IError) {
 }
 
 // cli_formats are the values of -format.
-const cli_formats = ['table', 'json', 'compactjson', 'csv', 'tsv', 'sqlite']
+const cli_formats = ['table', 'vertical', 'json', 'compactjson', 'csv', 'tsv', 'sqlite']
 
 // ResultOptions are how the rows of a result are shown: -format,
 // -no-column-names and -null.
@@ -227,6 +227,9 @@ struct ResultOptions {
 fn print_result(result vsql.Result, options ResultOptions) !int {
 	if options.format == 'table' {
 		return print_table(result, options.column_names, options.null_value)
+	}
+	if options.format == 'vertical' {
+		return print_vertical(result, options.column_names, options.null_value)
 	}
 	if options.format == 'sqlite' {
 		return print_sqlite(result, options.column_names, options.null_value)
@@ -359,6 +362,69 @@ fn print_table(result vsql.Result, column_names bool, null_value string) !int {
 			// A line after the first can have empty values at the end, which
 			// would leave spaces at the end of the line.
 			println(if l > 0 { line.trim_right(' ') } else { line })
+		}
+	}
+
+	return rows.len
+}
+
+// print_vertical prints each value of a result on its own line, after the name
+// of its column, and returns the number of rows. A divider separates the rows:
+//
+//   NAME  | Bagel
+//   PRICE | 2.25
+//   ------+-------
+//   NAME  | Coffee
+//   PRICE | 4.50
+//
+// This is easier to read than a table when a row has many columns, or long
+// values. A value with newlines continues on the lines under it, without the
+// name. Nothing is printed when there are no rows. When column_names is false,
+// each line is only the value. A NULL is shown as null_value.
+fn print_vertical(result vsql.Result, column_names bool, null_value string) !int {
+	names := result.columns.map(it.name.sub_entity_name)
+	mut name_width := 0
+	if column_names {
+		for name in names {
+			name_width = int_max(name_width, utf8_str_visible_length(name))
+		}
+	}
+
+	// rows has the lines of each value of each row.
+	mut rows := [][][]string{}
+	mut value_width := 1
+	for row in result {
+		mut cells := [][]string{}
+		for column in result.columns {
+			value := row.get_column(column)!
+			lines := cell_lines(if value.is_null { null_value } else { value.str() })
+			for line in lines {
+				value_width = int_max(value_width, utf8_str_visible_length(line))
+			}
+			cells << lines
+		}
+		rows << cells
+	}
+
+	divider := if column_names {
+		'-'.repeat(name_width) + '-+-' + '-'.repeat(value_width)
+	} else {
+		'-'.repeat(value_width)
+	}
+	for r, cells in rows {
+		if r > 0 {
+			println(divider)
+		}
+		for i, lines in cells {
+			for l, line in lines {
+				if !column_names {
+					println(line)
+					continue
+				}
+				name := if l == 0 { names[i] } else { '' }
+				padding := ' '.repeat(name_width - utf8_str_visible_length(name))
+				println('${name}${padding} | ${line}'.trim_right(' '))
+			}
 		}
 	}
 

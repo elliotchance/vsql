@@ -797,6 +797,88 @@ fn write_key_string(mut buf Bytes, value string) {
 	buf.write_u8(1)
 }
 
+// write_key_json writes the JSON node in a key. Two JSON values have the same
+// key if they are equivalent, and the keys sort in the order of the values
+// (see compare_json). The key starts with one byte for the kind of the value:
+//
+// - 1 is the SQL/JSON null.
+// - 2 is a string, then the octets of the string (like write_key_binary).
+// - 3 is a number, then the number (like write_key_numeric).
+// - 4 is false, and 5 is true.
+// - 6 is an array, then the key of each element, then a 0.
+// - 7 is an object, then the key of each member, then a 0. A member is its
+//   key (like write_key_binary), then the key of its value. The members are
+//   sorted by their keys.
+//
+// Each key has an end that it shows, and a 0 is less than the first byte of
+// each key. Thus, an array or object that has the first elements or members
+// of a longer one is less than the longer one.
+//
+// The kinds are in the order of 8.2. The SQL/JSON null is less than a scalar,
+// a scalar is less than an array, and an array is less than an object. The order of scalars of different types is implementation-defined.
+// vsql puts strings before numbers, and numbers before Booleans.
+//
+// Strings use the Unicode code point collation (UCS_BASIC), which has no
+// padding. UTF-8 sorts in the order of its code points, so vsql uses the
+// octets.
+//
+// Two objects are equivalent if a bijection maps each member to an
+// equivalent member of the other. Thus, they are equivalent if their sorted
+// members have the same keys. The order of objects that are not equivalent
+// is implementation-defined.
+//
+// Numbers are compared by their value, so 1.50 is equal to 1.5. vsql uses the
+// shortest decimal number that has the same approximate value (such as 0.1 for
+// 1e-1), as for a CAST to an exact number. Thus, 1e-1 is equal to 0.1.
+//
+// ISO/IEC 9075-2:2023, 4.8.2, Comparison and assignment of JSON values
+// ISO/IEC 9075-2:2023, 4.48.3, SQL/JSON data model
+// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 10
+fn write_key_json(mut buf Bytes, node []u8) {
+	match node[0] {
+		jsonb_null {
+			buf.write_u8(1)
+		}
+		jsonb_empty_string, jsonb_string {
+			buf.write_u8(2)
+			write_key_binary(mut buf, jsonb_scalar_value(node).string_value())
+		}
+		jsonb_false, jsonb_true {
+			buf.write_u8(node[0] - jsonb_false + 4)
+		}
+		jsonb_empty_array, jsonb_array {
+			buf.write_u8(6)
+			for element in jsonb_elements(node) {
+				write_key_json(mut buf, element)
+			}
+			buf.write_u8(0)
+		}
+		jsonb_empty_object, jsonb_object {
+			buf.write_u8(7)
+			mut members := []string{}
+			for member in jsonb_members(node) {
+				mut key := new_empty_bytes()
+				write_key_binary(mut key, member.key)
+				write_key_json(mut key, member.value)
+				members << key.bytes().bytestr()
+			}
+			members.sort()
+			for member in members {
+				buf.write_u8s(member.bytes())
+			}
+			buf.write_u8(0)
+		}
+		jsonb_approximate {
+			buf.write_u8(3)
+			write_key_numeric(mut buf, new_numeric_from_f64(jsonb_scalar_value(node).f64_value()))
+		}
+		else {
+			buf.write_u8(3)
+			write_key_numeric(mut buf, jsonb_scalar_value(node).numeric_value())
+		}
+	}
+}
+
 // write_key_value writes one value of a PRIMARY KEY column of type typ. See
 // "Primary Key" in the "File Format" docs.
 fn write_key_value(mut buf Bytes, value Value, typ SQLType) {

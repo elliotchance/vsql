@@ -332,6 +332,11 @@ fn compare(conn &Connection, xv Value, yv Value) !CompareResult {
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 9
 	// compares REF values octet by octet. Reference types are not supported.
 
+	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 10
+	if xv.typ.typ == .is_json && yv.typ.typ == .is_json {
+		return compare_json(jsonb_root(xv.string_value()), jsonb_root(yv.string_value()))
+	}
+
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, Syntax Rules, 3:
 	// the operands must be comparable.
 	return sqlstate_42883('cannot compare ${xv.typ} and ${yv.typ}')
@@ -504,6 +509,20 @@ fn compare_binary_strings(x string, y string) CompareResult {
 	}
 
 	return .is_equal
+}
+
+// compare_json compares the JSON nodes x and y by their keys (see
+// write_key_json). Two JSON values are equal if they are equivalent, which is
+// when they have the same key.
+//
+// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 10.a
+fn compare_json(x []u8, y []u8) CompareResult {
+	mut x_key := new_empty_bytes()
+	write_key_json(mut x_key, x)
+	mut y_key := new_empty_bytes()
+	write_key_json(mut y_key, y)
+
+	return compare_binary_strings(x_key.bytes().bytestr(), y_key.bytes().bytestr())
 }
 
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 8: True

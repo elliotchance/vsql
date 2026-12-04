@@ -186,8 +186,8 @@ SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
 
 Comparing two ``JSON`` values also uses SQL rules, for each kind of value. Two
 scalars that are equal SQL values are equivalent, so ``1``, ``1.0`` and ``1e0``
-will be equal once vsql can compare them, even though they have different types
-and are stored and shown differently.
+are equal (see `Comparisons`_), even though they have different types and are
+stored and shown differently.
 
 Querying JSON
 -------------
@@ -314,11 +314,41 @@ isn't unique.
 Comparisons
 -----------
 
-``JSON`` values can't be compared yet, so a ``JSON`` can't be used with ``=``,
-``<`` or ``IN`` (``42883``), or in ``ORDER BY``, ``GROUP BY``, ``DISTINCT``,
-``MIN``, ``MAX`` or a ``UNION`` (``42601``). It also can't be in a
-``PRIMARY KEY``, ``UNIQUE`` constraint, ``FOREIGN KEY`` or index. These are
-Features T879, T880 and T881.
+Two ``JSON`` values can be compared with ``=``, ``<>``, ``IN``, ``IS DISTINCT
+FROM``, ``NULLIF``, a simple ``CASE`` or a join with ``USING`` (Feature T879).
+They are equal when they are equivalent:
+
+- Numbers are equal when they have the same value, so ``1.5``, ``1.50`` and
+  ``15e-1`` are equal. A number with an exponent is an approximate number. It
+  has the value of the shortest exact number with the same approximate value,
+  so ``1e-1`` is equal to ``0.1``, but not to ``0.10000000000000001``.
+
+- Strings are equal when they have the same characters. A space at the end
+  isn't ignored, as it is for a ``VARCHAR``.
+
+- Arrays are equal when they have equal elements in the same order.
+
+- Objects are equal when each member is equal to a different member of the
+  other object, in any order. ``{"a": 1, "b": 2}`` is equal to
+  ``{"b": 2, "a": 1}``, but ``{"a": 1, "a": 1}`` isn't equal to ``{"a": 1}``.
+
+- The JSON ``null`` is only equal to the JSON ``null``. It's not the SQL
+  ``NULL``, so ``JSON('null') = JSON('null')`` is ``TRUE``, and a comparison
+  with ``NULL`` is ``UNKNOWN``, as usual.
+
+Values of different kinds (such as the number ``1`` and the string ``"1"``)
+are never equal. A ``JSON`` can only be compared with another ``JSON``, so
+``JSON('1') = 1`` is a ``42883`` error.
+
+.. code-block:: sql
+
+   VALUES JSON('{"a": [1.50, "x"]}') = JSON('{"a": [1.5, "x"]}');
+   -- COL1: TRUE
+
+``JSON`` values can't be ordered or grouped yet, so a ``JSON`` can't be used
+with ``<``, or in ``ORDER BY``, ``GROUP BY``, ``DISTINCT``, ``MIN``, ``MAX`` or
+a ``UNION`` (``42601``). It also can't be in a ``PRIMARY KEY``, ``UNIQUE``
+constraint, ``FOREIGN KEY`` or index. These are Features T880 and T881.
 
 There's no ``JSON`` literal, so the ``DEFAULT`` of a ``JSON`` column can only
 be ``NULL``.

@@ -298,12 +298,12 @@ fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !Compi
 // it checked each pair of values. Thus, vsql can still describe a prepared
 // statement with a NULL for each parameter that has no known type yet.
 //
-// A large object can be an operand of an equality operation (such as =, <> or
-// IN), which is Feature T042. vsql rejects an ordering operation (such as <)
-// of a large object before this check, see check_ordering_operand.
+// A large object or a JSON can be an operand of an equality operation (such
+// as =, <> or IN), which is Feature T042 or T879 (see flag_equality_operands).
+// vsql rejects an ordering operation (such as <) of a large object or a JSON
+// before this check, see check_ordering_operand.
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, Syntax Rules, 3
-// ISO/IEC 9075-2:2023, 9.11, Equality operations, Conformance Rules, 2
 fn (mut c Compiler) check_comparison(left Type, right Type, null_parameter bool) ! {
 	if null_parameter {
 		return
@@ -314,11 +314,23 @@ fn (mut c Compiler) check_comparison(left Type, right Type, null_parameter bool)
 		return sqlstate_42883('cannot compare ${left} and ${right}')
 	}
 
+	c.flag_equality_operands(left, right)
+
+	c.check_time_zone_comparison(left, right)!
+}
+
+// flag_equality_operands flags the features of the operands of an equality
+// operation (such as = or IN). A large object is Feature T042, and a JSON is
+// Feature T879.
+//
+// ISO/IEC 9075-2:2023, 9.11, Equality operations, Conformance Rules, 2 and 4
+fn (mut c Compiler) flag_equality_operands(left Type, right Type) {
 	if c.conn.flagging && (left.typ.is_lob() || right.typ.is_lob()) {
 		c.conn.flag('T042')
 	}
-
-	c.check_time_zone_comparison(left, right)!
+	if c.conn.flagging && left.typ == .is_json {
+		c.conn.flag('T879')
+	}
 }
 
 // check_time_zone_comparison returns an error if a datetime with a time zone is

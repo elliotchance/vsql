@@ -113,18 +113,16 @@ SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION FROM INFORMATION_S
 -- msg: CREATE TABLE 1
 -- DATA_TYPE: JSON CHARACTER_MAXIMUM_LENGTH: NULL NUMERIC_PRECISION: NULL
 
--- # JSON in an equality operation, a grouping operation or an ordering
--- # operation needs Features T879, T880 and T881, which vsql doesn't support
--- # yet (9.11, 9.12 and 9.14, Conformance Rules).
+-- # JSON in a grouping operation or an ordering operation needs Features T880
+-- # and T881, which vsql doesn't support yet (9.12 and 9.14, Conformance
+-- # Rules). See std_2_8_2_json_comparison.sql for equality operations.
 CREATE TABLE t (j JSON);
-SELECT * FROM t WHERE j = j;
 SELECT * FROM t WHERE j < JSON('1');
 SELECT * FROM t ORDER BY j;
 SELECT j FROM t GROUP BY j;
 SELECT DISTINCT j FROM t;
 SELECT MAX(j) FROM t;
 -- msg: CREATE TABLE 1
--- error 42883: cannot compare JSON and JSON
 -- error 42601: syntax error: operand of < cannot be a JSON
 -- error 42601: syntax error: J in ORDER BY cannot be a JSON
 -- error 42601: syntax error: column J in GROUP BY cannot be a JSON

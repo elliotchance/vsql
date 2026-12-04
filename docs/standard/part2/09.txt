@@ -485,7 +485,7 @@
 9.11/CR/1                n/a          - - structured types (S024)
 9.11/CR/2                implemented  vsql/compiler.v tests/std_2_8_2_lob_comparison.sql
 9.11/CR/3                n/a          - - multisets (S275)
-9.11/CR/4                implemented  vsql/std_2_6_12_case_expression.v tests/std_2_6_1_json.sql JSON values can't be compared
+9.11/CR/4                implemented  vsql/compiler.v,vsql/std_2_6_12_case_expression.v tests/std_2_8_2_json_comparison.sql
 # 9.12, Grouping operations
 9.12                     implemented  vsql/std_2_8_2_comparison_predicate.v tests/std_2_7_16_select_distinct.sql
 9.12/SR/1                definition   - -

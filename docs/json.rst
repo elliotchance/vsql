@@ -269,6 +269,9 @@ T831). The result of a path is a sequence of zero or more items. A path has:
   * - ``$``
     - The ``JSON`` (the context item).
 
+  * - ``$name``
+    - The value of a variable of ``PASSING`` (see below).
+
   * - ``.key`` or ``."key"``
     - The member of an object with the key. If the object has more than one
       member with the key, it's the last one. An item that isn't an object,
@@ -304,8 +307,27 @@ A key name has letters, digits, ``_`` and ``$`` (it can't start with ``$``).
 Other keys must be in quotes. A path that isn't valid is a ``42601`` error.
 vsql doesn't support item methods (such as ``.size()``, Feature T832), more than
 one subscript (``[0, 2]``, Feature T833), the wildcard member accessor
-(``.*``, Feature T834), filter expressions (``?(...)``, Feature T835) or
-variables (``PASSING``, Feature T823) yet.
+(``.*``, Feature T834) or filter expressions (``?(...)``, Feature T835) yet.
+
+Variables
+^^^^^^^^^
+
+``PASSING`` gives values to the variables of the path (Feature T823). Each
+value is followed by ``AS`` and its name:
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('[10, 20, 30]'), 'lax $[$I] * $M' PASSING 1 AS i, 3 AS m);
+  -- COL1: 60
+
+The name of a variable is case sensitive, and is the name of the identifier as
+vsql stores it. So ``AS i`` is the variable ``$I``, and ``AS "i"`` is the
+variable ``$i``. A variable that isn't in ``PASSING`` is a ``42601`` error.
+
+A ``JSON`` value is that JSON, and a ``NULL`` ``JSON`` is an empty sequence. A
+character string, number or ``BOOLEAN`` is a scalar with the same value, and
+another ``NULL`` is the JSON ``null``. Other values, including datetimes and
+intervals, are cast to a character string. A binary string can't be a variable.
 
 JSON_VALUE and JSON_EXISTS can't be in a ``CHECK`` constraint or a generated
 column, because which member they find is up to the implementation when a key

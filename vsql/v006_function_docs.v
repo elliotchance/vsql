@@ -1142,7 +1142,8 @@ limits."
 
 An error of the path (such as ``'lax $ * 2'`` of a string) is ``FALSE``, unless
 ``ON ERROR`` is ``TRUE``, ``FALSE``, ``UNKNOWN`` or ``ERROR``. The path must be
-a character string literal. See :doc:`json` for the paths."
+a character string literal, and ``PASSING`` gives the values of its variables.
+See :doc:`json` for the paths."
 	},
 	FunctionDoc{
 		name:              'JSON_VALUE'
@@ -1158,7 +1159,8 @@ When the path finds nothing, the result is ``NULL``, unless ``ON EMPTY`` is
 ``ERROR`` or ``DEFAULT`` with a value. When there's an error (such as the path
 finding more than one item, or an array), the result is ``NULL``, unless
 ``ON ERROR`` is ``ERROR`` or ``DEFAULT``. The path must be a character string
-literal. See :doc:`json` for the paths."
+literal, and ``PASSING`` gives the values of its variables. See :doc:`json` for
+the paths."
 	},
 	FunctionDoc{
 		name:              'LASTVAL'

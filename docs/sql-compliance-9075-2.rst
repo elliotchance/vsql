@@ -1620,7 +1620,7 @@ Optional Features
    * - ❌ **T822**
      - **SQL/JSON: IS JSON WITH UNIQUE KEYS predicate**
 
-   * - ❌ **T823**
+   * - ⭕ **T823**
      - **SQL/JSON: PASSING clause**
 
    * - ❌ **T824**

@@ -487,13 +487,13 @@
 10.12                    n/a          - - JSON (T811)
 10.12/SR/1               n/a          - - JSON (T811)
 10.12/SR/2               n/a          - - JSON (T811)
-10.12/SR/3               n/a          - - JSON (T811)
+10.12/SR/3               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql
 10.12/SR/4               n/a          - - JSON (T811)
 10.12/SR/4.a             n/a          - - JSON (T811)
 10.12/SR/4.b             n/a          - - JSON (T811)
-10.12/SR/5               n/a          - - JSON (T811)
+10.12/SR/5               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql
 10.12/SR/6               n/a          - - JSON (T811)
-10.12/SR/7               n/a          - - JSON (T811)
+10.12/SR/7               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql
 10.12/SR/8               n/a          - - JSON (T811)
 10.12/CR/1               n/a          - - JSON (T811)
 10.12/CR/2               n/a          - - JSON (T811)
@@ -516,6 +516,6 @@
 10.14/SR/2.a             implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql
 10.14/SR/2.b             n/a          - - JSON_TABLE (T821)
 10.14/SR/3               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql no PASSING (T823), FORMAT JSON (T851) or character strings (T803)
-10.14/SR/4               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql no PASSING (T823), FORMAT JSON (T851) or character strings (T803)
-10.14/SR/5               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql no PASSING (T823), FORMAT JSON (T851) or character strings (T803)
-10.14/CR/1               n/a          - - SQL/JSON: PASSING clause (T823)
+10.14/SR/4               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql
+10.14/SR/5               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql no FORMAT JSON (T851) or character strings (T803)
+10.14/CR/1               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql

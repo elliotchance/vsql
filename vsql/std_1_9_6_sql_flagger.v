@@ -59,6 +59,29 @@ import arrays
 // - V006-01: VSQL.FUNCTIONS.
 // - V006-02: VSQL.FUNCTION_PARAMETERS.
 //
+// V007: SHOW FUNCTIONS.
+// - V007-01: SHOW FUNCTIONS.
+// - V007-02: SHOW FUNCTIONS with LIKE.
+//
+// V008: SHOW SCHEMAS.
+// - V008-01: SHOW SCHEMAS.
+// - V008-02: SHOW SCHEMAS with LIKE.
+//
+// V009: SHOW SEQUENCES.
+// - V009-01: SHOW SEQUENCES.
+// - V009-02: SHOW SEQUENCES with LIKE.
+// - V009-03: SHOW SEQUENCES with IN.
+//
+// V010: SHOW TABLES.
+// - V010-01: SHOW TABLES.
+// - V010-02: SHOW TABLES with LIKE.
+// - V010-03: SHOW TABLES with IN.
+//
+// V011: SHOW VIEWS.
+// - V011-01: SHOW VIEWS.
+// - V011-02: SHOW VIEWS with LIKE.
+// - V011-03: SHOW VIEWS with IN.
+//
 // V101: CREATE SCHEMA.
 // - V101-01: CREATE SCHEMA IF NOT EXISTS.
 //
@@ -378,6 +401,19 @@ const vsql_last_vacuum_analyze = 'V004-03'
 const vsql_create_virtual_table = 'V005-01'
 const vsql_functions_view = 'V006-01'
 const vsql_function_parameters_view = 'V006-02'
+const vsql_show_functions = 'V007-01'
+const vsql_show_functions_like = 'V007-02'
+const vsql_show_schemas = 'V008-01'
+const vsql_show_schemas_like = 'V008-02'
+const vsql_show_sequences = 'V009-01'
+const vsql_show_sequences_like = 'V009-02'
+const vsql_show_sequences_in = 'V009-03'
+const vsql_show_tables = 'V010-01'
+const vsql_show_tables_like = 'V010-02'
+const vsql_show_tables_in = 'V010-03'
+const vsql_show_views = 'V011-01'
+const vsql_show_views_like = 'V011-02'
+const vsql_show_views_in = 'V011-03'
 const vsql_create_schema_if_not_exists = 'V101-01'
 const vsql_drop_schema_if_exists = 'V102-01'
 const vsql_create_table_if_not_exists = 'V103-01'
@@ -1432,6 +1468,10 @@ fn unique_features(all []string, others ...string) []string {
 // for a table that does not exist, or a dynamic parameter without a value) has
 // only the features that vsql found before that point.
 fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) []string {
+	if stmt is QueryExpression && stmt.show {
+		return []
+	}
+
 	conn.open_read_connection() or { return [] }
 	defer {
 		conn.release_read_connection()

@@ -28,6 +28,10 @@ struct QueryExpression {
 	with_list []WithListElement
 	// with_recursive is true when the <with clause> contains RECURSIVE.
 	with_recursive bool
+	// show is true for the query of a SHOW (see show_statement). The SQL
+	// Flagger does not look at this query, because the statement does not
+	// have it in it.
+	show bool
 }
 
 // WithListElement is a <with list element>, which is a query with a name (and

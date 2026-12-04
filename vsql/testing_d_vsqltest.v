@@ -109,6 +109,9 @@ mut:
 	warnings []string
 	msg      string
 	rows     []string
+	// counters are the counters of the work of the statement, for the
+	// "counters" directive (see StatementCounters).
+	counters string
 }
 
 // PGTestClient is a minimal PostgreSQL client that runs the tests through the

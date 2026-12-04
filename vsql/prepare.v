@@ -101,6 +101,9 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 			cancel_state.store(statement_idle)
 		}
 	}
+	if outermost {
+		c.counters = StatementCounters{}
+	}
 
 	// The statement replaces the diagnostics area when it finishes (see
 	// begin_diagnostics).

@@ -247,6 +247,9 @@ mut:
 	// if a cancel asked it to stop (statement_canceled), see cancel. Other
 	// threads change it, so vsql uses only atomic operations on it.
 	cancel_state &stdatomic.AtomicVal[u32] = stdatomic.new_atomic[u32](statement_idle)
+	// counters count the work of the statement that runs now, or of the last
+	// one (see Connection.counters).
+	counters StatementCounters
 pub mut:
 	// condition_area_limit is the most warnings that the current
 	// SQL-transaction keeps. DIAGNOSTICS SIZE sets it (see

@@ -19,6 +19,9 @@ struct SQLTest {
 	expected   string
 	show_types bool
 	show_flags bool
+	// show_counters is true if the output of each statement shows the counters
+	// of its work (see the "counters" directive and StatementCounters).
+	show_counters bool
 	// extensions are the vsql extensions (such as "V001-01") that the test
 	// uses (see the "extensions" directive).
 	extensions []string
@@ -71,6 +74,7 @@ fn get_tests() ![]SQLTest {
 		mut in_setup := false
 		mut show_types := false
 		mut show_flags := false
+		mut show_counters := false
 		mut extensions := []string{}
 		mut page_size := 0
 		mut postgresql := false
@@ -82,7 +86,7 @@ fn get_tests() ![]SQLTest {
 					if define_name != '' {
 						panic('${test_file_path}:${line_number}: define ${define_name} can only have statements')
 					}
-					tests << SQLTest{setup, test_file_path, line_number, stmts, expected.join('\n'), show_types, show_flags, extensions, page_size, postgresql}
+					tests << SQLTest{setup, test_file_path, line_number, stmts, expected.join('\n'), show_types, show_flags, show_counters, extensions, page_size, postgresql}
 					file_tests++
 				}
 				stmts = []
@@ -91,6 +95,7 @@ fn get_tests() ![]SQLTest {
 				in_setup = false
 				show_types = false
 				show_flags = false
+				show_counters = false
 				extensions = []
 				page_size = 0
 				postgresql = false
@@ -144,6 +149,8 @@ fn get_tests() ![]SQLTest {
 					show_types = true
 				} else if contents == 'flags' {
 					show_flags = true
+				} else if contents == 'counters' {
+					show_counters = true
 				} else if contents == 'postgresql' {
 					postgresql = true
 				} else if contents.starts_with('extensions ') {
@@ -191,7 +198,7 @@ fn get_tests() ![]SQLTest {
 		}
 
 		if stmts.len > 0 {
-			tests << SQLTest{setup, test_file_path, line_number, stmts, expected.join('\n'), show_types, show_flags, extensions, page_size, postgresql}
+			tests << SQLTest{setup, test_file_path, line_number, stmts, expected.join('\n'), show_types, show_flags, show_counters, extensions, page_size, postgresql}
 		}
 
 		for name, _ in defines {
@@ -416,7 +423,7 @@ fn (test SQLTest) modes() []SQLTestMode {
 // as faults, dynamic parameters, the type of each value or the flags) uses a
 // Connection directly. SERVER=0 makes all of the tests use a Connection.
 fn (test SQLTest) through_server() bool {
-	return $env('SERVER') != '0' && !test.show_types && !test.show_flags
+	return $env('SERVER') != '0' && !test.show_types && !test.show_flags && !test.show_counters
 		&& !test.stmts.any(it.starts_with('params '))
 		&& !test.stmts.any(it.starts_with('fault ') || it.starts_with('disconnect ')
 			|| it.starts_with('create_catalog ') || it.starts_with('virtual_table ')
@@ -776,7 +783,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			problems << 'setup uses vsql extension ${id}: ${stmt.trim_space()}'
 		}
 
-		output := db.run(stmt, map[string]Value{}, false, false)!
+		output := db.run(stmt, map[string]Value{}, false, false, false)!
 		if output.error != '' {
 			return error('setup failed: ${stmt}: ${output.error}')
 		}
@@ -798,7 +805,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			for id in sql_test_extensions(sql) {
 				problems << 'include uses vsql extension ${id}: ${sql.trim_space()}'
 			}
-			output := db.run(sql, map[string]Value{}, false, false)!
+			output := db.run(sql, map[string]Value{}, false, false, false)!
 			if output.error != '' {
 				problems << 'include failed: ${sql.trim_space()}: ${output.error}'
 			}
@@ -942,7 +949,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			actual += '${prefix}sql: ${substituted}\n'
 		}
 
-		output := db.run(stmt, params, test.show_types, test.show_flags)!
+		output := db.run(stmt, params, test.show_types, test.show_flags, test.show_counters)!
 		if output.flags != '' {
 			actual += '${prefix}${output.flags}\n'
 			for id in output.flags.all_after('flags:').split(',') {
@@ -967,6 +974,10 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 
 		for row in output.rows {
 			actual += '${prefix}${row}\n'
+		}
+
+		if output.counters != '' {
+			actual += '${prefix}${output.counters}\n'
 		}
 	}
 
@@ -1160,7 +1171,7 @@ fn (mut c SQLTestConn) close() {
 	}
 }
 
-fn (mut c SQLTestConn) run(stmt string, params map[string]Value, show_types bool, show_flags bool) !SQLTestOutput {
+fn (mut c SQLTestConn) run(stmt string, params map[string]Value, show_types bool, show_flags bool, show_counters bool) !SQLTestOutput {
 	c.statements++
 	if c.client != unsafe { nil } {
 		return c.client.query(stmt)
@@ -1197,6 +1208,10 @@ fn (mut c SQLTestConn) run(stmt string, params map[string]Value, show_types bool
 			}
 		}
 		output.rows << line.trim_space()
+	}
+
+	if show_counters {
+		output.counters = 'COUNTERS: ${c.db.counters()}'.trim_space()
 	}
 
 	return output

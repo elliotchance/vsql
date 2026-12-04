@@ -58,10 +58,6 @@ pub struct PreparedStmt {
 	// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 11
 	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.f
 	stmt Stmt
-	// params are the parameter values of the statement itself. with_parameters
-	// adds them to the params of each execution. If the two have the same
-	// name, the params of the execution win. No code sets them yet.
-	params map[string]Value
 	// explain is true if EXPLAIN is in front of the statement. EXPLAIN is not
 	// a key word of the SQL standard. It is a
 	// <direct implementation-defined statement>.
@@ -204,9 +200,8 @@ pub fn (p PreparedStmt) dynamic_parameter_type(position int) ?Type {
 	return p.parameter_types['?${position}'] or { return none }
 }
 
-// with_parameters returns the parameters together with the params of the
-// statement. It casts each dynamic parameter to its type (see
-// parameter_types).
+// with_parameters returns a copy of the parameters. It casts each dynamic
+// parameter to its type (see parameter_types).
 //
 // - If vsql cannot cast the type of a value to that type, the error is
 //   restricted data type attribute violation.
@@ -221,11 +216,6 @@ fn (mut p PreparedStmt) with_parameters(params map[string]Value) !map[string]Val
 	}
 
 	mut all_params := params.clone()
-	for k, v in p.params {
-		if k !in all_params {
-			all_params[k] = v
-		}
-	}
 
 	for name, typ in p.parameter_types {
 		if value := all_params[name] {

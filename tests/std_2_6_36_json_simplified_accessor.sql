@@ -259,3 +259,29 @@ VALUES JSON('1').(1);
 
 SELECT t.j.(1) FROM (VALUES 1) AS t (j);
 -- error 42601: syntax error: unexpected "(" at line 1, column 12 near ".j.(1"
+
+-- # A key can be a character string literal. It needs Feature T863, and also
+-- # T861 if it has a "\" or a quote (Conformance Rules, 5 and 6).
+/* flags */
+VALUES JSON('{"a b": 1}').'a b';
+-- #flags F641, F661, T801, T860, T863, T864
+-- COL1: 1
+
+/* flags */
+VALUES JSON('{"aA": 1}').'a\u0041';
+-- #flags F641, F661, T801, T860, T861, T863, T864
+-- COL1: 1
+
+/* flags */
+CREATE TABLE t (j JSON);
+INSERT INTO t VALUES (JSON('{"a b": [1, 2]}'));
+SELECT t.j.'a b'[1] FROM t;
+-- #flags T801
+-- msg: CREATE TABLE 1
+-- #flags T801
+-- msg: INSERT 1
+-- #flags T860, T863
+-- COL1: 2
+
+VALUES JSON('{}').'it''s';
+-- error 42601: syntax error: unexpected "s" at position 11 of SQL/JSON path

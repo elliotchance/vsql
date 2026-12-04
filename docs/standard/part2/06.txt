@@ -1870,8 +1870,8 @@
 6.36/CR/2                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
 6.36/CR/3                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
 6.36/CR/4                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
-6.36/CR/5                n/a          - - a single-quoted key is T863 (#1228)
-6.36/CR/6                n/a          - - a single-quoted key is T863 (#1228)
+6.36/CR/5                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
+6.36/CR/6                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
 # 6.37, <JSON serialize>
 6.37                     implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
 6.37/SR/1                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql

@@ -467,16 +467,17 @@ on error:
   VALUES JSON('[1, 2, 3]')[1 to 2];
   -- COL1: [2,3]
 
-The accessors are a member accessor (``.key`` or ``."key"``), the wildcard
-member accessor (``.*``), an array accessor (``[0]``, ``[last]`` or
+The accessors are a member accessor (``.key``, ``."key"`` or ``.'key'``), the
+wildcard member accessor (``.*``), an array accessor (``[0]``, ``[last]`` or
 ``[1 to 2]``) and the wildcard array accessor (``[*]``). The value must be a
 ``JSON``, but it can be any value, such as a column, a function or an
 expression in parentheses (Features T860 and T864).
 
 A key keeps its case, even when it's not in double quotes, so ``j.name`` is
 the member ``"name"``, not ``"NAME"``. It can also be a key word, such as
-``j.value``. A key that's not in double quotes (or that has a ``\`` or a
-double quote) needs Feature T861.
+``j.value``. A key that's a word (or a key in double quotes with a ``\`` or a
+double quote) needs Feature T861. A key in single quotes needs Feature T863,
+and also T861 if it has a ``\`` or a single quote.
 
 A member accessor can come directly after a column that has its table (or
 correlation name), such as ``t.j.key``. When the name could also be a column
@@ -504,7 +505,6 @@ accessor there, such as ``(t.j).*``.
 
 vsql doesn't support these yet:
 
-- A key in single quotes, such as ``.'key'`` (Feature T863).
 - An item method, such as ``.size()``.
 
 JSON_EXISTS

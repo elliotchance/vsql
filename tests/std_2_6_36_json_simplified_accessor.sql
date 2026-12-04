@@ -54,3 +54,86 @@ VALUES JSON('[1]')[0;
 /* extensions V001-01 */
 EXPLAIN VALUES JSON('{"a": [1]}')."a"[0];
 -- EXPLAIN: VALUES (COL1 JSON) = ROW(JSON('{"a": [1]}')."a"[0])
+
+-- # A member accessor can come directly after a column that has a table (or a
+-- # correlation name). Then the identifier chain is the column and the
+-- # accessors (6.6, Syntax Rules, 9.b.iv.2 and 11).
+/* flags */
+CREATE TABLE t (j JSON);
+INSERT INTO t VALUES (JSON('{"a": {"b": [1, 2]}}'));
+SELECT t.j."a"."b", u.j."a"."b"[1], t.j."a"."b"."c"."d" FROM t, t AS u;
+-- #flags T801
+-- msg: CREATE TABLE 1
+-- #flags T801
+-- msg: INSERT 1
+-- #flags T860
+-- COL1: [1,2] COL2: 2 COL3: NULL
+
+CREATE TABLE t (j JSON);
+INSERT INTO t VALUES (JSON('{"a": 1}'));
+SELECT (SELECT t.j."a" FROM (VALUES 1) AS v (x)) FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- COL1: 1
+
+-- # The column must be a JSON (it's refinable). Otherwise, the identifier
+-- # chain is a column reference (6.6, Syntax Rules, 6).
+CREATE TABLE t (j INT);
+SELECT t.j."a" FROM t;
+-- msg: CREATE TABLE 1
+-- error 42703: no such column: ":memory:".T.J."a"
+
+CREATE TABLE t (j INT);
+SELECT t.j."a"."b"."c" FROM t;
+-- msg: CREATE TABLE 1
+-- error 42804: data type mismatch in JSON simplified accessor: expected JSON but got INTEGER
+
+CREATE SCHEMA s;
+CREATE TABLE s.t ("c" INT, "d" JSON, e INT);
+INSERT INTO s.t VALUES (1, JSON('[2]'), 3);
+SELECT s.t."c", s.t."d"[0], s.t.e, NOT TRUE FROM s.t;
+-- msg: CREATE SCHEMA 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- c: 1 COL2: 2 E: 3 COL4: FALSE
+
+-- # An identifier chain that is both is ambiguous (6.6, Syntax Rules, 9.c).
+CREATE SCHEMA s;
+CREATE TABLE s.t ("c" INT);
+CREATE TABLE s (t JSON);
+SELECT s.t."c" FROM s.t, s;
+-- msg: CREATE SCHEMA 1
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- error 42702: ambiguous column: S.T."c"
+
+-- # An identifier chain that can't be a part of an SQL/JSON path is only a
+-- # column reference.
+CREATE SCHEMA s;
+CREATE TABLE s.t ("a""b" INT);
+INSERT INTO s.t VALUES (1);
+SELECT s.t."a""b" FROM s.t;
+-- msg: CREATE SCHEMA 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- a"b: 1
+
+CREATE TABLE t (j JSON);
+SELECT t.j."a"."b"."c""d" FROM t;
+-- msg: CREATE TABLE 1
+-- error 42601: syntax error: unexpected "d" at position 18 of SQL/JSON path
+
+-- # An identifier chain that is a column reference is shown as one. A
+-- # function can have a name with three parts.
+CREATE TABLE t (a INT, CHECK (public.t."A" > 0));
+INSERT INTO t VALUES (0);
+-- msg: CREATE TABLE 1
+-- error 23514: violates check constraint: CHECK (PUBLIC.T.A > 0) on ":memory:".PUBLIC.T
+
+VALUES ":memory:".vsql."GCD"(12, 8);
+-- COL1: 4
+
+-- # An identifier chain that has more than four identifiers can't be a
+-- # column reference (6.6, Syntax Rules, 5).
+SELECT a.b."c"."d"."e" FROM (VALUES 1) AS t (x);
+-- error 42601: syntax error: invalid column reference: A.B."c"."d"."e"

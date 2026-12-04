@@ -328,10 +328,20 @@ which keeps its case), an array accessor (``[0]``, ``[last]`` or ``[1 to
 but it can be any value, such as a column, a function or an expression in
 parentheses (Features T860 and T864).
 
+A member accessor can come directly after a column that has its table (or
+correlation name), such as ``t.j."key"``. When the name could also be a column
+in a schema (``s.t."c"``), it's that column if ``t`` isn't a ``JSON`` column,
+and it's ambiguous (a ``42702`` error) if it is:
+
+.. code-block:: sql
+
+  CREATE TABLE t (j JSON);
+  INSERT INTO t VALUES (JSON('{"a": {"b": 1}}'));
+  SELECT t.j."a"."b" FROM t;
+  -- COL1: 1
+
 vsql doesn't support these yet:
 
-- A member accessor directly after a column name, such as ``t.j."key"``
-  (Feature T860).
 - A key that's not in double quotes, such as ``.key`` (Feature T861) or
   ``.'key'`` (Feature T863).
 - The wildcard member accessor (``.*``, Feature T862).

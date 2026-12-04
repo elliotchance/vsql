@@ -493,6 +493,11 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 				...table
 				columns: table.result_columns()
 			}
+			if preserved {
+				add_table_where_plan(mut plan, body, params, mut conn, tables[table.name.id()] or {
+					&Table{}
+				})
+			}
 
 			return plan
 		}
@@ -501,6 +506,90 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 				allow_virtual, mut tables, preserved)
 		}
 	}
+}
+
+// add_table_where_plan filters the rows of one table of a join. It uses the AND
+// factors of the WHERE clause that use only the columns of that table. Thus,
+// the join has fewer rows to join. The table is never NULL-extended (see
+// create_join_plan), so a row that one of these factors is not true for cannot
+// be in the result. vsql still applies the whole WHERE clause after the join.
+//
+// vsql does not use a factor:
+//
+// - That does not compile with only this table in scope. It uses a different
+//   table of the join, or a column of an outer query.
+// - That has a subquery, a parameter or a possible source of non-determinism
+//   (see Compiler.restricted). Thus, the factor has the same value for a row
+//   before and after the join.
+// - That uses no column. It has the same value for each row.
+// - That a key of the table covers.
+fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[string]Value, mut conn Connection, table &Table) {
+	where := body.table_expression.where_clause or { return }
+	tables := {
+		table.name.id(): table
+	}
+
+	// Compiling a factor must not change the connection. A warning comes again
+	// when vsql compiles the whole WHERE clause.
+	warnings := conn.warnings.clone()
+	scopes := conn.subquery_scopes
+	conn.subquery_scopes = []
+	defer {
+		conn.warnings = warnings
+		conn.subquery_scopes = scopes
+	}
+
+	// A key of the table (see create_table_reference_plan) already reads only
+	// the rows that the factors it covers are true for.
+	mut covered := []bool{}
+	if plan.operations.len == 1 {
+		first := plan.operations[0]
+		if first is KeyOperation {
+			covered = first.covered
+		}
+	}
+
+	mut term := ?&BooleanTerm(none)
+	for i, factor in and_factors(where) {
+		if i < covered.len && covered[i] {
+			continue
+		}
+
+		mut c := Compiler{
+			conn:                   conn
+			params:                 params
+			tables:                 tables
+			restricted:             'a filter of a joined table'
+			next_value_not_allowed: 'WHERE'
+		}
+		condition := BooleanValueExpression{
+			term: BooleanTerm{
+				factor: factor
+			}
+		}
+		compiled := c.with_boolean_type(condition.compile(mut c) or { continue })
+		if compiled.contains_agg || c.check_columns.len == 0 {
+			continue
+		}
+		term = &BooleanTerm{
+			term:   term
+			factor: factor
+		}
+	}
+
+	filter := term or { return }
+	condition := BooleanValueExpression{
+		term: *filter
+	}
+	mut c := Compiler{
+		conn:   conn
+		params: params
+		tables: tables
+	}
+	compiled := c.with_boolean_type(condition.compile(mut c) or { return })
+	last_columns := plan.operations[plan.operations.len - 1].columns()
+	plan.operations << new_where_operation(condition, params, conn, last_columns, tables,
+		[compiled])
 }
 
 // create_select_plan_without_join reads the rows of one table. When filter is

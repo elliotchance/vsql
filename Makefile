@@ -1,4 +1,4 @@
-.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: all-test autofree-test leak-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used.
 .SUFFIXES:
@@ -300,6 +300,34 @@ unit-test-uncovered:
 
 btree-test: oldv
 	$(V) $(V3_OPTIONS) -stats $(BUILD_OPTIONS) $(TEST_OPTIMIZE) vsql/btree_test.v
+
+# AUTOFREE_OPTIONS build vsql without a garbage collector (-autofree), with the
+# statement arena (see vsql/arena_d_vsql_arena.v), and with AddressSanitizer
+# (which has LeakSanitizer on Linux). They need clang, and a V with the patches
+# in .github/workflows/v-patches/ (see the autofree job in ci.yml). -O1 makes
+# the tests about twice as fast as no optimization, and AddressSanitizer still
+# finds the same errors.
+AUTOFREE_OPTIONS = -autofree -gc none -d vsql_arena -cc clang -cflags "-O1 -fsanitize=address -fno-omit-frame-pointer" -g
+
+# leak-test runs scripts/leak-test.v with AUTOFREE_OPTIONS, and fails if
+# LeakSanitizer finds memory that wasn't freed when it exits. What V's runtime
+# keeps is suppressed (see scripts/leak-test.supp). LeakSanitizer only runs on
+# Linux.
+leak-test:
+	$(V) $(V3_OPTIONS) $(AUTOFREE_OPTIONS) -o bin/leak-test scripts/leak-test.v
+	ASAN_OPTIONS=detect_leaks=1 LSAN_OPTIONS=suppressions=$(CURDIR)/scripts/leak-test.supp:print_suppressions=0 ./bin/leak-test
+
+# autofree-test runs the SQL tests with AUTOFREE_OPTIONS, and a new arena for
+# each statement that's freed when the statement ends (-d vsql_arena_debug),
+# so that AddressSanitizer fails on memory that's used after it's freed (and,
+# on Linux, LeakSanitizer fails on memory that isn't freed). They
+# run as AUTOFREE_SHARDS processes, AUTOFREE_JOBS at a time (see
+# scripts/autofree-test.sh).
+AUTOFREE_SHARDS = 300
+AUTOFREE_JOBS = 4
+autofree-test: oldv
+	$(V) $(V3_OPTIONS) $(AUTOFREE_OPTIONS) -d vsql_arena_debug $(VSQL_TEST_OPTIONS) -o bin/autofree-sql-test vsql/sql_test.v
+	scripts/autofree-test.sh bin/autofree-sql-test $(AUTOFREE_SHARDS) $(AUTOFREE_JOBS)
 
 # big-test runs the big suite of "vsql bench" (see docs/benchmark.rst) in memory
 # and in a file, with 1,000 MiB of values of 1 to 10 MiB. It fails unless every

@@ -84,6 +84,40 @@ mut:
 	large_value voidptr
 }
 
+// own_string is a copy of s with -autofree, and s without it. Use it for a
+// variable that gets a new value, because -autofree frees the original
+// (https://github.com/vlang/v/issues/32944). The garbage collector does not
+// need the copy.
+fn own_string(s string) string {
+	$if autofree {
+		return s.clone()
+	}
+	return s
+}
+
+// map_value is the value of key in m (a copy), or none. Use it instead of
+// "m[key] or { ... }". -autofree does not copy that value, thus the caller
+// frees the value that is still in m (https://github.com/vlang/v/issues/32937).
+@[manualfree]
+fn map_value[K, V](m map[K]V, key K) ?V {
+	if key in m {
+		v := m[key]
+		$if autofree {
+			return own_copy(&v)
+		}
+		return v
+	}
+	return none
+}
+
+// own_array is a copy of a with -autofree, and a without it, like own_string.
+fn own_array[T](a []T) []T {
+	$if autofree {
+		return a.clone()
+	}
+	return a
+}
+
 // box_time is t on the heap, for InternalValue.time_value.
 fn box_time(t Time) voidptr {
 	return voidptr(&Time{

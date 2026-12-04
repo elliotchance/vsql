@@ -552,6 +552,10 @@ Connection
       	condition_area_limit int = max_conditions
       	now fn () (time.Time, i16) @[required]
       	warnings []IError
+      	warnings_arena   voidptr
+      	dropped_warnings int
+      	total_dropped_warnings int
+      	diagnostics_arena voidptr
       	more_conditions bool
       	// ... private fields
       }
@@ -580,6 +584,25 @@ Connection
       warnings (or the DIAGNOSTICS SIZE of the SQL-transaction). This lets the
       application collect all warnings during a process that it defines. To get
       only the warnings of a block of work, call :vfunc:`clear_warnings <Connection.clear_warnings>`\ () before it.
+
+   .. vfield:: Connection.warnings_arena voidptr
+
+      :vfield:`warnings_arena <Connection.warnings_arena>` has the data of the conditions of warnings (-d vsql_arena,
+      see add_warning). :vfield:`dropped_warnings <Connection.dropped_warnings>` is the number of conditions that vsql
+      dropped from warnings after it made the arena.
+
+   .. vfield:: Connection.dropped_warnings int
+
+   .. vfield:: Connection.total_dropped_warnings int
+
+      :vfield:`total_dropped_warnings <Connection.total_dropped_warnings>` is the number of warnings that vsql dropped from
+      warnings since the connection opened (with -autofree, see
+      StatementDiagnostics).
+
+   .. vfield:: Connection.diagnostics_arena voidptr
+
+      :vfield:`diagnostics_arena <Connection.diagnostics_arena>` has the data of diagnostics (with -autofree, see
+      end_diagnostics).
 
    .. vfield:: Connection.more_conditions bool
 
@@ -610,6 +633,9 @@ Connection
       different parameters. The tables and columns that it uses must exist (see
       :vfunc:`PreparedStmt.resolve_names`), but vsql finds them again each time that it
       executes.
+
+      With -d vsql_arena, vsql parses it in a separate arena, and frees that arena
+      with the statement (see :vfunc:`PreparedStmt.free`).
 
    .. vfunc:: pub fn (mut conn Connection) parse(sql_stmt string) !PreparedStmt
 
@@ -1192,6 +1218,11 @@ Identifier
       schema, name and column) that is set is delimited if it needs to be, such as
       ``PUBLIC."foo"``.
 
+   .. vfunc:: pub fn (i Identifier) clone() Identifier
+
+      clone returns a copy of the identifier that has its own strings (for
+      -autofree).
+
 ImplementationInfo
 ~~~~~~~~~~~~~~~~~~
 
@@ -1237,11 +1268,11 @@ ImplementationInfo
 Index
 ~~~~~
 
-.. vtype:: pub struct Index
+.. vtype:: pub struct Index implements IClone
 
    .. code-block:: v
 
-      pub struct Index {
+      pub struct Index implements IClone {
       pub:
       	name Identifier
       	table_name Identifier
@@ -1406,6 +1437,13 @@ PreparedStmt
    A prepared statement is not deallocated when an SQL-transaction ends, so you
    can still execute it after a COMMIT or ROLLBACK.
 
+   .. vfunc:: pub fn (mut p PreparedStmt) free()
+
+      free releases a statement that :vfunc:`Connection.prepare` returned. With
+      -d vsql_arena, vsql parsed the statement in a separate arena, and free frees
+      that arena. If not, free does nothing. After free, you cannot execute the
+      statement.
+
    .. vfunc:: pub fn (mut p PreparedStmt) query(params map[string]Value) !Result
 
       query executes the prepared statement, with a value in params for each
@@ -1483,6 +1521,9 @@ PreparedStmt
       IDs that start with "V" are features that only vsql has, such as "V001-01"
       for EXPLAIN.
 
+      vsql plans the statement in an arena (with -d vsql_arena), and then frees
+      the arena. Thus, this function copies the IDs out of the arena first.
+
    .. vfunc:: pub fn (mut p PreparedStmt) open_cursor(name string, hold bool, params map[string]Value) !Result
 
       :vfunc:`open_cursor <PreparedStmt.open_cursor>` executes a query, like query, and opens a cursor with the name
@@ -1541,11 +1582,21 @@ Result
       "CREATE TABLE 1" or "INSERT 3". It is empty for a query, and a statement
       with a msg has no columns or rows.
 
+   .. vfunc:: pub fn (mut r Result) free()
+
+      free releases a result that a statement returned, with -d vsql_arena. Its
+      rows, columns and values are in an arena of their own (see Result.detached),
+      and free frees this arena. If not, it does nothing.
+
    .. vfunc:: pub fn (mut r Result) next() ?Row
 
       next gives the iteration for V. Use it like::
 
         for row in result { }
+
+      A row is part of the result, so it can only be used until the result is
+      freed (see free). It is not a copy: -autofree can copy each row, but it
+      never frees the copies (https://github.com/vlang/v/issues/32980).
 
 Row
 ~~~
@@ -1943,11 +1994,11 @@ StatementRange
 Table
 ~~~~~
 
-.. vtype:: pub struct Table
+.. vtype:: pub struct Table implements IClone
 
    .. code-block:: v
 
-      pub struct Table {
+      pub struct Table implements IClone {
       pub mut:
       	name Identifier
       	columns Columns
@@ -1975,6 +2026,12 @@ Table
 
       :vfield:`is_virtual <Table.is_virtual>` is true for a virtual table (such as the views of the
       INFORMATION_SCHEMA), which is not stored in the file.
+
+   .. vfunc:: pub fn (mut t Table) free()
+
+      free stops -autofree from freeing a table. Plans, closures and the schema copy
+      a table, and the copies share its columns and constraints. For now, tables
+      leak with -autofree.
 
    .. vfunc:: pub fn (t Table) column_names() []string
 

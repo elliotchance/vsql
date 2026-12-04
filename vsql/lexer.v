@@ -6,6 +6,33 @@ module vsql
 import encoding.utf8
 import math.big
 
+// own_copy returns a deep copy of *v for -autofree. It copies a struct, sum
+// type or interface (for example IError) through an array, because only an
+// array has a clone() for all types. It frees the arrays, because they leak
+// outside of an arena. It does not free their contents: the first array shares
+// its contents with v, and the second array has the copy.
+@[manualfree]
+fn own_copy[T](v &T) T {
+	$if T is $array {
+		return v.clone()
+	} $else $if T is string {
+		return v.clone()
+	} $else $if T is $struct || T is $sumtype || T is $interface {
+		one := [*v]
+		copies := one.clone()
+		defer {
+			unsafe {
+				C.array__free(&one)
+				C.array__free(&copies)
+			}
+		}
+		return copies[0]
+	}
+	return *v
+}
+
+fn C.array__free(a voidptr)
+
 // Token is a token of a statement. start and end are the byte positions of
 // its first character and of the character after it, in the text that the
 // lexer read. Thus, the text of the token is text[start..end] (see
@@ -193,6 +220,7 @@ fn count_dynamic_parameters(tokens []Token) int {
 // sql_stmt.
 fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 	mut tokens := []Token{}
+	free_when_grown(mut tokens)
 	mut features := []string{}
 	s := sql_stmt
 	mut first := 0
@@ -474,11 +502,15 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		if length > 0 {
 			start := tokens[tokens.len - length].start
 			end := tokens[tokens.len - 1].end
+			// vsql makes the array shorter in place, and does not replace it
+			// with a copy. With -autofree, V does not free the old array.
 			tokens.trim(tokens.len - length)
 			tokens << Token{new_token, start, end, ''}
 		}
 	}
 
+	// vsql changes only the kind of a token. With -autofree, a new token frees
+	// the value of the old token, but the new token also uses this value.
 	for position in 0 .. tokens.len {
 		if tokens[position].token == token_ilike && is_ilike_operator(tokens, position) {
 			tokens[position].token = token_operator_ilike
@@ -491,7 +523,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		}
 	}
 
-	return tokens, features
+	// tokenize_with_features returns a clone, because -autofree also frees
+	// tokens when the function returns them.
+	return tokens.clone(), features
 }
 
 // word_token returns the token of the keyword or regular identifier
@@ -1166,7 +1200,9 @@ fn tail_substitution(tokens []Token) (int, int) {
 // cannot be, such as SELECT and FROM, sorted by name. Non-reserved key words,
 // such as NAME, are not included, because an identifier can be one.
 pub fn reserved_words() []string {
-	mut words := []string{}
+	// The array has space for all of the tokens. With -autofree and without
+	// the garbage collector, an array that grows leaks its old memory.
+	mut words := []string{cap: token_labels.len}
 	for name in token_labels {
 		// Only words are tokens in the lexer (operators and literals are not).
 		// E is a regular identifier, unless it is directly after a number.
@@ -1277,7 +1313,8 @@ struct Keyword {
 const keywords_by_name = new_keywords_by_name()
 
 fn new_keywords_by_name() []Keyword {
-	mut keywords := []Keyword{}
+	// See reserved_words.
+	mut keywords := []Keyword{cap: token_labels.len}
 	for tok_pos, tok_name in token_labels {
 		// The name of an operator or a literal is not a word.
 		if tok_name != '' && !tok_name.starts_with('OPERATOR_') && !tok_name.starts_with('LITERAL_') {

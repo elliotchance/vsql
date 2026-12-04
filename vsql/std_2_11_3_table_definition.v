@@ -167,7 +167,7 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 	check_new_check_constraints(mut conn, table, 0)!
 
 	catalog.storage.create_table(Table{
-		...table
+		...table.clone()
 		foreign_keys: if defer_foreign_keys { []ForeignKey{} } else { table.foreign_keys }
 	})!
 
@@ -372,7 +372,7 @@ fn (mut conn Connection) like_table(name Identifier) !Table {
 	table_name := conn.resolve_table_identifier(name, true)!
 	catalog := conn.catalog_for(table_name)
 	id := table_name.storage_id()
-	if table := catalog.storage.tables[id] {
+	if table := catalog.storage.find_table(id) {
 		return table
 	}
 

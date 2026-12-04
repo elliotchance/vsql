@@ -49,8 +49,10 @@ struct DecFloat {
 
 // box_decfloat is d on the heap, for InternalValue.decfloat_value.
 fn box_decfloat(d DecFloat) voidptr {
+	// The coefficient is copied with -autofree, see own_integer.
 	return voidptr(&DecFloat{
-		...d
+		coefficient: own_integer(d.coefficient)
+		exponent:    d.exponent
 	})
 }
 

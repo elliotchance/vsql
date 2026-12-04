@@ -22,18 +22,24 @@ mut:
 }
 
 // new_empty_bytes creates a new buffer with no data, to read from or write
-// to.
+// to. The data is freed when it grows (see free_when_grown). Thus, after a
+// write, use the data only through the buffer. This is also true for
+// new_bytes_with_capacity.
 fn new_empty_bytes() Bytes {
-	return Bytes{}
+	mut b := Bytes{}
+	free_when_grown(mut b.data)
+	return b
 }
 
 // new_bytes_with_capacity creates a new buffer with no data, to write to. It
 // has space for capacity bytes before it must grow. Without this space, a long
 // value is copied each time that the buffer doubles in size.
 fn new_bytes_with_capacity(capacity int) Bytes {
-	return Bytes{
+	mut b := Bytes{
 		data: []u8{cap: capacity}
 	}
+	free_when_grown(mut b.data)
+	return b
 }
 
 // new_bytes creates a buffer from data, to read from or write to. It uses a
@@ -105,12 +111,23 @@ fn (mut b Bytes) write_u16(data u16) {
 }
 
 // write_big_endian writes the low size bytes of data, with the most
-// significant byte first. It does not make an array of the bytes.
+// significant byte first. It does not make an array of the bytes. It is used
+// instead of encoding.binary, because the functions of encoding.binary return
+// an array. -autofree does not free that array when it goes directly to a
+// different function (https://github.com/vlang/v/issues/32980).
 fn (mut b Bytes) write_big_endian(data u64, size int) {
 	for i := size - 1; i >= 0; i-- {
 		b.data << u8(data >> (8 * i))
 	}
 	b.at += size
+}
+
+// write_zeros writes n zero bytes.
+fn (mut b Bytes) write_zeros(n int) {
+	for _ in 0 .. n {
+		b.data << 0
+	}
+	b.at += n
 }
 
 fn (mut b Bytes) read_u16() u16 {

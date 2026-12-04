@@ -14,10 +14,12 @@ mut:
 	conn net.TcpConn
 	// out holds the messages that the server did not send yet. flush() sends
 	// them together, not with a write for each field.
-	out []u8
-	// in holds the bytes that the server received but did not read yet. Thus,
-	// each field does not need its own read from the connection.
-	in []u8
+	out PGBuffer
+	// in holds the bytes that the server received. The bytes from in_at are the
+	// bytes that the server did not read yet. Thus, each field does not need its
+	// own read from the connection.
+	in    PGBuffer
+	in_at int
 	// lower_case_names sends column names in lower case, see
 	// ServerOptions.lower_case_names.
 	lower_case_names bool
@@ -29,10 +31,53 @@ fn new_pg_conn(conn net.TcpConn) &PGConn {
 	}
 }
 
+// PGBuffer is the bytes that a PGConn sends or receives. Its memory comes from
+// C, not from V, thus it is never in an arena. The server handles each message
+// in an arena, and frees the arena after the message (see Server.handle_conn).
+// But the buffers stay until the client disconnects.
+struct PGBuffer {
+mut:
+	data &u8 = unsafe { nil }
+	len  int
+	cap  int
+}
+
+// reserve makes room for n more bytes.
+fn (mut b PGBuffer) reserve(n int) {
+	if b.len + n <= b.cap {
+		return
+	}
+	b.cap = math.max(4096, (b.len + n) * 2)
+	b.data = unsafe { &u8(C.realloc(b.data, uint(b.cap))) }
+}
+
+fn (mut b PGBuffer) push(data &u8, n int) {
+	b.reserve(n)
+	unsafe { vmemcpy(b.data + b.len, data, n) }
+	b.len += n
+}
+
+fn (mut b PGBuffer) release() {
+	unsafe { C.free(b.data) }
+	b.data = unsafe { nil }
+	b.len = 0
+	b.cap = 0
+}
+
+// release frees the buffers of a connection, after the client disconnects.
+fn (mut c PGConn) release() {
+	c.out.release()
+	c.in.release()
+}
+
 // flush sends the messages that the server wrote since the last flush.
 fn (mut c PGConn) flush() ! {
-	c.conn.write(c.out) or { return error('cannot write to tcp connection: ${err}') }
-	c.out = []u8{}
+	if c.out.len > 0 {
+		c.conn.write_ptr(c.out.data, c.out.len) or {
+			return error('cannot write to tcp connection: ${err}')
+		}
+	}
+	c.out.len = 0
 }
 
 // accept reads the startup message and returns the database name that the
@@ -171,23 +216,38 @@ fn (mut c PGConn) write_command_complete(tag string) ! {
 }
 
 fn (mut c PGConn) read_byte() !u8 {
-	return c.read_bytes(1)![0]
+	c.receive(1)!
+	b := unsafe { c.in.data[c.in_at] }
+	c.in_at++
+	return b
+}
+
+// receive waits until the server received at least n bytes that it did not
+// read yet.
+fn (mut c PGConn) receive(n int) ! {
+	for c.in.len - c.in_at < n {
+		// Remove the bytes that the server read, thus the buffer does not
+		// continue to grow.
+		if c.in_at > 0 {
+			unsafe { vmemmove(c.in.data, c.in.data + c.in_at, c.in.len - c.in_at) }
+			c.in.len -= c.in_at
+			c.in_at = 0
+		}
+		c.in.reserve(4096)
+		read := c.conn.read_ptr(unsafe { c.in.data + c.in.len }, c.in.cap - c.in.len)!
+		if read == 0 {
+			return error('connection closed')
+		}
+		c.in.len += read
+	}
 }
 
 // read_bytes returns the next n bytes. If the server did not receive them
 // yet, it waits for them.
 fn (mut c PGConn) read_bytes(n int) ![]u8 {
-	for c.in.len < n {
-		mut buf := []u8{len: 4096}
-		read := c.conn.read(mut buf)!
-		if read == 0 {
-			return error('connection closed')
-		}
-		c.in << buf[..read]
-	}
-
-	bytes := c.in[..n].clone()
-	c.in = c.in[n..].clone()
+	c.receive(n)!
+	bytes := unsafe { (c.in.data + c.in_at).vbytes(n) }.clone()
+	c.in_at += n
 
 	return bytes
 }
@@ -334,11 +394,13 @@ fn (mut c PGConn) write_columns(columns []Column, formats []int) ! {
 }
 
 fn (mut c PGConn) write_byte(b u8) ! {
-	c.out << b
+	c.out.push(&b, 1)
 }
 
 fn (mut c PGConn) write_bytes(b []u8) ! {
-	c.out << b
+	if b.len > 0 {
+		c.out.push(b.data, b.len)
+	}
 }
 
 // write_row_description describes the columns of a result. formats are the
@@ -523,38 +585,48 @@ fn (mut c PGConn) write_ready_for_query() ! {
 }
 
 fn (mut c PGConn) read_int32() !int {
-	return int(binary.big_endian_u32(c.read_bytes(4)!))
+	c.receive(4)!
+	b := unsafe { c.in.data + c.in_at }
+	c.in_at += 4
+	return unsafe { int(u32(b[0]) << 24 | u32(b[1]) << 16 | u32(b[2]) << 8 | u32(b[3])) }
 }
 
 fn (mut c PGConn) write_int16(x i16) ! {
-	mut bytes := []u8{len: 2}
-	binary.big_endian_put_u16(mut bytes, u16(x))
-	c.out << bytes
+	bytes := [u8(u16(x) >> 8), u8(x)]!
+	c.out.push(&bytes[0], 2)
 }
 
 fn (mut c PGConn) write_int32(x int) ! {
-	mut bytes := []u8{len: 4}
-	binary.big_endian_put_u32(mut bytes, u32(x))
-	c.out << bytes
+	bytes := [u8(u32(x) >> 24), u8(u32(x) >> 16), u8(u32(x) >> 8), u8(x)]!
+	c.out.push(&bytes[0], 4)
 }
 
 // read_string reads a string that ends with a zero byte. The number of bytes
 // read includes the zero byte.
 fn (mut c PGConn) read_string() !(string, int) {
-	mut bytes := []u8{}
+	mut end := c.in_at
 	for {
-		b := c.read_byte()!
-		if b == 0 {
-			break
+		for end < c.in.len {
+			if unsafe { c.in.data[end] } == 0 {
+				s := unsafe { (c.in.data + c.in_at).vstring_with_len(end - c.in_at) }.clone()
+				n := end + 1 - c.in_at
+				c.in_at = end + 1
+				return s, n
+			}
+			end++
 		}
-		bytes << b
+		// receive can move the bytes that the server did not read to the start.
+		end -= c.in_at
+		c.receive(end + 1)!
+		end += c.in_at
 	}
-
-	return bytes.bytestr(), bytes.len + 1
+	return '', 0
 }
 
 fn (mut c PGConn) write_string(s string) ! {
-	c.write_bytes(s.bytes())!
+	if s.len > 0 {
+		c.out.push(s.str, s.len)
+	}
 	c.write_byte(0)!
 }
 

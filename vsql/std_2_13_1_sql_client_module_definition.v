@@ -64,14 +64,18 @@ fn require(mut sections []string, section string) {
 
 // The C runtime that the generated source file uses. It has sections, and the
 // source file includes a section only when a procedure needs it. If not, the C
-// compiler gives a warning for each static function that it does not use.
-const c_module_runtime = $embed_file('std_2_13_1_sql_client_module_definition.c').to_string() +
-	$embed_file('std_2_14_7_select_statement_single_row.c').to_string() +
-	$embed_file('std_2_14_1_declare_cursor.c').to_string() +
-	$embed_file('std_2_23_1_get_diagnostics_statement.c').to_string() +
-	$embed_file('std_2_20_1_description_of_sql_descriptor_areas.c').to_string() +
-	$embed_file('std_2_20_7_prepare_statement.c').to_string() +
-	$embed_file('std_2_21_2_embedded_exception_declaration.c').to_string()
+// compiler gives a warning for each static function that it does not use. vsql
+// changes the files into strings only when it uses them (see
+// sql_compliance_rst).
+const c_module_runtime_files = [
+	$embed_file('std_2_13_1_sql_client_module_definition.c'),
+	$embed_file('std_2_14_7_select_statement_single_row.c'),
+	$embed_file('std_2_14_1_declare_cursor.c'),
+	$embed_file('std_2_23_1_get_diagnostics_statement.c'),
+	$embed_file('std_2_20_1_description_of_sql_descriptor_areas.c'),
+	$embed_file('std_2_20_7_prepare_statement.c'),
+	$embed_file('std_2_21_2_embedded_exception_declaration.c'),
+]
 
 // The other sections that a section of the C runtime uses, which are also
 // included.
@@ -404,7 +408,7 @@ fn (m SQLClientModule) c_source(name string, embedded bool, runtime []string) st
 		s += 'static const char *const vsql_m_cursor_statements[] = {${statements.join(', ')}};\n\n'
 	}
 	// On Windows, the runtime can have CRLF line endings after a Git checkout.
-	for section in c_module_runtime.replace('\r\n', '\n').split('/* section ')[1..] {
+	for section in c_module_runtime_files.map(it.to_string()).join('').replace('\r\n', '\n').split('/* section ')[1..] {
 		section_name := section.all_before(' ')
 		if section_name in sections {
 			s += section.all_after('*/\n') + '\n'

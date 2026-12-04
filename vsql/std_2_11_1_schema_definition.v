@@ -61,16 +61,33 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 4.b, 13.d.ii and 14.c
 // ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.e
+//
+// Like enter_view, vsql saves the names of the connection and puts them back
+// byte for byte. A copy that vsql puts back is in the arena of the statement,
+// and the name that it replaces (see set_current_names) leaks.
+@[manualfree]
 fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifier) ! {
-	current_catalog := conn.current_catalog
-	current_schema := conn.current_schema
+	mut saved_catalog := ''
+	mut saved_schema := ''
+	unsafe {
+		vmemcpy(&saved_catalog, &conn.current_catalog, int(sizeof(string)))
+		vmemcpy(&saved_schema, &conn.current_schema, int(sizeof(string)))
+	}
 	conn.current_catalog = schema.catalog_name
 	conn.current_schema = schema.schema_name
 	defer {
-		conn.current_catalog = current_catalog
-		conn.current_schema = current_schema
+		unsafe {
+			vmemcpy(&conn.current_catalog, &saved_catalog, int(sizeof(string)))
+			vmemcpy(&conn.current_schema, &saved_schema, int(sizeof(string)))
+		}
 	}
 
+	return stmt.create_elements_in_schema(mut conn)
+}
+
+// create_elements_in_schema creates the elements of the schema. This schema is
+// the current schema (see create_elements).
+fn (stmt SchemaDefinition) create_elements_in_schema(mut conn Connection) ! {
 	// The names of the foreign keys that vsql did not add yet are reserved,
 	// so that a different table cannot use them.
 	mut reserved_names := []string{}

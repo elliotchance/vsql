@@ -68,6 +68,10 @@ fn (c ConstraintCharacteristics) str() string {
 // element. A column constraint is an element after its column (see
 // add_column_constraint). The last element must be a constraint, not a column
 // or a LIKE clause.
+//
+// It is manualfree because -autofree frees the last element, but new_elements
+// still has it (there is no small repro yet).
+@[manualfree]
 fn with_constraint_characteristic(elements []TableElement, clause string) ![]TableElement {
 	mut new_elements := elements.clone()
 	element := elements.last()
@@ -119,7 +123,15 @@ fn (mut f Storage) set_constraint_mode(t Table, name string, characteristics Con
 		return sqlstate_42601('constraint ${name} is not DEFERRABLE')
 	}
 
-	f.constraint_modes[constraint_key(t, name)] = is_deferred
+	// The values that this changes live longer than the statement (see
+	// arena_pause). vsql makes the key in the arena of the statement, and the
+	// map keeps a copy.
+	key := constraint_key(t, name)
+	arena_h := arena_pause()
+	defer {
+		arena_resume(arena_h)
+	}
+	f.constraint_modes[key] = is_deferred
 }
 
 // set_all_constraint_modes sets the constraint mode of every deferrable
@@ -154,8 +166,16 @@ fn (mut f Storage) set_all_constraint_modes(is_deferred bool) {
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 13.n
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 6.b.ii.2.C.II
 fn (mut f Storage) end_constraint_modes() {
-	f.constraint_modes = map[string]bool{}
-	f.deferred_checks = map[string]string{}
+	// The values that this changes live longer than the statement (see
+	// arena_pause).
+	arena_h := arena_pause()
+	defer {
+		arena_resume(arena_h)
+	}
+	f.constraint_modes.clear()
+	f.deferred_checks.clear()
+	arena_free_handle(f.checks_arena)
+	f.checks_arena = unsafe { nil }
 }
 
 // is_deferred is true if the constraint mode of a constraint of t is deferred.
@@ -179,8 +199,35 @@ fn (mut f Storage) defer_check(t Table, name string, characteristics ConstraintC
 		return false
 	}
 
-	f.deferred_checks[constraint_key(t, name)] = t.name.storage_id()
+	// A constraint is always of the same table.
+	key := constraint_key(t, name)
+	if key in f.deferred_checks {
+		return true
+	}
+
+	f.add_deferred_check(key, t.name.storage_id())
 	return true
+}
+
+// add_deferred_check records the storage ID of the table of a deferred
+// constraint (see defer_check). The map lives longer than the statement (see
+// arena_pause), and it keeps a copy of the key. The function copies the storage
+// ID into checks_arena, because the copies of the map (for example, the copy of
+// a savepoint) share it. All of these copies end with the transaction.
+fn (mut f Storage) add_deferred_check(key string, storage_id string) {
+	mut paused := unsafe { nil }
+	if isnil(f.checks_arena) {
+		h, p := kept_arena_begin()
+		f.checks_arena = h
+		paused = p
+	} else {
+		paused = kept_arena_push(f.checks_arena)
+	}
+	id := storage_id.clone()
+	kept_arena_pop(f.checks_arena, paused)
+	arena_h := arena_pause()
+	f.deferred_checks[key] = id
+	arena_resume(arena_h)
 }
 
 // check_deferred_constraints checks each constraint that a statement did not
@@ -196,7 +243,7 @@ fn (mut conn Connection) check_deferred_constraints() ! {
 		for key in keys {
 			storage_id := catalog.storage.deferred_checks[key]
 			catalog.storage.deferred_checks.delete(key)
-			table := catalog.storage.tables[storage_id] or { continue }
+			table := catalog.storage.find_table(storage_id) or { continue }
 
 			mut deferrable_not_nulls := map[string]ConstraintCharacteristics{}
 			for column_name, characteristics in table.deferrable_not_nulls {
@@ -205,7 +252,7 @@ fn (mut conn Connection) check_deferred_constraints() ! {
 				}
 			}
 			constraint := Table{
-				...table
+				...table.clone()
 				deferrable_not_nulls: deferrable_not_nulls
 				foreign_keys:         table.foreign_keys.filter(constraint_key(table, it.name) == key)
 				check_constraints:    table.check_constraints.filter(constraint_key(table,

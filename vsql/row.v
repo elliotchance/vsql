@@ -49,6 +49,10 @@ fn new_row_data_from_map(data map[string]Value) RowData {
 }
 
 // index is the position of key, or -1 if the row does not have key.
+//
+// The keys are read by index, because "for k in d.keys" copies each key with
+// -autofree, and the copy is not freed outside of an arena
+// (https://github.com/vlang/v/issues/32980).
 fn (d RowData) index(key string) int {
 	for i in 0 .. d.keys.len {
 		if d.keys[i] == key {
@@ -73,8 +77,30 @@ fn (d RowData) value(key string) Value {
 	return d.get(key) or { Value{} }
 }
 
+// free stops -autofree from freeing the keys, because rows share them (see
+// RowData). Rows leak with -autofree at this time.
+fn (mut d RowData) free() {}
+
+// free stops -autofree from freeing a row. A row is copied (and the copy
+// shares its id and data) at each location that collects rows, for example by
+// key for referential actions. Rows leak with -autofree at this time.
+fn (mut r Row) free() {}
+
+// clone is a copy of r that shares its id and data (see free). With clone,
+// -autofree copies a row that it reads from a map or an array, and does not
+// move it out.
+fn (r Row) clone() Row {
+	return Row{
+		...r
+	}
+}
+
 // set replaces the value of key, or adds key after the other keys. To add a
 // key, set copies the keys and values, because other rows can use them.
+//
+// It is manualfree because -autofree frees the old keys, but the new keys
+// contain them.
+@[manualfree]
 fn (mut d RowData) set(key string, value Value) {
 	i := d.index(key)
 	if i >= 0 {

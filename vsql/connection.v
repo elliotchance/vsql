@@ -73,7 +73,26 @@ mut:
 	frame_describe ?Stmt
 	frame_params   map[string]Value
 	frame_result   Result
-	frame_err      IError = none
+	frame_err      ?IError
+	// arena is the arena of the statement that runs now. arena_kept is the
+	// arena that each statement uses again (-d vsql_arena, see arena_begin).
+	arena      voidptr
+	arena_kept voidptr
+	// setup_arena has the memory that the connection allocates when it opens
+	// (and when it adds a catalog or the PostgreSQL functions). vsql keeps it
+	// until the connection closes (see setup_arena_begin).
+	setup_arena voidptr
+	// scratch_arenas are arenas that vsql uses again while a statement arena
+	// runs, one for each level of nesting. scratch_depth is the number of
+	// scratch arenas in use (see scratch_arena_begin).
+	scratch_arenas []voidptr
+	scratch_depth  int
+	// scratch_closures is the number of closures that the lifetime had when
+	// each scratch arena in use started. deferred_arenas are the scratch arenas
+	// that vsql keeps until the statement ends, because vsql made closures
+	// while they were pushed (see scratch_arena_release).
+	scratch_closures []int
+	deferred_arenas  []voidptr
 	// statement_cache has the statements that the connection parsed, by their
 	// text, see prepare.
 	statement_cache StatementCache
@@ -167,7 +186,8 @@ mut:
 	// runs.
 	collected_subquery bool
 	// recursive_queries are the RecursiveQuerys (by their address) whose own
-	// query vsql plans or runs now, see RecursiveQueryState.
+	// query vsql plans or runs now, see RecursiveQueryState. Only
+	// set_recursive_query sets it.
 	recursive_queries map[voidptr]RecursiveQueryState
 	// recursive_query is the RecursiveQuery of the next query expression that
 	// vsql plans, see create_query_expression_plan.
@@ -243,6 +263,13 @@ mut:
 	// until it replaces diagnostics (see begin_diagnostics).
 	diagnostics           DiagnosticsArea
 	statement_diagnostics StatementDiagnostics
+	// last_vacuum_arena and last_vacuum_analyze_arena have the rows of
+	// last_vacuum and last_vacuum_analyze (-d vsql_arena, see set_last_vacuum).
+	last_vacuum_arena         voidptr
+	last_vacuum_analyze_arena voidptr
+	// error_arena has the last error that a statement returned (-d vsql_arena,
+	// see error_copy).
+	error_arena voidptr
 	// cancel_state shows if a statement executes now (statement_running), and
 	// if a cancel asked it to stop (statement_canceled), see cancel. Other
 	// threads change it, so vsql uses only atomic operations on it.
@@ -264,6 +291,18 @@ pub mut:
 	// application collect all warnings during a process that it defines. To get
 	// only the warnings of a block of work, call clear_warnings() before it.
 	warnings []IError
+	// warnings_arena has the data of the conditions of warnings (-d vsql_arena,
+	// see add_warning). dropped_warnings is the number of conditions that vsql
+	// dropped from warnings after it made the arena.
+	warnings_arena   voidptr
+	dropped_warnings int
+	// total_dropped_warnings is the number of warnings that vsql dropped from
+	// warnings since the connection opened (with -autofree, see
+	// StatementDiagnostics).
+	total_dropped_warnings int
+	// diagnostics_arena has the data of diagnostics (with -autofree, see
+	// end_diagnostics).
+	diagnostics_arena voidptr
 	// more_conditions is true if vsql dropped a warning from warnings since the
 	// last clear_warnings(), because there were more than the limit.
 	//
@@ -297,8 +336,26 @@ pub fn open(path string) !&Connection {
 //
 // See ConnectionOptions and default_connection_options().
 pub fn open_database(path string, options ConnectionOptions) !&Connection {
+	// The name is a local variable, because -autofree does not free a string
+	// that goes directly to a function
+	// (https://github.com/vlang/v/issues/32980).
 	catalog_name := catalog_name_from_path(path)
 	return open_database_named(path, catalog_name, options)
+}
+
+// remove_wal_file removes the log of the database at path, if the log exists.
+// The function frees the path of the log, because -autofree does not free a
+// string that goes directly to a function
+// (https://github.com/vlang/v/issues/32980).
+@[manualfree]
+fn remove_wal_file(path string) {
+	log_path := wal_path(path)
+	// It removes the log only if it exists, because -autofree also does not
+	// free the error for a file that does not exist.
+	if os.exists(log_path) {
+		os.rm(log_path) or {}
+	}
+	unsafe { log_path.free() }
 }
 
 // open_database_named is open_database with a catalog name that does not come
@@ -312,7 +369,7 @@ fn open_database_named(path string, catalog_name string, options ConnectionOptio
 		check_page_size(options.page_size)!
 		// If a log of a deleted file stays, vsql must not copy it into this
 		// file.
-		os.rm(wal_path(path)) or {}
+		remove_wal_file(path)
 		init_database_file(path, options.page_size)!
 		init_schema = true
 	}
@@ -321,8 +378,13 @@ fn open_database_named(path string, catalog_name string, options ConnectionOptio
 	if init_schema {
 		// The file is kept, but the connection must release its session lock.
 		conn.query('CREATE SCHEMA public') or {
+			// The error is in the error arena of the connection, and close frees
+			// that arena. Thus, vsql copies the error to the heap.
+			h := arena_pause()
+			e := copy_error(err)
+			arena_resume(h)
 			conn.close()
-			return err
+			return e
 		}
 	}
 
@@ -339,7 +401,28 @@ fn session_path(path string) string {
 // the file name up to the first period, without the folder, such as ``foo`` for
 // ``/data/foo.vsql``.
 pub fn catalog_name_from_path(path string) string {
-	return os.base(path).split('.')[0]
+	// It is the same as os.base(path).split('.')[0], but it does not make the
+	// strings and the array that -autofree does not free (vsql calls it before
+	// the connection has an arena).
+	mut stop := path.len
+	for stop > 1 && (path[stop - 1] == `/` || path[stop - 1] == `\\`) {
+		stop--
+	}
+	mut start := 0
+	for i in 0 .. stop {
+		if path[i] == `/` || path[i] == `\\` {
+			start = i + 1
+		}
+	}
+	mut end := stop
+	for i in start .. stop {
+		if path[i] == `.` {
+			end = i
+			break
+		}
+	}
+
+	return path[start..end]
 }
 
 // open_connection starts an SQL-session. At the start, its SQL-session
@@ -351,9 +434,11 @@ pub fn catalog_name_from_path(path string) string {
 // - No statement that executes.
 //
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 13, 13.f, 13.g, 13.j, 13.k and 13.m
+@[manualfree]
 fn open_connection(path string, catalog_name string, options ConnectionOptions) !&Connection {
-	mut conn := &Connection{
-		current_catalog:         catalog_name
+	h := connection_arena_new()
+	mut made := &Connection{
+		current_catalog:         catalog_name.clone()
 		current_schema:          default_schema_name
 		now:                     default_now
 		isolation_level:         options.isolation_level
@@ -362,6 +447,7 @@ fn open_connection(path string, catalog_name string, options ConnectionOptions) 
 			isolation_level: options.isolation_level
 		}
 	}
+	mut conn := connection_to_heap(mut made, h)
 
 	conn.lifetime = closure.new_lifetime()
 	conn.kept = closure.new_lifetime()
@@ -394,7 +480,7 @@ struct KeptWork {
 mut:
 	conn &Connection = unsafe { nil }
 	ran  bool
-	err  IError = none
+	err  ?IError
 }
 
 // keep runs work in a frame of kept, so that vsql releases the closures that
@@ -407,7 +493,7 @@ fn (mut conn Connection) keep(mut work KeptWork) ! {
 	work.conn = conn
 	run := fn [mut work] () {
 		work.ran = true
-		work.run() or { work.err = err }
+		work.run() or { work.err = copy_error(err) }
 	}
 	conn.kept.frame(run) or {
 		if !work.ran {
@@ -418,13 +504,17 @@ fn (mut conn Connection) keep(mut work KeptWork) ! {
 	err := work.err
 	work.conn = unsafe { nil }
 	work.err = none
-	if err !is none {
-		return err
+	if e := err {
+		return e
 	}
 }
 
 fn (mut work KeptWork) run() ! {
 	mut conn := work.conn
+	h := conn.setup_arena_begin()
+	defer {
+		setup_arena_end(h)
+	}
 	if work.postgresql {
 		register_pg_functions(mut conn, work.pg_database)!
 		register_pg_virtual_tables(mut conn, work.pg_database)!
@@ -457,12 +547,12 @@ fn (mut conn Connection) make_frame_work() {
 	conn.frame_work = fn [mut conn] () {
 		conn.frame_ran = true
 		if stmt := conn.frame_describe {
-			conn.describe_statement(stmt, conn.frame_params) or { conn.frame_err = err }
+			conn.describe_statement(stmt, conn.frame_params) or { conn.frame_err = copy_error(err) }
 			return
 		}
 		mut p := conn.frame_stmt
 		conn.frame_result = p.query_statement(conn.frame_params) or {
-			conn.frame_err = err
+			conn.frame_err = copy_error(err)
 			Result{}
 		}
 	}
@@ -474,6 +564,13 @@ fn (mut conn Connection) make_frame_work() {
 // ``remove_lock_files``. Do not use the connection after you close it.
 pub fn (mut conn Connection) close() {
 	conn.kept.dispose() or {}
+	// It fails if a statement of the connection runs now (a statement closes
+	// the connection). That statement keeps its closures until it ends.
+	conn.lifetime.dispose() or {}
+	// vsql frees the values that it makes when it closes the files (for
+	// example, the paths of the lock files) with the arena of the connection
+	// (see setup_arena_begin).
+	setup_h := conn.setup_arena_begin()
 	for _, mut catalog in conn.catalogs {
 		if catalog.path != ':memory:' {
 			catalog.storage.isolation.close()
@@ -493,6 +590,13 @@ pub fn (mut conn Connection) close() {
 			}
 			catalog.storage.session.close()
 		}
+	}
+	setup_arena_end(setup_h)
+	conn.arena_close()
+	$if autofree {
+		// open_connection allocated the connection, and arena_close freed
+		// the data of the connection.
+		unsafe { free(conn) }
 	}
 }
 
@@ -593,7 +697,9 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 		// A rollback to a savepoint from before the catalog joined the
 		// transaction undoes all of the changes since it joined.
 		for mut savepoint in conn.savepoints {
-			savepoint.catalogs[catalog_name] = catalog.storage.savepoint_state()
+			h := kept_arena_push(savepoint.arena)
+			savepoint.catalogs[catalog_name.clone()] = catalog.storage.savepoint_state()
+			kept_arena_pop(savepoint.arena, h)
 		}
 	}
 }
@@ -984,7 +1090,38 @@ fn has_next_value(tokens []Token) bool {
 // different parameters. The tables and columns that it uses must exist (see
 // PreparedStmt.resolve_names), but vsql finds them again each time that it
 // executes.
+//
+// With -d vsql_arena, vsql parses it in a separate arena, and frees that arena
+// with the statement (see PreparedStmt.free).
 pub fn (mut conn Connection) prepare(sql_stmt string) !PreparedStmt {
+	h := prepared_arena_begin()
+	mut prepared := conn.parse(sql_stmt) or {
+		return conn.prepared_arena_fail(h, err)
+	}
+	// A schema change keeps parts of the statement in the definitions that it
+	// makes (for example, the search condition of a CHECK). These definitions
+	// live longer than the statement. Thus, vsql parses the statement again in
+	// the arena of the connection, as for a schema change that query runs (see
+	// changes_schema).
+	if !isnil(h) && changes_schema(prepared.stmt) {
+		prepared_arena_end(h)
+		arena_free_handle(h)
+		return conn.prepare_in_connection_arena(sql_stmt)
+	}
+	prepared.resolve_names() or { return conn.prepared_arena_fail(h, err) }
+	prepared_arena_end(h)
+	prepared.arena = h
+
+	return prepared
+}
+
+// prepare_in_connection_arena prepares a statement in the arena of the
+// connection. vsql keeps that arena until the connection closes (see prepare).
+fn (mut conn Connection) prepare_in_connection_arena(sql_stmt string) !PreparedStmt {
+	conn.connection_arena_push()
+	defer {
+		conn.connection_arena_pop()
+	}
 	mut prepared := conn.parse(sql_stmt)!
 	prepared.resolve_names() or {
 		conn.statement_failed(err)
@@ -1026,7 +1163,17 @@ fn (mut conn Connection) parse_statement(sql_stmt string) !PreparedStmt {
 		features:           parsed.features.clone()
 		c:                  &conn
 		elapsed_parse:      elapsed_parse
+		sql:                sql_stmt.clone()
 	}
+}
+
+// parse_uncached parses a statement, as parse does, but it never uses the
+// statement cache. It is for a statement that vsql keeps as long as a cursor
+// (see PreparedStmt.declare_cursor).
+fn (mut conn Connection) parse_uncached(sql_stmt string) !Stmt {
+	stmt, _, _, _ := parse_sql(sql_stmt)!
+
+	return stmt
 }
 
 // parse_cached parses a statement, unless the connection already parsed the
@@ -1037,7 +1184,20 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		return parsed
 	}
 
-	stmt, explain, tokens, features := parse_sql(sql_stmt)!
+	// vsql parses a statement for the cache in a separate arena (see
+	// cache_arena_begin).
+	cache_arena := if sql_stmt.len <= statement_cache_max_length {
+		cache_arena_begin(conn.arena)
+	} else {
+		unsafe { nil }
+	}
+	stmt, explain, tokens, features := parse_sql(sql_stmt) or {
+		cache_arena_end(cache_arena)
+		e := copy_error(err)
+		arena_free_handle(cache_arena)
+		return e
+	}
+	cache_arena_end(cache_arena)
 	parsed := ParsedStmt{
 		stmt:               stmt
 		explain:            explain
@@ -1045,7 +1205,9 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		dynamic_parameters: count_dynamic_parameters(tokens)
 		features:           features
 	}
-	conn.statement_cache.add(sql_stmt, parsed)
+	h := arena_pause()
+	conn.statement_cache.add(sql_stmt, &parsed, cache_arena)
+	arena_resume(h)
 
 	return parsed
 }
@@ -1112,9 +1274,71 @@ fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string)
 
 // query executes a statement, and returns its result set if it has one.
 pub fn (mut conn Connection) query(sql_stmt string) !Result {
+	if conn.arena_begin() {
+		return conn.query_in_arena(sql_stmt)
+	}
 	mut prepared := conn.parse(sql_stmt)!
 
 	return prepared.query(map[string]Value{})
+}
+
+// query_in_arena runs a statement in the statement arena (see arena_begin).
+// Then, it copies the result (or the error) out of the arena.
+fn (mut conn Connection) query_in_arena(sql_stmt string) !Result {
+	mut prepared := conn.parse(sql_stmt) or {
+		conn.arena_pop()
+		e := conn.error_copy(err)
+		conn.arena_release()
+		return e
+	}
+	in_connection_arena := changes_schema(prepared.stmt)
+	in_arena := !in_connection_arena
+	if !in_arena {
+		conn.arena_pop()
+	}
+	if in_connection_arena {
+		conn.connection_arena_push()
+	}
+	result := prepared.query(map[string]Value{}) or {
+		if in_arena {
+			conn.arena_pop()
+		} else if in_connection_arena {
+			conn.connection_arena_pop()
+		}
+		e := conn.error_copy(err)
+		conn.arena_release()
+		return e
+	}
+	if in_arena {
+		conn.arena_pop()
+	} else if in_connection_arena {
+		conn.connection_arena_pop()
+	}
+	// vsql parsed the statement in the statement arena. The result has the
+	// names of that statement, also if the statement runs in the arena of the
+	// connection.
+	copy := result.detached()
+	conn.arena_release()
+
+	return copy
+}
+
+// changes_schema is true for a statement that creates, changes or drops a
+// table, view, schema, sequence or index. All other statements run in the
+// statement arena after vsql parses them. They pause the arena for the values
+// that must live longer than the statement (see arena_pause).
+//
+// A statement that changes the schema runs in the arena of the connection (see
+// connection_arena_push). vsql keeps the values that it makes until the
+// connection closes, and does not free them one at a time. The reason is that
+// many copies share the definitions (see Storage.definitions_begin).
+fn changes_schema(stmt Stmt) bool {
+	return stmt is TableDefinition || stmt is ViewDefinition || stmt is SchemaDefinition
+		|| stmt is SequenceGeneratorDefinition || stmt is CreateIndexStatement
+		|| stmt is AlterTableStatement || stmt is AlterSequenceGeneratorStatement
+		|| stmt is DropTableStatement || stmt is DropViewStatement
+		|| stmt is DropSchemaStatement || stmt is DropSequenceGeneratorStatement
+		|| stmt is DropIndexStatement
 }
 
 // The values of Connection.cancel_state.
@@ -1172,6 +1396,22 @@ fn (mut conn Connection) rollback_after_error() ! {
 		return
 	}
 
+	// It runs in the statement arena (with -d vsql_arena), as a statement does.
+	if conn.arena_begin() {
+		conn.rollback_now() or {
+			conn.arena_pop()
+			e := conn.error_copy(err)
+			conn.arena_release()
+			return e
+		}
+		conn.arena_pop()
+		conn.arena_release()
+		return
+	}
+	conn.rollback_now()!
+}
+
+fn (mut conn Connection) rollback_now() ! {
 	RollbackStatement{}.execute(mut conn, map[string]Value{}, time.Duration(0))!
 	conn.finish_write(true)!
 }
@@ -1528,7 +1768,16 @@ pub fn (mut conn Connection) create_virtual_table(create_table string, data Virt
 // create_flagged_virtual_table is create_virtual_table for a table that the
 // SQL Flagger flags with features when a statement reads it, such as the
 // PostgreSQL system catalog (see pg.v).
+// It is manualfree, and the table keeps copies, because -autofree frees
+// create_table and the parsed statement.
+@[manualfree]
 fn (mut conn Connection) create_flagged_virtual_table(create_table string, data VirtualTableProviderFn, features []string) ! {
+	// vsql keeps the table until the connection closes. Thus, vsql makes it in
+	// the setup arena (see setup_arena_begin), if no other arena runs.
+	h := conn.setup_arena_begin()
+	defer {
+		setup_arena_end(h)
+	}
 	stmt := parse_virtual_table(create_table)!
 	stmt.check_limits(stmt.table_name)!
 
@@ -1553,11 +1802,11 @@ fn (mut conn Connection) create_flagged_virtual_table(create_table string, data 
 	}
 
 	catalog.virtual_tables[id] = VirtualTable{
-		create_table_sql:  create_table
-		create_table_stmt: TableDefinition{
+		create_table_sql:  own_string(create_table)
+		create_table_stmt: own_copy(&TableDefinition{
 			...stmt
 			table_name: table_name
-		}
+		})
 		data:              data
 		features:          features
 	}
@@ -1680,22 +1929,25 @@ pub fn (mut conn CatalogConnection) schema_tables(schema string) ![]Table {
 // resolve_identifier returns a new identifier that would represent the
 // canonical (fully qualified) form.
 fn (conn Connection) resolve_identifier(identifier Identifier) Identifier {
+	// With -autofree, vsql copies each string, because the caller owns the
+	// result, and frees it when it replaces it (see own_string).
 	return Identifier{
-		custom_id:       identifier.custom_id
+		custom_id:       own_string(identifier.custom_id)
 		custom_typ:      identifier.custom_typ
-		catalog_name:    if identifier.catalog_name == ''
+		catalog_name:    own_string(if identifier.catalog_name == ''
 			&& !identifier.entity_name.starts_with('$') {
 			conn.current_catalog
 		} else {
 			identifier.catalog_name
-		}
-		schema_name:     if identifier.schema_name == '' && !identifier.entity_name.starts_with('$') {
+		})
+		schema_name:     own_string(if identifier.schema_name == ''
+			&& !identifier.entity_name.starts_with('$') {
 			conn.current_schema
 		} else {
 			identifier.schema_name
-		}
-		entity_name:     identifier.entity_name
-		sub_entity_name: identifier.sub_entity_name
+		})
+		entity_name:     own_string(identifier.entity_name)
+		sub_entity_name: own_string(identifier.sub_entity_name)
 	}
 }
 
@@ -1842,8 +2094,106 @@ pub fn default_connection_options() ConnectionOptions {
 // defines. To get only the warnings of a block of work, call clear_warnings()
 // before it.
 pub fn (mut conn Connection) clear_warnings() {
-	conn.warnings = []IError{}
+	$if autofree {
+		// vsql empties the list and does not replace it, because -autofree
+		// does not free a field that vsql replaces.
+		h := arena_pause()
+		conn.shorten_warnings(0)
+		arena_resume(h)
+		conn.free_kept_arena(conn.warnings_arena)
+		conn.warnings_arena = unsafe { nil }
+		conn.dropped_warnings = 0
+	} $else {
+		conn.warnings = []IError{}
+	}
 	conn.more_conditions = false
+}
+
+// clear_collected_columns empties collected_columns and correlated_columns,
+// which live longer than the statement (see arena_pause). The function clears
+// them and does not replace them. It also frees the lists of correlated
+// columns, because -autofree does not free a field that vsql replaces.
+@[manualfree]
+fn (mut conn Connection) clear_collected_columns() {
+	h := arena_pause()
+	defer {
+		arena_resume(h)
+	}
+	conn.collected_columns.clear()
+	$if autofree {
+		// free() also frees each name.
+		for _, mut sources in conn.correlated_columns {
+			unsafe { sources.free() }
+		}
+	}
+	conn.correlated_columns.clear()
+}
+
+// clear_direct_query_headers empties direct_query_headers (see
+// Connection.direct), and frees the copy of reserved that each header has.
+@[manualfree]
+fn (mut conn Connection) clear_direct_query_headers() {
+	h := arena_pause()
+	defer {
+		arena_resume(h)
+	}
+	$if autofree {
+		for _, mut header in conn.direct_query_headers {
+			unsafe { header.reserved.free() }
+		}
+	}
+	conn.direct_query_headers.clear()
+}
+
+// set_last_vacuum sets last_vacuum (or last_vacuum_analyze if analyze) to a
+// copy of rows in a separate arena (see kept_arena_begin), because the rows
+// live longer than the statement. The function frees the rows that it
+// replaces.
+fn (mut conn Connection) set_last_vacuum(rows [][]Value, analyze bool) {
+	h, paused := kept_arena_begin()
+	mut copy := [][]Value{cap: rows.len}
+	for row in rows {
+		mut values := []Value{cap: row.len}
+		for value in row {
+			values << value.detached()
+		}
+		copy << values
+	}
+	kept_arena_end(h, paused)
+	if analyze {
+		arena_free_handle(conn.last_vacuum_analyze_arena)
+		conn.last_vacuum_analyze = copy
+		conn.last_vacuum_analyze_arena = h
+	} else {
+		arena_free_handle(conn.last_vacuum_arena)
+		conn.last_vacuum = copy
+		conn.last_vacuum_arena = h
+	}
+}
+
+// set_current_names sets the current catalog and schema (SET CATALOG and SET
+// SCHEMA). They live longer than the statement (see arena_pause), so the
+// function copies them to the heap. With -autofree, it frees the names that it
+// replaces, because -autofree does not free a struct field that vsql replaces.
+// Each old name is a copy that this function made, a constant, or a value in
+// the arena of the connection (from when the connection opened). free() does
+// not change the last two.
+@[manualfree]
+fn (mut conn Connection) set_current_names(catalog string, schema string) {
+	h := arena_pause()
+	defer {
+		arena_resume(h)
+	}
+	new_catalog := catalog.clone()
+	new_schema := schema.clone()
+	$if autofree {
+		unsafe {
+			conn.current_catalog.free()
+			conn.current_schema.free()
+		}
+	}
+	conn.current_catalog = new_catalog
+	conn.current_schema = new_schema
 }
 
 // begin_row must run before vsql calculates the expressions for each new row,
@@ -1856,19 +2206,157 @@ pub fn (mut conn Connection) clear_warnings() {
 // cannot contain a NEXT VALUE FOR.
 fn (mut conn Connection) begin_row() {
 	if conn.subquery_scopes.len == 0 {
-		conn.row_sequence_values = map[string]i64{}
+		// The map lives longer than the statement (see arena_pause). vsql
+		// clears the map and does not replace it, because -autofree does not
+		// free the old map of a field.
+		h := arena_pause()
+		conn.row_sequence_values.clear()
+		arena_resume(h)
 	}
 }
 
 fn (mut conn Connection) add_warning(warning IError) {
-	conn.warnings << warning
-	if conn.warnings.len > conn.condition_area_limit {
-		conn.warnings = conn.warnings[conn.warnings.len - conn.condition_area_limit..]
-		conn.more_conditions = true
+	$if autofree {
+		cond := conn.warning_copy(warning)
+		conn.push_warning(cond)
+	} $else {
+		conn.warnings << copy_error(warning)
+		if conn.warnings.len > conn.condition_area_limit {
+			conn.warnings = conn.warnings[conn.warnings.len - conn.condition_area_limit..].clone()
+			conn.more_conditions = true
+		}
 	}
 }
 
-// flag adds features that a statement uses to flagged_features.
+// warning_copy copies a warning into the warnings arena (with -autofree). That
+// arena lives longer than the statement, until clear_warnings. vsql does not
+// copy the conditions to the heap, because -autofree does not free their data.
+fn (mut conn Connection) warning_copy(warning IError) IError {
+	mut paused := unsafe { nil }
+	if isnil(conn.warnings_arena) {
+		h, p := kept_arena_begin()
+		conn.warnings_arena = h
+		paused = p
+	} else {
+		paused = kept_arena_push(conn.warnings_arena)
+	}
+	cond := copy_error(warning)
+	kept_arena_pop(conn.warnings_arena, paused)
+	return cond
+}
+
+// push_warning adds a condition (that warning_copy made) to the warnings (with
+// -autofree). The list is on the heap, and the function changes it in place.
+// It copies the condition as bytes, because << copies the data of the
+// condition. When vsql dropped more warnings than the limit, it copies the
+// remaining warnings into a new arena. Thus, the arena does not grow without
+// limit if vsql does not clear the warnings.
+@[manualfree]
+fn (mut conn Connection) push_warning(cond IError) {
+	h := arena_pause()
+	free_when_grown(mut conn.warnings)
+	unsafe { conn.warnings.push_many(&cond, 1) }
+	limit := conn.condition_area_limit
+	if conn.warnings.len > limit {
+		drop := conn.warnings.len - limit
+		size := int(sizeof(IError))
+		unsafe {
+			C.memmove(conn.warnings.data, &u8(conn.warnings.data) + drop * size, limit * size)
+		}
+		conn.shorten_warnings(limit)
+		conn.more_conditions = true
+		conn.dropped_warnings += drop
+		conn.total_dropped_warnings += drop
+	}
+	arena_resume(h)
+
+	if conn.dropped_warnings > limit {
+		old := conn.warnings_arena
+		conn.warnings_arena = unsafe { nil }
+		for i in 0 .. conn.warnings.len {
+			copied := conn.warning_copy(conn.warnings[i])
+			unsafe { C.memcpy(&conn.warnings[i], &copied, sizeof(IError)) }
+		}
+		conn.free_kept_arena(old)
+		conn.dropped_warnings = 0
+	}
+}
+
+// shorten_warnings drops the warnings after the first n, but does not free them
+// (with -autofree). They are in the warnings arena (see warning_copy), or they
+// are byte copies of warnings that vsql keeps (see push_warning). trim() frees
+// each warning that it drops.
+fn (mut conn Connection) shorten_warnings(n int) {
+	unsafe {
+		conn.warnings.len = n
+	}
+}
+
+// SavedWarnings are the warnings of a connection. vsql uses them to remove the
+// warnings that it adds while it compiles a statement (see save_warnings).
+struct SavedWarnings {
+	data voidptr
+	len  int
+	list []IError
+}
+
+// at is the ith saved warning (with -autofree). It copies the warning out as
+// bytes, because &IError(data) is data as an error, not a pointer to an error.
+fn (saved SavedWarnings) at(i int) IError {
+	mut warning := IError(none)
+	unsafe {
+		C.memcpy(&warning, &u8(saved.data) + i * int(sizeof(IError)), sizeof(IError))
+	}
+	return warning
+}
+
+// save_warnings saves the warnings, and restore_warnings puts them back. With
+// -autofree, save_warnings saves them as bytes. They are in the warnings arena,
+// and vsql does not free that arena while they are saved. restore_warnings
+// copies them again, because vsql can replace the arena (see push_warning).
+@[manualfree]
+fn (mut conn Connection) save_warnings() SavedWarnings {
+	$if autofree {
+		if conn.warnings.len == 0 {
+			return SavedWarnings{}
+		}
+		size := conn.warnings.len * int(sizeof(IError))
+		data := unsafe { C.malloc(size) }
+		unsafe { C.memcpy(data, conn.warnings.data, size) }
+		return SavedWarnings{
+			data: data
+			len:  conn.warnings.len
+		}
+	} $else {
+		return SavedWarnings{
+			list: conn.warnings.clone()
+		}
+	}
+}
+
+@[manualfree]
+fn (mut conn Connection) restore_warnings(saved SavedWarnings) {
+	$if autofree {
+		h := arena_pause()
+		conn.shorten_warnings(0)
+		arena_resume(h)
+		if saved.len == 0 {
+			return
+		}
+		for i in 0 .. saved.len {
+			cond := conn.warning_copy(saved.at(i))
+			conn.push_warning(cond)
+		}
+		unsafe { C.free(saved.data) }
+	} $else {
+		conn.warnings = saved.list
+	}
+}
+
+// flag adds features that a statement uses to flagged_features, while vsql
+// flags the statement (see PreparedStmt.features, which has its own arena).
 fn (mut conn Connection) flag(features ...string) {
-	conn.flagged_features << features
+	if conn.flagging {
+		conn.flagged_features << features
+	}
 }

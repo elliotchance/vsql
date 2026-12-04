@@ -60,6 +60,10 @@ fn (stmt RollbackStatement) execute(mut conn Connection, _ map[string]Value, ela
 }
 
 fn (mut catalog CatalogConnection) rollback_transaction() ! {
+	// Like commit_transaction, the functions that this calls pause the arena
+	// (see arena_pause) around the changes that outlive the statement. Thus,
+	// vsql frees the header, pages and objects that it reads when the
+	// statement ends.
 	// There is nothing to undo for an SQL-transaction that did not change
 	// data, so vsql does not lock the file.
 	if catalog.storage.transaction_state == .reading {

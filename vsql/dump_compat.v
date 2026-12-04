@@ -521,7 +521,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 					[]ForeignKey{}
 				}
 				definition := c.create_table_sql(Table{
-					...table
+					...table.clone()
 					name: options.output_name(table.name)
 				}, keys.map(options.output_foreign_key(it))).join('\n')
 				write_line(mut w, options.output_compat_definition(definition, table.name))!
@@ -558,7 +558,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 					if c.is_kept_identity(table, column)
 						&& (!sequence.unused || next_value != sequence.start_value) {
 						write_line(mut w, c.identity_restart_sql(Table{
-							...table
+							...table.clone()
 							name: options.output_name(table.name)
 						}, column, next_value).join('\n'))!
 					}
@@ -568,7 +568,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 			if !options.data_only {
 				for index in object.table_indexes(table) {
 					write_line(mut w, c.create_index_sql(Table{
-						...table
+						...table.clone()
 						name: options.output_name(table.name)
 					}, index))!
 				}

@@ -739,6 +739,9 @@ fn is_distinct(conn &Connection, a Value, b Value) !bool {
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 9, 10 and 17
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 12 and 13
+// It is manualfree, because -autofree frees one of its maps of rows while it
+// uses the map. There is no small example of this problem yet.
+@[manualfree]
 fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, changes []RowChange) ! {
 	if changes.len == 0 {
 		return
@@ -978,7 +981,10 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 		}
 
 		table := f.table(table_name)
-		rows := (written[table_name] or { map[string]Row{} }).values()
+		// The local variable stops a panic in V ("map method `values` should
+		// be lowered"). There is no small example of this problem yet.
+		written_rows := map_value(written, table_name) or { map[string]Row{} }
+		rows := written_rows.values()
 		f.check_unique_indexes(table, rows)!
 		f.check_unique_constraints(table, rows)!
 		f.check_foreign_keys(mut conn, table, rows)!
@@ -1299,7 +1305,9 @@ fn foreign_key_types(referencing Table, columns []string, referenced Table, refe
 
 // cascaded_value returns the new value of a referencing column for an ON UPDATE
 // CASCADE. This is the new value of the referenced column, cast to the type of
-// the referencing column. A NULL in a NOT NULL column is an error.
+// the referencing column. A NULL in a NOT NULL column is an error. It is a
+// separate function, not a branch of the match in apply_referential_actions,
+// because -autofree frees its variable in the other branches.
 fn cascaded_value(mut conn Connection, referencing Table, column Column, value Value) !Value {
 	v := cast(mut conn, 'for column ${column.name.sub_entity_name}', value, column.typ)!
 	if column.not_null && v.is_null {

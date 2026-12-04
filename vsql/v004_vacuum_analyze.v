@@ -215,7 +215,7 @@ fn (mut a VacuumAnalysis) freed(key []u8) {
 // Connection.last_vacuum_analyze) first, so they are empty if it fails.
 fn (stmt VacuumStatement) analyze(mut conn Connection, elapsed_parse time.Duration) !Result {
 	t := start_timer()
-	conn.last_vacuum_analyze = [][]Value{}
+	conn.set_last_vacuum([][]Value{}, true)
 
 	run := VacuumRun{
 		stmt:  stmt
@@ -235,7 +235,7 @@ fn (stmt VacuumStatement) analyze(mut conn Connection, elapsed_parse time.Durati
 		read += a.pages_read
 		rows << a.rows(target.catalog, vacuum_names(mut conn, target.catalog)!)
 	}
-	conn.last_vacuum_analyze = rows
+	conn.set_last_vacuum(rows, true)
 
 	return new_result_msg('VACUUM ANALYZE ${read}', elapsed_parse, t.elapsed())
 }

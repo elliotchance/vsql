@@ -355,7 +355,7 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 			.index {
 				name := conn.resolve_schema_identifier(object.name)!
 				catalog := conn.catalog_for(name)
-				index := catalog.storage.indexes[name.storage_id()] or {
+				index := catalog.storage.find_index(name.storage_id()) or {
 					return sqlstate_42704('index', name.str())
 				}
 				vacuum_target(mut targets, name.catalog_name).add_range(`X`, index.id,
@@ -437,7 +437,7 @@ fn (stmt VacuumStatement) execute(mut conn Connection, _ map[string]Value, elaps
 	if conn.in_transaction() {
 		return sqlstate_25001()
 	}
-	conn.last_vacuum = [][]Value{}
+	conn.set_last_vacuum([][]Value{}, false)
 
 	mut run := VacuumRun{
 		stmt:  stmt
@@ -467,7 +467,7 @@ fn (stmt VacuumStatement) execute(mut conn Connection, _ map[string]Value, elaps
 		removed += target.pages_removed()
 		rows << target.rows(vacuum_names(mut conn, target.catalog)!)
 	}
-	conn.last_vacuum = rows
+	conn.set_last_vacuum(rows, false)
 
 	return new_result_msg('VACUUM ${run.scanned} ${removed}', elapsed_parse, t.elapsed())
 }
@@ -640,7 +640,19 @@ fn (mut run VacuumRun) shrink_batch(mut conn Connection, mut target VacuumTarget
 // them closer.
 fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
 	mut pager := new_memory_pager()
+	// replace_pages copies the pages it keeps.
+	defer {
+		pager.free_pages()
+	}
 	mut btree := new_btree(pager, f.btree.page_size)
+	// What it remembers writing is kept with the arena paused (see
+	// Btree.mark_written_key), like the B-tree of the storage.
+	defer {
+		unsafe {
+			free_map(&btree.written_pages)
+			free_map(&btree.written_keys)
+		}
+	}
 	mut iter := f.btree.new_range_iterator([u8(0)], [u8(255)])
 	for {
 		if run.timed_out() {

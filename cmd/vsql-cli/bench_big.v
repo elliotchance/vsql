@@ -26,10 +26,10 @@ const big_default_mib = 100
 // and fails unless it has every byte (and CHAR_LENGTH) of the value that was
 // inserted.
 fn (mut b Benchmark) big(mib int) ! {
-	b.conn.query('CREATE SCHEMA big') or {
+	b.exec('CREATE SCHEMA big') or {
 		return error('${err.msg()} (use DROP SCHEMA big CASCADE to remove it and its table)')
 	}
-	b.conn.query('CREATE TABLE big.objects (id INT NOT NULL PRIMARY KEY, v VARCHAR(10485760))')!
+	b.exec('CREATE TABLE big.objects (id INT NOT NULL PRIMARY KEY, v VARCHAR(10485760))')!
 
 	sizes := big_sizes(mib)
 	println('')
@@ -44,13 +44,15 @@ fn (mut b Benchmark) big(mib int) ! {
 		id := i + 1
 		value, _ := big_value(id, bytes)
 		started := time.now()
-		insert.query({
+		mut inserted := insert.query({
 			'?1': vsql.new_integer_value(id)
 			'?2': vsql.new_varchar_value(value)
 		})!
+		inserted.free()
 		elapsed += time.since(started)
 		b.sample_memory()
 	}
+	insert.free()
 	print_rate('insert', mib, 'mib', elapsed)
 
 	mut selected := b.conn.prepare('SELECT v, CHAR_LENGTH(v) AS len FROM big.objects WHERE id = ?')!
@@ -69,7 +71,9 @@ fn (mut b Benchmark) big(mib int) ! {
 
 		want, want_length := big_value(id, bytes)
 		check_big_value(id, got, got_length, want, want_length)!
+		result.free()
 	}
+	selected.free()
 	print_rate('select', mib, 'mib', elapsed)
 }
 

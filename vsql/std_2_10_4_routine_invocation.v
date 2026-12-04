@@ -66,6 +66,9 @@ fn (e RoutineInvocation) qualified_name() string {
 	return name
 }
 
+// It is manualfree because -autofree frees the compiled arguments while the
+// closure still uses them (no small repro yet).
+@[manualfree]
 fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 	// A qualified name must be of a schema that exists, and only finds the
 	// routines of that schema.
@@ -433,6 +436,11 @@ struct Func {
 	// RoutineInvocation.compile).
 	is_variadic bool
 }
+
+// free stops -autofree from freeing a function, which is copied from the
+// connection's functions (see Connection.find_function_in) and kept by
+// closures. The functions live as long as the connection.
+fn (mut f Func) free() {}
 
 // variadic_parameter_name is the name of the parameter that has the arguments
 // of a variadic function (see Func.is_variadic).

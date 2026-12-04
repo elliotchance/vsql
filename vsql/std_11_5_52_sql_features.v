@@ -17,9 +17,28 @@ module vsql
 // has the name from the first table. There are no packages or parts in the
 // view.
 
-const sql_compliance_rst = $embed_file('../docs/sql-compliance-9075-2.rst').to_string() +
-	$embed_file('../docs/sql-compliance-9075-3.rst').to_string() +
-	$embed_file('../docs/sql-compliance-9075-11.rst').to_string()
+// sql_compliance_rst is the compliance page of a part of the standard, or empty
+// if the part does not have one. The pages are embedded files, and they become
+// strings only when they are read. The cause is that with -autofree, a string
+// that a constant makes from an embedded file (or joins with +) leaks its
+// source. The embedded file is not freed (and the string is a copy of it).
+// -autofree can free the data of a copy of an embedded file. Only a debug
+// build allocates this copy (and leaks it, because it reads the file).
+@[manualfree]
+fn sql_compliance_rst(part string) string {
+	page := match part {
+		'2' { $embed_file('../docs/sql-compliance-9075-2.rst') }
+		'3' { $embed_file('../docs/sql-compliance-9075-3.rst') }
+		'11' { $embed_file('../docs/sql-compliance-9075-11.rst') }
+		else { return '' }
+	}
+	return page.to_string().clone()
+}
+
+// sql_compliance_rsts is every compliance page, one after the other.
+fn sql_compliance_rsts() string {
+	return sql_compliance_rst('2') + sql_compliance_rst('3') + sql_compliance_rst('11')
+}
 
 // SqlFeature is a feature ("E011") or subfeature ("E011-01") from the
 // compliance tables.
@@ -119,7 +138,7 @@ fn (mut catalog CatalogConnection) register_sql_features_view() ! {
 		COMMENTS ${cd}
 	)',
 		fn (mut t VirtualTable) ! {
-			for row in sql_features_view_rows(parse_sql_features(sql_compliance_rst)) {
+			for row in sql_features_view_rows(parse_sql_features(sql_compliance_rsts())) {
 				t.next_values(row)
 			}
 			t.done()

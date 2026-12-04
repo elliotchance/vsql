@@ -6,7 +6,7 @@
 module vsql
 
 // A Column is a column of a Table, or a column of a Result.
-struct Column {
+struct Column implements IClone {
 pub:
 	// name is the full name of the column, with its table. For only the name
 	// of the column, use name.sub_entity_name.
@@ -114,7 +114,7 @@ fn (c Columns) str() string {
 }
 
 // A Table is the definition of a table, see CatalogConnection.schema_tables.
-pub struct Table {
+pub struct Table implements IClone {
 mut:
 	// The tid is the transaction ID that created this table.
 	tid u64
@@ -159,6 +159,11 @@ pub mut:
 	// INFORMATION_SCHEMA), which is not stored in the file.
 	is_virtual bool
 }
+
+// free stops -autofree from freeing a table. Plans, closures and the schema copy
+// a table, and the copies share its columns and constraints. For now, tables
+// leak with -autofree.
+pub fn (mut t Table) free() {}
 
 // column_names returns the names of the columns, in order.
 pub fn (t Table) column_names() []string {
@@ -338,6 +343,9 @@ fn (t Table) constraint_identifier(name string) Identifier {
 // NOT NULL constraints (in the order of the columns), the PRIMARY KEY, and then
 // each UNIQUE, FOREIGN KEY and CHECK. A constraint of a new definition that
 // does not have a name yet (see name_constraints) has an empty name.
+//
+// The names are copies to work around https://github.com/vlang/v/issues/32943
+// (-autofree).
 fn (t Table) constraint_names() []string {
 	mut names := []string{}
 	for column in t.columns {
@@ -556,12 +564,21 @@ fn (t Table) has_not_null(column Column) bool {
 // table without a PRIMARY KEY, and checks it like a UNIQUE (see
 // unique_constraints_to_check).
 fn (t Table) key_columns() []string {
-	return if t.primary_key_characteristics.is_deferrable() { []string{} } else { t.primary_key }
+	return if t.primary_key_characteristics.is_deferrable() {
+		[]string{}
+	} else {
+		t.primary_key
+	}
 }
 
 // unique_constraints_to_check are the UNIQUE constraints of the table, after a
 // DEFERRABLE PRIMARY KEY (see key_columns), which has an index with its name
 // like a UNIQUE (see build_constraint_indexes).
+//
+// The constraints are copies of the constraints of the table, and the function
+// is manualfree, to work around https://github.com/vlang/v/issues/32932
+// (-autofree).
+@[manualfree]
 fn (t Table) unique_constraints_to_check() []UniqueConstraint {
 	// When a DROP COLUMN drops the PRIMARY KEY, the characteristics stay.
 	if t.primary_key.len == 0 || !t.primary_key_characteristics.is_deferrable() {
@@ -576,7 +593,7 @@ fn (t Table) unique_constraints_to_check() []UniqueConstraint {
 			is_primary_key:  true
 		},
 	]
-	constraints << t.unique_constraints
+	constraints << t.unique_constraints.clone()
 
 	return constraints
 }
@@ -693,6 +710,9 @@ fn (t Table) result_columns() []Column {
 	return columns
 }
 
+// It is manualfree because the rows share keys (see RowData), and -autofree
+// frees them when vsql replaces keys.
+@[manualfree]
 fn (mut o TableOperation) execute(_ []Row) ![]Row {
 	mut rows := []Row{}
 
@@ -710,6 +730,8 @@ fn (mut o TableOperation) execute(_ []Row) ![]Row {
 		// view when it was created (see Correlation.degree). Their key is empty,
 		// and vsql removes them.
 		mut names := map[string]string{}
+		// The local variable stops -autofree from freeing each column two times
+		// (there is no small repro yet).
 		subplan_columns := subplan.columns()
 		for i, column in subplan_columns {
 			key := if i < o.table.columns.len { o.table.columns[i].name.id() } else { '' }

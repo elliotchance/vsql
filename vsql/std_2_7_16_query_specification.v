@@ -148,6 +148,9 @@ mut:
 	exprs []DerivedColumn
 }
 
+// It is manualfree because -autofree frees the select list two times (no small
+// repro yet). The plan leaks with -autofree, like the rest of the planner.
+@[manualfree]
 fn new_distinct_operation(mut conn Connection, params map[string]Value, select_list SelectList, tables map[string]&Table, columns Columns) !&DistinctOperation {
 	expr_operation := new_expr_operation(mut conn, params, select_list, tables)!
 

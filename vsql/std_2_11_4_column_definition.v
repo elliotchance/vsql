@@ -57,19 +57,19 @@ fn add_column_constraint(elements []TableElement, constraint ColumnConstraint) [
 			return new_elements
 		}
 		UniqueConstraintDefinition {
-			return append_list(elements, TableElement(UniqueConstraintDefinition{
+			return append_list(own_copy(&elements), TableElement(UniqueConstraintDefinition{
 				...constraint
 				columns: [column.name]
 			}))
 		}
 		ReferentialConstraintDefinition {
-			return append_list(elements, TableElement(ReferentialConstraintDefinition{
+			return append_list(own_copy(&elements), TableElement(ReferentialConstraintDefinition{
 				...constraint
 				columns: [column.name]
 			}))
 		}
 		CheckConstraintDefinition {
-			return append_list(elements, TableElement(CheckConstraintDefinition{
+			return append_list(own_copy(&elements), TableElement(CheckConstraintDefinition{
 				...constraint
 				column_name: column.name.sub_entity_name
 			}))
@@ -246,7 +246,7 @@ fn (g GenerationClause) compile(mut conn Connection, table Table, column Column,
 		params:                 map[string]Value{}
 		tables:                 {
 			table.name.id(): &Table{
-				...table
+				...table.clone()
 			}
 		}
 		context:                table.name
@@ -272,7 +272,7 @@ fn (g GenerationClause) columns(mut conn Connection, table Table, column Column)
 		params:            map[string]Value{}
 		tables:            {
 			table.name.id(): &Table{
-				...table
+				...table.clone()
 			}
 		}
 		context:           table.name
@@ -315,6 +315,10 @@ struct GeneratedColumns {
 	exprs   []CompileResult
 }
 
+// It is manualfree because the compiled expressions keep parts of the
+// generation clauses. -autofree frees these parts with each copy of the
+// generation clause of a column (no small repro yet).
+@[manualfree]
 fn new_generated_columns(mut conn Connection, table Table) !GeneratedColumns {
 	mut columns := []Column{}
 	mut exprs := []CompileResult{}

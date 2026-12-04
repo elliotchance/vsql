@@ -125,7 +125,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 			// ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 1.c
 			// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 1.d
 			if e.distinct {
-				check_grouping_operand(arg_types[0], 'DISTINCT argument of ${e.function_name}')!
+				check_grouping_operand(mut c.conn, arg_types[0], 'DISTINCT argument of ${e.function_name}')!
 			}
 			if e.function_name in ['MAX', 'MIN'] {
 				check_ordering_operand(arg_types[0], 'argument of ${e.function_name}')!

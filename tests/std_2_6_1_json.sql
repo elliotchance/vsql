@@ -113,20 +113,16 @@ SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION FROM INFORMATION_S
 -- msg: CREATE TABLE 1
 -- DATA_TYPE: JSON CHARACTER_MAXIMUM_LENGTH: NULL NUMERIC_PRECISION: NULL
 
--- # JSON in a grouping operation or an ordering operation needs Features T880
--- # and T881, which vsql doesn't support yet (9.12 and 9.14, Conformance
--- # Rules). See std_2_8_2_json_comparison.sql for equality operations.
+-- # JSON in an ordering operation needs Feature T881, which vsql doesn't
+-- # support yet (9.14, Conformance Rules). See std_2_8_2_json_comparison.sql
+-- # and std_2_9_12_json_grouping.sql for equality and grouping operations.
 CREATE TABLE t (j JSON);
 SELECT * FROM t WHERE j < JSON('1');
 SELECT * FROM t ORDER BY j;
-SELECT j FROM t GROUP BY j;
-SELECT DISTINCT j FROM t;
 SELECT MAX(j) FROM t;
 -- msg: CREATE TABLE 1
 -- error 42601: syntax error: operand of < cannot be a JSON
 -- error 42601: syntax error: J in ORDER BY cannot be a JSON
--- error 42601: syntax error: column J in GROUP BY cannot be a JSON
--- error 42601: syntax error: column 1 of SELECT DISTINCT cannot be a JSON
 -- error 42601: syntax error: argument of MAX cannot be a JSON
 
 /* extensions V202-01 */
@@ -135,13 +131,9 @@ SELECT * FROM t ORDER BY JSON('1');
 -- msg: CREATE TABLE 1
 -- error 42601: syntax error: JSON('1') in ORDER BY cannot be a JSON
 
--- # A JSON cannot be in a key or an index, because those compare values.
+-- # A JSON cannot be in an index yet, because an index orders values.
 /* extensions V002-01 */
-CREATE TABLE t (j JSON PRIMARY KEY);
-CREATE TABLE t (j JSON UNIQUE);
 CREATE TABLE t (j JSON);
 CREATE INDEX i ON t (j);
--- error 42601: syntax error: column J in PRIMARY KEY cannot be a JSON
--- error 42601: syntax error: column J in UNIQUE cannot be a JSON
 -- msg: CREATE TABLE 1
 -- error 42601: syntax error: column J in index ":memory:".PUBLIC.I cannot be a JSON

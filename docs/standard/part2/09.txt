@@ -517,7 +517,7 @@
 9.12/SR/3                implemented  vsql/std_2_9_12_grouping_operations.v,vsql/std_2_11_3_table_definition.v tests/std_2_9_12_grouping_operations.sql,tests/std_2_6_1_character_large_object.sql there are no arrays, multisets, user-defined types or window functions
 9.12/SR/4                impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_7_16_select_distinct.sql only the default collation
 9.12/CR/1                n/a          - - structured types (S024)
-9.12/CR/2                implemented  vsql/std_2_9_12_grouping_operations.v,vsql/std_2_11_3_table_definition.v tests/std_2_6_1_json.sql
+9.12/CR/2                implemented  vsql/std_2_9_12_grouping_operations.v,vsql/std_1_9_6_sql_flagger.v tests/std_2_9_12_json_grouping.sql
 # 9.13, Multiset element grouping operations
 9.13                     n/a          - - multisets (S271)
 9.13/SR/1                n/a          - - multisets (S271)

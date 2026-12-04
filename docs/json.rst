@@ -345,10 +345,26 @@ are never equal. A ``JSON`` can only be compared with another ``JSON``, so
    VALUES JSON('{"a": [1.50, "x"]}') = JSON('{"a": [1.5, "x"]}');
    -- COL1: TRUE
 
-``JSON`` values can't be ordered or grouped yet, so a ``JSON`` can't be used
-with ``<``, or in ``ORDER BY``, ``GROUP BY``, ``DISTINCT``, ``MIN``, ``MAX`` or
-a ``UNION`` (``42601``). It also can't be in a ``PRIMARY KEY``, ``UNIQUE``
-constraint, ``FOREIGN KEY`` or index. These are Features T880 and T881.
+Equal values are also the same in a grouping operation, such as ``GROUP BY``,
+``DISTINCT``, ``COUNT(DISTINCT ...)``, ``UNION``, ``EXCEPT``, ``INTERSECT`` or
+the ``UNIQUE`` predicate (Feature T880). A ``JSON`` can be in a ``PRIMARY
+KEY``, ``UNIQUE`` constraint or ``FOREIGN KEY``:
+
+.. code-block:: sql
+
+   CREATE TABLE t (j JSON PRIMARY KEY);
+   INSERT INTO t VALUES (JSON('{"a": 1, "b": 2}'));
+   INSERT INTO t VALUES (JSON('{"b": 2.0, "a": 1}'));
+   -- msg: CREATE TABLE 1
+   -- msg: INSERT 1
+   -- error 23505: violates unique constraint: PRIMARY KEY on ":memory:".PUBLIC.T
+
+The value of a group is one of its values, so ``SELECT DISTINCT`` can show
+``1.50`` or ``1.5``.
+
+``JSON`` values can't be ordered yet, so a ``JSON`` can't be used with ``<``,
+or in ``ORDER BY``, ``MIN`` or ``MAX`` (``42601``). It also can't be in an
+index. This is Feature T881.
 
 There's no ``JSON`` literal, so the ``DEFAULT`` of a ``JSON`` column can only
 be ``NULL``.

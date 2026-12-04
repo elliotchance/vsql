@@ -938,6 +938,27 @@ fn (mut p Parser) flag_unique_columns(elements []TableElement) {
 	}
 }
 
+// flag_json_keys flags a PRIMARY KEY, UNIQUE or FOREIGN KEY of the table
+// definition that has a JSON column.
+//
+// ISO/IEC 9075-2:2023, 9.12, Grouping operations, Conformance Rules, 2
+fn (mut p Parser) flag_json_keys(elements []TableElement) {
+	mut json_columns := []string{}
+	for element in elements {
+		if element is Column && element.typ.typ == .is_json {
+			json_columns << element.name.sub_entity_name
+		}
+	}
+	for element in elements {
+		if element is UniqueConstraintDefinition {
+			p.flag_if(element.columns.any(it.sub_entity_name in json_columns), 'T880')
+		}
+		if element is ReferentialConstraintDefinition {
+			p.flag_if(element.columns.any(it.sub_entity_name in json_columns), 'T880')
+		}
+	}
+}
+
 // value_primary_of returns the <nonparenthesized value expression primary>
 // that is an entire <value expression>, or none if it is a different
 // expression. The parser can read a value alone (such as a column reference)

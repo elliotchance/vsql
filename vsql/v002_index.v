@@ -186,35 +186,13 @@ fn key_value_length(key []u8, typ SQLType, flip u8) int {
 			8
 		}
 		.is_numeric, .is_decimal, .is_decfloat {
-			// The sign, and then (if the value is not zero) the exponent and
-			// each digit until a 0. For a negative number, these bytes are
-			// inverted. See write_key_numeric and write_key_decfloat.
-			sign := key[0] ^ flip
-			if sign == 1 {
-				1
-			} else {
-				end := if sign == 0 { u8(255) } else { u8(0) }
-				mut n := 3
-				for key[n] ^ flip != end {
-					n++
-				}
-				n + 1
-			}
+			key_numeric_length(key, flip)
 		}
-		.is_binary, .is_varbinary, .is_blob, .is_json {
-			// FF comes after each X'00', and the end is 00 00 (see
-			// write_key_binary).
-			mut n := 0
-			for {
-				n++
-				if key[n - 1] ^ flip == 0 {
-					n++
-					if key[n - 1] ^ flip == 0 {
-						break
-					}
-				}
-			}
-			n
+		.is_binary, .is_varbinary, .is_blob {
+			key_binary_length(key, flip)
+		}
+		.is_json {
+			key_json_length(key, flip)
 		}
 		.is_character, .is_varchar, .is_clob {
 			// A byte comes after each space. The byte is 1 only at the end (see
@@ -230,6 +208,76 @@ fn key_value_length(key []u8, typ SQLType, flip u8) int {
 				}
 			}
 			n
+		}
+	}
+}
+
+// key_numeric_length is the number of bytes of a number at the start of key
+// (see key_value_length). The key is the sign, and then (if the value is not
+// zero) the exponent and each digit until a 0. For a negative number, these
+// bytes are inverted. See write_key_numeric and write_key_decfloat.
+fn key_numeric_length(key []u8, flip u8) int {
+	sign := key[0] ^ flip
+	if sign == 1 {
+		return 1
+	}
+
+	end := if sign == 0 { u8(255) } else { u8(0) }
+	mut n := 3
+	for key[n] ^ flip != end {
+		n++
+	}
+
+	return n + 1
+}
+
+// key_binary_length is the number of bytes of a binary string at the start of
+// key (see key_value_length). FF comes after each X'00', and the end is 00 00
+// (see write_key_binary).
+fn key_binary_length(key []u8, flip u8) int {
+	mut n := 0
+	for {
+		n++
+		if key[n - 1] ^ flip == 0 {
+			n++
+			if key[n - 1] ^ flip == 0 {
+				break
+			}
+		}
+	}
+
+	return n
+}
+
+// key_json_length is the number of bytes of a JSON value at the start of key
+// (see key_value_length). The first byte is the kind of the value. An array
+// and an object end with a 0 (see write_key_json).
+fn key_json_length(key []u8, flip u8) int {
+	match key[0] ^ flip {
+		2 {
+			return 1 + key_binary_length(key[1..], flip)
+		}
+		3 {
+			return 1 + key_numeric_length(key[1..], flip)
+		}
+		6 {
+			mut n := 1
+			for key[n] ^ flip != 0 {
+				n += key_json_length(key[n..], flip)
+			}
+			return n + 1
+		}
+		7 {
+			mut n := 1
+			for key[n] ^ flip != 0 {
+				n += key_binary_length(key[n..], flip)
+				n += key_json_length(key[n..], flip)
+			}
+			return n + 1
+		}
+		else {
+			// The SQL/JSON null, false and true.
+			return 1
 		}
 	}
 }

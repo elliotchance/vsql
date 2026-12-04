@@ -40,14 +40,13 @@ fn server_command(cmd cli.Command) ! {
 	}
 
 	mut server := vsql.new_server(vsql.ServerOptions{
-		host:                cmd.flags.get_string('host') or { '' }
-		db_file:             cmd.args[0]
-		port:                port
-		verbose:             cmd.flags.get_bool('verbose') or { false }
-		select_without_from: true
-		ignore_pg_set:       true
-		rewrite_pg_syntax:   true
-		lower_case_names:    true
+		host:              cmd.flags.get_string('host') or { '' }
+		db_file:           cmd.args[0]
+		port:              port
+		verbose:           cmd.flags.get_bool('verbose') or { false }
+		ignore_pg_set:     true
+		rewrite_pg_syntax: true
+		lower_case_names:  true
 	})
 
 	server.listen()!

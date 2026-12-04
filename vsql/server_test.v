@@ -7,9 +7,8 @@ import net
 import os
 import time
 
-// Without a connect function, each client opens db_file. With
-// select_without_from, the server adds "FROM singlerow" to a SELECT without a
-// FROM.
+// Without a connect function, each client opens db_file. A SELECT without a
+// FROM runs without a change (V201-01).
 fn test_server_db_file() ! {
 	// test_all removes sql_test_dir() before this test, so this test uses its
 	// own directory.
@@ -20,8 +19,7 @@ fn test_server_db_file() ! {
 	}
 
 	mut server := start_sql_test_server_with(ServerOptions{
-		db_file:             os.join_path(dir, 'test.vsql')
-		select_without_from: true
+		db_file: os.join_path(dir, 'test.vsql')
 	})!
 	defer {
 		server.stop() or {}
@@ -109,14 +107,12 @@ fn test_server_host() ! {
 	}
 }
 
-// The server gives an empty response to a query without a statement, also when
-// select_without_from can change it into a statement. For the library, it is an
-// error (see tests/std_2_5_2_bracketed_comments.sql). A query that the lexer
-// cannot tokenize is not empty.
+// The server gives an empty response to a query without a statement. For the
+// library, it is an error (see tests/std_2_5_2_bracketed_comments.sql). A query
+// that the lexer cannot tokenize is not empty.
 fn test_server_empty_query() ! {
 	mut server := start_sql_test_server_with(ServerOptions{
-		select_without_from: true
-		connect:             fn (database string) !&Connection {
+		connect: fn (database string) !&Connection {
 			return open(':memory:')
 		}
 	})!
@@ -585,11 +581,10 @@ fn test_pg_objects_only_for_server() ! {
 // rows.
 fn start_extended_query_test() !(&Server, &PGTestClient) {
 	server := start_sql_test_server_with(ServerOptions{
-		connect:             fn (database string) !&Connection {
+		connect:       fn (database string) !&Connection {
 			return open(':memory:')
 		}
-		select_without_from: true
-		ignore_pg_set:       true
+		ignore_pg_set: true
 	})!
 	mut client := new_pg_test_client(server.port()!, 'db')!
 	client.query('CREATE TABLE t (x INT, y VARCHAR(10))')!

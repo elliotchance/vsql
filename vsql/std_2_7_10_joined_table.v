@@ -31,7 +31,18 @@ mut:
 	// hash_keys are the parts of the join condition that a hash table of the
 	// inner rows can use, when there is no lookup (see hash_join.v).
 	hash_keys []JoinHashKey
+	// scan_plan reads all of the rows of the inner table, when lookup is a
+	// PRIMARY KEY lookup. With many outer rows, a hash table of a small inner
+	// table is faster than a lookup for each outer row. scan_hash_keys are the
+	// hash_keys for it.
+	scan_plan      ?&Plan
+	scan_hash_keys []JoinHashKey
 }
+
+// join_scan_threshold is the fewest outer rows for which a join with a lookup
+// finds if a hash table of the inner table is faster (see
+// JoinOperation.scan_plan).
+const join_scan_threshold = 256
 
 fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool) &JoinOperation {
 	mut names := map[string]string{}
@@ -45,17 +56,35 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		operation = l.operation
 	}
 
-	mut hash_keys := []JoinHashKey{}
-	if operation == none && !lateral {
-		outer_columns, inner_columns := if join_type == .right {
-			right_columns, left_columns
-		} else {
-			left_columns, right_columns
-		}
-		hash_keys = join_hash_keys(specification, outer_columns, inner_columns, params)
+	outer_columns, inner_columns := if join_type == .right {
+		right_columns, left_columns
+	} else {
+		left_columns, right_columns
+	}
+	// A lateral right side is read again for each outer row, so it has no
+	// hash table.
+	keys := if lateral {
+		[]JoinHashKey{}
+	} else {
+		join_hash_keys(specification, outer_columns, inner_columns, params)
 	}
 
-	return &JoinOperation{left_columns, join_type, right_columns, specification, common_columns, params, tables, names, conn, plan, operation, lateral, hash_keys}
+	return &JoinOperation{
+		left_columns:   left_columns
+		join_type:      join_type
+		right_columns:  right_columns
+		specification:  specification
+		common_columns: common_columns
+		params:         params
+		tables:         tables
+		names:          names
+		conn:           conn
+		plan:           plan
+		lookup:         operation
+		lateral:        lateral
+		hash_keys:      if operation == none { keys } else { [] }
+		scan_hash_keys: if operation == none { [] } else { keys }
+	}
 }
 
 // A JoinLookup finds the rows of the inner side of a join (the right side, or
@@ -158,6 +187,24 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 		all_inner_rows = inner_plan.execute([]Row{})!
 	}
 
+	// A table with fewer rows than the outer rows is read and hashed, instead
+	// of a lookup for each outer row. If it has more rows, vsql stops reading
+	// it, and uses the lookup.
+	mut hash_keys := unsafe { o.hash_keys }
+	mut use_lookup := o.lookup != none
+	if mut scan := o.scan_plan {
+		if use_lookup && o.scan_hash_keys.len > 0 && outer_rows.len >= join_scan_threshold {
+			scan.row_limit = outer_rows.len
+			scanned := scan.execute([]Row{})!
+			scan.row_limit = 0
+			if scanned.len < outer_rows.len {
+				all_inner_rows = unsafe { scanned }
+				hash_keys = unsafe { o.scan_hash_keys }
+				use_lookup = false
+			}
+		}
+	}
+
 	// ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 6.a
 	mut c := Compiler{
 		conn:   o.conn
@@ -175,10 +222,15 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 	// inner rows are always all_inner_rows.
 	mut inner_matched := []bool{len: all_inner_rows.len}
 	mut hash_table := ?HashTable(none)
-	if o.lookup == none && o.hash_keys.len > 0 {
-		hash_table = o.build_hash_table(all_inner_rows)
+	if !use_lookup && hash_keys.len > 0 {
+		// The hash table is of the side with fewer rows.
+		hash_table = if outer_rows.len < all_inner_rows.len {
+			o.build_outer_hash_table(hash_keys, outer_rows, all_inner_rows)
+		} else {
+			o.build_hash_table(hash_keys, all_inner_rows)
+		}
 	}
-	for outer_row in outer_rows {
+	for outer_index, outer_row in outer_rows {
 		if rows.len >= max_rows {
 			return rows
 		}
@@ -188,7 +240,13 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 		mut inner_rows := []Row{}
 		mut hashed := false
 		if table := hash_table {
-			if value := join_hash_row(mut o.conn, outer_row, table.outer, o.params) {
+			if table.by_outer {
+				if !table.unhashed[outer_index] {
+					hashed = true
+					indexes = table.per_outer[outer_index]
+					inner_rows = indexes.map(all_inner_rows[it])
+				}
+			} else if value := join_hash_row(mut o.conn, outer_row, table.outer, o.params) {
 				hashed = true
 				if value.ok {
 					indexes = table.rows[value.hash] or { []int{} }
@@ -197,7 +255,17 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 			}
 		}
 		if !hashed {
-			inner_rows = o.inner_rows(outer_row, all_inner_rows)!
+			// A lateral right side is read again for each outer row (see
+			// inner_rows).
+			inner_rows = if use_lookup || o.lateral {
+				o.inner_rows(outer_row, all_inner_rows)!
+			} else {
+				all_inner_rows
+			}
+		} else if inner_rows.len == 0 && o.join_type == .inner {
+			// The hash table found no inner rows, so the outer row has no
+			// joined rows.
+			continue
 		}
 		mut matches := o.match_inner_rows(outer_row, inner_rows, indexes, mut inner_matched, mut
 			condition)!

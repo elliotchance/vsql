@@ -199,6 +199,17 @@ each pair of rows:
    -- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: STOCK.PRODUCT_ID = PRODUCTS.PRODUCT_ID
    -- STEP: 5 DESCRIPTION: Calculate NAME, WAREHOUSE from step 4
 
+Some choices are made when the join runs, because only then is the number of
+rows of each side known. They don't change the plan or the order of the joined
+rows:
+
+- When the first side has fewer rows, the hash table is of the first side
+  instead, and each row of the other side finds the rows that it matches.
+- When the other side uses its ``PRIMARY KEY`` and the first side has 256 or
+  more rows, the other side is read first, up to that many rows. If it has
+  fewer rows than the first side, it's joined with a hash table instead of a
+  key lookup for each row.
+
 The ``WHERE`` clause is applied to the joined rows, but it's also used to read
 only some rows of a table in the join, like it is for a single table. For
 example, ``WHERE orders.order_id BETWEEN 10 AND 20`` reads only those orders

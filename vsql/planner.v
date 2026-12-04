@@ -339,13 +339,36 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 		join_lookup(join.right_table, right_names, left_names, specification, tables,
 			params, mut conn, allow_virtual)
 	}
+	mut scan_plan := ?&Plan(none)
 	if l := lookup {
 		// EXPLAIN shows the lookup instead of reading the whole table.
 		inner := if join.join_type == .right { '\$1' } else { '\$2' }
 		mut inner_plan := plan.subplans[inner] or { &Plan{} }
 		if l.table.name.id() == l.base_table.name.id() {
+			// A PRIMARY KEY lookup reads the rows in the same order as reading
+			// the table. Thus, the join can read the table instead, see
+			// JoinOperation.scan_plan.
+			if l.operation.index == none && inner_plan.operations.len == 1
+				&& inner_plan.subplans.len == 0 {
+				scan_plan = &Plan{
+					operations: inner_plan.operations.clone()
+					params:     inner_plan.params
+				}
+			}
 			inner_plan.operations[0] = l.operation
 		} else {
+			if l.operation.index == none && inner_plan.operations.len == 1
+				&& inner_plan.subplans.len == 1 {
+				if table_plan := inner_plan.subplans[l.table.name.id()] {
+					scan_plan = &Plan{
+						operations: inner_plan.operations.clone()
+						params:     inner_plan.params
+						subplans:   {
+							l.table.name.id(): table_plan
+						}
+					}
+				}
+			}
 			inner_plan.subplans[l.table.name.id()] = &Plan{
 				operations: [l.operation]
 			}
@@ -370,8 +393,10 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 		}
 	}
 
-	plan.operations << new_join_operation(left_columns, join.join_type, right_columns,
+	mut join_operation := new_join_operation(left_columns, join.join_type, right_columns,
 		specification, common_columns, params, conn, plan, join_tables, lookup, lateral)
+	join_operation.scan_plan = scan_plan
+	plan.operations << join_operation
 
 	if common_columns.len > 0 {
 		tables = add_common_columns_range_variable(tables, first_table, range_variable,
@@ -1344,7 +1369,10 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 struct Plan {
 mut:
 	operations []PlanOperation
-	params     map[string]Value
+	// row_limit is the most rows that the plan needs, or 0 for all of them.
+	// A join sets it to find if a table is small (see JoinOperation.scan_plan).
+	row_limit int
+	params    map[string]Value
 	// subplans are the plans of the derived tables, views and joined tables,
 	// by name. An operation (such as a TableOperation) reads a subplan by its
 	// name.
@@ -1417,7 +1445,7 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 	//
 	// A join also sends the joined rows of each outer row through them, when a
 	// LIMIT is after them (see JoinOperation.execute_limited).
-	if o.operations.len > 1 {
+	if o.operations.len > 1 || o.row_limit > 0 {
 		mut end := 1
 		for end < o.operations.len
 			&& (o.operations[end] is WhereOperation || o.operations[end] is ExprOperation) {
@@ -1427,7 +1455,7 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 		// A LIMIT right after these operations needs only its first rows.
 		// Thus, vsql stops reading the table, or joining the rows, when it has
 		// them.
-		mut max_rows := max_int
+		mut max_rows := if o.row_limit > 0 { o.row_limit } else { max_int }
 		if end < o.operations.len {
 			mut limit := &o.operations[end]
 			if mut limit is LimitOperation {

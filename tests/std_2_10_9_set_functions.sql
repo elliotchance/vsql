@@ -12,7 +12,7 @@ INSERT INTO nums (s, i, b, n, d, r, f) VALUES (NULL, NULL, NULL, NULL, NULL, NUL
 /* extensions V001-01 */
 EXPLAIN SELECT SUM(s), SUM(i), SUM(b), SUM(n), SUM(d), SUM(r), SUM(f) FROM nums;
 -- STEP: 1 DESCRIPTION: Read all of NUMS
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into SUM(S), SUM(I), SUM(B), SUM(N), SUM(D), SUM(R), SUM(F)
+-- STEP: 2 DESCRIPTION: Calculate SUM(S), SUM(I), SUM(B), SUM(N), SUM(D), SUM(R), SUM(F) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1, COL2, COL3, COL4, COL5, COL6, COL7 from step 2
 
 SELECT SUM(s), SUM(i), SUM(b), SUM(n), SUM(d), SUM(r), SUM(f) FROM nums;
@@ -22,7 +22,7 @@ SELECT SUM(s), SUM(i), SUM(b), SUM(n), SUM(d), SUM(r), SUM(f) FROM nums;
 /* extensions V001-01 */
 EXPLAIN SELECT AVG(s), AVG(i), AVG(b), AVG(n), AVG(d), AVG(r), AVG(f) FROM nums;
 -- STEP: 1 DESCRIPTION: Read all of NUMS
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into AVG(S), AVG(I), AVG(B), AVG(N), AVG(D), AVG(R), AVG(F)
+-- STEP: 2 DESCRIPTION: Calculate AVG(S), AVG(I), AVG(B), AVG(N), AVG(D), AVG(R), AVG(F) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1, COL2, COL3, COL4, COL5, COL6, COL7 from step 2
 
 SELECT AVG(s), AVG(i), AVG(b), AVG(n), AVG(d), AVG(r), AVG(f) FROM nums;
@@ -32,7 +32,7 @@ SELECT AVG(s), AVG(i), AVG(b), AVG(n), AVG(d), AVG(r), AVG(f) FROM nums;
 /* extensions V001-01 */
 EXPLAIN SELECT MIN(s), MIN(i), MIN(b), MIN(n), MIN(d), MIN(r), MIN(f) FROM nums;
 -- STEP: 1 DESCRIPTION: Read all of NUMS
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into MIN(S), MIN(I), MIN(B), MIN(N), MIN(D), MIN(R), MIN(F)
+-- STEP: 2 DESCRIPTION: Calculate MIN(S), MIN(I), MIN(B), MIN(N), MIN(D), MIN(R), MIN(F) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1, COL2, COL3, COL4, COL5, COL6, COL7 from step 2
 
 SELECT MIN(s), MIN(i), MIN(b), MIN(n), MIN(d), MIN(r), MIN(f) FROM nums;
@@ -42,7 +42,7 @@ SELECT MIN(s), MIN(i), MIN(b), MIN(n), MIN(d), MIN(r), MIN(f) FROM nums;
 /* extensions V001-01 */
 EXPLAIN SELECT MAX(s), MAX(i), MAX(b), MAX(n), MAX(d), MAX(r), MAX(f) FROM nums;
 -- STEP: 1 DESCRIPTION: Read all of NUMS
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into MAX(S), MAX(I), MAX(B), MAX(N), MAX(D), MAX(R), MAX(F)
+-- STEP: 2 DESCRIPTION: Calculate MAX(S), MAX(I), MAX(B), MAX(N), MAX(D), MAX(R), MAX(F) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1, COL2, COL3, COL4, COL5, COL6, COL7 from step 2
 
 SELECT MAX(s), MAX(i), MAX(b), MAX(n), MAX(d), MAX(r), MAX(f) FROM nums;
@@ -112,7 +112,7 @@ SELECT SUM(n) FROM big;
 -- msg: INSERT 1
 -- msg: INSERT 1
 -- STEP: 1 DESCRIPTION: Read all of BIG
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into SUM(N)
+-- STEP: 2 DESCRIPTION: Calculate SUM(N) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1 from step 2
 -- COL1: 199.8
 
@@ -159,7 +159,7 @@ SELECT MIN(t), MAX(t), MIN(tz), MAX(tz), MIN(ts), MAX(ts), MIN(tstz), MAX(tstz) 
 -- msg: INSERT 1
 -- msg: INSERT 1
 -- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into MIN(C), MAX(C), MIN(V), MAX(V), MIN(BO), MAX(BO), MIN(D), MAX(D), MIN(T), MAX(T), MIN(TZ), MAX(TZ), MIN(TS), MAX(TS), MIN(TSTZ), MAX(TSTZ)
+-- STEP: 2 DESCRIPTION: Calculate MIN(C), MAX(C), MIN(V), MAX(V), MIN(BO), MAX(BO), MIN(D), MAX(D), MIN(T), MAX(T), MIN(TZ), MAX(TZ), MIN(TS), MAX(TS), MIN(TSTZ), MAX(TSTZ) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1, COL2, COL3, COL4, COL5, COL6, COL7, COL8, COL9, COL10, COL11, COL12, COL13, COL14, COL15, COL16 from step 2
 -- warning 01003: null value eliminated in set function
 -- COL1: a     COL2: c     COL3: apple COL4: cherry COL5: FALSE COL6: TRUE COL7: 2021-01-01 COL8: 2023-12-31

@@ -105,7 +105,7 @@ SELECT VAR_POP(x) + 1, CAST(CORR(y, x) AS NUMERIC(5, 3)) FROM p;
 /* extensions V001-01 */
 EXPLAIN SELECT VAR_SAMP(x), REGR_SLOPE(y, x) FROM p;
 -- STEP: 1 DESCRIPTION: Read all of P
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into VAR_SAMP(X), REGR_SLOPE(Y, X)
+-- STEP: 2 DESCRIPTION: Calculate VAR_SAMP(X), REGR_SLOPE(Y, X) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1, COL2 from step 2
 
 SELECT VAR_POP(DISTINCT x) FROM p;

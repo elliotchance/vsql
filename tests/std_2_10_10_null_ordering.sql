@@ -82,7 +82,7 @@ SELECT LISTAGG(y, ',') WITHIN GROUP (ORDER BY x NULLS LAST, y), LISTAGG(y, ',') 
 /* extensions V001-01 */
 EXPLAIN SELECT LISTAGG(y, ',') WITHIN GROUP (ORDER BY x DESC NULLS FIRST, y DESC NULLS LAST) FROM t;
 -- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into LISTAGG(Y, ',') WITHIN GROUP (ORDER BY X DESC NULLS FIRST, Y DESC)
+-- STEP: 2 DESCRIPTION: Calculate LISTAGG(Y, ',') WITHIN GROUP (ORDER BY X DESC NULLS FIRST, Y DESC) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1 from step 2
 
 -- # A null value is placed by the <null ordering> in a hypothetical set

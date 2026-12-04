@@ -56,7 +56,7 @@ SELECT g, (SELECT EVERY(c.f) FROM b AS c WHERE c.g = b.g) FROM b GROUP BY g;
 /* extensions V001-01 */
 EXPLAIN SELECT EVERY(f), ANY(DISTINCT f), SOME(f) FROM b;
 -- STEP: 1 DESCRIPTION: Read all of B
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into EVERY(F), ANY(DISTINCT F), SOME(F)
+-- STEP: 2 DESCRIPTION: Calculate EVERY(F), ANY(DISTINCT F), SOME(F) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1, COL2, COL3 from step 2
 
 -- # The argument must be a boolean (Syntax Rules, 7.e).

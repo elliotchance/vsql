@@ -315,10 +315,9 @@ EXPLAIN SELECT x FROM t GROUP BY x ORDER BY x;
 -- ID: 2 X: a
 -- ID: 6 X: a b
 -- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by X ASC
--- STEP: 3 DESCRIPTION: Group the rows of step 2 into X
--- STEP: 4 DESCRIPTION: Sort the rows of step 3 by X ASC
--- STEP: 5 DESCRIPTION: Calculate X from step 4
+-- STEP: 2 DESCRIPTION: Group the rows of step 1 by X with a hash table, then sort the groups: X
+-- STEP: 3 DESCRIPTION: Sort the rows of step 2 by X ASC
+-- STEP: 4 DESCRIPTION: Calculate X from step 3
 
 -- # Only the rows of one table, by its own name, are read in order.
 

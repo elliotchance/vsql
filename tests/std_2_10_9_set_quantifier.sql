@@ -14,7 +14,7 @@ SELECT COUNT(x), SUM(x), AVG(x), MIN(x), MAX(x) FROM t;
 /* extensions V001-01 */
 EXPLAIN SELECT SUM(ALL x) FROM t;
 -- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into SUM(X)
+-- STEP: 2 DESCRIPTION: Calculate SUM(X) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1 from step 2
 
 -- # DISTINCT removes duplicates (after NULLs) before the function (E091-07).
@@ -25,7 +25,7 @@ SELECT COUNT(DISTINCT x), SUM(DISTINCT x), AVG(DISTINCT x), MIN(DISTINCT x), MAX
 /* extensions V001-01 */
 EXPLAIN SELECT COUNT(DISTINCT x) FROM t;
 -- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into COUNT(DISTINCT X)
+-- STEP: 2 DESCRIPTION: Calculate COUNT(DISTINCT X) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1 from step 2
 
 -- # Values are duplicates if they're equal with =.

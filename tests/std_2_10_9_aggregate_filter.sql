@@ -84,7 +84,7 @@ SELECT city, COUNT(*) FILTER (WHERE price > 10e0), AVG(price) FILTER (WHERE pric
 /* extensions V001-01 */
 EXPLAIN SELECT COUNT(*) FILTER (WHERE x > 1), SUM(x) FILTER (WHERE x > 1) FROM t;
 -- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into COUNT(*) FILTER (WHERE X > 1), SUM(X) FILTER (WHERE X > 1)
+-- STEP: 2 DESCRIPTION: Calculate COUNT(*) FILTER (WHERE X > 1), SUM(X) FILTER (WHERE X > 1) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1, COL2 from step 2
 
 -- # The filter must be a boolean, and can't contain an aggregate function (6.9,

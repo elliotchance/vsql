@@ -102,13 +102,13 @@ SELECT MEDIAN(median) FROM median;
 -- # The flagger.
 /* flags */
 SELECT MEDIAN(x) FROM t WHERE g = 2;
--- flags: V405-03
+-- #flags V405-03
 -- COL1: 3.5e0
 
 /* flags */
 /* extensions V202-03 */
 SELECT g FROM t GROUP BY g ORDER BY MEDIAN(x) DESC;
--- flags: F868, V202-03, V405-03
+-- #flags F868, V202-03, V405-03
 -- warning 01003: null value eliminated in set function
 -- G: 2
 -- G: 1

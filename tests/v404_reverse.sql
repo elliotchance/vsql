@@ -44,7 +44,7 @@ VALUES VSQL.REVERSE('abc');
 /* types */
 /* params 'abc' */
 VALUES REVERSE(?);
--- sql: VALUES REVERSE('abc')
+-- #params VALUES REVERSE('abc')
 -- COL1: cba (CHARACTER VARYING(10485760))
 
 -- # A number isn't a string.
@@ -54,5 +54,5 @@ VALUES REVERSE(123);
 -- # The flagger.
 /* flags */
 SELECT REVERSE(s), REVERSE(b) FROM t WHERE id = 1;
--- flags: V404-11
+-- #flags V404-11
 -- COL1: olleh COL2: 030201

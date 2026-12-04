@@ -7,10 +7,10 @@ INSERT INTO t (x, y) VALUES (1, 2), (2, 1), (1, 2);
 /* flags */
 SELECT x FROM t GROUP BY x, y ORDER BY y;
 SELECT COUNT(*) AS c FROM t GROUP BY x ORDER BY x DESC;
--- flags: F868
+-- #flags F868
 -- X: 2
 -- X: 1
--- flags: F868
+-- #flags F868
 -- C: 1
 -- C: 2
 
@@ -20,13 +20,13 @@ SELECT COUNT(*) AS c FROM t GROUP BY x ORDER BY x DESC;
 SELECT x FROM t GROUP BY x ORDER BY x;
 SELECT x AS z FROM t GROUP BY x ORDER BY z;
 SELECT x FROM t ORDER BY y, x;
--- flags:
+-- #flags
 -- X: 1
 -- X: 2
--- flags:
+-- #flags
 -- Z: 1
 -- Z: 2
--- flags:
+-- #flags
 -- X: 2
 -- X: 1
 -- X: 1

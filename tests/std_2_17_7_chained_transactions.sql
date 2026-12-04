@@ -290,15 +290,15 @@ ROLLBACK AND NO;
 
 /* flags */
 COMMIT AND CHAIN;
--- flags: T261
+-- #flags T261
 -- msg: COMMIT
 
 /* flags */
 ROLLBACK AND NO CHAIN;
--- flags: T261
+-- #flags T261
 -- msg: ROLLBACK
 
 /* flags */
 COMMIT WORK;
--- flags:
+-- #flags
 -- msg: COMMIT

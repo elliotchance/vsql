@@ -103,14 +103,14 @@ SELECT ARG_MIN(arg_max, k), ARG_MAX(arg_max, k) FROM arg_min;
 -- # The flagger.
 /* flags */
 SELECT ARG_MIN(product, qty), ARG_MAX(product, qty) FROM orders WHERE customer = 'bob';
--- flags: V405-07, V405-08
+-- #flags V405-07, V405-08
 -- warning 01003: null value eliminated in set function
 -- COL1: plum COL2: plum
 
 /* flags */
 /* extensions V202-03 */
 SELECT customer FROM orders GROUP BY customer ORDER BY ARG_MAX(qty, qty), customer;
--- flags: F868, V202-03, V405-08
+-- #flags F868, V202-03, V405-08
 -- warning 01003: null value eliminated in set function
 -- CUSTOMER: carol
 -- CUSTOMER: bob

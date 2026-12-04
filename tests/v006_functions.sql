@@ -130,7 +130,7 @@ DELETE FROM vsql.functions;
 /* flags */
 SELECT COUNT(*) FROM vsql.functions WHERE routine_name = 'GCD';
 SELECT COUNT(*) FROM vsql.function_parameters WHERE specific_name = 'GCD_1';
--- flags: V006-01
+-- #flags V006-01
 -- COL1: 9
--- flags: F391, V006-02
+-- #flags F391, V006-02
 -- COL1: 2

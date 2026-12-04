@@ -101,5 +101,5 @@ SELECT erf, erfc, gamma, lgamma FROM erf;
 -- # The flagger.
 /* flags */
 SELECT ERF(d), ERFC(d), GAMMA(d), LGAMMA(d) FROM t WHERE d > 0;
--- flags: V403-14, V403-15, V403-16, V403-17
+-- #flags V403-14, V403-15, V403-16, V403-17
 -- COL1: 0.84270079295e0 COL2: 0.15729920705e0 COL3: 1e0 COL4: 0e0

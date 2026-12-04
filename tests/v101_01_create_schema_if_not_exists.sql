@@ -105,30 +105,30 @@ CREATE TABLE IF NOT EXISTS foo.t (y INT);
 -- msg: CREATE SCHEMA 1
 -- msg: CREATE TABLE 1
 -- msg: CREATE SEQUENCE 1
--- out: CREATE SCHEMA "FOO";
--- out: CREATE SEQUENCE "FOO"."S" START WITH 1;
--- out: CREATE TABLE "FOO"."T" (
--- out:   "X" INTEGER
--- out: );
+-- #out CREATE SCHEMA "FOO";
+-- #out CREATE SEQUENCE "FOO"."S" START WITH 1;
+-- #out CREATE TABLE "FOO"."T" (
+-- #out   "X" INTEGER
+-- #out );
 -- TABLE_SCHEMA: FOO TABLE_NAME: T
 -- msg: CREATE TABLE 0
--- out: CREATE SCHEMA "FOO";
--- out: CREATE SEQUENCE "FOO"."S" START WITH 1;
--- out: CREATE TABLE "FOO"."T" (
--- out:   "X" INTEGER
--- out: );
+-- #out CREATE SCHEMA "FOO";
+-- #out CREATE SEQUENCE "FOO"."S" START WITH 1;
+-- #out CREATE TABLE "FOO"."T" (
+-- #out   "X" INTEGER
+-- #out );
 
 -- # Flagging: only the form that's used, and not the standard forms.
 
 /* flags */
 CREATE SCHEMA foo;
--- flags: F171
+-- #flags F171
 -- msg: CREATE SCHEMA 1
 
 /* flags */
 /* extensions V101-01 */
 CREATE SCHEMA IF NOT EXISTS foo;
--- flags: F171, V101-01
+-- #flags F171, V101-01
 -- msg: CREATE SCHEMA 1
 
 -- # When the schema already exists, its schema elements aren't created

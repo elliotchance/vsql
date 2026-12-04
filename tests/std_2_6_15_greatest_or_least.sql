@@ -8,7 +8,7 @@ INSERT INTO t (x, y, s, d) VALUES (3, 2.5e0, 'b', DATE '2023-01-02');
 /* types */
 /* flags */
 SELECT GREATEST(x, 1, 2), LEAST(x, 1, 2) FROM t;
--- flags: T054
+-- #flags T054
 -- COL1: 3 (INTEGER) COL2: 1 (INTEGER)
 
 /* types */

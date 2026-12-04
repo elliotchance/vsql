@@ -34,7 +34,7 @@ INSERT INTO u2 (x, b) VALUES (NULL, 400);
 -- # NULLs for the left side). Every column can be NULL.
 /* flags */
 SELECT * FROM t1 FULL JOIN t2 ON f1 = f3;
--- flags: F406
+-- #flags F406
 -- F1: 123 F2: 1 F3: 123 F4: 5
 -- F1: 456 F2: 2 F3: NULL F4: NULL
 -- F1: 789 F2: 3 F3: 789 F4: 6
@@ -212,7 +212,7 @@ SELECT * FROM t1 FULL t2 ON TRUE;
 /* include u */
 /* flags */
 SELECT * FROM u1 NATURAL FULL JOIN u2 ORDER BY x, a, b;
--- flags: F405, F406
+-- #flags F405, F406
 -- X: NULL A: NULL B: 400
 -- X: NULL A: 30 B: NULL
 -- X: 1 A: 10 B: 100

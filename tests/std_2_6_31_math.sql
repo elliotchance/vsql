@@ -187,61 +187,61 @@ VALUES ROW(FLOOR(CAST(1.5 AS REAL)), CEIL(CAST(1.5 AS REAL)));
 /* extensions V403-01 */
 /* flags */
 VALUES MOD(5.5, 2);
--- flags: F641, F661, T441, V403-01
+-- #flags F641, F661, T441, V403-01
 -- COL1: 1.5
 
 /* extensions V403-01 */
 /* flags */
 VALUES MOD(5, 2e0);
--- flags: F641, F661, T441, V403-01
+-- #flags F641, F661, T441, V403-01
 -- COL1: 1e0
 
 /* extensions V403-01 */
 /* flags */
 VALUES MOD(-(1.5), 2);
--- flags: F641, F661, T441, V403-01
+-- #flags F641, F661, T441, V403-01
 -- COL1: -1.5
 
 /* extensions V403-01 */
 /* flags */
 VALUES MOD((5.5), 2);
--- flags: F641, F661, T441, V403-01
+-- #flags F641, F661, T441, V403-01
 -- COL1: 1.5
 
 /* extensions V403-01 */
 /* flags */
 VALUES MOD((1 + 5.5), 2);
--- flags: F641, F661, T441, V403-01
+-- #flags F641, F661, T441, V403-01
 -- COL1: 0.5
 
 /* extensions V403-01 */
 /* flags */
 VALUES MOD(1 + 5.5, 2);
--- flags: F641, F661, T441, V403-01
+-- #flags F641, F661, T441, V403-01
 -- COL1: 0.5
 
 /* extensions V403-01 */
 /* flags */
 VALUES MOD(5.5 + 1, 2);
--- flags: F641, F661, T441, V403-01
+-- #flags F641, F661, T441, V403-01
 -- COL1: 0.5
 
 /* extensions V403-01 */
 /* flags */
 VALUES MOD(2 * 1.5 * 3, 2);
--- flags: F641, F661, T441, V403-01
+-- #flags F641, F661, T441, V403-01
 -- COL1: 1.0
 
 -- # With integer arguments it's the standard MOD, even when they're
 -- # expressions, but both must be numeric (Syntax Rules, 12).
 /* flags */
 VALUES MOD(-(5), (1 + 2) * 3);
--- flags: F641, F661, T441
+-- #flags F641, F661, T441
 -- COL1: -5
 
 /* flags */
 VALUES MOD((CHAR_LENGTH('a')), ('a' = 'a'));
--- flags: F641, F661, T441
+-- #flags F641, F661, T441
 -- error 42883: function does not exist: MOD(INTEGER, BOOLEAN)
 
 -- # MOD has the type of its divisor (Syntax Rules, 12.b) and the sign of its

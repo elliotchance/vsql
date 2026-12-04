@@ -110,5 +110,5 @@ VALUES QUOTE(JSON('{"a": "it''s", "b": [1.50]}'));
 -- # The flagger.
 /* flags */
 SELECT QUOTE(s), QUOTE_IDENT(s) FROM t WHERE id = 1;
--- flags: V404-14, V404-15
+-- #flags V404-14, V404-15
 -- COL1: 'O''Reilly' COL2: "O'Reilly"

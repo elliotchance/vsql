@@ -40,7 +40,7 @@ SELECT CAST('a' AS INT) FROM t;
 -- # A parameter is constant.
 /* params 2 */
 SELECT x FROM t WHERE x = ? + 1;
--- sql: SELECT x FROM t WHERE x = 2.0e0 + 1
+-- #params SELECT x FROM t WHERE x = 2.0e0 + 1
 -- X: 3
 
 -- # NEXT VALUE FOR is never constant.

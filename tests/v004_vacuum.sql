@@ -12,7 +12,7 @@ DELETE FROM t WHERE id = 3;
 /* extensions V004-01 */
 /* flags */
 VACUUM;
--- flags: V004-01
+-- #flags V004-01
 -- msg: VACUUM 477 1
 
 -- # The pages of the rows that are deleted are removed, so the next VACUUM

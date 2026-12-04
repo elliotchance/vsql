@@ -92,10 +92,10 @@ VALUES NULLIF(JSON('1'), 1);
 
 /* flags */
 VALUES JSON('1') = JSON('1');
--- flags: F641, F661, T801, T879
+-- #flags F641, F661, T801, T879
 -- COL1: TRUE
 
 /* flags */
 VALUES NULLIF(JSON('1'), JSON('2'));
--- flags: F641, F661, T801, T879
+-- #flags F641, F661, T801, T879
 -- COL1: 1

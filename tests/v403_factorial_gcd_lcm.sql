@@ -120,7 +120,7 @@ SELECT factorial, gcd, lcm FROM factorial;
 -- # The flagger.
 /* flags */
 SELECT FACTORIAL(b), GCD(a, b), LCM(b, c) FROM t;
--- flags: V403-11, V403-12, V403-13
+-- #flags V403-11, V403-12, V403-13
 -- COL1: 6402373705728000 COL2: 6 COL3: 90
 -- COL1: 1 COL2: 4 COL3: NULL
 
@@ -128,22 +128,22 @@ SELECT FACTORIAL(b), GCD(a, b), LCM(b, c) FROM t;
 /* types */
 /* params 12 18 */
 SELECT GCD(?, b), LCM(c, ?) FROM t WHERE a = 12;
--- sql: SELECT GCD(12.0e0, b), LCM(c, 18.0e0) FROM t WHERE a = 12
+-- #params SELECT GCD(12.0e0, b), LCM(c, 18.0e0) FROM t WHERE a = 12
 -- COL1: 6 (INTEGER) COL2: 90 (BIGINT)
 
 /* types */
 /* params 4 */
 VALUES LCM(?, 10);
--- sql: VALUES LCM(4.0e0, 10)
+-- #params VALUES LCM(4.0e0, 10)
 -- COL1: 20 (INTEGER)
 
 -- # With no other argument, the type can't be determined, like MOD(?, ?).
 /* params 12 18 */
 VALUES GCD(?, ?);
--- sql: VALUES GCD(12.0e0, 18.0e0)
+-- #params VALUES GCD(12.0e0, 18.0e0)
 -- error 42601: syntax error: the data type of ?1 cannot be determined
 
 /* params 12 18 */
 VALUES GCD(CAST(? AS INT), CAST(? AS INT));
--- sql: VALUES GCD(CAST(12.0e0 AS INT), CAST(18.0e0 AS INT))
+-- #params VALUES GCD(CAST(12.0e0 AS INT), CAST(18.0e0 AS INT))
 -- COL1: 6

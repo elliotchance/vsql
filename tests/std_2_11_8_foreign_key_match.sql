@@ -296,7 +296,7 @@ SELECT * FROM parent;
 /* flags */
 CREATE TABLE parent (id INT PRIMARY KEY);
 CREATE TABLE child (parent_id INT REFERENCES parent MATCH FULL);
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags: F741
+-- #flags F741
 -- msg: CREATE TABLE 1

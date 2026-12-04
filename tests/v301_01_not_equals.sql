@@ -8,13 +8,13 @@ INSERT INTO t (x, y) VALUES (NULL, 2);
 
 /* flags */
 SELECT y FROM t WHERE x <> y;
--- flags:
+-- #flags
 -- Y: 2
 
 /* extensions V301-01 */
 /* flags */
 SELECT y FROM t WHERE x != y;
--- flags: V301-01
+-- #flags V301-01
 -- Y: 2
 
 -- # No separator is needed.
@@ -56,7 +56,7 @@ SELECT x, y FROM t WHERE (x, y) != (1, 2);
 /* extensions V301-01 */
 /* flags */
 SELECT y FROM t WHERE (x = 1) != FALSE;
--- flags: T031, V301-01
+-- #flags T031, V301-01
 -- Y: 1
 -- Y: 2
 
@@ -68,7 +68,7 @@ SELECT y FROM t WHERE (SELECT MAX(y) FROM t) != y;
 /* extensions V301-01 */
 /* flags */
 SELECT y FROM t WHERE y != ALL (SELECT x FROM t WHERE x IS NOT NULL);
--- flags: V301-01
+-- #flags V301-01
 -- Y: 2
 -- Y: 2
 
@@ -81,7 +81,7 @@ SELECT y FROM t WHERE y != SOME (SELECT y FROM t);
 -- # != in a string or a comment isn't the operator.
 /* flags */
 SELECT '!=' AS a, y /* != */ FROM t WHERE x = y;
--- flags: T351
+-- #flags T351
 -- A: != Y: 1
 
 -- # ! isn't a token by itself.

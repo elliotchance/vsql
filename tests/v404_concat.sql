@@ -119,5 +119,5 @@ SELECT concat, concat_ws FROM concat;
 -- # The flagger.
 /* flags */
 SELECT CONCAT(s, c), CONCAT_WS(',', s, c) FROM t WHERE id = 1;
--- flags: V404-08, V404-09
+-- #flags V404-08, V404-09
 -- COL1: redab    COL2: red,ab

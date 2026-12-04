@@ -254,5 +254,5 @@ SELECT analyze FROM analyze;
 -- # Reading LAST_VACUUM_ANALYZE is flagged.
 /* flags */
 SELECT COUNT(*) FROM vsql.last_vacuum_analyze;
--- flags: F391, V004-03
+-- #flags F391, V004-03
 -- COL1: 0

@@ -16,15 +16,15 @@ SELECT CHAR_LENGTH(a), CHARACTER_LENGTH(b), OCTET_LENGTH(a), POSITION('a' IN a),
 -- # <octet length expression> is also T047.
 /* flags */
 VALUES CHAR_LENGTH(CAST('ab' AS CLOB));
--- flags: F641, F661, T046, T050
+-- #flags F641, F661, T046, T050
 -- COL1: 2
 
 /* flags */
 VALUES OCTET_LENGTH(CAST('ab' AS CLOB));
--- flags: F641, F661, T046, T047, T050
+-- #flags F641, F661, T046, T047, T050
 -- COL1: 2
 
 /* flags */
 VALUES POSITION('b' IN CAST('ab' AS CLOB));
--- flags: F641, F661, T046, T050
+-- #flags F641, F661, T046, T050
 -- COL1: 2

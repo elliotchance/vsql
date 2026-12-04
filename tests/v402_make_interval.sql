@@ -106,5 +106,5 @@ VALUES MAKE_INTERVAL(0, 0, 0, 3) = 3 * INTERVAL '1' DAY;
 -- # VALUES.
 /* flags */
 VALUES MAKE_INTERVAL(0, 0, 0, 3);
--- flags: F641, F661, V402-21
+-- #flags F641, F661, V402-21
 -- COL1: 3

@@ -2,35 +2,35 @@
 -- # aren't bracketed comments.
 /* flags */
 VALUES /* a comment */ 1;
--- flags: F641, F661, T351
+-- #flags F641, F661, T351
 -- COL1: 1
 
 /* flags */
 VALUES 1 /* a /* nested */ comment */;
--- flags: F641, F661, T351
+-- #flags F641, F661, T351
 -- COL1: 1
 
 /* flags */
 VALUES -- a simple comment /* is not a bracketed comment
 1;
--- flags: F641, F661
+-- #flags F641, F661
 -- COL1: 1
 
 /* flags */
 VALUES '/* not a comment */';
--- flags: F641, F661
+-- #flags F641, F661
 -- COL1: /* not a comment */
 
 /* flags */
 VALUES 'a' /* between the parts of a literal */
 'b';
--- flags: F271, F641, F661, T351
+-- #flags F271, F641, F661, T351
 -- COL1: ab
 
 /* flags */
 VALUES 'a' -- a simple comment
 'b';
--- flags: F271, F641, F661
+-- #flags F271, F641, F661
 -- COL1: ab
 
 -- # A bracketed comment can go anywhere a separator can, with or without

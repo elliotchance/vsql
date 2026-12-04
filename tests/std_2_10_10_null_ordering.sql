@@ -45,7 +45,7 @@ SELECT id FROM t ORDER BY y NULLS LAST, x DESC NULLS FIRST;
 
 /* flags */
 SELECT x FROM t ORDER BY x NULLS FIRST;
--- flags: T611
+-- #flags T611
 -- X: NULL
 -- X: NULL
 -- X: 10
@@ -75,7 +75,7 @@ SELECT x FROM t ORDER BY x NULLS LAST;
 -- # functions that only differ by their <null ordering> are different.
 /* flags */
 SELECT LISTAGG(y, ',') WITHIN GROUP (ORDER BY x NULLS LAST, y), LISTAGG(y, ',') WITHIN GROUP (ORDER BY x NULLS FIRST, y) FROM t;
--- flags: T611, T625
+-- #flags T611, T625
 -- warning 01003: null value eliminated in set function
 -- COL1: b,a,a,c COL2: a,c,b,a
 

@@ -56,10 +56,10 @@ SELECT * FROM t;
 CREATE TABLE t (id INT PRIMARY KEY);
 /* out */
 -- msg: CREATE TABLE 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   PRIMARY KEY ("ID")
--- out: );
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   PRIMARY KEY ("ID")
+-- #out );
 
 -- # A table still has only one PRIMARY KEY.
 CREATE TABLE t (id INT PRIMARY KEY, x INT PRIMARY KEY);

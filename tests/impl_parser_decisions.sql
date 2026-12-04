@@ -119,7 +119,7 @@ SELECT x FROM u;
 -- # the statement (T122, and T132 for RECURSIVE).
 /* flags */
 (WITH RECURSIVE r (n) AS (VALUES 1) SELECT n FROM r);
--- flags: F641, F661, T121, T122, T131, T132
+-- #flags F641, F661, T121, T122, T131, T132
 -- N: 1
 
 -- # ANY followed by something other than a subquery is the aggregate function.

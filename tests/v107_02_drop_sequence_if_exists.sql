@@ -100,17 +100,17 @@ DROP SEQUENCE if RESTRICT;
 
 /* flags */
 DROP SEQUENCE s RESTRICT;
--- flags: T176
+-- #flags T176
 -- error 42P01: no such sequence: ":memory:".PUBLIC.S
 
 /* flags */
 /* extensions V107-01 V107-02 */
 DROP SEQUENCE IF EXISTS s;
--- flags: T176, V107-01, V107-02
+-- #flags T176, V107-01, V107-02
 -- msg: DROP SEQUENCE 0
 
 /* flags */
 /* extensions V107-02 */
 DROP SEQUENCE IF EXISTS s CASCADE;
--- flags: T176, V107-02
+-- #flags T176, V107-02
 -- msg: DROP SEQUENCE 0

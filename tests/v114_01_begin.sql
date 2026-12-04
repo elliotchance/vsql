@@ -101,5 +101,5 @@ BEGIN ROW;
 /* flags */
 /* extensions V114-01 */
 BEGIN;
--- flags: T241, V114-01
+-- #flags T241, V114-01
 -- msg: START TRANSACTION

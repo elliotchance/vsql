@@ -86,7 +86,7 @@ VALUES '<U+FFFF>';
 
 /* params '￿' */
 VALUES CAST(? AS VARCHAR(10));
--- sql: VALUES CAST('￿' AS VARCHAR(10))
+-- #params VALUES CAST('￿' AS VARCHAR(10))
 -- error 22029: non-character in character string
 
 -- # The characters around them are allowed.
@@ -95,5 +95,5 @@ VALUES CHAR_LENGTH(U&'\FDCF\FDF0\FFFD\+01FFFD');
 
 /* params 'ok' */
 VALUES CAST(? AS VARCHAR(10));
--- sql: VALUES CAST('ok' AS VARCHAR(10))
+-- #params VALUES CAST('ok' AS VARCHAR(10))
 -- COL1: ok

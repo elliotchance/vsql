@@ -149,17 +149,17 @@ SELECT * FROM information_schema.view_routine_usage;
 -- # (5.73, 5.74 and 5.75, Conformance Rules, 1).
 /* flags */
 SELECT table_name FROM information_schema.views WHERE table_name = 'VIEWS';
--- flags:
+-- #flags
 -- TABLE_NAME: VIEWS
 
 /* flags */
 SELECT * FROM information_schema.view_column_usage;
--- flags: F341
+-- #flags F341
 
 /* flags */
 SELECT * FROM information_schema.view_routine_usage;
--- flags: F341
+-- #flags F341
 
 /* flags */
 SELECT * FROM information_schema.view_table_usage;
--- flags: F341
+-- #flags F341

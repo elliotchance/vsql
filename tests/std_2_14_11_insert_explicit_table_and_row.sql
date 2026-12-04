@@ -40,12 +40,12 @@ INSERT INTO t TABLE nope;
 /* include s */
 /* flags */
 INSERT INTO t TABLE s;
--- flags: F661
+-- #flags F661
 -- msg: INSERT 2
 
 /* flags */
 INSERT INTO t TABLE t;
--- flags: F661, F781
+-- #flags F661, F781
 -- warning 02000: no data
 -- msg: INSERT 0
 
@@ -75,12 +75,12 @@ INSERT INTO t VALUES ROW(1);
 
 /* flags */
 INSERT INTO t VALUES ROW(1, 'a');
--- flags: T051
+-- #flags T051
 -- msg: INSERT 1
 
 /* flags */
 INSERT INTO t VALUES ROW(1, 'a'), ROW(2, DEFAULT);
--- flags: F641, T051
+-- #flags F641, T051
 -- msg: INSERT 2
 
 -- # In a query, a row after ROW still can't have NULL or DEFAULT.

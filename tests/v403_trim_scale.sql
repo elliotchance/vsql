@@ -68,5 +68,5 @@ VALUES MIN_SCALE('1.50');
 -- # The flagger.
 /* flags */
 SELECT TRIM_SCALE(n), MIN_SCALE(n) FROM t WHERE n > 0;
--- flags: V403-22, V403-23
+-- #flags V403-22, V403-23
 -- COL1: 1.5 COL2: 1

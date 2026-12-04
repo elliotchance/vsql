@@ -230,25 +230,25 @@ SELECT x FROM t1 INTERSECT SELECT 1 / 0 FROM t2;
 -- # DISTINCT also with T551.
 /* flags */
 SELECT x FROM t1 INTERSECT SELECT x FROM t2;
--- flags: F303
+-- #flags F303
 -- X: 2
 -- X: 3
 
 /* flags */
 SELECT x FROM t1 INTERSECT DISTINCT SELECT x FROM t2;
--- flags: F303, T551
+-- #flags F303, T551
 -- X: 2
 -- X: 3
 
 /* flags */
 SELECT x FROM t1 INTERSECT ALL SELECT x FROM t2;
--- flags: F303, F305
+-- #flags F303, F305
 -- X: 2
 -- X: 3
 
 /* flags */
 SELECT x FROM t1 UNION SELECT x FROM t1 INTERSECT DISTINCT SELECT x FROM t2;
--- flags: F303, T551
+-- #flags F303, T551
 -- X: 1
 -- X: 2
 -- X: 3

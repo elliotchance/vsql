@@ -55,7 +55,7 @@ EXPLAIN SET TIME ZONE LOCAL;
 /* params '2:00' */
 SET TIME ZONE ?;
 VALUES CURRENT_TIME;
--- sql: SET TIME ZONE '2:00'
+-- #params SET TIME ZONE '2:00'
 -- msg: SET TIME ZONE
 -- COL1: 11:05:03+0200 (TIME(0) WITH TIME ZONE)
 
@@ -79,5 +79,5 @@ ROLLBACK;
 -- # SET TIME ZONE needs F411 (19.4, Conformance Rules, 1).
 /* flags */
 SET TIME ZONE LOCAL;
--- flags: F411
+-- #flags F411
 -- msg: SET TIME ZONE

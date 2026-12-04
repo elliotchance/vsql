@@ -5,7 +5,7 @@
 /* types */
 /* flags */
 VALUES ROW(0x1F, 0XFF, 0o17, 0O777, 0b101, 0B1111);
--- flags: F641, F661, T051, T661
+-- #flags F641, F661, T051, T661
 -- COL1: 31 (INTEGER) COL2: 255 (INTEGER) COL3: 15 (INTEGER) COL4: 511 (INTEGER) COL5: 5 (INTEGER) COL6: 15 (INTEGER)
 
 /* types */
@@ -16,12 +16,12 @@ VALUES ROW(0xabcdef, 0x7FFFFFFFFFFFFFFF, 0x10000000000000000);
 -- # T662 (Syntax Rules, 22 to 25 and Conformance Rules, 13).
 /* flags */
 VALUES ROW(1_000, 1_000_000.000_1, 0x_FF_FF, 0o_7_7, 0b_1010_1010, 1e1_0);
--- flags: F641, F661, T051, T661, T662
+-- #flags F641, F661, T051, T661, T662
 -- COL1: 1000 COL2: 1000000.0001 COL3: 65535 COL4: 63 COL5: 170 COL6: 1e+10
 
 /* flags */
 VALUES 1_000;
--- flags: F641, F661, T662
+-- #flags F641, F661, T662
 -- COL1: 1000
 
 -- # An underscore can't be at the end or next to another one.

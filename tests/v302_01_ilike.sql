@@ -387,66 +387,66 @@ VALUES 'a' ILIKE 'a' ESCAPE 1;
 -- # The flagger: ILIKE needs the same features as the same LIKE, and V302-01.
 /* flags */
 VALUES 'a' LIKE 'a';
--- flags: F281, F641, F661
+-- #flags F281, F641, F661
 -- COL1: TRUE
 
 /* extensions V302-01 */
 /* flags */
 VALUES 'a' ILIKE 'A';
--- flags: F281, F641, F661, V302-01
+-- #flags F281, F641, F661, V302-01
 -- COL1: TRUE
 
 /* extensions V302-01 */
 /* flags */
 VALUES 'a' NOT ILIKE 'A' ESCAPE '!';
--- flags: F281, F641, F661, V302-01
+-- #flags F281, F641, F661, V302-01
 -- COL1: FALSE
 
 /* include t */
 /* flags */
 SELECT x FROM t WHERE x LIKE 'Ab';
--- flags:
+-- #flags
 -- X: Ab
 
 /* include t */
 /* extensions V302-01 */
 /* flags */
 SELECT x FROM t WHERE x ILIKE 'AB';
--- flags: V302-01
+-- #flags V302-01
 -- X: Ab
 
 /* include t */
 /* extensions V302-01 */
 /* flags */
 SELECT x FROM t WHERE x || 'c' ILIKE 'abC';
--- flags: F281, V302-01
+-- #flags F281, V302-01
 -- X: Ab
 
 /* include t */
 /* extensions V302-01 */
 /* flags */
 SELECT x FROM t WHERE x ILIKE y;
--- flags: F281, V302-01
+-- #flags F281, V302-01
 -- X: Ab
 
 /* include t */
 /* extensions V302-01 */
 /* flags */
 SELECT x FROM t WHERE x NOT ILIKE y;
--- flags: F281, V302-01
+-- #flags F281, V302-01
 
 /* include t */
 /* extensions V302-01 */
 /* flags */
 SELECT x FROM t WHERE x ILIKE 'a' ESCAPE y;
--- flags: F281, V302-01
+-- #flags F281, V302-01
 -- error 22019: invalid escape character
 
 /* include t */
 /* extensions V302-01 */
 /* flags */
 SELECT x FROM t WHERE x NOT ILIKE 'a' ESCAPE y;
--- flags: F281, V302-01
+-- #flags F281, V302-01
 -- error 22019: invalid escape character
 
 -- # Either side can be any expression that returns a character string,
@@ -529,14 +529,14 @@ VALUES 'public' ILIKE CURRENT_SCHEMA;
 /* extensions V302-01 */
 /* params 'A' 'a' */
 VALUES ? ILIKE ?;
--- sql: VALUES 'A' ILIKE 'a'
+-- #params VALUES 'A' ILIKE 'a'
 -- COL1: TRUE
 
 /* include t */
 /* extensions V302-01 */
 /* params 'a' */
 SELECT x FROM t WHERE x NOT ILIKE ?;
--- sql: SELECT x FROM t WHERE x NOT ILIKE 'a'
+-- #params SELECT x FROM t WHERE x NOT ILIKE 'a'
 -- X: Ab
 
 -- # A CHECK constraint keeps the text of its condition.

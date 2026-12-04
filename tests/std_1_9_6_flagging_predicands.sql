@@ -7,10 +7,10 @@ INSERT INTO t (x, b) VALUES (1, TRUE);
 
 /* flags */
 SELECT x FROM t WHERE (x = 1) = TRUE;
--- flags: T031
+-- #flags T031
 -- X: 1
 
 /* flags */
 SELECT x FROM t WHERE (x = 1 AND x > 0) <> FALSE;
--- flags: T031
+-- #flags T031
 -- X: 1

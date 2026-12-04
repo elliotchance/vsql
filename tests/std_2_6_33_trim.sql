@@ -40,12 +40,12 @@ VALUES TRIM('aaababccaa');
 /* extensions V404-01 */
 /* flags */
 VALUES TRIM(FROM 'aaababccaa');
--- flags: F641, F661, V404-01
+-- #flags F641, F661, V404-01
 -- COL1: aaababccaa
 
 /* flags */
 VALUES TRIM(LEADING FROM 'aaababccaa');
--- flags: F641, F661
+-- #flags F641, F661
 -- COL1: aaababccaa
 
 /* extensions V404-01 */

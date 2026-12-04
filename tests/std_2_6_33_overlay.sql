@@ -67,10 +67,10 @@ VALUES OVERLAY('abc' PLACING 1 FROM 2);
 
 /* flags */
 VALUES OVERLAY('abc' PLACING 'X' FROM 2);
--- flags: F641, F661, T312
+-- #flags F641, F661, T312
 -- COL1: aXc
 
 /* flags */
 VALUES OVERLAY('abc' PLACING 'X' FROM 2 USING OCTETS);
--- flags: F641, F661, T061, T312
+-- #flags F641, F661, T061, T312
 -- COL1: aXc

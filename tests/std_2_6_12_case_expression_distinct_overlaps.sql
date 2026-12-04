@@ -43,15 +43,15 @@ VALUES CASE 1 WHEN IS DISTINCT FROM 'a' THEN 'a' END;
 -- # T152 with NOT), and F053 for OVERLAPS (Syntax Rules, 2.k).
 /* flags */
 SELECT CASE x WHEN IS DISTINCT FROM 2 THEN 'a' END FROM t WHERE x = 1;
--- flags: F262, T151
+-- #flags F262, T151
 -- COL1: a
 
 /* flags */
 SELECT CASE x WHEN IS NOT DISTINCT FROM 2 THEN 'a' END FROM t WHERE x = 2;
--- flags: F262, T151, T152
+-- #flags F262, T151, T152
 -- COL1: a
 
 /* flags */
 SELECT CASE (d1, d2) WHEN OVERLAPS (d2, d1) THEN 'a' END FROM t WHERE x = 1;
--- flags: F053, F262, F641
+-- #flags F053, F262, F641
 -- COL1: a

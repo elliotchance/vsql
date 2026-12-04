@@ -30,10 +30,10 @@ SELECT * FROM t1 JOIN t2 ON a = c WHERE b > 10 AND d < 300;
 SELECT * FROM t1 JOIN t2 ON a = c WHERE b > 10 AND d < 300;
 SELECT * FROM t1 JOIN t2 ON a = c WHERE b + d > 0;
 -- A: 2 B: 20 C: 2 D: 200
--- COUNTERS: rows_read=6 join_pairs=4 filtered_rows=7 kept_rows=5
+-- #counters rows_read=6 join_pairs=4 filtered_rows=7 kept_rows=5
 -- A: 1 B: 10 C: 1 D: 100
 -- A: 2 B: 20 C: 2 D: 200
--- COUNTERS: rows_read=6 join_pairs=9 filtered_rows=2 kept_rows=2
+-- #counters rows_read=6 join_pairs=9 filtered_rows=2 kept_rows=2
 
 -- # A factor that uses both tables, or an OR of the two tables, is only after
 -- # the join.

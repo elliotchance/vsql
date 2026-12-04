@@ -169,24 +169,24 @@ INSERT INTO "it's".u (a) VALUES (0);
 -- msg: INSERT 1
 -- msg: SET SCHEMA 1
 -- msg: CREATE TABLE 1
--- out: CREATE TABLE "PUBLIC"."U" (
--- out:   "A" INTEGER,
--- out:   CHECK (U.A > 0)
--- out: );
--- out: CREATE SCHEMA "it's";
--- out: SET SCHEMA '"it''s"';
--- out: CREATE TABLE "it's"."T" (
--- out:   "A" INTEGER,
--- out:   CHECK (A > 0)
--- out: );
--- out: SET SCHEMA 'PUBLIC';
--- out: SET SCHEMA '"it''s"';
--- out: CREATE TABLE "it's"."U" (
--- out:   "A" INTEGER,
--- out:   "B" INTEGER GENERATED ALWAYS AS (u.a + 1),
--- out:   CHECK (U.A > 0)
--- out: );
--- out: SET SCHEMA 'PUBLIC';
--- out: INSERT INTO "it's"."U" ("A") VALUES (1);
+-- #out CREATE TABLE "PUBLIC"."U" (
+-- #out   "A" INTEGER,
+-- #out   CHECK (U.A > 0)
+-- #out );
+-- #out CREATE SCHEMA "it's";
+-- #out SET SCHEMA '"it''s"';
+-- #out CREATE TABLE "it's"."T" (
+-- #out   "A" INTEGER,
+-- #out   CHECK (A > 0)
+-- #out );
+-- #out SET SCHEMA 'PUBLIC';
+-- #out SET SCHEMA '"it''s"';
+-- #out CREATE TABLE "it's"."U" (
+-- #out   "A" INTEGER,
+-- #out   "B" INTEGER GENERATED ALWAYS AS (u.a + 1),
+-- #out   CHECK (U.A > 0)
+-- #out );
+-- #out SET SCHEMA 'PUBLIC';
+-- #out INSERT INTO "it's"."U" ("A") VALUES (1);
 -- A: 1 B: 2
 -- error 23514: violates check constraint: CHECK (U.A > 0) on ":memory:"."it's".U

@@ -65,5 +65,5 @@ SELECT name, AGE(DATE '2024-03-15', born) AS age FROM people;
 -- # VALUES.
 /* flags */
 VALUES AGE(TIMESTAMP '2024-03-15 00:00:00', TIMESTAMP '1990-01-20 00:00:00');
--- flags: F641, F661, V402-23
+-- #flags F641, F661, V402-23
 -- COL1: 34-01

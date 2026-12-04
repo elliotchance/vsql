@@ -67,10 +67,10 @@ SELECT OCTET_LENGTH(a || b), OCTET_LENGTH(b || b), SUBSTRING(a || b FROM 79 FOR 
 -- # OBJECT.
 /* flags */
 VALUES X'01' || X'02';
--- flags: F641, F661, T021
+-- #flags F641, F661, T021
 -- COL1: 0102
 
 /* flags */
 VALUES CAST(X'01' AS BLOB) || X'02';
--- flags: F641, F661, T021, T045, T048
+-- #flags F641, F661, T021, T045, T048
 -- COL1: 0102

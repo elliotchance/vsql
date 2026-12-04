@@ -51,12 +51,12 @@ SELECT * FROM t;
 -- msg: INSERT 1
 -- msg: ALTER TABLE 1
 -- msg: ALTER TABLE 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "A" INTEGER NOT NULL,
--- out:   "C" BOOLEAN
--- out: );
--- out: INSERT INTO "PUBLIC"."T" ("A", "C") VALUES (1, TRUE);
--- out: INSERT INTO "PUBLIC"."T" ("A", "C") VALUES (2, FALSE);
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "A" INTEGER NOT NULL,
+-- #out   "C" BOOLEAN
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("A", "C") VALUES (1, TRUE);
+-- #out INSERT INTO "PUBLIC"."T" ("A", "C") VALUES (2, FALSE);
 -- msg: INSERT 1
 -- A: 1 C: TRUE
 -- A: 2 C: FALSE
@@ -75,18 +75,18 @@ SELECT constraint_name, table_name, constraint_type FROM information_schema.tabl
 -- msg: CREATE TABLE 1
 -- msg: ALTER TABLE 1
 -- msg: ALTER TABLE 1
--- out: CREATE TABLE "PUBLIC"."PARENT" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   "CODE" INTEGER,
--- out:   PRIMARY KEY ("ID"),
--- out:   UNIQUE ("CODE")
--- out: );
--- out: CREATE TABLE "PUBLIC"."CHILD" (
--- out:   "B" INTEGER,
--- out:   "D" INTEGER,
--- out:   UNIQUE ("B"),
--- out:   CONSTRAINT "CHILD_FOREIGN_KEY_2" FOREIGN KEY ("D") REFERENCES "PUBLIC"."PARENT" ("ID")
--- out: );
+-- #out CREATE TABLE "PUBLIC"."PARENT" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   "CODE" INTEGER,
+-- #out   PRIMARY KEY ("ID"),
+-- #out   UNIQUE ("CODE")
+-- #out );
+-- #out CREATE TABLE "PUBLIC"."CHILD" (
+-- #out   "B" INTEGER,
+-- #out   "D" INTEGER,
+-- #out   UNIQUE ("B"),
+-- #out   CONSTRAINT "CHILD_FOREIGN_KEY_2" FOREIGN KEY ("D") REFERENCES "PUBLIC"."PARENT" ("ID")
+-- #out );
 -- CONSTRAINT_NAME: CHILD_UNIQUE_1 TABLE_NAME: CHILD CONSTRAINT_TYPE: UNIQUE
 -- CONSTRAINT_NAME: CHILD_FOREIGN_KEY_2 TABLE_NAME: CHILD CONSTRAINT_TYPE: FOREIGN KEY
 -- CONSTRAINT_NAME: PARENT_PRIMARY_KEY TABLE_NAME: PARENT CONSTRAINT_TYPE: PRIMARY KEY

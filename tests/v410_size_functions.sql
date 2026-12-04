@@ -145,9 +145,9 @@ VALUES PARSE_SIZE('1 KiB', -1);
 CREATE TABLE t (b INTEGER, s VARCHAR(10));
 INSERT INTO t VALUES (1024, '1 KiB');
 SELECT FORMAT_SIZE(b), PARSE_SIZE(s) FROM t;
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags:
+-- #flags
 -- msg: INSERT 1
--- flags: V410-01, V410-02
+-- #flags V410-01, V410-02
 -- COL1: 1 kB COL2: 1024

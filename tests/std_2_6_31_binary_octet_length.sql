@@ -20,5 +20,5 @@ SELECT OCTET_LENGTH(a), OCTET_LENGTH(b), OCTET_LENGTH(c) FROM t;
 -- # An <octet length expression> of a BINARY LARGE OBJECT is Feature T047.
 /* flags */
 VALUES OCTET_LENGTH(CAST(X'0102' AS BLOB));
--- flags: F641, F661, T021, T045, T047
+-- #flags F641, F661, T021, T045, T047
 -- COL1: 2

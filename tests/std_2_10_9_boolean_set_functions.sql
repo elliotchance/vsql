@@ -101,13 +101,13 @@ SELECT TRUE = ANY (SELECT f FROM b);
 -- # 2), so they are flagged as T031.
 /* flags */
 SELECT EVERY(f), ANY(f), SOME(f) FROM b;
--- flags: T031
+-- #flags T031
 -- warning 01003: null value eliminated in set function
 -- COL1: FALSE COL2: TRUE COL3: TRUE
 
 /* flags */
 SELECT ANY(DISTINCT f) FROM b;
--- flags: T031
+-- #flags T031
 -- warning 01003: null value eliminated in set function
 -- COL1: TRUE
 

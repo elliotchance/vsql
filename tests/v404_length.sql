@@ -37,7 +37,7 @@ VALUES VSQL.LENGTH('abc');
 /* types */
 /* params 'abcde' */
 VALUES LENGTH(?);
--- sql: VALUES LENGTH('abcde')
+-- #params VALUES LENGTH('abcde')
 -- COL1: 5 (INTEGER)
 
 -- # A number isn't a string.
@@ -47,5 +47,5 @@ VALUES LENGTH(123);
 -- # The flagger.
 /* flags */
 SELECT LENGTH(s), LENGTH(b) FROM t WHERE id = 1;
--- flags: V404-10
+-- #flags V404-10
 -- COL1: 5 COL2: 2

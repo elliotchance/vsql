@@ -67,7 +67,7 @@ CREATE TABLE t1 (x INT);
 /* params 2 */
 EXPLAIN SELECT * FROM t1 WHERE x = ?;
 -- msg: CREATE TABLE 1
--- sql: EXPLAIN SELECT * FROM t1 WHERE x = 2.0e0
+-- #params EXPLAIN SELECT * FROM t1 WHERE x = 2.0e0
 -- EXPLAIN: TABLE ":memory:".PUBLIC.T1 (X INTEGER)
 -- EXPLAIN: WHERE X = 2
 -- EXPLAIN: EXPR (":memory:".PUBLIC.T1.X INTEGER)
@@ -206,7 +206,7 @@ EXPLAIN VALUES CAST(NULL AS INT);
 /* params 'abc' */
 /* extensions V001-01 */
 EXPLAIN VALUES CAST(? AS VARCHAR(5));
--- sql: EXPLAIN VALUES CAST('abc' AS VARCHAR(5))
+-- #params EXPLAIN VALUES CAST('abc' AS VARCHAR(5))
 -- EXPLAIN: VALUES (COL1 CHARACTER VARYING(5)) = ROW(CAST('abc' AS CHARACTER VARYING(5)))
 
 -- # A derived table is planned first, under its name, and is then read like a

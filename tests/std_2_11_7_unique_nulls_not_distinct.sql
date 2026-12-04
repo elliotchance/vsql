@@ -10,19 +10,19 @@ INSERT INTO t (a, b, c) VALUES (1, 2, NULL);
 INSERT INTO t (a, b, c) VALUES (NULL, NULL, NULL);
 INSERT INTO t (a, b, c) VALUES (NULL, NULL, 3);
 SELECT * FROM t;
--- flags: F292, F491, T591
+-- #flags F292, F491, T591
 -- msg: CREATE TABLE 1
--- flags:
+-- #flags
 -- msg: INSERT 1
--- flags:
+-- #flags
 -- error 23505: violates unique constraint: UNIQUE (A, B) on ":memory:".PUBLIC.T
--- flags:
+-- #flags
 -- msg: INSERT 1
--- flags:
+-- #flags
 -- msg: INSERT 1
--- flags:
+-- #flags
 -- error 23505: violates unique constraint: UNIQUE (A, B) on ":memory:".PUBLIC.T
--- flags:
+-- #flags
 -- A: 1 B: NULL C: NULL
 -- A: 1 B: 2 C: NULL
 -- A: NULL B: NULL C: NULL

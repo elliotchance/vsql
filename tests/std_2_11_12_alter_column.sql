@@ -170,12 +170,12 @@ SELECT * FROM t;
 -- msg: ALTER TABLE 1
 -- msg: ALTER TABLE 1
 -- msg: UPDATE 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "A" INTEGER DEFAULT 2 NOT NULL,
--- out:   "B" CHARACTER VARYING(10) DEFAULT 'it''s',
--- out:   "C" DATE
--- out: );
--- out: INSERT INTO "PUBLIC"."T" ("A", "B", "C") VALUES (1, 'x', DATE '2020-01-02');
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "A" INTEGER DEFAULT 2 NOT NULL,
+-- #out   "B" CHARACTER VARYING(10) DEFAULT 'it''s',
+-- #out   "C" DATE
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("A", "B", "C") VALUES (1, 'x', DATE '2020-01-02');
 -- msg: INSERT 1
 -- A: 1 B: x C: 2020-01-02
 -- A: 2 B: it's C: NULL

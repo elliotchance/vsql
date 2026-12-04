@@ -30,7 +30,7 @@ VALUES POSITION('é' IN 'aébé');
 -- # restricted by a Conformance Rule, so it's Core SQL (E021-11).
 /* flags */
 VALUES POSITION('b' IN 'aébé' USING OCTETS);
--- flags: F641, F661
+-- #flags F641, F661
 -- COL1: 4
 
 VALUES POSITION('b' IN 'aébé' USING CHARACTERS);

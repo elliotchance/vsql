@@ -126,5 +126,5 @@ SELECT * FROM t;
 -- # A DEFERRABLE NOT NULL needs F721.
 /* flags */
 CREATE TABLE t (x INT NOT NULL DEFERRABLE);
--- flags: F721
+-- #flags F721
 -- msg: CREATE TABLE 1

@@ -51,13 +51,13 @@ SELECT * FROM t;
 -- msg: ALTER TABLE 1
 -- msg: ALTER TABLE 1
 -- msg: UPDATE 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "X" INTEGER,
--- out:   "Y" INTEGER GENERATED ALWAYS AS (x * 10),
--- out:   "Z" CHARACTER VARYING(10)
--- out: );
--- out: INSERT INTO "PUBLIC"."T" ("X", "Z") VALUES (1, 'a');
--- out: INSERT INTO "PUBLIC"."T" ("X", "Z") VALUES (2, NULL);
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "X" INTEGER,
+-- #out   "Y" INTEGER GENERATED ALWAYS AS (x * 10),
+-- #out   "Z" CHARACTER VARYING(10)
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("X", "Z") VALUES (1, 'a');
+-- #out INSERT INTO "PUBLIC"."T" ("X", "Z") VALUES (2, NULL);
 -- msg: INSERT 1
 -- X: 1 Y: 10 Z: a
 -- X: 2 Y: 20 Z: NULL
@@ -74,11 +74,11 @@ SELECT * FROM t;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
 -- msg: ALTER TABLE 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "first name" CHARACTER VARYING(10),
--- out:   "Greeting" CHARACTER VARYING(13) GENERATED ALWAYS AS ('Hi ' || "first name") NOT NULL
--- out: );
--- out: INSERT INTO "PUBLIC"."T" ("first name") VALUES ('Bob');
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "first name" CHARACTER VARYING(10),
+-- #out   "Greeting" CHARACTER VARYING(13) GENERATED ALWAYS AS ('Hi ' || "first name") NOT NULL
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("first name") VALUES ('Bob');
 -- first name: Bob Greeting: Hi Bob
 
 -- # A generated column from the CREATE TABLE and one that was added, after a
@@ -95,11 +95,11 @@ SELECT * FROM t;
 -- msg: INSERT 1
 -- msg: ALTER TABLE 1
 -- msg: ALTER TABLE 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "X" INTEGER,
--- out:   "Z" INTEGER GENERATED ALWAYS AS (x * 2)
--- out: );
--- out: INSERT INTO "PUBLIC"."T" ("X") VALUES (2);
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "X" INTEGER,
+-- #out   "Z" INTEGER GENERATED ALWAYS AS (x * 2)
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("X") VALUES (2);
 -- msg: INSERT 1
 -- X: 2 Z: 4
 -- X: 5 Z: 10

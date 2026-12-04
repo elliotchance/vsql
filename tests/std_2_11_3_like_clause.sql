@@ -17,27 +17,27 @@ SELECT * FROM u;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
 -- msg: CREATE TABLE 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "ID" INTEGER GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647) NOT NULL,
--- out:   "A" NUMERIC(5, 2) DEFAULT 1.5 NOT NULL,
--- out:   "B" CHARACTER VARYING(20),
--- out:   "C" TIMESTAMP(3) WITH TIME ZONE,
--- out:   "D" INTEGER GENERATED ALWAYS AS (id + 1),
--- out:   PRIMARY KEY ("ID"),
--- out:   UNIQUE ("B"),
--- out:   CHECK (B <> '')
--- out: );
--- out: INSERT INTO "PUBLIC"."T" ("ID", "A", "B", "C") OVERRIDING SYSTEM VALUE VALUES (1, 2.50, 'x', NULL);
--- out: ALTER TABLE "PUBLIC"."T" ALTER COLUMN "ID" RESTART WITH 2;
--- out: CREATE TABLE "PUBLIC"."U" (
--- out:   "X" BOOLEAN,
--- out:   "ID" INTEGER NOT NULL,
--- out:   "A" NUMERIC(5, 2) NOT NULL,
--- out:   "B" CHARACTER VARYING(20),
--- out:   "C" TIMESTAMP(3) WITH TIME ZONE,
--- out:   "D" INTEGER,
--- out:   "Y" SMALLINT NOT NULL
--- out: );
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "ID" INTEGER GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647) NOT NULL,
+-- #out   "A" NUMERIC(5, 2) DEFAULT 1.5 NOT NULL,
+-- #out   "B" CHARACTER VARYING(20),
+-- #out   "C" TIMESTAMP(3) WITH TIME ZONE,
+-- #out   "D" INTEGER GENERATED ALWAYS AS (id + 1),
+-- #out   PRIMARY KEY ("ID"),
+-- #out   UNIQUE ("B"),
+-- #out   CHECK (B <> '')
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("ID", "A", "B", "C") OVERRIDING SYSTEM VALUE VALUES (1, 2.50, 'x', NULL);
+-- #out ALTER TABLE "PUBLIC"."T" ALTER COLUMN "ID" RESTART WITH 2;
+-- #out CREATE TABLE "PUBLIC"."U" (
+-- #out   "X" BOOLEAN,
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   "A" NUMERIC(5, 2) NOT NULL,
+-- #out   "B" CHARACTER VARYING(20),
+-- #out   "C" TIMESTAMP(3) WITH TIME ZONE,
+-- #out   "D" INTEGER,
+-- #out   "Y" SMALLINT NOT NULL
+-- #out );
 
 -- # The new table can have its own constraints on the copied columns.
 CREATE TABLE t (x INT, y INT);
@@ -121,9 +121,9 @@ CREATE TABLE IF NOT EXISTS t (LIKE nosuch);
 CREATE TABLE t (x INT);
 /* flags */
 CREATE TABLE u (LIKE t);
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags: T171
+-- #flags T171
 -- msg: CREATE TABLE 1
 
 -- # A <like clause> can copy a table that was made by an <as subquery clause>,

@@ -34,7 +34,7 @@ CREATE TABLE n2 (k INTEGER NOT NULL, s INTEGER);
 -- # side. A NULL doesn't match another NULL.
 /* flags */
 SELECT * FROM t NATURAL JOIN u;
--- flags: F405
+-- #flags F405
 -- X: 1 A: 10 B: 100
 
 SELECT * FROM t NATURAL INNER JOIN u;

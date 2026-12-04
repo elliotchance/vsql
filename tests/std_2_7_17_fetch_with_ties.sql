@@ -7,7 +7,7 @@ INSERT INTO t1 VALUES (1, 90, 'a'), (2, 80, 'b'), (3, 80, 'c'), (4, 70, 'd'), (5
 -- # needs F867 (Conformance Rules, 24).
 /* flags */
 SELECT id FROM t1 ORDER BY score DESC FETCH FIRST 2 ROWS WITH TIES;
--- flags: F857, F867
+-- #flags F857, F867
 -- ID: 1
 -- ID: 2
 -- ID: 3

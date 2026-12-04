@@ -95,16 +95,16 @@ SELECT d + i, i + d, d - i FROM t;
 /* types */
 /* params '1-02' '1 02:03:04' '26:00:00' */
 VALUES (DATE '2020-01-31' + ?, ? + TIMESTAMP '2020-01-31 00:00:00', TIME '23:00:00' - ?);
--- sql: VALUES (DATE '2020-01-31' + '1-02', '1 02:03:04' + TIMESTAMP '2020-01-31 00:00:00', TIME '23:00:00' - '26:00:00')
+-- #params VALUES (DATE '2020-01-31' + '1-02', '1 02:03:04' + TIMESTAMP '2020-01-31 00:00:00', TIME '23:00:00' - '26:00:00')
 -- COL1: 2021-03-31 (DATE) COL2: 2020-02-01T02:03:04.000000 (TIMESTAMP(6) WITHOUT TIME ZONE) COL3: 21:00:00.000000 (TIME(6) WITHOUT TIME ZONE)
 
 -- # Datetime arithmetic needs F052 (6.42, Conformance Rules, 1).
 /* flags */
 SELECT d + i FROM t;
 SELECT d - i FROM t;
--- flags: F052
+-- #flags F052
 -- COL1: NULL
 -- COL1: NULL
--- flags: F052
+-- #flags F052
 -- COL1: NULL
 -- COL1: NULL

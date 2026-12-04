@@ -10,7 +10,7 @@ INSERT INTO t (id, x, y) VALUES (1, 10, 100), (2, 20, 200);
 /* flags */
 /* extensions V002-01 V002-03 */
 CREATE INDEX IF NOT EXISTS t_x ON t (x);
--- flags: V002-01, V002-03
+-- #flags V002-01, V002-03
 -- msg: CREATE INDEX 1
 
 /* extensions V001-01 V002-01 V002-03 */
@@ -96,7 +96,7 @@ CREATE INDEX IF EXISTS t_x ON t (x);
 /* flags */
 /* extensions V002-01 V002-02 V002-03 */
 CREATE UNIQUE INDEX IF NOT EXISTS t_x ON t (x);
--- flags: V002-01, V002-02, V002-03
+-- #flags V002-01, V002-02, V002-03
 -- msg: CREATE INDEX 1
 
 /* extensions V002-01 V002-02 V002-03 */

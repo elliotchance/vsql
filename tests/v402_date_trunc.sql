@@ -132,5 +132,5 @@ SELECT COUNT(*) AS n FROM months WHERE m = DATE_TRUNC('month', DATE '2026-11-17'
 -- # VALUES.
 /* flags */
 VALUES DATE_TRUNC('month', DATE '2026-11-17');
--- flags: F641, F661, V402-20
+-- #flags F641, F661, V402-20
 -- COL1: 2026-11-01

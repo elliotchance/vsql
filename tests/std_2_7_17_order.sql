@@ -171,7 +171,7 @@ SELECT * FROM bar ORDER BY x;
 -- # aggregate function, unless it's a vsql extension.
 /* flags */
 SELECT y FROM foo ORDER BY y, UPPER(y) DESC;
--- flags:
+-- #flags
 -- Y: bar
 -- Y: hi
 -- Y: hi
@@ -180,7 +180,7 @@ SELECT y FROM foo ORDER BY y, UPPER(y) DESC;
 /* extensions V202-01 */
 /* flags */
 SELECT y FROM foo ORDER BY y, 1;
--- flags: V202-01
+-- #flags V202-01
 -- Y: bar
 -- Y: hi
 -- Y: hi
@@ -189,7 +189,7 @@ SELECT y FROM foo ORDER BY y, 1;
 /* extensions V202-01 */
 /* flags */
 VALUES 3, 1 ORDER BY 1;
--- flags: F641, F661, V202-01
+-- #flags F641, F661, V202-01
 -- COL1: 3
 -- COL1: 1
 
@@ -201,7 +201,7 @@ SELECT y FROM foo ORDER BY ?;
 /* extensions V202-02 */
 /* flags */
 SELECT y FROM foo ORDER BY (SELECT y FROM foo ORDER BY y FETCH FIRST 1 ROW ONLY);
--- flags: F850, F851, F857, F858, V202-02
+-- #flags F850, F851, F857, F858, V202-02
 -- Y: hi
 -- Y: there
 -- Y: hi
@@ -210,7 +210,7 @@ SELECT y FROM foo ORDER BY (SELECT y FROM foo ORDER BY y FETCH FIRST 1 ROW ONLY)
 /* extensions V202-01 V202-02 */
 /* flags */
 SELECT y FROM foo ORDER BY (SELECT 1 FROM foo FETCH FIRST 1 ROW ONLY), y;
--- flags: F857, F858, V202-01, V202-02
+-- #flags F857, F858, V202-01, V202-02
 -- Y: bar
 -- Y: hi
 -- Y: hi
@@ -219,7 +219,7 @@ SELECT y FROM foo ORDER BY (SELECT 1 FROM foo FETCH FIRST 1 ROW ONLY), y;
 /* extensions V202-02 */
 /* flags */
 SELECT y FROM foo ORDER BY y IN (SELECT y FROM foo);
--- flags: T031, V202-02
+-- #flags T031, V202-02
 -- Y: hi
 -- Y: there
 -- Y: hi
@@ -228,13 +228,13 @@ SELECT y FROM foo ORDER BY y IN (SELECT y FROM foo);
 /* extensions V202-01 V202-03 */
 /* flags */
 SELECT COUNT(*) FROM foo ORDER BY COUNT(*);
--- flags: V202-01, V202-03
+-- #flags V202-01, V202-03
 -- COL1: 4
 
 /* extensions V202-03 */
 /* flags */
 SELECT COUNT(y) FROM foo ORDER BY COUNT(y) + 1;
--- flags: F441, F868, V202-03
+-- #flags F441, F868, V202-03
 -- COL1: 4
 
 -- # A sort key can't be the name of more than one column of the result (#804).

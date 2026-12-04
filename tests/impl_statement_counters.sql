@@ -20,15 +20,15 @@ SELECT * FROM t2 ORDER BY c DESC FETCH FIRST 1 ROW ONLY;
 -- B: 2 C: 200
 -- B: 4 C: 400
 -- B: 5 C: 500
--- COUNTERS: rows_read=4
+-- #counters rows_read=4
 -- B: 2 C: 200
 -- B: 4 C: 400
 -- B: 5 C: 500
--- COUNTERS: rows_read=4 filtered_rows=4 kept_rows=3
+-- #counters rows_read=4 filtered_rows=4 kept_rows=3
 -- ID: 2 A: 20
--- COUNTERS: key_rows_read=1
+-- #counters key_rows_read=1
 -- B: 5 C: 500
--- COUNTERS: rows_read=4 sorted_rows=4
+-- #counters rows_read=4 sorted_rows=4
 
 -- # A join counts the pairs of rows it evaluated its condition for. With a key,
 -- # it reads only the rows of the inner side that can match.
@@ -38,9 +38,9 @@ SELECT * FROM t2 JOIN t1 ON id = b;
 VALUES 1;
 -- ID: 1 A: 10 B: 1 C: 100
 -- ID: 2 A: 20 B: 2 C: 200
--- COUNTERS: rows_read=7 join_pairs=12
+-- #counters rows_read=7 join_pairs=12
 -- B: 1 C: 100 ID: 1 A: 10
 -- B: 2 C: 200 ID: 2 A: 20
--- COUNTERS: rows_read=4 key_rows_read=2 join_pairs=2
+-- #counters rows_read=4 key_rows_read=2 join_pairs=2
 -- COL1: 1
--- COUNTERS:
+-- #counters

@@ -35,10 +35,10 @@ VALUES POSITION('a' IN X'01');
 -- # OBJECT.
 /* flags */
 VALUES POSITION(X'02' IN X'0102');
--- flags: F641, F661, T021
+-- #flags F641, F661, T021
 -- COL1: 2
 
 /* flags */
 VALUES POSITION(X'02' IN CAST(X'0102' AS BLOB));
--- flags: F641, F661, T021, T045, T047
+-- #flags F641, F661, T021, T045, T047
 -- COL1: 2

@@ -9,39 +9,39 @@ INSERT INTO t (x, y) VALUES (2, 'b');
 /* flags */
 /* extensions V201-01 */
 SELECT 1;
--- flags: V201-01
+-- #flags V201-01
 -- COL1: 1
 
 /* flags */
 /* extensions V201-01 */
 SELECT DISTINCT 1;
--- flags: V201-01
+-- #flags V201-01
 -- COL1: 1
 
 /* flags */
 /* extensions V201-01 */
 SELECT ALL 1;
--- flags: V201-01
+-- #flags V201-01
 -- COL1: 1
 
 /* include t */
 /* flags */
 SELECT 1 FROM t;
--- flags:
+-- #flags
 -- COL1: 1
 -- COL1: 1
 
 /* include t */
 /* flags */
 SELECT DISTINCT x FROM t;
--- flags:
+-- #flags
 -- X: 1
 -- X: 2
 
 /* include t */
 /* flags */
 SELECT * FROM t WHERE x = 1;
--- flags:
+-- #flags
 -- X: 1 Y: a
 
 -- # It returns the select list as one row, named and typed as usual.
@@ -297,6 +297,6 @@ DECLARE c CURSOR WITH HOLD FOR SELECT 1 FOR UPDATE;
 /* flags */
 /* extensions V201-01 */
 SELECT 1 AS "SELECT" UNION SELECT (SELECT 2);
--- flags: V201-01
+-- #flags V201-01
 -- SELECT: 1
 -- SELECT: 2

@@ -97,16 +97,16 @@ VALUES ROW((SELECT x, y FROM u WHERE id = 1), 2);
 -- # it's a row, which needs F262 (6.12, Conformance Rules, 1 and 2).
 /* flags */
 SELECT a FROM t WHERE (a, b) = (SELECT x, y FROM u WHERE id = 1);
--- flags: F641
+-- #flags F641
 -- A: 1
 
 /* flags */
 SELECT a FROM t WHERE a = (SELECT x FROM u WHERE id = 1);
--- flags:
+-- #flags
 -- A: 1
 
 /* flags */
 SELECT CASE (SELECT x, y FROM u WHERE id = 1) WHEN (SELECT x, y FROM u WHERE id = 1) THEN 'yes' END FROM u;
--- flags: F262, F641
+-- #flags F262, F641
 -- COL1: yes
 -- COL1: yes

@@ -143,15 +143,15 @@ CREATE TABLE t (a INT CONSTRAINT "a not null" NOT NULL CONSTRAINT t_unique_1 UNI
 /* in */
 SELECT constraint_name FROM information_schema.table_constraints;
 -- msg: CREATE TABLE 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "A" INTEGER CONSTRAINT "a not null" NOT NULL,
--- out:   "B" INTEGER NOT NULL,
--- out:   CONSTRAINT "PK" PRIMARY KEY ("B"),
--- out:   UNIQUE ("A"),
--- out:   CONSTRAINT "B_CHECK" CHECK (B > 0),
--- out:   CONSTRAINT "T_CHECK_1" CHECK (B > 1)
--- out: );
--- out: ALTER TABLE "PUBLIC"."T" ADD CONSTRAINT "FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."T" ("B");
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "A" INTEGER CONSTRAINT "a not null" NOT NULL,
+-- #out   "B" INTEGER NOT NULL,
+-- #out   CONSTRAINT "PK" PRIMARY KEY ("B"),
+-- #out   UNIQUE ("A"),
+-- #out   CONSTRAINT "B_CHECK" CHECK (B > 0),
+-- #out   CONSTRAINT "T_CHECK_1" CHECK (B > 1)
+-- #out );
+-- #out ALTER TABLE "PUBLIC"."T" ADD CONSTRAINT "FK" FOREIGN KEY ("A") REFERENCES "PUBLIC"."T" ("B");
 -- CONSTRAINT_NAME: PK
 -- CONSTRAINT_NAME: T_UNIQUE_1
 -- CONSTRAINT_NAME: FK

@@ -209,14 +209,14 @@ SELECT g FROM t GROUP BY g HAVING PRODUCT(x) > 6 ORDER BY PRODUCT(x);
 /* flags */
 /* extensions V202-03 */
 SELECT PRODUCT(x) FROM t ORDER BY PRODUCT(x);
--- flags: F868, V202-03, V405-02
+-- #flags F868, V202-03, V405-02
 -- warning 01003: null value eliminated in set function
 -- COL1: 90
 
 /* flags */
 /* extensions V202-03 */
 SELECT g FROM t GROUP BY g ORDER BY PRODUCT(DISTINCT x);
--- flags: F868, V202-03, V405-02
+-- #flags F868, V202-03, V405-02
 -- warning 01003: null value eliminated in set function
 -- G: 1
 -- G: 2
@@ -224,5 +224,5 @@ SELECT g FROM t GROUP BY g ORDER BY PRODUCT(DISTINCT x);
 /* flags */
 /* extensions V405-01 */
 SELECT MODE() WITHIN GROUP (ORDER BY x), PRODUCT(x) FROM t WHERE g = 1;
--- flags: V405-01, V405-02
+-- #flags V405-01, V405-02
 -- COL1: 1 COL2: 9

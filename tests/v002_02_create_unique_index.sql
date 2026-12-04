@@ -9,7 +9,7 @@ INSERT INTO t (id, u, x) VALUES (1, 10, 'a'), (2, 20, 'b'), (3, NULL, 'b'), (4, 
 /* extensions V002-01 V002-02 */
 /* flags */
 CREATE UNIQUE INDEX t_u ON t (u);
--- flags: V002-01, V002-02
+-- #flags V002-01, V002-02
 -- msg: CREATE INDEX 1
 
 -- # The index can't be created when two rows have the same values, but NULLs

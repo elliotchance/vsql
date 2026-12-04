@@ -39,5 +39,5 @@ VALUES X'01' ILIKE X'01';
 -- # An <octet like predicate> is Feature T022.
 /* flags */
 VALUES X'01' LIKE X'25';
--- flags: F281, F641, F661, T021, T022
+-- #flags F281, F641, F661, T021, T022
 -- COL1: TRUE

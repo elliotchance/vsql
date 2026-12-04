@@ -8,7 +8,7 @@ INSERT INTO t (id, x, y) VALUES (1, 10, 100), (2, 20, 200);
 /* flags */
 /* extensions V003-01 V003-02 */
 DROP INDEX IF EXISTS t_x;
--- flags: V003-01, V003-02
+-- #flags V003-01, V003-02
 -- msg: DROP INDEX 0
 
 /* extensions V002-01 V003-01 V003-02 */

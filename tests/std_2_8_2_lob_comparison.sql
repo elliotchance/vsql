@@ -23,10 +23,10 @@ SELECT a.c = b.c, a.b = b.b, a.c = 'abc' FROM t a, t b;
 
 /* flags */
 VALUES CAST('abc' AS CLOB) = 'abc';
--- flags: F641, F661, T042, T046
+-- #flags F641, F661, T042, T046
 -- COL1: TRUE
 
 /* flags */
 VALUES NULLIF(CAST(X'01' AS BLOB), X'02');
--- flags: F641, F661, T021, T042, T045
+-- #flags F641, F661, T021, T042, T045
 -- COL1: 01

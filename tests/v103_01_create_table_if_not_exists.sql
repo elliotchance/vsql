@@ -241,35 +241,35 @@ CREATE TABLE IF NOT EXISTS foo.t (y INT);
 -- msg: CREATE SCHEMA 1
 -- msg: CREATE TABLE 1
 -- msg: CREATE SEQUENCE 1
--- out: CREATE SCHEMA "FOO";
--- out: CREATE SEQUENCE "FOO"."S" START WITH 1;
--- out: CREATE TABLE "FOO"."T" (
--- out:   "X" INTEGER
--- out: );
+-- #out CREATE SCHEMA "FOO";
+-- #out CREATE SEQUENCE "FOO"."S" START WITH 1;
+-- #out CREATE TABLE "FOO"."T" (
+-- #out   "X" INTEGER
+-- #out );
 -- TABLE_SCHEMA: FOO TABLE_NAME: T
 -- msg: CREATE TABLE 0
--- out: CREATE SCHEMA "FOO";
--- out: CREATE SEQUENCE "FOO"."S" START WITH 1;
--- out: CREATE TABLE "FOO"."T" (
--- out:   "X" INTEGER
--- out: );
+-- #out CREATE SCHEMA "FOO";
+-- #out CREATE SEQUENCE "FOO"."S" START WITH 1;
+-- #out CREATE TABLE "FOO"."T" (
+-- #out   "X" INTEGER
+-- #out );
 
 -- # Flagging: only the form that's used, and not the standard forms.
 
 /* flags */
 CREATE TABLE t (x INT);
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
 
 /* flags */
 /* extensions V103-01 */
 CREATE TABLE IF NOT EXISTS t (x INT);
--- flags: V103-01
+-- #flags V103-01
 -- msg: CREATE TABLE 1
 
 /* flags */
 CREATE TABLE if (x INT);
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
 
 -- # IF NOT EXISTS also works on a table or sequence in CREATE SCHEMA: the

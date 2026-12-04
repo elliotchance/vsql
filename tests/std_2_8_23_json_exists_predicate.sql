@@ -18,7 +18,7 @@ SELECT id FROM t WHERE NOT JSON_EXISTS(j, 'lax $.tags');
 -- # JSON_EXISTS needs Feature T821.
 /* flags */
 SELECT * FROM (VALUES 1) AS t (x) WHERE JSON_EXISTS(JSON('1'), 'lax $');
--- flags: F591, F641, F661, T801, T821
+-- #flags F591, F641, F661, T801, T821
 -- X: 1
 
 -- # A NULL is UNKNOWN (General Rules, 1).
@@ -42,7 +42,7 @@ VALUES (JSON_EXISTS(JSON('"a"'), 'lax $ * 2'), JSON_EXISTS(JSON('"a"'), 'lax $ *
 
 /* flags */
 SELECT * FROM (VALUES 1) AS t (x) WHERE JSON_EXISTS(JSON('"a"'), 'lax $' ERROR ON ERROR);
--- flags: F591, F641, F661, T801, T821, T825
+-- #flags F591, F641, F661, T801, T821, T825
 -- X: 1
 
 VALUES JSON_EXISTS(JSON('"a"'), 'lax $ * 2' ERROR ON ERROR);
@@ -54,7 +54,7 @@ VALUES JSON_EXISTS(JSON('"a"'), 'lax $' ERROR ON EMPTY);
 -- # A dynamic parameter is a JSON.
 /* params NULL JSON */
 VALUES JSON_EXISTS(?, 'lax $.a');
--- sql: VALUES JSON_EXISTS(CAST(NULL AS JSON), 'lax $.a')
+-- #params VALUES JSON_EXISTS(CAST(NULL AS JSON), 'lax $.a')
 -- COL1: UNKNOWN
 
 -- # vsql can't know which member of an object it finds when more than one

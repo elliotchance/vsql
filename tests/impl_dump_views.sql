@@ -9,12 +9,12 @@ SELECT * FROM v;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 2
 -- msg: CREATE VIEW 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "X" INTEGER
--- out: );
--- out: INSERT INTO "PUBLIC"."T" ("X") VALUES (1);
--- out: INSERT INTO "PUBLIC"."T" ("X") VALUES (2);
--- out: CREATE VIEW "PUBLIC"."V" ("Y") AS SELECT x * 10 FROM t /* tens */ WHERE x > 1;
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "X" INTEGER
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("X") VALUES (1);
+-- #out INSERT INTO "PUBLIC"."T" ("X") VALUES (2);
+-- #out CREATE VIEW "PUBLIC"."V" ("Y") AS SELECT x * 10 FROM t /* tens */ WHERE x > 1;
 -- Y: 20
 
 -- # A view comes after the views that it reads, otherwise they're in the order
@@ -28,9 +28,9 @@ SELECT * FROM a;
 -- msg: CREATE VIEW 1
 -- msg: CREATE VIEW 1
 -- msg: CREATE VIEW 1
--- out: CREATE VIEW "PUBLIC"."C" ("X") AS SELECT 1 AS x FROM (VALUES 0) AS t;
--- out: CREATE VIEW "PUBLIC"."b" ("X") AS SELECT x + 1 AS x FROM c;
--- out: CREATE VIEW "PUBLIC"."A" ("X") AS SELECT x + 1 AS x FROM "b";
+-- #out CREATE VIEW "PUBLIC"."C" ("X") AS SELECT 1 AS x FROM (VALUES 0) AS t;
+-- #out CREATE VIEW "PUBLIC"."b" ("X") AS SELECT x + 1 AS x FROM c;
+-- #out CREATE VIEW "PUBLIC"."A" ("X") AS SELECT x + 1 AS x FROM "b";
 -- X: 3
 
 -- # A name in a query that's the same as another view only changes the order.
@@ -42,8 +42,8 @@ CREATE VIEW p AS SELECT 2 AS q FROM (VALUES 0) AS t;
 SELECT * FROM p, q;
 -- msg: CREATE VIEW 1
 -- msg: CREATE VIEW 1
--- out: CREATE VIEW "PUBLIC"."P" ("Q") AS SELECT 2 AS q FROM (VALUES 0) AS t;
--- out: CREATE VIEW "PUBLIC"."Q" ("P") AS SELECT 1 AS p FROM (VALUES 0) AS t;
+-- #out CREATE VIEW "PUBLIC"."P" ("Q") AS SELECT 2 AS q FROM (VALUES 0) AS t;
+-- #out CREATE VIEW "PUBLIC"."Q" ("P") AS SELECT 1 AS p FROM (VALUES 0) AS t;
 -- Q: 2 P: 1
 
 -- # A view in another schema still reads the tables of its own schema.
@@ -58,12 +58,12 @@ SELECT * FROM s.v;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
 -- msg: CREATE VIEW 1
--- out: CREATE SCHEMA "S";
--- out: CREATE TABLE "S"."T" (
--- out:   "X" INTEGER
--- out: );
--- out: INSERT INTO "S"."T" ("X") VALUES (5);
--- out: CREATE VIEW "S"."V" ("X") AS SELECT x FROM t;
+-- #out CREATE SCHEMA "S";
+-- #out CREATE TABLE "S"."T" (
+-- #out   "X" INTEGER
+-- #out );
+-- #out INSERT INTO "S"."T" ("X") VALUES (5);
+-- #out CREATE VIEW "S"."V" ("X") AS SELECT x FROM t;
 -- X: 5
 
 -- # A view comes after the foreign keys that are added at the end.
@@ -76,13 +76,13 @@ SELECT * FROM v;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 2
 -- msg: CREATE VIEW 1
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   "PARENT" INTEGER,
--- out:   PRIMARY KEY ("ID")
--- out: );
--- out: INSERT INTO "PUBLIC"."T" ("ID", "PARENT") VALUES (1, NULL);
--- out: INSERT INTO "PUBLIC"."T" ("ID", "PARENT") VALUES (2, 1);
--- out: ALTER TABLE "PUBLIC"."T" ADD CONSTRAINT "FK" FOREIGN KEY ("PARENT") REFERENCES "PUBLIC"."T" ("ID");
--- out: CREATE VIEW "PUBLIC"."V" ("ID", "PARENT") AS SELECT * FROM t WHERE parent IS NOT NULL;
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   "PARENT" INTEGER,
+-- #out   PRIMARY KEY ("ID")
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("ID", "PARENT") VALUES (1, NULL);
+-- #out INSERT INTO "PUBLIC"."T" ("ID", "PARENT") VALUES (2, 1);
+-- #out ALTER TABLE "PUBLIC"."T" ADD CONSTRAINT "FK" FOREIGN KEY ("PARENT") REFERENCES "PUBLIC"."T" ("ID");
+-- #out CREATE VIEW "PUBLIC"."V" ("ID", "PARENT") AS SELECT * FROM t WHERE parent IS NOT NULL;
 -- ID: 2 PARENT: 1

@@ -22,5 +22,5 @@ SELECT ABS(x) FROM t;
 -- # An interval value function needs F052 (6.45, Conformance Rules, 1).
 /* flags */
 VALUES ABS(INTERVAL '-1' DAY);
--- flags: F052, F641, F661, T441
+-- #flags F052, F641, F661, T441
 -- COL1: 1

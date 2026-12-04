@@ -87,16 +87,16 @@ COMMIT ROW;
 /* extensions V115-01 */
 START TRANSACTION;
 COMMIT TRANSACTION;
--- flags: T241
+-- #flags T241
 -- msg: START TRANSACTION
--- flags: V115-01
+-- #flags V115-01
 -- msg: COMMIT
 
 /* flags */
 /* extensions V115-02 */
 START TRANSACTION;
 END;
--- flags: T241
+-- #flags T241
 -- msg: START TRANSACTION
--- flags: V115-02
+-- #flags V115-02
 -- msg: COMMIT

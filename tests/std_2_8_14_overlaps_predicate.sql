@@ -111,7 +111,7 @@ EXPLAIN SELECT id FROM bookings WHERE (starts, ends) OVERLAPS (DATE '2020-01-04'
 /* include bookings */
 /* flags */
 SELECT id FROM bookings WHERE (starts, ends) OVERLAPS (DATE '2020-01-04', DATE '2020-01-06');
--- flags: F053, F641
+-- #flags F053, F641
 -- ID: 1
 -- ID: 2
 
@@ -164,6 +164,6 @@ VALUES (DATE '2020-01-01', DATE '2020-01-10') OVERLAPS (DATE '2020-01-01', TIME 
 /* include bookings */
 /* params '2020-01-04' '2020-01-06' */
 SELECT id FROM bookings WHERE (?, ?) OVERLAPS (starts, ends);
--- sql: SELECT id FROM bookings WHERE ('2020-01-04', '2020-01-06') OVERLAPS (starts, ends)
+-- #params SELECT id FROM bookings WHERE ('2020-01-04', '2020-01-06') OVERLAPS (starts, ends)
 -- ID: 1
 -- ID: 2

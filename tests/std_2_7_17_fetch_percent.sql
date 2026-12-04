@@ -7,7 +7,7 @@ CREATE TABLE t2 (x INT);
 -- # (General Rules, 7.b.ii). It needs F866 (Conformance Rules, 23).
 /* flags */
 SELECT * FROM t1 FETCH FIRST 20 PERCENT ROWS ONLY;
--- flags: F857, F866
+-- #flags F857, F866
 -- X: 1
 -- X: 2
 

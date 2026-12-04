@@ -233,9 +233,9 @@ SELECT * FROM t;
 /* flags */
 CREATE TABLE t (a SMALLINT);
 ALTER TABLE t ALTER COLUMN a SET DATA TYPE INTEGER;
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags: F382, F387
+-- #flags F382, F387
 -- msg: ALTER TABLE 1
 
 -- # A column that's used by a view can't change its type (Syntax Rules, 9),

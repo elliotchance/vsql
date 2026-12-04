@@ -16,16 +16,16 @@ VALUES SUBSTRING('hello' FROM 1 + 1);
 
 /* params 2e0 */
 VALUES SUBSTRING('hello' FROM ?);
--- sql: VALUES SUBSTRING('hello' FROM 2.0e0)
+-- #params VALUES SUBSTRING('hello' FROM 2.0e0)
 -- COL1: ello
 
 -- # The value of a dynamic parameter is cast to a whole number.
 /* params 2.5 */
 VALUES SUBSTRING('hello' FROM ?);
--- sql: VALUES SUBSTRING('hello' FROM 2.5e0)
+-- #params VALUES SUBSTRING('hello' FROM 2.5e0)
 -- COL1: ello
 
 /* params 2.5e0 */
 VALUES SUBSTRING('hello' FROM 1 FOR ?);
--- sql: VALUES SUBSTRING('hello' FROM 1 FOR 2.5e0)
+-- #params VALUES SUBSTRING('hello' FROM 1 FOR 2.5e0)
 -- COL1: he

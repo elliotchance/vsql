@@ -7,7 +7,7 @@ INSERT INTO t (x, y) VALUES (1, NULL), (1, NULL), (NULL, NULL), (NULL, NULL), (2
 -- # another NULL (F292, Conformance Rules, 2 and General Rules, 2.b and 2.c).
 /* flags */
 VALUES ROW(UNIQUE NULLS DISTINCT (SELECT x, y FROM t), UNIQUE NULLS NOT DISTINCT (SELECT x, y FROM t));
--- flags: F291, F292, F641, F661, T031, T051
+-- #flags F291, F292, F641, F661, T031, T051
 -- COL1: TRUE COL2: FALSE
 
 -- # Rows that are all NULL are duplicates too.

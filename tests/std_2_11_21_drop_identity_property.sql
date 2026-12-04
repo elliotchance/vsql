@@ -89,21 +89,21 @@ SELECT * FROM foo;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
 -- msg: ALTER TABLE 1
--- out: CREATE TABLE "PUBLIC"."FOO" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   "X" INTEGER
--- out: );
--- out: INSERT INTO "PUBLIC"."FOO" ("ID", "X") VALUES (1, 1);
+-- #out CREATE TABLE "PUBLIC"."FOO" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   "X" INTEGER
+-- #out );
+-- #out INSERT INTO "PUBLIC"."FOO" ("ID", "X") VALUES (1, 1);
 -- ID: 1 X: 1
 
 -- # DROP IDENTITY needs F384 (Conformance Rules, 1), as well as F387 for ALTER
 -- # COLUMN.
 /* flags */
 CREATE TABLE foo (id INT GENERATED ALWAYS AS IDENTITY);
--- flags: T174
+-- #flags T174
 -- msg: CREATE TABLE 1
 
 /* flags */
 ALTER TABLE foo ALTER COLUMN id DROP IDENTITY;
--- flags: F384, F387
+-- #flags F384, F387
 -- error 42P01: no such table: ":memory:".PUBLIC.FOO

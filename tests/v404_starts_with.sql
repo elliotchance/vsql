@@ -64,7 +64,7 @@ VALUES ENDS_WITH('a', 1);
 /* types */
 /* params 'rep' */
 SELECT STARTS_WITH(s, ?) FROM t WHERE id = 1;
--- sql: SELECT STARTS_WITH(s, 'rep') FROM t WHERE id = 1
+-- #params SELECT STARTS_WITH(s, 'rep') FROM t WHERE id = 1
 -- COL1: TRUE (BOOLEAN)
 
 -- # They're routines of the VSQL schema.
@@ -74,5 +74,5 @@ VALUES ROW(VSQL.STARTS_WITH('abc', 'a'), VSQL.ENDS_WITH('abc', 'c'));
 -- # The flagger. T021 is for the binary strings.
 /* flags */
 SELECT STARTS_WITH(s, p), ENDS_WITH(b, X'03') FROM t WHERE id = 1;
--- flags: T021, V404-12, V404-13
+-- #flags T021, V404-12, V404-13
 -- COL1: TRUE COL2: TRUE

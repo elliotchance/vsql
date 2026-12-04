@@ -82,5 +82,5 @@ SELECT asinh, acosh, atanh FROM asinh;
 -- # The flagger.
 /* flags */
 SELECT ASINH(d), ACOSH(x), ATANH(d) FROM t WHERE x > 0;
--- flags: V403-27, V403-28, V403-29
+-- #flags V403-27, V403-28, V403-29
 -- COL1: 0.48121182506e0 COL2: 1.316957896925e0 COL3: 0.549306144334e0

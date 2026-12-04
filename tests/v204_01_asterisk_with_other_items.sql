@@ -16,21 +16,21 @@ INSERT INTO u (x, z) VALUES (3, 'q');
 /* flags */
 /* extensions V204-01 */
 SELECT *, x * 2 AS d FROM t;
--- flags: V204-01
+-- #flags V204-01
 -- X: 1 Y: a D: 2
 -- X: 2 Y: b D: 4
 
 /* include t */
 /* flags */
 SELECT * FROM t;
--- flags:
+-- #flags
 -- X: 1 Y: a
 -- X: 2 Y: b
 
 /* include t */
 /* flags */
 SELECT t.*, x * 2 AS d FROM t;
--- flags:
+-- #flags
 -- X: 1 Y: a D: 2
 -- X: 2 Y: b D: 4
 

@@ -45,7 +45,7 @@ VALUES VSQL."TRANSLATE"('abc', 'b', 'x');
 /* types */
 /* params 'abc' */
 VALUES TRANSLATE(?, 'b', 'x');
--- sql: VALUES TRANSLATE('abc', 'b', 'x')
+-- #params VALUES TRANSLATE('abc', 'b', 'x')
 -- COL1: axc (CHARACTER VARYING(10485760))
 
 -- # A number isn't a string.
@@ -63,5 +63,5 @@ VALUES TRANSLATE('abc' USING x);
 -- # The flagger.
 /* flags */
 SELECT TRANSLATE(s, '-', '+') FROM t WHERE id = 1;
--- flags: V404-18
+-- #flags V404-18
 -- COL1: a+b_c

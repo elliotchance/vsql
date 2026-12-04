@@ -269,10 +269,10 @@ SELECT repeat, split_part FROM repeat;
 -- # The flagger.
 /* flags */
 SELECT REPLACE(s, 'apple', 'pear') FROM t WHERE id = 1;
--- flags: V404-02
+-- #flags V404-02
 -- COL1: red pear
 
 /* flags */
 SELECT REPEAT(s, 2), INITCAP(s), CHR(n + 63), UNICODE(s), SPLIT_PART(s, ',', 2) FROM w;
--- flags: V404-03, V404-04, V404-05, V404-06, V404-07
+-- #flags V404-03, V404-04, V404-05, V404-06, V404-07
 -- COL1: a,b,ca,b,c COL2: A,B,C COL3: A COL4: 97 COL5: b

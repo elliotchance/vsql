@@ -56,27 +56,27 @@ CREATE TABLE t (x INT UNIQUE INITIALLY IMMEDIATE DEFERRABLE, y INT REFERENCES p 
 /* out */
 -- msg: CREATE TABLE 1
 -- msg: CREATE TABLE 1
--- out: CREATE TABLE "PUBLIC"."P" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   PRIMARY KEY ("ID")
--- out: );
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "X" INTEGER,
--- out:   "Y" INTEGER,
--- out:   "Z" INTEGER,
--- out:   UNIQUE ("X") INITIALLY IMMEDIATE DEFERRABLE,
--- out:   FOREIGN KEY ("Y") REFERENCES "PUBLIC"."P" ("ID") DEFERRABLE,
--- out:   CHECK (Z > 0) NOT DEFERRABLE INITIALLY IMMEDIATE
--- out: );
--- out: CREATE TABLE "PUBLIC"."P" (
--- out:   "ID" INTEGER NOT NULL,
--- out:   PRIMARY KEY ("ID")
--- out: );
--- out: CREATE TABLE "PUBLIC"."T" (
--- out:   "X" INTEGER,
--- out:   "Y" INTEGER,
--- out:   "Z" INTEGER,
--- out:   UNIQUE ("X") INITIALLY IMMEDIATE DEFERRABLE,
--- out:   FOREIGN KEY ("Y") REFERENCES "PUBLIC"."P" ("ID") DEFERRABLE,
--- out:   CHECK (Z > 0) NOT DEFERRABLE INITIALLY IMMEDIATE
--- out: );
+-- #out CREATE TABLE "PUBLIC"."P" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   PRIMARY KEY ("ID")
+-- #out );
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "X" INTEGER,
+-- #out   "Y" INTEGER,
+-- #out   "Z" INTEGER,
+-- #out   UNIQUE ("X") INITIALLY IMMEDIATE DEFERRABLE,
+-- #out   FOREIGN KEY ("Y") REFERENCES "PUBLIC"."P" ("ID") DEFERRABLE,
+-- #out   CHECK (Z > 0) NOT DEFERRABLE INITIALLY IMMEDIATE
+-- #out );
+-- #out CREATE TABLE "PUBLIC"."P" (
+-- #out   "ID" INTEGER NOT NULL,
+-- #out   PRIMARY KEY ("ID")
+-- #out );
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "X" INTEGER,
+-- #out   "Y" INTEGER,
+-- #out   "Z" INTEGER,
+-- #out   UNIQUE ("X") INITIALLY IMMEDIATE DEFERRABLE,
+-- #out   FOREIGN KEY ("Y") REFERENCES "PUBLIC"."P" ("ID") DEFERRABLE,
+-- #out   CHECK (Z > 0) NOT DEFERRABLE INITIALLY IMMEDIATE
+-- #out );

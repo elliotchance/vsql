@@ -69,7 +69,7 @@ INSERT INTO t (a) VALUES (NULL);
 /* flags */
 CREATE TABLE t (a INT);
 ALTER TABLE t ALTER COLUMN a SET NOT NULL;
--- flags:
+-- #flags
 -- msg: CREATE TABLE 1
--- flags: F383, F387
+-- #flags F383, F387
 -- msg: ALTER TABLE 1

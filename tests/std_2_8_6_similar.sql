@@ -1,7 +1,7 @@
 -- # SIMILAR TO is kept when it's shown.
 /* extensions V001-01 */
 EXPLAIN VALUES 'a' SIMILAR TO 'a';
--- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW('a' SIMILAR TO 'a')
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW('a' SIMILAR TO 'a')
 
 -- # The whole string must match, including its case. _ and % are the same
 -- # as in LIKE.

@@ -37,8 +37,8 @@ SELECT bar.*, foo.*, x FROM foo JOIN bar ON TRUE;
 
 /* extensions V001-01 */
 EXPLAIN SELECT foo.*, 1 FROM foo;
--- EXPLAIN: TABLE ":memory:".PUBLIC.FOO (X INTEGER, Y INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.FOO.X INTEGER, ":memory:".PUBLIC.FOO.Y INTEGER, COL3 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of FOO
+-- STEP: 2 DESCRIPTION: Calculate X, Y, COL3 from step 1
 
 -- # The table of a qualified asterisk must be in the FROM clause (Syntax Rules,
 -- # 8.f.vii).

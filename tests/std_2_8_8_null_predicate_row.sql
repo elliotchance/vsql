@@ -79,9 +79,9 @@ SELECT (count(x), max(y)) IS NOT NULL FROM foo;
 CREATE TABLE foo (x INT);
 EXPLAIN SELECT * FROM foo WHERE (x, x + 1) IS NOT NULL;
 -- msg: CREATE TABLE 1
--- EXPLAIN: TABLE ":memory:".PUBLIC.FOO (X INTEGER)
--- EXPLAIN: WHERE ROW(X, X + 1) IS NOT NULL
--- EXPLAIN: EXPR (":memory:".PUBLIC.FOO.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of FOO
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ROW(X, X + 1) IS NOT NULL
+-- STEP: 3 DESCRIPTION: Calculate X from step 2
 
 -- # A field must be a value expression, so a bare NULL or DEFAULT isn't
 -- # allowed, and its columns must exist.

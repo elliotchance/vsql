@@ -16,15 +16,15 @@ SELECT * FROM pk1;
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM pk1 WHERE id = 2;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.PK1 (ID INTEGER NOT NULL) RANGE ID = 2
--- EXPLAIN: EXPR (":memory:".PUBLIC.PK1.ID INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read PK1 by its primary key where ID = 2
+-- STEP: 2 DESCRIPTION: Calculate ID from step 1
 
 SELECT * FROM pk1 WHERE id = 2;
 -- ID: 2
 
 /* extensions V001-03 */
 EXPLAIN UPDATE pk1 SET id = 5 WHERE id = 2;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.PK1 (ID INTEGER NOT NULL) RANGE ID = 2
+-- STEP: 1 DESCRIPTION: Read PK1 by its primary key where ID = 2
 
 UPDATE pk1 SET id = 5 WHERE id = 2;
 SELECT * FROM pk1 WHERE id = 2;
@@ -289,8 +289,8 @@ SELECT * FROM pk2 WHERE a = 1;
 -- msg: INSERT 1
 -- msg: INSERT 1
 -- msg: INSERT 1
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.PK2 (B INTEGER NOT NULL, A INTEGER NOT NULL) RANGE A = 1
--- EXPLAIN: EXPR (":memory:".PUBLIC.PK2.B INTEGER NOT NULL, ":memory:".PUBLIC.PK2.A INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read PK2 by its primary key where A = 1
+-- STEP: 2 DESCRIPTION: Calculate B, A from step 1
 -- B: 1 A: 1
 -- B: 2 A: 1
 

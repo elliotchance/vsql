@@ -27,8 +27,8 @@ SELECT x FROM t WHERE NOW() > TIMESTAMP '2000-01-01 00:00:00+00:00';
 
 /* extensions V001-01 V402-01 */
 EXPLAIN SELECT NOW() FROM t;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER)
--- EXPLAIN: EXPR (COL1 TIMESTAMP(6) WITH TIME ZONE)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate COL1 from step 1
 
 -- # It's a function, not a datetime value function, so it can't be a DEFAULT.
 CREATE TABLE d (x INT, c TIMESTAMP(6) WITH TIME ZONE DEFAULT NOW());

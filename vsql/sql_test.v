@@ -998,6 +998,13 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 	mut expected := at + test.expected.trim_space()
 	actual_trim := at + actual.trim_space()
 
+	// SQL_TEST_REWRITE is a directory: each test whose output is different
+	// writes its output there, for scripts/rewrite-sql-tests.py.
+	rewrite_dir := os.getenv('SQL_TEST_REWRITE')
+	if rewrite_dir != '' && expected != actual_trim {
+		name := '${test.file_name.replace('/', '_')}@${test.line_number}'
+		os.write_file('${rewrite_dir}/${name}', actual.trim_space()) or {}
+	}
 	assert expected == actual_trim
 	// Each "--" line of the test is an assertion that the output must match.
 	if test.expected.trim_space() != '' {

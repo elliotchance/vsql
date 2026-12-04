@@ -9,57 +9,55 @@ INSERT INTO b (id, y) VALUES (2, 20);
 -- # PRIMARY KEY column and a column renamed by a correlation name.
 /* extensions V001-01 */
 EXPLAIN SELECT id, x FROM a;
--- EXPLAIN: TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: EXPR (ID INTEGER NOT NULL, X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Calculate ID, X from step 1
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM a;
--- EXPLAIN: TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Calculate ID, X from step 1
 
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, public.a.id AS q FROM a;
--- EXPLAIN: TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: EXPR (P INTEGER NOT NULL, Q INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Calculate P, Q from step 1
 
 CREATE TABLE pk (id INT PRIMARY KEY);
 /* extensions V001-01 */
 EXPLAIN SELECT id FROM pk;
 -- msg: CREATE TABLE 1
--- EXPLAIN: TABLE ":memory:".PUBLIC.PK (ID INTEGER NOT NULL)
--- EXPLAIN: EXPR (ID INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read all of PK
+-- STEP: 2 DESCRIPTION: Calculate ID from step 1
 
 /* extensions V001-01 */
 EXPLAIN SELECT d.i FROM a AS d (i, j);
--- EXPLAIN: D:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: TABLE D (I INTEGER NOT NULL, J INTEGER)
--- EXPLAIN: EXPR (I INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as D
+-- STEP: 3 DESCRIPTION: Calculate I from step 2
 
 -- # Any other expression can be NULL, even one that never is, because vsql
 -- # doesn't have T101 (Syntax Rules, 21). A column in parentheses isn't just a
 -- # column reference.
 /* extensions V001-01 */
 EXPLAIN SELECT id + 1, (id), 1, COALESCE(id, 1) FROM a;
--- EXPLAIN: TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: EXPR (COL1 INTEGER, COL2 INTEGER, COL3 INTEGER, COL4 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Calculate COL1, COL2, COL3, COL4 from step 1
 
 -- # A grouping column and a column of a derived table stay NOT NULL, but
 -- # COUNT(*) is another expression.
 /* extensions V001-01 */
 EXPLAIN SELECT id, COUNT(*) FROM a GROUP BY id;
--- EXPLAIN: TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: ORDER BY ID ASC
--- EXPLAIN: GROUP BY (":memory:".PUBLIC.A.ID INTEGER NOT NULL, COUNT(*) INTEGER)
--- EXPLAIN: EXPR (ID INTEGER NOT NULL, COL2 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Sort the rows of step 1 by ID ASC
+-- STEP: 3 DESCRIPTION: Group the rows of step 2 into ID, COUNT(*)
+-- STEP: 4 DESCRIPTION: Calculate ID, COL2 from step 3
 
 /* extensions V001-01 */
 EXPLAIN SELECT i, x FROM (SELECT id AS i, x FROM a) AS d;
--- EXPLAIN: D:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN:   EXPR (I INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: TABLE D (I INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: EXPR (I INTEGER NOT NULL, X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Calculate I, X from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as D
+-- STEP: 4 DESCRIPTION: Calculate I, X from step 3
 
 -- # A scalar subquery is NULL when it has no rows, so it can be NULL even when
 -- # its column can't. A column of a UNION ALL can be NULL too, since vsql
@@ -68,18 +66,16 @@ CREATE TABLE c (id INT NOT NULL);
 /* extensions V001-01 */
 EXPLAIN SELECT (SELECT a.id FROM c) FROM a;
 -- msg: CREATE TABLE 1
--- EXPLAIN: TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: EXPR (COL1 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Calculate COL1 from step 1
 
 /* extensions V001-01 */
 EXPLAIN SELECT id FROM a UNION ALL SELECT id FROM b;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN:   EXPR (ID INTEGER NOT NULL)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN:   EXPR (ID INTEGER NOT NULL)
--- EXPLAIN: UNION ALL (ID INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Calculate ID from step 1
+-- STEP: 3 DESCRIPTION: Read all of B
+-- STEP: 4 DESCRIPTION: Calculate ID from step 3
+-- STEP: 5 DESCRIPTION: UNION ALL of step 2 and step 4
 
 -- # An INNER JOIN keeps NOT NULL. An outer join keeps it only on the side that
 -- # it preserves, since the other side is NULL for a row without a match, and
@@ -88,108 +84,83 @@ EXPLAIN SELECT id FROM a UNION ALL SELECT id FROM b;
 -- # the preserved side is vsql's own rule (7.10, Syntax Rules, 15.c).
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, b.id AS q, y FROM a INNER JOIN b ON a.id = b.id;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN: INNER JOIN ON A.ID = B.ID (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER NOT NULL, ":memory:".PUBLIC.B.Y INTEGER)
--- EXPLAIN: EXPR (P INTEGER NOT NULL, Q INTEGER NOT NULL, Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on A.ID = B.ID
+-- STEP: 4 DESCRIPTION: Calculate P, Q, Y from step 3
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM a LEFT JOIN b ON a.id = b.id;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN: LEFT JOIN ON A.ID = B.ID (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.Y INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on A.ID = B.ID
+-- STEP: 4 DESCRIPTION: Calculate ID, X, ID, Y from step 3
 
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, b.id AS q FROM a LEFT JOIN b ON a.id = b.id;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN: LEFT JOIN ON A.ID = B.ID (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.Y INTEGER)
--- EXPLAIN: EXPR (P INTEGER NOT NULL, Q INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on A.ID = B.ID
+-- STEP: 4 DESCRIPTION: Calculate P, Q from step 3
 
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, b.* FROM a RIGHT JOIN b ON a.id = b.id;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN: RIGHT JOIN ON A.ID = B.ID (":memory:".PUBLIC.A.ID INTEGER, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER NOT NULL, ":memory:".PUBLIC.B.Y INTEGER)
--- EXPLAIN: EXPR (P INTEGER, ":memory:".PUBLIC.B.ID INTEGER NOT NULL, ":memory:".PUBLIC.B.Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: RIGHT join step 1 to step 2 on A.ID = B.ID
+-- STEP: 4 DESCRIPTION: Calculate P, ID, Y from step 3
 
 CREATE TABLE c (id INT NOT NULL);
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, b.id AS q, c.id AS r FROM a LEFT JOIN b ON a.id = b.id INNER JOIN c ON a.id = c.id;
 -- msg: CREATE TABLE 1
--- EXPLAIN: $1:
--- EXPLAIN:   $1:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN:   $2:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN:   LEFT JOIN ON A.ID = B.ID (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.Y INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.C (ID INTEGER NOT NULL)
--- EXPLAIN: INNER JOIN ON A.ID = C.ID (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.Y INTEGER, ":memory:".PUBLIC.C.ID INTEGER NOT NULL)
--- EXPLAIN: EXPR (P INTEGER NOT NULL, Q INTEGER, R INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on A.ID = B.ID
+-- STEP: 4 DESCRIPTION: Read all of C
+-- STEP: 5 DESCRIPTION: INNER join step 3 to step 4 on A.ID = C.ID
+-- STEP: 6 DESCRIPTION: Calculate P, Q, R from step 5
 
 CREATE TABLE c (id INT NOT NULL);
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, b.id AS q, c.id AS r FROM a INNER JOIN b ON a.id = b.id RIGHT JOIN c ON a.id = c.id;
 -- msg: CREATE TABLE 1
--- EXPLAIN: $1:
--- EXPLAIN:   $1:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN:   $2:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN:   INNER JOIN ON A.ID = B.ID (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER NOT NULL, ":memory:".PUBLIC.B.Y INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.C (ID INTEGER NOT NULL)
--- EXPLAIN: RIGHT JOIN ON A.ID = C.ID (":memory:".PUBLIC.A.ID INTEGER, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.Y INTEGER, ":memory:".PUBLIC.C.ID INTEGER NOT NULL)
--- EXPLAIN: EXPR (P INTEGER, Q INTEGER, R INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on A.ID = B.ID
+-- STEP: 4 DESCRIPTION: Read all of C
+-- STEP: 5 DESCRIPTION: RIGHT join step 3 to step 4 on A.ID = C.ID
+-- STEP: 6 DESCRIPTION: Calculate P, Q, R from step 5
 
 CREATE TABLE c (id INT NOT NULL);
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, b.id AS q, c.id AS r FROM a LEFT JOIN (b INNER JOIN c ON b.id = c.id) ON a.id = b.id;
 -- msg: CREATE TABLE 1
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   $1:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN:   $2:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.C (ID INTEGER NOT NULL)
--- EXPLAIN:   INNER JOIN ON B.ID = C.ID (":memory:".PUBLIC.B.ID INTEGER NOT NULL, ":memory:".PUBLIC.B.Y INTEGER, ":memory:".PUBLIC.C.ID INTEGER NOT NULL)
--- EXPLAIN: LEFT JOIN ON A.ID = B.ID (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.Y INTEGER, ":memory:".PUBLIC.C.ID INTEGER)
--- EXPLAIN: EXPR (P INTEGER NOT NULL, Q INTEGER, R INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: Read all of C
+-- STEP: 4 DESCRIPTION: INNER join step 2 to step 3 on B.ID = C.ID
+-- STEP: 5 DESCRIPTION: LEFT join step 1 to step 4 on A.ID = B.ID
+-- STEP: 6 DESCRIPTION: Calculate P, Q, R from step 5
 
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, d.i FROM a LEFT JOIN (SELECT id AS i FROM b) AS d ON a.id = d.i;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   D:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN:     EXPR (I INTEGER NOT NULL)
--- EXPLAIN:   TABLE D (I INTEGER NOT NULL)
--- EXPLAIN: LEFT JOIN ON A.ID = D.I (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, D.I INTEGER)
--- EXPLAIN: EXPR (P INTEGER NOT NULL, I INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: Calculate I from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as D
+-- STEP: 5 DESCRIPTION: LEFT join step 1 to step 4 on A.ID = D.I
+-- STEP: 6 DESCRIPTION: Calculate P, I from step 5
 
 /* extensions V001-01 */
 EXPLAIN SELECT a.id AS p, b.id AS q FROM a LEFT JOIN b ON a.id = b.id WHERE a.id > 0 ORDER BY a.id;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN:   WHERE A.ID > 0
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN: LEFT JOIN ON A.ID = B.ID (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.Y INTEGER)
--- EXPLAIN: WHERE A.ID > 0
--- EXPLAIN: ORDER BY A.ID ASC
--- EXPLAIN: EXPR (P INTEGER NOT NULL, Q INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where A.ID > 0
+-- STEP: 3 DESCRIPTION: Read all of B
+-- STEP: 4 DESCRIPTION: LEFT join step 2 to step 3 on A.ID = B.ID
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where A.ID > 0
+-- STEP: 6 DESCRIPTION: Sort the rows of step 5 by A.ID ASC
+-- STEP: 7 DESCRIPTION: Calculate P, Q from step 6
 
 -- # The NULLs that an outer join puts in a NOT NULL column.
 SELECT a.id AS p, b.id AS q FROM a LEFT JOIN b ON a.id = b.id;

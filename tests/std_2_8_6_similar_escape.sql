@@ -1,11 +1,11 @@
 -- # ESCAPE is kept when it's shown.
 /* extensions V001-01 */
 EXPLAIN VALUES 'a%' SIMILAR TO 'a!%' ESCAPE '!';
--- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW('a%' SIMILAR TO 'a!%' ESCAPE '!')
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW('a%' SIMILAR TO 'a!%' ESCAPE '!')
 
 /* extensions V001-01 */
 EXPLAIN VALUES 'a%' NOT SIMILAR TO 'a!%' ESCAPE '!';
--- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW('a%' NOT SIMILAR TO 'a!%' ESCAPE '!')
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW('a%' NOT SIMILAR TO 'a!%' ESCAPE '!')
 
 -- # The escape character makes the next special character match only itself.
 VALUES 'a%' SIMILAR TO 'a!%' ESCAPE '!';

@@ -8,10 +8,9 @@ EXPLAIN CREATE SEQUENCE seq1;
 CREATE SEQUENCE seq1;
 EXPLAIN SELECT NEXT VALUE FOR seq1 FROM (VALUES 1) AS t;
 -- msg: CREATE SEQUENCE 1
--- EXPLAIN: T:
--- EXPLAIN:   VALUES (COL1 INTEGER) = ROW(1)
--- EXPLAIN: TABLE T (COL1 INTEGER)
--- EXPLAIN: EXPR (COL1 BIGINT)
+-- STEP: 1 DESCRIPTION: VALUES (COL1 INTEGER) = ROW(1)
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as T
+-- STEP: 3 DESCRIPTION: Calculate COL1 from step 2
 
 -- # By default a sequence starts at 1 and goes up by 1, and each NEXT VALUE FOR
 -- # returns the next value.

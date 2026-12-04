@@ -14,13 +14,55 @@ Syntax
 
   EXPLAIN <statement>
 
-Each line of the plan is a row with a single ``EXPLAIN`` column. The format of
-the plan is meant for people to read, and may change between versions.
+The plan is a list of steps, in the order that they run. A step that uses the
+rows of an earlier step names it by its number, so a join or a subquery is
+still one list.
+
+The ``EXPLAIN`` statement is a shorthand for a query of the
+:ref:`EXPLAIN table function <functions-diagnostics:EXPLAIN>`, which has all of the
+columns of the plan (see `Output`_):
+
+.. code-block:: sql
+
+   SELECT step, description
+   FROM EXPLAIN('<statement>')
+   ORDER BY step
 
 With ``vsql cli -autocommit=false``, ``EXPLAIN`` starts an SQL-transaction
 like the statement it explains would, so it uses up a ``SET TRANSACTION``.
 Otherwise (with autocommit, the default) it doesn't, because the statement isn't
 run, so the ``SET TRANSACTION`` is still used by the next statement.
+
+Output
+------
+
+Each step of the plan is a row with these columns. The ``EXPLAIN`` statement
+shows only ``STEP`` and ``DESCRIPTION``. The descriptions are meant for people
+to read, and may change between versions. The other columns have a fixed
+meaning, so programs can read them:
+
+- ``STEP INTEGER``: the number of the step, in the order that they run.
+- ``OPERATOR VARCHAR``: what the step does, such as ``SCAN`` (every row of a
+  table), ``PK_RANGE``, ``INDEX_RANGE``, ``FILTER``, ``PROJECT``, ``SORT``,
+  ``LIMIT``, ``AGGREGATE``, ``DISTINCT``, ``NL_JOIN`` or ``INDEX_NL_JOIN``.
+- ``INPUT_1 INTEGER`` and ``INPUT_2 INTEGER``: the steps whose rows it uses, or
+  ``NULL``.
+- ``JOIN_TYPE VARCHAR``: ``INNER``, ``LEFT``, ``RIGHT`` or ``FULL`` for a join.
+- ``OBJECT_NAME VARCHAR``: the table or index that it reads.
+- ``PREDICATE VARCHAR``: its condition, as SQL.
+- ``BLOCKING BOOLEAN``: ``TRUE`` when it must have all of its input rows before
+  it can give a row, such as a sort.
+- ``DESCRIPTION VARCHAR``: the description that the ``EXPLAIN`` statement
+  shows.
+
+.. code-block:: sql
+
+   SELECT step, operator, input_1, object_name
+   FROM EXPLAIN('SELECT name FROM products WHERE price > 10 ORDER BY name');
+   -- STEP: 1 OPERATOR: INDEX_RANGE INPUT_1: NULL OBJECT_NAME: ":memory:".PUBLIC.PRODUCTS_PRICE
+   -- STEP: 2 OPERATOR: FILTER INPUT_1: 1 OBJECT_NAME: NULL
+   -- STEP: 3 OPERATOR: SORT INPUT_1: 2 OBJECT_NAME: NULL
+   -- STEP: 4 OPERATOR: PROJECT INPUT_1: 3 OBJECT_NAME: NULL
 
 Examples
 --------
@@ -36,7 +78,8 @@ These examples use this table:
      PRIMARY KEY (product_id)
    );
 
-A ``TABLE`` reads every row of the table:
+Without a key that the ``WHERE`` clause can use, every row of the table is
+read:
 
 .. code-block:: sql
 
@@ -44,11 +87,11 @@ A ``TABLE`` reads every row of the table:
    WHERE price > 10
    ORDER BY name
    FETCH FIRST 2 ROWS ONLY;
-   -- EXPLAIN: TABLE ":memory:".PUBLIC.PRODUCTS (PRODUCT_ID INTEGER NOT NULL, NAME CHARACTER VARYING(50), PRICE NUMERIC(10, 2))
-   -- EXPLAIN: WHERE PRICE > 10
-   -- EXPLAIN: ORDER BY NAME ASC
-   -- EXPLAIN: FETCH FIRST 2 ROWS ONLY
-   -- EXPLAIN: EXPR (NAME CHARACTER VARYING(50))
+   -- STEP: 1 DESCRIPTION: Read all of PRODUCTS
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where PRICE > 10
+   -- STEP: 3 DESCRIPTION: Sort the rows of step 2 by NAME ASC
+   -- STEP: 4 DESCRIPTION: Keep FETCH FIRST 2 ROWS ONLY of step 3
+   -- STEP: 5 DESCRIPTION: Calculate NAME from step 4
 
 A ``PRIMARY KEY`` only reads the rows in a range of the key. It's used when
 the ``WHERE`` clause compares columns of the key with a value that's the same for
@@ -68,8 +111,8 @@ they're always applied again:
 
    EXPLAIN DELETE FROM products
    WHERE product_id >= 100 AND product_id < 200 AND price > 10;
-   -- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.PRODUCTS (PRODUCT_ID INTEGER NOT NULL, NAME CHARACTER VARYING(50), PRICE NUMERIC(10, 2)) RANGE PRODUCT_ID >= 100 AND PRODUCT_ID < 200
-   -- EXPLAIN: WHERE PRODUCT_ID < 200 AND PRICE > 10
+   -- STEP: 1 DESCRIPTION: Read PRODUCTS by its primary key where PRODUCT_ID >= 100 AND PRODUCT_ID < 200
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where PRODUCT_ID < 200 AND PRICE > 10
 
 An ``INDEX`` (see :doc:`create-index`) is used in the same way, for its columns.
 It reads the range of the index, then the row of each entry, in the order of the
@@ -80,18 +123,18 @@ index:
    CREATE INDEX products_price ON products (price);
    EXPLAIN SELECT name FROM products
    WHERE price BETWEEN 10 AND 20;
-   -- EXPLAIN: INDEX ":memory:".PUBLIC.PRODUCTS_PRICE ON ":memory:".PUBLIC.PRODUCTS (PRODUCT_ID INTEGER NOT NULL, NAME CHARACTER VARYING(50), PRICE NUMERIC(10, 2)) RANGE PRICE >= 10 AND PRICE <= 20
-   -- EXPLAIN: WHERE PRICE BETWEEN 10 AND 20
-   -- EXPLAIN: EXPR (NAME CHARACTER VARYING(50))
+   -- STEP: 1 DESCRIPTION: Read PRODUCTS by index PRODUCTS_PRICE where PRICE >= 10 AND PRICE <= 20
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where PRICE BETWEEN 10 AND 20
+   -- STEP: 3 DESCRIPTION: Calculate NAME from step 2
 
 When the ``PRIMARY KEY`` or more than one index could be used, the one with the
 most leading columns compared with ``=`` (and then a range of the next column)
 is used. The ``PRIMARY KEY`` is used when they're the same, then the index
 that's first by name.
 
-There's no ``ORDER BY`` in the plan when the rows are already read in that
-order, so they don't need to be sorted. A ``TABLE`` is read in the order of the
-``PRIMARY KEY``, and an ``INDEX`` in the order of the index. This works when the
+There's no sort step in the plan when the rows are already read in that order.
+A table is read in the order of its ``PRIMARY KEY``, and an index in the order
+of the index. This works when the
 query reads one table (without a correlation name, ``GROUP BY`` or aggregate
 function) and each sort key is a column of the table, in the same order and
 direction as the leading columns of the key. A column that the ``WHERE`` clause
@@ -105,9 +148,9 @@ read instead of the table:
    EXPLAIN SELECT name FROM products
    ORDER BY price DESC, name
    FETCH FIRST 2 ROWS ONLY;
-   -- EXPLAIN: INDEX ":memory:".PUBLIC.PRODUCTS_PRICE_NAME ON ":memory:".PUBLIC.PRODUCTS (PRODUCT_ID INTEGER NOT NULL, NAME CHARACTER VARYING(50), PRICE NUMERIC(10, 2))
-   -- EXPLAIN: FETCH FIRST 2 ROWS ONLY
-   -- EXPLAIN: EXPR (NAME CHARACTER VARYING(50))
+   -- STEP: 1 DESCRIPTION: Read PRODUCTS by index PRODUCTS_PRICE_NAME
+   -- STEP: 2 DESCRIPTION: Keep FETCH FIRST 2 ROWS ONLY of step 1
+   -- STEP: 3 DESCRIPTION: Calculate NAME from step 2
 
 A join reads every row of one side (the left side, or the right side of a
 ``RIGHT JOIN``) and, for each of them, the rows of the other side that can match
@@ -122,12 +165,10 @@ rows:
    CREATE TABLE orders (order_id INT PRIMARY KEY, product_id INT, quantity INT);
    EXPLAIN SELECT name, quantity FROM orders
    JOIN products ON products.product_id = orders.product_id;
-   -- EXPLAIN: $1:
-   -- EXPLAIN:   TABLE ":memory:".PUBLIC.ORDERS (ORDER_ID INTEGER NOT NULL, PRODUCT_ID INTEGER, QUANTITY INTEGER)
-   -- EXPLAIN: $2:
-   -- EXPLAIN:   PRIMARY KEY ":memory:".PUBLIC.PRODUCTS (PRODUCT_ID INTEGER NOT NULL, NAME CHARACTER VARYING(50), PRICE NUMERIC(10, 2)) RANGE PRODUCTS.PRODUCT_ID = ORDERS.PRODUCT_ID
-   -- EXPLAIN: INNER JOIN ON PRODUCTS.PRODUCT_ID = ORDERS.PRODUCT_ID (":memory:".PUBLIC.ORDERS.ORDER_ID INTEGER NOT NULL, ":memory:".PUBLIC.ORDERS.PRODUCT_ID INTEGER, ":memory:".PUBLIC.ORDERS.QUANTITY INTEGER, ":memory:".PUBLIC.PRODUCTS.PRODUCT_ID INTEGER NOT NULL, ":memory:".PUBLIC.PRODUCTS.NAME CHARACTER VARYING(50), ":memory:".PUBLIC.PRODUCTS.PRICE NUMERIC(10, 2))
-   -- EXPLAIN: EXPR (NAME CHARACTER VARYING(50), QUANTITY INTEGER)
+   -- STEP: 1 DESCRIPTION: Read all of ORDERS
+   -- STEP: 2 DESCRIPTION: Read PRODUCTS by its primary key where PRODUCTS.PRODUCT_ID = ORDERS.PRODUCT_ID
+   -- STEP: 3 DESCRIPTION: INNER join each row of step 1 to the rows of PRODUCTS found by its primary key where PRODUCTS.PRODUCT_ID = ORDERS.PRODUCT_ID
+   -- STEP: 4 DESCRIPTION: Calculate NAME, QUANTITY from step 3
 
 A row of the first side with a ``NULL`` in one of those values can't match any
 row, so none are read for it.

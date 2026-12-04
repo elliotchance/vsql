@@ -176,9 +176,9 @@ CREATE TABLE t2 (x INT);
 /* extensions V001-01 */
 EXPLAIN SELECT x, (SELECT MAX(x) FROM t2) FROM t1 WHERE y = (SELECT y FROM t1 WHERE x = 1);
 -- msg: CREATE TABLE 1
--- EXPLAIN: TABLE ":memory:".PUBLIC.T1 (X INTEGER, Y CHARACTER VARYING(10))
--- EXPLAIN: WHERE Y = (SELECT Y FROM T1 WHERE X = 1)
--- EXPLAIN: EXPR (X INTEGER, COL2 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = (SELECT Y FROM T1 WHERE X = 1)
+-- STEP: 3 DESCRIPTION: Calculate X, COL2 from step 2
 
 -- # Parentheses around a subquery don't change it, and the parser has to find
 -- # out whether each one is part of the subquery or the expression.

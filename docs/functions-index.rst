@@ -218,6 +218,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`EXP <functions-exponent-and-logarithm:EXP>`
      - *e* raised to a power
      - Exponent and Logarithm
+   * - :ref:`EXPLAIN <functions-diagnostics:EXPLAIN>`
+     - The plan of a statement
+     - Diagnostics
    * - :ref:`EXTRACT <functions-date-and-time:EXTRACT>`
      - One field of a datetime
      - Date and Time

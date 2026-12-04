@@ -81,7 +81,7 @@ SELECT COUNT(*) IS DISTINCT FROM 0, 0 IS NOT DISTINCT FROM MAX(x) FROM t;
 -- # The predicate is kept when it's shown.
 /* extensions V001-01 */
 EXPLAIN VALUES ROW(1 IS DISTINCT FROM 2, (1, 2) IS NOT DISTINCT FROM (1, 2));
--- EXPLAIN: VALUES (COL1 BOOLEAN, COL2 BOOLEAN) = ROW(1 IS DISTINCT FROM 2, ROW(1, 2) IS NOT DISTINCT FROM ROW(1, 2))
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN, COL2 BOOLEAN) = ROW(1 IS DISTINCT FROM 2, ROW(1, 2) IS NOT DISTINCT FROM ROW(1, 2))
 
 -- # The rows must have the same degree (Syntax Rules, 1), and the respective
 -- # fields must be comparable (Syntax Rules, 3).

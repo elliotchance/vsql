@@ -126,10 +126,10 @@ SELECT DISTINCT a FROM t WHERE c > 2;
 -- # DISTINCT happens before ORDER BY.
 /* extensions V001-01 */
 EXPLAIN SELECT DISTINCT a FROM t ORDER BY a;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (A INTEGER, B CHARACTER VARYING(10), C DOUBLE PRECISION)
--- EXPLAIN: DISTINCT
--- EXPLAIN: ORDER BY A ASC
--- EXPLAIN: EXPR (A INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Remove the duplicate rows of step 1
+-- STEP: 3 DESCRIPTION: Sort the rows of step 2 by A ASC
+-- STEP: 4 DESCRIPTION: Calculate A from step 3
 
 -- # With GROUP BY, DISTINCT removes duplicates from the grouped rows, so only
 -- # the different counts are left. ORDER BY can't use a grouping column that

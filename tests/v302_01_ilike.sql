@@ -7,11 +7,11 @@ INSERT INTO t (x, y) VALUES ('Ab', 'aB');
 -- # EXPLAIN shows ILIKE as it was written, including NOT and ESCAPE.
 /* extensions V001-01 V302-01 */
 EXPLAIN VALUES 'a' ILIKE 'A';
--- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW('a' ILIKE 'A')
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW('a' ILIKE 'A')
 
 /* extensions V001-01 V302-01 */
 EXPLAIN VALUES 'a%' NOT ILIKE 'A!%' ESCAPE '!';
--- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW('a%' NOT ILIKE 'A!%' ESCAPE '!')
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW('a%' NOT ILIKE 'A!%' ESCAPE '!')
 
 -- # Letters match whatever their case, but otherwise it's the same as LIKE:
 -- # the whole value has to match, and a trailing space isn't ignored.

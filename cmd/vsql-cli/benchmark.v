@@ -57,44 +57,44 @@ fn (mut b Benchmark) setup() ! {
 	// The tables are in their own schema, so that the benchmark can run on an
 	// existing database and not change its other tables. If the schema already
 	// exists, CREATE SCHEMA fails (the benchmark does not use the old tables).
-	b.conn.query('CREATE SCHEMA tpc_b') or {
+	b.exec('CREATE SCHEMA tpc_b') or {
 		return error('${err.msg()} (use DROP SCHEMA tpc_b CASCADE to remove it and its tables)')
 	}
-	b.conn.query('CREATE TABLE tpc_b.accounts ( aid INT, abalance INT, PRIMARY KEY ( aid ) ) ')!
+	b.exec('CREATE TABLE tpc_b.accounts ( aid INT, abalance INT, PRIMARY KEY ( aid ) ) ')!
 
 	// Each transaction inserts setup_batch_rows accounts, not one row, because
 	// a commit waits until the file is written. On Windows, this takes
 	// approximately 5 ms, so one commit for each row made the setup take 9
 	// minutes.
 	mut t := vsql.start_timer()
-	b.conn.query('START TRANSACTION')!
+	b.exec('START TRANSACTION')!
 	for aid in 1 .. b.account_rows + 1 {
-		b.conn.query('INSERT INTO tpc_b.accounts (aid, abalance) VALUES (${aid}, 0)')!
+		b.exec('INSERT INTO tpc_b.accounts (aid, abalance) VALUES (${aid}, 0)')!
 		if aid % setup_batch_rows == 0 {
-			b.conn.query('COMMIT')!
-			b.conn.query('START TRANSACTION')!
+			b.exec('COMMIT')!
+			b.exec('START TRANSACTION')!
 		}
 		if aid % 100 == 0 {
 			b.sample_memory()
 		}
 	}
-	b.conn.query('COMMIT')!
+	b.exec('COMMIT')!
 	b.sample_memory()
 	println('')
 	println('# tpc-b-setup')
 	print_rate('insert', b.account_rows, 'rows', t.elapsed())
 
-	b.conn.query('CREATE TABLE tpc_b.tellers ( tid INT, tbalance INT, PRIMARY KEY ( tid ) ) ')!
+	b.exec('CREATE TABLE tpc_b.tellers ( tid INT, tbalance INT, PRIMARY KEY ( tid ) ) ')!
 	for tid in 1 .. b.teller_rows + 1 {
-		b.conn.query('INSERT INTO tpc_b.tellers (tid, tbalance) VALUES (${tid}, 0)')!
+		b.exec('INSERT INTO tpc_b.tellers (tid, tbalance) VALUES (${tid}, 0)')!
 	}
 
-	b.conn.query('CREATE TABLE tpc_b.branches ( bid INT, bbalance INT, PRIMARY KEY ( bid ) ) ')!
+	b.exec('CREATE TABLE tpc_b.branches ( bid INT, bbalance INT, PRIMARY KEY ( bid ) ) ')!
 	for bid in 1 .. b.branch_rows + 1 {
-		b.conn.query('INSERT INTO tpc_b.branches (bid, bbalance) VALUES (${bid}, 0)')!
+		b.exec('INSERT INTO tpc_b.branches (bid, bbalance) VALUES (${bid}, 0)')!
 	}
 
-	b.conn.query('CREATE TABLE tpc_b.history ( tid INT, bid INT, aid INT, delta INT, mtime TIMESTAMP ) ')!
+	b.exec('CREATE TABLE tpc_b.history ( tid INT, bid INT, aid INT, delta INT, mtime TIMESTAMP ) ')!
 }
 
 // read_size sets the number of rows of each table from a database that the
@@ -103,6 +103,7 @@ fn (mut b Benchmark) read_size() ! {
 	mut result := b.conn.query('SELECT COUNT(*) FROM tpc_b.branches')!
 	row := result.next() or { return error('TPC_B.BRANCHES has no rows') }
 	size := row.get_int('COL1')!
+	result.free()
 	if size < 1 {
 		return error('TPC_B.BRANCHES has no rows, run -suite tpc-b-setup first')
 	}
@@ -118,7 +119,7 @@ fn (mut b Benchmark) read_size() ! {
 fn (mut b Benchmark) oltp() ! {
 	mut t := vsql.start_timer()
 
-	b.conn.query('SELECT abalance FROM tpc_b.accounts WHERE abalance = 0')!
+	b.exec('SELECT abalance FROM tpc_b.accounts WHERE abalance = 0')!
 	b.sample_memory()
 	println('')
 	println('# tpc-b-oltp')
@@ -133,7 +134,7 @@ fn (mut b Benchmark) oltp() ! {
 			if vsql.sqlstate_from_int(err.code()) != '40001' {
 				return err
 			}
-			b.conn.query('ROLLBACK') or {}
+			b.exec('ROLLBACK') or {}
 			committed = false
 		}
 		if committed {
@@ -202,7 +203,9 @@ fn (mut b Benchmark) check() ! {
 fn (mut b Benchmark) query_value(query string) !string {
 	mut result := b.conn.query(query)!
 	row := result.next() or { return error('no rows from: ${query}') }
-	return row.get_string('COL1')!
+	value := row.get_string('COL1')!.clone()
+	result.free()
+	return value
 }
 
 // print_peak_memory prints the most memory the process used, see sample_memory.
@@ -248,22 +251,30 @@ fn (mut b Benchmark) run_transaction() ! {
 	delta := b.random(-5000, 5000)
 
 	if b.isolation_level == '' {
-		b.conn.query('START TRANSACTION')!
+		b.exec('START TRANSACTION')!
 	} else {
-		b.conn.query('START TRANSACTION ISOLATION LEVEL ${b.isolation_level}')!
+		b.exec('START TRANSACTION ISOLATION LEVEL ${b.isolation_level}')!
 	}
 
-	b.conn.query('UPDATE tpc_b.accounts SET abalance = abalance + ${delta} WHERE aid = ${aid}')!
-	b.conn.query('SELECT abalance FROM tpc_b.accounts WHERE aid = ${aid}')!
-	b.conn.query('UPDATE tpc_b.tellers SET tbalance = tbalance + ${delta} WHERE tid = ${tid}')!
-	b.conn.query('UPDATE tpc_b.branches SET bbalance = bbalance + ${delta} WHERE bid = ${bid}')!
+	b.exec('UPDATE tpc_b.accounts SET abalance = abalance + ${delta} WHERE aid = ${aid}')!
+	b.exec('SELECT abalance FROM tpc_b.accounts WHERE aid = ${aid}')!
+	b.exec('UPDATE tpc_b.tellers SET tbalance = tbalance + ${delta} WHERE tid = ${tid}')!
+	b.exec('UPDATE tpc_b.branches SET bbalance = bbalance + ${delta} WHERE bid = ${bid}')!
 
-	b.conn.query('INSERT INTO tpc_b.history (tid, bid, aid, delta, mtime) VALUES (${tid}, ${bid}, ${aid}, ${delta}, CURRENT_TIMESTAMP)')!
+	b.exec('INSERT INTO tpc_b.history (tid, bid, aid, delta, mtime) VALUES (${tid}, ${bid}, ${aid}, ${delta}, CURRENT_TIMESTAMP)')!
 
-	b.conn.query('COMMIT')!
+	b.exec('COMMIT')!
 }
 
 // random returns a number from min to max (min and max are possible).
 fn (b Benchmark) random(min int, max int) int {
 	return (rand.int31() % (max - min + 1)) + min
+}
+
+// exec runs a statement when the benchmark does not use its result, and frees
+// the result. With -d vsql_arena, a result keeps its arena until vsql frees it
+// (see Result.free).
+fn (mut b Benchmark) exec(sql_stmt string) ! {
+	mut result := b.conn.query(sql_stmt)!
+	result.free()
 }

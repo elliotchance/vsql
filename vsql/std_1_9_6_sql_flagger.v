@@ -1,5 +1,10 @@
 module vsql
 
+// Each function in this file is manualfree. The flagger only reads the
+// statement, but -autofree frees the parts of the statement that the flagger
+// copies into variables (there is no small repro yet). The flagger runs only
+// when you enable it.
+
 import arrays
 
 // ISO/IEC 9075-1:2023, 9.6, SQL flagger
@@ -619,6 +624,7 @@ fn (mut p Parser) flag_simple_case(operand RowValueConstructorPredicand, whens [
 // two kinds can have up to 18 characters. The body of a <regular identifier>
 // is an <identifier start> and fewer than 18 <identifier part>s. A doubled
 // quote in a <delimited identifier> is one <delimited identifier part>.
+@[manualfree]
 fn is_long_identifier(identifier string) bool {
 	body := if identifier.starts_with('"') {
 		identifier[1..identifier.len - 1].replace('""', '"')
@@ -643,6 +649,7 @@ fn is_long_identifier(identifier string) bool {
 // a descriptor name), because it is not a token of the SQL language.
 //
 // ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 1 and 2
+@[manualfree]
 fn name_features(names []string) []string {
 	return if names.any(is_long_identifier(it)) { ['F391'] } else { []string{} }
 }
@@ -778,6 +785,7 @@ fn (mut p Parser) flag_mod_argument(e NumericValueExpression) {
 	p.flag_if(numeric_has_non_integer_literal(e), vsql_mod_not_integer)
 }
 
+@[manualfree]
 fn numeric_has_non_integer_literal(e NumericValueExpression) bool {
 	if n := e.n {
 		if numeric_has_non_integer_literal(n) {
@@ -788,6 +796,7 @@ fn numeric_has_non_integer_literal(e NumericValueExpression) bool {
 	return term_has_non_integer_literal(e.term)
 }
 
+@[manualfree]
 fn term_has_non_integer_literal(e Term) bool {
 	if term := e.term {
 		if term_has_non_integer_literal(term) {
@@ -798,6 +807,7 @@ fn term_has_non_integer_literal(e Term) bool {
 	return primary_has_non_integer_literal(e.factor)
 }
 
+@[manualfree]
 fn primary_has_non_integer_literal(e NumericPrimary) bool {
 	if e is SignedValueExpressionPrimary {
 		return primary_has_non_integer_literal(*e.e)
@@ -817,6 +827,7 @@ fn primary_has_non_integer_literal(e NumericPrimary) bool {
 	return is_non_integer_literal(value)
 }
 
+@[manualfree]
 fn is_non_integer_literal(v Value) bool {
 	return v.typ.typ in [.is_real, .is_double_precision] || v.typ.scale > 0
 }
@@ -835,6 +846,7 @@ fn (mut p Parser) flag_row_count(count ValueSpecification, feature string) {
 // primary_of returns the <nonparenthesized value expression primary> that is
 // an entire expression (such as a column reference or a literal), or none if
 // it is a different expression.
+@[manualfree]
 fn primary_of(e RowValueConstructorPredicand) ?NonparenthesizedValueExpressionPrimary {
 	return match e {
 		BooleanPredicand {
@@ -852,6 +864,7 @@ fn primary_of(e RowValueConstructorPredicand) ?NonparenthesizedValueExpressionPr
 
 // common_primary_of returns the <value expression primary> that is an entire
 // expression, or none if it is a different expression.
+@[manualfree]
 fn common_primary_of(e CommonValueExpression) ?ValueExpressionPrimary {
 	match e {
 		CharacterValueExpression {
@@ -880,6 +893,7 @@ fn common_primary_of(e CommonValueExpression) ?ValueExpressionPrimary {
 }
 
 // is_parenthesized is true if an expression is in parentheses, such as "(1)".
+@[manualfree]
 fn is_parenthesized(e CommonValueExpression) bool {
 	primary := common_primary_of(e) or { return false }
 
@@ -888,6 +902,7 @@ fn is_parenthesized(e CommonValueExpression) bool {
 
 // is_value_specification is true if an expression is a <value specification>,
 // such as a literal or a parameter.
+@[manualfree]
 fn is_value_specification(e RowValueConstructorPredicand) bool {
 	primary := primary_of(e) or { return false }
 
@@ -896,11 +911,13 @@ fn is_value_specification(e RowValueConstructorPredicand) bool {
 
 // is_character_value_specification is true if a <character value expression>
 // is a <value specification>, such as a literal or a parameter.
+@[manualfree]
 fn is_character_value_specification(e CharacterValueExpression) bool {
 	return is_value_specification(RowValueConstructorPredicand(CommonValueExpression(e)))
 }
 
 // is_column_reference is true if an expression is a <column reference>.
+@[manualfree]
 fn is_column_reference(e RowValueConstructorPredicand) bool {
 	primary := primary_of(e) or { return false }
 
@@ -942,6 +959,7 @@ fn (mut p Parser) flag_unique_columns(elements []TableElement) {
 // that is an entire <value expression>, or none if it is a different
 // expression. The parser can read a value alone (such as a column reference)
 // as a <boolean value expression>.
+@[manualfree]
 fn value_primary_of(e ValueExpression) ?NonparenthesizedValueExpressionPrimary {
 	match e {
 		BooleanValueExpression {
@@ -965,6 +983,7 @@ fn value_primary_of(e ValueExpression) ?NonparenthesizedValueExpressionPrimary {
 
 // is_dynamic_parameter is true if an expression is a
 // <dynamic parameter specification> ("?").
+@[manualfree]
 fn is_dynamic_parameter(e ValueExpression) bool {
 	dynamic_parameter_of(e) or { return false }
 
@@ -973,6 +992,7 @@ fn is_dynamic_parameter(e ValueExpression) bool {
 
 // dynamic_parameter_of returns the <dynamic parameter specification> that is an
 // entire expression, or none if it is a different expression.
+@[manualfree]
 fn dynamic_parameter_of(e ValueExpression) ?DynamicParameterSpecification {
 	primary := value_primary_of(e)?
 	if primary is ValueSpecification {
@@ -996,6 +1016,7 @@ fn dynamic_parameter_of(e ValueExpression) ?DynamicParameterSpecification {
 // when it contains an operation.
 //
 // ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Conformance Rules, 5
+@[manualfree]
 fn is_boolean_operation(e BooleanValueExpression) bool {
 	if e.expr != none || e.term.term != none {
 		return true
@@ -1020,12 +1041,14 @@ fn is_boolean_operation(e BooleanValueExpression) bool {
 // <boolean value expression> in parentheses that is an operation (see
 // is_boolean_operation), such as the "(x = 1)" of "(x = 1) = b". A comparison
 // (or other predicate) of one needs T031.
+@[manualfree]
 fn is_boolean_operation_predicand(p BooleanPredicand) bool {
 	return p is BooleanValueExpression && is_boolean_operation(p)
 }
 
 // is_parenthesized_boolean is true if a <boolean value expression> is in
 // parentheses, such as "(x = 1)" or "(1)".
+@[manualfree]
 fn is_parenthesized_boolean(e BooleanValueExpression) bool {
 	predicand := boolean_predicand_of(e) or { return false }
 
@@ -1035,6 +1058,7 @@ fn is_parenthesized_boolean(e BooleanValueExpression) bool {
 // boolean_predicand_of returns the <boolean predicand> that is an entire
 // <boolean value expression> (without AND, OR, NOT or IS), or none if it is a
 // different expression.
+@[manualfree]
 fn boolean_predicand_of(e BooleanValueExpression) ?BooleanPredicand {
 	if e.expr != none || e.term.term != none {
 		return none
@@ -1079,6 +1103,7 @@ fn (mut p Parser) flag_set_quantifier(function string, distinct bool, e ValueExp
 //
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Conformance Rules, 1 and 2
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, Conformance Rules, 1
+@[manualfree]
 fn token_features(tokens []Token) []string {
 	mut features := []string{}
 	for i, token in tokens {
@@ -1103,6 +1128,7 @@ fn token_features(tokens []Token) []string {
 
 // closing_paren returns the position of the ")" that closes the "(" at
 // tokens[start]. The parser read the statement, so there is one.
+@[manualfree]
 fn closing_paren(tokens []Token, start int) int {
 	mut depth := 0
 	mut i := start
@@ -1122,6 +1148,7 @@ fn closing_paren(tokens []Token, start int) int {
 // distinct_count returns the number of DISTINCTs in the <query specification>
 // that starts at tokens[start] (after its SELECT). It does not count the
 // DISTINCTs of the queries that it contains.
+@[manualfree]
 fn distinct_count(tokens []Token, start int) int {
 	mut count := 0
 	mut depth := 0
@@ -1162,6 +1189,7 @@ fn distinct_count(tokens []Token, start int) int {
 // module cannot contain a "?" of its own. Thus, the "?" is not a
 // <dynamic parameter specification> (B031). A cursor in a module is standard
 // SQL, so the features of a cursor outside of a module are removed.
+@[manualfree]
 fn parse_module_sql(text_sql string) !(Stmt, []string) {
 	stmt, _, _, features := parse_sql(text_sql)!
 
@@ -1199,6 +1227,7 @@ fn parse_module_sql(text_sql string) !(Stmt, []string) {
 // ISO/IEC 9075-2:2023, 20.22, <dynamic close statement>, Conformance Rules, 1
 // ISO/IEC 9075-2:2023, 20.23, <dynamic delete statement: positioned>, Conformance Rules, 1
 // ISO/IEC 9075-2:2023, 20.24, <dynamic update statement: positioned>, Conformance Rules, 1
+@[manualfree]
 fn module_statement_features(text string, p ExternallyInvokedProcedure, cursors []ModuleCursor) ![]string {
 	mut t := new_module_tokens(text)!
 	mut features := t.dynamic_features()
@@ -1292,6 +1321,7 @@ fn module_statement_features(text string, p ExternallyInvokedProcedure, cursors 
 
 // dynamic_cursor_features returns B031 for a positioned DELETE or UPDATE of a
 // dynamic cursor.
+@[manualfree]
 fn dynamic_cursor_features(name string, p ExternallyInvokedProcedure, cursors []ModuleCursor) ![]string {
 	return if find_module_cursor(cursors, name, p)!.statement == '' {
 		[]string{}
@@ -1301,6 +1331,7 @@ fn dynamic_cursor_features(name string, p ExternallyInvokedProcedure, cursors []
 }
 
 // is_colon is true for the ":" of a host parameter, not a literal of ":".
+@[manualfree]
 fn (t ModuleToken) is_colon() bool {
 	return t.kind == .other && t.text == ':'
 }
@@ -1311,6 +1342,7 @@ fn (t ModuleToken) is_colon() bool {
 // statement, where it is not a name).
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Conformance Rules, 24
+@[manualfree]
 fn (t ModuleTokens) dynamic_features() []string {
 	mut features := ['B031']
 	for i in 1 .. t.tokens.len - 1 {
@@ -1341,6 +1373,7 @@ fn (t ModuleTokens) dynamic_features() []string {
 // target.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, Conformance Rules, 1 to 3
+@[manualfree]
 fn (t ModuleTokens) diagnostics_features(p ExternallyInvokedProcedure) ![]string {
 	mut features := ['F120']
 	for i, tok in t.tokens {
@@ -1362,6 +1395,7 @@ fn (t ModuleTokens) diagnostics_features(p ExternallyInvokedProcedure) ![]string
 // indicator_types returns the data type of each <indicator parameter> in a
 // statement of the procedure, which is a host parameter straight after another
 // one (with an optional INDICATOR between them).
+@[manualfree]
 fn indicator_types(text string, p ExternallyInvokedProcedure) ![]string {
 	t := new_module_tokens(text)!
 	mut types := []string{}
@@ -1378,6 +1412,7 @@ fn indicator_types(text string, p ExternallyInvokedProcedure) ![]string {
 
 // parameter_features returns the features of the data type of each host
 // parameter of a procedure, also if the statement does not use it.
+@[manualfree]
 fn (p ExternallyInvokedProcedure) parameter_features() ![]string {
 	mut features := []string{}
 	for parameter in p.parameters {
@@ -1392,6 +1427,7 @@ fn (p ExternallyInvokedProcedure) parameter_features() ![]string {
 
 // unique_features returns the features (and the other ones) sorted and without
 // duplicates.
+@[manualfree]
 fn unique_features(all []string, others ...string) []string {
 	mut features := []string{}
 	for feature in arrays.append(all, others) {
@@ -1410,6 +1446,7 @@ fn unique_features(all []string, others ...string) []string {
 // does not execute the statement. A statement that vsql cannot plan (such as
 // for a table that does not exist, or a dynamic parameter without a value) has
 // only the features that vsql found before that point.
+@[manualfree]
 fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) []string {
 	conn.open_read_connection() or { return [] }
 	defer {
@@ -1468,6 +1505,7 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 
 // flag_subquery_table records a base table that a subquery (or the query of an
 // INSERT) reads.
+@[manualfree]
 fn (mut conn Connection) flag_subquery_table(table_name Identifier) {
 	if conn.flagging && (conn.subquery_scopes.len > 0 || conn.flag_query_tables) {
 		conn.flagged_tables << table_name.id()
@@ -1547,6 +1585,7 @@ const information_schema_features = {
 // information_schema_column_features are the features that a reference to a
 // column of a table needs, if the table is a view of the INFORMATION_SCHEMA
 // (see information_schema_features).
+@[manualfree]
 fn information_schema_column_features(table_name Identifier, column_name string) []string {
 	if table_name.schema_name != information_schema_name {
 		return []
@@ -1557,6 +1596,7 @@ fn information_schema_column_features(table_name Identifier, column_name string)
 
 // flag_information_schema_view flags a view of the INFORMATION_SCHEMA that a
 // query reads (see information_schema_features).
+@[manualfree]
 fn (mut conn Connection) flag_information_schema_view(table_name Identifier) {
 	if conn.flagging && table_name.schema_name == information_schema_name {
 		conn.flag(...information_schema_features[table_name.entity_name] or { [] })
@@ -1565,6 +1605,7 @@ fn (mut conn Connection) flag_information_schema_view(table_name Identifier) {
 
 // flag_asterisk flags the columns of a table that an asterisk (such as "SELECT
 // *" or "SELECT t.*") expands to, since each of them is referenced.
+@[manualfree]
 fn (mut conn Connection) flag_asterisk(table Table) {
 	if conn.flagging {
 		for column in table.columns {
@@ -1583,6 +1624,7 @@ fn (mut conn Connection) flag_asterisk(table Table) {
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Conformance Rules, 1.a
 // ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, Conformance Rules, 1.a
 // ISO/IEC 9075-2:2023, 14.15, <set clause list>, Conformance Rules, 1.a
+@[manualfree]
 fn (mut conn Connection) flag_self_reference(table_name Identifier) {
 	if conn.resolve_identifier(table_name).id() in conn.flagged_tables {
 		conn.flag('F781')
@@ -1591,6 +1633,7 @@ fn (mut conn Connection) flag_self_reference(table_name Identifier) {
 
 // flag_set_clauses compiles the value of each <set clause>, which is not a
 // part of the plan of an UPDATE.
+@[manualfree]
 fn (mut conn Connection) flag_set_clauses(table_name Identifier, set []SetClause, params map[string]Value) {
 	mut c := Compiler{
 		conn:    conn
@@ -1606,6 +1649,7 @@ fn (mut conn Connection) flag_set_clauses(table_name Identifier, set []SetClause
 // flag_alter_table flags a FOREIGN KEY that an ALTER TABLE adds, either as a
 // constraint or on a new column. The FOREIGN KEYs that the table already has
 // are not a part of the statement.
+@[manualfree]
 fn (mut conn Connection) flag_alter_table(stmt AlterTableStatement) {
 	table_name := conn.resolve_table_identifier(stmt.table_name, false) or { return }
 	table := conn.catalog_for(table_name).storage.table(table_name.storage_id())
@@ -1624,6 +1668,7 @@ fn (mut conn Connection) flag_alter_table(stmt AlterTableStatement) {
 // already exist, so that vsql can examine it.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Conformance Rules, 5
+@[manualfree]
 fn (mut conn Connection) flag_foreign_keys(definition TableDefinition, table_name Identifier, existing int) {
 	mut table := definition.table(table_name, 0) or { return }
 	resolve_foreign_keys(mut conn, mut table) or { return }
@@ -1657,6 +1702,7 @@ fn (mut conn Connection) flag_foreign_keys(definition TableDefinition, table_nam
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 6
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Conformance Rules, 6-9, 19 and 20
+@[manualfree]
 fn (mut c Compiler) flag_set_function(e RoutineInvocation, arg_columns [][]AggregatedColumn) {
 	if !c.conn.flagging {
 		return
@@ -1683,6 +1729,7 @@ fn (mut c Compiler) flag_set_function(e RoutineInvocation, arg_columns [][]Aggre
 // column reference. An argument of a binary set function is a <numeric value
 // expression>, which is only a column reference when it is one
 // <numeric primary>.
+@[manualfree]
 fn is_column_argument(e ValueExpression) bool {
 	if e is CommonValueExpression {
 		common := CommonValueExpression(e)
@@ -1710,6 +1757,7 @@ fn is_column_argument(e ValueExpression) bool {
 // again as one, to find its column references.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Conformance Rules, 17, 18 and 21
+@[manualfree]
 fn (mut c Compiler) flag_ordered_set_function(e OrderedSetFunction) {
 	if !c.conn.flagging {
 		return
@@ -1736,6 +1784,7 @@ fn (mut c Compiler) flag_ordered_set_function(e OrderedSetFunction) {
 // the column references columns. It flags it when there is more than one column
 // reference, and one of them is an outer reference. vsql can compile an
 // expression more than one time, so it counts each column only one time.
+@[manualfree]
 fn (mut c Compiler) flag_mixed_references(columns []AggregatedColumn) {
 	if !columns.any(it.scope >= 0) {
 		return
@@ -1758,6 +1807,7 @@ fn (mut c Compiler) flag_mixed_references(columns []AggregatedColumn) {
 //
 // ISO/IEC 9075-2:2023, 7.12, <where clause>, Conformance Rules, 1
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Conformance Rules, 10
+@[manualfree]
 fn (mut c Compiler) flag_column_reference(e Identifier) {
 	if !c.conn.flagging || e.custom_id != '' {
 		return
@@ -1796,13 +1846,35 @@ fn (mut c Compiler) flag_column_reference(e Identifier) {
 //
 // IDs that start with "V" are features that only vsql has, such as "V001-01"
 // for EXPLAIN.
+//
+// vsql plans the statement in an arena (with -d vsql_arena), and then frees
+// the arena. Thus, this function copies the IDs out of the arena first.
+@[manualfree]
 pub fn (p PreparedStmt) features() []string {
+	h, paused := kept_arena_begin()
+	ids := p.features_in_arena()
+	kept_arena_end(h, paused)
+	if isnil(h) {
+		return ids
+	}
+	mut copied := []string{cap: ids.len}
+	for id in ids {
+		copied << id.clone()
+	}
+	arena_free_handle(h)
+	return copied
+}
+
+fn (p PreparedStmt) features_in_arena() []string {
 	mut conn := unsafe { p.c }
 
 	return unique_features(p.features, ...conn.resolved_features(p.stmt, p.params))
 }
 
-// any_dynamic_parameter is true if any of values is a dynamic parameter.
+// any_dynamic_parameter is true if any of values is a dynamic parameter. It
+// uses a loop and not values.any(). If the array is a value from the stack of
+// the parser, -autofree frees the array after any(). But the syntax tree
+// still uses the array.
 fn any_dynamic_parameter(values []ValueExpression) bool {
 	for i in 0 .. values.len {
 		if is_dynamic_parameter(values[i]) {
@@ -1814,7 +1886,7 @@ fn any_dynamic_parameter(values []ValueExpression) bool {
 }
 
 // all_value_specifications is true if each of values is a value
-// specification.
+// specification, see any_dynamic_parameter.
 fn all_value_specifications(values []RowValueConstructorPredicand) bool {
 	for i in 0 .. values.len {
 		if !is_value_specification(values[i]) {

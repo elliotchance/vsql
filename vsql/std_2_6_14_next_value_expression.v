@@ -71,8 +71,11 @@ fn (e NextValueExpression) compile(mut c Compiler) !CompileResult {
 			}
 
 			next := catalog.storage.sequence_next_value(name)!
-			conn.row_sequence_values[key] = next
-			conn.sequence_currvals[key] = next
+			// vsql keeps the maps between statements (see Connection.begin_row).
+			h := arena_pause()
+			conn.row_sequence_values[key.clone()] = next
+			conn.sequence_currvals[key.clone()] = next
+			arena_resume(h)
 			conn.lastval = next
 
 			return sequence_value(mut conn, next, typ)

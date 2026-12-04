@@ -29,6 +29,7 @@ fn new_crc32_tables() []u32 {
 // data before it, or 0 if there is no data before it. The result is equal to
 // hash.crc32. But crc32_update reads 8 bytes at a time instead of one, because
 // vsql calculates a checksum for each page that it writes (see wal_checksum).
+// The tables are not copied to a local variable, because -autofree clones them.
 @[direct_array_access]
 fn crc32_update(crc u32, data []u8) u32 {
 	mut c := ~crc

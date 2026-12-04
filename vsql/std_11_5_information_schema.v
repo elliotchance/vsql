@@ -298,7 +298,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		COMMENTS ${cd}
 	)',
 		fn (mut t VirtualTable) ! {
-			for row in sql_packages_view_rows(parse_sql_features(sql_compliance_rst)) {
+			for row in sql_packages_view_rows(parse_sql_features(sql_compliance_rsts())) {
 				t.next_values(row)
 			}
 			t.done()

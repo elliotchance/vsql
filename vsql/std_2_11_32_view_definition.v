@@ -192,6 +192,7 @@ fn view_query_plan(mut conn Connection, name Identifier, query QueryExpression) 
 // ViewScope is how the connection resolved names before it started on the query
 // of a view (see enter_view).
 struct ViewScope {
+mut:
 	catalog                string
 	schema                 string
 	next_value_not_allowed string
@@ -200,9 +201,26 @@ struct ViewScope {
 
 // enter_view resolves the names that follow in the schema of the view called
 // name, until leave_view.
-fn (mut conn Connection) enter_view(name Identifier) ViewScope {
-	scope := ViewScope{conn.current_catalog, conn.current_schema, conn.next_value_not_allowed, conn.in_derived_table}
-	conn.current_catalog = if name.catalog_name != '' { name.catalog_name } else { scope.catalog }
+//
+// vsql saves the names of the connection and puts them back byte for byte.
+// Without this, -autofree copies each name into a local variable, puts the
+// copy back, and frees it. There is no small example of this problem yet.
+// enter_view and leave_view are @[manualfree], so that nothing frees the saved
+// names. The scope is a pointer (leave_view frees it), so the caller also does
+// not free the names.
+@[manualfree]
+fn (mut conn Connection) enter_view(name Identifier) &ViewScope {
+	mut scope := &ViewScope{
+		in_derived_table: conn.in_derived_table
+	}
+	unsafe {
+		vmemcpy(&scope.catalog, &conn.current_catalog, int(sizeof(string)))
+		vmemcpy(&scope.schema, &conn.current_schema, int(sizeof(string)))
+		vmemcpy(&scope.next_value_not_allowed, &conn.next_value_not_allowed, int(sizeof(string)))
+	}
+	if name.catalog_name != '' {
+		conn.current_catalog = name.catalog_name
+	}
 	conn.current_schema = name.schema_name
 	conn.next_value_not_allowed = 'a view'
 	conn.in_derived_table = true
@@ -210,11 +228,15 @@ fn (mut conn Connection) enter_view(name Identifier) ViewScope {
 	return scope
 }
 
-fn (mut conn Connection) leave_view(scope ViewScope) {
-	conn.current_catalog = scope.catalog
-	conn.current_schema = scope.schema
-	conn.next_value_not_allowed = scope.next_value_not_allowed
+@[manualfree]
+fn (mut conn Connection) leave_view(scope &ViewScope) {
+	unsafe {
+		vmemcpy(&conn.current_catalog, &scope.catalog, int(sizeof(string)))
+		vmemcpy(&conn.current_schema, &scope.schema, int(sizeof(string)))
+		vmemcpy(&conn.next_value_not_allowed, &scope.next_value_not_allowed, int(sizeof(string)))
+	}
 	conn.in_derived_table = scope.in_derived_table
+	unsafe { free(scope) }
 }
 
 // view_table returns a view as a virtual table, for the INFORMATION_SCHEMA. The

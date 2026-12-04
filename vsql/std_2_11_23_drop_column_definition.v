@@ -168,7 +168,7 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 	mut deferrable_not_nulls := table.deferrable_not_nulls.clone()
 	deferrable_not_nulls.delete(name)
 	new_table := Table{
-		...table
+		...table.clone()
 		columns:              columns
 		primary_key:          primary_key
 		primary_key_name:     primary_key_name

@@ -71,3 +71,17 @@ fn push_list[T](element T, list []T) []T {
 
 	return new_list
 }
+
+// free_when_grown lets a (with -autofree) free its old memory each time it
+// grows. This is a workaround for https://github.com/vlang/v/issues/32977:
+// without a GC, an array that grows leaks each buffer that it outgrows. Use it
+// only for an array that is never sliced while it grows, because a slice then
+// points to freed memory.
+@[inline]
+fn free_when_grown[T](mut a []T) {
+	$if autofree {
+		unsafe {
+			a.flags |= .noslices
+		}
+	}
+}

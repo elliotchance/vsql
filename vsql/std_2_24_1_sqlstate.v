@@ -128,7 +128,9 @@ pub fn invalid_cursor(err IError) ?string {
 	return if err is SQLState24000 { err.cursor_name } else { none }
 }
 
-// msg returns the human-readable message.
+// msg returns the human-readable message. With -autofree, it returns a copy,
+// because the caller owns (and frees) the result, and vsql often keeps the
+// error, for example a warning (see own_string).
 fn (err SQLState) msg() string {
 	return err.msg
 }
@@ -840,6 +842,9 @@ fn sqlstate_42703_reference(name string, table Identifier, column_name string) I
 // column_of returns the column of a table, for condition_table. If the table is
 // not a table in a schema (such as a derived table), the result does not have
 // the table.
+//
+// The names are copies, because the condition lives longer than the table of
+// the caller (https://github.com/vlang/v/issues/32453).
 fn column_of(table Identifier, column_name string) Identifier {
 	if table.schema_name == '' || table.custom_id != '' {
 		return Identifier{
@@ -1573,4 +1578,22 @@ fn sqlstate_xx001(msg string) IError {
 		code: sqlstate_to_int('XX001')
 		msg:  msg
 	}
+}
+
+// copy_error is a copy of err that vsql can keep after it frees err, for
+// example a warning. With -autofree, when vsql puts err in an array, V makes a
+// deep copy (field by field, vlang/v#33065). pop() moves the copy out of the
+// array (one[0] copies it again, vlang/v#33010), and vsql frees only the array.
+// (own_copy takes the address of err. That puts err in a box on the heap, and V
+// never frees the box.)
+@[manualfree]
+fn copy_error(err IError) IError {
+	$if autofree {
+		mut one := [err]
+		defer {
+			unsafe { C.array__free(&one) }
+		}
+		return one.pop()
+	}
+	return err
 }

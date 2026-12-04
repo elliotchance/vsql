@@ -90,7 +90,7 @@ fn c_arm_fault(name &char, nth int) int {
 // disarm_faults removes all of the armed faults that did not occur.
 fn disarm_faults() {
 	mut f := unsafe { &FaultPoints(fault_points) }
-	f.armed = map[string]int{}
+	f.armed.clear()
 }
 
 // fault_reached returns true when vsql gets to an armed fault for the nth

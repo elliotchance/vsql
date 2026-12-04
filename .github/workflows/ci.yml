@@ -328,13 +328,15 @@ jobs:
           name: release-linux-${{ matrix.arch }}
           path: vsql-*-linux-${{ matrix.arch }}.zip
 
-  # The V that builds vsql without a garbage collector (-autofree). It needs
-  # fixes to V that aren't in V master yet, so V is pinned (V_COMMIT, built
-  # from the generated C of VC, see setup-v.sh) and the patches in v-patches/
-  # are applied to it. Each vlang-v-<PR>.patch is the diff of an open pull
-  # request in vlang/v. scripts/update-v-patches.sh refreshes them, and removes
-  # each one once its pull request is merged into the pinned V, so move the pin
-  # forward first.
+  # vsql built without a garbage collector (-autofree, with the statement
+  # arena), under AddressSanitizer: "make leak-test" fails if anything that
+  # vsql allocates isn't freed, and "make autofree-test" runs the SQL tests and
+  # fails if memory is used after it's freed, or isn't freed. It needs fixes to V that aren't in
+  # V master yet, so V is pinned (V_COMMIT, built from the generated C of VC,
+  # see setup-v.sh) and the patches in v-patches/ are applied to it. Each
+  # vlang-v-<PR>.patch is the diff of an open pull request in vlang/v.
+  # scripts/update-v-patches.sh refreshes them, and removes each one once its
+  # pull request is merged into the pinned V, so move the pin forward first.
   autofree:
     name: Autofree (Linux x86-64)
     needs: v
@@ -353,6 +355,14 @@ jobs:
 
       - name: Show V version
         run: v version
+
+      - name: Leaks
+        run: make leak-test
+
+      # Each test process uses a lot of memory under AddressSanitizer, so only
+      # two run at a time.
+      - name: Memory errors
+        run: make autofree-test AUTOFREE_JOBS=2
 
   macos:
     name: macOS (${{ matrix.name }})

@@ -32,6 +32,9 @@ struct ParsedStmt {
 struct StatementSlot {
 	sql_stmt string
 	parsed   ParsedStmt
+	// arena is the arena the statement was parsed in, if any (see
+	// cache_arena_begin), which is freed when the slot is replaced.
+	arena voidptr
 mut:
 	used bool
 }
@@ -56,17 +59,32 @@ fn (mut c StatementCache) find(sql_stmt string) ?ParsedStmt {
 	return c.slots[i].parsed
 }
 
-fn (mut c StatementCache) add(sql_stmt string, parsed ParsedStmt) {
+@[manualfree]
+fn (mut c StatementCache) add(sql_stmt string, parsed &ParsedStmt, arena voidptr) {
 	if sql_stmt.len > statement_cache_max_length {
 		return
 	}
-
-	slot := StatementSlot{
-		sql_stmt: sql_stmt
-		parsed:   parsed
+	// With -d vsql_arena, vsql caches only a statement that it parsed in an
+	// arena of its own (see cache_arena_begin). Then a removal frees all of the
+	// statement.
+	$if vsql_arena ? {
+		if isnil(arena) {
+			return
+		}
 	}
+
+	// The copies are made in the statement's own arena, if it has one, so
+	// they are freed with it (see cache_arena_begin).
+	arena_resume(arena)
+	slot := StatementSlot{
+		sql_stmt: own_string(sql_stmt)
+		parsed:   own_copy(parsed)
+		arena:    arena
+	}
+	cache_arena_end(arena)
 	if c.slots.len < statement_cache_size {
 		c.slot_of[sql_stmt] = c.slots.len
+		free_when_grown(mut c.slots)
 		c.slots << slot
 		return
 	}
@@ -76,7 +94,19 @@ fn (mut c StatementCache) add(sql_stmt string, parsed ParsedStmt) {
 		c.hand = (c.hand + 1) % c.slots.len
 	}
 	c.slot_of.delete(c.slots[c.hand].sql_stmt)
+	arena_free_handle(c.slots[c.hand].arena)
 	c.slot_of[sql_stmt] = c.hand
-	c.slots[c.hand] = slot
+	// The slot is moved, since -autofree would clone it.
+	unsafe { vmemcpy(&c.slots[c.hand], &slot, int(sizeof(StatementSlot))) }
 	c.hand = (c.hand + 1) % c.slots.len
+}
+
+// arena_handles is the arena of each statement in the cache, for
+// Connection.arena_close.
+fn (c &StatementCache) arena_handles() []voidptr {
+	mut handles := []voidptr{cap: c.slots.len}
+	for i in 0 .. c.slots.len {
+		handles << c.slots[i].arena
+	}
+	return handles
 }

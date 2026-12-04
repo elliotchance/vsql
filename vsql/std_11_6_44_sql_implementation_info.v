@@ -173,7 +173,7 @@ pub fn sql_implementation_info(server_name string, catalog &CatalogConnection) [
 		ImplementationInfo{
 			id:              11007
 			name:            'MACHINE'
-			character_value: os.uname().machine
+			character_value: uname_machine()
 			comments:        'The hardware that vsql is running on.'
 		},
 		ImplementationInfo{
@@ -264,4 +264,26 @@ fn release_info(s string) ?string {
 	}
 
 	return s
+}
+
+// uname_machine is the hardware that vsql is running on. os.uname allocates
+// its C struct with V and frees it with C, so it must not be in the statement's
+// arena (see arena_pause). The strings it returns are freed (with -autofree),
+// and the machine is copied into the statement's arena.
+@[manualfree]
+fn uname_machine() string {
+	h := arena_pause()
+	u := os.uname()
+	arena_resume(h)
+	machine := u.machine.clone()
+	$if autofree {
+		unsafe {
+			u.sysname.free()
+			u.nodename.free()
+			u.release.free()
+			u.version.free()
+			u.machine.free()
+		}
+	}
+	return machine
 }

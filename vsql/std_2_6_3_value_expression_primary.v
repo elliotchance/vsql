@@ -46,12 +46,24 @@ fn (e ParenthesizedValueExpression) compile(mut c Compiler) !CompileResult {
 // before you give it to a function. If you give it directly to a parameter that
 // is a reference, V gives the address of the reference instead
 // (https://github.com/vlang/v/issues/33103).
+//
+// With -autofree it is a deep copy (see own_copy). The cause is that v is
+// frequently part of a different value that frees it, for example the name of
+// a column.
+// It is not copied with "*p = v", because -autofree then frees what the
+// parameter has (no small repro yet).
 fn new_ref[T](v T) &T {
-	mut ptr := unsafe { &T(voidptr(malloc(int(sizeof(T))))) }
-	unsafe {
-		*ptr = v
+	mut p := unsafe { &T(voidptr(vcalloc(int(sizeof(T))))) }
+	$if autofree {
+		unsafe {
+			*p = own_copy(&v)
+		}
+	} $else {
+		unsafe {
+			*p = v
+		}
 	}
-	return ptr
+	return p
 }
 
 // The biggest types are references, so that this type (and each expression

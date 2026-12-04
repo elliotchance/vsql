@@ -56,6 +56,11 @@ fn (d AddTableConstraintDefinition) execute(mut conn Connection, mut catalog Cat
 //   type. If the column is a key column, the rows move. vsql also creates each
 //   index of the column again, because the type also changes the key of an
 //   entry.
+//
+// It is manualfree, because -autofree frees the tables (and their rows) while
+// vsql uses them. This occurs in many ways, and there is no small example of
+// them yet.
+@[manualfree]
 fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, table Table, new_table Table) ! {
 	check_constraints := new_check_constraints(mut conn, new_table)!
 	mut changed_types := map[string]Type{}

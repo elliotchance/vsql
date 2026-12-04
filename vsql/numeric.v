@@ -33,6 +33,17 @@ fn new_numeric(typ Type, numerator big.Integer, denominator big.Integer) Numeric
 	}
 }
 
+// own_integer is a copy of x with -autofree, and x without -autofree. vsql uses
+// it for a variable that it assigns again, because -autofree frees the original
+// (https://github.com/vlang/v/issues/32944).
+fn own_integer(x big.Integer) big.Integer {
+	$if autofree {
+		// An addition of zero returns a clone (clone() is not public).
+		return x + big.zero_int
+	}
+	return x
+}
+
 // new_numeric_from_f64 is the exact value of the shortest decimal that is x,
 // such as 0.000015 for 1.5e-5.
 fn new_numeric_from_f64(x f64) Numeric {
@@ -40,8 +51,12 @@ fn new_numeric_from_f64(x f64) Numeric {
 }
 
 // new_numeric_from_i64 is the same as new_numeric_from_string(x.str()): x with
-// all of its digits, and no scale. But it does not parse a string.
+// all of its digits, and no scale. But it does not parse a string. vsql uses it
+// for constants, which vsql makes before an arena exists (see arena_begin),
+// because with -autofree, parsing a string leaks the temporary values of
+// math.big.
 fn new_numeric_from_i64(x i64) Numeric {
+	// It counts the digits, but does not make a string (a string also leaks).
 	mut rest := if x < 0 { u64(-(x + 1)) + 1 } else { u64(x) }
 	mut digits := 1
 	for rest >= 10 {
@@ -49,6 +64,7 @@ fn new_numeric_from_i64(x i64) Numeric {
 		digits++
 	}
 
+	// The integers are new, so vsql does not copy them (see own_integer).
 	return Numeric{
 		typ:         Type{.is_numeric, digits, 0, false, false}
 		numerator:   big.integer_from_i64(x)

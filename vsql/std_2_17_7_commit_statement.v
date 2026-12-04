@@ -97,6 +97,9 @@ fn commit_error(err IError) IError {
 // commit_transaction commits the SQL-transaction in the catalog. Call it while
 // the write connection is open, if the SQL-transaction changed data.
 fn (mut catalog CatalogConnection) commit_transaction() ! {
+	// The functions that this calls pause the arena (see arena_pause) around
+	// the changes that outlive the statement. Thus the pages and objects that
+	// it reads are freed with the statement.
 	if catalog.storage.transaction_state == .reading {
 		catalog.storage.transaction_state = .not_active
 		catalog.storage.end_constraint_modes()

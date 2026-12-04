@@ -5,6 +5,12 @@
 
 module vsql
 
+// All of the functions in planner.v are manualfree. vsql makes a plan one time
+// for each statement. The operations of the plan share values (tables, columns
+// and expressions) with the syntax tree and with each other, without copies.
+// Thus, -autofree frees these values two times. For now, they leak with
+// -autofree.
+
 import time
 
 interface PlanOperation {
@@ -17,6 +23,7 @@ mut:
 	execute(row []Row) ![]Row
 }
 
+@[manualfree]
 fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !Plan {
 	match stmt {
 		DeleteStatementSearched {
@@ -34,6 +41,7 @@ fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !Plan {
 	}
 }
 
+@[manualfree]
 fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connection, allow_virtual bool, correlation Correlation) !(Plan, map[string]&Table) {
 	match body {
 		QuerySpecification {
@@ -111,6 +119,10 @@ fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connect
 	}
 }
 
+// create_select_plan is manualfree because the operations keep select_exprs
+// (and the tables) without a copy, and -autofree frees them at the end (there
+// is no small repro yet).
+@[manualfree]
 fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn Connection, allow_virtual bool) !(Plan, map[string]&Table) {
 	from_clause := body.table_expression.from_clause
 	recursive_reads := conn.recursive_reads
@@ -130,14 +142,14 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 				}
 				plan.operations << &SingleRowOperation{}
 				tables[table.name.id()] = &Table{
-					...table
+					...table.clone()
 				}
 			} else {
 				table_plan, table := create_select_plan_without_join(body, from_clause,
 					params, mut conn, allow_virtual, true)!
 				plan = table_plan
 				tables[table.name.id()] = &Table{
-					...table
+					...table.clone()
 					columns: table.result_columns()
 				}
 			}
@@ -231,6 +243,7 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 // read fewer rows of a table on a side of the join that is also not
 // NULL-extended. vsql still applies the WHERE clause to all of the joined
 // rows (see create_table_reference_plan).
+@[manualfree]
 fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[string]Value, mut conn Connection, allow_virtual bool, mut tables map[string]&Table, preserved bool) !Plan {
 	outside_join := tables.keys()
 
@@ -349,7 +362,7 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	for name, table in tables.clone() {
 		if name in null_extended {
 			tables[name] = &Table{
-				...table
+				...table.clone()
 				columns: possibly_nullable_columns(table.columns)
 			}
 		}
@@ -375,6 +388,7 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 // the columns of the outer side (the tables in outer_names). inner_names are
 // the names of the inner side. It is none when there is no such index, such as
 // when the inner side is a derived table or a different join.
+@[manualfree]
 fn join_lookup(inner_reference TableReference, inner_names []string, outer_names []string, specification BooleanValueExpression, tables map[string]&Table, params map[string]Value, mut conn Connection, allow_virtual bool) ?JoinLookup {
 	inner := match inner_reference {
 		TablePrimary { inner_reference }
@@ -415,6 +429,7 @@ fn join_lookup(inner_reference TableReference, inner_names []string, outer_names
 // first_table), because its columns are first in "SELECT *".
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 10.a.ii, 10.f.iv and 11.a.i
+@[manualfree]
 fn add_common_columns_range_variable(tables map[string]&Table, first_table int, range_variable string, common_columns []CommonColumn) map[string]&Table {
 	mut hidden := map[string]bool{}
 	for common in common_columns {
@@ -434,7 +449,7 @@ fn add_common_columns_range_variable(tables map[string]&Table, first_table int, 
 			}
 		}
 		new_tables[name] = &Table{
-			...table
+			...table.clone()
 			columns: table.columns.filter(it.name.id() !in hidden)
 		}
 		i++
@@ -444,7 +459,10 @@ fn add_common_columns_range_variable(tables map[string]&Table, first_table int, 
 }
 
 // reads_stored_table is true when op reads the rows of a table (not a view,
-// which vsql reads from a subplan).
+// which vsql reads from a subplan). It is a function, and not a local copy of
+// the operation. The reason is that -autofree frees a local copy of an array
+// element that is an interface, but the plan still has that element (there is
+// no small repro yet).
 fn reads_stored_table(op PlanOperation) bool {
 	if op is TableOperation {
 		return !op.table_is_subplan
@@ -453,6 +471,7 @@ fn reads_stored_table(op PlanOperation) bool {
 	return false
 }
 
+@[manualfree]
 fn create_table_reference_plan(body QuerySpecification, table_reference TableReference, params map[string]Value, mut conn Connection, allow_virtual bool, mut tables map[string]&Table, preserved bool) !Plan {
 	match table_reference {
 		TablePrimary {
@@ -490,7 +509,7 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 				}
 			}
 			tables[table.name.id()] = &Table{
-				...table
+				...table.clone()
 				columns: table.result_columns()
 			}
 
@@ -506,6 +525,7 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 // create_select_plan_without_join reads the rows of one table. When filter is
 // true (the table is the whole FROM clause), it also applies the WHERE clause,
 // and uses it to choose a primary key lookup.
+@[manualfree]
 fn create_select_plan_without_join(body QuerySpecification, from_clause TablePrimary, params map[string]Value, mut conn Connection, allow_virtual bool, filter bool) !(Plan, Table) {
 	mut plan := Plan{}
 	mut table := Table{}
@@ -549,7 +569,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 
 					add_where_plan(mut &plan, body, params, conn, {
 						table.name.id(): &Table{
-							...table
+							...table.clone()
 						}
 					}, covered)!
 				}
@@ -585,7 +605,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				if filter {
 					add_where_plan(mut &plan, body, params, conn, {
 						table.name.id(): &Table{
-							...table
+							...table.clone()
 						}
 					}, [])!
 				}
@@ -593,7 +613,9 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				table = catalog.storage.table(table_name_id)
 				conn.flag_subquery_table(table_name)
 
-				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans})
+				// The operation has its own copy of table. The function also returns
+				// table, and -autofree frees it.
+				mut operation := PlanOperation(TableOperation{table_name, false, table.clone(), params, conn, plan.subplans})
 				mut covered := []bool{}
 				if filter {
 					if key := key_operation(body, table, table, params, mut conn) {
@@ -606,7 +628,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				if filter {
 					add_where_plan(mut &plan, body, params, conn, {
 						table.name.id(): &Table{
-							...table
+							...table.clone()
 						}
 					}, covered)!
 				}
@@ -661,7 +683,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			if filter {
 				add_where_plan(mut &plan, body, params, conn, {
 					table.name.id(): &Table{
-						...table
+						...table.clone()
 					}
 				}, [])!
 			}
@@ -726,6 +748,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 // full names.
 //
 // ISO/IEC 9075-2:2023, 7.5, <from clause>, Syntax Rules, 5.b and 5.c
+@[manualfree]
 fn is_same_range_variable(a Identifier, b Identifier) bool {
 	return (a.entity_name != '') != (b.entity_name != '')
 		&& unqualified_range_variable(a) == unqualified_range_variable(b)
@@ -733,12 +756,14 @@ fn is_same_range_variable(a Identifier, b Identifier) bool {
 
 // unqualified_range_variable is the name of a table without its catalog and
 // schema, or a correlation name.
+@[manualfree]
 fn unqualified_range_variable(name Identifier) string {
 	return if name.entity_name != '' { name.entity_name } else { name.sub_entity_name }
 }
 
 // add_correlation_plan reads the rows of subplan as the table table_name. A
 // derived column list in the correlation renames the columns.
+@[manualfree]
 fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, correlation Correlation, params map[string]Value, mut conn Connection) !Table {
 	plan.subplans[table_name.id()] = &Plan{
 		...subplan
@@ -812,7 +837,24 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 			recursive:      col.recursive
 		}
 		if conn.collect_columns {
-			conn.correlated_columns[columns[i].name.id()] << col.name.id()
+			// The map lives longer than the statement (see arena_pause). vsql
+			// makes the key in the arena of the statement, and the map keeps a
+			// copy.
+			key := columns[i].name.id()
+			source := col.name.id()
+			ch := arena_pause()
+			if key !in conn.correlated_columns {
+				conn.correlated_columns[key] = []string{}
+			}
+			mut sources := unsafe { &conn.correlated_columns[key] }
+			$if autofree {
+				// The list frees its old memory when it grows (see free_when_grown).
+				unsafe {
+					sources.flags |= .noslices
+				}
+			}
+			sources << source.clone()
+			arena_resume(ch)
 		}
 	}
 
@@ -823,7 +865,9 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 		columns: columns
 	}
 
-	plan.operations << TableOperation{table_name, true, table, params, conn, plan.subplans}
+	// The operation has its own copy of table (see
+	// create_select_plan_without_join).
+	plan.operations << TableOperation{table_name, true, table.clone(), params, conn, plan.subplans}
 
 	return table
 }
@@ -836,6 +880,7 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 // true for all of the rows of the last operation (a KeyOperation). The filter
 // does not include these parts. If all of the parts are covered, there is no
 // filter.
+@[manualfree]
 fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Value, conn &Connection, tables map[string]&Table, covered []bool) ! {
 	if where := body.table_expression.where_clause {
 		mut c := Compiler{
@@ -886,6 +931,11 @@ fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Valu
 // add_group_by_plan groups the rows for a GROUP BY, or for an aggregate
 // function or HAVING without a GROUP BY. It returns true when the select list
 // or HAVING contains an aggregate function.
+//
+// It is manualfree because the operations keep order and the grouping columns
+// without a copy, and -autofree frees them at the end (there is no small repro
+// yet).
+@[manualfree]
 fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?BooleanValueExpression, select_exprs []DerivedColumn, params map[string]Value, mut conn Connection, tables map[string]&Table) !bool {
 	// The query can have a GROUP BY clause. But if an expression contains an
 	// aggregate function (or there is a HAVING), the query has an implicit
@@ -972,6 +1022,7 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 	return has_set_function
 }
 
+@[manualfree]
 fn create_delete_plan(stmt DeleteStatementSearched, params map[string]Value, mut conn Connection) !Plan {
 	select_stmt := QuerySpecification{
 		exprs:            AsteriskExpr(true)
@@ -991,6 +1042,7 @@ fn create_delete_plan(stmt DeleteStatementSearched, params map[string]Value, mut
 	return plan
 }
 
+@[manualfree]
 fn create_update_plan(stmt UpdateStatementSearched, params map[string]Value, mut conn Connection) !Plan {
 	select_stmt := QuerySpecification{
 		exprs:            AsteriskExpr(true)
@@ -1010,6 +1062,7 @@ fn create_update_plan(stmt UpdateStatementSearched, params map[string]Value, mut
 	return plan
 }
 
+@[manualfree]
 fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, mut conn Connection, correlation Correlation) !Plan {
 	// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.ad and 1.ae
 	if stmt.offset != none {
@@ -1035,7 +1088,9 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		element.check(params, mut conn)!
 	}
 
-	// Each read of a <query name> shares the result of its query.
+	// Each read of a <query name> shares the result of its query. The map
+	// stays after the statement ends (see arena_pause), but the results are in
+	// the arena of the statement. vsql removes them before the statement ends.
 	mut with_results := []&WithResult{}
 	mut hidden := map[voidptr]&WithResult{}
 	for element in stmt.with_list {
@@ -1044,14 +1099,18 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 			hidden[key] = previous
 		}
 		result := &WithResult{}
+		h := arena_pause()
 		conn.with_results[key] = result
+		arena_resume(h)
 		with_results << result
 	}
 	defer {
 		for element in stmt.with_list {
 			key := element.key()
 			if previous := hidden[key] {
+				h := arena_pause()
 				conn.with_results[key] = previous
+				arena_resume(h)
 			} else {
 				conn.with_results.delete(key)
 			}
@@ -1240,6 +1299,11 @@ mut:
 	conn &Connection
 }
 
+// free stops -autofree from freeing a plan. Subqueries and their scopes copy a
+// plan, and the copies share the operations of the plan. For now, plans leak
+// with -autofree.
+fn (mut p Plan) free() {}
+
 // scan_batch_size is the number of rows that Plan.execute_scan reads from a
 // table at a time.
 const scan_batch_size = 1024
@@ -1276,6 +1340,9 @@ fn (mut o Plan) execute_view(rows []Row) ![]Row {
 	return o.execute_rows(rows)
 }
 
+// execute_rows is manualfree because an operation can return rows of its input
+// (for example, WHERE). Thus, -autofree frees them when vsql replaces rows.
+@[manualfree]
 fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 	mut rows := []Row{}
 	mut next := 0
@@ -1321,21 +1388,30 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 //
 // vsql compiled the expressions when it made the plan, so they compile again
 // without an error.
+@[manualfree]
 fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 	if !o.operations[1..end].any(it is ExprOperation) {
 		return []
 	}
 
 	mut conn := table.conn
-	warnings := conn.warnings.clone()
+	// The values that this function puts back on the connection live longer
+	// than the statement (see arena_pause).
+	// vsql clears the map and does not replace it, because -autofree does not
+	// free a field that vsql replaces.
+	warnings := conn.save_warnings()
+	h := arena_pause()
 	conn.collect_columns = true
-	conn.collected_columns = map[string]bool{}
+	conn.collected_columns.clear()
+	arena_resume(h)
 	conn.collected_subquery = false
 	defer {
+		dh := arena_pause()
 		conn.collect_columns = false
-		conn.collected_columns = map[string]bool{}
+		conn.collected_columns.clear()
 		conn.collected_subquery = false
-		conn.warnings = warnings
+		arena_resume(dh)
+		conn.restore_warnings(warnings)
 	}
 
 	for i in 1 .. end {
@@ -1369,6 +1445,7 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 
 // execute_scan reads the rows of table some at a time, and sends each batch
 // through the operations before end.
+@[manualfree]
 fn (mut o Plan) execute_scan(mut table TableOperation, end int) ![]Row {
 	mut catalog := table.conn.catalog_for(table.table_name)
 	needed := o.needed_columns(mut table, end)!
@@ -1393,12 +1470,14 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int) ![]Row {
 	return rows
 }
 
+@[manualfree]
 fn (p Plan) columns() Columns {
 	// The columns of the plan are always the columns that the last operation
 	// returns.
 	return p.operations[p.operations.len - 1].columns()
 }
 
+@[manualfree]
 fn (p Plan) explain(elapsed_parse time.Duration) Result {
 	mut rows := []Row{}
 	for line in p.explain_lines() {
@@ -1419,6 +1498,7 @@ fn (p Plan) explain(elapsed_parse time.Duration) Result {
 
 // explain_lines lists the subplans (indented under their names), and then the
 // operations. A subplan of a join can also be a join, so this is recursive.
+@[manualfree]
 fn (p Plan) explain_lines() []string {
 	mut lines := []string{}
 
@@ -1446,6 +1526,10 @@ mut:
 	tables  map[string]&Table
 }
 
+// new_expr_operation is manualfree because a column name is in the columns and
+// also in the expressions. Also, vsql copies a select list expression without a
+// clone. Thus, -autofree frees them two times.
+@[manualfree]
 fn new_expr_operation(mut conn Connection, params map[string]Value, select_list SelectList, tables map[string]&Table) !ExprOperation {
 	mut exprs := []DerivedColumn{}
 	mut columns := []Column{}
@@ -1567,6 +1651,7 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 // NULL.
 //
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 18 and 19
+@[manualfree]
 fn column_not_null(reference Identifier, conn &Connection, tables map[string]&Table) bool {
 	for _, table in tables {
 		if column := table.column(reference.sub_entity_name) {
@@ -1596,6 +1681,7 @@ fn qualified_asterisk_tables(e QualifiedAsteriskExpr, mut conn Connection, table
 }
 
 // qualified_asterisk_table returns the table that "t.*" refers to.
+@[manualfree]
 fn qualified_asterisk_table(e QualifiedAsteriskExpr, mut conn Connection, tables map[string]&Table) !Table {
 	// A derived table, such as "(SELECT ...) AS t", has only its correlation
 	// name.
@@ -1630,6 +1716,7 @@ fn qualified_asterisk_table(e QualifiedAsteriskExpr, mut conn Connection, tables
 // star_columns are the columns of a table in the result of "*" or "t.*". A
 // column of a derived table with a name that is not unique has a key for its
 // position (see add_correlation_plan). That key is not the key in the result.
+@[manualfree]
 fn star_columns(table Table) []Column {
 	return table.columns.map(Column{
 		...it
@@ -1641,6 +1728,7 @@ fn star_columns(table Table) []Column {
 }
 
 // column_derived_column is the select list item for one column of "t.*".
+@[manualfree]
 fn column_derived_column(column Column) DerivedColumn {
 	primary := new_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(column.name)))))
 	return DerivedColumn{ValueExpression(BooleanValueExpression{
@@ -1652,14 +1740,17 @@ fn column_derived_column(column Column) DerivedColumn {
 	}}
 }
 
+@[manualfree]
 fn (o ExprOperation) str() string {
 	return 'EXPR (${o.columns()})'
 }
 
+@[manualfree]
 fn (o ExprOperation) columns() Columns {
 	return o.columns
 }
 
+@[manualfree]
 fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 	mut c := Compiler{
 		conn:   o.conn

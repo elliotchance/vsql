@@ -139,6 +139,18 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 	mut inner_matched := []bool{len: all_inner_rows.len}
 	for outer_row in outer_rows {
 		inner_rows := o.inner_rows(outer_row, all_inner_rows)!
+
+		// The condition is compiled for the first row that is compared (as
+		// eval_as_bool would).
+		if condition.len == 0 && inner_rows.len > 0 {
+			mut compiler := Compiler{
+				conn:   o.conn
+				params: o.params
+				tables: o.tables
+			}
+			condition << o.specification.compile(mut compiler)!
+		}
+
 		matches := o.match_inner_rows(outer_row, inner_rows, mut inner_matched, mut
 			condition)!
 		matched := matches.len > 0

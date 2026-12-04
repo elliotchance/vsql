@@ -15,7 +15,7 @@ fn (stmt CloseStatement) execute(mut conn Connection, _ map[string]Value, elapse
 	t := start_timer()
 
 	mut cursor := conn.open_cursor(stmt.name)!
-	cursor.close()
+	cursor.close(mut conn)
 
 	return new_result_msg('CLOSE', elapsed_parse, t.elapsed())
 }

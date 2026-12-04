@@ -52,7 +52,7 @@ fn (e CheckConstraintDefinition) compile(mut conn Connection, table Table, store
 		params:                 map[string]Value{}
 		tables:                 {
 			table.name.id(): &Table{
-				...table
+				...table.clone()
 			}
 		}
 		context:                table.name
@@ -72,7 +72,7 @@ fn (e CheckConstraintDefinition) columns(mut conn Connection, table Table) ![]st
 		params:            map[string]Value{}
 		tables:            {
 			table.name.id(): &Table{
-				...table
+				...table.clone()
 			}
 		}
 		context:           table.name

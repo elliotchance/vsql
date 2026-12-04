@@ -43,11 +43,17 @@ struct DiagnosticsArea {
 // vsql keeps the warnings (and more_conditions) of the connection from before
 // the statement until the statement finishes. This is because
 // Connection.warnings collects the warnings of each statement until
-// clear_warnings.
+// clear_warnings. With -autofree, vsql does not move the warnings. Instead,
+// first_warning is the position in Connection.warnings of the first warning of
+// the statement. dropped_warnings is Connection.total_dropped_warnings when the
+// statement started. When vsql drops warnings because of the limit, the
+// position of the first warning of the statement goes down by the same number.
 struct StatementDiagnostics {
 mut:
 	depth                 int
 	warnings              []IError
+	first_warning         int
+	dropped_warnings      int
 	more                  bool
 	was_active            bool
 	command_function      string
@@ -60,13 +66,21 @@ mut:
 // when it finishes.
 fn (mut conn Connection) begin_diagnostics() {
 	if conn.statement_diagnostics.depth == 0 {
-		conn.statement_diagnostics = StatementDiagnostics{
-			warnings:   conn.warnings
-			more:       conn.more_conditions
-			was_active: conn.in_transaction()
+		$if autofree {
+			conn.statement_diagnostics = StatementDiagnostics{
+				first_warning:    conn.warnings.len
+				dropped_warnings: conn.total_dropped_warnings
+				was_active:       conn.in_transaction()
+			}
+		} $else {
+			conn.statement_diagnostics = StatementDiagnostics{
+				warnings:   conn.warnings
+				more:       conn.more_conditions
+				was_active: conn.in_transaction()
+			}
+			conn.warnings = []IError{}
+			conn.more_conditions = false
 		}
-		conn.warnings = []IError{}
-		conn.more_conditions = false
 	}
 	conn.statement_diagnostics.depth++
 }
@@ -101,28 +115,62 @@ fn (mut conn Connection) end_diagnostics(row_count i64, err ?IError) {
 		return
 	}
 
-	s := conn.statement_diagnostics
-	warnings := conn.warnings
-	more := conn.more_conditions
-	conn.warnings = s.warnings
-	conn.more_conditions = s.more || more
-	for warning in warnings {
-		conn.add_warning(warning)
-	}
+	conn.replace_diagnostics(row_count, err)
+	conn.statement_diagnostics = StatementDiagnostics{}
+}
 
+// replace_diagnostics replaces the diagnostics area with the area of the
+// statement that finished (see end_diagnostics).
+@[manualfree]
+fn (mut conn Connection) replace_diagnostics(row_count i64, err ?IError) {
+	s := &conn.statement_diagnostics
+	$if autofree {
+		// The warnings of the statement are at the end of conn.warnings (see
+		// StatementDiagnostics). vsql makes the diagnostics area in an arena of
+		// its own. The arena stays until the next statement replaces the
+		// diagnostics area.
+		dropped := conn.total_dropped_warnings - s.dropped_warnings
+		first := math.max(0, s.first_warning - dropped)
+		h, paused := kept_arena_begin()
+		warnings := conn.warnings[first..].clone()
+		area := diagnostics_area(s, warnings, dropped > s.first_warning, row_count, err,
+			conn.condition_area_limit, conn.in_transaction())
+		kept_arena_end(h, paused)
+		conn.diagnostics = area
+		conn.free_kept_arena(conn.diagnostics_arena)
+		conn.diagnostics_arena = h
+	} $else {
+		warnings := conn.warnings
+		more := conn.more_conditions
+		conn.warnings = s.warnings
+		conn.more_conditions = s.more || more
+		for warning in warnings {
+			conn.add_warning(warning)
+		}
+		conn.diagnostics = diagnostics_area(s, warnings, more, row_count, err, conn.condition_area_limit,
+			conn.in_transaction())
+	}
+}
+
+// diagnostics_area is the diagnostics area of the statement s, which has the
+// warnings. more is true if vsql dropped warnings of the statement. With
+// -autofree, the area has copies of err and of the warnings. limit is the
+// DIAGNOSTICS SIZE, and active is true if an SQL-transaction is active now.
+fn diagnostics_area(s &StatementDiagnostics, warnings []IError, more bool, row_count i64, err ?IError, limit int, active bool) DiagnosticsArea {
 	mut conditions := []IError{}
 	if e := err {
-		conditions << e
+		conditions << copy_error(e)
 	}
 	mut ordered := warnings.filter(sqlstate_from_int(it.code()).starts_with('02'))
 	ordered << warnings.filter(!sqlstate_from_int(it.code()).starts_with('02'))
-	keep := math.min(ordered.len, conn.condition_area_limit - conditions.len)
-	conditions << ordered[ordered.len - keep..]
+	keep := math.min(ordered.len, limit - conditions.len)
+	for warning in ordered[ordered.len - keep..] {
+		conditions << copy_error(warning)
+	}
 
 	failed := err != none
-	active := conn.in_transaction()
-	conn.diagnostics = DiagnosticsArea{
-		command_function:         s.command_function
+	return DiagnosticsArea{
+		command_function:         s.command_function.clone()
 		command_function_code:    s.command_function_code
 		row_count:                row_count
 		transactions_committed:   if !failed && s.command_function_code == 11 { 1 } else { 0 }
@@ -136,7 +184,6 @@ fn (mut conn Connection) end_diagnostics(row_count i64, err ?IError) {
 		conditions:               conditions
 		more:                     more || keep < ordered.len
 	}
-	conn.statement_diagnostics = StatementDiagnostics{}
 }
 
 // diagnostics_arg_names are the names of the parameters of the functions in

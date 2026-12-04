@@ -15,7 +15,7 @@ const index_file_format_version = u16(2)
 // of each row. The copy is in the order of those values. It is stored as an
 // index object (the definition) and an index entry object for each row. See
 // "File Format" in the docs.
-pub struct Index {
+pub struct Index implements IClone {
 mut:
 	// tid is the transaction ID that created this index.
 	tid u64
@@ -37,6 +37,11 @@ pub:
 	// values (unless any of them are NULL).
 	unique bool
 }
+
+// free stops -autofree from freeing an index. The schema and the tables copy an
+// index, and the copies share its names. Indexes leak with -autofree at this
+// time.
+fn (mut i Index) free() {}
 
 // An IndexColumn is a column of an Index.
 pub struct IndexColumn {
@@ -274,16 +279,27 @@ fn (f Storage) table_indexes(table_id u64) []Index {
 // load_indexes reads the indexes that the current transaction can see from the
 // file, after vsql loads the tables. Call it only in an isolation block.
 fn (mut f Storage) load_indexes() ! {
-	mut tables := map[u64]Table{}
-	for _, table in f.tables {
-		tables[table.id] = table
+	// The definitions stay as long as the catalog (see definitions_begin).
+	arena_h := f.definitions_begin()
+	defer {
+		f.definitions_end(arena_h)
+	}
+	// Keep the storage IDs of the tables, not copies of the tables (see
+	// Storage.find_table).
+	mut storage_ids := map[u64]string{}
+	for storage_id, table in f.tables {
+		storage_ids[table.id] = storage_id.clone()
 	}
 
 	f.save_schema()
 	f.indexes = map[string]Index{}
 	for object in f.read_objects('N'.bytes(), 'O'.bytes())! {
 		mut buf := new_bytes(object.key[1..])
-		table := tables[buf.read_u64()] or { continue }
+		table_id := buf.read_u64()
+		if table_id !in storage_ids {
+			continue
+		}
+		table := f.find_table(storage_ids[table_id]) or { continue }
 		index := new_index_from_bytes(object.key, object.value, object.tid, table)!
 		f.indexes[index.name.storage_id()] = index
 	}
@@ -298,6 +314,11 @@ fn (mut f Storage) load_indexes() ! {
 // check the index of a UNIQUE constraint here, because it checks the
 // constraint (and a constraint can be DEFERRABLE).
 fn (mut f Storage) create_index(definition Index, t Table, check_unique bool) ! {
+	// The definitions stay as long as the catalog (see definitions_begin).
+	arena_h := f.definitions_begin()
+	defer {
+		f.definitions_end(arena_h)
+	}
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -340,8 +361,11 @@ fn (mut f Storage) create_index(definition Index, t Table, check_unique bool) ! 
 		f.btree.add(new_page_object(index.entry_key(t, row)!, f.transaction_id, 0, []u8{}))!
 	}
 
+	// The index is a copy (in the definitions arena), because the names of the
+	// definition can be in the arena of the statement. For example, the index
+	// of a constraint that an INSERT creates (see constraint_index).
 	f.save_schema()
-	f.indexes[index.name.storage_id()] = index
+	f.indexes[index.name.storage_id()] = own_copy(&index)
 	f.schema_changed()!
 }
 
@@ -499,7 +523,7 @@ fn (t Table) is_constraint_index(index Index) bool {
 // have this index until vsql needs it. Then vsql creates it.
 fn (mut f Storage) constraint_index(t Table, constraint UniqueConstraint) !Index {
 	name := t.constraint_identifier(constraint.name)
-	return f.indexes[name.storage_id()] or {
+	return f.find_index(name.storage_id()) or {
 		f.create_constraint_index(t, name, constraint.columns, true)!
 	}
 }
@@ -551,7 +575,7 @@ fn (mut f Storage) build_constraint_indexes(old Table, t Table) ! {
 		}
 
 		name := t.constraint_identifier(constraint.name)
-		if index := f.indexes[name.storage_id()] {
+		if index := f.find_index(name.storage_id()) {
 			f.delete_index(index)!
 		}
 	}
@@ -586,7 +610,7 @@ fn (mut f Storage) create_constraint_index(t Table, name Identifier, columns []s
 		unique:     unique
 	}, t, false)!
 
-	return f.indexes[name.storage_id()]
+	return f.find_index(name.storage_id()) or { Index{} }
 }
 
 // check_drop_index returns an error if the index is the index of a UNIQUE
@@ -619,6 +643,22 @@ fn (mut f Storage) has_concurrent_changes(t Table) !bool {
 // values of the row. The tests use it
 // after each test, to find an index that vsql did not keep correct.
 fn (mut conn Connection) check_indexes() ! {
+	// It runs in the statement arena (with -d vsql_arena), as a statement does.
+	if conn.arena_begin() {
+		conn.check_indexes_in_arena() or {
+			conn.arena_pop()
+			e := conn.error_copy(err)
+			conn.arena_release()
+			return e
+		}
+		conn.arena_pop()
+		conn.arena_release()
+		return
+	}
+	conn.check_indexes_in_arena()!
+}
+
+fn (mut conn Connection) check_indexes_in_arena() ! {
 	conn.open_read_connection()!
 	defer {
 		conn.release_read_connection()
@@ -636,7 +676,7 @@ fn (mut f Storage) check_indexes() ! {
 	}
 
 	for _, index in f.indexes {
-		table := f.tables[index.table_name.storage_id()] or {
+		table := f.find_table(index.table_name.storage_id()) or {
 			return sqlstate_xx001('index ${index.name} is on table ${index.table_name}, which does not exist')
 		}
 		mut expected := []string{}
@@ -780,7 +820,7 @@ fn (stmt DropIndexStatement) execute(mut conn Connection, _ map[string]Value, el
 		return err
 	}
 	mut catalog := conn.catalog_for(name)
-	index := catalog.storage.indexes[name.storage_id()] or {
+	index := catalog.storage.find_index(name.storage_id()) or {
 		if stmt.if_exists {
 			return new_result_msg('DROP INDEX 0', elapsed_parse, t.elapsed())
 		}

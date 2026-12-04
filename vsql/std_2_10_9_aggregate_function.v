@@ -114,8 +114,8 @@ fn with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunc
 
 	f := e as RoutineInvocation
 	return RoutineInvocation{
-		function_name: f.function_name
-		args:          f.args
+		function_name: own_string(f.function_name)
+		args:          own_array(f.args)
 		distinct:      f.distinct
 		filter:        &BooleanValueExpression{
 			...filter

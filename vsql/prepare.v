@@ -85,12 +85,30 @@ pub struct PreparedStmt {
 mut:
 	c             &Connection
 	elapsed_parse time.Duration
+	// arena has the statement that Connection.prepare parsed (-d vsql_arena),
+	// or it is nil.
+	arena voidptr
+	// sql is the text of the statement that vsql parsed. A DECLARE CURSOR
+	// parses it again (see declare_cursor).
+	sql string
+}
+
+// free releases a statement that Connection.prepare returned. With
+// -d vsql_arena, vsql parsed the statement in a separate arena, and free frees
+// that arena. If not, free does nothing. After free, you cannot execute the
+// statement.
+pub fn (mut p PreparedStmt) free() {
+	arena_free_handle(p.arena)
+	p.arena = unsafe { nil }
 }
 
 // query executes the prepared statement, with a value in params for each
 // dynamic parameter (see dynamic_parameter_count).
 pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	mut c := p.c
+	if c.arena_begin() {
+		return p.query_in_arena(params)
+	}
 
 	// You can cancel the outermost statement (see Connection.cancel) until it
 	// ends. A statement that a different statement runs is part of it.
@@ -127,11 +145,44 @@ fn (mut p PreparedStmt) query_frame(params map[string]Value) !Result {
 		return p.query_statement(params)
 	}
 
-	if c.frame_err !is none {
-		return c.frame_err
+	// A copy, because the frame keeps its error.
+	if err := c.frame_err {
+		return copy_error(err)
 	}
 
 	return c.frame_result
+}
+
+// query_in_arena runs a statement in the statement arena (see arena_begin). If
+// the statement changes the schema (see changes_schema), it runs in the arena
+// of the connection. Then, the function copies the result (or the error) out of
+// the arena.
+fn (mut p PreparedStmt) query_in_arena(params map[string]Value) !Result {
+	mut c := p.c
+	in_connection_arena := changes_schema(p.stmt)
+	if in_connection_arena {
+		c.arena_pop()
+		c.connection_arena_push()
+	}
+	result := p.query(params) or {
+		if in_connection_arena {
+			c.connection_arena_pop()
+		} else {
+			c.arena_pop()
+		}
+		e := c.error_copy(err)
+		c.arena_release()
+		return e
+	}
+	if in_connection_arena {
+		c.connection_arena_pop()
+	} else {
+		c.arena_pop()
+	}
+	copy := result.detached()
+	c.arena_release()
+
+	return copy
 }
 
 // run_frame runs frame_work in a frame of the lifetime, so vsql releases the
@@ -392,10 +443,11 @@ pub fn (mut p PreparedStmt) resolve_names() ! {
 
 	mut c := p.c
 	c.open_read_connection()!
-	warnings := c.warnings.clone()
+	// vsql removes the warnings that it adds when it resolves the names.
+	warnings := c.save_warnings()
 	defer {
 		c.release_read_connection()
-		c.warnings = warnings
+		c.restore_warnings(warnings)
 	}
 
 	resolve_statement_names(p.stmt, params, mut c) or {
@@ -426,7 +478,12 @@ fn resolve_statement_names(stmt Stmt, params map[string]Value, mut conn Connecti
 	}
 }
 
-// resolve_insert_names checks the table, columns and query of an INSERT.
+// resolve_insert_names checks the table, columns and query of an INSERT. It is
+// separate from resolve_statement_names, so that -autofree frees only its own
+// variables.
+// It is manualfree because -autofree frees the query (there is no small repro
+// yet), and for the same reason as the planner (see planner.v).
+@[manualfree]
 fn resolve_insert_names(stmt InsertStatement, params map[string]Value, mut conn Connection) ! {
 	table := conn.resolved_table(stmt.table_name)!
 	for column in stmt.columns {
@@ -439,6 +496,9 @@ fn resolve_insert_names(stmt InsertStatement, params map[string]Value, mut conn 
 
 // resolve_update_names checks the table and columns of an UPDATE, and compiles
 // the value of each <set clause>.
+// resolve_update_names is manualfree for the same reason as the planner (see
+// planner.v).
+@[manualfree]
 fn resolve_update_names(stmt UpdateStatementSearched, params map[string]Value, mut conn Connection) ! {
 	table := conn.resolved_table(stmt.table_name)!
 	for clause in stmt.set {
@@ -648,7 +708,7 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}
 
-			return stmt.execute(mut p.c, all_params, p.elapsed_parse, p.writes)
+			return p.declare_cursor(stmt, all_params)
 		}
 		DeleteStatementPositioned {
 			if p.explain {

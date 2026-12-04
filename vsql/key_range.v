@@ -137,6 +137,10 @@ fn key_score(conditions []KeyCondition) int {
 
 // key_conditions are the conditions of one part of an AND. BETWEEN is the same
 // as two conditions.
+//
+// It is manualfree, and the predicate is a copy, because -autofree frees the
+// predicate of the statement (there is no small example of the problem yet).
+@[manualfree]
 fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, params map[string]Value, mut conn Connection) []KeyCondition {
 	if _ := test.value {
 		return []
@@ -145,7 +149,7 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 		return []
 	}
 
-	primary := *test.expr
+	primary := own_copy(test.expr)
 	predicate := match primary {
 		Predicate { primary }
 		else { return [] }
@@ -215,13 +219,25 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 	}
 
 	// Remove the scopes of the queries that contain this query. Then a column
-	// of a different query is an unknown column, not an outer reference.
-	subquery_scopes := conn.subquery_scopes
+	// of a different query is an unknown column, not an outer reference. The
+	// scopes go to a different location, and go back after (see
+	// push_subquery_scope).
+	scopes := conn.subquery_scopes.len
+	moved := unsafe { C.malloc(uint(if scopes > 0 { scopes } else { 1 }) * sizeof(SubqueryScope)) }
+	if scopes > 0 {
+		unsafe { vmemcpy(moved, &conn.subquery_scopes[0], scopes * int(sizeof(SubqueryScope))) }
+	}
+	conn.subquery_scopes.trim(0)
+	// The data that goes back on the connection must stay after the statement
+	// ends (see arena_pause).
+	h := arena_pause()
 	subquery_tables := conn.subquery_tables.clone()
-	conn.subquery_scopes = []
+	arena_resume(h)
 	defer {
-		conn.subquery_scopes = subquery_scopes
+		conn.restore_subquery_scopes(0, moved, scopes)
+		dh := arena_pause()
 		conn.subquery_tables = subquery_tables
+		arena_resume(dh)
 	}
 
 	// With a table that has no columns, each column is an unknown column. If
@@ -386,7 +402,9 @@ fn (o &KeyOperation) covered_factors(factors []BooleanTest) []bool {
 
 // key_conditions_len is the number of conditions that key_conditions has for a
 // factor, when all of the factor is a condition of the key. It is two for
-// BETWEEN, and one for all other conditions.
+// BETWEEN, and one for all other conditions. It is manualfree for the same
+// reason as key_conditions.
+@[manualfree]
 fn key_conditions_len(test BooleanTest) int {
 	primary := *test.expr
 	predicate := match primary {

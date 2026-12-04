@@ -169,6 +169,8 @@ fn (mut f Storage) read_large_value(table_id u64, value_id u64, first int, last 
 // first large value increases the Read Version and the Write Version, because
 // older versions of vsql cannot read it.
 fn (mut f Storage) write_large_value(table_id u64, s string, characters int) !&LargeValue {
+	// The header's counters outlive the statement, but the value is made in
+	// the statement's arena, like the octets it has.
 	f.header.row_id++
 	if f.header.read_version < data_types_file_format_version {
 		f.header.read_version = data_types_file_format_version
@@ -188,11 +190,20 @@ fn (mut f Storage) write_large_value(table_id u64, s string, characters int) !&L
 		loaded:     true
 		data:       s
 	}
+
+	// What Btree.add keeps is allocated with the arena paused, so the rest
+	// can be released after each chunk, rather than with the statement (a
+	// value can have hundreds of thousands of chunks).
 	for chunk in 0 .. lv.chunks() {
 		start := chunk * chunk_size
 		end := math.min(s.len, start + chunk_size)
+		ch := f.chunk_arena_begin()
 		f.btree.add(new_page_object(large_value_key(table_id, lv.value_id, chunk),
-			f.transaction_id, 0, s[start..end].bytes()))!
+			f.transaction_id, 0, s[start..end].bytes())) or {
+			f.chunk_arena_end(ch, false)
+			return err
+		}
+		f.chunk_arena_end(ch, true)
 	}
 
 	return lv

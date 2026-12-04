@@ -188,43 +188,46 @@ fn split_identifier_parts(s string) ![]string {
 		return sqlstate_42602('cannot use empty string for identifier')
 	}
 
+	// start is the position where the next part begins. It is an offset into
+	// s, not a copy of the rest of s. The reason is that -autofree frees a
+	// copy of a parameter: https://github.com/vlang/v/issues/32453
 	mut parts := []string{}
-	mut s2 := s
-	for s2 != '' {
-		if s2[0] == `"` {
+	mut start := 0
+	for start < s.len {
+		if s[start] == `"` {
 			// A doubled quote ("") is one quote character of the name.
 			mut part := []u8{}
-			mut i := 1
+			mut i := start + 1
 			for {
-				if i >= s2.len {
+				if i >= s.len {
 					return sqlstate_42602('invalid identifier chain: ${s}')
 				}
-				if s2[i] == `"` {
-					if i + 1 < s2.len && s2[i + 1] == `"` {
+				if s[i] == `"` {
+					if i + 1 < s.len && s[i + 1] == `"` {
 						part << `"`
 						i += 2
 						continue
 					}
 					break
 				}
-				part << s2[i]
+				part << s[i]
 				i++
 			}
 			parts << part.bytestr()
-			s2 = s2[i + 1..]
+			start = i + 1
 		} else {
 			// A regular identifier is its case-normal form, which is the same as
 			// a delimited identifier in upper case (ISO/IEC 9075-2:2023, 5.2,
 			// <token> and <separator>, Syntax Rules, 25 to 29).
-			mut index := s2.index('.') or { -1 }
+			index := s.index_after('.', start) or { -1 }
 			if index < 0 {
-				parts << s2.to_upper()
+				parts << s[start..].to_upper()
 				break
 			}
-			if index > 0 {
-				parts << s2[..index].to_upper()
+			if index > start {
+				parts << s[start..index].to_upper()
 			}
-			s2 = s2[index + 1..]
+			start = index + 1
 		}
 	}
 
@@ -673,7 +676,7 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 	}
 
 	mut found := ?Table(none)
-	if table := catalog.storage.tables[table_id] {
+	if table := catalog.storage.find_table(table_id) {
 		found = table
 	} else if virtual_table := catalog.virtual_tables[table_id] {
 		found = virtual_table.table()
@@ -714,7 +717,9 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 	for _, table in c.tables {
 		column := table.column(e.sub_entity_name) or { Column{} }
 		if e.entity_name == '' && column.name.sub_entity_name == e.sub_entity_name {
-			ident = column.name
+			// With -autofree, V frees column at the end of the loop. There is no
+			// small example of this problem yet.
+			ident = column.name.clone()
 
 			ident_id := ident.id()
 			return CompileResult{
@@ -766,7 +771,7 @@ fn (e Identifier) is_column_of(conn &Connection, tables map[string]&Table, conte
 	if context.entity_name != '' {
 		table_name := conn.resolve_identifier(context)
 		if catalog := conn.catalogs[table_name.catalog_name] {
-			if table := catalog.storage.tables[table_name.storage_id()] {
+			if table := catalog.storage.find_table(table_name.storage_id()) {
 				return e.is_column_of_table(conn, table)
 			}
 		}
@@ -859,13 +864,19 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
 		tables:  scope.tables
 		context: scope.context
 	}
-	scopes := c.conn.subquery_scopes.clone()
-	c.conn.subquery_scopes = scopes[..i].clone()
+	// While vsql compiles that query, it moves the scopes of the queries in it
+	// aside. Then it puts them back (see push_subquery_scope).
+	inner := c.conn.subquery_scopes.len - i
+	moved := unsafe { C.malloc(uint(inner) * sizeof(SubqueryScope)) }
+	unsafe {
+		vmemcpy(moved, &c.conn.subquery_scopes[i], inner * int(sizeof(SubqueryScope)))
+	}
+	c.conn.subquery_scopes.trim(i)
 	compiled := e.compile_column(mut outer) or {
-		c.conn.subquery_scopes = scopes
+		c.conn.restore_subquery_scopes(i, moved, inner)
 		return err
 	}
-	c.conn.subquery_scopes = scopes
+	c.conn.restore_subquery_scopes(i, moved, inner)
 	c.conn.vary_subqueries(i)
 
 	return CompileResult{
@@ -875,6 +886,18 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
 		typ:          compiled.typ
 		contains_agg: false
 	}
+}
+
+// restore_subquery_scopes puts back the scopes that Identifier.compile_outer
+// moved aside, on top of the first len.
+fn (mut conn Connection) restore_subquery_scopes(len int, moved voidptr, inner int) {
+	h := arena_pause()
+	conn.subquery_scopes.trim(len)
+	unsafe {
+		conn.subquery_scopes.push_many(moved, inner)
+		C.free(moved)
+	}
+	arena_resume(h)
 }
 
 // id returns the internal canonical name, which vsql uses in memory. str
@@ -1038,4 +1061,17 @@ fn (mut p Parser) sequence_generator_name() !Identifier {
 // cursor_name is a <cursor name>.
 fn (mut p Parser) cursor_name() !string {
 	return new_column_identifier(p.identifier()!.identifier)!.sub_entity_name
+}
+
+// clone returns a copy of the identifier that has its own strings (for
+// -autofree).
+pub fn (i Identifier) clone() Identifier {
+	return Identifier{
+		catalog_name:    i.catalog_name.clone()
+		schema_name:     i.schema_name.clone()
+		entity_name:     i.entity_name.clone()
+		sub_entity_name: i.sub_entity_name.clone()
+		custom_id:       i.custom_id.clone()
+		custom_typ:      i.custom_typ
+	}
 }

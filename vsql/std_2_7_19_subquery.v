@@ -57,6 +57,11 @@ mut:
 	varies bool
 }
 
+// free stops -autofree from freeing a scope. A scope is a copy of the scope of a
+// SubqueryPlan, and it shares the tables and the context of that scope. For
+// now, scopes leak with -autofree.
+fn (mut s SubqueryScope) free() {}
+
 // SubqueryResult is the rows of a subquery that the statement evaluated. If
 // vsql must evaluate it each time, varies is set.
 struct SubqueryResult {
@@ -123,15 +128,21 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	// An aggregate function of a query that contains this subquery is a value of
 	// that query's row (or group), see Compiler.aggregation_scope.
 	outer_aggregates := c.conn.subquery_scopes.map(it.aggregates.len)
-	c.conn.subquery_scopes << scope
+	// The stack lives longer than the statement, but vsql pops each scope (see
+	// arena_pause). A pop can also make the stack smaller.
+	c.conn.push_subquery_scope(scope)
 	plan := create_query_expression_plan(*e.query, c.params, mut c.conn, Correlation{}) or {
+		eh := arena_pause()
 		c.conn.subquery_scopes.pop()
+		arena_resume(eh)
 		return err
 	}
 
 	// The aggregate functions of this query are calculated with its other
 	// aggregate functions (see GroupOperation).
+	ph := arena_pause()
 	planned := c.conn.subquery_scopes.pop()
+	arena_resume(ph)
 	aggregates := planned.aggregates
 	c.aggregates << aggregates
 
@@ -179,22 +190,30 @@ fn (e Subquery) plan_row(mut c Compiler, degree int) !SubqueryPlan {
 // A subquery that does not refer to the queries that contain it (and does not
 // have a non-deterministic function) always has the same result. Thus, vsql
 // executes it only the first time that each statement evaluates it.
+//
+// It is manualfree because -autofree frees the operations of the plan with the
+// copy of the plan (there is no small repro yet). The function returns a copy
+// of the cached rows, because the caller frees them
+// (https://github.com/vlang/v/issues/32937).
+@[manualfree]
 fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 	cache := plan.query != unsafe { nil }
 	if cache {
 		if result := conn.subquery_results[plan.query] {
 			if !result.varies {
-				return result.rows
+				return own_array(result.rows)
 			}
 		}
 	}
 
-	conn.subquery_scopes << SubqueryScope{
+	conn.push_subquery_scope(SubqueryScope{
 		...plan.scope
 		row: data
-	}
+	})
 	defer {
+		dh := arena_pause()
 		conn.subquery_scopes.pop()
+		arena_resume(dh)
 	}
 
 	mut p := plan.plan
@@ -208,9 +227,12 @@ fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 	// If nothing marked the subquery, its result does not depend on things that
 	// can change, so the result is always the same.
 	if cache {
-		previous := conn.subquery_results[plan.query] or { SubqueryResult{} }
-		conn.subquery_results[plan.query] = SubqueryResult{rows, previous.varies
+		// vsql does not keep the previous result in a variable. If there is no
+		// previous result, -autofree frees the variable before its declaration.
+		previous_varies := (conn.subquery_results[plan.query] or { SubqueryResult{} }).varies
+		conn.subquery_results[plan.query] = SubqueryResult{rows, previous_varies
 			|| conn.subquery_scopes.last().varies}
+		return own_array(rows)
 	}
 
 	return rows
@@ -356,4 +378,16 @@ fn (mut p Parser) table_subquery() !TablePrimary {
 	return TablePrimary{
 		body: query
 	}
+}
+
+// push_subquery_scope puts a scope on top of Connection.subquery_scopes. The
+// stack lives longer than the statement (see arena_pause). But vsql uses the
+// scope only while it is on the stack. Thus, the function moves the scope onto
+// the stack, and does not copy it. A copy copies all of the data of the scope,
+// and -autofree does not free that data.
+fn (mut conn Connection) push_subquery_scope(scope SubqueryScope) {
+	h := arena_pause()
+	free_when_grown(mut conn.subquery_scopes)
+	unsafe { conn.subquery_scopes.push_many(&scope, 1) }
+	arena_resume(h)
 }

@@ -271,7 +271,7 @@ fn (mut p Parser) explicit_row_value_constructor() !ExplicitRowValueConstructor 
 // a query: a common_value_expression, a boolean_value_expression, or an
 // explicit_row_value_constructor.
 fn (mut p Parser) row_value_constructor() !RowValueConstructor {
-	if p.peek() in [token_not, token_exists, token_unique] {
+	if p.peek() in [token_not, token_exists, token_unique, token_json_exists] {
 		return RowValueConstructor(p.boolean_value_expression()!)
 	}
 	operand := p.operand()!

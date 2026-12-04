@@ -609,6 +609,90 @@ fn sqlstate_22032(msg string) IError {
 	}
 }
 
+// SQLState22033 is SQLSTATE 22033, invalid SQL/JSON subscript.
+pub struct SQLState22033 {
+	SQLState
+}
+
+fn sqlstate_22033() IError {
+	return SQLState22033{
+		code: sqlstate_to_int('22033')
+		msg:  'invalid SQL/JSON subscript'
+	}
+}
+
+// SQLState22034 is SQLSTATE 22034, more than one SQL/JSON item.
+pub struct SQLState22034 {
+	SQLState
+}
+
+fn sqlstate_22034() IError {
+	return SQLState22034{
+		code: sqlstate_to_int('22034')
+		msg:  'more than one SQL/JSON item'
+	}
+}
+
+// SQLState22035 is SQLSTATE 22035, no SQL/JSON item.
+pub struct SQLState22035 {
+	SQLState
+}
+
+fn sqlstate_22035() IError {
+	return SQLState22035{
+		code: sqlstate_to_int('22035')
+		msg:  'no SQL/JSON item'
+	}
+}
+
+// SQLState22038 is SQLSTATE 22038, singleton SQL/JSON item required.
+pub struct SQLState22038 {
+	SQLState
+}
+
+fn sqlstate_22038() IError {
+	return SQLState22038{
+		code: sqlstate_to_int('22038')
+		msg:  'singleton SQL/JSON item required'
+	}
+}
+
+// SQLState2203B is SQLSTATE 2203B, SQL/JSON number not found.
+pub struct SQLState2203B {
+	SQLState
+}
+
+fn sqlstate_2203b() IError {
+	return SQLState2203B{
+		code: sqlstate_to_int('2203B')
+		msg:  'SQL/JSON number not found'
+	}
+}
+
+// SQLState2203F is SQLSTATE 2203F, SQL/JSON scalar required.
+pub struct SQLState2203F {
+	SQLState
+}
+
+fn sqlstate_2203f() IError {
+	return SQLState2203F{
+		code: sqlstate_to_int('2203F')
+		msg:  'SQL/JSON scalar required'
+	}
+}
+
+// SQLState2203G is SQLSTATE 2203G, SQL/JSON item cannot be cast to target type.
+pub struct SQLState2203G {
+	SQLState
+}
+
+fn sqlstate_2203g() IError {
+	return SQLState2203G{
+		code: sqlstate_to_int('2203G')
+		msg:  'SQL/JSON item cannot be cast to target type'
+	}
+}
+
 // SQLState23001 is SQLSTATE 23001, restrict violation.
 pub struct SQLState23001 {
 	SQLState

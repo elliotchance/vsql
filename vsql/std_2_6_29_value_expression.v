@@ -86,7 +86,7 @@ fn (mut p Parser) value_expression() !ValueExpression {
 // boolean_value_expression, the same as value_expression, but without its flag
 // (which a boolean_value_expression in parentheses does not have).
 fn (mut p Parser) common_or_boolean_value_expression() !ValueExpression {
-	if p.peek() in [token_not, token_exists, token_unique] {
+	if p.peek() in [token_not, token_exists, token_unique, token_json_exists] {
 		return ValueExpression(p.boolean_value_expression()!)
 	}
 

@@ -1,6 +1,5 @@
 module vsql
 
-import math
 import strings
 
 // ISO/IEC 9075-2:2023, 9.42, Parsing JSON text
@@ -332,42 +331,7 @@ fn (mut p JsonTextParser) number() ![]u8 {
 		}
 	}
 
-	s := p.text[start..p.pos]
-	if is_approximate {
-		// A number that is too large for a DOUBLE PRECISION is a 22003 error
-		// (numeric value out of range), as for a literal.
-		value := approximate_numeric_literal_value(s)!
-		mut node := []u8{cap: 9}
-		node << jsonb_approximate
-		jsonb_put_u64(mut node, math.f64_bits(value.f64_value()))
-		return node
-	}
-
-	// i64() does not return an error for a number that is out of range, so the
-	// number must be the same as its digits. "-0" is not, so it keeps its sign
-	// as an exact number.
-	if is_integer {
-		n := s.i64()
-		if n >= 0 && n <= 9 && s.len == 1 {
-			return [jsonb_small_integer + u8(n)]
-		}
-		if n.str() == s {
-			mut node := []u8{cap: 9}
-			node << jsonb_integer
-			jsonb_put_u64(mut node, u64(n))
-			return node
-		}
-	}
-
-	// A number is the value of a literal, so it must fit in an exact numeric
-	// type, as for a literal (see numeric_literal). JSON text is a value, not
-	// SQL, so the error is 22003 (numeric value out of range), not a syntax
-	// error.
-	if exact_literal_digits(s) > max_numeric_precision {
-		return sqlstate_22003()
-	}
-
-	return jsonb_string_node(jsonb_exact, s)
+	return jsonb_number_node(p.text[start..p.pos], is_integer, is_approximate)!
 }
 
 // digits moves past one or more digits. It is false if there are none.

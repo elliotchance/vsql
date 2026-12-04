@@ -599,6 +599,90 @@ the position of the first character (counted in octets) that isn't valid (see
   VALUES JSON('[1, 2');
   -- error 22032: invalid JSON text: expected , or ] at position 6
 
+``22033`` invalid SQL/JSON subscript
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A subscript of an array in an SQL/JSON path isn't one number (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('[1, 2]'), 'lax $["0"]' ERROR ON ERROR);
+  -- error 22033: invalid SQL/JSON subscript
+
+``22034`` more than one SQL/JSON item
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The SQL/JSON path of ``JSON_VALUE`` found more than one item, so there's no single value to return (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('[1, 2]'), 'lax $[*]' ERROR ON ERROR);
+  -- error 22034: more than one SQL/JSON item
+
+``22035`` no SQL/JSON item
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The SQL/JSON path of ``JSON_VALUE`` found no item, and it has ``ERROR ON EMPTY`` (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('{}'), 'lax $.a' ERROR ON EMPTY ERROR ON ERROR);
+  -- error 22035: no SQL/JSON item
+
+``22038`` singleton SQL/JSON item required
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An operand of ``+``, ``-``, ``*``, ``/`` or ``%`` in an SQL/JSON path isn't one number (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('"a"'), 'lax $ * 2' ERROR ON ERROR);
+  -- error 22038: singleton SQL/JSON item required
+
+``2203B`` SQL/JSON number not found
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An operand of ``+`` or ``-`` before an item in an SQL/JSON path isn't a number (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('"a"'), 'lax -$' ERROR ON ERROR);
+  -- error 2203B: SQL/JSON number not found
+
+``2203F`` SQL/JSON scalar required
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The SQL/JSON path of ``JSON_VALUE`` found an array or an object, which isn't an SQL value (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('{"a": [1]}'), 'lax $.a' ERROR ON ERROR);
+  -- error 2203F: SQL/JSON scalar required
+
+``2203G`` SQL/JSON item cannot be cast to target type
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``JSON_VALUE`` found an item that can never be cast to the type of its ``RETURNING``, such as a number to a ``DATE`` (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('1'), 'lax $' RETURNING DATE ERROR ON ERROR);
+  -- error 2203G: SQL/JSON item cannot be cast to target type
+
 Class ``23``: Integrity Constraint Violation
 --------------------------------------------
 

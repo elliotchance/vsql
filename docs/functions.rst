@@ -43,6 +43,7 @@ The functions are in these categories:
    functions-diagnostics.rst
    functions-error-and-gamma.rst
    functions-exponent-and-logarithm.rst
+   functions-json.rst
    functions-random.rst
    functions-rounding.rst
    functions-sequences.rst

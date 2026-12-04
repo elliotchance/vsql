@@ -2798,6 +2798,90 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`22032 <sqlstate:\`\`22032\`\` invalid JSON text>` for when it's raised.
 
+.. vtype:: pub struct SQLState22033
+
+   .. code-block:: v
+
+      pub struct SQLState22033 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22033` is SQLSTATE 22033, invalid SQL/JSON subscript.
+
+   See :ref:`22033 <sqlstate:\`\`22033\`\` invalid SQL/JSON subscript>` for when it's raised.
+
+.. vtype:: pub struct SQLState22034
+
+   .. code-block:: v
+
+      pub struct SQLState22034 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22034` is SQLSTATE 22034, more than one SQL/JSON item.
+
+   See :ref:`22034 <sqlstate:\`\`22034\`\` more than one SQL/JSON item>` for when it's raised.
+
+.. vtype:: pub struct SQLState22035
+
+   .. code-block:: v
+
+      pub struct SQLState22035 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22035` is SQLSTATE 22035, no SQL/JSON item.
+
+   See :ref:`22035 <sqlstate:\`\`22035\`\` no SQL/JSON item>` for when it's raised.
+
+.. vtype:: pub struct SQLState22038
+
+   .. code-block:: v
+
+      pub struct SQLState22038 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22038` is SQLSTATE 22038, singleton SQL/JSON item required.
+
+   See :ref:`22038 <sqlstate:\`\`22038\`\` singleton SQL/JSON item required>` for when it's raised.
+
+.. vtype:: pub struct SQLState2203B
+
+   .. code-block:: v
+
+      pub struct SQLState2203B {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2203B` is SQLSTATE 2203B, SQL/JSON number not found.
+
+   See :ref:`2203B <sqlstate:\`\`2203B\`\` SQL/JSON number not found>` for when it's raised.
+
+.. vtype:: pub struct SQLState2203F
+
+   .. code-block:: v
+
+      pub struct SQLState2203F {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2203F` is SQLSTATE 2203F, SQL/JSON scalar required.
+
+   See :ref:`2203F <sqlstate:\`\`2203F\`\` SQL/JSON scalar required>` for when it's raised.
+
+.. vtype:: pub struct SQLState2203G
+
+   .. code-block:: v
+
+      pub struct SQLState2203G {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2203G` is SQLSTATE 2203G, SQL/JSON item cannot be cast to target type.
+
+   See :ref:`2203G <sqlstate:\`\`2203G\`\` SQL/JSON item cannot be cast to target type>` for when it's raised.
+
 .. vtype:: pub struct SQLState23001
 
    .. code-block:: v

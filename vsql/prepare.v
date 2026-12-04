@@ -60,6 +60,8 @@ pub struct PreparedStmt {
 	// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 11
 	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.f
 	stmt Stmt
+	// plan_id is ParsedStmt.plan_id.
+	plan_id u64
 	// explain is true if EXPLAIN is in front of the statement. EXPLAIN is not
 	// a key word of the SQL standard. It is a
 	// <direct implementation-defined statement>.
@@ -160,6 +162,24 @@ fn (mut c Connection) run_frame() bool {
 	c.frame_active = true
 	c.frame_ran = false
 	c.frame_err = none
+
+	// The first time that a query runs, its frame is in the lifetime of the
+	// plan cache, so that vsql can keep its plan (see PlanCache).
+	c.start_plan_frame(c.frame_stmt, c.frame_params)
+	if c.plan_cache.building {
+		c.plan_cache.lifetime.frame(c.frame_work) or {
+			if !c.frame_ran {
+				c.reset_plan_cache()
+			}
+		}
+		c.frame_active = false
+		c.end_plan_frame(c.frame_ran)
+		if c.frame_ran {
+			return true
+		}
+		c.frame_active = true
+	}
+
 	c.lifetime.frame(c.frame_work) or {
 		// A lifetime belongs to the thread that made it. Thus, a connection
 		// that a different thread uses needs a new lifetime.
@@ -169,6 +189,7 @@ fn (mut c Connection) run_frame() bool {
 		}
 	}
 	c.frame_active = false
+	c.plan_cache.key = ''
 	if c.frame_ran {
 		c.lifetime.reclaim_all() or {}
 	}

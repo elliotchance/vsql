@@ -218,6 +218,7 @@ pub:
 // name and parameter types as one that already exists is 42723. A valid
 // statement that is not supported is 0A000.
 pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction {
+	conn.plan_cache.epoch++
 	tokens := tokenize(statement)!
 	stmt, _ := parse_statement(tokens, statement, statement)!
 	if stmt !is SchemaFunction {

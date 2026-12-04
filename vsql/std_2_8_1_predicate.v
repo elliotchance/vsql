@@ -11,6 +11,7 @@ type Predicate = BetweenPredicate
 	| DistinctPredicate
 	| ExistsPredicate
 	| InPredicate
+	| JsonExistsPredicate
 	| MatchPredicate
 	| NullPredicate
 	| OverlapsPredicate
@@ -22,7 +23,7 @@ fn (e Predicate) pstr(params map[string]Value) string {
 	return match e {
 		ComparisonPredicate, BetweenPredicate, InPredicate, CharacterLikePredicate,
 		SimilarPredicate, NullPredicate, QuantifiedComparisonPredicate, ExistsPredicate,
-		UniquePredicate, DistinctPredicate, OverlapsPredicate, MatchPredicate {
+		UniquePredicate, DistinctPredicate, OverlapsPredicate, MatchPredicate, JsonExistsPredicate {
 			e.pstr(params)
 		}
 	}
@@ -48,7 +49,7 @@ fn (e Predicate) compile(mut c Compiler) !CompileResult {
 		}
 		InPredicate, CharacterLikePredicate, SimilarPredicate, NullPredicate,
 		QuantifiedComparisonPredicate, ExistsPredicate, UniquePredicate, DistinctPredicate,
-		OverlapsPredicate, MatchPredicate {
+		OverlapsPredicate, MatchPredicate, JsonExistsPredicate {
 			return e.compile(mut c)!
 		}
 	}

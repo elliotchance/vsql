@@ -1038,22 +1038,22 @@
 6.27/GR/11.b.iii.2.B     n/a          - - row pattern recognition (R010)
 6.27/CR/1                n/a          - - row pattern recognition (R010)
 # 6.28, <JSON value function>
-6.28                     n/a          - - SQL/JSON query functions (T821)
-6.28/SR/1                n/a          - - SQL/JSON query functions (T821)
-6.28/SR/2                n/a          - - SQL/JSON query functions (T821)
-6.28/SR/3                n/a          - - SQL/JSON query functions (T821)
-6.28/SR/4                n/a          - - SQL/JSON query functions (T821)
-6.28/SR/5                n/a          - - SQL/JSON query functions (T821)
-6.28/GR/1                n/a          - - SQL/JSON query functions (T821)
-6.28/GR/2                n/a          - - SQL/JSON query functions (T821)
-6.28/GR/3                n/a          - - SQL/JSON query functions (T821)
-6.28/GR/4                n/a          - - SQL/JSON query functions (T821)
-6.28/GR/5                n/a          - - SQL/JSON query functions (T821)
-6.28/GR/6                n/a          - - SQL/JSON query functions (T821)
-6.28/CR/1                n/a          - - SQL/JSON query functions (T821)
-6.28/CR/2                n/a          - - SQL/JSON query functions (T821)
-6.28/CR/3                n/a          - - SQL/JSON query functions (T821)
-6.28/CR/4                n/a          - - SQL/JSON query functions (T821)
+6.28                     implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/SR/1                impl-defined vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql VARCHAR(10485760)
+6.28/SR/2                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/SR/3                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/SR/4                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/SR/5                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/GR/1                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/GR/2                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/GR/3                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/GR/4                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/GR/5                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/GR/6                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/CR/1                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/CR/2                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/CR/3                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
+6.28/CR/4                implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
 # 6.29, <value expression>
 6.29                     implemented  vsql/std_2_6_29_value_expression.v tests/std_2_7_3_values.sql
 6.29/SR/1                implemented  vsql/std_2_6_29_value_expression.v tests/std_11_5_21_columns.sql

@@ -510,12 +510,12 @@
 10.13/CR/2               n/a          - - JSON (T811)
 10.13/CR/3               n/a          - - JSON (T811)
 # 10.14, <JSON API common syntax>
-10.14                    n/a          - - SQL/JSON query functions (T821)
-10.14/SR/1               n/a          - - SQL/JSON query functions (T821)
+10.14                    partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql no PASSING (T823), FORMAT JSON (T851) or character strings (T803)
+10.14/SR/1               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql only a JSON, not a character string (T803)
 10.14/SR/2               container    - -
-10.14/SR/2.a             n/a          - - SQL/JSON query functions (T821)
-10.14/SR/2.b             n/a          - - SQL/JSON query functions (T821)
-10.14/SR/3               n/a          - - SQL/JSON query functions (T821)
-10.14/SR/4               n/a          - - SQL/JSON query functions (T821)
-10.14/SR/5               n/a          - - SQL/JSON query functions (T821)
-10.14/CR/1               n/a          - - SQL/JSON query functions (T821)
+10.14/SR/2.a             implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql
+10.14/SR/2.b             n/a          - - JSON_TABLE (T821)
+10.14/SR/3               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql no PASSING (T823), FORMAT JSON (T851) or character strings (T803)
+10.14/SR/4               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql no PASSING (T823), FORMAT JSON (T851) or character strings (T803)
+10.14/SR/5               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql no PASSING (T823), FORMAT JSON (T851) or character strings (T803)
+10.14/CR/1               n/a          - - SQL/JSON: PASSING clause (T823)

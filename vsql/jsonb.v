@@ -5,6 +5,7 @@
 module vsql
 
 import encoding.binary
+import math
 
 // The first byte of an encoded JSON value is its format. 0 to 31 are values
 // that are only one byte, with no more bytes:
@@ -201,4 +202,174 @@ fn jsonb_object_node(members []JsonbMember) []u8 {
 	}
 
 	return node
+}
+
+// jsonb_number_node is the node of the number with the characters s, which are
+// the characters of a <signed numeric literal>. is_integer is true if s has no
+// point and no exponent, and is_approximate is true if s has an exponent.
+fn jsonb_number_node(s string, is_integer bool, is_approximate bool) ![]u8 {
+	if is_approximate {
+		// A number that is too large for a DOUBLE PRECISION is a 22003 error
+		// (numeric value out of range), as for a literal.
+		value := approximate_numeric_literal_value(s)!
+		mut node := []u8{cap: 9}
+		node << jsonb_approximate
+		jsonb_put_u64(mut node, math.f64_bits(value.f64_value()))
+		return node
+	}
+
+	// i64() does not return an error for a number that is out of range, so the
+	// number must be the same as its digits. "-0" is not, so it keeps its sign
+	// as an exact number.
+	if is_integer {
+		n := s.i64()
+		if n >= 0 && n <= 9 && s.len == 1 {
+			return [jsonb_small_integer + u8(n)]
+		}
+		if n.str() == s {
+			mut node := []u8{cap: 9}
+			node << jsonb_integer
+			jsonb_put_u64(mut node, u64(n))
+			return node
+		}
+	}
+
+	// A number is the value of a literal, so it must fit in an exact numeric
+	// type, as for a literal (see numeric_literal). A JSON number is a value,
+	// not SQL, so the error is 22003 (numeric value out of range), not a
+	// syntax error.
+	if exact_literal_digits(s) > max_numeric_precision {
+		return sqlstate_22003()
+	}
+
+	return jsonb_string_node(jsonb_exact, s)
+}
+
+// jsonb_root is the node of the encoding s of a JSON value.
+fn jsonb_root(s string) []u8 {
+	data := s.bytes()
+	if data[0] == json_format_jsonb_v1 {
+		return data[1..]
+	}
+
+	return data
+}
+
+// jsonb_node_size is the number of octets of the node at position at of data.
+fn jsonb_node_size(data []u8, at int) int {
+	return match data[at] {
+		jsonb_integer, jsonb_approximate { 9 }
+		jsonb_exact, jsonb_string, jsonb_array, jsonb_object { 5 + jsonb_u32(data, at + 1) }
+		else { 1 }
+	}
+}
+
+// jsonb_is_array is true if the node is an array.
+fn jsonb_is_array(node []u8) bool {
+	return node[0] in [jsonb_empty_array, jsonb_array]
+}
+
+// jsonb_is_number is true if the node is a number.
+fn jsonb_is_number(node []u8) bool {
+	return (node[0] >= jsonb_small_integer && node[0] <= jsonb_small_integer + 9)
+		|| node[0] in [jsonb_integer, jsonb_exact, jsonb_approximate]
+}
+
+// jsonb_elements is the elements of the array node, in order. Each element is
+// a part of the node, not a copy.
+fn jsonb_elements(node []u8) [][]u8 {
+	if node[0] == jsonb_empty_array {
+		return []
+	}
+
+	count := jsonb_u32(node, 5)
+	start := 9 + 4 * count
+	mut elements := [][]u8{cap: count}
+	for i in 0 .. count {
+		at := start + jsonb_u32(node, 9 + 4 * i)
+		elements << node[at..at + jsonb_node_size(node, at)]
+	}
+
+	return elements
+}
+
+// jsonb_member is the value of the member of the object node with the key. If
+// more than one member has the key, it is the last one, as in JavaScript.
+// A node that is not an object, or has no member with the key, has none.
+fn jsonb_member(node []u8, key string) ?[]u8 {
+	if node[0] != jsonb_object {
+		return none
+	}
+
+	// The offsets are sorted by key, then by the order of the text. Thus the
+	// last member with the key is before the first offset with a greater key.
+	count := jsonb_u32(node, 5)
+	start := 9 + 4 * count
+	mut low := 0
+	mut high := count
+	for low < high {
+		middle := (low + high) / 2
+		at := start + jsonb_u32(node, 9 + 4 * middle)
+		if jsonb_key(node, at) <= key {
+			low = middle + 1
+		} else {
+			high = middle
+		}
+	}
+	if low == 0 {
+		return none
+	}
+	at := start + jsonb_u32(node, 9 + 4 * (low - 1))
+	if jsonb_key(node, at) != key {
+		return none
+	}
+
+	value := at + 4 + jsonb_u32(node, at)
+	return node[value..value + jsonb_node_size(node, value)]
+}
+
+// jsonb_key is the key of the member at position at of the object node.
+fn jsonb_key(node []u8, at int) string {
+	return node[at + 4..at + 4 + jsonb_u32(node, at)].bytestr()
+}
+
+// jsonb_scalar_value is the SQL value of the scalar node, which is not the
+// SQL/JSON null. A number is a NUMERIC (also an integer, which is an exact
+// number with a scale of 0) or a DOUBLE PRECISION.
+fn jsonb_scalar_value(node []u8) Value {
+	if node[0] >= jsonb_small_integer && node[0] <= jsonb_small_integer + 9 {
+		return new_numeric_value((node[0] - jsonb_small_integer).str())
+	}
+
+	return match node[0] {
+		jsonb_false, jsonb_true {
+			new_boolean_value(node[0] == jsonb_true)
+		}
+		jsonb_integer {
+			new_numeric_value(i64(binary.big_endian_u64_at(node, 1)).str())
+		}
+		jsonb_approximate {
+			new_double_precision_value(math.f64_from_bits(binary.big_endian_u64_at(node, 1)))
+		}
+		jsonb_exact {
+			new_numeric_value(node[5..].bytestr())
+		}
+		else {
+			// An empty string, or a string.
+			new_varchar_value(if node[0] == jsonb_string { node[5..].bytestr() } else { '' })
+		}
+	}
+}
+
+// jsonb_number_node_of is the node of the number v, which is a NUMERIC or a
+// DOUBLE PRECISION.
+fn jsonb_number_node_of(v Value) ![]u8 {
+	if v.typ.typ == .is_double_precision {
+		mut node := []u8{cap: 9}
+		node << jsonb_approximate
+		jsonb_put_u64(mut node, math.f64_bits(v.f64_value()))
+		return node
+	}
+
+	return jsonb_number_node(v.numeric_value().str(), v.typ.scale == 0, false)!
 }

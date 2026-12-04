@@ -168,9 +168,9 @@ SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
 
   * - Datetimes
     - There are no datetimes, only strings.
-    - A scalar can be a datetime, but only from SQL (such as the SQL/JSON path
-      language, which vsql doesn't support yet). Parsing text never makes
-      one: ``"2024-01-01"`` is a string.
+    - A scalar can be a datetime, but only from SQL (such as the item methods
+      of the SQL/JSON path language, which vsql doesn't support yet). Parsing
+      text never makes one: ``"2024-01-01"`` is a string.
 
   * - Limits
     - Each program can limit the size, depth and range of what it reads.
@@ -188,6 +188,128 @@ Comparing two ``JSON`` values also uses SQL rules, for each kind of value. Two
 scalars that are equal SQL values are equivalent, so ``1``, ``1.0`` and ``1e0``
 will be equal once vsql can compare them, even though they have different types
 and are stored and shown differently.
+
+Querying JSON
+-------------
+
+``JSON_VALUE`` and ``JSON_EXISTS`` find items in a ``JSON`` with an *SQL/JSON
+path*, such as ``'lax $.items[0].price'`` (Feature T821):
+
+.. code-block:: sql
+
+  CREATE TABLE orders (id INT, doc JSON);
+  -- msg: CREATE TABLE 1
+
+  INSERT INTO orders VALUES (1, JSON('{"customer": "Bob", "items": [{"price": 9.99}, {"price": 5}]}'));
+  -- msg: INSERT 1
+
+  SELECT JSON_VALUE(doc, 'lax $.customer') AS customer,
+         JSON_VALUE(doc, 'lax $.items[0].price' RETURNING NUMERIC(10, 2)) AS price
+  FROM orders
+  WHERE JSON_EXISTS(doc, 'lax $.items[1]');
+  -- CUSTOMER: Bob PRICE: 9.99
+
+The first argument must be a ``JSON``. vsql doesn't support a character string
+yet (Feature T803), so parse it with ``JSON`` first. The path must be a
+character string literal.
+
+JSON_VALUE
+^^^^^^^^^^
+
+``JSON_VALUE`` is the SQL value of the one scalar (a string, number or boolean)
+that the path finds. It's a ``VARCHAR(10485760)``, unless ``RETURNING`` has
+another character string, number, ``BOOLEAN`` or datetime type, which the
+scalar is cast to. The JSON ``null`` is ``NULL``.
+
+When the path finds nothing, the result is ``NULL``. When there's an error,
+such as when the path finds more than one item or an array, the result is also
+``NULL``. ``ON EMPTY`` and ``ON ERROR`` change this (Feature T825). Each is
+``NULL``, ``ERROR`` or ``DEFAULT`` with a value, and ``ON EMPTY`` must be first:
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('{}'), 'lax $.a' DEFAULT 'none' ON EMPTY);
+  -- COL1: none
+
+  VALUES JSON_VALUE(JSON('[1, 2]'), 'lax $[*]' ERROR ON ERROR);
+  -- error 22034: more than one SQL/JSON item
+
+An error of ``ON EMPTY`` (such as ``ERROR ON EMPTY``, which is a ``22035``
+error) is handled by ``ON ERROR`` too. The ``DEFAULT`` is cast to the type of
+the result. It can be any value expression, such as a column (Feature T826).
+
+JSON_EXISTS
+^^^^^^^^^^^
+
+``JSON_EXISTS`` is ``TRUE`` if the path finds at least one item, and ``FALSE``
+if it finds none. It's ``UNKNOWN`` for a ``NULL``. An error is ``FALSE``,
+unless it has ``TRUE``, ``FALSE``, ``UNKNOWN`` or ``ERROR`` followed by
+``ON ERROR``:
+
+.. code-block:: sql
+
+  VALUES JSON_EXISTS(JSON('{"a": [1]}'), 'lax $.a[0]');
+  -- COL1: TRUE
+
+  VALUES JSON_EXISTS(JSON('"a"'), 'lax $ * 2' ERROR ON ERROR);
+  -- error 22038: singleton SQL/JSON item required
+
+SQL/JSON Paths
+^^^^^^^^^^^^^^
+
+A path starts with its mode. vsql only supports ``lax`` (``strict`` is Feature
+T831). The result of a path is a sequence of zero or more items. A path has:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Path
+    - Result
+
+  * - ``$``
+    - The ``JSON`` (the context item).
+
+  * - ``.key`` or ``."key"``
+    - The member of an object with the key. If the object has more than one
+      member with the key, it's the last one. An item that isn't an object,
+      or doesn't have the key, is skipped. An array is replaced by its
+      elements first, so ``$.items.price`` is the price of every item.
+
+  * - ``[n]``
+    - The element of an array at ``n``, which starts at 0. ``last`` is the last
+      element, so ``[last - 1]`` is the one before it. An item that isn't an
+      array is treated as an array of only that item. An element that isn't
+      in the array is skipped.
+
+  * - ``[n to m]``
+    - The elements from ``n`` to ``m``.
+
+  * - ``[*]``
+    - Every element of an array.
+
+  * - ``1``, ``1.5e3``, ``"text"``, ``'text'``, ``true``, ``false``, ``null``
+    - A literal. A number with an exponent is approximate, and other numbers
+      are exact. A string has the escapes of JavaScript, such as ``\n`` and
+      ``\u00e9``.
+
+  * - ``+``, ``-``, ``*``, ``/`` and ``%``
+    - Arithmetic, which works like SQL (``%`` is ``MOD``). Each operand must be
+      one number, or it's a ``22038`` error. An array is replaced by its
+      elements for ``*``, ``/`` and ``%``, but not for ``+`` and ``-``.
+
+  * - ``( ... )``
+    - Parentheses.
+
+A key name has letters, digits, ``_`` and ``$`` (it can't start with ``$``).
+Other keys must be in quotes. A path that isn't valid is a ``42601`` error.
+vsql doesn't support item methods (such as ``.size()``, Feature T832), more than
+one subscript (``[0, 2]``, Feature T833), the wildcard member accessor
+(``.*``, Feature T834), filter expressions (``?(...)``, Feature T835) or
+variables (``PASSING``, Feature T823) yet.
+
+JSON_VALUE and JSON_EXISTS can't be in a ``CHECK`` constraint or a generated
+column, because which member they find is up to the implementation when a key
+isn't unique.
 
 Comparisons
 -----------

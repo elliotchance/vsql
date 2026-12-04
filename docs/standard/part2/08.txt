@@ -529,19 +529,19 @@
 8.22/CR/4                n/a          - - IS JSON (T822)
 8.22/CR/5                n/a          - - IS JSON (T822)
 # 8.23, <JSON exists predicate>
-8.23                     n/a          - - JSON_EXISTS (T821)
-8.23/SR/1                n/a          - - JSON_EXISTS (T821)
-8.23/GR/1                n/a          - - JSON_EXISTS (T821)
-8.23/GR/2                n/a          - - JSON_EXISTS (T821)
-8.23/GR/3                n/a          - - JSON_EXISTS (T821)
-8.23/GR/4                n/a          - - JSON_EXISTS (T821)
-8.23/GR/4.a              n/a          - - JSON_EXISTS (T821)
-8.23/GR/4.a.i            n/a          - - JSON_EXISTS (T821)
-8.23/GR/4.a.ii           n/a          - - JSON_EXISTS (T821)
-8.23/GR/4.b              n/a          - - JSON_EXISTS (T821)
-8.23/GR/4.b.i            n/a          - - JSON_EXISTS (T821)
-8.23/GR/4.b.ii           n/a          - - JSON_EXISTS (T821)
-8.23/GR/4.b.iii          n/a          - - JSON_EXISTS (T821)
-8.23/GR/4.b.iv           n/a          - - JSON_EXISTS (T821)
-8.23/CR/1                n/a          - - JSON_EXISTS (T821)
-8.23/CR/2                n/a          - - JSON_EXISTS (T821)
+8.23                     implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/SR/1                implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/1                implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/2                implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/3                implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/4                implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/4.a              implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/4.a.i            implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/4.a.ii           implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/4.b              implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/4.b.i            implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/4.b.ii           implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/4.b.iii          implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/GR/4.b.iv           implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/CR/1                implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
+8.23/CR/2                implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql

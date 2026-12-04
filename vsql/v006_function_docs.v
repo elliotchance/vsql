@@ -1121,6 +1121,46 @@ case mappings, so it can also be truncated with a ``01004`` warning.
 :doc:`sql-flagging`)."
 	},
 	FunctionDoc{
+		name:              'JSON'
+		category:          'JSON'
+		short_description: 'Parse JSON text'
+		long_description:  "Parses JSON text (RFC 8259) into a ``JSON`` value. The text must be one JSON
+value, with only white space around it. Otherwise it's a ``22032`` error, with
+the position of the first character that isn't valid. ``JSON(NULL)`` is
+``NULL``, but ``JSON('null')`` is the JSON ``null``.
+
+A character string can't be cast or assigned to a ``JSON``, so this is the way
+to make a ``JSON`` from text. See :doc:`json` for the numbers, strings and
+limits."
+	},
+	FunctionDoc{
+		name:              'JSON_EXISTS'
+		category:          'JSON'
+		short_description: 'Whether an SQL/JSON path finds an item'
+		long_description:  "``TRUE`` if the SQL/JSON path finds at least one item in the ``JSON``, and
+``FALSE`` if it finds none. It's ``UNKNOWN`` if the ``JSON`` is ``NULL``.
+
+An error of the path (such as ``'lax $ * 2'`` of a string) is ``FALSE``, unless
+``ON ERROR`` is ``TRUE``, ``FALSE``, ``UNKNOWN`` or ``ERROR``. The path must be
+a character string literal. See :doc:`json` for the paths."
+	},
+	FunctionDoc{
+		name:              'JSON_VALUE'
+		category:          'JSON'
+		short_description: 'The scalar that an SQL/JSON path finds'
+		long_description:  "The SQL value of the one scalar (a string, number or boolean) that the SQL/JSON
+path finds in the ``JSON``. Without ``RETURNING``, it's a
+``CHARACTER VARYING(10485760)``. ``RETURNING`` can be another character string,
+number, ``BOOLEAN`` or datetime type, which the scalar is cast to. The JSON
+``null`` is ``NULL``.
+
+When the path finds nothing, the result is ``NULL``, unless ``ON EMPTY`` is
+``ERROR`` or ``DEFAULT`` with a value. When there's an error (such as the path
+finding more than one item, or an array), the result is ``NULL``, unless
+``ON ERROR`` is ``ERROR`` or ``DEFAULT``. The path must be a character string
+literal. See :doc:`json` for the paths."
+	},
+	FunctionDoc{
 		name:              'LASTVAL'
 		category:          'Sequence'
 		short_description: 'Last value taken from any sequence in this session'

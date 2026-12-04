@@ -248,6 +248,15 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`INITCAP <functions-string:INITCAP>`
      - Capitalize the first letter of each word
      - String
+   * - :ref:`JSON <functions-json:JSON>`
+     - Parse JSON text
+     - JSON
+   * - :ref:`JSON_EXISTS <functions-json:JSON_EXISTS>`
+     - Whether an SQL/JSON path finds an item
+     - JSON
+   * - :ref:`JSON_VALUE <functions-json:JSON_VALUE>`
+     - The scalar that an SQL/JSON path finds
+     - JSON
    * - :ref:`LASTVAL <functions-sequences:LASTVAL>`
      - Last value taken from any sequence in this session
      - Sequence

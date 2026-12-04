@@ -419,7 +419,7 @@ fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]CompileResult {
 		MatchPredicate {
 			[subquery_row_type(mut c, predicate.subquery)!]
 		}
-		NullPredicate, ExistsPredicate, UniquePredicate {
+		NullPredicate, ExistsPredicate, UniquePredicate, JsonExistsPredicate {
 			[][]CompileResult{}
 		}
 	}

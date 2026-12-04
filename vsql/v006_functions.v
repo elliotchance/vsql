@@ -32,8 +32,19 @@ pub fn function_docs() []FunctionDoc {
 // grammar (vsql does not register them, see VsqlFunction), and can return a
 // different result for the same arguments. All of the other functions of the
 // grammar are DETERMINISTIC.
-const non_deterministic_syntax_functions = ['CURRENT_CATALOG', 'CURRENT_DATE', 'CURRENT_SCHEMA',
-	'CURRENT_TIME', 'CURRENT_TIMESTAMP', 'DIAGNOSTICS', 'LOCALTIME', 'LOCALTIMESTAMP']
+const non_deterministic_syntax_functions = [
+	'CURRENT_CATALOG',
+	'CURRENT_DATE',
+	'CURRENT_SCHEMA',
+	'CURRENT_TIME',
+	'CURRENT_TIMESTAMP',
+	'DIAGNOSTICS',
+	'JSON',
+	'JSON_EXISTS',
+	'JSON_VALUE',
+	'LOCALTIME',
+	'LOCALTIMESTAMP',
+]
 
 // A VsqlFunction is a row of VSQL.FUNCTIONS. It is one of:
 //

@@ -422,6 +422,9 @@ fn (mut p Parser) boolean_primary(first ?Operand) !BooleanPrimary {
 			token_unique {
 				return BooleanPrimary(Predicate(p.unique_predicate()!))
 			}
+			token_json_exists {
+				return BooleanPrimary(Predicate(p.json_exists_predicate()!))
+			}
 			else {
 				operand = p.operand()!
 			}

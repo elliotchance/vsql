@@ -6,7 +6,8 @@ schema, such as its tables. Each subcommand of ``SHOW`` is a short way to write
 a query of the :doc:`INFORMATION_SCHEMA <information-schema>` (or the
 :doc:`VSQL schema <vsql-schema>`), so its rows are the same as the rows of that
 query. ``SHOW CREATE`` is different: it returns the SQL of one object (see
-`SHOW CREATE TABLE`_, for example).
+`SHOW CREATE TABLE`_, for example). ``SHOW STORAGE`` returns how much of the
+file each table and index uses (see `SHOW STORAGE`_).
 
 .. contents::
    :local:
@@ -14,7 +15,7 @@ query. ``SHOW CREATE`` is different: it returns the SQL of one object (see
 The subcommand can be in any case, like a keyword. The options of a
 subcommand can be in any order, but each one only one time.
 
-A ``SHOW`` (other than ``SHOW CREATE``) is a query, so it can be prepared, and
+A ``SHOW`` (other than ``SHOW CREATE`` and ``SHOW STORAGE``) is a query, so it can be prepared, and
 :doc:`explain` shows the plan of its query. Its rows are sorted. For example, ``SHOW TABLES IN s1
 LIKE 'a%'`` is the same as this query:
 
@@ -270,6 +271,73 @@ It's flagged as ``V009-01``, ``LIKE`` as ``V009-02`` and ``IN`` as
 
    SHOW SEQUENCES IN s1;
    -- SEQUENCE_NAME: SEQ3
+
+SHOW STORAGE
+------------
+
+.. code-block:: text
+
+  SHOW STORAGE [ FOR { ALL | <kind> [ { , <kind> }... ] } ]
+    [ IN { CURRENT_SCHEMA | <schema name> } ] [ LIKE <pattern> ]
+
+  SHOW STORAGE FOR CATALOG
+
+  <kind> ::= TABLES | INDEXES | LARGE OBJECTS
+
+``SHOW STORAGE`` does a ``VACUUM ANALYZE`` of the schema (see :doc:`vacuum`),
+and returns a row for each table and index, ordered by ``OBJECT_NAME`` and then
+``OBJECT_TYPE``. The options can be in any order, and each one can only be there
+one time:
+
+- ``FOR`` only returns the kinds of object in its list, such as
+  ``FOR TABLES, LARGE OBJECTS``. Each kind can only be in the list one time.
+  ``LARGE OBJECTS`` are the large values of each table that has any. Without
+  ``FOR`` (or with ``ALL``), it returns all three kinds.
+- ``IN`` and ``LIKE`` are the same as for the other names (see `SHOW TABLES`_).
+
+``FOR CATALOG`` returns only one row, for the whole current catalog (its file,
+see :doc:`catalogs-and-schemas`). Its ``OBJECT_NAME`` is the name of the
+catalog, and its ``OBJECT_TYPE`` is ``CATALOG``. It analyzes the whole catalog,
+not only one schema. The catalog isn't a table or index, so no other ``FOR``
+(not even ``ALL``) returns it, and ``FOR CATALOG`` can't have any other
+options.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Column
+     - Description
+
+   * - ``OBJECT_NAME``, ``OBJECT_TYPE``
+     - The table or index, and ``TABLE``, ``INDEX`` or ``LARGE OBJECTS`` (the
+       large values of a table). Or the catalog and ``CATALOG``.
+
+   * - ``TOTAL_SIZE``
+     - The size of the pages of the object (see ``FORMAT_SIZE``).
+
+   * - ``UTILIZATION``
+     - How much of the pages has data, from ``0`` to ``1`` (to 3 decimal
+       places). It's ``NULL`` for an object without pages. A small object can
+       share a page with another one, which the page is counted for, so it can
+       also be more than ``1``.
+
+   * - ``RECLAIMABLE``
+     - The size that ``VACUUM`` (``COMPACT``) can remove from the object.
+
+   * - ``EXPIRED_VERSIONS``
+     - The versions of rows that were deleted or replaced, which are still
+       kept while another transaction can see them.
+
+It reads every page of the schema (or catalog), so it can be slow for a large
+file. It doesn't change ``VSQL.LAST_VACUUM_ANALYZE``. ``SHOW STORAGE`` isn't a
+query, so it can't be explained. It's flagged as ``V015-01``, ``LIKE`` as
+``V015-02`` and ``IN`` as ``V015-03``.
+
+.. code-block:: sql
+
+   SHOW STORAGE FOR TABLES;
+   -- OBJECT_NAME: ALBUMS OBJECT_TYPE: TABLE TOTAL_SIZE: 9 MB UTILIZATION: 0.902 RECLAIMABLE: 1.2 MB EXPIRED_VERSIONS: 0
+   -- OBJECT_NAME: ARTISTS OBJECT_TYPE: TABLE TOTAL_SIZE: 41 kB UTILIZATION: 0.713 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
 
 SHOW TABLES
 -----------

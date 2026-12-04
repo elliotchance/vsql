@@ -150,6 +150,60 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V006-02``
      - ``VSQL.FUNCTION_PARAMETERS`` (see :doc:`vsql-schema`).
 
+   * - ``V007``
+     - ``SHOW FUNCTIONS``.
+
+   * - ``V007-01``
+     - ``SHOW FUNCTIONS`` (see :ref:`show:SHOW FUNCTIONS`).
+
+   * - ``V007-02``
+     - ``SHOW FUNCTIONS`` with ``LIKE`` (see :ref:`show:SHOW FUNCTIONS`).
+
+   * - ``V008``
+     - ``SHOW SCHEMAS``.
+
+   * - ``V008-01``
+     - ``SHOW SCHEMAS`` (see :ref:`show:SHOW SCHEMAS`).
+
+   * - ``V008-02``
+     - ``SHOW SCHEMAS`` with ``LIKE`` (see :ref:`show:SHOW SCHEMAS`).
+
+   * - ``V009``
+     - ``SHOW SEQUENCES``.
+
+   * - ``V009-01``
+     - ``SHOW SEQUENCES`` (see :ref:`show:SHOW SEQUENCES`).
+
+   * - ``V009-02``
+     - ``SHOW SEQUENCES`` with ``LIKE`` (see :ref:`show:SHOW SEQUENCES`).
+
+   * - ``V009-03``
+     - ``SHOW SEQUENCES`` with ``IN`` (see :ref:`show:SHOW SEQUENCES`).
+
+   * - ``V010``
+     - ``SHOW TABLES``.
+
+   * - ``V010-01``
+     - ``SHOW TABLES`` (see :ref:`show:SHOW TABLES`).
+
+   * - ``V010-02``
+     - ``SHOW TABLES`` with ``LIKE`` (see :ref:`show:SHOW TABLES`).
+
+   * - ``V010-03``
+     - ``SHOW TABLES`` with ``IN`` (see :ref:`show:SHOW TABLES`).
+
+   * - ``V011``
+     - ``SHOW VIEWS``.
+
+   * - ``V011-01``
+     - ``SHOW VIEWS`` (see :ref:`show:SHOW VIEWS`).
+
+   * - ``V011-02``
+     - ``SHOW VIEWS`` with ``LIKE`` (see :ref:`show:SHOW VIEWS`).
+
+   * - ``V011-03``
+     - ``SHOW VIEWS`` with ``IN`` (see :ref:`show:SHOW VIEWS`).
+
    * - ``V101``
      - ``CREATE SCHEMA``.
 

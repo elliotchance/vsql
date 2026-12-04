@@ -284,6 +284,9 @@ fn (mut p Parser) start() !Stmt {
 		token_vacuum {
 			p.vacuum_statement()!
 		}
+		token_show {
+			p.show_statement()!
+		}
 		// A connection statement is flagged with F771 (and so is SET
 		// CONNECTION, see set_statement).
 		//

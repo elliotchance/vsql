@@ -11,12 +11,18 @@ mut:
 	agent &vsql.Agent = unsafe { nil }
 	// running is 1 while the agent runs a statement, and 0 at other times.
 	running &stdatomic.AtomicVal[u32] = stdatomic.new_atomic[u32](0)
+	// interrupted is 1 after a ctrl+c when no statement runs, until
+	// take_interrupt.
+	interrupted &stdatomic.AtomicVal[u32] = stdatomic.new_atomic[u32](0)
 }
 
 const interrupt = &Interrupt{}
 
+fn C.clearerr(stream &C.FILE)
+
 // handle_interrupt makes ctrl+c (SIGINT) cancel the statement that runs on
-// agent. When no statement runs, ctrl+c stops vsql.
+// agent. ctrl+c never stops vsql. When no statement runs, ctrl+c stops the
+// output of a result, or discards the line at the prompt (see take_interrupt).
 fn handle_interrupt(agent &vsql.Agent) {
 	mut i := unsafe { &Interrupt(interrupt) }
 	i.agent = agent
@@ -37,12 +43,13 @@ fn run_interruptible(mut agent vsql.Agent, stmt string, autocommit bool) !vsql.R
 
 // on_interrupt handles ctrl+c. If a statement runs, it only cancels the
 // statement. Connection.cancel only changes an atomic value, so it is safe in a
-// signal handler. If no statement runs, vsql stops, and an active transaction
-// is rolled back. The terminal can be in raw mode, so on_interrupt puts back
-// the usual settings of a terminal first.
+// signal handler. If no statement runs, it sets interrupted. A read of the
+// terminal stops (see interrupt_reads), so the shell can show a new prompt.
 fn on_interrupt(_ os.Signal) {
-	// On Windows, the C library removes the handler before it calls it.
-	os.signal_opt(.int, on_interrupt) or {}
+	$if windows {
+		// On Windows, the C library removes the handler before it calls it.
+		os.signal_opt(.int, on_interrupt) or {}
+	}
 
 	mut running := interrupt.running
 	if running.load() == 1 {
@@ -52,7 +59,27 @@ fn on_interrupt(_ os.Signal) {
 		return
 	}
 
-	restore_terminal()
-	println('')
-	exit(130)
+	mut interrupted := interrupt.interrupted
+	interrupted.store(1)
+}
+
+// take_interrupt is true if there was a ctrl+c since the last call. It also
+// clears the error of stdin, because a ctrl+c stops a read of stdin with an
+// error.
+fn take_interrupt() bool {
+	mut interrupted := interrupt.interrupted
+	if interrupted.swap(0) == 0 {
+		return false
+	}
+
+	C.clearerr(C.stdin)
+	return true
+}
+
+// check_interrupt is a 57014 query canceled error after a ctrl+c. The output of
+// a result checks it for each row, so ctrl+c stops a long output.
+fn check_interrupt() ! {
+	if take_interrupt() {
+		return error_with_code('query canceled', vsql.sqlstate_to_int('57014'))
+	}
 }

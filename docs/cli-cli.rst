@@ -3,7 +3,7 @@ vsql cli
 
 ``cli`` provides a command prompt for running SQL statements. The file is
 created if it doesn't exist. Results are shown as a table, with numbers
-right-aligned. Type ``exit`` (or press ctrl+c) to leave:
+right-aligned. Type ``exit`` (or press ctrl+d) to leave:
 
 .. code-block:: text
 
@@ -95,6 +95,8 @@ In a terminal, the line being typed can be edited:
   The history is kept in a file, so it's shared with other sessions (see
   below).
 - ctrl+d on an empty line ends the input, like ``exit``.
+- ctrl+c discards the line, and a statement over many lines that isn't
+  finished, and shows a new prompt.
 - Lines that are pasted, or typed while a statement runs, are shown after the
   prompt of each line when they're read, as if they were typed there.
 
@@ -138,9 +140,9 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
 - ctrl+c while a statement runs stops only that statement. It fails with
   ``57014`` (query canceled) and leaves the database as it was. An active
   transaction stays active, and the shell shows the next prompt.
-- A transaction that is still active when the shell stops any other way (such
-  as with ctrl+c at the prompt), or a ``START TRANSACTION`` that isn't finished
-  with autocommit, is rolled back.
+- ctrl+c while the rows of a result are shown stops them with ``57014`` (query
+  canceled). ctrl+c never stops the shell.
+- A ``START TRANSACTION`` that isn't finished with autocommit is rolled back.
 - The file is the default connection. :doc:`connect` opens other files as
   other connections, and :doc:`set-connection` and :doc:`disconnect` select
   and close them. Only one connection can have an active transaction.

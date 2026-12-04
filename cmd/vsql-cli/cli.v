@@ -104,14 +104,19 @@ fn cli_command(cmd cli.Command) ! {
 		// statements come through a pipe, such as:
 		//
 		//   echo "VALUES CURRENT_CATALOG;" | vsql cli
-		line := reader.read_line(if unfinished == '' { 'vsql> ' } else { '   -> ' })
+		line := reader.read_line(if unfinished == '' { 'vsql> ' } else { '   -> ' }) or {
+			// ctrl+c discards the statement that is not finished, and shows a
+			// new prompt.
+			unfinished = ''
+			continue
+		}
 		if line == '' {
 			println('')
 			break
 		}
 
-		// In Docker, ctrl+C does not always get to vsql. Also, "exit" is a text
-		// command that stops the shell.
+		// "exit" is a text command that stops the shell. ctrl+c does not stop
+		// it.
 		if unfinished == '' && line.trim_space() == 'exit' {
 			break
 		}
@@ -134,8 +139,7 @@ fn cli_command(cmd cli.Command) ! {
 	}
 
 	// Without autocommit, vsql commits an SQL-transaction that is still active
-	// at the end. vsql rolls it back if the shell stops in a different way
-	// (such as with ctrl+C at the prompt), or if autocommit is on and a START
+	// at the end. vsql rolls it back if autocommit is on and a START
 	// TRANSACTION is not finished.
 	//
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 3.a
@@ -270,6 +274,7 @@ fn print_result(result vsql.Result, options ResultOptions) !int {
 fn print_sqlite(result vsql.Result, column_names bool, null_value string) !int {
 	mut total_rows := 0
 	for row in result {
+		check_interrupt()!
 		if total_rows == 0 && column_names {
 			println(result.columns.map(it.name.sub_entity_name).join('|'))
 		}
@@ -332,6 +337,7 @@ fn print_table(result vsql.Result, column_names bool, null_value string, bands_a
 	// rows has the lines of each value of each row.
 	mut rows := [][][]string{}
 	for row in result {
+		check_interrupt()!
 		mut cells := [][]string{}
 		for column in result.columns {
 			value := row.get_column(column)!
@@ -540,6 +546,7 @@ fn print_vertical(result vsql.Result, column_names bool, null_value string) !int
 	mut rows := [][][]string{}
 	mut value_width := 1
 	for row in result {
+		check_interrupt()!
 		mut cells := [][]string{}
 		for column in result.columns {
 			value := row.get_column(column)!

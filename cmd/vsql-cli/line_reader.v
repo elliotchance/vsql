@@ -63,17 +63,35 @@ fn new_line_reader(history_path string) LineReader {
 }
 
 // read_line prints the prompt and returns the next line with its "\n" at the
-// end, or an empty string at the end of the input.
-fn (mut r LineReader) read_line(prompt string) string {
+// end, or an empty string at the end of the input. A ctrl+c is an error. It
+// discards the lines of the statement that the user was typing, and the caller
+// must discard them too.
+fn (mut r LineReader) read_line(prompt string) !string {
+	// A ctrl+c from before the prompt (such as when a result was printed) does
+	// not discard the next line.
+	take_interrupt()
+
 	if r.is_tty {
-		line := r.terminal.read_line(prompt) or { return '' }
+		line := r.terminal.read_line(prompt) or {
+			if err.msg() == 'interrupted' {
+				r.entry = []
+				return err
+			}
+			return ''
+		}
 		r.entry << line
 		return line + '\n'
 	}
 
+	// A ctrl+c does not stop the read (see interrupt_reads), so the line that
+	// it reads is discarded.
 	print(prompt)
 	os.flush()
-	return os.get_raw_line()
+	line := os.get_raw_line()
+	if take_interrupt() {
+		return error('interrupted')
+	}
+	return line
 }
 
 // end_statement is called when the input until now does not end with an

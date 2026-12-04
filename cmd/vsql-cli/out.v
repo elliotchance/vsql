@@ -281,6 +281,7 @@ fn write_delimited(mut sb strings.Builder, result vsql.Result, names []string, d
 		sb.write_string(names.map(delimited_field(it, sep, null_value)).join(sep) + eol)
 	}
 	for row in result {
+		check_interrupt()!
 		mut fields := []string{}
 		for column in result.columns {
 			value := row.get_column(column)!
@@ -316,6 +317,7 @@ fn delimited_field(s string, delimiter string, null_value string) string {
 fn write_json(mut sb strings.Builder, result vsql.Result, names []string, pretty bool, column_names bool) !int {
 	mut rows := []string{}
 	for row in result {
+		check_interrupt()!
 		mut fields := []string{}
 		for i, column in result.columns {
 			value := json_value(row.get_column(column)!)

@@ -1073,15 +1073,16 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 		}
 	}
 
-	// If all of the rows are in the same group (no GROUP BY), vsql does not
-	// sort them.
+	// The groups are found with a hash table, and then sorted (see
+	// GroupOperation.group_rows). If all of the rows are in the same group (no
+	// GROUP BY), vsql does not sort them.
+	mut group := new_group_operation(select_exprs, group_clause, having_clause, params, mut
+		conn, tables)!
 	if group_clause.len > 0 {
-		plan.operations << new_order_operation(order, params, conn, plan.columns(), tables,
+		group.order = new_order_operation(order, params, conn, plan.columns(), tables,
 			{})
 	}
-
-	plan.operations << new_group_operation(select_exprs, group_clause, having_clause,
-		params, mut conn, tables)!
+	plan.operations << group
 
 	// The HAVING filters the groups, each of which is now a row.
 	//

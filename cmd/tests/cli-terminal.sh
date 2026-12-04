@@ -21,14 +21,14 @@ def check(ok, message, out):
         print(repr(out))
         sys.exit(message)
 
-def run(chunks):
+def run(chunks, columns=100):
     pid, fd = pty.fork()
     if pid == 0:
         os.environ['TERM'] = 'xterm'
         os.execv(sys.argv[1], [sys.argv[1], 'cli'])
 
     # readline needs the width of the terminal.
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 100, 0, 0))
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, columns, 0, 0))
     out = b''
 
     def read(seconds):
@@ -69,5 +69,24 @@ out = run([('WITH RECURSIVE t (n) AS (VALUES 1 UNION ALL SELECT n + 1 FROM t '
 check('\r\n100000\r\n' in out, 'no result', out)
 check('AS x;' not in out[:out.index('\r\n100000\r\n')], 'the paste was echoed',
       out)
+# A table that is wider than the terminal is shown in numbered bands of
+# columns, with a divider between the rows.
+out = run([("SELECT 1 AS id, REPEAT('a', 40) AS a, REPEAT('b', 40) AS b, "
+            "REPEAT('c', 30) AS c;\r", 2)])
+check('\r\n1 | ID | A' + ' ' * 39 + ' | B\r\n2 | C\r\n--+' + '-' * 89 + '\r\n'
+      in out, 'no band header', out)
+check('\r\n1 |  1 | ' + 'a' * 40 + ' | ' + 'b' * 40 + '\r\n2 | ' + 'c' * 30 +
+      '\r\n' in out, 'no band row', out)
+
+# A column that is wider than the terminal on its own is wrapped in its band.
+out = run([("SELECT 1 AS id, REPEAT('x', 250) AS x;\r", 2)])
+check('\r\n1 |  1\r\n2 | ' + 'x' * 96 + '\r\n  | ' + 'x' * 96 + '\r\n  | ' +
+      'x' * 58 + '\r\n' in out, 'the wide column was not wrapped', out)
+
+# A table with one column has no bands, but its values are wrapped.
+out = run([("SELECT REPEAT('y', 100) AS y;\r", 2)], 40)
+check('\r\n' + 'y' * 40 + '\r\n' + 'y' * 40 + '\r\n' + 'y' * 20 + '\r\n'
+      in out, 'the column was not wrapped', out)
+
 print('OK')
 EOF

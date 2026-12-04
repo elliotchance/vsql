@@ -76,6 +76,21 @@ multiline -no-column-names
 head -4 $TXT_FILE > $TXT_FILE.head
 printf '%s\n' 'a | 1' 'b |' '--+--' 'c | 2' | diff - $TXT_FILE.head
 
-fails '-null needs -format table, csv, tsv or sqlite' -format json -null x
-fails '-null needs -format table, csv, tsv or sqlite' -format compactjson -null x
-fails '-format must be table, json, compactjson, csv, tsv or sqlite, not "nope"' -format nope
+# vertical shows each value on its own line, after its column name, with a
+# divider between the rows.
+check 'ID   | 1
+NAME | a|"b
+-----+-----
+ID   | 22
+NAME | NULL' -format vertical
+check '1
+a|"b
+----
+22
+-' -format vertical -no-column-names -null -
+multiline -format vertical
+printf '%s\n' 'NAME | a' '     | b' 'ID   | 1' '-----+--' 'NAME | c' 'ID   | 2' '-----+--' 'NAME | d' '     | e' 'ID   | 3' '-----+--' 'NAME | f' '     | g' 'ID   | 4' '-----+--' 'NAME | h' 'ID   | 5' | diff - $TXT_FILE
+
+fails '-null needs -format table, vertical, csv, tsv or sqlite' -format json -null x
+fails '-null needs -format table, vertical, csv, tsv or sqlite' -format compactjson -null x
+fails '-format must be table, vertical, json, compactjson, csv, tsv or sqlite, not "nope"' -format nope

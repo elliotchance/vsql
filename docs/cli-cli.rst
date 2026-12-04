@@ -36,6 +36,27 @@ that row from the rows next to it, so it reads as one row:
     2 | two lines
    2 rows (0 ms)
 
+A table that is wider than the terminal is shown in numbered bands of columns.
+The column names have one line for each band, and each row has the same
+lines, with the number of the band at the start, so the values line up under
+their names. A column that is wider than the terminal on its own is wrapped.
+This only occurs when the output is a terminal: in a file, a pipe or with
+``-execute`` the table is not changed. ``-format vertical`` (see below) is
+another way to show a wide table:
+
+.. code-block:: text
+
+   vsql> SELECT * FROM products;
+   1 | ID | NAME
+   2 | DESCRIPTION                 | PRICE
+   --+------------------------------------
+   1 |  1 | Bagel
+   2 | Freshly baked every morning |  2.25
+   --+------------------------------------
+   1 |  2 | Toast
+   2 | Sliced and toasted to order |  3.50
+   2 rows (0 ms)
+
 Without a file (``vsql cli``), or with ``:memory:`` as the file name, the
 database is in memory (see :doc:`in-memory-database`).
 
@@ -139,6 +160,9 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
 ``-format`` changes how the rows of a result are shown:
 
 - ``table`` is the default.
+- ``vertical`` is each value on its own line, after its column name, with a
+  divider between the rows. It's easier to read than a ``table`` when a row
+  has many columns, or long values.
 - ``json`` is an array of objects with the column names as keys, with each
   value on its own line (the same as ``vsql out -format json``).
 - ``compactjson`` is the same as ``json`` on one line.
@@ -147,6 +171,17 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
 - ``sqlite`` is the values separated by ``|``, without padding or quotes, like
   the list mode of ``sqlite3``. It's shorter than a ``table``, but a value with
   a ``|`` in it can't be told apart.
+
+.. code-block:: text
+
+   $ vsql cli -format vertical test.vsql
+   vsql> SELECT * FROM products;
+   NAME  | Bagel
+   PRICE | 2.25
+   ------+-------
+   NAME  | Coffee
+   PRICE | 4.50
+   2 rows (0 ms)
 
 The JSON values are the same as ``vsql out`` (see :doc:`cli-out`): integers are
 numbers, booleans are ``true`` or ``false``, ``NULL`` and ``UNKNOWN`` are
@@ -172,9 +207,9 @@ numbers, booleans are ``true`` or ``false``, ``NULL`` and ``UNKNOWN`` are
    2 rows (0 ms)
 
 ``-no-column-names`` leaves out the column names. For a ``table``, that's the
-first two lines. For ``csv``, ``tsv`` and ``sqlite``, it's the first line. For
-``json`` and ``compactjson``, each row is an array of its values instead of an
-object:
+first two lines. For ``vertical``, each line is only the value. For ``csv``,
+``tsv`` and ``sqlite``, it's the first line. For ``json`` and ``compactjson``,
+each row is an array of its values instead of an object:
 
 .. code-block:: text
 
@@ -189,9 +224,9 @@ object:
    [[1234,"a"],[5678,"b"]]
    2 rows (0 ms)
 
-``-null`` changes how a ``NULL`` is shown in a ``table``, ``csv``, ``tsv`` or
-``sqlite``, which is ``NULL`` by default. In JSON it's always ``null``, so
-``-null`` is an error with ``json`` or ``compactjson``:
+``-null`` changes how a ``NULL`` is shown in a ``table``, ``vertical``,
+``csv``, ``tsv`` or ``sqlite``, which is ``NULL`` by default. In JSON it's
+always ``null``, so ``-null`` is an error with ``json`` or ``compactjson``:
 
 .. code-block:: text
 

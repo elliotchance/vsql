@@ -1,7 +1,9 @@
 module main
 
 import cli
+import os
 import strings
+import term
 import time
 import vsql
 
@@ -28,18 +30,18 @@ fn register_cli_command(mut cmd cli.Command) {
 		flag:          .string
 		name:          'format'
 		default_value: ['table']
-		description:   'How the rows of a result are shown: table (the default), json (each value on its own line, the same as "vsql out -format json"), compactjson (on one line), csv, tsv or sqlite (separated by | without padding, like sqlite3)'
+		description:   'How the rows of a result are shown: table (the default), vertical (each value on its own line, after its column name), json (each value on its own line, the same as "vsql out -format json"), compactjson (on one line), csv, tsv or sqlite (separated by | without padding, like sqlite3)'
 	})
 	cli_cmd.add_flag(cli.Flag{
 		flag:        .bool
 		name:        'no-column-names'
-		description: 'Leave out the column names: the first lines of a table, the first line of csv or tsv, and each row of json or compactjson is an array instead of an object'
+		description: 'Leave out the column names: the first lines of a table, the names before the values of vertical, the first line of csv or tsv, and each row of json or compactjson is an array instead of an object'
 	})
 	cli_cmd.add_flag(cli.Flag{
 		flag:          .string
 		name:          'null'
 		default_value: ['NULL']
-		description:   'Show NULL as this with -format table, csv, tsv or sqlite (default NULL)'
+		description:   'Show NULL as this with -format table, vertical, csv, tsv or sqlite (default NULL)'
 	})
 	cli_cmd.add_flag(cli.Flag{
 		flag:        .string_array
@@ -66,15 +68,16 @@ fn cli_command(cmd cli.Command) ! {
 	history_path := cmd.flags.get_string('history')!
 	format := cmd.flags.get_string('format')!
 	if format !in cli_formats {
-		return error('-format must be table, json, compactjson, csv, tsv or sqlite, not "${format}"')
+		return error('-format must be table, vertical, json, compactjson, csv, tsv or sqlite, not "${format}"')
 	}
 	options := ResultOptions{
 		format:       format
 		column_names: !cmd.flags.get_bool('no-column-names')!
 		null_value:   cmd.flags.get_string('null')!
+		bands:        execute.len == 0
 	}
 	if options.null_value != 'NULL' && format in ['json', 'compactjson'] {
-		return error('-null needs -format table, csv, tsv or sqlite')
+		return error('-null needs -format table, vertical, csv, tsv or sqlite')
 	}
 
 	// Connect before the first statement, so that a problem with the file shows
@@ -212,21 +215,26 @@ fn print_error(prefix string, err IError) {
 }
 
 // cli_formats are the values of -format.
-const cli_formats = ['table', 'json', 'compactjson', 'csv', 'tsv', 'sqlite']
+const cli_formats = ['table', 'vertical', 'json', 'compactjson', 'csv', 'tsv', 'sqlite']
 
 // ResultOptions are how the rows of a result are shown: -format,
-// -no-column-names and -null.
+// -no-column-names and -null. bands is false with -execute, which does not
+// show a table in bands (see print_table).
 struct ResultOptions {
 	format       string
 	column_names bool
 	null_value   string
+	bands        bool
 }
 
 // print_result prints the rows of a result in the format of -format, and
 // returns the number of rows.
 fn print_result(result vsql.Result, options ResultOptions) !int {
 	if options.format == 'table' {
-		return print_table(result, options.column_names, options.null_value)
+		return print_table(result, options.column_names, options.null_value, options.bands)
+	}
+	if options.format == 'vertical' {
+		return print_vertical(result, options.column_names, options.null_value)
 	}
 	if options.format == 'sqlite' {
 		return print_sqlite(result, options.column_names, options.null_value)
@@ -303,7 +311,24 @@ fn print_sqlite(result vsql.Result, column_names bool, null_value string) !int {
 //   (hot)  |
 //   -------+------
 //   Tea    |  3.00
-fn print_table(result vsql.Result, column_names bool, null_value string) !int {
+//
+// When bands_allowed is true and the table is wider than the terminal, the
+// columns are in numbered bands that each fit in the terminal. The column
+// names have one line for each band, and each row has the same lines. Thus,
+// each row has more than one line, and a divider separates the rows:
+//
+//   1 | NAME   | PRICE
+//   2 | DESCRIPTION
+//   --+-------------------
+//   1 | Bagel  |  2.25
+//   2 | Freshly baked
+//   --+-------------------
+//   1 | Coffee |  4.50
+//   2 | Single origin
+//
+// A column that is wider than the terminal on its own is wrapped. The output
+// does not change when it is not a terminal (such as a file or a pipe).
+fn print_table(result vsql.Result, column_names bool, null_value string, bands_allowed bool) !int {
 	// rows has the lines of each value of each row.
 	mut rows := [][][]string{}
 	for row in result {
@@ -332,33 +357,220 @@ fn print_table(result vsql.Result, column_names bool, null_value string) !int {
 		right_align << is_number(column.typ)
 	}
 
-	mut heights := []int{}
 	for cells in rows {
-		mut height := 1
 		for i, lines in cells {
 			for line in lines {
 				widths[i] = int_max(widths[i], utf8_str_visible_length(line))
 			}
-			height = int_max(height, lines.len)
 		}
-		heights << height
 	}
 
-	divider := widths.map('-'.repeat(it)).join('-+-')
+	// The columns are in bands of the width of the terminal, when they do not
+	// fit on one line. digits is the width of the number of the band (0 is no
+	// bands). A table with one column has no bands, but its values are wrapped
+	// to the width of the terminal.
+	mut bands := [[]int{len: widths.len, init: index}]
+	mut digits := 0
+	max_width := if bands_allowed { terminal_width() } else { 0 }
+	if max_width > 4 && band_width(widths, bands[0]) > max_width {
+		if widths.len > 1 {
+			digits = 1
+			for {
+				bands = table_bands(widths, max_width - digits - 3)
+				if bands.len.str().len <= digits {
+					break
+				}
+				digits = bands.len.str().len
+			}
+		}
+
+		// A column that is wider than the terminal on its own is wrapped.
+		available := if digits == 0 { max_width } else { max_width - digits - 3 }
+		for band in bands {
+			i := band[0]
+			if band.len == 1 && widths[i] > available {
+				for mut cells in rows {
+					cells[i] = wrap_lines(cells[i], available)
+				}
+				widths[i] = available
+				if column_names {
+					widths[i] = int_max(widths[i], utf8_str_visible_length(names[i]))
+				}
+			}
+		}
+	}
+
+	divider := if digits == 0 {
+		widths.map('-'.repeat(it)).join('-+-')
+	} else {
+		mut width := 0
+		for band in bands {
+			width = int_max(width, band_width(widths, band))
+		}
+		'-'.repeat(digits) + '-+-' + '-'.repeat(width)
+	}
 	if column_names {
-		println(table_line(names, widths, right_align))
+		for b, band in bands {
+			println(band_prefix(digits, b, true) +
+				table_line(band.map(names[it]), band.map(widths[it]), band.map(right_align[it])))
+		}
 		println(divider)
 	}
+	mut previous_tall := false
 	for r, cells in rows {
-		if r > 0 && (heights[r] > 1 || heights[r - 1] > 1) {
+		mut heights := []int{}
+		for band in bands {
+			mut height := 1
+			for i in band {
+				height = int_max(height, cells[i].len)
+			}
+			heights << height
+		}
+		tall := bands.len > 1 || heights[0] > 1
+		if r > 0 && (tall || previous_tall) {
 			println(divider)
 		}
-		for l in 0 .. heights[r] {
-			line := table_line(cells.map(if l < it.len { it[l] } else { '' }), widths,
-				right_align)
-			// A line after the first can have empty values at the end, which
-			// would leave spaces at the end of the line.
-			println(if l > 0 { line.trim_right(' ') } else { line })
+		previous_tall = tall
+
+		for b, band in bands {
+			for l in 0 .. heights[b] {
+				line := band_prefix(digits, b, l == 0) +
+					table_line(band.map(if l < cells[it].len { cells[it][l] } else { '' }), band.map(widths[it]),
+						band.map(right_align[it]))
+				// A line after the first can have empty values at the end,
+				// which would leave spaces at the end of the line.
+				println(if l > 0 { line.trim_right(' ') } else { line })
+			}
+		}
+	}
+
+	return rows.len
+}
+
+// terminal_width is the number of columns of the terminal that shows the
+// results. It is 0 when the results do not go to a terminal (such as to a file
+// or a pipe).
+fn terminal_width() int {
+	if os.is_atty(1) <= 0 {
+		return 0
+	}
+	columns, _ := term.get_terminal_size()
+	return int_max(columns, 0)
+}
+
+// band_width is the width of the line of a table with the columns of band.
+fn band_width(widths []int, band []int) int {
+	mut width := 0
+	for i in band {
+		width += widths[i]
+	}
+	return width + 3 * (band.len - 1)
+}
+
+// table_bands puts the columns in bands that each fit in width, in order. Each
+// band is the indexes of its columns. A column that is wider than width on its
+// own is a band by itself.
+fn table_bands(widths []int, width int) [][]int {
+	mut bands := [][]int{}
+	mut used := 0
+	for i, w in widths {
+		if bands.len > 0 && used + 3 + w <= width {
+			bands[bands.len - 1] << i
+			used += 3 + w
+		} else {
+			bands << [i]
+			used = w
+		}
+	}
+	return bands
+}
+
+// band_prefix is the start of a line of band b. On the first line of a value,
+// it is the number of the band. On the lines after it, it is spaces. It is
+// empty when there are no bands (digits is 0).
+fn band_prefix(digits int, b int, first bool) string {
+	if digits == 0 {
+		return ''
+	}
+	number := if first { (b + 1).str() } else { '' }
+	return ' '.repeat(digits - number.len) + number + ' | '
+}
+
+// wrap_lines splits each line that is wider than width into lines of width.
+fn wrap_lines(lines []string, width int) []string {
+	mut wrapped := []string{}
+	for line in lines {
+		mut part := ''
+		for r in line.runes() {
+			c := r.str()
+			if part != '' && utf8_str_visible_length(part + c) > width {
+				wrapped << part
+				part = ''
+			}
+			part += c
+		}
+		wrapped << part
+	}
+	return wrapped
+}
+
+// print_vertical prints each value of a result on its own line, after the name
+// of its column, and returns the number of rows. A divider separates the rows:
+//
+//   NAME  | Bagel
+//   PRICE | 2.25
+//   ------+-------
+//   NAME  | Coffee
+//   PRICE | 4.50
+//
+// This is easier to read than a table when a row has many columns, or long
+// values. A value with newlines continues on the lines under it, without the
+// name. Nothing is printed when there are no rows. When column_names is false,
+// each line is only the value. A NULL is shown as null_value.
+fn print_vertical(result vsql.Result, column_names bool, null_value string) !int {
+	names := result.columns.map(it.name.sub_entity_name)
+	mut name_width := 0
+	if column_names {
+		for name in names {
+			name_width = int_max(name_width, utf8_str_visible_length(name))
+		}
+	}
+
+	// rows has the lines of each value of each row.
+	mut rows := [][][]string{}
+	mut value_width := 1
+	for row in result {
+		mut cells := [][]string{}
+		for column in result.columns {
+			value := row.get_column(column)!
+			lines := cell_lines(if value.is_null { null_value } else { value.str() })
+			for line in lines {
+				value_width = int_max(value_width, utf8_str_visible_length(line))
+			}
+			cells << lines
+		}
+		rows << cells
+	}
+
+	divider := if column_names {
+		'-'.repeat(name_width) + '-+-' + '-'.repeat(value_width)
+	} else {
+		'-'.repeat(value_width)
+	}
+	for r, cells in rows {
+		if r > 0 {
+			println(divider)
+		}
+		for i, lines in cells {
+			for l, line in lines {
+				if !column_names {
+					println(line)
+					continue
+				}
+				name := if l == 0 { names[i] } else { '' }
+				padding := ' '.repeat(name_width - utf8_str_visible_length(name))
+				println('${name}${padding} | ${line}'.trim_right(' '))
+			}
 		}
 	}
 

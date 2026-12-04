@@ -590,7 +590,7 @@ fn test_prepared_stmt_dynamic_parameters() {
 	assert create.columns({})!.len == 0
 
 	mut explain := db.prepare('EXPLAIN VALUES 1')!
-	assert explain.columns({})!.map(it.name.sub_entity_name) == ['EXPLAIN']
+	assert explain.columns({})!.map(it.name.sub_entity_name) == ['STEP', 'DESCRIPTION']
 }
 
 // A table or column that does not exist is an error when you prepare a

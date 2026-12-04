@@ -28,8 +28,8 @@ DROP SCHEMA foo.s1 CASCADE;
 -- msg: SET CATALOG 1
 -- msg: CREATE SCHEMA 1
 -- msg: CREATE TABLE 1
--- EXPLAIN: TABLE FOO.S1.T1 (X INTEGER)
--- EXPLAIN: EXPR (FOO.S1.T1.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate X from step 1
 -- msg: DROP SCHEMA 1
 
 -- # A catalog that isn't the current one can be used in every statement.
@@ -73,8 +73,8 @@ SELECT * FROM qux;
 -- msg: SET CATALOG 1
 -- msg: CREATE TABLE 1
 -- msg: INSERT 2
--- EXPLAIN: PRIMARY KEY FOO.PUBLIC.QUX (BAZ INTEGER NOT NULL) RANGE BAZ = 2
--- EXPLAIN: EXPR (FOO.PUBLIC.QUX.BAZ INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read QUX by its primary key where BAZ = 2
+-- STEP: 2 DESCRIPTION: Calculate BAZ from step 1
 -- BAZ: 2
 -- error 42P01: no such table: ":memory:".PUBLIC.QUX
 -- msg: SET CATALOG 1

@@ -1543,41 +1543,20 @@ fn (p Plan) columns() Columns {
 	return p.operations[p.operations.len - 1].columns()
 }
 
+// explain is the result of the EXPLAIN statement, which is the same as
+// "SELECT step, description FROM EXPLAIN('...') ORDER BY step" (see
+// ExplainOperation). explain_rows are already in the order of their steps.
 fn (p Plan) explain(elapsed_parse time.Duration) Result {
+	columns := explain_columns.filter(it.name.sub_entity_name in ['STEP', 'DESCRIPTION'])
 	mut rows := []Row{}
-	for line in p.explain_lines() {
+	for row in p.explain_rows() {
 		rows << new_row({
-			'EXPLAIN': new_varchar_value(line)
+			'STEP':        row.data.value('STEP')
+			'DESCRIPTION': row.data.value('DESCRIPTION')
 		})
 	}
 
-	return new_result([
-		Column{
-			name: Identifier{
-				sub_entity_name: 'EXPLAIN'
-			}
-			typ:  new_type('VARCHAR', 0, 0)
-		},
-	], rows, elapsed_parse, 0)
-}
-
-// explain_lines lists the subplans (indented under their names), and then the
-// operations. A subplan of a join can also be a join, so this is recursive.
-fn (p Plan) explain_lines() []string {
-	mut lines := []string{}
-
-	for name, subplan in p.subplans {
-		lines << name + ':'
-		for line in subplan.explain_lines() {
-			lines << '  ' + line
-		}
-	}
-
-	for operation in p.operations {
-		lines << operation.str()
-	}
-
-	return lines
+	return new_result(columns, rows, elapsed_parse, 0)
 }
 
 // An ExprOperation calculates the expressions of a select list for each row.

@@ -275,15 +275,15 @@ EXPLAIN SELECT id FROM t WHERE a = 10;
 -- 1: msg: INSERT 1
 -- 2: msg: START TRANSACTION
 -- 2: msg: CREATE INDEX 1
--- 2: EXPLAIN: INDEX "test".PUBLIC.T_A ON "test".PUBLIC.T (ID INTEGER NOT NULL, A INTEGER) RANGE A = 10
--- 2: EXPLAIN: EXPR (ID INTEGER NOT NULL)
--- 1: EXPLAIN: TABLE "test".PUBLIC.T (ID INTEGER NOT NULL, A INTEGER)
--- 1: EXPLAIN: WHERE A = 10
--- 1: EXPLAIN: EXPR (ID INTEGER NOT NULL)
+-- 2: STEP: 1 DESCRIPTION: Read T by index T_A where A = 10
+-- 2: STEP: 2 DESCRIPTION: Calculate ID from step 1
+-- 1: STEP: 1 DESCRIPTION: Read all of T
+-- 1: STEP: 2 DESCRIPTION: Keep the rows of step 1 where A = 10
+-- 1: STEP: 3 DESCRIPTION: Calculate ID from step 2
 -- 1: ID: 1 A: 10
 -- 2: msg: COMMIT
--- 1: EXPLAIN: INDEX "test".PUBLIC.T_A ON "test".PUBLIC.T (ID INTEGER NOT NULL, A INTEGER) RANGE A = 10
--- 1: EXPLAIN: EXPR (ID INTEGER NOT NULL)
+-- 1: STEP: 1 DESCRIPTION: Read T by index T_A where A = 10
+-- 1: STEP: 2 DESCRIPTION: Calculate ID from step 1
 
 -- # A row with the same values as another transaction's new (or deleted) row in
 -- # a UNIQUE index might be a duplicate once that transaction finishes.

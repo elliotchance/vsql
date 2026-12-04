@@ -230,5 +230,5 @@ join, a column of the side that doesn't keep all of its rows can be ``NULL``
   CREATE TABLE products (id INT NOT NULL, price INT);
   EXPLAIN SELECT id, price, id + 1 FROM products;
   -- msg: CREATE TABLE 1
-  -- EXPLAIN: TABLE ":memory:".PUBLIC.PRODUCTS (ID INTEGER NOT NULL, PRICE INTEGER)
-  -- EXPLAIN: EXPR (ID INTEGER NOT NULL, PRICE INTEGER, COL3 INTEGER)
+  -- STEP: 1 DESCRIPTION: Read all of P2
+  -- STEP: 2 DESCRIPTION: Calculate ID, PRICE, COL3 from step 1

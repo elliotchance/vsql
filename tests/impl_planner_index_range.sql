@@ -11,9 +11,9 @@ INSERT INTO t (id, x, y) VALUES (1, 'b', 5), (2, 'a', NULL), (3, 'c', 1), (4, 'b
 CREATE INDEX t_x ON t (x);
 EXPLAIN SELECT * FROM t WHERE x = 'b';
 -- msg: CREATE INDEX 1
--- EXPLAIN: INDEX ":memory:".PUBLIC.T_X ON ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X CHARACTER VARYING(10), Y INTEGER) RANGE X = 'b'
--- EXPLAIN: WHERE X = 'b'
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.X CHARACTER VARYING(10), ":memory:".PUBLIC.T.Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read T by index T_X where X = 'b'
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 'b'
+-- STEP: 3 DESCRIPTION: Calculate ID, X, Y from step 2
 
 /* extensions V002-01 */
 CREATE INDEX t_x ON t (x);
@@ -94,9 +94,9 @@ SELECT * FROM t WHERE x = 'b' AND y < 5;
 SELECT * FROM t WHERE x = 'b' AND y >= 0;
 SELECT * FROM t WHERE x > 'a' AND y = 2;
 -- msg: CREATE INDEX 1
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X CHARACTER VARYING(10), Y INTEGER)
--- EXPLAIN: WHERE Y = 2
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID INTEGER NOT NULL, ":memory:".PUBLIC.T.X CHARACTER VARYING(10), ":memory:".PUBLIC.T.Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 2
+-- STEP: 3 DESCRIPTION: Calculate ID, X, Y from step 2
 -- ID: 4 X: b Y: 2
 -- ID: 4 X: b Y: 2
 -- ID: 1 X: b Y: 5
@@ -121,33 +121,33 @@ EXPLAIN SELECT id FROM t WHERE x > 'b' AND y > 1;
 -- msg: CREATE INDEX 1
 -- msg: CREATE INDEX 1
 -- msg: CREATE INDEX 1
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X CHARACTER VARYING(10), Y INTEGER) RANGE ID = 1
--- EXPLAIN: WHERE X = 'b'
--- EXPLAIN: EXPR (ID INTEGER NOT NULL)
--- EXPLAIN: INDEX ":memory:".PUBLIC.T_X ON ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X CHARACTER VARYING(10), Y INTEGER) RANGE X = 'b'
--- EXPLAIN: WHERE ID > 1 AND X = 'b'
--- EXPLAIN: EXPR (ID INTEGER NOT NULL)
--- EXPLAIN: INDEX ":memory:".PUBLIC.T_XY ON ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X CHARACTER VARYING(10), Y INTEGER) RANGE X = 'b' AND Y > 1
--- EXPLAIN: WHERE X = 'b' AND Y > 1
--- EXPLAIN: EXPR (ID INTEGER NOT NULL)
--- EXPLAIN: INDEX ":memory:".PUBLIC.T_XY ON ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X CHARACTER VARYING(10), Y INTEGER) RANGE X = 'b' AND Y = 1
--- EXPLAIN: WHERE X = 'b' AND Y = 1
--- EXPLAIN: EXPR (ID INTEGER NOT NULL)
--- EXPLAIN: INDEX ":memory:".PUBLIC.T_Y ON ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X CHARACTER VARYING(10), Y INTEGER) RANGE Y = 1
--- EXPLAIN: WHERE X > 'b'
--- EXPLAIN: EXPR (ID INTEGER NOT NULL)
--- EXPLAIN: INDEX ":memory:".PUBLIC.T_X ON ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X CHARACTER VARYING(10), Y INTEGER) RANGE X > 'b'
--- EXPLAIN: WHERE X > 'b' AND Y > 1
--- EXPLAIN: EXPR (ID INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 'b'
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2
+-- STEP: 1 DESCRIPTION: Read T by index T_X where X = 'b'
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 1 AND X = 'b'
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2
+-- STEP: 1 DESCRIPTION: Read T by index T_XY where X = 'b' AND Y > 1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 'b' AND Y > 1
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2
+-- STEP: 1 DESCRIPTION: Read T by index T_XY where X = 'b' AND Y = 1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 'b' AND Y = 1
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2
+-- STEP: 1 DESCRIPTION: Read T by index T_Y where Y = 1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 'b'
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2
+-- STEP: 1 DESCRIPTION: Read T by index T_X where X > 'b'
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 'b' AND Y > 1
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2
 
 -- # An OR can be true for any row, so no index is used.
 /* extensions V001-01 V002-01 */
 CREATE INDEX t_x ON t (x);
 EXPLAIN SELECT id FROM t WHERE x = 'a' OR x = 'b';
 -- msg: CREATE INDEX 1
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (ID INTEGER NOT NULL, X CHARACTER VARYING(10), Y INTEGER)
--- EXPLAIN: WHERE X = 'a' OR X = 'b'
--- EXPLAIN: EXPR (ID INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 'a' OR X = 'b'
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2
 
 -- # A correlation name, with new names for the columns.
 /* extensions V002-01 */

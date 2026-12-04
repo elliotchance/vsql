@@ -2,7 +2,7 @@
 -- # 1.c), so it's NULL when they're equal, and its type is the type of V1.
 /* extensions V001-01 */
 EXPLAIN VALUES NULLIF(TRUE, TRUE);
--- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW(NULLIF(TRUE, TRUE))
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW(NULLIF(TRUE, TRUE))
 
 /* types */
 VALUES NULLIF(123, 123);

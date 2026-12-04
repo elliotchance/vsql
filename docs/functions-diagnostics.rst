@@ -5,11 +5,13 @@ Diagnostics Functions
    :local:
    :depth: 1
 
-Diagnostics functions return information about the previous statement of the
-connection: how many rows it changed, and the errors and warnings (the
-conditions) that it raised. They're the same as ``GET DIAGNOSTICS`` in an
-SQL-client module (see :doc:`sql-client-modules`), which isn't a statement of
-its own outside of a module.
+Diagnostics functions return information about statements. ``EXPLAIN``
+returns the plan of a statement, without running it. The others return
+information about the previous statement of the connection: how many rows it
+changed, and the errors and warnings (the conditions) that it raised. They're
+the same as ``GET DIAGNOSTICS`` in an SQL-client module (see
+:doc:`sql-client-modules`), which isn't a statement of its own outside of a
+module.
 
 Every statement replaces the diagnostics area when it finishes, including a
 statement that fails, even when it can't be parsed. So while a statement runs,
@@ -132,6 +134,16 @@ module, except that:
   - SQL Server: ``ERROR_NUMBER()``, ``ERROR_STATE()`` and the other ``ERROR_``
     functions in a ``CATCH`` block.
   - SQLite and Oracle don't have one.
+
+EXPLAIN
+^^^^^^^
+
+.. code-block:: sql
+
+   EXPLAIN(statement VARCHAR) TABLE (STEP INTEGER, OPERATOR VARCHAR, INPUT_1 INTEGER, INPUT_2 INTEGER, JOIN_TYPE VARCHAR, OBJECT_NAME VARCHAR, PREDICATE VARCHAR, BLOCKING BOOLEAN, DESCRIPTION VARCHAR)
+
+The plan of ``statement`` (a query, ``UPDATE`` or ``DELETE``), with a row for
+each step. See :doc:`explain` for what each column means.
 
 MESSAGE_TEXT
 ^^^^^^^^^^^^

@@ -14,8 +14,8 @@ INSERT INTO t (a, b) VALUES ('hello', 'abcd');
 EXPLAIN SELECT a || b, b || b, a || 'xy' FROM t;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (A CHARACTER VARYING(10), B CHARACTER(4))
--- EXPLAIN: EXPR (COL1 CHARACTER VARYING(14), COL2 CHARACTER(8), COL3 CHARACTER VARYING(12))
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate COL1, COL2, COL3 from step 1
 
 -- # A NULL operand gives NULL (General Rules, 2.b.i), still with the combined
 -- # type.
@@ -31,8 +31,8 @@ EXPLAIN SELECT a || a, c || c FROM t;
 SELECT b || b FROM t;
 SELECT b || 'x' FROM t;
 -- msg: CREATE TABLE 1
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (A CHARACTER VARYING(10485760), B CHARACTER(10485760), C CHARACTER(5242880))
--- EXPLAIN: EXPR (COL1 CHARACTER VARYING(10485760), COL2 CHARACTER(10485760))
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate COL1, COL2 from step 1
 -- error 42601: syntax error: CHARACTER(20971520) is longer than the maximum length of 10485760
 -- error 42601: syntax error: CHARACTER(10485761) is longer than the maximum length of 10485760
 

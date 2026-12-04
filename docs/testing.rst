@@ -438,7 +438,7 @@ statements separated by an empty line:
    SELECT *
    FROM foo;
    -- COL1: 1
-   -- error 42P01: no such table: FOO
+   -- error 42P01: no such table: ":memory:".PUBLIC.FOO
    
    SELECT 2 FROM t1;
    SELECT 3 FROM t1;
@@ -792,13 +792,9 @@ A test with ``clock`` doesn't run through the server.
 Directive: connection
 ^^^^^^^^^^^^^^^^^^^^^
 
-If a test needs to use more than one connection (such as for testing
-transactions). You can connect or reuse an existing connection by name with the
-``connection`` directive.
-
-Tests that need to use more than one connection **must** use the ``connection``
-directive as the first line in the test. This is to avoid an in-memory database
-being used when the test begins.
+A test can use more than one connection (such as to test transactions). The
+``connection`` directive opens a connection by name, or uses again a connection
+that is already open:
 
 .. code-block:: sql
 
@@ -809,16 +805,21 @@ being used when the test begins.
    -- 1: msg: START TRANSACTION
    -- 2: msg: START TRANSACTION
 
-Multiple connections only exist for the lifetime of this test. The first time a
-connection name is seen it will spawn a new connection and subsequent references
-will use the existing connection.
+The connections only exist for the lifetime of the test. The first time that a
+test uses a connection name, a new connection opens. After that, the name
+refers to the same connection.
 
-All SQL statements are still run synchronously and sequentially and their output
-is prefixed with the connection name.
+The statements still run one at a time, in order. The output of each statement
+starts with the name of its connection.
 
-Connection names can be any single word including numbers for convenience. The
-default connection name is named "main" but this should not be used or
-referenced in tests to avoid unexpected behavior.
+A connection name can be any single word, such as a number.
+
+The named connections share the database file ``test.vsql``. This file isn't
+the database of the default connection, so a statement before the first
+``connection`` directive uses a different database. Thus, put the
+``connection`` directive before the first statement of the test. The test
+runner doesn't check this. The default connection has no name, so its output
+has no prefix.
 
 Directive: counters
 ^^^^^^^^^^^^^^^^^^^
@@ -933,7 +934,7 @@ that the code that handles the error can be tested:
    INSERT INTO t (x) VALUES (1);
    SELECT * FROM t;
    -- msg: CREATE TABLE 1
-   -- error 00000: wal_write failed (fault injected by test)
+   -- error 58030: wal_write failed (fault injected by test)
 
 A number after the name makes it fail the nth time it's reached instead, such
 as ``/* fault lock_shared 2 */``.

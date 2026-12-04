@@ -34,8 +34,7 @@ UTEST_F(db, cursor_operation_conflict) {
 
   /* A searched DELETE removes the row first. Then, the positioned DELETE is a
    * conflict, not no data. */
-  EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE x = 1"),
-            SQL_SUCCESS_WITH_INFO);
+  EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE x = 1"), SQL_SUCCESS_WITH_INFO);
   EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE CURRENT OF c1"),
             SQL_SUCCESS_WITH_INFO);
   EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "01001");

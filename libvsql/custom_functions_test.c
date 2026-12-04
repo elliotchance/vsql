@@ -47,9 +47,9 @@ UTEST_F(db, custom_function_rows) {
             SQL_SUCCESS);
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "2,NULL,4");
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt,
-                    "SELECT x FROM t WHERE add_one(x) = 4"),
-            SQL_SUCCESS);
+  ASSERT_EQ(
+      run_sql(utest_fixture->stmt, "SELECT x FROM t WHERE add_one(x) = 4"),
+      SQL_SUCCESS);
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "3");
 }
 
@@ -75,8 +75,7 @@ UTEST_F(db, custom_function_string) {
                                  shout),
             SQL_SUCCESS);
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES shout('hello')"),
-            SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES shout('hello')"), SQL_SUCCESS);
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "HELLO");
 }
 
@@ -177,9 +176,9 @@ UTEST_F(db, custom_function_set_error) {
 
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES set_error()"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22003");
-  EXPECT_STREQ(diag_string(SQL_HANDLE_STMT, utest_fixture->stmt,
-                           SQL_DIAG_MESSAGE_TEXT),
-               "too big");
+  EXPECT_STREQ(
+      diag_string(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_MESSAGE_TEXT),
+      "too big");
 }
 
 /* SQL_ERROR without VSQLSetError is an external routine exception. */
@@ -234,7 +233,8 @@ UTEST_F(db, custom_function_null_no_indicator) {
                                  no_indicator),
             SQL_SUCCESS);
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES no_indicator(CAST(NULL AS INTEGER))"),
+  EXPECT_EQ(run_sql(utest_fixture->stmt,
+                    "VALUES no_indicator(CAST(NULL AS INTEGER))"),
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22002");
 }
@@ -568,9 +568,9 @@ UTEST_F(db, custom_function_assigned_arguments) {
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1),
                "[a  ][ab][1.50][1.5],[abc][x ][15.00][15]");
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt,
-                    "VALUES assigned_args('a', 'abcdef', 1, 1)"),
-            SQL_ERROR);
+  EXPECT_EQ(
+      run_sql(utest_fixture->stmt, "VALUES assigned_args('a', 'abcdef', 1, 1)"),
+      SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22001");
 }
 
@@ -830,12 +830,11 @@ UTEST_F(db, custom_function_macro_results) {
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1),
                "1.0E0,2.0E0,3.0E0,4.5E0,5.5E0,6.0E0,NULL");
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES macro_results(8)"),
-            SQL_ERROR);
+  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES macro_results(8)"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22023");
-  EXPECT_STREQ(diag_string(SQL_HANDLE_STMT, utest_fixture->stmt,
-                           SQL_DIAG_MESSAGE_TEXT),
-               "no such result");
+  EXPECT_STREQ(
+      diag_string(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_MESSAGE_TEXT),
+      "no such result");
 }
 
 /* If VSQLGetArgument cannot get an argument, the statement fails with its
@@ -923,8 +922,8 @@ static VSQL_FUNCTION(describe_bad) {
   SQLSMALLINT type, digits;
   SQLINTEGER size;
 
-  if (VSQLDescribeArgument(Call, (SQLSMALLINT)(ArgumentCount + 1), &type,
-                           &size, &digits) != SQL_ERROR) {
+  if (VSQLDescribeArgument(Call, (SQLSMALLINT)(ArgumentCount + 1), &type, &size,
+                           &digits) != SQL_ERROR) {
     VSQL_RETURN_ERROR("XX000", "expected 07009");
   }
   if (VSQLDescribeArgument(Call, 1, NULL, &size, &digits) != SQL_ERROR) {

@@ -87,9 +87,9 @@ UTEST_F(db, 6_15_describe_col_nullable_outer_join) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t2 (b INT NOT NULL)"),
             SQL_SUCCESS);
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt,
-                    "SELECT * FROM t1 LEFT JOIN t2 ON a = b"),
-            SQL_SUCCESS);
+  ASSERT_EQ(
+      run_sql(utest_fixture->stmt, "SELECT * FROM t1 LEFT JOIN t2 ON a = b"),
+      SQL_SUCCESS);
   EXPECT_EQ(describe(utest_fixture->stmt, 1, &col), SQL_SUCCESS);
   EXPECT_EQ(col.nullable, SQL_NO_NULLS);
   EXPECT_EQ(describe(utest_fixture->stmt, 2, &col), SQL_SUCCESS);

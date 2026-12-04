@@ -1,0 +1,4 @@
+# libvsql.h is aligned by hand, and scripts/generate-libvsql-docs.vsh reads
+# its layout. utest.h is a copy of https://github.com/sheredom/utest.h.
+libvsql/libvsql.h
+libvsql/utest.h

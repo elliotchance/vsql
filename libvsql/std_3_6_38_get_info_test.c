@@ -117,10 +117,9 @@ UTEST_F(db, 6_38_get_info_integer) {
   EXPECT_EQ(SQLGetInfo(utest_fixture->dbc, SQL_TRANSACTION_ISOLATION_OPTION,
                        &value, 0, NULL),
             SQL_SUCCESS);
-  EXPECT_EQ(value, SQL_TRANSACTION_READ_UNCOMMITTED |
-                       SQL_TRANSACTION_READ_COMMITTED |
-                       SQL_TRANSACTION_REPEATABLE_READ |
-                       SQL_TRANSACTION_SERIALIZABLE);
+  EXPECT_EQ(value,
+            SQL_TRANSACTION_READ_UNCOMMITTED | SQL_TRANSACTION_READ_COMMITTED |
+                SQL_TRANSACTION_REPEATABLE_READ | SQL_TRANSACTION_SERIALIZABLE);
   EXPECT_EQ(
       SQLGetInfo(utest_fixture->dbc, SQL_FETCH_DIRECTION, &value, 0, NULL),
       SQL_SUCCESS);
@@ -186,12 +185,9 @@ UTEST_F(db, 6_38_get_info_views) {
     SQLSMALLINT code;
     const char *value;
   } strings[] = {
-      {SQL_DATA_SOURCE_NAME, ":memory:"},
-      {SQL_SERVER_NAME, ":memory:"},
-      {SQL_SEARCH_PATTERN_ESCAPE, "\\"},
-      {SQL_DBMS_NAME, "vsql"},
-      {SQL_SPECIAL_CHARACTERS, ""},
-      {SQL_CATALOG_NAME, "Y"},
+      {SQL_DATA_SOURCE_NAME, ":memory:"}, {SQL_SERVER_NAME, ":memory:"},
+      {SQL_SEARCH_PATTERN_ESCAPE, "\\"},  {SQL_DBMS_NAME, "vsql"},
+      {SQL_SPECIAL_CHARACTERS, ""},       {SQL_CATALOG_NAME, "Y"},
       {SQL_COLLATING_SEQUENCE, ""},
   };
   size_t i;
@@ -201,9 +197,9 @@ UTEST_F(db, 6_38_get_info_views) {
 
   for (i = 0; i < sizeof(smallints) / sizeof(smallints[0]); i++) {
     smallint = -1;
-    EXPECT_EQ(SQLGetInfo(utest_fixture->dbc, smallints[i].code, &smallint, 0,
-                         NULL),
-              SQL_SUCCESS);
+    EXPECT_EQ(
+        SQLGetInfo(utest_fixture->dbc, smallints[i].code, &smallint, 0, NULL),
+        SQL_SUCCESS);
     EXPECT_EQ(smallint, smallints[i].value);
   }
   for (i = 0; i < sizeof(strings) / sizeof(strings[0]); i++) {

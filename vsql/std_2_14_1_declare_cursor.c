@@ -98,8 +98,8 @@ static void vsql_m_open_cursor(char *sqlstate, int i, const char *name,
                                struct vsql_m_param *params) {
   SQLHSTMT stmt = vsql_m_cursor(sqlstate, i, name, hold);
 
-  if (stmt != 0 && !vsql_m_exec(sqlstate, vsql_m_current, stmt, sql, n,
-                                params) &&
+  if (stmt != 0 &&
+      !vsql_m_exec(sqlstate, vsql_m_current, stmt, sql, n, params) &&
       strcmp(sqlstate, "24000") != 0) {
     SQLFreeHandle(SQL_HANDLE_STMT, stmt);
     vsql_m_cursors(vsql_m_current)[i] = 0;

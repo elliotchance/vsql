@@ -49,8 +49,9 @@ UTEST_F(db, 6_61_start_tran_read_only) {
             SQL_SUCCESS);
   EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "25006");
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT_AND_CHAIN),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT_AND_CHAIN),
+      SQL_SUCCESS);
   EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"), SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "25006");
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK),
@@ -224,8 +225,9 @@ UTEST_F(db, 6_61_start_tran_environment_set_transaction) {
 
   /* No connection is active, so EndTran leaves it, with or without AND
    * CHAIN. */
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_ENV, utest_fixture->env, SQL_COMMIT_AND_CHAIN),
-            SQL_SUCCESS);
+  EXPECT_EQ(
+      SQLEndTran(SQL_HANDLE_ENV, utest_fixture->env, SQL_COMMIT_AND_CHAIN),
+      SQL_SUCCESS);
   EXPECT_EQ(SQLEndTran(SQL_HANDLE_ENV, utest_fixture->env, SQL_COMMIT),
             SQL_SUCCESS);
   EXPECT_EQ(

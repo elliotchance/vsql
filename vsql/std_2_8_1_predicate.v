@@ -12,6 +12,7 @@ type Predicate = BetweenPredicate
 	| ExistsPredicate
 	| InPredicate
 	| JsonExistsPredicate
+	| JsonPredicate
 	| MatchPredicate
 	| NullPredicate
 	| OverlapsPredicate
@@ -23,7 +24,8 @@ fn (e Predicate) pstr(params map[string]Value) string {
 	return match e {
 		ComparisonPredicate, BetweenPredicate, InPredicate, CharacterLikePredicate,
 		SimilarPredicate, NullPredicate, QuantifiedComparisonPredicate, ExistsPredicate,
-		UniquePredicate, DistinctPredicate, OverlapsPredicate, MatchPredicate, JsonExistsPredicate {
+		UniquePredicate, DistinctPredicate, OverlapsPredicate, MatchPredicate, JsonExistsPredicate,
+		JsonPredicate {
 			e.pstr(params)
 		}
 	}
@@ -49,7 +51,7 @@ fn (e Predicate) compile(mut c Compiler) !CompileResult {
 		}
 		InPredicate, CharacterLikePredicate, SimilarPredicate, NullPredicate,
 		QuantifiedComparisonPredicate, ExistsPredicate, UniquePredicate, DistinctPredicate,
-		OverlapsPredicate, MatchPredicate, JsonExistsPredicate {
+		OverlapsPredicate, MatchPredicate, JsonExistsPredicate, JsonPredicate {
 			return e.compile(mut c)!
 		}
 	}
@@ -62,7 +64,10 @@ fn (e Predicate) compile(mut c Compiler) !CompileResult {
 // check_left is true.
 fn (mut p Parser) predicate_part_2(left RowValueConstructorPredicand, check_left bool) !Predicate {
 	match p.peek() {
-		token_is {
+		token_is, token_format {
+			if p.at_json_predicate() {
+				return Predicate(p.json_predicate_part_2(left)!)
+			}
 			if p.peek_at(1) == token_distinct
 				|| (p.peek_at(1) == token_not && p.peek_at(2) == token_distinct) {
 				return Predicate(p.distinct_predicate_part_2(left)!)

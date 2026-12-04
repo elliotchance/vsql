@@ -507,27 +507,27 @@
 8.21                     implemented  vsql/std_2_8_21_search_condition.v tests/std_2_7_12_select_where.sql
 8.21/GR/1                implemented  vsql/std_2_8_21_search_condition.v tests/std_2_7_12_select_where.sql
 # 8.22, <JSON predicate>
-8.22                     n/a          - - IS JSON (T822)
-8.22/SR/1                n/a          - - IS JSON (T822)
-8.22/SR/2                n/a          - - IS JSON (T822)
-8.22/SR/3                n/a          - - IS JSON (T822)
-8.22/SR/4                n/a          - - IS JSON (T822)
-8.22/GR/1                n/a          - - IS JSON (T822)
+8.22                     implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/SR/1                implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/SR/2                implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/SR/3                n/a          - - the <JSON key uniqueness constraint> is T822
+8.22/SR/4                implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/GR/1                implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
 8.22/GR/2                container    - -
-8.22/GR/2.a              n/a          - - IS JSON (T822)
-8.22/GR/2.b              n/a          - - IS JSON (T822)
-8.22/GR/2.c              n/a          - - IS JSON (T822)
-8.22/GR/3                n/a          - - IS JSON (T822)
-8.22/GR/3.a              n/a          - - IS JSON (T822)
-8.22/GR/3.b              n/a          - - IS JSON (T822)
-8.22/GR/3.c              n/a          - - IS JSON (T822)
-8.22/GR/3.d              n/a          - - IS JSON (T822)
-8.22/GR/3.e              n/a          - - IS JSON (T822)
-8.22/CR/1                n/a          - - IS JSON (T822)
-8.22/CR/2                n/a          - - IS JSON (T822)
-8.22/CR/3                n/a          - - IS JSON (T822)
-8.22/CR/4                n/a          - - IS JSON (T822)
-8.22/CR/5                n/a          - - IS JSON (T822)
+8.22/GR/2.a              implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/GR/2.b              implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/GR/2.c              implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/GR/3                container    - -
+8.22/GR/3.a              implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/GR/3.b              implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/GR/3.c              implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/GR/3.d              implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/GR/3.e              implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/CR/1                implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/CR/2                implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql flagged with T801 as written, not T803 like a <JSON input expression>
+8.22/CR/3                implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
+8.22/CR/4                n/a          - - the <JSON key uniqueness constraint> is T822
+8.22/CR/5                implemented  vsql/std_2_8_22_json_predicate.v tests/std_2_8_22_json_predicate.sql
 # 8.23, <JSON exists predicate>
 8.23                     implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql
 8.23/SR/1                implemented  vsql/std_2_8_23_json_exists_predicate.v tests/std_2_8_23_json_exists_predicate.sql

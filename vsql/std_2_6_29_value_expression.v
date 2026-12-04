@@ -139,6 +139,9 @@ fn (mut p Parser) at_predicate() bool {
 		token_not {
 			p.peek_at(1) in [token_between, token_in, token_like, token_operator_ilike, token_similar]
 		}
+		token_format {
+			p.at_json_predicate()
+		}
 		else {
 			false
 		}

@@ -1734,7 +1734,7 @@ Optional Features
    * - ❌ **T878**
      - **SQL/JSON item method: timestamp precision**
 
-   * - ❌ **T879**
+   * - ✅ **T879**
      - **JSON in equality operations**
 
    * - ❌ **T880**

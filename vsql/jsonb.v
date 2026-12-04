@@ -328,6 +328,29 @@ fn jsonb_member(node []u8, key string) ?[]u8 {
 	return node[value..value + jsonb_node_size(node, value)]
 }
 
+// jsonb_members is the members of the object node, sorted by key (octet by
+// octet). Members with the same key are in the order of the text. Each value
+// is a part of the node, not a copy.
+fn jsonb_members(node []u8) []JsonbMember {
+	if node[0] != jsonb_object {
+		return []
+	}
+
+	count := jsonb_u32(node, 5)
+	start := 9 + 4 * count
+	mut members := []JsonbMember{cap: count}
+	for i in 0 .. count {
+		at := start + jsonb_u32(node, 9 + 4 * i)
+		value := at + 4 + jsonb_u32(node, at)
+		members << JsonbMember{
+			key:   jsonb_key(node, at)
+			value: node[value..value + jsonb_node_size(node, value)]
+		}
+	}
+
+	return members
+}
+
 // jsonb_key is the key of the member at position at of the object node.
 fn jsonb_key(node []u8, at int) string {
 	return node[at + 4..at + 4 + jsonb_u32(node, at)].bytestr()

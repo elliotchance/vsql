@@ -205,9 +205,10 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			if old_value.is_null && raw_value.is_null {
 				continue
 			}
-			// vsql cannot compare JSON values yet (Feature T879). The UPDATE only
-			// needs to know if the value is the same, so it compares the
-			// encodings.
+			// Two JSON values can be equal and still be different, such as 1.5
+			// and 1.50, or two objects with their members in a different
+			// order. Thus, the UPDATE compares the encodings of JSON values, so
+			// that it writes the new value.
 			changed := if table_column.typ.typ == .is_json {
 				old_value.is_null || raw_value.is_null
 					|| old_value.string_value() != raw_value.string_value()

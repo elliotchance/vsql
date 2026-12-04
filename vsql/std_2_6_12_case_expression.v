@@ -71,10 +71,8 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 				return sqlstate_42804('in NULLIF', compiled_a.typ.str(), compiled_b.typ.str())
 			}
 
-			// ISO/IEC 9075-2:2023, 9.11, Equality operations, Conformance Rules, 2
-			if c.conn.flagging && (compiled_a.typ.typ.is_lob() || compiled_b.typ.typ.is_lob()) {
-				c.conn.flag('T042')
-			}
+			// ISO/IEC 9075-2:2023, 9.11, Equality operations, Conformance Rules, 2 and 4
+			c.flag_equality_operands(compiled_a.typ, compiled_b.typ)
 			c.check_time_zone_comparison(compiled_a.typ, compiled_b.typ)!
 
 			return CompileResult{
@@ -545,6 +543,7 @@ fn comparable_types(t1 SQLType, t2 SQLType) bool {
 		|| (t1 == .is_boolean && t2 == .is_boolean) || (t1.is_datetime() && t2.is_datetime())
 		|| (t1.is_interval() && t1 == t2)
 		|| (t1.is_binary_string() && t2.is_binary_string())
+		|| (t1 == .is_json && t2 == .is_json)
 }
 
 // case_expression is a <case expression>: NULLIF, COALESCE, IF (which is not in

@@ -22,10 +22,12 @@ SELECT * FROM t1 LEFT JOIN t2 ON a = x LEFT JOIN t3 ON a = y;
 EXPLAIN SELECT * FROM t1 LEFT JOIN t2 ON a = x LEFT JOIN t3 ON a = y;
 -- STEP: 1 DESCRIPTION: Read all of T1
 -- STEP: 2 DESCRIPTION: Read all of T2
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on A = X
--- STEP: 4 DESCRIPTION: Read all of T3
--- STEP: 5 DESCRIPTION: LEFT join step 3 to step 4 on A = Y
--- STEP: 6 DESCRIPTION: Calculate A, X, Y from step 5
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by X
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: A = X
+-- STEP: 5 DESCRIPTION: Read all of T3
+-- STEP: 6 DESCRIPTION: Build a hash table of step 5 by Y
+-- STEP: 7 DESCRIPTION: LEFT join step 4 to the hash table of step 6: A = Y
+-- STEP: 8 DESCRIPTION: Calculate A, X, Y from step 7
 
 -- # A later inner join, and the WHERE, still see the rows that an earlier left
 -- # join filled with NULLs.

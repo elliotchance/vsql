@@ -135,8 +135,9 @@ SELECT (SELECT COUNT(*) FROM r WHERE val = t.x) FROM t JOIN u USING (x);
 EXPLAIN SELECT * FROM t JOIN u USING (x);
 -- STEP: 1 DESCRIPTION: Read all of T
 -- STEP: 2 DESCRIPTION: Read all of U
--- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on ":memory:".PUBLIC.T.X = ":memory:".PUBLIC.U.X
--- STEP: 4 DESCRIPTION: Calculate X, A, B from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by ":memory:".PUBLIC.U.X
+-- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: ":memory:".PUBLIC.T.X = ":memory:".PUBLIC.U.X
+-- STEP: 5 DESCRIPTION: Calculate X, A, B from step 4
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE EXISTS (SELECT * FROM u AS p JOIN u AS q USING (x, b));
@@ -298,40 +299,45 @@ SELECT CAST(f AS BIGINT) FROM types1 RIGHT JOIN types2 USING (f) WHERE f > 100;
 EXPLAIN SELECT nu.d FROM nu JOIN nn1 USING (k);
 -- STEP: 1 DESCRIPTION: Read all of NU
 -- STEP: 2 DESCRIPTION: Read all of NN1
--- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K
--- STEP: 4 DESCRIPTION: Calculate D from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by ":memory:".PUBLIC.NN1.K
+-- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K
+-- STEP: 5 DESCRIPTION: Calculate D from step 4
 
 /* include nn1 */
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nu LEFT JOIN nn1 USING (k);
 -- STEP: 1 DESCRIPTION: Read all of NU
 -- STEP: 2 DESCRIPTION: Read all of NN1
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K
--- STEP: 4 DESCRIPTION: Calculate D from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by ":memory:".PUBLIC.NN1.K
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K
+-- STEP: 5 DESCRIPTION: Calculate D from step 4
 
 /* include nn1 */
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nn1 LEFT JOIN nu USING (k);
 -- STEP: 1 DESCRIPTION: Read all of NN1
 -- STEP: 2 DESCRIPTION: Read all of NU
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on ":memory:".PUBLIC.NN1.K = ":memory:".PUBLIC.NU.K
--- STEP: 4 DESCRIPTION: Calculate D from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by ":memory:".PUBLIC.NU.K
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: ":memory:".PUBLIC.NN1.K = ":memory:".PUBLIC.NU.K
+-- STEP: 5 DESCRIPTION: Calculate D from step 4
 
 /* include nn1 */
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nu RIGHT JOIN nn1 USING (k);
 -- STEP: 1 DESCRIPTION: Read all of NU
 -- STEP: 2 DESCRIPTION: Read all of NN1
--- STEP: 3 DESCRIPTION: RIGHT join step 1 to step 2 on ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K
--- STEP: 4 DESCRIPTION: Calculate D from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 1 by ":memory:".PUBLIC.NU.K
+-- STEP: 4 DESCRIPTION: RIGHT join step 2 to the hash table of step 3: ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K
+-- STEP: 5 DESCRIPTION: Calculate D from step 4
 
 /* include nn1 */
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nn1 RIGHT JOIN nu USING (k);
 -- STEP: 1 DESCRIPTION: Read all of NN1
 -- STEP: 2 DESCRIPTION: Read all of NU
--- STEP: 3 DESCRIPTION: RIGHT join step 1 to step 2 on ":memory:".PUBLIC.NN1.K = ":memory:".PUBLIC.NU.K
--- STEP: 4 DESCRIPTION: Calculate D from step 3
+-- STEP: 3 DESCRIPTION: Build a hash table of step 1 by ":memory:".PUBLIC.NN1.K
+-- STEP: 4 DESCRIPTION: RIGHT join step 2 to the hash table of step 3: ":memory:".PUBLIC.NN1.K = ":memory:".PUBLIC.NU.K
+-- STEP: 5 DESCRIPTION: Calculate D from step 4
 
 -- # A NOT NULL column becomes nullable once a left join can fill it with
 -- # NULLs, so the left side of a later USING can already be NULL.
@@ -342,10 +348,12 @@ EXPLAIN SELECT nu.d FROM nu LEFT JOIN nn1 ON nu.k = nn1.k LEFT JOIN nn3 ON nn1.k
 -- msg: CREATE TABLE 1
 -- STEP: 1 DESCRIPTION: Read all of NU
 -- STEP: 2 DESCRIPTION: Read all of NN1
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on NU.K = NN1.K
--- STEP: 4 DESCRIPTION: Read all of NN3
--- STEP: 5 DESCRIPTION: LEFT join step 3 to step 4 on NN1.K = NN3.K
--- STEP: 6 DESCRIPTION: Calculate D from step 5
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by NN1.K
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: NU.K = NN1.K
+-- STEP: 5 DESCRIPTION: Read all of NN3
+-- STEP: 6 DESCRIPTION: Build a hash table of step 5 by NN3.K
+-- STEP: 7 DESCRIPTION: LEFT join step 4 to the hash table of step 6: NN1.K = NN3.K
+-- STEP: 8 DESCRIPTION: Calculate D from step 7
 
 /* include nn1 */
 CREATE TABLE nn2 (k INTEGER NOT NULL, c INTEGER NOT NULL);
@@ -354,7 +362,9 @@ EXPLAIN SELECT nu.d FROM nu LEFT JOIN nn1 ON nu.k = nn1.k LEFT JOIN nn2 USING (c
 -- msg: CREATE TABLE 1
 -- STEP: 1 DESCRIPTION: Read all of NU
 -- STEP: 2 DESCRIPTION: Read all of NN1
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on NU.K = NN1.K
--- STEP: 4 DESCRIPTION: Read all of NN2
--- STEP: 5 DESCRIPTION: LEFT join step 3 to step 4 on ":memory:".PUBLIC.NN1.C = ":memory:".PUBLIC.NN2.C
--- STEP: 6 DESCRIPTION: Calculate D from step 5
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by NN1.K
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: NU.K = NN1.K
+-- STEP: 5 DESCRIPTION: Read all of NN2
+-- STEP: 6 DESCRIPTION: Build a hash table of step 5 by ":memory:".PUBLIC.NN2.C
+-- STEP: 7 DESCRIPTION: LEFT join step 4 to the hash table of step 6: ":memory:".PUBLIC.NN1.C = ":memory:".PUBLIC.NN2.C
+-- STEP: 8 DESCRIPTION: Calculate D from step 7

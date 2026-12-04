@@ -155,8 +155,9 @@ EXPLAIN SELECT * FROM n1 NATURAL JOIN (SELECT k FROM n2) AS d;
 -- STEP: 2 DESCRIPTION: Read all of N2
 -- STEP: 3 DESCRIPTION: Calculate K from step 2
 -- STEP: 4 DESCRIPTION: Use the rows of step 3 as D
--- STEP: 5 DESCRIPTION: INNER join step 1 to step 4 on ":memory:".PUBLIC.N1.K = D.K
--- STEP: 6 DESCRIPTION: Calculate K, S from step 5
+-- STEP: 5 DESCRIPTION: Build a hash table of step 4 by D.K
+-- STEP: 6 DESCRIPTION: INNER join step 1 to the hash table of step 5: ":memory:".PUBLIC.N1.K = D.K
+-- STEP: 7 DESCRIPTION: Calculate K, S from step 6
 
 /* include nn */
 /* extensions V001-01 */
@@ -165,8 +166,9 @@ EXPLAIN SELECT * FROM (SELECT CAST(k AS INTEGER) AS k FROM n2) AS d NATURAL LEFT
 -- STEP: 2 DESCRIPTION: Calculate K from step 1
 -- STEP: 3 DESCRIPTION: Use the rows of step 2 as D
 -- STEP: 4 DESCRIPTION: Read all of N1
--- STEP: 5 DESCRIPTION: LEFT join step 3 to step 4 on D.K = ":memory:".PUBLIC.N1.K
--- STEP: 6 DESCRIPTION: Calculate K, S from step 5
+-- STEP: 5 DESCRIPTION: Build a hash table of step 4 by ":memory:".PUBLIC.N1.K
+-- STEP: 6 DESCRIPTION: LEFT join step 3 to the hash table of step 5: D.K = ":memory:".PUBLIC.N1.K
+-- STEP: 7 DESCRIPTION: Calculate K, S from step 6
 
 /* include nn */
 /* extensions V001-01 */
@@ -175,8 +177,9 @@ EXPLAIN SELECT * FROM n1 NATURAL LEFT JOIN (SELECT CAST(k AS INTEGER) AS k FROM 
 -- STEP: 2 DESCRIPTION: Read all of N2
 -- STEP: 3 DESCRIPTION: Calculate K from step 2
 -- STEP: 4 DESCRIPTION: Use the rows of step 3 as D
--- STEP: 5 DESCRIPTION: LEFT join step 1 to step 4 on ":memory:".PUBLIC.N1.K = D.K
--- STEP: 6 DESCRIPTION: Calculate K, S from step 5
+-- STEP: 5 DESCRIPTION: Build a hash table of step 4 by D.K
+-- STEP: 6 DESCRIPTION: LEFT join step 1 to the hash table of step 5: ":memory:".PUBLIC.N1.K = D.K
+-- STEP: 7 DESCRIPTION: Calculate K, S from step 6
 
 -- # The same table can't be used twice without a correlation name.
 SELECT * FROM t NATURAL JOIN t;

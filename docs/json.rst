@@ -978,7 +978,12 @@ The value of a group is one of its values, so ``SELECT DISTINCT`` can show
 and in an index (Feature T881):
 
 - The JSON ``null`` is less than everything else.
-- Then come strings, then numbers, then ``false`` and ``true``.
+- Then come strings, then numbers, then SQL/JSON datetimes (such as the
+  result of ``datetime()``), then ``false`` and ``true``. A ``TIME`` is less
+  than a ``DATE`` or ``TIMESTAMP``, and a ``DATE`` is compared as a
+  ``TIMESTAMP`` at the start of the day. A datetime with a time zone is
+  compared in UTC, and a datetime without a time zone is compared as if it's
+  in UTC (not in the time zone of the session).
 - Then arrays. Arrays compare their elements in order, and an array that has
   the first elements of a longer array is less than it, so ``[1, 2]`` is less
   than ``[1, 2, 0]``, which is less than ``[1, 3]``.

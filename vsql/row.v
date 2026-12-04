@@ -804,6 +804,10 @@ fn write_key_string(mut buf Bytes, value string) {
 // - 1 is the SQL/JSON null.
 // - 2 is a string, then the octets of the string (like write_key_binary).
 // - 3 is a number, then the number (like write_key_numeric).
+// - 3 is also a datetime, then 3 (which is greater than the sign of each
+//   number). Then 1 for a TIME or 2 for a DATE or TIMESTAMP. Then the
+//   microseconds since 1970-01-01 00:00:00 UTC, as 8 bytes (like
+//   write_key_integer). A TIME is only the time of day.
 // - 4 is false, and 5 is true.
 // - 6 is an array, then the key of each element, then a 0.
 // - 7 is an object, then the key of each member, then a 0. A member is its
@@ -815,8 +819,18 @@ fn write_key_string(mut buf Bytes, value string) {
 // of a longer one is less than the longer one.
 //
 // The kinds are in the order of 8.2. The SQL/JSON null is less than a scalar,
-// a scalar is less than an array, and an array is less than an object. The order of scalars of different types is implementation-defined.
-// vsql puts strings before numbers, and numbers before Booleans.
+// a scalar is less than an array, and an array is less than an object. The
+// order of scalars of different types is implementation-defined. vsql puts
+// strings before numbers, numbers before datetimes, and datetimes before
+// Booleans. A datetime has the kind of a number, because the kinds of the
+// other values were already in files before vsql had datetimes. The sign of a
+// number is never 3, thus a datetime is greater than each number.
+//
+// A DATE is compared as a TIMESTAMP at the start of the day. A datetime with a
+// time zone is compared in UTC. A datetime without a time zone is compared as
+// if it is in UTC, because a key cannot use the time zone of the session.
+// Whether a TIME is less than a DATE or TIMESTAMP is implementation-defined.
+// vsql puts each TIME first.
 //
 // Strings use the Unicode code point collation (UCS_BASIC), which has no
 // padding. UTF-8 sorts in the order of its code points, so vsql uses the
@@ -871,6 +885,16 @@ fn write_key_json(mut buf Bytes, node []u8) {
 		jsonb_approximate {
 			buf.write_u8(3)
 			write_key_numeric(mut buf, new_numeric_from_f64(jsonb_scalar_value(node).f64_value()))
+		}
+		jsonb_datetime {
+			t := jsonb_scalar_value(node).time_value()
+			is_time := t.typ.typ in [.is_time_with_time_zone, .is_time_without_time_zone]
+			has_time_zone := t.typ.typ in [.is_time_with_time_zone, .is_timestamp_with_time_zone]
+			buf.write_u8(3)
+			buf.write_u8(3)
+			buf.write_u8(if is_time { 1 } else { 2 })
+			write_key_integer(mut buf, t.utc_micros(if has_time_zone { t.time_zone } else { 0 }),
+				8)
 		}
 		else {
 			buf.write_u8(3)

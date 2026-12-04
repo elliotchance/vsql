@@ -90,16 +90,16 @@
 8.2/GR/10.b.i            implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
 8.2/GR/10.b.ii           implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
 8.2/GR/10.b.iii          implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
-8.2/GR/10.b.iv           impl-defined vsql/row.v tests/std_2_9_14_json_ordering.sql strings, then numbers, then Booleans
+8.2/GR/10.b.iv           impl-defined vsql/row.v tests/std_2_9_14_json_ordering.sql,tests/std_2_8_2_json_datetime_comparison.sql strings, then numbers, then datetimes, then Booleans
 8.2/GR/10.b.v            implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
 8.2/GR/10.b.vi           implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
 8.2/GR/10.b.vii          implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
-8.2/GR/10.b.viii         n/a          - - no SQL/JSON datetimes yet
-8.2/GR/10.b.viii.1       n/a          - - no SQL/JSON datetimes yet
-8.2/GR/10.b.viii.2       n/a          - - no SQL/JSON datetimes yet
-8.2/GR/10.b.viii.3       n/a          - - no SQL/JSON datetimes yet
-8.2/GR/10.b.viii.4       n/a          - - no SQL/JSON datetimes yet
-8.2/GR/10.b.viii.5       n/a          - - no SQL/JSON datetimes yet
+8.2/GR/10.b.viii         implemented  vsql/row.v tests/std_2_8_2_json_datetime_comparison.sql
+8.2/GR/10.b.viii.1       impl-defined vsql/row.v tests/std_2_8_2_json_datetime_comparison.sql a TIME is less than a DATE or TIMESTAMP
+8.2/GR/10.b.viii.2       implemented  vsql/row.v tests/std_2_8_2_json_datetime_comparison.sql
+8.2/GR/10.b.viii.3       implemented  vsql/row.v tests/std_2_8_2_json_datetime_comparison.sql
+8.2/GR/10.b.viii.4       implemented  vsql/row.v tests/std_2_8_2_json_datetime_comparison.sql
+8.2/GR/10.b.viii.5       implemented  vsql/row.v tests/std_2_8_2_json_datetime_comparison.sql
 8.2/GR/10.b.ix           implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql
 8.2/GR/10.b.ix.1         implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql compares all elements of the shorter array, as in 4.8.2 (i < CX would not be an order)
 8.2/GR/10.b.ix.2         implemented  vsql/row.v tests/std_2_9_14_json_ordering.sql

@@ -62,6 +62,20 @@ cat $TXT_FILE
 grep -Fx -- ' 1.0 | a' $TXT_FILE
 grep -Fx -- '22.5 | a' $TXT_FILE
 
+# A value with newlines is printed on more than one line, with a divider
+# between that row and the rows next to it. There is only one divider between
+# two rows (also under the column names), and none at the start or end. A CR LF
+# is one newline, and a newline at the end does not make an empty line.
+multiline() {
+  $VSQL cli -execute "SELECT TRIM(TRAILING ' ' FROM name) AS name, id FROM (VALUES (U&'a\\000Ab', 1), ('c', 2), (U&'d\\000D\\000Ae\\000A', 3), (U&'f\\000Ag', 4), ('h', 5)) AS t (name, id)" "$@" | grep -v ' ms)$' | sed '/^$/d' > $TXT_FILE
+  cat $TXT_FILE
+}
+multiline
+printf '%s\n' 'NAME | ID' '-----+---' 'a    |  1' 'b    |' '-----+---' 'c    |  2' '-----+---' 'd    |  3' 'e    |' '-----+---' 'f    |  4' 'g    |' '-----+---' 'h    |  5' | diff - $TXT_FILE
+multiline -no-column-names
+head -4 $TXT_FILE > $TXT_FILE.head
+printf '%s\n' 'a | 1' 'b |' '--+--' 'c | 2' | diff - $TXT_FILE.head
+
 fails '-null needs -format table, csv, tsv or sqlite' -format json -null x
 fails '-null needs -format table, csv, tsv or sqlite' -format compactjson -null x
 fails '-format must be table, json, compactjson, csv, tsv or sqlite, not "nope"' -format nope

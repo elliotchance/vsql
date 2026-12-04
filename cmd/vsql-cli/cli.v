@@ -288,13 +288,29 @@ fn print_sqlite(result vsql.Result, column_names bool, null_value string) !int {
 // Numbers are right-aligned so that their digits line up. Nothing is printed
 // when there are no rows. When column_names is false, the column names and the
 // line under them are left out. A NULL is shown as null_value.
+//
+// A value with newlines is printed on more than one line, and the row is as
+// tall as its tallest value. A divider separates a row of more than one line
+// from the rows next to it, so that it reads as one row. There is only ever
+// one divider between two rows (also under the column names), and none at the
+// start or end of the table:
+//
+//   NAME   | PRICE
+//   -------+------
+//   Bagel  |  2.25
+//   -------+------
+//   Coffee |  4.50
+//   (hot)  |
+//   -------+------
+//   Tea    |  3.00
 fn print_table(result vsql.Result, column_names bool, null_value string) !int {
-	mut rows := [][]string{}
+	// rows has the lines of each value of each row.
+	mut rows := [][][]string{}
 	for row in result {
-		mut cells := []string{}
+		mut cells := [][]string{}
 		for column in result.columns {
 			value := row.get_column(column)!
-			cells << if value.is_null { null_value } else { value.str() }
+			cells << cell_lines(if value.is_null { null_value } else { value.str() })
 		}
 		rows << cells
 	}
@@ -316,21 +332,44 @@ fn print_table(result vsql.Result, column_names bool, null_value string) !int {
 		right_align << is_number(column.typ)
 	}
 
+	mut heights := []int{}
 	for cells in rows {
-		for i, cell in cells {
-			widths[i] = int_max(widths[i], utf8_str_visible_length(cell))
+		mut height := 1
+		for i, lines in cells {
+			for line in lines {
+				widths[i] = int_max(widths[i], utf8_str_visible_length(line))
+			}
+			height = int_max(height, lines.len)
+		}
+		heights << height
+	}
+
+	divider := widths.map('-'.repeat(it)).join('-+-')
+	if column_names {
+		println(table_line(names, widths, right_align))
+		println(divider)
+	}
+	for r, cells in rows {
+		if r > 0 && (heights[r] > 1 || heights[r - 1] > 1) {
+			println(divider)
+		}
+		for l in 0 .. heights[r] {
+			line := table_line(cells.map(if l < it.len { it[l] } else { '' }), widths,
+				right_align)
+			// A line after the first can have empty values at the end, which
+			// would leave spaces at the end of the line.
+			println(if l > 0 { line.trim_right(' ') } else { line })
 		}
 	}
 
-	if column_names {
-		println(table_line(names, widths, right_align))
-		println(widths.map('-'.repeat(it)).join('-+-'))
-	}
-	for cells in rows {
-		println(table_line(cells, widths, right_align))
-	}
-
 	return rows.len
+}
+
+// cell_lines splits a value into the lines that print_table prints. A CR LF is
+// one newline, and a newline at the end of the value does not make an empty
+// line.
+fn cell_lines(s string) []string {
+	return s.replace('\r\n', '\n').trim_right('\n').split('\n')
 }
 
 // table_line pads each cell to the width of its column. It does not pad the

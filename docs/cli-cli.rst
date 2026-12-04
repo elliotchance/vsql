@@ -22,6 +22,20 @@ right-aligned. Type ``exit`` (or press ctrl+c) to leave:
 
    vsql> exit
 
+A value with newlines is shown on more than one line. A divider separates
+that row from the rows next to it, so it reads as one row:
+
+.. code-block:: text
+
+   vsql> SELECT * FROM (VALUES (1, U&'one\000Aline'), (2, 'two lines')) AS t (id, s);
+   ID | S
+   ---+----------
+    1 | one
+      | line
+   ---+----------
+    2 | two lines
+   2 rows (0 ms)
+
 Without a file (``vsql cli``), or with ``:memory:`` as the file name, the
 database is in memory (see :doc:`in-memory-database`).
 

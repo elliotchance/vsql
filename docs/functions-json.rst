@@ -19,7 +19,7 @@ JSON
 
 .. code-block:: sql
 
-   JSON(text CHARACTER VARYING) JSON
+   JSON(text CHARACTER VARYING [FORMAT JSON]) JSON
 
 Parses JSON text (RFC 8259) into a ``JSON`` value. The text must be one JSON
 value, with only white space around it. Otherwise it's a ``22032`` error, with
@@ -42,7 +42,7 @@ limits.
 
 **Compatibility**
 
-- **SQL standard:** T801 (JSON data type).
+- **SQL standard:** T801 (JSON data type). An explicit ``FORMAT JSON`` is T851.
 - **Other databases:**
 
   - PostgreSQL: ``'...'::jsonb`` (``JSON()`` since PostgreSQL 16).
@@ -57,8 +57,8 @@ JSON_EXISTS
 
 .. code-block:: sql
 
-   JSON_EXISTS(context JSON, path [PASSING value AS name, ...]) BOOLEAN
-   JSON_EXISTS(context JSON, path [PASSING value AS name, ...] { TRUE | FALSE | UNKNOWN | ERROR } ON ERROR) BOOLEAN
+   JSON_EXISTS(context JSON or CHARACTER VARYING [FORMAT JSON], path [PASSING value [FORMAT JSON] AS name, ...]) BOOLEAN
+   JSON_EXISTS(context, path ... { TRUE | FALSE | UNKNOWN | ERROR } ON ERROR) BOOLEAN
 
 ``TRUE`` if the SQL/JSON path finds at least one item in the ``JSON``, and
 ``FALSE`` if it finds none. It's ``UNKNOWN`` if the ``JSON`` is ``NULL``.
@@ -81,7 +81,8 @@ See :doc:`json` for the paths.
 **Compatibility**
 
 - **SQL standard:** T821 (Basic SQL/JSON query operators). ``PASSING`` is T823,
-  and ``ON ERROR`` is T825.
+  ``ON ERROR`` is T825, JSON text is T803 and an explicit ``FORMAT JSON`` of a
+  ``JSON`` is T851.
 - **Other databases:**
 
   - PostgreSQL: ``JSON_EXISTS`` (PostgreSQL 17).
@@ -95,15 +96,21 @@ JSON_QUERY
 
 .. code-block:: sql
 
-   JSON_QUERY(context JSON, path [PASSING value AS name, ...]) JSON
-   JSON_QUERY(context JSON, path ... [RETURNING JSON] [wrapper WRAPPER] [KEEP QUOTES] [behavior ON EMPTY] [behavior ON ERROR]) JSON
+   JSON_QUERY(context JSON [FORMAT JSON], path [PASSING value [FORMAT JSON] AS name, ...]) JSON
+   JSON_QUERY(context CHARACTER VARYING [FORMAT JSON], path ...) CHARACTER VARYING(10485760)
+   JSON_QUERY(context, path ... RETURNING type [FORMAT JSON] [wrapper WRAPPER] [quotes QUOTES [ON SCALAR STRING]] [behavior ON EMPTY] [behavior ON ERROR]) type
+
+   type: JSON or a character string type
+   quotes: KEEP | OMIT
 
    wrapper: WITHOUT [ARRAY] | WITH [CONDITIONAL | UNCONDITIONAL] [ARRAY]
    behavior: NULL | ERROR | EMPTY ARRAY | EMPTY OBJECT
 
 The ``JSON`` value that the SQL/JSON path finds in the ``JSON``, which can also
 be an array or an object. The JSON ``null`` is the JSON ``null``, not ``NULL``.
-``RETURNING`` can only be ``JSON``.
+``RETURNING`` can be ``JSON`` or a character string type, which is the JSON
+text of the value. ``OMIT QUOTES`` returns the characters of a string, rather
+than its JSON text.
 
 The path must find one item. A wrapper puts the items in an array, so the path
 can find any number of them. ``WITHOUT ARRAY WRAPPER`` (the default) doesn't
@@ -130,10 +137,14 @@ gives the values of its variables. See :doc:`json` for the paths.
   VALUES JSON_QUERY(JSON('{}'), 'lax $.tags' EMPTY ARRAY ON EMPTY);
   -- COL1: []
 
+  VALUES JSON_QUERY(JSON('"abc"'), 'lax $' RETURNING VARCHAR(20) OMIT QUOTES);
+  -- COL1: abc
+
 **Compatibility**
 
 - **SQL standard:** T828 (JSON_QUERY). A wrapper is T829, ``PASSING`` is T823,
-  and ``ON EMPTY`` and ``ON ERROR`` are T825.
+  ``ON EMPTY`` and ``ON ERROR`` are T825, JSON text is T803 and an explicit
+  ``FORMAT JSON`` of a ``JSON`` is T851.
 - **Other databases:**
 
   - PostgreSQL: ``JSON_QUERY`` (PostgreSQL 17).
@@ -147,9 +158,9 @@ JSON_VALUE
 
 .. code-block:: sql
 
-   JSON_VALUE(context JSON, path [PASSING value AS name, ...]) CHARACTER VARYING(10485760)
-   JSON_VALUE(context JSON, path [PASSING value AS name, ...] RETURNING type) type
-   JSON_VALUE(context JSON, path ... [behavior ON EMPTY] [behavior ON ERROR]) type
+   JSON_VALUE(context JSON or CHARACTER VARYING [FORMAT JSON], path [PASSING value [FORMAT JSON] AS name, ...]) CHARACTER VARYING(10485760)
+   JSON_VALUE(context, path ... RETURNING type) type
+   JSON_VALUE(context, path ... [behavior ON EMPTY] [behavior ON ERROR]) type
 
    behavior: NULL | ERROR | DEFAULT value
 
@@ -182,8 +193,9 @@ the paths.
 **Compatibility**
 
 - **SQL standard:** T821 (Basic SQL/JSON query operators). ``PASSING`` is T823,
-  ``ON EMPTY`` and ``ON ERROR`` are T825, and a ``DEFAULT`` that isn't a
-  literal is T826.
+  ``ON EMPTY`` and ``ON ERROR`` are T825, a ``DEFAULT`` that isn't a literal is
+  T826, JSON text is T803 and an explicit ``FORMAT JSON`` of a ``JSON`` is
+  T851.
 - **Other databases:**
 
   - PostgreSQL: ``JSON_VALUE`` (PostgreSQL 17).

@@ -28,17 +28,93 @@ SELECT * FROM t;
 VALUES (JSON_QUERY(CAST(NULL AS JSON), 'lax $'), JSON_QUERY(JSON('{"a": null}'), 'lax $.a'));
 -- COL1: NULL (JSON) COL2: null (JSON)
 
--- # RETURNING must be a JSON. vsql doesn't support a character string yet
--- # (Feature T803).
+-- # RETURNING must be a JSON or a character string (10.13, Syntax Rules, 2).
+-- # FORMAT JSON is implicit (10.13, Syntax Rules, 1).
 /* types */
-VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING JSON);
--- COL1: [1] (JSON)
-
-VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARCHAR(10));
--- error 42804: data type mismatch in RETURNING: expected JSON but got CHARACTER VARYING(10)
+VALUES (JSON_QUERY(JSON('[1]'), 'lax $' RETURNING JSON), JSON_QUERY(JSON('[1]'), 'lax $' RETURNING JSON FORMAT JSON));
+-- COL1: [1] (JSON) COL2: [1] (JSON)
 
 VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING INT);
--- error 42804: data type mismatch in RETURNING: expected JSON but got INTEGER
+-- error 42804: data type mismatch in RETURNING: expected JSON or character string but got INTEGER
+
+VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARBINARY(10));
+-- error 42804: data type mismatch in RETURNING: expected JSON or character string but got BINARY VARYING(10)
+
+-- # An explicit FORMAT JSON of a JSON is flagged with T851 (10.13,
+-- # Conformance Rules, 3).
+/* flags */
+VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING JSON FORMAT JSON);
+-- #flags F641, F661, T801, T821, T828, T851
+-- COL1: [1]
+
+-- # A character string is the JSON text of the value, without white space
+-- # (9.49, General Rules, 5.c). It's flagged with T803 (10.13, Conformance
+-- # Rules, 2).
+/* types */
+VALUES (JSON_QUERY(JSON('{"a": [1, "b"]}'), 'lax $.a' RETURNING VARCHAR(20)), JSON_QUERY(JSON('{"a": [1, "b"]}'), 'lax $' RETURNING CHAR(15) FORMAT JSON), JSON_QUERY(JSON('"b"'), 'lax $' RETURNING CLOB));
+-- COL1: [1,"b"] (CHARACTER VARYING(20)) COL2: {"a":[1,"b"]}   (CHARACTER(15)) COL3: "b" (CHARACTER LARGE OBJECT)
+
+/* flags */
+VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARCHAR(10));
+-- #flags F641, F661, T801, T803, T821, T828
+-- COL1: [1]
+
+-- # JSON text that is the context item is a character string, so the result is
+-- # a character string too. It's implementation-defined, and vsql uses
+-- # VARCHAR(10485760) (Syntax Rules, 1.b).
+/* types */
+VALUES (JSON_QUERY('{"a": [1]}', 'lax $.a'), JSON_QUERY('{"a": [1]}', 'lax $.a' RETURNING JSON));
+-- COL1: [1] (CHARACTER VARYING(10485760)) COL2: [1] (JSON)
+
+-- # A NULL is NULL of the type of the result.
+/* types */
+VALUES (JSON_QUERY(CAST(NULL AS VARCHAR(5)), 'lax $'), JSON_QUERY(CAST(NULL AS JSON), 'lax $' RETURNING VARCHAR(5)));
+-- COL1: NULL (CHARACTER VARYING(10485760)) COL2: NULL (CHARACTER VARYING(5))
+
+-- # OMIT QUOTES is the characters of one string, rather than its JSON text
+-- # (9.49, General Rules, 5.b). Other items are their JSON text.
+VALUES (JSON_QUERY(JSON('"a\"b"'), 'lax $' RETURNING VARCHAR(10) OMIT QUOTES), JSON_QUERY(JSON('"a\"b"'), 'lax $' RETURNING VARCHAR(10) KEEP QUOTES ON SCALAR STRING), JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARCHAR(10) OMIT QUOTES ON SCALAR STRING), JSON_QUERY(JSON('""'), 'lax $' RETURNING VARCHAR(10) OMIT QUOTES) = '');
+-- COL1: a"b COL2: "a\"b" COL3: [1] COL4: TRUE
+
+-- # WITH CONDITIONAL ARRAY WRAPPER doesn't put one array or object in an array,
+-- # but it does put one scalar in an array, so the text is always an array or
+-- # an object (9.49, General Rules, 4.a.iv).
+VALUES (JSON_QUERY(JSON('"a"'), 'lax $' RETURNING VARCHAR(10) WITH CONDITIONAL WRAPPER), JSON_QUERY(JSON('[1, 2]'), 'lax $' RETURNING VARCHAR(10) WITH CONDITIONAL WRAPPER), JSON_QUERY(JSON('{}'), 'lax $' RETURNING VARCHAR(10) WITH CONDITIONAL WRAPPER), JSON_QUERY(JSON('[1, 2]'), 'lax $[*]' RETURNING VARCHAR(10) WITH CONDITIONAL WRAPPER));
+-- COL1: ["a"] COL2: [1,2] COL3: {} COL4: [1,2]
+
+VALUES (JSON_QUERY(JSON('[1, 2]'), 'lax $' RETURNING VARCHAR(10) WITH UNCONDITIONAL WRAPPER), JSON_QUERY(JSON('[1, 2]'), 'lax $[*]' RETURNING VARCHAR(10) WITHOUT WRAPPER));
+-- COL1: [[1,2]] COL2: NULL
+
+VALUES JSON_QUERY(JSON('[1, 2]'), 'lax $[*]' RETURNING VARCHAR(10) ERROR ON ERROR);
+-- error 22034: more than one SQL/JSON item
+
+-- # ON EMPTY and ON ERROR are the same, and EMPTY ARRAY and EMPTY OBJECT are
+-- # their JSON text (9.49, General Rules, 4.c, 5.a and 6.a).
+VALUES (JSON_QUERY(JSON('{}'), 'lax $.a' RETURNING VARCHAR(10)), JSON_QUERY(JSON('{}'), 'lax $.a' RETURNING VARCHAR(10) EMPTY ARRAY ON EMPTY), JSON_QUERY(JSON('{}'), 'lax $.a' RETURNING VARCHAR(10) ERROR ON EMPTY EMPTY OBJECT ON ERROR), JSON_QUERY(JSON('"a"'), 'lax $ * 2' RETURNING VARCHAR(10) EMPTY ARRAY ON ERROR));
+-- COL1: NULL COL2: [] COL3: {} COL4: []
+
+VALUES JSON_QUERY(JSON('{}'), 'lax $.a' RETURNING VARCHAR(10) ERROR ON EMPTY ERROR ON ERROR);
+-- error 22035: no SQL/JSON item
+
+-- # The JSON text must fit in the type. Otherwise, it's a 22001 error, which is
+-- # handled by ON ERROR (9.43, General Rules, 2.a.iii; 9.49, General Rules,
+-- # 6).
+VALUES (JSON_QUERY(JSON('[1, 2]'), 'lax $' RETURNING VARCHAR(3)), JSON_QUERY(JSON('[1, 2]'), 'lax $' RETURNING VARCHAR(3) EMPTY ARRAY ON ERROR));
+-- COL1: NULL COL2: []
+
+-- # OMIT QUOTES casts the string instead, so a string that's too long is
+-- # truncated, with a warning (9.49, General Rules, 5.b.i).
+VALUES JSON_QUERY(JSON('"abcd"'), 'lax $' RETURNING CHAR(3) OMIT QUOTES);
+-- warning 01004: string data, right truncation
+-- COL1: abc
+
+VALUES JSON_QUERY(JSON('[1, 2]'), 'lax $' RETURNING VARCHAR(3) ERROR ON ERROR);
+-- error 22001: string data right truncation for CHARACTER VARYING(3)
+
+-- # The JSON text of EMPTY OBJECT ON ERROR must also fit (9.49, General Rules,
+-- # 6.a.iii.2), but its error is raised.
+VALUES JSON_QUERY(JSON('[1, 2]'), 'lax $' RETURNING CHAR(1) EMPTY OBJECT ON ERROR);
+-- error 22001: string data right truncation for CHARACTER(1)
 
 -- # Without a wrapper, the path must find one item. More than one item is a
 -- # 22034 error, which is NULL by default (Syntax Rules, 5 and 6; 9.44,
@@ -98,13 +174,13 @@ VALUES JSON_QUERY(JSON('"a"'), 'lax $ * 2' ERROR ON ERROR);
 -- error 22038: singleton SQL/JSON item required
 
 -- # KEEP QUOTES is the default. OMIT QUOTES needs a character string type
--- # (Syntax Rules, 3 and 9), so it can't be used yet. A WITH wrapper can't have
--- # QUOTES (Syntax Rules, 8).
+-- # (Syntax Rules, 3 and 9). A WITH wrapper can't have QUOTES (Syntax Rules,
+-- # 8).
 VALUES (JSON_QUERY(JSON('"a"'), 'lax $' KEEP QUOTES), JSON_QUERY(JSON('"a"'), 'lax $' WITHOUT ARRAY WRAPPER KEEP QUOTES ON SCALAR STRING));
 -- COL1: "a" COL2: "a"
 
 VALUES JSON_QUERY(JSON('"a"'), 'lax $' OMIT QUOTES);
--- error 42601: syntax error: OMIT QUOTES needs RETURNING a character string
+-- error 42601: syntax error: OMIT QUOTES cannot be used with RETURNING JSON
 
 VALUES JSON_QUERY(JSON('"a"'), 'lax $' WITH ARRAY WRAPPER KEEP QUOTES);
 -- error 42601: syntax error: QUOTES cannot be used with WITH UNCONDITIONAL ARRAY WRAPPER
@@ -116,9 +192,9 @@ VALUES JSON_QUERY(JSON('"a"'), 'lax $' WITH CONDITIONAL WRAPPER OMIT QUOTES);
 VALUES JSON_QUERY(JSON('[[1], [2, 3]]'), 'lax $[$I][*]' PASSING 1 AS i WITH ARRAY WRAPPER);
 -- COL1: [2,3]
 
--- # The context item must be a JSON.
-VALUES JSON_QUERY('[1]', 'lax $');
--- error 42804: data type mismatch in JSON_QUERY: expected JSON but got CHARACTER(3)
+-- # The context item must be a JSON or JSON text.
+VALUES JSON_QUERY(1, 'lax $');
+-- error 42804: data type mismatch in JSON_QUERY: expected JSON or character string but got INTEGER
 
 -- # EXPLAIN shows the options that are specified.
 /* extensions V001-01 */

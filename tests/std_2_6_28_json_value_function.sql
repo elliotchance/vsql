@@ -35,10 +35,12 @@ VALUES JSON_VALUE(JSON('1'), 'lax $' RETURNING INTERVAL DAY);
 VALUES (JSON_VALUE(CAST(NULL AS JSON), 'lax $' RETURNING INT), JSON_VALUE(JSON('null'), 'lax $' RETURNING INT));
 -- COL1: NULL (INTEGER) COL2: NULL (INTEGER)
 
--- # The context item must be a JSON. vsql doesn't support a character string
--- # (Feature T803) yet.
+-- # The context item can also be JSON text (10.12).
 VALUES JSON_VALUE('{"a": 1}', 'lax $.a');
--- error 42804: data type mismatch in JSON_VALUE: expected JSON but got CHARACTER(8)
+-- COL1: 1
+
+VALUES JSON_VALUE(1, 'lax $');
+-- error 42804: data type mismatch in JSON_VALUE: expected JSON or character string but got INTEGER
 
 -- # The path must be a character string literal.
 VALUES JSON_VALUE(JSON('1'), CAST('lax $' AS VARCHAR(10)));

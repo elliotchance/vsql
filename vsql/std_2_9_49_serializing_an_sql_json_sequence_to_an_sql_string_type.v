@@ -1,0 +1,91 @@
+module vsql
+
+// ISO/IEC 9075-2:2023, 9.49, Serializing an SQL/JSON sequence to an SQL string type
+//
+// This file contains the conversion of the result of the SQL/JSON path of
+// JSON_QUERY to JSON text. JSON_QUERY uses it when its result is a character
+// string.
+
+// serialize_json_sequence is the JSON text of the SQL/JSON sequence, cast to
+// the type to. It is the same as json_sequence_item, but WITH CONDITIONAL
+// ARRAY puts one scalar in an array, so the text is always an array or an
+// object. With OMIT QUOTES, one string is the characters of the string, not
+// the JSON text of the string.
+//
+// The errors are 22035 (no SQL/JSON item), 22034 (more than one SQL/JSON
+// item) and 22001 (string data, right truncation). With OMIT QUOTES, the
+// string is cast, so a string that is too long is truncated, with a 01004
+// warning.
+//
+// ISO/IEC 9075-2:2023, 9.49, Serializing an SQL/JSON sequence to an SQL string type, General Rules, 3, 4 and 5
+fn serialize_json_sequence(mut conn Connection, seq [][]u8, wrapper JsonWrapper, omit_quotes bool, on_empty JsonQueryBehavior, to Type) !Value {
+	// - GR 4.a
+	wrap := seq.len > 0 && match wrapper {
+		.without {
+			false
+		}
+		.conditional {
+			seq.len != 1 || seq[0][0] !in [jsonb_empty_array, jsonb_array, jsonb_empty_object,
+				jsonb_object]
+		}
+		.unconditional {
+			true
+		}
+	}
+
+	// - GR 4.b
+	seq2 := if wrap { [jsonb_array_node(seq)] } else { seq }
+
+	// - GR 4.c and 5.a
+	if seq2.len == 0 && on_empty in [.is_null, .is_error] {
+		return on_empty.text_result(mut conn, to, sqlstate_22035())!
+	}
+	if seq2.len > 1 {
+		return sqlstate_22034()
+	}
+	item := if seq2.len == 0 {
+		[if on_empty == .empty_array { jsonb_empty_array } else { jsonb_empty_object }]
+	} else {
+		seq2[0]
+	}
+
+	// - GR 5.b
+	if omit_quotes && item[0] in [jsonb_empty_string, jsonb_string] {
+		return cast_specification(mut conn, jsonb_scalar_value(item), to)!
+	}
+
+	// - GR 5.c
+	return json_text_value(mut conn, jsonb_node_text(item, 0), to)!
+}
+
+// json_text_value is the JSON text as a value of the character string type to.
+// Text that is longer than the length of to is a 22001 error (string data,
+// right truncation). It is not truncated, as a CAST would do.
+//
+// ISO/IEC 9075-2:2023, 9.43, Serializing an SQL/JSON item, General Rules, 2.a.iii
+fn json_text_value(mut conn Connection, text string, to Type) !Value {
+	if to.size > 0 && text.runes().len > to.size {
+		return sqlstate_22001(to)
+	}
+
+	return cast_specification(mut conn, new_varchar_value(text), to)!
+}
+
+// text_result is the result of the behavior for the character string type to.
+// It is the error, NULL, or the JSON text "[]" or "{}".
+// Its error (such as when "[]" is too long for to) is raised.
+//
+// ISO/IEC 9075-2:2023, 9.49, Serializing an SQL/JSON sequence to an SQL string type, General Rules, 4.c.i, 5.a and 6
+fn (b JsonQueryBehavior) text_result(mut conn Connection, to Type, error IError) !Value {
+	if b == .is_error {
+		return error
+	}
+	if b == .is_null {
+		return Value{
+			typ:     to
+			is_null: true
+		}
+	}
+
+	return json_text_value(mut conn, if b == .empty_array { '[]' } else { '{}' }, to)!
+}

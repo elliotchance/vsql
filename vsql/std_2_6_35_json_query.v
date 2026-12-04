@@ -4,13 +4,16 @@ module vsql
 //
 // This file contains JSON_QUERY. JSON_QUERY is the JSON value (such as an
 // array or an object) that an SQL/JSON path finds in a JSON. An example is
-// JSON_QUERY(j, 'lax $.items[*]' WITH ARRAY WRAPPER).
+// JSON_QUERY(j, 'lax $.items[*]' WITH ARRAY WRAPPER). The result is a JSON, or
+// the JSON text of the value as a character string.
 
 // JsonQuery is a <JSON query>. Each option that is none is not specified.
-// omit_quotes is true for OMIT QUOTES, and false for KEEP QUOTES.
+// format is true if the RETURNING has a FORMAT JSON. omit_quotes is true for
+// OMIT QUOTES, and false for KEEP QUOTES.
 struct JsonQuery {
 	common      JsonApiCommonSyntax
 	returning   ?Type
+	format      bool
 	wrapper     ?JsonWrapper
 	omit_quotes ?bool
 	on_empty    ?JsonQueryBehavior
@@ -20,7 +23,7 @@ struct JsonQuery {
 fn (e JsonQuery) pstr(params map[string]Value) string {
 	mut s := 'JSON_QUERY(${e.common.pstr(params)}'
 	if returning := e.returning {
-		s += ' RETURNING ${returning}'
+		s += ' RETURNING ${returning}${format_json(e.format)}'
 	}
 	if wrapper := e.wrapper {
 		s += ' ${wrapper} WRAPPER'
@@ -38,24 +41,27 @@ fn (e JsonQuery) pstr(params map[string]Value) string {
 	return s + ')'
 }
 
-// compile checks the type of the result. The context item is always a JSON,
-// so the result is a JSON unless RETURNING has another type. vsql does not
-// support a character string yet (Feature T803), so it must be a JSON. OMIT
-// QUOTES needs a character string, so it cannot be used yet. vsql cannot know
-// which member of an object it finds when more than one member has the same
-// key, so JSON_QUERY is possibly not deterministic.
+// compile checks the type of the result, which must be a JSON or a character
+// string. Without a RETURNING, it is a JSON if the context item is a JSON.
+// Otherwise, it is a character string, which is implementation-defined. vsql
+// uses VARCHAR(10485760). OMIT QUOTES needs a character string. vsql cannot
+// know which member of an object it finds when more than one member has the
+// same key, so JSON_QUERY is possibly not deterministic.
 //
 // ISO/IEC 9075-2:2023, 6.35, <JSON query>, Syntax Rules, 1, 2, 3, 4, 5, 6 and 7
-// ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Syntax Rules, 2
+// ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Syntax Rules, 1, 2 and 3
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.g
 fn (e JsonQuery) compile(mut c Compiler) !CompileResult {
 	common := e.common.compile(mut c, 'JSON_QUERY')!
-	to := e.returning or { json_type }
-	if to.typ != .is_json {
-		return sqlstate_42804('in RETURNING', 'JSON', to.str())
+	to := e.returning or {
+		if common.context.typ.typ == .is_json { json_type } else { json_value_type }
 	}
-	if e.omit_quotes or { false } {
-		return sqlstate_42601('OMIT QUOTES needs RETURNING a character string')
+	if to.typ != .is_json && !to.typ.is_string() {
+		return sqlstate_42804('in RETURNING', 'JSON or character string', to.str())
+	}
+	omit_quotes := e.omit_quotes or { false }
+	if omit_quotes && to.typ == .is_json {
+		return sqlstate_42601('OMIT QUOTES cannot be used with RETURNING JSON')
 	}
 	wrapper := e.wrapper or { JsonWrapper.without }
 	on_empty := e.on_empty or { JsonQueryBehavior.is_null }
@@ -63,21 +69,30 @@ fn (e JsonQuery) compile(mut c Compiler) !CompileResult {
 	c.check_deterministic('JSON_QUERY')!
 
 	return CompileResult{
-		run:          fn [e, common, wrapper, on_empty, on_error] (mut conn Connection, data Row, params map[string]Value) !Value {
+		run:          fn [e, common, to, wrapper, omit_quotes, on_empty, on_error] (mut conn Connection, data Row, params map[string]Value) !Value {
 			input := common.run(mut conn, data, params)!
 
 			// - GR 1
 			if input.context.is_null {
 				return Value{
-					typ:     json_type
+					typ:     to
 					is_null: true
 				}
 			}
 
 			// - GR 2 to 6. An error of the path, or of the sequence, is the
 			// result of the ON ERROR behavior.
-			seq := eval_json_path(e.common.path, input) or { return on_error.result(err)! }
-			return json_sequence_item(seq, wrapper, on_empty) or { return on_error.result(err)! }
+			if to.typ == .is_json {
+				seq := eval_json_path(e.common.path, input) or { return on_error.result(err)! }
+				return json_sequence_item(seq, wrapper, on_empty) or {
+					return on_error.result(err)!
+				}
+			}
+			seq := eval_json_path(e.common.path, input) or {
+				return on_error.text_result(mut conn, to, err)!
+			}
+			return serialize_json_sequence(mut conn, seq, wrapper, omit_quotes, on_empty,
+				to) or { return on_error.text_result(mut conn, to, err)! }
 		}
 		typ:          to
 		contains_agg: common.contains_agg
@@ -87,10 +102,11 @@ fn (e JsonQuery) compile(mut c Compiler) !CompileResult {
 // json_query is a <JSON query>. It is flagged with T828. A wrapper is flagged
 // with T829, and ON EMPTY and ON ERROR are flagged with T825. A wrapper that
 // is WITH cannot have QUOTES. A RETURNING JSON is flagged with T801 by the
-// data type.
+// data type. A RETURNING with a character string is flagged with T803, and a
+// RETURNING JSON FORMAT JSON is flagged with T851.
 //
 // ISO/IEC 9075-2:2023, 6.35, <JSON query>, Syntax Rules, 8
-// ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Conformance Rules, 1
+// ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Conformance Rules, 1, 2 and 3
 // ISO/IEC 9075-2:2023, 6.35, <JSON query>, Conformance Rules, 1, 2, 3 and 4
 fn (mut p Parser) json_query() !JsonQuery {
 	p.expect(token_json_query)!
@@ -98,8 +114,13 @@ fn (mut p Parser) json_query() !JsonQuery {
 	p.expect(token_operator_left_paren)!
 	common := p.json_api_common_syntax()!
 	mut returning := ?Type(none)
+	mut format := false
 	if p.accept(token_returning) {
-		returning = p.data_type()!
+		typ := p.data_type()!
+		format = p.json_input_clause()!
+		p.flag_if(typ.typ.is_string(), 'T803')
+		p.flag_if(format && typ.typ == .is_json, 'T851')
+		returning = typ
 	}
 
 	mut wrapper := ?JsonWrapper(none)
@@ -156,7 +177,7 @@ fn (mut p Parser) json_query() !JsonQuery {
 	}
 	p.expect(token_operator_right_paren)!
 
-	return JsonQuery{common, returning, wrapper, omit_quotes, on_empty, on_error}
+	return JsonQuery{common, returning, format, wrapper, omit_quotes, on_empty, on_error}
 }
 
 // at_json_query_behavior is true if the next token starts a behavior of

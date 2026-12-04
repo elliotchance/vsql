@@ -1809,10 +1809,10 @@
 6.34/CR/4                n/a          - - JSON (T811)
 6.34/CR/5                n/a          - - JSON (T811)
 # 6.35, <JSON query>
-6.35                     partial      vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql only RETURNING JSON, until vsql has string-based JSON (T803)
+6.35                     implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/SR/1                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/SR/1.a              implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
-6.35/SR/1.b              n/a          - - the context item is always a JSON, until vsql has string-based JSON (T803)
+6.35/SR/1.b              implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/SR/2                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/SR/3                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/SR/4                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
@@ -1827,7 +1827,7 @@
 6.35/GR/4                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/GR/5                container    - -
 6.35/GR/5.a              implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
-6.35/GR/5.b              n/a          - - string-based JSON (T803)
+6.35/GR/5.b              implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/GR/6                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/CR/1                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/CR/2                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
@@ -1899,7 +1899,7 @@
 # 6.40, <JSON parse>
 6.40                     implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/SR/1                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
-6.40/SR/2                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql FORMAT JSON can't be written yet (T851)
+6.40/SR/2                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_10_12_json_input_expression.sql
 6.40/SR/3                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/SR/4                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql WITH UNIQUE KEYS can't be written yet (T802)
 6.40/SR/5                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
@@ -1910,7 +1910,7 @@
 6.40/GR/3.b              implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/CR/1                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/CR/2                n/a          - - Enhanced JSON data type (T802)
-6.40/CR/3                n/a          - - SQL/JSON: optional keywords for default syntax (T851)
+6.40/CR/3                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_10_12_json_input_expression.sql
 # 6.41, <JSON scalar>
 6.41                     n/a          - - JSON data type (T801)
 6.41/SR/1                n/a          - - JSON data type (T801)

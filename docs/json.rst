@@ -209,9 +209,8 @@ with an *SQL/JSON path*, such as ``'lax $.items[0].price'`` (Feature T821):
   WHERE JSON_EXISTS(doc, 'lax $.items[1]');
   -- CUSTOMER: Bob PRICE: 9.99
 
-The first argument must be a ``JSON``. vsql doesn't support a character string
-yet (Feature T803), so parse it with ``JSON`` first. The path must be a
-character string literal.
+The first argument is a ``JSON``, or JSON text in a character string (see
+`JSON Text Arguments`_). The path must be a character string literal.
 
 JSON_VALUE
 ^^^^^^^^^^
@@ -281,10 +280,31 @@ is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or ``EMPTY OBJECT``:
   VALUES JSON_QUERY(JSON('[1, 2]'), 'lax $[*]' ERROR ON ERROR);
   -- error 22034: more than one SQL/JSON item
 
-The JSON ``null`` is a ``JSON`` value, so it's not ``NULL``. The result is a
-``JSON``, and ``RETURNING`` can only be ``JSON`` until vsql supports character
-strings (Feature T803). So ``OMIT QUOTES`` can't be used yet, but
-``KEEP QUOTES`` (the default) can.
+The JSON ``null`` is a ``JSON`` value, so it's not ``NULL``.
+
+The result is a ``JSON``, unless the first argument is JSON text, when it's a
+``VARCHAR(10485760)``. ``RETURNING`` can be ``JSON`` or a character string
+type, such as ``RETURNING VARCHAR(100)``. A character string is the JSON text
+of the value, without white space, which is also how to turn a ``JSON`` into
+text (Feature T803):
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('{"a": [1, "b"]}'), 'lax $.a' RETURNING VARCHAR(20));
+  -- COL1: [1,"b"]
+
+  VALUES JSON_QUERY(JSON('"abc"'), 'lax $' RETURNING VARCHAR(20) OMIT QUOTES);
+  -- COL1: abc
+
+``OMIT QUOTES`` returns the characters of a string, rather than its JSON text
+(``"abc"``). It can only be used with a character string type. JSON text that's
+longer than the type is a ``22001`` error, which is handled by ``ON ERROR``.
+``OMIT QUOTES`` casts the string instead, so a string that's too long is
+truncated, with a ``01004`` warning.
+
+``WITH CONDITIONAL ARRAY WRAPPER`` is a little different for a character
+string: it puts one scalar in an array, so the text is always an array or an
+object.
 
 JSON_EXISTS
 ^^^^^^^^^^^
@@ -376,6 +396,36 @@ A ``JSON`` value is that JSON, and a ``NULL`` ``JSON`` is an empty sequence. A
 character string, number or ``BOOLEAN`` is a scalar with the same value, and
 another ``NULL`` is the JSON ``null``. Other values, including datetimes and
 intervals, are cast to a character string. A binary string can't be a variable.
+
+A character string with ``FORMAT JSON`` after it is JSON text, which is parsed
+(see `JSON Text Arguments`_). A ``NULL`` with ``FORMAT JSON`` is an empty
+sequence.
+
+JSON Text Arguments
+^^^^^^^^^^^^^^^^^^^
+
+The first argument of ``JSON_VALUE``, ``JSON_QUERY`` and ``JSON_EXISTS`` can
+be JSON text in a character string, as well as a ``JSON`` (Feature T803). The
+text is parsed each time, so a ``JSON`` column is faster:
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE('{"a": [1, 2]}', 'lax $.a[1]');
+  -- COL1: 2
+
+Text that isn't valid JSON is an error of the path, so it's handled by
+``ON ERROR``. It's parsed even when the path doesn't use it:
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE('[1', 'lax $[0]' ERROR ON ERROR);
+  -- error 22032: invalid JSON text: expected , or ] at position 3
+
+``FORMAT JSON`` after a value says that it's JSON text (Feature T851). It's
+optional after the first argument, after a ``JSON`` and in ``JSON(text)``,
+but a variable in ``PASSING`` is only parsed with it. ``RETURNING`` can also
+have ``FORMAT JSON``, which changes nothing. vsql doesn't parse a binary
+string, or support ``ENCODING``, yet.
 
 JSON_VALUE and JSON_EXISTS can't be in a ``CHECK`` constraint or a generated
 column, because which member they find is up to the implementation when a key

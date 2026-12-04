@@ -30,9 +30,16 @@ VALUES (JSON_EXISTS(CAST(NULL AS JSON), 'lax $'), JSON_EXISTS(JSON('null'), 'lax
 VALUES (JSON_EXISTS(JSON('1'), 'lax $') AND TRUE, JSON_EXISTS(JSON('1'), 'lax $.a') IS FALSE);
 -- COL1: TRUE COL2: TRUE
 
--- # The context item must be a JSON.
+-- # The context item must be a JSON or JSON text (10.12).
 VALUES JSON_EXISTS(1, 'lax $');
--- error 42804: data type mismatch in JSON_EXISTS: expected JSON but got INTEGER
+-- error 42804: data type mismatch in JSON_EXISTS: expected JSON or character string but got INTEGER
+
+-- # JSON text that is not valid is an error, which is FALSE by default.
+VALUES (JSON_EXISTS('[1]', 'lax $[0]'), JSON_EXISTS('[1', 'lax $[0]'));
+-- COL1: TRUE COL2: FALSE
+
+VALUES JSON_EXISTS('[1', 'lax $[0]' ERROR ON ERROR);
+-- error 22032: invalid JSON text: expected , or ] at position 3
 
 -- # ON ERROR is the result of an error, which is FALSE by default (Syntax
 -- # Rules, 1). It can be TRUE, FALSE, UNKNOWN or ERROR (General Rules, 4.b),

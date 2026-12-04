@@ -1151,7 +1151,9 @@ See :doc:`json` for the paths."
 		short_description: 'The JSON value that an SQL/JSON path finds'
 		long_description:  "The ``JSON`` value that the SQL/JSON path finds in the ``JSON``, which can also
 be an array or an object. The JSON ``null`` is the JSON ``null``, not ``NULL``.
-``RETURNING`` can only be ``JSON``.
+``RETURNING`` can be ``JSON`` or a character string type, which is the JSON
+text of the value. ``OMIT QUOTES`` returns the characters of a string, rather
+than its JSON text.
 
 The path must find one item. A wrapper puts the items in an array, so the path
 can find any number of them. ``WITHOUT ARRAY WRAPPER`` (the default) doesn't

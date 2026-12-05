@@ -20,7 +20,7 @@ fn (e DatetimePrimary) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e DatetimePrimary) compile(mut c Compiler) !CompileResult {
+fn (e DatetimePrimary) compile(mut c Compiler) !BoundExpr {
 	match e {
 		ValueExpressionPrimary, DatetimeValueFunction, &TimeZoneExpression {
 			return e.compile(mut c)!
@@ -55,7 +55,7 @@ fn (e TimeZoneExpression) pstr(params map[string]Value) string {
 }
 
 // ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, Syntax Rules, 1, 3, 4.a and 6
-fn (e TimeZoneExpression) compile(mut c Compiler) !CompileResult {
+fn (e TimeZoneExpression) compile(mut c Compiler) !BoundExpr {
 	mut compiled := e.expr.compile(mut c)!
 	compiled = c.with_type(compiled, new_type('TIMESTAMP WITH TIME ZONE', 6, 0))
 	typ := match compiled.typ.typ {
@@ -72,7 +72,7 @@ fn (e TimeZoneExpression) compile(mut c Compiler) !CompileResult {
 	}
 
 	// The time zone is an INTERVAL HOUR TO MINUTE (Syntax Rule 6).
-	mut compiled_zone := ?CompileResult(none)
+	mut compiled_zone := ?BoundExpr(none)
 	if zone := e.specifier.zone {
 		z := c.with_type(zone.compile(mut c)!, hour_to_minute_type)
 		if !z.null_parameter && (z.typ.typ != .is_interval_day_time
@@ -91,47 +91,66 @@ fn (e TimeZoneExpression) compile(mut c Compiler) !CompileResult {
 		c.check_deterministic(e.pstr(c.params))!
 	}
 
-	has_zone := if _ := compiled_zone { true } else { false }
-	return CompileResult{
-		run:          fn [compiled, compiled_zone, has_zone, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled.run(mut conn, data, params)!
-			mut zone := Value{
-				is_null: true
-			}
-			if z := compiled_zone {
-				zone = z.run(mut conn, data, params)!
-			}
+	mut args := [compiled]
+	if z := compiled_zone {
+		args << z
+	}
 
-			// The time value of a NULL is not set, so vsql must not read it (it
-			// crashed on Windows).
-			if value.is_null || (has_zone && zone.is_null) {
-				return Value{
-					typ:     typ
-					is_null: true
-				}
-			}
-
-			mut time_zone := conn.statement_time_zone
-			mut t := value.time_value()
-			if has_zone {
-				// ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, General Rules, 2, 5.b.i.2, 5.b.ii.2.A and 5.b.ii.2.B
-				minutes := zone.int_value() / 60_000_000
-				if minutes < min_time_zone_displacement || minutes > max_time_zone_displacement {
-					return sqlstate_22009()
-				}
-				t = at_time_zone(t, typ, conn.statement_time_zone)
-				time_zone = i16(minutes)
-			}
-
-			return Value{
-				typ: typ
-				v:   InternalValue{
-					time_value: box_time(at_time_zone(t, typ, time_zone))
-				}
-			}
-		}
+	// The result depends on the time zone of the session, unless the datetime
+	// has a time zone and the time zone is given.
+	op := if args.len == 2 && compiled.typ.has_time_zone() { 'AT TIME ZONE' } else { '' }
+	return BoundExpr{
+		eval_fn:      eval_at_time_zone
+		op:           op
+		args:         args
+		data:         AtTimeZoneData{typ}
 		typ:          typ
 		contains_agg: compiled.contains_agg
+	}
+}
+
+struct AtTimeZoneData {
+	typ Type
+}
+
+fn eval_at_time_zone(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as AtTimeZoneData
+	typ := d.typ
+	has_zone := e.args.len == 2
+	value := e.args[0].eval(mut conn, data, params)!
+	mut zone := Value{
+		is_null: true
+	}
+	if has_zone {
+		zone = e.args[1].eval(mut conn, data, params)!
+	}
+
+	// The time value of a NULL is not set, so vsql must not read it (it
+	// crashed on Windows).
+	if value.is_null || (has_zone && zone.is_null) {
+		return Value{
+			typ:     typ
+			is_null: true
+		}
+	}
+
+	mut time_zone := conn.statement_time_zone
+	mut t := value.time_value()
+	if has_zone {
+		// ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, General Rules, 2, 5.b.i.2, 5.b.ii.2.A and 5.b.ii.2.B
+		minutes := zone.int_value() / 60_000_000
+		if minutes < min_time_zone_displacement || minutes > max_time_zone_displacement {
+			return sqlstate_22009()
+		}
+		t = at_time_zone(t, typ, conn.statement_time_zone)
+		time_zone = i16(minutes)
+	}
+
+	return Value{
+		typ: typ
+		v:   InternalValue{
+			time_value: box_time(at_time_zone(t, typ, time_zone))
+		}
 	}
 }
 

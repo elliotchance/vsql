@@ -34,10 +34,10 @@ fn register_date_trunc_funcs(mut conn Connection) ! {
 
 // date_trunc_type is the type of DATE_TRUNC, which is the type of the source.
 // The field must be a constant that is one of the fields of the source.
-fn date_trunc_type(mut c Compiler, field CompileResult, source Type) !Type {
+fn date_trunc_type(mut c Compiler, field BoundExpr, source Type) !Type {
 	// A NULL is a constant, but it is not a field.
 	value := if field.constant {
-		field.run(mut c.conn, Row{}, c.params)!
+		field.eval(mut c.conn, Row{}, c.params)!
 	} else {
 		Value{
 			is_null: true

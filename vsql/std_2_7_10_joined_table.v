@@ -164,13 +164,13 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 		params: o.params
 		tables: o.tables
 	}
-	mut common := []CompileResult{cap: o.common_columns.len}
+	mut common := []BoundExpr{cap: o.common_columns.len}
 	for column in o.common_columns {
 		common << column.value().compile(mut c)!
 	}
 
 	mut rows := []Row{}
-	mut condition := []CompileResult{cap: 1}
+	mut condition := []BoundExpr{cap: 1}
 	// inner_matched is only for a FULL join, which never has a lookup, so the
 	// inner rows are always all_inner_rows.
 	mut inner_matched := []bool{len: all_inner_rows.len}
@@ -217,14 +217,14 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 
 // finish_rows sets the common columns of a named columns join (common is their
 // compiled values) of the joined rows, and sends them through after.
-fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, common []CompileResult) ![]Row {
+fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, common []BoundExpr) ![]Row {
 	if rows.len == 0 {
 		return rows
 	}
 
 	for i, column in o.common_columns {
 		for mut row in rows {
-			row.data.set(column.column.name.id(), common[i].run(mut o.conn, row, o.params)!)
+			row.data.set(column.column.name.id(), common[i].eval(mut o.conn, row, o.params)!)
 		}
 	}
 
@@ -246,7 +246,7 @@ fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, 
 // match_inner_rows joins outer_row with each of inner_rows, and returns the
 // rows that match the join condition. inner_matched is set for each one that
 // matches (for a FULL join).
-fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, mut inner_matched []bool, mut condition []CompileResult) ![]Row {
+fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, mut inner_matched []bool, mut condition []BoundExpr) ![]Row {
 	mut rows := []Row{}
 	for i, inner_row in inner_rows {
 		mut row := new_row(map[string]Value{})

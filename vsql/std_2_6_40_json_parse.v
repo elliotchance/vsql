@@ -27,7 +27,7 @@ fn (e JsonParse) pstr(params map[string]Value) string {
 // binary string yet.
 //
 // ISO/IEC 9075-2:2023, 6.40, <JSON parse>, Syntax Rules, 1
-fn (e JsonParse) compile(mut c Compiler) !CompileResult {
+fn (e JsonParse) compile(mut c Compiler) !BoundExpr {
 	compiled := c.with_type(e.e.compile(mut c)!, Type{
 		typ:  .is_varchar
 		size: max_character_length
@@ -43,22 +43,24 @@ fn (e JsonParse) compile(mut c Compiler) !CompileResult {
 	// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.w
 	c.check_deterministic('JSON')!
 
-	return CompileResult{
-		run:          fn [compiled] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled.run(mut conn, data, params)!
-
-			// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 2
-			if value.is_null {
-				return new_null_value(.is_json)
-			}
-
-			// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 3
-			return new_json_value(parse_json_text(value.string_value())!)
-		}
-		typ:          Type{.is_json, 0, 0, false, false}
-		contains_agg: compiled.contains_agg
-		constant:     compiled.constant
+	// JSON is possibly not deterministic, so op is empty.
+	return BoundExpr{
+		...bound_expr('', Type{.is_json, 0, 0, false, false}, [compiled], NoData{},
+			eval_json_parse)
+		constant: compiled.constant
 	}.fold()
+}
+
+fn eval_json_parse(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	value := e.args[0].eval(mut conn, data, params)!
+
+	// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 2
+	if value.is_null {
+		return new_null_value(.is_json)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 3
+	return new_json_value(parse_json_text(value.string_value())!)
 }
 
 // json_parse is a <JSON parse>. FORMAT JSON is implicit, and an explicit

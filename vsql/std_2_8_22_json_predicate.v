@@ -45,7 +45,7 @@ fn (e JsonPredicate) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Format
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Conformance Rules, 5
-fn (e JsonPredicate) compile(mut c Compiler) !CompileResult {
+fn (e JsonPredicate) compile(mut c Compiler) !BoundExpr {
 	compiled := c.with_type(e.expr.compile(mut c)!, json_type)
 	if !compiled.null_parameter && compiled.typ.typ != .is_json
 		&& !compiled.typ.typ.is_string() {
@@ -55,21 +55,27 @@ fn (e JsonPredicate) compile(mut c Compiler) !CompileResult {
 		c.conn.flag('T851')
 	}
 
-	return CompileResult{
-		run:          fn [e, compiled] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled.run(mut conn, data, params)!
+	return bound_expr('IS ${e.not} JSON ${e.typ}', new_type('BOOLEAN', 0, 0), [compiled],
+		JsonPredicateData{e.typ, e.not}, eval_json_predicate)
+}
 
-			// - GR 2.a
-			if value.is_null {
-				return new_unknown_value()
-			}
+// JsonPredicateData is the BoundData of IS JSON.
+struct JsonPredicateData {
+	typ JsonPredicateType
+	not bool
+}
 
-			// - SR 4. IS NOT JSON is the negation of IS JSON.
-			return new_boolean_value(is_json(value, e.typ) != e.not)
-		}
-		typ:          new_type('BOOLEAN', 0, 0)
-		contains_agg: compiled.contains_agg
+fn eval_json_predicate(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as JsonPredicateData
+	value := e.args[0].eval(mut conn, data, params)!
+
+	// - GR 2.a
+	if value.is_null {
+		return new_unknown_value()
 	}
+
+	// - SR 4. IS NOT JSON is the negation of IS JSON.
+	return new_boolean_value(is_json(value, d.typ) != d.not)
 }
 
 // is_json is true if the value v, which is not NULL, is an SQL/JSON item of

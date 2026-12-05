@@ -43,14 +43,13 @@ fn (e SimilarPredicate) pstr(params map[string]Value) string {
 // The value, the pattern and the escape character must be character strings.
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Syntax Rules, 1
-fn (e SimilarPredicate) compile(mut c Compiler) !CompileResult {
+fn (e SimilarPredicate) compile(mut c Compiler) !BoundExpr {
 	mut compiled_l := e.left.compile(mut c)!
 	mut compiled_right := e.right.compile(mut c)!
 	mut compiled_escape := if escape := e.escape {
 		escape.compile(mut c)!
 	} else {
-		CompileResult{
-			run:          unsafe { nil }
+		BoundExpr{
 			typ:          Type{}
 			contains_agg: false
 		}
@@ -64,54 +63,58 @@ fn (e SimilarPredicate) compile(mut c Compiler) !CompileResult {
 	}
 	c.flag_lob_pattern(compiled_l, compiled_right)
 
-	return CompileResult{
-		run:          fn [e, compiled_l, compiled_right, compiled_escape, has_escape] (mut conn Connection, data Row, params map[string]Value) !Value {
-			left := compiled_l.run(mut conn, data, params)!
-			right := compiled_right.run(mut conn, data, params)!
+	op := if e.not { 'NOT SIMILAR TO' } else { 'SIMILAR TO' }
 
-			// vsql checks the pattern and the escape character before a NULL
-			// operand makes the result UNKNOWN. Thus, they are still an error
-			// when the value is NULL. The format of the pattern depends on the
-			// escape character, so vsql cannot check the pattern when the
-			// escape character is NULL.
-			//
-			// ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules,
-			// 2 and 3
-			mut escape := ?rune(none)
-			mut escape_is_null := false
-			if has_escape {
-				escape_value := compiled_escape.run(mut conn, data, params)!
-				if escape_value.is_null {
-					escape_is_null = true
-				} else {
-					escape = escape_character(escape_value)!
-				}
-			}
+	return bound_expr(if has_escape { op + ' ESCAPE' } else { op }, new_type('BOOLEAN', 0, 0),
+		like_args(compiled_l, compiled_right, compiled_escape, has_escape), e.not, eval_similar)
+}
 
-			mut pattern := RegularNode{}
-			if !right.is_null && !escape_is_null {
-				pattern = parse_similar_pattern(right.string_value(), escape)!
-			}
+// eval_similar is SIMILAR TO. Its data is true for NOT SIMILAR TO. The args are
+// the value, the pattern and the escape character (only if there is an
+// ESCAPE).
+fn eval_similar(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	not := e.data as bool
+	left := e.args[0].eval(mut conn, data, params)!
+	right := e.args[1].eval(mut conn, data, params)!
 
-			// ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules,
-			// 4.a and 4.b
-			if left.is_null || right.is_null || escape_is_null {
-				return new_unknown_value()
-			}
-
-			result := pattern.matches(left.string_value())
-
-			// ISO/IEC 9075-2:2023, 8.6, <similar predicate>,Syntax Rules, 2
-			if e.not {
-				return new_boolean_value(!result)
-			}
-
-			return new_boolean_value(result)
+	// vsql checks the pattern and the escape character before a NULL
+	// operand makes the result UNKNOWN. Thus, they are still an error
+	// when the value is NULL. The format of the pattern depends on the
+	// escape character, so vsql cannot check the pattern when the
+	// escape character is NULL.
+	//
+	// ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules,
+	// 2 and 3
+	mut escape := ?rune(none)
+	mut escape_is_null := false
+	if e.args.len == 3 {
+		escape_value := e.args[2].eval(mut conn, data, params)!
+		if escape_value.is_null {
+			escape_is_null = true
+		} else {
+			escape = escape_character(escape_value)!
 		}
-		typ:          new_type('BOOLEAN', 0, 0)
-		contains_agg: compiled_l.contains_agg || compiled_right.contains_agg
-			|| compiled_escape.contains_agg
 	}
+
+	mut pattern := RegularNode{}
+	if !right.is_null && !escape_is_null {
+		pattern = parse_similar_pattern(right.string_value(), escape)!
+	}
+
+	// ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules,
+	// 4.a and 4.b
+	if left.is_null || right.is_null || escape_is_null {
+		return new_unknown_value()
+	}
+
+	result := pattern.matches(left.string_value())
+
+	// ISO/IEC 9075-2:2023, 8.6, <similar predicate>,Syntax Rules, 2
+	if not {
+		return new_boolean_value(!result)
+	}
+
+	return new_boolean_value(result)
 }
 
 enum RegularKind {

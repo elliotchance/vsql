@@ -61,7 +61,7 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 			}
 			SequenceGeneratorRestartOption {
 				if v := option.restart_value {
-					value := (v.compile(mut c)!.run(mut conn, Row{}, map[string]Value{})!).as_int()
+					value := (v.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!).as_int()
 					restart_value = value
 					restart_name = 'RESTART WITH'
 				} else {
@@ -70,7 +70,7 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 				}
 			}
 			SequenceGeneratorIncrementByOption {
-				sequence.increment_by = (option.increment_by.compile(mut c)!.run(mut conn, Row{},
+				sequence.increment_by = (option.increment_by.compile(mut c)!.eval(mut conn, Row{},
 					map[string]Value{})!).as_int()
 			}
 			SequenceGeneratorMinvalueOption {
@@ -160,7 +160,7 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 // sequence_option_value is the integer of an option of ALTER SEQUENCE that has
 // a value, such as RESTART WITH.
 fn sequence_option_value(mut c Compiler, mut conn Connection, value Value) !i64 {
-	return (value.compile(mut c)!.run(mut conn, Row{}, map[string]Value{})!).as_int()
+	return (value.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!).as_int()
 }
 
 // alter_sequence_generator_statement is an

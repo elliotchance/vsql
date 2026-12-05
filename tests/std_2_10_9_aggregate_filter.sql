@@ -2,6 +2,13 @@
 CREATE TABLE t (g INT, x INT);
 INSERT INTO t (g, x) VALUES (1, 1), (1, 2), (1, NULL), (2, 5), (2, -3);
 
+-- # Two aggregate functions that are the same function of the same values
+-- # (such as x and t.x) are the same result.
+SELECT g, SUM(x) FILTER (WHERE x > 1), SUM(t.x) FILTER (WHERE t.x > 1), SUM(x) FROM t GROUP BY g ORDER BY g;
+-- warning 01003: null value eliminated in set function
+-- G: 1 COL2: 2 COL3: 2 COL4: 3
+-- G: 2 COL2: 5 COL3: 5 COL4: 2
+
 /* define products */
 CREATE TABLE products (city VARCHAR(20), price FLOAT);
 INSERT INTO products (city, price) VALUES ('New York', 8.05e0), ('New York', 18.05e0), ('San Francisco', 7.5e0), ('San Francisco', 17.5e0), ('San Francisco', NULL);

@@ -946,6 +946,12 @@ be read without reading the whole table.
       - ``03``: a number, then the number (like ``NUMERIC``). An approximate
         number uses the shortest exact number with the same value, so ``1e-1``
         is the same as ``0.1``.
+      - ``03 03``: an SQL/JSON datetime, then ``01`` for a ``TIME`` or ``02``
+        for a ``DATE`` or ``TIMESTAMP``, then the microseconds since
+        1970-01-01 00:00:00 UTC as an 8 byte integer (like ``BIGINT``). A
+        ``TIME`` is only the time of day, and a datetime without a time zone is
+        in UTC. A number never starts with ``03``, so a datetime comes after
+        all numbers.
       - ``04``: ``false``, and ``05``: ``true``.
       - ``06``: an array, then each element (each a key like this one), then
         ``00``.

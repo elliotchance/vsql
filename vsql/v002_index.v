@@ -263,6 +263,11 @@ fn key_json_length(key []u8, flip u8) int {
 			return 1 + key_binary_length(key[1..], flip)
 		}
 		3 {
+			// A datetime is 3 and 3, then a class and 8 bytes (see
+			// write_key_json).
+			if key[1] ^ flip == 3 {
+				return 11
+			}
 			return 1 + key_numeric_length(key[1..], flip)
 		}
 		6 {

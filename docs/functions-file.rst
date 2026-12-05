@@ -112,6 +112,15 @@ the transaction, so ``ROLLBACK`` doesn't undo it. A ``NULL`` argument is
 ``NULL``, and doesn't change anything. An error from the operating system (such
 as a file that can't be read) is a ``58030`` error.
 
+To read or write a ``JSON`` value (see :doc:`json`), use ``JSON`` and
+``JSON_SERIALIZE`` (see :doc:`functions-json`) with ``READ_FILE`` and
+``WRITE_FILE``:
+
+.. code-block:: sql
+
+   SELECT JSON(READ_FILE('/data/config.json'));
+   SELECT WRITE_FILE('/data/config.json', JSON_SERIALIZE(JSON('{"debug": true}')));
+
 APPEND_FILE
 ^^^^^^^^^^^
 

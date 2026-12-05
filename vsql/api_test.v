@@ -68,6 +68,20 @@ fn test_direct() {
 	}
 	assert !db.in_transaction()
 
+	// A comment, string or delimited identifier that does not end hides the
+	// semicolon. The error is the error from the lexer (issue #1910).
+	for stmt, msg in {
+		'VALUES 4/*2;':          'syntax error: unterminated comment: /*2'
+		"VALUES 1; VALUES 'a; ": "syntax error: unterminated string: 'a"
+		'VALUES "a;':            'syntax error: unterminated delimited identifier: "a'
+	} {
+		db.direct(stmt) or {
+			assert err.msg() == msg
+			continue
+		}
+		assert false, stmt
+	}
+
 	// SET CATALOG and SET SCHEMA do not start an SQL-transaction.
 	db.direct("SET SCHEMA 'PUBLIC';")!
 	assert !db.in_transaction()

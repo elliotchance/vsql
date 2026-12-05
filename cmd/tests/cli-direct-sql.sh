@@ -18,6 +18,11 @@ grep 'CREATE TABLE 1' $TXT_FILE
 grep 'INSERT 1' $TXT_FILE
 grep 'Error 42601: syntax error: a direct SQL statement is one statement that ends with a semicolon' $TXT_FILE
 
+# A comment that does not end hides the semicolon. The error is from the lexer.
+echo 'VALUES 4/*2;' | $VSQL cli > $TXT_FILE
+cat $TXT_FILE
+grep 'Error 42601: syntax error: unterminated comment: /\*2$' $TXT_FILE
+
 # A statement that is only white space and comments does nothing, including
 # one at the end of the input without a semicolon.
 printf "/* x */ ;\n-- y\n;\n ;\nVALUES 3;\n/* z */" | $VSQL cli $VSQL_FILE > $TXT_FILE

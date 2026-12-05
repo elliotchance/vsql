@@ -146,6 +146,10 @@ pub fn direct_features(sql_stmt string) ![]string {
 fn direct_statement_text(sql_stmt string) !string {
 	statements, rest := split_terminated_statements(sql_stmt)
 	if statements.len != 1 || rest != '' {
+		// A comment, string or delimited identifier that does not end can
+		// hide the semicolon. The error from the lexer tells more.
+		tokenize(rest.trim_space())!
+
 		return sqlstate_42601('a direct SQL statement is one statement that ends with a semicolon')
 	}
 

@@ -71,14 +71,22 @@ const jsonb_array = u8(36)
 const jsonb_object = u8(37)
 
 // jsonb_datetime is an SQL/JSON datetime, such as the result of the item
-// method datetime(). It is only in an SQL/JSON sequence while vsql evaluates a
-// path. It is never in a JSON value or in an array or object, so it is not in
-// the file. It is followed by:
+// method datetime(). There is no datetime in JSON text, but a JSON value can
+// have one. It is followed by:
 //
-// - The SQLType of the datetime, as one octet.
+// - The type of the datetime, as one octet (see jsonb_datetime_types).
 // - The precision of the datetime, as one octet.
-// - The bytes of its Time (see Time.bytes).
+// - The bytes of its Time (see Time.bytes): 8 octets, and then 2 octets of the
+//   time zone if the type is WITH TIME ZONE.
+//
+// The first JSON value with a datetime that vsql writes to a row increases the
+// Read Version and the Write Version (see json_datetime_file_format_version).
 const jsonb_datetime = u8(38)
+
+// jsonb_datetime_types is the type of a datetime node for each value of the
+// octet after the tag. These values are in the file, so they never change.
+const jsonb_datetime_types = [SQLType.is_date, .is_time_without_time_zone, .is_time_with_time_zone,
+	.is_timestamp_without_time_zone, .is_timestamp_with_time_zone]
 
 // new_json_value is a JSON value with the encoding s (see jsonb.v).
 fn new_json_value(s string) Value {
@@ -270,6 +278,7 @@ fn jsonb_node_size(data []u8, at int) int {
 	return match data[at] {
 		jsonb_integer, jsonb_approximate { 9 }
 		jsonb_exact, jsonb_string, jsonb_array, jsonb_object { 5 + jsonb_u32(data, at + 1) }
+		jsonb_datetime { 3 + jsonb_datetime_type(data[at..]).time_bytes_len() }
 		else { 1 }
 	}
 }
@@ -332,10 +341,33 @@ fn jsonb_text_members(node []u8) []JsonbMember {
 // jsonb_datetime_node is the node of the SQL/JSON datetime with the value of
 // v, which is a DATE, TIME or TIMESTAMP that is not NULL.
 fn jsonb_datetime_node(v Value) []u8 {
-	mut node := [jsonb_datetime, u8(v.typ.typ), u8(v.typ.size)]
+	mut node := [jsonb_datetime, u8(jsonb_datetime_types.index(v.typ.typ)), u8(v.typ.size)]
 	node << v.time_value().bytes()
 
 	return node
+}
+
+// jsonb_datetime_type is the type of the datetime node.
+fn jsonb_datetime_type(node []u8) Type {
+	return Type{
+		typ:  jsonb_datetime_types[node[1]]
+		size: node[2]
+	}
+}
+
+// jsonb_has_datetime is true if the node is a datetime, or has a datetime in an
+// element or in the value of a member.
+fn jsonb_has_datetime(node []u8) bool {
+	if node[0] == jsonb_datetime {
+		return true
+	}
+	if node[0] !in [jsonb_array, jsonb_object] {
+		return false
+	}
+
+	array := node[0] == jsonb_array
+	values := if array { jsonb_elements(node) } else { jsonb_members(node).map(it.value) }
+	return values.any(jsonb_has_datetime(it))
 }
 
 // jsonb_member is the value of the member of the object node with the key. If
@@ -424,10 +456,7 @@ fn jsonb_scalar_value(node []u8) Value {
 			new_numeric_value(node[5..].bytestr())
 		}
 		jsonb_datetime {
-			typ := Type{
-				typ:  unsafe { SQLType(node[1]) }
-				size: node[2]
-			}
+			typ := jsonb_datetime_type(node)
 			Value{
 				typ: typ
 				v:   InternalValue{

@@ -80,6 +80,13 @@ fn jsonb_write_node(mut sb strings.Builder, data []u8, at int) int {
 		jsonb_array {
 			return jsonb_write_array(mut sb, data, at)
 		}
+		jsonb_datetime {
+			// There is no datetime in JSON text, so serialize_json_sequence does
+			// not serialize a datetime. A JSON value that has a datetime is
+			// shown with the datetime as a string, such as "2024-01-31".
+			write_json_string(mut sb, jsonb_scalar_value(data[at..]).str())
+			return at + jsonb_node_size(data, at)
+		}
 		else {
 			return jsonb_write_object(mut sb, data, at)
 		}

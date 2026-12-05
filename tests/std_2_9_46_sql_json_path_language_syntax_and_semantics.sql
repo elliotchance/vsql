@@ -526,17 +526,58 @@ VALUES (JSON_QUERY(JSON('["2024-01-02", "2023-05-06"]'), 'lax $[*] ? (@.datetime
 VALUES (JSON_VALUE(JSON('1'), 'lax $D.type()' PASSING DATE '2024-01-02' AS d), JSON_EXISTS(JSON('"2024-01-03"'), 'lax $ ? (@.datetime() > $D)' PASSING DATE '2024-01-02' AS d), JSON_VALUE(JSON('1'), 'lax $T' PASSING TIMESTAMP '2024-01-02 03:04:05' AS t RETURNING TIMESTAMP(0)), JSON_VALUE(JSON('1'), 'lax $I.type()' PASSING INTERVAL '1' DAY AS i));
 -- COL1: date COL2: TRUE COL3: 2024-01-02T03:04:05 COL4: string
 
--- # A datetime can't be in a JSON, or be serialized as JSON text. The error is
--- # 22032 (invalid JSON text). A datetime can't be cast to a type that isn't a
--- # datetime or a character string.
-VALUES JSON_QUERY(JSON('"2024-01-02"'), 'lax $.datetime()' ERROR ON ERROR);
--- error 22032: invalid JSON text: an SQL/JSON datetime cannot be in JSON
+-- # A datetime can be in a JSON value (9.44, General Rules, 4.c). It's shown
+-- # as a string, and is still a datetime in a path.
+VALUES (JSON_QUERY(JSON('"2024-01-02"'), 'lax $.datetime()'), JSON_QUERY(JSON('["2024-01-02", "12:00:00+01:00", "2024-01-02 03:04:05.5"]'), 'lax $[*].datetime()' WITH WRAPPER), JSON_VALUE(JSON_QUERY(JSON('"2024-01-02 03:04:05"'), 'lax $.datetime()'), 'lax $.type()'), JSON_VALUE(JSON_QUERY(JSON('["x", "12:00:00+01:00"]'), 'lax $[1].datetime()' WITH WRAPPER), 'lax $[0]' RETURNING TIME WITH TIME ZONE));
+-- COL1: "2024-01-02" COL2: ["2024-01-02","12:00:00+0100","2024-01-02T03:04:05.5"] COL3: timestamp without time zone COL4: 12:00:00+0100
 
-VALUES JSON_QUERY(JSON('"2024-01-02"'), 'lax $.datetime()' WITH WRAPPER ERROR ON ERROR);
--- error 22032: invalid JSON text: an SQL/JSON datetime cannot be in JSON
+-- # The example of a datetime in a JSON value in docs/json.rst.
+VALUES JSON_VALUE(JSON_QUERY(JSON('"2024-01-02"'), 'lax $.datetime()'), 'lax $.type()');
+-- COL1: date
 
+-- # A datetime can't be serialized as JSON text (9.43, General Rules,
+-- # 2.a.ii.2), also when it's in an array. The error is 22032 (invalid JSON
+-- # text).
 VALUES JSON_QUERY(JSON('"2024-01-02"'), 'lax $.datetime()' RETURNING VARCHAR(20) ERROR ON ERROR);
--- error 22032: invalid JSON text: an SQL/JSON datetime cannot be in JSON
+-- error 22032: invalid JSON text: an SQL/JSON datetime cannot be in JSON text
+
+VALUES JSON_QUERY(JSON_QUERY(JSON('["2024-01-02"]'), 'lax $[*].datetime()' WITH WRAPPER), 'lax $' RETURNING VARCHAR(20) ERROR ON ERROR);
+-- error 22032: invalid JSON text: an SQL/JSON datetime cannot be in JSON text
+
+VALUES JSON_QUERY(JSON_QUERY(JSON('["2024-01-02"]'), 'lax $[*].datetime()' WITH WRAPPER), 'lax $' RETURNING VARCHAR(20) NULL ON ERROR);
+-- COL1: NULL
+
+-- # A JSON value with a datetime is kept in a table, also when it's a large
+-- # value. The first one changes the file format (see docs/file-format.rst).
+CREATE TABLE json_datetimes (id INT, j JSON);
+INSERT INTO json_datetimes (id, j) VALUES (1, JSON('[1]'));
+INSERT INTO json_datetimes (id, j) VALUES (2, NULL);
+INSERT INTO json_datetimes (id, j) VALUES (3, JSON_QUERY(JSON('["2024-01-02", "12:00:00+01:00", "x"]'), 'lax $[0 to 1].datetime()' WITH WRAPPER));
+INSERT INTO json_datetimes (id, j) VALUES (4, JSON_QUERY(JSON('"2024-01-02 03:04:05.123-05:00"'), 'lax $.datetime()'));
+INSERT INTO json_datetimes (id, j) VALUES (5, JSON_QUERY(JSON('["2024-01-02"]'), 'lax $[0].datetime()' WITH WRAPPER));
+UPDATE json_datetimes SET j = JSON_QUERY(j, 'lax $[*]' WITH WRAPPER) WHERE id = 3;
+SELECT id, j, JSON_VALUE(j, 'lax $[0].type()') AS t FROM json_datetimes;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: INSERT 1
+-- msg: INSERT 1
+-- msg: INSERT 1
+-- msg: INSERT 1
+-- msg: UPDATE 1
+-- ID: 1 J: [1] T: number
+-- ID: 2 J: NULL T: NULL
+-- ID: 3 J: ["2024-01-02","12:00:00+0100"] T: date
+-- ID: 4 J: "2024-01-02T03:04:05.123-0500" T: timestamp with time zone
+-- ID: 5 J: ["2024-01-02"] T: date
+
+CREATE TABLE json_datetimes (id INT, j JSON);
+INSERT INTO json_datetimes (id, j) VALUES (1, JSON_QUERY(JSON('[' || REPEAT('"2024-01-02", ', 200) || '"2024-01-03"]'), 'lax $[*].datetime()' WITH WRAPPER));
+UPDATE json_datetimes SET id = 2;
+SELECT id, JSON_VALUE(j, 'lax $.size()') AS n, JSON_VALUE(j, 'lax $[200]' RETURNING DATE) AS d FROM json_datetimes;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: UPDATE 1
+-- ID: 2 N: 201 D: 2024-01-03
 
 VALUES JSON_VALUE(JSON('"2024-01-02"'), 'lax $.datetime()' RETURNING INTEGER ERROR ON ERROR);
 -- error 2203G: SQL/JSON item cannot be cast to target type

@@ -1414,6 +1414,43 @@ fn test_json_raises_file_format_version() ! {
 	}
 }
 
+// The first JSON value with an SQL/JSON datetime in a row raises the file
+// format version. A JSON without a datetime does not raise it.
+fn test_json_datetime_raises_file_format_version() ! {
+	path := os.join_path(os.temp_dir(), 'vsql-sql-test-json-datetime-${os.getpid()}.vsql')
+	defer {
+		os.rm(path) or {}
+		os.rm(session_path(path)) or {}
+		os.rm(path + '.wal') or {}
+	}
+
+	mut db := open(path)!
+	db.query('CREATE TABLE j (a INT, c JSON)')!
+	db.query('INSERT INTO j (a, c) VALUES (1, JSON(\'["2024-01-02"]\'))')!
+	db.close()
+	mut file := os.open(path)!
+	mut header := read_header(mut file)!
+	file.close()
+	assert header.read_version == json_file_format_version
+		&& header.write_version == json_file_format_version
+
+	db = open(path)!
+	db.query('INSERT INTO j (a, c) VALUES (2, JSON_QUERY(JSON(\'["2024-01-02"]\'), \'lax $[*].datetime()\' WITH WRAPPER))')!
+	db.close()
+	file = os.open(path)!
+	header = read_header(mut file)!
+	file.close()
+	assert header.read_version == json_datetime_file_format_version
+		&& header.write_version == json_datetime_file_format_version
+
+	db = open(path)!
+	defer {
+		db.close()
+	}
+	result := db.query("SELECT JSON_VALUE(c, 'lax $[0].type()') AS t FROM j")!
+	assert result.rows.map(it.get_string('T')!) == ['string', 'date']
+}
+
 // A connection that a different thread uses (not the thread that opened it)
 // still releases the closures of each statement (see PreparedStmt.query).
 fn test_query_from_another_thread() ! {

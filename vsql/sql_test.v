@@ -32,6 +32,9 @@ struct SQLTest {
 	// postgresql is true if the test registers the functions and tables for
 	// PostgreSQL clients (see the "postgresql" directive).
 	postgresql bool
+	// files are the "fs" directives of the test, such as
+	// "fs read_write data/:/data".
+	files []string
 }
 
 fn get_test_filter() (string, int) {
@@ -78,6 +81,7 @@ fn get_tests() ![]SQLTest {
 		mut extensions := []string{}
 		mut page_size := 0
 		mut postgresql := false
+		mut files := []string{}
 		for line in lines {
 			if line == '' {
 				// A block with only a setup or comments is not a test. A block
@@ -86,7 +90,7 @@ fn get_tests() ![]SQLTest {
 					if define_name != '' {
 						panic('${test_file_path}:${line_number}: define ${define_name} can only have statements')
 					}
-					tests << SQLTest{setup, test_file_path, line_number, stmts, expected.join('\n'), show_types, show_flags, show_counters, extensions, page_size, postgresql}
+					tests << SQLTest{setup, test_file_path, line_number, stmts, expected.join('\n'), show_types, show_flags, show_counters, extensions, page_size, postgresql, files}
 					file_tests++
 				}
 				stmts = []
@@ -99,6 +103,7 @@ fn get_tests() ![]SQLTest {
 				extensions = []
 				page_size = 0
 				postgresql = false
+				files = []
 			} else if line.starts_with('/*') {
 				contents := line[2..line.len - 2].trim_space()
 				if contents == 'setup' {
@@ -153,6 +158,8 @@ fn get_tests() ![]SQLTest {
 					show_counters = true
 				} else if contents == 'postgresql' {
 					postgresql = true
+				} else if contents.starts_with('fs ') {
+					files << contents
 				} else if contents.starts_with('extensions ') {
 					extensions = parse_extensions(contents[11..])
 				} else if contents.starts_with('page_size ') {
@@ -198,7 +205,7 @@ fn get_tests() ![]SQLTest {
 		}
 
 		if stmts.len > 0 {
-			tests << SQLTest{setup, test_file_path, line_number, stmts, expected.join('\n'), show_types, show_flags, show_counters, extensions, page_size, postgresql}
+			tests << SQLTest{setup, test_file_path, line_number, stmts, expected.join('\n'), show_types, show_flags, show_counters, extensions, page_size, postgresql, files}
 		}
 
 		for name, _ in defines {
@@ -694,13 +701,18 @@ fn start_sql_test_server() !&Server {
 	options := sql_test_options()
 	mut server := new_server(ServerOptions{
 		connect: fn [options] (database string) !&Connection {
-			// A test with a "page_size" directive puts the page size after the
-			// name of the database (see new_sql_test_conn).
+			// A test with a "page_size" or "fs" directive puts
+			// them after the name of the database (see new_sql_test_conn).
 			mut db_options := options
-			mut path := database
-			if i := database.index(sql_test_page_size_suffix) {
-				path = database[..i]
-				db_options.page_size = database[i + sql_test_page_size_suffix.len..].int()
+			path := database.all_before('?')
+			for param in database.all_after('?').split('&') {
+				value := param.all_after('=')
+				key := param.all_before('=')
+				if key == 'page_size' {
+					db_options.page_size = value.int()
+				} else if access := sql_test_file_access[key] {
+					db_options.files << parse_file_alias(value, access)!
+				}
 			}
 			mut db := open_sql_test_database(path, db_options)!
 			db.now = sql_test_now
@@ -749,6 +761,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 	defer {
 		os.rmdir_all(dir) or {}
 	}
+	options.files = sql_test_files(test.files, dir)!
 	main_path := if mode == .on_disk { os.join_path(dir, sql_test_main_file) } else { ':memory:' }
 	file_name := os.join_path(dir, 'test.vsql')
 
@@ -1130,20 +1143,51 @@ fn open_sql_test_database(path string, options ConnectionOptions) !&Connection {
 	return open_database(path, options)
 }
 
-// sql_test_page_size_suffix and the page size of a "page_size" directive come
-// after the name of the database that the test server opens.
-const sql_test_page_size_suffix = '?page_size='
+// sql_test_file_access is the access of each word of the "fs" directive.
+const sql_test_file_access = {
+	'read_only':  FileAccess.read_only
+	'write_only': FileAccess.write_only
+	'read_write': FileAccess.read_write
+}
+
+// sql_test_files are the files of the "fs" directives, such as
+// "fs read_only data/:/r".
+// Each path is in the directory of the test. A path that ends with "/" is a
+// directory, which the test creates.
+fn sql_test_files(directives []string, dir string) ![]FileAlias {
+	mut files := []FileAlias{}
+	for directive in directives {
+		words := directive.split(' ')
+		if words.len != 3 || words[1] !in sql_test_file_access {
+			panic('bad fs directive: "${directive}"')
+		}
+		arg := words[2]
+		// The name is split from the path first, because os.join_path changes
+		// the "/" of the name to a backslash on Windows.
+		alias := parse_file_alias(arg, sql_test_file_access[words[1]])!
+		file := FileAlias{os.join_path(dir, alias.path), alias.name, alias.access}
+		if alias.path.ends_with('/') {
+			os.mkdir_all(file.path)!
+		}
+		files << file
+	}
+
+	return files
+}
 
 // new_sql_test_conn opens a connection for a test. postgresql registers the
 // functions and tables that the server registers for its clients (see the
 // "postgresql" directive), so a test has them in all of the modes.
 fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions, port int, postgresql bool) !&SQLTestConn {
 	if through_server {
-		database := if options.page_size == sql_test_options().page_size {
-			path
-		} else {
-			'${path}${sql_test_page_size_suffix}${options.page_size}'
+		mut params := []string{}
+		if options.page_size != sql_test_options().page_size {
+			params << 'page_size=${options.page_size}'
 		}
+		for file in options.files {
+			params << '${file.access}=${file.path}:${file.name}'
+		}
+		database := if params.len == 0 { path } else { '${path}?${params.join('&')}' }
 		return &SQLTestConn{
 			client: new_pg_test_client(port, database)!
 		}

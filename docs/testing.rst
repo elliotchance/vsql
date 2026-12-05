@@ -1022,6 +1022,32 @@ Every feature that can be flagged, including the vsql extensions, must be in
 the flags of at least one test with ``/* flags */``, otherwise the SQL tests
 fail. A feature that a test only happens to use doesn't count.
 
+Directive: fs
+^^^^^^^^^^^^^
+
+The file functions (see :doc:`functions-file`) can only use the files that a
+test gives them with ``fs``. It's followed by the access, then the path:
+
+- ``read_only`` is the same as ``-fs-read-only`` of ``vsql cli``.
+- ``write_only`` is the same as ``-fs-write-only``.
+- ``read_write`` is the same as ``-fs-read-write``.
+
+The path is in the directory of the test, which is empty when it starts and
+removed after. A path that ends with ``/`` is a directory, which the test
+creates:
+
+.. code-block:: sql
+
+   /* fs read_write data/ */
+   /* fs read_only data/:/r */
+   VALUES WRITE_FILE('/data/a.txt', 'a');
+   VALUES READ_FILE('/r/a.txt');
+   -- COL1: 1
+   -- COL1: a
+
+It can be given more than once. The files are used for every connection of the
+test, in memory and on disk, and through the server.
+
 Directive: in
 ^^^^^^^^^^^^^
 

@@ -501,6 +501,7 @@ fn register_builtin_funcs(mut conn Connection) ! {
 	register_utility_funcs(mut conn)!
 	register_currval_lastval_funcs(mut conn)!
 	register_error_funcs(mut conn)!
+	register_file_funcs(mut conn)!
 }
 
 // routine_invocation is a <routine invocation>. A dynamic parameter in its

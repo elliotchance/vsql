@@ -83,6 +83,17 @@ that has the same value in every row of a group, without adding it to the
 ``GROUP BY``. The result has the same type as the values."
 	},
 	FunctionDoc{
+		name:              'APPEND_FILE'
+		category:          'File'
+		short_description: 'Add text to the end of a file'
+		long_description:  'Adds ``content`` to the end of the file at ``path`` (or creates the file), and
+returns the number of octets that it wrote. Like ``WRITE_FILE``, the path must
+be writable, and the directory of a new file must exist.
+
+``APPEND_FILE`` is a vsql extension flagged by ``V416-03`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
 		name:              'ARG_MAX'
 		category:          'Aggregate'
 		short_description: 'Value of the row with the highest key'
@@ -680,6 +691,17 @@ field is an error."
 ``DEGREES`` is a vsql extension flagged by ``V403-08`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
+		name:              'DELETE_FILE'
+		category:          'File'
+		short_description: 'Delete a file'
+		long_description:  "Deletes the file at ``path``. The result is ``TRUE`` if the file was deleted,
+and ``FALSE`` if it doesn't exist. The path must be writable. It's a ``22023``
+error for a directory (see ``REMOVE_DIR``).
+
+``DELETE_FILE`` is a vsql extension flagged by ``V416-06`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'DENSE_RANK'
 		category:          'Aggregate'
 		short_description: 'Rank of a hypothetical row, without gaps'
@@ -723,6 +745,16 @@ module, except that:
 - ``CONNECTION_NAME`` and ``SERVER_NAME`` are always empty.
 - The routine, trigger and parameter items are always empty (or ``0``), since
   vsql doesn't raise conditions for them."
+	},
+	FunctionDoc{
+		name:              'DIR_EXISTS'
+		category:          'File'
+		short_description: 'If a directory exists'
+		long_description:  "``TRUE`` if ``path`` is a directory (also ``/`` and the directories before a
+name), and ``FALSE`` if it's a file, doesn't exist or isn't given.
+
+``DIR_EXISTS`` is a vsql extension flagged by ``V416-10`` (see
+:doc:`sql-flagging`)."
 	},
 	FunctionDoc{
 		name:              'ENDS_WITH'
@@ -911,6 +943,26 @@ of range).
 
 ``FACTORIAL`` is a vsql extension flagged by ``V403-11`` (see
 :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'FILE_EXISTS'
+		category:          'File'
+		short_description: 'If a file exists'
+		long_description:  "``TRUE`` if ``path`` is a file, and ``FALSE`` if it's a directory (see
+``DIR_EXISTS``), doesn't exist or isn't given.
+
+``FILE_EXISTS`` is a vsql extension flagged by ``V416-04`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'FILE_SIZE'
+		category:          'File'
+		short_description: 'Size of a file in octets'
+		long_description:  "The number of octets in the file at ``path``. It's a ``58P01`` error if the
+file doesn't exist, and a ``22023`` error for a directory.
+
+``FILE_SIZE`` is a vsql extension flagged by ``V416-05`` (see
+:doc:`sql-flagging`)."
 	},
 	FunctionDoc{
 		name:              'FLOOR'
@@ -1488,6 +1540,18 @@ a spreadsheet, a field out of range never rolls over into the next unit, so
 ``MAKE_DATE(2024, 13, 1)`` is an error, not January 2025.
 
 ``MAKE_DATE`` is a vsql extension flagged by ``V402-09`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'MAKE_DIR'
+		category:          'File'
+		short_description: 'Create a directory'
+		long_description:  "Creates a directory at ``path``, and the directories before it that don't
+exist. The result is ``TRUE`` if the directory was created, and ``FALSE`` if it
+already exists. The path must be writable. It's a ``22023`` error if there's a
+file at ``path``, and a ``58P01`` error if there's a file before it.
+
+``MAKE_DIR`` is a vsql extension flagged by ``V416-07`` (see
 :doc:`sql-flagging`)."
 	},
 	FunctionDoc{
@@ -2088,6 +2152,49 @@ must be comparable with its sort key (otherwise it's a ``42883`` error). Rows
 with a ``NULL`` sort key aren't ignored."
 	},
 	FunctionDoc{
+		name:              'READ_DIR'
+		category:          'File'
+		short_description: 'Files and directories in a directory'
+		long_description:  "A table with a row for each file and directory in the directory at ``path``
+(but not the ones inside them), ordered by ``NAME``. A name that starts with
+``.`` is listed, but ``.`` and ``..`` are not:
+
+- ``NAME`` is the name of the file or directory, such as ``a.csv``.
+- ``PATH`` is its full path, such as ``/data/a.csv``. It can be given to the
+  other file functions.
+- ``TYPE`` is ``FILE`` or ``DIRECTORY``.
+- ``SIZE`` is the number of octets of a file, or ``NULL`` for a directory.
+- ``MODIFIED`` is when it was last changed, in the time zone of the session.
+
+``READ_DIR('/')`` lists the names that are given. Their parent directories
+(such as ``/my`` for ``/my/dir``), and the names of ``-fs-write-only``, have a
+``NULL`` ``SIZE`` and ``MODIFIED``. A name of a file that doesn't exist yet
+isn't listed. A ``NULL`` ``path`` has no rows.
+
+``READ_DIR`` is a vsql extension flagged by ``V416-09`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'READ_FILE'
+		category:          'File'
+		short_description: 'Text of a file'
+		long_description:  "The text of the file at ``path``, which must be UTF-8 (otherwise it's a
+``22021`` error). It's a ``58P01`` error if the file doesn't exist (or isn't
+given), and a ``22023`` error for a directory.
+
+With only ``path``, it reads the whole file. It's a ``22001`` error if the file
+has more characters than a ``CHARACTER VARYING`` can have (10485760).
+
+With ``offset`` and ``size``, it reads up to ``size`` characters (from 0 to
+10485760, otherwise it's a ``22023`` error), from the character at ``offset``.
+The first character is 0, and a negative ``offset`` is from the end (-1 is the
+last character). The ``offset`` must be in the file, or at its end (which reads
+nothing), otherwise it's a ``22011`` error.
+
+``READ_FILE`` is a vsql extension flagged by ``V416-01`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'REGR_AVGX'
 		category:          'Statistical'
 		short_description: 'Average of X'
@@ -2163,6 +2270,18 @@ is the number of rows. It's 0 if every ``X`` is the same."
 		long_description:  "``REGR_SYY(Y, X)`` is the sum of the squares of the differences between each
 ``Y`` and the average of ``Y``, ``SUM(Y * Y) - SUM(Y) * SUM(Y) / N`` where ``N``
 is the number of rows. It's 0 if every ``Y`` is the same."
+	},
+	FunctionDoc{
+		name:              'REMOVE_DIR'
+		category:          'File'
+		short_description: 'Remove an empty directory'
+		long_description:  "Removes the directory at ``path``, which must be empty. The result is ``TRUE``
+if the directory was removed, and ``FALSE`` if it doesn't exist. The path must
+be writable. It's a ``22023`` error for a file (see ``DELETE_FILE``) or a
+directory that isn't empty.
+
+``REMOVE_DIR`` is a vsql extension flagged by ``V416-08`` (see
+:doc:`sql-flagging`)."
 	},
 	FunctionDoc{
 		name:              'REPEAT'
@@ -2636,5 +2755,17 @@ A ``COUNT`` that isn't positive, or bounds that are equal, is a ``2201G`` error
 (invalid argument for width bucket function). If ``COUNT + 1`` is too large
 for the type of ``COUNT`` it's a ``22003`` error, but only when ``VALUE`` is
 after the range."
+	},
+	FunctionDoc{
+		name:              'WRITE_FILE'
+		category:          'File'
+		short_description: 'Write text to a file'
+		long_description:  'Writes ``content`` to the file at ``path`` as UTF-8, and returns the number of
+octets that it wrote. It replaces the file if it exists, otherwise it creates
+it. The path must be writable (``42501`` otherwise), and the directory of a new
+file must exist (``58P01`` otherwise).
+
+``WRITE_FILE`` is a vsql extension flagged by ``V416-02`` (see
+:doc:`sql-flagging`).'
 	},
 ]

@@ -16,6 +16,9 @@ The arguments can't reference the columns of the other tables in the same
 query, so a series can be in a correlated subquery. The name of a series
 function can't have a schema.
 
+:ref:`READ_DIR <functions-file:READ_DIR>` is also a table function, which lists
+the files in a directory (see :doc:`functions-file`).
+
 GENERATE_SERIES
 ^^^^^^^^^^^^^^^
 

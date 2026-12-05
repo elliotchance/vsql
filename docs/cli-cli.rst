@@ -84,6 +84,17 @@ input. Only the results are printed (not the version or a prompt):
   shell. With ``-autocommit=false``, the SQL-transaction is committed after the
   last statement, or rolled back when a statement fails.
 
+``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write`` give the file
+functions (such as ``READ_FILE``) a file or directory that they can read,
+change, or read and change, as ``path`` or ``path:name``. Each can be given
+more than once, and they're used for each connection (also ``CONNECT TO``):
+
+.. code-block:: text
+
+   $ vsql cli -fs-read-only data:/in -fs-write-only out.csv -execute "VALUES WRITE_FILE('/out.csv', READ_FILE('/in/a.csv'))"
+
+See :doc:`functions-file`.
+
 In a terminal, the line being typed can be edited:
 
 - Left and right move the cursor, and Home and End (or ctrl+a and ctrl+e) go

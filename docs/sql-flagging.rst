@@ -879,6 +879,39 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V415-41``
      - ``DIAGNOSTICS(TRIGGER_SCHEMA, n)``.
 
+   * - ``V416``
+     - File functions (see :doc:`functions-file`).
+
+   * - ``V416-01``
+     - ``READ_FILE``.
+
+   * - ``V416-02``
+     - ``WRITE_FILE``.
+
+   * - ``V416-03``
+     - ``APPEND_FILE``.
+
+   * - ``V416-04``
+     - ``FILE_EXISTS``.
+
+   * - ``V416-05``
+     - ``FILE_SIZE``.
+
+   * - ``V416-06``
+     - ``DELETE_FILE``.
+
+   * - ``V416-07``
+     - ``MAKE_DIR``.
+
+   * - ``V416-08``
+     - ``REMOVE_DIR``.
+
+   * - ``V416-09``
+     - ``READ_DIR``.
+
+   * - ``V416-10``
+     - ``DIR_EXISTS``.
+
    * - ``V501``
      - PostgreSQL functions (see :doc:`server`).
 

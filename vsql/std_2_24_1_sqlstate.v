@@ -508,6 +508,19 @@ fn sqlstate_22018() IError {
 	}
 }
 
+// SQLState22021 is SQLSTATE 22021, character not in repertoire: READ_FILE read
+// a file that is not UTF-8.
+pub struct SQLState22021 {
+	SQLState
+}
+
+fn sqlstate_22021(msg string) IError {
+	return SQLState22021{
+		code: sqlstate_to_int('22021')
+		msg:  'character not in repertoire: ${msg}'
+	}
+}
+
 // SQLState22019 is SQLSTATE 22019, invalid escape character: the ESCAPE of a
 // LIKE is not exactly one character.
 pub struct SQLState22019 {
@@ -1751,6 +1764,20 @@ fn sqlstate_58030(msg string) IError {
 	return SQLState58030{
 		code: sqlstate_to_int('58030')
 		msg:  msg
+	}
+}
+
+// SQLState58P01 is SQLSTATE 58P01, undefined file: a file function (such as
+// READ_FILE) used a path that does not exist, or that the connection cannot
+// use (see ConnectionOptions.files).
+pub struct SQLState58P01 {
+	SQLState
+}
+
+fn sqlstate_58p01(name string) IError {
+	return SQLState58P01{
+		code: sqlstate_to_int('58P01')
+		msg:  'file does not exist: ${name}'
 	}
 }
 

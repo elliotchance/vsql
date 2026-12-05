@@ -72,6 +72,7 @@ fn register_in_command(mut cmd cli.Command) {
 		description: 'Print each statement with its line, and the bytes read of the file'
 	})
 
+	add_files_flags(mut in_cmd)
 	cmd.add_command(in_cmd)
 }
 
@@ -139,6 +140,7 @@ fn in_command(cmd cli.Command) ! {
 		compat:             if compat == 'vsql' { '' } else { compat }
 		ignore_unsupported: cmd.flags.get_bool('ignore-unsupported') or { false }
 		verbose:            cmd.flags.get_bool('verbose') or { false }
+		files:              file_aliases(cmd)!
 	})!
 
 	if !succeeded {

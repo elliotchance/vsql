@@ -48,6 +48,7 @@ fn register_cli_command(mut cmd cli.Command) {
 		name:        'execute'
 		description: 'Run the statements and exit, instead of reading them from the input. The last statement does not need a semicolon. Can be given more than once, and they are run in order. It stops at the first statement that fails, with exit code 1'
 	})
+	add_files_flags(mut cli_cmd)
 	cmd.add_command(cli_cmd)
 }
 
@@ -63,7 +64,7 @@ fn cli_command(cmd cli.Command) ! {
 	// other files. Without a file, the database is in memory.
 	file := if cmd.args.len > 0 { cmd.args[0] } else { ':memory:' }
 	catalogs := if cmd.args.len > 1 { cmd.args[1..] } else { []string{} }
-	mut agent := vsql.new_agent(file, catalogs: catalogs)
+	mut agent := vsql.new_agent(file, catalogs: catalogs, files: file_aliases(cmd)!)
 	autocommit := cmd.flags.get_bool('autocommit')!
 	history_path := cmd.flags.get_string('history')!
 	format := cmd.flags.get_string('format')!

@@ -52,6 +52,9 @@ mut:
 @[heap]
 pub struct Connection {
 mut:
+	// files are the files and directories that the file functions can use
+	// (see ConnectionOptions.files and check_file_aliases).
+	files []FileAlias
 	// V never frees a closure itself, and each expression that vsql compiles
 	// makes some closures (see CompileResult). Thus, each statement runs in a
 	// frame of lifetime, and vsql releases the closures that it made when it
@@ -319,7 +322,10 @@ pub fn open_database(path string, options ConnectionOptions) !&Connection {
 // open_database_named is open_database with a catalog name that does not come
 // from the file name. The SQL tests use it for a file with the catalog
 // ":memory:", because on Windows the name of a file cannot be ":memory:.vsql".
-fn open_database_named(path string, catalog_name string, options ConnectionOptions) !&Connection {
+fn open_database_named(path string, catalog_name string, connection_options ConnectionOptions) !&Connection {
+	// The files are checked before vsql creates a new file.
+	mut options := connection_options
+	options.files = check_file_aliases(options.files)!
 	mut init_schema := false
 
 	// If the file does not exist, vsql makes a new file, and then opens it.
@@ -368,6 +374,7 @@ pub fn catalog_name_from_path(path string) string {
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 13, 13.f, 13.g, 13.j, 13.k and 13.m
 fn open_connection(path string, catalog_name string, options ConnectionOptions) !&Connection {
 	mut conn := &Connection{
+		files:                   options.files
 		current_catalog:         catalog_name
 		current_schema:          default_schema_name
 		now:                     default_now
@@ -1836,6 +1843,12 @@ pub mut:
 	// on a Mac). On Linux and Windows, a sync of a file already writes the
 	// cache of the drive, so full_fsync has no effect there.
 	full_fsync bool
+	// files are the only files and directories that the file functions (such
+	// as READ_FILE and WRITE_FILE) can use, and the absolute path of each in
+	// SQL (see FileAlias). There are none by default, so the file functions
+	// cannot use any file. The "vsql" command sets them with -fs-read-only,
+	// -fs-write-only and -fs-read-write (see parse_file_alias).
+	files []FileAlias
 }
 
 // default_connection_options returns the sensible defaults that open() uses,

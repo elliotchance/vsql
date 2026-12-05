@@ -68,7 +68,9 @@ fn (stmt ConnectStatement) execute(mut a Agent, elapsed_parse time.Duration) !Re
 	// 719).
 	//
 	// ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 8.b, 9.b and 10
-	conn := open(connection_string(target.server_name)!) or { return sqlstate_08001(err.msg()) }
+	conn := open_database(connection_string(target.server_name)!, a.connection_options()) or {
+		return sqlstate_08001(err.msg())
+	}
 	a.connections[cn] = conn
 	a.current = conn
 

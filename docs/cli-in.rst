@@ -72,6 +72,21 @@ These options can be used with each ``-format``:
      - ✅
      - ✅
      - ✅
+   * - ``-fs-read-only``
+     - ✅
+     - ✅
+     - ✅
+     - ✅
+   * - ``-fs-read-write``
+     - ✅
+     - ✅
+     - ✅
+     - ✅
+   * - ``-fs-write-only``
+     - ✅
+     - ✅
+     - ✅
+     - ✅
    * - ``-ignore-unsupported``
      - ✅
      -
@@ -119,6 +134,9 @@ The options are:
 - ``-file``: Read from this file instead of stdin.
 - ``-format``: ``sql``, ``csv``, ``tsv`` or ``json``. The default is the
   extension of ``-file``, otherwise ``sql``.
+- ``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write``: A file or
+  directory that the file functions (such as ``READ_FILE``) can read, change,
+  or read and change, as ``path`` or ``path:name``. Each can be given more than once. See :doc:`functions-file`.
 - ``-ignore-unsupported``: Show a warning for ``CREATE VIEW``, ``CREATE TRIGGER``
   and ``CREATE INDEX`` if they can't be run, instead of an error. ``CREATE VIEW``
   and ``CREATE INDEX`` are supported (see :doc:`create-view` and

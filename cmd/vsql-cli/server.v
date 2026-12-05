@@ -28,6 +28,7 @@ fn register_server_command(mut cmd cli.Command) {
 		abbrev:      'p'
 		description: 'Port number (default 3210)'
 	})
+	add_files_flags(mut server_cmd)
 	cmd.add_command(server_cmd)
 }
 
@@ -39,9 +40,17 @@ fn server_command(cmd cli.Command) ! {
 		port = 3210
 	}
 
+	// Each client has its own connection to the file. The connections must
+	// share one mutex (see ConnectionOptions).
+	db_file := cmd.args[0]
+	mut options := vsql.default_connection_options()
+	options.files = file_aliases(cmd)!
 	mut server := vsql.new_server(vsql.ServerOptions{
 		host:              cmd.flags.get_string('host') or { '' }
-		db_file:           cmd.args[0]
+		db_file:           db_file
+		connect:           fn [db_file, options] (database string) !&vsql.Connection {
+			return vsql.open_database(db_file, options)
+		}
 		port:              port
 		verbose:           cmd.flags.get_bool('verbose') or { false }
 		ignore_pg_set:     true

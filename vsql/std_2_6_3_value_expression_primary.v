@@ -245,7 +245,7 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 		token_regr_count, token_regr_r2, token_regr_avgx, token_regr_avgy, token_regr_sxx,
 		token_regr_syy, token_regr_sxy, token_listagg, token_rank, token_dense_rank,
 		token_percent_rank, token_cume_dist, token_percentile_cont, token_percentile_disc,
-		token_json_arrayagg {
+		token_json_arrayagg, token_json_objectagg {
 			return NonparenthesizedValueExpressionPrimary(new_ref[AggregateFunction](p.aggregate_function()!))
 		}
 		token_case, token_nullif, token_coalesce {

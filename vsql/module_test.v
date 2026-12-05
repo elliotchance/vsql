@@ -246,6 +246,12 @@ fn test_module_errors() ! {
 	assert module_error(select_header + 'SELECT x FROM t;') == 'syntax error: procedure p: a query is not an SQL procedure statement, use SELECT ... INTO'
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a INT, :i SMALLINT); SELECT ("x") INTO :a INDICATOR :i FROM t;') == ''
 
+	// The first ":" of a member of JSON_OBJECT is the separator, unless a name
+	// cannot end before it. A host parameter after it needs its own ":".
+	json := compile_module(module_header + "PROCEDURE p (SQLSTATE, :k VARCHAR(5), :v INT, :r VARCHAR(50)); SELECT JSON_OBJECT(:k : 1, 'b' :x, 'c' : :v, 'd' VALUE :v) INTO :r FROM t;",
+		'm')!
+	assert json.source.contains("JSON_OBJECT(CAST(? AS CHARACTER VARYING(5)) : 1, 'b' :x, 'c' : CAST(? AS INTEGER), 'd' VALUE CAST(? AS INTEGER))")
+
 	// 23.1 <get diagnostics statement>
 	diag_header := module_header + 'PROCEDURE p (SQLSTATE, :n INT, :s CHAR(5), :r REAL); GET DIAGNOSTICS '
 	assert module_error(diag_header + 'n = NUMBER;') == 'syntax error: procedure p: expected a host parameter near n'
@@ -717,6 +723,7 @@ fn test_embed_errors() ! {
 	assert embed_error('EXEC SQL COMMIT;') == 'syntax error: line 1: SQLSTATE must be defined in a declare section before the first EXEC SQL'
 	assert embed_error(embed_header + 'EXEC SQL BEGIN ROW;') == 'syntax error: line 4: unexpected ROW'
 	assert embed_error(embed_header + 'EXEC SQL DELETE FROM t WHERE x = :z;') == 'syntax error: line 4: host variable :z is not defined'
+	assert embed_error(embed_header + "EXEC SQL SELECT JSON_OBJECT('a' :x, 'b' : :a) INTO :c FROM t;") == ''
 	assert embed_error(embed_header + 'EXEC SQL COMMIT;\nEXEC SQL VALUES :a;') == 'syntax error: line 5: a query is not an SQL procedure statement, use SELECT ... INTO'
 	assert embed_error(embed_header + 'EXEC SQL DECLARE SCHEMA s;') == 'syntax error: line 4: DECLARE SCHEMA and DECLARE AUTHORIZATION are not supported'
 	assert embed_error(embed_header + 'EXEC SQL DECLARE c CURSOR FOR SELECT :z FROM t;') == 'syntax error: line 4: host variable :z is not defined'

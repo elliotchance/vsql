@@ -1605,13 +1605,13 @@ Optional Features
    * - ✅ **T811**
      - **Basic SQL/JSON constructor functions**
 
-   * - ❌ **T812**
+   * - ✅ **T812**
      - **SQL/JSON: JSON_OBJECTAGG**
 
-   * - ❌ **T813**
+   * - ✅ **T813**
      - **SQL/JSON: JSON_ARRAYAGG with ORDER BY**
 
-   * - ❌ **T814**
+   * - ✅ **T814**
      - **Colon in JSON_OBJECT or JSON_OBJECTAGG**
 
    * - ⭕ **T821**

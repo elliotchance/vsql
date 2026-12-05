@@ -15,8 +15,8 @@ standard rather than the usual syntax of a function. The order of the members
 of an object is implementation-dependent, so ``JSON``, ``JSON_EXISTS``,
 ``JSON_QUERY``, ``JSON_SERIALIZE`` and ``JSON_VALUE`` are ``NOT DETERMINISTIC``
 and can't be in a ``CHECK`` constraint or a generated column. The constructors
-(``JSON_ARRAY``, ``JSON_ARRAYAGG``, ``JSON_OBJECT`` and ``JSON_SCALAR``) are
-deterministic.
+(``JSON_ARRAY``, ``JSON_ARRAYAGG``, ``JSON_OBJECT``, ``JSON_OBJECTAGG`` and
+``JSON_SCALAR``) are deterministic.
 
 JSON
 ^^^^
@@ -112,15 +112,17 @@ JSON_ARRAYAGG
 
 .. code-block:: sql
 
-   JSON_ARRAYAGG(value [FORMAT JSON [ENCODING encoding]] [null ON NULL] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) [FILTER (WHERE condition)] type
+   JSON_ARRAYAGG(value [FORMAT JSON [ENCODING encoding]] [ORDER BY sort, ...] [null ON NULL] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) [FILTER (WHERE condition)] type
 
+   sort: expr [ASC | DESC] [NULLS FIRST | NULLS LAST]
    null: NULL | ABSENT
    type: JSON, a character string type or a binary string type
    encoding: UTF8 | UTF16 | UTF32
 
 An aggregate function that makes a JSON array of the values of a group. The
-order of the elements is the order of the rows. A ``NULL`` is removed, unless
-there's ``NULL ON NULL``. With no rows, the result is ``NULL``.
+order of the elements is the order of the ``ORDER BY``, or the order of the
+rows without it. A ``NULL`` is removed, unless there's ``NULL ON NULL``. With no
+rows, the result is ``NULL``.
 
 The values and the result are the same as for ``JSON_ARRAY``. See
 :doc:`json`.
@@ -131,14 +133,15 @@ The values and the result are the same as for ``JSON_ARRAY``. See
 
   CREATE TABLE t (x INT);
   INSERT INTO t VALUES (1), (NULL), (3);
-  SELECT JSON_ARRAYAGG(x), JSON_ARRAYAGG(x NULL ON NULL) FROM t;
+  SELECT JSON_ARRAYAGG(x), JSON_ARRAYAGG(x ORDER BY x DESC NULL ON NULL) FROM t;
   -- msg: CREATE TABLE 1
   -- msg: INSERT 3
-  -- COL1: [1,3] COL2: [1,null,3]
+  -- COL1: [1,3] COL2: [3,1,null]
 
 **Compatibility**
 
-- **SQL standard:** T811 (Basic SQL/JSON constructor functions).
+- **SQL standard:** T811 (Basic SQL/JSON constructor functions). ``ORDER BY``
+  is T813.
 - **Other databases:**
 
   - PostgreSQL: ``JSON_ARRAYAGG`` (PostgreSQL 16), ``json_agg``.
@@ -191,15 +194,18 @@ JSON_OBJECT
 
 .. code-block:: sql
 
-   JSON_OBJECT([[KEY] key VALUE value [FORMAT JSON [ENCODING encoding]], ... [null ON NULL]] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) type
+   JSON_OBJECT([member, ... [null ON NULL]] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) type
 
+   member: [KEY] key VALUE value [FORMAT JSON [ENCODING encoding]]
+         | key : value [FORMAT JSON [ENCODING encoding]]
    null: NULL | ABSENT
    type: JSON, a character string type or a binary string type
    encoding: UTF8 | UTF16 | UTF32
 
 Makes a JSON object of the members, in order. Each member is a key, which is a
-character string, and a value. A ``NULL`` key is a ``22004`` error. A member
-with a ``NULL`` value is kept, unless there's ``ABSENT ON NULL``.
+character string, and a value, after ``VALUE`` or ``:``. A ``NULL`` key is a
+``22004`` error. A member with a ``NULL`` value is kept, unless there's
+``ABSENT ON NULL``.
 
 The values and the result are the same as for ``JSON_ARRAY``. See
 :doc:`json`.
@@ -214,10 +220,13 @@ The values and the result are the same as for ``JSON_ARRAY``. See
   VALUES JSON_OBJECT(KEY 'a' VALUE CAST(NULL AS INT) ABSENT ON NULL RETURNING JSON);
   -- COL1: {}
 
+  VALUES JSON_OBJECT('a' : 1);
+  -- COL1: {"a":1}
+
 **Compatibility**
 
-- **SQL standard:** T811 (Basic SQL/JSON constructor functions). A string
-  result or ``FORMAT JSON`` of a string is T803, and an explicit
+- **SQL standard:** T811 (Basic SQL/JSON constructor functions). ``:`` is T814.
+  A string result or ``FORMAT JSON`` of a string is T803, and an explicit
   ``FORMAT JSON`` of a ``JSON`` is T851.
 - **Other databases:**
 
@@ -226,6 +235,49 @@ The values and the result are the same as for ``JSON_ARRAY``. See
   - SQLite: ``json_object(key, value, ...)``.
   - SQL Server: ``JSON_OBJECT`` (SQL Server 2022).
   - Oracle: ``JSON_OBJECT``.
+
+JSON_OBJECTAGG
+^^^^^^^^^^^^^^
+
+.. code-block:: sql
+
+   JSON_OBJECTAGG(member [null ON NULL] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) [FILTER (WHERE condition)] type
+
+   member: [KEY] key VALUE value [FORMAT JSON [ENCODING encoding]]
+         | key : value [FORMAT JSON [ENCODING encoding]]
+   null: NULL | ABSENT
+   type: JSON, a character string type or a binary string type
+   encoding: UTF8 | UTF16 | UTF32
+
+An aggregate function that makes a JSON object with a member for each row of a
+group. The order of the members is the order of the rows. A ``NULL`` key is a
+``22004`` error. A member with a ``NULL`` value is kept, unless there's
+``ABSENT ON NULL``. With no rows, the result is ``NULL``.
+
+The member, the values and the result are the same as for ``JSON_OBJECT``. See
+:doc:`json`.
+
+**Examples**
+
+.. code-block:: sql
+
+  CREATE TABLE t (k VARCHAR(10), x INT);
+  INSERT INTO t VALUES ('a', 1), ('b', NULL);
+  SELECT JSON_OBJECTAGG(k VALUE x), JSON_OBJECTAGG(k : x ABSENT ON NULL) FROM t;
+  -- msg: CREATE TABLE 1
+  -- msg: INSERT 2
+  -- COL1: {"a":1,"b":null} COL2: {"a":1}
+
+**Compatibility**
+
+- **SQL standard:** T812 (SQL/JSON: JSON_OBJECTAGG). ``:`` is T814.
+- **Other databases:**
+
+  - PostgreSQL: ``JSON_OBJECTAGG`` (PostgreSQL 16), ``json_object_agg``.
+  - MySQL: ``JSON_OBJECTAGG(key, value)``.
+  - SQLite: ``json_group_object(key, value)``.
+  - SQL Server: ``JSON_OBJECTAGG`` (SQL Server 2025).
+  - Oracle: ``JSON_OBJECTAGG``.
 
 JSON_QUERY
 ^^^^^^^^^^

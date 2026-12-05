@@ -15,6 +15,7 @@ import math.bits
 
 type AggregateFunction = AggregateFunctionCount
 	| JsonArrayAggregate
+	| JsonObjectAggregate
 	| ListaggSetFunction
 	| OrderedSetFunction
 	| RoutineInvocation
@@ -23,6 +24,7 @@ fn (e AggregateFunction) pstr(params map[string]Value) string {
 	return match e {
 		AggregateFunctionCount { 'COUNT(*)${filter_pstr(e.filter, params)}' }
 		JsonArrayAggregate { e.pstr(params) }
+		JsonObjectAggregate { e.pstr(params) }
 		ListaggSetFunction { e.pstr(params) }
 		OrderedSetFunction { e.pstr(params) }
 		RoutineInvocation { e.pstr(params) }
@@ -81,6 +83,9 @@ fn (e AggregateFunction) compile(mut c Compiler) !CompileResult {
 		JsonArrayAggregate {
 			return e.compile(mut c)!
 		}
+		JsonObjectAggregate {
+			return e.compile(mut c)!
+		}
 		ListaggSetFunction {
 			return e.compile(mut c)!
 		}
@@ -102,6 +107,14 @@ struct AggregateFunctionCount {
 fn with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunction {
 	if e is JsonArrayAggregate {
 		return JsonArrayAggregate{
+			...e
+			filter: &BooleanValueExpression{
+				...filter
+			}
+		}
+	}
+	if e is JsonObjectAggregate {
+		return JsonObjectAggregate{
 			...e
 			filter: &BooleanValueExpression{
 				...filter
@@ -1745,6 +1758,9 @@ fn (mut p Parser) aggregate_function() !AggregateFunction {
 		}
 		token_json_arrayagg {
 			e = AggregateFunction(p.json_array_aggregate()!)
+		}
+		token_json_objectagg {
+			e = AggregateFunction(p.json_object_aggregate()!)
 		}
 		token_rank, token_dense_rank, token_percent_rank, token_cume_dist {
 			args := p.value_expression_list()!

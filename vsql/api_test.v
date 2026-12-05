@@ -58,8 +58,10 @@ fn test_direct() {
 	mut db := open(':memory:')!
 
 	// A syntax error occurs if the text is not one statement that ends with a
-	// semicolon, or if it has a parameter.
-	for stmt in ['VALUES 1', 'VALUES 1; VALUES 2;', 'VALUES ?;', 'VALUES :x;'] {
+	// semicolon, or if it has a parameter. The first ":" of a member of
+	// JSON_OBJECT is not a parameter, but a second ":" is.
+	for stmt in ['VALUES 1', 'VALUES 1; VALUES 2;', 'VALUES ?;', 'VALUES :x;',
+		"VALUES JSON_OBJECT('a' : :x);"] {
 		db.direct(stmt) or {
 			assert sqlstate_from_int(err.code()) == '42601'
 			continue
@@ -67,6 +69,7 @@ fn test_direct() {
 		assert false, stmt
 	}
 	assert !db.in_transaction()
+	assert db.direct("SELECT JSON_OBJECT('a' : 1, 'b':2, 'c' :x, ('d') :x, KEY 'e' VALUE x) FROM (VALUES 3) AS t (x);")!.rows[0].get_string('COL1')! == '{"a":1,"b":2,"c":3,"d":3,"e":3}'
 
 	// A comment, string or delimited identifier that does not end hides the
 	// semicolon. The error is the error from the lexer (issue #1910).

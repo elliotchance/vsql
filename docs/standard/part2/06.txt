@@ -1698,7 +1698,7 @@
 6.33/CR/19               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 6.33/CR/20               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 # 6.34, <JSON value constructor>
-6.34                     partial      vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql without the colon (T814) or WITH UNIQUE KEYS (T830)
+6.34                     partial      vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql without WITH UNIQUE KEYS (T830)
 6.34/SR/1                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/SR/2                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/SR/2.a              implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
@@ -1806,7 +1806,7 @@
 6.34/CR/1                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/CR/2                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/CR/3                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
-6.34/CR/4                missing      - - T814 (#1201)
+6.34/CR/4                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/CR/5                missing      - - T830 (#1211)
 # 6.35, <JSON query>
 6.35                     implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql

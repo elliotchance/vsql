@@ -337,6 +337,52 @@ fn test_virtual_table_on_new_connection() ! {
 	assert nums == [1]
 }
 
+fn test_open_new_file_at_same_time() ! {
+	// Connections that open a new file at the same time must not fail, and
+	// each one must see the PUBLIC schema. Each connection has its own
+	// options (and thus its own mutex), like connections in different
+	// processes.
+	file_name := 'test_open_new_file_at_same_time.vsql'
+	for _ in 0 .. 20 {
+		if os.exists(file_name) {
+			os.rm(file_name)!
+		}
+		mut waits := []thread !{}
+		for i in 0 .. 8 {
+			waits << spawn fn (file_name string, i int) ! {
+				mut db := open(file_name)!
+				defer {
+					db.close()
+				}
+				db.query('CREATE TABLE t${i} (x INT)')!
+			}(file_name, i)
+		}
+		for w in waits {
+			w.wait()!
+		}
+	}
+	os.rm(file_name)!
+}
+
+// A connection that cannot create a new file must release the exclusive
+// session lock, so that a different connection can create the file.
+fn test_open_new_file_fails() ! {
+	file_name := 'test_open_new_file_fails.vsql'
+	if os.exists(file_name) {
+		os.rm(file_name)!
+	}
+	arm_fault('create_file', 1)!
+	mut got := ''
+	open(file_name) or { got = '${sqlstate_from_int(err.code())} ${err.msg()}' }
+	assert got == '58030 create_file failed (fault injected by test)'
+	assert !os.exists(file_name)
+
+	mut db := open(file_name)!
+	db.query('CREATE TABLE t (x INT)')!
+	db.close()
+	os.rm(file_name)!
+}
+
 fn test_open_during_statement() ! {
 	// A statement of a connection opens a new connection. vsql makes the
 	// closures of the new connection in the frame of that statement (see

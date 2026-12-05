@@ -57,6 +57,18 @@ fn session_lock(path string) !SessionLock {
 	return l
 }
 
+// session_lock_exclusive waits for an exclusive lock on the session file. A
+// connection holds it while it creates a new database file (see
+// create_database).
+fn session_lock_exclusive(path string) !SessionLock {
+	mut l := SessionLock{
+		path: path
+	}
+	lock_path_file(mut l.file, path, C.LOCK_EX)!
+
+	return l
+}
+
 // try_exclusive returns true if it changed the lock to an exclusive lock. Use
 // shared() to change it back.
 fn (mut l SessionLock) try_exclusive() !bool {

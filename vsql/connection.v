@@ -326,25 +326,54 @@ fn open_database_named(path string, catalog_name string, connection_options Conn
 	// The files are checked before vsql creates a new file.
 	mut options := connection_options
 	options.files = check_file_aliases(options.files)!
-	mut init_schema := false
 
-	// If the file does not exist, vsql makes a new file, and then opens it.
+	// If the file does not exist, vsql makes a new file. A different
+	// connection can make it at the same time. Thus the exclusive session lock
+	// makes sure that only one connection makes it, and that no connection
+	// opens it before it has the PUBLIC schema.
 	if !os.exists(path) && path != ':memory:' {
 		check_page_size(options.page_size)!
-		// If a log of a deleted file stays, vsql must not copy it into this
-		// file.
-		os.rm(wal_path(path)) or {}
-		init_database_file(path, options.page_size)!
-		init_schema = true
+		mut session := session_lock_exclusive(session_path(path))!
+		if !os.exists(path) {
+			return create_database(path, catalog_name, options, session)
+		}
+
+		// A different connection made the file while this one waited.
+		session.close()
 	}
 
-	mut conn := open_connection(path, catalog_name, options)!
-	if init_schema {
-		// The file is kept, but the connection must release its session lock.
-		conn.query('CREATE SCHEMA public') or {
-			conn.close()
-			return err
+	return open_connection(path, catalog_name, options, none)
+}
+
+// create_database makes a new database file, and opens it. The connection
+// has the exclusive session lock (session) while it creates the PUBLIC
+// schema. Then the lock becomes shared, and the connections that wait for it
+// can open the file.
+fn create_database(path string, catalog_name string, options ConnectionOptions, session SessionLock) !&Connection {
+	// The connection gets the session lock when it opens. Before that, an
+	// error must release the lock.
+	mut held := session
+	mut kept := false
+	defer {
+		if !kept {
+			held.close()
 		}
+	}
+
+	// If a log of a deleted file stays, vsql must not copy it into this file.
+	os.rm(wal_path(path)) or {}
+	init_database_file(path, options.page_size)!
+
+	kept = true
+	mut conn := open_connection(path, catalog_name, options, session)!
+
+	// The file is kept, but the connection must release its session lock.
+	conn.query('CREATE SCHEMA public') or {
+		conn.close()
+		return err
+	}
+	for _, mut catalog in conn.catalogs {
+		catalog.storage.session.shared()!
 	}
 
 	return conn
@@ -372,7 +401,10 @@ pub fn catalog_name_from_path(path string) string {
 // - No statement that executes.
 //
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 13, 13.f, 13.g, 13.j, 13.k and 13.m
-fn open_connection(path string, catalog_name string, options ConnectionOptions) !&Connection {
+//
+// session is the session lock of a new file, see create_database. If it is
+// none, the connection gets a shared session lock.
+fn open_connection(path string, catalog_name string, options ConnectionOptions, session ?SessionLock) !&Connection {
 	mut conn := &Connection{
 		files:                   options.files
 		current_catalog:         catalog_name
@@ -392,6 +424,7 @@ fn open_connection(path string, catalog_name string, options ConnectionOptions) 
 		catalog_name: catalog_name
 		path:         path
 		options:      options
+		session:      session
 	}
 	conn.keep(mut work) or {
 		conn.close()
@@ -413,6 +446,8 @@ struct KeptWork {
 	catalog_name string
 	path         string
 	options      ConnectionOptions
+	// session is the session lock of a new file, see open_connection.
+	session ?SessionLock
 mut:
 	conn &Connection = unsafe { nil }
 	ran  bool
@@ -458,7 +493,7 @@ fn (mut work KeptWork) run() ! {
 		register_operators(mut conn)
 	}
 
-	conn.add_catalog_now(work.catalog_name, work.path, work.options)!
+	conn.add_catalog_now(work.catalog_name, work.path, work.options, work.session)!
 }
 
 // register_postgresql registers the functions and tables that PostgreSQL
@@ -533,7 +568,7 @@ pub fn (mut conn Connection) add_catalog(catalog_name string, path string, optio
 	conn.keep(mut work)!
 }
 
-fn (mut conn Connection) add_catalog_now(catalog_name string, path string, options ConnectionOptions) ! {
+fn (mut conn Connection) add_catalog_now(catalog_name string, path string, options ConnectionOptions, session ?SessionLock) ! {
 	if catalog_name in conn.catalogs {
 		return sqlstate_42p04(catalog_name)
 	}
@@ -559,7 +594,7 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 	catalog.storage.catalog = catalog
 
 	if path != ':memory:' {
-		catalog.storage.session = session_lock(session_path(path))!
+		catalog.storage.session = session or { session_lock(session_path(path))! }
 		catalog.storage.cache_size = options.cache_size
 		catalog.storage.isolation = IsolationLock{
 			path: isolation_path(path)

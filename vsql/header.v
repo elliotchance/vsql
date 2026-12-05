@@ -118,6 +118,7 @@ fn (h Header) is_writable() bool {
 }
 
 fn init_database_file(path string, page_size int) ! {
+	fault_point('create_file')!
 	header := new_header(page_size)
 
 	mut tmpf := os.create(path) or { return sqlstate_58030('cannot create file ${path}: ${err}') }

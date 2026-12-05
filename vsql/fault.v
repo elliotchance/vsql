@@ -17,6 +17,7 @@ module vsql
 // - constraint_index: a new table does not get the indexes of its constraints,
 //   like a table from before indexes (see build_constraint_indexes). This
 //   fault does not cause an error.
+// - create_file: vsql does not create a new database file.
 // - empty_leaf: vsql keeps a leaf page without objects in the B-tree, like
 //   vsql before v1.7.18 (see Btree.store_leaf). This fault does not cause an
 //   error.
@@ -49,10 +50,10 @@ module vsql
 // - wal_write: vsql does not write a statement to the write-ahead log, before
 //   the commit.
 // - write_version: the file needs a newer version of vsql to change it.
-const fault_names = ['accept', 'checkpoint', 'constraint_index', 'empty_leaf', 'isolation_end',
-	'isolation_lock', 'isolation_start', 'lock', 'lock_shared', 'open', 'read_header', 'read_page',
-	'recover', 'remove_log', 'session_shared', 'wal_bad_header', 'wal_bad_magic', 'wal_corrupt_frame',
-	'wal_torn_frame', 'wal_unknown_frame', 'wal_write', 'write_version']
+const fault_names = ['accept', 'checkpoint', 'constraint_index', 'create_file', 'empty_leaf',
+	'isolation_end', 'isolation_lock', 'isolation_start', 'lock', 'lock_shared', 'open', 'read_header',
+	'read_page', 'recover', 'remove_log', 'session_shared', 'wal_bad_header', 'wal_bad_magic',
+	'wal_corrupt_frame', 'wal_torn_frame', 'wal_unknown_frame', 'wal_write', 'write_version']
 
 struct FaultPoints {
 mut:

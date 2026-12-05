@@ -213,6 +213,18 @@ of ``BINARY_TO_BASE64``.
 :doc:`sql-flagging`)."
 	},
 	FunctionDoc{
+		name:              'BASE_TO_INTEGER'
+		category:          'Number Base'
+		short_description: 'Read an integer in a radix from 2 to 36'
+		long_description:  "Reads the digits of a number in the radix (in upper or lower case), with an
+optional ``-`` in front. A digit that isn't in the radix (including spaces or a
+prefix such as ``0x``), or no digits, is a ``22018`` error. A number that
+doesn't fit in a ``BIGINT`` is a ``22003`` error.
+
+``BASE_TO_INTEGER`` is a vsql extension flagged by ``V403-19`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'BINARY_TO_BASE64'
 		category:          'String'
 		short_description: 'Convert a binary string to base64 text'
@@ -1136,6 +1148,15 @@ an odd number of digits or spaces, is a ``22018`` error. It's the opposite of
 :doc:`sql-flagging`)."
 	},
 	FunctionDoc{
+		name:              'HEX_TO_INTEGER'
+		category:          'Number Base'
+		short_description: 'Read a hexadecimal integer'
+		long_description:  'The same as ``BASE_TO_INTEGER(text, 16)``.
+
+``HEX_TO_INTEGER`` is a vsql extension flagged by ``V403-21`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
 		name:              'IF'
 		category:          'Conditional'
 		short_description: 'One value if a condition is true, otherwise another'
@@ -1171,6 +1192,25 @@ case mappings, so it can also be truncated with a ``01004`` warning.
 
 ``INITCAP`` is a vsql extension flagged by ``V404-04`` (see
 :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'INTEGER_TO_BASE'
+		category:          'Number Base'
+		short_description: 'Write an integer in a radix from 2 to 36'
+		long_description:  'Writes the number with the upper case digits of the radix, without leading
+zeros.
+
+``INTEGER_TO_BASE`` is a vsql extension flagged by ``V403-18`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'INTEGER_TO_HEX'
+		category:          'Number Base'
+		short_description: 'Write an integer in hexadecimal'
+		long_description:  'The same as ``INTEGER_TO_BASE(number, 16)``.
+
+``INTEGER_TO_HEX`` is a vsql extension flagged by ``V403-20`` (see
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'JSON'

@@ -1625,9 +1625,9 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 	//
 	// - ANY_VALUE and COUNT accept a value of all types. COUNT counts only the
 	//   values that are not NULL (GR 7.d.i).
-	// - MAX and MIN are for all types, but compile rejects a large object,
-	//   because it cannot be an operand of an ordering operation (SR 7.d, see
-	//   check_ordering_operand).
+	// - MAX and MIN are for all types except a large object, because it cannot
+	//   be an operand of an ordering operation (SR 7.d). Compile rejects it
+	//   before it finds the function (see check_ordering_operand).
 	// - SUM and AVG accept a number or an interval (SR 7.g.i).
 	// - STDDEV_POP, STDDEV_SAMP, VAR_POP and VAR_SAMP accept a number (SR 7.h).
 	// - EVERY, ANY and SOME accept a BOOLEAN (SR 7.e).
@@ -1644,7 +1644,10 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 	$for typ in SQLType.values {
 		if typ.value !in [SQLType.is_character, .is_binary] {
 			arg := Type{typ.value, 0, 0, false, false}
-			mut names := ['ANY_VALUE', 'COUNT', 'MAX', 'MIN']
+			mut names := ['ANY_VALUE', 'COUNT']
+			if typ.value !in [SQLType.is_clob, .is_blob] {
+				names << ['MAX', 'MIN']
+			}
 			if typ.value.is_number() {
 				names << ['AVG', 'SUM', 'STDDEV_POP', 'STDDEV_SAMP', 'VAR_POP', 'VAR_SAMP', 'PRODUCT',
 					'MEDIAN']

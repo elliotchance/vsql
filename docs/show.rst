@@ -68,6 +68,12 @@ overload of a function is a different row. A function that's part of the
 grammar (such as ``SUBSTRING``) is only its name. It's a query of
 ``VSQL.FUNCTIONS`` and ``VSQL.FUNCTION_PARAMETERS`` (see :doc:`vsql-schema`).
 
+Some functions are part of the grammar but also have parameters. Their
+prototype is written as you call them, with the optional parts in brackets:
+``POSITION`` has ``IN`` between its parameters, ``POSITION`` (of character
+strings), ``CHAR_LENGTH`` and ``CHARACTER_LENGTH`` can have ``USING``, and
+``COUNT(*)`` is its own row.
+
 ``LIKE`` only matches the name of the function, not the rest of the prototype.
 ``SHOW FUNCTIONS`` can't have ``IN``, because a function isn't in a schema.
 
@@ -82,6 +88,11 @@ It's flagged as ``V007-01``, and ``LIKE`` as ``V007-02``.
 
    SHOW FUNCTIONS LIKE 'substring';
    -- PROTOTYPE: SUBSTRING
+
+   SHOW FUNCTIONS LIKE 'position';
+   -- PROTOTYPE: POSITION(BINARY LARGE OBJECT IN BINARY LARGE OBJECT) RETURNS INTEGER
+   -- ...
+   -- PROTOTYPE: POSITION(CHARACTER VARYING IN CHARACTER VARYING [ USING { CHARACTERS | OCTETS } ]) RETURNS INTEGER
 
 SHOW SCHEMAS
 ------------

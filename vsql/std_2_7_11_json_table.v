@@ -448,6 +448,12 @@ struct JsonTableOperation {
 	on_error JsonTableErrorBehavior
 mut:
 	conn &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &JsonTableOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 // json_table_plan plans a JSON_TABLE in FROM, which must have a correlation
@@ -484,7 +490,7 @@ fn new_json_table_operation(table JsonTable, tables map[string]&Table, params ma
 		return sqlstate_42601('an aggregate function cannot be used in JSON_TABLE')
 	}
 
-	return &JsonTableOperation{table, params, result, common, root, on_error, conn}
+	return &JsonTableOperation{table, params, result, common, root, on_error, conn, StepStats{}}
 }
 
 // compile_json_table_node compiles a <JSON table columns clause> and its

@@ -253,6 +253,12 @@ mut:
 	// last_vacuum_analyze are the rows of VSQL.LAST_VACUUM_ANALYZE, from the
 	// last VACUUM ANALYZE of this connection (see VacuumStatement.analyze).
 	last_vacuum_analyze [][]Value
+	// last_explain is the plan of the last statement that planned a query (or
+	// of the last EXPLAIN statement or EXPLAIN() call), see set_last_explain.
+	// Each statement clears it when it starts, and moves it to shown_explain,
+	// which VSQL.LAST_EXPLAIN shows while the statement runs.
+	last_explain  ?LastExplain
+	shown_explain ?LastExplain
 	// diagnostics is the diagnostics area of the last statement of this
 	// connection. vsql keeps statement_diagnostics while a statement runs,
 	// until it replaces diagnostics (see begin_diagnostics).
@@ -262,9 +268,6 @@ mut:
 	// if a cancel asked it to stop (statement_canceled), see cancel. Other
 	// threads change it, so vsql uses only atomic operations on it.
 	cancel_state &stdatomic.AtomicVal[u32] = stdatomic.new_atomic[u32](statement_idle)
-	// counters count the work of the statement that runs now, or of the last
-	// one (see Connection.counters).
-	counters StatementCounters
 pub mut:
 	// condition_area_limit is the most warnings that the current
 	// SQL-transaction keeps. DIAGNOSTICS SIZE sets it (see

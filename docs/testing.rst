@@ -535,9 +535,9 @@ ignored comment line you can prefix the line with ``-- #`` and a space:
    -- COL1: 3
 
 A line that comes from a directive, and not from the statement, starts with
-``-- #`` and the name of the directive, without a space: ``#counters``,
-``#flags``, ``#out`` and ``#params`` (see `Directive: counters`_,
-`Directive: flags`_, `Directive: out`_ and `Directive: params`_). The rest of
+``-- #`` and the name of the directive, without a space: ``#flags``, ``#out``
+and ``#params`` (see `Directive: flags`_, `Directive: out`_ and
+`Directive: params`_). The rest of
 the line is the output of that directive, which has its own format. This
 separates them from the rows, because a row starts with the name of a column,
 and a column can have any name.
@@ -828,31 +828,6 @@ the database of the default connection, so a statement before the first
 ``connection`` directive before the first statement of the test. The test
 runner doesn't check this. The default connection has no name, so its output
 has no prefix.
-
-Directive: counters
-^^^^^^^^^^^^^^^^^^^
-
-Use the ``/* counters */`` directive to include the counters of the work of
-each statement after its rows. vsql always counts the work of a statement (see
-``Connection.counters()`` in :doc:`v-api`), and the directive only shows the
-counters. A counter that is zero isn't shown:
-
-- ``rows_read``: rows read from tables without a key.
-- ``key_rows_read``: rows read with a ``PRIMARY KEY`` or an index.
-- ``join_pairs``: pairs of rows that a join evaluated its condition for.
-- ``filtered_rows`` and ``kept_rows``: rows that a ``WHERE`` evaluated, and the
-  ones that it kept.
-- ``sorted_rows``: rows that an ``ORDER BY`` sorted.
-
-This is useful to test that the planner does less work (such as for a join or a
-``FETCH FIRST``), which the result doesn't show:
-
-.. code-block:: sql
-
-   /* counters */
-   SELECT * FROM t WHERE x > 1;
-   -- X: 2
-   -- #counters rows_read=2 filtered_rows=2 kept_rows=1
 
 Directive: create_catalog
 ^^^^^^^^^^^^^^^^^^^^^^^^^

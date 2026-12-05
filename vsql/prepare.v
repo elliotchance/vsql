@@ -98,7 +98,13 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 		}
 	}
 	if outermost {
-		c.counters = StatementCounters{}
+		c.shown_explain = c.last_explain
+		c.last_explain = none
+	}
+	defer {
+		if outermost {
+			c.shown_explain = none
+		}
 	}
 
 	// The statement replaces the diagnostics area when it finishes (see
@@ -107,6 +113,13 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	c.set_command_function(p)
 	result := p.query_frame(params) or {
 		c.end_diagnostics(0, err)
+		if outermost {
+			if mut last := c.last_explain {
+				last.error_code = sqlstate_from_int(err.code())
+				last.error_message = err.msg()
+				c.last_explain = last
+			}
+		}
 		return err
 	}
 	c.end_diagnostics(result.row_count(), none)

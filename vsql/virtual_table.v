@@ -95,6 +95,12 @@ struct VirtualTableOperation {
 	table      VirtualTable
 mut:
 	conn &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &VirtualTableOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn (o VirtualTableOperation) str() string {

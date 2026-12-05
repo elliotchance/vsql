@@ -284,6 +284,9 @@ pub mut:
 	warnings []IError
 	// warning_count is the number of warnings that the connection ever added.
 	warning_count u64
+	// statement_number increases for each statement that runs, see
+	// DecorrelatedExists.
+	statement_number u64
 	// plan_cache keeps the plans of queries, see PlanCache.
 	plan_cache PlanCache
 	// more_conditions is true if vsql dropped a warning from warnings since the

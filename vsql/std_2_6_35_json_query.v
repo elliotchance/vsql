@@ -50,7 +50,7 @@ fn (e JsonQuery) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 6.35, <JSON query>, Syntax Rules, 1, 2, 3, 4, 5, 6 and 7
 // ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Syntax Rules, 1, 2 and 3
-// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.g
+// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.h
 fn (e JsonQuery) compile(mut c Compiler) !CompileResult {
 	common := e.common.compile(mut c, 'JSON_QUERY')!
 	to := e.returning or {

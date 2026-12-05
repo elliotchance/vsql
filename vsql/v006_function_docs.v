@@ -1205,6 +1205,28 @@ change this, and each is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or
 gives the values of its variables. See :doc:`json` for the paths."
 	},
 	FunctionDoc{
+		name:              'JSON_SCALAR'
+		category:          'JSON'
+		short_description: 'Make a JSON scalar from a value'
+		long_description:  "Makes a ``JSON`` that is one scalar. A character string is a JSON string, and
+isn't parsed as JSON text (use ``JSON`` for that). A number keeps its digits
+and its scale, and a ``REAL``, a ``DOUBLE PRECISION`` or a number with an
+exponent is approximate. A datetime is a string with its ISO 8601 value, as in
+``JSON_ARRAY``. ``JSON_SCALAR(NULL)`` is ``NULL``, not the JSON ``null``."
+	},
+	FunctionDoc{
+		name:              'JSON_SERIALIZE'
+		category:          'JSON'
+		short_description: 'JSON text of a JSON value'
+		long_description:  "The JSON text of a ``JSON``, without any white space. The members of an object
+are in the order of the text that made them. ``RETURNING`` is the character
+string type of the text. Text that is longer than this type is a ``22001``
+error. ``JSON_SERIALIZE(NULL)`` is ``NULL``, but the JSON ``null`` is the text
+``null``.
+
+The value must be a ``JSON``. A binary string can't be the result yet."
+	},
+	FunctionDoc{
 		name:              'JSON_TABLE'
 		category:          'JSON'
 		short_description: 'A table of the items that an SQL/JSON path finds'

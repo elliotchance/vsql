@@ -593,7 +593,7 @@
 9.16/SR/1.e              implemented  vsql/compiler.v tests/std_2_11_9_check_constraint.sql
 9.16/SR/1.f              implemented  vsql/std_2_6_15_greatest_or_least_function.v tests/std_2_6_15_greatest_or_least.sql
 9.16/SR/1.g              implemented  vsql/std_2_6_28_json_value_function.v tests/std_2_6_28_json_value_function.sql
-9.16/SR/1.h              n/a          - - JSON data type (T801)
+9.16/SR/1.h              implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 9.16/SR/1.i              implemented  vsql/std_2_6_42_datetime_value_expression.v tests/std_2_6_42_at_local.sql
 9.16/SR/1.j              implemented  vsql/compiler.v tests/std_2_11_9_check_constraint.sql
 9.16/SR/1.k              implemented  vsql/std_2_6_44_interval_value_expression.v tests/std_2_6_44_interval_value_expression.sql
@@ -607,7 +607,7 @@
 9.16/SR/1.s              n/a          - - system-versioned tables (T180)
 9.16/SR/1.t              n/a          - - TABLESAMPLE (T613)
 9.16/SR/1.u              n/a          - - JSON data type (T801)
-9.16/SR/1.v              n/a          - - JSON data type (T801)
+9.16/SR/1.v              implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
 9.16/SR/1.w              implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 9.16/SR/1.x              n/a          - - row pattern recognition (R010)
 9.16/SR/1.y              definition   - -

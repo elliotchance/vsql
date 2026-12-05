@@ -1873,29 +1873,29 @@
 6.36/CR/5                n/a          - - a single-quoted key is T863 (#1228)
 6.36/CR/6                missing      - - T861 (#1226)
 # 6.37, <JSON serialize>
-6.37                     n/a          - - JSON data type (T801)
-6.37/SR/1                n/a          - - JSON data type (T801)
-6.37/SR/2                n/a          - - JSON data type (T801)
-6.37/SR/3                n/a          - - JSON data type (T801)
-6.37/SR/4                n/a          - - JSON data type (T801)
-6.37/GR/1                n/a          - - JSON data type (T801)
-6.37/GR/2                n/a          - - JSON data type (T801)
-6.37/GR/3                n/a          - - JSON data type (T801)
-6.37/GR/3.a              n/a          - - JSON data type (T801)
-6.37/GR/3.b              n/a          - - JSON data type (T801)
-6.37/CR/1                n/a          - - JSON data type (T801)
-6.37/CR/2                n/a          - - JSON data type (T801)
+6.37                     implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/SR/1                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/SR/2                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/SR/3                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/SR/4                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/GR/1                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/GR/2                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/GR/3                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/GR/3.a              implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/GR/3.b              implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/CR/1                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.37/CR/2                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
 # 6.38, <JSON value expression>
-6.38                     n/a          - - JSON (T811)
-6.38/SR/1                n/a          - - JSON (T811)
-6.38/SR/2                n/a          - - JSON (T811)
-6.38/GR/1                n/a          - - JSON (T811)
-6.38/CR/1                n/a          - - JSON (T811)
+6.38                     implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.38/SR/1                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.38/SR/2                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.38/GR/1                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
+6.38/CR/1                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_37_json_serialize.sql
 # 6.39, <JSON typed value function>
-6.39                     n/a          - - JSON data type (T801)
-6.39/SR/1                n/a          - - JSON data type (T801)
-6.39/GR/1                n/a          - - JSON data type (T801)
-6.39/CR/1                n/a          - - JSON data type (T801)
+6.39                     implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_41_json_scalar.sql
+6.39/SR/1                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_41_json_scalar.sql
+6.39/GR/1                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_41_json_scalar.sql
+6.39/CR/1                implemented  vsql/std_2_6_37_json_serialize.v tests/std_2_6_41_json_scalar.sql
 # 6.40, <JSON parse>
 6.40                     implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/SR/1                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
@@ -1912,14 +1912,14 @@
 6.40/CR/2                n/a          - - Enhanced JSON data type (T802)
 6.40/CR/3                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_10_12_json_input_expression.sql
 # 6.41, <JSON scalar>
-6.41                     n/a          - - JSON data type (T801)
-6.41/SR/1                n/a          - - JSON data type (T801)
-6.41/SR/2                n/a          - - JSON data type (T801)
-6.41/GR/1                n/a          - - JSON data type (T801)
+6.41                     implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql
+6.41/SR/1                implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql
+6.41/SR/2                implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql
+6.41/GR/1                implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql
 6.41/GR/2                container    - -
-6.41/GR/2.a              n/a          - - JSON data type (T801)
-6.41/GR/2.b              n/a          - - JSON data type (T801)
-6.41/CR/1                n/a          - - JSON data type (T801)
+6.41/GR/2.a              implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql
+6.41/GR/2.b              deviates     vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql a datetime is a string with its ISO 8601 value, because a JSON value cannot have a datetime yet (#2135)
+6.41/CR/1                implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql
 # 6.42, <datetime value expression>
 6.42                     implemented  vsql/std_2_6_42_datetime_value_expression.v tests/std_2_6_43_date_time_value_function.sql
 6.42/SR/1                implemented  vsql/std_2_6_42_datetime_value_expression.v,vsql/std_2_6_44_interval_value_expression.v,vsql/std_2_6_30_numeric_value_expression.v tests/std_2_6_42_at_local.sql,tests/std_2_6_42_datetime_arithmetic.sql,tests/std_2_6_42_datetime_value_function_arithmetic.sql

@@ -626,7 +626,7 @@ fn (mut o JsonTableOperation) execute(_ []Row) ![]Row {
 	if input.context.is_null {
 		return []Row{}
 	}
-	items := eval_json_path(o.table.common.path, input) or {
+	items := eval_json_path(mut o.conn, o.table.common.path, input) or {
 		if o.on_error == .is_error {
 			return err
 		}
@@ -698,7 +698,9 @@ fn (mut o JsonTableOperation) children_rows(node JsonTableNode, item []u8, data 
 	mut rows := [][]Value{}
 	for child in node.children {
 		items := child.path.eval(JsonPathEnv{
-			root: item
+			root:  item
+			conn:  o.conn
+			state: &JsonPathState{}
 		}) or {
 			if o.on_error == .is_error {
 				return err

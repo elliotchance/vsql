@@ -204,3 +204,9 @@ EXPLAIN SELECT * FROM t WHERE JSON_QUERY(j, 'lax $[$X]' PASSING x AS x RETURNING
 -- EXPLAIN: TABLE ":memory:".PUBLIC.T (J JSON, X INTEGER)
 -- EXPLAIN: WHERE JSON_QUERY(J, 'lax $[$X]' PASSING X AS X RETURNING JSON WITH CONDITIONAL ARRAY WRAPPER EMPTY ARRAY ON EMPTY ERROR ON ERROR) IS NULL OR JSON_QUERY(J, 'lax $' WITHOUT ARRAY WRAPPER KEEP QUOTES EMPTY OBJECT ON ERROR) IS NULL
 -- EXPLAIN: EXPR (":memory:".PUBLIC.T.J JSON, ":memory:".PUBLIC.T.X INTEGER)
+
+-- # vsql can't know which member of an object it finds when more than one
+-- # member has the key, so JSON_QUERY is possibly non-deterministic (9.16,
+-- # Syntax Rules, 1.h). It can't be in a CHECK constraint.
+CREATE TABLE c (j JSON CHECK (JSON_QUERY(j, 'lax $.a') IS NOT NULL));
+-- error 42601: syntax error: JSON_QUERY cannot be used in a CHECK constraint

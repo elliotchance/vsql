@@ -591,6 +591,7 @@ fn (stmt QueryExpression) execute(mut conn Connection, params map[string]Value, 
 	}
 
 	mut plan := create_plan(stmt, params, mut conn)!
+	conn.set_last_explain(plan)
 
 	rows := plan.execute([]Row{})!
 
@@ -604,6 +605,7 @@ fn (stmt QueryExpression) explain(mut conn Connection, params map[string]Value, 
 	}
 
 	mut plan := create_plan(stmt, params, mut conn)!
+	conn.set_last_explain(plan)
 
 	return plan.explain(elapsed_parse)
 }
@@ -617,10 +619,16 @@ struct OrderOperation {
 	result_columns map[string][]ValueExpression
 mut:
 	conn &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &OrderOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn new_order_operation(order []SortSpecification, params map[string]Value, conn &Connection, columns Columns, tables map[string]&Table, result_columns map[string][]ValueExpression) &OrderOperation {
-	return &OrderOperation{order, params, columns, tables, result_columns, conn}
+	return &OrderOperation{order, params, columns, tables, result_columns, conn, StepStats{}}
 }
 
 // set_result_columns sets the columns of the result that a name in an ORDER BY
@@ -670,8 +678,6 @@ fn (o &OrderOperation) columns() Columns {
 }
 
 fn (mut o OrderOperation) execute(rows []Row) ![]Row {
-	o.conn.counters.sorted_rows += u64(rows.len)
-
 	// One row does not need a sort, so vsql does not evaluate its sort keys.
 	if rows.len < 2 {
 		return rows
@@ -805,6 +811,12 @@ mut:
 	order          []SortSpecification
 	tables         map[string]&Table
 	result_columns map[string][]ValueExpression
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &LimitOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn new_limit_operation(fetch ?FetchFirstClause, offset ?ValueSpecification, params map[string]Value, mut conn Connection, columns Columns) &LimitOperation {
@@ -1021,6 +1033,12 @@ mut:
 	conn  &Connection
 	left  Plan
 	right Plan
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &SetOperationOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn new_set_operation_operation(op SetOperation, left Plan, right Plan, mut conn Connection) !&SetOperationOperation {
@@ -1057,7 +1075,7 @@ fn new_set_operation_operation(op SetOperation, left Plan, right Plan, mut conn 
 		}
 	}
 
-	return &SetOperationOperation{op.op, op.all, columns, conn, left, right}
+	return &SetOperationOperation{op.op, op.all, columns, conn, left, right, StepStats{}}
 }
 
 fn (o &SetOperationOperation) str() string {
@@ -1085,8 +1103,8 @@ fn (o &SetOperationOperation) columns() Columns {
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 3.b
 fn (mut o SetOperationOperation) execute(_ []Row) ![]Row {
-	left := o.values(o.left.execute([]Row{})!, o.left.columns())!
-	right := o.values(o.right.execute([]Row{})!, o.right.columns())!
+	left := o.values(o.left.execute_nested(mut o.stats)!, o.left.columns())!
+	right := o.values(o.right.execute_nested(mut o.stats)!, o.right.columns())!
 
 	mut kept := RowSet{}
 	if o.op == 'UNION' {
@@ -1228,7 +1246,7 @@ fn working_table_plan(query &RecursiveQuery, mut conn Connection) !Plan {
 	conn.recursive_reads++
 
 	return Plan{
-		operations: [&WorkingTableOperation{voidptr(query), state.columns, conn}]
+		operations: [&WorkingTableOperation{voidptr(query), state.columns, conn, StepStats{}}]
 	}
 }
 
@@ -1347,7 +1365,7 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 		}
 		n++
 	}
-	plan.operations << &RecursiveUnionOperation{members, 0, conn}
+	plan.operations << &RecursiveUnionOperation{members, 0, conn, StepStats{}}
 
 	return plan
 }
@@ -1530,6 +1548,12 @@ struct WorkingTableOperation {
 	columns Columns
 mut:
 	conn &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &WorkingTableOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn (o &WorkingTableOperation) str() string {
@@ -1570,6 +1594,12 @@ mut:
 	members []RecursiveMember
 	target  int
 	conn    &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &RecursiveUnionOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn (o &RecursiveUnionOperation) str() string {
@@ -1604,7 +1634,7 @@ fn (mut o RecursiveUnionOperation) execute(_ []Row) ![]Row {
 	mut iterations := [][]Row{len: o.members.len}
 	for i, mut member in o.members {
 		if member.has_anchor {
-			iterations[i] = o.add_rows(i, mut kept[i], member.anchor.execute([]Row{})!,
+			iterations[i] = o.add_rows(i, mut kept[i], member.anchor.execute_nested(mut o.stats)!,
 				member.anchor.columns())!
 		}
 	}
@@ -1617,7 +1647,7 @@ fn (mut o RecursiveUnionOperation) execute(_ []Row) ![]Row {
 			}
 		}
 		for i, mut member in o.members {
-			iterations[i] = o.add_rows(i, mut kept[i], member.recursive.execute([]Row{})!,
+			iterations[i] = o.add_rows(i, mut kept[i], member.recursive.execute_nested(mut o.stats)!,
 				member.recursive.columns())!
 		}
 	}

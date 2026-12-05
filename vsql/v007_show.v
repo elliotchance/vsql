@@ -133,6 +133,10 @@ const show_queries = {
 // query in it (see QueryExpression.show).
 fn (mut p Parser) show_statement() !Stmt {
 	p.expect(token_show)!
+	if p.pos < p.tokens.len && p.tokens[p.pos].is_word(p.text, 'EXPLAIN') {
+		p.pos++
+		return p.show_explain()
+	}
 	// The subcommand is a word in any case, such as "tables" for TABLES.
 	mut show := ShowQuery{}
 	for name, query in show_queries {
@@ -196,6 +200,21 @@ fn (mut p Parser) show_statement() !Stmt {
 	}
 	text += ' ORDER BY ${show.column}'
 	query := parse_tokens(tokenize(text)!, text)! as QueryExpression
+
+	return QueryExpression{
+		...query
+		show: true
+	}
+}
+
+// show_explain_query is the query of SHOW EXPLAIN (V012-01). It has the steps
+// of the plan of the statement before it, and what happened when they ran
+// (see LastExplain). It has no options.
+const show_explain_query = 'SELECT step, description, actual_rows, actual_loops, actual_time_ms FROM vsql.last_explain ORDER BY step'
+
+fn (mut p Parser) show_explain() !Stmt {
+	p.flag(vsql_show_explain)
+	query := parse_tokens(tokenize(show_explain_query)!, show_explain_query)! as QueryExpression
 
 	return QueryExpression{
 		...query

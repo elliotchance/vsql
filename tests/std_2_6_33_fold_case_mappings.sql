@@ -15,7 +15,7 @@ VALUES CHARACTER_LENGTH(LOWER(CAST('İ' AS VARCHAR(2))));
 VALUES UPPER('hello ñandú');
 VALUES LOWER('HELLO ÑANDÚ');
 -- COL1: FFI
--- COL1: 3
+-- COL1: 2
 -- COL1: 2
 -- COL1: HELLO ÑANDÚ
 -- COL1: hello ñandú

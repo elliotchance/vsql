@@ -83,8 +83,8 @@ fn (e Concatenation) compile(mut c Compiler) !CompileResult {
 					return new_null_value(.is_varchar).with_type(typ)
 				}
 
-				return new_varchar_value(limit_concatenation(left.string_value() +
-					right.string_value(), typ)!).with_type(typ)
+				return new_varchar_value(limit_concatenation(concatenate_strings(left.string_value(),
+					right.string_value()), typ)!).with_type(typ)
 			}
 
 			return sqlstate_42883('operator does not exist: ${left.typ.typ} || ${right.typ.typ}')
@@ -142,6 +142,19 @@ fn character_limit(typ Type) int {
 	}
 
 	return max_character_length
+}
+
+// concatenate_strings returns s1 followed by s2. If s1 and s2 are both in NFC,
+// the result is also in NFC. If not, vsql does not change the result.
+//
+// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 2.b.ii.1 and 2.b.ii.2
+fn concatenate_strings(s1 string, s2 string) string {
+	s := s1 + s2
+	if is_normalized_nfc(s1) && is_normalized_nfc(s2) {
+		return normalize_nfc(s)
+	}
+
+	return s
 }
 
 // limit_concatenation returns the result of a concatenation of type typ that is

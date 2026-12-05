@@ -125,6 +125,15 @@ more than one member with the same key, and they're all kept:
   VALUES JSON('{"b": 1, "a": 2, "b": 3}');
   -- COL1: {"b":1,"a":2,"b":3}
 
+``WITH UNIQUE KEYS`` (Feature T802) makes two members with the same key a
+``22037`` error, in any object of the text. ``KEYS`` is optional, and
+``WITHOUT UNIQUE KEYS`` is the default:
+
+.. code-block:: sql
+
+  VALUES JSON('{"b": 1, "a": 2, "b": 3}' WITH UNIQUE KEYS);
+  -- error 22037: non-unique keys in a JSON object: b
+
 Limits
 ^^^^^^
 
@@ -190,8 +199,7 @@ SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
     - The keys of an object should be unique, but what a program does with a
       duplicate is unpredictable.
     - Duplicate keys are allowed, and each implementation decides whether to
-      keep them. vsql keeps all of them. ``WITH UNIQUE KEYS`` (which vsql
-      doesn't support yet) rejects them.
+      keep them. vsql keeps all of them. ``WITH UNIQUE KEYS`` rejects them.
 
   * - Order of members
     - An object has no order.
@@ -314,6 +322,18 @@ The key is any character string expression, and a ``NULL`` key is a ``22004``
 error. The members are in the order of the arguments, and a key can be in more
 than one member, as in `Objects`_.
 
+``WITH UNIQUE KEYS`` after the members (and their ``ON NULL``) makes two
+members with the same key a ``22030`` error, also when ``ABSENT ON NULL``
+removes one of them (Feature T830). The text of a value with ``FORMAT JSON`` is
+parsed with ``WITH UNIQUE KEYS`` too, so a duplicate key in it is a ``22037``
+error. A ``JSON`` value isn't parsed, so it isn't checked. ``KEYS`` is
+optional, and ``WITHOUT UNIQUE KEYS`` is the default:
+
+.. code-block:: sql
+
+  VALUES JSON_OBJECT('a' VALUE 1, 'a' VALUE 2 WITH UNIQUE KEYS);
+  -- error 22030: duplicate JSON object key value: a
+
 The first ``:`` after the key is always the separator, also with no space
 after it. Thus, ``'a' :x`` has the column ``x`` as its value. A host parameter
 (in an SQL-client module or embedded SQL) needs its own ``:``, as in
@@ -375,8 +395,9 @@ JSON_OBJECTAGG
   -- COL1: {"pen":2,"cup":5}
 
 The members are in the order of the rows, which is up to the implementation,
-and a key can be in more than one member. A ``NULL`` key is a ``22004`` error.
-With no rows, the result is ``NULL``. It can have a ``FILTER``.
+and a key can be in more than one member, unless there's ``WITH UNIQUE KEYS``
+(as for ``JSON_OBJECT``). A ``NULL`` key is a ``22004`` error. With no rows,
+the result is ``NULL``. It can have a ``FILTER``.
 
 Querying JSON
 -------------

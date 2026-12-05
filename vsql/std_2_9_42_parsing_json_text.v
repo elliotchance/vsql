@@ -20,8 +20,10 @@ const max_json_depth = 1000
 
 // JsonTextParser reads one JSON text. pos is the position of the next octet
 // in text, and depth is the number of arrays and objects that contain it.
+// unique is true for WITH UNIQUE KEYS.
 struct JsonTextParser {
-	text string
+	text   string
+	unique bool
 mut:
 	pos   int
 	depth int
@@ -32,8 +34,18 @@ mut:
 //
 // ISO/IEC 9075-2:2023, 9.42, Parsing JSON text, General Rules, 3.a.iii.1
 fn parse_json_text(s string) !string {
+	return parse_json_text_with(s, false)!
+}
+
+// parse_json_text_with is parse_json_text with a uniqueness constraint. If
+// unique is true (WITH UNIQUE KEYS), an object with two members that have the
+// same key is a 22037 error.
+//
+// ISO/IEC 9075-2:2023, 9.42, Parsing JSON text, General Rules, 3.a.iii.2
+fn parse_json_text_with(s string, unique bool) !string {
 	mut p := JsonTextParser{
-		text: s
+		text:   s
+		unique: unique
 	}
 	node := p.value()!
 	p.skip_white_space()
@@ -300,12 +312,14 @@ fn (mut p JsonTextParser) array() ![]u8 {
 }
 
 // object is the node of the object at the current position. Members with
-// the same key are all kept, in the order of the text.
+// the same key are all kept, in the order of the text. With WITH UNIQUE KEYS,
+// they are a 22037 error.
 //
-// ISO/IEC 9075-2:2023, 9.42, Parsing JSON text, General Rules, 3.a.iii.3.A.VII and 3.a.iii.3.A.VIII
+// ISO/IEC 9075-2:2023, 9.42, Parsing JSON text, General Rules, 3.a.iii.2, 3.a.iii.3.A.VII and 3.a.iii.3.A.VIII
 fn (mut p JsonTextParser) object() ![]u8 {
 	p.enter()!
 	mut members := []JsonbMember{}
+	mut keys := map[string]bool{}
 	p.skip_white_space()
 	if p.pos < p.text.len && p.text[p.pos] == `}` {
 		p.pos++
@@ -319,6 +333,12 @@ fn (mut p JsonTextParser) object() ![]u8 {
 			return p.invalid('expected a string for the key')
 		}
 		key := p.string()!
+		if p.unique {
+			if key in keys {
+				return sqlstate_22037(key)
+			}
+			keys[key] = true
+		}
 		p.skip_white_space()
 		if p.pos >= p.text.len || p.text[p.pos] != `:` {
 			return p.invalid('expected :')

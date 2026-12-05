@@ -1957,7 +1957,7 @@
 9.42/GR/3.a.ii           implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
 9.42/GR/3.a.iii          container    - -
 9.42/GR/3.a.iii.1        implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
-9.42/GR/3.a.iii.2        n/a          - - Enhanced JSON data type (T802)
+9.42/GR/3.a.iii.2        implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_6_40_json_parse.sql
 9.42/GR/3.a.iii.3        container    - -
 9.42/GR/3.a.iii.3.A      implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
 9.42/GR/3.a.iii.3.A.I    implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql

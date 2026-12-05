@@ -682,6 +682,19 @@ fn sqlstate_2202z() IError {
 	}
 }
 
+// SQLState22030 is SQLSTATE 22030, duplicate JSON object key value. It is the
+// error of a JSON_OBJECT or JSON_OBJECTAGG that has WITH UNIQUE KEYS.
+pub struct SQLState22030 {
+	SQLState
+}
+
+fn sqlstate_22030(key string) IError {
+	return SQLState22030{
+		code: sqlstate_to_int('22030')
+		msg:  'duplicate JSON object key value: ${key}'
+	}
+}
+
 // SQLState22031 is SQLSTATE 22031, invalid argument for SQL/JSON datetime function.
 pub struct SQLState22031 {
 	SQLState
@@ -751,6 +764,19 @@ fn sqlstate_22036() IError {
 	return SQLState22036{
 		code: sqlstate_to_int('22036')
 		msg:  'non-numeric SQL/JSON item'
+	}
+}
+
+// SQLState22037 is SQLSTATE 22037, non-unique keys in a JSON object. It is the
+// error of JSON text with WITH UNIQUE KEYS.
+pub struct SQLState22037 {
+	SQLState
+}
+
+fn sqlstate_22037(key string) IError {
+	return SQLState22037{
+		code: sqlstate_to_int('22037')
+		msg:  'non-unique keys in a JSON object: ${key}'
 	}
 }
 

@@ -669,6 +669,19 @@ The item method ``timestamp()`` or ``timestamp_tz()`` in an SQL/JSON path is app
   VALUES JSON_VALUE(JSON('1'), 'lax $.timestamp()' ERROR ON ERROR);
   -- error 2202Z: non-timestamp SQL/JSON item
 
+``22030`` duplicate JSON object key value
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``JSON_OBJECT`` or ``JSON_OBJECTAGG`` with ``WITH UNIQUE KEYS`` has two members
+with the same key (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_OBJECT('a' VALUE 1, 'a' VALUE 2 WITH UNIQUE KEYS);
+  -- error 22030: duplicate JSON object key value: a
+
 ``22031`` invalid argument for SQL/JSON datetime function
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -742,6 +755,19 @@ An item method of numbers (such as ``double()`` or ``abs()``) in an SQL/JSON pat
 
   VALUES JSON_VALUE(JSON('true'), 'lax $.abs()' ERROR ON ERROR);
   -- error 22036: non-numeric SQL/JSON item
+
+``22037`` non-unique keys in a JSON object
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+JSON text that's parsed with ``WITH UNIQUE KEYS`` has an object with two
+members that have the same key (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON('{"a": 1, "a": 2}' WITH UNIQUE KEYS);
+  -- error 22037: non-unique keys in a JSON object: a
 
 ``22038`` singleton SQL/JSON item required
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

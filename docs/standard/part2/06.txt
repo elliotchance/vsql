@@ -1698,7 +1698,7 @@
 6.33/CR/19               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 6.33/CR/20               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql
 # 6.34, <JSON value constructor>
-6.34                     partial      vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql without WITH UNIQUE KEYS (T830)
+6.34                     implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/SR/1                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/SR/2                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/SR/2.a              implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
@@ -1740,7 +1740,7 @@
 6.34/GR/2.d.ii.1.F.IV.1  implemented  vsql/std_2_10_12_json_input_expression.v tests/std_2_6_34_json_value_constructor.sql
 6.34/GR/2.d.ii.1.F.IV.2  deviates     vsql/std_2_10_12_json_input_expression.v tests/std_2_6_34_json_value_constructor.sql a datetime is its ISO 8601 value (such as 2024-01-02T03:04:05), not the SQL literal that a cast gives, so that other systems can read it (#2156); the string type is VARCHAR(10485760)
 6.34/GR/2.d.ii.1.G       implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
-6.34/GR/2.d.ii.2         missing      - - WITH UNIQUE KEYS is T830 (#1211)
+6.34/GR/2.d.ii.2         implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/GR/2.d.ii.3         container    - -
 6.34/GR/2.d.ii.3.A       implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/GR/2.d.ii.3.A.I     impl-defined - - there is no maximum number of members or elements (only the 4 GiB limit of a node)
@@ -1807,7 +1807,7 @@
 6.34/CR/2                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/CR/3                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 6.34/CR/4                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
-6.34/CR/5                missing      - - T830 (#1211)
+6.34/CR/5                implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_6_34_json_value_constructor.sql
 # 6.35, <JSON query>
 6.35                     implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
 6.35/SR/1                implemented  vsql/std_2_6_35_json_query.v tests/std_2_6_35_json_query.sql
@@ -1901,7 +1901,7 @@
 6.40/SR/1                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/SR/2                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_10_12_json_input_expression.sql
 6.40/SR/3                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
-6.40/SR/4                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql WITH UNIQUE KEYS can't be written yet (T802)
+6.40/SR/4                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/SR/5                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/GR/1                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/GR/2                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
@@ -1909,7 +1909,7 @@
 6.40/GR/3.a              implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/GR/3.b              implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/CR/1                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
-6.40/CR/2                n/a          - - Enhanced JSON data type (T802)
+6.40/CR/2                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_6_40_json_parse.sql
 6.40/CR/3                implemented  vsql/std_2_6_40_json_parse.v tests/std_2_10_12_json_input_expression.sql
 # 6.41, <JSON scalar>
 6.41                     implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql

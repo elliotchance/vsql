@@ -108,11 +108,19 @@ fn check_json_input_type(typ Type, format JsonFormat, place string) ! {
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 4.a and 11.b.i.1.C
 fn json_input_root(v Value, encoding JsonEncoding) ![]u8 {
+	return json_input_root_with(v, encoding, false)!
+}
+
+// json_input_root_with is json_input_root with a uniqueness constraint. If
+// unique is true (WITH UNIQUE KEYS), the text cannot have an object with two
+// members that have the same key (22037). A JSON is not parsed, so it is not
+// checked.
+fn json_input_root_with(v Value, encoding JsonEncoding, unique bool) ![]u8 {
 	if v.typ.typ == .is_json {
 		return jsonb_root(v.string_value())
 	}
 
-	return jsonb_root(parse_json_text(json_text_of(v, encoding)!)!)
+	return jsonb_root(parse_json_text_with(json_text_of(v, encoding)!, unique)!)
 }
 
 // JsonInputExpression is a <JSON input expression> of a constructor, such as
@@ -187,7 +195,8 @@ fn is_json_returning_function(e ValueExpression) bool {
 
 // json_constructor_item is the SQL/JSON item of the value v of a <JSON input
 // expression> of a constructor. format is true if it has an explicit or
-// implicit FORMAT JSON, and encoding is its ENCODING:
+// implicit FORMAT JSON, encoding is its ENCODING, and unique is true for WITH
+// UNIQUE KEYS (see json_input_root_with):
 //
 // - A NULL is the SQL/JSON null.
 // - A JSON is its SQL/JSON item.
@@ -205,12 +214,12 @@ fn is_json_returning_function(e ValueExpression) bool {
 //   which is implementation-defined. vsql uses VARCHAR(10485760).
 //
 // ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, General Rules, 2.d.ii.1.F and 3.c.ii.1.B
-fn json_constructor_item(mut conn Connection, v Value, format bool, encoding JsonEncoding) ![]u8 {
+fn json_constructor_item(mut conn Connection, v Value, format bool, encoding JsonEncoding, unique bool) ![]u8 {
 	if v.is_null {
 		return [jsonb_null]
 	}
 	if format || v.typ.typ == .is_json {
-		return json_input_root(v, encoding)!
+		return json_input_root_with(v, encoding, unique)!
 	}
 
 	return match cast_kind(v.typ.typ) {

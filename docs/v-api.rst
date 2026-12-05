@@ -2946,6 +2946,19 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`2202Z <sqlstate:\`\`2202Z\`\` non-timestamp SQL/JSON item>` for when it's raised.
 
+.. vtype:: pub struct SQLState22030
+
+   .. code-block:: v
+
+      pub struct SQLState22030 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22030` is SQLSTATE 22030, duplicate JSON object key value. It is the
+   error of a JSON_OBJECT or JSON_OBJECTAGG that has WITH UNIQUE KEYS.
+
+   See :ref:`22030 <sqlstate:\`\`22030\`\` duplicate JSON object key value>` for when it's raised.
+
 .. vtype:: pub struct SQLState22031
 
    .. code-block:: v
@@ -3017,6 +3030,19 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
    :vtype:`SQLState22036` is SQLSTATE 22036, non-numeric SQL/JSON item.
 
    See :ref:`22036 <sqlstate:\`\`22036\`\` non-numeric SQL/JSON item>` for when it's raised.
+
+.. vtype:: pub struct SQLState22037
+
+   .. code-block:: v
+
+      pub struct SQLState22037 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22037` is SQLSTATE 22037, non-unique keys in a JSON object. It is the
+   error of JSON text with WITH UNIQUE KEYS.
+
+   See :ref:`22037 <sqlstate:\`\`22037\`\` non-unique keys in a JSON object>` for when it's raised.
 
 .. vtype:: pub struct SQLState22038
 

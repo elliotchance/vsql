@@ -23,15 +23,17 @@ JSON
 
 .. code-block:: sql
 
-   JSON(text CHARACTER VARYING [FORMAT JSON]) JSON
-   JSON(text BINARY VARYING [FORMAT JSON [ENCODING encoding]]) JSON
+   JSON(text CHARACTER VARYING [FORMAT JSON] [unique UNIQUE [KEYS]]) JSON
+   JSON(text BINARY VARYING [FORMAT JSON [ENCODING encoding]] [unique UNIQUE [KEYS]]) JSON
 
    encoding: UTF8 | UTF16 | UTF32
+   unique: WITH | WITHOUT
 
 Parses JSON text (RFC 8259) into a ``JSON`` value. The text must be one JSON
 value, with only white space around it. Otherwise it's a ``22032`` error, with
 the position of the first character that isn't valid. ``JSON(NULL)`` is
-``NULL``, but ``JSON('null')`` is the JSON ``null``.
+``NULL``, but ``JSON('null')`` is the JSON ``null``. With ``WITH UNIQUE KEYS``,
+an object with two members that have the same key is a ``22037`` error.
 
 A character string can't be cast or assigned to a ``JSON``, so this is the way
 to make a ``JSON`` from text. The text can also be a binary string in UTF8,
@@ -48,9 +50,13 @@ limits.
   VALUES JSON('{"a": 1,}');
   -- error 22032: invalid JSON text: expected a string for the key at position 9
 
+  VALUES JSON('{"a": 1, "a": 2}' WITH UNIQUE KEYS);
+  -- error 22037: non-unique keys in a JSON object: a
+
 **Compatibility**
 
-- **SQL standard:** T801 (JSON data type). An explicit ``FORMAT JSON`` is T851.
+- **SQL standard:** T801 (JSON data type). An explicit ``FORMAT JSON`` is T851,
+  and ``WITH`` or ``WITHOUT UNIQUE KEYS`` is T802.
 - **Other databases:**
 
   - PostgreSQL: ``'...'::jsonb`` (``JSON()`` since PostgreSQL 16).
@@ -194,18 +200,20 @@ JSON_OBJECT
 
 .. code-block:: sql
 
-   JSON_OBJECT([member, ... [null ON NULL]] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) type
+   JSON_OBJECT([member, ... [null ON NULL] [unique UNIQUE [KEYS]]] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) type
 
    member: [KEY] key VALUE value [FORMAT JSON [ENCODING encoding]]
          | key : value [FORMAT JSON [ENCODING encoding]]
    null: NULL | ABSENT
+   unique: WITH | WITHOUT
    type: JSON, a character string type or a binary string type
    encoding: UTF8 | UTF16 | UTF32
 
 Makes a JSON object of the members, in order. Each member is a key, which is a
 character string, and a value, after ``VALUE`` or ``:``. A ``NULL`` key is a
 ``22004`` error. A member with a ``NULL`` value is kept, unless there's
-``ABSENT ON NULL``.
+``ABSENT ON NULL``. With ``WITH UNIQUE KEYS``, two members with the same key
+are a ``22030`` error.
 
 The values and the result are the same as for ``JSON_ARRAY``. See
 :doc:`json`.
@@ -225,9 +233,10 @@ The values and the result are the same as for ``JSON_ARRAY``. See
 
 **Compatibility**
 
-- **SQL standard:** T811 (Basic SQL/JSON constructor functions). ``:`` is T814.
-  A string result or ``FORMAT JSON`` of a string is T803, and an explicit
-  ``FORMAT JSON`` of a ``JSON`` is T851.
+- **SQL standard:** T811 (Basic SQL/JSON constructor functions). ``:`` is T814,
+  and ``WITH`` or ``WITHOUT UNIQUE KEYS`` is T830. A string result or ``FORMAT
+  JSON`` of a string is T803, and an explicit ``FORMAT JSON`` of a ``JSON`` is
+  T851.
 - **Other databases:**
 
   - PostgreSQL: ``JSON_OBJECT`` (PostgreSQL 16), ``json_build_object``.
@@ -241,18 +250,20 @@ JSON_OBJECTAGG
 
 .. code-block:: sql
 
-   JSON_OBJECTAGG(member [null ON NULL] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) [FILTER (WHERE condition)] type
+   JSON_OBJECTAGG(member [null ON NULL] [unique UNIQUE [KEYS]] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) [FILTER (WHERE condition)] type
 
    member: [KEY] key VALUE value [FORMAT JSON [ENCODING encoding]]
          | key : value [FORMAT JSON [ENCODING encoding]]
    null: NULL | ABSENT
+   unique: WITH | WITHOUT
    type: JSON, a character string type or a binary string type
    encoding: UTF8 | UTF16 | UTF32
 
 An aggregate function that makes a JSON object with a member for each row of a
 group. The order of the members is the order of the rows. A ``NULL`` key is a
 ``22004`` error. A member with a ``NULL`` value is kept, unless there's
-``ABSENT ON NULL``. With no rows, the result is ``NULL``.
+``ABSENT ON NULL``. With ``WITH UNIQUE KEYS``, two rows with the same key are a
+``22030`` error. With no rows, the result is ``NULL``.
 
 The member, the values and the result are the same as for ``JSON_OBJECT``. See
 :doc:`json`.
@@ -270,7 +281,8 @@ The member, the values and the result are the same as for ``JSON_OBJECT``. See
 
 **Compatibility**
 
-- **SQL standard:** T812 (SQL/JSON: JSON_OBJECTAGG). ``:`` is T814.
+- **SQL standard:** T812 (SQL/JSON: JSON_OBJECTAGG). ``:`` is T814, and
+  ``WITH`` or ``WITHOUT UNIQUE KEYS`` is T830.
 - **Other databases:**
 
   - PostgreSQL: ``JSON_OBJECTAGG`` (PostgreSQL 16), ``json_object_agg``.

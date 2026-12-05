@@ -222,3 +222,36 @@ SELECT JSON_OBJECTAGG('d' : d) FROM t;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
 -- COL1: {"d":"2024-01-01"}
+
+-- # WITH UNIQUE KEYS is an error for two rows with the same name (General
+-- # Rules, 4.b.ii.3), and the JSON text of FORMAT JSON is parsed with it. It's
+-- # flagged with T830 (Conformance Rules, 5). WITHOUT UNIQUE KEYS is the
+-- # default (Syntax Rules, 4.b).
+/* flags */
+CREATE TABLE t (g INT, k VARCHAR(10), s VARCHAR(20));
+INSERT INTO t VALUES (1, 'a', '{"x": 1}'), (1, 'b', NULL), (2, 'a', '1'), (2, 'a', '2'), (3, 'c', '{"y": 1, "y": 2}');
+SELECT JSON_OBJECTAGG(k VALUE s FORMAT JSON WITH UNIQUE KEYS) FROM t WHERE g = 1;
+SELECT JSON_OBJECTAGG(k VALUE s ABSENT ON NULL WITH UNIQUE) FROM t WHERE g = 2;
+SELECT JSON_OBJECTAGG(k VALUE s FORMAT JSON WITH UNIQUE KEYS) FROM t WHERE g = 3;
+SELECT JSON_OBJECTAGG(k VALUE s FORMAT JSON WITHOUT UNIQUE KEYS RETURNING JSON) FROM t WHERE g > 1;
+-- #flags
+-- msg: CREATE TABLE 1
+-- #flags F641
+-- msg: INSERT 5
+-- #flags T803, T812, T830
+-- COL1: {"a":{"x":1},"b":null}
+-- #flags T803, T812, T830
+-- error 22030: duplicate JSON object key value: a
+-- #flags T803, T812, T830
+-- error 22037: non-unique keys in a JSON object: y
+-- #flags T801, T803, T812, T830
+-- COL1: {"a":1,"a":2,"c":{"y":1,"y":2}}
+
+CREATE TABLE t (k VARCHAR(10));
+INSERT INTO t VALUES ('a'), ('b');
+CREATE VIEW v AS SELECT JSON_OBJECTAGG(k VALUE 1 WITH UNIQUE KEYS) AS a, JSON_OBJECTAGG(k : 2 ABSENT ON NULL WITHOUT UNIQUE KEYS) AS b FROM t;
+SELECT * FROM v;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 2
+-- msg: CREATE VIEW 1
+-- A: {"a":1,"b":1} B: {"a":2,"b":2}

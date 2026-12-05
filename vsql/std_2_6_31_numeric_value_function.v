@@ -95,26 +95,38 @@ fn func_octet_length(_ FunctionContext, args []Value) !Value {
 
 // UPPER(CHARACTER VARYING) CHARACTER VARYING
 //
-// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 7.d.i
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 7.d.i and 7.e
 fn func_upper(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	if s.is_pure_ascii() {
 		return new_varchar_value(s.to_upper_ascii())
 	}
 
-	return new_varchar_value(replace_case_mappings(s, upper_case_mappings))
+	return new_varchar_value(fold_normalize(s, replace_case_mappings(s, upper_case_mappings)))
 }
 
 // LOWER(CHARACTER VARYING) CHARACTER VARYING
 //
-// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 7.d.ii
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 7.d.ii and 7.e
 fn func_lower(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	if s.is_pure_ascii() {
 		return new_varchar_value(s.to_lower_ascii())
 	}
 
-	return new_varchar_value(replace_case_mappings(s, lower_case_mappings))
+	return new_varchar_value(fold_normalize(s, replace_case_mappings(s, lower_case_mappings)))
+}
+
+// fold_normalize returns the result of a fold of s. If s is in NFC, the
+// result is also in NFC. If not, vsql does not change the result.
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 7.e
+fn fold_normalize(s string, result string) string {
+	if is_normalized_nfc(s) {
+		return normalize_nfc(result)
+	}
+
+	return result
 }
 
 // CaseMapping replaces a character with one to three characters. The unused

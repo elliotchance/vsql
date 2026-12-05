@@ -15,9 +15,11 @@ VALUES ROW(REVERSE('😊£ab'), REVERSE('a'), REVERSE(''));
 -- COL1: ba£😊 COL2: a COL3:
 
 -- # A character made of several code points is split up: the combining accent
--- # (U+0301) after the e ends up before it.
-VALUES ROW(UNICODE(REVERSE(CHR(101) || CHR(769) || 'x')), UNICODE(SUBSTRING(REVERSE(CHR(101) || CHR(769) || 'x') FROM 2)), UNICODE(SUBSTRING(REVERSE(CHR(101) || CHR(769) || 'x') FROM 3)));
--- COL1: 120 COL2: 769 COL3: 101
+-- # (U+0301) after the x ends up before it. (An x with an acute accent has no
+-- # composed code point, so || keeps two code points. An e and U+0301 would be
+-- # normalized to the one code point é.)
+VALUES ROW(UNICODE(REVERSE(CHR(120) || CHR(769) || 'a')), UNICODE(SUBSTRING(REVERSE(CHR(120) || CHR(769) || 'a') FROM 2)), UNICODE(SUBSTRING(REVERSE(CHR(120) || CHR(769) || 'a') FROM 3)));
+-- COL1: 97 COL2: 769 COL3: 120
 
 -- # A binary string is reversed by octet.
 /* types */

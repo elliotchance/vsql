@@ -148,6 +148,10 @@ A string literal is normalized to Unicode Normalization Form C (NFC), so
 ``U&'\0065\0301'`` and ``U&'\00E9'`` are the same string with one character.
 Other strings, such as the value of a parameter, are kept as they are.
 
+The result of ``||``, ``UPPER`` and ``LOWER`` is also in NFC if each string
+that they use is in NFC, so ``'e' || U&'\0301'`` is ``U&'\00E9'``. If one of
+the strings is not in NFC, the result is kept as it is.
+
 See :doc:`functions-string` for the string functions, such as ``UPPER`` and
 ``SUBSTRING``, and ``||`` to concatenate strings.
 

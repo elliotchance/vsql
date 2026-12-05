@@ -32,6 +32,11 @@ fn normalize_nfc(s string) string {
 	return compose_canonical(runes).string()
 }
 
+// is_normalized_nfc returns true if a string is in NFC.
+fn is_normalized_nfc(s string) bool {
+	return normalize_nfc(s) == s
+}
+
 // decompose_canonical appends the full canonical decomposition of a code point.
 fn decompose_canonical(r rune, mut out []rune) {
 	if r >= hangul_s_base && r < hangul_s_base + hangul_s_count {

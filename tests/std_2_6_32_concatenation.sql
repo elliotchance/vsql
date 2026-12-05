@@ -48,3 +48,19 @@ SELECT CHAR_LENGTH(a || '  x') FROM (SELECT a || a || a || a || a || a || a || a
 -- COL1: 10485760
 -- error 22001: string data right truncation for CHARACTER VARYING(10485760)
 -- error 22001: string data right truncation for CHARACTER VARYING(10485760)
+
+-- # The result of two strings in NFC is also in NFC (General Rules, 2.b.ii.2.A).
+-- # Here "e" followed by a combining acute accent becomes one character. A
+-- # CHARACTER result keeps its length, so it is padded with a space.
+VALUES CHAR_LENGTH(CAST('e' AS VARCHAR(5)) || U&'\0301');
+VALUES CAST('e' AS VARCHAR(5)) || U&'\0301' = U&'\00E9';
+VALUES OCTET_LENGTH('e' || U&'\0301');
+-- COL1: 1
+-- COL1: TRUE
+-- COL1: 3
+
+-- # If one of the strings is not in NFC, vsql does not normalize the result
+-- # (General Rules, 2.b.ii.2.B). REVERSE gives "e" followed by a combining
+-- # acute accent, which is not in NFC.
+VALUES CHAR_LENGTH(REVERSE(U&'\0301e') || 'x');
+-- COL1: 3

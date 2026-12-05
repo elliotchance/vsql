@@ -590,7 +590,7 @@ fn (stmt QueryExpression) execute(mut conn Connection, params map[string]Value, 
 		}
 	}
 
-	mut plan := create_plan(stmt, params, mut conn)!
+	mut plan := conn.cached_plan(stmt, params)!
 
 	rows := plan.execute([]Row{})!
 

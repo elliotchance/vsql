@@ -267,6 +267,14 @@ fn is_exact_key_value(mut conn Connection, value CompileResult, typ Type, params
 		return false
 	}
 
+	// A parameter does not need its value: its type and if it is NULL are in
+	// the key of a kept plan (see PlanCache). Only an integer that is wider
+	// than the column needs the value.
+	if value.parameter != '' && !value.null_parameter
+		&& integer_width(value.typ.typ) <= integer_width(typ.typ) {
+		return true
+	}
+
 	// NULL is not exact, because it is not equal to itself.
 	v := value.run(mut conn, Row{}, params) or { return false }
 	exact_cast(mut conn, v, typ) or { return false }

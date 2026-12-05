@@ -20,6 +20,9 @@ const statement_cache_max_length = 4096
 // safe, because vsql does not change a statement after it parses it (a
 // PreparedStmt can already run many times).
 struct ParsedStmt {
+	// plan_id identifies the statement in the PlanCache. It is 0 when the
+	// statement is too long for the cache.
+	plan_id            u64
 	stmt               Stmt
 	explain            bool
 	writes             bool

@@ -520,7 +520,10 @@ fn numeric_function_type(name string, return_type Type, arg_types []Type) Type {
 		return Type{.is_decfloat, decfloat_precision(arg_types), 0, false, false}
 	}
 
-	if return_type.typ != .is_numeric && return_type.typ != .is_decimal {
+	// A custom function can have no arguments. Then there is no first
+	// argument to get the type from.
+	if (return_type.typ != .is_numeric && return_type.typ != .is_decimal)
+		|| arg_types.len == 0 {
 		return return_type
 	}
 

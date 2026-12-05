@@ -83,9 +83,9 @@ SELECT city, COUNT(*) FILTER (WHERE price > 10e0), AVG(price) FILTER (WHERE pric
 -- # FILTER is kept when the plan is shown.
 /* extensions V001-01 */
 EXPLAIN SELECT COUNT(*) FILTER (WHERE x > 1), SUM(x) FILTER (WHERE x > 1) FROM t;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (G INTEGER, X INTEGER)
--- EXPLAIN: GROUP BY (COUNT(*) FILTER (WHERE X > 1) INTEGER, SUM(X) FILTER (WHERE X > 1) BIGINT)
--- EXPLAIN: EXPR (COL1 INTEGER, COL2 BIGINT)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Group the rows of step 1 into COUNT(*) FILTER (WHERE X > 1), SUM(X) FILTER (WHERE X > 1)
+-- STEP: 3 DESCRIPTION: Calculate COL1, COL2 from step 2
 
 -- # The filter must be a boolean, and can't contain an aggregate function (6.9,
 -- # Syntax Rules, 5), a subquery or an outer reference (Syntax Rules, 8). The filter of an

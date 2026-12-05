@@ -14,66 +14,64 @@ INSERT INTO p (id, x, y) VALUES (1, 2, NULL);
 /* include t */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (A INTEGER NOT NULL, B INTEGER NOT NULL, C INTEGER, D INTEGER, E INTEGER, F INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.A INTEGER NOT NULL, ":memory:".PUBLIC.T.B INTEGER NOT NULL, ":memory:".PUBLIC.T.C INTEGER, ":memory:".PUBLIC.T.D INTEGER, ":memory:".PUBLIC.T.E INTEGER, ":memory:".PUBLIC.T.F INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate A, B, C, D, E, F from step 1
 
 /* include t */
 /* extensions V001-01 */
 EXPLAIN SELECT t.* FROM t;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (A INTEGER NOT NULL, B INTEGER NOT NULL, C INTEGER, D INTEGER, E INTEGER, F INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.A INTEGER NOT NULL, ":memory:".PUBLIC.T.B INTEGER NOT NULL, ":memory:".PUBLIC.T.C INTEGER, ":memory:".PUBLIC.T.D INTEGER, ":memory:".PUBLIC.T.E INTEGER, ":memory:".PUBLIC.T.F INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate A, B, C, D, E, F from step 1
 
 CREATE TABLE "q r" ("s t" INT CHECK ("s t" IS NOT NULL));
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM "q r";
 -- msg: CREATE TABLE 1
--- EXPLAIN: TABLE ":memory:".PUBLIC."q r" ("s t" INTEGER NOT NULL)
--- EXPLAIN: EXPR (":memory:".PUBLIC."q r"."s t" INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read all of "q r"
+-- STEP: 2 DESCRIPTION: Calculate s t from step 1
 
 -- # A result column that names the column is known not null too, and so is a
 -- # renamed or qualified one, but an expression of it isn't.
 /* include t */
 /* extensions V001-01 */
 EXPLAIN SELECT a, t.b AS y, c, d, f, a + 1 FROM t;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (A INTEGER NOT NULL, B INTEGER NOT NULL, C INTEGER, D INTEGER, E INTEGER, F INTEGER)
--- EXPLAIN: EXPR (A INTEGER NOT NULL, Y INTEGER NOT NULL, C INTEGER, D INTEGER, F INTEGER, COL6 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate A, Y, C, D, F, COL6 from step 1
 
 /* include p */
 /* extensions V001-01 */
 EXPLAIN SELECT x, y FROM p WHERE id = 1;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.P (ID INTEGER NOT NULL, X INTEGER NOT NULL, Y INTEGER) RANGE ID = 1
--- EXPLAIN: EXPR (X INTEGER NOT NULL, Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read P by its primary key where ID = 1
+-- STEP: 2 DESCRIPTION: Calculate X, Y from step 1
 
 CREATE TABLE "q r" ("s t" INT CHECK ("s t" IS NOT NULL));
 /* extensions V001-01 */
 EXPLAIN SELECT "s t" FROM "q r";
 -- msg: CREATE TABLE 1
--- EXPLAIN: TABLE ":memory:".PUBLIC."q r" ("s t" INTEGER NOT NULL)
--- EXPLAIN: EXPR ("s t" INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read all of "q r"
+-- STEP: 2 DESCRIPTION: Calculate s t from step 1
 
 -- # The columns stay NOT NULL when the rows are found by a primary key lookup.
 /* include p */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM p WHERE id = 1;
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.P (ID INTEGER NOT NULL, X INTEGER NOT NULL, Y INTEGER) RANGE ID = 1
--- EXPLAIN: EXPR (":memory:".PUBLIC.P.ID INTEGER NOT NULL, ":memory:".PUBLIC.P.X INTEGER NOT NULL, ":memory:".PUBLIC.P.Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read P by its primary key where ID = 1
+-- STEP: 2 DESCRIPTION: Calculate ID, X, Y from step 1
 
 -- # A correlation name, with and without the primary key lookup.
 /* include p */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM p AS d (i, j, k);
--- EXPLAIN: D:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.P (ID INTEGER NOT NULL, X INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN: TABLE D (I INTEGER NOT NULL, J INTEGER NOT NULL, K INTEGER)
--- EXPLAIN: EXPR (D.I INTEGER NOT NULL, D.J INTEGER NOT NULL, D.K INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of P
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as D
+-- STEP: 3 DESCRIPTION: Calculate I, J, K from step 2
 
 /* include p */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM p AS d (i, j, k) WHERE i = 1;
--- EXPLAIN: D:
--- EXPLAIN:   PRIMARY KEY ":memory:".PUBLIC.P (ID INTEGER NOT NULL, X INTEGER NOT NULL, Y INTEGER) RANGE I = 1
--- EXPLAIN: TABLE D (I INTEGER NOT NULL, J INTEGER NOT NULL, K INTEGER)
--- EXPLAIN: EXPR (D.I INTEGER NOT NULL, D.J INTEGER NOT NULL, D.K INTEGER)
+-- STEP: 1 DESCRIPTION: Read P by its primary key where I = 1
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as D
+-- STEP: 3 DESCRIPTION: Calculate I, J, K from step 2
 
 -- # Both sides of an INNER JOIN.
 /* include p */
@@ -81,12 +79,10 @@ CREATE TABLE "q r" ("s t" INT CHECK ("s t" IS NOT NULL));
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM p INNER JOIN "q r" ON id = "s t";
 -- msg: CREATE TABLE 1
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.P (ID INTEGER NOT NULL, X INTEGER NOT NULL, Y INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC."q r" ("s t" INTEGER NOT NULL)
--- EXPLAIN: INNER JOIN ON ID = "s t" (":memory:".PUBLIC.P.ID INTEGER NOT NULL, ":memory:".PUBLIC.P.X INTEGER NOT NULL, ":memory:".PUBLIC.P.Y INTEGER, ":memory:".PUBLIC."q r"."s t" INTEGER NOT NULL)
--- EXPLAIN: EXPR (":memory:".PUBLIC.P.ID INTEGER NOT NULL, ":memory:".PUBLIC.P.X INTEGER NOT NULL, ":memory:".PUBLIC.P.Y INTEGER, ":memory:".PUBLIC."q r"."s t" INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read all of P
+-- STEP: 2 DESCRIPTION: Read all of "q r"
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on ID = "s t"
+-- STEP: 4 DESCRIPTION: Calculate ID, X, Y, s t from step 3
 
 -- # The CHECK only changes what a query knows about a column. The rows are
 -- # stored and read the same way, including through a derived table.

@@ -256,9 +256,9 @@ SELECT * FROM t;
 SELECT * FROM t WHERE id = 1;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 2
--- EXPLAIN: PRIMARY KEY ":memory:".PUBLIC.T (ID CHARACTER VARYING(10) NOT NULL, X INTEGER) RANGE ID = 'a'
--- EXPLAIN: WHERE ID = 'a'
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.ID CHARACTER VARYING(10) NOT NULL, ":memory:".PUBLIC.T.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 'a'
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = 'a'
+-- STEP: 3 DESCRIPTION: Calculate ID, X from step 2
 -- ID: a X: 1
 -- error 23505: violates unique constraint: PRIMARY KEY on ":memory:".PUBLIC.T
 -- msg: UPDATE 1

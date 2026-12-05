@@ -91,7 +91,7 @@ VALUES CHARACTER_LENGTH('it''s');
 -- # EXPLAIN prints the literal back as SQL, so the quote is doubled again.
 /* extensions V001-01 */
 EXPLAIN VALUES 'it''s';
--- EXPLAIN: VALUES (COL1 CHARACTER(4)) = ROW('it''s')
+-- STEP: 1 DESCRIPTION: VALUES (COL1 CHARACTER(4)) = ROW('it''s')
 
 -- # A literal must end with a quote. A doubled quote doesn't end it, and each
 -- # part of a compound literal needs its own closing quote.

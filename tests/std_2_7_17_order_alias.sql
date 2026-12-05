@@ -319,16 +319,16 @@ CREATE SEQUENCE seq;
 /* extensions V001-01 */
 EXPLAIN SELECT NEXT VALUE FOR seq AS n FROM t ORDER BY n;
 -- msg: CREATE SEQUENCE 1
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER, Y INTEGER, Z INTEGER)
--- EXPLAIN: SEQUENCE VALUES (NEXT VALUE FOR SEQ)
--- EXPLAIN: ORDER BY N ASC
--- EXPLAIN: EXPR (N BIGINT)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: SEQUENCE VALUES (NEXT VALUE FOR SEQ) of step 1
+-- STEP: 3 DESCRIPTION: Sort the rows of step 2 by N ASC
+-- STEP: 4 DESCRIPTION: Calculate N from step 3
 
 /* extensions V001-01 */
 EXPLAIN SELECT y + 1 AS a FROM t ORDER BY a;
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER, Y INTEGER, Z INTEGER)
--- EXPLAIN: ORDER BY A ASC
--- EXPLAIN: EXPR (A INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Sort the rows of step 1 by A ASC
+-- STEP: 3 DESCRIPTION: Calculate A from step 2
 
 -- # The same rule applies to a cursor. Its rows are found when it's opened.
 /* extensions V108-01 V109-01 V110-01 */

@@ -77,7 +77,7 @@ VALUES 3 IN (1, 2, 3) AND 4 NOT IN (1, 2, 3);
 -- # NOT IN is kept when the predicate is shown.
 /* extensions V001-01 */
 EXPLAIN VALUES 3 NOT IN (1, 2);
--- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW(3 NOT IN (1, 2))
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW(3 NOT IN (1, 2))
 
 -- # Columns, in the value or the list. A row is only selected when the result
 -- # is TRUE, so a NULL in a NOT IN list selects nothing.
@@ -129,6 +129,6 @@ SELECT MAX(x) IN (2, 3) FROM t;
 /* include t */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE x IN (1, 3);
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER)
--- EXPLAIN: WHERE X IN (1, 3)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X IN (1, 3)
+-- STEP: 3 DESCRIPTION: Calculate X from step 2

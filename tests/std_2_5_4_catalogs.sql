@@ -28,8 +28,8 @@ CREATE TABLE public.bar (baz INTEGER);
 EXPLAIN SELECT * FROM public.bar;
 -- msg: SET CATALOG 1
 -- msg: CREATE TABLE 1
--- EXPLAIN: TABLE FOO.PUBLIC.BAR (BAZ INTEGER)
--- EXPLAIN: EXPR (FOO.PUBLIC.BAR.BAZ INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of BAR
+-- STEP: 2 DESCRIPTION: Calculate BAZ from step 1
 
 /* create_catalog FOO */
 /* extensions V001-01 */
@@ -41,8 +41,8 @@ SET CATALOG ':memory:';
 -- msg: SET CATALOG 1
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
--- EXPLAIN: TABLE FOO.PUBLIC.BAR (BAZ INTEGER)
--- EXPLAIN: EXPR (FOO.PUBLIC.BAR.BAZ INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of BAR
+-- STEP: 2 DESCRIPTION: Calculate BAZ from step 1
 -- msg: SET CATALOG 1
 
 -- # CURRENT_CATALOG starts as :memory:. Adding a catalog doesn't change it.

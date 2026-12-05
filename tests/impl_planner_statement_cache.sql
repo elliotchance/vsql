@@ -25,12 +25,12 @@ EXPLAIN SELECT x FROM t WHERE x = 2;
 SELECT x FROM t WHERE x = 2;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 2
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER)
--- EXPLAIN: WHERE X = 2
--- EXPLAIN: EXPR (X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 2
+-- STEP: 3 DESCRIPTION: Calculate X from step 2
 -- msg: CREATE INDEX 1
--- EXPLAIN: INDEX ":memory:".PUBLIC.T_X ON ":memory:".PUBLIC.T (X INTEGER) RANGE X = 2
--- EXPLAIN: EXPR (X INTEGER)
+-- STEP: 1 DESCRIPTION: Read T by index T_X where X = 2
+-- STEP: 2 DESCRIPTION: Calculate X from step 1
 -- X: 2
 
 -- # The same applies when the schema is changed by another connection.

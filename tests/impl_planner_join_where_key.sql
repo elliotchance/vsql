@@ -19,39 +19,29 @@ EXPLAIN SELECT a.id, b.id FROM a JOIN b ON b.id = a.x WHERE a.id BETWEEN 2 AND 3
 EXPLAIN SELECT a.id, b.id FROM a LEFT JOIN b ON b.x = a.id WHERE a.id = 1 AND b.id = 10;
 EXPLAIN SELECT a.id, b.id FROM b RIGHT JOIN a ON b.x = a.id WHERE a.id = 1 AND b.id = 10;
 EXPLAIN SELECT a.id, b.id, c.id FROM a LEFT JOIN b ON b.x = a.id JOIN c ON c.x = a.x WHERE a.id < 3 AND b.id > 5 AND c.id = 1;
--- EXPLAIN: $1:
--- EXPLAIN:   PRIMARY KEY ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER) RANGE A.ID >= 2 AND A.ID <= 3
--- EXPLAIN: $2:
--- EXPLAIN:   PRIMARY KEY ":memory:".PUBLIC.B (ID INTEGER NOT NULL, X INTEGER) RANGE B.ID = A.X
--- EXPLAIN: INNER JOIN ON B.ID = A.X (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER NOT NULL, ":memory:".PUBLIC.B.X INTEGER)
--- EXPLAIN: WHERE A.ID BETWEEN 2 AND 3
--- EXPLAIN: EXPR (ID INTEGER NOT NULL, ID INTEGER NOT NULL)
--- EXPLAIN: $1:
--- EXPLAIN:   PRIMARY KEY ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER) RANGE A.ID = 1
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: LEFT JOIN ON B.X = A.ID (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.X INTEGER)
--- EXPLAIN: WHERE A.ID = 1 AND B.ID = 10
--- EXPLAIN: EXPR (ID INTEGER NOT NULL, ID INTEGER)
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   PRIMARY KEY ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER) RANGE A.ID = 1
--- EXPLAIN: RIGHT JOIN ON B.X = A.ID (":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.X INTEGER, ":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER)
--- EXPLAIN: WHERE A.ID = 1 AND B.ID = 10
--- EXPLAIN: EXPR (ID INTEGER NOT NULL, ID INTEGER)
--- EXPLAIN: $1:
--- EXPLAIN:   $1:
--- EXPLAIN:     PRIMARY KEY ":memory:".PUBLIC.A (ID INTEGER NOT NULL, X INTEGER) RANGE A.ID < 3
--- EXPLAIN:     WHERE A.ID < 3
--- EXPLAIN:   $2:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.B (ID INTEGER NOT NULL, X INTEGER)
--- EXPLAIN:   LEFT JOIN ON B.X = A.ID (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.X INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   PRIMARY KEY ":memory:".PUBLIC.C (ID INTEGER NOT NULL, X INTEGER) RANGE C.ID = 1
--- EXPLAIN: INNER JOIN ON C.X = A.X (":memory:".PUBLIC.A.ID INTEGER NOT NULL, ":memory:".PUBLIC.A.X INTEGER, ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.X INTEGER, ":memory:".PUBLIC.C.ID INTEGER NOT NULL, ":memory:".PUBLIC.C.X INTEGER)
--- EXPLAIN: WHERE A.ID < 3 AND B.ID > 5 AND C.ID = 1
--- EXPLAIN: EXPR (ID INTEGER NOT NULL, ID INTEGER, ID INTEGER NOT NULL)
+-- STEP: 1 DESCRIPTION: Read A by its primary key where A.ID >= 2 AND A.ID <= 3
+-- STEP: 2 DESCRIPTION: Read B by its primary key where B.ID = A.X
+-- STEP: 3 DESCRIPTION: INNER join each row of step 1 to the rows of B found by its primary key where B.ID = A.X
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where A.ID BETWEEN 2 AND 3
+-- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4
+-- STEP: 1 DESCRIPTION: Read A by its primary key where A.ID = 1
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on B.X = A.ID
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where A.ID = 1 AND B.ID = 10
+-- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4
+-- STEP: 1 DESCRIPTION: Read all of B
+-- STEP: 2 DESCRIPTION: Read A by its primary key where A.ID = 1
+-- STEP: 3 DESCRIPTION: RIGHT join step 1 to step 2 on B.X = A.ID
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where A.ID = 1 AND B.ID = 10
+-- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4
+-- STEP: 1 DESCRIPTION: Read A by its primary key where A.ID < 3
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where A.ID < 3
+-- STEP: 3 DESCRIPTION: Read all of B
+-- STEP: 4 DESCRIPTION: LEFT join step 2 to step 3 on B.X = A.ID
+-- STEP: 5 DESCRIPTION: Read C by its primary key where C.ID = 1
+-- STEP: 6 DESCRIPTION: INNER join step 4 to step 5 on C.X = A.X
+-- STEP: 7 DESCRIPTION: Keep the rows of step 6 where A.ID < 3 AND B.ID > 5 AND C.ID = 1
+-- STEP: 8 DESCRIPTION: Calculate ID, ID, ID from step 7
 
 SELECT a.id, b.id FROM a JOIN b ON b.id = a.x WHERE a.id BETWEEN 2 AND 3;
 SELECT a.id, b.id FROM a LEFT JOIN b ON b.x = a.id WHERE a.id >= 3 AND (b.id = 10 OR b.id IS NULL);

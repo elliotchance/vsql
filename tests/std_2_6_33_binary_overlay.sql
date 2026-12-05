@@ -44,11 +44,10 @@ SELECT OCTET_LENGTH(OVERLAY(a PLACING a FROM 1 FOR 0)) FROM (SELECT a || a || a 
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM (VALUES ROW(1)) AS t (x) WHERE OVERLAY(X'0102' PLACING X'03' FROM 1) IS NOT NULL;
--- EXPLAIN: T:
--- EXPLAIN:   VALUES (X INTEGER) = ROW(1)
--- EXPLAIN: TABLE T (X INTEGER)
--- EXPLAIN: WHERE OVERLAY(X'0102' PLACING X'03' FROM 1) IS NOT NULL
--- EXPLAIN: EXPR (T.X INTEGER)
+-- STEP: 1 DESCRIPTION: VALUES (X INTEGER) = ROW(1)
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as T
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where OVERLAY(X'0102' PLACING X'03' FROM 1) IS NOT NULL
+-- STEP: 4 DESCRIPTION: Calculate X from step 3
 
 -- # A <binary overlay function> is a <binary value function> (Feature T022)
 -- # and an OVERLAY (Feature T312).

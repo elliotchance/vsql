@@ -609,6 +609,66 @@ fn sqlstate_22029() IError {
 	}
 }
 
+// SQLState2202V is SQLSTATE 2202V, non-boolean SQL/JSON item.
+pub struct SQLState2202V {
+	SQLState
+}
+
+fn sqlstate_2202v() IError {
+	return SQLState2202V{
+		code: sqlstate_to_int('2202V')
+		msg:  'non-boolean SQL/JSON item'
+	}
+}
+
+// SQLState2202W is SQLSTATE 2202W, non-date SQL/JSON item.
+pub struct SQLState2202W {
+	SQLState
+}
+
+fn sqlstate_2202w() IError {
+	return SQLState2202W{
+		code: sqlstate_to_int('2202W')
+		msg:  'non-date SQL/JSON item'
+	}
+}
+
+// SQLState2202X is SQLSTATE 2202X, non-string SQL/JSON item.
+pub struct SQLState2202X {
+	SQLState
+}
+
+fn sqlstate_2202x() IError {
+	return SQLState2202X{
+		code: sqlstate_to_int('2202X')
+		msg:  'non-string SQL/JSON item'
+	}
+}
+
+// SQLState2202Y is SQLSTATE 2202Y, non-time SQL/JSON item.
+pub struct SQLState2202Y {
+	SQLState
+}
+
+fn sqlstate_2202y() IError {
+	return SQLState2202Y{
+		code: sqlstate_to_int('2202Y')
+		msg:  'non-time SQL/JSON item'
+	}
+}
+
+// SQLState2202Z is SQLSTATE 2202Z, non-timestamp SQL/JSON item.
+pub struct SQLState2202Z {
+	SQLState
+}
+
+fn sqlstate_2202z() IError {
+	return SQLState2202Z{
+		code: sqlstate_to_int('2202Z')
+		msg:  'non-timestamp SQL/JSON item'
+	}
+}
+
 // SQLState22031 is SQLSTATE 22031, invalid argument for SQL/JSON datetime function.
 pub struct SQLState22031 {
 	SQLState

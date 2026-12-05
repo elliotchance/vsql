@@ -26,12 +26,12 @@ import math.big
 //   !, && and ||.
 // - The item methods type(), size(), double(), ceiling(), floor(), abs(),
 //   datetime() and keyvalue() (Feature T832).
+// - The item methods bigint(), boolean(), date(), decimal(), integer(),
+//   number(), string(), time(), time_tz(), timestamp() and timestamp_tz()
+//   (Features T865 to T878).
 // - The arithmetic operators (+, -, *, / and %), and parentheses.
 //
-// vsql does not support these yet:
-//
-// - The other item methods (Features T865 to T878).
-// - The like_regex predicate (Feature T837).
+// vsql does not support the like_regex predicate (Feature T837) yet.
 //
 // The concepts are in:
 //
@@ -69,7 +69,8 @@ enum JsonPathOp {
 }
 
 // JsonPathNode is a <JSON path wff>, or a part of one. template is the
-// template of datetime(), and to is its implicit datetime type.
+// template of datetime(). to is the implicit datetime type of the template, or
+// the type that an item method such as integer() casts to.
 struct JsonPathNode {
 	template ?DatetimeTemplate
 	to       Type
@@ -315,30 +316,93 @@ fn (p JsonPathParser) next_is(c string) bool {
 	return next.kind == .punctuator && next.text == c
 }
 
-// json_path_methods is the item methods that vsql supports.
-const json_path_methods = ['type', 'size', 'double', 'ceiling', 'floor', 'abs', 'datetime', 'keyvalue']
+// json_path_methods is the item methods that vsql supports, and the feature of
+// each one. Each item method also needs Feature T832.
+const json_path_methods = {
+	'type':         'T832'
+	'size':         'T832'
+	'double':       'T832'
+	'ceiling':      'T832'
+	'floor':        'T832'
+	'abs':          'T832'
+	'datetime':     'T832'
+	'keyvalue':     'T832'
+	'bigint':       'T865'
+	'boolean':      'T866'
+	'date':         'T867'
+	'decimal':      'T868'
+	'integer':      'T870'
+	'number':       'T871'
+	'string':       'T872'
+	'time':         'T873'
+	'time_tz':      'T874'
+	'timestamp':    'T876'
+	'timestamp_tz': 'T877'
+}
 
-// item_method is a <JSON item method> after base, such as size(). It needs
-// Feature T832. datetime() can have a template, which is a <datetime template>
-// (Syntax Rules, 10). Its features are also the features of the path.
+// json_cast_methods is the item methods that cast an item to an SQL type (see
+// json_item_cast).
+const json_cast_methods = ['bigint', 'boolean', 'date', 'decimal', 'integer', 'number', 'string',
+	'time', 'time_tz', 'timestamp', 'timestamp_tz']
+
+// item_method is a <JSON item method> after base, such as size(). The features
+// of the path are:
+//
+// - The feature of the method (see json_path_methods).
+// - The features of the template of datetime(), which is a <datetime template>
+//   (Syntax Rules, 10).
+// - The features of the type that the method casts to, as in a CAST. For
+//   example, time_tz() needs Feature F411.
 fn (mut p JsonPathParser) item_method(base JsonPathNode) !JsonPathNode {
 	token := p.peek()
-	if token.text !in json_path_methods {
+	feature := json_path_methods[token.text] or {
 		return json_path_error('unknown item method ${token.text}()', token.pos)
 	}
 	p.pos += 2
 	p.feature('T832')
+	p.feature(feature)
 
 	mut template := ?DatetimeTemplate(none)
 	mut to := Type{}
-	if token.text == 'datetime' && p.peek().kind == .string {
-		t := parse_datetime_template(p.peek().text)!
-		p.pos++
-		to = json_datetime_type(t)!
-		for feature in t.features() {
-			p.feature(feature)
+	match token.text {
+		'datetime' {
+			if p.peek().kind == .string {
+				t := parse_datetime_template(p.peek().text)!
+				p.pos++
+				to = json_datetime_type(t)!
+				for f in t.features() {
+					p.feature(f)
+				}
+				template = t
+			}
 		}
-		template = t
+		'bigint' {
+			p.feature('T071')
+			to = new_type('BIGINT', 0, 0)
+		}
+		'boolean' {
+			p.feature('T031')
+			to = new_type('BOOLEAN', 0, 0)
+		}
+		'date' {
+			to = new_type('DATE', 0, 0)
+		}
+		'decimal' {
+			to = p.json_method_decimal_type()!
+		}
+		'integer' {
+			to = new_type('INTEGER', 0, 0)
+		}
+		'number' {
+			to = new_decfloat_type(max_decfloat_precision)!
+		}
+		'string' {
+			to = json_value_type
+		}
+		'time', 'time_tz', 'timestamp', 'timestamp_tz' {
+			to = p.json_method_datetime_type(token.text)!
+		}
+		else {}
 	}
 	p.expect(')')!
 
@@ -349,6 +413,69 @@ fn (mut p JsonPathParser) item_method(base JsonPathNode) !JsonPathNode {
 		template: template
 		to:       to
 	}
+}
+
+// unsigned_integer reads an <unsigned integer>, such as the precision of
+// decimal().
+fn (mut p JsonPathParser) unsigned_integer() !string {
+	token := p.peek()
+	if token.kind != .number || !token.text.bytes().all(it.is_digit()) {
+		return p.unexpected()
+	}
+	p.pos++
+
+	return token.text
+}
+
+// json_method_decimal_type is the type of decimal(), which can have a precision
+// and a scale (Feature T869). It is a DECIMAL, with the same rules as a
+// DECIMAL in a CAST.
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6.C.XII.1.b
+fn (mut p JsonPathParser) json_method_decimal_type() !Type {
+	if p.peek().kind != .number {
+		return new_type('DECIMAL', 0, 0)
+	}
+
+	p.feature('T869')
+	precision := p.unsigned_integer()!
+	mut scale := '0'
+	if p.accept(',') {
+		scale = p.unsigned_integer()!
+	}
+	t := parse_type_with_precision('DECIMAL', precision, scale)!
+	check_data_type(t)!
+
+	return t
+}
+
+// json_method_datetime_type is the type of time(), time_tz(), timestamp() or
+// timestamp_tz(). The method can have a precision (Feature T875 or T878). As
+// in a CAST, the precision of a TIME is 0 and the precision of a TIMESTAMP is
+// 6 if there is no precision. Another precision also needs Feature F555, as in
+// a CAST.
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6.C.XVI to 11.g.ii.6.C.XIX
+fn (mut p JsonPathParser) json_method_datetime_type(name string) !Type {
+	is_time := !name.starts_with('timestamp')
+	mut precision := if is_time { '0' } else { '6' }
+	if p.peek().kind == .number {
+		p.feature(if is_time { 'T875' } else { 'T878' })
+		precision = p.unsigned_integer()!
+		if precision.int() != 0 && (is_time || precision.int() != 6) {
+			p.feature('F555')
+		}
+	}
+
+	tz := name.ends_with('_tz')
+	if tz {
+		p.feature('F411')
+	}
+	if is_time {
+		return parse_time_prec_tz_type(precision, tz)!
+	}
+
+	return parse_timestamp_prec_tz_type(precision, tz)!
 }
 
 // json_datetime_type is the implicit datetime type of the template of
@@ -961,13 +1088,81 @@ fn (n JsonPathNode) eval_method(env JsonPathEnv, last int) ![][]u8 {
 			'datetime' {
 				seq << n.json_item_datetime(env, item)!
 			}
-			else {
+			'keyvalue' {
 				seq << json_item_keyvalue(env, item)!
+			}
+			else {
+				seq << n.json_item_cast(env, item)!
 			}
 		}
 	}
 
 	return seq
+}
+
+// json_item_cast is the result of an item method that casts the item to the
+// SQL type n.to, such as integer() or date(). The method only accepts some
+// kinds of item. Another item is an error:
+//
+// - bigint(), decimal(), integer() and number() accept a number or a string.
+//   The error is 22036 (non-numeric SQL/JSON item).
+// - boolean() accepts a Boolean or a string. The error is 2202V (non-Boolean
+//   SQL/JSON item).
+// - date() accepts a string. The error is 2202W (non-date SQL/JSON item).
+// - string() accepts a string, a number or a Boolean. The error is 2202X
+//   (non-string SQL/JSON item).
+// - time() accepts a string, and time_tz() accepts a number or a string. The
+//   error is 2202Y (non-time SQL/JSON item).
+// - timestamp() accepts a string, and timestamp_tz() accepts a number or a
+//   string. The error is 2202Z (non-timestamp SQL/JSON item).
+//
+// An error of the cast is the error of the path. The result is the SQL/JSON
+// item of the value, as for a variable. These are implementation-defined:
+//
+// - number() casts to DECFLOAT(34). Thus a number keeps its fraction, and a
+//   number with an exponent (such as 1E+40) is approximate (see
+//   json_path_number).
+// - string() casts to VARCHAR(10485760), the same as JSON_VALUE.
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6.C.IX to 11.g.ii.6.C.XIX
+fn (n JsonPathNode) json_item_cast(env JsonPathEnv, item []u8) ![]u8 {
+	kind := json_path_scalar_kind(item)
+	match n.key {
+		'boolean' {
+			if kind !in ['boolean', 'string'] {
+				return sqlstate_2202v()
+			}
+		}
+		'date' {
+			if kind != 'string' {
+				return sqlstate_2202w()
+			}
+		}
+		'string' {
+			if kind !in ['string', 'number', 'boolean'] {
+				return sqlstate_2202x()
+			}
+		}
+		'time', 'time_tz' {
+			if kind != 'string' && (n.key == 'time' || kind != 'number') {
+				return sqlstate_2202y()
+			}
+		}
+		'timestamp', 'timestamp_tz' {
+			if kind != 'string' && (n.key == 'timestamp' || kind != 'number') {
+				return sqlstate_2202z()
+			}
+		}
+		else {
+			if kind !in ['number', 'string'] {
+				return sqlstate_22036()
+			}
+		}
+	}
+
+	mut conn := unsafe { env.conn }
+	v := cast_specification(mut conn, jsonb_scalar_value(item), n.to)!
+	return json_path_variable(mut conn, v, false)![0]
 }
 
 // json_item_type is the result of type() for the item.

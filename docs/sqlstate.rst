@@ -598,6 +598,66 @@ the last two code points of each plane).
   VALUES U&'\FFFF';
   -- error 22029: non-character in character string
 
+``2202V`` non-boolean SQL/JSON item
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The item method ``boolean()`` in an SQL/JSON path is applied to an item that isn't a Boolean or a string (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('1'), 'lax $.boolean()' ERROR ON ERROR);
+  -- error 2202V: non-boolean SQL/JSON item
+
+``2202W`` non-date SQL/JSON item
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The item method ``date()`` in an SQL/JSON path is applied to an item that isn't a string (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('1'), 'lax $.date()' ERROR ON ERROR);
+  -- error 2202W: non-date SQL/JSON item
+
+``2202X`` non-string SQL/JSON item
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The item method ``string()`` in an SQL/JSON path is applied to an item that isn't a string, a number or a Boolean (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('[1]'), 'strict $.string()' ERROR ON ERROR);
+  -- error 2202X: non-string SQL/JSON item
+
+``2202Y`` non-time SQL/JSON item
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The item method ``time()`` or ``time_tz()`` in an SQL/JSON path is applied to an item that isn't a string (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('1'), 'lax $.time()' ERROR ON ERROR);
+  -- error 2202Y: non-time SQL/JSON item
+
+``2202Z`` non-timestamp SQL/JSON item
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The item method ``timestamp()`` or ``timestamp_tz()`` in an SQL/JSON path is applied to an item that isn't a string (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('1'), 'lax $.timestamp()' ERROR ON ERROR);
+  -- error 2202Z: non-timestamp SQL/JSON item
+
 ``22031`` invalid argument for SQL/JSON datetime function
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

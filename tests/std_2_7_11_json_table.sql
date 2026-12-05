@@ -245,6 +245,14 @@ SELECT * FROM JSON_TABLE(JSON('[{"id": 1, "tags": ["a", "b"]}, {"id": 2, "tags":
 SELECT * FROM JSON_TABLE(JSON('[[1]]'), 'lax $[*]' AS p COLUMNS (NESTED PATH 'lax $[*]' AS q COLUMNS (x INT PATH 'lax $'))) AS t;
 -- X: 1
 
+-- # The path of the JSON_TABLE and of a NESTED PATH can use the item methods
+-- # (such as double()).
+SELECT * FROM JSON_TABLE(JSON('["1.5", ["2"]]'), 'lax $[0].double()' COLUMNS (a DOUBLE PRECISION PATH 'lax $')) AS t;
+SELECT * FROM JSON_TABLE(JSON('[["2", "3"]]'), 'lax $[*]' COLUMNS (NESTED PATH 'lax $[*].double()' COLUMNS (b DOUBLE PRECISION PATH 'lax $'))) AS t;
+-- A: 1.5e0
+-- B: 2e0
+-- B: 3e0
+
 SELECT * FROM JSON_TABLE(JSON('[]'), 'lax $' AS x COLUMNS (x INT)) AS t;
 -- error 42601: syntax error: X is specified more than once in JSON_TABLE
 

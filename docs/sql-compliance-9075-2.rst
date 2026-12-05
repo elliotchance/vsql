@@ -1692,46 +1692,46 @@ Optional Features
    * - ✅ **T864**
      - **SQL/JSON simplified accessor**
 
-   * - ❌ **T865**
+   * - ✅ **T865**
      - **SQL/JSON item method: bigint()**
 
-   * - ❌ **T866**
+   * - ✅ **T866**
      - **SQL/JSON item method: boolean()**
 
-   * - ❌ **T867**
+   * - ✅ **T867**
      - **SQL/JSON item method: date()**
 
-   * - ❌ **T868**
+   * - ✅ **T868**
      - **SQL/JSON item method: decimal()**
 
-   * - ❌ **T869**
+   * - ✅ **T869**
      - **SQL/JSON item method: decimal() with precision and scale**
 
-   * - ❌ **T870**
+   * - ✅ **T870**
      - **SQL/JSON item method: integer()**
 
-   * - ❌ **T871**
+   * - ✅ **T871**
      - **SQL/JSON item method: number()**
 
-   * - ❌ **T872**
+   * - ✅ **T872**
      - **SQL/JSON item method: string()**
 
-   * - ❌ **T873**
+   * - ✅ **T873**
      - **SQL/JSON item method: time()**
 
-   * - ❌ **T874**
+   * - ✅ **T874**
      - **SQL/JSON item method: time_tz()**
 
-   * - ❌ **T875**
+   * - ✅ **T875**
      - **SQL/JSON item method: time precision**
 
-   * - ❌ **T876**
+   * - ✅ **T876**
      - **SQL/JSON item method: timestamp()**
 
-   * - ❌ **T877**
+   * - ✅ **T877**
      - **SQL/JSON item method: timestamp_tz()**
 
-   * - ❌ **T878**
+   * - ✅ **T878**
      - **SQL/JSON item method: timestamp precision**
 
    * - ✅ **T879**

@@ -22,6 +22,7 @@ fn register_app_command(mut cmd cli.Command) {
 		description: 'Port number (default 3211)'
 	})
 	add_isolation_flag(mut app_cmd, 'read-committed')
+	add_files_flags(mut app_cmd)
 	cmd.add_command(app_cmd)
 }
 
@@ -44,5 +45,5 @@ fn app_command(cmd cli.Command) ! {
 
 	isolation_level := isolation_flag(cmd, 'read-committed')!
 
-	app.serve(paths, host, port, isolation_level)!
+	app.serve(paths, host, port, isolation_level, file_aliases(cmd)!)!
 }

@@ -12,7 +12,9 @@ import vsql
 // serve runs the web server of the app on host and port, for the files in
 // paths (see App). It returns only if it cannot start. isolation_level is the
 // isolation level of each transaction that does not set one, also the imports.
-pub fn serve(paths []string, host string, port int, isolation_level vsql.IsolationLevel) ! {
+// files are the files that the file functions (such as READ_FILE) can use (see
+// ConnectionOptions.files).
+pub fn serve(paths []string, host string, port int, isolation_level vsql.IsolationLevel, files []vsql.FileAlias) ! {
 	// The app attaches the other files as catalogs, with the name of their
 	// file. The names must be unique. Each request opens the files again (see
 	// below), so an in-memory database is empty for each request.
@@ -37,6 +39,7 @@ pub fn serve(paths []string, host string, port int, isolation_level vsql.Isolati
 		mut file_options := vsql.default_connection_options()
 		file_options.mutex = sync.new_rwmutex()
 		file_options.isolation_level = isolation_level
+		file_options.files = files
 		options << file_options
 	}
 

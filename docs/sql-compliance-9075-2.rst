@@ -1686,7 +1686,7 @@ Optional Features
    * - ✅ **T862**
      - **SQL/JSON simplified accessor: wildcard member accessor**
 
-   * - ❌ **T863**
+   * - ✅ **T863**
      - **SQL/JSON simplified accessor: string literal as member accessor**
 
    * - ✅ **T864**

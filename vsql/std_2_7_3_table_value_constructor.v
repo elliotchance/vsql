@@ -83,13 +83,13 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 	// combined type of that column in every row (9.5).
 	//
 	// ISO/IEC 9075-2:2023, 7.3, <table value constructor>, Syntax Rules, 1 and 3
-	mut compiled_rows := [][]CompileResult{}
+	mut compiled_rows := [][]BoundExpr{}
 	for row in rows {
 		compiled_rows << row.compile_elements(mut c)!
 	}
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xix.1.B
-	compiled_rows = c.with_row_types(compiled_rows)
+	c.set_row_types(mut compiled_rows)
 
 	mut types := []Type{}
 	for i, compiled in compiled_rows {

@@ -27,7 +27,7 @@ fn (e CharacterValueFunction) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e CharacterValueFunction) compile(mut c Compiler) !CompileResult {
+fn (e CharacterValueFunction) compile(mut c Compiler) !BoundExpr {
 	match e {
 		CharacterSubstringFunction, OverlayFunction, RegularExpressionSubstringFunction,
 		TrimFunction, RoutineInvocation, MultiCharacterTrimFunction, PadFunction {
@@ -75,15 +75,14 @@ fn (e CharacterSubstringFunction) pstr(params map[string]Value) string {
 // position_parameter_type.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.vi
-fn (e CharacterSubstringFunction) compile(mut c Compiler) !CompileResult {
+fn (e CharacterSubstringFunction) compile(mut c Compiler) !BoundExpr {
 	compiled_value := e.value.compile(mut c)!
 	compiled_from := if f := e.from {
 		check_substring_argument('SUBSTRING', 'start position', f, c.with_type(f.compile(mut c)!,
 			position_parameter_type).typ)!
 		f.compile(mut c)!
 	} else {
-		CompileResult{
-			run:          unsafe { nil }
+		BoundExpr{
 			typ:          Type{}
 			contains_agg: false
 		}
@@ -93,8 +92,7 @@ fn (e CharacterSubstringFunction) compile(mut c Compiler) !CompileResult {
 			position_parameter_type).typ)!
 		f.compile(mut c)!
 	} else {
-		CompileResult{
-			run:          unsafe { nil }
+		BoundExpr{
 			typ:          Type{}
 			contains_agg: false
 		}
@@ -108,46 +106,87 @@ fn (e CharacterSubstringFunction) compile(mut c Compiler) !CompileResult {
 	typ := varying_string_type('SUBSTRING', compiled_value.typ)!
 	c.flag_clob_function(typ)
 
-	return CompileResult{
-		run:          fn [e, compiled_value, compiled_from, compiled_for, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled_value.run(mut conn, data, params)!
-			from_value := if e.from != none {
-				compiled_from.run(mut conn, data, params)!
-			} else {
-				new_integer_value(1)
-			}
-			for_value := if e.@for != none {
-				compiled_for.run(mut conn, data, params)!
-			} else {
-				new_integer_value(0)
-			}
+	return bound_expr(substring_op('SUBSTRING', e.from != none, e.@for != none, e.using),
+		typ, substring_args([compiled_value], compiled_from, compiled_for, e.from != none,
+			e.@for != none), SubstringData{e.from != none, e.@for != none, e.using, typ},
+		eval_substring)
+}
 
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 3.d
-			if value.is_null || from_value.is_null || for_value.is_null {
-				return new_null_value(.is_varchar).with_type(typ)
-			}
+// SubstringData is the BoundData of SUBSTRING and OVERLAY. The args are the
+// value (and the replacement string of OVERLAY), and then the start position
+// and the string length if the SQL has them.
+struct SubstringData {
+	has_from bool
+	has_for  bool
+	using    string
+	typ      Type
+}
 
-			// vsql counts a large value where each character is one octet in
-			// octets, so that it reads only the part that is in the result.
-			if e.using == 'OCTETS' || value.is_large_single_octet() {
-				start, end := substring_range(value.octet_length(), substring_position('SUBSTRING',
-					'start position', from_value)!, e.@for != none, substring_position('SUBSTRING',
-					'string length', for_value)!)!
-
-				return new_varchar_value(value.octets(start, end)!).with_type(typ)
-			}
-
-			characters := value.string_value().runes()
-			start, end := substring_range(characters.len, substring_position('SUBSTRING',
-				'start position', from_value)!, e.@for != none, substring_position('SUBSTRING',
-				'string length', for_value)!)!
-
-			return new_varchar_value(characters[start..end].string()).with_type(typ)
-		}
-		typ:          typ
-		contains_agg: compiled_value.contains_agg || compiled_from.contains_agg
-			|| compiled_for.contains_agg
+// substring_op is the op of a SUBSTRING or OVERLAY (see BoundExpr.op).
+fn substring_op(name string, has_from bool, has_for bool, using string) string {
+	mut op := name
+	if has_from {
+		op += ' FROM'
 	}
+	if has_for {
+		op += ' FOR'
+	}
+	if using != '' {
+		op += ' USING ${using}'
+	}
+
+	return op
+}
+
+// substring_args is the args of a SUBSTRING or OVERLAY (see SubstringData).
+fn substring_args(values []BoundExpr, from BoundExpr, @for BoundExpr, has_from bool, has_for bool) []BoundExpr {
+	mut args := []BoundExpr{cap: values.len + 2}
+	args << values
+	if has_from {
+		args << from
+	}
+	if has_for {
+		args << @for
+	}
+
+	return args
+}
+
+fn eval_substring(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as SubstringData)
+	typ := d.typ
+	value := e.args[0].eval(mut conn, data, params)!
+	from_value := if d.has_from {
+		e.args[1].eval(mut conn, data, params)!
+	} else {
+		new_integer_value(1)
+	}
+	for_value := if d.has_for {
+		e.args[e.args.len - 1].eval(mut conn, data, params)!
+	} else {
+		new_integer_value(0)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 3.d
+	if value.is_null || from_value.is_null || for_value.is_null {
+		return new_null_value(.is_varchar).with_type(typ)
+	}
+
+	// vsql counts a large value where each character is one octet in
+	// octets, so that it reads only the part that is in the result.
+	if d.using == 'OCTETS' || value.is_large_single_octet() {
+		start, end := substring_range(value.octet_length(), substring_position('SUBSTRING',
+			'start position', from_value)!, d.has_for, substring_position('SUBSTRING',
+			'string length', for_value)!)!
+
+		return new_varchar_value(value.octets(start, end)!).with_type(typ)
+	}
+
+	characters := value.string_value().runes()
+	start, end := substring_range(characters.len, substring_position('SUBSTRING', 'start position',
+		from_value)!, d.has_for, substring_position('SUBSTRING', 'string length', for_value)!)!
+
+	return new_varchar_value(characters[start..end].string()).with_type(typ)
 }
 
 // compile_binary is a <binary substring function>, which is a <binary value
@@ -158,7 +197,7 @@ fn (e CharacterSubstringFunction) compile(mut c Compiler) !CompileResult {
 // ISO/IEC 9075-2:2023, 4.4.3, Operations involving binary strings
 // ISO/IEC 9075-2:2023, 4.4.3.1, Operators that operate on binary strings and return binary strings
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 5 and 18
-fn (e CharacterSubstringFunction) compile_binary(mut c Compiler, compiled_value CompileResult, compiled_from CompileResult, compiled_for CompileResult) !CompileResult {
+fn (e CharacterSubstringFunction) compile_binary(mut c Compiler, compiled_value BoundExpr, compiled_from BoundExpr, compiled_for BoundExpr) !BoundExpr {
 	if e.using != '' {
 		return sqlstate_42601('SUBSTRING of ${compiled_value.typ} cannot have USING ${e.using}')
 	}
@@ -167,32 +206,34 @@ fn (e CharacterSubstringFunction) compile_binary(mut c Compiler, compiled_value 
 	typ := binary_value_function_type(compiled_value.typ)
 	c.flag_binary_value_function(typ)
 
-	return CompileResult{
-		run:          fn [e, compiled_value, compiled_from, compiled_for, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled_value.run(mut conn, data, params)!
-			from_value := compiled_from.run(mut conn, data, params)!
-			for_value := if e.@for != none {
-				compiled_for.run(mut conn, data, params)!
-			} else {
-				new_integer_value(0)
-			}
+	return bound_expr(substring_op('BINARY SUBSTRING', e.from != none, e.@for != none, ''),
+		typ, substring_args([compiled_value], compiled_from, compiled_for, e.from != none,
+			e.@for != none), SubstringData{e.from != none, e.@for != none, '', typ},
+		eval_binary_substring)
+}
 
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 17.c
-			if value.is_null || from_value.is_null || for_value.is_null {
-				return new_null_value(typ.typ).with_type(typ)
-			}
-
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 17.a, 17.b, 17.d and 17.e
-			start, end := substring_range(value.octet_length(), substring_position('SUBSTRING',
-				'start position', from_value)!, e.@for != none, substring_position('SUBSTRING',
-				'string length', for_value)!)!
-
-			return new_binary_string_value(typ.typ, value.octets(start, end)!).with_type(typ)
-		}
-		typ:          typ
-		contains_agg: compiled_value.contains_agg || compiled_from.contains_agg
-			|| compiled_for.contains_agg
+fn eval_binary_substring(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as SubstringData)
+	typ := d.typ
+	value := e.args[0].eval(mut conn, data, params)!
+	from_value := e.args[1].eval(mut conn, data, params)!
+	for_value := if d.has_for {
+		e.args[e.args.len - 1].eval(mut conn, data, params)!
+	} else {
+		new_integer_value(0)
 	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 17.c
+	if value.is_null || from_value.is_null || for_value.is_null {
+		return new_null_value(typ.typ).with_type(typ)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 17.a, 17.b, 17.d and 17.e
+	start, end := substring_range(value.octet_length(), substring_position('SUBSTRING',
+		'start position', from_value)!, d.has_for, substring_position('SUBSTRING', 'string length',
+		for_value)!)!
+
+	return new_binary_string_value(typ.typ, value.octets(start, end)!).with_type(typ)
 }
 
 // binary_value_function_type returns the declared type of a
@@ -344,7 +385,7 @@ fn (e OverlayFunction) pstr(params map[string]Value) string {
 	return s + ')'
 }
 
-fn (e OverlayFunction) compile(mut c Compiler) !CompileResult {
+fn (e OverlayFunction) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.viii
 	compiled_value, compiled_placing := c.with_pair_types(e.value.compile(mut c)!, e.placing.compile(mut c)!,
 		character_type)
@@ -355,8 +396,7 @@ fn (e OverlayFunction) compile(mut c Compiler) !CompileResult {
 			position_parameter_type).typ)!
 		f.compile(mut c)!
 	} else {
-		CompileResult{
-			run:          unsafe { nil }
+		BoundExpr{
 			typ:          Type{}
 			contains_agg: false
 		}
@@ -382,61 +422,61 @@ fn (e OverlayFunction) compile(mut c Compiler) !CompileResult {
 	typ := concatenation_type(concatenation_type(substring_type, compiled_placing.typ)!,
 		substring_type)!
 
-	return CompileResult{
-		run:          fn [e, compiled_value, compiled_placing, compiled_from, compiled_for, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled_value.run(mut conn, data, params)!
-			placing := compiled_placing.run(mut conn, data, params)!
-			from_value := compiled_from.run(mut conn, data, params)!
-			for_value := if e.@for != none {
-				compiled_for.run(mut conn, data, params)!
-			} else {
-				new_integer_value(0)
-			}
+	return bound_expr(substring_op('OVERLAY', true, e.@for != none, e.using), typ,
+		substring_args([compiled_value, compiled_placing], compiled_from, compiled_for,
+			true, e.@for != none), SubstringData{true, e.@for != none, e.using, typ}, eval_overlay)
+}
 
-			// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 2.a
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 3.d
-			if value.is_null || placing.is_null || from_value.is_null || for_value.is_null {
-				return new_null_value(.is_varchar).with_type(typ)
-			}
-
-			from := substring_position('OVERLAY', 'start position', from_value)!
-			if e.using != 'OCTETS' {
-				characters := value.string_value().runes()
-				placing_characters := placing.string_value().runes()
-				// Without FOR, the string length is CHAR_LENGTH(RS).
-				//
-				// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 17.b
-				length := if e.@for != none {
-					substring_position('OVERLAY', 'string length', for_value)!
-				} else {
-					i64(placing_characters.len)
-				}
-				before_start, before_end := substring_range(characters.len, 1, true,
-					overlay_before_length(from))!
-				after_start, after_end := substring_range(characters.len, overlay_after(from,
-					length), false, 0)!
-
-				return new_varchar_value(limit_concatenation(characters[before_start..before_end].string() +
-					placing.string_value() + characters[after_start..after_end].string(), typ)!).with_type(typ)
-			}
-
-			str := value.string_value()
-			length := if e.@for != none {
-				substring_position('OVERLAY', 'string length', for_value)!
-			} else {
-				i64(placing.string_value().len)
-			}
-			before_start, before_end := substring_range(str.len, 1, true, overlay_before_length(from))!
-			after_start, after_end := substring_range(str.len, overlay_after(from, length),
-				false, 0)!
-
-			return new_varchar_value(limit_concatenation(str.substr(before_start, before_end) +
-				placing.string_value() + str.substr(after_start, after_end), typ)!).with_type(typ)
-		}
-		typ:          typ
-		contains_agg: compiled_value.contains_agg || compiled_placing.contains_agg
-			|| compiled_from.contains_agg || compiled_for.contains_agg
+fn eval_overlay(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as SubstringData)
+	typ := d.typ
+	value := e.args[0].eval(mut conn, data, params)!
+	placing := e.args[1].eval(mut conn, data, params)!
+	from_value := e.args[2].eval(mut conn, data, params)!
+	for_value := if d.has_for {
+		e.args[3].eval(mut conn, data, params)!
+	} else {
+		new_integer_value(0)
 	}
+
+	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 2.a
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 3.d
+	if value.is_null || placing.is_null || from_value.is_null || for_value.is_null {
+		return new_null_value(.is_varchar).with_type(typ)
+	}
+
+	from := substring_position('OVERLAY', 'start position', from_value)!
+	if d.using != 'OCTETS' {
+		characters := value.string_value().runes()
+		placing_characters := placing.string_value().runes()
+		// Without FOR, the string length is CHAR_LENGTH(RS).
+		//
+		// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 17.b
+		length := if d.has_for {
+			substring_position('OVERLAY', 'string length', for_value)!
+		} else {
+			i64(placing_characters.len)
+		}
+		before_start, before_end := substring_range(characters.len, 1, true, overlay_before_length(from))!
+		after_start, after_end := substring_range(characters.len, overlay_after(from, length),
+			false, 0)!
+
+		return new_varchar_value(limit_concatenation(characters[before_start..before_end].string() +
+			placing.string_value() + characters[after_start..after_end].string(), typ)!).with_type(typ)
+	}
+
+	str := value.string_value()
+	length := if d.has_for {
+		substring_position('OVERLAY', 'string length', for_value)!
+	} else {
+		i64(placing.string_value().len)
+	}
+	before_start, before_end := substring_range(str.len, 1, true, overlay_before_length(from))!
+	after_start, after_end := substring_range(str.len, overlay_after(from, length), false,
+		0)!
+
+	return new_varchar_value(limit_concatenation(str.substr(before_start, before_end) +
+		placing.string_value() + str.substr(after_start, after_end), typ)!).with_type(typ)
 }
 
 // compile_binary is a <binary overlay function>, which is a
@@ -446,7 +486,7 @@ fn (e OverlayFunction) compile(mut c Compiler) !CompileResult {
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 23
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 5
-fn (e OverlayFunction) compile_binary(mut c Compiler, compiled_value CompileResult, compiled_placing CompileResult, compiled_from CompileResult, compiled_for CompileResult) !CompileResult {
+fn (e OverlayFunction) compile_binary(mut c Compiler, compiled_value BoundExpr, compiled_placing BoundExpr, compiled_from BoundExpr, compiled_for BoundExpr) !BoundExpr {
 	if e.using != '' {
 		return sqlstate_42601('OVERLAY of ${compiled_value.typ} cannot have USING ${e.using}')
 	}
@@ -457,44 +497,45 @@ fn (e OverlayFunction) compile_binary(mut c Compiler, compiled_value CompileResu
 		substring_type)!
 	c.flag_binary_value_function(typ)
 
-	return CompileResult{
-		run:          fn [e, compiled_value, compiled_placing, compiled_from, compiled_for, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled_value.run(mut conn, data, params)!
-			placing := compiled_placing.run(mut conn, data, params)!
-			from_value := compiled_from.run(mut conn, data, params)!
-			for_value := if e.@for != none {
-				compiled_for.run(mut conn, data, params)!
-			} else {
-				new_integer_value(0)
-			}
+	return bound_expr(substring_op('BINARY OVERLAY', true, e.@for != none, ''), typ,
+		substring_args([compiled_value, compiled_placing], compiled_from, compiled_for,
+			true, e.@for != none), SubstringData{true, e.@for != none, '', typ}, eval_binary_overlay)
+}
 
-			// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 1
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 17.c
-			if value.is_null || placing.is_null || from_value.is_null || for_value.is_null {
-				return new_null_value(typ.typ).with_type(typ)
-			}
-
-			// Without FOR, the string length is OCTET_LENGTH(RS).
-			//
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 23.b
-			from := substring_position('OVERLAY', 'start position', from_value)!
-			length := if e.@for != none {
-				substring_position('OVERLAY', 'string length', for_value)!
-			} else {
-				i64(placing.octet_length())
-			}
-			str := value.string_value()
-			before_start, before_end := substring_range(str.len, 1, true, overlay_before_length(from))!
-			after_start, after_end := substring_range(str.len, overlay_after(from, length),
-				false, 0)!
-
-			return new_binary_string_value(typ.typ, limit_binary_concatenation(str[before_start..before_end] +
-				placing.string_value() + str[after_start..after_end], typ)!).with_type(typ)
-		}
-		typ:          typ
-		contains_agg: compiled_value.contains_agg || compiled_placing.contains_agg
-			|| compiled_from.contains_agg || compiled_for.contains_agg
+fn eval_binary_overlay(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as SubstringData)
+	typ := d.typ
+	value := e.args[0].eval(mut conn, data, params)!
+	placing := e.args[1].eval(mut conn, data, params)!
+	from_value := e.args[2].eval(mut conn, data, params)!
+	for_value := if d.has_for {
+		e.args[3].eval(mut conn, data, params)!
+	} else {
+		new_integer_value(0)
 	}
+
+	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 1
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 17.c
+	if value.is_null || placing.is_null || from_value.is_null || for_value.is_null {
+		return new_null_value(typ.typ).with_type(typ)
+	}
+
+	// Without FOR, the string length is OCTET_LENGTH(RS).
+	//
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 23.b
+	from := substring_position('OVERLAY', 'start position', from_value)!
+	length := if d.has_for {
+		substring_position('OVERLAY', 'string length', for_value)!
+	} else {
+		i64(placing.octet_length())
+	}
+	str := value.string_value()
+	before_start, before_end := substring_range(str.len, 1, true, overlay_before_length(from))!
+	after_start, after_end := substring_range(str.len, overlay_after(from, length), false,
+		0)!
+
+	return new_binary_string_value(typ.typ, limit_binary_concatenation(str[before_start..before_end] +
+		placing.string_value() + str[after_start..after_end], typ)!).with_type(typ)
 }
 
 // overlay_before_length returns SP - 1, the length of the part of an OVERLAY
@@ -543,7 +584,7 @@ fn (e RegularExpressionSubstringFunction) pstr(params map[string]Value) string {
 // and the result has the type of the value as a CHARACTER VARYING.
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 7
-fn (e RegularExpressionSubstringFunction) compile(mut c Compiler) !CompileResult {
+fn (e RegularExpressionSubstringFunction) compile(mut c Compiler) !BoundExpr {
 	compiled_value, compiled_pattern, compiled_escape := c.with_similar_substring_types(e.value.compile(mut c)!,
 		e.pattern.compile(mut c)!, e.escape.compile(mut c)!)
 
@@ -553,30 +594,29 @@ fn (e RegularExpressionSubstringFunction) compile(mut c Compiler) !CompileResult
 	}
 	typ := varying_string_type('SUBSTRING', compiled_value.typ)!
 
-	return CompileResult{
-		run:          fn [compiled_value, compiled_pattern, compiled_escape, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled_value.run(mut conn, data, params)!
-			pattern := compiled_pattern.run(mut conn, data, params)!
-			escape := compiled_escape.run(mut conn, data, params)!
+	return bound_expr('SUBSTRING SIMILAR', typ, [compiled_value, compiled_pattern, compiled_escape],
+		typ, eval_similar_substring)
+}
 
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.i
-			if value.is_null || pattern.is_null || escape.is_null {
-				return new_null_value(.is_varchar).with_type(typ)
-			}
+fn eval_similar_substring(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	typ := e.data as Type
+	value := e.args[0].eval(mut conn, data, params)!
+	pattern := e.args[1].eval(mut conn, data, params)!
+	escape := e.args[2].eval(mut conn, data, params)!
 
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.ii
-			result, found := similar_substring(value.string_value(), pattern.string_value(),
-				escape_character(escape)!)!
-			if !found {
-				return new_null_value(.is_varchar).with_type(typ)
-			}
-
-			return new_varchar_value(result).with_type(typ)
-		}
-		typ:          typ
-		contains_agg: compiled_value.contains_agg || compiled_pattern.contains_agg
-			|| compiled_escape.contains_agg
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.i
+	if value.is_null || pattern.is_null || escape.is_null {
+		return new_null_value(.is_varchar).with_type(typ)
 	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.ii
+	result, found := similar_substring(value.string_value(), pattern.string_value(),
+		escape_character(escape)!)!
+	if !found {
+		return new_null_value(.is_varchar).with_type(typ)
+	}
+
+	return new_varchar_value(result).with_type(typ)
 }
 
 // similar_substring returns the part of value that matches the middle of the
@@ -673,7 +713,7 @@ fn (e TrimFunction) pstr(params map[string]Value) string {
 	return 'TRIM(${e.specification} FROM ${e.source.pstr(params)})'
 }
 
-fn (e TrimFunction) compile(mut c Compiler) !CompileResult {
+fn (e TrimFunction) compile(mut c Compiler) !BoundExpr {
 	compiled_source := e.source.compile(mut c)!
 	is_binary := compiled_source.typ.typ.is_binary_string()
 	compiled_character := if character := e.character {
@@ -697,43 +737,52 @@ fn (e TrimFunction) compile(mut c Compiler) !CompileResult {
 		return sqlstate_42883('function does not exist: TRIM(${compiled_character.typ} FROM ${compiled_source.typ})')
 	}
 
-	return CompileResult{
-		run:          fn [e, compiled_source, compiled_character, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			source := compiled_source.run(mut conn, data, params)!
-			character := compiled_character.run(mut conn, data, params)!
+	return bound_expr('TRIM ${e.specification}', typ, [compiled_source, compiled_character],
+		TrimData{e.specification, typ}, eval_trim)
+}
 
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 12.c
-			if source.is_null || character.is_null {
-				return new_null_value(.is_varchar).with_type(typ)
-			}
+// TrimData is the BoundData of TRIM. The args are the source and the trim
+// character.
+struct TrimData {
+	// LEADING, TRAILING or BOTH
+	specification string
+	typ           Type
+}
 
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 12.d
-			trim_character := character.string_value().runes()
-			if trim_character.len != 1 {
-				return sqlstate_22027()
-			}
+fn eval_trim(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as TrimData)
+	typ := d.typ
+	source := e.args[0].eval(mut conn, data, params)!
+	character := e.args[1].eval(mut conn, data, params)!
 
-			// Compare whole characters. Do not use the trim functions of V,
-			// which operate on bytes and can split a multibyte character.
-			chars := source.string_value().runes()
-			mut start := 0
-			mut end := chars.len
-			if e.specification != 'TRAILING' {
-				for start < end && chars[start] == trim_character[0] {
-					start++
-				}
-			}
-			if e.specification != 'LEADING' {
-				for end > start && chars[end - 1] == trim_character[0] {
-					end--
-				}
-			}
-
-			return new_varchar_value(chars[start..end].string()).with_type(typ)
-		}
-		typ:          typ
-		contains_agg: compiled_source.contains_agg || compiled_character.contains_agg
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 12.c
+	if source.is_null || character.is_null {
+		return new_null_value(.is_varchar).with_type(typ)
 	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 12.d
+	trim_character := character.string_value().runes()
+	if trim_character.len != 1 {
+		return sqlstate_22027()
+	}
+
+	// Compare whole characters. Do not use the trim functions of V,
+	// which operate on bytes and can split a multibyte character.
+	chars := source.string_value().runes()
+	mut start := 0
+	mut end := chars.len
+	if d.specification != 'TRAILING' {
+		for start < end && chars[start] == trim_character[0] {
+			start++
+		}
+	}
+	if d.specification != 'LEADING' {
+		for end > start && chars[end - 1] == trim_character[0] {
+			end--
+		}
+	}
+
+	return new_varchar_value(chars[start..end].string()).with_type(typ)
 }
 
 // compile_binary is a <binary trim function>, which is a <binary value
@@ -741,7 +790,7 @@ fn (e TrimFunction) compile(mut c Compiler) !CompileResult {
 // Feature T047 for a BINARY LARGE OBJECT.
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 5 and 18
-fn (e TrimFunction) compile_binary(mut c Compiler, compiled_source CompileResult, compiled_octet CompileResult) !CompileResult {
+fn (e TrimFunction) compile_binary(mut c Compiler, compiled_source BoundExpr, compiled_octet BoundExpr) !BoundExpr {
 	// The <trim octet> is a <binary value expression>.
 	//
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, Format
@@ -753,42 +802,43 @@ fn (e TrimFunction) compile_binary(mut c Compiler, compiled_source CompileResult
 	typ := binary_value_function_type(compiled_source.typ)
 	c.flag_binary_value_function(typ)
 
-	return CompileResult{
-		run:          fn [e, compiled_source, compiled_octet, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			source := compiled_source.run(mut conn, data, params)!
-			octet := compiled_octet.run(mut conn, data, params)!
+	return bound_expr('BINARY TRIM ${e.specification}', typ, [compiled_source, compiled_octet],
+		TrimData{e.specification, typ}, eval_binary_trim)
+}
 
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 18.c
-			if source.is_null || octet.is_null {
-				return new_null_value(typ.typ).with_type(typ)
-			}
+fn eval_binary_trim(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as TrimData)
+	typ := d.typ
+	source := e.args[0].eval(mut conn, data, params)!
+	octet := e.args[1].eval(mut conn, data, params)!
 
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 18.d
-			trim_octet := octet.string_value()
-			if trim_octet.len != 1 {
-				return sqlstate_22027()
-			}
-
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 18.e
-			s := source.string_value()
-			mut start := 0
-			mut end := s.len
-			if e.specification != 'TRAILING' {
-				for start < end && s[start] == trim_octet[0] {
-					start++
-				}
-			}
-			if e.specification != 'LEADING' {
-				for end > start && s[end - 1] == trim_octet[0] {
-					end--
-				}
-			}
-
-			return new_binary_string_value(typ.typ, s[start..end]).with_type(typ)
-		}
-		typ:          typ
-		contains_agg: compiled_source.contains_agg || compiled_octet.contains_agg
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 18.c
+	if source.is_null || octet.is_null {
+		return new_null_value(typ.typ).with_type(typ)
 	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 18.d
+	trim_octet := octet.string_value()
+	if trim_octet.len != 1 {
+		return sqlstate_22027()
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 18.e
+	s := source.string_value()
+	mut start := 0
+	mut end := s.len
+	if d.specification != 'TRAILING' {
+		for start < end && s[start] == trim_octet[0] {
+			start++
+		}
+	}
+	if d.specification != 'LEADING' {
+		for end > start && s[end - 1] == trim_octet[0] {
+			end--
+		}
+	}
+
+	return new_binary_string_value(typ.typ, s[start..end]).with_type(typ)
 }
 
 // varying_string_type returns the declared type of SUBSTRING and TRIM. This is
@@ -837,10 +887,10 @@ fn (e MultiCharacterTrimFunction) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 15
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 13
-fn (e MultiCharacterTrimFunction) compile(mut c Compiler) !CompileResult {
+fn (e MultiCharacterTrimFunction) compile(mut c Compiler) !BoundExpr {
 	compiled_source := e.source.compile(mut c)!
 	typ := varying_string_type(e.name, compiled_source.typ)!
-	mut compiled_character := ?CompileResult(none)
+	mut compiled_character := ?BoundExpr(none)
 	if character := e.character {
 		compiled := character.compile(mut c)!
 		// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 15.b.i.1
@@ -855,48 +905,66 @@ fn (e MultiCharacterTrimFunction) compile(mut c Compiler) !CompileResult {
 		false
 	}
 
-	name := e.name
-	return CompileResult{
-		run:          fn [name, compiled_source, compiled_character, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			source := compiled_source.run(mut conn, data, params)!
-			mut set := [` `]
-			if compiled := compiled_character {
-				character := compiled.run(mut conn, data, params)!
-				// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 13.c
-				if character.is_null {
-					return new_null_value(.is_varchar).with_type(typ)
-				}
-				set = character.string_value().runes()
-			}
-			if source.is_null {
-				return new_null_value(.is_varchar).with_type(typ)
-			}
+	mut args := [compiled_source]
+	if compiled := compiled_character {
+		args << compiled
+	}
 
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 13.d
-			chars := source.string_value().runes()
-			if chars.len == 0 || set.len == 0 {
-				return source.with_type(typ)
-			}
-
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 13.e
-			mut start := 0
-			mut end := chars.len
-			if name != 'RTRIM' {
-				for start < end && chars[start] in set {
-					start++
-				}
-			}
-			if name != 'LTRIM' {
-				for end > start && chars[end - 1] in set {
-					end--
-				}
-			}
-
-			return new_varchar_value(chars[start..end].string()).with_type(typ)
-		}
+	return BoundExpr{
+		eval_fn:      eval_multi_character_trim
+		op:           e.name
+		args:         args
+		data:         NamedStringData{e.name, typ}
 		typ:          typ
 		contains_agg: contains_agg
 	}
+}
+
+// NamedStringData is the BoundData of BTRIM, LTRIM, RTRIM, LPAD and RPAD. The
+// args are the source, and then the other arguments that the SQL has.
+struct NamedStringData {
+	name string
+	typ  Type
+}
+
+fn eval_multi_character_trim(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as NamedStringData)
+	typ := d.typ
+	source := e.args[0].eval(mut conn, data, params)!
+	mut set := [` `]
+	if e.args.len > 1 {
+		character := e.args[1].eval(mut conn, data, params)!
+		// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 13.c
+		if character.is_null {
+			return new_null_value(.is_varchar).with_type(typ)
+		}
+		set = character.string_value().runes()
+	}
+	if source.is_null {
+		return new_null_value(.is_varchar).with_type(typ)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 13.d
+	chars := source.string_value().runes()
+	if chars.len == 0 || set.len == 0 {
+		return source.with_type(typ)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 13.e
+	mut start := 0
+	mut end := chars.len
+	if d.name != 'RTRIM' {
+		for start < end && chars[start] in set {
+			start++
+		}
+	}
+	if d.name != 'LTRIM' {
+		for end > start && chars[end - 1] in set {
+			end--
+		}
+	}
+
+	return new_varchar_value(chars[start..end].string()).with_type(typ)
 }
 
 // PadFunction is LPAD or RPAD, which pads (or truncates) a string to a number
@@ -934,10 +1002,10 @@ fn (e PadFunction) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 16
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 14
-fn (e PadFunction) compile(mut c Compiler) !CompileResult {
+fn (e PadFunction) compile(mut c Compiler) !BoundExpr {
 	compiled_source := e.source.compile(mut c)!
 	compiled_length := e.length.compile(mut c)!
-	mut compiled_padding := ?CompileResult(none)
+	mut compiled_padding := ?BoundExpr(none)
 	if padding := e.padding {
 		compiled_padding = padding.compile(mut c)!
 	}
@@ -964,62 +1032,74 @@ fn (e PadFunction) compile(mut c Compiler) !CompileResult {
 		false
 	}
 
-	left := e.name == 'LPAD'
-	return CompileResult{
-		run:          fn [left, compiled_source, compiled_length, compiled_padding, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			source := compiled_source.run(mut conn, data, params)!
-			length := compiled_length.run(mut conn, data, params)!
-			mut padding := [` `]
-			mut padding_is_null := false
-			if compiled := compiled_padding {
-				value := compiled.run(mut conn, data, params)!
-				padding_is_null = value.is_null
-				padding = value.string_value().runes()
-			}
+	mut args := [compiled_source, compiled_length]
+	if compiled := compiled_padding {
+		args << compiled
+	}
 
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 14.a to 14.d
-			if source.is_null || length.is_null {
-				return new_null_value(.is_varchar).with_type(typ)
-			}
-			total := if length.typ.typ in [.is_decimal, .is_numeric]
-				&& length.numeric_value().f64() > max_character_length {
-				i64(max_character_length)
-			} else {
-				length.as_int()
-			}
-			if total < 1 {
-				return new_varchar_value('').with_type(typ)
-			}
-			if padding_is_null {
-				return new_null_value(.is_varchar).with_type(typ)
-			}
-
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 14.e to 14.j
-			chars := source.string_value().runes()
-			result_length := int(math.min(total, i64(max_character_length)))
-			if result_length <= chars.len {
-				return new_varchar_value(chars[..result_length].string()).with_type(typ)
-			}
-			if padding.len == 0 {
-				return source.with_type(typ)
-			}
-
-			// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 14.k to 14.o
-			mut pad := []rune{cap: result_length - chars.len}
-			for pad.len < result_length - chars.len {
-				pad << padding[pad.len % padding.len]
-			}
-			result := if left {
-				pad.string() + chars.string()
-			} else {
-				chars.string() + pad.string()
-			}
-
-			return new_varchar_value(result).with_type(typ)
-		}
+	return BoundExpr{
+		eval_fn:      eval_pad
+		op:           e.name
+		args:         args
+		data:         NamedStringData{e.name, typ}
 		typ:          typ
 		contains_agg: contains_agg
 	}
+}
+
+fn eval_pad(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as NamedStringData)
+	typ := d.typ
+	left := d.name == 'LPAD'
+	source := e.args[0].eval(mut conn, data, params)!
+	length := e.args[1].eval(mut conn, data, params)!
+	mut padding := [` `]
+	mut padding_is_null := false
+	if e.args.len > 2 {
+		value := e.args[2].eval(mut conn, data, params)!
+		padding_is_null = value.is_null
+		padding = value.string_value().runes()
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 14.a to 14.d
+	if source.is_null || length.is_null {
+		return new_null_value(.is_varchar).with_type(typ)
+	}
+	total := if length.typ.typ in [.is_decimal, .is_numeric]
+		&& length.numeric_value().f64() > max_character_length {
+		i64(max_character_length)
+	} else {
+		length.as_int()
+	}
+	if total < 1 {
+		return new_varchar_value('').with_type(typ)
+	}
+	if padding_is_null {
+		return new_null_value(.is_varchar).with_type(typ)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 14.e to 14.j
+	chars := source.string_value().runes()
+	result_length := int(math.min(total, i64(max_character_length)))
+	if result_length <= chars.len {
+		return new_varchar_value(chars[..result_length].string()).with_type(typ)
+	}
+	if padding.len == 0 {
+		return source.with_type(typ)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 14.k to 14.o
+	mut pad := []rune{cap: result_length - chars.len}
+	for pad.len < result_length - chars.len {
+		pad << padding[pad.len % padding.len]
+	}
+	result := if left {
+		pad.string() + chars.string()
+	} else {
+		chars.string() + pad.string()
+	}
+
+	return new_varchar_value(result).with_type(typ)
 }
 
 // flag_clob_function flags a <character substring function> or <trim source>

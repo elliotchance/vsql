@@ -13,7 +13,7 @@ type ContextuallyTypedRowValueConstructor = BooleanValueExpression
 type ContextuallyTypedRowValueConstructorElement = ContextuallyTypedValueSpecification
 	| ValueExpression
 
-fn (e ContextuallyTypedRowValueConstructorElement) compile(mut c Compiler) !CompileResult {
+fn (e ContextuallyTypedRowValueConstructorElement) compile(mut c Compiler) !BoundExpr {
 	match e {
 		ValueExpression, ContextuallyTypedValueSpecification {
 			return e.compile(mut c)!
@@ -39,7 +39,7 @@ fn (e RowValueConstructorPredicand) pstr(params map[string]Value) string {
 // compile is for a predicand that must be a single value. Only the predicates
 // that are defined in terms of a comparison (and IS NULL) can have a row (see
 // compile_fields).
-fn (e RowValueConstructorPredicand) compile(mut c Compiler) !CompileResult {
+fn (e RowValueConstructorPredicand) compile(mut c Compiler) !BoundExpr {
 	match e {
 		CommonValueExpression, BooleanPredicand {
 			return e.compile(mut c)!
@@ -52,17 +52,25 @@ fn (e RowValueConstructorPredicand) compile(mut c Compiler) !CompileResult {
 
 // compile_fields compiles each field of the predicand, so a row has one for
 // each of its values and anything else is a single field.
-fn (e RowValueConstructorPredicand) compile_fields(mut c Compiler) ![]CompileResult {
-	return match e {
-		ExplicitRowValueConstructor { e.exprs.map(it.compile(mut c)!) }
+fn (e RowValueConstructorPredicand) compile_fields(mut c Compiler) ![]BoundExpr {
+	match e {
+		ExplicitRowValueConstructor {
+			return compile_all(e.exprs, mut c)!
+		}
 		CommonValueExpression, BooleanPredicand {
 			if e.is_case_operand() {
-				c.case_operands.last()
-			} else if subquery := subquery_of(e) {
-				subquery.compile_fields(mut c)!
-			} else {
-				[e.compile(mut c)!]
+				// Each use gets its own fields (see case_operand_field).
+				last := c.case_operands.len - 1
+				mut fields := []BoundExpr{cap: c.case_operands[last].len}
+				for i in 0 .. c.case_operands[last].len {
+					fields << case_operand_field(&c.case_operands[last][i], i)
+				}
+				return fields
 			}
+			if subquery := subquery_of(e) {
+				return subquery.compile_fields(mut c)!
+			}
+			return [e.compile(mut c)!]
 		}
 	}
 }
@@ -127,7 +135,7 @@ fn (e RowValueConstructor) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e RowValueConstructor) compile(mut c Compiler) !CompileResult {
+fn (e RowValueConstructor) compile(mut c Compiler) !BoundExpr {
 	match e {
 		CommonValueExpression, BooleanValueExpression, ExplicitRowValueConstructor {
 			return e.compile(mut c)!
@@ -137,10 +145,10 @@ fn (e RowValueConstructor) compile(mut c Compiler) !CompileResult {
 
 // compile_elements compiles each value in the row, so a ROW (or a parenthesized
 // list) has one for each column and anything else is a single column.
-fn (r RowValueConstructor) compile_elements(mut c Compiler) ![]CompileResult {
+fn (r RowValueConstructor) compile_elements(mut c Compiler) ![]BoundExpr {
 	match r {
 		ExplicitRowValueConstructor {
-			return r.exprs.map(it.compile(mut c)!)
+			return compile_all(r.exprs, mut c)!
 		}
 		CommonValueExpression {
 			if subquery := subquery_of(RowValueConstructorPredicand(r)) {
@@ -169,7 +177,7 @@ fn (r RowValueConstructor) eval_row(mut conn Connection, data Row, params map[st
 	}
 	mut row := map[string]Value{}
 	for i, element in r.compile_elements(mut c)! {
-		row['COL${i + 1}'] = element.run(mut conn, data, params)!
+		row['COL${i + 1}'] = element.eval(mut conn, data, params)!
 	}
 
 	return Row{
@@ -177,7 +185,7 @@ fn (r RowValueConstructor) eval_row(mut conn Connection, data Row, params map[st
 	}
 }
 
-fn (e ExplicitRowValueConstructor) compile(mut _ Compiler) !CompileResult {
+fn (e ExplicitRowValueConstructor) compile(mut _ Compiler) !BoundExpr {
 	// vsql changes an ExplicitRowValueConstructor in a VALUES into a
 	// ValuesOperation. In other positions, compile returns an error.
 	return sqlstate_42601('missing or invalid expression provided')

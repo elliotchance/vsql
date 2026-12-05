@@ -31,18 +31,19 @@ fn (e AggregateFunction) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e AggregateFunction) compile(mut c Compiler) !CompileResult {
+fn (e AggregateFunction) compile(mut c Compiler) !BoundExpr {
 	match e {
 		AggregateFunctionCount {
 			// COUNT(*) has no argument, so its filter does not change the query
 			// that it is an aggregate of (this query).
 			aggregated_columns := c.aggregated_columns
 			c.aggregated_columns = []
-			compile_filter(mut c, e.filter, e.pstr(c.params))!
+			filter := compile_filter(mut c, e.filter, e.pstr(c.params))!
 			c.aggregated_columns = aggregated_columns
+			key := aggregate_key('COUNT(*)', [], filter, e.pstr(c.params))
 
 			compiled := Identifier{
-				custom_id:  e.pstr(c.params)
+				custom_id:  key
 				custom_typ: new_type('INTEGER', 0, 0)
 			}.compile(mut c)!
 
@@ -59,23 +60,22 @@ fn (e AggregateFunction) compile(mut c Compiler) !CompileResult {
 					return sqlstate_42601('nested set function: ${e.pstr(c.params)}')
 				}
 
-				c.conn.subquery_scopes[scope].aggregates << AggregateFunction(e)
+				c.conn.subquery_scopes[scope].aggregates << GroupAggregate{e, key}
 
-				return CompileResult{
-					run:          fn [compiled, scope] (mut conn Connection, data Row, params map[string]Value) !Value {
-						return compiled.run(mut conn, conn.subquery_scopes[scope].row, params)!
-					}
+				return BoundExpr{
+					eval_fn:      eval_outer_aggregate
+					args:         [compiled]
+					data:         OuterAggregateData{scope}
 					typ:          new_type('INTEGER', 0, 0)
 					contains_agg: false
 				}
 			}
 
-			c.aggregates << e
+			c.aggregates << GroupAggregate{e, key}
 
-			return CompileResult{
-				run:          fn [compiled] (mut conn Connection, data Row, params map[string]Value) !Value {
-					return compiled.run(mut conn, data, params)!
-				}
+			return BoundExpr{
+				eval_fn:      eval_count_star
+				args:         [compiled]
 				typ:          new_type('INTEGER', 0, 0)
 				contains_agg: true
 			}
@@ -96,6 +96,22 @@ fn (e AggregateFunction) compile(mut c Compiler) !CompileResult {
 			return e.compile(mut c)!
 		}
 	}
+}
+
+// The ops of the aggregate functions are empty.
+fn eval_count_star(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return e.args[0].eval(mut conn, data, params)!
+}
+
+// OuterAggregateData is the BoundData of an aggregate function of an outer
+// query (at scope). Its value is in the row of that query.
+struct OuterAggregateData {
+	scope int
+}
+
+fn eval_outer_aggregate(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	scope := (e.data as OuterAggregateData).scope
+	return e.args[0].eval(mut conn, conn.subquery_scopes[scope].row, params)!
 }
 
 struct AggregateFunctionCount {
@@ -149,14 +165,42 @@ fn with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunc
 	}
 }
 
+// A GroupAggregate is an aggregate function that GroupOperation calculates for
+// each group. key is the name of its result in the row of the group (see
+// aggregate_key).
+struct GroupAggregate {
+	func AggregateFunction
+	key  string
+}
+
+// aggregate_key is the name of the result of an aggregate function in the row
+// of its group. name is the function (such as "SUM" or "SUM DISTINCT"), args
+// are its compiled arguments and filter is its compiled FILTER. Two aggregate
+// functions have the same key when they are the same function of the same
+// values (see same_expr), such as SUM(x) and SUM(t.x). Thus, vsql calculates
+// the result one time. If vsql cannot compare a part (see BoundExpr.key), the
+// key is the text of the function (text).
+fn aggregate_key(name string, args []BoundExpr, filter []BoundExpr, text string) string {
+	mut parts := []string{cap: args.len}
+	for arg in args {
+		parts << arg.key() or { return text }
+	}
+	mut key := 'AGG ${name}(${parts.join(', ')})'
+	for f in filter {
+		key += ' FILTER ${f.key() or { return text }}'
+	}
+
+	return key
+}
+
 // aggregate_result returns the result of the aggregate function e, after the
 // compiler compiles its arguments (and filter) with in_aggregate set. typ is
 // its declared type, and in_aggregate tells if it is in the argument of another
 // aggregate function. GroupOperation calculates the result for each group, and
 // keeps it in the row with the name of the function.
-fn aggregate_result(mut c Compiler, e AggregateFunction, typ Type, in_aggregate bool) !CompileResult {
+fn aggregate_result(mut c Compiler, e AggregateFunction, typ Type, in_aggregate bool, key string) !BoundExpr {
 	compiled := Identifier{
-		custom_id:  e.pstr(c.params)
+		custom_id:  key
 		custom_typ: typ
 	}.compile(mut c)!
 
@@ -172,18 +216,18 @@ fn aggregate_result(mut c Compiler, e AggregateFunction, typ Type, in_aggregate 
 			return sqlstate_42601('nested set function: ${e.pstr(c.params)}')
 		}
 
-		c.conn.subquery_scopes[scope].aggregates << e
+		c.conn.subquery_scopes[scope].aggregates << GroupAggregate{e, key}
 
-		return CompileResult{
-			run:          fn [compiled, scope] (mut conn Connection, data Row, params map[string]Value) !Value {
-				return compiled.run(mut conn, conn.subquery_scopes[scope].row, params)!
-			}
+		return BoundExpr{
+			eval_fn:      eval_outer_aggregate
+			args:         [compiled]
+			data:         OuterAggregateData{scope}
 			typ:          compiled.typ
 			contains_agg: false
 		}
 	}
 
-	c.aggregates << e
+	c.aggregates << GroupAggregate{e, key}
 
 	return compiled.with_agg(true)
 }
@@ -209,8 +253,8 @@ fn filter_pstr(filter ?&BooleanValueExpression, params map[string]Value) string 
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 4 and 5
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 8
-fn compile_filter(mut c Compiler, filter ?&BooleanValueExpression, agg string) ! {
-	f := filter or { return }
+fn compile_filter(mut c Compiler, filter ?&BooleanValueExpression, agg string) ![]BoundExpr {
+	f := filter or { return [] }
 
 	in_aggregate := c.in_aggregate
 	c.in_aggregate = true
@@ -242,6 +286,8 @@ fn compile_filter(mut c Compiler, filter ?&BooleanValueExpression, agg string) !
 	if compiled.typ.typ != .is_boolean {
 		return sqlstate_42804('in FILTER', 'BOOLEAN', compiled.typ.str())
 	}
+
+	return [compiled]
 }
 
 // filter_rows returns the rows of a group that an aggregate function uses. If
@@ -255,7 +301,7 @@ fn filter_rows(mut c Compiler, filter ?&BooleanValueExpression, rows []Row) ![]R
 	compiled := f.compile(mut c)!
 	mut result := []Row{}
 	for row in rows {
-		if compiled.run(mut c.conn, row, c.params)!.is_true() {
+		if compiled.eval(mut c.conn, row, c.params)!.is_true() {
 			result << row
 		}
 	}
@@ -1072,7 +1118,7 @@ fn listagg_type() Type {
 	return new_type('CHARACTER VARYING', max_character_length, 0)
 }
 
-fn (e ListaggSetFunction) compile(mut c Compiler) !CompileResult {
+fn (e ListaggSetFunction) compile(mut c Compiler) !BoundExpr {
 	// Like the argument of a general set function, the argument and the sort
 	// keys can use all of the columns of a grouped query. The columns that they
 	// use decide the query that the function is an aggregate of (see
@@ -1120,7 +1166,8 @@ fn (e ListaggSetFunction) compile(mut c Compiler) !CompileResult {
 
 	compile_filter(mut c, e.filter, name)!
 
-	return aggregate_result(mut c, AggregateFunction(e), listagg_type(), in_aggregate)!
+	return aggregate_result(mut c, AggregateFunction(e), listagg_type(), in_aggregate,
+		e.pstr(c.params))!
 }
 
 // check_listagg_literal checks that the separator or the filler of a LISTAGG
@@ -1157,7 +1204,7 @@ fn (e ListaggSetFunction) eval(mut c Compiler, rows []Row) !(Value, bool) {
 	mut values := []Value{}
 	mut null_eliminated := false
 	for row in sorted {
-		value := compiled.run(mut c.conn, row, c.params)!
+		value := compiled.eval(mut c.conn, row, c.params)!
 		if value.is_null {
 			null_eliminated = true
 		}
@@ -1311,7 +1358,7 @@ fn ordered_set_function_type(name string) Type {
 	return new_type('DOUBLE PRECISION', 0, 0)
 }
 
-fn (e OrderedSetFunction) compile(mut c Compiler) !CompileResult {
+fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 	name := e.pstr(c.params)
 
 	// compile compiles the non-aggregated arguments before the sort keys, so
@@ -1390,7 +1437,7 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !CompileResult {
 	compile_filter(mut c, e.filter, name)!
 	c.flag_ordered_set_function(e)
 
-	return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate)!
+	return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate, e.pstr(c.params))!
 }
 
 // eval returns the result for the rows of a group (after its filter), and
@@ -1399,7 +1446,7 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !CompileResult {
 fn (e OrderedSetFunction) eval(mut c Compiler, group_row Row, rows []Row) !(Value, bool) {
 	mut args := []Value{}
 	for arg in e.args {
-		args << arg.compile(mut c)!.run(mut c.conn, group_row, c.params)!
+		args << arg.compile(mut c)!.eval(mut c.conn, group_row, c.params)!
 	}
 
 	// The rows are sorted first, so their sort keys are in order. Rows that are
@@ -1407,7 +1454,7 @@ fn (e OrderedSetFunction) eval(mut c Compiler, group_row Row, rows []Row) !(Valu
 	mut order := new_order_operation(e.order, c.params, c.conn, []Column{}, c.tables,
 		map[string][]ValueExpression{})
 	sorted := order.execute(rows)!
-	mut compiled := []CompileResult{}
+	mut compiled := []BoundExpr{}
 	for spec in e.order {
 		compiled << spec.expr.compile(mut c)!
 	}
@@ -1415,7 +1462,7 @@ fn (e OrderedSetFunction) eval(mut c Compiler, group_row Row, rows []Row) !(Valu
 	for row in sorted {
 		mut key := []Value{}
 		for k in compiled {
-			key << k.run(mut c.conn, row, c.params)!
+			key << k.eval(mut c.conn, row, c.params)!
 		}
 		keys << key
 	}

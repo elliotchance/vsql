@@ -46,7 +46,7 @@ fn (e CheckConstraintDefinition) str() string {
 // (see Compiler.stored_definition).
 //
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Syntax Rules, 1, 2 and 5
-fn (e CheckConstraintDefinition) compile(mut conn Connection, table Table, stored bool) !CompileResult {
+fn (e CheckConstraintDefinition) compile(mut conn Connection, table Table, stored bool) !BoundExpr {
 	mut c := Compiler{
 		conn:                   conn
 		params:                 map[string]Value{}
@@ -84,7 +84,7 @@ fn (e CheckConstraintDefinition) columns(mut conn Connection, table Table) ![]st
 	return c.check_columns.keys()
 }
 
-fn (e CheckConstraintDefinition) compile_with(mut c Compiler) !CompileResult {
+fn (e CheckConstraintDefinition) compile_with(mut c Compiler) !BoundExpr {
 	compiled := e.search_condition.compile(mut c)!
 
 	if compiled.contains_agg {
@@ -102,11 +102,11 @@ fn (e CheckConstraintDefinition) compile_with(mut c Compiler) !CompileResult {
 // statement that writes many rows compiles them only one time.
 struct CheckConstraints {
 	table       Table
-	constraints []CompileResult
+	constraints []BoundExpr
 }
 
 fn new_check_constraints(mut conn Connection, table Table) !CheckConstraints {
-	mut constraints := []CompileResult{}
+	mut constraints := []BoundExpr{}
 	for constraint in table.check_constraints {
 		constraints << constraint.compile(mut conn, table, true)!
 	}
@@ -167,7 +167,7 @@ fn (c CheckConstraints) verify(mut conn Connection, row Row) ! {
 			continue
 		}
 
-		result := constraint.run(mut conn, full_row, map[string]Value{})!
+		result := constraint.eval(mut conn, full_row, map[string]Value{})!
 		if !result.is_null && result.bool_value() == .is_false {
 			return sqlstate_23514('${definition} on ${c.table.name}', c.table.constraint_identifier(definition.name.entity_name), c.table.name)
 		}

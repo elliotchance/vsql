@@ -372,7 +372,7 @@ fn new_token_numbers() map[string]int {
 	return tokens
 }
 
-fn (e Identifier) compile(mut c Compiler) !CompileResult {
+fn (e Identifier) compile(mut c Compiler) !BoundExpr {
 	// A name in an ORDER BY is the column of the result with that name, if
 	// there is one. This is also true if a table has a column with that name.
 	// The select list already permits that column, so the rules for a column in
@@ -528,7 +528,7 @@ fn (e Identifier) is_grouping_column(grouping_columns []Column) bool {
 	return false
 }
 
-fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
+fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 	// vsql can find the column of an identifier in many ways.
 	//
 	// vsql makes the id only one time, not for each row.
@@ -537,13 +537,7 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 	// 1. custom_id is a workaround that wraps aggregate functions. A future
 	// change should remove it.
 	if e.custom_id != '' {
-		return CompileResult{
-			run:          fn [e, id] (mut conn Connection, data Row, params map[string]Value) !Value {
-				return data.data.get(id) or { return sqlstate_42703_reference('${e}', Identifier{}, e.sub_entity_name) }
-			}
-			typ:          e.custom_typ
-			contains_agg: false
-		}
+		return column_ref(id, e, e.custom_typ)
 	}
 
 	// A column of a query that contains this subquery (an outer reference),
@@ -575,13 +569,7 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 	if table := c.tables[e.entity_name] {
 		column := table.column(e.sub_entity_name) or { Column{} }
 		if column.name.sub_entity_name == e.sub_entity_name {
-			return CompileResult{
-				run:          fn [e, id] (mut conn Connection, data Row, params map[string]Value) !Value {
-					return data.data.get(id) or { return sqlstate_42703_reference('${e}', Identifier{}, e.sub_entity_name) }
-				}
-				typ:          column.typ
-				contains_agg: false
-			}
+			return column_ref(id, e, column.typ)
 		}
 	}
 
@@ -609,15 +597,7 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 		if table := c.tables[qualifier.id()] {
 			if column := table.column(e.sub_entity_name) {
 				column_id := column.name.id()
-				return CompileResult{
-					run:          fn [column, column_id] (mut conn Connection, data Row, params map[string]Value) !Value {
-						return data.data.get(column_id) or {
-							return sqlstate_42703_reference('${column.name}', Identifier{}, column.name.sub_entity_name)
-						}
-					}
-					typ:          column.typ
-					contains_agg: false
-				}
+				return column_ref(column_id, column.name, column.typ)
 			}
 		}
 	}
@@ -659,15 +639,7 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 		{
 			if column := table.column(ident.sub_entity_name) {
 				column_id := column.name.id()
-				return CompileResult{
-					run:          fn [column, column_id] (mut conn Connection, data Row, params map[string]Value) !Value {
-						return data.data.get(column_id) or {
-							return sqlstate_42703_reference('${column.name}', Identifier{}, column.name.sub_entity_name)
-						}
-					}
-					typ:          column.typ
-					contains_agg: false
-				}
+				return column_ref(column_id, column.name, column.typ)
 			}
 		}
 	}
@@ -682,15 +654,7 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 		column := table.column(ident.sub_entity_name) or { Column{} }
 		if column.name.sub_entity_name == ident.sub_entity_name {
 			ident_id := ident.id()
-			return CompileResult{
-				run:          fn [ident, ident_id] (mut conn Connection, data Row, params map[string]Value) !Value {
-					return data.data.get(ident_id) or {
-						return sqlstate_42703_reference('${ident}', Identifier{}, ident.sub_entity_name)
-					}
-				}
-				typ:          column.typ
-				contains_agg: false
-			}
+			return column_ref(ident_id, ident, column.typ)
 		}
 	}
 
@@ -717,15 +681,7 @@ fn (e Identifier) compile_column(mut c Compiler) !CompileResult {
 			ident = column.name
 
 			ident_id := ident.id()
-			return CompileResult{
-				run:          fn [ident, ident_id] (mut conn Connection, data Row, params map[string]Value) !Value {
-					return data.data.get(ident_id) or {
-						return sqlstate_42703_reference('${ident}', Identifier{}, ident.sub_entity_name)
-					}
-				}
-				typ:          column.typ
-				contains_agg: false
-			}
+			return column_ref(ident_id, ident, column.typ)
 		}
 	}
 
@@ -831,7 +787,7 @@ fn (e Identifier) is_column_of_table(conn &Connection, table Table) bool {
 // vsql evaluates the subquery.
 //
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 8
-fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
+fn (e Identifier) compile_outer(mut c Compiler, i int) !BoundExpr {
 	scope := c.conn.subquery_scopes[i]
 	c.outer_references++
 	c.outer_columns << e
@@ -869,13 +825,67 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
 	c.conn.subquery_scopes = scopes
 	c.conn.vary_subqueries(i)
 
-	return CompileResult{
-		run:          fn [i, compiled] (mut conn Connection, data Row, params map[string]Value) !Value {
-			return compiled.run(mut conn, conn.subquery_scopes[i].row, params)!
-		}
+	return BoundExpr{
+		eval_fn:      eval_outer_reference
+		op:           'OUTER ${i}'
+		args:         [compiled]
+		data:         OuterReference{i}
 		typ:          compiled.typ
 		contains_agg: false
 	}
+}
+
+// OuterReference is the BoundData of an outer reference (see compile_outer).
+// scope is the subquery scope of its query. Its only operand is the column
+// reference in that query.
+struct OuterReference {
+	scope int
+}
+
+fn eval_outer_reference(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	scope := (e.data as OuterReference).scope
+	return e.args[0].eval(mut conn, conn.subquery_scopes[scope].row, params)!
+}
+
+// A ColumnRef is the BoundData of a column reference. id is the name of the
+// column in the row (see RowData), and name is the name that an error shows.
+struct ColumnRef {
+	id   string
+	name Identifier
+mut:
+	// slot is where vsql found id in the keys of the last row. The rows of a
+	// step have the same keys (see RowData). Thus, vsql usually finds the
+	// column there, and does not compare it with the other keys.
+	slot int
+}
+
+// column_ref returns the expression of a column reference (see ColumnRef).
+fn column_ref(id string, name Identifier, typ Type) BoundExpr {
+	return BoundExpr{
+		eval_fn:      eval_column_ref
+		op:           'COLUMN ${id}'
+		data:         ColumnRef{
+			id:   id
+			name: name
+		}
+		typ:          typ
+		contains_agg: false
+	}
+}
+
+fn eval_column_ref(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	mut ref := unsafe { &(e.data as ColumnRef) }
+	keys := data.data.keys
+	if ref.slot < keys.len && keys[ref.slot] == ref.id {
+		return data.data.values[ref.slot]
+	}
+
+	i := data.data.index(ref.id)
+	if i < 0 {
+		return sqlstate_42703_reference('${ref.name}', Identifier{}, ref.name.sub_entity_name)
+	}
+	ref.slot = i
+	return data.data.values[i]
 }
 
 // id returns the internal canonical name, which vsql uses in memory. str

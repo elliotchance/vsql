@@ -35,7 +35,7 @@ fn (stmt SetLocalTimeZoneStatement) execute(mut conn Connection, params map[stri
 		return sqlstate_42804('in SET TIME ZONE', 'INTERVAL HOUR TO MINUTE', compiled.typ.str())
 	}
 
-	value := compiled.run(mut conn, Row{}, params)!
+	value := compiled.eval(mut conn, Row{}, params)!
 	minutes := value.int_value() / 60_000_000
 	if value.is_null || minutes < min_time_zone_displacement || minutes > max_time_zone_displacement {
 		return sqlstate_22009()

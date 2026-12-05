@@ -108,10 +108,10 @@ fn join_hash_value(v Value) !(string, bool) {
 
 // join_hash_row is the hash value of the keys of a row (one side of keys). It
 // is not ok when a key is NULL.
-fn join_hash_row(mut conn Connection, row Row, keys []CompileResult, params map[string]Value) !HashValue {
+fn join_hash_row(mut conn Connection, row Row, keys []BoundExpr, params map[string]Value) !HashValue {
 	mut parts := []string{}
-	for key in keys {
-		value := key.run(mut conn, row, params)!
+	for i in 0 .. keys.len {
+		value := keys[i].eval(mut conn, row, params)!
 		part, ok := join_hash_value(value)!
 		if !ok {
 			return HashValue{}
@@ -133,7 +133,7 @@ struct HashValue {
 struct HashTable {
 mut:
 	rows  map[string][]int
-	outer []CompileResult
+	outer []BoundExpr
 	// per_outer has the indexes of the inner rows (in their order) for each
 	// outer row, when vsql hashed the outer rows. unhashed is true for an outer
 	// row that vsql could not hash, which must be compared with each inner
@@ -152,7 +152,7 @@ fn (mut o JoinOperation) build_hash_table(keys []JoinHashKey, inner_rows []Row) 
 		tables: o.tables
 	}
 	mut table := HashTable{}
-	mut inner := []CompileResult{}
+	mut inner := []BoundExpr{}
 	for key in keys {
 		inner << key.inner.compile(mut c)!
 		table.outer << key.outer.compile(mut c)!
@@ -178,8 +178,8 @@ fn (mut o JoinOperation) build_outer_hash_table(keys []JoinHashKey, outer_rows [
 		params: o.params
 		tables: o.tables
 	}
-	mut inner := []CompileResult{}
-	mut outer := []CompileResult{}
+	mut inner := []BoundExpr{}
+	mut outer := []BoundExpr{}
 	for key in keys {
 		inner << key.inner.compile(mut c)!
 		outer << key.outer.compile(mut c)!

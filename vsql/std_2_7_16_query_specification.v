@@ -197,7 +197,7 @@ fn (mut o DistinctOperation) execute(rows []Row) ![]Row {
 		params: o.params
 		tables: o.tables
 	}
-	mut compiled := []CompileResult{}
+	mut compiled := []BoundExpr{}
 	for expr in o.exprs {
 		compiled << expr.expr.compile(mut c)!
 	}
@@ -208,7 +208,7 @@ fn (mut o DistinctOperation) execute(rows []Row) ![]Row {
 		o.conn.begin_row()
 		mut values := []Value{}
 		for expr in compiled {
-			values << expr.run(mut o.conn, row, o.params)!
+			values << expr.eval(mut o.conn, row, o.params)!
 		}
 
 		if kept_values.find(o.conn, values)! < 0 {
@@ -314,6 +314,23 @@ fn is_duplicate_row(conn &Connection, a []Value, b []Value) !bool {
 	return true
 }
 
+// is_same_expr is true when the select list item and the sort key are the
+// same expression (see same_expr), such as "t.x + 1" and "(x + 1)". vsql
+// compiles them only to compare them, so an error means that they are not the
+// same.
+fn (c Compiler) is_same_expr(item ValueExpression, sort_key ValueExpression) bool {
+	mut compiler := Compiler{
+		conn:    c.conn
+		params:  c.params
+		tables:  c.tables
+		context: c.context
+	}
+	a := item.compile(mut compiler) or { return false }
+	b := sort_key.compile(mut compiler) or { return false }
+
+	return same_expr(a, b)
+}
+
 // set_distinct_columns sets the columns that a sort key can use with SELECT
 // DISTINCT, which are the columns of the select list. vsql replaces a sort key
 // that is also in the select list (such as "ORDER BY a + b" for "SELECT
@@ -341,7 +358,8 @@ fn (mut c Compiler) set_distinct_columns(body SimpleTable, sort_key ValueExpress
 			for item in query.exprs {
 				match item {
 					DerivedColumn {
-						if item.expr.pstr(c.params) == sort_key.pstr(c.params) {
+						if item.expr.pstr(c.params) == sort_key.pstr(c.params)
+							|| c.is_same_expr(item.expr, sort_key) {
 							return
 						}
 						if column := item.column_reference() {

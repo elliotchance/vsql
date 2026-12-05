@@ -78,7 +78,7 @@ fn (p Parser) is_literal(start int) bool {
 // DEFAULT.
 struct CompiledJsonBehavior {
 	kind  JsonBehaviorKind
-	value ?CompileResult
+	value ?BoundExpr
 }
 
 // compile_json_behavior compiles the behavior b. It is NULL if it is not
@@ -103,7 +103,29 @@ fn compile_json_behavior(mut c Compiler, b ?JsonBehavior, to Type) !CompiledJson
 // ISO/IEC 9075-2:2023, 9.48, Casting an SQL/JSON sequence to an SQL type, General Rules, 4.b and 5
 fn (b CompiledJsonBehavior) result(mut conn Connection, data Row, params map[string]Value, to Type, error IError) !Value {
 	if value := b.value {
-		return cast_specification(mut conn, value.run(mut conn, data, params)!, to)!
+		return cast_specification(mut conn, value.eval(mut conn, data, params)!, to)!
+	}
+	if b.kind == .is_error {
+		return error
+	}
+
+	return Value{
+		typ:     to
+		is_null: true
+	}
+}
+
+// JsonBehaviorRef is a CompiledJsonBehavior whose DEFAULT is an operand of an
+// expression (see json_behavior_of). value is nil if there is no DEFAULT.
+struct JsonBehaviorRef {
+	kind  JsonBehaviorKind
+	value &BoundExpr = unsafe { nil }
+}
+
+// result is CompiledJsonBehavior.result.
+fn (b JsonBehaviorRef) result(mut conn Connection, data Row, params map[string]Value, to Type, error IError) !Value {
+	if !isnil(b.value) {
+		return cast_specification(mut conn, b.value.eval(mut conn, data, params)!, to)!
 	}
 	if b.kind == .is_error {
 		return error
@@ -124,14 +146,11 @@ fn (b CompiledJsonBehavior) result(mut conn Connection, data Row, params map[str
 // - 2203G (SQL/JSON item cannot be cast to target type), if the type of the
 //   item can never be cast to the type to (such as a number to a DATE).
 //
-// An empty sequence is the result of the ON EMPTY behavior. Its error is 22035
-// (no SQL/JSON item).
+// The caller gets the result of an empty sequence from the ON EMPTY behavior.
+// Its error is 22035 (no SQL/JSON item).
 //
 // ISO/IEC 9075-2:2023, 9.48, Casting an SQL/JSON sequence to an SQL type, General Rules, 4
-fn cast_json_sequence(mut conn Connection, data Row, params map[string]Value, seq [][]u8, on_empty CompiledJsonBehavior, to Type) !Value {
-	if seq.len == 0 {
-		return on_empty.result(mut conn, data, params, to, sqlstate_22035())!
-	}
+fn cast_json_sequence(mut conn Connection, seq [][]u8, to Type) !Value {
 	if seq.len > 1 {
 		return sqlstate_22034()
 	}

@@ -9,7 +9,7 @@ module vsql
 // type. The value does not decide the type.
 //
 // vsql compiles the statement (and does not execute it) with each dynamic
-// parameter as an untyped null value (see CompileResult.untyped_parameter).
+// parameter as an untyped null value (see BoundExpr.untyped_parameter).
 // Each expression that can give a type to a dynamic parameter gives it that
 // type (see Compiler.with_type). Thus, a dynamic parameter that is untyped
 // after the compilation is a syntax error, for example each "?" in "? + ?".
@@ -272,64 +272,107 @@ fn (stmt UpdateStatementSearched) describe_set_clauses(mut conn Connection, para
 // its type (see describe_parameters). Its value is the null value, because
 // vsql never executes it. untyped is its name if vsql does not know its type
 // yet.
-fn parameter_result(untyped string, typ Type) CompileResult {
-	return CompileResult{
-		run:               fn [typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			return Value{
-				typ:     typ
-				is_null: true
-			}
-		}
+fn parameter_result(untyped string, typ Type) BoundExpr {
+	return BoundExpr{
+		eval_fn:           eval_parameter_result
+		data:              typ
 		typ:               typ
 		contains_agg:      false
 		untyped_parameter: untyped
 	}
 }
 
+fn eval_parameter_result(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return Value{
+		typ:     e.data as Type
+		is_null: true
+	}
+}
+
 // is_untyped is true if r is a dynamic parameter, and vsql does not know its
 // type yet.
-fn (c Compiler) is_untyped(r CompileResult) bool {
+fn (c Compiler) is_untyped(r &BoundExpr) bool {
 	return r.untyped_parameter != '' && r.untyped_parameter !in c.conn.parameter_types
 }
+
+// The functions below give types to the dynamic parameters of an expression
+// when vsql describes it (see describe_parameters). They change the operands
+// in place, or move them (see with_type), so that vsql does not copy the
+// compiled operands.
 
 // with_type returns r, if r is not a dynamic parameter without a known type.
 // If r is such a parameter, its type becomes typ (without NOT NULL, because it
 // can be the null value), and the result has that type.
-fn (mut c Compiler) with_type(r CompileResult, typ Type) CompileResult {
-	if !c.is_untyped(r) {
+fn (mut c Compiler) with_type(r BoundExpr, typ Type) BoundExpr {
+	if !c.is_untyped(&r) {
 		return r
 	}
 
-	t := Type{typ.typ, typ.size, typ.scale, false, false}
-	c.conn.parameter_types[r.untyped_parameter] = t
-
-	return parameter_result('', t)
+	return parameter_result('', c.set_parameter_type(r.untyped_parameter, typ))
 }
 
-// with_types gives a type to the dynamic parameters in results that do not
-// have a known type. The type is the combination of the types of the other
-// results (9.5, Result of data type combinations), after derive. The
-// parameters stay untyped if all of the results are dynamic parameters, or if
-// vsql cannot combine the types of the other results.
-fn (mut c Compiler) with_types(results []CompileResult, derive fn (Type) Type) []CompileResult {
-	if !c.conn.describing {
-		return results
+// set_type is with_type for r in place.
+fn (mut c Compiler) set_type(mut r BoundExpr, typ Type) {
+	if c.is_untyped(r) {
+		r = parameter_result('', c.set_parameter_type(r.untyped_parameter, typ))
+	}
+}
+
+// set_parameter_type gives the dynamic parameter (named name) the type typ,
+// without NOT NULL, and returns that type.
+fn (mut c Compiler) set_parameter_type(name string, typ Type) Type {
+	t := Type{typ.typ, typ.size, typ.scale, false, false}
+	c.conn.parameter_types[name] = t
+	return t
+}
+
+// parameter_type is the type of r after with_type(r, typ).
+fn (mut c Compiler) parameter_type(r &BoundExpr, typ Type) Type {
+	if !c.is_untyped(r) {
+		return r.typ
 	}
 
+	return c.set_parameter_type(r.untyped_parameter, typ)
+}
+
+// combined_type is the combination of the types of the operands that are not
+// dynamic parameters without a known type (9.5, Result of data type
+// combinations). It is none if all of the operands are such parameters, or if
+// vsql cannot combine the types.
+fn (c Compiler) combined_type(operands []&BoundExpr) ?Type {
 	mut combined := ?Type(none)
-	for r in results {
+	for r in operands {
 		if c.is_untyped(r) {
 			continue
 		}
 		if typ := combined {
-			combined = combine_types(typ, r.typ) or { return results }
+			combined = combine_types(typ, r.typ)?
 		} else {
 			combined = r.typ
 		}
 	}
 
-	typ := combined or { return results }
-	return results.map(c.with_type(it, derive(typ)))
+	return combined
+}
+
+// set_types gives a type to the dynamic parameters in results that do not
+// have a known type. The type is the combined type of the other results (see
+// combined_type), after derive. The parameters stay untyped if all of the
+// results are dynamic parameters, or if vsql cannot combine the types of the
+// other results.
+fn (mut c Compiler) set_types(mut results []BoundExpr, derive fn (Type) Type) {
+	if !c.conn.describing {
+		return
+	}
+
+	mut operands := []&BoundExpr{cap: results.len}
+	for i in 0 .. results.len {
+		operands << unsafe { &results[i] }
+	}
+	typ := c.combined_type(operands) or { return }
+	for mut r in results {
+		c.set_type(mut r, derive(typ))
+	}
 }
 
 // with_boolean_type is with_type for an operand that must be a BOOLEAN, for
@@ -338,64 +381,59 @@ fn (mut c Compiler) with_types(results []CompileResult, derive fn (Type) Type) [
 // common_value_expression), so it is not always a BOOLEAN.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xii
-fn (mut c Compiler) with_boolean_type(r CompileResult) CompileResult {
+fn (mut c Compiler) with_boolean_type(r BoundExpr) BoundExpr {
 	return c.with_type(r, Type{.is_boolean, 0, 0, false, false})
 }
 
-// with_pair_types is with_types for two operands, such as the sides of a
+// with_pair_types is set_types for two operands, such as the sides of a
 // comparison.
-fn (mut c Compiler) with_pair_types(a CompileResult, b CompileResult, derive fn (Type) Type) (CompileResult, CompileResult) {
-	typed := c.with_types([a, b], derive)
-
-	return typed[0], typed[1]
-}
-
-// with_row_types is with_types for each position of rows that are compared
-// with each other, such as "(a, b) = (?, ?)" or the values of an IN.
-fn (mut c Compiler) with_row_types(rows [][]CompileResult) [][]CompileResult {
+fn (mut c Compiler) with_pair_types(a BoundExpr, b BoundExpr, derive fn (Type) Type) (BoundExpr, BoundExpr) {
 	if !c.conn.describing {
-		return rows
+		return a, b
 	}
 
-	mut typed := rows.map(it.clone())
+	typ := c.combined_type([&a, &b]) or { return a, b }
+	return c.with_type(a, derive(typ)), c.with_type(b, derive(typ))
+}
+
+// set_row_types is set_types for each position of rows that are compared
+// with each other, such as "(a, b) = (?, ?)" or the values of an IN.
+fn (mut c Compiler) set_row_types(mut rows [][]BoundExpr) {
+	if !c.conn.describing {
+		return
+	}
+
 	mut degree := 0
-	for row in rows {
-		if row.len > degree {
-			degree = row.len
+	for i in 0 .. rows.len {
+		if rows[i].len > degree {
+			degree = rows[i].len
 		}
 	}
 	for j in 0 .. degree {
-		mut column := []CompileResult{}
-		for row in typed {
-			if j < row.len {
-				column << row[j]
+		mut column := []&BoundExpr{cap: rows.len}
+		for i in 0 .. rows.len {
+			if j < rows[i].len {
+				column << unsafe { &rows[i][j] }
 			}
 		}
-		column = c.with_types(column, same_type)
-		mut k := 0
-		for mut row in typed {
+		typ := c.combined_type(column) or { continue }
+		for mut row in rows {
 			if j < row.len {
-				row[j] = column[k]
-				k++
+				c.set_type(mut row[j], typ)
 			}
 		}
 	}
-
-	return typed
 }
 
-// with_field_types gives a type to each dynamic parameter in fields that does
+// set_field_types gives a type to each dynamic parameter in fields that does
 // not have a known type. The type is the type in the same position of types,
 // for example the columns of a subquery that vsql compares it with.
-fn (mut c Compiler) with_field_types(fields []CompileResult, types []Type) []CompileResult {
-	mut typed := fields.clone()
+fn (mut c Compiler) set_field_types(mut fields []BoundExpr, types []Type) {
 	for i, typ in types {
-		if i < typed.len {
-			typed[i] = c.with_type(typed[i], typ)
+		if i < fields.len {
+			c.set_type(mut fields[i], typ)
 		}
 	}
-
-	return typed
 }
 
 // with_pattern_types gives a type to the dynamic parameters of a LIKE or
@@ -405,19 +443,22 @@ fn (mut c Compiler) with_field_types(fields []CompileResult, types []Type) []Com
 // character strings.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxv
-fn (mut c Compiler) with_pattern_types(value CompileResult, pattern CompileResult, escape CompileResult, has_escape bool) (CompileResult, CompileResult, CompileResult) {
-	mut operands := [value, pattern]
-	if has_escape {
-		operands << escape
+fn (mut c Compiler) with_pattern_types(value BoundExpr, pattern BoundExpr, escape BoundExpr, has_escape bool) (BoundExpr, BoundExpr, BoundExpr) {
+	operands := if has_escape { [&value, &pattern, &escape] } else { [&value, &pattern] }
+
+	mut typ := character_type(untyped_parameter_type)
+	if !operands.all(c.is_untyped(it)) {
+		if !c.conn.describing {
+			return value, pattern, escape
+		}
+		typ = character_type(c.combined_type(operands) or { return value, pattern, escape })
 	}
 
-	operands = if operands.all(c.is_untyped(it)) {
-		operands.map(c.with_type(it, character_type(untyped_parameter_type)))
+	return c.with_type(value, typ), c.with_type(pattern, typ), if has_escape {
+		c.with_type(escape, typ)
 	} else {
-		c.with_types(operands, character_type)
+		escape
 	}
-
-	return operands[0], operands[1], if has_escape { operands[2] } else { escape }
 }
 
 // with_similar_substring_types gives types to the dynamic parameters of a
@@ -427,8 +468,8 @@ fn (mut c Compiler) with_pattern_types(value CompileResult, pattern CompileResul
 // they stay untyped.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.vii, 5.a.vii.1.A-D, 5.a.vii.2, 5.a.vii.2.A and 5.a.vii.2.B
-fn (mut c Compiler) with_similar_substring_types(value CompileResult, pattern CompileResult, escape CompileResult) (CompileResult, CompileResult, CompileResult) {
-	if ![value, pattern, escape].any(!c.is_untyped(it) && it.typ.typ.is_string()) {
+fn (mut c Compiler) with_similar_substring_types(value BoundExpr, pattern BoundExpr, escape BoundExpr) (BoundExpr, BoundExpr, BoundExpr) {
+	if ![&value, &pattern, &escape].any(!c.is_untyped(it) && it.typ.typ.is_string()) {
 		return value, pattern, escape
 	}
 
@@ -437,8 +478,8 @@ fn (mut c Compiler) with_similar_substring_types(value CompileResult, pattern Co
 	return c.with_type(value, typ), c.with_type(pattern, typ), c.with_type(escape, Type{.is_character, 1, 0, false, false})
 }
 
-// with_argument_types gives types to the dynamic parameters that are arguments
-// of a function:
+// argument_types returns the type of each argument of a function, after it
+// gives types to the dynamic parameters that are arguments:
 //
 // - CHAR_LENGTH, LENGTH, OCTET_LENGTH, REVERSE, UPPER, LOWER, LEFT, RIGHT,
 //   POSITION, STARTS_WITH, ENDS_WITH, MOD, GCD and LCM have their own rules.
@@ -451,49 +492,69 @@ fn (mut c Compiler) with_similar_substring_types(value CompileResult, pattern Co
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.iii, 5.a.iv and 5.a.v
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxx.1 and 5.a.xxx
-fn (mut c Compiler) with_argument_types(function_name string, args []CompileResult) []CompileResult {
-	return match function_name {
+fn (mut c Compiler) argument_types(function_name string, args []BoundExpr) []Type {
+	mut types := args.map(it.typ)
+	match function_name {
 		// UPPER and LOWER also have a CHARACTER LARGE OBJECT form, but a dynamic
 		// parameter is a CHARACTER VARYING, like all other character strings.
 		'CHAR_LENGTH', 'LENGTH', 'OCTET_LENGTH', 'REVERSE', 'UPPER', 'LOWER' {
-			args.map(c.with_type(it, character_type(untyped_parameter_type)))
+			for i in 0 .. args.len {
+				types[i] = c.parameter_type(&args[i], character_type(untyped_parameter_type))
+			}
 		}
 		// LEFT and RIGHT (V404-16 and V404-17) also accept a binary string. For
 		// a dynamic parameter, vsql uses the character string form. Thus, the
 		// string is a CHARACTER VARYING, and n is a BIGINT.
 		'LEFT', 'RIGHT' {
 			if args.len == 2 {
-				[c.with_type(args[0], character_type(untyped_parameter_type)),
-					c.with_type(args[1], Type{.is_bigint, 0, 0, false, false})]
-			} else {
-				args
+				types[0] = c.parameter_type(&args[0], character_type(untyped_parameter_type))
+				types[1] = c.parameter_type(&args[1], Type{.is_bigint, 0, 0, false, false})
 			}
 		}
 		'POSITION', 'STARTS_WITH', 'ENDS_WITH' {
-			c.with_types(args, character_type)
+			c.set_argument_types(args, character_type, mut types)
 		}
 		'MOD', 'GCD', 'LCM' {
-			c.with_types(args, same_type)
+			c.set_argument_types(args, same_type, mut types)
 		}
 		else {
 			candidates := c.conn.funcs.filter(it.name == function_name
 				&& it.arg_types.len == args.len && !it.is_agg)
 			if candidates.len == 1 {
-				c.with_field_types(args, candidates[0].arg_types.map(character_type(it)))
-			} else {
-				args
+				for i, typ in candidates[0].arg_types {
+					types[i] = c.parameter_type(&args[i], character_type(typ))
+				}
 			}
 		}
 	}
+
+	return types
 }
 
-// same_type is the derive of with_types for a dynamic parameter that has the
+// set_argument_types is set_types for the arguments of a function, which
+// changes the types (see argument_types), not the arguments.
+fn (mut c Compiler) set_argument_types(args []BoundExpr, derive fn (Type) Type, mut types []Type) {
+	if !c.conn.describing {
+		return
+	}
+
+	mut operands := []&BoundExpr{cap: args.len}
+	for i in 0 .. args.len {
+		operands << &args[i]
+	}
+	typ := c.combined_type(operands) or { return }
+	for i in 0 .. args.len {
+		types[i] = c.parameter_type(&args[i], derive(typ))
+	}
+}
+
+// same_type is the derive of set_types for a dynamic parameter that has the
 // same type as the other operands.
 fn same_type(typ Type) Type {
 	return typ
 }
 
-// character_type is the derive of with_types for a dynamic parameter of an
+// character_type is the derive of set_types for a dynamic parameter of an
 // operation on character strings. A character string becomes a CHARACTER
 // VARYING of the maximum length (ML, which the standard lets each
 // implementation decide). A different type stays the same.

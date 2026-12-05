@@ -40,7 +40,7 @@ fn is_concat_function(name string) bool {
 	return name in ['CONCAT', 'CONCAT_WS']
 }
 
-fn compile_concat(mut c Compiler, e RoutineInvocation) !CompileResult {
+fn compile_concat(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	func_name := e.function_name
 	is_ws := func_name == 'CONCAT_WS'
 	min_args := if is_ws { 2 } else { 1 }
@@ -53,7 +53,7 @@ fn compile_concat(mut c Compiler, e RoutineInvocation) !CompileResult {
 
 	// A dynamic parameter argument is a CHARACTER VARYING.
 	varchar := Type{.is_varchar, max_character_length, 0, false, false}
-	mut args := []CompileResult{}
+	mut args := []BoundExpr{}
 	for arg in e.args {
 		args << c.with_type(arg.compile(mut c)!, varchar)
 	}
@@ -68,28 +68,33 @@ fn compile_concat(mut c Compiler, e RoutineInvocation) !CompileResult {
 
 	typ := concat_type(args, is_ws)
 
-	return CompileResult{
-		run:          fn [args, is_ws, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			mut values := []Value{}
-			for arg in args {
-				values << arg.run(mut conn, data, params)!
-			}
-			f := if is_ws { func_concat_ws } else { func_concat }
-			joined := f(FunctionContext{ conn: conn }, values)!
-			if joined.is_null {
-				return new_null_value(typ.typ).with_type(typ)
-			}
+	return bound_expr(func_name, typ, args, ConcatData{is_ws, typ}, eval_concat_function)
+}
 
-			s := limit_concatenation(joined.string_value(), typ)!
-			if typ.typ == .is_clob {
-				return new_clob_value(s).with_type(typ)
-			}
+// ConcatData is the BoundData of CONCAT and CONCAT_WS.
+struct ConcatData {
+	is_ws bool
+	typ   Type
+}
 
-			return new_varchar_value(s).with_type(typ)
-		}
-		typ:          typ
-		contains_agg: args.any(it.contains_agg)
+fn eval_concat_function(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as ConcatData)
+	mut values := []Value{}
+	for i in 0 .. e.args.len {
+		values << e.args[i].eval(mut conn, data, params)!
 	}
+	f := if d.is_ws { func_concat_ws } else { func_concat }
+	joined := f(FunctionContext{ conn: conn }, values)!
+	if joined.is_null {
+		return new_null_value(d.typ.typ).with_type(d.typ)
+	}
+
+	s := limit_concatenation(joined.string_value(), d.typ)!
+	if d.typ.typ == .is_clob {
+		return new_clob_value(s).with_type(d.typ)
+	}
+
+	return new_varchar_value(s).with_type(d.typ)
 }
 
 // concat_type is a CHARACTER LARGE OBJECT if an argument is one. If not, it is
@@ -97,24 +102,25 @@ fn compile_concat(mut c Compiler, e RoutineInvocation) !CompileResult {
 // separator between each two values. Like a concatenation, the length is
 // unknown if the length of one of them is unknown. The length is not more than
 // the maximum length.
-fn concat_type(args []CompileResult, is_ws bool) Type {
+fn concat_type(args []BoundExpr, is_ws bool) Type {
 	if args.any(it.typ.typ == .is_clob) {
 		return Type{.is_clob, 0, 0, false, false}
 	}
 
-	values := if is_ws { args[1..] } else { args }
+	// With a separator, the values are the args after the first.
+	first := if is_ws { 1 } else { 0 }
 	mut size := 0
-	for arg in values {
-		if arg.typ.size == 0 {
+	for i in first .. args.len {
+		if args[i].typ.size == 0 {
 			return Type{.is_varchar, 0, 0, false, false}
 		}
-		size += arg.typ.size
+		size += args[i].typ.size
 	}
 	if is_ws {
 		if args[0].typ.size == 0 {
 			return Type{.is_varchar, 0, 0, false, false}
 		}
-		size += args[0].typ.size * (values.len - 1)
+		size += args[0].typ.size * (args.len - 2)
 	}
 
 	return Type{.is_varchar, if size > max_character_length {

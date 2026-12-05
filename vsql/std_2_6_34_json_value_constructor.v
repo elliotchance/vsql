@@ -25,7 +25,7 @@ fn (e JsonNameAndValue) pstr(params map[string]Value) string {
 // compile compiles the name, which must be a character string, and the value.
 // place is where they are, for the error. A dynamic parameter in a name is a
 // character string.
-fn (e JsonNameAndValue) compile(mut c Compiler, place string) !(CompileResult, CompiledJsonInput) {
+fn (e JsonNameAndValue) compile(mut c Compiler, place string) !(BoundExpr, CompiledJsonInput) {
 	name := c.with_type(e.name.compile(mut c)!, json_value_type)
 	if !name.null_parameter && !name.typ.typ.is_string() {
 		return sqlstate_42804(place, 'character string', name.typ.str())
@@ -51,50 +51,72 @@ fn (e JsonObjectConstructor) pstr(params map[string]Value) string {
 // compile checks that each name is a character string.
 //
 // ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, Syntax Rules, 1, 6.a and 6.d
-fn (e JsonObjectConstructor) compile(mut c Compiler) !CompileResult {
-	mut names := []CompileResult{}
-	mut values := []CompiledJsonInput{}
+fn (e JsonObjectConstructor) compile(mut c Compiler) !BoundExpr {
+	// The args are the name and the value of each member.
+	mut args := []BoundExpr{cap: e.members.len * 2}
+	mut formats := []bool{cap: e.members.len}
+	mut encodings := []JsonEncoding{cap: e.members.len}
 	mut contains_agg := false
+	mut has_json := false
 	for member in e.members {
 		name, value := member.compile(mut c, 'in JSON_OBJECT')!
-		names << name
-		values << value
 		contains_agg = contains_agg || name.contains_agg || value.value.contains_agg
+		has_json = has_json || value.value.typ.typ == .is_json
+		formats << value.format
+		encodings << value.encoding
+		args << name
+		args << value.value
 	}
-	to := c.json_constructor_type(e.returning, values)!
+	to := c.json_constructor_type(e.returning, has_json)!
 	encoding := json_output_encoding(e.returning)
 	null_on_null := e.null_clause != .absent_on_null
 	unique := e.uniqueness == .with_unique
 
-	return CompileResult{
-		run:          fn [names, values, null_on_null, unique, to, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
-			// - GR 2.d. A member with the SQL/JSON null is removed with ABSENT
-			// ON NULL, also when the value is a JSON that is the SQL/JSON null.
-			// With WITH UNIQUE KEYS, two members with the same key are an
-			// error, also when one of them is removed.
-			// The members are in the order of the arguments, and the order is
-			// implementation-dependent.
-			mut members := []JsonbMember{cap: names.len}
-			mut keys := map[string]bool{}
-			for i, name in names {
-				key := name.run(mut conn, data, params)!
-				if key.is_null {
-					return sqlstate_22004('key of a JSON object member')
-				}
-				check_unique_json_key(mut keys, unique, key.string_value())!
-				v := values[i].value.run(mut conn, data, params)!
-				item := json_constructor_item(mut conn, v, values[i].format, values[i].encoding, unique)!
-				if null_on_null || item[0] != jsonb_null {
-					members << JsonbMember{key.string_value(), item}
-				}
-			}
-
-			// - GR 2.e and 5
-			return json_constructor_result(mut conn, jsonb_object_node(members), to, encoding)!
-		}
-		typ:          to
+	return BoundExpr{
+		...bound_expr('JSON_OBJECT ${null_on_null} ${unique} ${formats} ${encodings} RETURNING ${to} ${encoding}',
+			to, args, JsonConstructorData{formats, encodings, null_on_null, unique, encoding},
+			eval_json_object)
 		contains_agg: contains_agg
 	}
+}
+
+// JsonConstructorData is the BoundData of JSON_OBJECT and JSON_ARRAY. formats
+// is true for each value that has a FORMAT JSON.
+struct JsonConstructorData {
+	formats      []bool
+	encodings    []JsonEncoding
+	null_on_null bool
+	unique       bool
+	encoding     JsonEncoding
+}
+
+// eval_json_object is JSON_OBJECT. The operands are the name and the value of
+// each member.
+fn eval_json_object(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as JsonConstructorData)
+
+	// - GR 2.d. A member with the SQL/JSON null is removed with ABSENT ON
+	// NULL, also when the value is a JSON that is the SQL/JSON null. With WITH
+	// UNIQUE KEYS, two members with the same key are an error, also when one
+	// of them is removed. The members are in the order of the arguments, and
+	// the order is implementation-dependent.
+	mut members := []JsonbMember{cap: d.formats.len}
+	mut keys := map[string]bool{}
+	for i, format in d.formats {
+		key := e.args[i * 2].eval(mut conn, data, params)!
+		if key.is_null {
+			return sqlstate_22004('key of a JSON object member')
+		}
+		check_unique_json_key(mut keys, d.unique, key.string_value())!
+		v := e.args[i * 2 + 1].eval(mut conn, data, params)!
+		item := json_constructor_item(mut conn, v, format, d.encodings[i], d.unique)!
+		if d.null_on_null || item[0] != jsonb_null {
+			members << JsonbMember{key.string_value(), item}
+		}
+	}
+
+	// - GR 2.e and 5
+	return json_constructor_result(mut conn, jsonb_object_node(members), e.typ, d.encoding)!
 }
 
 // json_object_constructor is a <JSON object constructor>, which is flagged
@@ -254,7 +276,7 @@ fn (e JsonArrayConstructor) pstr(params map[string]Value) string {
 // result is a JSON only with RETURNING JSON, even if the column is a JSON.
 //
 // ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, Syntax Rules, 1, 7.a, 7.b and 7.c
-fn (e JsonArrayConstructor) compile(mut c Compiler) !CompileResult {
+fn (e JsonArrayConstructor) compile(mut c Compiler) !BoundExpr {
 	null_on_null := e.null_clause == .null_on_null
 	encoding := json_output_encoding(e.returning)
 	if q := e.query {
@@ -266,56 +288,84 @@ fn (e JsonArrayConstructor) compile(mut c Compiler) !CompileResult {
 			return sqlstate_42804('in JSON_ARRAY', 'a type that is not a binary string',
 				column.typ.str())
 		}
-		to := c.json_constructor_type(e.returning, [])!
+		to := c.json_constructor_type(e.returning, false)!
 		format := e.query_format.explicit
 		input_encoding := e.query_format.encoding
 
-		return CompileResult{
-			run:          fn [plan, format, input_encoding, null_on_null, to, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
-				// - GR 4
-				mut items := [][]u8{}
-				for v in subquery_values(mut conn, plan, data)! {
-					item := json_constructor_item(mut conn, v, format, input_encoding, false)!
-					if null_on_null || item[0] != jsonb_null {
-						items << item
-					}
-				}
-
-				return json_constructor_result(mut conn, jsonb_array_node(items), to, encoding)!
-			}
-			typ:          to
+		// A query can have a different value each time, so op is empty.
+		return BoundExpr{
+			...bound_expr('', to, [], JsonArrayQueryData{&SubqueryPlan{ ...plan }, format, input_encoding, null_on_null, encoding},
+				eval_json_array_query)
 			contains_agg: plan.contains_agg
 		}
 	}
 
-	mut elements := []CompiledJsonInput{}
+	mut values := []BoundExpr{cap: e.elements.len}
+	mut formats := []bool{cap: e.elements.len}
+	mut encodings := []JsonEncoding{cap: e.elements.len}
 	mut contains_agg := false
+	mut has_json := false
 	for element in e.elements {
 		compiled := element.compile(mut c, 'in JSON_ARRAY')!
-		elements << compiled
 		contains_agg = contains_agg || compiled.value.contains_agg
+		has_json = has_json || compiled.value.typ.typ == .is_json
+		formats << compiled.format
+		encodings << compiled.encoding
+		values << compiled.value
 	}
-	to := c.json_constructor_type(e.returning, elements)!
+	to := c.json_constructor_type(e.returning, has_json)!
 
-	return CompileResult{
-		run:          fn [elements, null_on_null, to, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
-			// - GR 3. An element that is the SQL/JSON null is removed with
-			// ABSENT ON NULL, also when it is a JSON that is the SQL/JSON null.
-			mut items := [][]u8{cap: elements.len}
-			for element in elements {
-				v := element.value.run(mut conn, data, params)!
-				item := json_constructor_item(mut conn, v, element.format, element.encoding, false)!
-				if null_on_null || item[0] != jsonb_null {
-					items << item
-				}
-			}
-
-			// - GR 3.d and 5
-			return json_constructor_result(mut conn, jsonb_array_node(items), to, encoding)!
-		}
-		typ:          to
+	return BoundExpr{
+		...bound_expr('JSON_ARRAY ${null_on_null} ${formats} ${encodings} RETURNING ${to} ${encoding}',
+			to, values, JsonConstructorData{formats, encodings, null_on_null, false, encoding},
+			eval_json_array)
 		contains_agg: contains_agg
 	}
+}
+
+// eval_json_array is JSON_ARRAY with elements. The operands are the elements.
+fn eval_json_array(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as JsonConstructorData)
+
+	// - GR 3. An element that is the SQL/JSON null is removed with ABSENT ON
+	// NULL, also when it is a JSON that is the SQL/JSON null.
+	mut items := [][]u8{cap: e.args.len}
+	for i in 0 .. e.args.len {
+		v := e.args[i].eval(mut conn, data, params)!
+		item := json_constructor_item(mut conn, v, d.formats[i], d.encodings[i], false)!
+		if d.null_on_null || item[0] != jsonb_null {
+			items << item
+		}
+	}
+
+	// - GR 3.d and 5
+	return json_constructor_result(mut conn, jsonb_array_node(items), e.typ, d.encoding)!
+}
+
+// JsonArrayQueryData is the BoundData of JSON_ARRAY with a query. format is
+// true if the query has a FORMAT JSON.
+struct JsonArrayQueryData {
+	plan           &SubqueryPlan
+	format         bool
+	input_encoding JsonEncoding
+	null_on_null   bool
+	encoding       JsonEncoding
+}
+
+// eval_json_array_query is JSON_ARRAY with a query. It has no operands.
+fn eval_json_array_query(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as JsonArrayQueryData)
+
+	// - GR 4
+	mut items := [][]u8{}
+	for v in subquery_values(mut conn, d.plan, data)! {
+		item := json_constructor_item(mut conn, v, d.format, d.input_encoding, false)!
+		if d.null_on_null || item[0] != jsonb_null {
+			items << item
+		}
+	}
+
+	return json_constructor_result(mut conn, jsonb_array_node(items), e.typ, d.encoding)!
 }
 
 // json_array_constructor is a <JSON array constructor>, which is flagged with

@@ -12,10 +12,9 @@ module vsql
 // query then finds its values in the hash table. Equal values have the same
 // hash value (see join_hash_value), and compare checks each candidate, so the
 // result is the same as the subquery.
-@[heap]
 struct DecorrelatedExists {
-	inner []CompileResult
-	outer []CompileResult
+	inner []BoundExpr
+	outer []BoundExpr
 mut:
 	plan      Plan
 	statement u64
@@ -36,7 +35,7 @@ mut:
 //   not evaluate an expression that can raise an error, which the subquery
 //   possibly does not evaluate (AND does not evaluate its right side after
 //   FALSE).
-fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !CompileResult {
+fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !BoundExpr {
 	if subquery.contains_agg || c.conn.flagging {
 		return not_decorrelated()
 	}
@@ -176,12 +175,12 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Compi
 		params: c.params
 		tables: tables
 	}
-	mut inner := []CompileResult{}
+	mut inner := []BoundExpr{}
 	for side in inner_sides {
 		inner << side.compile(mut inner_compiler)!
 	}
 	c.conn.subquery_scopes = scopes
-	mut outer := []CompileResult{}
+	mut outer := []BoundExpr{}
 	for side in outer_sides {
 		outer << side.compile(mut c)!
 	}
@@ -191,33 +190,49 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Compi
 		}
 	}
 
-	mut d := &DecorrelatedExists{
-		inner: inner
-		outer: outer
-		plan:  plan
-	}
-
-	return CompileResult{
-		run:          fn [mut d, subquery] (mut conn Connection, data Row, params map[string]Value) !Value {
-			if !d.failed && d.statement != conn.statement_number {
-				d.build(mut conn, params)!
+	// The op is empty, because it has a subquery.
+	return BoundExpr{
+		eval_fn:      eval_decorrelated_exists
+		data:         DecorrelatedExistsData{
+			subquery: &SubqueryPlan{ ...subquery }
+			d:        &DecorrelatedExists{
+				inner: inner
+				outer: outer
+				plan:  plan
 			}
-			if d.failed {
-				return new_boolean_value(run_subquery(mut conn, subquery, data)!.len > 0)
-			}
-
-			exists := d.exists(mut conn, data, params) or {
-				if d.failed {
-					return new_boolean_value(run_subquery(mut conn, subquery, data)!.len > 0)
-				}
-				return err
-			}
-
-			return new_boolean_value(exists)
 		}
 		typ:          new_type('BOOLEAN', 0, 0)
 		contains_agg: false
 	}
+}
+
+// DecorrelatedExistsData is the BoundData of a DecorrelatedExists. subquery
+// is the subquery that vsql evaluates for each row when it cannot hash a
+// value. The expression owns d, and changes it when it builds the hash table.
+struct DecorrelatedExistsData {
+	subquery &SubqueryPlan
+mut:
+	d &DecorrelatedExists
+}
+
+fn eval_decorrelated_exists(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	mut ed := unsafe { &(e.data as DecorrelatedExistsData) }
+	mut d := ed.d
+	if !d.failed && d.statement != conn.statement_number {
+		d.build(mut conn, params)!
+	}
+	if d.failed {
+		return new_boolean_value(run_subquery(mut conn, ed.subquery, data)!.len > 0)
+	}
+
+	exists := d.exists(mut conn, data, params) or {
+		if d.failed {
+			return new_boolean_value(run_subquery(mut conn, ed.subquery, data)!.len > 0)
+		}
+		return err
+	}
+
+	return new_boolean_value(exists)
 }
 
 // not_decorrelated is the error of decorrelate for a subquery that it cannot
@@ -296,8 +311,8 @@ fn (mut d DecorrelatedExists) build(mut conn Connection, params map[string]Value
 	rows := d.plan.execute([]Row{})!
 	for row in rows {
 		mut values := []Value{cap: d.inner.len}
-		for key in d.inner {
-			values << key.run(mut conn, row, params)!
+		for i in 0 .. d.inner.len {
+			values << d.inner[i].eval(mut conn, row, params)!
 		}
 		hash, ok := decorrelated_hash(values) or {
 			d.failed = true
@@ -315,8 +330,8 @@ fn (mut d DecorrelatedExists) build(mut conn Connection, params map[string]Value
 // the row of the containing query.
 fn (mut d DecorrelatedExists) exists(mut conn Connection, data Row, params map[string]Value) !bool {
 	mut values := []Value{cap: d.outer.len}
-	for key in d.outer {
-		values << key.run(mut conn, data, params)!
+	for i in 0 .. d.outer.len {
+		values << d.outer[i].eval(mut conn, data, params)!
 	}
 	hash, ok := decorrelated_hash(values) or {
 		d.failed = true

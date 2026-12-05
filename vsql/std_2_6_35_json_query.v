@@ -52,7 +52,7 @@ fn (e JsonQuery) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 6.35, <JSON query>, Syntax Rules, 1, 2, 3, 4, 5, 6 and 7
 // ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Syntax Rules, 1, 2 and 3
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.h
-fn (e JsonQuery) compile(mut c Compiler) !CompileResult {
+fn (e JsonQuery) compile(mut c Compiler) !BoundExpr {
 	common := e.common.compile(mut c, 'JSON_QUERY')!
 	to := e.returning or {
 		if common.context.typ.typ == .is_json { json_type } else { json_value_type }
@@ -68,35 +68,53 @@ fn (e JsonQuery) compile(mut c Compiler) !CompileResult {
 	on_error := e.on_error or { JsonQueryBehavior.is_null }
 	c.check_deterministic('JSON_QUERY')!
 
-	return CompileResult{
-		run:          fn [e, common, to, encoding, wrapper, omit_quotes, on_empty, on_error] (mut conn Connection, data Row, params map[string]Value) !Value {
-			input := common.run(mut conn, data, params)!
+	d := JsonQueryData{&JsonPath{ ...e.common.path }, &JsonApiVars{ ...common.vars() }, encoding, wrapper, omit_quotes, on_empty, on_error}
 
-			// - GR 1
-			if input.context.is_null {
-				return Value{
-					typ:     to
-					is_null: true
-				}
-			}
-
-			// - GR 2 to 6. An error of the path, or of the sequence, is the
-			// result of the ON ERROR behavior.
-			if to.typ == .is_json {
-				seq := eval_json_path(mut conn, e.common.path, input) or { return on_error.result(err)! }
-				return json_sequence_item(seq, wrapper, on_empty) or {
-					return on_error.result(err)!
-				}
-			}
-			seq := eval_json_path(mut conn, e.common.path, input) or {
-				return on_error.text_result(mut conn, to, encoding, err)!
-			}
-			return serialize_json_sequence(mut conn, seq, wrapper, omit_quotes, on_empty,
-				to, encoding) or { return on_error.text_result(mut conn, to, encoding, err)! }
-		}
-		typ:          to
+	// JSON_QUERY is possibly not deterministic, so op is empty.
+	return BoundExpr{
+		...bound_expr('', to, common.bound_args(), d, eval_json_query)
 		contains_agg: common.contains_agg
 	}
+}
+
+// JsonQueryData is the BoundData of JSON_QUERY. The operands are the context
+// item and the variables.
+struct JsonQueryData {
+	path        &JsonPath
+	vars        &JsonApiVars
+	encoding    JsonEncoding
+	wrapper     JsonWrapper
+	omit_quotes bool
+	on_empty    JsonQueryBehavior
+	on_error    JsonQueryBehavior
+}
+
+fn eval_json_query(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as JsonQueryData)
+	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], d.vars, data, params)!
+	to := e.typ
+
+	// - GR 1
+	if input.context.is_null {
+		return Value{
+			typ:     to
+			is_null: true
+		}
+	}
+
+	// - GR 2 to 6. An error of the path, or of the sequence, is the result of
+	// the ON ERROR behavior.
+	if to.typ == .is_json {
+		seq := eval_json_path(mut conn, d.path, input) or { return d.on_error.result(err)! }
+		return json_sequence_item(seq, d.wrapper, d.on_empty) or {
+			return d.on_error.result(err)!
+		}
+	}
+	seq := eval_json_path(mut conn, d.path, input) or {
+		return d.on_error.text_result(mut conn, to, d.encoding, err)!
+	}
+	return serialize_json_sequence(mut conn, seq, d.wrapper, d.omit_quotes, d.on_empty,
+		to, d.encoding) or { return d.on_error.text_result(mut conn, to, d.encoding, err)! }
 }
 
 // json_query is a <JSON query>. It is flagged with T828. A wrapper is flagged

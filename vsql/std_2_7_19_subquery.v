@@ -52,7 +52,7 @@ mut:
 	row Row
 	// aggregates collects the aggregate functions in the subquery that are of
 	// the containing query, see Compiler.aggregation_scope.
-	aggregates []AggregateFunction
+	aggregates []GroupAggregate
 	// varies is set (while vsql plans or evaluates the subquery) if its result
 	// can be different each time that a statement evaluates it. The reason is
 	// that it refers to a query that contains it (see vary_subqueries), or it
@@ -252,32 +252,43 @@ fn subquery_rows(mut conn Connection, plan SubqueryPlan, data Row) ![][]Value {
 //
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, Syntax Rules, 2 and 5
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, General Rules, 3
-fn (e Subquery) compile(mut c Compiler) !CompileResult {
+fn (e Subquery) compile(mut c Compiler) !BoundExpr {
 	return compile_scalar_subquery(e.plan_column(mut c)!)
 }
 
-fn compile_scalar_subquery(plan SubqueryPlan) CompileResult {
+fn compile_scalar_subquery(plan SubqueryPlan) BoundExpr {
 	typ := plan.plan.columns()[0].typ
 
-	return CompileResult{
-		run:          fn [plan, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			values := subquery_values(mut conn, plan, data)!
-			if values.len > 1 {
-				return sqlstate_21000()
-			}
-
-			if values.len == 0 {
-				return Value{
-					typ:     typ
-					is_null: true
-				}
-			}
-
-			return values[0]
-		}
+	// The op is empty, because it is a subquery.
+	return BoundExpr{
+		eval_fn:      eval_scalar_subquery
+		data:         ScalarSubqueryData{&SubqueryPlan{ ...plan }}
 		typ:          typ
 		contains_agg: plan.contains_agg
 	}
+}
+
+// ScalarSubqueryData is the BoundData of a <scalar subquery>, and of the first
+// field of a <row subquery> (see eval_row_subquery).
+struct ScalarSubqueryData {
+	plan &SubqueryPlan
+}
+
+fn eval_scalar_subquery(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as ScalarSubqueryData)
+	values := subquery_values(mut conn, d.plan, data)!
+	if values.len > 1 {
+		return sqlstate_21000()
+	}
+
+	if values.len == 0 {
+		return Value{
+			typ:     e.typ
+			is_null: true
+		}
+	}
+
+	return values[0]
 }
 
 // compile_fields is for a subquery that is all of a <row value constructor> or
@@ -288,7 +299,7 @@ fn compile_scalar_subquery(plan SubqueryPlan) CompileResult {
 //
 // ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Syntax Rules, 3.a
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, Syntax Rules, 3 and 6
-fn (e Subquery) compile_fields(mut c Compiler) ![]CompileResult {
+fn (e Subquery) compile_fields(mut c Compiler) ![]BoundExpr {
 	plan := e.plan(mut c)!
 	columns := plan.plan.columns()
 	if columns.len == 1 {
@@ -300,33 +311,51 @@ fn (e Subquery) compile_fields(mut c Compiler) ![]CompileResult {
 		c.conn.flag('F641')
 	}
 
-	// vsql always evaluates the fields in order (see run_fields). Thus, the
-	// first field evaluates the subquery, and the other fields come from the
-	// same row.
-	mut row := &RowSubqueryValues{}
-	mut fields := []CompileResult{}
+	// vsql always evaluates the fields of a row one after the other (see
+	// run_fields). Thus, the first field evaluates the subquery (and has its
+	// plan), and the other fields come from the same row (see
+	// Connection.row_subquery_values).
+	mut fields := []BoundExpr{cap: columns.len}
 	for i, column in columns {
-		fields << CompileResult{
-			run:          fn [plan, mut row, i] (mut conn Connection, data Row, params map[string]Value) !Value {
-				if i == 0 {
-					row.values = row_subquery_values(mut conn, plan, data)!
-				}
-
-				return row.values[i]
+		// The op is empty, because it is a subquery.
+		if i == 0 {
+			fields << BoundExpr{
+				eval_fn:      eval_row_subquery
+				data:         ScalarSubqueryData{&SubqueryPlan{ ...plan }}
+				typ:          column.typ
+				contains_agg: plan.contains_agg
 			}
-			typ:          column.typ
-			contains_agg: plan.contains_agg
+		} else {
+			fields << BoundExpr{
+				eval_fn:      eval_row_subquery_field
+				data:         RowSubqueryField{i}
+				typ:          column.typ
+				contains_agg: plan.contains_agg
+			}
 		}
 	}
 
 	return fields
 }
 
-// RowSubqueryValues is the row of a <row subquery> that vsql evaluates now.
-@[heap]
-struct RowSubqueryValues {
-mut:
-	values []Value
+// eval_row_subquery is the first field of a <row subquery>. It evaluates the
+// subquery, and keeps the row for the other fields (see
+// eval_row_subquery_field).
+fn eval_row_subquery(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as ScalarSubqueryData)
+	conn.row_subquery_values = row_subquery_values(mut conn, d.plan, data)!
+	return conn.row_subquery_values[0]
+}
+
+// RowSubqueryField is the BoundData of a field (at index) of a <row
+// subquery>, other than the first.
+struct RowSubqueryField {
+	index int
+}
+
+fn eval_row_subquery_field(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as RowSubqueryField)
+	return conn.row_subquery_values[d.index]
 }
 
 // row_subquery_values returns the value of a <row subquery>. The subquery must

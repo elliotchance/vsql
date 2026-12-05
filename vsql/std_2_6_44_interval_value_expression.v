@@ -48,7 +48,7 @@ fn is_datetime_operand(t Type) bool {
 // ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, Syntax Rules, 5.a and 5.b
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, Syntax Rules, 1, 2.b, 2.c, 3.a and 3.b
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.x.1, 5.a.x.2.A, 5.a.xi.1, 5.a.xi.2.A and 5.a.xi.2.B
-fn (mut c Compiler) compile_datetime_arithmetic(x CompileResult, op string, y CompileResult) !(CompileResult, bool) {
+fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundExpr) !(BoundExpr, bool) {
 	x_untyped := c.is_untyped(x)
 	y_untyped := c.is_untyped(y)
 	if !((!x_untyped && is_datetime_operand(x.typ)) || (!y_untyped && is_datetime_operand(y.typ))) {
@@ -106,26 +106,33 @@ fn (mut c Compiler) compile_datetime_arithmetic(x CompileResult, op string, y Co
 	// A datetime without a time zone is never added to a datetime with a time
 	// zone (the other operand is always an interval). Thus, the result depends
 	// only on the operands.
-	return CompileResult{
-		run:          fn [left, op, right, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			a := left.run(mut conn, data, params)!
-			b := right.run(mut conn, data, params)!
-
-			// ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, General Rules, 1
-			// ISO/IEC 9075-2:2023, 6.44, <interval value expression>, General Rules, 2
-			if a.is_null || b.is_null {
-				return Value{
-					typ:     typ
-					is_null: true
-				}
-			}
-
-			return eval_datetime_arithmetic(a, op, b, typ)!
-		}
-		typ:          typ
-		contains_agg: left.contains_agg || right.contains_agg
-		constant:     left.constant && right.constant
+	return BoundExpr{
+		...bound_expr('DATETIME ${op}', typ, [left, right], DatetimeArithmeticData{op, typ},
+			eval_datetime_operator)
+		constant: left.constant && right.constant
 	}.fold(), true
+}
+
+struct DatetimeArithmeticData {
+	op  string
+	typ Type
+}
+
+fn eval_datetime_operator(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as DatetimeArithmeticData)
+	a := e.args[0].eval(mut conn, data, params)!
+	b := e.args[1].eval(mut conn, data, params)!
+
+	// ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, General Rules, 1
+	// ISO/IEC 9075-2:2023, 6.44, <interval value expression>, General Rules, 2
+	if a.is_null || b.is_null {
+		return Value{
+			typ:     d.typ
+			is_null: true
+		}
+	}
+
+	return eval_datetime_arithmetic(a, d.op, b, d.typ)!
 }
 
 // implied_difference_type returns the declared type of "a - b" for two
@@ -365,7 +372,7 @@ fn (e IntervalQualifiedPrimary) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, Syntax Rules, 2.a, 4 and 5
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, General Rules, 3.a
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.i
-fn (e IntervalQualifiedPrimary) compile(mut c Compiler) !CompileResult {
+fn (e IntervalQualifiedPrimary) compile(mut c Compiler) !BoundExpr {
 	typ := new_interval_type(e.qualifier)
 	expr := *e.expr
 	if expr is NonparenthesizedValueExpressionPrimary {
@@ -405,7 +412,7 @@ fn (e IntervalQualifiedPrimary) compile(mut c Compiler) !CompileResult {
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.k
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xi.1
-fn (mut c Compiler) compile_datetime_difference(x CompileResult, y CompileResult, typ Type) !CompileResult {
+fn (mut c Compiler) compile_datetime_difference(x BoundExpr, y BoundExpr, typ Type) !BoundExpr {
 	mut left := x
 	mut right := y
 	if c.is_untyped(left) && !c.is_untyped(right) {
@@ -422,26 +429,40 @@ fn (mut c Compiler) compile_datetime_difference(x CompileResult, y CompileResult
 		c.check_deterministic('the difference of ${left.typ} and ${right.typ}')!
 	}
 
-	return CompileResult{
-		run:          fn [left, right, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			a := left.run(mut conn, data, params)!
-			b := right.run(mut conn, data, params)!
-			if a.is_null || b.is_null {
-				return Value{
-					typ:     typ
-					is_null: true
-				}
-			}
+	// The difference of a datetime with a time zone and a datetime without one
+	// is possibly non-deterministic (see above), so it has no op.
+	op := if left.typ.has_time_zone() != right.typ.has_time_zone() {
+		''
+	} else {
+		'DATETIME DIFFERENCE'
+	}
 
-			return datetime_difference(conn, a, b, typ)!
-		}
-		typ:          typ
-		contains_agg: left.contains_agg || right.contains_agg
+	return BoundExpr{
+		...bound_expr(op, typ, [left, right], DatetimeDifferenceData{typ},
+			eval_datetime_difference)
 		// A datetime with a time zone is in the time zone of the session first,
 		// which can change.
-		constant:     left.constant && right.constant && !left.typ.has_time_zone()
+		constant: left.constant && right.constant && !left.typ.has_time_zone()
 			&& !right.typ.has_time_zone()
 	}.fold()
+}
+
+struct DatetimeDifferenceData {
+	typ Type
+}
+
+fn eval_datetime_difference(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as DatetimeDifferenceData)
+	a := e.args[0].eval(mut conn, data, params)!
+	b := e.args[1].eval(mut conn, data, params)!
+	if a.is_null || b.is_null {
+		return Value{
+			typ:     d.typ
+			is_null: true
+		}
+	}
+
+	return datetime_difference(conn, a, b, d.typ)!
 }
 
 // interval_qualified_primary is an <interval primary> with an

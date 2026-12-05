@@ -35,11 +35,12 @@ fn (e GreatestOrLeastFunction) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 6.15, <greatest or least function>, General Rules, 1 to 4
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.f
 // ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 2.i
-fn (e GreatestOrLeastFunction) compile(mut c Compiler) !CompileResult {
+fn (e GreatestOrLeastFunction) compile(mut c Compiler) !BoundExpr {
 	name := e.name()
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xvi
-	compiled := c.with_types(e.exprs.map(it.compile(mut c)!), same_type)
+	mut compiled := compile_all(e.exprs, mut c)!
+	c.set_types(mut compiled, same_type)
 
 	mut typ := Type{compiled[0].typ.typ, compiled[0].typ.size, compiled[0].typ.scale, false, false}
 	mut contains_agg := false
@@ -62,31 +63,43 @@ fn (e GreatestOrLeastFunction) compile(mut c Compiler) !CompileResult {
 		contains_agg = contains_agg || a.contains_agg
 	}
 
-	greatest := e.greatest
-	return CompileResult{
-		run:          fn [compiled, typ, greatest, name] (mut conn Connection, data Row, params map[string]Value) !Value {
-			mut values := []Value{cap: compiled.len}
-			for a in compiled {
-				value := a.run(mut conn, data, params)!
-				if value.is_null {
-					return new_null_value(typ.typ)
-				}
-				values << convert_to_combined_type(mut conn, 'in ${name}', value, typ)!
-			}
-
-			mut result := values[0]
-			for value in values[1..] {
-				cmp := compare(conn, value, result)!
-				if (greatest && cmp == .is_greater) || (!greatest && cmp == .is_less) {
-					result = value
-				}
-			}
-
-			return result
-		}
+	// It has no op, because a cast of an argument can add a warning, and the
+	// result can be non-deterministic (see above).
+	return BoundExpr{
+		eval_fn:      eval_greatest_or_least
+		args:         compiled
+		data:         GreatestOrLeastData{typ, e.greatest, name}
 		typ:          typ
 		contains_agg: contains_agg
 	}
+}
+
+struct GreatestOrLeastData {
+	typ      Type
+	greatest bool
+	name     string
+}
+
+fn eval_greatest_or_least(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as GreatestOrLeastData)
+	mut values := []Value{cap: e.args.len}
+	for i in 0 .. e.args.len {
+		value := e.args[i].eval(mut conn, data, params)!
+		if value.is_null {
+			return new_null_value(d.typ.typ)
+		}
+		values << convert_to_combined_type(mut conn, 'in ${d.name}', value, d.typ)!
+	}
+
+	mut result := values[0]
+	for value in values[1..] {
+		cmp := compare(conn, value, result)!
+		if (d.greatest && cmp == .is_greater) || (!d.greatest && cmp == .is_less) {
+			result = value
+		}
+	}
+
+	return result
 }
 
 // greatest_or_least_function is a <greatest or least function>, which is

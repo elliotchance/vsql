@@ -71,7 +71,7 @@ mut:
 	// values of the parameters from it. It does not use the values that the
 	// plan was made with.
 	running &ParamBox = unsafe { nil }
-	// generation increases each time a kept plan runs, see CompileResult.fold.
+	// generation increases each time a kept plan runs, see BoundExpr.fold.
 	generation u64
 }
 

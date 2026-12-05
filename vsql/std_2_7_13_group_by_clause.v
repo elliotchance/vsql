@@ -173,8 +173,16 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 	}
 
 	mut null_eliminated := false
-	for aggregate in agg_c.aggregates {
-		key := aggregate.pstr(o.params)
+	// Aggregate functions with the same key have the same result (see
+	// aggregate_key), so vsql calculates it one time.
+	mut calculated := map[string]bool{}
+	for group_aggregate in agg_c.aggregates {
+		key := group_aggregate.key
+		if key in calculated {
+			continue
+		}
+		calculated[key] = true
+		aggregate := group_aggregate.func
 		for i, group in sets {
 			match aggregate {
 				AggregateFunctionCount {
@@ -217,12 +225,12 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 						mut values := []Value{}
 						mut keys := []Value{}
 						for row in set {
-							k := key_arg.run(mut o.conn, row, o.params)!
+							k := key_arg.eval(mut o.conn, row, o.params)!
 							if k.is_null {
 								null_eliminated = true
 								continue
 							}
-							values << arg.run(mut o.conn, row, o.params)!
+							values << arg.eval(mut o.conn, row, o.params)!
 							keys << k
 						}
 
@@ -238,8 +246,8 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 						mut ys := []Value{}
 						mut xs := []Value{}
 						for row in set {
-							y := arg.run(mut o.conn, row, o.params)!
-							x := arg2.run(mut o.conn, row, o.params)!
+							y := arg.eval(mut o.conn, row, o.params)!
+							x := arg2.eval(mut o.conn, row, o.params)!
 							if y.is_null || x.is_null {
 								null_eliminated = true
 								continue
@@ -259,7 +267,7 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 
 					mut values := []Value{}
 					for row in set {
-						value := arg.run(mut o.conn, row, o.params)!
+						value := arg.eval(mut o.conn, row, o.params)!
 						if value.is_null {
 							null_eliminated = true
 						}

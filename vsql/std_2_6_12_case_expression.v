@@ -40,7 +40,7 @@ fn (e CaseExpression) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
+fn (e CaseExpression) compile(mut c Compiler) !BoundExpr {
 	// NEXT VALUE FOR is not permitted in a CASE (also NULLIF and COALESCE),
 	// because the other values decide if vsql evaluates it.
 	//
@@ -75,25 +75,13 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 			c.flag_equality_operands(compiled_a.typ, compiled_b.typ)
 			c.check_time_zone_comparison(compiled_a.typ, compiled_b.typ)!
 
-			return CompileResult{
-				run:          fn [compiled_a, compiled_b] (mut conn Connection, data Row, params map[string]Value) !Value {
-					a := compiled_a.run(mut conn, data, params)!
-					b := compiled_b.run(mut conn, data, params)!
-
-					cmp := compare(conn, a, b)!
-					if cmp == .is_equal {
-						return new_null_value(a.typ.typ)
-					}
-
-					return a
-				}
-				typ:          compiled_a.typ
-				contains_agg: compiled_a.contains_agg || compiled_b.contains_agg
-			}
+			return bound_expr('NULLIF', compiled_a.typ, [compiled_a, compiled_b], NoData{},
+				eval_nullif)
 		}
 		CaseExpressionCoalesce {
 			// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xvi
-			compiled_exprs := c.with_types(e.exprs.map(it.compile(mut c)!), same_type)
+			mut compiled_exprs := compile_all(e.exprs, mut c)!
+			c.set_types(mut compiled_exprs, same_type)
 
 			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 5: the
 			// result has the combined type of all the arguments (9.5). An ERROR
@@ -104,7 +92,6 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 			}
 			first_typ := compiled_exprs[first].typ
 			mut typ := Type{first_typ.typ, first_typ.size, first_typ.scale, false, false}
-			mut contains_agg := compiled_exprs.any(it.contains_agg)
 			for i, compiled_expr in compiled_exprs {
 				if compiled_expr.is_error || i == first {
 					continue
@@ -115,22 +102,7 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 				}
 			}
 
-			return CompileResult{
-				run:          fn [compiled_exprs, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-					for compiled_expr in compiled_exprs {
-						value := compiled_expr.run(mut conn, data, params)!
-
-						if !value.is_null {
-							return convert_to_combined_type(mut conn, 'in COALESCE', value,
-								typ)!
-						}
-					}
-
-					return new_null_value(typ.typ)
-				}
-				typ:          typ
-				contains_agg: contains_agg
-			}
+			return bound_expr('COALESCE', typ, compiled_exprs, NoData{}, eval_coalesce)
 		}
 		CaseExpressionSimple {
 			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.c
@@ -155,7 +127,7 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 						rows << when_operand.compile_typed(mut c)!
 					}
 				}
-				c.with_row_types(rows)
+				c.set_row_types(mut rows)
 			}
 
 			compiled_operand := e.operand.compile_fields(mut c)!
@@ -170,54 +142,41 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 				c.conn.flag('F262')
 			}
 
-			mut operand := &CaseOperandValues{}
-			mut fields := []CompileResult{}
+			mut fields := []BoundExpr{cap: compiled_operand.len}
 			for i, compiled_field in compiled_operand {
-				fields << operand.field(compiled_field, i)
+				fields << case_operand_field(compiled_field, i)
 			}
 			c.case_operands << fields
 			defer {
 				c.case_operands.pop()
 			}
 
-			mut contains_agg := compiled_operand.any(it.contains_agg)
-			mut compiled_whens := [][]CompileResult{}
+			// The args are the fields of the case operand, then the <when
+			// operand>s of each WHEN, then the results.
+			operand_fields := compiled_operand.len
+			mut args := []BoundExpr{}
+			args << compiled_operand
+			mut when_operands := []int{}
 			for when in e.whens {
-				mut compiled_when := []CompileResult{}
 				for when_operand in when.operands {
-					compiled := when_operand.predicate.compile(mut c)!
-					compiled_when << compiled
-					contains_agg = contains_agg || compiled.contains_agg
+					args << when_operand.predicate.compile(mut c)!
 				}
-				compiled_whens << compiled_when
+				when_operands << when.operands.len
 			}
 
-			compiled_results, results_contain_agg := compile_case_results(mut c,
-				e.whens.map(it.result), e.else_result)!
+			compiled_results, _ := compile_case_results(mut c, e.whens.map(it.result),
+				e.else_result)!
+			args << compiled_results
 
-			return CompileResult{
-				run:          fn [compiled_operand, mut operand, compiled_whens, compiled_results] (mut conn Connection, data Row, params map[string]Value) !Value {
-					operand.values = run_fields(mut conn, compiled_operand, data, params)!
-
-					// A WHEN matches if any of its <when operand>s is TRUE.
-					for i, compiled_when in compiled_whens {
-						for compiled in compiled_when {
-							value := compiled.run(mut conn, data, params)!
-							if !value.is_null && value.bool_value() == .is_true {
-								return compiled_results[i].run(mut conn, data, params)!
-							}
-						}
-					}
-
-					return compiled_results.last().run(mut conn, data, params)!
-				}
-				typ:          compiled_results[0].typ
-				contains_agg: contains_agg || results_contain_agg
-			}
+			// The op is empty, because the expression sets the values of the
+			// case operand.
+			return bound_expr('', compiled_results[0].typ, args, CaseSimpleData{
+				fields:        operand_fields
+				when_operands: when_operands
+			}, eval_case_simple)
 		}
 		CaseExpressionSearched {
-			mut contains_agg := false
-			mut compiled_conditions := []CompileResult{}
+			mut compiled_conditions := []BoundExpr{}
 			for when in e.whens {
 				compiled_condition := c.with_boolean_type(when.condition.compile(mut c)!)
 				if compiled_condition.typ.typ != .is_boolean {
@@ -225,28 +184,18 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 				}
 
 				compiled_conditions << compiled_condition
-				contains_agg = contains_agg || compiled_condition.contains_agg
 			}
 
-			compiled_results, results_contain_agg := compile_case_results(mut c,
-				e.whens.map(it.result), e.else_result)!
+			compiled_results, _ := compile_case_results(mut c, e.whens.map(it.result),
+				e.else_result)!
 
-			return CompileResult{
-				run:          fn [compiled_conditions, compiled_results] (mut conn Connection, data Row, params map[string]Value) !Value {
-					// The result is from the first WHEN that is TRUE. FALSE and UNKNOWN
-					// (NULL) are both skipped.
-					for i, compiled_condition in compiled_conditions {
-						value := compiled_condition.run(mut conn, data, params)!
-						if !value.is_null && value.bool_value() == .is_true {
-							return compiled_results[i].run(mut conn, data, params)!
-						}
-					}
-
-					return compiled_results.last().run(mut conn, data, params)!
-				}
-				typ:          compiled_results[0].typ
-				contains_agg: contains_agg || results_contain_agg
-			}
+			// The args are the conditions, then the results.
+			whens := compiled_conditions.len
+			typ := compiled_results[0].typ
+			mut args := []BoundExpr{cap: whens + compiled_results.len}
+			args << compiled_conditions
+			args << compiled_results
+			return bound_expr('CASE WHEN ${whens}', typ, args, NoData{}, eval_case_searched)
 		}
 	}
 }
@@ -255,11 +204,11 @@ fn (e CaseExpression) compile(mut c Compiler) !CompileResult {
 // are all converted to the combined type of the results that are not NULL.
 //
 // ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 3 and 5
-fn compile_case_results(mut c Compiler, thens []CaseResult, else_result CaseResult) !([]CompileResult, bool) {
+fn compile_case_results(mut c Compiler, thens []CaseResult, else_result CaseResult) !([]BoundExpr, bool) {
 	mut results := thens.clone()
 	results << else_result
 
-	mut compiled := []CompileResult{}
+	mut compiled := []BoundExpr{}
 	for result in results {
 		if result is ValueExpression {
 			compiled << result.compile(mut c)!
@@ -267,7 +216,7 @@ fn compile_case_results(mut c Compiler, thens []CaseResult, else_result CaseResu
 	}
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xvii
-	compiled = c.with_types(compiled, same_type)
+	c.set_types(mut compiled, same_type)
 
 	mut typ := ?Type(none)
 	mut contains_agg := false
@@ -292,45 +241,118 @@ fn compile_case_results(mut c Compiler, thens []CaseResult, else_result CaseResu
 	// one result must not be NULL, so that the CASE has a type. When all of
 	// the other results are an ERROR, the type is the type of the first
 	// ERROR.
-	combined_type := typ or {
-		errors := compiled.filter(it.is_error)
-		if errors.len == 0 {
-			return sqlstate_42601('CASE needs at least one result that is not NULL')
+	mut error_type := ?Type(none)
+	for i in 0 .. compiled.len {
+		if compiled[i].is_error {
+			error_type = compiled[i].typ
+			break
 		}
-		errors[0].typ
+	}
+	combined_type := typ or {
+		error_type or { return sqlstate_42601('CASE needs at least one result that is not NULL') }
 	}
 
-	mut i := 0
-	mut converted := []CompileResult{}
+	// Each compiled result moves into its CASE RESULT (in order, so the
+	// first is popped first).
+	compiled.reverse_in_place()
+	mut converted := []BoundExpr{cap: results.len}
 	for result in results {
 		if result is NullSpecification {
-			converted << CompileResult{
-				run:          fn [combined_type] (mut conn Connection, data Row, params map[string]Value) !Value {
-					return new_null_value(combined_type.typ)
-				}
-				typ:          combined_type
-				contains_agg: false
-			}
+			converted << bound_expr('CASE NULL', combined_type, [], NoData{}, eval_case_null)
 			continue
 		}
 
-		compiled_result := compiled[i]
-		i++
-		converted << CompileResult{
-			run:          fn [compiled_result, combined_type] (mut conn Connection, data Row, params map[string]Value) !Value {
-				value := compiled_result.run(mut conn, data, params)!
-				if value.is_null {
-					return new_null_value(combined_type.typ)
-				}
-
-				return convert_to_combined_type(mut conn, 'in CASE', value, combined_type)!
-			}
-			typ:          combined_type
-			contains_agg: compiled_result.contains_agg
-		}
+		converted << bound_expr('CASE RESULT', combined_type, [compiled.pop()], NoData{},
+			eval_case_result)
 	}
 
 	return converted, contains_agg
+}
+
+fn eval_nullif(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	a := e.args[0].eval(mut conn, data, params)!
+	b := e.args[1].eval(mut conn, data, params)!
+
+	cmp := compare(conn, a, b)!
+	if cmp == .is_equal {
+		return new_null_value(a.typ.typ)
+	}
+
+	return a
+}
+
+fn eval_coalesce(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	for i in 0 .. e.args.len {
+		value := e.args[i].eval(mut conn, data, params)!
+
+		if !value.is_null {
+			return convert_to_combined_type(mut conn, 'in COALESCE', value, e.typ)!
+		}
+	}
+
+	return new_null_value(e.typ.typ)
+}
+
+// CaseSimpleData is the BoundData of a simple CASE. The args are the fields
+// of the case operand, then the <when operand>s (when_operands has the
+// number for each WHEN), then the results (the last is the ELSE).
+struct CaseSimpleData {
+	fields        int
+	when_operands []int
+}
+
+// eval_case_simple puts the values of the case operand on
+// Connection.case_operand_values while it evaluates the <when operand>s,
+// which get them with eval_case_operand_field.
+fn eval_case_simple(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as CaseSimpleData)
+	conn.case_operand_values << run_fields(mut conn, e.args[..d.fields], data, params)!
+	defer {
+		conn.pop_case_operand_values()
+	}
+
+	// A WHEN matches if any of its <when operand>s is TRUE.
+	mut next := d.fields
+	results := e.args.len - d.when_operands.len - 1
+	for i, count in d.when_operands {
+		for j in next .. next + count {
+			value := e.args[j].eval(mut conn, data, params)!
+			if !value.is_null && value.bool_value() == .is_true {
+				return e.args[results + i].eval(mut conn, data, params)!
+			}
+		}
+		next += count
+	}
+
+	return e.args[e.args.len - 1].eval(mut conn, data, params)!
+}
+
+fn eval_case_searched(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	// The result is from the first WHEN that is TRUE. FALSE and UNKNOWN
+	// (NULL) are both skipped. The conditions are the first half of the args
+	// (without the ELSE).
+	whens := e.args.len / 2
+	for i in 0 .. whens {
+		value := e.args[i].eval(mut conn, data, params)!
+		if !value.is_null && value.bool_value() == .is_true {
+			return e.args[whens + i].eval(mut conn, data, params)!
+		}
+	}
+
+	return e.args[e.args.len - 1].eval(mut conn, data, params)!
+}
+
+fn eval_case_null(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return new_null_value(e.typ.typ)
+}
+
+fn eval_case_result(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	value := e.args[0].eval(mut conn, data, params)!
+	if value.is_null {
+		return new_null_value(e.typ.typ)
+	}
+
+	return convert_to_combined_type(mut conn, 'in CASE', value, e.typ)!
 }
 
 // a and b are references because a ValueExpression can contain a CaseExpression,
@@ -384,7 +406,7 @@ struct CaseWhenOperand {
 // A <null predicate part 2> has no such parts.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xviii.1
-fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]CompileResult {
+fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]BoundExpr {
 	predicate := e.predicate
 	return match predicate {
 		// B and C
@@ -408,7 +430,11 @@ fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]CompileResult {
 			if subquery := predicate.subquery {
 				[subquery_row_type(mut c, subquery)!]
 			} else {
-				predicate.values.map(it.compile_fields(mut c)!)
+				mut rows := [][]BoundExpr{cap: predicate.values.len}
+				for value in predicate.values {
+					rows << value.compile_fields(mut c)!
+				}
+				rows
 			}
 		}
 		QuantifiedComparisonPredicate {
@@ -418,7 +444,7 @@ fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]CompileResult {
 			[subquery_row_type(mut c, predicate.subquery)!]
 		}
 		NullPredicate, ExistsPredicate, UniquePredicate, JsonExistsPredicate, JsonPredicate {
-			[][]CompileResult{}
+			[][]BoundExpr{}
 		}
 	}
 }
@@ -426,7 +452,7 @@ fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]CompileResult {
 // subquery_row_type returns a field for each column of a subquery, with its
 // type. vsql uses them only to find the type of a dynamic parameter, so it
 // never evaluates them.
-fn subquery_row_type(mut c Compiler, subquery Subquery) ![]CompileResult {
+fn subquery_row_type(mut c Compiler, subquery Subquery) ![]BoundExpr {
 	plan := subquery.plan(mut c)!
 
 	return plan.plan.columns().map(parameter_result('', it.typ))
@@ -466,7 +492,7 @@ fn (e CaseWhenOperand) pstr(params map[string]Value) string {
 }
 
 // CaseOperand is the case operand of a simple CASE, which each <when operand>
-// uses. The CASE evaluates it (see CaseOperandValues).
+// uses. The CASE evaluates it (see eval_case_simple).
 struct CaseOperand {}
 
 // case_operand is a CaseOperand as the left of a predicate.
@@ -480,13 +506,13 @@ fn (e CaseOperand) pstr(params map[string]Value) string {
 
 // compile is for a predicate that needs a single value. The fields are in
 // Compiler.case_operands, see compile_fields.
-fn (e CaseOperand) compile(mut c Compiler) !CompileResult {
-	fields := c.case_operands.last()
-	if fields.len != 1 {
+fn (e CaseOperand) compile(mut c Compiler) !BoundExpr {
+	last := c.case_operands.len - 1
+	if c.case_operands[last].len != 1 {
 		return sqlstate_42601('a row value cannot be used here')
 	}
 
-	return fields[0]
+	return case_operand_field(&c.case_operands[last][0], 0)
 }
 
 // is_case_operand is true for a CaseOperand.
@@ -495,25 +521,41 @@ fn (e RowValueConstructorPredicand) is_case_operand() bool {
 		&& e is CaseOperand
 }
 
-// CaseOperandValues is the value of each field of the case operand, for the
-// row for which vsql evaluates the CASE now.
-@[heap]
-struct CaseOperandValues {
-mut:
-	values []Value
-}
-
-// field returns the value of the field (at index) of the case operand.
-// compiled_field is the compiled field.
-fn (operand &CaseOperandValues) field(compiled_field CompileResult, index int) CompileResult {
-	return CompileResult{
-		run:            fn [operand, index] (mut conn Connection, data Row, params map[string]Value) !Value {
-			return operand.values[index]
-		}
+// case_operand_field returns the value of the field (at index) of the case
+// operand. compiled_field is the compiled field. Each <when operand> gets its
+// own field (see Compiler.case_operands).
+fn case_operand_field(compiled_field &BoundExpr, index int) BoundExpr {
+	// The op is empty, because the value is set by the CASE for each row.
+	return BoundExpr{
+		eval_fn:        eval_case_operand_field
+		data:           CaseOperandField{index}
 		typ:            compiled_field.typ
 		contains_agg:   false
 		null_parameter: compiled_field.null_parameter
 	}
+}
+
+// CaseOperandField is the BoundData of a field (at index) of the case
+// operand.
+struct CaseOperandField {
+	index int
+}
+
+// eval_case_operand_field returns a field of the case operand of the CASE that
+// vsql evaluates now. That is the last values on
+// Connection.case_operand_values. A <when operand> cannot have a field of
+// another CASE, because a CaseOperand is always of the innermost CASE (see
+// Compiler.case_operands).
+fn eval_case_operand_field(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as CaseOperandField)
+	return conn.case_operand_values.last()[d.index]
+}
+
+// pop_case_operand_values removes the values of the case operand of the CASE
+// that vsql evaluated (see eval_case_simple).
+fn (mut conn Connection) pop_case_operand_values() {
+	values := conn.case_operand_values.pop()
+	_ = values
 }
 
 fn new_case_expression_simple(operand &RowValueConstructorPredicand, whens []CaseExpressionSimpleWhen, else_result &CaseResult) CaseExpressionSimple {

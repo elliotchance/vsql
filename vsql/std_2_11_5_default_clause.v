@@ -29,7 +29,7 @@ fn (o DefaultOption) str() string {
 	}
 }
 
-fn (o DefaultOption) compile(mut c Compiler) !CompileResult {
+fn (o DefaultOption) compile(mut c Compiler) !BoundExpr {
 	match o {
 		CurrentCatalog, CurrentSchema {
 			return GeneralValueSpecification(o).compile(mut c)!

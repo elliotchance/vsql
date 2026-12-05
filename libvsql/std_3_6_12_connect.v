@@ -42,12 +42,10 @@ fn connect(mut dbc Dbc, h i64, server_name &char, name_length1 i16, user_name &c
 		return cli_error('08002', 'connection name in use')
 	}
 
-	// - 4, 5, 6. ServerName may be a null pointer, and its length cannot be
-	//   more than 128 octets.
+	// - 4, 5, 6. ServerName may be a null pointer. vsql does not limit the
+	//   length of ServerName to 128 octets, because ServerName is a path, and
+	//   a path can be longer (#1917).
 	sn := input_string(server_name, name_length1)!
-	if sn.len > 128 {
-		return cli_error('HY090', 'invalid string length or buffer length')
-	}
 	// - 6.a. An empty ServerName (L1 is zero) is 'DEFAULT'.
 	dbc.server_name = if sn == '' { 'DEFAULT' } else { sn }
 	is_default := dbc.server_name == 'DEFAULT'

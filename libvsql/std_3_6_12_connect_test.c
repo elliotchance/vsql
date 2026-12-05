@@ -14,14 +14,32 @@ UTEST_F(env, 6_12_connect_negative_length) {
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY090");
 }
 
-UTEST_F(env, 6_12_connect_name_too_long) {
-  char long_name[200];
+/* A ServerName can be a path longer than 128 octets (#1917). */
+UTEST_F(env, 6_12_connect_long_path) {
+  char path[300] = "";
+  SQLHSTMT stmt;
+  int i;
 
-  memset(long_name, 'a', sizeof(long_name));
-  EXPECT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)long_name,
-                       sizeof(long_name), NULL, 0, NULL, 0),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY090");
+  for (i = 0; i < 100; i++) {
+    strcat(path, "./");
+  }
+  strcat(path, "libvsql_long_path.vsql");
+  remove("libvsql_long_path.vsql");
+  ASSERT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)path, SQL_NTS, NULL, 0,
+                       NULL, 0),
+            SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
+            SQL_SUCCESS);
+  EXPECT_EQ(run_sql(stmt, "CREATE TABLE t (x INT)"), SQL_SUCCESS);
+  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
+            SQL_SUCCESS);
+  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
+  EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  remove("libvsql_long_path.vsql");
+  remove("libvsql_long_path.vsql.wal");
+  remove("libvsql_long_path.vsql.session");
+  remove("libvsql_long_path.vsql.isolation");
+  remove("libvsql_long_path.vsql.isolation.queue");
 }
 
 /* The DEFAULT server cannot have a user name. */

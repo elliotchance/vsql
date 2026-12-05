@@ -26,22 +26,26 @@ EXPLAIN SELECT a.id, b.id, c.id FROM a LEFT JOIN b ON b.x = a.id JOIN c ON c.x =
 -- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4
 -- STEP: 1 DESCRIPTION: Read A by its primary key where A.ID = 1
 -- STEP: 2 DESCRIPTION: Read all of B
--- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on B.X = A.ID
--- STEP: 4 DESCRIPTION: Keep the rows of step 3 where A.ID = 1 AND B.ID = 10
--- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by B.X
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: B.X = A.ID
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where A.ID = 1 AND B.ID = 10
+-- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5
 -- STEP: 1 DESCRIPTION: Read all of B
 -- STEP: 2 DESCRIPTION: Read A by its primary key where A.ID = 1
--- STEP: 3 DESCRIPTION: RIGHT join step 1 to step 2 on B.X = A.ID
--- STEP: 4 DESCRIPTION: Keep the rows of step 3 where A.ID = 1 AND B.ID = 10
--- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4
+-- STEP: 3 DESCRIPTION: Build a hash table of step 1 by B.X
+-- STEP: 4 DESCRIPTION: RIGHT join step 2 to the hash table of step 3: B.X = A.ID
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where A.ID = 1 AND B.ID = 10
+-- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5
 -- STEP: 1 DESCRIPTION: Read A by its primary key where A.ID < 3
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where A.ID < 3
 -- STEP: 3 DESCRIPTION: Read all of B
--- STEP: 4 DESCRIPTION: LEFT join step 2 to step 3 on B.X = A.ID
--- STEP: 5 DESCRIPTION: Read C by its primary key where C.ID = 1
--- STEP: 6 DESCRIPTION: INNER join step 4 to step 5 on C.X = A.X
--- STEP: 7 DESCRIPTION: Keep the rows of step 6 where A.ID < 3 AND B.ID > 5 AND C.ID = 1
--- STEP: 8 DESCRIPTION: Calculate ID, ID, ID from step 7
+-- STEP: 4 DESCRIPTION: Build a hash table of step 3 by B.X
+-- STEP: 5 DESCRIPTION: LEFT join step 2 to the hash table of step 4: B.X = A.ID
+-- STEP: 6 DESCRIPTION: Read C by its primary key where C.ID = 1
+-- STEP: 7 DESCRIPTION: Build a hash table of step 6 by C.X
+-- STEP: 8 DESCRIPTION: INNER join step 5 to the hash table of step 7: C.X = A.X
+-- STEP: 9 DESCRIPTION: Keep the rows of step 8 where A.ID < 3 AND B.ID > 5 AND C.ID = 1
+-- STEP: 10 DESCRIPTION: Calculate ID, ID, ID from step 9
 
 SELECT a.id, b.id FROM a JOIN b ON b.id = a.x WHERE a.id BETWEEN 2 AND 3;
 SELECT a.id, b.id FROM a LEFT JOIN b ON b.x = a.id WHERE a.id >= 3 AND (b.id = 10 OR b.id IS NULL);

@@ -1,5 +1,7 @@
 module vsql
 
+import time
+
 // ISO/IEC 9075-2:2023, 7.10, <joined table>
 //
 // This file contains the joins: INNER JOIN and the outer joins (LEFT, RIGHT and
@@ -28,6 +30,12 @@ mut:
 	// to the left side. vsql then reads the right side again for each row of
 	// the left side (see Connection.lateral_rows).
 	lateral bool
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &JoinOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool) &JoinOperation {
@@ -42,7 +50,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		operation = l.operation
 	}
 
-	return &JoinOperation{left_columns, join_type, right_columns, specification, common_columns, params, tables, names, conn, plan, operation, lateral}
+	return &JoinOperation{left_columns, join_type, right_columns, specification, common_columns, params, tables, names, conn, plan, operation, lateral, StepStats{}}
 }
 
 // A JoinLookup finds the rows of the inner side of a join (the right side, or
@@ -137,12 +145,17 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int) ![]Row {
 	outer, inner := if o.join_type == .right { '\$2', '\$1' } else { '\$1', '\$2' }
 	inner_columns := if o.join_type == .right { o.left_columns } else { o.right_columns }
+	// The steps of the two sides, the lookup and the steps in after run in
+	// this step, so their time is in nested_ns (see StepStats).
 	mut outer_plan := o.plan.subplans[outer] or { &Plan{} }
-	outer_rows := outer_plan.execute([]Row{})!
+	outer_rows := outer_plan.execute_nested(mut o.stats)!
 	mut all_inner_rows := []Row{}
 	if o.lookup == none && !o.lateral {
 		mut inner_plan := o.plan.subplans[inner] or { &Plan{} }
-		all_inner_rows = inner_plan.execute([]Row{})!
+		all_inner_rows = inner_plan.execute_nested(mut o.stats)!
+	}
+	for mut step in after {
+		step.step_stats().loops++
 	}
 
 	// ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 6.a
@@ -216,9 +229,16 @@ fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, 
 	}
 
 	mut result := rows
+	mut start := time.sys_mono_now()
+	first := start
 	for mut operation in after {
-		result = operation.execute(result)!
+		result = operation.execute(result) or {
+			operation.step_stats().add_batch(0, start)
+			return err
+		}
+		start = operation.step_stats().add_batch(result.len, start)
 	}
+	o.stats.nested_ns += start - first
 
 	return result
 }
@@ -227,7 +247,6 @@ fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, 
 // rows that match the join condition. inner_matched is set for each one that
 // matches (for a FULL join).
 fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, mut inner_matched []bool, mut condition []CompileResult) ![]Row {
-	o.conn.counters.join_pairs += u64(inner_rows.len)
 	mut rows := []Row{}
 	for i, inner_row in inner_rows {
 		mut row := new_row(map[string]Value{})
@@ -254,11 +273,18 @@ fn (mut o JoinOperation) inner_rows(outer_row Row, all_inner_rows []Row) ![]Row 
 			o.conn.lateral_rows.pop()
 		}
 		mut inner_plan := o.plan.subplans['\$2'] or { &Plan{} }
-		return inner_plan.execute([]Row{})!
+		return inner_plan.execute_nested(mut o.stats)!
 	}
 
 	mut lookup := o.lookup or { return all_inner_rows }
+	// The loop of the lookup is also counted when it fails.
+	start := time.sys_mono_now()
+	mut found := 0
+	defer {
+		o.stats.nested_ns += lookup.step_stats().add(found, start) - start
+	}
 	mut rows := lookup.read(outer_row)!
+	found = rows.len
 	if o.names.len == 0 {
 		return rows
 	}

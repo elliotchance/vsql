@@ -102,6 +102,9 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V001-03``
      - ``EXPLAIN`` before a searched ``UPDATE`` (see :doc:`explain`).
 
+   * - ``V001-04``
+     - ``VSQL.LAST_EXPLAIN`` (see :ref:`explain:After a Statement Runs`).
+
    * - ``V002``
      - ``CREATE INDEX``.
 
@@ -228,6 +231,12 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
 
    * - ``V014-01``
      - ``SHOW CREATE VIEW`` (see :ref:`show:SHOW CREATE VIEW`).
+
+   * - ``V016``
+     - ``SHOW EXPLAIN``.
+
+   * - ``V016-01``
+     - ``SHOW EXPLAIN`` (see :ref:`show:SHOW EXPLAIN`).
 
    * - ``V101``
      - ``CREATE SCHEMA``.

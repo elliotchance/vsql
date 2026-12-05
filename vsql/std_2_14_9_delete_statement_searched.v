@@ -25,6 +25,7 @@ fn (stmt DeleteStatementSearched) explain(mut conn Connection, params map[string
 	}
 
 	mut plan := create_plan(stmt, params, mut conn)!
+	conn.set_last_explain(plan)
 
 	return plan.explain(elapsed_parse)
 }
@@ -49,6 +50,7 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 	}
 	mut catalog := conn.catalog_for(table_name)
 	mut plan := create_plan(stmt, params, mut conn)!
+	conn.set_last_explain(plan)
 	mut rows := current_rows(plan.execute([]Row{})!, stmt.current_of)
 	if is_view {
 		rows = conn.base_rows(target, rows)!

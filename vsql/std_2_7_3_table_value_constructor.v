@@ -38,6 +38,12 @@ struct ValuesOperation {
 	columns     Columns
 mut:
 	conn &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &ValuesOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 // values_aggregation_query returns the subquery scope of the aggregation query
@@ -135,7 +141,7 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 		}
 	}
 
-	return &ValuesOperation{rows, correlation, params, columns, conn}
+	return &ValuesOperation{rows, correlation, params, columns, conn, StepStats{}}
 }
 
 fn (o &ValuesOperation) str() string {

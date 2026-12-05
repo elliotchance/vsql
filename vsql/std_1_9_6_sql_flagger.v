@@ -37,6 +37,7 @@ import arrays
 // - V001-01: EXPLAIN before a query (such as SELECT or VALUES).
 // - V001-02: EXPLAIN before a searched DELETE.
 // - V001-03: EXPLAIN before a searched UPDATE.
+// - V001-04: VSQL.LAST_EXPLAIN.
 //
 // V002: CREATE INDEX.
 // - V002-01: CREATE INDEX.
@@ -92,6 +93,9 @@ import arrays
 //
 // V014: SHOW CREATE VIEW.
 // - V014-01: SHOW CREATE VIEW.
+//
+// V016: SHOW EXPLAIN.
+// - V016-01: SHOW EXPLAIN.
 //
 // V101: CREATE SCHEMA.
 // - V101-01: CREATE SCHEMA IF NOT EXISTS.
@@ -413,6 +417,7 @@ import arrays
 const vsql_explain_query = 'V001-01'
 const vsql_explain_delete = 'V001-02'
 const vsql_explain_update = 'V001-03'
+const vsql_last_explain = 'V001-04'
 const vsql_create_index = 'V002-01'
 const vsql_create_unique_index = 'V002-02'
 const vsql_create_index_if_not_exists = 'V002-03'
@@ -442,6 +447,7 @@ const vsql_show_create_table = 'V013-01'
 const vsql_show_create_only = 'V013-02'
 const vsql_show_create_without = 'V013-03'
 const vsql_show_create_view = 'V014-01'
+const vsql_show_explain = 'V016-01'
 const vsql_create_schema_if_not_exists = 'V101-01'
 const vsql_drop_schema_if_exists = 'V102-01'
 const vsql_create_table_if_not_exists = 'V103-01'

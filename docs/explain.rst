@@ -54,6 +54,13 @@ meaning, so programs can read them:
   it can give a row, such as a sort.
 - ``DESCRIPTION VARCHAR``: the description that the ``EXPLAIN`` statement
   shows.
+- ``ACTUAL_ROWS BIGINT``, ``ACTUAL_LOOPS BIGINT`` and ``ACTUAL_TIME_MS DOUBLE
+  PRECISION``: what happened when the step ran (see `After a Statement
+  Runs`_). They're always ``NULL`` in ``EXPLAIN()``, because it doesn't run
+  the statement.
+- ``ERROR_CODE VARCHAR`` and ``ERROR_MESSAGE VARCHAR``: the error of the
+  statement (see `After a Statement Runs`_). They're always ``NULL`` in
+  ``EXPLAIN()``.
 
 .. code-block:: sql
 
@@ -179,6 +186,59 @@ example, ``WHERE orders.order_id BETWEEN 10 AND 20`` reads only those orders
 with the ``PRIMARY KEY`` of ``orders``. That's only for a table whose rows are
 never ``NULL``-extended: either side of an ``INNER JOIN``, the left side of a
 ``LEFT JOIN`` and the right side of a ``RIGHT JOIN``.
+
+After a Statement Runs
+----------------------
+
+``VSQL.LAST_EXPLAIN`` (see :doc:`vsql-schema`) is the plan of the last
+statement of the connection that planned a query, with what happened when each
+step ran. There's no need to run the statement again, or to know before it runs
+that its plan will be needed. It has the same columns as the ``EXPLAIN()``
+table function (see `Output`_), and ``SHOW EXPLAIN`` is a short way to read it
+(see :ref:`show:SHOW EXPLAIN`).
+
+For each step that ran:
+
+- ``ACTUAL_ROWS`` is the number of rows that the step returned.
+- ``ACTUAL_LOOPS`` is how many times the step ran. That's 1 for most steps,
+  but the rows of a table that a join finds with a key are read once for each
+  row of the other side.
+- ``ACTUAL_TIME_MS`` is the time of the step, in milliseconds, for all of its
+  loops. It doesn't include the time of other steps, such as the two sides of
+  a join.
+
+They're ``NULL`` for a step that didn't run, such as a step after one that
+failed, or the other side of a join that found its rows with a key.
+
+.. code-block:: sql
+
+   SELECT name, quantity FROM orders
+   JOIN products ON products.product_id = orders.product_id;
+
+   SELECT step, operator, actual_rows, actual_loops
+   FROM vsql.last_explain;
+   -- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 4 ACTUAL_LOOPS: 1
+   -- STEP: 2 OPERATOR: PK_RANGE ACTUAL_ROWS: 3 ACTUAL_LOOPS: 4
+   -- STEP: 3 OPERATOR: INDEX_NL_JOIN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+   -- STEP: 4 OPERATOR: PROJECT ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+
+When the statement fails, ``ERROR_CODE`` and ``ERROR_MESSAGE`` are the
+SQLSTATE and the message of the error that it returned, in every row.
+Otherwise, they're ``NULL``.
+
+Each statement clears it when it starts, and these set it when they plan
+their query:
+
+- A query (such as ``SELECT``, ``VALUES`` or a ``SHOW``), ``INSERT`` with a
+  query, a searched ``UPDATE`` or ``DELETE``, and ``OPEN`` of a cursor.
+- The ``EXPLAIN`` statement, and each call of the ``EXPLAIN()`` table function.
+  Their plan didn't run, so its ``ACTUAL_`` columns are ``NULL``. When a query
+  calls ``EXPLAIN()`` more than once, the last call is the one that's kept.
+
+Other statements, such as ``CREATE TABLE``, ``COMMIT`` or ``ROLLBACK``, only
+clear it. A query of ``VSQL.LAST_EXPLAIN`` sees the plan of the statement
+before it, but it's also a query, so it then has its own plan. It's only in
+memory, for the connection, and it's not part of a transaction.
 
 See Also
 --------

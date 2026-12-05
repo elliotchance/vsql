@@ -36,7 +36,7 @@ fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, 
 		} else {
 			new_column_identifier('EXPLAIN')!
 		}
-		operation := &ExplainOperation{f.args[0], params, conn}
+		operation := &ExplainOperation{f.args[0], params, conn, StepStats{}}
 		return add_correlation_plan(mut plan, table_name, Plan{
 			operations: [PlanOperation(operation)]
 		}, correlation, params, mut conn)!
@@ -81,6 +81,12 @@ struct GenerateSeriesOperation {
 	step_typ Type
 mut:
 	conn &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &GenerateSeriesOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 // table_function_compiler compiles the arguments of a table function, which
@@ -136,7 +142,7 @@ fn new_generate_series_operation(args []ValueExpression, params map[string]Value
 		return not_exist
 	}
 
-	return &GenerateSeriesOperation{args, params, Type{typ.typ, typ.size, typ.scale, false, false}, step_typ, conn}
+	return &GenerateSeriesOperation{args, params, Type{typ.typ, typ.size, typ.scale, false, false}, step_typ, conn, StepStats{}}
 }
 
 fn (o &GenerateSeriesOperation) str() string {

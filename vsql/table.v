@@ -648,6 +648,12 @@ struct TableOperation {
 mut:
 	conn     &Connection
 	subplans map[string]&Plan
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &TableOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn (o TableOperation) str() string {
@@ -724,7 +730,7 @@ fn (mut o TableOperation) execute(_ []Row) ![]Row {
 		// different from the keys of the row before it.
 		mut from_keys := []string{}
 		mut keys := []string{}
-		for row in subplan.execute([]Row{})! {
+		for row in subplan.execute_nested(mut o.stats)! {
 			if keys.len == 0 || row.data.keys != from_keys {
 				from_keys = row.data.keys
 				keys = row.data.keys.map(names[it] or { '${o.table_name.id()}.${it}' })
@@ -751,7 +757,6 @@ fn (mut o TableOperation) execute(_ []Row) ![]Row {
 			return sqlstate_3d000(o.table_name.catalog_name)
 		}
 		rows = catalog.storage.read_rows(o.table_name)!
-		o.conn.counters.rows_read += u64(rows.len)
 	}
 
 	return rows

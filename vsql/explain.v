@@ -4,6 +4,8 @@
 // operations) is still a flat list.
 module vsql
 
+import time
+
 // A PlanStep is one step of a plan. The fields other than description have a
 // fixed meaning, so that programs can read them (see the EXPLAIN() table function). description is
 // for people, and can change in any version.
@@ -27,6 +29,60 @@ mut:
 	// its first row.
 	blocking    bool
 	description string
+	// stats are what happened when the step ran.
+	stats StepStats
+}
+
+// StepStats are what happened when a step of a plan ran, for the ACTUAL_
+// columns of VSQL.LAST_EXPLAIN. Each step (PlanOperation) has its own, and
+// vsql adds to them each time that the step runs. Thus, they must be fast to
+// count: only additions, and a reading of the clock when a step starts and
+// ends (see add). They are all 0 for a step that did not run.
+struct StepStats {
+mut:
+	// loops is the number of times that the step ran. The lookup of the inner
+	// side of a join runs one time for each row of the outer side.
+	loops u64
+	// rows is the number of rows that the step gave, in all of its loops.
+	rows u64
+	// time_ns is the time of the step in nanoseconds, in all of its loops.
+	// It includes nested_ns, which is the time of the other steps that it
+	// ran, such as the two sides of a join.
+	time_ns   u64
+	nested_ns u64
+}
+
+// add adds a loop of a step, which gave rows in the time since start (from
+// time.sys_mono_now). It returns the time now, which is the start of the next
+// step.
+fn (mut s StepStats) add(rows int, start u64) u64 {
+	now := time.sys_mono_now()
+	s.loops++
+	s.rows += u64(rows)
+	s.time_ns += now - start
+
+	return now
+}
+
+// add_batch is add, for one batch of a step that runs a batch at a time. The
+// step adds its loop before the first batch.
+fn (mut s StepStats) add_batch(rows int, start u64) u64 {
+	now := time.sys_mono_now()
+	s.rows += u64(rows)
+	s.time_ns += now - start
+
+	return now
+}
+
+// execute_nested runs the plan p in a step, and adds its time to the
+// nested_ns of the step (see StepStats).
+fn (mut p Plan) execute_nested(mut stats StepStats) ![]Row {
+	start := time.sys_mono_now()
+	defer {
+		stats.nested_ns += time.sys_mono_now() - start
+	}
+
+	return p.execute([]Row{})
 }
 
 fn (p Plan) plan_steps() []PlanStep {
@@ -47,6 +103,7 @@ fn (p Plan) add_steps(mut steps []PlanStep) int {
 	for operation in p.operations {
 		mut step := operation_step(operation, last, named)
 		step.step = steps.len + 1
+		step.stats = *operation.step_stats()
 		steps << step
 		last = step.step
 	}
@@ -73,6 +130,14 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 				operator:    'SCAN'
 				object_name: operation.table_name.str()
 				description: 'Read all of ${short_name(operation.table_name)}'
+			}
+		}
+		VirtualTableOperation {
+			name := operation.table.create_table_stmt.table_name
+			return PlanStep{
+				operator:    'VIRTUAL_TABLE'
+				object_name: name.str()
+				description: 'Read all of virtual table ${short_name(name)}'
 			}
 		}
 		KeyOperation {
@@ -239,6 +304,11 @@ const explain_columns = [
 	explain_column('PREDICATE', .is_varchar),
 	explain_column('BLOCKING', .is_boolean),
 	explain_column('DESCRIPTION', .is_varchar),
+	explain_column('ACTUAL_ROWS', .is_bigint),
+	explain_column('ACTUAL_LOOPS', .is_bigint),
+	explain_column('ACTUAL_TIME_MS', .is_double_precision),
+	explain_column('ERROR_CODE', .is_varchar),
+	explain_column('ERROR_MESSAGE', .is_varchar),
 ]
 
 fn explain_column(name string, typ SQLType) Column {
@@ -261,6 +331,12 @@ struct ExplainOperation {
 	params map[string]Value
 mut:
 	conn &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &ExplainOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn (o &ExplainOperation) str() string {
@@ -286,25 +362,69 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 		return sqlstate_42601('EXPLAIN can only plan a query, UPDATE or DELETE')
 	}
 	plan := create_plan(stmt, map[string]Value{}, mut o.conn)!
+	o.conn.set_last_explain(plan)
 
-	return plan.explain_rows()
+	return plan.explain_rows(LastExplain{})
 }
 
-// explain_rows are the rows of the EXPLAIN() table function for the plan, in
-// the order of their steps.
-fn (plan Plan) explain_rows() []Row {
+// A LastExplain is the plan of the rows of VSQL.LAST_EXPLAIN (see
+// Connection.set_last_explain). vsql makes the rows only when they are read,
+// because they are almost never read.
+struct LastExplain {
+	plan Plan
+mut:
+	// error_code and error_message are the SQLSTATE and the message of the
+	// error of the statement, when it failed after it planned.
+	error_code    string
+	error_message string
+}
+
+// set_last_explain replaces the plan of VSQL.LAST_EXPLAIN with plan. A
+// statement that runs plan must set it before it runs, and the stats of the
+// steps are then counted as it runs. Each statement clears it when it starts
+// (see PreparedStmt.query), but vsql shows the plan of the statement before
+// it during the statement (see shown_explain).
+fn (mut conn Connection) set_last_explain(plan Plan) {
+	conn.last_explain = LastExplain{
+		plan: plan
+	}
+}
+
+// explain_rows are the rows of the EXPLAIN() table function and
+// VSQL.LAST_EXPLAIN for the plan, in the order of their steps. The ACTUAL_
+// columns are NULL for a step that did not run (see StepStats), and the ERROR_
+// columns are NULL if the statement did not fail.
+fn (plan Plan) explain_rows(last LastExplain) []Row {
 	mut rows := []Row{}
 	for step in plan.plan_steps() {
+		mut actual_rows := new_null_value(.is_bigint)
+		mut actual_loops := new_null_value(.is_bigint)
+		mut actual_time := new_null_value(.is_double_precision)
+		if step.stats.loops > 0 {
+			actual_rows = new_bigint_value(i64(step.stats.rows))
+			actual_loops = new_bigint_value(i64(step.stats.loops))
+			self_ns := if step.stats.time_ns > step.stats.nested_ns {
+				step.stats.time_ns - step.stats.nested_ns
+			} else {
+				0
+			}
+			actual_time = new_double_precision_value(f64(self_ns) / 1e6)
+		}
 		rows << new_row({
-			'STEP':        new_integer_value(step.step)
-			'OPERATOR':    new_varchar_value(step.operator)
-			'INPUT_1':     optional_step(step.input_1)
-			'INPUT_2':     optional_step(step.input_2)
-			'JOIN_TYPE':   optional_varchar(step.join_type)
-			'OBJECT_NAME': optional_varchar(step.object_name)
-			'PREDICATE':   optional_varchar(step.predicate)
-			'BLOCKING':    new_boolean_value(step.blocking)
-			'DESCRIPTION': new_varchar_value(step.description)
+			'STEP':           new_integer_value(step.step)
+			'OPERATOR':       new_varchar_value(step.operator)
+			'INPUT_1':        optional_step(step.input_1)
+			'INPUT_2':        optional_step(step.input_2)
+			'JOIN_TYPE':      optional_varchar(step.join_type)
+			'OBJECT_NAME':    optional_varchar(step.object_name)
+			'PREDICATE':      optional_varchar(step.predicate)
+			'BLOCKING':       new_boolean_value(step.blocking)
+			'DESCRIPTION':    new_varchar_value(step.description)
+			'ACTUAL_ROWS':    actual_rows
+			'ACTUAL_LOOPS':   actual_loops
+			'ACTUAL_TIME_MS': actual_time
+			'ERROR_CODE':     optional_varchar(last.error_code)
+			'ERROR_MESSAGE':  optional_varchar(last.error_message)
 		})
 	}
 

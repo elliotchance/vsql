@@ -105,6 +105,8 @@ fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 //   (see VacuumTarget.rows).
 // - LAST_VACUUM_ANALYZE has the rows of the last VACUUM ANALYZE (see
 //   VacuumAnalysis.rows).
+// - LAST_EXPLAIN has the steps of the plan of the statement before the one
+//   that reads it, with what happened when they ran (see LastExplain).
 // - FUNCTIONS and FUNCTION_PARAMETERS have every function (see
 //   register_functions_views).
 //
@@ -152,6 +154,34 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 	)', vsql_last_vacuum_analyze, fn (mut t VirtualTable) ! {
 		for row in t.conn.last_vacuum_analyze {
 			t.next_values(row)
+		}
+		t.done()
+	})!
+
+	// LAST_EXPLAIN has the columns of the EXPLAIN() table function. vsql
+	// makes its rows only when it is read (see LastExplain).
+	register_vsql_view(mut catalog, 'CREATE TABLE LAST_EXPLAIN (
+		STEP INTEGER NOT NULL,
+		OPERATOR ${information_schema_character_data} NOT NULL,
+		INPUT_1 INTEGER,
+		INPUT_2 INTEGER,
+		JOIN_TYPE ${information_schema_character_data},
+		OBJECT_NAME ${information_schema_character_data},
+		PREDICATE ${information_schema_character_data},
+		BLOCKING BOOLEAN NOT NULL,
+		DESCRIPTION ${information_schema_character_data} NOT NULL,
+		ACTUAL_ROWS BIGINT,
+		ACTUAL_LOOPS BIGINT,
+		ACTUAL_TIME_MS DOUBLE PRECISION,
+		ERROR_CODE ${information_schema_character_data},
+		ERROR_MESSAGE ${information_schema_character_data}
+	)', vsql_last_explain, fn (mut t VirtualTable) ! {
+		if last := t.conn.shown_explain {
+			for row in last.plan.explain_rows(last) {
+				t.next_values(explain_columns.map(row.get(it.name.sub_entity_name) or {
+					new_null_value(it.typ.typ)
+				}))
+			}
 		}
 		t.done()
 	})!

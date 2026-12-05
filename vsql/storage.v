@@ -828,6 +828,36 @@ const data_types_file_format_version = u16(4)
 // first table with a JSON column sets in the file (see jsonb.v).
 const json_file_format_version = u16(6)
 
+// json_datetime_file_format_version is the Read Version and Write Version that
+// the first JSON value with an SQL/JSON datetime sets in the file (see
+// jsonb_datetime).
+const json_datetime_file_format_version = u16(8)
+
+// use_json_datetimes increases the Read Version and the Write Version when a
+// JSON value of the row r has an SQL/JSON datetime. An older version cannot
+// read it. A large value is not checked. It is a value that vsql already
+// stored, so the versions are already increased if it has a datetime.
+fn (mut f Storage) use_json_datetimes(r Row, t Table) {
+	if f.header.read_version >= json_datetime_file_format_version {
+		return
+	}
+
+	for col in t.columns {
+		if col.typ.typ != .is_json {
+			continue
+		}
+
+		v := r.data.value(col.name.sub_entity_name)
+		if !v.is_null && !v.is_large && jsonb_has_datetime(jsonb_root(v.string_value())) {
+			f.header.read_version = json_datetime_file_format_version
+			if f.header.write_version < json_datetime_file_format_version {
+				f.header.write_version = json_datetime_file_format_version
+			}
+			return
+		}
+	}
+}
+
 // use_data_types increases the Read Version and the Write Version when the
 // table has a column with a type that an older version cannot read. vsql never
 // decreases them, also when the table is dropped.
@@ -1266,6 +1296,7 @@ fn (mut f Storage) write_row(mut r Row, t Table) ! {
 	f.check_concurrent_definition(t)!
 	f.assign_row_id(mut r, t)
 	f.check_primary_key(mut r, t)!
+	f.use_json_datetimes(r, t)
 	stored := f.store_large_values(r, t, none)!
 	obj := new_page_object(r.object_key(t)!, f.transaction_id, 0, stored.bytes(t)!)
 	f.btree.add(obj)!
@@ -1300,6 +1331,7 @@ fn (mut f Storage) update_row(old Row, mut new Row, t Table) ! {
 	f.check_concurrent_definition(t)!
 	f.check_concurrent_references(t)!
 	f.assign_row_id(mut new, t)
+	f.use_json_datetimes(new, t)
 	stored := f.store_large_values(new, t, old)!
 	f.btree.update(new_page_object(new.object_key(t)!, f.transaction_id, 0, stored.bytes(t)!))!
 	f.update_index_entries(t, old, new)!

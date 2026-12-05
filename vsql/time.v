@@ -343,6 +343,16 @@ fn new_time_from_bytes(typ Type, bytes []u8) Time {
 		time_zone)
 }
 
+// time_bytes_len is the number of bytes of a Time of the datetime type t (see
+// Time.bytes).
+fn (t Type) time_bytes_len() int {
+	if t.typ in [.is_time_with_time_zone, .is_timestamp_with_time_zone] {
+		return 10
+	}
+
+	return 8
+}
+
 // bytes returns the Time as vsql stores it: the 8 bytes of i64, and then 2
 // bytes for the time zone (only for a type WITH TIME ZONE).
 //

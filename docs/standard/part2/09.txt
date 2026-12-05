@@ -2013,7 +2013,7 @@
 9.44/GR/4.c.i.1          implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
 9.44/GR/4.c.i.2          implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
 9.44/GR/4.c.i.3          implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
-9.44/GR/4.c.ii           deviates     vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql an SQL/JSON datetime is a 22032 error, because a JSON value cannot have one yet (#2131)
+9.44/GR/4.c.ii           implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
 9.44/GR/4.c.iii          implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
 9.44/GR/5                container    - -
 9.44/GR/5.a              implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql

@@ -233,6 +233,12 @@ the feature is no longer used.
       column doesn't need this, because an older version refuses the
       definition of its table.
 
+  * - 8
+    - SQL/JSON datetimes in a ``JSON`` value (tag 38 of `JSON Values`_). The
+      first row with a ``JSON`` value that has a datetime raises the
+      *Read Version* and the *Write Version* to 8, because an older version
+      can't read the value.
+
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it
 was (it's in what was the *Reserved* space), so the list is still right when a
@@ -838,6 +844,15 @@ The other tags start at 32. All numbers are big-endian:
       (4 bytes) *Count* of members, then a u32 (4 bytes) *Offset* for each
       member (from the first member), and then each member: a u32 (4 bytes)
       length, the key in UTF-8, and the value as a *Node*.
+
+  * - 38
+    - An SQL/JSON datetime, such as the result of ``datetime()`` in a path.
+      JSON text doesn't have datetimes, but a ``JSON`` value can.
+    - u8 (1 byte) type (0 is ``DATE``, 1 is ``TIME WITHOUT TIME ZONE``, 2 is
+      ``TIME WITH TIME ZONE``, 3 is ``TIMESTAMP WITHOUT TIME ZONE`` and 4 is
+      ``TIMESTAMP WITH TIME ZONE``), u8 (1 byte) precision, then the datetime
+      as in a row: an i64 (8 bytes) with each field at a fixed position, and an
+      i16 (2 bytes) time zone in minutes for a type ``WITH TIME ZONE``.
 
 The *Offset*\ s let a reader go to an element of an array, or find a member of
 an object, without reading the nodes before it. The members of an object are

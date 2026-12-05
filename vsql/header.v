@@ -25,7 +25,9 @@ const header_magic = 'vsql\r\n\x1a\n'.bytes()
 // - Version 5 added views (see view_file_format_version).
 // - Version 6 added the JSON type (see json_file_format_version).
 // - Version 7 added a JSON in an index (see json_index_file_format_version).
-const file_format_version = u16(7)
+// - Version 8 added SQL/JSON datetimes in a JSON value (see
+//   json_datetime_file_format_version).
+const file_format_version = u16(8)
 
 // oldest_file_format_version is the oldest version of the file format that
 // vsql can open. A new file starts with this version (see new_header).

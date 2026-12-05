@@ -793,8 +793,16 @@ error. Datetimes can be compared with each other, and with ``PASSING`` values:
   VALUES JSON_QUERY(JSON('["02/01/2024", "06/05/2023"]'), 'lax $[*] ? (@.datetime("DD/MM/YYYY") > $D)' PASSING DATE '2024-01-01' AS d WITH WRAPPER);
   -- COL1: ["02/01/2024"]
 
-A datetime can be a result of ``JSON_VALUE``. JSON doesn't have datetimes, so
-a datetime in the result of ``JSON_QUERY`` is a ``22032`` error.
+A datetime can be a result of ``JSON_VALUE``, and it can be in a ``JSON`` value
+from ``JSON_QUERY``, which can be stored in a table. A ``JSON`` value shows a
+datetime as a string, but it's still a datetime in a path. JSON text doesn't
+have datetimes, so ``JSON_QUERY ... RETURNING VARCHAR`` of a datetime is a
+``22032`` error:
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON_QUERY(JSON('"2024-01-02"'), 'lax $.datetime()'), 'lax $.type()');
+  -- COL1: date
 
 The members of ``keyvalue()`` are in the order of the text, and a key can be
 more than once. ``id`` is the same for the members of one object. It's the

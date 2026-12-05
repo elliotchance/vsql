@@ -984,7 +984,7 @@ fn json_item_type(item []u8) string {
 		jsonb_empty_string, jsonb_string { 'string' }
 		jsonb_empty_array, jsonb_array { 'array' }
 		jsonb_empty_object, jsonb_object { 'object' }
-		else { json_datetime_type_name(unsafe { SQLType(item[1]) }) }
+		else { json_datetime_type_name(jsonb_datetime_type(item).typ) }
 	}
 }
 
@@ -1334,7 +1334,7 @@ fn json_path_scalar_kind(node []u8) string {
 	return match node[0] {
 		jsonb_false, jsonb_true { 'boolean' }
 		jsonb_empty_string, jsonb_string { 'string' }
-		jsonb_datetime { datetime_fields(unsafe { SQLType(node[1]) }) }
+		jsonb_datetime { datetime_fields(jsonb_datetime_type(node).typ) }
 		else { '' }
 	}
 }

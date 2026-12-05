@@ -120,11 +120,12 @@ fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !CompileResult {
 //
 // - A member accessor with a key that is a delimited identifier, such as
 //   ."key".
+// - The wildcard member accessor (.*).
 // - An array accessor, such as [0], [last] or [1 to 2].
 // - The wildcard array accessor ([*]).
 fn (mut p Parser) at_json_simplified_accessor_op() bool {
 	return match p.peek() {
-		token_operator_left_bracket {
+		token_operator_left_bracket, token_operator_period_asterisk {
 			true
 		}
 		token_operator_period {
@@ -147,10 +148,11 @@ fn (mut p Parser) at_json_simplified_accessor_op() bool {
 // its case.
 //
 // A simplified accessor needs Feature T860, and also T864 when the value is not
-// a column reference. vsql flags T864 when the value is not a name.
+// a column reference. vsql flags T864 when the value is not a name. The
+// wildcard member accessor (.*) needs Feature T862.
 //
 // ISO/IEC 9075-2:2023, 6.36, <JSON simplified accessor>, Syntax Rules, 1 and 3.b
-// ISO/IEC 9075-2:2023, 6.36, <JSON simplified accessor>, Conformance Rules, 2 and 3
+// ISO/IEC 9075-2:2023, 6.36, <JSON simplified accessor>, Conformance Rules, 2, 3 and 4
 fn (mut p Parser) json_simplified_accessor(primary ValueExpressionPrimary) !ValueExpressionPrimary {
 	start := p.tokens[p.pos].start
 	mut end := start
@@ -158,6 +160,12 @@ fn (mut p Parser) json_simplified_accessor(primary ValueExpressionPrimary) !Valu
 		if p.peek() == token_operator_period {
 			end = p.tokens[p.pos + 1].end
 			p.pos += 2
+			continue
+		}
+		if p.peek() == token_operator_period_asterisk {
+			p.flag('T862')
+			end = p.tokens[p.pos].end
+			p.pos++
 			continue
 		}
 
@@ -303,9 +311,9 @@ fn (c &Compiler) json_chain_column_reference(e DerivedColumn) ?Identifier {
 		f := factor.expr
 		if f is BooleanPredicand {
 			if f is NonparenthesizedValueExpressionPrimary {
-				if f is &JsonSimplifiedAccessor {
+				if f is &JsonSimplifiedAccessor && f.in_chain && f.column_chain == '' {
 					column := (f.primary as NonparenthesizedValueExpressionPrimary) as &Identifier
-					if f.in_chain && f.column_chain == '' && !c.is_json_column(*column) {
+					if !c.is_json_column(*column) {
 						return f.column_name
 					}
 				}

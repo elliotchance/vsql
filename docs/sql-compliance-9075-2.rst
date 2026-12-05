@@ -1683,7 +1683,7 @@ Optional Features
    * - ❌ **T861**
      - **SQL/JSON simplified accessor: case-sensitive JSON member accessor**
 
-   * - ❌ **T862**
+   * - ✅ **T862**
      - **SQL/JSON simplified accessor: wildcard member accessor**
 
    * - ❌ **T863**

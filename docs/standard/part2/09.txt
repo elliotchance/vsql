@@ -2050,10 +2050,10 @@
 9.45/GR/1.e              implemented  vsql/std_2_9_45_sql_json_path_language_lexical_elements.v tests/std_2_9_45_sql_json_path_language_lexical_elements.sql
 9.45/CR/1                implemented  vsql/std_2_9_45_sql_json_path_language_lexical_elements.v tests/std_2_9_45_sql_json_path_language_lexical_elements.sql
 # 9.46, SQL/JSON path language: syntax and semantics
-9.46                     partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql only lax mode, without item methods (T832), more than one subscript (T833), the wildcard member accessor (T834) or filters (T835)
-9.46/SR/1                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
+9.46                     partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/SR/1                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
 9.46/SR/2                implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql
-9.46/SR/3                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
+9.46/SR/3                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
 9.46/SR/4                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql,tests/std_2_10_14_json_api_common_syntax.sql
 9.46/SR/5                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/SR/6                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -2076,9 +2076,9 @@
 9.46/SR/10.f.v           implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/SR/10.g             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/SR/10.h             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/SR/11               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
-9.46/GR/1                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
-9.46/GR/2                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
+9.46/SR/11               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/GR/1                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/GR/2                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
 9.46/GR/3                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/4                impl-defined vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_12_json_input_expression.sql vsql parses the context item before it evaluates the path (IA050)
 9.46/GR/4.a              implemented  vsql/std_2_10_14_json_api_common_syntax.v,vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql
@@ -2103,9 +2103,9 @@
 9.46/GR/8.b.i            implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/8.b.ii           implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/8.c              implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/GR/9                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
-9.46/GR/10               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
-9.46/GR/11               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
+9.46/GR/9                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/GR/10               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/GR/11               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
 9.46/GR/11.a             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.a.i           n/a          - - JSON_TABLE (T821)
 9.46/GR/11.a.ii          implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -2131,9 +2131,9 @@
 9.46/GR/11.d             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.e             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.f             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/GR/11.g             partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
-9.46/GR/11.g.i           partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
-9.46/GR/11.g.ii          partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
+9.46/GR/11.g             partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/GR/11.g.i           partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/GR/11.g.ii          partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
 9.46/GR/11.g.ii.1        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.1.A      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.1.A.I    implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -2218,10 +2218,10 @@
 9.46/GR/11.g.ii.5.C.III.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.5.C.III.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.5.D      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/GR/11.g.ii.6        partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without the item methods of T865 to T878
+9.46/GR/11.g.ii.6        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.6.A      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.6.B      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/GR/11.g.ii.6.C      partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without the item methods of T865 to T878
+9.46/GR/11.g.ii.6.C      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.6.C.I    implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.6.C.I.1  implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.6.C.I.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -2303,105 +2303,105 @@
 9.46/GR/11.g.ii.6.C.VIII.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.6.C.VIII.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.6.C.VIII.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/GR/11.g.ii.6.C.IX   n/a          - - SQL/JSON item method: bigint() (T865)
-9.46/GR/11.g.ii.6.C.IX.1 n/a          - - SQL/JSON item method: bigint() (T865)
-9.46/GR/11.g.ii.6.C.IX.1.a n/a          - - SQL/JSON item method: bigint() (T865)
-9.46/GR/11.g.ii.6.C.IX.1.b n/a          - - SQL/JSON item method: bigint() (T865)
-9.46/GR/11.g.ii.6.C.IX.2 n/a          - - SQL/JSON item method: bigint() (T865)
-9.46/GR/11.g.ii.6.C.IX.2.a n/a          - - SQL/JSON item method: bigint() (T865)
-9.46/GR/11.g.ii.6.C.IX.2.b n/a          - - SQL/JSON item method: bigint() (T865)
-9.46/GR/11.g.ii.6.C.X    n/a          - - SQL/JSON item method: boolean() (T866)
-9.46/GR/11.g.ii.6.C.X.1  n/a          - - SQL/JSON item method: boolean() (T866)
-9.46/GR/11.g.ii.6.C.X.1.a n/a          - - SQL/JSON item method: boolean() (T866)
-9.46/GR/11.g.ii.6.C.X.1.b n/a          - - SQL/JSON item method: boolean() (T866)
-9.46/GR/11.g.ii.6.C.X.2  n/a          - - SQL/JSON item method: boolean() (T866)
-9.46/GR/11.g.ii.6.C.X.2.a n/a          - - SQL/JSON item method: boolean() (T866)
-9.46/GR/11.g.ii.6.C.X.2.b n/a          - - SQL/JSON item method: boolean() (T866)
-9.46/GR/11.g.ii.6.C.XI   n/a          - - SQL/JSON item method: date() (T867)
-9.46/GR/11.g.ii.6.C.XI.1 n/a          - - SQL/JSON item method: date() (T867)
-9.46/GR/11.g.ii.6.C.XI.1.a n/a          - - SQL/JSON item method: date() (T867)
-9.46/GR/11.g.ii.6.C.XI.1.b n/a          - - SQL/JSON item method: date() (T867)
-9.46/GR/11.g.ii.6.C.XI.2 n/a          - - SQL/JSON item method: date() (T867)
-9.46/GR/11.g.ii.6.C.XI.2.a n/a          - - SQL/JSON item method: date() (T867)
-9.46/GR/11.g.ii.6.C.XI.2.b n/a          - - SQL/JSON item method: date() (T867)
-9.46/GR/11.g.ii.6.C.XII  n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.1 n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.1.a n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.1.b n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.1.b.i n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.1.b.i.1 n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.1.b.i.2 n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.1.b.i.2.A n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.1.b.i.2.B n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.1.b.ii n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.2 n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.2.a n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XII.2.b n/a          - - SQL/JSON item method: decimal() (T868, T869)
-9.46/GR/11.g.ii.6.C.XIII n/a          - - SQL/JSON item method: integer() (T870)
-9.46/GR/11.g.ii.6.C.XIII.1 n/a          - - SQL/JSON item method: integer() (T870)
-9.46/GR/11.g.ii.6.C.XIII.1.a n/a          - - SQL/JSON item method: integer() (T870)
-9.46/GR/11.g.ii.6.C.XIII.1.b n/a          - - SQL/JSON item method: integer() (T870)
-9.46/GR/11.g.ii.6.C.XIII.2 n/a          - - SQL/JSON item method: integer() (T870)
-9.46/GR/11.g.ii.6.C.XIII.2.a n/a          - - SQL/JSON item method: integer() (T870)
-9.46/GR/11.g.ii.6.C.XIII.2.b n/a          - - SQL/JSON item method: integer() (T870)
-9.46/GR/11.g.ii.6.C.XIV  n/a          - - SQL/JSON item method: number() (T871)
-9.46/GR/11.g.ii.6.C.XIV.1 n/a          - - SQL/JSON item method: number() (T871)
-9.46/GR/11.g.ii.6.C.XIV.1.a n/a          - - SQL/JSON item method: number() (T871)
-9.46/GR/11.g.ii.6.C.XIV.1.b n/a          - - SQL/JSON item method: number() (T871)
-9.46/GR/11.g.ii.6.C.XIV.2 n/a          - - SQL/JSON item method: number() (T871)
-9.46/GR/11.g.ii.6.C.XIV.2.a n/a          - - SQL/JSON item method: number() (T871)
-9.46/GR/11.g.ii.6.C.XIV.2.b n/a          - - SQL/JSON item method: number() (T871)
-9.46/GR/11.g.ii.6.C.XV   n/a          - - SQL/JSON item method: string() (T872)
-9.46/GR/11.g.ii.6.C.XV.1 n/a          - - SQL/JSON item method: string() (T872)
-9.46/GR/11.g.ii.6.C.XV.1.a n/a          - - SQL/JSON item method: string() (T872)
-9.46/GR/11.g.ii.6.C.XV.1.b n/a          - - SQL/JSON item method: string() (T872)
-9.46/GR/11.g.ii.6.C.XV.2 n/a          - - SQL/JSON item method: string() (T872)
-9.46/GR/11.g.ii.6.C.XV.2.a n/a          - - SQL/JSON item method: string() (T872)
-9.46/GR/11.g.ii.6.C.XV.2.b n/a          - - SQL/JSON item method: string() (T872)
-9.46/GR/11.g.ii.6.C.XVI  n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVI.1 n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVI.1.a n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVI.1.b n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVI.1.b.i n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVI.1.b.i.1 n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVI.1.b.i.2 n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVI.1.b.ii n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVI.2 n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVI.2.a n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVI.2.b n/a          - - SQL/JSON item method: time() (T873, T875)
-9.46/GR/11.g.ii.6.C.XVII n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVII.1 n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVII.1.a n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVII.1.b n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVII.1.b.i n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVII.1.b.i.1 n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVII.1.b.i.2 n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVII.1.b.ii n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVII.2 n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVII.2.a n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVII.2.b n/a          - - SQL/JSON item method: time_tz() (T874, T875)
-9.46/GR/11.g.ii.6.C.XVIII n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XVIII.1 n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XVIII.1.a n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XVIII.1.b n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XVIII.1.b.i n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XVIII.1.b.i.1 n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XVIII.1.b.i.2 n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XVIII.1.b.ii n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XVIII.2 n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XVIII.2.a n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XVIII.2.b n/a          - - SQL/JSON item method: timestamp() (T876, T878)
-9.46/GR/11.g.ii.6.C.XIX  n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
-9.46/GR/11.g.ii.6.C.XIX.1 n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
-9.46/GR/11.g.ii.6.C.XIX.1.a n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
-9.46/GR/11.g.ii.6.C.XIX.1.b n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
-9.46/GR/11.g.ii.6.C.XIX.1.b.i n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
-9.46/GR/11.g.ii.6.C.XIX.1.b.i.1 n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
-9.46/GR/11.g.ii.6.C.XIX.1.b.i.2 n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
-9.46/GR/11.g.ii.6.C.XIX.1.b.ii n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
-9.46/GR/11.g.ii.6.C.XIX.2 n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
-9.46/GR/11.g.ii.6.C.XIX.2.a n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
-9.46/GR/11.g.ii.6.C.XIX.2.b n/a          - - SQL/JSON item method: timestamp_tz() (T877, T878)
+9.46/GR/11.g.ii.6.C.IX   implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.IX.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.IX.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.IX.1.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.IX.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.IX.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.IX.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.X    implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.X.1  implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.X.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.X.1.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.X.2  implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.X.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.X.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XI   implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XI.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XI.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XI.1.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XI.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XI.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XI.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII  implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.1.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.1.b.i implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.1.b.i.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.1.b.i.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.1.b.i.2.A implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.1.b.i.2.B implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.1.b.ii implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XII.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIII implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIII.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIII.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIII.1.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIII.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIII.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIII.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIV  implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIV.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIV.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIV.1.b impl-defined vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql DECFLOAT(34)
+9.46/GR/11.g.ii.6.C.XIV.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIV.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIV.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XV   implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XV.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XV.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XV.1.b impl-defined vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql VARCHAR(10485760)
+9.46/GR/11.g.ii.6.C.XV.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XV.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XV.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI  implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI.1.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI.1.b.i implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI.1.b.i.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI.1.b.i.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI.1.b.ii implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVI.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII.1.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII.1.b.i implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII.1.b.i.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII.1.b.i.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII.1.b.ii implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVII.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII.1.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII.1.b.i implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII.1.b.i.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII.1.b.i.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII.1.b.ii implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XVIII.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX  implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX.1.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX.1.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX.1.b.i implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX.1.b.i.1 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX.1.b.i.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX.1.b.ii implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX.2 implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX.2.a implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii.6.C.XIX.2.b implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.h             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.h.i           implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.h.ii          implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -2533,8 +2533,8 @@
 9.46/GR/12.i.ii.1        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/12.i.ii.2        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/12.i.ii.3        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/GR/13               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
-9.46/GR/14               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837) or the item methods of T865 to T878
+9.46/GR/13               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/GR/14               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
 9.46/CR/1                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/2                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/3                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -2542,20 +2542,20 @@
 9.46/CR/5                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/6                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/7                n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/CR/8                n/a          - - SQL/JSON item method: bigint() (T865)
-9.46/CR/9                n/a          - - SQL/JSON item method: boolean() (T866)
-9.46/CR/10               n/a          - - SQL/JSON item method: date() (T867)
-9.46/CR/11               n/a          - - SQL/JSON item method: decimal() (T868)
-9.46/CR/12               n/a          - - SQL/JSON item method: decimal() with precision and scale (T869)
-9.46/CR/13               n/a          - - SQL/JSON item method: integer() (T870)
-9.46/CR/14               n/a          - - SQL/JSON item method: number() (T871)
-9.46/CR/15               n/a          - - SQL/JSON item method: string() (T872)
-9.46/CR/16               n/a          - - SQL/JSON item method: time() (T873)
-9.46/CR/17               n/a          - - SQL/JSON item method: time_tz() (T874)
-9.46/CR/18               n/a          - - SQL/JSON item method: time precision (T875)
-9.46/CR/19               n/a          - - SQL/JSON item method: timestamp() (T876)
-9.46/CR/20               n/a          - - SQL/JSON item method: timestamp_tz() (T877)
-9.46/CR/21               n/a          - - SQL/JSON item method: timestamp precision (T878)
+9.46/CR/8                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/9                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/10               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/11               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/12               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/13               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/14               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/15               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/16               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/17               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/18               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/19               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/20               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/CR/21               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 # 9.47, Processing <JSON API common syntax>
 9.47                     implemented  vsql/std_2_9_47_processing_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql
 9.47/GR/1                implemented  vsql/std_2_9_47_processing_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql

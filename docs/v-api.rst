@@ -2798,6 +2798,66 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`22029 <sqlstate:\`\`22029\`\` non-character in character string>` for when it's raised.
 
+.. vtype:: pub struct SQLState2202V
+
+   .. code-block:: v
+
+      pub struct SQLState2202V {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2202V` is SQLSTATE 2202V, non-boolean SQL/JSON item.
+
+   See :ref:`2202V <sqlstate:\`\`2202V\`\` non-boolean SQL/JSON item>` for when it's raised.
+
+.. vtype:: pub struct SQLState2202W
+
+   .. code-block:: v
+
+      pub struct SQLState2202W {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2202W` is SQLSTATE 2202W, non-date SQL/JSON item.
+
+   See :ref:`2202W <sqlstate:\`\`2202W\`\` non-date SQL/JSON item>` for when it's raised.
+
+.. vtype:: pub struct SQLState2202X
+
+   .. code-block:: v
+
+      pub struct SQLState2202X {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2202X` is SQLSTATE 2202X, non-string SQL/JSON item.
+
+   See :ref:`2202X <sqlstate:\`\`2202X\`\` non-string SQL/JSON item>` for when it's raised.
+
+.. vtype:: pub struct SQLState2202Y
+
+   .. code-block:: v
+
+      pub struct SQLState2202Y {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2202Y` is SQLSTATE 2202Y, non-time SQL/JSON item.
+
+   See :ref:`2202Y <sqlstate:\`\`2202Y\`\` non-time SQL/JSON item>` for when it's raised.
+
+.. vtype:: pub struct SQLState2202Z
+
+   .. code-block:: v
+
+      pub struct SQLState2202Z {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2202Z` is SQLSTATE 2202Z, non-timestamp SQL/JSON item.
+
+   See :ref:`2202Z <sqlstate:\`\`2202Z\`\` non-timestamp SQL/JSON item>` for when it's raised.
+
 .. vtype:: pub struct SQLState22031
 
    .. code-block:: v

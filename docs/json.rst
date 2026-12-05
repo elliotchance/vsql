@@ -793,10 +793,38 @@ An item method (Feature T832) is after ``.``, and changes each item:
     - An object for each member of an object, such as
       ``{"key": "a", "value": 1, "id": 0}``.
 
+  * - ``bigint()``, ``integer()``, ``decimal()``, ``decimal(p)``,
+      ``decimal(p, s)`` and ``number()``
+    - A number or a string, cast to ``BIGINT``, ``INTEGER``, ``DECIMAL`` or
+      ``DECFLOAT(34)``.
+
+  * - ``boolean()``
+    - A Boolean or a string, cast to ``BOOLEAN``.
+
+  * - ``string()``
+    - A string, a number or a Boolean, cast to a character string.
+
+  * - ``date()``, ``time()``, ``time(p)``, ``time_tz()``, ``time_tz(p)``,
+      ``timestamp()``, ``timestamp(p)``, ``timestamp_tz()`` and
+      ``timestamp_tz(p)``
+    - A string, cast to ``DATE``, ``TIME``, ``TIME WITH TIME ZONE``,
+      ``TIMESTAMP`` or ``TIMESTAMP WITH TIME ZONE``.
+
 In ``lax`` mode, an array is replaced by its elements, except for ``type()``
 and ``size()``. A method of numbers on an item that isn't a number (or a
 string, for ``double()``) is a ``22036`` error, and ``keyvalue()`` of an item
 that isn't an object is a ``2203C`` error.
+
+The methods that cast an item work like ``CAST``, so a string that can't be
+cast is an error, and the precision of a ``DECIMAL``, ``TIME`` or ``TIMESTAMP``
+is the same as in ``CAST``. Another kind of item is an error: ``2202V`` for
+``boolean()``, ``2202W`` for ``date()``, ``2202X`` for ``string()``, ``2202Y``
+for ``time()`` and ``2202Z`` for ``timestamp()``:
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('{"n": "12.345"}'), 'lax $.n.decimal(4, 2) * 2');
+  -- COL1: 24.68
 
 ``datetime()`` without a template converts a string with the format of a
 ``DATE``, ``TIME`` or ``TIMESTAMP`` literal, with or without a time zone. A

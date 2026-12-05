@@ -562,3 +562,174 @@ VALUES JSON_QUERY(JSON('[1]'), 'lax $.keyvalue()' ERROR ON ERROR);
 -- # The example of datetime() with a template and a variable in docs/json.rst.
 VALUES JSON_QUERY(JSON('["02/01/2024", "06/05/2023"]'), 'lax $[*] ? (@.datetime("DD/MM/YYYY") > $D)' PASSING DATE '2024-01-01' AS d WITH WRAPPER);
 -- COL1: ["02/01/2024"]
+
+-- # bigint(), integer(), decimal() and number() cast a number or a string to
+-- # BIGINT, INTEGER, DECIMAL or NUMERIC (General Rules, 11.g.ii.6.C.IX and
+-- # 11.g.ii.6.C.XII to 11.g.ii.6.C.XIV). The type of number() is
+-- # implementation-defined, and is DECFLOAT(34). A DECIMAL without a precision
+-- # has a scale of 0, as in a CAST.
+VALUES (JSON_VALUE(JSON('"123"'), 'lax $.bigint()'), JSON_VALUE(JSON('1.6'), 'lax $.integer()'), JSON_VALUE(JSON('" 12.345 "'), 'lax $.decimal(4, 2)'), JSON_VALUE(JSON('"1.25"'), 'lax $.decimal()'), JSON_QUERY(JSON('[1.5, "2"]'), 'lax $.integer()' WITH WRAPPER), JSON_VALUE(JSON('"1.5"'), 'lax $.number().type()'));
+-- COL1: 123 COL2: 1 COL3: 12.34 COL4: 1 COL5: [1,2] COL6: number
+
+VALUES JSON_QUERY(JSON('[1.5e0, "1.25", 7, "1e40"]'), 'lax $.number()' WITH WRAPPER);
+-- COL1: [1.5,1.25,7,1e+40]
+
+/* flags */
+VALUES (JSON_VALUE(JSON('1'), 'lax $.bigint()'), JSON_VALUE(JSON('1'), 'lax $.integer()'), JSON_VALUE(JSON('1'), 'lax $.number()'), JSON_VALUE(JSON('1'), 'lax $.decimal()'));
+-- #flags F641, F661, T071, T801, T821, T832, T865, T868, T870, T871
+-- COL1: 1 COL2: 1 COL3: 1 COL4: 1
+
+/* flags */
+VALUES JSON_VALUE(JSON('1'), 'lax $.decimal(5)');
+-- #flags F641, F661, T801, T821, T832, T868, T869
+-- COL1: 1
+
+VALUES JSON_VALUE(JSON('true'), 'lax $.bigint()' ERROR ON ERROR);
+-- error 22036: non-numeric SQL/JSON item
+
+VALUES JSON_VALUE(JSON('"abc"'), 'lax $.integer()' ERROR ON ERROR);
+-- error 22018: invalid character value for cast
+
+VALUES JSON_VALUE(JSON('1e20'), 'lax $.bigint()' ERROR ON ERROR);
+-- error 22003: numeric value out of range
+
+VALUES JSON_VALUE(JSON('123.4'), 'lax $.decimal(3, 1)' ERROR ON ERROR);
+-- error 22003: numeric value out of range
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.decimal(0)');
+-- error 42601: syntax error: DECIMAL precision must be greater than 0
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.decimal(2, 3)');
+-- error 42601: syntax error: DECIMAL scale (3) must not be greater than precision (2)
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.decimal(1001)');
+-- error 42601: syntax error: DECIMAL precision must not be greater than 1000
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.decimal(1.5)');
+-- error 42601: syntax error: unexpected "1.5" at position 15 of SQL/JSON path
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.decimal(1, )');
+-- error 42601: syntax error: unexpected ")" at position 18 of SQL/JSON path
+
+-- # boolean() casts a Boolean or a string to BOOLEAN (General Rules,
+-- # 11.g.ii.6.C.X). Another item is an error. The error is 2202V (non-Boolean
+-- # SQL/JSON item).
+VALUES (JSON_VALUE(JSON('true'), 'lax $.boolean()'), JSON_VALUE(JSON('"false"'), 'lax $.boolean()'), JSON_VALUE(JSON('"true"'), 'lax $.boolean().type()'));
+-- COL1: TRUE COL2: FALSE COL3: boolean
+
+/* flags */
+VALUES JSON_VALUE(JSON('true'), 'lax $.boolean()');
+-- #flags F641, F661, T031, T801, T821, T832, T866
+-- COL1: TRUE
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.boolean()' ERROR ON ERROR);
+-- error 2202V: non-boolean SQL/JSON item
+
+VALUES JSON_VALUE(JSON('"yes"'), 'lax $.boolean()' ERROR ON ERROR);
+-- error 22018: invalid character value for cast
+
+-- # string() casts a string, a number or a Boolean to a character string
+-- # (General Rules, 11.g.ii.6.C.XV). The maximum length is
+-- # implementation-defined, and is the same as JSON_VALUE. Another item is an
+-- # error. The error is 2202X (non-string SQL/JSON item).
+VALUES (JSON_VALUE(JSON('1.5'), 'lax $.string()'), JSON_VALUE(JSON('true'), 'lax $.string()'), JSON_VALUE(JSON('2e0'), 'lax $.string()'), JSON_QUERY(JSON('[1, "a", false]'), 'lax $.string()' WITH WRAPPER));
+-- COL1: 1.5 COL2: TRUE COL3: 2.0E0 COL4: ["1","a","FALSE"]
+
+/* flags */
+VALUES JSON_VALUE(JSON('1'), 'lax $.string()');
+-- #flags F641, F661, T801, T821, T832, T872
+-- COL1: 1
+
+VALUES JSON_VALUE(JSON('[1]'), 'strict $.string()' ERROR ON ERROR);
+-- error 2202X: non-string SQL/JSON item
+
+VALUES JSON_VALUE(JSON('null'), 'lax $.string()' ERROR ON ERROR);
+-- error 2202X: non-string SQL/JSON item
+
+-- # date(), time(), time_tz(), timestamp() and timestamp_tz() cast a string to
+-- # a datetime (General Rules, 11.g.ii.6.C.XI and 11.g.ii.6.C.XVI to
+-- # 11.g.ii.6.C.XIX). Without a precision, a time has a precision of 0 and a
+-- # timestamp has a precision of 6, as in a CAST.
+VALUES (JSON_VALUE(JSON('"2024-01-02"'), 'lax $.date()' RETURNING DATE), JSON_VALUE(JSON('"12:34:56.789"'), 'lax $.time()' RETURNING TIME(3)), JSON_VALUE(JSON('"12:34:56.789"'), 'lax $.time(2)' RETURNING TIME(3)), JSON_VALUE(JSON('"12:34:56+05:30"'), 'lax $.time_tz()' RETURNING TIME WITH TIME ZONE), JSON_VALUE(JSON('"2024-01-02 03:04:05.123456"'), 'lax $.timestamp()' RETURNING TIMESTAMP(6)), JSON_VALUE(JSON('"2024-01-02 03:04:05.5"'), 'lax $.timestamp(0)' RETURNING TIMESTAMP(6)), JSON_VALUE(JSON('"2024-01-02 03:04:05-05:00"'), 'lax $.timestamp_tz(0)' RETURNING TIMESTAMP(0) WITH TIME ZONE));
+-- COL1: 2024-01-02 COL2: 12:34:56.000 COL3: 12:34:56.780 COL4: 12:34:56+0530 COL5: 2024-01-02T03:04:05.123456 COL6: 2024-01-02T03:04:05.000000 COL7: 2024-01-02T03:04:05-0500
+
+VALUES (JSON_VALUE(JSON('"2024-01-02"'), 'lax $.date().type()'), JSON_VALUE(JSON('"12:00:00"'), 'lax $.time().type()'), JSON_VALUE(JSON('"12:00:00+01:00"'), 'lax $.time_tz().type()'), JSON_VALUE(JSON('"2024-01-02 03:04:05"'), 'lax $.timestamp().type()'), JSON_VALUE(JSON('"2024-01-02 03:04:05+01:00"'), 'lax $.timestamp_tz().type()'));
+-- COL1: date COL2: time without time zone COL3: time with time zone COL4: timestamp without time zone COL5: timestamp with time zone
+
+-- # A datetime that a method makes can be compared.
+VALUES JSON_QUERY(JSON('["2024-01-02", "2023-05-06"]'), 'lax $[*] ? (@.date() > $D)' PASSING DATE '2024-01-01' AS d WITH WRAPPER);
+-- COL1: ["2024-01-02"]
+
+/* flags */
+VALUES JSON_VALUE(JSON('"2024-01-02"'), 'lax $.date()' RETURNING DATE);
+-- #flags F641, F661, T801, T821, T832, T867
+-- COL1: 2024-01-02
+
+/* flags */
+VALUES JSON_VALUE(JSON('"12:00:00"'), 'lax $.time(0)' RETURNING TIME);
+-- #flags F641, F661, T801, T821, T832, T873, T875
+-- COL1: 12:00:00
+
+/* flags */
+VALUES JSON_VALUE(JSON('"12:00:00"'), 'lax $.time(3)' RETURNING TIME);
+-- #flags F555, F641, F661, T801, T821, T832, T873, T875
+-- COL1: 12:00:00
+
+/* flags */
+VALUES JSON_VALUE(JSON('"12:00:00+01:00"'), 'lax $.time_tz()' RETURNING TIME WITH TIME ZONE);
+-- #flags F411, F641, F661, T801, T821, T832, T874
+-- COL1: 12:00:00+0100
+
+/* flags */
+VALUES JSON_VALUE(JSON('"2024-01-02 03:04:05"'), 'lax $.timestamp(6)' RETURNING TIMESTAMP);
+-- #flags F641, F661, T801, T821, T832, T876, T878
+-- COL1: 2024-01-02T03:04:05.000000
+
+/* flags */
+VALUES JSON_VALUE(JSON('"2024-01-02 03:04:05"'), 'lax $.timestamp(3)' RETURNING TIMESTAMP);
+-- #flags F555, F641, F661, T801, T821, T832, T876, T878
+-- COL1: 2024-01-02T03:04:05.000000
+
+/* flags */
+VALUES JSON_VALUE(JSON('"2024-01-02 03:04:05+01:00"'), 'lax $.timestamp_tz()' RETURNING TIMESTAMP WITH TIME ZONE);
+-- #flags F411, F641, F661, T801, T821, T832, T877
+-- COL1: 2024-01-02T03:04:05.000000+0100
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.date()' ERROR ON ERROR);
+-- error 2202W: non-date SQL/JSON item
+
+VALUES JSON_VALUE(JSON('"2024-01-02"'), 'lax $.datetime().date()' ERROR ON ERROR);
+-- error 2202W: non-date SQL/JSON item
+
+VALUES JSON_VALUE(JSON('"2024-02-30"'), 'lax $.date()' ERROR ON ERROR);
+-- error 22007: invalid datetime format
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.time()' ERROR ON ERROR);
+-- error 2202Y: non-time SQL/JSON item
+
+VALUES JSON_VALUE(JSON('true'), 'lax $.time_tz()' ERROR ON ERROR);
+-- error 2202Y: non-time SQL/JSON item
+
+-- # time_tz() and timestamp_tz() accept a number, but a number can't be cast
+-- # to a datetime.
+VALUES JSON_VALUE(JSON('1'), 'lax $.time_tz()' ERROR ON ERROR);
+-- error 42846: cannot coerce NUMERIC(1) to TIME(0) WITH TIME ZONE
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.timestamp()' ERROR ON ERROR);
+-- error 2202Z: non-timestamp SQL/JSON item
+
+VALUES JSON_VALUE(JSON('true'), 'lax $.timestamp_tz()' ERROR ON ERROR);
+-- error 2202Z: non-timestamp SQL/JSON item
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.timestamp_tz()' ERROR ON ERROR);
+-- error 42846: cannot coerce NUMERIC(1) to TIMESTAMP(6) WITH TIME ZONE
+
+VALUES JSON_VALUE(JSON('"x"'), 'lax $.time(7)');
+-- error 42601: syntax error: TIME(7): cannot have precision greater than 6
+
+VALUES JSON_VALUE(JSON('"x"'), 'lax $.timestamp_tz(7)');
+-- error 42601: syntax error: TIMESTAMP(7): cannot have precision greater than 6
+
+-- # The example of a method that casts an item in docs/json.rst.
+VALUES JSON_VALUE(JSON('{"n": "12.345"}'), 'lax $.n.decimal(4, 2) * 2');
+-- COL1: 24.68

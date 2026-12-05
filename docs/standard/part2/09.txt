@@ -1975,23 +1975,23 @@
 9.42/GR/3.b              n/a          - - FORMAT JSON is the only format
 9.42/GR/4                implemented  vsql/std_2_9_42_parsing_json_text.v tests/std_2_9_42_parsing_json_text.sql
 # 9.43, Serializing an SQL/JSON item
-9.43                     partial      vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql only to a character string, until vsql can encode JSON text in a binary string
-9.43/SR/1                implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql
+9.43                     partial      vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql only to a character string, until vsql can encode JSON text in a binary string
+9.43/SR/1                implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 9.43/SR/2                container    - -
-9.43/SR/2.a              implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql
+9.43/SR/2.a              implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 9.43/SR/2.b              n/a          - - vsql has no implementation-defined JSON representation option
-9.43/GR/1                implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql
+9.43/GR/1                implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 9.43/GR/2                container    - -
-9.43/GR/2.a              implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql
+9.43/GR/2.a              implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 9.43/GR/2.a.i            container    - -
-9.43/GR/2.a.i.1          implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql
+9.43/GR/2.a.i.1          implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 9.43/GR/2.a.i.2          missing      - - vsql does not encode JSON text in a binary string yet (#2126)
-9.43/GR/2.a.ii           implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql
-9.43/GR/2.a.ii.1         implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql
-9.43/GR/2.a.ii.2         implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql
-9.43/GR/2.a.iii          implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql
+9.43/GR/2.a.ii           implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
+9.43/GR/2.a.ii.1         implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
+9.43/GR/2.a.ii.2         implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
+9.43/GR/2.a.iii          implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 9.43/GR/2.b              n/a          - - vsql has no implementation-defined JSON representation option
-9.43/GR/3                implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v tests/std_2_6_35_json_query.sql
+9.43/GR/3                implemented  vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_9_49_serializing_an_sql_json_sequence_to_an_sql_string_type.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 # 9.44, ConvertinganSQL/JSONsequencetoanSQL/JSONitem
 9.44                     implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql
 9.44/GR/1                implemented  vsql/std_2_9_44_converting_an_sql_json_sequence_to_an_sql_json_item.v tests/std_2_6_35_json_query.sql

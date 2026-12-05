@@ -5,14 +5,17 @@ JSON Functions
    :local:
    :depth: 1
 
-JSON functions make a ``JSON`` value from JSON text, and find items in a
-``JSON`` with an SQL/JSON path, such as ``'lax $.items[0].price'``. See
-:doc:`json` for the ``JSON`` type and the SQL/JSON paths.
+JSON functions make a ``JSON`` value from JSON text or from SQL values, and
+find items in a ``JSON`` with an SQL/JSON path, such as
+``'lax $.items[0].price'``. See :doc:`json` for the ``JSON`` type and the
+SQL/JSON paths.
 
 Their arguments aren't only values, so they have the syntax of the SQL
 standard rather than the usual syntax of a function. The order of the members
-of an object is implementation-dependent, so they're ``NOT DETERMINISTIC`` and
-can't be in a ``CHECK`` constraint or a generated column.
+of an object is implementation-dependent, so ``JSON``, ``JSON_EXISTS``,
+``JSON_QUERY`` and ``JSON_VALUE`` are ``NOT DETERMINISTIC`` and can't be in a
+``CHECK`` constraint or a generated column. The constructors (``JSON_ARRAY``,
+``JSON_ARRAYAGG`` and ``JSON_OBJECT``) are deterministic.
 
 JSON
 ^^^^
@@ -52,6 +55,90 @@ limits.
     it). SQL Server 2025 has a ``json`` type.
   - Oracle: ``JSON('...')`` (Oracle 21c).
 
+JSON_ARRAY
+^^^^^^^^^^
+
+.. code-block:: sql
+
+   JSON_ARRAY([value [FORMAT JSON], ... [null ON NULL]] [RETURNING type [FORMAT JSON]]) type
+   JSON_ARRAY(query [FORMAT JSON] [null ON NULL] [RETURNING type [FORMAT JSON]]) type
+
+   null: NULL | ABSENT
+   type: JSON or a character string type
+
+Makes a JSON array of the values, in order. A ``NULL`` is removed, unless
+there's ``NULL ON NULL``. A query with one column can be used instead of the
+values, and then its rows are the elements.
+
+A character string, number or ``BOOLEAN`` is a string, number or boolean, and a
+``JSON`` is its own value. With ``FORMAT JSON``, a character string is JSON
+text, which is parsed. Other values are cast to a character string. The result
+is a ``JSON`` if a value is a ``JSON``. Otherwise, it's the JSON text in a
+``CHARACTER VARYING(10485760)``, unless there's a ``RETURNING``. See
+:doc:`json`.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_ARRAY(1, 'two', TRUE, CAST(NULL AS INT));
+  -- COL1: [1,"two",true]
+
+  VALUES JSON_ARRAY('{"a": 1}' FORMAT JSON, CAST(NULL AS INT) NULL ON NULL RETURNING JSON);
+  -- COL1: [{"a":1},null]
+
+**Compatibility**
+
+- **SQL standard:** T811 (Basic SQL/JSON constructor functions). A character
+  string result or ``FORMAT JSON`` of a character string is T803, and an
+  explicit ``FORMAT JSON`` of a ``JSON`` is T851.
+- **Other databases:**
+
+  - PostgreSQL: ``JSON_ARRAY`` (PostgreSQL 16), ``json_build_array``.
+  - MySQL: ``JSON_ARRAY``, which keeps ``NULL`` as ``null``.
+  - SQLite: ``json_array``, which keeps ``NULL`` as ``null``.
+  - SQL Server: ``JSON_ARRAY`` (SQL Server 2022).
+  - Oracle: ``JSON_ARRAY``.
+
+JSON_ARRAYAGG
+^^^^^^^^^^^^^
+
+.. code-block:: sql
+
+   JSON_ARRAYAGG(value [FORMAT JSON] [null ON NULL] [RETURNING type [FORMAT JSON]]) [FILTER (WHERE condition)] type
+
+   null: NULL | ABSENT
+   type: JSON or a character string type
+
+An aggregate function that makes a JSON array of the values of a group. The
+order of the elements is the order of the rows. A ``NULL`` is removed, unless
+there's ``NULL ON NULL``. With no rows, the result is ``NULL``.
+
+The values and the result are the same as for ``JSON_ARRAY``. See
+:doc:`json`.
+
+**Examples**
+
+.. code-block:: sql
+
+  CREATE TABLE t (x INT);
+  INSERT INTO t VALUES (1), (NULL), (3);
+  SELECT JSON_ARRAYAGG(x), JSON_ARRAYAGG(x NULL ON NULL) FROM t;
+  -- msg: CREATE TABLE 1
+  -- msg: INSERT 3
+  -- COL1: [1,3] COL2: [1,null,3]
+
+**Compatibility**
+
+- **SQL standard:** T811 (Basic SQL/JSON constructor functions).
+- **Other databases:**
+
+  - PostgreSQL: ``JSON_ARRAYAGG`` (PostgreSQL 16), ``json_agg``.
+  - MySQL: ``JSON_ARRAYAGG``, which keeps ``NULL`` as ``null``.
+  - SQLite: ``json_group_array``, which keeps ``NULL`` as ``null``.
+  - SQL Server: ``JSON_ARRAYAGG`` (SQL Server 2025).
+  - Oracle: ``JSON_ARRAYAGG``.
+
 JSON_EXISTS
 ^^^^^^^^^^^
 
@@ -90,6 +177,46 @@ See :doc:`json` for the paths.
   - SQLite: ``json_type(j, path) IS NOT NULL``.
   - SQL Server: ``JSON_PATH_EXISTS`` (SQL Server 2022).
   - Oracle: ``JSON_EXISTS``.
+
+JSON_OBJECT
+^^^^^^^^^^^
+
+.. code-block:: sql
+
+   JSON_OBJECT([[KEY] key VALUE value [FORMAT JSON], ... [null ON NULL]] [RETURNING type [FORMAT JSON]]) type
+
+   null: NULL | ABSENT
+   type: JSON or a character string type
+
+Makes a JSON object of the members, in order. Each member is a key, which is a
+character string, and a value. A ``NULL`` key is a ``22004`` error. A member
+with a ``NULL`` value is kept, unless there's ``ABSENT ON NULL``.
+
+The values and the result are the same as for ``JSON_ARRAY``. See
+:doc:`json`.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_OBJECT('a' VALUE 1, 'b' VALUE JSON_ARRAY('x'), 'c' VALUE CAST(NULL AS INT));
+  -- COL1: {"a":1,"b":["x"],"c":null}
+
+  VALUES JSON_OBJECT(KEY 'a' VALUE CAST(NULL AS INT) ABSENT ON NULL RETURNING JSON);
+  -- COL1: {}
+
+**Compatibility**
+
+- **SQL standard:** T811 (Basic SQL/JSON constructor functions). A character
+  string result or ``FORMAT JSON`` of a character string is T803, and an
+  explicit ``FORMAT JSON`` of a ``JSON`` is T851.
+- **Other databases:**
+
+  - PostgreSQL: ``JSON_OBJECT`` (PostgreSQL 16), ``json_build_object``.
+  - MySQL: ``JSON_OBJECT(key, value, ...)``.
+  - SQLite: ``json_object(key, value, ...)``.
+  - SQL Server: ``JSON_OBJECT`` (SQL Server 2022).
+  - Oracle: ``JSON_OBJECT``.
 
 JSON_QUERY
 ^^^^^^^^^^

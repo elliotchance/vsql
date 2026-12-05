@@ -1602,7 +1602,7 @@ Optional Features
    * - ⭕ **T803**
      - **String-based JSON**
 
-   * - ❌ **T811**
+   * - ✅ **T811**
      - **Basic SQL/JSON constructor functions**
 
    * - ❌ **T812**

@@ -261,6 +261,19 @@ A ``CAST`` to a shorter type is a ``01004`` warning instead.
   -- msg: CREATE TABLE 1
   -- error 22003: numeric value out of range
 
+``22004`` null value not allowed
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A value that can't be ``NULL`` is ``NULL``, such as the key of a member in
+``JSON_OBJECT`` (see :doc:`json`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_OBJECT(CAST(NULL AS VARCHAR(10)) VALUE 1);
+  -- error 22004: null value not allowed: key of a JSON object member
+
 ``22006`` invalid interval format
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

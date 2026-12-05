@@ -526,6 +526,7 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 	p.c.set_statement_timestamp()
 	all_params := p.with_parameters(params)!
 	p.c.subquery_results = map[voidptr]SubqueryResult{}
+	p.c.statement_number++
 
 	// A statement that is not in an SQL-transaction starts its own
 	// SQL-transaction (17.2, General Rules, 7). EXPLAIN does not run the

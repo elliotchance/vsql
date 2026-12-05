@@ -141,6 +141,18 @@ SELECT * FROM t;
 -- msg: INSERT 1
 -- X: 2
 
+-- # A new catalog gets its PUBLIC schema, even if the next transaction is READ
+-- # UNCOMMITTED (READ ONLY). The pending SET TRANSACTION still applies after it.
+SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ ONLY;
+/* create_catalog FOO */
+SELECT schema_name FROM foo.information_schema.schemata WHERE schema_name = 'PUBLIC';
+CREATE TABLE foo.public.t (x INT);
+-- msg: SET SESSION CHARACTERISTICS
+-- msg: SET TRANSACTION
+-- SCHEMA_NAME: PUBLIC
+-- error 25006: read-only sql transaction: cannot execute CREATE TABLE
+
 -- # The list can repeat TRANSACTION, but each mode can only be used once (19.1,
 -- # Syntax Rule 1).
 SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY, ISOLATION LEVEL READ COMMITTED, DIAGNOSTICS SIZE 5;

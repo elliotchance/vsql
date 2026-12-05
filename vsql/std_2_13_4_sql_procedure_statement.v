@@ -463,9 +463,11 @@ fn rewrite_host_parameters(text string, p ExternallyInvokedProcedure) !(string, 
 
 // replace_host_parameters replaces each <host parameter specification> with
 // the SQL that replacement returns for the host parameter name, and each
-// comment with a space.
+// comment with a space. The ":" of a member of JSON_OBJECT is not a host
+// parameter (see json_separator_colons).
 fn replace_host_parameters(text string, replacement fn (string) !string) !(string, []HostParameterReference) {
 	cs := text.runes()
+	separators := json_separator_runes(text)!
 	mut text_sql := ''
 	mut references := []HostParameterReference{}
 	mut i := 0
@@ -481,7 +483,7 @@ fn replace_host_parameters(text string, replacement fn (string) !string) !(strin
 			end := int_min(skip_delimited_identifier(cs, i), cs.len)
 			text_sql += cs[i..end].string()
 			i = end
-		} else if cs[i] == `:` {
+		} else if cs[i] == `:` && i !in separators {
 			name, end := read_host_parameter_name(cs, i)!
 			i = end
 
@@ -495,7 +497,7 @@ fn replace_host_parameters(text string, replacement fn (string) !string) !(strin
 					return sqlstate_42601('expected an indicator parameter after INDICATOR')
 				}
 			}
-			if j < cs.len && cs[j] == `:` {
+			if j < cs.len && cs[j] == `:` && j !in separators {
 				indicator, i = read_host_parameter_name(cs, j)!
 			}
 
@@ -511,6 +513,13 @@ fn replace_host_parameters(text string, replacement fn (string) !string) !(strin
 	}
 
 	return text_sql, references
+}
+
+// json_separator_runes returns each ":" in text that is the separator of a
+// member of JSON_OBJECT (see json_separator_colons). Such a ":" is not a host
+// parameter. The result is the positions of the runes, not of the bytes.
+fn json_separator_runes(text string) ![]int {
+	return json_separator_colons(tokenize(text)!).map(text[..it].runes().len)
 }
 
 // read_host_parameter_name reads ":name" at cs[i], and returns the name and

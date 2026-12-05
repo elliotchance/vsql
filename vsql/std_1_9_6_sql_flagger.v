@@ -1440,12 +1440,14 @@ fn (t ModuleTokens) diagnostics_features(p ExternallyInvokedProcedure) ![]string
 
 // indicator_types returns the data type of each <indicator parameter> in a
 // statement of the procedure, which is a host parameter straight after another
-// one (with an optional INDICATOR between them).
+// one (with an optional INDICATOR between them). The ":" of a member of
+// JSON_OBJECT is not a host parameter (see json_separator_runes).
 fn indicator_types(text string, p ExternallyInvokedProcedure) ![]string {
 	t := new_module_tokens(text)!
+	separators := json_separator_runes(text)!
 	mut types := []string{}
 	for i, tok in t.tokens {
-		if tok.is_colon() && ((i >= 2 && t.tokens[i - 2].is_colon())
+		if tok.is_colon() && tok.start !in separators && ((i >= 2 && t.tokens[i - 2].is_colon())
 			|| (i >= 3 && t.tokens[i - 3].is_colon() && t.tokens[i - 1].text.to_upper() == 'INDICATOR')) {
 			typ := p.reference(t.tokens[i + 1].text)!.typ or { HostParameterType{} }
 			types << typ.sql()

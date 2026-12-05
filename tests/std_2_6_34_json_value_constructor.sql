@@ -176,6 +176,26 @@ SELECT JSON_OBJECT(KEY 'a' VALUE 1, KEY(key) VALUE 2, key VALUE 3, key || 'y' VA
 -- msg: INSERT 1
 -- COL1: {"a":1,"x":2,"x":3,"xy":4}
 
+-- # A ":" can be instead of VALUE, which is flagged with T814 (Conformance
+-- # Rules, 4). It can't come after KEY (Syntax Rules, 5).
+/* flags */
+VALUES JSON_OBJECT('a' : 1, 'b':2, 'c' VALUE 3);
+-- #flags F641, F661, T803, T811, T814
+-- COL1: {"a":1,"b":2,"c":3}
+
+VALUES JSON_OBJECT(KEY 'a' : 1);
+-- error 42601: syntax error: unexpected ":" at line 1, column 28 near "(KEY 'a' : 1"
+
+-- # The first ":" of a member is always the separator, also without a space
+-- # after it, so "'a' :x" has the column x as its value. A host parameter
+-- # after it needs its own ":", and a statement that's run on its own can't
+-- # have a host parameter.
+SELECT JSON_OBJECT('a' :x, ('b') :x) FROM (VALUES 1) AS t (x);
+-- COL1: {"a":1,"b":1}
+
+VALUES JSON_OBJECT('a' : :x);
+-- error 42601: syntax error: unexpected ":" at line 1, column 26 near "('a' : :x"
+
 -- # A JSON_ARRAY with a query is an array of the values of its rows (General
 -- # Rules, 4). One scalar subquery is also a query (Syntax Rules, 7.d).
 CREATE TABLE q (x INT, s VARCHAR(10));

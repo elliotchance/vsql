@@ -278,6 +278,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`JSON_OBJECT <functions-json:JSON_OBJECT>`
      - Make a JSON object
      - JSON
+   * - :ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`
+     - Make a JSON object of the members of a group
+     - JSON
    * - :ref:`JSON_QUERY <functions-json:JSON_QUERY>`
      - The JSON value that an SQL/JSON path finds
      - JSON

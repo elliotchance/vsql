@@ -324,9 +324,11 @@ fn exec_sql_end(cs []rune, i int) int {
 }
 
 // embedded_variable_names returns each distinct <embedded variable name> in
-// the text of a statement, in order, without the colon.
+// the text of a statement, in order, without the colon. The ":" of a member of
+// JSON_OBJECT is not an embedded variable name (see json_separator_runes).
 fn embedded_variable_names(text string) ![]string {
 	cs := text.runes()
+	separators := json_separator_runes(text)!
 	mut names := []string{}
 	mut i := 0
 	for i < cs.len {
@@ -336,7 +338,7 @@ fn embedded_variable_names(text string) ![]string {
 			_, i, _ = read_string_literal(cs, i)!
 		} else if cs[i] == `"` {
 			i = skip_delimited_identifier(cs, i)
-		} else if cs[i] == `:` {
+		} else if cs[i] == `:` && i !in separators {
 			i++
 			start := i
 			for i < cs.len && is_identifier_char(cs[i], i > start) {

@@ -398,17 +398,17 @@
 10.10/GR/1.i             implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_order.sql peers keep the order they were read in, since the merge sort is stable
 10.10/CR/1               implemented  vsql/std_2_10_10_sort_specification_list.v tests/std_2_10_10_null_ordering.sql
 # 10.11, <JSON aggregate function>
-10.11                    partial      vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql only JSON_ARRAYAGG, without ORDER BY (T813)
+10.11                    partial      vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql without WITH UNIQUE KEYS (T830)
 10.11/SR/1               implemented  vsql/std_2_10_13_json_output_clause.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/SR/1.a             implemented  vsql/std_2_10_13_json_output_clause.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/SR/1.b             impl-defined vsql/std_2_10_13_json_output_clause.v tests/std_2_10_11_json_aggregate_function.sql the string type is VARCHAR(10485760)
 10.11/SR/2               implemented  vsql/std_2_10_13_json_output_clause.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/SR/3               implemented  vsql/std_2_10_13_json_output_clause.v tests/std_2_10_11_json_aggregate_function.sql
-10.11/SR/4               missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/SR/4.a             missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/SR/4.b             missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/SR/4.c             missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/SR/4.d             missing      - - JSON_OBJECTAGG is T812 (#1199)
+10.11/SR/4               implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/SR/4.a             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/SR/4.b             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/SR/4.c             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/SR/4.d             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/SR/5               implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/SR/5.a             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/SR/5.b             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
@@ -417,39 +417,39 @@
 10.11/GR/3               implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/3.a             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/3.b             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
-10.11/GR/4               missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.a             missing      - - JSON_OBJECTAGG is T812 (#1199)
+10.11/GR/4               implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.a             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/4.b             container    - -
-10.11/GR/4.b.i           missing      - - JSON_OBJECTAGG is T812 (#1199)
+10.11/GR/4.b.i           implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/4.b.ii          container    - -
-10.11/GR/4.b.ii.1        missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2        missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.A      missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.B      missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.C      missing      - - JSON_OBJECTAGG is T812 (#1199)
+10.11/GR/4.b.ii.1        implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.2        implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.2.A      implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.2.B      implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.2.C      implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/4.b.ii.2.D      container    - -
-10.11/GR/4.b.ii.2.D.I    missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.D.II   missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.D.III  missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.D.III.1 missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.D.III.2 missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.D.IV   missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.D.IV.1 missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.D.IV.2 missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.2.E      missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.3        missing      - - JSON_OBJECTAGG is T812 (#1199)
+10.11/GR/4.b.ii.2.D.I    implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.2.D.II   implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.2.D.III  impl-defined vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql the uniqueness constraint is WITHOUT UNIQUE KEYS
+10.11/GR/4.b.ii.2.D.III.1 implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.2.D.III.2 implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.2.D.IV   implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.2.D.IV.1 implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.2.D.IV.2 deviates     vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql a datetime is its ISO 8601 value (such as 2024-01-02T03:04:05), not the SQL literal that a cast gives, so that other systems can read it (#2156); the string type is VARCHAR(10485760)
+10.11/GR/4.b.ii.2.E      implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.3        missing      - - WITH UNIQUE KEYS is T830 (#1211)
 10.11/GR/4.b.ii.4        container    - -
-10.11/GR/4.b.ii.4.A      missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.4.A.I    missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.4.A.II   missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.4.B      missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.4.B.I    missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.b.ii.4.B.II   missing      - - JSON_OBJECTAGG is T812 (#1199)
-10.11/GR/4.c             missing      - - JSON_OBJECTAGG is T812 (#1199)
+10.11/GR/4.b.ii.4.A      implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.4.A.I    impl-defined - - there is no maximum number of members (only the 4 GiB limit of a node)
+10.11/GR/4.b.ii.4.A.II   implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.4.B      implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.b.ii.4.B.I    impl-defined - - there is no maximum number of members (only the 4 GiB limit of a node)
+10.11/GR/4.b.ii.4.B.II   implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/GR/4.c             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/5               implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
-10.11/GR/5.a             missing      - - ORDER BY is T813 (#1200)
+10.11/GR/5.a             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/5.b             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
-10.11/GR/5.c             partial      vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql the order of the rows, without ORDER BY (T813)
+10.11/GR/5.c             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/5.d             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/5.e             implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/5.f             container    - -
@@ -479,9 +479,9 @@
 10.11/GR/6.b.i           implemented  vsql/std_2_10_13_json_output_clause.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/GR/6.b.ii          implemented  vsql/std_2_10_13_json_output_clause.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/CR/1               implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
-10.11/CR/2               missing      - - T812 (#1199)
-10.11/CR/3               missing      - - T813 (#1200)
-10.11/CR/4               missing      - - T814 (#1201)
+10.11/CR/2               implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/CR/3               implemented  vsql/std_2_10_11_json_aggregate_function.v tests/std_2_10_11_json_aggregate_function.sql
+10.11/CR/4               implemented  vsql/std_2_6_34_json_value_constructor.v tests/std_2_10_11_json_aggregate_function.sql
 10.11/CR/5               missing      - - T830 (#1211)
 # 10.12, <JSON input expression>
 10.12                    implemented  vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql

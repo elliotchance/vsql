@@ -212,6 +212,10 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 					set := filter_rows(mut c, aggregate.filter, group)!
 					final_rows[i].data.set(key, aggregate.eval(mut c, set)!)
 				}
+				JsonObjectAggregate {
+					set := filter_rows(mut c, aggregate.filter, group)!
+					final_rows[i].data.set(key, aggregate.eval(mut c, set)!)
+				}
 				ListaggSetFunction {
 					set := filter_rows(mut c, aggregate.filter, group)!
 					value, eliminated := aggregate.eval(mut c, set)!

@@ -164,12 +164,18 @@ fn check_direct_query(stmt Stmt) ! {
 }
 
 // check_direct_parameters returns an error for a "?" or a host parameter,
-// because nothing gives the value.
+// because nothing gives the value. A host parameter starts with a ":", but the
+// ":" of a member of JSON_OBJECT is not a host parameter (see
+// json_separator_colons).
 //
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, Syntax Rules, 1
 fn check_direct_parameters(tokens []Token) ! {
-	if tokens.any(it.token in [token_operator_question_mark, token_operator_colon]) {
-		return sqlstate_42601('a direct SQL statement cannot contain a parameter')
+	separators := json_separator_colons(tokens)
+	for t in tokens {
+		if t.token == token_operator_question_mark
+			|| (t.token == token_operator_colon && t.start !in separators) {
+			return sqlstate_42601('a direct SQL statement cannot contain a parameter')
+		}
 	}
 }
 

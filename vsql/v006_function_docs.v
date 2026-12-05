@@ -1207,8 +1207,9 @@ JSON text in a ``CHARACTER VARYING(10485760)``, unless there's a
 		category:          'JSON'
 		short_description: 'Make a JSON array of the values of a group'
 		long_description:  "An aggregate function that makes a JSON array of the values of a group. The
-order of the elements is the order of the rows. A ``NULL`` is removed, unless
-there's ``NULL ON NULL``. With no rows, the result is ``NULL``.
+order of the elements is the order of the ``ORDER BY``, or the order of the
+rows without it. A ``NULL`` is removed, unless there's ``NULL ON NULL``. With no
+rows, the result is ``NULL``.
 
 The values and the result are the same as for ``JSON_ARRAY``. See
 :doc:`json`."
@@ -1230,10 +1231,23 @@ See :doc:`json` for the paths."
 		category:          'JSON'
 		short_description: 'Make a JSON object'
 		long_description:  "Makes a JSON object of the members, in order. Each member is a key, which is a
-character string, and a value. A ``NULL`` key is a ``22004`` error. A member
-with a ``NULL`` value is kept, unless there's ``ABSENT ON NULL``.
+character string, and a value, after ``VALUE`` or ``:``. A ``NULL`` key is a
+``22004`` error. A member with a ``NULL`` value is kept, unless there's
+``ABSENT ON NULL``.
 
 The values and the result are the same as for ``JSON_ARRAY``. See
+:doc:`json`."
+	},
+	FunctionDoc{
+		name:              'JSON_OBJECTAGG'
+		category:          'JSON'
+		short_description: 'Make a JSON object of the members of a group'
+		long_description:  "An aggregate function that makes a JSON object with a member for each row of a
+group. The order of the members is the order of the rows. A ``NULL`` key is a
+``22004`` error. A member with a ``NULL`` value is kept, unless there's
+``ABSENT ON NULL``. With no rows, the result is ``NULL``.
+
+The member, the values and the result are the same as for ``JSON_OBJECT``. See
 :doc:`json`."
 	},
 	FunctionDoc{

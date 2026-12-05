@@ -225,7 +225,8 @@ Constructing JSON
 -----------------
 
 ``JSON_OBJECT`` and ``JSON_ARRAY`` make an object or an array from SQL values,
-and ``JSON_ARRAYAGG`` makes an array from the values of a group (Feature T811):
+and ``JSON_ARRAYAGG`` makes an array from the values of a group (Feature T811).
+``JSON_OBJECTAGG`` makes an object from the values of a group (Feature T812):
 
 .. code-block:: sql
 
@@ -257,8 +258,8 @@ Each value becomes an SQL/JSON item:
   the SQL literal, so ``INTERVAL '3' DAY`` is ``"INTERVAL '3' DAY(2)"``. A
   binary string needs ``FORMAT JSON``.
 
-``JSON_OBJECT``, ``JSON_ARRAY`` and ``JSON_ARRAYAGG`` are JSON-returning
-functions, so their JSON text is parsed when they're a value of another one,
+``JSON_OBJECT``, ``JSON_ARRAY``, ``JSON_OBJECTAGG`` and ``JSON_ARRAYAGG`` are
+JSON-returning functions, so their JSON text is parsed when they're a value of another one,
 without ``FORMAT JSON``. Any other expression of them (such as
 ``JSON_ARRAY(1) || ''``) is a character string.
 
@@ -286,8 +287,8 @@ NULLs
 
 ``NULL ON NULL`` keeps the members or elements whose value is the JSON
 ``null``, and ``ABSENT ON NULL`` removes them. ``NULL ON NULL`` is the default
-of ``JSON_OBJECT``, and ``ABSENT ON NULL`` is the default of ``JSON_ARRAY`` and
-``JSON_ARRAYAGG``. A ``JSON`` that is ``null`` is also removed:
+of ``JSON_OBJECT`` and ``JSON_OBJECTAGG``, and ``ABSENT ON NULL`` is the
+default of ``JSON_ARRAY`` and ``JSON_ARRAYAGG``. A ``JSON`` that is ``null`` is also removed:
 
 .. code-block:: sql
 
@@ -301,10 +302,22 @@ JSON_OBJECT
 ^^^^^^^^^^^
 
 Each member is a key, ``VALUE`` and a value. ``KEY`` can be before the key, so
-``KEY 'a' VALUE 1`` is the same as ``'a' VALUE 1``. The key is any character
-string expression, and a ``NULL`` key is a ``22004`` error. The members are in
-the order of the arguments, and a key can be in more than one member, as in
-`Objects`_.
+``KEY 'a' VALUE 1`` is the same as ``'a' VALUE 1``. A ``:`` can be instead of
+``VALUE``, without ``KEY`` (Feature T814):
+
+.. code-block:: sql
+
+  VALUES JSON_OBJECT('a' : 1, 'b' : 'x');
+  -- COL1: {"a":1,"b":"x"}
+
+The key is any character string expression, and a ``NULL`` key is a ``22004``
+error. The members are in the order of the arguments, and a key can be in more
+than one member, as in `Objects`_.
+
+The first ``:`` after the key is always the separator, also with no space
+after it. Thus, ``'a' :x`` has the column ``x`` as its value. A host parameter
+(in an SQL-client module or embedded SQL) needs its own ``:``, as in
+``'a' : :x``. A key can be a host parameter, as in ``:k : 1``.
 
 JSON_ARRAY
 ^^^^^^^^^^
@@ -331,9 +344,39 @@ JSON_ARRAYAGG
 ^^^^^^^^^^^^^
 
 ``JSON_ARRAYAGG`` is an aggregate function (see :doc:`functions-aggregate`).
-The elements are in the order of the rows, which is up to the implementation.
+``ORDER BY`` sorts the elements (Feature T813). Without it, the elements are in
+the order of the rows, which is up to the implementation:
+
+.. code-block:: sql
+
+  CREATE TABLE items (id INT, name VARCHAR(20));
+  INSERT INTO items VALUES (1, 'pen'), (2, 'cup');
+  SELECT JSON_ARRAYAGG(name ORDER BY name) FROM items;
+  -- msg: CREATE TABLE 1
+  -- msg: INSERT 2
+  -- COL1: ["cup","pen"]
+
 With no rows, the result is ``NULL``, but with only ``NULL`` values, it's
 ``[]``. It can have a ``FILTER``.
+
+JSON_OBJECTAGG
+^^^^^^^^^^^^^^
+
+``JSON_OBJECTAGG`` is an aggregate function with one member, like a member of
+``JSON_OBJECT``. Each row is a member:
+
+.. code-block:: sql
+
+  CREATE TABLE prices (name VARCHAR(20), price INT);
+  INSERT INTO prices VALUES ('pen', 2), ('cup', 5);
+  SELECT JSON_OBJECTAGG(name VALUE price) FROM prices;
+  -- msg: CREATE TABLE 1
+  -- msg: INSERT 2
+  -- COL1: {"pen":2,"cup":5}
+
+The members are in the order of the rows, which is up to the implementation,
+and a key can be in more than one member. A ``NULL`` key is a ``22004`` error.
+With no rows, the result is ``NULL``. It can have a ``FILTER``.
 
 Querying JSON
 -------------

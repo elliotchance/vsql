@@ -177,7 +177,7 @@ fn is_json_returning_function(e ValueExpression) bool {
 		}
 		&AggregateFunction {
 			aggregate := *primary
-			aggregate is JsonArrayAggregate
+			aggregate is JsonArrayAggregate || aggregate is JsonObjectAggregate
 		}
 		else {
 			false

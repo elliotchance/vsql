@@ -7,15 +7,31 @@ module vsql
 // RETURNING, the result is a JSON if one of the values is a JSON. Otherwise, it
 // is the JSON text in a character string (see json_constructor_type).
 
-// JsonNameAndValue is a <JSON name and value> of JSON_OBJECT, such as
-// "'a' VALUE 1". name is a reference, so that this struct is small.
+// JsonNameAndValue is a <JSON name and value> of JSON_OBJECT or
+// JSON_OBJECTAGG, such as "'a' VALUE 1" or "'a' : 1". colon is true for the
+// second form. name is a reference, so that this struct is small.
 struct JsonNameAndValue {
 	name  &CharacterValueExpression
 	value JsonInputExpression
+	colon bool
 }
 
 fn (e JsonNameAndValue) pstr(params map[string]Value) string {
-	return '${e.name.pstr(params)} VALUE ${e.value.pstr(params)}'
+	separator := if e.colon { ' : ' } else { ' VALUE ' }
+
+	return '${e.name.pstr(params)}${separator}${e.value.pstr(params)}'
+}
+
+// compile compiles the name, which must be a character string, and the value.
+// place is where they are, for the error. A dynamic parameter in a name is a
+// character string.
+fn (e JsonNameAndValue) compile(mut c Compiler, place string) !(CompileResult, CompiledJsonInput) {
+	name := c.with_type(e.name.compile(mut c)!, json_value_type)
+	if !name.null_parameter && !name.typ.typ.is_string() {
+		return sqlstate_42804(place, 'character string', name.typ.str())
+	}
+
+	return name, e.value.compile(mut c, place)!
 }
 
 // JsonObjectConstructor is a <JSON object constructor>.
@@ -31,8 +47,7 @@ fn (e JsonObjectConstructor) pstr(params map[string]Value) string {
 	return 'JSON_OBJECT(${e.members.map(it.pstr(params)).join(', ')}${e.null_clause}${returning})'
 }
 
-// compile checks that each name is a character string. A dynamic parameter in
-// a name is a character string.
+// compile checks that each name is a character string.
 //
 // ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, Syntax Rules, 1, 6.a and 6.d
 fn (e JsonObjectConstructor) compile(mut c Compiler) !CompileResult {
@@ -40,11 +55,7 @@ fn (e JsonObjectConstructor) compile(mut c Compiler) !CompileResult {
 	mut values := []CompiledJsonInput{}
 	mut contains_agg := false
 	for member in e.members {
-		name := c.with_type(member.name.compile(mut c)!, json_value_type)
-		if !name.null_parameter && !name.typ.typ.is_string() {
-			return sqlstate_42804('in JSON_OBJECT', 'character string', name.typ.str())
-		}
-		value := member.value.compile(mut c, 'in JSON_OBJECT')!
+		name, value := member.compile(mut c, 'in JSON_OBJECT')!
 		names << name
 		values << value
 		contains_agg = contains_agg || name.contains_agg || value.value.contains_agg
@@ -110,20 +121,87 @@ fn (mut p Parser) json_object_constructor() !JsonObjectConstructor {
 
 // json_name_and_value is a <JSON name and value>. KEY is a non-reserved word,
 // so it can also be a column. KEY is the keyword if a name can come after it.
-// Thus "KEY(x) VALUE y" has the name "(x)", but "key VALUE y" has the column
-// KEY as its name.
+// Thus, "KEY(x) VALUE y" has the name "(x)", but "key VALUE y" has the column
+// KEY as its name. A ":" instead of VALUE is flagged with T814. A member with
+// a ":" cannot have KEY.
 //
 // ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, Syntax Rules, 5
+// ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, Conformance Rules, 4
+// ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Conformance Rules, 4
 fn (mut p Parser) json_name_and_value() !JsonNameAndValue {
-	if p.peek() == token_key
-		&& p.peek_at(1) !in [token_value, token_operator_double_pipe, token_operator_period] {
+	key := p.peek() == token_key && p.peek_at(1) !in [token_value, token_operator_colon,
+		token_operator_double_pipe, token_operator_period]
+	if key {
 		p.pos++
 	}
 	name := p.character_value_expression()!
-	p.expect(token_value)!
+	colon := !key && p.accept(token_operator_colon)
+	if colon {
+		p.flag('T814')
+	} else {
+		p.expect(token_value)!
+	}
 	value := p.json_input_expression()!
 
-	return JsonNameAndValue{new_ref[CharacterValueExpression](name), value}
+	return JsonNameAndValue{new_ref[CharacterValueExpression](name), value, colon}
+}
+
+// json_separator_colons returns the start of each ":" in tokens that is the
+// separator of a <JSON name and value>. A host parameter also starts with a
+// ":". Direct SQL and a module find the host parameters before the parser
+// reads the text, so they use this. A ":" is the separator if all of these are
+// true:
+//
+// - It is directly in the parentheses of JSON_OBJECT or JSON_OBJECTAGG.
+// - It is the first separator of its member.
+// - The token before it can be the end of a name. This is a literal, a name, a
+//   ")" or a "?", or END, NULL, TRUE, FALSE or UNKNOWN.
+//
+// Thus, "'a' :x" has the column x as its value, and "'a' : :x" has the host
+// parameter :x. ":k : 1" has the host parameter :k as its name, because a
+// name cannot end with "(" or ",".
+fn json_separator_colons(tokens []Token) []int {
+	// parens has the state of each "(" that is not closed yet.
+	mut parens := []JsonColonState{}
+	mut separators := []int{}
+	for i, t in tokens {
+		if t.token == token_operator_left_paren {
+			parens << if i > 0 && tokens[i - 1].token in [token_json_object, token_json_objectagg] {
+				JsonColonState.name
+			} else {
+				JsonColonState.other
+			}
+		} else if parens.len == 0 {
+			continue
+		} else if t.token == token_operator_right_paren {
+			parens.pop()
+		} else if t.token == token_operator_comma && parens.last() == .value {
+			parens[parens.len - 1] = .name
+		} else if t.token == token_operator_colon && parens.last() == .name
+			&& ends_json_name(tokens[i - 1].token) {
+			separators << t.start
+			parens[parens.len - 1] = .value
+		}
+	}
+
+	return separators
+}
+
+// JsonColonState is where a "(" is for json_separator_colons. It is name or
+// value in the parentheses of JSON_OBJECT or JSON_OBJECTAGG.
+enum JsonColonState {
+	other
+	name
+	value
+}
+
+// ends_json_name is true if a name of JSON_OBJECT can end with token (see
+// json_separator_colons).
+fn ends_json_name(token int) bool {
+	return (token >= token_literal_identifier && token <= token_literal_binary)
+		|| token in [token_operator_right_paren, token_operator_question_mark, token_end, token_null,
+			token_true, token_false, token_unknown]
+		|| is_non_reserved_word(token)
 }
 
 // JsonArrayConstructor is a <JSON array constructor>. It is a <JSON array

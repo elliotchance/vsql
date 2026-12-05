@@ -1632,7 +1632,7 @@ Optional Features
    * - ✅ **T826**
      - **General value expression in ON ERROR or ON EMPTY clauses**
 
-   * - ❌ **T827**
+   * - ✅ **T827**
      - **JSON_TABLE: sibling NESTED COLUMNS clauses**
 
    * - ✅ **T828**

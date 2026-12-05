@@ -43,7 +43,28 @@ struct ShowQuery {
 // of the function has POS 0. Thus MAX finds the name and data type, and the
 // FILTER of LISTAGG only has the parameters. A value is never NULL, because
 // an aggregate function that removes a NULL is a warning (01003).
-const show_functions_view = "(SELECT MAX(name) AS name, MAX(name) || CASE WHEN MAX(ret) = '' THEN '' ELSE '(' || COALESCE(LISTAGG(param, ', ') WITHIN GROUP (ORDER BY pos) FILTER (WHERE pos > 0), '') || ') RETURNS ' || MAX(ret) END AS prototype FROM (SELECT specific_name, routine_name AS name, COALESCE(data_type, '') AS ret, '' AS param, 0 AS pos FROM vsql.functions UNION ALL SELECT specific_name, '', '', COALESCE(parameter_name || ' ', '') || data_type, ordinal_position FROM vsql.function_parameters) AS t GROUP BY specific_name) AS f"
+//
+// Some functions are part of the grammar, but are also in VSQL.FUNCTIONS with
+// their parameters. Their prototypes are written as you call them, with the
+// optional parts in brackets, as the docs show them:
+//
+// - POSITION has IN between its parameters, such as "POSITION(CHARACTER
+//   VARYING IN CHARACTER VARYING [ USING { CHARACTERS | OCTETS } ]) RETURNS
+//   INTEGER". Only the overloads of character strings can have USING.
+// - CHAR_LENGTH and CHARACTER_LENGTH can have USING after the parameter.
+// - COUNT(*) has no parameter, thus it is not in VSQL.FUNCTIONS, and its
+//   prototype is another row.
+//
+// A CASE of two literals is a CHARACTER with the length of the longer one,
+// which has spaces at the end. Thus, USING is a CAST to CHARACTER VARYING.
+const show_functions_view = "(SELECT name, name || CASE WHEN ret = '' THEN '' ELSE '(' || " +
+	"CASE WHEN name = 'POSITION' THEN REPLACE(params, ', ', ' IN ') ELSE params END || " +
+	"CASE WHEN name IN ('POSITION', 'CHAR_LENGTH', 'CHARACTER_LENGTH') AND params LIKE 'CHARACTER%' " +
+	"THEN CAST(' [ USING { CHARACTERS | OCTETS } ]' AS VARCHAR(34)) ELSE '' END || ') RETURNS ' || ret END AS prototype " +
+	"FROM (SELECT MAX(name) AS name, MAX(ret) AS ret, COALESCE(LISTAGG(param, ', ') WITHIN GROUP (ORDER BY pos) FILTER (WHERE pos > 0), '') AS params " +
+	"FROM (SELECT specific_name, routine_name AS name, COALESCE(data_type, '') AS ret, '' AS param, 0 AS pos FROM vsql.functions " +
+	"UNION ALL SELECT specific_name, '', '', COALESCE(parameter_name || ' ', '') || data_type, ordinal_position FROM vsql.function_parameters) AS t " +
+	"GROUP BY specific_name) AS g UNION ALL VALUES ('COUNT', 'COUNT(*) RETURNS INTEGER')) AS f"
 
 // show_queries is the query of each subcommand after SHOW, sorted by name.
 const show_queries = {

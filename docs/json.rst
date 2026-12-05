@@ -816,6 +816,15 @@ A character string with ``FORMAT JSON`` after it is JSON text, which is parsed
 (see `JSON Text Arguments`_). A ``NULL`` with ``FORMAT JSON`` is an empty
 sequence.
 
+A ``JSON_QUERY``, ``JSON_OBJECT``, ``JSON_ARRAY`` or ``JSON_ARRAYAGG`` that
+returns a character string has an implicit ``FORMAT JSON``, so its JSON text
+is parsed. This is only when the value is only the function:
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON('{}'), 'lax $A[0]' PASSING JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARCHAR(10)) AS a);
+  -- COL1: 1
+
 JSON Text Arguments
 ^^^^^^^^^^^^^^^^^^^
 
@@ -838,7 +847,8 @@ Text that isn't valid JSON is an error of the path, so it's handled by
 
 ``FORMAT JSON`` after a value says that it's JSON text (Feature T851). It's
 optional after the first argument, after a ``JSON`` and in ``JSON(text)``,
-but a variable in ``PASSING`` is only parsed with it. ``RETURNING`` can also
+but a variable in ``PASSING`` is only parsed with it (or when it's a function
+that returns JSON text, see `Variables`_). ``RETURNING`` can also
 have ``FORMAT JSON``, which changes nothing. vsql doesn't parse a binary
 string, or support ``ENCODING``, yet.
 

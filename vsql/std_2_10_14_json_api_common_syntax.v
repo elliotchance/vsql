@@ -129,22 +129,29 @@ struct JsonApiInput {
 // argument> that is a binary string needs a FORMAT JSON, and vsql does not
 // parse a binary string yet. Thus it cannot be a binary string.
 //
+// A <JSON argument> that is a JSON-returning function (such as a JSON_QUERY
+// that returns a character string) has an implicit FORMAT JSON, because its
+// output clause always has a FORMAT JSON. Thus its JSON text is parsed.
+//
 // A variable after starts with in the path must be a character string without
-// a FORMAT JSON. A JSON has an implicit FORMAT JSON, so it cannot be one.
+// an explicit or implicit FORMAT JSON. A JSON has an implicit FORMAT JSON, so
+// it cannot be one.
 //
 // ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>, Syntax Rules, 1
-// ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3 and 7
+// ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3, 4.a and 7
 // ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 8
 fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApiCommonSyntax {
 	context := c.with_type(e.context.compile(mut c)!, json_type)
 	c.check_json_input(context, e.format, 'in ${name}')!
 
 	mut args := []CompileResult{}
+	mut formats := []bool{}
 	mut contains_agg := context.contains_agg
 	for arg in e.passing {
 		compiled := arg.value.compile(mut c)!
+		format := arg.format || is_json_returning_function(*arg.value)
 		if arg.name in e.path.initials {
-			if arg.format {
+			if format {
 				return sqlstate_42601('\$${arg.name} after starts with cannot have FORMAT JSON')
 			}
 			if cast_kind(compiled.typ.typ) != .character {
@@ -152,17 +159,18 @@ fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApi
 					compiled.typ.str())
 			}
 		}
-		if arg.format {
-			c.check_json_input(compiled, true, 'in PASSING')!
+		if format {
+			c.check_json_input(compiled, arg.format, 'in PASSING')!
 		} else if cast_kind(compiled.typ.typ) == .binary {
 			return sqlstate_42804('in PASSING', 'a type that is not a binary string',
 				compiled.typ.str())
 		}
 		args << compiled
+		formats << format
 		contains_agg = contains_agg || compiled.contains_agg
 	}
 
-	return CompiledJsonApiCommonSyntax{context, args, e.passing.map(it.format), e.passing.map(it.name), contains_agg}
+	return CompiledJsonApiCommonSyntax{context, args, formats, e.passing.map(it.name), contains_agg}
 }
 
 // run is the values of the context item and the variables for the row. The

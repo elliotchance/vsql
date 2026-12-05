@@ -72,6 +72,50 @@ VALUES JSON_VALUE(JSON('{}'), 'lax $A' PASSING JSON('1') FORMAT JSON AS a);
 -- #flags F641, F661, T801, T821, T823, T851
 -- COL1: 1
 
+-- # A JSON-returning function has an implicit FORMAT JSON (Syntax Rules, 4.a),
+-- # because its output clause always has a FORMAT JSON (10.13, Syntax Rules,
+-- # 1). Thus a JSON_QUERY, JSON_OBJECT, JSON_ARRAY or JSON_ARRAYAGG that
+-- # returns a character string is JSON text, which is parsed. This is the same
+-- # in PASSING, in the context item and in a constructor.
+VALUES JSON_VALUE(JSON('{}'), 'lax $A[0]' PASSING JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARCHAR(10)) AS a);
+-- COL1: 1
+
+VALUES (JSON_VALUE(JSON('{}'), 'lax $A.b' PASSING JSON_OBJECT('b' VALUE 2 RETURNING VARCHAR(20)) AS a), JSON_VALUE(JSON('{}'), 'lax $A[1]' PASSING JSON_ARRAY(3, 4 RETURNING CLOB) AS a));
+-- COL1: 2 COL2: 4
+
+CREATE TABLE t (x INT);
+INSERT INTO t VALUES (6), (7);
+SELECT JSON_VALUE(JSON('{}'), 'lax $A[1]' PASSING JSON_ARRAYAGG(x RETURNING VARCHAR(20)) AS a) FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 2
+-- COL1: 7
+
+-- # Only a value that is only the function has the implicit FORMAT JSON. A
+-- # function in an expression (such as a concatenation) is a character string.
+VALUES (JSON_VALUE(JSON('{}'), 'lax $A' PASSING JSON_ARRAY(1 RETURNING VARCHAR(10)) || '' AS a), JSON_VALUE(JSON('{}'), 'lax $A' PASSING JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARCHAR(10)) || '' AS a));
+-- COL1: [1] COL2: [1]
+
+-- # It's flagged with T803, like an explicit FORMAT JSON of a character string.
+-- # A JSON_QUERY that returns a JSON is a JSON.
+/* flags */
+VALUES JSON_VALUE(JSON('{}'), 'lax $A[0]' PASSING JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARCHAR(10)) AS a);
+-- #flags F641, F661, T801, T803, T821, T823, T828
+-- COL1: 1
+
+VALUES (JSON_VALUE(JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARCHAR(10)), 'lax $[0]'), JSON_VALUE(JSON('{}'), 'lax $A[0]' PASSING JSON_QUERY(JSON('[1]'), 'lax $') AS a), JSON_ARRAY(JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARCHAR(10))));
+-- COL1: 1 COL2: 1 COL3: [[1]]
+
+-- # The JSON text is the result of the variable, so text that isn't valid
+-- # (such as JSON_QUERY with OMIT QUOTES) is an error only when the path uses
+-- # it.
+VALUES (JSON_VALUE(JSON('1'), 'lax $' PASSING JSON_QUERY(JSON('"a"'), 'lax $' RETURNING VARCHAR(10) OMIT QUOTES) AS a), JSON_VALUE(JSON('1'), 'lax $A' PASSING JSON_QUERY(JSON('"a"'), 'lax $' RETURNING VARCHAR(10) OMIT QUOTES) AS a));
+-- COL1: 1 COL2: NULL
+
+-- # A variable after starts with can't have an implicit FORMAT JSON (9.46,
+-- # Syntax Rules, 8).
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with $S)' PASSING JSON_QUERY(JSON('"a"'), 'lax $' RETURNING VARCHAR(10)) AS s);
+-- error 42601: syntax error: $S after starts with cannot have FORMAT JSON
+
 -- # A NULL with FORMAT JSON is the empty sequence (9.46, General Rules,
 -- # 11.b.i.1.A).
 VALUES (JSON_EXISTS(JSON('{}'), 'lax $A' PASSING CAST(NULL AS VARCHAR(5)) FORMAT JSON AS a), JSON_EXISTS(JSON('{}'), 'lax $A' PASSING CAST(NULL AS VARCHAR(5)) AS a));

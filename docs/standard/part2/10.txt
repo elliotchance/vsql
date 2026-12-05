@@ -484,12 +484,12 @@
 10.11/CR/4               missing      - - T814 (#1201)
 10.11/CR/5               missing      - - T830 (#1211)
 # 10.12, <JSON input expression>
-10.12                    partial      vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql without a binary string or ENCODING, and a JSON_QUERY in PASSING is not FORMAT JSON
+10.12                    partial      vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql without a binary string or ENCODING
 10.12/SR/1               implemented  vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql
 10.12/SR/2               n/a          - - vsql has no implementation-defined JSON representation option
 10.12/SR/3               implemented  vsql/std_2_10_14_json_api_common_syntax.v,vsql/std_2_10_12_json_input_expression.v tests/std_2_10_14_json_api_common_syntax.sql,tests/std_2_6_34_json_value_constructor.sql
-10.12/SR/4               partial      vsql/std_2_10_12_json_input_expression.v tests/std_2_6_34_json_value_constructor.sql only for the values of the constructors; a JSON_QUERY that returns a character string in PASSING is a string, not JSON text (#2127)
-10.12/SR/4.a             partial      vsql/std_2_10_12_json_input_expression.v tests/std_2_6_34_json_value_constructor.sql only for the values of the constructors; a JSON_QUERY that returns a character string in PASSING is a string, not JSON text (#2127)
+10.12/SR/4               implemented  vsql/std_2_10_12_json_input_expression.v,vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_12_json_input_expression.sql,tests/std_2_6_34_json_value_constructor.sql
+10.12/SR/4.a             implemented  vsql/std_2_10_12_json_input_expression.v,vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_12_json_input_expression.sql,tests/std_2_6_34_json_value_constructor.sql
 10.12/SR/4.b             n/a          - - vsql has no implementation-defined JSON representation option
 10.12/SR/5               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql
 10.12/SR/6               partial      vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql vsql does not parse a binary string yet

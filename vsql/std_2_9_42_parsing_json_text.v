@@ -1,5 +1,6 @@
 module vsql
 
+import encoding.utf8
 import strings
 
 // ISO/IEC 9075-2:2023, 9.42, Parsing JSON text
@@ -41,6 +42,148 @@ fn parse_json_text(s string) !string {
 	}
 
 	return json_encoding(node)
+}
+
+// json_text_of is the JSON text in the value v, which is a character string or
+// a binary string. The octets of a binary string are decoded with the
+// encoding (see decode_json_text).
+//
+// ISO/IEC 9075-2:2023, 9.42, Parsing JSON text, General Rules, 3.a.i
+fn json_text_of(v Value, encoding JsonEncoding) !string {
+	if cast_kind(v.typ.typ) != .binary {
+		return v.string_value()
+	}
+
+	return decode_json_text(v.string_value().bytes(), encoding)!
+}
+
+// decode_json_text is the JSON text in the octets b, as UTF-8. Without an
+// ENCODING, the encoding is implementation-defined. vsql uses the method of
+// RFC 4627, section 3. The first two characters of JSON text are ASCII. Thus
+// the position of the zero octets in the first four octets gives the encoding.
+// A byte order mark also gives it. Octets that are not valid in the encoding
+// are a 22032 error.
+//
+// The byte order of UTF16 and UTF32 is not in the standard. A byte order mark
+// gives it, and is not a part of the text. Without a byte order mark, the
+// first character is ASCII, so the position of its zero octets gives it. A
+// UTF8 byte order mark is also not a part of the text.
+//
+// ISO/IEC 9075-2:2023, 9.42, Parsing JSON text, General Rules, 3.a.i.2
+fn decode_json_text(b []u8, encoding JsonEncoding) !string {
+	// - GR 3.a.i.2.B
+	enc := if encoding != .unspecified {
+		encoding
+	} else if b.len >= 4 && ((b[0] == 0 && b[1] == 0) || (b[2] == 0 && b[3] == 0
+		&& (b[1] == 0 || (b[0] == 0xff && b[1] == 0xfe)))) {
+		JsonEncoding.utf32
+	} else if b.len >= 2 && (b[0] == 0 || b[1] == 0 || (b[0] == 0xfe && b[1] == 0xff)
+		|| (b[0] == 0xff && b[1] == 0xfe)) {
+		JsonEncoding.utf16
+	} else {
+		JsonEncoding.utf8
+	}
+
+	match enc {
+		.utf16 {
+			return decode_json_utf16(b)!
+		}
+		.utf32 {
+			return decode_json_utf32(b)!
+		}
+		else {
+			s := if b.len >= 3 && b[0] == 0xef && b[1] == 0xbb && b[2] == 0xbf {
+				b[3..].bytestr()
+			} else {
+				b.bytestr()
+			}
+			if !utf8.validate_str(s) {
+				return sqlstate_22032('not valid UTF8')
+			}
+			return s
+		}
+	}
+}
+
+// decode_json_utf16 is the UTF16 octets b as UTF-8. A high surrogate must
+// have a low surrogate after it.
+fn decode_json_utf16(b []u8) !string {
+	if b.len % 2 != 0 {
+		return sqlstate_22032('not valid UTF16')
+	}
+	mut start := 0
+	mut big_endian := true
+	if b.len >= 2 && b[0] == 0xfe && b[1] == 0xff {
+		start = 2
+	} else if b.len >= 2 && b[0] == 0xff && b[1] == 0xfe {
+		start = 2
+		big_endian = false
+	} else if b.len >= 2 && b[0] != 0 && b[1] == 0 {
+		big_endian = false
+	}
+
+	mut sb := strings.new_builder(b.len / 2)
+	mut i := start
+	for i < b.len {
+		unit := json_utf16_unit(b, i, big_endian)
+		i += 2
+		mut code := u32(unit)
+		if unit >= 0xd800 && unit <= 0xdbff && i < b.len {
+			low := json_utf16_unit(b, i, big_endian)
+			if low >= 0xdc00 && low <= 0xdfff {
+				code = 0x10000 + ((u32(unit) - 0xd800) << 10) + (u32(low) - 0xdc00)
+				i += 2
+			}
+		}
+		if code >= 0xd800 && code <= 0xdfff {
+			return sqlstate_22032('not valid UTF16')
+		}
+		sb.write_string(utf32_to_str(code))
+	}
+
+	return sb.str()
+}
+
+// json_utf16_unit is the UTF16 code unit at position i of b.
+fn json_utf16_unit(b []u8, i int, big_endian bool) u16 {
+	return if big_endian {
+		(u16(b[i]) << 8) | u16(b[i + 1])
+	} else {
+		(u16(b[i + 1]) << 8) | u16(b[i])
+	}
+}
+
+// decode_json_utf32 is the UTF32 octets b as UTF-8. A code point that is a
+// surrogate or larger than U+10FFFF is not valid.
+fn decode_json_utf32(b []u8) !string {
+	if b.len % 4 != 0 {
+		return sqlstate_22032('not valid UTF32')
+	}
+	mut start := 0
+	mut big_endian := true
+	if b.len >= 4 && b[0] == 0 && b[1] == 0 && b[2] == 0xfe && b[3] == 0xff {
+		start = 4
+	} else if b.len >= 4 && b[0] == 0xff && b[1] == 0xfe && b[2] == 0 && b[3] == 0 {
+		start = 4
+		big_endian = false
+	} else if b.len >= 4 && b[0] != 0 && b[3] == 0 {
+		big_endian = false
+	}
+
+	mut sb := strings.new_builder(b.len / 4)
+	for i := start; i < b.len; i += 4 {
+		code := if big_endian {
+			(u32(b[i]) << 24) | (u32(b[i + 1]) << 16) | (u32(b[i + 2]) << 8) | u32(b[i + 3])
+		} else {
+			(u32(b[i + 3]) << 24) | (u32(b[i + 2]) << 16) | (u32(b[i + 1]) << 8) | u32(b[i])
+		}
+		if code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) {
+			return sqlstate_22032('not valid UTF32')
+		}
+		sb.write_string(utf32_to_str(code))
+	}
+
+	return sb.str()
 }
 
 // invalid is a 22032 error (invalid JSON text) at the current position.

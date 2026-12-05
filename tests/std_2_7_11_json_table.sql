@@ -316,7 +316,7 @@ SELECT * FROM JSON_TABLE(JSON('["a"]'), 'lax $[*]' COLUMNS (NESTED PATH 'lax $ *
 
 -- # The context item must be a JSON or a character string.
 SELECT * FROM JSON_TABLE(1, 'lax $' COLUMNS (x INT)) AS t;
--- error 42804: data type mismatch in JSON_TABLE: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in JSON_TABLE: expected JSON, character string or binary string but got INTEGER
 
 -- # JSON_TABLE isn't updatable (7.6, Syntax Rules, 21.a).
 CREATE VIEW v AS SELECT * FROM JSON_TABLE(JSON('[1]'), 'lax $[*]' COLUMNS (x INT PATH 'lax $')) AS t;

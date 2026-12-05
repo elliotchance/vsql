@@ -201,3 +201,56 @@ VALUES JSON(REPEAT('{"a":', 1001) || '1' || REPEAT('}', 1001));
 -- COL1: FALSE
 -- error 54000: JSON text is nested deeper than 1000 arrays and objects
 -- error 54000: JSON text is nested deeper than 1000 arrays and objects
+
+-- # A binary string is JSON text in UTF8, UTF16 or UTF32. The ENCODING gives the
+-- # encoding (General Rules, 3.a.i.2.A).
+VALUES (JSON(X'5B315D' FORMAT JSON ENCODING UTF8), JSON(X'005B0031005D' FORMAT JSON ENCODING UTF16), JSON(X'0000005B000000310000005D' FORMAT JSON ENCODING UTF32));
+-- COL1: [1] COL2: [1] COL3: [1]
+
+-- # Without an ENCODING, the encoding is implementation-defined (General
+-- # Rules, 3.a.i.2.B). vsql uses the zero octets in the first four octets, as
+-- # RFC 4627 says, because the first two characters are ASCII.
+VALUES (JSON(X'5B315D'), JSON(X'005B0031005D'), JSON(X'5B0031005D00'), JSON(X'0000005B000000310000005D'), JSON(X'5B000000310000005D000000'), JSON(X'31'), JSON(X'0031'), JSON(X'3100'));
+-- COL1: [1] COL2: [1] COL3: [1] COL4: [1] COL5: [1] COL6: 1 COL7: 1 COL8: 1
+
+-- # The byte order of UTF16 and UTF32 is not in the standard. A byte order mark
+-- # gives it, and is not a part of the text. Without one, the zero octets of
+-- # the first character give it. A UTF8 byte order mark is also not a part of
+-- # the text.
+VALUES (JSON(X'FEFF005B0031005D'), JSON(X'FFFE5B0031005D00'), JSON(X'0000FEFF0000005B000000310000005D'), JSON(X'FFFE00005B000000310000005D000000'), JSON(X'EFBBBF5B315D'), JSON(X'5B0031005D00' FORMAT JSON ENCODING UTF16), JSON(X'5B000000310000005D000000' FORMAT JSON ENCODING UTF32));
+-- COL1: [1] COL2: [1] COL3: [1] COL4: [1] COL5: [1] COL6: [1] COL7: [1]
+
+-- # A character after U+FFFF is a surrogate pair in UTF16.
+VALUES (JSON(X'0022D83DDE000022' FORMAT JSON ENCODING UTF16), JSON(X'000000220001F60000000022' FORMAT JSON ENCODING UTF32));
+-- COL1: "😀" COL2: "😀"
+
+-- # Octets that are not valid in the encoding are a 22032 error: a UTF16 or
+-- # UTF32 text with octets left over, a surrogate that is not in a pair, or a
+-- # code point after U+10FFFF.
+VALUES JSON(X'FF' FORMAT JSON ENCODING UTF8);
+-- error 22032: invalid JSON text: not valid UTF8
+
+VALUES JSON(X'005B00' FORMAT JSON ENCODING UTF16);
+-- error 22032: invalid JSON text: not valid UTF16
+
+VALUES JSON(X'0022D83D0022' FORMAT JSON ENCODING UTF16);
+-- error 22032: invalid JSON text: not valid UTF16
+
+VALUES JSON(X'0022D83D' FORMAT JSON ENCODING UTF16);
+-- error 22032: invalid JSON text: not valid UTF16
+
+VALUES JSON(X'0022DE000022' FORMAT JSON ENCODING UTF16);
+-- error 22032: invalid JSON text: not valid UTF16
+
+VALUES JSON(X'0000005B00' FORMAT JSON ENCODING UTF32);
+-- error 22032: invalid JSON text: not valid UTF32
+
+VALUES JSON(X'0011000000000022' FORMAT JSON ENCODING UTF32);
+-- error 22032: invalid JSON text: not valid UTF32
+
+VALUES JSON(X'0000D800' FORMAT JSON ENCODING UTF32);
+-- error 22032: invalid JSON text: not valid UTF32
+
+-- # The text in the encoding must be JSON text.
+VALUES (JSON(X''), JSON(X'005B0031005D' FORMAT JSON ENCODING UTF8));
+-- error 22032: invalid JSON text: expected a JSON value at position 1

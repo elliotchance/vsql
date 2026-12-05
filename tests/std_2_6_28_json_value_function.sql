@@ -40,7 +40,7 @@ VALUES JSON_VALUE('{"a": 1}', 'lax $.a');
 -- COL1: 1
 
 VALUES JSON_VALUE(1, 'lax $');
--- error 42804: data type mismatch in JSON_VALUE: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in JSON_VALUE: expected JSON, character string or binary string but got INTEGER
 
 -- # The path must be a character string literal.
 VALUES JSON_VALUE(JSON('1'), CAST('lax $' AS VARCHAR(10)));

@@ -54,10 +54,18 @@ SELECT JSON_ARRAYAGG(s RETURNING VARCHAR(5)) FROM t;
 -- msg: INSERT 2
 -- error 22001: string data right truncation for CHARACTER VARYING(5)
 
+-- # A binary string is the JSON text in an encoding (see 6.35).
+CREATE TABLE t (x INT);
+INSERT INTO t VALUES (1), (2);
+SELECT JSON_ARRAYAGG(x RETURNING VARBINARY(20) FORMAT JSON ENCODING UTF16) FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 2
+-- COL1: 005B0031002C0032005D
+
 CREATE TABLE t (x INT);
 SELECT JSON_ARRAYAGG(x RETURNING INT) FROM t;
 -- msg: CREATE TABLE 1
--- error 42804: data type mismatch in RETURNING: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in RETURNING: expected JSON, character string or binary string but got INTEGER
 
 -- # JSON_ARRAYAGG is an aggregate function, so it can't contain one.
 CREATE TABLE t (x INT);

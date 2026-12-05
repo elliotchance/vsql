@@ -51,14 +51,15 @@ SELECT specific_name, routine_schema, data_type, dtd_identifier, external_name, 
 -- SPECIFIC_NAME: RANK_1 ROUTINE_SCHEMA: NULL DATA_TYPE: NULL DTD_IDENTIFIER: NULL EXTERNAL_NAME: NULL EXTERNAL_LANGUAGE: NULL PARAMETER_STYLE: NULL IS_DETERMINISTIC: YES IS_NULL_CALL: NULL CATEGORY: Aggregate
 -- SPECIFIC_NAME: SUBSTRING_1 ROUTINE_SCHEMA: NULL DATA_TYPE: NULL DTD_IDENTIFIER: NULL EXTERNAL_NAME: NULL EXTERNAL_LANGUAGE: NULL PARAMETER_STYLE: NULL IS_DETERMINISTIC: YES IS_NULL_CALL: NULL CATEGORY: String
 
--- # Every function in the docs has a category and descriptions, as plain text
+-- # Every built-in function has a category and descriptions, as plain text
 -- # (without the markup of the docs). Another name for a function is the same
--- # as that function.
-SELECT COUNT(DISTINCT routine_name), COUNT(DISTINCT category) FROM vsql.functions WHERE long_description IS NOT NULL;
+-- # as that function. The functions are not counted, so that a change that
+-- # adds a function does not change this test.
+SELECT COUNT(*) FROM vsql.functions WHERE routine_schema IS NULL AND (category IS NULL OR short_description IS NULL OR long_description IS NULL);
 SELECT COUNT(*) FROM vsql.functions WHERE short_description LIKE '%`%' OR long_description LIKE '%`%' OR long_description LIKE '%:doc:%' OR long_description LIKE '%.. code-block::%';
 SELECT DISTINCT routine_name, short_description FROM vsql.functions WHERE routine_name IN ('CEILING', 'CHARACTER_LENGTH');
 SELECT REPLACE(long_description, CHR(10), ' ') FROM vsql.functions WHERE routine_name = 'CURRENT_CATALOG';
--- COL1: 184 COL2: 20
+-- COL1: 0
 -- COL1: 0
 -- ROUTINE_NAME: CEILING SHORT_DESCRIPTION: Same as CEIL
 -- ROUTINE_NAME: CHARACTER_LENGTH SHORT_DESCRIPTION: Same as CHAR_LENGTH

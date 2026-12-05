@@ -17,13 +17,18 @@ SELECT JSON(s), JSON(c), JSON(s || '') FROM t;
 
 -- # The text must be a character string.
 VALUES JSON(123);
--- error 42804: data type mismatch in JSON: expected character string but got INTEGER
+-- error 42804: data type mismatch in JSON: expected character string or binary string but got INTEGER
 
-VALUES JSON(X'7B7D');
--- error 42804: data type mismatch in JSON: expected character string but got BINARY(2)
+-- # A binary string is JSON text in an encoding (see 9.42). Only a binary
+-- # string can have an ENCODING (10.12, Syntax Rules, 8).
+VALUES (JSON(X'7B7D'), JSON(X'007B007D' FORMAT JSON ENCODING UTF16));
+-- COL1: {} COL2: {}
+
+VALUES JSON('{}' FORMAT JSON ENCODING UTF8);
+-- error 42601: syntax error: ENCODING cannot be used with CHARACTER(2)
 
 VALUES JSON(JSON('1'));
--- error 42804: data type mismatch in JSON: expected character string but got JSON
+-- error 42804: data type mismatch in JSON: expected character string or binary string but got JSON
 
 -- # A dynamic parameter is a character string.
 /* params '{"x": [1]}' */

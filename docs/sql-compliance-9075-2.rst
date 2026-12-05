@@ -1599,7 +1599,7 @@ Optional Features
    * - ❌ **T802**
      - **Enhanced JSON data type**
 
-   * - ⭕ **T803**
+   * - ✅ **T803**
      - **String-based JSON**
 
    * - ✅ **T811**

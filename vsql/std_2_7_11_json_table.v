@@ -65,12 +65,12 @@ struct JsonTableRegularColumn {
 }
 
 // JsonTableFormattedColumn is a <JSON table formatted column definition>.
-// format is true if FORMAT JSON is explicit. has_path is false if path is the
+// format is its FORMAT JSON. has_path is false if path is the
 // implicit path. An option that is none is not specified.
 struct JsonTableFormattedColumn {
 	name        Identifier
 	typ         Type
-	format      bool
+	format      JsonFormat
 	path        JsonPath
 	has_path    bool
 	wrapper     ?JsonWrapper
@@ -119,7 +119,7 @@ fn (e JsonTableColumn) pstr(params map[string]Value) string {
 			return s
 		}
 		JsonTableFormattedColumn {
-			mut s := '${e.name.str()} ${e.typ}${format_json(e.format)}'
+			mut s := '${e.name.str()} ${e.typ}${e.format}'
 			if e.has_path {
 				s += ' PATH ${e.path.pstr()}'
 			}
@@ -373,7 +373,7 @@ fn (mut p Parser) json_table_column_definition() !JsonTableColumn {
 
 	is_empty := (on_empty or { JsonTableBehavior{} }).empty != none
 		|| (on_error or { JsonTableBehavior{} }).empty != none
-	if !format && typ.typ != .is_json && !has_wrapper && !has_quotes && !is_empty {
+	if !format.explicit && typ.typ != .is_json && !has_wrapper && !has_quotes && !is_empty {
 		return JsonTableRegularColumn{
 			name:     name
 			typ:      typ
@@ -384,10 +384,10 @@ fn (mut p Parser) json_table_column_definition() !JsonTableColumn {
 		}
 	}
 
-	if typ.typ != .is_json && !format {
+	if typ.typ != .is_json && !format.explicit {
 		return sqlstate_42601('the formatted column ${name} needs FORMAT JSON')
 	}
-	p.flag_if(format && typ.typ == .is_json, 'T851')
+	p.flag_if(format.explicit && typ.typ == .is_json, 'T851')
 
 	return JsonTableFormattedColumn{
 		name:        name
@@ -424,6 +424,7 @@ struct CompiledJsonTableColumn {
 	omit_quotes    bool
 	query_on_empty JsonQueryBehavior
 	query_on_error JsonQueryBehavior
+	encoding       JsonEncoding
 }
 
 // JsonTableNode is a <JSON table columns clause> (the path and the columns of
@@ -607,6 +608,7 @@ fn compile_json_table_formatted_column(column JsonTableFormattedColumn, on_error
 		wrapper:        column.wrapper or { JsonWrapper.without }
 		omit_quotes:    omit_quotes
 		query_on_empty: column.on_empty or { JsonQueryBehavior.is_null }
+		encoding:       column.format.encoding
 		query_on_error: column.on_error or { default_on_error }
 	}
 }
@@ -750,11 +752,11 @@ fn (mut o JsonTableOperation) column_value(column CompiledJsonTableColumn, j int
 		}
 	}
 	seq := column.path.eval(env) or {
-		return column.query_on_error.text_result(mut o.conn, column.typ, err)!
+		return column.query_on_error.text_result(mut o.conn, column.typ, column.encoding, err)!
 	}
 	return serialize_json_sequence(mut o.conn, seq, column.wrapper, column.omit_quotes,
-		column.query_on_empty, column.typ) or {
-		return column.query_on_error.text_result(mut o.conn, column.typ, err)!
+		column.query_on_empty, column.typ, column.encoding) or {
+		return column.query_on_error.text_result(mut o.conn, column.typ, column.encoding, err)!
 	}
 }
 

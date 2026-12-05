@@ -79,13 +79,21 @@ VALUES (REPEAT('[', 1001) || REPEAT(']', 1001)) IS JSON;
 VALUES ('[1]' IS NOT JSON ARRAY, NOT ('[1]' IS JSON ARRAY), '1' IS NOT JSON OBJECT);
 -- COL1: FALSE COL2: FALSE COL3: TRUE
 
--- # The input must be a character string or a JSON. vsql doesn't parse a
--- # binary string yet.
+-- # The input must be a JSON or a string. A binary string is JSON text in an
+-- # encoding (see 9.42). Octets that are not valid in the encoding are not
+-- # JSON. Only a binary string can have an ENCODING (10.12, Syntax Rules, 8).
 VALUES 1 IS JSON;
--- error 42804: data type mismatch in IS JSON: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in IS JSON: expected JSON, character string or binary string but got INTEGER
 
-VALUES X'5B315D' IS JSON;
--- error 42804: data type mismatch in IS JSON: expected JSON or character string but got BINARY(3)
+VALUES (X'5B315D' IS JSON, X'005B0031005D' FORMAT JSON ENCODING UTF16 IS JSON ARRAY, X'005B0031005D' FORMAT JSON ENCODING UTF32 IS NOT JSON, X'5B31' IS JSON);
+-- COL1: TRUE COL2: TRUE COL3: TRUE COL4: FALSE
+
+VALUES '[1]' FORMAT JSON ENCODING UTF8 IS JSON;
+-- error 42601: syntax error: ENCODING cannot be used with CHARACTER(3)
+
+/* extensions V001-01 */
+EXPLAIN VALUES X'5B315D' FORMAT JSON ENCODING UTF8 IS JSON;
+-- EXPLAIN: VALUES (COL1 BOOLEAN) = ROW(X'5B315D' FORMAT JSON ENCODING UTF8 IS JSON)
 
 -- # A dynamic parameter is a JSON.
 /* params NULL JSON */

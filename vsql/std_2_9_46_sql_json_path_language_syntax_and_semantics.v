@@ -1162,7 +1162,7 @@ fn (n JsonPathNode) json_item_cast(env JsonPathEnv, item []u8) ![]u8 {
 
 	mut conn := unsafe { env.conn }
 	v := cast_specification(mut conn, jsonb_scalar_value(item), n.to)!
-	return json_path_variable(mut conn, v, false)![0]
+	return json_path_variable(mut conn, v, false, .unspecified)![0]
 }
 
 // json_item_type is the result of type() for the item.
@@ -1563,11 +1563,13 @@ fn (n JsonPathNode) test_starts_with(env JsonPathEnv, last int) JsonPathTruth {
 }
 
 // json_path_variable is the SQL/JSON sequence of the value of a variable of the
-// PASSING clause. format is true if it has a FORMAT JSON:
+// PASSING clause. format is true if it has a FORMAT JSON, and encoding is its
+// ENCODING:
 //
 // - A JSON is its SQL/JSON item. A JSON has FORMAT JSON when it does not
 //   specify a <JSON input clause> (10.12, Syntax Rules, 5).
-// - A character string with FORMAT JSON is JSON text, which is parsed.
+// - A character string or a binary string with FORMAT JSON is JSON text,
+//   which is parsed (see json_input_root).
 // - A NULL with FORMAT JSON is the empty sequence.
 // - Another NULL is the SQL/JSON null.
 // - A character string, a number, a BOOLEAN or a datetime is the SQL/JSON
@@ -1576,13 +1578,13 @@ fn (n JsonPathNode) test_starts_with(env JsonPathEnv, last int) JsonPathTruth {
 //   implementation-defined. vsql uses VARCHAR(10485760).
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.b
-fn json_path_variable(mut conn Connection, v Value, format bool) ![][]u8 {
+fn json_path_variable(mut conn Connection, v Value, format bool, encoding JsonEncoding) ![][]u8 {
 	// - GR 11.b.i.1
 	if format || v.typ.typ == .is_json {
 		if v.is_null {
 			return [][]u8{}
 		}
-		return [json_input_root(v)!]
+		return [json_input_root(v, encoding)!]
 	}
 
 	// - GR 11.b.ii.2

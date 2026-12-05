@@ -130,16 +130,25 @@ struct HashValue {
 	ok   bool
 }
 
-// HashTable has the indexes of the inner rows, by their hash value.
+// HashTable has the indexes of the inner rows, by their hash value. When
+// vsql hashes the outer rows (see build_outer_hash_table), it has the indexes
+// of the inner rows that each outer row matches instead.
 struct HashTable {
 mut:
 	rows  map[string][]int
 	outer []CompileResult
+	// per_outer has the indexes of the inner rows (in their order) for each
+	// outer row, when vsql hashed the outer rows. unhashed is true for an outer
+	// row that vsql could not hash, which must be compared with each inner
+	// row.
+	per_outer [][]int
+	unhashed  []bool
+	by_outer  bool
 }
 
 // build_hash_table makes the hash table of the inner rows. It returns none when
 // it cannot (see join_hash_value).
-fn (mut o JoinOperation) build_hash_table(inner_rows []Row) ?HashTable {
+fn (mut o JoinOperation) build_hash_table(keys []JoinHashKey, inner_rows []Row) ?HashTable {
 	mut c := Compiler{
 		conn:   o.conn
 		params: o.params
@@ -147,7 +156,7 @@ fn (mut o JoinOperation) build_hash_table(inner_rows []Row) ?HashTable {
 	}
 	mut table := HashTable{}
 	mut inner := []CompileResult{}
-	for key in o.hash_keys {
+	for key in keys {
 		inner << key.inner.compile(mut c) or { return none }
 		table.outer << key.outer.compile(mut c) or { return none }
 	}
@@ -155,6 +164,51 @@ fn (mut o JoinOperation) build_hash_table(inner_rows []Row) ?HashTable {
 		value := join_hash_row(mut o.conn, row, inner, o.params) or { return none }
 		if value.ok {
 			table.rows[value.hash] << i
+		}
+	}
+
+	return table
+}
+
+// build_outer_hash_table hashes the outer rows instead of the inner rows. It
+// is used when there are fewer outer rows, because the hash table is smaller.
+// Each inner row (in their order) finds the outer rows that it matches. Thus,
+// each outer row gets the same inner rows in the same order as with
+// build_hash_table. It returns none when it cannot hash an inner row.
+fn (mut o JoinOperation) build_outer_hash_table(keys []JoinHashKey, outer_rows []Row, inner_rows []Row) ?HashTable {
+	mut c := Compiler{
+		conn:   o.conn
+		params: o.params
+		tables: o.tables
+	}
+	mut inner := []CompileResult{}
+	mut outer := []CompileResult{}
+	for key in keys {
+		inner << key.inner.compile(mut c) or { return none }
+		outer << key.outer.compile(mut c) or { return none }
+	}
+
+	mut table := HashTable{
+		by_outer:  true
+		per_outer: [][]int{len: outer_rows.len}
+		unhashed:  []bool{len: outer_rows.len}
+	}
+	mut outer_of := map[string][]int{}
+	for i, row in outer_rows {
+		value := join_hash_row(mut o.conn, row, outer, o.params) or {
+			table.unhashed[i] = true
+			continue
+		}
+		if value.ok {
+			outer_of[value.hash] << i
+		}
+	}
+	for j, row in inner_rows {
+		value := join_hash_row(mut o.conn, row, inner, o.params) or { return none }
+		if value.ok {
+			for i in outer_of[value.hash] or { continue } {
+				table.per_outer[i] << j
+			}
 		}
 	}
 

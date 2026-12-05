@@ -356,8 +356,8 @@ unless it has ``TRUE``, ``FALSE``, ``UNKNOWN`` or ``ERROR`` followed by
 SQL/JSON Paths
 ^^^^^^^^^^^^^^
 
-A path starts with its mode. vsql only supports ``lax`` (``strict`` is Feature
-T831). The result of a path is a sequence of zero or more items. A path has:
+A path starts with its mode, which is ``lax`` or ``strict`` (see `Strict
+Mode`_). The result of a path is a sequence of zero or more items. A path has:
 
 .. list-table::
   :header-rows: 1
@@ -386,13 +386,26 @@ T831). The result of a path is a sequence of zero or more items. A path has:
   * - ``[n to m]``
     - The elements from ``n`` to ``m``.
 
+  * - ``[n, m to k]``
+    - The elements of each subscript, in order (Feature T833). An element can
+      be in the result more than once.
+
   * - ``[*]``
     - Every element of an array.
 
-  * - ``1``, ``1.5e3``, ``"text"``, ``'text'``, ``true``, ``false``, ``null``
+  * - ``.*``
+    - The value of every member of an object, in the order of the text
+      (Feature T834). An item that isn't an object is skipped, and an array is
+      replaced by its elements first.
+
+  * - ``? (predicate)``
+    - Each item for which the predicate is true (see `Filters`_).
+
+  * - ``1``, ``1.5e3``, ``0x1F``, ``"text"``, ``'text'``, ``true``, ``false``,
+      ``null``
     - A literal. A number with an exponent is approximate, and other numbers
-      are exact. A string has the escapes of JavaScript, such as ``\n`` and
-      ``\u00e9``.
+      are exact. ``0x`` starts a hexadecimal integer (Feature T840). A string
+      has the escapes of JavaScript, such as ``\n`` and ``\u00e9``.
 
   * - ``+``, ``-``, ``*``, ``/`` and ``%``
     - Arithmetic, which works like SQL (``%`` is ``MOD``). Each operand must be
@@ -404,9 +417,103 @@ T831). The result of a path is a sequence of zero or more items. A path has:
 
 A key name has letters, digits, ``_`` and ``$`` (it can't start with ``$``).
 Other keys must be in quotes. A path that isn't valid is a ``42601`` error.
-vsql doesn't support item methods (such as ``.size()``, Feature T832), more than
-one subscript (``[0, 2]``, Feature T833), the wildcard member accessor
-(``.*``, Feature T834) or filter expressions (``?(...)``, Feature T835) yet.
+vsql doesn't support item methods (such as ``.size()``, Feature T832) yet.
+
+Strict Mode
+^^^^^^^^^^^
+
+In ``lax`` mode, a path skips the parts of the JSON that don't match it. In
+``strict`` mode (Feature T831), they're errors:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Path
+    - ``lax``
+    - ``strict``
+
+  * - ``.key`` of an item that isn't an object, or doesn't have the key
+    - Skipped
+    - ``2203A`` error
+
+  * - ``.*`` of an item that isn't an object
+    - Skipped
+    - ``2203C`` error
+
+  * - ``[n]`` or ``[*]`` of an item that isn't an array
+    - The item is treated as an array of only that item
+    - ``22039`` error
+
+  * - ``[n]`` that isn't in the array, or ``[n to m]`` where ``n`` is after
+      ``m``
+    - Skipped
+    - ``22033`` error
+
+  * - An array in ``.key``, ``.*``, a filter, a comparison, ``starts with``,
+      ``*``, ``/``, ``%``, or after ``+`` or ``-``
+    - Replaced by its elements
+    - Not replaced
+
+The error is handled by ``ON ERROR``, like any other error of a path:
+
+.. code-block:: sql
+
+  VALUES (JSON_VALUE(JSON('{"a": 1}'), 'lax $.b'), JSON_VALUE(JSON('{"a": 1}'), 'strict $.b' DEFAULT 0 ON ERROR));
+  -- COL1: NULL COL2: 0
+
+Filters
+^^^^^^^
+
+A filter (Feature T835) keeps each item for which its predicate is true. ``@``
+is the item that the predicate tests:
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('[{"n": "a", "p": 5}, {"n": "b", "p": 15}]'), 'lax $[*] ? (@.p > 10).n');
+  -- COL1: "b"
+
+A predicate is one of:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Predicate
+    - Result
+
+  * - ``a == b``, ``a != b`` (or ``a <> b``), ``a < b``, ``a > b``, ``a <= b``
+      and ``a >= b``
+    - True if any item of ``a`` and any item of ``b`` compare that way.
+      Numbers, strings and Booleans can each be compared with their own kind,
+      and strings are compared by their characters (code points). ``null`` is
+      only equal to ``null``. Comparisons can't be chained, so ``1 < @ < 3``
+      is a ``42601`` error.
+
+  * - ``a starts with "text"`` or ``a starts with $name``
+    - True if any string of ``a`` starts with the string (Feature T836). The
+      variable must be a character string without ``FORMAT JSON``, or it's a
+      ``42804`` or ``42601`` error.
+
+  * - ``exists (path)``
+    - True if the path has at least one item.
+
+  * - ``(predicate) is unknown``
+    - True if the predicate is unknown.
+
+  * - ``!(predicate)``, ``p && q`` and ``p || q``
+    - Not, and, or. ``&&`` is before ``||``, and parentheses change the order.
+
+A predicate is true, false or unknown. An error in a predicate makes it
+unknown, rather than an error of the path. Items that can't be compared, such
+as a number and a string, make a comparison unknown, unless other items make
+it true (in ``lax`` mode). A filter only keeps an item when its predicate is
+true:
+
+.. code-block:: sql
+
+  VALUES (JSON_EXISTS(JSON('["a", 2]'), 'lax $ ? (@ > 1)'), JSON_EXISTS(JSON('["a"]'), 'lax $ ? ((@ > 1) is unknown)'));
+  -- COL1: TRUE COL2: TRUE
+
+vsql doesn't support ``like_regex`` (Feature T837) yet.
 
 Variables
 ^^^^^^^^^

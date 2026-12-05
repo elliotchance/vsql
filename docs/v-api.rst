@@ -2846,6 +2846,30 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`22038 <sqlstate:\`\`22038\`\` singleton SQL/JSON item required>` for when it's raised.
 
+.. vtype:: pub struct SQLState22039
+
+   .. code-block:: v
+
+      pub struct SQLState22039 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22039` is SQLSTATE 22039, SQL/JSON array not found.
+
+   See :ref:`22039 <sqlstate:\`\`22039\`\` SQL/JSON array not found>` for when it's raised.
+
+.. vtype:: pub struct SQLState2203A
+
+   .. code-block:: v
+
+      pub struct SQLState2203A {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2203A` is SQLSTATE 2203A, SQL/JSON member not found.
+
+   See :ref:`2203A <sqlstate:\`\`2203A\`\` SQL/JSON member not found>` for when it's raised.
+
 .. vtype:: pub struct SQLState2203B
 
    .. code-block:: v
@@ -2857,6 +2881,18 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
    :vtype:`SQLState2203B` is SQLSTATE 2203B, SQL/JSON number not found.
 
    See :ref:`2203B <sqlstate:\`\`2203B\`\` SQL/JSON number not found>` for when it's raised.
+
+.. vtype:: pub struct SQLState2203C
+
+   .. code-block:: v
+
+      pub struct SQLState2203C {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2203C` is SQLSTATE 2203C, SQL/JSON object not found.
+
+   See :ref:`2203C <sqlstate:\`\`2203C\`\` SQL/JSON object not found>` for when it's raised.
 
 .. vtype:: pub struct SQLState2203F
 

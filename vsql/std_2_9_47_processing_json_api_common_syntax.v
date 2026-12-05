@@ -16,5 +16,9 @@ fn eval_json_path(path JsonPath, input JsonApiInput) ![][]u8 {
 		return err
 	}
 
-	return path.eval(JsonPathEnv{jsonb_root(input.context.string_value()), input.vars, input.errors})!
+	return path.eval(JsonPathEnv{
+		root:   jsonb_root(input.context.string_value())
+		vars:   input.vars
+		errors: input.errors
+	})!
 }

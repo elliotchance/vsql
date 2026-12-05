@@ -63,3 +63,26 @@ CREATE TABLE t (a INT, b INT, CONSTRAINT u UNIQUE NULLS NOT DISTINCT (a, b));
 SELECT constraint_name, constraint_type FROM information_schema.table_constraints WHERE table_name = 'T';
 -- msg: CREATE TABLE 1
 -- CONSTRAINT_NAME: U CONSTRAINT_TYPE: UNIQUE
+
+-- # An ALTER TABLE that changes something else keeps NULLS NOT DISTINCT.
+/* extensions V105-01 */
+CREATE TABLE t (a INT, b INT, c INT, UNIQUE NULLS NOT DISTINCT (a, b));
+ALTER TABLE t ADD CONSTRAINT positive CHECK (c > 0);
+INSERT INTO t (a, b) VALUES (1, NULL);
+INSERT INTO t (a, b) VALUES (1, NULL);
+ALTER TABLE t ADD COLUMN d INT;
+INSERT INTO t (a, b) VALUES (1, NULL);
+ALTER TABLE t ALTER COLUMN c SET DEFAULT 1;
+INSERT INTO t (a, b) VALUES (1, NULL);
+ALTER TABLE t DROP COLUMN d;
+INSERT INTO t (a, b) VALUES (1, NULL);
+-- msg: CREATE TABLE 1
+-- msg: ALTER TABLE 1
+-- msg: INSERT 1
+-- error 23505: violates unique constraint: UNIQUE (A, B) on ":memory:".PUBLIC.T
+-- msg: ALTER TABLE 1
+-- error 23505: violates unique constraint: UNIQUE (A, B) on ":memory:".PUBLIC.T
+-- msg: ALTER TABLE 1
+-- error 23505: violates unique constraint: UNIQUE (A, B) on ":memory:".PUBLIC.T
+-- msg: ALTER TABLE 1
+-- error 23505: violates unique constraint: UNIQUE (A, B) on ":memory:".PUBLIC.T

@@ -634,7 +634,7 @@ fn (o &JsonTableOperation) columns() Columns {
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, General Rules, 1.a, 1.d and 1.e.i
 fn (mut o JsonTableOperation) execute(_ []Row) ![]Row {
 	data := o.conn.lateral_row()
-	input := o.common.run(mut o.conn, data, o.params)!
+	input := o.common.eval(mut o.conn, data, o.params)!
 	if input.context.is_null {
 		return []Row{}
 	}

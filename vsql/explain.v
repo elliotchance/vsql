@@ -351,7 +351,7 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 		conn:   o.conn
 		params: o.params
 	}
-	sql := o.arg.compile(mut c)!.run(mut o.conn, Row{}, o.params)!
+	sql := o.arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
 	if sql.is_null {
 		return []Row{}
 	}

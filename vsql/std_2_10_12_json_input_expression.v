@@ -27,7 +27,7 @@ fn (mut p Parser) json_input_clause() !bool {
 //
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 1, 5 and 6
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Conformance Rules, 1, 2 and 3
-fn (mut c Compiler) check_json_input(compiled CompileResult, format bool, place string) ! {
+fn (mut c Compiler) check_json_input(compiled BoundExpr, format bool, place string) ! {
 	if compiled.null_parameter {
 		return
 	}
@@ -78,7 +78,7 @@ fn (mut p Parser) json_input_expression() !JsonInputExpression {
 // CompiledJsonInput is a compiled <JSON input expression>. format is true if
 // it has an explicit or implicit FORMAT JSON.
 struct CompiledJsonInput {
-	value  CompileResult
+	value  BoundExpr
 	format bool
 }
 

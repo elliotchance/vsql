@@ -35,8 +35,8 @@ fn (e JsonObjectConstructor) pstr(params map[string]Value) string {
 // a name is a character string.
 //
 // ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, Syntax Rules, 1, 6.a and 6.d
-fn (e JsonObjectConstructor) compile(mut c Compiler) !CompileResult {
-	mut names := []CompileResult{}
+fn (e JsonObjectConstructor) compile(mut c Compiler) !BoundExpr {
+	mut names := []BoundExpr{}
 	mut values := []CompiledJsonInput{}
 	mut contains_agg := false
 	for member in e.members {
@@ -52,31 +52,52 @@ fn (e JsonObjectConstructor) compile(mut c Compiler) !CompileResult {
 	to := c.json_constructor_type(e.returning, values)!
 	null_on_null := e.null_clause != .absent_on_null
 
-	return CompileResult{
-		run:          fn [names, values, null_on_null, to] (mut conn Connection, data Row, params map[string]Value) !Value {
-			// - GR 2.d. A member with the SQL/JSON null is removed with ABSENT
-			// ON NULL, also when the value is a JSON that is the SQL/JSON null.
-			// The members are in the order of the arguments, and the order is
-			// implementation-dependent.
-			mut members := []JsonbMember{cap: names.len}
-			for i, name in names {
-				key := name.run(mut conn, data, params)!
-				if key.is_null {
-					return sqlstate_22004('key of a JSON object member')
-				}
-				v := values[i].value.run(mut conn, data, params)!
-				item := json_constructor_item(mut conn, v, values[i].format)!
-				if null_on_null || item[0] != jsonb_null {
-					members << JsonbMember{key.string_value(), item}
-				}
-			}
+	mut args := []BoundExpr{cap: names.len * 2}
+	mut formats := []bool{cap: values.len}
+	for i, name in names {
+		args << name
+		args << values[i].value
+		formats << values[i].format
+	}
 
-			// - GR 2.e and 5
-			return json_constructor_result(mut conn, jsonb_object_node(members), to)!
-		}
-		typ:          to
+	return BoundExpr{
+		...bound_expr('JSON_OBJECT ${null_on_null} ${formats} RETURNING ${to}', to, args,
+			JsonConstructorData{formats, null_on_null}, eval_json_object)
 		contains_agg: contains_agg
 	}
+}
+
+// JsonConstructorData is the BoundData of JSON_OBJECT and JSON_ARRAY. formats
+// is true for each value that has a FORMAT JSON.
+struct JsonConstructorData {
+	formats      []bool
+	null_on_null bool
+}
+
+// eval_json_object is JSON_OBJECT. The operands are the name and the value of
+// each member.
+fn eval_json_object(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as JsonConstructorData
+
+	// - GR 2.d. A member with the SQL/JSON null is removed with ABSENT ON
+	// NULL, also when the value is a JSON that is the SQL/JSON null. The
+	// members are in the order of the arguments, and the order is
+	// implementation-dependent.
+	mut members := []JsonbMember{cap: d.formats.len}
+	for i, format in d.formats {
+		key := e.args[i * 2].eval(mut conn, data, params)!
+		if key.is_null {
+			return sqlstate_22004('key of a JSON object member')
+		}
+		v := e.args[i * 2 + 1].eval(mut conn, data, params)!
+		item := json_constructor_item(mut conn, v, format)!
+		if d.null_on_null || item[0] != jsonb_null {
+			members << JsonbMember{key.string_value(), item}
+		}
+	}
+
+	// - GR 2.e and 5
+	return json_constructor_result(mut conn, jsonb_object_node(members), e.typ)!
 }
 
 // json_object_constructor is a <JSON object constructor>, which is flagged
@@ -152,7 +173,7 @@ fn (e JsonArrayConstructor) pstr(params map[string]Value) string {
 // result is a JSON only with RETURNING JSON, even if the column is a JSON.
 //
 // ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, Syntax Rules, 1, 7.a, 7.b and 7.c
-fn (e JsonArrayConstructor) compile(mut c Compiler) !CompileResult {
+fn (e JsonArrayConstructor) compile(mut c Compiler) !BoundExpr {
 	null_on_null := e.null_clause == .null_on_null
 	if q := e.query {
 		plan := q.plan_column(mut c)!
@@ -166,20 +187,10 @@ fn (e JsonArrayConstructor) compile(mut c Compiler) !CompileResult {
 		to := c.json_constructor_type(e.returning, [])!
 		format := e.query_format
 
-		return CompileResult{
-			run:          fn [plan, format, null_on_null, to] (mut conn Connection, data Row, params map[string]Value) !Value {
-				// - GR 4
-				mut items := [][]u8{}
-				for v in subquery_values(mut conn, plan, data)! {
-					item := json_constructor_item(mut conn, v, format)!
-					if null_on_null || item[0] != jsonb_null {
-						items << item
-					}
-				}
-
-				return json_constructor_result(mut conn, jsonb_array_node(items), to)!
-			}
-			typ:          to
+		// A query can have a different value each time, so op is empty.
+		return BoundExpr{
+			...bound_expr('', to, [], JsonArrayQueryData{plan, format, null_on_null},
+				eval_json_array_query)
 			contains_agg: plan.contains_agg
 		}
 	}
@@ -193,25 +204,56 @@ fn (e JsonArrayConstructor) compile(mut c Compiler) !CompileResult {
 	}
 	to := c.json_constructor_type(e.returning, elements)!
 
-	return CompileResult{
-		run:          fn [elements, null_on_null, to] (mut conn Connection, data Row, params map[string]Value) !Value {
-			// - GR 3. An element that is the SQL/JSON null is removed with
-			// ABSENT ON NULL, also when it is a JSON that is the SQL/JSON null.
-			mut items := [][]u8{cap: elements.len}
-			for element in elements {
-				v := element.value.run(mut conn, data, params)!
-				item := json_constructor_item(mut conn, v, element.format)!
-				if null_on_null || item[0] != jsonb_null {
-					items << item
-				}
-			}
+	formats := elements.map(it.format)
 
-			// - GR 3.d and 5
-			return json_constructor_result(mut conn, jsonb_array_node(items), to)!
-		}
-		typ:          to
+	return BoundExpr{
+		...bound_expr('JSON_ARRAY ${null_on_null} ${formats} RETURNING ${to}', to, elements.map(it.value),
+			JsonConstructorData{formats, null_on_null}, eval_json_array)
 		contains_agg: contains_agg
 	}
+}
+
+// eval_json_array is JSON_ARRAY with elements. The operands are the elements.
+fn eval_json_array(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as JsonConstructorData
+
+	// - GR 3. An element that is the SQL/JSON null is removed with ABSENT ON
+	// NULL, also when it is a JSON that is the SQL/JSON null.
+	mut items := [][]u8{cap: e.args.len}
+	for i, element in e.args {
+		v := element.eval(mut conn, data, params)!
+		item := json_constructor_item(mut conn, v, d.formats[i])!
+		if d.null_on_null || item[0] != jsonb_null {
+			items << item
+		}
+	}
+
+	// - GR 3.d and 5
+	return json_constructor_result(mut conn, jsonb_array_node(items), e.typ)!
+}
+
+// JsonArrayQueryData is the BoundData of JSON_ARRAY with a query. format is
+// true if the query has a FORMAT JSON.
+struct JsonArrayQueryData {
+	plan         SubqueryPlan
+	format       bool
+	null_on_null bool
+}
+
+// eval_json_array_query is JSON_ARRAY with a query. It has no operands.
+fn eval_json_array_query(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as JsonArrayQueryData
+
+	// - GR 4
+	mut items := [][]u8{}
+	for v in subquery_values(mut conn, d.plan, data)! {
+		item := json_constructor_item(mut conn, v, d.format)!
+		if d.null_on_null || item[0] != jsonb_null {
+			items << item
+		}
+	}
+
+	return json_constructor_result(mut conn, jsonb_array_node(items), e.typ)!
 }
 
 // json_array_constructor is a <JSON array constructor>, which is flagged with

@@ -26,7 +26,7 @@ fn (e JsonArrayAggregate) pstr(params map[string]Value) string {
 // grouped query (see ListaggSetFunction.compile).
 //
 // ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Syntax Rules, 5.a and 5.b
-fn (e JsonArrayAggregate) compile(mut c Compiler) !CompileResult {
+fn (e JsonArrayAggregate) compile(mut c Compiler) !BoundExpr {
 	in_aggregate := c.in_aggregate
 	aggregated_columns := c.aggregated_columns
 	c.in_aggregate = true
@@ -44,7 +44,7 @@ fn (e JsonArrayAggregate) compile(mut c Compiler) !CompileResult {
 	to := c.json_constructor_type(e.returning, [value])!
 	compile_filter(mut c, e.filter, name)!
 
-	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate)!
+	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, name)!
 }
 
 // eval is the result of JSON_ARRAYAGG for the rows of a group, after its
@@ -70,7 +70,7 @@ fn (e JsonArrayAggregate) eval(mut c Compiler, rows []Row) !Value {
 	null_on_null := e.null_clause == .null_on_null
 	mut items := [][]u8{cap: rows.len}
 	for row in rows {
-		v := value.value.run(mut c.conn, row, c.params)!
+		v := value.value.eval(mut c.conn, row, c.params)!
 		item := json_constructor_item(mut c.conn, v, value.format)!
 		if null_on_null || item[0] != jsonb_null {
 			items << item

@@ -240,7 +240,7 @@ fn (g GenerationClause) str() string {
 // Compiler.stored_definition).
 //
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 1 and 10.c to 10.f
-fn (g GenerationClause) compile(mut conn Connection, table Table, column Column, stored bool) !CompileResult {
+fn (g GenerationClause) compile(mut conn Connection, table Table, column Column, stored bool) !BoundExpr {
 	mut c := Compiler{
 		conn:                   conn
 		params:                 map[string]Value{}
@@ -312,12 +312,12 @@ fn resolve_generated_columns(mut conn Connection, mut table Table, first_new int
 struct GeneratedColumns {
 	table   Table
 	columns []Column
-	exprs   []CompileResult
+	exprs   []BoundExpr
 }
 
 fn new_generated_columns(mut conn Connection, table Table) !GeneratedColumns {
 	mut columns := []Column{}
-	mut exprs := []CompileResult{}
+	mut exprs := []BoundExpr{}
 	for column in table.columns {
 		if generated := column.generated {
 			columns << column
@@ -349,7 +349,7 @@ fn (g GeneratedColumns) apply(mut conn Connection, mut row Row) ! {
 
 	for i, column in g.columns {
 		column_name := column.name.sub_entity_name
-		raw_value := g.exprs[i].run(mut conn, full_row, map[string]Value{})!
+		raw_value := g.exprs[i].eval(mut conn, full_row, map[string]Value{})!
 		value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
 		if value.is_null && column.not_null {
 			return sqlstate_23502(g.table, column_name)

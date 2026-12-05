@@ -17,7 +17,7 @@ fn (e CharacterValueExpression) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e CharacterValueExpression) compile(mut c Compiler) !CompileResult {
+fn (e CharacterValueExpression) compile(mut c Compiler) !BoundExpr {
 	match e {
 		Concatenation, CharacterPrimary {
 			return e.compile(mut c)!
@@ -35,7 +35,7 @@ fn (e CharacterPrimary) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e CharacterPrimary) compile(mut c Compiler) !CompileResult {
+fn (e CharacterPrimary) compile(mut c Compiler) !BoundExpr {
 	match e {
 		ValueExpressionPrimary, CharacterValueFunction {
 			return e.compile(mut c)!
@@ -58,7 +58,7 @@ fn (e Concatenation) pstr(params map[string]Value) string {
 	return '${e.left.pstr(params)} || ${e.right.pstr(params)}'
 }
 
-fn (e Concatenation) compile(mut c Compiler) !CompileResult {
+fn (e Concatenation) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.ix
 	compiled_left, compiled_right := c.with_pair_types(e.left.compile(mut c)!, e.right.compile(mut c)!,
 		character_type)
@@ -72,26 +72,25 @@ fn (e Concatenation) compile(mut c Compiler) !CompileResult {
 		c.conn.flag('T040')
 	}
 
-	return CompileResult{
-		run:          fn [compiled_left, compiled_right, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			mut left := compiled_left.run(mut conn, data, params)!
-			mut right := compiled_right.run(mut conn, data, params)!
+	return bound_expr('CONCATENATION', typ, [compiled_left, compiled_right], typ, eval_concatenation)
+}
 
-			if left.typ.typ.is_string() && right.typ.typ.is_string() {
-				// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 1 and 2.b.i
-				if left.is_null || right.is_null {
-					return new_null_value(.is_varchar).with_type(typ)
-				}
+fn eval_concatenation(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	typ := e.data as Type
+	mut left := e.args[0].eval(mut conn, data, params)!
+	mut right := e.args[1].eval(mut conn, data, params)!
 
-				return new_varchar_value(limit_concatenation(left.string_value() +
-					right.string_value(), typ)!).with_type(typ)
-			}
-
-			return sqlstate_42883('operator does not exist: ${left.typ.typ} || ${right.typ.typ}')
+	if left.typ.typ.is_string() && right.typ.typ.is_string() {
+		// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 1 and 2.b.i
+		if left.is_null || right.is_null {
+			return new_null_value(.is_varchar).with_type(typ)
 		}
-		typ:          typ
-		contains_agg: compiled_left.contains_agg || compiled_right.contains_agg
+
+		return new_varchar_value(limit_concatenation(left.string_value() + right.string_value(),
+			typ)!).with_type(typ)
 	}
+
+	return sqlstate_42883('operator does not exist: ${left.typ.typ} || ${right.typ.typ}')
 }
 
 // concatenation_type returns the declared type of a concatenation, which has
@@ -176,29 +175,29 @@ fn limit_concatenation(s string, typ Type) !string {
 //
 // ISO/IEC 9075-2:2023, 4.4.3.1, Operators that operate on binary strings and return binary strings
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, Conformance Rules, 2 and 3
-fn compile_binary_concatenation(mut c Compiler, compiled_left CompileResult, compiled_right CompileResult) !CompileResult {
+fn compile_binary_concatenation(mut c Compiler, compiled_left BoundExpr, compiled_right BoundExpr) !BoundExpr {
 	typ := binary_concatenation_type(compiled_left.typ, compiled_right.typ)!
 	if c.conn.flagging {
 		c.conn.flag(if typ.typ == .is_blob { 'T048' } else { 'T021' })
 	}
 
-	return CompileResult{
-		run:          fn [compiled_left, compiled_right, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			left := compiled_left.run(mut conn, data, params)!
-			right := compiled_right.run(mut conn, data, params)!
+	return bound_expr('BINARY CONCATENATION', typ, [compiled_left, compiled_right], typ,
+		eval_binary_concatenation)
+}
 
-			// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 3.a
-			if left.is_null || right.is_null {
-				return new_null_value(typ.typ).with_type(typ)
-			}
+fn eval_binary_concatenation(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	typ := e.data as Type
+	left := e.args[0].eval(mut conn, data, params)!
+	right := e.args[1].eval(mut conn, data, params)!
 
-			// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 3.b
-			return new_binary_string_value(typ.typ, limit_binary_concatenation(left.string_value() +
-				right.string_value(), typ)!).with_type(typ)
-		}
-		typ:          typ
-		contains_agg: compiled_left.contains_agg || compiled_right.contains_agg
+	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 3.a
+	if left.is_null || right.is_null {
+		return new_null_value(typ.typ).with_type(typ)
 	}
+
+	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 3.b
+	return new_binary_string_value(typ.typ, limit_binary_concatenation(left.string_value() +
+		right.string_value(), typ)!).with_type(typ)
 }
 
 // binary_concatenation_type returns the declared type of a

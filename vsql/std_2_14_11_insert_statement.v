@@ -370,7 +370,7 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 		return sqlstate_42601('an aggregate function cannot be used in VALUES')
 	}
 
-	raw_value := compiled.run(mut conn, Row{}, params)!
+	raw_value := compiled.eval(mut conn, Row{}, params)!
 
 	check_store_assignment(raw_value, column.typ)!
 	value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!

@@ -12,22 +12,22 @@ module vsql
 // ISO/IEC 9075-2:2023, 6.45, <interval value function>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 6.45, <interval value function>, General Rules, 1, 1.a, 1.b and 1.c
 // ISO/IEC 9075-2:2023, 6.45, <interval value function>, Conformance Rules, 1
-fn (mut c Compiler) compile_interval_abs(x CompileResult) CompileResult {
+fn (mut c Compiler) compile_interval_abs(x BoundExpr) BoundExpr {
 	if c.conn.flagging {
 		c.conn.flag('F052')
 	}
 
-	return CompileResult{
-		run:          fn [x] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := x.run(mut conn, data, params)!
-			if value.is_null || value.int_value() >= 0 {
-				return value
-			}
-
-			return new_interval_value(value.typ, -value.int_value())
-		}
-		typ:          x.typ
-		contains_agg: x.contains_agg
-		constant:     x.constant
+	return BoundExpr{
+		...bound_expr('ABS INTERVAL', x.typ, [x], NoData{}, eval_interval_abs)
+		constant: x.constant
 	}.fold()
+}
+
+fn eval_interval_abs(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	value := e.args[0].eval(mut conn, data, params)!
+	if value.is_null || value.int_value() >= 0 {
+		return value
+	}
+
+	return new_interval_value(value.typ, -value.int_value())
 }

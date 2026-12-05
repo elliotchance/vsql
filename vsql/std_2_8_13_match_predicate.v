@@ -32,20 +32,32 @@ fn (e MatchPredicate) pstr(params map[string]Value) string {
 // like the operands of an equality operation (see plan_compared_subquery).
 //
 // ISO/IEC 9075-2:2023, 8.13, <match predicate>, Syntax Rules, 1 and 2
-fn (e MatchPredicate) compile(mut c Compiler) !CompileResult {
+fn (e MatchPredicate) compile(mut c Compiler) !BoundExpr {
 	mut compiled_expr := e.expr.compile_fields(mut c)!
 	plan := plan_compared_subquery(mut c, e.subquery, mut compiled_expr, true)!
 
-	return CompileResult{
-		run:          fn [e, compiled_expr, plan] (mut conn Connection, data Row, params map[string]Value) !Value {
-			expr := run_fields(mut conn, compiled_expr, data, params)!
-			rows := subquery_rows(mut conn, plan, data)!
-
-			return new_boolean_value(is_match(conn, expr, e.unique, e.match_type, rows)!)
-		}
-		typ:          new_type('BOOLEAN', 0, 0)
+	// The args are the fields of the expression. The op is empty, because it
+	// has a subquery.
+	return BoundExpr{
+		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, MatchData{e.unique, e.match_type, plan},
+			eval_match)
 		contains_agg: compiled_expr.any(it.contains_agg) || plan.contains_agg
 	}
+}
+
+// MatchData is the BoundData of MATCH.
+struct MatchData {
+	unique     bool
+	match_type string
+	plan       SubqueryPlan
+}
+
+fn eval_match(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as MatchData
+	expr := run_fields(mut conn, e.args, data, params)!
+	rows := subquery_rows(mut conn, d.plan, data)!
+
+	return new_boolean_value(is_match(conn, expr, d.unique, d.match_type, rows)!)
 }
 
 // is_match is the result of the match predicate for the row expr (a value that

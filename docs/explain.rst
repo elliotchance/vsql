@@ -44,8 +44,8 @@ meaning, so programs can read them:
 - ``STEP INTEGER``: the number of the step, in the order that they run.
 - ``OPERATOR VARCHAR``: what the step does, such as ``SCAN`` (every row of a
   table), ``PK_RANGE``, ``INDEX_RANGE``, ``FILTER``, ``PROJECT``, ``SORT``,
-  ``LIMIT``, ``AGGREGATE``, ``DISTINCT``, ``NL_JOIN``, ``INDEX_NL_JOIN``,
-  ``HASH_BUILD`` or ``HASH_JOIN``.
+  ``LIMIT``, ``AGGREGATE``, ``HASH_AGGREGATE``, ``DISTINCT``, ``NL_JOIN``,
+  ``INDEX_NL_JOIN``, ``HASH_BUILD`` or ``HASH_JOIN``.
 - ``INPUT_1 INTEGER`` and ``INPUT_2 INTEGER``: the steps whose rows it uses, or
   ``NULL``.
 - ``JOIN_TYPE VARCHAR``: ``INNER``, ``LEFT``, ``RIGHT`` or ``FULL`` for a join.
@@ -198,6 +198,10 @@ example, ``WHERE orders.order_id BETWEEN 10 AND 20`` reads only those orders
 with the ``PRIMARY KEY`` of ``orders``. That's only for a table whose rows are
 never ``NULL``-extended: either side of an ``INNER JOIN``, the left side of a
 ``LEFT JOIN`` and the right side of a ``RIGHT JOIN``.
+
+A ``GROUP BY`` puts the rows into groups with a hash table of the values of the
+grouping columns, then sorts only the groups (one row each), so the groups are
+in the order of the grouping columns.
 
 See Also
 --------

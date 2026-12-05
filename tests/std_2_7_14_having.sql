@@ -12,10 +12,9 @@ INSERT INTO t (a, b) VALUES (3, 50);
 /* extensions V001-01 */
 EXPLAIN SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1;
 -- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by A ASC
--- STEP: 3 DESCRIPTION: Group the rows of step 2 into A, COUNT(*)
--- STEP: 4 DESCRIPTION: Keep the rows of step 3 where COUNT(*) > 1
--- STEP: 5 DESCRIPTION: Calculate A, COL2 from step 4
+-- STEP: 2 DESCRIPTION: Group the rows of step 1 by A with a hash table, then sort the groups: A, COUNT(*)
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where COUNT(*) > 1
+-- STEP: 4 DESCRIPTION: Calculate A, COL2 from step 3
 
 SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1;
 -- A: 1 COL2: 2

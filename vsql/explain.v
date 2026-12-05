@@ -151,11 +151,21 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			}
 		}
 		GroupOperation {
+			if operation.group_exprs.len == 0 {
+				return PlanStep{
+					operator:    'AGGREGATE'
+					input_1:     input
+					blocking:    true
+					description: 'Calculate ${column_names(operation.columns())} for all of the rows${of}'
+				}
+			}
+			by := operation.group_exprs.map(it.str()).join(', ')
 			return PlanStep{
-				operator:    'AGGREGATE'
+				operator:    'HASH_AGGREGATE'
 				input_1:     input
+				predicate:   by
 				blocking:    true
-				description: 'Group the rows${of} into ${column_names(operation.columns())}'
+				description: 'Group the rows${of} by ${by} with a hash table, then sort the groups: ${column_names(operation.columns())}'
 			}
 		}
 		OrderOperation {

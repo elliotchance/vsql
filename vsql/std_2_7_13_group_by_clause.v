@@ -33,6 +33,9 @@ mut:
 	sort_keys []SortSpecification
 	// result_columns are the names of the select list, which a sort key can use.
 	result_columns map[string][]ValueExpression
+	// order sorts the groups by the grouping columns (see group_rows). It is
+	// none without a GROUP BY.
+	order ?&OrderOperation
 }
 
 fn new_group_operation(select_exprs []DerivedColumn, group_exprs []Identifier, having ?BooleanValueExpression, params map[string]Value, mut conn Connection, tables map[string]&Table) !&GroupOperation {
@@ -63,7 +66,7 @@ fn new_group_operation(select_exprs []DerivedColumn, group_exprs []Identifier, h
 		}
 	}
 
-	return &GroupOperation{select_exprs, group_exprs, having, params, columns, tables, conn, [], map[string][]ValueExpression{}}
+	return &GroupOperation{select_exprs, group_exprs, having, params, columns, tables, conn, [], map[string][]ValueExpression{}, none}
 }
 
 // group_column finds the column for a GROUP BY expression in the tables of the
@@ -116,43 +119,7 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 	}
 
 	// Create the grouped sets.
-	mut sets := [][]Row{}
-
-	// Without a GROUP BY the whole table is a single group, even if it has no
-	// rows. For example, "SELECT COUNT(*) FROM t" must always return one row.
-	if rows.len > 0 || o.group_exprs.len == 0 {
-		sets << []Row{}
-	}
-
-	for row in rows {
-		if sets[sets.len - 1].len == 0 {
-			sets[sets.len - 1] << row
-			continue
-		}
-
-		mut equal := true
-		for expr in o.group_exprs {
-			left := expr.compile(mut c)!.run(mut o.conn,
-				sets[sets.len - 1][sets[sets.len - 1].len - 1], o.params)!
-			right := expr.compile(mut c)!.run(mut o.conn, row, o.params)!
-
-			if left.is_null && right.is_null {
-				continue
-			}
-
-			cmp := compare(o.conn, left, right)!
-			if cmp != .is_equal {
-				equal = false
-				break
-			}
-		}
-
-		if equal {
-			sets[sets.len - 1] << row
-		} else {
-			sets << [row]
-		}
-	}
+	sets := o.group_rows(rows)!
 
 	// Each set makes one row. An empty set (possible only without a GROUP BY)
 	// has no row for the aggregate results, so it gets a new row.

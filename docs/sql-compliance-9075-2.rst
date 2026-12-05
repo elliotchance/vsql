@@ -1680,7 +1680,7 @@ Optional Features
    * - ✅ **T860**
      - **SQL/JSON simplified accessor: column reference only**
 
-   * - ❌ **T861**
+   * - ✅ **T861**
      - **SQL/JSON simplified accessor: case-sensitive JSON member accessor**
 
    * - ✅ **T862**

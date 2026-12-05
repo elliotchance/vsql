@@ -190,3 +190,72 @@ SELECT (s.t."c".*) FROM s.t;
 /* extensions V001-01 */
 EXPLAIN VALUES JSON('{"a": [1]}').*[0];
 -- EXPLAIN: VALUES (COL1 JSON) = ROW(JSON('{"a": [1]}').*[0])
+
+-- # A key can be a word. Its case doesn't change, and it can be a key word.
+-- # A key that's a word, or that has a "\" or a double quote, needs Feature
+-- # T861 (Conformance Rules, 1).
+/* flags */
+VALUES (JSON('{"a": 1, "A": 2, "value": 3}').a, JSON('{"a": 1, "A": 2, "value": 3}').A, JSON('{"a": 1, "A": 2, "value": 3}').value);
+-- #flags F641, F661, T801, T860, T861, T864
+-- COL1: 1 COL2: 2 COL3: 3
+
+/* flags */
+VALUES JSON('{"aA": 1}')."a\u0041";
+-- #flags F641, F661, T801, T860, T861, T864
+-- COL1: 1
+
+/* flags */
+CREATE TABLE t (j JSON);
+INSERT INTO t VALUES (JSON('{"Key": {"value": [1, 2]}}'));
+SELECT t.j.Key.value[1], t.j."Key"[0], t.j.key FROM t;
+-- #flags T801
+-- msg: CREATE TABLE 1
+-- #flags T801
+-- msg: INSERT 1
+-- #flags T860, T861
+-- COL1: 2 COL2: {"value":[1,2]} COL3: NULL
+
+/* flags */
+CREATE SCHEMA s;
+CREATE TABLE s.t (c JSON);
+INSERT INTO s.t VALUES (JSON('[1]'));
+SELECT s.t.c[0] FROM s.t;
+-- #flags F171
+-- msg: CREATE SCHEMA 1
+-- #flags T801
+-- msg: CREATE TABLE 1
+-- #flags T801
+-- msg: INSERT 1
+-- #flags T860
+-- COL1: 1
+
+CREATE TABLE t (j INT);
+SELECT t.j.value FROM t;
+-- msg: CREATE TABLE 1
+-- error 42804: data type mismatch in JSON simplified accessor: expected JSON but got INTEGER
+
+SELECT x.y.z FROM (VALUES 1) AS v (x);
+-- error 42703: no such column: ":memory:".X.Y.Z
+
+/* flags */
+CREATE SCHEMA s;
+CREATE TABLE s.t (c JSON);
+INSERT INTO s.t VALUES (JSON('[{"k": 1}]'));
+SELECT s.t.c[0].k FROM s.t;
+-- #flags F171
+-- msg: CREATE SCHEMA 1
+-- #flags T801
+-- msg: CREATE TABLE 1
+-- #flags T801
+-- msg: INSERT 1
+-- #flags T860, T861
+-- COL1: 1
+
+VALUES JSON('1').;
+-- error 42601: syntax error: unexpected "." at line 1, column 17 near "('1')."
+
+VALUES JSON('1').(1);
+-- error 42601: syntax error: unexpected "." at line 1, column 17 near "('1').("
+
+SELECT t.j.(1) FROM (VALUES 1) AS t (j);
+-- error 42601: syntax error: unexpected "(" at line 1, column 12 near ".j.(1"

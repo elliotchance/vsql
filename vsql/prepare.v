@@ -40,6 +40,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| SetLocalTimeZoneStatement
 	| SetSessionCharacteristicsStatement
 	| SetTransactionStatement
+	| ShowCreateStatement
 	| StartTransactionStatement
 	| TableDefinition
 	| UpdateStatementPositioned
@@ -277,6 +278,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		SetLocalTimeZoneStatement { 'SET TIME ZONE', 71 }
 		SetSessionCharacteristicsStatement { 'SET SESSION CHARACTERISTICS', 109 }
 		SetTransactionStatement { 'SET TRANSACTION', 75 }
+		ShowCreateStatement { 'SHOW CREATE', -6 }
 		StartTransactionStatement { 'START TRANSACTION', 111 }
 		TableDefinition { 'CREATE TABLE', 77 }
 		UpdateStatementPositioned { 'UPDATE CURSOR', 81 }
@@ -312,6 +314,9 @@ pub fn (p PreparedStmt) rollback_savepoint() string {
 // must have a value for each parameter, which gives it a data type.
 pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column {
 	stmt := p.stmt
+	if stmt is ShowCreateStatement {
+		return [show_create_column()]
+	}
 	if stmt !is QueryExpression {
 		return []Column{}
 	}
@@ -583,6 +588,13 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 		VacuumStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		ShowCreateStatement {
+			if p.explain {
+				return sqlstate_42601('Cannot EXPLAIN SHOW CREATE')
 			}
 
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)

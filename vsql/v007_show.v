@@ -133,6 +133,9 @@ const show_queries = {
 // query in it (see QueryExpression.show).
 fn (mut p Parser) show_statement() !Stmt {
 	p.expect(token_show)!
+	if p.peek() == token_create {
+		return p.show_create_statement()!
+	}
 	// The subcommand is a word in any case, such as "tables" for TABLES.
 	mut show := ShowQuery{}
 	for name, query in show_queries {

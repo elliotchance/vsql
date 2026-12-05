@@ -588,8 +588,11 @@ of each column. ``EMPTY ON ERROR`` is the default.
 
 The path of the ``JSON_TABLE`` and of each ``NESTED PATH`` can have a name
 after ``AS``. The names and the names of the columns must all be different.
-vsql doesn't support more than one ``NESTED PATH`` in a ``COLUMNS`` (Feature
-T827) or the ``PLAN`` clause (Features T824 and T838) yet.
+
+A ``COLUMNS`` can have more than one ``NESTED PATH`` (Feature T827). Their rows
+are one after the other: the rows of the first, then the rows of the second,
+and so on, each with ``NULL`` for the columns of the others. vsql doesn't
+support the ``PLAN`` clause (Features T824 and T838) yet.
 
 SQL/JSON Paths
 ^^^^^^^^^^^^^^

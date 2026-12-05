@@ -266,9 +266,30 @@ SELECT * FROM JSON_TABLE(JSON('[]'), 'lax $' COLUMNS (x INT, NESTED PATH 'lax $'
 VALUES JSON_VALUE(JSON('1'), 'lax $' AS p);
 -- error 42601: syntax error: unexpected AS at line 1, column 38 near "), 'lax $' AS p"
 
--- # vsql doesn't support sibling NESTED COLUMNS (Feature T827) yet.
-SELECT * FROM JSON_TABLE(JSON('[]'), 'lax $' COLUMNS (NESTED PATH 'lax $' COLUMNS (x INT), NESTED PATH 'lax $' COLUMNS (y INT))) AS t;
--- error 0A000: sibling NESTED COLUMNS are not supported
+-- # A COLUMNS can have more than one NESTED COLUMNS (siblings). Their rows are
+-- # joined with UNION: the rows of each one, after the rows of the one before
+-- # it, with NULLs for the columns of the others (Syntax Rules, 1.i.viii.3 and
+-- # 1.k.iii.4). The siblings are joined with OUTER to their parent, so a row
+-- # without rows of the siblings has NULLs (Syntax Rules, 1.k.iii.2).
+SELECT * FROM JSON_TABLE(JSON('[{"id": 1, "a": [1, 2], "b": ["x"]}, {"id": 2, "a": [], "b": []}]'), 'lax $[*]' COLUMNS (id INT, NESTED PATH 'lax $.a[*]' COLUMNS (a INT PATH 'lax $'), NESTED PATH 'lax $.b[*]' COLUMNS (b VARCHAR(10) PATH 'lax $'))) AS t;
+-- ID: 1 A: 1 B: NULL
+-- ID: 1 A: 2 B: NULL
+-- ID: 1 A: NULL B: x
+-- ID: 2 A: NULL B: NULL
+
+-- # Siblings need Feature T827 (Conformance Rules, 9), also when they are in a
+-- # NESTED COLUMNS.
+/* flags */
+SELECT * FROM JSON_TABLE(JSON('{}'), 'lax $' COLUMNS (NESTED PATH 'lax $' COLUMNS (x INT), NESTED PATH 'lax $' COLUMNS (y INT))) AS t;
+-- #flags T801, T821, T827
+-- X: NULL Y: NULL
+-- X: NULL Y: NULL
+
+/* flags */
+SELECT * FROM JSON_TABLE(JSON('{}'), 'lax $' COLUMNS (NESTED PATH 'lax $' COLUMNS (NESTED PATH 'lax $' COLUMNS (x INT), NESTED PATH 'lax $' COLUMNS (y INT)))) AS t;
+-- #flags T801, T821, T827
+-- X: NULL Y: NULL
+-- X: NULL Y: NULL
 
 -- # An error of a path is EMPTY ON ERROR by default (Syntax Rules, 1.b), so
 -- # the table (or the rows of a NESTED PATH) is empty. ERROR ON ERROR raises

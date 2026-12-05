@@ -171,25 +171,30 @@ fn (mut p Parser) json_table() !JsonTable {
 	p.expect(token_operator_right_paren)!
 
 	table := JsonTable{common, columns, on_error}
-	table.check_names()!
+	if table.check_names()! {
+		p.flag('T827')
+	}
 
 	return table
 }
 
 // check_names checks that the path names and the column names are all
-// different. vsql does not support sibling NESTED COLUMNS (Feature T827) yet.
+// different. The result is true if a COLUMNS has more than one NESTED COLUMNS
+// (siblings), which needs Feature T827.
 //
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.h
-fn (e JsonTable) check_names() ! {
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Conformance Rules, 9
+fn (e JsonTable) check_names() !bool {
 	mut names := map[string]bool{}
 	if e.common.path_name != '' {
 		names[e.common.path_name] = true
 	}
-	check_json_table_names(e.columns, mut names)!
+	return check_json_table_names(e.columns, mut names)!
 }
 
-fn check_json_table_names(columns []JsonTableColumn, mut names map[string]bool) ! {
+fn check_json_table_names(columns []JsonTableColumn, mut names map[string]bool) !bool {
 	mut nested := 0
+	mut siblings := false
 	for column in columns {
 		name := match column {
 			JsonTableOrdinalityColumn, JsonTableRegularColumn, JsonTableFormattedColumn {
@@ -197,9 +202,6 @@ fn check_json_table_names(columns []JsonTableColumn, mut names map[string]bool) 
 			}
 			JsonTableNestedColumns {
 				nested++
-				if nested > 1 {
-					return sqlstate_0a000('sibling NESTED COLUMNS are not supported')
-				}
 				column.name
 			}
 		}
@@ -210,9 +212,13 @@ fn check_json_table_names(columns []JsonTableColumn, mut names map[string]bool) 
 			names[name] = true
 		}
 		if column is JsonTableNestedColumns {
-			check_json_table_names(column.columns, mut names)!
+			if check_json_table_names(column.columns, mut names)! {
+				siblings = true
+			}
 		}
 	}
+
+	return siblings || nested > 1
 }
 
 // json_table_columns_clause is a <JSON table columns clause>.
@@ -692,7 +698,7 @@ fn (mut o JsonTableOperation) node_rows(node JsonTableNode, items [][]u8, data R
 // rows of the children are joined with UNION, so they are the rows of each
 // child, one child after the other.
 //
-// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.k.iii.4, 1.k.iii.5 and 1.k.iii.6.B.II
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.i.viii.3, 1.k.iii.4 and 1.k.iii.6.B.II
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, General Rules, 1.e.ii.4
 fn (mut o JsonTableOperation) children_rows(node JsonTableNode, item []u8, data Row) ![][]Value {
 	mut rows := [][]Value{}

@@ -710,9 +710,9 @@
 7.11/SR/1.i.viii         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.viii.1       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.viii.2       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
-7.11/SR/1.i.viii.3       n/a          - - sibling NESTED COLUMNS (T827)
-7.11/SR/1.i.viii.3.A     n/a          - - sibling NESTED COLUMNS (T827)
-7.11/SR/1.i.viii.3.B     n/a          - - sibling NESTED COLUMNS (T827)
+7.11/SR/1.i.viii.3       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.viii.3.A     implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.viii.3.B     implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.ix           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.j              n/a          - - PLAN clause (T824)
 7.11/SR/1.j.i            n/a          - - PLAN clause (T824)
@@ -727,8 +727,8 @@
 7.11/SR/1.k.iii.1        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.2        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.3        n/a          - - PLAN clause (T824) or PLAN DEFAULT (T838)
-7.11/SR/1.k.iii.4        n/a          - - sibling NESTED COLUMNS (T827)
-7.11/SR/1.k.iii.5        n/a          - - sibling NESTED COLUMNS (T827)
+7.11/SR/1.k.iii.4        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.5        n/a          - - CROSS is the PLAN clause (T824) or PLAN DEFAULT (T838)
 7.11/SR/1.k.iii.6        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.6.A      implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.6.B      container    - -
@@ -786,7 +786,7 @@
 7.11/CR/6                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/7                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/8                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
-7.11/CR/9                n/a          - - sibling NESTED COLUMNS (T827)
+7.11/CR/9                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/10               implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 # 7.12, <where clause>
 7.12                     implemented  vsql/std_2_7_4_table_expression.v tests/std_2_7_12_select_where.sql

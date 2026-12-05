@@ -697,10 +697,10 @@
 7.11/SR/1.h              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.i            container    - -
-7.11/SR/1.i.i.1          n/a          - - PLAN DEFAULT (T838)
+7.11/SR/1.i.i.1          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.i.2          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.ii           container    - -
-7.11/SR/1.i.ii.1         n/a          - - PLAN DEFAULT (T838)
+7.11/SR/1.i.ii.1         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.ii.2         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.iii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.iv           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
@@ -781,7 +781,7 @@
 7.11/CR/1                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/2                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/3                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
-7.11/CR/4                n/a          - - PLAN DEFAULT (T838)
+7.11/CR/4                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/5                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/6                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/7                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql

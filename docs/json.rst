@@ -664,7 +664,10 @@ parentheses. ``UNION`` and ``CROSS`` can't be mixed without parentheses.
   -- ID: 1 A: 1 B: x
   -- ID: 1 A: 2 B: x
 
-vsql doesn't support ``PLAN DEFAULT`` (Feature T838) yet.
+``PLAN DEFAULT`` (Feature T838) changes the default joins of every ``NESTED
+PATH`` instead. It has ``INNER`` or ``OUTER``, ``UNION`` or ``CROSS``, or one
+of each, such as ``PLAN DEFAULT (INNER, CROSS)``. Each ``NESTED PATH`` needs a
+name, like with ``PLAN``.
 
 SQL/JSON Paths
 ^^^^^^^^^^^^^^

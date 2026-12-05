@@ -374,6 +374,51 @@ SELECT * FROM JSON_TABLE(JSON('[]'), 'lax $' AS r COLUMNS (NESTED PATH 'lax $' A
 SELECT * FROM JSON_TABLE(JSON('[]'), 'lax $' AS r COLUMNS (NESTED PATH 'lax $' AS pa COLUMNS (a INT), NESTED PATH 'lax $' AS pb COLUMNS (b INT), NESTED PATH 'lax $' AS pc COLUMNS (c INT)) PLAN (r OUTER (pa UNION pb CROSS pc))) AS t;
 -- error 42601: syntax error: unexpected CROSS at line 1, column 216 near "pa UNION pb CROSS pc", expecting UNION or ")"
 
+-- # PLAN DEFAULT changes the implicit plan (Feature T838, Conformance Rules,
+-- # 4). INNER or OUTER joins each NESTED COLUMNS to its parent (Syntax Rules,
+-- # 1.i.i), and UNION or CROSS joins the siblings (Syntax Rules, 1.i.ii).
+/* flags */
+SELECT * FROM JSON_TABLE(JSON('[{"id": 1, "a": [1, 2], "b": ["x"]}, {"id": 2, "a": [3], "b": []}]'), 'lax $[*]' COLUMNS (id INT, NESTED PATH 'lax $.a[*]' AS pa COLUMNS (a INT PATH 'lax $'), NESTED PATH 'lax $.b[*]' AS pb COLUMNS (b VARCHAR(10) PATH 'lax $')) PLAN DEFAULT (INNER)) AS t;
+-- #flags T801, T821, T827, T838
+-- ID: 1 A: 1 B: NULL
+-- ID: 1 A: 2 B: NULL
+-- ID: 1 A: NULL B: x
+-- ID: 2 A: 3 B: NULL
+
+SELECT * FROM JSON_TABLE(JSON('[{"id": 1, "a": [1, 2], "b": ["x"]}, {"id": 2, "a": [3], "b": []}]'), 'lax $[*]' COLUMNS (id INT, NESTED PATH 'lax $.a[*]' AS pa COLUMNS (a INT PATH 'lax $'), NESTED PATH 'lax $.b[*]' AS pb COLUMNS (b VARCHAR(10) PATH 'lax $')) PLAN DEFAULT (CROSS)) AS t;
+-- ID: 1 A: 1 B: x
+-- ID: 1 A: 2 B: x
+-- ID: 2 A: NULL B: NULL
+
+SELECT * FROM JSON_TABLE(JSON('[{"id": 1, "a": [1, 2], "b": ["x"]}, {"id": 2, "a": [3], "b": []}]'), 'lax $[*]' COLUMNS (id INT, NESTED PATH 'lax $.a[*]' AS pa COLUMNS (a INT PATH 'lax $'), NESTED PATH 'lax $.b[*]' AS pb COLUMNS (b VARCHAR(10) PATH 'lax $')) PLAN DEFAULT (CROSS, INNER)) AS t;
+-- ID: 1 A: 1 B: x
+-- ID: 1 A: 2 B: x
+
+SELECT * FROM JSON_TABLE(JSON('[{"id": 1, "a": [1, 2], "b": ["x"]}, {"id": 2, "a": [3], "b": []}]'), 'lax $[*]' COLUMNS (id INT, NESTED PATH 'lax $.a[*]' AS pa COLUMNS (a INT PATH 'lax $'), NESTED PATH 'lax $.b[*]' AS pb COLUMNS (b VARCHAR(10) PATH 'lax $')) PLAN DEFAULT (OUTER, UNION)) AS t;
+-- ID: 1 A: 1 B: NULL
+-- ID: 1 A: 2 B: NULL
+-- ID: 1 A: NULL B: x
+-- ID: 2 A: 3 B: NULL
+
+-- # The default plan applies to each NESTED COLUMNS.
+SELECT * FROM JSON_TABLE(JSON('[{"a": [{"id": 1, "b": []}, {"id": 2, "b": [true]}]}]'), 'lax $[*]' COLUMNS (NESTED PATH 'lax $.a[*]' AS pa COLUMNS (id INT, NESTED PATH 'lax $.b[*]' AS pb COLUMNS (b BOOLEAN PATH 'lax $'))) PLAN DEFAULT (UNION, INNER)) AS t;
+-- ID: 2 B: TRUE
+
+-- # With PLAN DEFAULT, each NESTED PATH must have a path name (Syntax Rules,
+-- # 1.g.i).
+SELECT * FROM JSON_TABLE(JSON('[]'), 'lax $' COLUMNS (NESTED PATH 'lax $' COLUMNS (x INT)) PLAN DEFAULT (OUTER)) AS t;
+-- error 42601: syntax error: PLAN requires a path name after each NESTED PATH
+
+-- # The choices must be different kinds.
+SELECT * FROM JSON_TABLE(JSON('[]'), 'lax $' COLUMNS (x INT) PLAN DEFAULT (OUTER, INNER)) AS t;
+-- error 42601: syntax error: unexpected INNER at line 1, column 83 near "(OUTER, INNER)", expecting UNION or CROSS
+
+SELECT * FROM JSON_TABLE(JSON('[]'), 'lax $' COLUMNS (x INT) PLAN DEFAULT (CROSS, UNION)) AS t;
+-- error 42601: syntax error: unexpected UNION at line 1, column 83 near "(CROSS, UNION)", expecting INNER or OUTER
+
+SELECT * FROM JSON_TABLE(JSON('[]'), 'lax $' COLUMNS (x INT) PLAN DEFAULT ()) AS t;
+-- error 42601: syntax error: unexpected ")" at line 1, column 76 near "PLAN DEFAULT ())", expecting INNER or OUTER or UNION or CROSS
+
 -- # An error of a path is EMPTY ON ERROR by default (Syntax Rules, 1.b), so
 -- # the table (or the rows of a NESTED PATH) is empty. ERROR ON ERROR raises
 -- # it (General Rules, 1.e.i). This needs Feature T825 (Conformance Rules,
@@ -420,3 +465,10 @@ EXPLAIN SELECT * FROM JSON_TABLE(JSON('{}'), 'lax $' AS r COLUMNS (NESTED PATH '
 -- EXPLAIN:   JSON TABLE (A INTEGER, B INTEGER, D INTEGER) = JSON_TABLE(JSON('{}'), 'lax $' AS R COLUMNS (NESTED PATH 'lax $' AS PA COLUMNS (A INTEGER), NESTED PATH 'lax $' AS PB COLUMNS (B INTEGER), NESTED PATH 'lax $' AS PC COLUMNS (NESTED PATH 'lax $' AS PD COLUMNS (D INTEGER))) PLAN (R INNER ((PA UNION PB) CROSS (PC OUTER PD))))
 -- EXPLAIN: TABLE T (A INTEGER, B INTEGER, D INTEGER)
 -- EXPLAIN: EXPR (T.A INTEGER, T.B INTEGER, T.D INTEGER)
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM JSON_TABLE(JSON('{}'), 'lax $' COLUMNS (x INT) PLAN DEFAULT (inner, cross)) AS t;
+-- EXPLAIN: T:
+-- EXPLAIN:   JSON TABLE (X INTEGER) = JSON_TABLE(JSON('{}'), 'lax $' COLUMNS (X INTEGER) PLAN DEFAULT (INNER, CROSS))
+-- EXPLAIN: TABLE T (X INTEGER)
+-- EXPLAIN: EXPR (T.X INTEGER)

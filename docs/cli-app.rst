@@ -19,6 +19,9 @@ request opens the files again.
 
 Options are:
 
+- ``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write``: A file or
+  directory that the file functions (such as ``READ_FILE``) can read, change,
+  or read and change, as ``path`` or ``path:name``. Each can be given more than once. See :doc:`functions-file`.
 - ``-host``: Address to listen on (default 127.0.0.1). Use ``0.0.0.0`` or
   ``::`` to accept connections from other machines.
 - ``-isolation``: The isolation level of a transaction that doesn't have one

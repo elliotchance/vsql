@@ -266,6 +266,12 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`JSON_QUERY <functions-json:JSON_QUERY>`
      - The JSON value that an SQL/JSON path finds
      - JSON
+   * - :ref:`JSON_SCALAR <functions-json:JSON_SCALAR>`
+     - Make a JSON scalar from a value
+     - JSON
+   * - :ref:`JSON_SERIALIZE <functions-json:JSON_SERIALIZE>`
+     - JSON text of a JSON value
+     - JSON
    * - :ref:`JSON_TABLE <functions-json:JSON_TABLE>`
      - A table of the items that an SQL/JSON path finds
      - JSON

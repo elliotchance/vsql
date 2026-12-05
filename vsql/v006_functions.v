@@ -42,6 +42,7 @@ const non_deterministic_syntax_functions = [
 	'JSON',
 	'JSON_EXISTS',
 	'JSON_QUERY',
+	'JSON_SERIALIZE',
 	'JSON_TABLE',
 	'JSON_VALUE',
 	'LOCALTIME',

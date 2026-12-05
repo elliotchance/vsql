@@ -65,6 +65,8 @@ type NonparenthesizedValueExpressionPrimary = &AggregateFunction
 	| &JsonObjectConstructor
 	| &JsonParse
 	| &JsonQuery
+	| &JsonScalar
+	| &JsonSerialize
 	| &JsonSimplifiedAccessor
 	| &JsonValueFunction
 	| &NextValueExpression
@@ -80,7 +82,7 @@ fn (e NonparenthesizedValueExpressionPrimary) pstr(params map[string]Value) stri
 		ValueSpecification, &Identifier, &AggregateFunction, &RoutineInvocation, CaseExpression,
 		CaseOperand, CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, Subquery,
 		&DiagnosticsFunction, &JsonArrayConstructor, &JsonObjectConstructor, &JsonParse, &JsonQuery,
-		&JsonSimplifiedAccessor, &JsonValueFunction {
+		&JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction {
 			e.pstr(params)
 		}
 	}
@@ -91,7 +93,7 @@ fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !CompileRe
 		ValueSpecification, &Identifier, &AggregateFunction, CaseExpression, CaseOperand,
 		CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, &RoutineInvocation,
 		Subquery, &DiagnosticsFunction, &JsonArrayConstructor, &JsonObjectConstructor, &JsonParse,
-		&JsonQuery, &JsonSimplifiedAccessor, &JsonValueFunction {
+		&JsonQuery, &JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction {
 			return e.compile(mut c)!
 		}
 	}
@@ -269,6 +271,12 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 		}
 		token_json_query {
 			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_query()!))
+		}
+		token_json_scalar {
+			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_scalar()!))
+		}
+		token_json_serialize {
+			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_serialize()!))
 		}
 		token_json_value {
 			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_value_function()!))

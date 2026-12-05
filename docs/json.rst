@@ -53,6 +53,18 @@ can't be stored in a ``JSON`` column, and it can't be cast to a ``JSON``. A
 ``JSON`` can only be cast to a ``JSON``, and can't be stored in any other kind
 of column (see :doc:`type-conversion`).
 
+``JSON_SERIALIZE`` does the opposite: it's the JSON text of a ``JSON``, as a
+character string. ``RETURNING`` gives the type of the text:
+
+.. code-block:: sql
+
+  VALUES JSON_SERIALIZE(JSON(' [1, "two"] ') RETURNING VARCHAR(20));
+  -- COL1: [1,"two"]
+
+``JSON_SCALAR`` makes a ``JSON`` from one character string, number,
+``BOOLEAN`` or datetime, without parsing it. So ``JSON_SCALAR('[1]')`` is the
+JSON string ``"[1]"``, but ``JSON('[1]')`` is an array.
+
 IS JSON
 ^^^^^^^
 

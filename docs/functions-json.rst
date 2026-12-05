@@ -13,9 +13,10 @@ SQL/JSON paths.
 Their arguments aren't only values, so they have the syntax of the SQL
 standard rather than the usual syntax of a function. The order of the members
 of an object is implementation-dependent, so ``JSON``, ``JSON_EXISTS``,
-``JSON_QUERY`` and ``JSON_VALUE`` are ``NOT DETERMINISTIC`` and can't be in a
-``CHECK`` constraint or a generated column. The constructors (``JSON_ARRAY``,
-``JSON_ARRAYAGG`` and ``JSON_OBJECT``) are deterministic.
+``JSON_QUERY``, ``JSON_SERIALIZE`` and ``JSON_VALUE`` are ``NOT DETERMINISTIC``
+and can't be in a ``CHECK`` constraint or a generated column. The constructors
+(``JSON_ARRAY``, ``JSON_ARRAYAGG``, ``JSON_OBJECT`` and ``JSON_SCALAR``) are
+deterministic.
 
 JSON
 ^^^^
@@ -279,6 +280,88 @@ gives the values of its variables. See :doc:`json` for the paths.
   - SQLite: ``json_extract(j, path)`` or ``j -> path``.
   - SQL Server: ``JSON_QUERY``, without ``RETURNING`` or ``PASSING``.
   - Oracle: ``JSON_QUERY``.
+
+JSON_SCALAR
+^^^^^^^^^^^
+
+.. code-block:: sql
+
+   JSON_SCALAR(value) JSON
+
+   value: a character string, number, BOOLEAN or datetime
+
+Makes a ``JSON`` that is one scalar. A character string is a JSON string, and
+isn't parsed as JSON text (use ``JSON`` for that). A number keeps its digits
+and its scale, and a ``REAL``, a ``DOUBLE PRECISION`` or a number with an
+exponent is approximate. A datetime is a string with its ISO 8601 value, as in
+``JSON_ARRAY``. ``JSON_SCALAR(NULL)`` is ``NULL``, not the JSON ``null``.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_SCALAR('[1]');
+  -- COL1: "[1]"
+
+  VALUES JSON_SCALAR(1.50);
+  -- COL1: 1.50
+
+  VALUES JSON_SCALAR(DATE '2024-02-29');
+  -- COL1: "2024-02-29"
+
+**Compatibility**
+
+- **SQL standard:** T801 (JSON data type). The standard says that a datetime
+  is an SQL/JSON datetime, not a string.
+- **Other databases:**
+
+  - PostgreSQL: ``JSON_SCALAR`` (PostgreSQL 16) or ``to_jsonb``.
+  - MySQL: ``CAST(value AS JSON)`` for a number, or ``JSON_QUOTE`` for a
+    string.
+  - SQLite: ``json_quote``.
+  - SQL Server: not supported.
+  - Oracle: ``JSON_SCALAR`` (Oracle 21c).
+
+JSON_SERIALIZE
+^^^^^^^^^^^^^^
+
+.. code-block:: sql
+
+   JSON_SERIALIZE(value JSON) CHARACTER VARYING(10485760)
+   JSON_SERIALIZE(value JSON RETURNING type [FORMAT JSON]) type
+
+   type: a character string type
+
+The JSON text of a ``JSON``, without any white space. The members of an object
+are in the order of the text that made them. ``RETURNING`` is the character
+string type of the text. Text that is longer than this type is a ``22001``
+error. ``JSON_SERIALIZE(NULL)`` is ``NULL``, but the JSON ``null`` is the text
+``null``.
+
+The value must be a ``JSON``. A binary string can't be the result yet.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES JSON_SERIALIZE(JSON(' { "a" : [1, 1.50] } '));
+  -- COL1: {"a":[1,1.50]}
+
+  VALUES JSON_SERIALIZE(JSON('[1, 2, 3]') RETURNING VARCHAR(6));
+  -- error 22001: string data right truncation for CHARACTER VARYING(6)
+
+**Compatibility**
+
+- **SQL standard:** T801 (JSON data type). The result is JSON text, which is
+  T803, and an explicit ``FORMAT JSON`` is T851.
+- **Other databases:**
+
+  - PostgreSQL: ``JSON_SERIALIZE`` (PostgreSQL 17) or ``j::text``.
+  - MySQL: ``CAST(j AS CHAR)``.
+  - SQLite: ``json(j)``.
+  - SQL Server: a JSON is already text in an ``NVARCHAR``. SQL Server 2025
+    casts its ``json`` type to ``NVARCHAR``.
+  - Oracle: ``JSON_SERIALIZE`` (Oracle 19c).
 
 JSON_TABLE
 ^^^^^^^^^^

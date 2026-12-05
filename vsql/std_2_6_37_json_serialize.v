@@ -1,0 +1,99 @@
+module vsql
+
+// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>
+//
+// This file contains JSON_SERIALIZE, which converts a JSON value to its JSON
+// text, such as JSON_SERIALIZE(j RETURNING VARCHAR(100)).
+//
+// The value is a <JSON value expression>, which must be a JSON. A <JSON typed
+// value function> (JSON(text) or JSON_SCALAR) is one of these.
+//
+// ISO/IEC 9075-2:2023, 6.38, <JSON value expression>
+// ISO/IEC 9075-2:2023, 6.39, <JSON typed value function>
+
+// JsonSerialize is "JSON_SERIALIZE ( <JSON value expression> [ <JSON output
+// clause> ] )".
+struct JsonSerialize {
+	e         &ValueExpression
+	returning ?JsonOutputClause
+}
+
+fn (e JsonSerialize) pstr(params map[string]Value) string {
+	mut s := 'JSON_SERIALIZE(${e.e.pstr(params)}'
+	if returning := e.returning {
+		s += returning.str()
+	}
+
+	return s + ')'
+}
+
+// compile checks that the value is a JSON, and that the result is a character
+// string. Without a RETURNING, the result is a character string, which is
+// implementation-defined. vsql uses VARCHAR(10485760). A dynamic parameter is
+// a JSON.
+//
+// vsql does not write JSON text to a binary string yet (#2126). Thus a binary
+// string is a 42804 error, as for the other JSON functions.
+//
+// The order of the members of an object in the text is
+// implementation-dependent, so JSON_SERIALIZE is possibly not deterministic.
+// Thus it cannot be in a CHECK constraint or a generation expression.
+//
+// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, Syntax Rules, 1, 2, 3 and 4
+// ISO/IEC 9075-2:2023, 6.38, <JSON value expression>, Syntax Rules, 1 and 2
+// ISO/IEC 9075-2:2023, 9.43, Serializing an SQL/JSON item, Syntax Rules, 1 and 2.a
+// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.v
+fn (e JsonSerialize) compile(mut c Compiler) !CompileResult {
+	compiled := c.with_type(e.e.compile(mut c)!, json_type)
+	if !compiled.null_parameter && compiled.typ.typ != .is_json {
+		return sqlstate_42804('in JSON_SERIALIZE', 'JSON', compiled.typ.str())
+	}
+	to := if returning := e.returning { returning.typ } else { json_value_type }
+	if !to.typ.is_string() {
+		return sqlstate_42804('in RETURNING', 'character string', to.str())
+	}
+	c.check_deterministic('JSON_SERIALIZE')!
+
+	return CompileResult{
+		run:          fn [compiled, to] (mut conn Connection, data Row, params map[string]Value) !Value {
+			value := compiled.run(mut conn, data, params)!
+
+			// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, General Rules, 1 and 2
+			if value.is_null {
+				return Value{
+					typ:     to
+					is_null: true
+				}
+			}
+
+			// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, General Rules, 3
+			return json_text_value(mut conn, serialize_json(value.string_value()), to)!
+		}
+		typ:          to
+		contains_agg: compiled.contains_agg
+	}
+}
+
+// json_serialize is a <JSON serialize>. It is flagged with T801. The result
+// is always a character string, so it is also flagged with T803, as the
+// constructors are without a RETURNING. A FORMAT JSON is flagged with T851.
+//
+// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, Conformance Rules, 1 and 2
+// ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Conformance Rules, 2
+fn (mut p Parser) json_serialize() !JsonSerialize {
+	p.expect(token_json_serialize)!
+	p.flag('T801')
+	p.expect(token_operator_left_paren)!
+	e := p.value_expression()!
+	mut returning := ?JsonOutputClause(none)
+	if p.peek() == token_returning {
+		r := p.json_output_clause()!
+		p.flag_if(r.format, 'T851')
+		returning = r
+	} else {
+		p.flag('T803')
+	}
+	p.expect(token_operator_right_paren)!
+
+	return JsonSerialize{new_ref[ValueExpression](e), returning}
+}

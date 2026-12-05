@@ -724,7 +724,9 @@ fn (mut o JsonTableOperation) column_value(column CompiledJsonTableColumn, j int
 	}
 
 	env := JsonPathEnv{
-		root: item
+		root:  item
+		conn:  o.conn
+		state: &JsonPathState{}
 	}
 	if column.kind == .regular {
 		seq := column.path.eval(env) or {

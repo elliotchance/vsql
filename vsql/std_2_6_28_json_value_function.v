@@ -69,7 +69,7 @@ fn (e JsonValueFunction) compile(mut c Compiler) !CompileResult {
 
 			// - GR 3 to 6. An error of the path or of the cast is the result
 			// of the ON ERROR behavior.
-			seq := eval_json_path(e.common.path, input) or {
+			seq := eval_json_path(mut conn, e.common.path, input) or {
 				return on_error.result(mut conn, data, params, to, err)!
 			}
 			return cast_json_sequence(mut conn, data, params, seq, on_empty, to) or {

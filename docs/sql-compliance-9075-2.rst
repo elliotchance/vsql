@@ -1620,7 +1620,7 @@ Optional Features
    * - ❌ **T822**
      - **SQL/JSON: IS JSON WITH UNIQUE KEYS predicate**
 
-   * - ⭕ **T823**
+   * - ✅ **T823**
      - **SQL/JSON: PASSING clause**
 
    * - ❌ **T824**
@@ -1647,7 +1647,7 @@ Optional Features
    * - ✅ **T831**
      - **SQL/JSON path language: strict mode**
 
-   * - ❌ **T832**
+   * - ✅ **T832**
      - **SQL/JSON path language: item method**
 
    * - ✅ **T833**

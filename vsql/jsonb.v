@@ -70,6 +70,16 @@ const jsonb_array = u8(36)
 //   the octets of the key in UTF-8, then the value as a node.
 const jsonb_object = u8(37)
 
+// jsonb_datetime is an SQL/JSON datetime, such as the result of the item
+// method datetime(). It is only in an SQL/JSON sequence while vsql evaluates a
+// path. It is never in a JSON value or in an array or object, so it is not in
+// the file. It is followed by:
+//
+// - The SQLType of the datetime, as one octet.
+// - The precision of the datetime, as one octet.
+// - The bytes of its Time (see Time.bytes).
+const jsonb_datetime = u8(38)
+
 // new_json_value is a JSON value with the encoding s (see jsonb.v).
 fn new_json_value(s string) Value {
 	return Value{
@@ -298,23 +308,34 @@ fn jsonb_is_object(node []u8) bool {
 	return node[0] in [jsonb_empty_object, jsonb_object]
 }
 
-// jsonb_values is the value of each member of the object node, in the order of
-// the text. Each value is a part of the node, not a copy.
-fn jsonb_values(node []u8) [][]u8 {
+// jsonb_text_members is each member of the object node, in the order of the
+// text (see jsonb_members for the members sorted by key). Each value is a part
+// of the node, not a copy.
+fn jsonb_text_members(node []u8) []JsonbMember {
 	if node[0] == jsonb_empty_object {
 		return []
 	}
 
 	count := jsonb_u32(node, 5)
 	mut at := 9 + 4 * count
-	mut values := [][]u8{cap: count}
+	mut members := []JsonbMember{cap: count}
 	for _ in 0 .. count {
-		value := at + 4 + jsonb_u32(node, at)
+		key := jsonb_key(node, at)
+		value := at + 4 + key.len
 		at = value + jsonb_node_size(node, value)
-		values << node[value..at]
+		members << JsonbMember{key, node[value..at]}
 	}
 
-	return values
+	return members
+}
+
+// jsonb_datetime_node is the node of the SQL/JSON datetime with the value of
+// v, which is a DATE, TIME or TIMESTAMP that is not NULL.
+fn jsonb_datetime_node(v Value) []u8 {
+	mut node := [jsonb_datetime, u8(v.typ.typ), u8(v.typ.size)]
+	node << v.time_value().bytes()
+
+	return node
 }
 
 // jsonb_member is the value of the member of the object node with the key. If
@@ -382,7 +403,8 @@ fn jsonb_key(node []u8, at int) string {
 
 // jsonb_scalar_value is the SQL value of the scalar node, which is not the
 // SQL/JSON null. A number is a NUMERIC (also an integer, which is an exact
-// number with a scale of 0) or a DOUBLE PRECISION.
+// number with a scale of 0) or a DOUBLE PRECISION. A datetime is a DATE, TIME
+// or TIMESTAMP.
 fn jsonb_scalar_value(node []u8) Value {
 	if node[0] >= jsonb_small_integer && node[0] <= jsonb_small_integer + 9 {
 		return new_numeric_value((node[0] - jsonb_small_integer).str())
@@ -400,6 +422,18 @@ fn jsonb_scalar_value(node []u8) Value {
 		}
 		jsonb_exact {
 			new_numeric_value(node[5..].bytestr())
+		}
+		jsonb_datetime {
+			typ := Type{
+				typ:  unsafe { SQLType(node[1]) }
+				size: node[2]
+			}
+			Value{
+				typ: typ
+				v:   InternalValue{
+					time_value: box_time(new_time_from_bytes(typ, node[3..]))
+				}
+			}
 		}
 		else {
 			// An empty string, or a string.

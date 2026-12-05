@@ -62,6 +62,16 @@ fn (b JsonQueryBehavior) result(error IError) !Value {
 	]))
 }
 
+// check_no_json_datetime is an error if the sequence has an SQL/JSON datetime.
+// The standard permits a datetime in a JSON value. vsql cannot keep one in a
+// JSON value yet, so it is an error. The error is 22032 (invalid JSON text),
+// which is also the error when a datetime is serialized (see 9.43).
+fn check_no_json_datetime(seq [][]u8) ! {
+	if seq.any(it[0] == jsonb_datetime) {
+		return sqlstate_22032('an SQL/JSON datetime cannot be in JSON')
+	}
+}
+
 // json_sequence_item is the JSON value of the SQL/JSON sequence. The wrapper
 // can put the items in an array. An empty sequence is the result of the ON
 // EMPTY behavior, so it is never put in an array. Its error is 22035 (no
@@ -70,6 +80,8 @@ fn (b JsonQueryBehavior) result(error IError) !Value {
 //
 // ISO/IEC 9075-2:2023, 9.44, Converting an SQL/JSON sequence to an SQL/JSON item, General Rules, 3, 4 and 5.a
 fn json_sequence_item(seq [][]u8, wrapper JsonWrapper, on_empty JsonQueryBehavior) !Value {
+	check_no_json_datetime(seq)!
+
 	// - GR 4.a. WITH CONDITIONAL ARRAY does not put one item in an array, even
 	// when it is a scalar.
 	wrap := seq.len > 0 && match wrapper {

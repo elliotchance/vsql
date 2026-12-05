@@ -58,13 +58,14 @@ VALUES JSON_VALUE(JSON('[{"e": 2}, 3, {"e": 4}]'), 'lax $.e' ERROR ON ERROR);
 VALUES (JSON_VALUE(JSON('{"m": 1, "c": 2, "x": 3, "m": 4}'), 'lax $.m'), JSON_EXISTS(JSON('{"m": 1}'), 'lax $.a'), JSON_EXISTS(JSON('{"m": 1}'), 'lax $.z'), JSON_EXISTS(JSON('{"m": 1}'), 'lax $.n'));
 -- COL1: 4 COL2: FALSE COL3: FALSE COL4: FALSE
 
--- # A key can't start with "$", and must be a name or a string. vsql doesn't
--- # support item methods (Feature T832) yet.
+-- # A key can't start with "$", and must be a name or a string. A name
+-- # followed by "(" is an item method, so a key with the name of an item
+-- # method is still a key without "(".
 VALUES JSON_VALUE(JSON('1'), 'lax $.$a');
 -- error 42601: syntax error: unexpected "$a" at position 7 of SQL/JSON path
 
-VALUES JSON_VALUE(JSON('1'), 'lax $.size()');
--- error 42601: syntax error: unexpected "(" at position 11 of SQL/JSON path
+VALUES (JSON_VALUE(JSON('{"size": 3}'), 'lax $.size'), JSON_VALUE(JSON('{"size": 3}'), 'lax $."size"'));
+-- COL1: 3 COL2: 3
 
 -- # An array accessor has a subscript, or a range of subscripts with "to"
 -- # (General Rules, 11.g.ii.3). Subscripts start at 0, and "last" is the last
@@ -410,3 +411,154 @@ VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (@ > 1');
 
 VALUES JSON_EXISTS(JSON('1'), 'lax $ ? (@ = 1)');
 -- error 42601: syntax error: unexpected "=" at position 12 of SQL/JSON path
+
+-- # An item method needs Feature T832 (General Rules, 11.g.ii.6). In lax mode,
+-- # an array is unwrapped, except by type() and size().
+/* flags */
+VALUES JSON_VALUE(JSON('[1, 2]'), 'lax $.size()');
+-- #flags F641, F661, T801, T821, T832
+-- COL1: 2
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.foo()');
+-- error 42601: syntax error: unknown item method foo() at position 7 of SQL/JSON path
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.size(1)');
+-- error 42601: syntax error: unexpected "1" at position 12 of SQL/JSON path
+
+VALUES JSON_VALUE(JSON('1'), 'lax $.size(');
+-- error 42601: syntax error: unexpected end at position 12 of SQL/JSON path
+
+-- # type() is the type of each item.
+VALUES (JSON_QUERY(JSON('[null, true, 1, 1e0, "", "a", [], [1], {}, {"a": 1}]'), 'lax $[*].type()' WITH WRAPPER), JSON_VALUE(JSON('[1]'), 'lax $.type()'));
+-- COL1: ["null","boolean","number","number","string","string","array","array","object","object"] COL2: array
+
+-- # size() is the number of elements of an array. In lax mode, it's 1 for
+-- # another item. In strict mode, it's an error. The error is 22039 (SQL/JSON
+-- # array not found).
+VALUES (JSON_VALUE(JSON('[1, 2, 3]'), 'lax $.size()'), JSON_VALUE(JSON('[]'), 'strict $.size()'), JSON_VALUE(JSON('{"a": 1}'), 'lax $.size()'), JSON_QUERY(JSON('[[1, 2], 3]'), 'lax $[*].size()' WITH WRAPPER));
+-- COL1: 3 COL2: 0 COL3: 1 COL4: [2,1]
+
+VALUES JSON_VALUE(JSON('5'), 'strict $.size()' ERROR ON ERROR);
+-- error 22039: SQL/JSON array not found
+
+-- # double() casts a number or a string to DOUBLE PRECISION. Another item is
+-- # an error. The error is 22036 (non-numeric SQL/JSON item). An error of the
+-- # cast is the error of the path.
+VALUES (JSON_VALUE(JSON('"1.5"'), 'lax $.double()'), JSON_VALUE(JSON('2'), 'lax $.double()'), JSON_VALUE(JSON('[1, "2"]'), 'lax $[1].double() * 2'), JSON_QUERY(JSON('[1, "2e0"]'), 'lax $.double()' WITH WRAPPER));
+-- COL1: 1.5E0 COL2: 2.0E0 COL3: 4.0E0 COL4: [1.0e0,2.0e0]
+
+VALUES JSON_VALUE(JSON('true'), 'lax $.double()' ERROR ON ERROR);
+-- error 22036: non-numeric SQL/JSON item
+
+VALUES JSON_VALUE(JSON('[1]'), 'strict $.double()' ERROR ON ERROR);
+-- error 22036: non-numeric SQL/JSON item
+
+VALUES JSON_VALUE(JSON('"abc"'), 'lax $.double()' ERROR ON ERROR);
+-- error 22018: invalid character value for cast
+
+-- # ceiling(), floor() and abs() are the same as the SQL functions. The item
+-- # must be a number.
+VALUES (JSON_VALUE(JSON('1.5'), 'lax $.ceiling()'), JSON_VALUE(JSON('-1.5'), 'lax $.ceiling()'), JSON_VALUE(JSON('1.5'), 'lax $.floor()'), JSON_VALUE(JSON('-1.5'), 'lax $.floor()'), JSON_VALUE(JSON('-1.5'), 'lax $.abs()'), JSON_VALUE(JSON('2'), 'lax $.abs()'));
+-- COL1: 2 COL2: -1 COL3: 1 COL4: -2 COL5: 1.5 COL6: 2
+
+VALUES (JSON_VALUE(JSON('-1.5e0'), 'lax $.ceiling()'), JSON_VALUE(JSON('1.5e0'), 'lax $.floor()'), JSON_VALUE(JSON('-2e0'), 'lax $.abs()'), JSON_QUERY(JSON('[-1, 2]'), 'lax $.abs()' WITH WRAPPER));
+-- COL1: -1.0E0 COL2: 1.0E0 COL3: 2.0E0 COL4: [1,2]
+
+VALUES JSON_VALUE(JSON('"1"'), 'lax $.abs()' ERROR ON ERROR);
+-- error 22036: non-numeric SQL/JSON item
+
+VALUES JSON_VALUE(JSON('null'), 'lax $.floor()' ERROR ON ERROR);
+-- error 22036: non-numeric SQL/JSON item
+
+-- # datetime() converts a string to a datetime (General Rules,
+-- # 11.g.ii.6.C.VII). Without a template, the string must be a date, a time or
+-- # a timestamp, as in a literal. Its type is the type of that literal.
+VALUES JSON_QUERY(JSON('["2024-01-02", "12:00:00", "12:00:00+01:00", "2024-01-02 03:04:05", "2024-01-02 03:04:05.5-05:00"]'), 'lax $.datetime().type()' WITH WRAPPER);
+-- COL1: ["date","time without time zone","time with time zone","timestamp without time zone","timestamp with time zone"]
+
+VALUES (JSON_VALUE(JSON('"2024-01-02"'), 'lax $.datetime()' RETURNING DATE), JSON_VALUE(JSON('"2024-01-02"'), 'lax $.datetime()'), JSON_VALUE(JSON('"2024-01-02 03:04:05.5-05:00"'), 'lax $.datetime()' RETURNING TIMESTAMP(1) WITH TIME ZONE), JSON_VALUE(JSON('"12:00:00"'), 'lax $.datetime()' RETURNING TIME));
+-- COL1: 2024-01-02 COL2: DATE '2024-01-02' COL3: 2024-01-02T03:04:05.5-0500 COL4: 12:00:00
+
+-- # A string that isn't a datetime, or an item that isn't a string, is an
+-- # error. The error is 22031 (invalid argument for SQL/JSON datetime
+-- # function).
+VALUES JSON_VALUE(JSON('"2024-02-30"'), 'lax $.datetime()' ERROR ON ERROR);
+-- error 22031: invalid argument for SQL/JSON datetime function
+
+VALUES JSON_VALUE(JSON('"2024-01-02T03:04:05"'), 'lax $.datetime()' ERROR ON ERROR);
+-- error 22031: invalid argument for SQL/JSON datetime function
+
+VALUES JSON_VALUE(JSON('20240102'), 'lax $.datetime()' ERROR ON ERROR);
+-- error 22031: invalid argument for SQL/JSON datetime function
+
+-- # With a template, the string is converted like a CAST with a FORMAT. The
+-- # type is the implicit datetime type of the template (Syntax Rules, 10): a
+-- # TIMESTAMP if it has a date and a time, WITH TIME ZONE if it has a time
+-- # zone, and the precision is the number of digits of the fraction.
+VALUES (JSON_VALUE(JSON('"02/01/2024"'), 'lax $.datetime("DD/MM/YYYY")' RETURNING DATE), JSON_VALUE(JSON('"2024-01-02 03:04:05.123"'), 'lax $.datetime("YYYY-MM-DD HH24:MI:SS.FF3")' RETURNING TIMESTAMP(3)), JSON_VALUE(JSON('"03:04"'), 'lax $.datetime("HH24:MI").type()'), JSON_VALUE(JSON('"03:04 +05:30"'), 'lax $.datetime("HH24:MI TZH:TZM").type()'), JSON_VALUE(JSON('"2024 03 +05"'), 'lax $.datetime("YYYY HH24 TZH").type()'));
+-- COL1: 2024-01-02 COL2: 2024-01-02T03:04:05.123 COL3: time without time zone COL4: time with time zone COL5: timestamp with time zone
+
+/* flags */
+VALUES JSON_VALUE(JSON('"03:04 +05:30"'), 'lax $.datetime("HH24:MI TZH:TZM")' RETURNING TIME WITH TIME ZONE);
+-- #flags F411, F641, F661, T801, T821, T832
+-- COL1: 03:04:00+0530
+
+VALUES JSON_VALUE(JSON('"2024-01-02"'), 'lax $.datetime("DD/MM/YYYY")' ERROR ON ERROR);
+-- error 22031: invalid argument for SQL/JSON datetime function
+
+VALUES JSON_VALUE(JSON('"x"'), 'lax $.datetime("TZH:TZM")');
+-- error 42601: syntax error: invalid datetime template 'TZH:TZM': a template with a time zone must have a time
+
+VALUES JSON_VALUE(JSON('"x"'), 'lax $.datetime("-")');
+-- error 42601: syntax error: invalid datetime template '-': a template of datetime() must have a date or a time
+
+VALUES JSON_VALUE(JSON('"x"'), 'lax $.datetime("YYYY-MM-DD HH24:MI:SS.FF9")');
+-- error 42601: syntax error: TIMESTAMP(9): cannot have precision greater than 6
+
+-- # Two datetimes can be compared if they have the same fields. Thus a DATE
+-- # can't be compared with a TIMESTAMP. A datetime with a time zone is
+-- # compared in UTC.
+VALUES (JSON_QUERY(JSON('["2024-01-02", "2023-05-06"]'), 'lax $[*] ? (@.datetime() > "2024-01-01".datetime())' WITH WRAPPER), JSON_EXISTS(JSON('"2024-01-02"'), 'lax $ ? ((@.datetime() == "2024-01-02 00:00:00".datetime()) is unknown)'), JSON_EXISTS(JSON('"12:00:00+01:00"'), 'lax $ ? (@.datetime() == "11:00:00+00:00".datetime())'), JSON_EXISTS(JSON('"2024-01-02"'), 'lax $ ? ((@.datetime() == "2024-01-02") is unknown)'));
+-- COL1: ["2024-01-02"] COL2: TRUE COL3: TRUE COL4: TRUE
+
+-- # A datetime in PASSING is an SQL/JSON datetime (General Rules, 11.b.i.2.A).
+-- # An interval is still cast to a character string.
+VALUES (JSON_VALUE(JSON('1'), 'lax $D.type()' PASSING DATE '2024-01-02' AS d), JSON_EXISTS(JSON('"2024-01-03"'), 'lax $ ? (@.datetime() > $D)' PASSING DATE '2024-01-02' AS d), JSON_VALUE(JSON('1'), 'lax $T' PASSING TIMESTAMP '2024-01-02 03:04:05' AS t RETURNING TIMESTAMP(0)), JSON_VALUE(JSON('1'), 'lax $I.type()' PASSING INTERVAL '1' DAY AS i));
+-- COL1: date COL2: TRUE COL3: 2024-01-02T03:04:05 COL4: string
+
+-- # A datetime can't be in a JSON, or be serialized as JSON text. The error is
+-- # 22032 (invalid JSON text). A datetime can't be cast to a type that isn't a
+-- # datetime or a character string.
+VALUES JSON_QUERY(JSON('"2024-01-02"'), 'lax $.datetime()' ERROR ON ERROR);
+-- error 22032: invalid JSON text: an SQL/JSON datetime cannot be in JSON
+
+VALUES JSON_QUERY(JSON('"2024-01-02"'), 'lax $.datetime()' WITH WRAPPER ERROR ON ERROR);
+-- error 22032: invalid JSON text: an SQL/JSON datetime cannot be in JSON
+
+VALUES JSON_QUERY(JSON('"2024-01-02"'), 'lax $.datetime()' RETURNING VARCHAR(20) ERROR ON ERROR);
+-- error 22032: invalid JSON text: an SQL/JSON datetime cannot be in JSON
+
+VALUES JSON_VALUE(JSON('"2024-01-02"'), 'lax $.datetime()' RETURNING INTEGER ERROR ON ERROR);
+-- error 2203G: SQL/JSON item cannot be cast to target type
+
+-- # keyvalue() is an object for each member of an object, with the key, the
+-- # value and an id of the object (General Rules, 11.g.ii.6.C.VIII). The
+-- # members are in the order of the text, and a key can be more than once.
+VALUES (JSON_QUERY(JSON('{"a": 1, "b": [2], "a": null}'), 'lax $.keyvalue()' WITH WRAPPER), JSON_QUERY(JSON('[{"x": 1}, {"y": 2}]'), 'lax $.keyvalue().key' WITH WRAPPER), JSON_EXISTS(JSON('{}'), 'lax $.keyvalue()'));
+-- COL1: [{"key":"a","value":1,"id":0},{"key":"b","value":[2],"id":0},{"key":"a","value":null,"id":0}] COL2: ["x","y"] COL3: FALSE
+
+-- # id is the position of the object in the context item. For an object in a
+-- # variable, it's 10000000000 times the position of the variable in PASSING,
+-- # plus the position in the variable. For an object that keyvalue() made,
+-- # it's after the ids of the variables.
+VALUES (JSON_QUERY(JSON('[{"x": 1}, {"y": 2}]'), 'lax $.keyvalue().id' WITH WRAPPER), JSON_QUERY(JSON('1'), 'lax $W.keyvalue().id' PASSING 1 AS v, JSON('{"c": {"d": 1}}') AS w WITH WRAPPER), JSON_QUERY(JSON('1'), 'lax $W.c.keyvalue().id' PASSING JSON('{"c": {"d": 1}}') AS w WITH WRAPPER), JSON_QUERY(JSON('[{"a": 1}, {"b": 2}]'), 'lax $.keyvalue().keyvalue().id' WITH WRAPPER));
+-- COL1: [17,36] COL2: [20000000000] COL3: [10000000018] COL4: [10000000000,10000000000,10000000000,10000000001,10000000001,10000000001]
+
+-- # keyvalue() of an item that isn't an object is an error. The error is 2203C
+-- # (SQL/JSON object not found).
+VALUES JSON_QUERY(JSON('[1]'), 'lax $.keyvalue()' ERROR ON ERROR);
+-- error 2203C: SQL/JSON object not found
+
+-- # The example of datetime() with a template and a variable in docs/json.rst.
+VALUES JSON_QUERY(JSON('["02/01/2024", "06/05/2023"]'), 'lax $[*] ? (@.datetime("DD/MM/YYYY") > $D)' PASSING DATE '2024-01-01' AS d WITH WRAPPER);
+-- COL1: ["02/01/2024"]

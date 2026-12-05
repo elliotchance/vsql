@@ -11,7 +11,7 @@ module vsql
 // handles with its ON ERROR.
 //
 // ISO/IEC 9075-2:2023, 9.47, Processing <JSON API common syntax>, General Rules, 2 and 3
-fn eval_json_path(path JsonPath, input JsonApiInput) ![][]u8 {
+fn eval_json_path(mut conn Connection, path JsonPath, input JsonApiInput) ![][]u8 {
 	if err := input.context_error {
 		return err
 	}
@@ -20,5 +20,7 @@ fn eval_json_path(path JsonPath, input JsonApiInput) ![][]u8 {
 		root:   jsonb_root(input.context.string_value())
 		vars:   input.vars
 		errors: input.errors
+		conn:   &conn
+		state:  &JsonPathState{}
 	})!
 }

@@ -628,7 +628,8 @@ Mode`_). The result of a path is a sequence of zero or more items. A path has:
 
 A key name has letters, digits, ``_`` and ``$`` (it can't start with ``$``).
 Other keys must be in quotes. A path that isn't valid is a ``42601`` error.
-vsql doesn't support item methods (such as ``.size()``, Feature T832) yet.
+An item method (see `Item Methods`_) is a name followed by ``(``, so ``.size``
+is still the key ``size``.
 
 Strict Mode
 ^^^^^^^^^^^
@@ -726,6 +727,70 @@ true:
 
 vsql doesn't support ``like_regex`` (Feature T837) yet.
 
+Item Methods
+^^^^^^^^^^^^
+
+An item method (Feature T832) is after ``.``, and changes each item:
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('[[1, 2], -3]'), 'lax $[*].size()' WITH WRAPPER);
+  -- COL1: [2,1]
+
+.. list-table::
+  :header-rows: 1
+
+  * - Method
+    - Result
+
+  * - ``type()``
+    - The type of the item, as a string: ``"null"``, ``"boolean"``,
+      ``"number"``, ``"string"``, ``"array"``, ``"object"``, ``"date"``,
+      ``"time without time zone"``, ``"time with time zone"``,
+      ``"timestamp without time zone"`` or ``"timestamp with time zone"``.
+
+  * - ``size()``
+    - The number of elements of an array. In ``lax`` mode, another item is
+      ``1``. In ``strict`` mode, it's a ``22039`` error.
+
+  * - ``double()``
+    - A number or a string, cast to ``DOUBLE PRECISION``.
+
+  * - ``ceiling()``, ``floor()`` and ``abs()``
+    - The same as the SQL functions, for a number.
+
+  * - ``datetime()`` and ``datetime("template")``
+    - A string, as a datetime (see below).
+
+  * - ``keyvalue()``
+    - An object for each member of an object, such as
+      ``{"key": "a", "value": 1, "id": 0}``.
+
+In ``lax`` mode, an array is replaced by its elements, except for ``type()``
+and ``size()``. A method of numbers on an item that isn't a number (or a
+string, for ``double()``) is a ``22036`` error, and ``keyvalue()`` of an item
+that isn't an object is a ``2203C`` error.
+
+``datetime()`` without a template converts a string with the format of a
+``DATE``, ``TIME`` or ``TIMESTAMP`` literal, with or without a time zone. A
+template has the format of ``CAST ... FORMAT`` (see :doc:`dates-times`),
+and its fields give the type. A string that can't be converted is a ``22031``
+error. Datetimes can be compared with each other, and with ``PASSING`` values:
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('["02/01/2024", "06/05/2023"]'), 'lax $[*] ? (@.datetime("DD/MM/YYYY") > $D)' PASSING DATE '2024-01-01' AS d WITH WRAPPER);
+  -- COL1: ["02/01/2024"]
+
+A datetime can be a result of ``JSON_VALUE``. JSON doesn't have datetimes, so
+a datetime in the result of ``JSON_QUERY`` is a ``22032`` error.
+
+The members of ``keyvalue()`` are in the order of the text, and a key can be
+more than once. ``id`` is the same for the members of one object. It's the
+position of the object in the context item. For an object in a variable, it's
+10000000000 times the position of the variable in ``PASSING``, plus its
+position in the variable.
+
 Variables
 ^^^^^^^^^
 
@@ -743,8 +808,9 @@ variable ``$i``. A variable that isn't in ``PASSING`` is a ``42601`` error.
 
 A ``JSON`` value is that JSON, and a ``NULL`` ``JSON`` is an empty sequence. A
 character string, number or ``BOOLEAN`` is a scalar with the same value, and
-another ``NULL`` is the JSON ``null``. Other values, including datetimes and
-intervals, are cast to a character string. A binary string can't be a variable.
+another ``NULL`` is the JSON ``null``. A ``DATE``, ``TIME`` or ``TIMESTAMP`` is
+a datetime (see `Item Methods`_). Other values, including intervals, are cast
+to a character string. A binary string can't be a variable.
 
 A character string with ``FORMAT JSON`` after it is JSON text, which is parsed
 (see `JSON Text Arguments`_). A ``NULL`` with ``FORMAT JSON`` is an empty

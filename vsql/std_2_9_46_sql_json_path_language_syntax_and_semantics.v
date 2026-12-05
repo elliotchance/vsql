@@ -24,11 +24,13 @@ import math.big
 // - A filter expression (?(@.price > 10), Feature T835). Its predicate can use
 //   exists, the comparison operators, starts with (Feature T836), is unknown,
 //   !, && and ||.
+// - The item methods type(), size(), double(), ceiling(), floor(), abs(),
+//   datetime() and keyvalue() (Feature T832).
 // - The arithmetic operators (+, -, *, / and %), and parentheses.
 //
 // vsql does not support these yet:
 //
-// - Item methods (Feature T832).
+// - The other item methods (Features T865 to T878).
 // - The like_regex predicate (Feature T837).
 //
 // The concepts are in:
@@ -48,6 +50,7 @@ enum JsonPathOp {
 	subscript       // args[0][args[1], ...], where each args[i] is a range
 	range           // args[0], or args[0] to args[1], in a subscript list
 	filter          // args[0] ? (args[1])
+	method          // args[0].key(), an item method
 	plus            // +args[0]
 	minus           // -args[0]
 	add             // args[0] + args[1]
@@ -65,12 +68,15 @@ enum JsonPathOp {
 	or          // args[0] || args[1]
 }
 
-// JsonPathNode is a <JSON path wff>, or a part of one.
+// JsonPathNode is a <JSON path wff>, or a part of one. template is the
+// template of datetime(), and to is its implicit datetime type.
 struct JsonPathNode {
-	op   JsonPathOp
-	node []u8   // the node of a literal
-	key  string // the key of a member accessor, the name of a variable, or a comparison operator
-	args []JsonPathNode
+	template ?DatetimeTemplate
+	to       Type
+	op       JsonPathOp
+	node     []u8   // the node of a literal
+	key      string // the key of a member accessor, the name of a variable, or a comparison operator
+	args     []JsonPathNode
 }
 
 // JsonPath is a <JSON path expression>. text is the path as it was written.
@@ -260,6 +266,10 @@ fn (mut p JsonPathParser) accessor() !JsonPathNode {
 				continue
 			}
 			token := p.peek()
+			if token.kind == .name && p.next_is('(') {
+				e = p.item_method(e)!
+				continue
+			}
 			if (token.kind == .name && !token.text.starts_with('$')) || token.kind == .string {
 				p.pos++
 				e = JsonPathNode{
@@ -297,6 +307,77 @@ fn (mut p JsonPathParser) accessor() !JsonPathNode {
 			args: args
 		}
 	}
+}
+
+// next_is is true if the token after the next token is the punctuator c.
+fn (p JsonPathParser) next_is(c string) bool {
+	next := p.tokens[p.pos + 1] or { return false }
+	return next.kind == .punctuator && next.text == c
+}
+
+// json_path_methods is the item methods that vsql supports.
+const json_path_methods = ['type', 'size', 'double', 'ceiling', 'floor', 'abs', 'datetime', 'keyvalue']
+
+// item_method is a <JSON item method> after base, such as size(). It needs
+// Feature T832. datetime() can have a template, which is a <datetime template>
+// (Syntax Rules, 10). Its features are also the features of the path.
+fn (mut p JsonPathParser) item_method(base JsonPathNode) !JsonPathNode {
+	token := p.peek()
+	if token.text !in json_path_methods {
+		return json_path_error('unknown item method ${token.text}()', token.pos)
+	}
+	p.pos += 2
+	p.feature('T832')
+
+	mut template := ?DatetimeTemplate(none)
+	mut to := Type{}
+	if token.text == 'datetime' && p.peek().kind == .string {
+		t := parse_datetime_template(p.peek().text)!
+		p.pos++
+		to = json_datetime_type(t)!
+		for feature in t.features() {
+			p.feature(feature)
+		}
+		template = t
+	}
+	p.expect(')')!
+
+	return JsonPathNode{
+		op:       .method
+		key:      token.text
+		args:     [base]
+		template: template
+		to:       to
+	}
+}
+
+// json_datetime_type is the implicit datetime type of the template of
+// datetime(). A template with a date and a time is a TIMESTAMP. A template with
+// a time zone is WITH TIME ZONE, and must have a time. The precision is the
+// number of digits of the fraction.
+//
+// ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 10.a to 10.f
+fn json_datetime_type(t DatetimeTemplate) !Type {
+	dated := t.parts.any(it.kind in [.year, .rounded_year, .month, .day_of_month, .day_of_year])
+	timed := t.parts.any(it.kind in [.hour_12, .hour_24, .minute, .second_of_minute, .second_of_day,
+		.fraction, .am_pm])
+	zoned := t.parts.any(it.kind in [.time_zone_hour, .time_zone_minute])
+	if zoned && !timed {
+		return template_error(t.text, 'a template with a time zone must have a time')
+	}
+	if !dated && !timed {
+		return template_error(t.text, 'a template of datetime() must have a date or a time')
+	}
+
+	precision := t.fractional_precision().str()
+	if dated && timed {
+		return parse_timestamp_prec_tz_type(precision, zoned)!
+	}
+	if timed {
+		return parse_time_prec_tz_type(precision, zoned)!
+	}
+
+	return new_type('DATE', 0, 0)
 }
 
 // range is a <JSON subscript>: a wff, or a wff to a wff.
@@ -559,17 +640,32 @@ fn json_path_literal(node []u8) JsonPathNode {
 	}
 }
 
-// JsonPathEnv is the values that a path can use. root is the node of the
-// context item. vars is the SQL/JSON sequence of each variable of the PASSING
-// clause, by its name. errors is the error of each variable that does not have
-// a sequence (see JsonApiInput). strict is true in strict mode. current is the
-// node of @, the item that the innermost filter tests.
+// JsonPathEnv is the values that a path can use:
+//
+// - root is the node of the context item.
+// - vars is the SQL/JSON sequence of each variable of the PASSING clause, by
+//   its name.
+// - errors is the error of each variable that does not have a sequence (see
+//   JsonApiInput).
+// - strict is true in strict mode.
+// - current is the node of @, the item that the innermost filter tests.
+// - conn is the connection, for a cast and the time zone of the session.
+// - state is the state of the evaluation, which keyvalue() changes.
 struct JsonPathEnv {
 	root    []u8
 	vars    map[string][][]u8
 	errors  map[string]IError
 	strict  bool
 	current []u8
+	conn    &Connection    = unsafe { nil }
+	state   &JsonPathState = unsafe { nil }
+}
+
+// JsonPathState is the state of the evaluation of a path. objects is the number
+// of objects that keyvalue() made.
+struct JsonPathState {
+mut:
+	objects i64
 }
 
 // eval is the SQL/JSON sequence of the path for the values of env.
@@ -637,7 +733,7 @@ fn (n JsonPathNode) eval(env JsonPathEnv, last int) ![][]u8 {
 					}
 					continue
 				}
-				seq << jsonb_values(item)
+				seq << jsonb_text_members(item).map(it.value)
 			}
 			return seq
 		}
@@ -666,6 +762,9 @@ fn (n JsonPathNode) eval(env JsonPathEnv, last int) ![][]u8 {
 				}
 			}
 			return seq
+		}
+		.method {
+			return n.eval_method(env, last)!
 		}
 		.plus, .minus {
 			return n.eval_unary(env, last)!
@@ -833,6 +932,235 @@ fn (n JsonPathNode) eval_arithmetic(env JsonPathEnv, last int) ![][]u8 {
 	return [jsonb_number_node_of(z)!]
 }
 
+// eval_method is an item method. In lax mode, an array is unwrapped, except by
+// type() and size(). The result is the result of the method for each item, in
+// order.
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6
+fn (n JsonPathNode) eval_method(env JsonPathEnv, last int) ![][]u8 {
+	mut items := n.args[0].eval(env, last)!
+	if !env.strict && n.key !in ['type', 'size'] {
+		items = json_path_unwrap(items)
+	}
+
+	mut seq := [][]u8{cap: items.len}
+	for item in items {
+		match n.key {
+			'type' {
+				seq << json_path_string(json_item_type(item))
+			}
+			'size' {
+				seq << json_item_size(env, item)!
+			}
+			'double' {
+				seq << json_item_double(env, item)!
+			}
+			'ceiling', 'floor', 'abs' {
+				seq << json_item_number_function(n.key, item)!
+			}
+			'datetime' {
+				seq << n.json_item_datetime(env, item)!
+			}
+			else {
+				seq << json_item_keyvalue(env, item)!
+			}
+		}
+	}
+
+	return seq
+}
+
+// json_item_type is the result of type() for the item.
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6.C.I
+fn json_item_type(item []u8) string {
+	if jsonb_is_number(item) {
+		return 'number'
+	}
+
+	return match item[0] {
+		jsonb_null { 'null' }
+		jsonb_false, jsonb_true { 'boolean' }
+		jsonb_empty_string, jsonb_string { 'string' }
+		jsonb_empty_array, jsonb_array { 'array' }
+		jsonb_empty_object, jsonb_object { 'object' }
+		else { json_datetime_type_name(unsafe { SQLType(item[1]) }) }
+	}
+}
+
+// json_datetime_type_name is the result of type() for a datetime of the type.
+fn json_datetime_type_name(t SQLType) string {
+	return match t {
+		.is_date { 'date' }
+		.is_time_without_time_zone { 'time without time zone' }
+		.is_time_with_time_zone { 'time with time zone' }
+		.is_timestamp_without_time_zone { 'timestamp without time zone' }
+		else { 'timestamp with time zone' }
+	}
+}
+
+// json_item_size is the result of size() for the item: the number of elements
+// of an array, or 1 for another item in lax mode. In strict mode, an item that
+// is not an array is an error. The error is 22039 (SQL/JSON array not found).
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6.C.II
+fn json_item_size(env JsonPathEnv, item []u8) ![]u8 {
+	if jsonb_is_array(item) {
+		return jsonb_number_node(jsonb_elements(item).len.str(), true, false)!
+	}
+	if env.strict {
+		return sqlstate_22039()
+	}
+
+	return [jsonb_small_integer + 1]
+}
+
+// json_item_double is the result of double() for the item: a number or a
+// string cast to DOUBLE PRECISION. Another item is an error. The error is
+// 22036 (non-numeric SQL/JSON item). An error of the cast is the error of the
+// path.
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6.C.III
+fn json_item_double(env JsonPathEnv, item []u8) ![]u8 {
+	if json_path_scalar_kind(item) !in ['number', 'string'] {
+		return sqlstate_22036()
+	}
+
+	mut conn := unsafe { env.conn }
+	return jsonb_number_node_of(cast_specification(mut conn, jsonb_scalar_value(item),
+		new_type('DOUBLE PRECISION', 0, 0))!)!
+}
+
+// json_item_number_function is the result of ceiling(), floor() or abs() for
+// the item, which must be a number. It is the same as the SQL function. The
+// error is 22036 (non-numeric SQL/JSON item).
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6.C.IV, 11.g.ii.6.C.V and 11.g.ii.6.C.VI
+fn json_item_number_function(name string, item []u8) ![]u8 {
+	if !jsonb_is_number(item) {
+		return sqlstate_22036()
+	}
+
+	ctx := FunctionContext{
+		conn: unsafe { nil }
+	}
+	x := [jsonb_scalar_value(item)]
+	approximate := x[0].typ.typ == .is_double_precision
+	return jsonb_number_node_of(match name {
+		'ceiling' {
+			if approximate { func_ceil(ctx, x)! } else { func_ceil_numeric(ctx, x)! }
+		}
+		'floor' {
+			if approximate { func_floor(ctx, x)! } else { func_floor_numeric(ctx, x)! }
+		}
+		else {
+			if approximate { func_abs(ctx, x)! } else { func_abs_numeric(ctx, x)! }
+		}
+	})!
+}
+
+// json_item_datetime is the result of datetime() for the item, which must be a
+// string. The error is 22031 (invalid argument for SQL/JSON datetime
+// function).
+//
+// - With a template, the string is converted to the implicit datetime type of
+//   the template, like a CAST with a FORMAT. An error of the conversion is
+//   22031.
+// - Without a template, the string must be a date, a time or a timestamp, as
+//   in a literal (such as '2024-01-31' or '12:30:00+05:00'). The result has
+//   the type of that literal.
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6.C.VII
+fn (n JsonPathNode) json_item_datetime(env JsonPathEnv, item []u8) ![]u8 {
+	if json_path_scalar_kind(item) != 'string' {
+		return sqlstate_22031()
+	}
+
+	s := jsonb_scalar_value(item).string_value()
+	if template := n.template {
+		mut conn := unsafe { env.conn }
+		return jsonb_datetime_node(template.parse_datetime(mut conn, s, n.to) or {
+			return sqlstate_22031()
+		})
+	}
+
+	// - GR 11.g.ii.6.C.VII.1.c.i to 11.g.ii.6.C.VII.1.c.v
+	if v := new_date_value(s) {
+		return jsonb_datetime_node(v)
+	}
+	if v := new_time_value(s) {
+		return jsonb_datetime_node(v)
+	}
+	v := new_timestamp_value(s) or { return sqlstate_22031() }
+	return jsonb_datetime_node(v)
+}
+
+// json_item_keyvalue is the result of keyvalue() for the item, which must be an
+// object. The error is 2203C (SQL/JSON object not found). Each member is an
+// object with three members: key, value and id. id is the same for each member
+// of the object, and is different for each object. These are
+// implementation-defined or implementation-dependent:
+//
+// - The members are in the order of the text.
+// - Two members with the same key are not an error, and they are both in the
+//   result.
+// - id is the position of the object in the context item.
+// - For an object in a variable, id is i times 10000000000 plus the position
+//   of the object in the variable. i is the position of the variable in
+//   PASSING, from 1.
+// - For an object that keyvalue() made, id is the number of variables plus
+//   one, times 10000000000. Then the number of objects that keyvalue() made
+//   before it is added.
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6.C.VIII
+fn json_item_keyvalue(env JsonPathEnv, item []u8) ![][]u8 {
+	if !jsonb_is_object(item) {
+		return sqlstate_2203c()
+	}
+
+	id := jsonb_number_node(env.object_id(item).str(), true, false)!
+	mut seq := [][]u8{}
+	for member in jsonb_text_members(item) {
+		seq << jsonb_object_node([
+			JsonbMember{'key', json_path_string(member.key)},
+			JsonbMember{'value', member.value},
+			JsonbMember{'id', id},
+		])
+	}
+
+	return seq
+}
+
+// object_id is the id of the object for keyvalue() (see json_item_keyvalue).
+fn (env JsonPathEnv) object_id(item []u8) i64 {
+	if offset := json_path_offset(env.root, item) {
+		return offset
+	}
+	for i, name in env.vars.keys() {
+		for node in env.vars[name] {
+			if offset := json_path_offset(node, item) {
+				return (i + 1) * 10000000000 + offset
+			}
+		}
+	}
+
+	mut state := unsafe { env.state }
+	state.objects++
+	return (env.vars.len + 1) * 10000000000 + state.objects - 1
+}
+
+// json_path_offset is the position of the node item in the node container, if
+// item is a part of container.
+fn json_path_offset(container []u8, item []u8) ?i64 {
+	start := unsafe { u64(container.data) }
+	at := unsafe { u64(item.data) }
+	if at >= start && at < start + u64(container.len) {
+		return i64(at - start)
+	}
+
+	return none
+}
+
 // JsonPathTruth is the result of a predicate.
 enum JsonPathTruth {
 	is_false
@@ -919,7 +1247,7 @@ fn (n JsonPathNode) test_compare(env JsonPathEnv, last int) JsonPathTruth {
 	mut found := false
 	for x in a {
 		for y in b {
-			if result := json_path_compare(x, y, n.key) {
+			if result := json_path_compare(env.conn, x, y, n.key) {
 				found = found || result
 			} else {
 				err = true
@@ -932,14 +1260,17 @@ fn (n JsonPathNode) test_compare(env JsonPathEnv, last int) JsonPathTruth {
 
 // json_path_compare compares the items x and y with the operator op. The
 // result is true if the comparison is True. There is no result if the items
-// cannot be compared. The SQL/JSON null can be compared with any
-// item, and it is only equal to itself. Two scalars can be compared if they
-// are both numbers, both strings or both Booleans. Strings are compared by
-// their code points, which is the same as their octets in UTF-8.
+// cannot be compared.
+//
+// The SQL/JSON null can be compared with any item, and it is only equal to
+// itself. Two scalars can be compared if they are both numbers, both strings
+// or both Booleans. Strings are compared by their code points, which is the
+// same as their octets in UTF-8. Two datetimes can be compared if they have
+// the same fields, as in SQL. Thus a DATE cannot be compared with a TIMESTAMP.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 12.c.iii.2.D
 // ISO/IEC 9075-2:2023, 4.48.3, SQL/JSON data model
-fn json_path_compare(x []u8, y []u8, op string) ?bool {
+fn json_path_compare(conn &Connection, x []u8, y []u8, op string) ?bool {
 	x_null := x[0] == jsonb_null
 	y_null := y[0] == jsonb_null
 	if x_null || y_null {
@@ -960,7 +1291,8 @@ fn json_path_compare(x []u8, y []u8, op string) ?bool {
 	result := match kind {
 		'number' { json_path_compare_numbers(a, b) }
 		'boolean' { compare_booleans(a, b) }
-		else { compare_binary_strings(a.string_value(), b.string_value()) }
+		'string' { compare_binary_strings(a.string_value(), b.string_value()) }
+		else { compare_datetimes(conn, a, b) }
 	}
 
 	found := match op {
@@ -992,7 +1324,8 @@ fn json_path_compare_numbers(a Value, b Value) CompareResult {
 }
 
 // json_path_scalar_kind is "number", "string" or "boolean" for a scalar that
-// is not the SQL/JSON null, or "" for an array or an object.
+// is not the SQL/JSON null, or "" for an array or an object. It is "DATE",
+// "TIME" or "TIMESTAMP" for a datetime, which are the fields that it has.
 fn json_path_scalar_kind(node []u8) string {
 	if jsonb_is_number(node) {
 		return 'number'
@@ -1001,6 +1334,7 @@ fn json_path_scalar_kind(node []u8) string {
 	return match node[0] {
 		jsonb_false, jsonb_true { 'boolean' }
 		jsonb_empty_string, jsonb_string { 'string' }
+		jsonb_datetime { datetime_fields(unsafe { SQLType(node[1]) }) }
 		else { '' }
 	}
 }
@@ -1041,15 +1375,10 @@ fn (n JsonPathNode) test_starts_with(env JsonPathEnv, last int) JsonPathTruth {
 // - A character string with FORMAT JSON is JSON text, which is parsed.
 // - A NULL with FORMAT JSON is the empty sequence.
 // - Another NULL is the SQL/JSON null.
-// - A character string, a number or a BOOLEAN is the SQL/JSON scalar with the
-//   same value.
+// - A character string, a number, a BOOLEAN or a datetime is the SQL/JSON
+//   scalar with the same value.
 // - Another value is cast to a character string, which is
 //   implementation-defined. vsql uses VARCHAR(10485760).
-//
-// vsql does not have SQL/JSON items that are datetimes yet, so a datetime is
-// also cast to a character string. It gives the same results until vsql
-// supports the item methods (Feature T832) and the filter expressions (Feature
-// T835).
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.b
 fn json_path_variable(mut conn Connection, v Value, format bool) ![][]u8 {
@@ -1076,6 +1405,9 @@ fn json_path_variable(mut conn Connection, v Value, format bool) ![][]u8 {
 		}
 		.number {
 			return [json_path_number(mut conn, v)!]
+		}
+		.date, .time, .timestamp {
+			return [jsonb_datetime_node(v)]
 		}
 		else {
 			// - GR 11.b.i.2.B

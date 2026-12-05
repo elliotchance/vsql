@@ -57,7 +57,7 @@ fn (e JsonExistsPredicate) compile(mut c Compiler) !CompileResult {
 			}
 
 			// - GR 2 to 4
-			seq := eval_json_path(e.common.path, input) or {
+			seq := eval_json_path(mut conn, e.common.path, input) or {
 				return match e.on_error {
 					.is_false { new_boolean_value(false) }
 					.is_true { new_boolean_value(true) }

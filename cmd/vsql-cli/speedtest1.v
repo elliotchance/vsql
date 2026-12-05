@@ -35,7 +35,7 @@ fn (mut s Speedtest1) start() ! {
 	s.test_create_index()!
 	s.test_selects_between()!
 	s.test_refill()!
-	s.skip(200, 'VACUUM', 'no VACUUM')
+	s.test_vacuum()!
 	s.test_updates()!
 	s.test_deletes()!
 	s.test_joins()!
@@ -192,6 +192,13 @@ fn (mut s Speedtest1) test_refill() ! {
 	s.begin_test(190, 'DELETE and REFILL one table')
 	s.conn.query('DELETE FROM z2')!
 	s.conn.query('INSERT INTO z2 SELECT * FROM z1')!
+	s.end_test()
+}
+
+// 200: Pack the database file. VACUUM cannot be in a transaction.
+fn (mut s Speedtest1) test_vacuum() ! {
+	s.begin_test(200, 'VACUUM')
+	s.conn.query('VACUUM')!
 	s.end_test()
 }
 

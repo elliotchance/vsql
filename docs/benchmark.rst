@@ -318,7 +318,6 @@ have tables called ``Z1``, ``Z2``, ``T3``, ``T4``, ``T5`` or ``T6``.
 Some tests are skipped, and shown as skipped with the reason, because vsql
 doesn't have what they need yet:
 
-- 200: ``VACUUM``
 - 980: ``PRAGMA integrity_check``
 - 990: ``ANALYZE``
 

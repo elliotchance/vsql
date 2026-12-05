@@ -49,6 +49,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	}
 
 	mut plan := create_plan(stmt, params, mut conn)!
+	conn.set_last_explain(plan)
 	rows := current_rows(plan.execute([]Row{})!, stmt.current_of)
 
 	// An UPDATE of a view replaces the rows in its base table. Each column in
@@ -330,6 +331,7 @@ fn (stmt UpdateStatementSearched) explain(mut conn Connection, params map[string
 	}
 
 	mut plan := create_plan(stmt, params, mut conn)!
+	conn.set_last_explain(plan)
 
 	return plan.explain(elapsed_parse)
 }

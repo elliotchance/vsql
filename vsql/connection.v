@@ -767,8 +767,22 @@ fn (mut conn Connection) open_read_connection() ! {
 	}
 }
 
+// open_read_connection locks the file for a read. A read connection can be in a
+// connection that already has a lock on the file (for example, a function that
+// reads the indexes, in a statement). Then the connection keeps the lock that
+// it has, and only counts the new read connection (see file_locks). A second
+// lock on the same file is not safe:
+//
+// - On Windows, the second lock replaces the first one, and the first one then
+//   stays locked until the process stops.
+// - flock() has only one lock for each open file. Thus, when the second read
+//   connection releases its lock, the first one has no lock.
 fn (mut conn CatalogConnection) open_read_connection() ! {
 	if conn.path == ':memory:' {
+		return
+	}
+	if conn.storage.file_locks > 0 {
+		conn.storage.file_locks++
 		return
 	}
 
@@ -1015,6 +1029,12 @@ fn (mut conn Connection) release_read_connection() {
 
 fn (mut conn CatalogConnection) release_read_connection() {
 	if conn.path == ':memory:' {
+		return
+	}
+	// A read connection in a different read or write connection only counted
+	// itself (see open_read_connection).
+	if conn.storage.file_locks > 1 {
+		conn.storage.file_locks--
 		return
 	}
 

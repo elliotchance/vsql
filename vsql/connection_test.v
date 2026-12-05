@@ -1,6 +1,7 @@
 module vsql
 
 import os
+import os.filelock
 import sync
 import time
 
@@ -379,6 +380,60 @@ fn test_open_new_file_fails() ! {
 
 	mut db := open(file_name)!
 	db.query('CREATE TABLE t (x INT)')!
+	db.close()
+	os.rm(file_name)!
+}
+
+// data_file_locked returns true if a lock is on the database file at path. It
+// tries to get an exclusive lock through a different open file, which fails if
+// a connection has a lock.
+fn data_file_locked(path string) !bool {
+	$if windows {
+		mut l := filelock.new_file('${path}.lock', mode: .exclusive)
+		if l.try_acquire() {
+			l.release()
+			return false
+		}
+		return true
+	} $else {
+		mut f := os.open(path)!
+		defer {
+			f.close()
+		}
+		if C.flock(f.fd, C.LOCK_EX | C.LOCK_NB) == 0 {
+			C.flock(f.fd, C.LOCK_UN)
+			return false
+		}
+		return true
+	}
+}
+
+// A read connection in a read connection keeps the lock of the first one. The
+// file is locked until the first one releases its lock.
+fn test_nested_read_connection() ! {
+	file_name := 'test_nested_read_connection.vsql'
+	if os.exists(file_name) {
+		os.rm(file_name)!
+	}
+	mut db := open(file_name)!
+	db.query('CREATE TABLE t (x INT)')!
+	mut catalog := db.catalogs[db.current_catalog] or { return error('no catalog') }
+	assert !data_file_locked(file_name)!
+
+	catalog.open_read_connection()!
+	catalog.open_read_connection()!
+	assert catalog.storage.file_locks == 2
+	catalog.release_read_connection()
+	assert catalog.storage.file_locks == 1
+	assert data_file_locked(file_name)!
+	catalog.release_read_connection()
+	assert catalog.storage.file_locks == 0
+	assert !data_file_locked(file_name)!
+
+	// A different connection can write.
+	mut db2 := open(file_name)!
+	db2.query('INSERT INTO t (x) VALUES (1)')!
+	db2.close()
 	db.close()
 	os.rm(file_name)!
 }

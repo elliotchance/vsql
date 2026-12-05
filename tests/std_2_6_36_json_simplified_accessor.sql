@@ -137,3 +137,56 @@ VALUES ":memory:".vsql."GCD"(12, 8);
 -- # column reference (6.6, Syntax Rules, 5).
 SELECT a.b."c"."d"."e" FROM (VALUES 1) AS t (x);
 -- error 42601: syntax error: invalid column reference: A.B."c"."d"."e"
+
+-- # The wildcard member accessor (.*) is the value of each member of an
+-- # object. It needs Feature T862 (Conformance Rules, 4).
+/* flags */
+VALUES JSON('{"a": 1, "b": [2]}').*;
+-- #flags F641, F661, T801, T860, T862, T864
+-- COL1: [1,[2]]
+
+-- # The values are in an array, unless there is only one value (WITH
+-- # CONDITIONAL ARRAY WRAPPER). An empty object, or a
+-- # value that isn't an object, is NULL. In lax mode, it's also each member of
+-- # each object in an array.
+/* types */
+VALUES (JSON('{"a": 1}').*, JSON('{"a": {"b": 1}}').*, JSON('{}').*, JSON('1').*, JSON('[{"a": 1}, {"b": 2}]').*);
+-- COL1: 1 (JSON) COL2: {"b":1} (JSON) COL3: NULL (JSON) COL4: NULL (JSON) COL5: [1,2] (JSON)
+
+-- # It can be anywhere in a chain of accessors, and a space can come after
+-- # the period.
+VALUES (JSON('{"a": {"b": 1, "c": 2}}').*.*, JSON('{"a": [1, 2]}').*[1], JSON('{"a": {"b": 1}}').*."b", JSON('[{"a": 1}]')[*].*, JSON('{"a": 1}'). *);
+-- COL1: [1,2] COL2: 2 COL3: 1 COL4: 1 COL5: 1
+
+-- # It can come after a column, and after an identifier chain that is a
+-- # column and member accessors. In a select list, an identifier chain
+-- # followed by ".*" is all of the columns of a table (7.16, Syntax Rules, 9),
+-- # so the accessor must be in parentheses there.
+/* flags */
+CREATE TABLE t (j JSON);
+INSERT INTO t VALUES (JSON('{"a": {"b": 1, "c": 2}}'));
+SELECT (j.*), (t.j.*), (t.j."a".*), (t.j).* FROM t WHERE t.j."a".* IS NOT NULL;
+-- #flags T801
+-- msg: CREATE TABLE 1
+-- #flags T801
+-- msg: INSERT 1
+-- #flags T860, T862, T864
+-- COL1: {"b":1,"c":2} COL2: {"b":1,"c":2} COL3: [1,2] COL4: {"b":1,"c":2}
+
+CREATE TABLE t (j JSON);
+SELECT j.* FROM t;
+-- msg: CREATE TABLE 1
+-- error 42P01: no such table: ":memory:".PUBLIC.J
+
+CREATE SCHEMA s;
+CREATE TABLE s.t ("c" JSON);
+INSERT INTO s.t VALUES (JSON('{"a": 1, "b": 2}'));
+SELECT (s.t."c".*) FROM s.t;
+-- msg: CREATE SCHEMA 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- COL1: [1,2]
+
+/* extensions V001-01 */
+EXPLAIN VALUES JSON('{"a": [1]}').*[0];
+-- EXPLAIN: VALUES (COL1 JSON) = ROW(JSON('{"a": [1]}').*[0])

@@ -148,6 +148,12 @@ fn binary_integer_plus_integer(_ &Connection, a Value, b Value) !Value {
 }
 
 fn binary_bigint_plus_bigint(_ &Connection, a Value, b Value) !Value {
+	// Without an overflow, the sum is a 64-bit integer.
+	p, q := a.as_int(), b.as_int()
+	if (q >= 0 && p <= max_i64 - q) || (q < 0 && p >= min_i64 - q) {
+		return new_bigint_value(p + q)
+	}
+
 	x := big.integer_from_i64(a.as_int())
 	y := big.integer_from_i64(b.as_int())
 	z := x + y
@@ -167,6 +173,12 @@ fn binary_integer_minus_integer(_ &Connection, a Value, b Value) !Value {
 }
 
 fn binary_bigint_minus_bigint(_ &Connection, a Value, b Value) !Value {
+	// Without an overflow, the difference is a 64-bit integer.
+	p, q := a.as_int(), b.as_int()
+	if (q <= 0 && p <= max_i64 + q) || (q > 0 && p >= min_i64 + q) {
+		return new_bigint_value(p - q)
+	}
+
 	x := big.integer_from_i64(a.as_int())
 	y := big.integer_from_i64(b.as_int())
 	z := x - y
@@ -190,6 +202,12 @@ fn binary_integer_multiply_integer(_ &Connection, a Value, b Value) !Value {
 }
 
 fn binary_bigint_multiply_bigint(_ &Connection, a Value, b Value) !Value {
+	// Two numbers with at most 31 bits have a product that fits in 64 bits.
+	p, q := a.as_int(), b.as_int()
+	if p >= -2147483648 && p <= 2147483647 && q >= -2147483648 && q <= 2147483647 {
+		return new_bigint_value(p * q)
+	}
+
 	x := big.integer_from_i64(a.as_int())
 	y := big.integer_from_i64(b.as_int())
 	z := x * y

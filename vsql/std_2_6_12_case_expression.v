@@ -417,7 +417,7 @@ fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]CompileResult {
 		MatchPredicate {
 			[subquery_row_type(mut c, predicate.subquery)!]
 		}
-		NullPredicate, ExistsPredicate, UniquePredicate, JsonExistsPredicate {
+		NullPredicate, ExistsPredicate, UniquePredicate, JsonExistsPredicate, JsonPredicate {
 			[][]CompileResult{}
 		}
 	}
@@ -645,7 +645,10 @@ fn (mut p Parser) simple_when_clause() !CaseExpressionSimpleWhen {
 //
 // ISO/IEC 9075-2:2023, 6.12, <case expression>, Conformance Rules, 1
 fn (mut p Parser) when_operand() !CaseWhenOperand {
-	if p.at_predicate() {
+	// A <JSON predicate> cannot be a <when operand>.
+	//
+	// ISO/IEC 9075-2:2023, 6.12, <case expression>, Format
+	if p.at_predicate() && !p.at_json_predicate() {
 		p.flag('F262')
 		return CaseWhenOperand{
 			predicate: p.predicate_part_2(case_operand(), false)!

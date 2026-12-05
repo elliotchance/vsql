@@ -53,6 +53,26 @@ can't be stored in a ``JSON`` column, and it can't be cast to a ``JSON``. A
 ``JSON`` can only be cast to a ``JSON``, and can't be stored in any other kind
 of column (see :doc:`type-conversion`).
 
+IS JSON
+^^^^^^^
+
+``IS JSON`` is ``TRUE`` if a character string is valid JSON text, and ``FALSE``
+if it isn't (Feature T821). It's ``UNKNOWN`` for a ``NULL``. ``ARRAY``,
+``OBJECT`` or ``SCALAR`` after it also checks the kind of the value (``VALUE``
+is any kind, which is the default), and ``IS NOT JSON`` is the opposite:
+
+.. code-block:: sql
+
+  VALUES ('{"a": 1}' IS JSON, '{"a": 1,}' IS JSON, '[1, 2]' IS JSON OBJECT, '"a"' IS JSON SCALAR);
+  -- COL1: TRUE COL2: FALSE COL3: FALSE COL4: TRUE
+
+  VALUES '[1' IS NOT JSON;
+  -- COL1: TRUE
+
+It's ``FALSE`` for text that can't be parsed for any reason, such as arrays
+nested more than 1000 deep. A ``JSON`` is always ``TRUE``, unless it's
+``NULL``. ``FORMAT JSON`` can be before ``IS``, which changes nothing.
+
 Numbers
 ^^^^^^^
 

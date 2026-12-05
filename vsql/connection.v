@@ -368,7 +368,7 @@ fn create_database(path string, catalog_name string, options ConnectionOptions, 
 	mut conn := open_connection(path, catalog_name, options, session)!
 
 	// The file is kept, but the connection must release its session lock.
-	conn.query('CREATE SCHEMA public') or {
+	conn.create_public_schema('public') or {
 		conn.close()
 		return err
 	}
@@ -377,6 +377,32 @@ fn create_database(path string, catalog_name string, options ConnectionOptions, 
 	}
 
 	return conn
+}
+
+// create_public_schema creates the PUBLIC schema of a new catalog. This is a
+// step of the open operation, not a statement of the connection. Thus, it is
+// always READ WRITE, also when the next SQL-transaction is READ ONLY (for
+// example, READ UNCOMMITTED). The characteristics of a SET TRANSACTION stay for
+// the next statement. In an active SQL-transaction, the statement does not
+// start an SQL-transaction, and vsql does not use these characteristics.
+// The characteristics of the current SQL-transaction (such as the isolation
+// level that transaction_isolation_level returns) also stay the same.
+fn (mut conn Connection) create_public_schema(schema_name string) ! {
+	next := conn.next_transaction
+	read_only := conn.read_only
+	isolation_level := conn.isolation_level
+	condition_area_limit := conn.condition_area_limit
+	conn.next_transaction = TransactionCharacteristics{
+		isolation_level: .serializable
+	}
+	defer {
+		conn.next_transaction = next
+		conn.read_only = read_only
+		conn.isolation_level = isolation_level
+		conn.condition_area_limit = condition_area_limit
+	}
+
+	conn.query('CREATE SCHEMA ${schema_name}')!
 }
 
 // session_path is the file that each connection to the database at path has
@@ -636,7 +662,7 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 	// delimited identifier, because it is the exact name, which can be lower
 	// case.
 	if path == ':memory:' {
-		conn.query('CREATE SCHEMA "${catalog_name.replace('"', '""')}".public')!
+		conn.create_public_schema('"${catalog_name.replace('"', '""')}".public')!
 	}
 
 	// The catalog joins the SQL-transaction, but this does not change

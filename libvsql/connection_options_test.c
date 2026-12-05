@@ -149,3 +149,33 @@ UTEST_F(env, connection_options_lock_timeout) {
   remove("libvsql_connection_options.vsql.isolation");
   remove("libvsql_connection_options.vsql.isolation.queue");
 }
+
+/* A connection with an ISOLATION_LEVEL of READ UNCOMMITTED can open a new
+ * database. The database gets its PUBLIC schema, but the statements of the
+ * connection are READ ONLY. */
+UTEST_F(env, connection_options_read_uncommitted_new_database) {
+  const char *paths[] = {":memory:", "libvsql_read_uncommitted.vsql"};
+  remove("libvsql_read_uncommitted.vsql");
+  for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+    SQLHSTMT stmt;
+    ASSERT_EQ(set_attr(utest_fixture->dbc, SQL_ATTR_VSQL_ISOLATION_LEVEL,
+                       SQL_TRANSACTION_READ_UNCOMMITTED),
+              SQL_SUCCESS);
+    ASSERT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)paths[i], SQL_NTS, NULL,
+                         0, NULL, 0),
+              SQL_SUCCESS);
+    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
+              SQL_SUCCESS);
+    EXPECT_EQ(run_sql(stmt, "CREATE TABLE t (x INT)"), SQL_ERROR);
+    EXPECT_STATE(SQL_HANDLE_STMT, stmt, "25006");
+    EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK),
+              SQL_SUCCESS);
+    ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
+    EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  }
+  remove("libvsql_read_uncommitted.vsql");
+  remove("libvsql_read_uncommitted.vsql.wal");
+  remove("libvsql_read_uncommitted.vsql.session");
+  remove("libvsql_read_uncommitted.vsql.isolation");
+  remove("libvsql_read_uncommitted.vsql.isolation.queue");
+}

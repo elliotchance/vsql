@@ -713,7 +713,7 @@ fn binary_string_literal_octets(parts []string) !string {
 // read_string_literal returns the characters of the string that starts with
 // the quote at cs[start], and the position after it. A doubled quote ('') is
 // one quote. Strings with only separators between them are one string, if the
-// separators have a new line. Thus, 'ab' is the same as:
+// separators have a new line or a comment. Thus, 'ab' is the same as:
 //
 //   'a'
 //   'b'
@@ -932,8 +932,10 @@ fn read_string_literal_parts_at(s string, end int, start int) !([]string, int, [
 	mut separator_features := []string{}
 	for j < end {
 		if is_comment_at(s, end, j) {
+			// A comment is the same as a new line (5.2, Syntax Rules, 12),
+			// even if the comment is on one line.
 			comment_end := skip_comment_at(s, end, j)!
-			has_newline = has_newline || s[j..comment_end].contains_u8(`\n`)
+			has_newline = true
 			if s[j] == `/` {
 				separator_features << 'T351'
 			}

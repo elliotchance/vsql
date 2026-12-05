@@ -176,8 +176,9 @@ between the digits are ignored:
 String Continuation
 ^^^^^^^^^^^^^^^^^^^
 
-Two string literals that are separated by white space or comments that include
-a line break are joined into one. This works for character strings (including
+Two string literals that are separated by white space that includes a line
+break, or by a comment, are joined into one. A comment is the same as a line
+break, even when it is on one line. This works for character strings (including
 ``N''`` and ``U&''``, where ``UESCAPE`` goes after the last part) and binary
 strings, where each part must have an even number of digits:
 
@@ -191,11 +192,14 @@ strings, where each part must have an even number of digits:
     'World';
   -- COL1: Hello, World
 
+  VALUES 'Hello, ' /* a comment */ 'World';
+  -- COL1: Hello, World
+
   VALUES X'CA'
     'FE';
   -- COL1: CAFE
 
-Without a line break, the second string is a syntax error:
+Without a line break or a comment, the second string is a syntax error:
 
 .. code-block:: sql
 

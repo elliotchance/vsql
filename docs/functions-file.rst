@@ -50,7 +50,7 @@ of the ``vsql`` command (see :doc:`cli`), or ``ConnectionOptions.files`` in V
 - ``-fs-read-only``: It can be read, but not changed.
 - ``-fs-write-only``: It can be changed, but not read. ``FILE_EXISTS`` and
   ``DIR_EXISTS`` can still find the files in it, but ``READ_FILE``,
-  ``FILE_SIZE`` and ``READ_DIR`` are a ``42501`` error.
+  ``READ_JSON_FILE``, ``FILE_SIZE`` and ``READ_DIR`` are a ``42501`` error.
 - ``-fs-read-write``: It can be read and changed.
 
 .. code-block:: sh
@@ -263,6 +263,29 @@ nothing), otherwise it's a ``22011`` error.
    VALUES READ_FILE('/data/a.txt', -5, 100);
    -- COL1: world
 
+READ_JSON_FILE
+^^^^^^^^^^^^^^
+
+.. code-block:: sql
+
+   READ_JSON_FILE(path CHARACTER VARYING) JSON
+
+The JSON value of the JSON text in the file at ``path``. It's the same as
+``JSON(READ_FILE(path))``, so it has the same errors as ``READ_FILE``, such as
+``22001`` if the file has more characters than a ``CHARACTER VARYING`` can have
+(10485760). It's a ``22032`` error if the text isn't JSON.
+
+``READ_JSON_FILE`` is a vsql extension flagged by ``V416-11`` (see
+:doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+   -- The file has {"name": "vsql", "tags": ["sql", "v"]}.
+   VALUES JSON_VALUE(READ_JSON_FILE('/data/a.json'), 'lax $.tags[1]');
+   -- COL1: v
+
 REMOVE_DIR
 ^^^^^^^^^^
 
@@ -293,3 +316,23 @@ file must exist (``58P01`` otherwise).
 ``WRITE_FILE`` is a vsql extension flagged by ``V416-02`` (see
 :doc:`sql-flagging`).
 
+WRITE_JSON_FILE
+^^^^^^^^^^^^^^^
+
+.. code-block:: sql
+
+   WRITE_JSON_FILE(path CHARACTER VARYING, content JSON) BIGINT
+
+Writes the JSON text of ``content`` to the file at ``path``, and returns the
+number of octets that it wrote. It's the same as ``WRITE_FILE``, but the
+content is a JSON value.
+
+``WRITE_JSON_FILE`` is a vsql extension flagged by ``V416-12`` (see
+:doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+   VALUES WRITE_JSON_FILE('/data/a.json', JSON_OBJECT('a' VALUE 1 RETURNING JSON));
+   -- COL1: 7

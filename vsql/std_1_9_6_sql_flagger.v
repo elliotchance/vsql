@@ -344,6 +344,8 @@ import arrays
 // - V416-08: REMOVE_DIR.
 // - V416-09: READ_DIR.
 // - V416-10: DIR_EXISTS.
+// - V416-11: READ_JSON_FILE.
+// - V416-12: WRITE_JSON_FILE.
 //
 // V501: PostgreSQL functions.
 // - V501-01: version().
@@ -585,6 +587,8 @@ const vsql_make_dir = 'V416-07'
 const vsql_remove_dir = 'V416-08'
 const vsql_read_dir = 'V416-09'
 const vsql_dir_exists = 'V416-10'
+const vsql_read_json_file = 'V416-11'
+const vsql_write_json_file = 'V416-12'
 // vsql_diagnostics_items are the items of DIAGNOSTICS. Their features start at
 // V415-05, in this order: the statement information items of Table 37, and
 // then the condition information items of Table 38.

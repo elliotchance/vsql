@@ -199,8 +199,8 @@ fn test_read_file_not_utf8() ! {
 	assert db.query("VALUES FILE_SIZE('/d/a.bin')")!.rows[0].get_int('COL1')! == 3
 }
 
-// READ_FILE of the whole file is a 22001 error when the file has more
-// characters than a CHARACTER VARYING can have. A file with more than 4 octets
+// READ_FILE (and READ_JSON_FILE) of the whole file is a 22001 error when the
+// file has more characters than a CHARACTER VARYING can have. A file with more than 4 octets
 // for each of them is an error before it is read (it is a sparse file, so the
 // test does not write it all).
 fn test_read_file_too_large() ! {
@@ -220,6 +220,8 @@ fn test_read_file_too_large() ! {
 	too_long := '22001 string data right truncation for CHARACTER VARYING(${max_character_length})'
 	assert file_test_error(mut db, "VALUES READ_FILE('/d/a.txt')") == too_long
 	assert file_test_error(mut db, "VALUES READ_FILE('/d/c.txt')") == too_long
+	assert file_test_error(mut db, "VALUES READ_JSON_FILE('/d/a.txt')") == too_long
+	assert file_test_error(mut db, "VALUES READ_JSON_FILE('/d/c.txt')") == too_long
 	assert db.query("VALUES CHAR_LENGTH(READ_FILE('/d/b.txt'))")!.rows[0].get_int('COL1')! == max_character_length
 	assert db.query("VALUES READ_FILE('/d/a.txt', -2, 5)")!.rows[0].get_string('COL1')! == 'aa'
 }

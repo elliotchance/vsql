@@ -443,6 +443,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`READ_FILE <functions-file:READ_FILE>`
      - Text of a file
      - File
+   * - :ref:`READ_JSON_FILE <functions-file:READ_JSON_FILE>`
+     - JSON value of a file
+     - File
    * - :ref:`REGR_AVGX <functions-statistical:REGR_AVGX>`
      - Average of X
      - Statistical
@@ -580,4 +583,7 @@ for a function, and does exactly the same thing. The same descriptions are in
      - Arithmetic
    * - :ref:`WRITE_FILE <functions-file:WRITE_FILE>`
      - Write text to a file
+     - File
+   * - :ref:`WRITE_JSON_FILE <functions-file:WRITE_JSON_FILE>`
+     - Write a JSON value to a file
      - File

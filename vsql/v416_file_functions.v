@@ -250,6 +250,7 @@ fn register_file_funcs(mut conn Connection) ! {
 	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
 	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
 	boolean := Type{SQLType.is_boolean, 0, 0, false, false}
+	json := Type{SQLType.is_json, 0, 0, false, false}
 
 	// They do more than return a value, so they are NOT DETERMINISTIC.
 	conn.register_func(Func{'READ_FILE', [varchar], false, file_func_read_file, varchar, false, false, [
@@ -261,6 +262,11 @@ fn register_file_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'WRITE_FILE', [varchar, varchar], false, file_func_write_file, bigint, false, false, [
 		vsql_write_file,
 	], ['PATH', 'CONTENT'], false})!
+	conn.register_func(Func{'READ_JSON_FILE', [varchar], false, file_func_read_json_file, json, false, false, [vsql_read_json_file], ['PATH'], false})!
+	conn.register_func(Func{'WRITE_JSON_FILE', [varchar, json], false, file_func_write_json_file, bigint, false, false, [vsql_write_json_file], [
+		'PATH',
+		'CONTENT',
+	], false})!
 	conn.register_func(Func{'APPEND_FILE', [varchar, varchar], false, file_func_append_file, bigint, false, false, [
 		vsql_append_file,
 	], ['PATH', 'CONTENT'], false})!
@@ -297,6 +303,14 @@ fn file_func_read_file_range(ctx FunctionContext, args []Value) !Value {
 
 fn file_func_write_file(ctx FunctionContext, args []Value) !Value {
 	return file_io(ctx, args, func_write_file)
+}
+
+fn file_func_read_json_file(ctx FunctionContext, args []Value) !Value {
+	return file_io(ctx, args, func_read_json_file)
+}
+
+fn file_func_write_json_file(ctx FunctionContext, args []Value) !Value {
+	return file_io(ctx, args, func_write_json_file)
 }
 
 fn file_func_append_file(ctx FunctionContext, args []Value) !Value {
@@ -395,13 +409,18 @@ fn func_append_file(ctx FunctionContext, args []Value) !Value {
 }
 
 fn write_file(ctx FunctionContext, args []Value, append bool) !Value {
-	f := resolve_file(ctx.conn, args[0].string_value())!
+	return write_text(ctx, args[0].string_value(), args[1].string_value(), append)
+}
+
+// write_text replaces (or adds to the end of) the file at the path in SQL with
+// the content, and returns the number of octets that it wrote.
+fn write_text(ctx FunctionContext, path string, content string, append bool) !Value {
+	f := resolve_file(ctx.conn, path)!
 	f.must_be_writable()!
 	f.parent_must_exist()!
 	if f.kind != .missing && f.kind != .file {
 		return sqlstate_22023('${f.name} is a directory')
 	}
-	content := args[1].string_value()
 	mut file := if append { os.open_append(f.path)! } else { os.create(f.path)! }
 	defer {
 		file.close()
@@ -409,6 +428,20 @@ fn write_file(ctx FunctionContext, args []Value, append bool) !Value {
 	file.write_string(content)!
 
 	return new_bigint_value(content.len)
+}
+
+// READ_JSON_FILE(path) is the JSON value of the JSON text in a file. It is the
+// same as JSON(READ_FILE(path)), thus it has the same errors (such as 22001
+// for a file that is too large for a CHARACTER VARYING).
+fn func_read_json_file(ctx FunctionContext, args []Value) !Value {
+	return new_json_value(parse_json_text(func_read_file(ctx, args)!.string_value())!)
+}
+
+// WRITE_JSON_FILE(path, content) replaces the file (or creates it) with the
+// JSON text of the JSON value, and returns the number of octets that it wrote.
+fn func_write_json_file(ctx FunctionContext, args []Value) !Value {
+	return write_text(ctx, args[0].string_value(), serialize_json(args[1].string_value()),
+		false)
 }
 
 // FILE_EXISTS(path) is TRUE for a file. It is FALSE for a directory, a path

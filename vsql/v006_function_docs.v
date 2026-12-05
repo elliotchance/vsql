@@ -2195,6 +2195,18 @@ nothing), otherwise it's a ``22011`` error.
 :doc:`sql-flagging`)."
 	},
 	FunctionDoc{
+		name:              'READ_JSON_FILE'
+		category:          'File'
+		short_description: 'JSON value of a file'
+		long_description:  "The JSON value of the JSON text in the file at ``path``. It's the same as
+``JSON(READ_FILE(path))``, so it has the same errors as ``READ_FILE``, such as
+``22001`` if the file has more characters than a ``CHARACTER VARYING`` can have
+(10485760). It's a ``22032`` error if the text isn't JSON.
+
+``READ_JSON_FILE`` is a vsql extension flagged by ``V416-11`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'REGR_AVGX'
 		category:          'Statistical'
 		short_description: 'Average of X'
@@ -2767,5 +2779,16 @@ file must exist (``58P01`` otherwise).
 
 ``WRITE_FILE`` is a vsql extension flagged by ``V416-02`` (see
 :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'WRITE_JSON_FILE'
+		category:          'File'
+		short_description: 'Write a JSON value to a file'
+		long_description:  "Writes the JSON text of ``content`` to the file at ``path``, and returns the
+number of octets that it wrote. It's the same as ``WRITE_FILE``, but the
+content is a JSON value.
+
+``WRITE_JSON_FILE`` is a vsql extension flagged by ``V416-12`` (see
+:doc:`sql-flagging`)."
 	},
 ]

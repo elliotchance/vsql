@@ -912,6 +912,12 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
    * - ``V416-10``
      - ``DIR_EXISTS``.
 
+   * - ``V416-11``
+     - ``READ_JSON_FILE``.
+
+   * - ``V416-12``
+     - ``WRITE_JSON_FILE``.
+
    * - ``V501``
      - PostgreSQL functions (see :doc:`server`).
 

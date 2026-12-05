@@ -513,8 +513,8 @@
 10.14                    partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql no binary strings (they need ENCODING, T851)
 10.14/SR/1               partial      vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql not a binary string
 10.14/SR/2               container    - -
-10.14/SR/2.a             implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql
-10.14/SR/2.b             n/a          - - JSON_TABLE (T821)
+10.14/SR/2.a             implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_7_11_json_table.sql
+10.14/SR/2.b             implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql the implicit path name has no name
 10.14/SR/3               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql
 10.14/SR/4               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql
 10.14/SR/5               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql

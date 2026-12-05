@@ -99,7 +99,7 @@
 7.6/SR/2                 n/a          - - sampling (T613)
 7.6/SR/3                 definition   - -
 7.6/SR/4                 n/a          - - sampling (T613) and row pattern recognition (R010)
-7.6/SR/5                 n/a          - - JSON data type (T801)
+7.6/SR/5                 partial      vsql/planner.v tests/std_2_7_11_json_table.sql only JSON_TABLE; LATERAL (T491), UNNEST (S301) and TABLE (T326) are not supported
 7.6/SR/6                 n/a          - - table functions (T326)
 7.6/SR/6.a               n/a          - - table functions (T326)
 7.6/SR/6.b               n/a          - - table functions (T326)
@@ -262,10 +262,10 @@
 7.6/SR/19.a              implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_10_inner_join.sql
 7.6/SR/19.b              definition   - -
 7.6/SR/20                implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_10_inner_join.sql
-7.6/SR/20.a              implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_10_inner_join.sql
+7.6/SR/20.a              implemented  vsql/std_2_7_6_table_reference.v,vsql/planner.v tests/std_2_7_10_inner_join.sql,tests/std_2_7_11_json_table.sql
 7.6/SR/20.b              n/a          - - MERGE (F312)
 7.6/SR/21                container    - -
-7.6/SR/21.a              n/a          - - table functions (T326), collection derived tables (S301), JSON (T811), data change delta tables (T495) and row pattern recognition (R010)
+7.6/SR/21.a              partial      vsql/std_2_11_32_updatable_views.v tests/std_2_7_11_json_table.sql only JSON_TABLE; table functions (T326), collection derived tables (S301), data change delta tables (T495) and row pattern recognition (R010) are not supported
 7.6/SR/21.b              container    - -
 7.6/SR/21.b.i            implemented  vsql/std_2_11_32_updatable_views.v tests/std_2_11_32_updatable_views.sql
 7.6/SR/21.b.ii           implemented  vsql/std_2_11_32_updatable_views.v tests/std_2_11_32_updatable_views.sql
@@ -500,7 +500,7 @@
 7.10/SR/1                definition   - -
 7.10/SR/2                n/a          - - data change delta tables (T495)
 7.10/SR/3                definition   - -
-7.10/SR/4                n/a          - - LATERAL (T491)
+7.10/SR/4                implemented  vsql/planner.v,vsql/connection.v tests/std_2_7_11_json_table.sql for JSON_TABLE, which is the only lateral table vsql has (LATERAL is T491)
 7.10/SR/5                implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_10_inner_join.sql
 7.10/SR/6                implemented  vsql/planner.v tests/std_2_6_9_aggregate_placement.sql
 7.10/SR/7                n/a          - - window functions (T611)
@@ -645,149 +645,149 @@
 7.10/CR/5                n/a          - - partitioned join tables (F403)
 7.10/CR/6                n/a          - - join correlation names (F404)
 # 7.11, <JSON table>
-7.11                     n/a          - - JSON_TABLE (T824)
-7.11/SR/1                n/a          - - JSON_TABLE (T824)
-7.11/SR/1.a              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.a.i            n/a          - - JSON_TABLE (T824)
-7.11/SR/1.a.ii           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.a.iii          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.a.iv           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.b              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.c              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.d              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.e              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.e.i            n/a          - - JSON_TABLE (T824)
-7.11/SR/1.e.ii           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.e.iii          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.e.iv           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.e.iv.1         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.e.iv.2         n/a          - - JSON_TABLE (T824)
+7.11                     implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.a              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.a.i            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.a.ii           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.a.iii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.a.iv           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.b              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.c              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.d              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.e              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.e.i            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.e.ii           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.e.iii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.e.iv           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.e.iv.1         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.e.iv.2         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.e.v            container    - -
-7.11/SR/1.e.v.1          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.e.v.2          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.e.vi           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.i            n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.ii           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.ii.1         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.ii.2         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.iii          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.iv           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.v            n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.vi           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.vii          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.viii         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.ix           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.x            n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.xi           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.xi.1         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.xi.2         n/a          - - JSON_TABLE (T824)
+7.11/SR/1.e.v.1          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.e.v.2          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql the mode is lax (the rule has no mode, which a path needs), and the name has the characters as they are written
+7.11/SR/1.e.vi           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.i            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.ii           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.ii.1         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.ii.2         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.iii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.iv           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.v            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.vi           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.vii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.viii         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.ix           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.x            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.xi           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.xi.1         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.xi.2         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.f.xii          container    - -
-7.11/SR/1.f.xii.1        n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.xii.2        n/a          - - JSON_TABLE (T824)
-7.11/SR/1.f.xiii         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.g              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.g.i            n/a          - - JSON_TABLE (T824)
-7.11/SR/1.g.ii           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.g.iii          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.g.iv           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.g.v            n/a          - - JSON_TABLE (T824)
-7.11/SR/1.g.vi           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.g.vii          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.h              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i              n/a          - - JSON_TABLE (T824)
+7.11/SR/1.f.xii.1        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.xii.2        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.f.xiii         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.g              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.g.i            n/a          - - PLAN clause (T824)
+7.11/SR/1.g.ii           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.g.iii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.g.iv           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.g.v            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql a nested path cannot use the PASSING variables, as the rule says (General Rules, 1.d uses them)
+7.11/SR/1.g.vi           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.g.vii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.h              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.i            container    - -
-7.11/SR/1.i.i.1          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.i.2          n/a          - - JSON_TABLE (T824)
+7.11/SR/1.i.i.1          n/a          - - PLAN DEFAULT (T838)
+7.11/SR/1.i.i.2          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.ii           container    - -
-7.11/SR/1.i.ii.1         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.ii.2         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.iii          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.iv           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.v            n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.vi           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.vii          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.viii         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.viii.1       n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.viii.2       n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.viii.3       n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.viii.3.A     n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.viii.3.B     n/a          - - JSON_TABLE (T824)
-7.11/SR/1.i.ix           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.j              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.j.i            n/a          - - JSON_TABLE (T824)
-7.11/SR/1.j.ii           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.i            n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.ii           n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.ii.1         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.ii.2         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.ii.3         n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii          n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.1        n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.2        n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.3        n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.4        n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.5        n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.6        n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.6.A      n/a          - - JSON_TABLE (T824)
+7.11/SR/1.i.ii.1         n/a          - - PLAN DEFAULT (T838)
+7.11/SR/1.i.ii.2         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.iii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.iv           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.v            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.vi           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.vii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.viii         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.viii.1       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.viii.2       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.i.viii.3       n/a          - - sibling NESTED COLUMNS (T827)
+7.11/SR/1.i.viii.3.A     n/a          - - sibling NESTED COLUMNS (T827)
+7.11/SR/1.i.viii.3.B     n/a          - - sibling NESTED COLUMNS (T827)
+7.11/SR/1.i.ix           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.j              n/a          - - PLAN clause (T824)
+7.11/SR/1.j.i            n/a          - - PLAN clause (T824)
+7.11/SR/1.j.ii           n/a          - - PLAN clause (T824)
+7.11/SR/1.k              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.i            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.ii           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.ii.1         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.ii.2         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.ii.3         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.1        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.2        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.3        n/a          - - PLAN clause (T824) or PLAN DEFAULT (T838)
+7.11/SR/1.k.iii.4        n/a          - - sibling NESTED COLUMNS (T827)
+7.11/SR/1.k.iii.5        n/a          - - sibling NESTED COLUMNS (T827)
+7.11/SR/1.k.iii.6        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.6.A      implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.6.B      container    - -
-7.11/SR/1.k.iii.6.B.I    n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.6.B.II   n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.6.C      n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.6.C.I    n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.6.C.II   n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.6.C.III  n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.6.C.IV   n/a          - - JSON_TABLE (T824)
-7.11/SR/1.k.iii.6.D      n/a          - - JSON_TABLE (T824)
-7.11/SR/1.l              n/a          - - JSON_TABLE (T824)
-7.11/SR/1.m              n/a          - - JSON_TABLE (T824)
-7.11/SR/2                n/a          - - JSON_TABLE (T824)
-7.11/SR/2.a              n/a          - - JSON_TABLE (T824)
+7.11/SR/1.k.iii.6.B.I    implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.6.B.II   implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.6.C      implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.6.C.I    implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.6.C.II   implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.6.C.III  implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.6.C.IV   implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.k.iii.6.D      implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.l              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.m              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/2                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/2.a              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/2.b              container    - -
-7.11/SR/2.b.i            n/a          - - JSON_TABLE (T824)
-7.11/SR/2.b.ii           n/a          - - JSON_TABLE (T824)
-7.11/SR/2.b.iii          n/a          - - JSON_TABLE (T824)
-7.11/GR/1                n/a          - - JSON_TABLE (T824)
-7.11/GR/1.a              n/a          - - JSON_TABLE (T824)
-7.11/GR/1.b              n/a          - - JSON_TABLE (T824)
-7.11/GR/1.c              n/a          - - JSON_TABLE (T824)
-7.11/GR/1.d              n/a          - - JSON_TABLE (T824)
+7.11/SR/2.b.i            impl-defined vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql INTEGER
+7.11/SR/2.b.ii           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/2.b.iii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql the item of the parent is the context item of the child, without a column
+7.11/GR/1                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.a              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.b              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.c              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.d              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/GR/1.e              container    - -
-7.11/GR/1.e.i            n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.i.1          n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.i.2          n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii           n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.1         n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.2         n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.2.A       n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.2.B       n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.2.C       n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.2.D       n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.3         n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.3.A       n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.3.B       n/a          - - JSON_TABLE (T824)
+7.11/GR/1.e.i            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.i.1          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.i.2          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.1         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.2         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.2.A       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.2.B       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.2.C       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.2.D       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.3         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.3.A       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.3.B       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/GR/1.e.ii.3.C       container    - -
-7.11/GR/1.e.ii.3.C.I     n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.3.C.II    n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.3.D       n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.4         n/a          - - JSON_TABLE (T824)
+7.11/GR/1.e.ii.3.C.I     implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.3.C.II    implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.3.D       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.4         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/GR/1.e.ii.4.A       container    - -
-7.11/GR/1.e.ii.4.A.I     n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.4.A.II    n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.4.A.II.1  n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.4.A.II.2  n/a          - - JSON_TABLE (T824)
-7.11/GR/1.e.ii.4.B       n/a          - - JSON_TABLE (T824)
-7.11/CR/1                n/a          - - JSON_TABLE (T824)
-7.11/CR/2                n/a          - - JSON_TABLE (T824)
-7.11/CR/3                n/a          - - JSON_TABLE (T824)
-7.11/CR/4                n/a          - - JSON_TABLE (T824)
-7.11/CR/5                n/a          - - JSON_TABLE (T824)
-7.11/CR/6                n/a          - - JSON_TABLE (T824)
-7.11/CR/7                n/a          - - JSON_TABLE (T824)
-7.11/CR/8                n/a          - - JSON_TABLE (T824)
-7.11/CR/9                n/a          - - JSON_TABLE (T824)
-7.11/CR/10               n/a          - - JSON_TABLE (T824)
+7.11/GR/1.e.ii.4.A.I     implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.4.A.II    implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.4.A.II.1  implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.4.A.II.2  implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/GR/1.e.ii.4.B       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/CR/1                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/CR/2                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/CR/3                n/a          - - PLAN clause (T824)
+7.11/CR/4                n/a          - - PLAN DEFAULT (T838)
+7.11/CR/5                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/CR/6                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/CR/7                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/CR/8                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/CR/9                n/a          - - sibling NESTED COLUMNS (T827)
+7.11/CR/10               implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 # 7.12, <where clause>
 7.12                     implemented  vsql/std_2_7_4_table_expression.v tests/std_2_7_12_select_where.sql
 7.12/SR/1                implemented  vsql/planner.v tests/std_2_7_19_correlated_subquery.sql

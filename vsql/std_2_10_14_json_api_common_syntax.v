@@ -20,12 +20,14 @@ struct JsonArgument {
 }
 
 // JsonApiCommonSyntax is a <JSON API common syntax>. format is true if the
-// context item has a FORMAT JSON.
+// context item has a FORMAT JSON. path_name is the <JSON table path name> of
+// JSON_TABLE, or empty if it is not specified.
 struct JsonApiCommonSyntax {
-	context &ValueExpression
-	format  bool
-	path    JsonPath
-	passing []JsonArgument
+	context   &ValueExpression
+	format    bool
+	path      JsonPath
+	passing   []JsonArgument
+	path_name string
 }
 
 // format_json is " FORMAT JSON" if format is true.
@@ -33,8 +35,16 @@ fn format_json(format bool) string {
 	return if format { ' FORMAT JSON' } else { '' }
 }
 
+// pstr is the path as a character string literal.
+fn (path JsonPath) pstr() string {
+	return "'${path.text.replace("'", "''")}'"
+}
+
 fn (e JsonApiCommonSyntax) pstr(params map[string]Value) string {
-	mut s := "${e.context.pstr(params)}${format_json(e.format)}, '${e.path.text.replace("'", "''")}'"
+	mut s := '${e.context.pstr(params)}${format_json(e.format)}, ${e.path.pstr()}'
+	if e.path_name != '' {
+		s += ' AS ${requote_identifier(e.path_name)}'
+	}
 	if e.passing.len > 0 {
 		s += ' PASSING ' +
 			e.passing.map('${it.value.pstr(params)}${format_json(it.format)} AS ${requote_identifier(it.name)}').join(', ')
@@ -46,17 +56,22 @@ fn (e JsonApiCommonSyntax) pstr(params map[string]Value) string {
 // json_api_common_syntax is a <JSON API common syntax>. The function that
 // contains it is flagged with T821, and a PASSING clause is flagged with T823.
 // The path must be valid, and each variable in it must have a <JSON argument>
-// with the same name. Two <JSON argument>s cannot have the same name.
+// with the same name. Two <JSON argument>s cannot have the same name. Only
+// JSON_TABLE (in_table) can have a <JSON table path name>.
 //
-// ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>, Syntax Rules, 4 and 5
+// ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>, Syntax Rules, 2.a, 4 and 5
 // ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>, Conformance Rules, 1
 // ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 2
-fn (mut p Parser) json_api_common_syntax() !JsonApiCommonSyntax {
+fn (mut p Parser) json_api_common_syntax(in_table bool) !JsonApiCommonSyntax {
 	context := p.value_expression()!
 	format := p.json_input_clause()!
 	p.expect(token_operator_comma)!
 	text := p.character_string_literal()!.string_value()
 	p.flag('T821')
+	mut path_name := ''
+	if in_table && p.accept(token_as) {
+		path_name = p.column_name()!.sub_entity_name
+	}
 
 	mut passing := []JsonArgument{}
 	if p.accept(token_passing) {
@@ -81,7 +96,7 @@ fn (mut p Parser) json_api_common_syntax() !JsonApiCommonSyntax {
 		p.flag(feature)
 	}
 
-	return JsonApiCommonSyntax{new_ref[ValueExpression](context), format, path, passing}
+	return JsonApiCommonSyntax{new_ref[ValueExpression](context), format, path, passing, path_name}
 }
 
 // CompiledJsonApiCommonSyntax is the compiled context item and <JSON

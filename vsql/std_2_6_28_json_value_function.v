@@ -88,7 +88,7 @@ fn (e JsonValueFunction) compile(mut c Compiler) !CompileResult {
 fn (mut p Parser) json_value_function() !JsonValueFunction {
 	p.expect(token_json_value)!
 	p.expect(token_operator_left_paren)!
-	common := p.json_api_common_syntax()!
+	common := p.json_api_common_syntax(false)!
 	mut returning := ?Type(none)
 	if p.accept(token_returning) {
 		returning = p.data_type()!

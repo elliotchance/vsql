@@ -5,7 +5,11 @@ module vsql
 // This file contains the subqueries, which are a value, a row or a table from a
 // <query expression>.
 
-type TablePrimaryBody = Identifier | QueryExpression | TableFunction | RecursiveQueryReference
+type TablePrimaryBody = Identifier
+	| JsonTable
+	| QueryExpression
+	| RecursiveQueryReference
+	| TableFunction
 
 // A Subquery is a <query expression> in an expression, such as in EXISTS or IN.
 // In a value expression, it is a <scalar subquery>. query is a reference,

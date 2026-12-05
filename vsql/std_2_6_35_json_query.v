@@ -112,7 +112,7 @@ fn (mut p Parser) json_query() !JsonQuery {
 	p.expect(token_json_query)!
 	p.flag('T828')
 	p.expect(token_operator_left_paren)!
-	common := p.json_api_common_syntax()!
+	common := p.json_api_common_syntax(false)!
 	mut returning := ?Type(none)
 	mut format := false
 	if p.accept(token_returning) {
@@ -123,39 +123,11 @@ fn (mut p Parser) json_query() !JsonQuery {
 		returning = typ
 	}
 
-	mut wrapper := ?JsonWrapper(none)
-	if p.accept(token_without) {
-		wrapper = .without
-	} else if p.accept(token_with) {
-		wrapper = if p.accept(token_conditional) {
-			JsonWrapper.conditional
-		} else {
-			p.accept(token_unconditional)
-			JsonWrapper.unconditional
-		}
-	}
-	if w := wrapper {
-		p.flag('T829')
-		p.accept(token_array)
-		p.expect(token_wrapper)!
-		if w != .without && p.peek() in [token_keep, token_omit] {
-			return sqlstate_42601('QUOTES cannot be used with ${w} WRAPPER')
-		}
-	}
-
-	mut omit_quotes := ?bool(none)
-	if p.peek() in [token_keep, token_omit] {
-		omit := p.accept(token_omit)
-		if !omit {
-			p.expect(token_keep)!
-		}
-		omit_quotes = omit
-		p.expect(token_quotes)!
-		if p.accept(token_on) {
-			p.expect(token_scalar)!
-			p.expect(token_string)!
-		}
-	}
+	w, has_wrapper := p.json_wrapper_behavior()!
+	p.flag_if(has_wrapper, 'T829')
+	wrapper := if has_wrapper { ?JsonWrapper(w) } else { ?JsonWrapper(none) }
+	omit, has_quotes := p.json_quotes_behavior()!
+	omit_quotes := if has_quotes { ?bool(omit) } else { ?bool(none) }
 
 	mut on_empty := ?JsonQueryBehavior(none)
 	mut on_error := ?JsonQueryBehavior(none)
@@ -178,6 +150,53 @@ fn (mut p Parser) json_query() !JsonQuery {
 	p.expect(token_operator_right_paren)!
 
 	return JsonQuery{common, returning, format, wrapper, omit_quotes, on_empty, on_error}
+}
+
+// json_wrapper_behavior is a <JSON query wrapper behavior>, or a <JSON table
+// formatted column wrapper behavior>, which is the same. The second value is
+// false if there is no WRAPPER. WITH is UNCONDITIONAL if it is not
+// CONDITIONAL. A wrapper that is WITH cannot have QUOTES after it.
+//
+// ISO/IEC 9075-2:2023, 6.35, <JSON query>, Syntax Rules, 8
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.f.vi and 1.f.vii
+fn (mut p Parser) json_wrapper_behavior() !(JsonWrapper, bool) {
+	mut wrapper := JsonWrapper.without
+	if p.accept(token_with) {
+		wrapper = if p.accept(token_conditional) {
+			JsonWrapper.conditional
+		} else {
+			p.accept(token_unconditional)
+			JsonWrapper.unconditional
+		}
+	} else if !p.accept(token_without) {
+		return wrapper, false
+	}
+	p.accept(token_array)
+	p.expect(token_wrapper)!
+	if wrapper != .without && p.peek() in [token_keep, token_omit] {
+		return sqlstate_42601('QUOTES cannot be used with ${wrapper} WRAPPER')
+	}
+
+	return wrapper, true
+}
+
+// json_quotes_behavior is true for OMIT QUOTES and false for KEEP QUOTES. The
+// second value is false if there is no QUOTES.
+fn (mut p Parser) json_quotes_behavior() !(bool, bool) {
+	if p.peek() !in [token_keep, token_omit] {
+		return false, false
+	}
+	omit := p.accept(token_omit)
+	if !omit {
+		p.expect(token_keep)!
+	}
+	p.expect(token_quotes)!
+	if p.accept(token_on) {
+		p.expect(token_scalar)!
+		p.expect(token_string)!
+	}
+
+	return omit, true
 }
 
 // at_json_query_behavior is true if the next token starts a behavior of

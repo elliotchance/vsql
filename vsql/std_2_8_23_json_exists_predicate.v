@@ -79,7 +79,7 @@ fn (e JsonExistsPredicate) compile(mut c Compiler) !CompileResult {
 fn (mut p Parser) json_exists_predicate() !JsonExistsPredicate {
 	p.expect(token_json_exists)!
 	p.expect(token_operator_left_paren)!
-	common := p.json_api_common_syntax()!
+	common := p.json_api_common_syntax(false)!
 	mut on_error := JsonExistsBehavior.is_false
 	mut has_on_error := true
 	if p.accept(token_true) {

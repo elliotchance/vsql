@@ -227,9 +227,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`GCD <functions-arithmetic:GCD>`
      - Greatest common divisor
      - Arithmetic
-   * - :ref:`GENERATE_SERIES <functions-table:GENERATE_SERIES>`
+   * - :ref:`GENERATE_SERIES <functions-series:GENERATE_SERIES>`
      - Rows from a start to a stop, by a step
-     - Table
+     - Series
    * - :ref:`GENERATE_UUID_V4 <functions-uuid:GENERATE_UUID_V4>`
      - Generate a random (version 4) UUID
      - UUID
@@ -265,6 +265,9 @@ for a function, and does exactly the same thing. The same descriptions are in
      - JSON
    * - :ref:`JSON_QUERY <functions-json:JSON_QUERY>`
      - The JSON value that an SQL/JSON path finds
+     - JSON
+   * - :ref:`JSON_TABLE <functions-json:JSON_TABLE>`
+     - A table of the items that an SQL/JSON path finds
      - JSON
    * - :ref:`JSON_VALUE <functions-json:JSON_VALUE>`
      - The scalar that an SQL/JSON path finds

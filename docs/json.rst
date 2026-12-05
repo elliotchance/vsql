@@ -496,6 +496,74 @@ unless it has ``TRUE``, ``FALSE``, ``UNKNOWN`` or ``ERROR`` followed by
   VALUES JSON_EXISTS(JSON('"a"'), 'lax $ * 2' ERROR ON ERROR);
   -- error 22038: singleton SQL/JSON item required
 
+JSON_TABLE
+^^^^^^^^^^
+
+``JSON_TABLE`` is a table in ``FROM`` with a row for each item that the path
+finds (Feature T821). ``COLUMNS`` has the columns of the table, and the path
+of each column starts at the item of the row:
+
+.. code-block:: sql
+
+  CREATE TABLE orders (id INT, doc JSON);
+  -- msg: CREATE TABLE 1
+
+  INSERT INTO orders VALUES (1, JSON('{"items": [{"sku": "a", "qty": 2}, {"sku": "b"}]}'));
+  -- msg: INSERT 1
+
+  SELECT o.id, i.*
+  FROM orders o,
+       JSON_TABLE(o.doc, 'lax $.items[*]'
+         COLUMNS (n FOR ORDINALITY,
+                  sku VARCHAR(10),
+                  qty INT PATH 'lax $.qty' DEFAULT 1 ON EMPTY)) AS i;
+  -- ID: 1 N: 1 SKU: a QTY: 2
+  -- ID: 1 N: 2 SKU: b QTY: 1
+
+``JSON_TABLE`` needs a correlation name (``AS i``). It can refer to the tables
+before it in ``FROM`` (it's *lateral*), so it has the rows of each order, one
+order after the other. A ``NULL`` is no rows. The tables on the left of a
+``RIGHT`` or ``FULL`` join can't be used.
+
+There are four kinds of column:
+
+- ``name FOR ORDINALITY`` is the position of the item, which starts at 1. It's
+  an ``INTEGER``.
+- ``name type [PATH 'path']`` is found like ``JSON_VALUE``. The type must be a
+  character string, a number, a ``BOOLEAN`` or a datetime. It can have
+  ``ON EMPTY`` and ``ON ERROR``, the same as ``JSON_VALUE``.
+- ``name JSON [PATH 'path']``, or a character string type with ``FORMAT
+  JSON``, is found like ``JSON_QUERY``. It can have a wrapper, ``KEEP QUOTES``
+  or ``OMIT QUOTES``, ``ON EMPTY`` and ``ON ERROR``, the same as
+  ``JSON_QUERY``.
+- ``NESTED [PATH] 'path' COLUMNS (...)`` has its own columns, with a row for
+  each item that its path finds in the item of the row. A row that has no
+  items for the ``NESTED PATH`` has ``NULL`` for its columns.
+
+Without ``PATH``, the path of a column is its name, as it's written, in lax
+mode. So the path of ``sku`` is ``'lax $."sku"'``, even though vsql stores the
+name as ``SKU``. A path in ``COLUMNS`` can't use the variables of ``PASSING``.
+
+.. code-block:: sql
+
+  SELECT *
+  FROM JSON_TABLE(JSON('[{"id": 1, "tags": ["a", "b"]}, {"id": 2, "tags": []}]'), 'lax $[*]'
+         COLUMNS (id INT,
+                  NESTED PATH 'lax $.tags[*]' COLUMNS (tag VARCHAR(10) PATH 'lax $'))) AS t;
+  -- ID: 1 TAG: a
+  -- ID: 1 TAG: b
+  -- ID: 2 TAG: NULL
+
+When the path of the ``JSON_TABLE`` or of a ``NESTED PATH`` has an error (or
+the JSON text isn't valid), it has no rows. ``ERROR ON ERROR`` after
+``COLUMNS`` raises the error instead, and it's also the default ``ON ERROR``
+of each column. ``EMPTY ON ERROR`` is the default.
+
+The path of the ``JSON_TABLE`` and of each ``NESTED PATH`` can have a name
+after ``AS``. The names and the names of the columns must all be different.
+vsql doesn't support more than one ``NESTED PATH`` in a ``COLUMNS`` (Feature
+T827) or the ``PLAN`` clause (Features T824 and T838) yet.
+
 SQL/JSON Paths
 ^^^^^^^^^^^^^^
 

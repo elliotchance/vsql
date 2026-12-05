@@ -1626,10 +1626,10 @@ Optional Features
    * - ❌ **T824**
      - **JSON_TABLE: specific PLAN clause**
 
-   * - ⭕ **T825**
+   * - ✅ **T825**
      - **SQL/JSON: ON EMPTY and ON ERROR clauses**
 
-   * - ⭕ **T826**
+   * - ✅ **T826**
      - **General value expression in ON ERROR or ON EMPTY clauses**
 
    * - ❌ **T827**

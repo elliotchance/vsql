@@ -5564,7 +5564,7 @@ Returns a row for each value from a start to a stop, counting by a step.
   -- GENERATE_SERIES: 2
   -- GENERATE_SERIES: 3
 
-See :ref:`GENERATE_SERIES <functions-table:GENERATE_SERIES>`. A date needs a
+See :ref:`GENERATE_SERIES <functions-series:GENERATE_SERIES>`. A date needs a
 ``DATE`` and an interval of days, months or years, and adding a month to the
 31st is an error rather than the last day of the month.
 

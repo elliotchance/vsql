@@ -280,6 +280,69 @@ gives the values of its variables. See :doc:`json` for the paths.
   - SQL Server: ``JSON_QUERY``, without ``RETURNING`` or ``PASSING``.
   - Oracle: ``JSON_QUERY``.
 
+JSON_TABLE
+^^^^^^^^^^
+
+.. code-block:: sql
+
+   JSON_TABLE(context JSON or CHARACTER VARYING [FORMAT JSON], path [AS name] [PASSING value [FORMAT JSON] AS name, ...] COLUMNS (column, ...) [{ ERROR | EMPTY } ON ERROR]) TABLE (column, ...)
+
+   column: name FOR ORDINALITY
+         | name type [PATH path] [behavior ON EMPTY] [behavior ON ERROR]
+         | name type FORMAT JSON [PATH path] [wrapper] [{ KEEP | OMIT } QUOTES] [behavior ON EMPTY] [behavior ON ERROR]
+         | NESTED [PATH] path [AS name] COLUMNS (column, ...)
+
+A table in ``FROM`` with a row for each item that the SQL/JSON path finds in
+the ``JSON``. ``COLUMNS`` has the columns of the table, and the path of each
+column starts at the item of the row. A ``FOR ORDINALITY`` column is the
+position of the item, from 1. Any other column is found like ``JSON_VALUE``,
+or like ``JSON_QUERY`` if its type is ``JSON`` or it has ``FORMAT JSON``.
+Without ``PATH``, the path of a column is its name, in lax mode. A
+``NESTED PATH`` has its own columns, with a row for each item that its path
+finds in the item of the row, and ``NULL`` columns if it finds none.
+
+It needs a correlation name, and it's lateral: it can refer to the tables
+before it in ``FROM``. A ``NULL`` is no rows. When a path has an error, there
+are no rows, unless ``ERROR ON ERROR`` is after ``COLUMNS``. The path must be a
+character string literal, and ``PASSING`` gives the values of its variables.
+See :doc:`json` for the paths and the columns.
+
+**Examples**
+
+.. code-block:: sql
+
+  SELECT *
+  FROM JSON_TABLE(JSON('[{"sku": "a", "qty": 2}, {"sku": "b"}]'), 'lax $[*]'
+         COLUMNS (n FOR ORDINALITY,
+                  sku VARCHAR(10),
+                  qty INT PATH 'lax $.qty' DEFAULT 1 ON EMPTY)) AS t;
+  -- N: 1 SKU: a QTY: 2
+  -- N: 2 SKU: b QTY: 1
+
+  SELECT *
+  FROM JSON_TABLE(JSON('[{"id": 1, "tags": ["a", "b"]}, {"id": 2, "tags": []}]'), 'lax $[*]'
+         COLUMNS (id INT,
+                  NESTED PATH 'lax $.tags[*]' COLUMNS (tag VARCHAR(10) PATH 'lax $'))) AS t;
+  -- ID: 1 TAG: a
+  -- ID: 1 TAG: b
+  -- ID: 2 TAG: NULL
+
+**Compatibility**
+
+- **SQL standard:** T821 (Basic SQL/JSON query operators). ``PASSING`` is
+  T823, ``ON EMPTY`` and ``ON ERROR`` are T825, a ``DEFAULT`` that isn't a
+  literal is T826, a wrapper is T829, JSON text is T803 and an explicit
+  ``FORMAT JSON`` of a ``JSON`` is T851. vsql doesn't support more than one
+  ``NESTED PATH`` in a ``COLUMNS`` (T827) or the ``PLAN`` clause (T824 and
+  T838) yet.
+- **Other databases:**
+
+  - PostgreSQL: ``JSON_TABLE`` (PostgreSQL 17), without ``PLAN``.
+  - MySQL: ``JSON_TABLE`` (MySQL 8.0), without ``PASSING`` or path names.
+  - SQLite: ``json_each(j, path)`` or ``json_tree(j, path)``.
+  - SQL Server: ``OPENJSON(j, path) WITH (...)``.
+  - Oracle: ``JSON_TABLE``.
+
 JSON_VALUE
 ^^^^^^^^^^
 

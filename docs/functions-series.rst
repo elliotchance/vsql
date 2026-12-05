@@ -1,18 +1,19 @@
-Table Functions
-===============
+Series Functions
+================
 
 .. contents::
    :local:
    :depth: 1
 
-A table function is used in ``FROM`` instead of a table, and returns rows.
-Like a derived table, it can have a correlation name and a list of column
-names, such as ``GENERATE_SERIES(1, 3) AS t (n)``. Without a correlation name,
-the table has the name of the function.
+Series functions make a run of numbers or datetimes, from a start to a stop.
+They're used in ``FROM`` instead of a table, and return rows. Like a derived
+table, a series can have a correlation name and a list of column names, such as
+``GENERATE_SERIES(1, 3) AS t (n)``. Without a correlation name, the table has
+the name of the function.
 
 The arguments can't reference the columns of the other tables in the same
 ``FROM`` (it isn't ``LATERAL``), but they can reference the columns of an outer
-query, so a table function can be in a correlated subquery. The name of a table
+query, so a series can be in a correlated subquery. The name of a series
 function can't have a schema.
 
 GENERATE_SERIES

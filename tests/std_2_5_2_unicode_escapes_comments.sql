@@ -68,11 +68,13 @@ VALUES U&'a!0041' /* c */;
 
 -- # A comment doesn't change what isn't a specifier.
 VALUES U&'x' /* c */ UESCAPEX;
-VALUES U&'x' /* c */ 'y';
 VALUES 'x' /* c */ UESCAPE '!';
 -- error 42601: syntax error: unexpected identifier at line 1, column 22 near "VALUES U&'x' /* c */ UESCAPEX"; hint: is a "," missing before UESCAPEX?
--- error 42601: syntax error: unexpected string at line 1, column 22 near "VALUES U&'x' /* c */ 'y'"; hint: is a "," missing before 'y'?
 -- error 42601: syntax error: unexpected UESCAPE at line 1, column 20 near "VALUES 'x' /* c */ UESCAPE '!'"
+
+-- # A comment is the same as a new line, so it joins the parts of a string.
+VALUES U&'x' /* c */ 'y';
+-- COL1: xy
 
 -- # The character must still follow.
 VALUES U&'x' /* c */ UESCAPE /* d */;

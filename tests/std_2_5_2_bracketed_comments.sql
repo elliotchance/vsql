@@ -64,17 +64,24 @@ VALUES ROW('/* not a comment */', 2);
 -- COL1: /* not a comment */ COL2: 2
 
 -- # Adjacent string literals are joined, but only when the separator between
--- # them has a line break (5.3, Syntax Rules, 1 and 7). The line break can be
--- # in the comment. vsql doesn't count the comment itself as the line break,
--- # so two literals on one line are still a syntax error.
+-- # them has a line break (5.3, Syntax Rules, 1 and 7). A comment is the same
+-- # as a line break (5.2, Syntax Rules, 12), so a bracketed comment on one
+-- # line joins the parts too. Without a comment or a line break, two literals
+-- # are still a syntax error.
 VALUES 'a' /* a comment between the parts */
   'b';
 VALUES 'a' /* the new line is in the
 comment */ 'b';
 VALUES 'a' /* there is no new line */ 'b';
+VALUES 'a'/**/'b' /* and */ 'c';
+VALUES X'CA' /* binary */ 'FE';
+VALUES 'a' 'b';
 -- COL1: ab
 -- COL1: ab
--- error 42601: syntax error: unexpected string at line 1, column 39 near "'a' /* there is no new line */ 'b'"; hint: is a "," missing before 'b'?
+-- COL1: ab
+-- COL1: abc
+-- COL1: CAFE
+-- error 42601: syntax error: unexpected string at line 1, column 12 near "VALUES 'a' 'b'"; hint: is a "," missing before 'b'?
 
 -- # A comment that isn't closed is an error, including when a nested comment
 -- # is closed but the outer one isn't. "/ *" with a space is a divide followed

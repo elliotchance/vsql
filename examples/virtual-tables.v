@@ -42,7 +42,7 @@ fn example() ! {
 	}
 
 	assert lines == [
-		'1: VIRTUAL TABLE PUBLIC.PRODUCE (NAME CHARACTER VARYING(50), PRICE NUMERIC(5, 2), ORGANIC BOOLEAN, PICKED DATE)',
+		'1: Read all of virtual table PRODUCE',
 		'2: Calculate NAME, PRICE, ORGANIC, PICKED from step 1',
 	]
 

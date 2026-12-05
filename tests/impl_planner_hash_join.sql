@@ -7,11 +7,17 @@ CREATE TABLE b (id BIGINT, d DOUBLE PRECISION, s CHAR(10));
 INSERT INTO a (id, n, s, c) VALUES (1, 1.5, 'x', 'p'), (2, 2, 'Y ', 'q'), (NULL, NULL, NULL, NULL), (3, 3, 'z', 'r');
 INSERT INTO b (id, d, s) VALUES (1, 1.5, 'x'), (2, 2.0, 'y'), (NULL, NULL, NULL), (4, 4, 'p');
 
-/* counters */
+-- # The hash table has the 4 rows of b, and each of the 4 rows of a is
+-- # compared only with the rows of b that have its hash value.
 SELECT a.id, b.id FROM a JOIN b ON a.id = b.id;
+SELECT step, operator, actual_rows, actual_loops FROM vsql.last_explain;
 -- ID: 1 ID: 1
 -- ID: 2 ID: 2
--- #counters rows_read=8 join_pairs=2
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 4 ACTUAL_LOOPS: 1
+-- STEP: 2 OPERATOR: SCAN ACTUAL_ROWS: 4 ACTUAL_LOOPS: 1
+-- STEP: 3 OPERATOR: HASH_BUILD ACTUAL_ROWS: 4 ACTUAL_LOOPS: 1
+-- STEP: 4 OPERATOR: HASH_JOIN ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1
+-- STEP: 5 OPERATOR: PROJECT ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1
 
 SELECT a.n, b.d FROM a JOIN b ON a.n = b.d;
 -- N: 1.50 D: 1.5e0

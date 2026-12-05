@@ -113,6 +113,12 @@ struct SequenceValuesOperation {
 	tables  map[string]&Table
 mut:
 	conn &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &SequenceValuesOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn (o &SequenceValuesOperation) str() string {

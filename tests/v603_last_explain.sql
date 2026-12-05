@@ -1,0 +1,202 @@
+-- # VSQL.LAST_EXPLAIN is the plan of the last statement that planned a query,
+-- # with the rows and loops of each step that ran (V603-01). The time of a
+-- # step changes, so these tests only check that it isn't negative.
+/* setup */
+CREATE TABLE t (id INT PRIMARY KEY, x INT);
+INSERT INTO t VALUES (1, 10), (2, 20), (3, 30);
+CREATE TABLE u (id INT PRIMARY KEY, t_id INT);
+INSERT INTO u VALUES (1, 1), (2, 1), (3, 3), (4, 9);
+
+SELECT x FROM t WHERE x > 10 ORDER BY x DESC;
+SELECT step, operator, actual_rows, actual_loops, actual_time_ms >= 0 AS ok, error_code, error_message FROM vsql.last_explain;
+-- X: 30
+-- X: 20
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1 OK: TRUE ERROR_CODE: NULL ERROR_MESSAGE: NULL
+-- STEP: 2 OPERATOR: FILTER ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1 OK: TRUE ERROR_CODE: NULL ERROR_MESSAGE: NULL
+-- STEP: 3 OPERATOR: SORT ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1 OK: TRUE ERROR_CODE: NULL ERROR_MESSAGE: NULL
+-- STEP: 4 OPERATOR: PROJECT ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1 OK: TRUE ERROR_CODE: NULL ERROR_MESSAGE: NULL
+
+-- # Reading it is flagged.
+/* flags */
+VALUES 1;
+SELECT COUNT(*) AS c FROM vsql.last_explain;
+-- #flags F641, F661
+-- COL1: 1
+-- #flags V603-01
+-- C: 1
+
+-- # It has the same columns as the EXPLAIN() table function.
+/* types */
+VALUES 1;
+SELECT step, operator, input_1, input_2, join_type, object_name, predicate, blocking, description, actual_rows, actual_loops, actual_time_ms >= 0 AS ok, error_code, error_message FROM vsql.last_explain;
+-- COL1: 1 (INTEGER)
+-- STEP: 1 (INTEGER) OPERATOR: VALUES (CHARACTER VARYING(10485760)) INPUT_1: NULL (INTEGER) INPUT_2: NULL (INTEGER) JOIN_TYPE: NULL (CHARACTER VARYING(10485760)) OBJECT_NAME: NULL (CHARACTER VARYING(10485760)) PREDICATE: NULL (CHARACTER VARYING(10485760)) BLOCKING: FALSE (BOOLEAN) DESCRIPTION: VALUES (COL1 INTEGER) = ROW(1) (CHARACTER VARYING(10485760)) ACTUAL_ROWS: 1 (BIGINT) ACTUAL_LOOPS: 1 (BIGINT) OK: TRUE (BOOLEAN) ERROR_CODE: NULL (CHARACTER VARYING(10485760)) ERROR_MESSAGE: NULL (CHARACTER VARYING(10485760))
+
+-- # The lookup of a join runs one time for each row of the other side.
+SELECT t.x FROM u JOIN t ON t.id = u.t_id;
+SELECT step, operator, actual_rows, actual_loops FROM vsql.last_explain;
+-- X: 10
+-- X: 10
+-- X: 30
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 4 ACTUAL_LOOPS: 1
+-- STEP: 2 OPERATOR: PK_RANGE ACTUAL_ROWS: 3 ACTUAL_LOOPS: 4
+-- STEP: 3 OPERATOR: INDEX_NL_JOIN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+-- STEP: 4 OPERATOR: PROJECT ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+
+-- # A join with FETCH FIRST stops when it has enough rows, so the lookup
+-- # doesn't run for the other rows.
+SELECT t.x FROM u JOIN t ON t.id = u.t_id WHERE u.id + t.x > 0 FETCH FIRST 1 ROW ONLY;
+SELECT step, operator, actual_rows, actual_loops FROM vsql.last_explain;
+-- X: 10
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 4 ACTUAL_LOOPS: 1
+-- STEP: 2 OPERATOR: PK_RANGE ACTUAL_ROWS: 1 ACTUAL_LOOPS: 1
+-- STEP: 3 OPERATOR: INDEX_NL_JOIN ACTUAL_ROWS: 1 ACTUAL_LOOPS: 1
+-- STEP: 4 OPERATOR: FILTER ACTUAL_ROWS: 1 ACTUAL_LOOPS: 1
+-- STEP: 5 OPERATOR: LIMIT ACTUAL_ROWS: 1 ACTUAL_LOOPS: 1
+-- STEP: 6 OPERATOR: PROJECT ACTUAL_ROWS: 1 ACTUAL_LOOPS: 1
+
+-- # The steps of a set operation and a derived table.
+SELECT * FROM (SELECT x FROM t UNION SELECT t_id FROM u) AS s;
+SELECT step, operator, actual_rows, actual_loops FROM vsql.last_explain;
+-- X: 10
+-- X: 20
+-- X: 30
+-- X: 1
+-- X: 3
+-- X: 9
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+-- STEP: 2 OPERATOR: PROJECT ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+-- STEP: 3 OPERATOR: SCAN ACTUAL_ROWS: 4 ACTUAL_LOOPS: 1
+-- STEP: 4 OPERATOR: PROJECT ACTUAL_ROWS: 4 ACTUAL_LOOPS: 1
+-- STEP: 5 OPERATOR: UNION ACTUAL_ROWS: 6 ACTUAL_LOOPS: 1
+-- STEP: 6 OPERATOR: SUBPLAN ACTUAL_ROWS: 6 ACTUAL_LOOPS: 1
+-- STEP: 7 OPERATOR: PROJECT ACTUAL_ROWS: 6 ACTUAL_LOOPS: 1
+
+-- # A recursive query.
+WITH RECURSIVE n (i) AS (VALUES 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3) SELECT i FROM n;
+SELECT COUNT(*) AS steps, MIN(actual_loops) AS loops FROM vsql.last_explain;
+-- I: 1
+-- I: 2
+-- I: 3
+-- STEPS: 8 LOOPS: 1
+
+-- # When the statement fails, the steps that didn't run are NULL, and each
+-- # row has the error that the statement returned.
+SELECT 10 / (x - 20) FROM t ORDER BY x;
+SELECT step, operator, actual_rows, actual_loops, error_code, error_message FROM vsql.last_explain;
+-- error 22012: division by zero
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1 ERROR_CODE: 22012 ERROR_MESSAGE: division by zero
+-- STEP: 2 OPERATOR: SORT ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1 ERROR_CODE: 22012 ERROR_MESSAGE: division by zero
+-- STEP: 3 OPERATOR: PROJECT ACTUAL_ROWS: 0 ACTUAL_LOOPS: 1 ERROR_CODE: 22012 ERROR_MESSAGE: division by zero
+
+SELECT x FROM t WHERE 10 / (x - 20) > 0;
+SELECT step, operator, actual_rows, actual_loops, error_code FROM vsql.last_explain;
+-- error 22012: division by zero
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
+-- STEP: 2 OPERATOR: FILTER ACTUAL_ROWS: 0 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
+-- STEP: 3 OPERATOR: PROJECT ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ERROR_CODE: 22012
+
+SELECT t.x FROM u JOIN t ON t.id = u.t_id WHERE 10 / (u.id + t.x - 11) > 0 FETCH FIRST 1 ROW ONLY;
+SELECT step, operator, actual_rows, actual_loops, error_code FROM vsql.last_explain;
+-- error 22012: division by zero
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 4 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
+-- STEP: 2 OPERATOR: PK_RANGE ACTUAL_ROWS: 1 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
+-- STEP: 3 OPERATOR: INDEX_NL_JOIN ACTUAL_ROWS: 0 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
+-- STEP: 4 OPERATOR: FILTER ACTUAL_ROWS: 0 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
+-- STEP: 5 OPERATOR: LIMIT ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ERROR_CODE: 22012
+-- STEP: 6 OPERATOR: PROJECT ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ERROR_CODE: 22012
+
+-- # A statement that fails before it plans has no plan.
+SELECT * FROM no_such_table;
+SELECT COUNT(*) AS c FROM vsql.last_explain;
+-- error 42P01: no such table: ":memory:".PUBLIC.NO_SUCH_TABLE
+-- C: 0
+
+-- # Each statement clears it, and only a statement that plans a query sets it.
+-- # ROLLBACK and COMMIT are statements, so they clear it too.
+SELECT * FROM t;
+CREATE TABLE z (a INT);
+SELECT COUNT(*) AS c FROM vsql.last_explain;
+-- ID: 1 X: 10
+-- ID: 2 X: 20
+-- ID: 3 X: 30
+-- msg: CREATE TABLE 1
+-- C: 0
+
+SELECT * FROM t;
+ROLLBACK;
+SELECT COUNT(*) AS c FROM vsql.last_explain;
+-- ID: 1 X: 10
+-- ID: 2 X: 20
+-- ID: 3 X: 30
+-- msg: ROLLBACK
+-- C: 0
+
+-- # Reading it is also a query, so it then has its own plan.
+VALUES 1;
+SELECT COUNT(*) AS c FROM vsql.last_explain;
+SELECT step, operator, object_name FROM vsql.last_explain;
+-- COL1: 1
+-- C: 1
+-- STEP: 1 OPERATOR: VIRTUAL_TABLE OBJECT_NAME: ":memory:".VSQL.LAST_EXPLAIN
+-- STEP: 2 OPERATOR: AGGREGATE OBJECT_NAME: NULL
+-- STEP: 3 OPERATOR: PROJECT OBJECT_NAME: NULL
+
+-- # INSERT with a query, UPDATE, DELETE and OPEN also plan a query.
+CREATE TABLE z (a INT);
+INSERT INTO z SELECT x FROM t WHERE x > 10;
+SELECT step, operator, actual_rows FROM vsql.last_explain;
+UPDATE z SET a = a + 1 WHERE a > 20;
+SELECT step, operator, actual_rows FROM vsql.last_explain;
+DELETE FROM z WHERE a < 25;
+SELECT step, operator, actual_rows FROM vsql.last_explain;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 2
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 3
+-- STEP: 2 OPERATOR: FILTER ACTUAL_ROWS: 2
+-- STEP: 3 OPERATOR: PROJECT ACTUAL_ROWS: 2
+-- msg: UPDATE 1
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 2
+-- STEP: 2 OPERATOR: FILTER ACTUAL_ROWS: 1
+-- msg: DELETE 1
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 2
+-- STEP: 2 OPERATOR: FILTER ACTUAL_ROWS: 1
+
+/* extensions V108-01 V109-01 */
+START TRANSACTION;
+DECLARE c CURSOR FOR SELECT x FROM t;
+OPEN c;
+SELECT step, operator, actual_rows FROM vsql.last_explain;
+ROLLBACK;
+-- msg: START TRANSACTION
+-- msg: DECLARE CURSOR
+-- msg: OPEN
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 3
+-- STEP: 2 OPERATOR: PROJECT ACTUAL_ROWS: 3
+-- msg: ROLLBACK
+
+-- # EXPLAIN and the EXPLAIN() table function set it to the plan that they
+-- # show, which didn't run. The last call of EXPLAIN() is the one that's kept.
+/* extensions V001-01 */
+EXPLAIN SELECT x FROM t;
+SELECT step, operator, actual_rows, actual_loops, actual_time_ms FROM vsql.last_explain;
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate X from step 1
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ACTUAL_TIME_MS: NULL
+-- STEP: 2 OPERATOR: PROJECT ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ACTUAL_TIME_MS: NULL
+
+SELECT a.step, b.step FROM EXPLAIN('SELECT x FROM t') AS a, EXPLAIN('VALUES 1') AS b;
+SELECT step, operator, actual_rows FROM vsql.last_explain;
+-- STEP: 1 STEP: 1
+-- STEP: 2 STEP: 1
+-- STEP: 1 OPERATOR: VALUES ACTUAL_ROWS: NULL
+
+-- # When the value of the key fails for a row, the lookup doesn't use it, so
+-- # it reads all of the rows. Then the join condition fails.
+SELECT t.x FROM u JOIN t ON t.id = u.t_id / (u.id - 1);
+SELECT step, operator, actual_rows, actual_loops, error_code FROM vsql.last_explain;
+-- error 22012: division by zero
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 4 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
+-- STEP: 2 OPERATOR: PK_RANGE ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
+-- STEP: 3 OPERATOR: INDEX_NL_JOIN ACTUAL_ROWS: 0 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
+-- STEP: 4 OPERATOR: PROJECT ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ERROR_CODE: 22012

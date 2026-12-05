@@ -6,7 +6,7 @@ SELECT * FROM fruits;
 EXPLAIN SELECT * FROM fruits;
 -- ID: 1 NAME: kiwi
 -- ID: 2 NAME: pear
--- STEP: 1 DESCRIPTION: VIRTUAL TABLE PUBLIC.FRUITS (ID INTEGER, NAME CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read all of virtual table FRUITS
 -- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 /* virtual_table CREATE VIRTUAL TABLE fruits (id INT, name VARCHAR(10)) AS VALUES ROW(1, 'kiwi'), ROW(2, 'pear'), ROW(3, 'plum') */

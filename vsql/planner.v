@@ -13,6 +13,10 @@ interface PlanOperation {
 	// operation, which can be different from the columns of its input rows.
 	// You can call it before execute(), and more than one time.
 	columns() Columns
+	// step_stats are what happened when the step ran (see StepStats). It is
+	// a method, not a field of the interface. A field of an interface points
+	// into the value that it had when it was made.
+	step_stats() &StepStats
 mut:
 	execute(row []Row) ![]Row
 }
@@ -686,7 +690,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			if allow_virtual && table_name_id in catalog.virtual_tables {
 				// The condition above shows that the table is there.
 				virtual_table := unsafe { catalog.virtual_tables[table_name_id] }
-				plan.operations << VirtualTableOperation{table_name_id, virtual_table, conn}
+				plan.operations << VirtualTableOperation{table_name_id, virtual_table, conn, StepStats{}}
 				table = virtual_table.table()
 				conn.flag_information_schema_view(table_name)
 				if conn.flagging {
@@ -703,7 +707,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				table = catalog.storage.table(table_name_id)
 				conn.flag_subquery_table(table_name)
 
-				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans})
+				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans, StepStats{}})
 				mut covered := []bool{}
 				if filter {
 					if key := key_operation(body, table, table, params, mut conn) {
@@ -945,7 +949,7 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 		columns: columns
 	}
 
-	plan.operations << TableOperation{table_name, true, table, params, conn, plan.subplans}
+	plan.operations << TableOperation{table_name, true, table, params, conn, plan.subplans, StepStats{}}
 
 	return table
 }
@@ -1439,14 +1443,26 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 		} else if mut first is JoinOperation {
 			if max_rows < max_int {
 				mut after := o.operations[1..end]
-				rows = first.execute_limited(mut after, max_rows)!
+				start := time.sys_mono_now()
+				rows = first.execute_limited(mut after, max_rows) or {
+					first.step_stats().add(0, start)
+					return err
+				}
+				first.step_stats().add(rows.len, start)
 				next = end
 			}
 		}
 	}
 
+	// The end of a step is the start of the next one, so each step reads the
+	// clock only one time (see StepStats).
+	mut start := time.sys_mono_now()
 	for i in next .. o.operations.len {
-		rows = o.operations[i].execute(rows)!
+		rows = o.operations[i].execute(rows) or {
+			o.operations[i].step_stats().add(0, start)
+			return err
+		}
+		start = o.operations[i].step_stats().add(rows.len, start)
 	}
 
 	return rows
@@ -1514,6 +1530,14 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 // execute_scan reads the rows of table some at a time, and sends each batch
 // through the operations before end.
 fn (mut o Plan) execute_scan(mut table TableOperation, end int, max_rows int) ![]Row {
+	// Each step runs one time, but its stats have the rows and time of all of
+	// the batches. A step after the table has a loop when it gets its first
+	// batch, or at the end if there were no batches. Thus, it has no loop when
+	// a step before it failed.
+	o.operations[0].step_stats().loops++
+	mut batches := 0
+
+	mut start := time.sys_mono_now()
 	mut catalog := table.conn.catalog_for(table.table_name)
 	needed := o.needed_columns(mut table, end)!
 	mut scanner := catalog.storage.scan_rows(table.table_name, needed)!
@@ -1525,14 +1549,27 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int, max_rows int) ![
 	for rows.len < max_rows {
 		table.conn.check_canceled()!
 		mut batch := scanner.next_rows(scan_batch_size)!
+		start = table.step_stats().add_batch(batch.len, start)
 		if batch.len == 0 {
 			break
 		}
-		table.conn.counters.rows_read += u64(batch.len)
+		batches++
 		for i in 1 .. end {
-			batch = o.operations[i].execute(batch)!
+			if batches == 1 {
+				o.operations[i].step_stats().loops++
+			}
+			batch = o.operations[i].execute(batch) or {
+				o.operations[i].step_stats().add_batch(0, start)
+				return err
+			}
+			start = o.operations[i].step_stats().add_batch(batch.len, start)
 		}
 		rows << batch
+	}
+	if batches == 0 {
+		for i in 1 .. end {
+			o.operations[i].step_stats().loops++
+		}
 	}
 
 	return rows
@@ -1550,7 +1587,7 @@ fn (p Plan) columns() Columns {
 fn (p Plan) explain(elapsed_parse time.Duration) Result {
 	columns := explain_columns.filter(it.name.sub_entity_name in ['STEP', 'DESCRIPTION'])
 	mut rows := []Row{}
-	for row in p.explain_rows() {
+	for row in p.explain_rows(LastExplain{}) {
 		rows << new_row({
 			'STEP':        row.data.value('STEP')
 			'DESCRIPTION': row.data.value('DESCRIPTION')
@@ -1568,6 +1605,12 @@ mut:
 	exprs   []DerivedColumn
 	columns []Column
 	tables  map[string]&Table
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &ExprOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn new_expr_operation(mut conn Connection, params map[string]Value, select_list SelectList, tables map[string]&Table) !ExprOperation {
@@ -1686,7 +1729,7 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 		}
 	}
 
-	return ExprOperation{conn, params, exprs, columns, tables}
+	return ExprOperation{conn, params, exprs, columns, tables, StepStats{}}
 }
 
 // column_not_null is true if a column reference in the select list refers to

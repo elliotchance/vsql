@@ -949,11 +949,11 @@ A virtual table can be used anywhere a table is read: joined with other tables
 view (see :doc:`create-view`), or as the source of an
 ``INSERT INTO ... SELECT``. A view that reads a virtual table only works on a
 connection that has registered it. ``EXPLAIN`` shows it as a
-``VIRTUAL TABLE``:
+``VIRTUAL_TABLE`` step:
 
 .. code-block:: text
 
-   VIRTUAL TABLE PUBLIC.PRODUCE (NAME CHARACTER VARYING(50), PRICE NUMERIC(5, 2), ORGANIC BOOLEAN, PICKED DATE)
+   Read all of virtual table PRODUCE
 
 A virtual table can't be changed. An ``INSERT``, ``UPDATE`` or ``DELETE``, or a
 ``CREATE INDEX`` on it, is an error ``42P01`` (no such table).

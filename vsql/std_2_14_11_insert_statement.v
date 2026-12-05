@@ -208,6 +208,7 @@ fn row_value_constructors(rows []ContextuallyTypedRowValueConstructor) ![]RowVal
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.b, 15 and 16
 fn (stmt InsertStatement) query_rows(mut conn Connection, params map[string]Value, table Table, columns []Identifier, query QueryExpression) ![][]ContextuallyTypedRowValueConstructorElement {
 	mut plan := create_plan(query, params, mut conn)!
+	conn.set_last_explain(plan)
 	query_columns := plan.columns()
 	check_insert_degree(columns.len, query_columns.len)!
 

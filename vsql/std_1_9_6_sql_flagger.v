@@ -97,6 +97,9 @@ import arrays
 // V014: SHOW CREATE VIEW.
 // - V014-01: SHOW CREATE VIEW.
 //
+// V015: SHOW EXPLAIN.
+// - V015-01: SHOW EXPLAIN.
+//
 // V101: CREATE SCHEMA.
 // - V101-01: CREATE SCHEMA IF NOT EXISTS.
 //
@@ -434,6 +437,9 @@ import arrays
 // V602: The views of VACUUM in the VSQL schema.
 // - V602-01: VSQL.LAST_VACUUM.
 // - V602-02: VSQL.LAST_VACUUM_ANALYZE.
+//
+// V603: The views of EXPLAIN in the VSQL schema.
+// - V603-01: VSQL.LAST_EXPLAIN.
 const vsql_explain_query = 'V001-01'
 const vsql_explain_delete = 'V001-02'
 const vsql_explain_update = 'V001-03'
@@ -454,6 +460,7 @@ const vsql_show_storage_like = 'V006-05'
 const vsql_show_storage_in = 'V006-06'
 const vsql_functions_view = 'V601-01'
 const vsql_function_parameters_view = 'V601-02'
+const vsql_last_explain = 'V603-01'
 const vsql_show_functions = 'V007-01'
 const vsql_show_functions_like = 'V007-02'
 const vsql_show_schemas = 'V008-01'
@@ -472,6 +479,7 @@ const vsql_show_create_table = 'V013-01'
 const vsql_show_create_only = 'V013-02'
 const vsql_show_create_without = 'V013-03'
 const vsql_show_create_view = 'V014-01'
+const vsql_show_explain = 'V015-01'
 const vsql_create_schema_if_not_exists = 'V101-01'
 const vsql_drop_schema_if_exists = 'V102-01'
 const vsql_create_table_if_not_exists = 'V103-01'

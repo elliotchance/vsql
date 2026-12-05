@@ -21,18 +21,31 @@ SELECT * FROM t1 JOIN t2 ON a = c WHERE b > 10 AND d < 300;
 -- STEP: 8 DESCRIPTION: Calculate A, B, C, D from step 7
 -- A: 2 B: 20 C: 2 D: 200
 
--- # Each table has 3 rows, and the factors keep 2 of each, so the join
--- # evaluates its condition for 4 pairs of rows instead of 9. The WHERE after
--- # the join evaluates the joined row again. A factor that uses both tables
--- # filters only after the join.
-/* counters */
+-- # Each table has 3 rows, and the factors keep 2 of each (steps 2 and 4), so
+-- # the join reads 2 rows of each instead of 3. The WHERE after the join is
+-- # applied to the joined rows again. A factor that uses both tables filters
+-- # only after the join.
 SELECT * FROM t1 JOIN t2 ON a = c WHERE b > 10 AND d < 300;
+SELECT step, operator, actual_rows, actual_loops FROM vsql.last_explain;
 SELECT * FROM t1 JOIN t2 ON a = c WHERE b + d > 0;
+SELECT step, operator, actual_rows, actual_loops FROM vsql.last_explain;
 -- A: 2 B: 20 C: 2 D: 200
--- #counters rows_read=6 join_pairs=1 filtered_rows=7 kept_rows=5
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+-- STEP: 2 OPERATOR: FILTER ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1
+-- STEP: 3 OPERATOR: SCAN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+-- STEP: 4 OPERATOR: FILTER ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1
+-- STEP: 5 OPERATOR: HASH_BUILD ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1
+-- STEP: 6 OPERATOR: HASH_JOIN ACTUAL_ROWS: 1 ACTUAL_LOOPS: 1
+-- STEP: 7 OPERATOR: FILTER ACTUAL_ROWS: 1 ACTUAL_LOOPS: 1
+-- STEP: 8 OPERATOR: PROJECT ACTUAL_ROWS: 1 ACTUAL_LOOPS: 1
 -- A: 1 B: 10 C: 1 D: 100
 -- A: 2 B: 20 C: 2 D: 200
--- #counters rows_read=6 join_pairs=2 filtered_rows=2 kept_rows=2
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+-- STEP: 2 OPERATOR: SCAN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+-- STEP: 3 OPERATOR: HASH_BUILD ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+-- STEP: 4 OPERATOR: HASH_JOIN ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1
+-- STEP: 5 OPERATOR: FILTER ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1
+-- STEP: 6 OPERATOR: PROJECT ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1
 
 -- # A factor that uses both tables, or an OR of the two tables, is only after
 -- # the join.

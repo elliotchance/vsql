@@ -178,6 +178,33 @@ It's flagged as ``V014-01``.
    SHOW CREATE VIEW v1;
    -- DEFINITION: CREATE VIEW "PUBLIC"."V1" ("A") AS SELECT x * 2 FROM t1 WHERE x > 1;
 
+SHOW EXPLAIN
+------------
+
+.. code-block:: text
+
+  SHOW EXPLAIN
+
+``SHOW EXPLAIN`` returns the steps of the plan of the statement before it,
+with the rows, loops and time of each step that ran. It's a query of
+``VSQL.LAST_EXPLAIN`` (see :ref:`explain:After a Statement Runs`):
+
+.. code-block:: sql
+
+   SELECT step, description, actual_rows, actual_loops, actual_time_ms
+   FROM vsql.last_explain
+   ORDER BY step
+
+It can't have ``IN`` or ``LIKE``. It's flagged as ``V015-01``.
+
+.. code-block:: sql
+
+   SELECT name FROM products WHERE price > 10;
+   SHOW EXPLAIN;
+   -- STEP: 1 DESCRIPTION: Read all of PRODUCTS ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1 ACTUAL_TIME_MS: 0.012
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where PRICE > 10 ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1 ACTUAL_TIME_MS: 0.004
+   -- STEP: 3 DESCRIPTION: Calculate NAME from step 2 ACTUAL_ROWS: 2 ACTUAL_LOOPS: 1 ACTUAL_TIME_MS: 0.003
+
 SHOW FUNCTIONS
 --------------
 

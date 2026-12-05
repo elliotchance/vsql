@@ -163,13 +163,20 @@ A statement that isn't in the standard, such as ``EXPLAIN``. See
    * - ``V014-01``
      - ``SHOW CREATE VIEW`` (see :ref:`show:SHOW CREATE VIEW`).
 
+   * - ``V015``
+     - ``SHOW EXPLAIN``.
+
+   * - ``V015-01``
+     - ``SHOW EXPLAIN`` (see :ref:`show:SHOW EXPLAIN`).
+
 V001: EXPLAIN
 -------------
 
 ``EXPLAIN`` before a statement returns the plan of the statement (see
 :doc:`explain`). Only the first word of the statement is checked. ``EXPLAIN``
 before any other statement is an error when it's executed, so it isn't
-flagged. The ``EXPLAIN`` table function isn't flagged with V001.
+flagged. The ``EXPLAIN`` table function isn't flagged with V001, and
+``VSQL.LAST_EXPLAIN`` is flagged with V603 (see :doc:`sql-flagging-v6xx`).
 
 **Conformance Rules**
 
@@ -590,3 +597,21 @@ V014: SHOW CREATE VIEW
 
    ``INFORMATION_SCHEMA.VIEWS`` has the ``<query expression>`` of a view in
    standard SQL.
+
+V015: SHOW EXPLAIN
+------------------
+
+``SHOW EXPLAIN`` returns the steps of the plan of the statement before it, with
+what happened when each step ran (see :ref:`show:SHOW EXPLAIN`). It reads
+``VSQL.LAST_EXPLAIN``, but it's flagged only with V015.
+
+**Conformance Rules**
+
+1. Without Feature V015-01, "``SHOW EXPLAIN``", conforming SQL language shall
+   not contain ``SHOW EXPLAIN``.
+
+   .. code-block:: sql
+
+      SHOW EXPLAIN;
+
+   ``VSQL.LAST_EXPLAIN`` (V603-01) has the same steps.

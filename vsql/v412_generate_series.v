@@ -12,7 +12,7 @@ module vsql
 // same FROM. But they can refer to the columns of an outer query.
 
 // TableFunction is a function call in FROM, such as "GENERATE_SERIES(1, 3)".
-// GENERATE_SERIES is the only one.
+// The others is READ_DIR (see v416_file_functions.v).
 struct TableFunction {
 	name Identifier
 	args []ValueExpression
@@ -26,22 +26,34 @@ fn (e TableFunction) pstr(params map[string]Value) string {
 // AS t (n). Without a correlation name, the range variable has the name of the
 // function.
 fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, params map[string]Value, mut conn Connection) !Table {
-	if f.name.entity_name != 'GENERATE_SERIES' {
-		return sqlstate_42883('table function does not exist: ${f.name}')
+	operation := match f.name.entity_name {
+		'GENERATE_SERIES' {
+			PlanOperation(new_generate_series_operation(f.args, params, mut conn)!)
+		}
+		'READ_DIR' {
+			PlanOperation(new_read_dir_operation(f.args, params, mut conn)!)
+		}
+		else {
+			return sqlstate_42883('table function does not exist: ${f.name}')
+		}
 	}
+
 	if conn.flagging {
-		conn.flagged_features << vsql_generate_series
+		conn.flagged_features << if f.name.entity_name == 'READ_DIR' {
+			vsql_read_dir
+		} else {
+			vsql_generate_series
+		}
 	}
 
 	table_name := if correlation.name.sub_entity_name != '' {
 		correlation.name
 	} else {
-		new_column_identifier('GENERATE_SERIES')!
+		new_column_identifier(f.name.entity_name)!
 	}
 
-	operation := new_generate_series_operation(f.args, params, mut conn)!
 	return add_correlation_plan(mut plan, table_name, Plan{
-		operations: [PlanOperation(operation)]
+		operations: [operation]
 	}, correlation, params, mut conn)!
 }
 
@@ -56,11 +68,13 @@ mut:
 	conn &Connection
 }
 
-fn generate_series_compiler(conn &Connection, params map[string]Value) Compiler {
+// table_function_compiler compiles the arguments of a table function, which
+// cannot contain NEXT VALUE FOR.
+fn table_function_compiler(conn &Connection, params map[string]Value, name string) Compiler {
 	return Compiler{
 		conn:                   conn
 		params:                 params
-		next_value_not_allowed: 'GENERATE_SERIES'
+		next_value_not_allowed: name
 		aggregation_query:      values_aggregation_query(conn)
 	}
 }
@@ -71,7 +85,7 @@ fn generate_series_compiler(conn &Connection, params map[string]Value) Compiler 
 // For a DATE or a TIMESTAMP, the step is necessary and must be an interval.
 // The column has the type of the datetime plus the interval.
 fn new_generate_series_operation(args []ValueExpression, params map[string]Value, mut conn Connection) !&GenerateSeriesOperation {
-	mut c := generate_series_compiler(conn, params)
+	mut c := table_function_compiler(conn, params, 'GENERATE_SERIES')
 	mut types := []Type{}
 	for arg in args {
 		compiled := arg.compile(mut c)!
@@ -81,7 +95,8 @@ fn new_generate_series_operation(args []ValueExpression, params map[string]Value
 		types << compiled.typ
 	}
 
-	not_exist := sqlstate_42883('function does not exist: GENERATE_SERIES(${types.map(it.str()).join(', ')})')
+	not_exist :=
+		sqlstate_42883('function does not exist: GENERATE_SERIES(${types.map(it.str()).join(', ')})')
 	if types.len < 2 || types.len > 3 {
 		return not_exist
 	}
@@ -129,7 +144,7 @@ fn (o &GenerateSeriesOperation) columns() Columns {
 // because the series would never end.
 fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 	o.conn.begin_row()
-	mut c := generate_series_compiler(o.conn, o.params)
+	mut c := table_function_compiler(o.conn, o.params, 'GENERATE_SERIES')
 	mut values := []Value{}
 	for arg in o.args {
 		v := arg.compile(mut c)!.run(mut o.conn, Row{}, o.params)!
@@ -194,6 +209,6 @@ fn (mut o GenerateSeriesOperation) next_value(start Value, value Value, step Val
 
 	// i times step cannot overflow, because the value before it was a datetime
 	// (between the years 1 and 9999), which is far from the limits of an i64.
-	return datetime_plus_interval(start, new_interval_value(step.typ, i * step.int_value()),
-		false, o.typ)!
+	return datetime_plus_interval(start, new_interval_value(step.typ, i * step.int_value()), false,
+		o.typ)!
 }

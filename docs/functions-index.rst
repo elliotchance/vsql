@@ -47,6 +47,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`ANY_VALUE <functions-aggregate:ANY_VALUE>`
      - Any one value of the group
      - Aggregate
+   * - :ref:`APPEND_FILE <functions-file:APPEND_FILE>`
+     - Add text to the end of a file
+     - File
    * - :ref:`ARG_MAX <functions-aggregate:ARG_MAX>`
      - Value of the row with the highest key
      - Aggregate
@@ -185,12 +188,18 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`DEGREES <functions-trigonometric:DEGREES>`
      - Radians to degrees
      - Trigonometric
+   * - :ref:`DELETE_FILE <functions-file:DELETE_FILE>`
+     - Delete a file
+     - File
    * - :ref:`DENSE_RANK <functions-aggregate:DENSE_RANK>`
      - Rank of a hypothetical row, without gaps
      - Aggregate
    * - :ref:`DIAGNOSTICS <functions-diagnostics:DIAGNOSTICS>`
      - Any item of the diagnostics area of the previous statement
      - Diagnostics
+   * - :ref:`DIR_EXISTS <functions-file:DIR_EXISTS>`
+     - If a directory exists
+     - File
    * - :ref:`ENDS_WITH <functions-string:ENDS_WITH>`
      - Whether a string ends with a suffix
      - String
@@ -215,6 +224,12 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`FACTORIAL <functions-arithmetic:FACTORIAL>`
      - Factorial of an integer
      - Arithmetic
+   * - :ref:`FILE_EXISTS <functions-file:FILE_EXISTS>`
+     - If a file exists
+     - File
+   * - :ref:`FILE_SIZE <functions-file:FILE_SIZE>`
+     - Size of a file in octets
+     - File
    * - :ref:`FLOOR <functions-rounding:FLOOR>`
      - Round down to an integer
      - Rounding
@@ -329,6 +344,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`MAKE_DATE <functions-date-and-time:MAKE_DATE>`
      - Date from its year, month and day
      - Date and Time
+   * - :ref:`MAKE_DIR <functions-file:MAKE_DIR>`
+     - Create a directory
+     - File
    * - :ref:`MAKE_INTERVAL <functions-date-and-time:MAKE_INTERVAL>`
      - Build an interval from numbers
      - Date and Time
@@ -419,6 +437,12 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`RANK <functions-aggregate:RANK>`
      - Rank of a hypothetical row
      - Aggregate
+   * - :ref:`READ_DIR <functions-file:READ_DIR>`
+     - Files and directories in a directory
+     - File
+   * - :ref:`READ_FILE <functions-file:READ_FILE>`
+     - Text of a file
+     - File
    * - :ref:`REGR_AVGX <functions-statistical:REGR_AVGX>`
      - Average of X
      - Statistical
@@ -446,6 +470,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`REGR_SYY <functions-statistical:REGR_SYY>`
      - Sum of squares of Y
      - Statistical
+   * - :ref:`REMOVE_DIR <functions-file:REMOVE_DIR>`
+     - Remove an empty directory
+     - File
    * - :ref:`REPEAT <functions-string:REPEAT>`
      - Repeat a string
      - String
@@ -551,3 +578,6 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`WIDTH_BUCKET <functions-arithmetic:WIDTH_BUCKET>`
      - Which equal-width bucket a value is in
      - Arithmetic
+   * - :ref:`WRITE_FILE <functions-file:WRITE_FILE>`
+     - Write text to a file
+     - File

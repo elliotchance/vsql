@@ -44,3 +44,6 @@ vsql/server_test.v: STE 1.1: "Terminate" is not approved (use "Stop")
 # abbreviation, so two short sentences are counted as one.
 vsql/planner.v: STE 6.3: descriptive sentence has 31 words (max 25)
 vsql/std_2_7_17_query_expression.v: STE 6.3: descriptive sentence has 26 words (max 25)
+
+# MODIFIED is the name of a column of READ_DIR, not a word of the sentence.
+vsql/v416_file_functions.v: STE 1.1: "MODIFIED" is not approved (use "CHANGED")

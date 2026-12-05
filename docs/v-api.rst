@@ -275,6 +275,14 @@ Functions
 
    See :vtype:`ConnectionOptions` and :vfunc:`default_connection_options`\ ().
 
+.. vfunc:: pub fn parse_file_alias(arg string, access FileAccess) !FileAlias
+
+   :vfunc:`parse_file_alias` reads the "path" or "path:name" of the -fs-read-only,
+   -fs-write-only and -fs-read-write options of the vsql command. Without a
+   name, the name is the last component of the path, so "my/directory" is
+   "/directory". On Windows, the colon of a drive letter (such as "C:\data") is
+   part of the path.
+
 .. vfunc:: pub fn pluralize(n int, word string) string
 
    pluralize returns word with an "s" on the end, unless n is 1, such as
@@ -423,6 +431,7 @@ AgentOptions
       pub struct AgentOptions {
       pub:
       	catalogs []string
+      	files []FileAlias
       }
 
    :vtype:`AgentOptions` are the options for :vfunc:`new_agent`.
@@ -431,6 +440,11 @@ AgentOptions
 
       catalogs are the paths of more files that are attached as catalogs to the
       default SQL-connection (see :vfunc:`Connection.add_catalog`).
+
+   .. vfield:: AgentOptions.files []FileAlias
+
+      files are the files and directories that the file functions can use on
+      each SQL-connection (see :vfield:`ConnectionOptions.files`).
 
 Boolean
 ~~~~~~~
@@ -816,6 +830,7 @@ ConnectionOptions
       	lock_timeout time.Duration
       	isolation_level IsolationLevel = .serializable
       	full_fsync bool
+      	files []FileAlias
       }
 
    :vtype:`ConnectionOptions` can change the behavior of a connection when it is opened.
@@ -898,6 +913,14 @@ ConnectionOptions
       write its cache. It is much slower (7 to 15 times slower for "vsql bench"
       on a Mac). On Linux and Windows, a sync of a file already writes the
       cache of the drive, so :vfield:`full_fsync <ConnectionOptions.full_fsync>` has no effect there.
+
+   .. vfield:: ConnectionOptions.files []FileAlias
+
+      files are the only files and directories that the file functions (such
+      as READ_FILE and WRITE_FILE) can use, and the absolute path of each in
+      SQL (see :vtype:`FileAlias`). There are none by default, so the file functions
+      cannot use any file. The "vsql" command sets them with -fs-read-only,
+      -fs-write-only and -fs-read-write (see :vfunc:`parse_file_alias`).
 
 DirectOptions
 ~~~~~~~~~~~~~
@@ -1050,6 +1073,58 @@ ExternalFunction
 
       :vfield:`external_name <ExternalFunction.external_name>` is the name of the external routine, which is the name of
       the function unless it has EXTERNAL NAME.
+
+FileAccess
+~~~~~~~~~~
+
+.. vtype:: pub enum FileAccess
+
+   .. code-block:: v
+
+      pub enum FileAccess {
+      	// read_only lets the functions read it, but not change it.
+      	read_only
+      	// write_only lets the functions change it, but not read it. FILE_EXISTS
+      	// and DIR_EXISTS can still find it.
+      	write_only
+      	// read_write lets the functions read and change it.
+      	read_write
+      }
+
+   :vtype:`FileAccess` is what the file functions can do with a file or directory (and
+   the files and directories in it).
+
+FileAlias
+~~~~~~~~~
+
+.. vtype:: pub struct FileAlias
+
+   .. code-block:: v
+
+      pub struct FileAlias {
+      pub:
+      	path string
+      	name string
+      	access FileAccess
+      }
+
+   :vtype:`FileAlias` is a file or directory that the file functions (such as
+   READ_FILE) can use.
+
+   .. vfield:: FileAlias.path string
+
+      path is where the file or directory is on the file system. A relative
+      path is from the current directory when the connection opens.
+
+   .. vfield:: FileAlias.name string
+
+      name is the absolute path that SQL uses for it, such as "/data". Each
+      name must be different, and cannot be inside another name (such as
+      "/data" and "/data/a.csv").
+
+   .. vfield:: FileAlias.access FileAccess
+
+      access is what the file functions can do with it.
 
 FunctionContext
 ~~~~~~~~~~~~~~~
@@ -2746,6 +2821,19 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`2201X <sqlstate:\`\`2201X\`\` invalid row count in result offset clause>` for when it's raised.
 
+.. vtype:: pub struct SQLState22021
+
+   .. code-block:: v
+
+      pub struct SQLState22021 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22021` is SQLSTATE 22021, character not in repertoire: READ_FILE read
+   a file that is not UTF-8.
+
+   See :ref:`22021 <sqlstate:\`\`22021\`\` character not in repertoire>` for when it's raised.
+
 .. vtype:: pub struct SQLState22023
 
    .. code-block:: v
@@ -3731,6 +3819,20 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
    a file.
 
    See :ref:`58030 <sqlstate:\`\`58030\`\` io error>` for when it's raised.
+
+.. vtype:: pub struct SQLState58P01
+
+   .. code-block:: v
+
+      pub struct SQLState58P01 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState58P01` is SQLSTATE 58P01, undefined file: a file function (such as
+   READ_FILE) used a path that does not exist, or that the connection cannot
+   use (see :vfield:`ConnectionOptions.files`).
+
+   See :ref:`58P01 <sqlstate:\`\`58P01\`\` undefined file>` for when it's raised.
 
 .. vtype:: pub struct SQLStateXX000
 

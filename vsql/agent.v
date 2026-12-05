@@ -14,6 +14,9 @@ pub:
 	// catalogs are the paths of more files that are attached as catalogs to the
 	// default SQL-connection (see Connection.add_catalog).
 	catalogs []string
+	// files are the files and directories that the file functions can use on
+	// each SQL-connection (see ConnectionOptions.files).
+	files []FileAlias
 }
 
 // An Agent is an SQL-agent, which runs <direct SQL statement>s on its
@@ -296,12 +299,19 @@ fn (a Agent) all_connections() []&Connection {
 
 // open_default establishes an SQL-connection to the default SQL-server.
 fn (a Agent) open_default() !&Connection {
-	mut conn := open(a.default_server)!
+	mut conn := open_database(a.default_server, a.connection_options())!
 	for catalog in a.options.catalogs {
 		conn.add_catalog(catalog_name_from_path(catalog), catalog, default_connection_options())!
 	}
 
 	return conn
+}
+
+// connection_options are the options of each SQL-connection.
+fn (a Agent) connection_options() ConnectionOptions {
+	mut options := default_connection_options()
+	options.files = a.options.files
+	return options
 }
 
 // disconnect ends an SQL-connection. If it is the current SQL-connection,

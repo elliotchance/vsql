@@ -333,6 +333,18 @@ import arrays
 // - V415-40: DIAGNOSTICS(TRIGGER_NAME, n).
 // - V415-41: DIAGNOSTICS(TRIGGER_SCHEMA, n).
 //
+// V416: File functions.
+// - V416-01: READ_FILE.
+// - V416-02: WRITE_FILE.
+// - V416-03: APPEND_FILE.
+// - V416-04: FILE_EXISTS.
+// - V416-05: FILE_SIZE.
+// - V416-06: DELETE_FILE.
+// - V416-07: MAKE_DIR.
+// - V416-08: REMOVE_DIR.
+// - V416-09: READ_DIR.
+// - V416-10: DIR_EXISTS.
+//
 // V501: PostgreSQL functions.
 // - V501-01: version().
 // - V501-02: current_setting().
@@ -563,6 +575,16 @@ const vsql_row_count = 'V415-01'
 const vsql_transaction_active = 'V415-02'
 const vsql_returned_sqlstate = 'V415-03'
 const vsql_message_text = 'V415-04'
+const vsql_read_file = 'V416-01'
+const vsql_write_file = 'V416-02'
+const vsql_append_file = 'V416-03'
+const vsql_file_exists = 'V416-04'
+const vsql_file_size = 'V416-05'
+const vsql_delete_file = 'V416-06'
+const vsql_make_dir = 'V416-07'
+const vsql_remove_dir = 'V416-08'
+const vsql_read_dir = 'V416-09'
+const vsql_dir_exists = 'V416-10'
 // vsql_diagnostics_items are the items of DIAGNOSTICS. Their features start at
 // V415-05, in this order: the statement information items of Table 37, and
 // then the condition information items of Table 38.

@@ -1192,6 +1192,8 @@ fn import_sql(mut conn vsql.Connection, mut input ImportInput, total i64, option
 
 // ImportOptions are the options of "vsql in" (also see in.v).
 struct ImportOptions {
+	// files are the files of -fs-read-only, -fs-write-only and -fs-read-write.
+	files []vsql.FileAlias
 	// format is sql, csv, tsv or json.
 	format string
 	// schema is the current schema for SQL, and the schema of table for the
@@ -1228,6 +1230,7 @@ struct ImportOptions {
 fn import_database(path string, mut reader io.Reader, total i64, options ImportOptions) !bool {
 	mut connection_options := vsql.default_connection_options()
 	connection_options.isolation_level = options.isolation_level
+	connection_options.files = options.files
 	mut conn := vsql.open_database(path, connection_options)!
 	defer {
 		conn.close()

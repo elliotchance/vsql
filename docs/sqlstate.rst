@@ -233,6 +233,8 @@ data.
 
 This means a character value is trying to be converted to a type that is not
 large enough to store it.
+``READ_FILE`` of a whole file with more characters than a
+``CHARACTER VARYING`` can have is also this error (see :doc:`functions-file`).
 
 **Examples**
 
@@ -410,6 +412,8 @@ The ``SUM`` or ``AVG`` of intervals doesn't fit in an interval.
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The length of a ``SUBSTRING`` must not be negative.
+Nor can the offset of ``READ_FILE`` be outside of the file (see
+:doc:`functions-file`).
 
 **Examples**
 
@@ -546,12 +550,19 @@ The row count of an ``OFFSET`` must not be negative.
   VALUES 1, 2, 3 OFFSET -1 ROWS;
   -- error 2201X: invalid row count in result offset clause
 
+``22021`` character not in repertoire
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``READ_FILE`` read a file that isn't UTF-8 (see :doc:`functions-file`).
+
 ``22023`` invalid parameter value
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 An argument of a function isn't one that it accepts, such as ``CHR`` of a number
 that isn't a Unicode code point, field 0 of ``SPLIT_PART`` or ``QUOTE_IDENT`` of
-an empty string (see :doc:`functions-string`).
+an empty string (see :doc:`functions-string`). It's also a path of a file
+function that contains ``..``, or that is a directory when it must be a file
+(or the other way around, see :doc:`functions-file`).
 
 **Examples**
 
@@ -1137,6 +1148,8 @@ the standard has no code for them.
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The ``INFORMATION_SCHEMA`` (see :doc:`information-schema`) can't be changed.
+Nor can a file of ``-fs-read-only``, and a file of ``-fs-write-only`` can't be
+read (see :doc:`functions-file`).
 
 **Examples**
 
@@ -1522,7 +1535,21 @@ An error outside of vsql, such as from the operating system.
 
 Opening, locking, reading or writing a file (including the write-ahead log)
 failed. The message has the reason from the operating system. The statement has
-no effect.
+no effect, except for a change that a file function already made (see
+:doc:`functions-file`).
+
+``58P01`` undefined file
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+A file function used a path that doesn't exist, or that isn't allowed (see
+:doc:`functions-file`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES READ_FILE('/a.txt');
+  -- error 58P01: file does not exist: /a.txt
 
 Class ``XX``: Internal Error
 ----------------------------

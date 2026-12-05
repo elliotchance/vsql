@@ -32,7 +32,7 @@ VALUES (JSON_EXISTS(JSON('1'), 'lax $') AND TRUE, JSON_EXISTS(JSON('1'), 'lax $.
 
 -- # The context item must be a JSON or JSON text (10.12).
 VALUES JSON_EXISTS(1, 'lax $');
--- error 42804: data type mismatch in JSON_EXISTS: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in JSON_EXISTS: expected JSON, character string or binary string but got INTEGER
 
 -- # JSON text that is not valid is an error, which is FALSE by default.
 VALUES (JSON_EXISTS('[1]', 'lax $[0]'), JSON_EXISTS('[1', 'lax $[0]'));

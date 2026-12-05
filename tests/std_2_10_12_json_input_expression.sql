@@ -30,17 +30,48 @@ VALUES JSON('[1]' FORMAT JSON);
 -- #flags F641, F661, T801, T851
 -- COL1: [1]
 
--- # FORMAT JSON needs a JSON or a character string (Syntax Rules, 6). vsql
--- # doesn't parse a binary string yet. Only a binary string can have an
--- # ENCODING (Syntax Rules, 8).
+-- # FORMAT JSON needs a JSON or a string (Syntax Rules, 6).
 VALUES JSON_VALUE(1 FORMAT JSON, 'lax $');
--- error 42804: data type mismatch in JSON_VALUE: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in JSON_VALUE: expected JSON, character string or binary string but got INTEGER
 
+-- # A binary string is JSON text in UTF8, UTF16 or UTF32, which is parsed (see
+-- # 9.42). The context item has an implicit FORMAT JSON (10.14, Syntax Rules,
+-- # 1). An ENCODING gives the encoding. Without one, vsql finds it from the
+-- # zero octets, which is implementation-defined (9.42, General Rules,
+-- # 3.a.i.2.B).
+CREATE TABLE t (b VARBINARY(100));
+INSERT INTO t VALUES (X'7B2261223A317D');
+SELECT JSON_VALUE(b, 'lax $.a'), JSON_QUERY(b FORMAT JSON ENCODING UTF8, 'lax $'), JSON_EXISTS(X'007B007D', 'lax $') FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- COL1: 1 COL2: {"a":1} COL3: TRUE
+
+VALUES (JSON_VALUE(X'005B0031005D' FORMAT JSON ENCODING UTF16, 'lax $[0]'), JSON_VALUE(X'0000005B000000310000005D' FORMAT JSON ENCODING UTF32, 'lax $[0]'));
+-- COL1: 1 COL2: 1
+
+-- # A binary string is flagged with T803 (Conformance Rules, 2).
+/* flags */
 VALUES JSON_VALUE(X'5B315D', 'lax $[0]');
--- error 42804: data type mismatch in JSON_VALUE: expected JSON or character string but got BINARY(3)
+-- #flags F641, F661, T021, T803, T821
+-- COL1: 1
 
+-- # Octets that are not valid in the encoding are an error of the path, as for
+-- # JSON text that isn't valid.
+VALUES (JSON_VALUE(X'005B0031005D' FORMAT JSON ENCODING UTF32, 'lax $[0]'), JSON_VALUE(X'FF', 'lax $' DEFAULT 2 ON ERROR));
+-- COL1: NULL COL2: 2
+
+VALUES JSON_VALUE(X'005B0031005D' FORMAT JSON ENCODING UTF32, 'lax $[0]' ERROR ON ERROR);
+-- error 22032: invalid JSON text: not valid UTF32
+
+-- # Only a binary string can have an ENCODING (Syntax Rules, 8).
 VALUES JSON_VALUE('[1]' FORMAT JSON ENCODING UTF8, 'lax $[0]');
--- error 42601: syntax error: unexpected ENCODING at line 1, column 37 near "'[1]' FORMAT JSON ENCODING UTF8", expecting ","
+-- error 42601: syntax error: ENCODING cannot be used with CHARACTER(3)
+
+VALUES JSON_VALUE(JSON('[1]') FORMAT JSON ENCODING UTF16, 'lax $[0]');
+-- error 42601: syntax error: ENCODING cannot be used with JSON
+
+VALUES JSON_VALUE('[1]' FORMAT JSON ENCODING UTF64, 'lax $[0]');
+-- error 42601: syntax error: unexpected identifier at line 1, column 46 near "FORMAT JSON ENCODING UTF64,", expecting UTF8 or UTF16 or UTF32
 
 -- # JSON text that isn't valid is an error of the path, which is handled by ON
 -- # ERROR (9.46, General Rules, 4.b). It's parsed even when the path doesn't
@@ -130,12 +161,20 @@ VALUES JSON_VALUE(JSON('1'), 'lax $A' PASSING '[' FORMAT JSON AS a ERROR ON ERRO
 -- error 22032: invalid JSON text: expected a JSON value at position 2
 
 VALUES JSON_VALUE(JSON('1'), 'lax $A' PASSING 1 FORMAT JSON AS a);
--- error 42804: data type mismatch in PASSING: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in PASSING: expected JSON, character string or binary string but got INTEGER
 
-VALUES JSON_VALUE(JSON('1'), 'lax $A' PASSING X'31' FORMAT JSON AS a);
--- error 42804: data type mismatch in PASSING: expected JSON or character string but got BINARY(1)
+-- # A binary string in PASSING needs a FORMAT JSON (Syntax Rules, 7). With
+-- # it, it's JSON text in an encoding.
+VALUES (JSON_VALUE(JSON('1'), 'lax $A' PASSING X'31' FORMAT JSON AS a), JSON_VALUE(JSON('1'), 'lax $A[1]' PASSING X'005B0031002C0032005D' FORMAT JSON ENCODING UTF16 AS a));
+-- COL1: 1 COL2: 2
 
--- # EXPLAIN shows each FORMAT JSON.
+VALUES JSON_VALUE(JSON('1'), 'lax $A' PASSING X'31' AS a);
+-- error 42804: data type mismatch in PASSING: expected a type that is not a binary string but got BINARY(1)
+
+VALUES JSON_VALUE(JSON('1'), 'lax $A' PASSING '1' FORMAT JSON ENCODING UTF8 AS a);
+-- error 42601: syntax error: ENCODING cannot be used with CHARACTER(1)
+
+-- # EXPLAIN shows each FORMAT JSON, and each ENCODING.
 /* extensions V001-01 */
 CREATE TABLE t (s VARCHAR(100));
 EXPLAIN SELECT * FROM t WHERE JSON_QUERY(s FORMAT JSON, 'lax $A' PASSING s FORMAT JSON AS a RETURNING VARCHAR(10) FORMAT JSON OMIT QUOTES) = JSON_QUERY(JSON(s FORMAT JSON), 'lax $' RETURNING VARCHAR(10));
@@ -143,3 +182,7 @@ EXPLAIN SELECT * FROM t WHERE JSON_QUERY(s FORMAT JSON, 'lax $A' PASSING s FORMA
 -- EXPLAIN: TABLE ":memory:".PUBLIC.T (S CHARACTER VARYING(100))
 -- EXPLAIN: WHERE JSON_QUERY(S FORMAT JSON, 'lax $A' PASSING S FORMAT JSON AS A RETURNING CHARACTER VARYING(10) FORMAT JSON OMIT QUOTES) = JSON_QUERY(JSON(S FORMAT JSON), 'lax $' RETURNING CHARACTER VARYING(10))
 -- EXPLAIN: EXPR (":memory:".PUBLIC.T.S CHARACTER VARYING(100))
+
+/* extensions V001-01 */
+EXPLAIN VALUES (JSON_VALUE(X'31' FORMAT JSON ENCODING UTF8, 'lax $A' PASSING X'31' FORMAT JSON ENCODING UTF16 AS a), JSON_QUERY(JSON('1'), 'lax $' RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF32), JSON_ARRAY(X'31' FORMAT JSON ENCODING UTF8 RETURNING BLOB FORMAT JSON ENCODING UTF16), JSON(X'31' FORMAT JSON ENCODING UTF8));
+-- EXPLAIN: VALUES (COL1 CHARACTER VARYING(10485760), COL2 BINARY VARYING(10), COL3 BINARY LARGE OBJECT, COL4 JSON) = ROW(JSON_VALUE(X'31' FORMAT JSON ENCODING UTF8, 'lax $A' PASSING X'31' FORMAT JSON ENCODING UTF16 AS A), JSON_QUERY(JSON('1'), 'lax $' RETURNING BINARY VARYING(10) FORMAT JSON ENCODING UTF32), JSON_ARRAY(X'31' FORMAT JSON ENCODING UTF8 RETURNING BINARY LARGE OBJECT FORMAT JSON ENCODING UTF16), JSON(X'31' FORMAT JSON ENCODING UTF8))

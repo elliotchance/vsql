@@ -24,6 +24,9 @@ JSON
 .. code-block:: sql
 
    JSON(text CHARACTER VARYING [FORMAT JSON]) JSON
+   JSON(text BINARY VARYING [FORMAT JSON [ENCODING encoding]]) JSON
+
+   encoding: UTF8 | UTF16 | UTF32
 
 Parses JSON text (RFC 8259) into a ``JSON`` value. The text must be one JSON
 value, with only white space around it. Otherwise it's a ``22032`` error, with
@@ -31,7 +34,8 @@ the position of the first character that isn't valid. ``JSON(NULL)`` is
 ``NULL``, but ``JSON('null')`` is the JSON ``null``.
 
 A character string can't be cast or assigned to a ``JSON``, so this is the way
-to make a ``JSON`` from text. See :doc:`json` for the numbers, strings and
+to make a ``JSON`` from text. The text can also be a binary string in UTF8,
+UTF16 or UTF32. See :doc:`json` for the encodings, numbers, strings and
 limits.
 
 **Examples**
@@ -61,21 +65,23 @@ JSON_ARRAY
 
 .. code-block:: sql
 
-   JSON_ARRAY([value [FORMAT JSON], ... [null ON NULL]] [RETURNING type [FORMAT JSON]]) type
-   JSON_ARRAY(query [FORMAT JSON] [null ON NULL] [RETURNING type [FORMAT JSON]]) type
+   JSON_ARRAY([value [FORMAT JSON [ENCODING encoding]], ... [null ON NULL]] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) type
+   JSON_ARRAY(query [FORMAT JSON [ENCODING encoding]] [null ON NULL] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) type
 
    null: NULL | ABSENT
-   type: JSON or a character string type
+   type: JSON, a character string type or a binary string type
+   encoding: UTF8 | UTF16 | UTF32
 
 Makes a JSON array of the values, in order. A ``NULL`` is removed, unless
 there's ``NULL ON NULL``. A query with one column can be used instead of the
 values, and then its rows are the elements.
 
 A character string, number or ``BOOLEAN`` is a string, number or boolean, and a
-``JSON`` is its own value. With ``FORMAT JSON``, a character string is JSON
-text, which is parsed. Other values are cast to a character string. The result
-is a ``JSON`` if a value is a ``JSON``. Otherwise, it's the JSON text in a
-``CHARACTER VARYING(10485760)``, unless there's a ``RETURNING``. See
+``JSON`` is its own value. With ``FORMAT JSON``, a character string or a binary
+string is JSON text, which is parsed. Other values are cast to a character
+string. The result is a ``JSON`` if a value is a ``JSON``. Otherwise, it's the
+JSON text in a ``CHARACTER VARYING(10485760)``, unless there's a
+``RETURNING``. A binary string result is the JSON text in an encoding. See
 :doc:`json`.
 
 **Examples**
@@ -90,9 +96,9 @@ is a ``JSON`` if a value is a ``JSON``. Otherwise, it's the JSON text in a
 
 **Compatibility**
 
-- **SQL standard:** T811 (Basic SQL/JSON constructor functions). A character
-  string result or ``FORMAT JSON`` of a character string is T803, and an
-  explicit ``FORMAT JSON`` of a ``JSON`` is T851.
+- **SQL standard:** T811 (Basic SQL/JSON constructor functions). A string
+  result or ``FORMAT JSON`` of a string is T803, and an explicit
+  ``FORMAT JSON`` of a ``JSON`` is T851.
 - **Other databases:**
 
   - PostgreSQL: ``JSON_ARRAY`` (PostgreSQL 16), ``json_build_array``.
@@ -106,10 +112,11 @@ JSON_ARRAYAGG
 
 .. code-block:: sql
 
-   JSON_ARRAYAGG(value [FORMAT JSON] [null ON NULL] [RETURNING type [FORMAT JSON]]) [FILTER (WHERE condition)] type
+   JSON_ARRAYAGG(value [FORMAT JSON [ENCODING encoding]] [null ON NULL] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) [FILTER (WHERE condition)] type
 
    null: NULL | ABSENT
-   type: JSON or a character string type
+   type: JSON, a character string type or a binary string type
+   encoding: UTF8 | UTF16 | UTF32
 
 An aggregate function that makes a JSON array of the values of a group. The
 order of the elements is the order of the rows. A ``NULL`` is removed, unless
@@ -145,7 +152,7 @@ JSON_EXISTS
 
 .. code-block:: sql
 
-   JSON_EXISTS(context JSON or CHARACTER VARYING [FORMAT JSON], path [PASSING value [FORMAT JSON] AS name, ...]) BOOLEAN
+   JSON_EXISTS(context JSON or a string [FORMAT JSON [ENCODING encoding]], path [PASSING value [FORMAT JSON [ENCODING encoding]] AS name, ...]) BOOLEAN
    JSON_EXISTS(context, path ... { TRUE | FALSE | UNKNOWN | ERROR } ON ERROR) BOOLEAN
 
 ``TRUE`` if the SQL/JSON path finds at least one item in the ``JSON``, and
@@ -184,10 +191,11 @@ JSON_OBJECT
 
 .. code-block:: sql
 
-   JSON_OBJECT([[KEY] key VALUE value [FORMAT JSON], ... [null ON NULL]] [RETURNING type [FORMAT JSON]]) type
+   JSON_OBJECT([[KEY] key VALUE value [FORMAT JSON [ENCODING encoding]], ... [null ON NULL]] [RETURNING type [FORMAT JSON [ENCODING encoding]]]) type
 
    null: NULL | ABSENT
-   type: JSON or a character string type
+   type: JSON, a character string type or a binary string type
+   encoding: UTF8 | UTF16 | UTF32
 
 Makes a JSON object of the members, in order. Each member is a key, which is a
 character string, and a value. A ``NULL`` key is a ``22004`` error. A member
@@ -208,9 +216,9 @@ The values and the result are the same as for ``JSON_ARRAY``. See
 
 **Compatibility**
 
-- **SQL standard:** T811 (Basic SQL/JSON constructor functions). A character
-  string result or ``FORMAT JSON`` of a character string is T803, and an
-  explicit ``FORMAT JSON`` of a ``JSON`` is T851.
+- **SQL standard:** T811 (Basic SQL/JSON constructor functions). A string
+  result or ``FORMAT JSON`` of a string is T803, and an explicit
+  ``FORMAT JSON`` of a ``JSON`` is T851.
 - **Other databases:**
 
   - PostgreSQL: ``JSON_OBJECT`` (PostgreSQL 16), ``json_build_object``.
@@ -224,11 +232,12 @@ JSON_QUERY
 
 .. code-block:: sql
 
-   JSON_QUERY(context JSON [FORMAT JSON], path [PASSING value [FORMAT JSON] AS name, ...]) JSON
-   JSON_QUERY(context CHARACTER VARYING [FORMAT JSON], path ...) CHARACTER VARYING(10485760)
-   JSON_QUERY(context, path ... RETURNING type [FORMAT JSON] [wrapper WRAPPER] [quotes QUOTES [ON SCALAR STRING]] [behavior ON EMPTY] [behavior ON ERROR]) type
+   JSON_QUERY(context JSON [FORMAT JSON], path [PASSING value [FORMAT JSON [ENCODING encoding]] AS name, ...]) JSON
+   JSON_QUERY(context string [FORMAT JSON [ENCODING encoding]], path ...) CHARACTER VARYING(10485760)
+   JSON_QUERY(context, path ... RETURNING type [FORMAT JSON [ENCODING encoding]] [wrapper WRAPPER] [quotes QUOTES [ON SCALAR STRING]] [behavior ON EMPTY] [behavior ON ERROR]) type
 
-   type: JSON or a character string type
+   type: JSON, a character string type or a binary string type
+   encoding: UTF8 | UTF16 | UTF32
    quotes: KEEP | OMIT
 
    wrapper: WITHOUT [ARRAY] | WITH [CONDITIONAL | UNCONDITIONAL] [ARRAY]
@@ -236,8 +245,8 @@ JSON_QUERY
 
 The ``JSON`` value that the SQL/JSON path finds in the ``JSON``, which can also
 be an array or an object. The JSON ``null`` is the JSON ``null``, not ``NULL``.
-``RETURNING`` can be ``JSON`` or a character string type, which is the JSON
-text of the value. ``OMIT QUOTES`` returns the characters of a string, rather
+``RETURNING`` can be ``JSON``, or a character string or binary string type,
+which is the JSON text of the value. ``OMIT QUOTES`` returns the characters of a string, rather
 than its JSON text.
 
 The path must find one item. A wrapper puts the items in an array, so the path
@@ -431,7 +440,7 @@ JSON_VALUE
 
 .. code-block:: sql
 
-   JSON_VALUE(context JSON or CHARACTER VARYING [FORMAT JSON], path [PASSING value [FORMAT JSON] AS name, ...]) CHARACTER VARYING(10485760)
+   JSON_VALUE(context JSON or a string [FORMAT JSON [ENCODING encoding]], path [PASSING value [FORMAT JSON [ENCODING encoding]] AS name, ...]) CHARACTER VARYING(10485760)
    JSON_VALUE(context, path ... RETURNING type) type
    JSON_VALUE(context, path ... [behavior ON EMPTY] [behavior ON ERROR]) type
 

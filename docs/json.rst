@@ -245,8 +245,9 @@ Each value becomes an SQL/JSON item:
   ``true`` or ``false``.
 - A ``JSON`` is its own value, so it isn't a string.
 - A ``NULL`` is the JSON ``null``.
-- With ``FORMAT JSON`` after it, a character string is JSON text, which is
-  parsed (Feature T803). Text that isn't valid is a ``22032`` error.
+- With ``FORMAT JSON`` after it, a character string or a binary string is JSON
+  text, which is parsed (Feature T803, see `Binary Strings`_). Text that isn't
+  valid is a ``22032`` error.
 - A datetime is a string with its value in ISO 8601 form, so other systems can
   read it. For example, ``DATE '2024-01-01'`` is ``"2024-01-01"`` and
   ``TIMESTAMP '2024-01-02 03:04:05'`` is ``"2024-01-02T03:04:05"``. The SQL
@@ -254,7 +255,7 @@ Each value becomes an SQL/JSON item:
   ``"DATE '2024-01-01'"``), so this is a deviation.
 - Other values, such as intervals, are cast to a character string. A cast gives
   the SQL literal, so ``INTERVAL '3' DAY`` is ``"INTERVAL '3' DAY(2)"``. A
-  binary string can't be a value.
+  binary string needs ``FORMAT JSON``.
 
 ``JSON_OBJECT``, ``JSON_ARRAY`` and ``JSON_ARRAYAGG`` are JSON-returning
 functions, so their JSON text is parsed when they're a value of another one,
@@ -266,9 +267,9 @@ Results
 
 The SQL standard says that the result is a ``JSON`` only if one of the values
 is a ``JSON``. Otherwise, it's JSON text in a character string, which is a
-``VARCHAR(10485760)`` in vsql (Feature T803). ``RETURNING`` can have ``JSON``
-or another character string type. JSON text that's longer than the type is a
-``22001`` error:
+``VARCHAR(10485760)`` in vsql (Feature T803). ``RETURNING`` can have ``JSON``,
+another character string type or a binary string type (see `Binary Strings`_).
+JSON text that's longer than the type is a ``22001`` error:
 
 .. code-block:: sql
 
@@ -428,10 +429,10 @@ is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or ``EMPTY OBJECT``:
 The JSON ``null`` is a ``JSON`` value, so it's not ``NULL``.
 
 The result is a ``JSON``, unless the first argument is JSON text, when it's a
-``VARCHAR(10485760)``. ``RETURNING`` can be ``JSON`` or a character string
-type, such as ``RETURNING VARCHAR(100)``. A character string is the JSON text
-of the value, without white space, which is also how to turn a ``JSON`` into
-text (Feature T803):
+``VARCHAR(10485760)``. ``RETURNING`` can be ``JSON``, a character string type,
+such as ``RETURNING VARCHAR(100)``, or a binary string type (see
+`Binary Strings`_). A character string is the JSON text of the value, without
+white space, which is also how to turn a ``JSON`` into text (Feature T803):
 
 .. code-block:: sql
 
@@ -442,7 +443,7 @@ text (Feature T803):
   -- COL1: abc
 
 ``OMIT QUOTES`` returns the characters of a string, rather than its JSON text
-(``"abc"``). It can only be used with a character string type. JSON text that's
+(``"abc"``). It can't be used with ``RETURNING JSON``. JSON text that's
 longer than the type is a ``22001`` error, which is handled by ``ON ERROR``.
 ``OMIT QUOTES`` casts the string instead, so a string that's too long is
 truncated, with a ``01004`` warning.
@@ -876,10 +877,10 @@ A ``JSON`` value is that JSON, and a ``NULL`` ``JSON`` is an empty sequence. A
 character string, number or ``BOOLEAN`` is a scalar with the same value, and
 another ``NULL`` is the JSON ``null``. A ``DATE``, ``TIME`` or ``TIMESTAMP`` is
 a datetime (see `Item Methods`_). Other values, including intervals, are cast
-to a character string. A binary string can't be a variable.
+to a character string. A binary string needs ``FORMAT JSON``.
 
-A character string with ``FORMAT JSON`` after it is JSON text, which is parsed
-(see `JSON Text Arguments`_). A ``NULL`` with ``FORMAT JSON`` is an empty
+A character string or a binary string with ``FORMAT JSON`` after it is JSON
+text, which is parsed (see `JSON Text Arguments`_). A ``NULL`` with ``FORMAT JSON`` is an empty
 sequence.
 
 A ``JSON_QUERY``, ``JSON_OBJECT``, ``JSON_ARRAY`` or ``JSON_ARRAYAGG`` that
@@ -895,8 +896,9 @@ JSON Text Arguments
 ^^^^^^^^^^^^^^^^^^^
 
 The first argument of ``JSON_VALUE``, ``JSON_QUERY`` and ``JSON_EXISTS`` can
-be JSON text in a character string, as well as a ``JSON`` (Feature T803). The
-text is parsed each time, so a ``JSON`` column is faster:
+be JSON text in a character string or a binary string (see `Binary Strings`_),
+as well as a ``JSON`` (Feature T803). The text is parsed each time, so a
+``JSON`` column is faster:
 
 .. code-block:: sql
 
@@ -914,9 +916,39 @@ Text that isn't valid JSON is an error of the path, so it's handled by
 ``FORMAT JSON`` after a value says that it's JSON text (Feature T851). It's
 optional after the first argument, after a ``JSON`` and in ``JSON(text)``,
 but a variable in ``PASSING`` is only parsed with it (or when it's a function
-that returns JSON text, see `Variables`_). ``RETURNING`` can also
-have ``FORMAT JSON``, which changes nothing. vsql doesn't parse a binary
-string, or support ``ENCODING``, yet.
+that returns JSON text, see `Variables`_). ``RETURNING`` can also have
+``FORMAT JSON``, which changes nothing.
+
+Binary Strings
+^^^^^^^^^^^^^^
+
+JSON text can also be in a binary string, in UTF8, UTF16 or UTF32 (Feature
+T803). ``FORMAT JSON`` can have an ``ENCODING`` after it, which only a binary
+string can have:
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(X'007B002200610022003A0031007D' FORMAT JSON ENCODING UTF16, 'lax $.a');
+  -- COL1: 1
+
+  VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF16);
+  -- COL1: 005B0031005D
+
+Without an ``ENCODING``, vsql finds the encoding of the text from its zero
+octets (as RFC 4627 says, because the first two characters of JSON text are
+ASCII), or from a byte order mark. A result is UTF8. The SQL standard doesn't
+say which byte order UTF16 and UTF32 have:
+
+- A result is big-endian, without a byte order mark.
+- Text with a byte order mark has its byte order, and the mark isn't a part of
+  the text. Otherwise, the zero octets of the first character give the byte
+  order.
+
+Octets that aren't valid in the encoding (such as a surrogate that isn't in a
+pair) are a ``22032`` error, like other JSON text that isn't valid. The length
+of a binary string result is in octets, so ``RETURNING VARBINARY(5)`` can only
+have two characters in UTF16. A ``BINARY`` result is padded with zero octets,
+as a cast does.
 
 JSON_VALUE and JSON_EXISTS can't be in a ``CHECK`` constraint or a generated
 column, because which member they find is up to the implementation when a key

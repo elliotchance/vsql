@@ -49,13 +49,18 @@ fn (e JsonSerialize) compile(mut c Compiler) !CompileResult {
 		return sqlstate_42804('in JSON_SERIALIZE', 'JSON', compiled.typ.str())
 	}
 	to := if returning := e.returning { returning.typ } else { json_value_type }
+	encoding := if returning := e.returning {
+		returning.format.encoding
+	} else {
+		JsonEncoding.unspecified
+	}
 	if !to.typ.is_string() {
 		return sqlstate_42804('in RETURNING', 'character string', to.str())
 	}
 	c.check_deterministic('JSON_SERIALIZE')!
 
 	return CompileResult{
-		run:          fn [compiled, to] (mut conn Connection, data Row, params map[string]Value) !Value {
+		run:          fn [compiled, to, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
 			value := compiled.run(mut conn, data, params)!
 
 			// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, General Rules, 1 and 2
@@ -67,7 +72,8 @@ fn (e JsonSerialize) compile(mut c Compiler) !CompileResult {
 			}
 
 			// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, General Rules, 3
-			return json_text_value(mut conn, serialize_json(value.string_value()), to)!
+			return json_text_value(mut conn, serialize_json(value.string_value()), to,
+				encoding)!
 		}
 		typ:          to
 		contains_agg: compiled.contains_agg
@@ -88,7 +94,7 @@ fn (mut p Parser) json_serialize() !JsonSerialize {
 	mut returning := ?JsonOutputClause(none)
 	if p.peek() == token_returning {
 		r := p.json_output_clause()!
-		p.flag_if(r.format, 'T851')
+		p.flag_if(r.format.explicit, 'T851')
 		returning = r
 	} else {
 		p.flag('T803')

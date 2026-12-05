@@ -1182,7 +1182,8 @@ the position of the first character that isn't valid. ``JSON(NULL)`` is
 ``NULL``, but ``JSON('null')`` is the JSON ``null``.
 
 A character string can't be cast or assigned to a ``JSON``, so this is the way
-to make a ``JSON`` from text. See :doc:`json` for the numbers, strings and
+to make a ``JSON`` from text. The text can also be a binary string in UTF8,
+UTF16 or UTF32. See :doc:`json` for the encodings, numbers, strings and
 limits."
 	},
 	FunctionDoc{
@@ -1194,10 +1195,11 @@ there's ``NULL ON NULL``. A query with one column can be used instead of the
 values, and then its rows are the elements.
 
 A character string, number or ``BOOLEAN`` is a string, number or boolean, and a
-``JSON`` is its own value. With ``FORMAT JSON``, a character string is JSON
-text, which is parsed. Other values are cast to a character string. The result
-is a ``JSON`` if a value is a ``JSON``. Otherwise, it's the JSON text in a
-``CHARACTER VARYING(10485760)``, unless there's a ``RETURNING``. See
+``JSON`` is its own value. With ``FORMAT JSON``, a character string or a binary
+string is JSON text, which is parsed. Other values are cast to a character
+string. The result is a ``JSON`` if a value is a ``JSON``. Otherwise, it's the
+JSON text in a ``CHARACTER VARYING(10485760)``, unless there's a
+``RETURNING``. A binary string result is the JSON text in an encoding. See
 :doc:`json`."
 	},
 	FunctionDoc{
@@ -1240,8 +1242,8 @@ The values and the result are the same as for ``JSON_ARRAY``. See
 		short_description: 'The JSON value that an SQL/JSON path finds'
 		long_description:  "The ``JSON`` value that the SQL/JSON path finds in the ``JSON``, which can also
 be an array or an object. The JSON ``null`` is the JSON ``null``, not ``NULL``.
-``RETURNING`` can be ``JSON`` or a character string type, which is the JSON
-text of the value. ``OMIT QUOTES`` returns the characters of a string, rather
+``RETURNING`` can be ``JSON``, or a character string or binary string type,
+which is the JSON text of the value. ``OMIT QUOTES`` returns the characters of a string, rather
 than its JSON text.
 
 The path must find one item. A wrapper puts the items in an array, so the path

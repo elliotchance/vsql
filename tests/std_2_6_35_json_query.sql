@@ -28,17 +28,55 @@ SELECT * FROM t;
 VALUES (JSON_QUERY(CAST(NULL AS JSON), 'lax $'), JSON_QUERY(JSON('{"a": null}'), 'lax $.a'));
 -- COL1: NULL (JSON) COL2: null (JSON)
 
--- # RETURNING must be a JSON or a character string (10.13, Syntax Rules, 2).
+-- # RETURNING must be a JSON or a string (10.13, Syntax Rules, 2).
 -- # FORMAT JSON is implicit (10.13, Syntax Rules, 1).
 /* types */
 VALUES (JSON_QUERY(JSON('[1]'), 'lax $' RETURNING JSON), JSON_QUERY(JSON('[1]'), 'lax $' RETURNING JSON FORMAT JSON));
 -- COL1: [1] (JSON) COL2: [1] (JSON)
 
 VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING INT);
--- error 42804: data type mismatch in RETURNING: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in RETURNING: expected JSON, character string or binary string but got INTEGER
 
-VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARBINARY(10));
--- error 42804: data type mismatch in RETURNING: expected JSON or character string but got BINARY VARYING(10)
+-- # A binary string is the JSON text in UTF8, UTF16 or UTF32 (9.43, General
+-- # Rules, 2.a.i.2). Without an ENCODING, it's UTF8, which is
+-- # implementation-defined (10.13, Syntax Rules, 2.b). UTF16 and UTF32 are
+-- # big-endian, without a byte order mark. A character after U+FFFF is a
+-- # surrogate pair in UTF16.
+/* types */
+VALUES (JSON_QUERY(JSON('[1, "é"]'), 'lax $' RETURNING VARBINARY(10)), JSON_QUERY(JSON('["😀"]'), 'lax $' RETURNING BLOB FORMAT JSON ENCODING UTF16), JSON_QUERY(JSON('["😀"]'), 'lax $' RETURNING VARBINARY(100) FORMAT JSON ENCODING UTF32));
+-- COL1: 5B312C22C3A9225D (BINARY VARYING(10)) COL2: 005B0022D83DDE000022005D (BINARY LARGE OBJECT) COL3: 0000005B000000220001F600000000220000005D (BINARY VARYING(100))
+
+/* flags */
+VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF8);
+-- #flags F641, F661, T021, T801, T803, T821, T828
+-- COL1: 5B315D
+
+-- # The length of a binary string is in octets. JSON text that is too long is
+-- # a 22001 error (9.43, General Rules, 2.a.iii), which is handled by ON
+-- # ERROR. A BINARY is padded with zero octets, as a cast does.
+VALUES (JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARBINARY(5) FORMAT JSON ENCODING UTF16), JSON_QUERY(JSON('[1]'), 'lax $' RETURNING BINARY(4)));
+-- COL1: NULL COL2: 5B315D00
+
+VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARBINARY(5) FORMAT JSON ENCODING UTF16 ERROR ON ERROR);
+-- error 22001: string data right truncation for BINARY VARYING(5)
+
+-- # The ON EMPTY and ON ERROR behaviors are also in the encoding.
+VALUES (JSON_QUERY(JSON('[1]'), 'lax $.a' RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF16 EMPTY ARRAY ON EMPTY), JSON_QUERY(JSON('[1]'), 'strict $.a' RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF16 EMPTY OBJECT ON ERROR));
+-- COL1: 005B005D COL2: 007B007D
+
+-- # With OMIT QUOTES, a string is the characters of the string in the encoding,
+-- # which are cast (9.49, General Rules, 5.b.ii).
+VALUES (JSON_QUERY(JSON('"ab"'), 'lax $' RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF16 OMIT QUOTES), JSON_QUERY(JSON('"ab"'), 'lax $' RETURNING VARBINARY(10) KEEP QUOTES));
+-- COL1: 00610062 COL2: 22616222
+
+-- # A character string can't have an ENCODING (10.13, Syntax Rules, 2.a). An
+-- # ENCODING of a JSON has no effect.
+VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARCHAR(10) FORMAT JSON ENCODING UTF8);
+-- error 42601: syntax error: ENCODING cannot be used with RETURNING CHARACTER VARYING(10)
+
+/* types */
+VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING JSON FORMAT JSON ENCODING UTF16);
+-- COL1: [1] (JSON)
 
 -- # An explicit FORMAT JSON of a JSON is flagged with T851 (10.13,
 -- # Conformance Rules, 3).
@@ -194,7 +232,7 @@ VALUES JSON_QUERY(JSON('[[1], [2, 3]]'), 'lax $[$I][*]' PASSING 1 AS i WITH ARRA
 
 -- # The context item must be a JSON or JSON text.
 VALUES JSON_QUERY(1, 'lax $');
--- error 42804: data type mismatch in JSON_QUERY: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in JSON_QUERY: expected JSON, character string or binary string but got INTEGER
 
 -- # EXPLAIN shows the options that are specified.
 /* extensions V001-01 */

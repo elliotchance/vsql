@@ -3,7 +3,8 @@ module vsql
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>
 //
 // This file contains IS JSON, which is true if a value is JSON text, such as
-// "'[1, 2]' IS JSON ARRAY".
+// "'[1, 2]' IS JSON ARRAY". The text can be a character string or a binary
+// string.
 
 // JsonPredicateType is a <JSON predicate type constraint>.
 enum JsonPredicateType {
@@ -13,20 +14,20 @@ enum JsonPredicateType {
 	scalar // SCALAR
 }
 
-// JsonPredicate is a <JSON predicate>. format is true if FORMAT JSON is
-// explicit, and has_type is true if the <JSON predicate type constraint> is
+// JsonPredicate is a <JSON predicate>. format is the <JSON input clause>, and
+// has_type is true if the <JSON predicate type constraint> is
 // explicit. vsql does not support a <JSON key uniqueness constraint> (Feature
 // T822) yet.
 struct JsonPredicate {
 	expr     RowValueConstructorPredicand
-	format   bool
+	format   JsonFormat
 	not      bool
 	typ      JsonPredicateType
 	has_type bool
 }
 
 fn (e JsonPredicate) pstr(params map[string]Value) string {
-	mut s := '${e.expr.pstr(params)}${format_json(e.format)} IS '
+	mut s := '${e.expr.pstr(params)}${e.format} IS '
 	if e.not {
 		s += 'NOT '
 	}
@@ -38,20 +39,19 @@ fn (e JsonPredicate) pstr(params map[string]Value) string {
 	return s
 }
 
-// compile checks that the value is a JSON or a character string. A dynamic
-// parameter is a JSON. vsql does not parse a binary string, because it does
-// not support an ENCODING yet. An explicit FORMAT JSON of a JSON is flagged with
-// T851.
+// compile checks that the value is a JSON, a character string or a binary
+// string. Only a binary string can have an ENCODING. A dynamic parameter is a
+// JSON. An explicit FORMAT JSON of a JSON is flagged with T851.
 //
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Format
+// ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 8
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Conformance Rules, 5
 fn (e JsonPredicate) compile(mut c Compiler) !CompileResult {
 	compiled := c.with_type(e.expr.compile(mut c)!, json_type)
-	if !compiled.null_parameter && compiled.typ.typ != .is_json
-		&& !compiled.typ.typ.is_string() {
-		return sqlstate_42804('in IS JSON', 'JSON or character string', compiled.typ.str())
+	if !compiled.null_parameter {
+		check_json_input_type(compiled.typ, e.format, 'in IS JSON')!
 	}
-	if c.conn.flagging && e.format && compiled.typ.typ == .is_json {
+	if c.conn.flagging && e.format.explicit && compiled.typ.typ == .is_json {
 		c.conn.flag('T851')
 	}
 
@@ -65,7 +65,7 @@ fn (e JsonPredicate) compile(mut c Compiler) !CompileResult {
 			}
 
 			// - SR 4. IS NOT JSON is the negation of IS JSON.
-			return new_boolean_value(is_json(value, e.typ) != e.not)
+			return new_boolean_value(is_json(value, e.format.encoding, e.typ) != e.not)
 		}
 		typ:          new_type('BOOLEAN', 0, 0)
 		contains_agg: compiled.contains_agg
@@ -73,13 +73,14 @@ fn (e JsonPredicate) compile(mut c Compiler) !CompileResult {
 }
 
 // is_json is true if the value v, which is not NULL, is an SQL/JSON item of
-// the type typ. A JSON is always an SQL/JSON item. A character string is JSON
-// text, which is parsed. Text that cannot be parsed for any reason (such as
-// an array that is nested too deep) is not JSON.
+// the type typ. A JSON is always an SQL/JSON item. A character string or a
+// binary string is JSON text, which is parsed (see json_input_root). Text that
+// cannot be parsed for any reason (such as an array that is nested too deep, or
+// octets that are not valid in the encoding) is not JSON.
 //
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, General Rules, 2.b, 2.c and 3
-fn is_json(v Value, typ JsonPredicateType) bool {
-	root := json_input_root(v) or { return false }
+fn is_json(v Value, encoding JsonEncoding, typ JsonPredicateType) bool {
+	root := json_input_root(v, encoding) or { return false }
 	is_array := root[0] in [jsonb_empty_array, jsonb_array]
 	is_object := root[0] in [jsonb_empty_object, jsonb_object]
 
@@ -100,6 +101,9 @@ fn (mut p Parser) at_json_predicate() bool {
 			return false
 		}
 		n = 2
+		if p.peek_at(2) == token_encoding {
+			n = 4
+		}
 	}
 	if p.peek_at(n) != token_is {
 		return false

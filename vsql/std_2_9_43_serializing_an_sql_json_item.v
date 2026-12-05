@@ -21,6 +21,35 @@ fn serialize_json(s string) string {
 	return jsonb_node_text(data, 1)
 }
 
+// encode_json_text is the octets of the JSON text s (which is UTF-8) in the
+// encoding of a binary string. Without an ENCODING, it is
+// implementation-defined, and vsql uses UTF8. UTF16 and UTF32 are big-endian,
+// without a byte order mark.
+//
+// ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Syntax Rules, 2.b
+// ISO/IEC 9075-2:2023, 9.43, Serializing an SQL/JSON item, General Rules, 2.a.i.2
+fn encode_json_text(s string, encoding JsonEncoding) []u8 {
+	if encoding in [.unspecified, .utf8] {
+		return s.bytes()
+	}
+
+	mut b := []u8{cap: s.len * if encoding == .utf16 { 2 } else { 4 }}
+	for r in s.runes() {
+		code := u32(r)
+		if encoding == .utf32 {
+			b << [u8(code >> 24), u8(code >> 16), u8(code >> 8), u8(code)]
+		} else if code < 0x10000 {
+			b << [u8(code >> 8), u8(code)]
+		} else {
+			high := 0xd800 + ((code - 0x10000) >> 10)
+			low := 0xdc00 + ((code - 0x10000) & 0x3ff)
+			b << [u8(high >> 8), u8(high), u8(low >> 8), u8(low)]
+		}
+	}
+
+	return b
+}
+
 // jsonb_node_text is the JSON text of the node at position at of data.
 fn jsonb_node_text(data []u8, at int) string {
 	mut sb := strings.new_builder(32)

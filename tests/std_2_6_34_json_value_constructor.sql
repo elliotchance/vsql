@@ -31,7 +31,7 @@ VALUES JSON_ARRAY(JSON('1'));
 VALUES (JSON_OBJECT(), JSON_ARRAY(), JSON_OBJECT(RETURNING JSON), JSON_ARRAY(RETURNING JSON));
 -- COL1: {} (CHARACTER VARYING(10485760)) COL2: [] (CHARACTER VARYING(10485760)) COL3: {} (JSON) COL4: [] (JSON)
 
--- # RETURNING must be a JSON or a character string (10.13, Syntax Rules, 2).
+-- # RETURNING must be a JSON or a string (10.13, Syntax Rules, 2).
 -- # The text is cast, but text that's too long is a 22001 error (9.43, General
 -- # Rules, 2.a.iii).
 /* types */
@@ -42,10 +42,29 @@ VALUES JSON_ARRAY(1, 2, 3 RETURNING VARCHAR(6));
 -- error 22001: string data right truncation for CHARACTER VARYING(6)
 
 VALUES JSON_ARRAY(1 RETURNING INT);
--- error 42804: data type mismatch in RETURNING: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in RETURNING: expected JSON, character string or binary string but got INTEGER
 
-VALUES JSON_OBJECT(RETURNING VARBINARY(10));
--- error 42804: data type mismatch in RETURNING: expected JSON or character string but got BINARY VARYING(10)
+-- # A binary string is the JSON text in UTF8, UTF16 or UTF32. Without an
+-- # ENCODING, it's UTF8, which is implementation-defined (10.13, Syntax Rules,
+-- # 2.b). UTF16 and UTF32 are big-endian. A character string can't have an
+-- # ENCODING (10.13, Syntax Rules, 2.a).
+/* types */
+VALUES (JSON_OBJECT(RETURNING VARBINARY(10)), JSON_ARRAY(1, 'é' RETURNING BLOB FORMAT JSON ENCODING UTF16), JSON_OBJECT('a' VALUE 1 RETURNING BINARY(7) FORMAT JSON ENCODING UTF8));
+-- COL1: 7B7D (BINARY VARYING(10)) COL2: 005B0031002C002200E90022005D (BINARY LARGE OBJECT) COL3: 7B2261223A317D (BINARY(7))
+
+VALUES (JSON_ARRAY(1 RETURNING VARBINARY(12) FORMAT JSON ENCODING UTF32), JSON_ARRAY(RETURNING JSON FORMAT JSON ENCODING UTF8));
+-- COL1: 0000005B000000310000005D COL2: []
+
+VALUES JSON_ARRAY(1 RETURNING VARBINARY(11) FORMAT JSON ENCODING UTF32);
+-- error 22001: string data right truncation for BINARY VARYING(11)
+
+VALUES JSON_ARRAY(1 RETURNING VARCHAR(10) FORMAT JSON ENCODING UTF8);
+-- error 42601: syntax error: ENCODING cannot be used with RETURNING CHARACTER VARYING(10)
+
+/* flags */
+VALUES JSON_ARRAY(1 RETURNING VARBINARY(10));
+-- #flags F641, F661, T021, T803, T811
+-- COL1: 5B315D
 
 /* flags */
 VALUES JSON_ARRAY(1 RETURNING JSON FORMAT JSON);
@@ -71,13 +90,23 @@ VALUES JSON_ARRAY(TIME '12:00:00', TIME '12:00:00+01:00', CAST(TIMESTAMP '2024-0
 VALUES JSON_OBJECT('i' VALUE INTERVAL '3' DAY);
 -- COL1: {"i":"INTERVAL '3' DAY(2)"}
 
--- # A binary string needs FORMAT JSON (10.12, Syntax Rules, 7), and vsql
--- # doesn't parse a binary string yet.
+-- # A binary string needs FORMAT JSON (10.12, Syntax Rules, 7). With it, the
+-- # binary string is JSON text, which is parsed. Only a binary string can have
+-- # an ENCODING (10.12, Syntax Rules, 8).
 VALUES JSON_ARRAY(X'01');
 -- error 42804: data type mismatch in JSON_ARRAY: expected a type that is not a binary string but got BINARY(1)
 
-VALUES JSON_OBJECT('a' VALUE X'01' FORMAT JSON);
--- error 42804: data type mismatch in JSON_OBJECT: expected JSON or character string but got BINARY(1)
+VALUES (JSON_OBJECT('a' VALUE X'5B315D' FORMAT JSON), JSON_ARRAY(X'005B0031005D' FORMAT JSON ENCODING UTF16, (VALUES X'0000005B0000005D') FORMAT JSON ENCODING UTF32));
+-- COL1: {"a":[1]} COL2: [[1],[]]
+
+VALUES JSON_ARRAY((VALUES X'5B315D') FORMAT JSON ENCODING UTF8);
+-- COL1: [[1]]
+
+VALUES JSON_ARRAY('[1]' FORMAT JSON ENCODING UTF8);
+-- error 42601: syntax error: ENCODING cannot be used with CHARACTER(3)
+
+VALUES JSON_ARRAY(X'5B31' FORMAT JSON);
+-- error 22032: invalid JSON text: expected , or ] at position 3
 
 -- # With FORMAT JSON, a character string is JSON text, which is parsed
 -- # (General Rules, 2.d.ii.1.F.III). It's flagged with T803 (10.12, Conformance
@@ -90,7 +119,7 @@ VALUES JSON_ARRAY('[1,' FORMAT JSON);
 -- error 22032: invalid JSON text: expected a JSON value at position 4
 
 VALUES JSON_ARRAY(1 FORMAT JSON);
--- error 42804: data type mismatch in JSON_ARRAY: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in JSON_ARRAY: expected JSON, character string or binary string but got INTEGER
 
 -- # An explicit FORMAT JSON of a JSON is flagged with T851 (10.12, Conformance
 -- # Rules, 3).
@@ -173,7 +202,7 @@ VALUES JSON_ARRAY(SELECT X'01' FROM q);
 -- error 42804: data type mismatch in JSON_ARRAY: expected a type that is not a binary string but got BINARY(1)
 
 VALUES JSON_ARRAY((VALUES 1) FORMAT JSON);
--- error 42804: data type mismatch in JSON_ARRAY: expected JSON or character string but got INTEGER
+-- error 42804: data type mismatch in JSON_ARRAY: expected JSON, character string or binary string but got INTEGER
 
 -- # A constructor can contain an aggregate function, so it can be in a grouped
 -- # query.

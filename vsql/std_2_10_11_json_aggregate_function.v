@@ -71,13 +71,13 @@ fn (e JsonArrayAggregate) eval(mut c Compiler, rows []Row) !Value {
 	mut items := [][]u8{cap: rows.len}
 	for row in rows {
 		v := value.value.run(mut c.conn, row, c.params)!
-		item := json_constructor_item(mut c.conn, v, value.format)!
+		item := json_constructor_item(mut c.conn, v, value.format, value.encoding)!
 		if null_on_null || item[0] != jsonb_null {
 			items << item
 		}
 	}
 
-	return json_constructor_result(mut c.conn, jsonb_array_node(items), to)!
+	return json_constructor_result(mut c.conn, jsonb_array_node(items), to, json_output_encoding(e.returning))!
 }
 
 // json_array_aggregate is a <JSON array aggregate constructor>, after the

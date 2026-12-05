@@ -50,10 +50,11 @@ fn (e JsonObjectConstructor) compile(mut c Compiler) !CompileResult {
 		contains_agg = contains_agg || name.contains_agg || value.value.contains_agg
 	}
 	to := c.json_constructor_type(e.returning, values)!
+	encoding := json_output_encoding(e.returning)
 	null_on_null := e.null_clause != .absent_on_null
 
 	return CompileResult{
-		run:          fn [names, values, null_on_null, to] (mut conn Connection, data Row, params map[string]Value) !Value {
+		run:          fn [names, values, null_on_null, to, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
 			// - GR 2.d. A member with the SQL/JSON null is removed with ABSENT
 			// ON NULL, also when the value is a JSON that is the SQL/JSON null.
 			// The members are in the order of the arguments, and the order is
@@ -65,14 +66,14 @@ fn (e JsonObjectConstructor) compile(mut c Compiler) !CompileResult {
 					return sqlstate_22004('key of a JSON object member')
 				}
 				v := values[i].value.run(mut conn, data, params)!
-				item := json_constructor_item(mut conn, v, values[i].format)!
+				item := json_constructor_item(mut conn, v, values[i].format, values[i].encoding)!
 				if null_on_null || item[0] != jsonb_null {
 					members << JsonbMember{key.string_value(), item}
 				}
 			}
 
 			// - GR 2.e and 5
-			return json_constructor_result(mut conn, jsonb_object_node(members), to)!
+			return json_constructor_result(mut conn, jsonb_object_node(members), to, encoding)!
 		}
 		typ:          to
 		contains_agg: contains_agg
@@ -126,12 +127,12 @@ fn (mut p Parser) json_name_and_value() !JsonNameAndValue {
 }
 
 // JsonArrayConstructor is a <JSON array constructor>. It is a <JSON array
-// constructor by query> if query is not none. Then query_format is true if it
-// has a FORMAT JSON, and there are no elements.
+// constructor by query> if query is not none. Then query_format is its <JSON
+// input clause>, and there are no elements.
 struct JsonArrayConstructor {
 	elements     []JsonInputExpression
 	query        ?Subquery
-	query_format bool
+	query_format JsonFormat
 	null_clause  JsonNullClause
 	returning    ?JsonOutputClause
 }
@@ -139,7 +140,7 @@ struct JsonArrayConstructor {
 fn (e JsonArrayConstructor) pstr(params map[string]Value) string {
 	returning := if r := e.returning { r.str() } else { '' }
 	values := if q := e.query {
-		'${q.query.pstr(params)}${format_json(e.query_format)}'
+		'${q.query.pstr(params)}${e.query_format}'
 	} else {
 		e.elements.map(it.pstr(params)).join(', ')
 	}
@@ -154,30 +155,32 @@ fn (e JsonArrayConstructor) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>, Syntax Rules, 1, 7.a, 7.b and 7.c
 fn (e JsonArrayConstructor) compile(mut c Compiler) !CompileResult {
 	null_on_null := e.null_clause == .null_on_null
+	encoding := json_output_encoding(e.returning)
 	if q := e.query {
 		plan := q.plan_column(mut c)!
 		column := compile_scalar_subquery(plan)
-		if e.query_format {
-			c.check_json_input(column, true, 'in JSON_ARRAY')!
+		if e.query_format.explicit {
+			c.check_json_input(column, e.query_format, 'in JSON_ARRAY')!
 		} else if cast_kind(column.typ.typ) == .binary {
 			return sqlstate_42804('in JSON_ARRAY', 'a type that is not a binary string',
 				column.typ.str())
 		}
 		to := c.json_constructor_type(e.returning, [])!
-		format := e.query_format
+		format := e.query_format.explicit
+		input_encoding := e.query_format.encoding
 
 		return CompileResult{
-			run:          fn [plan, format, null_on_null, to] (mut conn Connection, data Row, params map[string]Value) !Value {
+			run:          fn [plan, format, input_encoding, null_on_null, to, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
 				// - GR 4
 				mut items := [][]u8{}
 				for v in subquery_values(mut conn, plan, data)! {
-					item := json_constructor_item(mut conn, v, format)!
+					item := json_constructor_item(mut conn, v, format, input_encoding)!
 					if null_on_null || item[0] != jsonb_null {
 						items << item
 					}
 				}
 
-				return json_constructor_result(mut conn, jsonb_array_node(items), to)!
+				return json_constructor_result(mut conn, jsonb_array_node(items), to, encoding)!
 			}
 			typ:          to
 			contains_agg: plan.contains_agg
@@ -194,20 +197,20 @@ fn (e JsonArrayConstructor) compile(mut c Compiler) !CompileResult {
 	to := c.json_constructor_type(e.returning, elements)!
 
 	return CompileResult{
-		run:          fn [elements, null_on_null, to] (mut conn Connection, data Row, params map[string]Value) !Value {
+		run:          fn [elements, null_on_null, to, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
 			// - GR 3. An element that is the SQL/JSON null is removed with
 			// ABSENT ON NULL, also when it is a JSON that is the SQL/JSON null.
 			mut items := [][]u8{cap: elements.len}
 			for element in elements {
 				v := element.value.run(mut conn, data, params)!
-				item := json_constructor_item(mut conn, v, element.format)!
+				item := json_constructor_item(mut conn, v, element.format, element.encoding)!
 				if null_on_null || item[0] != jsonb_null {
 					items << item
 				}
 			}
 
 			// - GR 3.d and 5
-			return json_constructor_result(mut conn, jsonb_array_node(items), to)!
+			return json_constructor_result(mut conn, jsonb_array_node(items), to, encoding)!
 		}
 		typ:          to
 		contains_agg: contains_agg
@@ -225,7 +228,7 @@ fn (mut p Parser) json_array_constructor() !JsonArrayConstructor {
 	p.flag('T811')
 	mut elements := []JsonInputExpression{}
 	mut query := ?Subquery(none)
-	mut query_format := false
+	mut query_format := JsonFormat{}
 	mut null_clause := JsonNullClause.unspecified
 	if p.peek() in [token_select, token_values, token_table, token_with] {
 		query = new_subquery(p.query_expression()!)

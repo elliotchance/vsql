@@ -5,34 +5,29 @@ module vsql
 // This file contains the arguments that JSON_VALUE, JSON_QUERY and JSON_EXISTS
 // share: the context item, the SQL/JSON path and the PASSING clause, such as
 // "j, 'lax $.a[$i]' PASSING 2 AS i". The context item is a JSON, or a character
-// string that is JSON text (Feature T803).
+// string or a binary string that is JSON text (Feature T803).
 //
 // The SQL/JSON path is a character string literal. vsql parses it with the
 // statement, so a path that is not valid is a syntax error.
 
 // JsonArgument is a <JSON argument> of the PASSING clause. name is the name as
-// vsql stores it (in upper case, if it is not delimited). format is true if it
-// has a FORMAT JSON.
+// vsql stores it (in upper case, if it is not delimited). format is its
+// <JSON input clause>.
 struct JsonArgument {
 	value  &ValueExpression
-	format bool
+	format JsonFormat
 	name   string
 }
 
-// JsonApiCommonSyntax is a <JSON API common syntax>. format is true if the
-// context item has a FORMAT JSON. path_name is the <JSON table path name> of
+// JsonApiCommonSyntax is a <JSON API common syntax>. format is the <JSON input
+// clause> of the context item. path_name is the <JSON table path name> of
 // JSON_TABLE, or empty if it is not specified.
 struct JsonApiCommonSyntax {
 	context   &ValueExpression
-	format    bool
+	format    JsonFormat
 	path      JsonPath
 	passing   []JsonArgument
 	path_name string
-}
-
-// format_json is " FORMAT JSON" if format is true.
-fn format_json(format bool) string {
-	return if format { ' FORMAT JSON' } else { '' }
 }
 
 // pstr is the path as a character string literal.
@@ -41,13 +36,13 @@ fn (path JsonPath) pstr() string {
 }
 
 fn (e JsonApiCommonSyntax) pstr(params map[string]Value) string {
-	mut s := '${e.context.pstr(params)}${format_json(e.format)}, ${e.path.pstr()}'
+	mut s := '${e.context.pstr(params)}${e.format}, ${e.path.pstr()}'
 	if e.path_name != '' {
 		s += ' AS ${requote_identifier(e.path_name)}'
 	}
 	if e.passing.len > 0 {
 		s += ' PASSING ' +
-			e.passing.map('${it.value.pstr(params)}${format_json(it.format)} AS ${requote_identifier(it.name)}').join(', ')
+			e.passing.map('${it.value.pstr(params)}${it.format} AS ${requote_identifier(it.name)}').join(', ')
 	}
 
 	return s
@@ -100,13 +95,16 @@ fn (mut p Parser) json_api_common_syntax(in_table bool) !JsonApiCommonSyntax {
 }
 
 // CompiledJsonApiCommonSyntax is the compiled context item and <JSON
-// argument>s.
+// argument>s. context_encoding is the ENCODING of the context item, and
+// encodings is the ENCODING of each <JSON argument>.
 struct CompiledJsonApiCommonSyntax {
-	context      CompileResult
-	args         []CompileResult
-	formats      []bool
-	names        []string
-	contains_agg bool
+	context          CompileResult
+	context_encoding JsonEncoding
+	args             []CompileResult
+	formats          []bool
+	encodings        []JsonEncoding
+	names            []string
+	contains_agg     bool
 }
 
 // JsonApiInput is the values of the context item and the variables for a row.
@@ -124,10 +122,9 @@ struct JsonApiInput {
 
 // compile compiles the context item and the value of each <JSON argument>.
 // name is the function, for the error. The context item always has an
-// explicit or implicit FORMAT JSON, so it must be a JSON or a character string.
-// A dynamic parameter is a JSON in the context item. The value of a <JSON
-// argument> that is a binary string needs a FORMAT JSON, and vsql does not
-// parse a binary string yet. Thus it cannot be a binary string.
+// explicit or implicit FORMAT JSON, so it must be a JSON, a character string
+// or a binary string. A dynamic parameter is a JSON in the context item. The
+// value of a <JSON argument> that is a binary string needs a FORMAT JSON.
 //
 // A <JSON argument> that is a JSON-returning function (such as a JSON_QUERY
 // that returns a character string) has an implicit FORMAT JSON, because its
@@ -138,7 +135,7 @@ struct JsonApiInput {
 // it cannot be one.
 //
 // ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>, Syntax Rules, 1
-// ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3, 4.a and 7
+// ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3, 4.a, 7 and 8
 // ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 8
 fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApiCommonSyntax {
 	context := c.with_type(e.context.compile(mut c)!, json_type)
@@ -149,7 +146,7 @@ fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApi
 	mut contains_agg := context.contains_agg
 	for arg in e.passing {
 		compiled := arg.value.compile(mut c)!
-		format := arg.format || is_json_returning_function(*arg.value)
+		format := arg.format.explicit || is_json_returning_function(*arg.value)
 		if arg.name in e.path.initials {
 			if format {
 				return sqlstate_42601('\$${arg.name} after starts with cannot have FORMAT JSON')
@@ -170,7 +167,7 @@ fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApi
 		contains_agg = contains_agg || compiled.contains_agg
 	}
 
-	return CompiledJsonApiCommonSyntax{context, args, formats, e.passing.map(it.name), contains_agg}
+	return CompiledJsonApiCommonSyntax{context, e.format.encoding, args, formats, e.passing.map(it.format.encoding), e.passing.map(it.name), contains_agg}
 }
 
 // run is the values of the context item and the variables for the row. The
@@ -186,7 +183,7 @@ fn (e CompiledJsonApiCommonSyntax) run(mut conn Connection, data Row, params map
 	mut errors := map[string]IError{}
 	if !context.is_null {
 		if context.typ.typ != .is_json {
-			if root := json_input_root(context) {
+			if root := json_input_root(context, e.context_encoding) {
 				context = new_json_value(json_encoding(root))
 			} else {
 				context_error = err
@@ -194,7 +191,7 @@ fn (e CompiledJsonApiCommonSyntax) run(mut conn Connection, data Row, params map
 		}
 		for i, arg in e.args {
 			value := arg.run(mut conn, data, params)!
-			vars[e.names[i]] = json_path_variable(mut conn, value, e.formats[i]) or {
+			vars[e.names[i]] = json_path_variable(mut conn, value, e.formats[i], e.encodings[i]) or {
 				errors[e.names[i]] = err
 				continue
 			}

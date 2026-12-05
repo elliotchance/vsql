@@ -416,12 +416,15 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			}
 			i++
 			// A byte that is not a part of a valid UTF-8 character is U+FFFD,
-			// the same as in all other parts of the statement. Thus, the name
-			// is not the text of the token.
+			// the same as in all other parts of the statement. The body is
+			// compared as a character string literal (Syntax Rules, 30), thus
+			// it is normalized to NFC (5.3, General Rules, 2). If one of these
+			// changes the name, the name is not the text of the token. A quote
+			// does not combine with a mark, thus the quotes stay the same.
 			mut name := ''
 			if !ascii {
-				fixed := replace_invalid_utf8(s[start..i])
-				if fixed.len != i - start {
+				fixed := normalize_nfc(replace_invalid_utf8(s[start..i]))
+				if fixed != s[start..i] {
 					name = fixed
 				}
 			}

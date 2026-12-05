@@ -52,6 +52,10 @@ line and paragraph separators (the Unicode General Categories Cc, Cf, Cn, Cs,
 Zl and Zp). A double quote is written twice, so ``"say ""hi"""`` is the name
 ``say "hi"``. It can't be empty (``""``).
 
+The name is converted to Unicode Normalization Form C (NFC), the same as a
+character string literal. So an ``e`` followed by a combining acute accent
+(U+0301) is the same name as ``é`` (U+00E9).
+
 A delimited identifier can be a reserved word, such as ``"ORDER"``, and it's
 the only way to have a name that isn't upper case:
 

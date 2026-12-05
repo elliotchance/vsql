@@ -1623,7 +1623,7 @@ Optional Features
    * - ✅ **T823**
      - **SQL/JSON: PASSING clause**
 
-   * - ❌ **T824**
+   * - ✅ **T824**
      - **JSON_TABLE: specific PLAN clause**
 
    * - ✅ **T825**

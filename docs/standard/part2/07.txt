@@ -687,7 +687,7 @@
 7.11/SR/1.f.xii.2        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.f.xiii         implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.g              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
-7.11/SR/1.g.i            n/a          - - PLAN clause (T824)
+7.11/SR/1.g.i            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.g.ii           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.g.iii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.g.iv           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
@@ -714,9 +714,9 @@
 7.11/SR/1.i.viii.3.A     implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.viii.3.B     implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.i.ix           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
-7.11/SR/1.j              n/a          - - PLAN clause (T824)
-7.11/SR/1.j.i            n/a          - - PLAN clause (T824)
-7.11/SR/1.j.ii           n/a          - - PLAN clause (T824)
+7.11/SR/1.j              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.j.i            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
+7.11/SR/1.j.ii           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k              implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.i            implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.ii           implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
@@ -726,9 +726,9 @@
 7.11/SR/1.k.iii          implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.1        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.2        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
-7.11/SR/1.k.iii.3        n/a          - - PLAN clause (T824) or PLAN DEFAULT (T838)
+7.11/SR/1.k.iii.3        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.4        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
-7.11/SR/1.k.iii.5        n/a          - - CROSS is the PLAN clause (T824) or PLAN DEFAULT (T838)
+7.11/SR/1.k.iii.5        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.6        implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.6.A      implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/SR/1.k.iii.6.B      container    - -
@@ -780,7 +780,7 @@
 7.11/GR/1.e.ii.4.B       implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/1                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/2                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
-7.11/CR/3                n/a          - - PLAN clause (T824)
+7.11/CR/3                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/4                n/a          - - PLAN DEFAULT (T838)
 7.11/CR/5                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql
 7.11/CR/6                implemented  vsql/std_2_7_11_json_table.v tests/std_2_7_11_json_table.sql

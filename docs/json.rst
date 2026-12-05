@@ -592,8 +592,36 @@ after ``AS``. The names and the names of the columns must all be different.
 
 A ``COLUMNS`` can have more than one ``NESTED PATH`` (Feature T827). Their rows
 are one after the other: the rows of the first, then the rows of the second,
-and so on, each with ``NULL`` for the columns of the others. vsql doesn't
-support the ``PLAN`` clause (Features T824 and T838) yet.
+and so on, each with ``NULL`` for the columns of the others.
+
+``PLAN`` after ``COLUMNS`` (Feature T824) joins the ``NESTED PATH`` rows in
+another way. It needs a name for the path of the ``JSON_TABLE`` and for each
+``NESTED PATH``, and each name must be in the plan once:
+
+- ``parent OUTER child`` has a row for each row of ``parent``, even if
+  ``child`` has no rows for it (this is the default).
+- ``parent INNER child`` only has the rows of ``parent`` that ``child`` has
+  rows for.
+- ``a UNION b`` has the rows of ``a``, then the rows of ``b`` (this is the
+  default).
+- ``a CROSS b`` has each combination of a row of ``a`` and a row of ``b``.
+
+The ``child`` of ``OUTER`` and ``INNER`` is a name, or the ``NESTED PATH``
+names of the children of ``parent`` joined with ``UNION`` or ``CROSS``, in
+parentheses. ``UNION`` and ``CROSS`` can't be mixed without parentheses.
+
+.. code-block:: sql
+
+  SELECT *
+  FROM JSON_TABLE(JSON('[{"id": 1, "a": [1, 2], "b": ["x"]}, {"id": 2, "a": [3], "b": []}]'), 'lax $[*]' AS r
+         COLUMNS (id INT,
+                  NESTED PATH 'lax $.a[*]' AS pa COLUMNS (a INT PATH 'lax $'),
+                  NESTED PATH 'lax $.b[*]' AS pb COLUMNS (b VARCHAR(10) PATH 'lax $'))
+         PLAN (r INNER (pa CROSS pb))) AS t;
+  -- ID: 1 A: 1 B: x
+  -- ID: 1 A: 2 B: x
+
+vsql doesn't support ``PLAN DEFAULT`` (Feature T838) yet.
 
 SQL/JSON Paths
 ^^^^^^^^^^^^^^

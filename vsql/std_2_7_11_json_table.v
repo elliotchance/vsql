@@ -31,14 +31,64 @@ enum JsonTableErrorBehavior {
 
 // JsonTable is a <JSON table>. The <JSON table path name> is in common. A
 // path name that is not specified has no name, because vsql does not refer to
-// it. on_error is none if it is not specified.
+// it. plan is the <JSON table specific plan>, and on_error is none if it is not
+// specified.
 //
 // ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>, Syntax Rules, 2.b
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.g.ii
 struct JsonTable {
 	common   JsonApiCommonSyntax
 	columns  []JsonTableColumn
+	plan     ?JsonTablePlan
 	on_error ?JsonTableErrorBehavior
+}
+
+// JsonTablePlanKind is the kind of a JsonTablePlan.
+enum JsonTablePlanKind {
+	is_name  // <JSON table path name>
+	is_outer // <JSON table plan outer>
+	is_inner // <JSON table plan inner>
+	is_union // <JSON table plan union>
+	is_cross // <JSON table plan cross>
+}
+
+// JsonTablePlan is a <JSON table plan>. name is the <JSON table path name> of
+// a path name, OUTER or INNER. plans is the <JSON table plan primary> of OUTER
+// or INNER, or the operands of UNION or CROSS. A <JSON table plan primary> in
+// parentheses is the plan in it.
+struct JsonTablePlan {
+	kind  JsonTablePlanKind
+	name  string
+	plans []JsonTablePlan
+}
+
+fn (e JsonTablePlan) pstr() string {
+	return match e.kind {
+		.is_name {
+			requote_identifier(e.name)
+		}
+		.is_outer {
+			'${requote_identifier(e.name)} OUTER ${e.plans[0].primary_pstr()}'
+		}
+		.is_inner {
+			'${requote_identifier(e.name)} INNER ${e.plans[0].primary_pstr()}'
+		}
+		.is_union {
+			e.plans.map(it.primary_pstr()).join(' UNION ')
+		}
+		.is_cross {
+			e.plans.map(it.primary_pstr()).join(' CROSS ')
+		}
+	}
+}
+
+// primary_pstr is the text of the plan as a <JSON table plan primary>.
+fn (e JsonTablePlan) primary_pstr() string {
+	if e.kind == .is_name {
+		return e.pstr()
+	}
+
+	return '(${e.pstr()})'
 }
 
 // JsonTableColumn is a <JSON table column definition>.
@@ -89,6 +139,9 @@ struct JsonTableNestedColumns {
 
 fn (e JsonTable) pstr(params map[string]Value) string {
 	mut s := 'JSON_TABLE(${e.common.pstr(params)} ${json_table_columns_pstr(e.columns, params)}'
+	if plan := e.plan {
+		s += ' PLAN (${plan.pstr()})'
+	}
 	if on_error := e.on_error {
 		s += if on_error == .is_error { ' ERROR ON ERROR' } else { ' EMPTY ON ERROR' }
 	}
@@ -148,14 +201,21 @@ fn (e JsonTableColumn) pstr(params map[string]Value) string {
 }
 
 // json_table is a <JSON table>. It is flagged with T821 (by the <JSON API
-// common syntax>), and ON ERROR is flagged with T825.
+// common syntax>), PLAN is flagged with T824 and ON ERROR is flagged with T825.
 //
-// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Conformance Rules, 2 and 5
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Conformance Rules, 2, 3 and 5
 fn (mut p Parser) json_table() !JsonTable {
 	p.expect(token_json_table)!
 	p.expect(token_operator_left_paren)!
 	common := p.json_api_common_syntax(true)!
 	columns := p.json_table_columns_clause()!
+	mut plan := ?JsonTablePlan(none)
+	if p.accept(token_plan) {
+		p.expect(token_operator_left_paren)!
+		plan = p.json_table_plan()!
+		p.expect(token_operator_right_paren)!
+		p.flag('T824')
+	}
 	mut on_error := ?JsonTableErrorBehavior(none)
 	if p.peek() in [token_error, token_empty] {
 		on_error = if p.accept(token_error) {
@@ -170,12 +230,139 @@ fn (mut p Parser) json_table() !JsonTable {
 	}
 	p.expect(token_operator_right_paren)!
 
-	table := JsonTable{common, columns, on_error}
+	table := JsonTable{common, columns, plan, on_error}
 	if table.check_names()! {
 		p.flag('T827')
 	}
+	if plan_ := plan {
+		table.check_plan(plan_)!
+	}
 
 	return table
+}
+
+// json_table_plan is a <JSON table plan>.
+fn (mut p Parser) json_table_plan() !JsonTablePlan {
+	if p.peek() == token_operator_left_paren {
+		return p.json_table_plan_sibling(p.json_table_plan_primary()!)!
+	}
+
+	name := p.column_name()!.sub_entity_name
+	if p.accept(token_outer) {
+		return JsonTablePlan{.is_outer, name, [p.json_table_plan_primary()!]}
+	}
+	if p.accept(token_inner) {
+		return JsonTablePlan{.is_inner, name, [p.json_table_plan_primary()!]}
+	}
+
+	return p.json_table_plan_sibling(JsonTablePlan{
+		kind: .is_name
+		name: name
+	})!
+}
+
+// json_table_plan_sibling is a <JSON table plan union> or a <JSON table plan
+// cross> that starts with first, or first if it does not have UNION or CROSS
+// next. UNION and CROSS cannot be mixed without parentheses.
+fn (mut p Parser) json_table_plan_sibling(first JsonTablePlan) !JsonTablePlan {
+	token := p.peek()
+	if token !in [token_union, token_cross] {
+		return first
+	}
+	mut plans := [first]
+	for p.accept(token) {
+		plans << p.json_table_plan_primary()!
+	}
+
+	return JsonTablePlan{
+		kind:  if token == token_union { .is_union } else { .is_cross }
+		plans: plans
+	}
+}
+
+// json_table_plan_primary is a <JSON table plan primary>.
+fn (mut p Parser) json_table_plan_primary() !JsonTablePlan {
+	if p.accept(token_operator_left_paren) {
+		plan := p.json_table_plan()!
+		p.expect(token_operator_right_paren)!
+		return plan
+	}
+
+	return JsonTablePlan{
+		kind: .is_name
+		name: p.column_name()!.sub_entity_name
+	}
+}
+
+// check_plan checks the PLAN. Each NESTED PATH must have a path name, and each
+// path name must be in the plan once. The path names after OUTER or INNER must
+// be the children of the path name before it, which can be joined with UNION
+// or CROSS. So the plan starts with the path name of the JSON_TABLE.
+//
+// Syntax Rules, 1.j.ii only says that a path name after OUTER or INNER must be
+// in the NESTED COLUMNS of the path name before it. But it must be a child of
+// it. The rows of a NESTED COLUMNS are found in the rows of its parent (Syntax
+// Rules, 1.k.iii.6.B.II).
+//
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.g.i, 1.j.i and 1.j.ii
+fn (e JsonTable) check_plan(plan JsonTablePlan) ! {
+	if e.common.path_name == '' {
+		return sqlstate_42601('PLAN requires a path name after the path of JSON_TABLE')
+	}
+	mut parents := {
+		e.common.path_name: ''
+	}
+	json_table_plan_parents(e.common.path_name, e.columns, mut parents)!
+	mut used := map[string]bool{}
+	check_json_table_plan(plan, '', parents, mut used)!
+	for name, _ in parents {
+		if name !in used {
+			return sqlstate_42601('${requote_identifier(name)} is not in PLAN')
+		}
+	}
+}
+
+// json_table_plan_parents sets the parent of each NESTED COLUMNS in columns,
+// which is parent, and the parents of their NESTED COLUMNS.
+fn json_table_plan_parents(parent string, columns []JsonTableColumn, mut parents map[string]string) ! {
+	for column in columns {
+		if column is JsonTableNestedColumns {
+			if column.name == '' {
+				return sqlstate_42601('PLAN requires a path name after each NESTED PATH')
+			}
+			parents[column.name] = parent
+			json_table_plan_parents(column.name, column.columns, mut parents)!
+		}
+	}
+}
+
+// check_json_table_plan checks each path name of the plan, which is joined to
+// parent (or to no path name, if parent is empty).
+fn check_json_table_plan(plan JsonTablePlan, parent string, parents map[string]string, mut used map[string]bool) ! {
+	if plan.kind in [.is_union, .is_cross] {
+		for operand in plan.plans {
+			check_json_table_plan(operand, parent, parents, mut used)!
+		}
+		return
+	}
+
+	name := requote_identifier(plan.name)
+	if plan.name !in parents {
+		return sqlstate_42601('${name} is not a path name of JSON_TABLE')
+	}
+	if parents[plan.name] != parent {
+		if parents[plan.name] == '' {
+			return sqlstate_42601('${name} cannot be joined to ${requote_identifier(parent)} in PLAN')
+		}
+		return sqlstate_42601('${name} must be joined to ${requote_identifier(parents[plan.name])} in PLAN')
+	}
+	if plan.name in used {
+		return sqlstate_42601('${name} is specified more than once in PLAN')
+	}
+	used[plan.name] = true
+	if plan.kind != .is_name {
+		check_json_table_plan(plan.plans[0], plan.name, parents, mut used)!
+	}
 }
 
 // check_names checks that the path names and the column names are all
@@ -430,14 +617,27 @@ struct CompiledJsonTableColumn {
 // JsonTableNode is a <JSON table columns clause> (the path and the columns of
 // a JSON_TABLE_PRIMITIVE), after it is compiled. path is the path of a NESTED
 // PATH (the root uses the path of the <JSON API common syntax>). children are
-// the NESTED COLUMNS. indexes are the positions in the result of all of the
-// columns of the children, and their children.
+// the NESTED COLUMNS, which are joined with INNER if inner is true, or OUTER.
+// indexes are the positions in the result of all of the columns of the
+// children, and their children.
 struct JsonTableNode {
 	path     JsonPath
 	columns  []CompiledJsonTableColumn
-	children []JsonTableNode
+	inner    bool
+	children JsonTableSiblings
 	indexes  []int
 }
+
+// JsonTableSiblings are NESTED COLUMNS that are joined with CROSS if cross is
+// true, or UNION. An operand can be siblings that are joined in another way.
+// A node that does not have NESTED COLUMNS has no operands.
+struct JsonTableSiblings {
+	cross    bool
+	operands []JsonTableJoin
+}
+
+// JsonTableJoin is an operand of JsonTableSiblings.
+type JsonTableJoin = JsonTableNode | JsonTableSiblings
 
 // JsonTableOperation makes the rows of a JSON_TABLE.
 struct JsonTableOperation {
@@ -479,8 +679,12 @@ fn new_json_table_operation(table JsonTable, tables map[string]&Table, params ma
 	common := table.common.compile(mut c, 'JSON_TABLE')!
 	on_error := table.on_error or { JsonTableErrorBehavior.is_empty }
 	mut result := []Column{}
-	root := compile_json_table_node(mut c, table.common.path, table.columns, on_error, mut
-		result)!
+	mut plans := map[string]JsonTablePlan{}
+	if plan := table.plan {
+		json_table_plans(plan, mut plans)
+	}
+	root := compile_json_table_node(mut c, table.common.path, table.common.path_name,
+		table.columns, on_error, plans, mut result)!
 	if common.contains_agg || c.aggregates.len > 0 {
 		return sqlstate_42601('an aggregate function cannot be used in JSON_TABLE')
 	}
@@ -488,15 +692,28 @@ fn new_json_table_operation(table JsonTable, tables map[string]&Table, params ma
 	return &JsonTableOperation{table, params, result, common, root, on_error, conn}
 }
 
+// json_table_plans sets the plan of each path name in the plan, which is a
+// path name, OUTER or INNER.
+fn json_table_plans(plan JsonTablePlan, mut plans map[string]JsonTablePlan) {
+	if plan.kind !in [.is_union, .is_cross] {
+		plans[plan.name] = plan
+	}
+	for operand in plan.plans {
+		json_table_plans(operand, mut plans)
+	}
+}
+
 // compile_json_table_node compiles a <JSON table columns clause> and its
-// path. It adds each column to result, in the order of the text. The NESTED
-// COLUMNS are joined with OUTER, and with each other with UNION, which is the
-// implicit plan.
+// path. path_name is its path name, and plans are the plans of the path names, if
+// the JSON_TABLE has a PLAN. It adds each column to result, in the order of
+// the text. Without a PLAN, the NESTED COLUMNS are joined with OUTER, and with
+// each other with UNION, which is the implicit plan.
 //
-// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.i, 1.i.i.2, 1.i.ii.2 and 1.l
-fn compile_json_table_node(mut c Compiler, path JsonPath, columns []JsonTableColumn, on_error JsonTableErrorBehavior, mut result []Column) !JsonTableNode {
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.i, 1.i.i.2, 1.i.ii.2, 1.k and 1.l
+fn compile_json_table_node(mut c Compiler, path JsonPath, path_name string, columns []JsonTableColumn, on_error JsonTableErrorBehavior, plans map[string]JsonTablePlan, mut result []Column) !JsonTableNode {
 	mut compiled := []CompiledJsonTableColumn{}
-	mut children := []JsonTableNode{}
+	mut children := map[string]JsonTableNode{}
+	mut operands := []JsonTableJoin{}
 	mut indexes := []int{}
 	for column in columns {
 		index := result.len
@@ -504,8 +721,10 @@ fn compile_json_table_node(mut c Compiler, path JsonPath, columns []JsonTableCol
 		mut col := CompiledJsonTableColumn{}
 		match column {
 			JsonTableNestedColumns {
-				children << compile_json_table_node(mut c, column.path, column.columns,
-					on_error, mut result)!
+				child := compile_json_table_node(mut c, column.path, column.name,
+					column.columns, on_error, plans, mut result)!
+				children[column.name] = child
+				operands << child
 				for i in index .. result.len {
 					indexes << i
 				}
@@ -537,7 +756,39 @@ fn compile_json_table_node(mut c Compiler, path JsonPath, columns []JsonTableCol
 		compiled << col
 	}
 
-	return JsonTableNode{path, compiled, children, indexes}
+	plan := plans[path_name] or {
+		return JsonTableNode{path, compiled, false, JsonTableSiblings{
+			operands: operands
+		}, indexes}
+	}
+	if plan.kind == .is_name {
+		return JsonTableNode{path, compiled, false, JsonTableSiblings{}, indexes}
+	}
+
+	return JsonTableNode{path, compiled, plan.kind == .is_inner, json_table_siblings(plan.plans[0],
+		children), indexes}
+}
+
+// json_table_siblings are the siblings of a <JSON table plan primary>. children
+// are the compiled NESTED COLUMNS that it joins.
+//
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.k.iii.4 and 1.k.iii.5
+fn json_table_siblings(plan JsonTablePlan, children map[string]JsonTableNode) JsonTableSiblings {
+	if plan.kind !in [.is_union, .is_cross] {
+		return JsonTableSiblings{
+			operands: [JsonTableJoin(children[plan.name])]
+		}
+	}
+
+	return JsonTableSiblings{
+		cross:    plan.kind == .is_cross
+		operands: plan.plans.map(fn [children] (operand JsonTablePlan) JsonTableJoin {
+			if operand.kind in [.is_union, .is_cross] {
+				return json_table_siblings(operand, children)
+			}
+			return children[operand.name]
+		})
+	}
 }
 
 // json_table_ordinality_type is the type of a FOR ORDINALITY column. It is
@@ -671,15 +922,16 @@ fn (mut o JsonTableOperation) node_rows(node JsonTableNode, items [][]u8, data R
 		for column in node.columns {
 			row[column.index] = o.column_value(column, j, item, data)!
 		}
-		if node.children.len == 0 {
+		if node.children.operands.len == 0 {
 			rows << row
 			continue
 		}
 
-		// - SR 1.k.iii.2. The children are joined with OUTER, so a row
-		// without rows of the children has NULLs for their columns.
-		children := o.children_rows(node, item, data)!
-		if children.len == 0 {
+		// - SR 1.k.iii.2. With OUTER, a row without rows of the children has
+		// NULLs for their columns.
+		// - SR 1.k.iii.3. With INNER, it is not a row.
+		children := o.siblings_rows(node.children, item, data)!
+		if children.len == 0 && !node.inner {
 			rows << row
 		}
 		for child in children {
@@ -694,28 +946,60 @@ fn (mut o JsonTableOperation) node_rows(node JsonTableNode, items [][]u8, data R
 	return rows
 }
 
-// children_rows are the rows of the children of the node for the item of a
-// row of the node. The item is the context item of each child. An error of the
-// path of a child is the same as an error of the path of the JSON_TABLE. The
-// rows of the children are joined with UNION, so they are the rows of each
-// child, one child after the other.
+// siblings_rows are the rows of the siblings for the item of a row of their
+// parent. The item is the context item of each child. An error of the path of
+// a child is the same as an error of the path of the JSON_TABLE.
 //
-// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.i.viii.3, 1.k.iii.4 and 1.k.iii.6.B.II
+// With UNION, the rows are the rows of each operand, one operand after the
+// other. With CROSS, they are each combination of a row of each operand. A row
+// of an operand has a NULL for each column of the other operands. So a
+// combination has the values that are not NULL.
+//
+// ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.i.viii.3, 1.k.iii.4, 1.k.iii.5 and 1.k.iii.6.B.II
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, General Rules, 1.e.ii.4
-fn (mut o JsonTableOperation) children_rows(node JsonTableNode, item []u8, data Row) ![][]Value {
+fn (mut o JsonTableOperation) siblings_rows(siblings JsonTableSiblings, item []u8, data Row) ![][]Value {
 	mut rows := [][]Value{}
-	for child in node.children {
-		items := child.path.eval(JsonPathEnv{
-			root:  item
-			conn:  o.conn
-			state: &JsonPathState{}
-		}) or {
-			if o.on_error == .is_error {
-				return err
+	for i, operand in siblings.operands {
+		operand_rows := match operand {
+			JsonTableNode {
+				items := operand.path.eval(JsonPathEnv{
+					root:  item
+					conn:  o.conn
+					state: &JsonPathState{}
+				}) or {
+					if o.on_error == .is_error {
+						return err
+					}
+					[][]u8{}
+				}
+				o.node_rows(operand, items, data)!
 			}
-			[][]u8{}
+			JsonTableSiblings {
+				o.siblings_rows(operand, item, data)!
+			}
 		}
-		rows << o.node_rows(child, items, data)!
+		if !siblings.cross {
+			rows << operand_rows
+			continue
+		}
+		if i == 0 {
+			rows = operand_rows.clone()
+			continue
+		}
+
+		mut product := [][]Value{}
+		for left in rows {
+			for right in operand_rows {
+				mut joined := left.clone()
+				for j, value in right {
+					if !value.is_null {
+						joined[j] = value
+					}
+				}
+				product << joined
+			}
+		}
+		rows = product.clone()
 	}
 
 	return rows

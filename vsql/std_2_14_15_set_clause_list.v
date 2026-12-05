@@ -20,7 +20,7 @@ struct SetClause {
 //
 // ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 6
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
-fn (e UpdateSource) compile(mut c Compiler) !CompileResult {
+fn (e UpdateSource) compile(mut c Compiler) !BoundExpr {
 	compiled := match e {
 		ValueExpression, ContextuallyTypedValueSpecification {
 			e.compile(mut c)!

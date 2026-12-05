@@ -31,7 +31,7 @@ fn (e Predicate) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e Predicate) compile(mut c Compiler) !CompileResult {
+fn (e Predicate) compile(mut c Compiler) !BoundExpr {
 	// Only a comparison or BETWEEN of this predicate can be retrospectively
 	// deterministic, not a comparison in a CASE that is one of its comparands.
 	// A quantified comparison cannot be retrospectively deterministic, because

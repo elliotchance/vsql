@@ -30,15 +30,13 @@ fn (e DatetimeValueFunction) pstr(_ map[string]Value) string {
 // ISO/IEC 9075-2:2023, 6.43, <datetime value function>, Syntax Rules, 1-3
 // ISO/IEC 9075-2:2023, 6.43, <datetime value function>, General Rules, 1-3
 // ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 5
-fn (e DatetimeValueFunction) compile(mut c Compiler) !CompileResult {
+fn (e DatetimeValueFunction) compile(mut c Compiler) !BoundExpr {
 	c.check_deterministic(e.pstr(c.params))!
 
 	match e {
 		CurrentDate {
-			return CompileResult{
-				run:          fn (mut conn Connection, data Row, params map[string]Value) !Value {
-					return new_date_value(local_now(conn).strftime('%Y-%m-%d'))!
-				}
+			return BoundExpr{
+				eval_fn:      eval_current_date
 				typ:          new_type('DATE', 0, 0)
 				contains_agg: false
 			}
@@ -48,11 +46,9 @@ fn (e DatetimeValueFunction) compile(mut c Compiler) !CompileResult {
 				return sqlstate_42601('${DatetimeValueFunction(e).pstr(c.params)}: cannot have precision greater than 6')
 			}
 
-			prec := e.prec
-			return CompileResult{
-				run:          fn [prec] (mut conn Connection, data Row, params map[string]Value) !Value {
-					return new_time_value(time_value(conn, prec, true))!
-				}
+			return BoundExpr{
+				eval_fn:      eval_current_time
+				data:         DatetimeFunctionData{e.prec}
 				typ:          new_type('TIME WITH TIME ZONE', e.prec, 0)
 				contains_agg: false
 			}
@@ -62,11 +58,9 @@ fn (e DatetimeValueFunction) compile(mut c Compiler) !CompileResult {
 				return sqlstate_42601('${DatetimeValueFunction(e).pstr(c.params)}: cannot have precision greater than 6')
 			}
 
-			prec := e.prec
-			return CompileResult{
-				run:          fn [prec] (mut conn Connection, data Row, params map[string]Value) !Value {
-					return timestamp_value(local_now(conn), prec, conn.statement_time_zone)
-				}
+			return BoundExpr{
+				eval_fn:      eval_current_timestamp
+				data:         DatetimeFunctionData{e.prec}
 				typ:          new_type('TIMESTAMP WITH TIME ZONE', e.prec, 0)
 				contains_agg: false
 			}
@@ -76,11 +70,9 @@ fn (e DatetimeValueFunction) compile(mut c Compiler) !CompileResult {
 				return sqlstate_42601('${DatetimeValueFunction(e).pstr(c.params)}: cannot have precision greater than 6')
 			}
 
-			prec := e.prec
-			return CompileResult{
-				run:          fn [prec] (mut conn Connection, data Row, params map[string]Value) !Value {
-					return new_time_value(time_value(conn, prec, false))!
-				}
+			return BoundExpr{
+				eval_fn:      eval_localtime
+				data:         DatetimeFunctionData{e.prec}
 				typ:          new_type('TIME WITHOUT TIME ZONE', e.prec, 0)
 				contains_agg: false
 			}
@@ -90,16 +82,44 @@ fn (e DatetimeValueFunction) compile(mut c Compiler) !CompileResult {
 				return sqlstate_42601('${DatetimeValueFunction(e).pstr(c.params)}: cannot have precision greater than 6')
 			}
 
-			prec := e.prec
-			return CompileResult{
-				run:          fn [prec] (mut conn Connection, data Row, params map[string]Value) !Value {
-					return timestamp_value(local_now(conn), prec, none)
-				}
+			return BoundExpr{
+				eval_fn:      eval_localtimestamp
+				data:         DatetimeFunctionData{e.prec}
 				typ:          new_type('TIMESTAMP WITHOUT TIME ZONE', e.prec, 0)
 				contains_agg: false
 			}
 		}
 	}
+}
+
+// DatetimeFunctionData is the precision of a datetime function. These
+// functions have no op, because the time changes for each statement.
+struct DatetimeFunctionData {
+	prec int
+}
+
+fn eval_current_date(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return new_date_value(local_now(conn).strftime('%Y-%m-%d'))!
+}
+
+fn eval_current_time(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as DatetimeFunctionData
+	return new_time_value(time_value(conn, d.prec, true))!
+}
+
+fn eval_current_timestamp(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as DatetimeFunctionData
+	return timestamp_value(local_now(conn), d.prec, conn.statement_time_zone)
+}
+
+fn eval_localtime(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as DatetimeFunctionData
+	return new_time_value(time_value(conn, d.prec, false))!
+}
+
+fn eval_localtimestamp(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as DatetimeFunctionData
+	return timestamp_value(local_now(conn), d.prec, none)
 }
 
 struct CurrentDate {}

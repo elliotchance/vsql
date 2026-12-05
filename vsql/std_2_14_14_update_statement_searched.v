@@ -143,7 +143,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	mut changes := [][]Row{}
 	// vsql compiles the value of each <set clause> for the first row. Then it
 	// keeps the result (by its position) for the rows after it.
-	mut compiled_set := map[int]CompileResult{}
+	mut compiled_set := map[int]BoundExpr{}
 	for r, row in rows {
 		base := base_rows[r]
 		conn.begin_row()
@@ -186,7 +186,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			if i !in compiled_set {
 				compiled_set[i] = clause.source.compile(mut c)!
 			}
-			raw_value := compiled_set[i] or { return error('not compiled') }.run(mut conn, row,
+			raw_value := compiled_set[i] or { return error('not compiled') }.eval(mut conn, row,
 				params)!
 
 			if table_column.not_null && raw_value.is_null {
@@ -309,7 +309,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			c.null_type = table_column.typ
 			c.default_value = table_column.default_value
 			c.identity = identity_of(table, table_column)
-			raw_value := clause.source.compile(mut c)!.run(mut conn, empty_row, params)!
+			raw_value := clause.source.compile(mut c)!.eval(mut conn, empty_row, params)!
 			check_store_assignment(raw_value, table_column.typ)!
 			cast(mut conn, 'for column ${column_name}', raw_value, table_column.typ)!
 		}

@@ -16,7 +16,7 @@ fn (e ValueExpressionPrimary) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e ValueExpressionPrimary) compile(mut c Compiler) !CompileResult {
+fn (e ValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
 	match e {
 		ParenthesizedValueExpression, NonparenthesizedValueExpressionPrimary {
 			return e.compile(mut c)!
@@ -38,7 +38,7 @@ fn (e ParenthesizedValueExpression) pstr(params map[string]Value) string {
 	return '(${e.e.pstr(params)})'
 }
 
-fn (e ParenthesizedValueExpression) compile(mut c Compiler) !CompileResult {
+fn (e ParenthesizedValueExpression) compile(mut c Compiler) !BoundExpr {
 	return e.e.compile(mut c)!
 }
 
@@ -88,7 +88,7 @@ fn (e NonparenthesizedValueExpressionPrimary) pstr(params map[string]Value) stri
 	}
 }
 
-fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !CompileResult {
+fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
 	match e {
 		ValueSpecification, &Identifier, &AggregateFunction, CaseExpression, CaseOperand,
 		CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, &RoutineInvocation,

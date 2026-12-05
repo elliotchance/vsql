@@ -40,15 +40,22 @@ pub:
 	v InternalValue
 }
 
-fn (e Value) compile(mut _ Compiler) !CompileResult {
-	return CompileResult{
-		run:          fn [e] (mut conn Connection, data Row, params map[string]Value) !Value {
-			return e
-		}
+fn (e Value) compile(mut _ Compiler) !BoundExpr {
+	// vsql does not load a large value (see LargeValue) only to make its op.
+	op := if e.is_large { '' } else { 'VALUE ${e.literal()}' }
+
+	return BoundExpr{
+		eval_fn:      eval_value
+		op:           op
+		data:         e
 		typ:          e.typ
 		contains_agg: false
 		constant:     true
 	}
+}
+
+fn eval_value(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return e.data as Value
 }
 
 union InternalValue {

@@ -80,6 +80,17 @@ SELECT DISTINCT a * 2 AS d FROM t ORDER BY a * 2;
 -- D: 2
 -- D: 4
 
+-- # The sort key only needs to be the same expression, not the same text.
+SELECT DISTINCT a * 2 AS d FROM t ORDER BY (t.a * 2);
+-- D: NULL
+-- D: 2
+-- D: 4
+
+/* extensions V202-03 */
+SELECT DISTINCT SUM(a) FROM t GROUP BY b ORDER BY SUM(t.a);
+-- warning 01003: null value eliminated in set function
+-- COL1: 2
+
 SELECT DISTINCT a + 1 FROM t ORDER BY a;
 -- error 42P10: column A must be in the select list to be used in ORDER BY with SELECT DISTINCT
 

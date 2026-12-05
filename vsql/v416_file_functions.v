@@ -558,7 +558,7 @@ fn (o &ReadDirOperation) columns() Columns {
 fn (mut o ReadDirOperation) execute(_ []Row) ![]Row {
 	o.conn.begin_row()
 	mut c := table_function_compiler(o.conn, o.params, 'READ_DIR')
-	v := o.arg.compile(mut c)!.run(mut o.conn, Row{}, o.params)!
+	v := o.arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
 	if v.is_null {
 		return []Row{}
 	}

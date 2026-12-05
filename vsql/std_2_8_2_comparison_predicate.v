@@ -153,7 +153,7 @@ fn (mut c Compiler) check_row_comparison(left []Type, right []Type, null_paramet
 // null_parameters returns, for each position, if the field of left or right is
 // a dynamic parameter with the value NULL. right can be empty (or shorter) when
 // vsql did not compile its fields, such as the columns of a subquery.
-fn null_parameters(left []CompileResult, right []CompileResult) []bool {
+fn null_parameters(left []BoundExpr, right []BoundExpr) []bool {
 	mut nulls := []bool{len: left.len}
 	for i, field in left {
 		nulls[i] = field.null_parameter || (i < right.len && right[i].null_parameter)
@@ -163,10 +163,10 @@ fn null_parameters(left []CompileResult, right []CompileResult) []bool {
 }
 
 // run_fields evaluates each field of a predicand (see compile_fields).
-fn run_fields(mut conn Connection, fields []CompileResult, data Row, params map[string]Value) ![]Value {
+fn run_fields(mut conn Connection, fields []BoundExpr, data Row, params map[string]Value) ![]Value {
 	mut values := []Value{cap: fields.len}
 	for field in fields {
-		values << field.run(mut conn, data, params)!
+		values << field.eval(mut conn, data, params)!
 	}
 
 	return values
@@ -189,7 +189,7 @@ fn compare_rows(conn &Connection, x []Value, y []Value) ![]CompareResult {
 // timestamp.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7.c.ii
-fn (e ComparisonPredicate) compile_comparison(mut c Compiler, retrospective bool) !CompileResult {
+fn (e ComparisonPredicate) compile_comparison(mut c Compiler, retrospective bool) !BoundExpr {
 	// The case operand of a simple CASE (see CaseOperand) and a subquery (see
 	// Subquery.compile_fields) can be a row.
 	if e.left is ExplicitRowValueConstructor || e.right is ExplicitRowValueConstructor
@@ -215,20 +215,36 @@ fn (e ComparisonPredicate) compile_comparison(mut c Compiler, retrospective bool
 	c.check_comparison(compiled_left.typ, compiled_right.typ, compiled_left.null_parameter
 		|| compiled_right.null_parameter, e.op in [.equal, .not_equal])!
 
-	return CompileResult{
-		run:          fn [e, compiled_left, compiled_right] (mut conn Connection, data Row, params map[string]Value) !Value {
-			mut left := compiled_left.run(mut conn, data, params)!
-			mut right := compiled_right.run(mut conn, data, params)!
+	return bound_expr('COMPARE ${e.op}', new_type('BOOLEAN', 0, 0), [compiled_left, compiled_right],
+		ComparisonData{e.op, 1}, eval_comparison)
+}
 
-			return e.op.truth(compare(conn, left, right)!).value()
-		}
-		typ:          new_type('BOOLEAN', 0, 0)
-		contains_agg: compiled_left.contains_agg || compiled_right.contains_agg
-	}
+// ComparisonData is the BoundData of a comparison. The first fields operands
+// are one side, and the other operands are the other side. fields is 1 for a
+// comparison of two values.
+struct ComparisonData {
+	op     ComparisonOperator
+	fields int
+}
+
+fn eval_comparison(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	op := (e.data as ComparisonData).op
+	left := e.args[0].eval(mut conn, data, params)!
+	right := e.args[1].eval(mut conn, data, params)!
+
+	return op.truth(compare(conn, left, right)!).value()
+}
+
+fn eval_row_comparison(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as ComparisonData
+	x := run_fields(mut conn, e.args[..d.fields], data, params)!
+	y := run_fields(mut conn, e.args[d.fields..], data, params)!
+
+	return d.op.row_truth(compare_rows(conn, x, y)!).value()
 }
 
 // compile_row_comparison compiles a comparison where either side is a row.
-fn (e ComparisonPredicate) compile_row_comparison(mut c Compiler) !CompileResult {
+fn (e ComparisonPredicate) compile_row_comparison(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxi
 	typed := c.with_row_types([e.left.compile_fields(mut c)!, e.right.compile_fields(mut c)!])
 	left, right := typed[0], typed[1]
@@ -238,16 +254,10 @@ fn (e ComparisonPredicate) compile_row_comparison(mut c Compiler) !CompileResult
 	c.check_row_comparison(left.map(it.typ), right.map(it.typ), null_parameters(left, right),
 		e.op in [.equal, .not_equal])!
 
-	return CompileResult{
-		run:          fn [e, left, right] (mut conn Connection, data Row, params map[string]Value) !Value {
-			x := run_fields(mut conn, left, data, params)!
-			y := run_fields(mut conn, right, data, params)!
-
-			return e.op.row_truth(compare_rows(conn, x, y)!).value()
-		}
-		typ:          new_type('BOOLEAN', 0, 0)
-		contains_agg: left.any(it.contains_agg) || right.any(it.contains_agg)
-	}
+	mut args := left.clone()
+	args << right
+	return bound_expr('COMPARE ROW ${e.op}', new_type('BOOLEAN', 0, 0), args, ComparisonData{e.op, left.len},
+		eval_row_comparison)
 }
 
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, Format,

@@ -13,7 +13,7 @@ fn (e ValueSpecification) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e ValueSpecification) compile(mut c Compiler) !CompileResult {
+fn (e ValueSpecification) compile(mut c Compiler) !BoundExpr {
 	match e {
 		Value, GeneralValueSpecification {
 			return e.compile(mut c)!
@@ -41,7 +41,7 @@ fn (e DynamicParameterSpecification) pstr(params map[string]Value) string {
 	return (params[e.name] or { Value{} }).pstr(params)
 }
 
-fn (e DynamicParameterSpecification) compile(mut c Compiler) !CompileResult {
+fn (e DynamicParameterSpecification) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Syntax Rules, 1
 	// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 1
 	if c.restricted != '' {
@@ -66,10 +66,14 @@ fn (e DynamicParameterSpecification) compile(mut c Compiler) !CompileResult {
 		check_noncharacters(p.string_value())!
 	}
 
-	return CompileResult{
-		run:            fn [p] (mut conn Connection, data Row, params map[string]Value) !Value {
-			return p
-		}
+	// A parameter has the same op as a literal with the same value (see
+	// Value.compile).
+	op := if p.is_large { '' } else { 'VALUE ${p.literal()}' }
+
+	return BoundExpr{
+		eval_fn:        eval_value
+		op:             op
+		data:           p
 		typ:            p.typ
 		contains_agg:   false
 		null_parameter: p.is_null
@@ -85,7 +89,7 @@ fn (e GeneralValueSpecification) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e GeneralValueSpecification) compile(mut c Compiler) !CompileResult {
+fn (e GeneralValueSpecification) compile(mut c Compiler) !BoundExpr {
 	match e {
 		DynamicParameterSpecification {
 			return e.compile(mut c)!
@@ -93,10 +97,8 @@ fn (e GeneralValueSpecification) compile(mut c Compiler) !CompileResult {
 		CurrentCatalog {
 			c.check_deterministic('CURRENT_CATALOG')!
 
-			return CompileResult{
-				run:          fn (mut conn Connection, data Row, params map[string]Value) !Value {
-					return new_varchar_value(conn.current_catalog)
-				}
+			return BoundExpr{
+				eval_fn:      eval_current_catalog
 				typ:          new_type('CHARACTER VARYING', 0, 0)
 				contains_agg: false
 			}
@@ -104,15 +106,21 @@ fn (e GeneralValueSpecification) compile(mut c Compiler) !CompileResult {
 		CurrentSchema {
 			c.check_deterministic('CURRENT_SCHEMA')!
 
-			return CompileResult{
-				run:          fn (mut conn Connection, data Row, params map[string]Value) !Value {
-					return new_varchar_value(conn.current_schema)
-				}
+			return BoundExpr{
+				eval_fn:      eval_current_schema
 				typ:          new_type('CHARACTER VARYING', 0, 0)
 				contains_agg: false
 			}
 		}
 	}
+}
+
+fn eval_current_catalog(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return new_varchar_value(conn.current_catalog)
+}
+
+fn eval_current_schema(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return new_varchar_value(conn.current_schema)
 }
 
 // unsigned_value_specification is an <unsigned value specification>: an

@@ -28,7 +28,7 @@ fn (e DistinctPredicate) pstr(params map[string]Value) string {
 	return '${e.left.pstr(params)} IS DISTINCT FROM ${e.right.pstr(params)}'
 }
 
-fn (e DistinctPredicate) compile(mut c Compiler) !CompileResult {
+fn (e DistinctPredicate) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 8.15, <distinct predicate>, Syntax Rules, 1-3:
 	// both sides have the same degree and their respective fields are
 	// comparable. Each field is an operand of an equality operation (Syntax
@@ -43,31 +43,40 @@ fn (e DistinctPredicate) compile(mut c Compiler) !CompileResult {
 	c.check_row_comparison(left.map(it.typ), right.map(it.typ), null_parameters(left, right),
 		true)!
 
-	return CompileResult{
-		run:          fn [e, left, right] (mut conn Connection, data Row, params map[string]Value) !Value {
-			x := run_fields(mut conn, left, data, params)!
-			y := run_fields(mut conn, right, data, params)!
+	// The args are the fields of the left side, then the right side.
+	mut args := left.clone()
+	args << right
+	not := if e.not { 'NOT ' } else { '' }
+	return bound_expr('IS ${not}DISTINCT FROM', new_type('BOOLEAN', 0, 0), args, DistinctData{e.not},
+		eval_distinct)
+}
 
-			// ISO/IEC 9075-2:2023, 8.15, <distinct predicate>, General Rules,
-			// 1.c.iv: rows are distinct if one pair of their fields is
-			// distinct. A value that is not a row is the same as a row with one
-			// field. vsql compares all of the pairs, so fields that vsql cannot
-			// compare are always an error.
-			mut distinct := false
-			for i, value in x {
-				if values_are_distinct(conn, value, y[i])! {
-					distinct = true
-				}
-			}
+// DistinctData is the BoundData of IS [ NOT ] DISTINCT FROM.
+struct DistinctData {
+	not bool
+}
 
-			// ISO/IEC 9075-2:2023, 8.15, <distinct predicate>, Syntax Rules,
-			// 6: IS NOT DISTINCT FROM is NOT (X IS DISTINCT FROM Y). So the
-			// result is never Unknown.
-			return new_boolean_value(distinct != e.not)
+fn eval_distinct(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	n := e.args.len / 2
+	x := run_fields(mut conn, e.args[..n], data, params)!
+	y := run_fields(mut conn, e.args[n..], data, params)!
+
+	// ISO/IEC 9075-2:2023, 8.15, <distinct predicate>, General Rules,
+	// 1.c.iv: rows are distinct if one pair of their fields is
+	// distinct. A value that is not a row is the same as a row with one
+	// field. vsql compares all of the pairs, so fields that vsql cannot
+	// compare are always an error.
+	mut distinct := false
+	for i, value in x {
+		if values_are_distinct(conn, value, y[i])! {
+			distinct = true
 		}
-		typ:          new_type('BOOLEAN', 0, 0)
-		contains_agg: left.any(it.contains_agg) || right.any(it.contains_agg)
 	}
+
+	// ISO/IEC 9075-2:2023, 8.15, <distinct predicate>, Syntax Rules,
+	// 6: IS NOT DISTINCT FROM is NOT (X IS DISTINCT FROM Y). So the
+	// result is never Unknown.
+	return new_boolean_value(distinct != (e.data as DistinctData).not)
 }
 
 // values_are_distinct is true if two values (that are not rows) are distinct.

@@ -428,6 +428,22 @@ fn test_table_column_names() ! {
 	assert tables[0].column_names() == ['X', 'Y']
 }
 
+// get_f64 works only for DOUBLE PRECISION and REAL. A datetime is not stored as
+// an f64, so get_f64 returns an error for it, not a meaningless number.
+fn test_get_f64_of_datetime() ! {
+	mut db := open(':memory:')!
+	row := db.query("VALUES (CAST(1.5 AS DOUBLE PRECISION), DATE '2024-03-01', TIMESTAMP '2024-03-01 12:00:00')")!.rows[0]
+
+	assert row.get_f64('COL1')! == 1.5
+	for name in ['COL2', 'COL3'] {
+		row.get_f64(name) or {
+			assert err.msg().starts_with("cannot use get_f64('${name}') when type is ")
+			continue
+		}
+		assert false, name
+	}
+}
+
 // The INFORMATION_SCHEMA and the other virtual tables are in the catalog, so
 // you can list them as you list the other schemas and tables.
 fn test_catalog_virtual_tables() ! {

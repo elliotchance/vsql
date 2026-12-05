@@ -547,8 +547,7 @@ pub fn (t Type) uses_int() bool {
 // uses_f64 is true if the value is stored as an f64, see Value.f64_value().
 pub fn (t Type) uses_f64() bool {
 	return match t.typ {
-		.is_double_precision, .is_real, .is_date, .is_time_with_time_zone,
-		.is_time_without_time_zone, .is_timestamp_with_time_zone, .is_timestamp_without_time_zone {
+		.is_double_precision, .is_real {
 			true
 		}
 		else {

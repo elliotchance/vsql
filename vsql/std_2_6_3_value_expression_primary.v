@@ -324,6 +324,9 @@ fn (mut p Parser) column_reference_or_routine_invocation() !NonparenthesizedValu
 		i += 2
 	}
 	if p.peek_at(i) != token_operator_left_paren {
+		if p.at_json_column_accessor(i) {
+			return p.json_column_accessor(i)!
+		}
 		return NonparenthesizedValueExpressionPrimary(new_ref(p.column_reference()!))
 	}
 

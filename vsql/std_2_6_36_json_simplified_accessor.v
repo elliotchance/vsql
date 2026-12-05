@@ -9,21 +9,104 @@ module vsql
 // JsonSimplifiedAccessor is a <JSON simplified accessor>. chain is the text of
 // the <JSON simplified accessor op chain>, as it was written. query is the
 // JSON_QUERY that it is the same as.
+//
+// in_chain is true when the accessors start in an identifier chain, such as
+// t.j."key". Then the primary is the column (t.j). The identifier chain can
+// also be a column reference (column_name), such as the column "key" of the
+// table j in the schema t. column_chain is the accessors after the column
+// reference, if there are some (see json_column_accessor).
 struct JsonSimplifiedAccessor {
 	primary ValueExpressionPrimary
 	chain   string
 	query   JsonQuery
+mut:
+	in_chain     bool
+	column_name  ?Identifier
+	column_chain string
+	// is_column is set when vsql compiles the identifier chain as the column
+	// reference. Each copy of the accessor has the same one, so that pstr
+	// shows the column reference.
+	is_column &JsonChainResolution = &JsonChainResolution{}
+	// name_error is the error of an identifier chain that has more than four
+	// identifiers, which cannot be a column reference.
+	name_error ?IError
 }
 
+// JsonChainResolution is what an identifier chain is (see
+// JsonSimplifiedAccessor.is_column).
+struct JsonChainResolution {
+mut:
+	is_column bool
+}
+
+// new_json_simplified_accessor is the accessors of chain after primary.
+fn new_json_simplified_accessor(primary ValueExpressionPrimary, chain string) !JsonSimplifiedAccessor {
+	context := new_ref[ValueExpression](ValueExpression(CommonValueExpression(DatetimePrimary(primary))))
+	return JsonSimplifiedAccessor{
+		primary: primary
+		chain:   chain
+		query:   JsonQuery{
+			common:   JsonApiCommonSyntax{
+				context: context
+				path:    parse_json_path('lax \$${chain}', []string{})!
+			}
+			wrapper:  .conditional
+			on_empty: .is_null
+			on_error: .is_null
+		}
+	}
+}
+
+// pstr is the text of the accessor. When vsql compiled an identifier chain as a
+// column reference, it is the column reference.
 fn (e JsonSimplifiedAccessor) pstr(params map[string]Value) string {
+	if e.is_column.is_column {
+		if column_name := e.column_name {
+			return '${column_name.pstr(params)}${e.column_chain}'
+		}
+	}
+
 	return '${e.primary.pstr(params)}${e.chain}'
 }
 
 // compile checks that the value is a JSON, and compiles the JSON_QUERY that the
 // simplified accessor is the same as.
 //
+// An identifier chain can be the column and the accessors. Then the first
+// identifier must be a table (or a correlation name). The second must be a
+// JSON column of it. If it is also a column reference, it is ambiguous. If it
+// is only a column reference, vsql compiles the column reference (and the
+// accessors after it).
+//
+// ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 9.b.iv.2, 9.c and 11
 // ISO/IEC 9075-2:2023, 6.36, <JSON simplified accessor>, Syntax Rules, 2
 fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !CompileResult {
+	if e.in_chain {
+		column := (e.primary as NonparenthesizedValueExpressionPrimary) as &Identifier
+		is_json := c.is_json_column(*column)
+		if name_error := e.name_error {
+			if !c.is_column(*column) {
+				return name_error
+			}
+		}
+		if column_name := e.column_name {
+			if is_json && c.is_column(column_name) {
+				return sqlstate_42702(column_name.str())
+			}
+			if !is_json {
+				mut resolution := e.is_column
+				resolution.is_column = true
+				reference := ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(column_name)))
+				if e.column_chain == '' {
+					return reference.compile(mut c)!
+				}
+				c.conn.flag('T860')
+				return new_json_simplified_accessor(reference, e.column_chain)!.compile(mut c)!
+			}
+		}
+		c.conn.flag('T860')
+	}
+
 	primary := c.with_type(e.primary.compile(mut c)!, json_type)
 	if primary.typ.typ != .is_json {
 		return sqlstate_42804('in JSON simplified accessor', 'JSON', primary.typ.str())
@@ -91,21 +174,144 @@ fn (mut p Parser) json_simplified_accessor(primary ValueExpressionPrimary) !Valu
 	}
 
 	chain := p.text[start..end]
+
+	// The accessors after an identifier chain are a part of it, because the
+	// chain can be a column reference. Its features are flagged when it is
+	// compiled.
+	if primary is NonparenthesizedValueExpressionPrimary && primary is &JsonSimplifiedAccessor {
+		if primary.in_chain {
+			mut accessor := new_json_simplified_accessor(primary.primary, primary.chain + chain)!
+			accessor.in_chain = true
+			accessor.column_name = primary.column_name
+			accessor.column_chain = primary.column_chain + chain
+			return ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(accessor)))
+		}
+	}
+
 	p.flag('T860')
 	if !(primary is NonparenthesizedValueExpressionPrimary && primary is &Identifier) {
 		p.flag('T864')
 	}
 
-	context := new_ref[ValueExpression](ValueExpression(CommonValueExpression(DatetimePrimary(primary))))
-	query := JsonQuery{
-		common:   JsonApiCommonSyntax{
-			context: context
-			path:    parse_json_path('lax \$${chain}', []string{})!
+	return ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(new_json_simplified_accessor(primary,
+		chain)!)))
+}
+
+// at_json_column_accessor reports whether the identifier chain of n tokens is a
+// column and member accessors, such as t.j."key". The chain must have at least
+// three identifiers, and each one after the second must be a key of a member
+// accessor (see at_json_simplified_accessor_op).
+fn (mut p Parser) at_json_column_accessor(n int) bool {
+	if n < 5 {
+		return false
+	}
+	for i := 4; i < n; i += 2 {
+		if !p.tokens[p.pos + i].identifier(p.text).starts_with('"') {
+			return false
 		}
-		wrapper:  .conditional
-		on_empty: .is_null
-		on_error: .is_null
 	}
 
-	return ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(JsonSimplifiedAccessor{primary, chain, query})))
+	return true
+}
+
+// json_column_accessor is the identifier chain of n tokens (see
+// at_json_column_accessor). The first two identifiers are the column, and the
+// others are member accessors. If the chain has at most four identifiers, it can
+// also be a column reference. Thus, vsql decides which one it is when it
+// compiles it (see JsonSimplifiedAccessor.compile), unless the accessors are
+// not a part of an SQL/JSON path.
+//
+// ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 9.b.iv.2 and 11
+fn (mut p Parser) json_column_accessor(n int) !NonparenthesizedValueExpressionPrimary {
+	start := p.pos
+	chain := p.text[p.tokens[start + 3].start..p.tokens[start + n - 1].end]
+	table := p.identifier()!.identifier
+	p.pos++
+	column := new_column_identifier('${table}.${p.identifier()!.identifier}')!
+	p.pos = start
+
+	// A chain that is not a part of an SQL/JSON path, such as "a""b", can
+	// only be a column reference.
+	mut accessor := new_json_simplified_accessor(ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(column))),
+		chain) or {
+		if n > 7 {
+			return err
+		}
+		return NonparenthesizedValueExpressionPrimary(new_ref(p.column_reference()!))
+	}
+	mut column_name := ?Identifier(none)
+	if n <= 7 {
+		column_name = p.column_reference()!
+	} else {
+		mark := p.mark()
+		if name := p.identifier_chain() {
+			new_column_identifier(name.identifier) or { accessor.name_error = err }
+		}
+		p.reset(mark)
+	}
+	p.pos = start + n
+	accessor.in_chain = true
+	accessor.column_name = column_name
+
+	return NonparenthesizedValueExpressionPrimary(new_ref(accessor))
+}
+
+// is_column reports whether the column reference e is a column of the query, or
+// of a query that contains it (an outer reference).
+fn (c &Compiler) is_column(e Identifier) bool {
+	if e.is_column_of(c.conn, c.tables, c.context) {
+		return true
+	}
+
+	return c.conn.subquery_scopes.any(e.is_column_of(c.conn, it.tables, it.context))
+}
+
+// is_json_column reports whether the column reference e is a column (see
+// is_column) that is a JSON. A JSON column can have accessors in an identifier
+// chain (it is refinable).
+//
+// ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 6
+fn (c &Compiler) is_json_column(e Identifier) bool {
+	mut scopes := [c.tables]
+	for i := c.conn.subquery_scopes.len - 1; i >= 0; i-- {
+		scopes << c.conn.subquery_scopes[i].tables
+	}
+	for tables in scopes {
+		for _, table in tables {
+			if e.is_column_of_table(c.conn, table) {
+				column := table.column(e.sub_entity_name) or { return false }
+				return column.typ.typ == .is_json
+			}
+		}
+	}
+
+	return false
+}
+
+// json_chain_column_reference is the column reference of the derived column e,
+// if e is an identifier chain that is a column reference. The parser read it
+// as a column and accessors (see JsonSimplifiedAccessor.compile). The column of
+// the result has the name of the column.
+fn (c &Compiler) json_chain_column_reference(e DerivedColumn) ?Identifier {
+	if e.expr is BooleanValueExpression {
+		factor := e.expr.term.factor
+		if e.expr.expr != none || e.expr.term.term != none || factor.value != none
+			|| factor.inverse {
+			return none
+		}
+
+		f := factor.expr
+		if f is BooleanPredicand {
+			if f is NonparenthesizedValueExpressionPrimary {
+				if f is &JsonSimplifiedAccessor {
+					column := (f.primary as NonparenthesizedValueExpressionPrimary) as &Identifier
+					if f.in_chain && f.column_chain == '' && !c.is_json_column(*column) {
+						return f.column_name
+					}
+				}
+			}
+		}
+	}
+
+	return none
 }

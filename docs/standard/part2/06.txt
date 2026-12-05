@@ -274,7 +274,7 @@
 6.6/SR/3                 definition   - -
 6.6/SR/4                 definition   - -
 6.6/SR/5                 implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_qualified_column_reference.sql more than 4 identifiers would be fields of a row type (T051)
-6.6/SR/6                 n/a          - - row types (T051) and structured types (S023)
+6.6/SR/6                 implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql a JSON column; row types (T051) and structured types (S023) are n/a
 6.6/SR/7                 n/a          - - row types (T051) and structured types (S023)
 6.6/SR/8                 implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_column_qualifier.sql
 6.6/SR/9                 container    - -
@@ -299,13 +299,13 @@
 6.6/SR/9.b.iv.1          implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_7_6_correlation_name.sql
 6.6/SR/9.b.iv.1.A        implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_7_6_correlation_name.sql
 6.6/SR/9.b.iv.1.B        n/a          - - periods (T180, T181)
-6.6/SR/9.b.iv.2          n/a          - - SQL/JSON simplified accessor (T864)
+6.6/SR/9.b.iv.2          implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
 6.6/SR/9.b.v             implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_catalog_qualified_names.sql
 6.6/SR/9.b.v.1           implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_catalog_qualified_names.sql
 6.6/SR/9.b.v.2           n/a          - - periods (T180, T181)
 6.6/SR/9.c               implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_ambiguous_column.sql
 6.6/SR/10                definition   - -
-6.6/SR/11                n/a          - - field references (T051) and methods (S023)
+6.6/SR/11                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql a JSON simplified accessor; field references (T051) and methods (S023) are n/a
 6.6/SR/12                implemented  vsql/std_2_6_6_identifier_chain.v tests/std_2_6_6_column_qualifier.sql
 6.6/SR/13                implemented  vsql/std_2_6_6_identifier_chain.v tests/std_2_6_6_column_qualifier.sql there are no triggers (T211)
 6.6/SR/14                n/a          - - row pattern recognition (R010)

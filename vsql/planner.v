@@ -1591,12 +1591,21 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 						//
 						// ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 17
 						// ISO/IEC 9075-2:2023, 7.16, <query specification>, Conformance Rules, 6
+						mut c := Compiler{
+							conn:   conn
+							params: params
+							tables: tables
+						}
+						mut reference := item.column_reference()
+						if reference == none {
+							reference = c.json_chain_column_reference(item)
+						}
 						mut column_name := 'COL${columns.len + 1}'
 						mut unnamed := true
 						if item.as_clause.sub_entity_name != '' {
 							column_name = item.as_clause.sub_entity_name
 							unnamed = false
-						} else if column := item.column_reference() {
+						} else if column := reference {
 							column_name = column.sub_entity_name
 							unnamed = false
 						}
@@ -1605,18 +1614,13 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 						col := Identifier{
 							sub_entity_name: column_name
 						}
-						mut c := Compiler{
-							conn:   conn
-							params: params
-							tables: tables
-						}
 
 						compiled := expr.compile(mut c)!
 						columns << Column{
 							name:           col
 							recursive:      c.recursive_refs > 0
 							typ:            compiled.typ
-							not_null:       if column := item.column_reference() {
+							not_null:       if column := reference {
 								column_not_null(column, conn, tables)
 							} else {
 								false

@@ -19,6 +19,12 @@ VALUES ROW(always_called(CAST(NULL AS INTEGER)), not_called(CAST(NULL AS INTEGER
 VALUES ROW(qualified(), vsql.qualified());
 -- COL1: 0 COL2: 0
 
+-- # A function with no parameters can return an exact numeric type.
+/* external_function CREATE FUNCTION no_args_numeric() RETURNS NUMERIC(5, 2) LANGUAGE C NO SQL EXTERNAL */
+/* external_function CREATE FUNCTION no_args_decimal() RETURNS DECIMAL(5, 2) LANGUAGE C NO SQL EXTERNAL */
+VALUES ROW(no_args_numeric(), no_args_decimal());
+-- COL1: 0.00 COL2: 0.00
+
 -- # The parameters don't need names.
 /* external_function CREATE FUNCTION unnamed(INTEGER, VARCHAR(10)) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL */
 VALUES unnamed(1, CAST(NULL AS VARCHAR(10)));

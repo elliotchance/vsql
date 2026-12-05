@@ -1866,12 +1866,12 @@
 6.36/SR/3.a.ii           missing      - - an item method in a simplified accessor (#1213)
 6.36/SR/3.b              implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
 6.36/SR/4                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql the result is a JSON, as the value is
-6.36/CR/1                missing      - - T861 (#1226)
+6.36/CR/1                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
 6.36/CR/2                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
 6.36/CR/3                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
 6.36/CR/4                implemented  vsql/std_2_6_36_json_simplified_accessor.v tests/std_2_6_36_json_simplified_accessor.sql
 6.36/CR/5                n/a          - - a single-quoted key is T863 (#1228)
-6.36/CR/6                missing      - - T861 (#1226)
+6.36/CR/6                n/a          - - a single-quoted key is T863 (#1228)
 # 6.37, <JSON serialize>
 6.37                     n/a          - - JSON data type (T801)
 6.37/SR/1                n/a          - - JSON data type (T801)

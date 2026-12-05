@@ -455,22 +455,27 @@ on error:
   VALUES JSON('[1, 2, 3]')[1 to 2];
   -- COL1: [2,3]
 
-The accessors are a member accessor with a key in double quotes (``."key"``,
-which keeps its case), the wildcard member accessor (``.*``), an array accessor
-(``[0]``, ``[last]`` or ``[1 to 2]``) and the wildcard array accessor
-(``[*]``). The value must be a ``JSON``, but it can be any value, such as a
-column, a function or an expression in parentheses (Features T860 and T864).
+The accessors are a member accessor (``.key`` or ``."key"``), the wildcard
+member accessor (``.*``), an array accessor (``[0]``, ``[last]`` or
+``[1 to 2]``) and the wildcard array accessor (``[*]``). The value must be a
+``JSON``, but it can be any value, such as a column, a function or an
+expression in parentheses (Features T860 and T864).
+
+A key keeps its case, even when it's not in double quotes, so ``j.name`` is
+the member ``"name"``, not ``"NAME"``. It can also be a key word, such as
+``j.value``. A key that's not in double quotes (or that has a ``\`` or a
+double quote) needs Feature T861.
 
 A member accessor can come directly after a column that has its table (or
-correlation name), such as ``t.j."key"``. When the name could also be a column
-in a schema (``s.t."c"``), it's that column if ``t`` isn't a ``JSON`` column,
+correlation name), such as ``t.j.key``. When the name could also be a column
+in a schema (``s.t.c``), it's that column if ``t`` isn't a ``JSON`` column,
 and it's ambiguous (a ``42702`` error) if it is:
 
 .. code-block:: sql
 
   CREATE TABLE t (j JSON);
   INSERT INTO t VALUES (JSON('{"a": {"b": 1}}'));
-  SELECT t.j."a"."b" FROM t;
+  SELECT t.j.a.b FROM t;
   -- COL1: 1
 
 The wildcard member accessor (``.*``) is the value of each member of an object
@@ -487,8 +492,7 @@ accessor there, such as ``(t.j).*``.
 
 vsql doesn't support these yet:
 
-- A key that's not in double quotes, such as ``.key`` (Feature T861) or
-  ``.'key'`` (Feature T863).
+- A key in single quotes, such as ``.'key'`` (Feature T863).
 - An item method, such as ``.size()``.
 
 JSON_EXISTS

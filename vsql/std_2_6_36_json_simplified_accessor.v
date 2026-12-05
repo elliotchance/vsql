@@ -14,7 +14,9 @@ module vsql
 // t.j."key". Then the primary is the column (t.j). The identifier chain can
 // also be a column reference (column_name), such as the column "key" of the
 // table j in the schema t. column_chain is the accessors after the column
-// reference, if there are some (see json_column_accessor).
+// reference, if there are some (see json_column_accessor). t861 is true if the
+// keys of chain need Feature T861, and column_t861 is the same for
+// column_chain (see json_key_name).
 struct JsonSimplifiedAccessor {
 	primary ValueExpressionPrimary
 	chain   string
@@ -23,6 +25,8 @@ mut:
 	in_chain     bool
 	column_name  ?Identifier
 	column_chain string
+	t861         bool
+	column_t861  bool
 	// is_column is set when vsql compiles the identifier chain as the column
 	// reference. Each copy of the accessor has the same one, so that pstr
 	// shows the column reference.
@@ -57,8 +61,10 @@ fn new_json_simplified_accessor(primary ValueExpressionPrimary, chain string) !J
 	}
 }
 
-// pstr is the text of the accessor. When vsql compiled an identifier chain as a
-// column reference, it is the column reference.
+// pstr is the text of the accessor. A key that is a word keeps its case, so
+// that the text has the same meaning when vsql reads it again. When vsql
+// compiled an identifier chain as a column reference, it is the column
+// reference.
 fn (e JsonSimplifiedAccessor) pstr(params map[string]Value) string {
 	if e.is_column.is_column {
 		if column_name := e.column_name {
@@ -101,10 +107,16 @@ fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !CompileResult {
 					return reference.compile(mut c)!
 				}
 				c.conn.flag('T860')
+				if e.column_t861 {
+					c.conn.flag('T861')
+				}
 				return new_json_simplified_accessor(reference, e.column_chain)!.compile(mut c)!
 			}
 		}
 		c.conn.flag('T860')
+		if e.t861 {
+			c.conn.flag('T861')
+		}
 	}
 
 	primary := c.with_type(e.primary.compile(mut c)!, json_type)
@@ -118,8 +130,7 @@ fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !CompileResult {
 // at_json_simplified_accessor_op reports whether a
 // <JSON simplified accessor op> comes next. vsql supports these:
 //
-// - A member accessor with a key that is a delimited identifier, such as
-//   ."key".
+// - A member accessor, such as ."key" or .key (see json_key_name).
 // - The wildcard member accessor (.*).
 // - An array accessor, such as [0], [last] or [1 to 2].
 // - The wildcard array accessor ([*]).
@@ -129,13 +140,40 @@ fn (mut p Parser) at_json_simplified_accessor_op() bool {
 			true
 		}
 		token_operator_period {
-			p.peek_at(1) == token_literal_identifier
-				&& p.tokens[p.pos + 1].identifier(p.text).starts_with('"')
+			if _ := p.json_key_name(1) {
+				true
+			} else {
+				false
+			}
 		}
 		else {
 			false
 		}
 	}
+}
+
+// json_key_name is the key of a member accessor, if the token that is i tokens
+// after the next one is one. It can be a delimited identifier, or a word (a
+// regular identifier or a key word). The result is true if the key needs
+// Feature T861: a word, or a delimited identifier with a "\" or a double
+// quote. The case of a word does not change.
+//
+// ISO/IEC 9075-2:2023, 6.36, <JSON simplified accessor>, Conformance Rules, 1
+fn (p &Parser) json_key_name(i int) ?bool {
+	if p.pos + i >= p.tokens.len {
+		return none
+	}
+	token := p.tokens[p.pos + i]
+	text := p.text[token.start..token.end]
+	if text.starts_with('"') {
+		key := text[1..text.len - 1]
+		return key.contains('\\') || key.contains('"')
+	}
+	if text[0].is_letter() || text[0] == `_` {
+		return true
+	}
+
+	return none
 }
 
 // json_simplified_accessor is the <JSON simplified accessor> of primary. The
@@ -156,8 +194,12 @@ fn (mut p Parser) at_json_simplified_accessor_op() bool {
 fn (mut p Parser) json_simplified_accessor(primary ValueExpressionPrimary) !ValueExpressionPrimary {
 	start := p.tokens[p.pos].start
 	mut end := start
+	mut t861 := false
 	for p.at_json_simplified_accessor_op() {
 		if p.peek() == token_operator_period {
+			if p.json_key_name(1) or { false } {
+				t861 = true
+			}
 			end = p.tokens[p.pos + 1].end
 			p.pos += 2
 			continue
@@ -192,11 +234,16 @@ fn (mut p Parser) json_simplified_accessor(primary ValueExpressionPrimary) !Valu
 			accessor.in_chain = true
 			accessor.column_name = primary.column_name
 			accessor.column_chain = primary.column_chain + chain
+			accessor.t861 = primary.t861 || t861
+			accessor.column_t861 = primary.column_t861 || t861
 			return ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(accessor)))
 		}
 	}
 
 	p.flag('T860')
+	if t861 {
+		p.flag('T861')
+	}
 	if !(primary is NonparenthesizedValueExpressionPrimary && primary is &Identifier) {
 		p.flag('T864')
 	}
@@ -214,9 +261,7 @@ fn (mut p Parser) at_json_column_accessor(n int) bool {
 		return false
 	}
 	for i := 4; i < n; i += 2 {
-		if !p.tokens[p.pos + i].identifier(p.text).starts_with('"') {
-			return false
-		}
+		p.json_key_name(i) or { return false }
 	}
 
 	return true
@@ -247,10 +292,23 @@ fn (mut p Parser) json_column_accessor(n int) !NonparenthesizedValueExpressionPr
 		}
 		return NonparenthesizedValueExpressionPrimary(new_ref(p.column_reference()!))
 	}
+	for i := 4; i < n; i += 2 {
+		if p.json_key_name(i) or { false } {
+			accessor.t861 = true
+		}
+	}
+	// A reserved word can be a key, but not a name.
+	mut is_name := n <= 7
+	for i := 4; i < n; i += 2 {
+		token := p.tokens[start + i].token
+		if token != token_literal_identifier && !is_non_reserved_word(token) {
+			is_name = false
+		}
+	}
 	mut column_name := ?Identifier(none)
-	if n <= 7 {
+	if is_name {
 		column_name = p.column_reference()!
-	} else {
+	} else if n > 7 {
 		mark := p.mark()
 		if name := p.identifier_chain() {
 			new_column_identifier(name.identifier) or { accessor.name_error = err }

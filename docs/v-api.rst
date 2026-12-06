@@ -1516,8 +1516,8 @@ PreparedStmt
       Table 39, "SQL-statement codes" in ISO/IEC 9075-2 (the COMMAND_FUNCTION and
       DYNAMIC_FUNCTION of a diagnostics area). A query is a
       <dynamic select statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR,
-      CREATE INDEX, DROP INDEX and VACUUM are not standard statements, so their
-      codes are negative.
+      CREATE INDEX, DROP INDEX, VACUUM, SHOW CREATE and SHOW STORAGE are not
+      standard statements, so their codes are negative.
 
    .. vfunc:: pub fn (p PreparedStmt) positioned_cursor() string
 

@@ -595,6 +595,11 @@ fn test_prepared_stmt_dynamic_parameters() {
 	// SHOW CREATE returns one DEFINITION column.
 	mut show_create := db.prepare('SHOW CREATE TABLE t')!
 	assert show_create.columns({})!.map(it.name.sub_entity_name) == ['DEFINITION']
+
+	// SHOW STORAGE returns a row for each object.
+	mut show_storage := db.prepare('SHOW STORAGE')!
+	assert show_storage.columns({})!.map(it.name.sub_entity_name) == ['OBJECT_NAME', 'OBJECT_TYPE',
+		'TOTAL_SIZE', 'UTILIZATION', 'RECLAIMABLE', 'EXPIRED_VERSIONS']
 }
 
 // A table or column that does not exist is an error when you prepare a

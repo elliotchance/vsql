@@ -1,8 +1,8 @@
 -- # SHOW STORAGE does a VACUUM ANALYZE of the current schema, and returns the
 -- # size of each table and index, ordered by name and then type. Each kind of
--- # object is flagged: TABLES as V015-01, INDEXES as V015-02 and LARGE OBJECTS
--- # as V015-03. No FOR (or ALL) is flagged as all three.
-/* extensions V002-01 V015-01 V015-02 V015-03 */
+-- # object is flagged: TABLES as V006-01, INDEXES as V006-02 and LARGE OBJECTS
+-- # as V006-03. No FOR (or ALL) is flagged as all three.
+/* extensions V002-01 V006-01 V006-02 V006-03 */
 /* flags */
 CREATE TABLE big (id INT PRIMARY KEY, x VARCHAR(1000), y INT);
 INSERT INTO big (id, x, y) SELECT n, REPEAT('x', 500), n FROM (VALUES 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20) AS t (n);
@@ -24,19 +24,19 @@ SHOW STORAGE FOR LARGE OBJECTS, TABLES;
 -- msg: CREATE INDEX 1
 -- #flags
 -- msg: DELETE 10
--- #flags V015-01, V015-02, V015-03
+-- #flags V006-01, V006-02, V006-03
 -- OBJECT_NAME: BIG OBJECT_TYPE: LARGE OBJECTS TOTAL_SIZE: 9 kB UTILIZATION: 0.902 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
 -- OBJECT_NAME: BIG OBJECT_TYPE: TABLE TOTAL_SIZE: 1 kB UTILIZATION: 0.762 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
 -- OBJECT_NAME: BIG_Y OBJECT_TYPE: INDEX TOTAL_SIZE: 512 B UTILIZATION: 0.801 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
 -- OBJECT_NAME: SMALL OBJECT_TYPE: TABLE TOTAL_SIZE: 256 B UTILIZATION: 0.223 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
--- #flags V015-01, V015-03
+-- #flags V006-01, V006-03
 -- OBJECT_NAME: BIG OBJECT_TYPE: LARGE OBJECTS TOTAL_SIZE: 9 kB UTILIZATION: 0.902 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
 -- OBJECT_NAME: BIG OBJECT_TYPE: TABLE TOTAL_SIZE: 1 kB UTILIZATION: 0.762 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
 -- OBJECT_NAME: SMALL OBJECT_TYPE: TABLE TOTAL_SIZE: 256 B UTILIZATION: 0.223 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
 
 -- # FOR only returns the TABLES, INDEXES or LARGE OBJECTS in its list (or ALL,
 -- # the default). IN, LIKE and FOR can be in any order.
-/* extensions V002-01 V015-01 V015-02 V015-03 V015-05 V015-06 */
+/* extensions V002-01 V006-01 V006-02 V006-03 V006-05 V006-06 */
 CREATE TABLE t1 (id INT PRIMARY KEY, x VARCHAR(100));
 INSERT INTO t1 (id, x) VALUES (1, 'a');
 CREATE INDEX t1_x ON t1 (x);
@@ -66,8 +66,8 @@ SHOW STORAGE IN s1;
 
 -- # FOR CATALOG is only one row for the current catalog, which is its file. It
 -- # is not an object of a schema, so no other FOR (also ALL) has it. It is
--- # flagged as V015-04.
-/* extensions V015-04 */
+-- # flagged as V006-04.
+/* extensions V006-04 */
 /* flags */
 CREATE TABLE t1 (x VARCHAR(100));
 INSERT INTO t1 (x) VALUES ('a'), ('b'), ('c');
@@ -77,9 +77,9 @@ show storage for catalog;
 -- msg: CREATE TABLE 1
 -- #flags F641
 -- msg: INSERT 3
--- #flags V015-04
+-- #flags V006-04
 -- OBJECT_NAME: :memory: OBJECT_TYPE: CATALOG TOTAL_SIZE: 768 B UTILIZATION: 0.413 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
--- #flags V015-04
+-- #flags V006-04
 -- OBJECT_NAME: :memory: OBJECT_TYPE: CATALOG TOTAL_SIZE: 768 B UTILIZATION: 0.413 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
 
 -- # FOR CATALOG cannot have other options, in any order.
@@ -93,7 +93,7 @@ SHOW STORAGE FOR TABLES, CATALOG;
 -- error 42601: syntax error: SHOW STORAGE FOR CATALOG cannot have other options
 
 -- # SHOW STORAGE does not change VSQL.LAST_VACUUM_ANALYZE.
-/* extensions V004-01 V015-01 V015-02 V015-03 */
+/* extensions V004-01 V006-01 V006-02 V006-03 */
 CREATE TABLE t1 (x INT);
 INSERT INTO t1 (x) VALUES (1);
 VACUUM ANALYZE ON TABLE t1;
@@ -108,7 +108,7 @@ SELECT COUNT(*) FROM vsql.last_vacuum_analyze;
 -- COL1: 2
 
 -- # Errors.
-/* extensions V015-01 V015-02 V015-03 V015-06 */
+/* extensions V006-01 V006-02 V006-03 V006-06 */
 SHOW STORAGE IN nope;
 SHOW STORAGE FOR VIEWS;
 SHOW STORAGE FOR TABLES FOR TABLES;
@@ -130,8 +130,8 @@ EXPLAIN SHOW STORAGE;
 -- error 42601: syntax error: unexpected number at line 1, column 19 near "SHOW STORAGE LIKE 1"
 -- error 42601: syntax error: Cannot EXPLAIN SHOW STORAGE
 
--- # LIKE is flagged as V015-05, and IN as V015-06.
-/* extensions V015-02 V015-05 V015-06 */
+-- # LIKE is flagged as V006-05, and IN as V006-06.
+/* extensions V006-02 V006-05 V006-06 */
 /* flags */
 SHOW STORAGE FOR INDEXES LIKE 'x' IN CURRENT_SCHEMA;
--- #flags V015-02, V015-05, V015-06
+-- #flags V006-02, V006-05, V006-06

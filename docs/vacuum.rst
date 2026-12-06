@@ -223,7 +223,7 @@ reached doesn't have a row. Otherwise, each page that's read for an object is
 counted for it, including the pages at its start and end that it shares with
 another table or index.
 
-Reading ``LAST_VACUUM`` is flagged as ``V004-02`` (see :doc:`sql-flagging`).
+Reading ``LAST_VACUUM`` is flagged as ``V602-01`` (see :doc:`sql-flagging`).
 
 LAST_VACUUM_ANALYZE
 -------------------
@@ -302,7 +302,7 @@ With objects, the columns of the file that need every leaf page (``USED_BYTES``,
 are ``PAGES_AFTER_FULL`` and ``TOTAL_BYTES_AFTER_FULL`` (``FULL`` can only be
 used for whole catalogs).
 
-Reading ``LAST_VACUUM_ANALYZE`` is flagged as ``V004-03`` (see
+Reading ``LAST_VACUUM_ANALYZE`` is flagged as ``V602-02`` (see
 :doc:`sql-flagging`).
 
 Transactions

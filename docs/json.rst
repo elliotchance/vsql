@@ -839,6 +839,11 @@ A predicate is one of:
       only equal to ``null``. Comparisons can't be chained, so ``1 < @ < 3``
       is a ``42601`` error.
 
+  * - ``a like_regex "pattern"`` or ``a like_regex "pattern" flag "flags"``
+    - True if any string of ``a`` matches the XQuery regular expression
+      (Feature T837), as ``fn:matches`` does in XQuery. See
+      `Regular Expressions`_.
+
   * - ``a starts with "text"`` or ``a starts with $name``
     - True if any string of ``a`` starts with the string (Feature T836). The
       variable must be a character string without ``FORMAT JSON``, or it's a
@@ -864,7 +869,55 @@ true:
   VALUES (JSON_EXISTS(JSON('["a", 2]'), 'lax $ ? (@ > 1)'), JSON_EXISTS(JSON('["a"]'), 'lax $ ? ((@ > 1) is unknown)'));
   -- COL1: TRUE COL2: TRUE
 
-vsql doesn't support ``like_regex`` (Feature T837) yet.
+Regular Expressions
+^^^^^^^^^^^^^^^^^^^
+
+``like_regex`` (Feature T837) is true if a string matches an XQuery regular
+expression. The match can be anywhere in the string, unless the pattern starts
+with ``^`` or ends with ``$``:
+
+.. code-block:: sql
+
+  VALUES JSON_QUERY(JSON('["abc", "xAbXc", "ab"]'), 'lax $ ? (@ like_regex "^ab.*c" flag "i")' WITH WRAPPER);
+  -- COL1: ["abc"]
+
+The pattern is the regular expression of XML Schema, with the additions of
+XQuery: ``^`` and ``$``, non-capturing groups (``(?:...)``), back-references
+(``\1``) and reluctant quantifiers (``*?``). It has character class
+expressions (``[a-z]``, ``[^a]`` and ``[a-z-[aeiou]]``), the escapes ``\s``,
+``\d``, ``\w``, ``\i`` and ``\c`` (and their upper case forms), General
+Categories (``\p{Lu}``) and blocks (``\p{IsBasicLatin}``). A ``\`` in a path
+string must be written as ``\\``. ``\s``, ``^``, ``$`` and ``.`` use the line
+terminators of Unicode Technical Standard #18 (``\n``, ``\r``, ``\r\n``,
+U+000B, U+000C, U+0085, U+2028 and U+2029).
+
+The flags are zero or more of:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Flag
+    - Effect
+
+  * - ``s``
+    - ``.`` also matches a line terminator.
+
+  * - ``m``
+    - ``^`` and ``$`` also match at the start and the end of each line.
+
+  * - ``i``
+    - Upper case and lower case letters match each other.
+
+  * - ``x``
+    - White space in the pattern is removed, except in ``[...]``.
+
+  * - ``q``
+    - Each character of the pattern only matches itself. ``m``, ``s`` and
+      ``x`` have no effect.
+
+A pattern that isn't a regular expression, or a flag that isn't one of these,
+is a ``42601`` error when the path is parsed. Like ``starts with``, an item
+that isn't a string makes the predicate unknown.
 
 Item Methods
 ^^^^^^^^^^^^

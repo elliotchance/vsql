@@ -1662,7 +1662,7 @@ Optional Features
    * - ✅ **T836**
      - **SQL/JSON path language: starts with predicate**
 
-   * - ❌ **T837**
+   * - ✅ **T837**
      - **SQL/JSON path language: regex_like predicate**
 
    * - ✅ **T838**

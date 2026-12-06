@@ -270,7 +270,7 @@ EXPLAIN SELECT 1;
 /* extensions V001-01 V201-01 */
 EXPLAIN SELECT COUNT(*) AS c;
 -- STEP: 1 DESCRIPTION: Make one row without columns
--- STEP: 2 DESCRIPTION: Group the rows of step 1 into COUNT(*)
+-- STEP: 2 DESCRIPTION: Calculate COUNT(*) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate C from step 2
 
 /* extensions V001-01 V202-01 V201-01 */

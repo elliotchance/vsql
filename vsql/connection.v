@@ -282,6 +282,10 @@ pub mut:
 	// application collect all warnings during a process that it defines. To get
 	// only the warnings of a block of work, call clear_warnings() before it.
 	warnings []IError
+	// warning_count is the number of warnings that the connection ever added.
+	warning_count u64
+	// plan_cache keeps the plans of queries, see PlanCache.
+	plan_cache PlanCache
 	// more_conditions is true if vsql dropped a warning from warnings since the
 	// last clear_warnings(), because there were more than the limit.
 	//
@@ -445,6 +449,7 @@ fn open_connection(path string, catalog_name string, options ConnectionOptions, 
 
 	conn.lifetime = closure.new_lifetime()
 	conn.kept = closure.new_lifetime()
+	conn.plan_cache.lifetime = closure.new_lifetime()
 	mut work := &KeptWork{
 		open:         true
 		catalog_name: catalog_name
@@ -557,6 +562,7 @@ fn (mut conn Connection) make_frame_work() {
 // ``remove_lock_files``. Do not use the connection after you close it.
 pub fn (mut conn Connection) close() {
 	conn.kept.dispose() or {}
+	conn.plan_cache.lifetime.dispose() or {}
 	for _, mut catalog in conn.catalogs {
 		if catalog.path != ':memory:' {
 			catalog.storage.isolation.close()
@@ -595,6 +601,7 @@ pub fn (mut conn Connection) add_catalog(catalog_name string, path string, optio
 }
 
 fn (mut conn Connection) add_catalog_now(catalog_name string, path string, options ConnectionOptions, session ?SessionLock) ! {
+	conn.plan_cache.epoch++
 	if catalog_name in conn.catalogs {
 		return sqlstate_42p04(catalog_name)
 	}
@@ -1121,6 +1128,7 @@ fn (mut conn Connection) parse_statement(sql_stmt string) !PreparedStmt {
 	}
 
 	return PreparedStmt{
+		plan_id:            parsed.plan_id
 		stmt:               parsed.stmt
 		explain:            parsed.explain
 		writes:             parsed.writes
@@ -1141,7 +1149,15 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 	}
 
 	stmt, explain, tokens, features := parse_sql(sql_stmt)!
+	if sql_stmt.len <= statement_cache_max_length {
+		conn.plan_cache.next_id++
+	}
 	parsed := ParsedStmt{
+		plan_id:            if sql_stmt.len <= statement_cache_max_length {
+			conn.plan_cache.next_id
+		} else {
+			0
+		}
 		stmt:               stmt
 		explain:            explain
 		writes:             has_next_value(tokens)
@@ -1285,6 +1301,7 @@ fn (mut conn Connection) rollback_after_error() ! {
 // <SQL-invoked routine>, Syntax Rules, 20). CHARACTER arguments are CHARACTER
 // VARYING, see function_arg_type.
 fn (mut conn Connection) register_func(func Func) ! {
+	conn.plan_cache.epoch++
 	for i in 0 .. conn.funcs.len {
 		if conn.funcs[i].name == func.name
 			&& same_function_arg_types(conn.funcs[i].arg_types, func.arg_types) {
@@ -1625,6 +1642,7 @@ fn prototype_parameter(param string) !(string, Type) {
 // name and type of each column, such as
 // "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2))".
 pub fn (mut conn Connection) create_virtual_table(create_table string, data VirtualTableProviderFn) ! {
+	conn.plan_cache.epoch++
 	conn.create_flagged_virtual_table(create_table, data, [])!
 }
 
@@ -1970,6 +1988,7 @@ fn (mut conn Connection) begin_row() {
 }
 
 fn (mut conn Connection) add_warning(warning IError) {
+	conn.warning_count++
 	conn.warnings << warning
 	if conn.warnings.len > conn.condition_area_limit {
 		conn.warnings = conn.warnings[conn.warnings.len - conn.condition_area_limit..]

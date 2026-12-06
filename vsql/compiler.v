@@ -367,6 +367,9 @@ struct CompileResult {
 	// A dynamic parameter in parentheses has the same CompileResult, so it is
 	// also the dynamic parameter.
 	untyped_parameter string
+	// parameter is the name of the dynamic parameter (such as "?1") that the
+	// expression is, or ''. See is_exact_key_value.
+	parameter string
 	// constant is set when the expression always has the same value for a
 	// statement. It has only literals, parameters (vsql knows their values when
 	// it compiles the expression) and operations on them that use only their
@@ -386,6 +389,8 @@ fn (c CompileResult) with_agg(contains_agg bool) CompileResult {
 		constant:          c.constant
 		null_parameter:    c.null_parameter
 		untyped_parameter: c.untyped_parameter
+		parameter:         c.parameter
+		parameter:         c.parameter
 		is_error:          c.is_error
 	}
 }
@@ -395,7 +400,8 @@ fn (c CompileResult) with_agg(contains_agg bool) CompileResult {
 @[heap]
 struct FoldedValue {
 mut:
-	value ?Value
+	value      ?Value
+	generation u64
 }
 
 // fold returns c with a run that calculates a constant expression only the
@@ -416,12 +422,17 @@ fn (c CompileResult) fold() CompileResult {
 	mut folded := &FoldedValue{}
 	return CompileResult{
 		run:               fn [run, mut folded] (mut conn Connection, data Row, params map[string]Value) !Value {
+			// A plan that vsql keeps can run again with different parameters
+			// (see PlanCache.generation).
 			if value := folded.value {
-				return value
+				if folded.generation == conn.plan_cache.generation {
+					return value
+				}
 			}
 
 			value := run(mut conn, data, params)!
 			folded.value = value
+			folded.generation = conn.plan_cache.generation
 			return value
 		}
 		typ:               c.typ

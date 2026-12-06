@@ -602,13 +602,6 @@ fn cast_numeric(mut _ Connection, v Value, t Type) !Value {
 			mut numeric_value := v.as_numeric()!.trunc()
 			check_numeric_range(numeric_value, .is_integer)!
 
-			// This is a bug: https://github.com/vlang/v/issues/17637
-			// There are unit tests for this, so feel free to remove this in the
-			// future and see it it works.
-			if numeric_value.str() == '-2147483648' {
-				return new_integer_value(-2147483648)
-			}
-
 			return new_integer_value(int(numeric_value.i64()))
 		}
 		.is_bigint {

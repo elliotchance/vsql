@@ -46,16 +46,39 @@ VALUES JSON_SERIALIZE(JSON('[1, 2, 3]') RETURNING VARCHAR(6));
 VALUES JSON_SERIALIZE(CAST(NULL AS JSON) RETURNING VARCHAR(5));
 -- COL1: NULL (CHARACTER VARYING(5))
 
--- # The result must be a string (9.43, Syntax Rules, 2.a). vsql doesn't write
--- # JSON text to a binary string yet.
+-- # The result must be a character string or a binary string (9.43, Syntax
+-- # Rules, 2.a).
 VALUES JSON_SERIALIZE(JSON('1') RETURNING JSON);
--- error 42804: data type mismatch in RETURNING: expected character string but got JSON
+-- error 42804: data type mismatch in RETURNING: expected character string or binary string but got JSON
 
 VALUES JSON_SERIALIZE(JSON('1') RETURNING INT);
--- error 42804: data type mismatch in RETURNING: expected character string but got INTEGER
+-- error 42804: data type mismatch in RETURNING: expected character string or binary string but got INTEGER
 
-VALUES JSON_SERIALIZE(JSON('1') RETURNING VARBINARY(10));
--- error 42804: data type mismatch in RETURNING: expected character string but got BINARY VARYING(10)
+-- # A binary string is the JSON text in the ENCODING (9.43, General Rules,
+-- # 2.a.i.2). Without an ENCODING, it's UTF8 (10.13, Syntax Rules, 2.b), as
+-- # for JSON_QUERY. UTF16 and UTF32 are big-endian, and a character outside
+-- # the BMP is a surrogate pair in UTF16.
+/* types */
+VALUES (JSON_SERIALIZE(JSON('[1, "é"]') RETURNING VARBINARY(10)), JSON_SERIALIZE(JSON('[1]') RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF8), JSON_SERIALIZE(JSON('["😀"]') RETURNING BLOB FORMAT JSON ENCODING UTF16), JSON_SERIALIZE(JSON('[1]') RETURNING VARBINARY(20) FORMAT JSON ENCODING UTF32));
+-- COL1: 5B312C22C3A9225D (BINARY VARYING(10)) COL2: 5B315D (BINARY VARYING(10)) COL3: 005B0022D83DDE000022005D (BINARY LARGE OBJECT) COL4: 0000005B000000310000005D (BINARY VARYING(20))
+
+-- # The text is parsed again to the same JSON.
+VALUES JSON(JSON_SERIALIZE(JSON('{"a": "é"}') RETURNING VARBINARY(100) FORMAT JSON ENCODING UTF16) FORMAT JSON ENCODING UTF16) = JSON('{"a": "é"}');
+-- COL1: TRUE
+
+-- # The length of a binary string is in octets. Text that's too long is a
+-- # 22001 error (9.43, General Rules, 2.a.iii). A BINARY is padded with zero
+-- # octets, as a cast does. A NULL is NULL.
+/* types */
+VALUES (JSON_SERIALIZE(JSON('[1]') RETURNING BINARY(4)), JSON_SERIALIZE(CAST(NULL AS JSON) RETURNING VARBINARY(5)));
+-- COL1: 5B315D00 (BINARY(4)) COL2: NULL (BINARY VARYING(5))
+
+VALUES JSON_SERIALIZE(JSON('[1]') RETURNING VARBINARY(5) FORMAT JSON ENCODING UTF16);
+-- error 22001: string data right truncation for BINARY VARYING(5)
+
+-- # Only a binary string can have an ENCODING (10.13, Syntax Rules, 2.a).
+VALUES JSON_SERIALIZE(JSON('[1]') RETURNING VARCHAR(10) FORMAT JSON ENCODING UTF8);
+-- error 42601: syntax error: ENCODING cannot be used with RETURNING CHARACTER VARYING(10)
 
 -- # The text is parsed again to the same JSON (9.43, General Rules, 2.a.ii).
 VALUES JSON(JSON_SERIALIZE(JSON('{"a": [1e2, "é"]}'))) = JSON('{"a": [1e2, "é"]}');
@@ -76,7 +99,7 @@ CREATE TABLE c (j JSON, s VARCHAR(100) GENERATED ALWAYS AS (JSON_SERIALIZE(j)));
 -- error 42601: syntax error: JSON_SERIALIZE cannot be used in a generation expression
 
 -- # JSON_SERIALIZE needs Feature T801 (Conformance Rules, 1). Its result is a
--- # character string with FORMAT JSON, which is flagged with T803 (10.13,
+-- # string type with FORMAT JSON, which is flagged with T803 (10.13,
 -- # Conformance Rules, 2). An explicit FORMAT JSON is flagged with T851
 -- # (Conformance Rules, 2).
 /* flags */
@@ -93,6 +116,11 @@ VALUES JSON_SERIALIZE(JSON('1') RETURNING VARCHAR(10));
 VALUES JSON_SERIALIZE(JSON('1') RETURNING VARCHAR(10) FORMAT JSON);
 -- #flags F641, F661, T801, T803, T851
 -- COL1: 1
+
+/* flags */
+VALUES JSON_SERIALIZE(JSON('1') RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF8);
+-- #flags F641, F661, T021, T801, T803, T851
+-- COL1: 31
 
 -- # JSON_SERIALIZE is shown with what it has.
 /* extensions V001-01 */

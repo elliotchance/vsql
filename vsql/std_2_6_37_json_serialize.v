@@ -28,12 +28,10 @@ fn (e JsonSerialize) pstr(params map[string]Value) string {
 }
 
 // compile checks that the value is a JSON, and that the result is a character
-// string. Without a RETURNING, the result is a character string, which is
-// implementation-defined. vsql uses VARCHAR(10485760). A dynamic parameter is
-// a JSON.
-//
-// vsql does not write JSON text to a binary string yet (#2126). Thus a binary
-// string is a 42804 error, as for the other JSON functions.
+// string or a binary string. Without a RETURNING, the result is a character
+// string, which is implementation-defined. vsql uses VARCHAR(10485760). A
+// dynamic parameter is a JSON. Only a binary string can have an ENCODING (see
+// check_json_output).
 //
 // The order of the members of an object in the text is
 // implementation-dependent, so JSON_SERIALIZE is possibly not deterministic.
@@ -42,6 +40,7 @@ fn (e JsonSerialize) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, Syntax Rules, 1, 2, 3 and 4
 // ISO/IEC 9075-2:2023, 6.38, <JSON value expression>, Syntax Rules, 1 and 2
 // ISO/IEC 9075-2:2023, 9.43, Serializing an SQL/JSON item, Syntax Rules, 1 and 2.a
+// ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Syntax Rules, 2.a and 2.b
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.v
 fn (e JsonSerialize) compile(mut c Compiler) !CompileResult {
 	compiled := c.with_type(e.e.compile(mut c)!, json_type)
@@ -49,14 +48,12 @@ fn (e JsonSerialize) compile(mut c Compiler) !CompileResult {
 		return sqlstate_42804('in JSON_SERIALIZE', 'JSON', compiled.typ.str())
 	}
 	to := if returning := e.returning { returning.typ } else { json_value_type }
-	encoding := if returning := e.returning {
-		returning.format.encoding
-	} else {
-		JsonEncoding.unspecified
+	encoding := json_output_encoding(e.returning)
+	if !to.typ.is_string() && !to.typ.is_binary_string() {
+		return sqlstate_42804('in RETURNING', 'character string or binary string',
+			to.str())
 	}
-	if !to.typ.is_string() {
-		return sqlstate_42804('in RETURNING', 'character string', to.str())
-	}
+	check_json_output(to, JsonFormat{ encoding: encoding })!
 	c.check_deterministic('JSON_SERIALIZE')!
 
 	return CompileResult{
@@ -90,8 +87,9 @@ fn (e JsonSerialize) compile(mut c Compiler) !CompileResult {
 }
 
 // json_serialize is a <JSON serialize>. It is flagged with T801. The result
-// is always a character string, so it is also flagged with T803, as the
-// constructors are without a RETURNING. A FORMAT JSON is flagged with T851.
+// is always a character string or a binary string, so it is also flagged with
+// T803, as the constructors are without a RETURNING. A FORMAT JSON is flagged
+// with T851.
 //
 // ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, Conformance Rules, 1 and 2
 // ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Conformance Rules, 2

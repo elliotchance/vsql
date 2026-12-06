@@ -54,7 +54,8 @@ can't be stored in a ``JSON`` column, and it can't be cast to a ``JSON``. A
 of column (see :doc:`type-conversion`).
 
 ``JSON_SERIALIZE`` does the opposite: it's the JSON text of a ``JSON``, as a
-character string. ``RETURNING`` gives the type of the text:
+character string or a binary string (see `Binary Strings`_). ``RETURNING``
+gives the type of the text:
 
 .. code-block:: sql
 
@@ -1102,6 +1103,9 @@ string can have:
 
   VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF16);
   -- COL1: 005B0031005D
+
+  VALUES JSON_SERIALIZE(JSON('[1]') RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF32);
+  -- COL1: 0000005B000000310000005D
 
 Without an ``ENCODING``, vsql finds the encoding of the text from its zero
 octets (as RFC 4627 says, because the first two characters of JSON text are

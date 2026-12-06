@@ -18,6 +18,9 @@ fn (e ExistsPredicate) compile(mut c Compiler) !CompileResult {
 	// "Enhanced EXISTS predicate" (ISO/IEC 9075-2:2023, 8.10,
 	// <exists predicate>, Conformance Rules, 1).
 	plan := e.subquery.plan(mut c)!
+	if decorrelated := e.decorrelate(mut c, plan) {
+		return decorrelated
+	}
 
 	return CompileResult{
 		run:          fn [plan] (mut conn Connection, data Row, params map[string]Value) !Value {

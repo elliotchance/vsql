@@ -37,12 +37,13 @@ fn (e NumericValueExpression) compile(mut c Compiler) !CompileResult {
 		// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xi
 		compiled_n, compiled_term = c.with_pair_types(compiled_n, compiled_term, same_type)
 
+		mut resolved := &ResolvedBinary{}
 		return CompileResult{
-			run:          fn [e, compiled_n, compiled_term] (mut conn Connection, data Row, params map[string]Value) !Value {
+			run:          fn [e, compiled_n, compiled_term, mut resolved] (mut conn Connection, data Row, params map[string]Value) !Value {
 				mut left := compiled_n.run(mut conn, data, params)!
 				mut right := compiled_term.run(mut conn, data, params)!
 
-				return eval_binary(mut conn, left, e.op, right)!
+				return resolved.eval(mut conn, left, e.op, right)!
 			}
 			typ:          arithmetic_type(compiled_n.typ, compiled_term.typ, e.op)!
 			contains_agg: compiled_term.contains_agg || compiled_n.contains_agg
@@ -255,6 +256,56 @@ fn arithmetic_supertype(t1 Type, t2 Type) !Type {
 	}
 
 	return most_specific_type(t1, t2)
+}
+
+// A ResolvedBinary is the operator function that eval_binary found for the
+// types of the last two numbers of an expression. The values of an expression
+// usually have the same types each time, so vsql does not find the function
+// again for each row.
+@[heap]
+struct ResolvedBinary {
+mut:
+	ok         bool
+	left       Type
+	right      Type
+	left_cast  Type
+	right_cast Type
+	fnc        BinaryOperatorFunc = unsafe { nil }
+}
+
+fn (mut r ResolvedBinary) eval(mut conn Connection, x Value, op string, y Value) !Value {
+	if !r.ok || x.typ != r.left || y.typ != r.right {
+		if !x.typ.typ.is_number() || !y.typ.typ.is_number() {
+			return eval_binary(mut conn, x, op, y)!
+		}
+		supertype := arithmetic_supertype(x.typ, y.typ) or {
+			return eval_binary(mut conn, x, op, y)!
+		}
+		// The cast to a NUMERIC (or DECIMAL or DECFLOAT) depends on the value.
+		if supertype.typ !in [.is_smallint, .is_integer, .is_bigint, .is_real, .is_double_precision] {
+			return eval_binary(mut conn, x, op, y)!
+		}
+		fnc := conn.binary_operators['${supertype.typ} ${op} ${supertype.typ}'] or {
+			return eval_binary(mut conn, x, op, y)!
+		}
+		r.left = x.typ
+		r.right = y.typ
+		r.left_cast = implicit_cast_type(x, supertype)
+		r.right_cast = implicit_cast_type(y, supertype)
+		r.fnc = fnc
+		r.ok = true
+	}
+
+	left := if x.typ == r.left_cast { x } else { cast(mut conn, '', x, r.left_cast)! }
+	right := if y.typ == r.right_cast { y } else { cast(mut conn, '', y, r.right_cast)! }
+	if left.is_null || right.is_null {
+		return Value{
+			typ:     left.typ
+			is_null: true
+		}
+	}
+
+	return r.fnc(conn, left, right)
 }
 
 fn eval_binary(mut conn Connection, x Value, op string, y Value) !Value {

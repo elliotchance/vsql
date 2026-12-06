@@ -66,10 +66,18 @@ VALUES JSON_ARRAY(1 RETURNING VARBINARY(10));
 -- #flags F641, F661, T021, T803, T811
 -- COL1: 5B315D
 
+-- # An explicit FORMAT JSON of RETURNING JSON is flagged with T851 (10.13,
+-- # Conformance Rules, 3). Without it, it isn't.
 /* flags */
 VALUES JSON_ARRAY(1 RETURNING JSON FORMAT JSON);
+VALUES JSON_OBJECT('a' VALUE 1 RETURNING JSON FORMAT JSON);
+VALUES JSON_OBJECT('a' VALUE 1 RETURNING JSON);
 -- #flags F641, F661, T801, T811, T851
 -- COL1: [1]
+-- #flags F641, F661, T801, T811, T851
+-- COL1: {"a":1}
+-- #flags F641, F661, T801, T811
+-- COL1: {"a":1}
 
 -- # A character string, a number and a BOOLEAN are SQL/JSON scalars (General
 -- # Rules, 2.d.ii.1.F.IV.1). A number with an exponent is approximate.

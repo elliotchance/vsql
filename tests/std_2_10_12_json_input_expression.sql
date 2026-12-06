@@ -30,6 +30,26 @@ VALUES JSON('[1]' FORMAT JSON);
 -- #flags F641, F661, T801, T851
 -- COL1: [1]
 
+-- # This is the same for each <JSON input expression>, such as the context
+-- # item of JSON_EXISTS, JSON_QUERY and JSON_TABLE, and a value of a
+-- # constructor. A JSON_QUERY is a JSON.
+/* flags */
+VALUES JSON_EXISTS(JSON('1') FORMAT JSON, 'lax $');
+VALUES JSON_QUERY(JSON('1') FORMAT JSON, 'lax $');
+SELECT * FROM JSON_TABLE(JSON('{"a": 1}') FORMAT JSON, 'lax $' COLUMNS (a JSON)) AS t;
+VALUES JSON_OBJECT('a' VALUE JSON('1') FORMAT JSON);
+VALUES JSON_ARRAY(JSON_QUERY(JSON('[1]'), 'lax $') FORMAT JSON);
+-- #flags F641, F661, T801, T821, T851
+-- COL1: TRUE
+-- #flags F641, F661, T801, T821, T828, T851
+-- COL1: 1
+-- #flags T801, T821, T851
+-- A: 1
+-- #flags F641, F661, T801, T811, T851
+-- COL1: {"a":1}
+-- #flags F641, F661, T801, T811, T821, T828, T851
+-- COL1: [[1]]
+
 -- # FORMAT JSON needs a JSON or a string (Syntax Rules, 6).
 VALUES JSON_VALUE(1 FORMAT JSON, 'lax $');
 -- error 42804: data type mismatch in JSON_VALUE: expected JSON, character string or binary string but got INTEGER

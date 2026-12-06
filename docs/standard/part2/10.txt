@@ -508,7 +508,7 @@
 10.13/SR/4               n/a          - - vsql has no implementation-defined JSON representation option
 10.13/CR/1               implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 10.13/CR/2               implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
-10.13/CR/3               implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
+10.13/CR/3               implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql,tests/std_2_10_11_json_aggregate_function.sql
 # 10.14, <JSON API common syntax>
 10.14                    implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql,tests/std_2_10_12_json_input_expression.sql
 10.14/SR/1               implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_6_28_json_value_function.sql,tests/std_2_8_23_json_exists_predicate.sql,tests/std_2_10_14_json_api_common_syntax.sql,tests/std_2_10_12_json_input_expression.sql

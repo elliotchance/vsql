@@ -1674,7 +1674,7 @@ Optional Features
    * - ✅ **T840**
      - **Hex integer literals in SQL/JSON path language**
 
-   * - ⭕ **T851**
+   * - ✅ **T851**
      - **SQL/JSON: optional keywords for default syntax**
 
    * - ✅ **T860**

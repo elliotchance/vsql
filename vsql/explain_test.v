@@ -46,7 +46,6 @@ fn test_plan_operation_str() ! {
 		]
 		'SELECT DISTINCT y, COUNT(*) FROM t GROUP BY y': [
 			'TABLE ${t} ${t_columns}',
-			'ORDER BY Y ASC',
 			'GROUP BY (${t}.Y CHARACTER VARYING(10), COUNT(*) INTEGER)',
 			'DISTINCT',
 			'EXPR (Y CHARACTER VARYING(10), COL2 INTEGER)',

@@ -28,6 +28,9 @@ mut:
 	// to the left side. vsql then reads the right side again for each row of
 	// the left side (see Connection.lateral_rows).
 	lateral bool
+	// hash_keys are the parts of the join condition that a hash table of the
+	// inner rows can use, when there is no lookup (see hash_join.v).
+	hash_keys []JoinHashKey
 }
 
 fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool) &JoinOperation {
@@ -42,7 +45,17 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		operation = l.operation
 	}
 
-	return &JoinOperation{left_columns, join_type, right_columns, specification, common_columns, params, tables, names, conn, plan, operation, lateral}
+	mut hash_keys := []JoinHashKey{}
+	if operation == none && !lateral {
+		outer_columns, inner_columns := if join_type == .right {
+			right_columns, left_columns
+		} else {
+			left_columns, right_columns
+		}
+		hash_keys = join_hash_keys(specification, outer_columns, inner_columns, params)
+	}
+
+	return &JoinOperation{left_columns, join_type, right_columns, specification, common_columns, params, tables, names, conn, plan, operation, lateral, hash_keys}
 }
 
 // A JoinLookup finds the rows of the inner side of a join (the right side, or
@@ -161,14 +174,32 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 	// inner_matched is only for a FULL join, which never has a lookup, so the
 	// inner rows are always all_inner_rows.
 	mut inner_matched := []bool{len: all_inner_rows.len}
+	mut hash_table := ?HashTable(none)
+	if o.lookup == none && o.hash_keys.len > 0 {
+		hash_table = o.build_hash_table(all_inner_rows) or { none }
+	}
 	for outer_row in outer_rows {
 		if rows.len >= max_rows {
 			return rows
 		}
 		o.conn.check_canceled()!
 
-		inner_rows := o.inner_rows(outer_row, all_inner_rows)!
-		mut matches := o.match_inner_rows(outer_row, inner_rows, mut inner_matched, mut
+		mut indexes := []int{}
+		mut inner_rows := []Row{}
+		mut hashed := false
+		if table := hash_table {
+			if value := join_hash_row(mut o.conn, outer_row, table.outer, o.params) {
+				hashed = true
+				if value.ok {
+					indexes = table.rows[value.hash] or { []int{} }
+					inner_rows = indexes.map(all_inner_rows[it])
+				}
+			}
+		}
+		if !hashed {
+			inner_rows = o.inner_rows(outer_row, all_inner_rows)!
+		}
+		mut matches := o.match_inner_rows(outer_row, inner_rows, indexes, mut inner_matched, mut
 			condition)!
 
 		if matches.len == 0 && o.join_type != .inner {
@@ -226,7 +257,7 @@ fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, 
 // match_inner_rows joins outer_row with each of inner_rows, and returns the
 // rows that match the join condition. inner_matched is set for each one that
 // matches (for a FULL join).
-fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, mut inner_matched []bool, mut condition []CompileResult) ![]Row {
+fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, indexes []int, mut inner_matched []bool, mut condition []CompileResult) ![]Row {
 	o.conn.counters.join_pairs += u64(inner_rows.len)
 	mut rows := []Row{}
 	for i, inner_row in inner_rows {
@@ -237,7 +268,7 @@ fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, mut i
 		if eval_as_bool(mut o.conn, row, o.specification, o.params, o.tables, mut condition)! {
 			rows << row
 			if o.join_type == .full {
-				inner_matched[i] = true
+				inner_matched[if indexes.len > 0 { indexes[i] } else { i }] = true
 			}
 		}
 	}

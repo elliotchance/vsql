@@ -502,8 +502,8 @@
 10.13                    implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 10.13/SR/1               implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 10.13/SR/2               implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
-10.13/SR/2.a             implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
-10.13/SR/2.b             impl-defined vsql/std_2_10_13_json_output_clause.v,vsql/std_2_9_43_serializing_an_sql_json_item.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql UTF8
+10.13/SR/2.a             implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v,vsql/std_2_6_37_json_serialize.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql,tests/std_2_6_37_json_serialize.sql
+10.13/SR/2.b             impl-defined vsql/std_2_10_13_json_output_clause.v,vsql/std_2_9_43_serializing_an_sql_json_item.v,vsql/std_2_6_37_json_serialize.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql,tests/std_2_6_37_json_serialize.sql UTF8
 10.13/SR/3               implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql
 10.13/SR/4               n/a          - - vsql has no implementation-defined JSON representation option
 10.13/CR/1               implemented  vsql/std_2_6_35_json_query.v,vsql/std_2_10_13_json_output_clause.v tests/std_2_6_35_json_query.sql,tests/std_2_6_34_json_value_constructor.sql

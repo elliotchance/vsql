@@ -1298,13 +1298,14 @@ a string with its ISO 8601 value, but is still a datetime in a path (in
 		name:              'JSON_SERIALIZE'
 		category:          'JSON'
 		short_description: 'JSON text of a JSON value'
-		long_description:  "The JSON text of a ``JSON``, without any white space. The members of an object
-are in the order of the text that made them. ``RETURNING`` is the character
-string type of the text. Text that is longer than this type is a ``22001``
-error. ``JSON_SERIALIZE(NULL)`` is ``NULL``, but the JSON ``null`` is the text
+		long_description:  'The JSON text of a ``JSON``, without any white space. The members of an object
+are in the order of the text that made them. ``RETURNING`` is the type of
+the text. A binary string has the text in the ``ENCODING``, or UTF8 without one
+(see :doc:`json`). Text that is longer than this type is a ``22001`` error.
+``JSON_SERIALIZE(NULL)`` is ``NULL``, but the JSON ``null`` is the text
 ``null``.
 
-The value must be a ``JSON``. A binary string can't be the result yet."
+The value must be a ``JSON``.'
 	},
 	FunctionDoc{
 		name:              'JSON_TABLE'

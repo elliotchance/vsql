@@ -405,17 +405,19 @@ JSON_SERIALIZE
 .. code-block:: sql
 
    JSON_SERIALIZE(value JSON) CHARACTER VARYING(10485760)
-   JSON_SERIALIZE(value JSON RETURNING type [FORMAT JSON]) type
+   JSON_SERIALIZE(value JSON RETURNING type [FORMAT JSON [ENCODING encoding]]) type
 
-   type: a character string type
+   type: a character string type or a binary string type
+   encoding: UTF8 | UTF16 | UTF32
 
 The JSON text of a ``JSON``, without any white space. The members of an object
-are in the order of the text that made them. ``RETURNING`` is the character
-string type of the text. Text that is longer than this type is a ``22001``
-error. ``JSON_SERIALIZE(NULL)`` is ``NULL``, but the JSON ``null`` is the text
+are in the order of the text that made them. ``RETURNING`` is the type of
+the text. A binary string has the text in the ``ENCODING``, or UTF8 without one
+(see :doc:`json`). Text that is longer than this type is a ``22001`` error.
+``JSON_SERIALIZE(NULL)`` is ``NULL``, but the JSON ``null`` is the text
 ``null``.
 
-The value must be a ``JSON``. A binary string can't be the result yet.
+The value must be a ``JSON``.
 
 **Examples**
 
@@ -426,6 +428,9 @@ The value must be a ``JSON``. A binary string can't be the result yet.
 
   VALUES JSON_SERIALIZE(JSON('[1, 2, 3]') RETURNING VARCHAR(6));
   -- error 22001: string data right truncation for CHARACTER VARYING(6)
+
+  VALUES JSON_SERIALIZE(JSON('[1]') RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF16);
+  -- COL1: 005B0031005D
 
 **Compatibility**
 

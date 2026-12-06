@@ -44,7 +44,8 @@ meaning, so programs can read them:
 - ``STEP INTEGER``: the number of the step, in the order that they run.
 - ``OPERATOR VARCHAR``: what the step does, such as ``SCAN`` (every row of a
   table), ``PK_RANGE``, ``INDEX_RANGE``, ``FILTER``, ``PROJECT``, ``SORT``,
-  ``LIMIT``, ``AGGREGATE``, ``DISTINCT``, ``NL_JOIN`` or ``INDEX_NL_JOIN``.
+  ``LIMIT``, ``AGGREGATE``, ``DISTINCT``, ``NL_JOIN``, ``INDEX_NL_JOIN``,
+  ``HASH_BUILD`` or ``HASH_JOIN``.
 - ``INPUT_1 INTEGER`` and ``INPUT_2 INTEGER``: the steps whose rows it uses, or
   ``NULL``.
 - ``JOIN_TYPE VARCHAR``: ``INNER``, ``LEFT``, ``RIGHT`` or ``FULL`` for a join.
@@ -172,6 +173,24 @@ rows:
 
 A row of the first side with a ``NULL`` in one of those values can't match any
 row, so none are read for it.
+
+When the other side can't use a key, but the join condition compares a column
+of each side with ``=`` (joined by ``AND`` to the rest of the condition), a
+hash table of the rows of the other side is built first. Each row of the first
+side is then compared only with the rows that have the same values in those
+columns, instead of every row. The whole join condition is still applied to
+each pair of rows:
+
+.. code-block:: sql
+
+   CREATE TABLE stock (product_id INT, warehouse VARCHAR(10));
+   EXPLAIN SELECT name, warehouse FROM products
+   JOIN stock ON stock.product_id = products.product_id;
+   -- STEP: 1 DESCRIPTION: Read all of PRODUCTS
+   -- STEP: 2 DESCRIPTION: Read all of STOCK
+   -- STEP: 3 DESCRIPTION: Build a hash table of step 2 by STOCK.PRODUCT_ID
+   -- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: STOCK.PRODUCT_ID = PRODUCTS.PRODUCT_ID
+   -- STEP: 5 DESCRIPTION: Calculate NAME, WAREHOUSE from step 4
 
 The ``WHERE`` clause is applied to the joined rows, but it's also used to read
 only some rows of a table in the join, like it is for a single table. For

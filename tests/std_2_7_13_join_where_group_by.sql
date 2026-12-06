@@ -31,9 +31,10 @@ SELECT * FROM t1 JOIN t2 ON t1.id = t2.t1_id WHERE id = 2;
 EXPLAIN SELECT * FROM t1 JOIN t2 ON t1.id = t2.t1_id WHERE id = 2;
 -- STEP: 1 DESCRIPTION: Read T1 by its primary key where ID = 2
 -- STEP: 2 DESCRIPTION: Read all of T2
--- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on T1.ID = T2.T1_ID
--- STEP: 4 DESCRIPTION: Keep the rows of step 3 where ID = 2
--- STEP: 5 DESCRIPTION: Calculate ID, X, T1_ID, Y from step 4
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by T2.T1_ID
+-- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: T1.ID = T2.T1_ID
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ID = 2
+-- STEP: 6 DESCRIPTION: Calculate ID, X, T1_ID, Y from step 5
 
 -- # With an outer join, WHERE sees the NULLs that were added, so IS NULL finds
 -- # the rows with no match. A condition in ON only decides what matches, so

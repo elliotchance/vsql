@@ -7,27 +7,24 @@ INSERT INTO t1 (x, y) VALUES (456, 'world');
 -- # Leaving out the correlation name is a vsql extension (V201-02).
 /* extensions V001-01 V201-02 */
 EXPLAIN SELECT * FROM (SELECT * FROM t1);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN:   EXPR (":memory:".PUBLIC.T1.X INTEGER, ":memory:".PUBLIC.T1.Y CHARACTER VARYING(16))
--- EXPLAIN: TABLE $1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN: EXPR ($1.X INTEGER, $1.Y CHARACTER VARYING(16))
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate X, Y from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as $1
+-- STEP: 4 DESCRIPTION: Calculate X, Y from step 3
 
 /* extensions V001-01 V201-02 */
 EXPLAIN SELECT * FROM (SELECT x FROM t1);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN:   EXPR (X INTEGER)
--- EXPLAIN: TABLE $1 (X INTEGER)
--- EXPLAIN: EXPR ($1.X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate X from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as $1
+-- STEP: 4 DESCRIPTION: Calculate X from step 3
 
 /* extensions V001-01 V201-02 */
 EXPLAIN SELECT x FROM (SELECT x FROM t1);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN:   EXPR (X INTEGER)
--- EXPLAIN: TABLE $1 (X INTEGER)
--- EXPLAIN: EXPR (X INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate X from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as $1
+-- STEP: 4 DESCRIPTION: Calculate X from step 3
 
 /* extensions V201-02 */
 SELECT x FROM (SELECT x FROM t1);
@@ -41,11 +38,10 @@ SELECT * FROM (SELECT x FROM t1);
 
 /* extensions V001-01 V201-02 */
 EXPLAIN SELECT x, y FROM (SELECT x, y FROM t1);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN:   EXPR (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN: TABLE $1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN: EXPR (X INTEGER, Y CHARACTER VARYING(16))
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate X, Y from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as $1
+-- STEP: 4 DESCRIPTION: Calculate X, Y from step 3
 
 /* extensions V201-02 */
 SELECT x, y FROM (SELECT x, y FROM t1);
@@ -54,11 +50,10 @@ SELECT x, y FROM (SELECT x, y FROM t1);
 
 /* extensions V001-01 V201-02 */
 EXPLAIN SELECT y FROM (SELECT x, y FROM t1);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN:   EXPR (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN: TABLE $1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN: EXPR (Y CHARACTER VARYING(16))
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate X, Y from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as $1
+-- STEP: 4 DESCRIPTION: Calculate Y from step 3
 
 /* extensions V201-02 */
 SELECT y FROM (SELECT x, y FROM t1);
@@ -79,11 +74,10 @@ SELECT t.y, COUNT(*) FROM (SELECT y FROM t1) AS t GROUP BY t.y;
 -- # has that name, and the outer query can rename it again.
 /* extensions V001-01 V201-02 */
 EXPLAIN SELECT * FROM (SELECT x + char_length(y) FROM t1);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN:   EXPR (COL1 INTEGER)
--- EXPLAIN: TABLE $1 (COL1 INTEGER)
--- EXPLAIN: EXPR ($1.COL1 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate COL1 from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as $1
+-- STEP: 4 DESCRIPTION: Calculate COL1 from step 3
 
 /* extensions V201-02 */
 SELECT * FROM (SELECT x + char_length(y) FROM t1);
@@ -92,11 +86,10 @@ SELECT * FROM (SELECT x + char_length(y) FROM t1);
 
 /* extensions V001-01 V201-02 */
 EXPLAIN SELECT * FROM (SELECT x + char_length(y) AS foo FROM t1);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN:   EXPR (FOO INTEGER)
--- EXPLAIN: TABLE $1 (FOO INTEGER)
--- EXPLAIN: EXPR ($1.FOO INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate FOO from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as $1
+-- STEP: 4 DESCRIPTION: Calculate FOO from step 3
 
 /* extensions V201-02 */
 SELECT * FROM (SELECT x + char_length(y) AS foo FROM t1);
@@ -105,11 +98,10 @@ SELECT * FROM (SELECT x + char_length(y) AS foo FROM t1);
 
 /* extensions V001-01 V201-02 */
 EXPLAIN SELECT foo AS bar FROM (SELECT x + char_length(y) AS foo FROM t1);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (X INTEGER, Y CHARACTER VARYING(16))
--- EXPLAIN:   EXPR (FOO INTEGER)
--- EXPLAIN: TABLE $1 (FOO INTEGER)
--- EXPLAIN: EXPR (BAR INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Calculate FOO from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as $1
+-- STEP: 4 DESCRIPTION: Calculate BAR from step 3
 
 /* extensions V201-02 */
 SELECT foo AS bar FROM (SELECT x + char_length(y) AS foo FROM t1);
@@ -158,8 +150,7 @@ SELECT * FROM (SELECT a FROM t) AS x (c, d);
 CREATE TABLE t (a INT, b INT);
 EXPLAIN SELECT * FROM (SELECT a, b FROM t) AS x (c, d);
 -- msg: CREATE TABLE 1
--- EXPLAIN: X:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T (A INTEGER, B INTEGER)
--- EXPLAIN:   EXPR (A INTEGER, B INTEGER)
--- EXPLAIN: TABLE X (C INTEGER, D INTEGER)
--- EXPLAIN: EXPR (X.C INTEGER, X.D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate A, B from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as X
+-- STEP: 4 DESCRIPTION: Calculate C, D from step 3

@@ -122,11 +122,10 @@ INSERT INTO t VALUES (X'0000', 5);
 -- # A binary string and an interval are shown as a literal.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM (VALUES ROW(1)) AS t (x) WHERE X'01' IS NOT NULL AND INTERVAL '1' DAY IS NOT NULL;
--- EXPLAIN: T:
--- EXPLAIN:   VALUES (X INTEGER) = ROW(1)
--- EXPLAIN: TABLE T (X INTEGER)
--- EXPLAIN: WHERE X'01' IS NOT NULL AND INTERVAL '1' DAY(2) IS NOT NULL
--- EXPLAIN: EXPR (T.X INTEGER)
+-- STEP: 1 DESCRIPTION: VALUES (X INTEGER) = ROW(1)
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as T
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where X'01' IS NOT NULL AND INTERVAL '1' DAY(2) IS NOT NULL
+-- STEP: 4 DESCRIPTION: Calculate X from step 3
 
 -- # An index on a binary string has its values in order, so it can be read in
 -- # the order of an ORDER BY.

@@ -17,7 +17,7 @@ SELECT * FROM (VALUES (SELECT a FROM t)) AS x (a);
 
 /* extensions V001-01 */
 EXPLAIN VALUES (SELECT a FROM t);
--- EXPLAIN: VALUES (COL1 INTEGER) = ROW((SELECT A FROM T))
+-- STEP: 1 DESCRIPTION: VALUES (COL1 INTEGER) = ROW((SELECT A FROM T))
 
 -- # A subquery of more than one column is a row subquery (F641), so it's a row.
 VALUES (SELECT a, a FROM t);

@@ -13,12 +13,10 @@ INSERT INTO t2 (f3, f4) VALUES (345, 7);
 -- # the columns of both sides, left first.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 JOIN t2 ON TRUE;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (F1 INTEGER, F2 INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (F3 INTEGER, F4 INTEGER)
--- EXPLAIN: INNER JOIN ON TRUE (":memory:".PUBLIC.T1.F1 INTEGER, ":memory:".PUBLIC.T1.F2 INTEGER, ":memory:".PUBLIC.T2.F3 INTEGER, ":memory:".PUBLIC.T2.F4 INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.F1 INTEGER, ":memory:".PUBLIC.T1.F2 INTEGER, ":memory:".PUBLIC.T2.F3 INTEGER, ":memory:".PUBLIC.T2.F4 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Read all of T2
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on TRUE
+-- STEP: 4 DESCRIPTION: Calculate F1, F2, F3, F4 from step 3
 
 -- # INNER is the default join type (Syntax Rules, 5). Only the pairs of rows
 -- # where ON is TRUE are kept, so ON TRUE keeps every pair
@@ -45,12 +43,10 @@ SELECT * FROM t1 JOIN t2 ON TRUE;
 -- # rows.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 JOIN t2 ON f1 = f3;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (F1 INTEGER, F2 INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (F3 INTEGER, F4 INTEGER)
--- EXPLAIN: INNER JOIN ON F1 = F3 (":memory:".PUBLIC.T1.F1 INTEGER, ":memory:".PUBLIC.T1.F2 INTEGER, ":memory:".PUBLIC.T2.F3 INTEGER, ":memory:".PUBLIC.T2.F4 INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.F1 INTEGER, ":memory:".PUBLIC.T1.F2 INTEGER, ":memory:".PUBLIC.T2.F3 INTEGER, ":memory:".PUBLIC.T2.F4 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Read all of T2
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on F1 = F3
+-- STEP: 4 DESCRIPTION: Calculate F1, F2, F3, F4 from step 3
 
 SELECT * FROM t1 JOIN t2 ON f1 = f3;
 -- F1: 123 F2: 1 F3: 123 F4: 5
@@ -58,13 +54,11 @@ SELECT * FROM t1 JOIN t2 ON f1 = f3;
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 JOIN t2 ON f1 = f3 ORDER BY f3 DESC;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (F1 INTEGER, F2 INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (F3 INTEGER, F4 INTEGER)
--- EXPLAIN: INNER JOIN ON F1 = F3 (":memory:".PUBLIC.T1.F1 INTEGER, ":memory:".PUBLIC.T1.F2 INTEGER, ":memory:".PUBLIC.T2.F3 INTEGER, ":memory:".PUBLIC.T2.F4 INTEGER)
--- EXPLAIN: ORDER BY F3 DESC
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.F1 INTEGER, ":memory:".PUBLIC.T1.F2 INTEGER, ":memory:".PUBLIC.T2.F3 INTEGER, ":memory:".PUBLIC.T2.F4 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Read all of T2
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on F1 = F3
+-- STEP: 4 DESCRIPTION: Sort the rows of step 3 by F3 DESC
+-- STEP: 5 DESCRIPTION: Calculate F1, F2, F3, F4 from step 4
 
 SELECT * FROM t1 JOIN t2 ON f1 = f3 ORDER BY f3 DESC;
 -- F1: 789 F2: 3 F3: 789 F4: 6
@@ -72,12 +66,10 @@ SELECT * FROM t1 JOIN t2 ON f1 = f3 ORDER BY f3 DESC;
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 JOIN t2 ON f1 > f3;
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T1 (F1 INTEGER, F2 INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T2 (F3 INTEGER, F4 INTEGER)
--- EXPLAIN: INNER JOIN ON F1 > F3 (":memory:".PUBLIC.T1.F1 INTEGER, ":memory:".PUBLIC.T1.F2 INTEGER, ":memory:".PUBLIC.T2.F3 INTEGER, ":memory:".PUBLIC.T2.F4 INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.F1 INTEGER, ":memory:".PUBLIC.T1.F2 INTEGER, ":memory:".PUBLIC.T2.F3 INTEGER, ":memory:".PUBLIC.T2.F4 INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Read all of T2
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on F1 > F3
+-- STEP: 4 DESCRIPTION: Calculate F1, F2, F3, F4 from step 3
 
 SELECT * FROM t1 JOIN t2 ON f1 > f3;
 -- F1: 456 F2: 2 F3: 123 F4: 5
@@ -105,12 +97,10 @@ EXPLAIN SELECT a.id, b.id FROM a JOIN b ON TRUE;
 -- ID: 1 ID: 2
 -- ID: 1 V: a1 ID: 2 W: b2
 -- ID: 2 ID: 1 W: b2
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.A (ID INTEGER, V CHARACTER VARYING(5))
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.B (ID INTEGER, W CHARACTER VARYING(5))
--- EXPLAIN: INNER JOIN ON TRUE (":memory:".PUBLIC.A.ID INTEGER, ":memory:".PUBLIC.A.V CHARACTER VARYING(5), ":memory:".PUBLIC.B.ID INTEGER, ":memory:".PUBLIC.B.W CHARACTER VARYING(5))
--- EXPLAIN: EXPR (ID INTEGER, ID INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of A
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on TRUE
+-- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3
 
 -- # The same column can be selected more than once.
 SELECT id, id FROM (VALUES 7) AS t (id);

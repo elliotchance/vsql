@@ -242,6 +242,6 @@ SELECT * FROM t1;
 -- # EXPLAIN shows the subquery as part of the WHERE.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 WHERE EXISTS (SELECT * FROM t2 WHERE t2.x = t1.x);
--- EXPLAIN: TABLE ":memory:".PUBLIC.T1 (X INTEGER, Y CHARACTER VARYING(10))
--- EXPLAIN: WHERE EXISTS (SELECT * FROM T2 WHERE T2.X = T1.X)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.X INTEGER, ":memory:".PUBLIC.T1.Y CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM T2 WHERE T2.X = T1.X)
+-- STEP: 3 DESCRIPTION: Calculate X, Y from step 2

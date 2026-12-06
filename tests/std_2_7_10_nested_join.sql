@@ -20,16 +20,12 @@ SELECT * FROM t1 LEFT JOIN t2 ON a = x LEFT JOIN t3 ON a = y;
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t1 LEFT JOIN t2 ON a = x LEFT JOIN t3 ON a = y;
--- EXPLAIN: $1:
--- EXPLAIN:   $1:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.T1 (A INTEGER)
--- EXPLAIN:   $2:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.T2 (X INTEGER)
--- EXPLAIN:   LEFT JOIN ON A = X (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T2.X INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T3 (Y INTEGER)
--- EXPLAIN: LEFT JOIN ON A = Y (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T2.X INTEGER, ":memory:".PUBLIC.T3.Y INTEGER)
--- EXPLAIN: EXPR (":memory:".PUBLIC.T1.A INTEGER, ":memory:".PUBLIC.T2.X INTEGER, ":memory:".PUBLIC.T3.Y INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Read all of T2
+-- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on A = X
+-- STEP: 4 DESCRIPTION: Read all of T3
+-- STEP: 5 DESCRIPTION: LEFT join step 3 to step 4 on A = Y
+-- STEP: 6 DESCRIPTION: Calculate A, X, Y from step 5
 
 -- # A later inner join, and the WHERE, still see the rows that an earlier left
 -- # join filled with NULLs.

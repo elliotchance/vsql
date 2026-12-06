@@ -14,8 +14,8 @@ INSERT INTO t (a) VALUES ('Hello');
 EXPLAIN SELECT UPPER(a), LOWER(a) FROM t;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (A CHARACTER VARYING(10))
--- EXPLAIN: EXPR (COL1 CHARACTER VARYING(10), COL2 CHARACTER VARYING(10))
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Calculate COL1, COL2 from step 1
 
 -- # The argument must be one character string.
 VALUES UPPER(123);

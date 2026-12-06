@@ -101,7 +101,7 @@ VALUES CASE CAST(NULL AS INT) WHEN 1, CAST(NULL AS INT) THEN 'yes' ELSE 'no' END
 -- # The <when operand>s are shown without the case operand.
 /* extensions V001-01 */
 EXPLAIN VALUES CASE 1 WHEN 1, > 2 THEN 'a' WHEN IS NULL THEN 'b' WHEN BETWEEN 3 AND 4 THEN 'c' WHEN IN (5, 6) THEN 'd' END;
--- EXPLAIN: VALUES (COL1 CHARACTER(1)) = ROW(CASE 1 WHEN 1, > 2 THEN 'a' WHEN IS NULL THEN 'b' WHEN BETWEEN 3 AND 4 THEN 'c' WHEN IN (5, 6) THEN 'd' ELSE NULL END)
+-- STEP: 1 DESCRIPTION: VALUES (COL1 CHARACTER(1)) = ROW(CASE 1 WHEN 1, > 2 THEN 'a' WHEN IS NULL THEN 'b' WHEN BETWEEN 3 AND 4 THEN 'c' WHEN IN (5, 6) THEN 'd' ELSE NULL END)
 
 -- # A CASE can be in a <when operand>, or be the case operand, of another
 -- # CASE.

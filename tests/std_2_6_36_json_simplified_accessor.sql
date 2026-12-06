@@ -53,7 +53,7 @@ VALUES JSON('[1]')[0;
 -- # It's shown in EXPLAIN.
 /* extensions V001-01 */
 EXPLAIN VALUES JSON('{"a": [1]}')."a"[0];
--- EXPLAIN: VALUES (COL1 JSON) = ROW(JSON('{"a": [1]}')."a"[0])
+-- STEP: 1 DESCRIPTION: VALUES (COL1 JSON) = ROW(JSON('{"a": [1]}')."a"[0])
 
 -- # A member accessor can come directly after a column that has a table (or a
 -- # correlation name). Then the identifier chain is the column and the
@@ -189,7 +189,7 @@ SELECT (s.t."c".*) FROM s.t;
 
 /* extensions V001-01 */
 EXPLAIN VALUES JSON('{"a": [1]}').*[0];
--- EXPLAIN: VALUES (COL1 JSON) = ROW(JSON('{"a": [1]}').*[0])
+-- STEP: 1 DESCRIPTION: VALUES (COL1 JSON) = ROW(JSON('{"a": [1]}').*[0])
 
 -- # A key can be a word. Its case doesn't change, and it can be a key word.
 -- # A key that's a word, or that has a "\" or a double quote, needs Feature

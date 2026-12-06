@@ -102,9 +102,9 @@ SELECT id, (starts, ends) OVERLAPS (DATE '2020-01-09', DATE '2020-01-12') AS o F
 /* include bookings */
 /* extensions V001-01 */
 EXPLAIN SELECT id FROM bookings WHERE (starts, ends) OVERLAPS (DATE '2020-01-04', ends);
--- EXPLAIN: TABLE ":memory:".PUBLIC.BOOKINGS (ID INTEGER, STARTS DATE, ENDS DATE)
--- EXPLAIN: WHERE ROW(STARTS, ENDS) OVERLAPS ROW(DATE '2020-01-04', ENDS)
--- EXPLAIN: EXPR (ID INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of BOOKINGS
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ROW(STARTS, ENDS) OVERLAPS ROW(DATE '2020-01-04', ENDS)
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2
 
 -- # OVERLAPS isn't Core SQL, it's Feature F053 (Conformance Rules, 1). The
 -- # rows are F641.

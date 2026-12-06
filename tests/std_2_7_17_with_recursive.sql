@@ -207,18 +207,14 @@ CREATE RECURSIVE VIEW r2 AS VALUES 1;
 -- # were added last time (the working table).
 /* extensions V001-01 */
 EXPLAIN WITH RECURSIVE n (x) AS (VALUES 1 UNION ALL SELECT x + 1 FROM n WHERE x < 3) SELECT * FROM n;
--- EXPLAIN: N:
--- EXPLAIN:   $1:
--- EXPLAIN:     VALUES (COL1 INTEGER) = ROW(1)
--- EXPLAIN:   $2:
--- EXPLAIN:     N:
--- EXPLAIN:       WORKING TABLE (X INTEGER)
--- EXPLAIN:     TABLE N (X INTEGER)
--- EXPLAIN:     WHERE X < 3
--- EXPLAIN:     EXPR (COL1 INTEGER)
--- EXPLAIN:   RECURSIVE UNION ALL (X INTEGER)
--- EXPLAIN: TABLE N (X INTEGER)
--- EXPLAIN: EXPR (N.X INTEGER)
+-- STEP: 1 DESCRIPTION: VALUES (COL1 INTEGER) = ROW(1)
+-- STEP: 2 DESCRIPTION: WORKING TABLE (X INTEGER)
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as N
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where X < 3
+-- STEP: 5 DESCRIPTION: Calculate COL1 from step 4
+-- STEP: 6 DESCRIPTION: RECURSIVE UNION ALL (X INTEGER) of steps 1, 5
+-- STEP: 7 DESCRIPTION: Use the rows of step 6 as N
+-- STEP: 8 DESCRIPTION: Calculate X from step 7
 
 -- # A recursive query is also run once, so every read of it has the same rows.
 WITH RECURSIVE r (n, z) AS (SELECT 1, RANDOM() FROM edges WHERE a = 1 UNION ALL SELECT n + 1, z FROM r WHERE n < 3) SELECT COUNT(*) FROM r AS r1 JOIN r AS r2 ON r1.n = r2.n AND r1.z = r2.z;

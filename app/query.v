@@ -31,77 +31,10 @@ const max_result_rows = 10000
 // shows, see app_result.js.
 const max_cell_length = 50
 
-// explain_terms are the terms with more than one word that start a line of a
-// plan. Each other term is the first word of the line, such as EXPR or WHERE.
-const explain_terms = ['VIRTUAL TABLE', 'PRIMARY KEY', 'GROUP BY', 'ORDER BY', 'FETCH FIRST',
-	'INNER JOIN', 'LEFT JOIN', 'RIGHT JOIN']
-
-// explain_keywords are the key words to highlight in a line of a plan, after
-// its first term:
-//
-// - ON, before the table of an INDEX.
-// - RANGE, before the range of a PRIMARY KEY or INDEX.
-// - ON, before the condition of a join.
-const explain_keywords = {
-	'INDEX':       [' ON ', ' RANGE ']
-	'PRIMARY KEY': [' RANGE ']
-	'INNER JOIN':  [' ON ']
-	'LEFT JOIN':   [' ON ']
-	'RIGHT JOIN':  [' ON ']
-}
-
-// explain_line is the HTML of a line of a plan, with the first term (and the
-// explain_keywords of that term) highlighted.
-fn explain_line(line string) string {
-	text := line.trim_left(' ')
-	indent := line[..line.len - text.len]
-	mut term := text.all_before(' ')
-	for known in explain_terms {
-		if text.starts_with('${known} ') {
-			term = known
-		}
-	}
-
-	mut html := '${indent}<span class="kw">${html_escape(term)}</span>'
-	mut rest := text[term.len..]
-	for keyword in explain_keywords[term] or { []string{} } {
-		i := top_level_index(rest, keyword)
-		if i < 0 {
-			continue
-		}
-		html += '${html_escape(rest[..i])} <span class="kw">${keyword.trim_space()}</span> '
-		rest = rest[i + keyword.len..]
-	}
-
-	return html + html_escape(rest)
-}
-
-// top_level_index is the position of the first s in text that is not in a
-// quoted name, a string or parentheses (such as the columns of a table). It is
-// -1 if there is no such s.
-fn top_level_index(text string, s string) int {
-	mut depth := 0
-	mut quote := u8(0)
-	for i, c in text {
-		if quote != 0 {
-			// A quote in a name or string is doubled. For this function, that
-			// is the same as the end of the name or string, and then the start
-			// of a new one.
-			if c == quote {
-				quote = 0
-			}
-		} else if c == `"` || c == `'` {
-			quote = c
-		} else if c == `(` {
-			depth++
-		} else if c == `)` {
-			depth--
-		} else if depth == 0 && text[i..].starts_with(s) {
-			return i
-		}
-	}
-
-	return -1
+// explain_line is the HTML of a step of a plan (see EXPLAIN): the number of
+// the step, which is highlighted, and its description.
+fn explain_line(step string, description string) string {
+	return '<span class="kw">${html_escape(step)}</span> ${html_escape(description)}'
 }
 
 // default_query_schema is the schema of a QUERY tab, if the user does not
@@ -174,15 +107,14 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 		status = 'Error (${elapsed} ms)'
 	} else if result.msg != '' {
 		status = '${result.msg} (${elapsed} ms)'
-	} else if explain && result.columns.len == 1
-		&& result.columns[0].name.sub_entity_name == 'EXPLAIN' {
+	} else if explain && result.columns.map(it.name.sub_entity_name) == ['STEP', 'DESCRIPTION'] {
 		// Only the first statement has EXPLAIN before it, so the result of the
 		// last statement is possibly not a plan.
 		mut lines := []string{}
 		for row in result {
-			lines << row.get_column(result.columns[0])!.str()
+			lines << explain_line(row.get_column(result.columns[0])!.str(), row.get_column(result.columns[1])!.str())
 		}
-		output.write_string('<pre class="explain">${lines.map(explain_line(it)).join('\n')}</pre>')
+		output.write_string('<pre class="explain">${lines.join('\n')}</pre>')
 		count = lines.len
 		status = '${count} ${vsql.pluralize(count, 'row')} (${elapsed} ms)'
 	} else if result.columns.len > 0 {

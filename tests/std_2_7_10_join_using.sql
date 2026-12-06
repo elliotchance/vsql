@@ -133,18 +133,16 @@ SELECT (SELECT COUNT(*) FROM r WHERE val = t.x) FROM t JOIN u USING (x);
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t JOIN u USING (x);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.T (X INTEGER, A INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.U (X INTEGER, B INTEGER)
--- EXPLAIN: INNER JOIN ON ":memory:".PUBLIC.T.X = ":memory:".PUBLIC.U.X ($USING2.X INTEGER NOT NULL, ":memory:".PUBLIC.T.A INTEGER, ":memory:".PUBLIC.U.B INTEGER)
--- EXPLAIN: EXPR ($USING2.X INTEGER NOT NULL, ":memory:".PUBLIC.T.A INTEGER, ":memory:".PUBLIC.U.B INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Read all of U
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on ":memory:".PUBLIC.T.X = ":memory:".PUBLIC.U.X
+-- STEP: 4 DESCRIPTION: Calculate X, A, B from step 3
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE EXISTS (SELECT * FROM u AS p JOIN u AS q USING (x, b));
--- EXPLAIN: TABLE ":memory:".PUBLIC.T (X INTEGER, A INTEGER)
--- EXPLAIN: WHERE EXISTS (SELECT * FROM U AS P INNER JOIN U AS Q USING (X, B))
--- EXPLAIN: EXPR (":memory:".PUBLIC.T.X INTEGER, ":memory:".PUBLIC.T.A INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U AS P INNER JOIN U AS Q USING (X, B))
+-- STEP: 3 DESCRIPTION: Calculate X, A from step 2
 
 -- # ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 10.c
 -- # Each name in the list must name exactly one column on each side, and can
@@ -298,52 +296,42 @@ SELECT CAST(f AS BIGINT) FROM types1 RIGHT JOIN types2 USING (f) WHERE f > 100;
 /* include nn1 */
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nu JOIN nn1 USING (k);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NU (K INTEGER, D INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NN1 (K INTEGER NOT NULL, C INTEGER NOT NULL)
--- EXPLAIN: INNER JOIN ON ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K ($USING2.K INTEGER NOT NULL, ":memory:".PUBLIC.NU.D INTEGER, ":memory:".PUBLIC.NN1.C INTEGER NOT NULL)
--- EXPLAIN: EXPR (D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of NU
+-- STEP: 2 DESCRIPTION: Read all of NN1
+-- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K
+-- STEP: 4 DESCRIPTION: Calculate D from step 3
 
 /* include nn1 */
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nu LEFT JOIN nn1 USING (k);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NU (K INTEGER, D INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NN1 (K INTEGER NOT NULL, C INTEGER NOT NULL)
--- EXPLAIN: LEFT JOIN ON ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K ($USING2.K INTEGER, ":memory:".PUBLIC.NU.D INTEGER, ":memory:".PUBLIC.NN1.C INTEGER)
--- EXPLAIN: EXPR (D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of NU
+-- STEP: 2 DESCRIPTION: Read all of NN1
+-- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K
+-- STEP: 4 DESCRIPTION: Calculate D from step 3
 
 /* include nn1 */
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nn1 LEFT JOIN nu USING (k);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NN1 (K INTEGER NOT NULL, C INTEGER NOT NULL)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NU (K INTEGER, D INTEGER)
--- EXPLAIN: LEFT JOIN ON ":memory:".PUBLIC.NN1.K = ":memory:".PUBLIC.NU.K ($USING2.K INTEGER NOT NULL, ":memory:".PUBLIC.NN1.C INTEGER NOT NULL, ":memory:".PUBLIC.NU.D INTEGER)
--- EXPLAIN: EXPR (D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of NN1
+-- STEP: 2 DESCRIPTION: Read all of NU
+-- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on ":memory:".PUBLIC.NN1.K = ":memory:".PUBLIC.NU.K
+-- STEP: 4 DESCRIPTION: Calculate D from step 3
 
 /* include nn1 */
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nu RIGHT JOIN nn1 USING (k);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NU (K INTEGER, D INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NN1 (K INTEGER NOT NULL, C INTEGER NOT NULL)
--- EXPLAIN: RIGHT JOIN ON ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K ($USING2.K INTEGER NOT NULL, ":memory:".PUBLIC.NU.D INTEGER, ":memory:".PUBLIC.NN1.C INTEGER NOT NULL)
--- EXPLAIN: EXPR (D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of NU
+-- STEP: 2 DESCRIPTION: Read all of NN1
+-- STEP: 3 DESCRIPTION: RIGHT join step 1 to step 2 on ":memory:".PUBLIC.NU.K = ":memory:".PUBLIC.NN1.K
+-- STEP: 4 DESCRIPTION: Calculate D from step 3
 
 /* include nn1 */
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nn1 RIGHT JOIN nu USING (k);
--- EXPLAIN: $1:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NN1 (K INTEGER NOT NULL, C INTEGER NOT NULL)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NU (K INTEGER, D INTEGER)
--- EXPLAIN: RIGHT JOIN ON ":memory:".PUBLIC.NN1.K = ":memory:".PUBLIC.NU.K ($USING2.K INTEGER, ":memory:".PUBLIC.NN1.C INTEGER, ":memory:".PUBLIC.NU.D INTEGER)
--- EXPLAIN: EXPR (D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of NN1
+-- STEP: 2 DESCRIPTION: Read all of NU
+-- STEP: 3 DESCRIPTION: RIGHT join step 1 to step 2 on ":memory:".PUBLIC.NN1.K = ":memory:".PUBLIC.NU.K
+-- STEP: 4 DESCRIPTION: Calculate D from step 3
 
 -- # A NOT NULL column becomes nullable once a left join can fill it with
 -- # NULLs, so the left side of a later USING can already be NULL.
@@ -352,29 +340,21 @@ CREATE TABLE nn3 (k INTEGER NOT NULL);
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nu LEFT JOIN nn1 ON nu.k = nn1.k LEFT JOIN nn3 ON nn1.k = nn3.k;
 -- msg: CREATE TABLE 1
--- EXPLAIN: $1:
--- EXPLAIN:   $1:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.NU (K INTEGER, D INTEGER)
--- EXPLAIN:   $2:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.NN1 (K INTEGER NOT NULL, C INTEGER NOT NULL)
--- EXPLAIN:   LEFT JOIN ON NU.K = NN1.K (":memory:".PUBLIC.NU.K INTEGER, ":memory:".PUBLIC.NU.D INTEGER, ":memory:".PUBLIC.NN1.K INTEGER, ":memory:".PUBLIC.NN1.C INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NN3 (K INTEGER NOT NULL)
--- EXPLAIN: LEFT JOIN ON NN1.K = NN3.K (":memory:".PUBLIC.NU.K INTEGER, ":memory:".PUBLIC.NU.D INTEGER, ":memory:".PUBLIC.NN1.K INTEGER, ":memory:".PUBLIC.NN1.C INTEGER, ":memory:".PUBLIC.NN3.K INTEGER)
--- EXPLAIN: EXPR (D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of NU
+-- STEP: 2 DESCRIPTION: Read all of NN1
+-- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on NU.K = NN1.K
+-- STEP: 4 DESCRIPTION: Read all of NN3
+-- STEP: 5 DESCRIPTION: LEFT join step 3 to step 4 on NN1.K = NN3.K
+-- STEP: 6 DESCRIPTION: Calculate D from step 5
 
 /* include nn1 */
 CREATE TABLE nn2 (k INTEGER NOT NULL, c INTEGER NOT NULL);
 /* extensions V001-01 */
 EXPLAIN SELECT nu.d FROM nu LEFT JOIN nn1 ON nu.k = nn1.k LEFT JOIN nn2 USING (c);
 -- msg: CREATE TABLE 1
--- EXPLAIN: $1:
--- EXPLAIN:   $1:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.NU (K INTEGER, D INTEGER)
--- EXPLAIN:   $2:
--- EXPLAIN:     TABLE ":memory:".PUBLIC.NN1 (K INTEGER NOT NULL, C INTEGER NOT NULL)
--- EXPLAIN:   LEFT JOIN ON NU.K = NN1.K (":memory:".PUBLIC.NU.K INTEGER, ":memory:".PUBLIC.NU.D INTEGER, ":memory:".PUBLIC.NN1.K INTEGER, ":memory:".PUBLIC.NN1.C INTEGER)
--- EXPLAIN: $2:
--- EXPLAIN:   TABLE ":memory:".PUBLIC.NN2 (K INTEGER NOT NULL, C INTEGER NOT NULL)
--- EXPLAIN: LEFT JOIN ON ":memory:".PUBLIC.NN1.C = ":memory:".PUBLIC.NN2.C ($USING3.C INTEGER, ":memory:".PUBLIC.NU.K INTEGER, ":memory:".PUBLIC.NU.D INTEGER, ":memory:".PUBLIC.NN1.K INTEGER, ":memory:".PUBLIC.NN2.K INTEGER)
--- EXPLAIN: EXPR (D INTEGER)
+-- STEP: 1 DESCRIPTION: Read all of NU
+-- STEP: 2 DESCRIPTION: Read all of NN1
+-- STEP: 3 DESCRIPTION: LEFT join step 1 to step 2 on NU.K = NN1.K
+-- STEP: 4 DESCRIPTION: Read all of NN2
+-- STEP: 5 DESCRIPTION: LEFT join step 3 to step 4 on ":memory:".PUBLIC.NN1.C = ":memory:".PUBLIC.NN2.C
+-- STEP: 6 DESCRIPTION: Calculate D from step 5

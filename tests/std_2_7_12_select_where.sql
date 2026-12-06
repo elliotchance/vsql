@@ -9,9 +9,9 @@ INSERT INTO foo (num) VALUES (35);
 -- # numeric literal.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM foo WHERE num = 27.0;
--- EXPLAIN: TABLE ":memory:".PUBLIC.FOO (NUM DOUBLE PRECISION)
--- EXPLAIN: WHERE NUM = 27.0
--- EXPLAIN: EXPR (":memory:".PUBLIC.FOO.NUM DOUBLE PRECISION)
+-- STEP: 1 DESCRIPTION: Read all of FOO
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where NUM = 27.0
+-- STEP: 3 DESCRIPTION: Calculate NUM from step 2
 
 SELECT * FROM foo WHERE num = 27.0;
 -- NUM: 27e0
@@ -32,9 +32,9 @@ SELECT * FROM foo WHERE num < 27.0;
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM foo WHERE num <= 27.0;
--- EXPLAIN: TABLE ":memory:".PUBLIC.FOO (NUM DOUBLE PRECISION)
--- EXPLAIN: WHERE NUM <= 27.0
--- EXPLAIN: EXPR (":memory:".PUBLIC.FOO.NUM DOUBLE PRECISION)
+-- STEP: 1 DESCRIPTION: Read all of FOO
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where NUM <= 27.0
+-- STEP: 3 DESCRIPTION: Calculate NUM from step 2
 
 SELECT * FROM foo WHERE num <= 27.0;
 -- NUM: 13e0
@@ -43,9 +43,9 @@ SELECT * FROM foo WHERE num <= 27.0;
 -- # The column can be qualified with the table name.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM foo WHERE foo.num = 27.0;
--- EXPLAIN: TABLE ":memory:".PUBLIC.FOO (NUM DOUBLE PRECISION)
--- EXPLAIN: WHERE FOO.NUM = 27.0
--- EXPLAIN: EXPR (":memory:".PUBLIC.FOO.NUM DOUBLE PRECISION)
+-- STEP: 1 DESCRIPTION: Read all of FOO
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where FOO.NUM = 27.0
+-- STEP: 3 DESCRIPTION: Calculate NUM from step 2
 
 SELECT * FROM foo WHERE foo.num = 27.0;
 -- NUM: 27e0

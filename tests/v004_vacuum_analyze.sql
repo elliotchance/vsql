@@ -1,6 +1,6 @@
 -- # VACUUM ANALYZE (V004-01) finds out how much of the file each table and
 -- # index takes, and what each mode of VACUUM would leave, without changing
--- # anything. It's in VSQL.LAST_VACUUM_ANALYZE (V004-03).
+-- # anything. It's in VSQL.LAST_VACUUM_ANALYZE (V602-02).
 
 /* setup */
 CREATE TABLE t (k VARCHAR(20) PRIMARY KEY, n INT, v VARCHAR(50) UNIQUE, c CLOB);
@@ -254,5 +254,5 @@ SELECT analyze FROM analyze;
 -- # Reading LAST_VACUUM_ANALYZE is flagged.
 /* flags */
 SELECT COUNT(*) FROM vsql.last_vacuum_analyze;
--- #flags F391, V004-03
+-- #flags F391, V602-02
 -- COL1: 0

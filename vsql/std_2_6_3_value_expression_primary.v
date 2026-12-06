@@ -209,7 +209,7 @@ fn (mut p Parser) at_subquery(n int) bool {
 }
 
 // cast_suffixes is the primary e, followed by any number of PostgreSQL casts
-// (V302-01), such as "x::INT::VARCHAR", and JSON simplified accessors (see
+// (V303-01), such as "x::INT::VARCHAR", and JSON simplified accessors (see
 // json_simplified_accessor), such as "x[0]".
 fn (mut p Parser) cast_suffixes(e ValueExpressionPrimary) !ValueExpressionPrimary {
 	mut primary := e
@@ -305,7 +305,7 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 			return p.column_reference_or_routine_invocation()!
 		}
 		token_null {
-			// ISO/IEC 9075-2:2023, 6.13, <cast specification> (V302-01)
+			// ISO/IEC 9075-2:2023, 6.13, <cast specification> (V303-01)
 			p.pos++
 			p.expect(token_operator_double_colon)!
 			p.flag(vsql_double_colon_cast)

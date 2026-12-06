@@ -1,0 +1,592 @@
+V0XX: Statements That Aren't in the Standard
+============================================
+
+.. contents::
+   :local:
+   :depth: 1
+
+A statement that isn't in the standard, such as ``EXPLAIN``. See
+:doc:`sql-flagging` for how the language is flagged.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Feature ID
+     - Description
+
+   * - ``V001``
+     - ``EXPLAIN``.
+
+   * - ``V001-01``
+     - ``EXPLAIN`` before a query, such as ``SELECT`` or ``VALUES`` (see
+       :doc:`explain`).
+
+   * - ``V001-02``
+     - ``EXPLAIN`` before a searched ``DELETE`` (see :doc:`explain`).
+
+   * - ``V001-03``
+     - ``EXPLAIN`` before a searched ``UPDATE`` (see :doc:`explain`).
+
+   * - ``V002``
+     - ``CREATE INDEX``.
+
+   * - ``V002-01``
+     - ``CREATE INDEX`` (see :doc:`create-index`).
+
+   * - ``V002-02``
+     - ``CREATE UNIQUE INDEX`` (see :doc:`create-index`).
+
+   * - ``V002-03``
+     - ``CREATE INDEX IF NOT EXISTS`` (see :doc:`create-index`).
+
+   * - ``V003``
+     - ``DROP INDEX``.
+
+   * - ``V003-01``
+     - ``DROP INDEX`` (see :doc:`drop-index`).
+
+   * - ``V003-02``
+     - ``DROP INDEX IF EXISTS`` (see :doc:`drop-index`).
+
+   * - ``V004``
+     - ``VACUUM``.
+
+   * - ``V004-01``
+     - ``VACUUM`` (see :doc:`vacuum`).
+
+   * - ``V005``
+     - ``CREATE VIRTUAL TABLE``.
+
+   * - ``V005-01``
+     - ``CREATE VIRTUAL TABLE`` (see :ref:`language-v:Registering a Virtual Table`).
+
+   * - ``V006``
+     - ``SHOW STORAGE``.
+
+   * - ``V006-01``
+     - ``SHOW STORAGE`` of ``TABLES``, also without ``FOR`` or with ``ALL``
+       (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V006-02``
+     - ``SHOW STORAGE`` of ``INDEXES``, also without ``FOR`` or with ``ALL``
+       (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V006-03``
+     - ``SHOW STORAGE`` of ``LARGE OBJECTS``, also without ``FOR`` or with
+       ``ALL`` (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V006-04``
+     - ``SHOW STORAGE FOR CATALOG`` (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V006-05``
+     - ``SHOW STORAGE`` with ``LIKE`` (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V006-06``
+     - ``SHOW STORAGE`` with ``IN`` (see :ref:`show:SHOW STORAGE`).
+
+   * - ``V007``
+     - ``SHOW FUNCTIONS``.
+
+   * - ``V007-01``
+     - ``SHOW FUNCTIONS`` (see :ref:`show:SHOW FUNCTIONS`).
+
+   * - ``V007-02``
+     - ``SHOW FUNCTIONS`` with ``LIKE`` (see :ref:`show:SHOW FUNCTIONS`).
+
+   * - ``V008``
+     - ``SHOW SCHEMAS``.
+
+   * - ``V008-01``
+     - ``SHOW SCHEMAS`` (see :ref:`show:SHOW SCHEMAS`).
+
+   * - ``V008-02``
+     - ``SHOW SCHEMAS`` with ``LIKE`` (see :ref:`show:SHOW SCHEMAS`).
+
+   * - ``V009``
+     - ``SHOW SEQUENCES``.
+
+   * - ``V009-01``
+     - ``SHOW SEQUENCES`` (see :ref:`show:SHOW SEQUENCES`).
+
+   * - ``V009-02``
+     - ``SHOW SEQUENCES`` with ``LIKE`` (see :ref:`show:SHOW SEQUENCES`).
+
+   * - ``V009-03``
+     - ``SHOW SEQUENCES`` with ``IN`` (see :ref:`show:SHOW SEQUENCES`).
+
+   * - ``V010``
+     - ``SHOW TABLES``.
+
+   * - ``V010-01``
+     - ``SHOW TABLES`` (see :ref:`show:SHOW TABLES`).
+
+   * - ``V010-02``
+     - ``SHOW TABLES`` with ``LIKE`` (see :ref:`show:SHOW TABLES`).
+
+   * - ``V010-03``
+     - ``SHOW TABLES`` with ``IN`` (see :ref:`show:SHOW TABLES`).
+
+   * - ``V011``
+     - ``SHOW VIEWS``.
+
+   * - ``V011-01``
+     - ``SHOW VIEWS`` (see :ref:`show:SHOW VIEWS`).
+
+   * - ``V011-02``
+     - ``SHOW VIEWS`` with ``LIKE`` (see :ref:`show:SHOW VIEWS`).
+
+   * - ``V011-03``
+     - ``SHOW VIEWS`` with ``IN`` (see :ref:`show:SHOW VIEWS`).
+
+   * - ``V012``
+     - ``SHOW CREATE SEQUENCE``.
+
+   * - ``V012-01``
+     - ``SHOW CREATE SEQUENCE`` (see :ref:`show:SHOW CREATE SEQUENCE`).
+
+   * - ``V013``
+     - ``SHOW CREATE TABLE``.
+
+   * - ``V013-01``
+     - ``SHOW CREATE TABLE`` (see :ref:`show:SHOW CREATE TABLE`).
+
+   * - ``V013-02``
+     - ``SHOW CREATE TABLE`` with ``ONLY`` (see :ref:`show:ONLY and WITHOUT`).
+
+   * - ``V013-03``
+     - ``SHOW CREATE TABLE`` with ``WITHOUT`` (see
+       :ref:`show:ONLY and WITHOUT`).
+
+   * - ``V014``
+     - ``SHOW CREATE VIEW``.
+
+   * - ``V014-01``
+     - ``SHOW CREATE VIEW`` (see :ref:`show:SHOW CREATE VIEW`).
+
+V001: EXPLAIN
+-------------
+
+``EXPLAIN`` before a statement returns the plan of the statement (see
+:doc:`explain`). Only the first word of the statement is checked. ``EXPLAIN``
+before any other statement is an error when it's executed, so it isn't
+flagged. The ``EXPLAIN`` table function isn't flagged with V001.
+
+**Conformance Rules**
+
+1. Without Feature V001-01, "``EXPLAIN`` before a query, such as ``SELECT`` or
+   ``VALUES``", conforming SQL language shall not contain ``EXPLAIN`` followed
+   by a ``<query expression>``.
+
+   .. code-block:: sql
+
+      EXPLAIN SELECT * FROM products WHERE price > 10;
+
+2. Without Feature V001-02, "``EXPLAIN`` before a searched ``DELETE``",
+   conforming SQL language shall not contain ``EXPLAIN`` followed by a
+   ``<delete statement: searched>``.
+
+   .. code-block:: sql
+
+      EXPLAIN DELETE FROM products WHERE price > 10;
+
+3. Without Feature V001-03, "``EXPLAIN`` before a searched ``UPDATE``",
+   conforming SQL language shall not contain ``EXPLAIN`` followed by an
+   ``<update statement: searched>``.
+
+   .. code-block:: sql
+
+      EXPLAIN UPDATE products SET price = price * 2 WHERE price > 10;
+
+V002: CREATE INDEX
+------------------
+
+The standard doesn't have indexes. Each ``CREATE INDEX`` is flagged with
+V002-01, and also with the ID of each option that it has.
+
+**Conformance Rules**
+
+1. Without Feature V002-01, "``CREATE INDEX``", conforming SQL language shall
+   not contain a ``CREATE INDEX`` statement.
+
+   .. code-block:: sql
+
+      CREATE INDEX products_price ON products (price DESC);
+
+   A ``CREATE UNIQUE INDEX`` and a ``CREATE INDEX IF NOT EXISTS`` are also
+   flagged with V002-01.
+
+2. Without Feature V002-02, "``CREATE UNIQUE INDEX``", conforming SQL language
+   shall not contain a ``CREATE INDEX`` statement that contains ``UNIQUE``.
+
+   .. code-block:: sql
+
+      CREATE UNIQUE INDEX products_name ON products (name);
+
+   A ``UNIQUE`` constraint of the table (such as ``UNIQUE (name)`` in
+   ``CREATE TABLE``) is in standard SQL.
+
+3. Without Feature V002-03, "``CREATE INDEX IF NOT EXISTS``", conforming SQL
+   language shall not contain a ``CREATE INDEX`` statement that contains
+   ``IF NOT EXISTS``.
+
+   .. code-block:: sql
+
+      CREATE INDEX IF NOT EXISTS products_price ON products (price);
+
+V003: DROP INDEX
+----------------
+
+The standard doesn't have indexes. Each ``DROP INDEX`` is flagged with
+V003-01, and also with V003-02 if it has ``IF EXISTS``.
+
+**Conformance Rules**
+
+1. Without Feature V003-01, "``DROP INDEX``", conforming SQL language shall not
+   contain a ``DROP INDEX`` statement.
+
+   .. code-block:: sql
+
+      DROP INDEX products_price;
+
+   A ``DROP INDEX IF EXISTS`` is also flagged with V003-01.
+
+2. Without Feature V003-02, "``DROP INDEX IF EXISTS``", conforming SQL language
+   shall not contain a ``DROP INDEX`` statement that contains ``IF EXISTS``.
+
+   .. code-block:: sql
+
+      DROP INDEX IF EXISTS products_price;
+
+V004: VACUUM
+------------
+
+``VACUUM`` makes the file smaller, and ``VACUUM ANALYZE`` shows how much
+smaller it can be (see :doc:`vacuum`). Their results are in two views of the
+``VSQL`` schema, which are flagged with V602 (see :doc:`sql-flagging-v6xx`).
+
+**Conformance Rules**
+
+1. Without Feature V004-01, "``VACUUM``", conforming SQL language shall not
+   contain a ``VACUUM`` or ``VACUUM ANALYZE`` statement.
+
+   .. code-block:: sql
+
+      VACUUM ON TABLE products;
+
+   ``VACUUM ANALYZE`` is also flagged with V004-01.
+
+V005: CREATE VIRTUAL TABLE
+--------------------------
+
+``CREATE VIRTUAL TABLE`` gives the columns of a virtual table to
+``create_virtual_table`` (see :ref:`language-v:Registering a Virtual Table`).
+It isn't a statement that can be executed. If it is executed, it's an error,
+but it's still flagged.
+
+**Conformance Rules**
+
+1. Without Feature V005-01, "``CREATE VIRTUAL TABLE``", conforming SQL language
+   shall not contain a ``CREATE VIRTUAL TABLE``.
+
+   .. code-block:: sql
+
+      CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2));
+
+   A query that reads a virtual table isn't flagged with V005-01.
+
+V006: SHOW STORAGE
+------------------
+
+``SHOW STORAGE`` returns the size of each table, index and the large objects of
+a table, or of the whole file (see :ref:`show:SHOW STORAGE`). ``FOR`` is a list
+of the kinds of objects, and ``FOR``, ``LIKE`` and ``IN`` can be in any order.
+Each kind that it returns is flagged on its own, so ``ALL`` (or no ``FOR``) is
+flagged with V006-01, V006-02 and V006-03.
+
+**Conformance Rules**
+
+1. Without Feature V006-01, "``SHOW STORAGE`` of ``TABLES``, also without
+   ``FOR`` or with ``ALL``", conforming SQL language shall not contain a ``SHOW
+   STORAGE`` statement that doesn't contain ``FOR``, or whose ``FOR`` contains
+   ``ALL`` or ``TABLES``.
+
+   .. code-block:: sql
+
+      SHOW STORAGE FOR TABLES;
+
+2. Without Feature V006-02, "``SHOW STORAGE`` of ``INDEXES``, also without
+   ``FOR`` or with ``ALL``", conforming SQL language shall not contain a ``SHOW
+   STORAGE`` statement that doesn't contain ``FOR``, or whose ``FOR`` contains
+   ``ALL`` or ``INDEXES``.
+
+   .. code-block:: sql
+
+      SHOW STORAGE FOR INDEXES;
+
+3. Without Feature V006-03, "``SHOW STORAGE`` of ``LARGE OBJECTS``, also
+   without ``FOR`` or with ``ALL``", conforming SQL language shall not contain a
+   ``SHOW STORAGE`` statement that doesn't contain ``FOR``, or whose ``FOR``
+   contains ``ALL`` or ``LARGE OBJECTS``.
+
+   .. code-block:: sql
+
+      SHOW STORAGE FOR TABLES, LARGE OBJECTS;
+
+   This example is also flagged with V006-01.
+
+4. Without Feature V006-04, "``SHOW STORAGE FOR CATALOG``", conforming SQL
+   language shall not contain a ``SHOW STORAGE`` statement whose ``FOR``
+   contains ``CATALOG``.
+
+   .. code-block:: sql
+
+      SHOW STORAGE FOR CATALOG;
+
+   ``FOR CATALOG`` can't have other kinds, ``LIKE`` or ``IN``.
+
+5. Without Feature V006-05, "``SHOW STORAGE`` with ``LIKE``", conforming SQL
+   language shall not contain a ``SHOW STORAGE`` statement that contains
+   ``LIKE`` and a ``<character string literal>``.
+
+   .. code-block:: sql
+
+      SHOW STORAGE LIKE 'album%';
+
+   This example is also flagged with V006-01, V006-02 and V006-03.
+
+6. Without Feature V006-06, "``SHOW STORAGE`` with ``IN``", conforming SQL
+   language shall not contain a ``SHOW STORAGE`` statement that contains ``IN``
+   and a ``<schema name>`` or ``CURRENT_SCHEMA``.
+
+   .. code-block:: sql
+
+      SHOW STORAGE FOR INDEXES IN music;
+
+   This example is also flagged with V006-02.
+
+V007: SHOW FUNCTIONS
+--------------------
+
+``SHOW FUNCTIONS`` returns the prototype of each function (see
+:ref:`show:SHOW FUNCTIONS`). It's flagged only with V007, and not with the
+features of the query that it executes.
+
+**Conformance Rules**
+
+1. Without Feature V007-01, "``SHOW FUNCTIONS``", conforming SQL language shall
+   not contain a ``SHOW FUNCTIONS`` statement.
+
+   .. code-block:: sql
+
+      SHOW FUNCTIONS;
+
+2. Without Feature V007-02, "``SHOW FUNCTIONS`` with ``LIKE``", conforming SQL
+   language shall not contain a ``SHOW FUNCTIONS`` statement that contains
+   ``LIKE`` and a ``<character string literal>``.
+
+   .. code-block:: sql
+
+      SHOW FUNCTIONS LIKE 'char%length';
+
+V008: SHOW SCHEMAS
+------------------
+
+``SHOW SCHEMAS`` returns the name of each schema of the current catalog (see
+:ref:`show:SHOW SCHEMAS`). It's flagged only with V008, and not with the
+features of the query that it executes.
+
+**Conformance Rules**
+
+1. Without Feature V008-01, "``SHOW SCHEMAS``", conforming SQL language shall
+   not contain a ``SHOW SCHEMAS`` statement.
+
+   .. code-block:: sql
+
+      SHOW SCHEMAS;
+
+   A query of ``INFORMATION_SCHEMA.SCHEMATA`` returns the same names in
+   standard SQL.
+
+2. Without Feature V008-02, "``SHOW SCHEMAS`` with ``LIKE``", conforming SQL
+   language shall not contain a ``SHOW SCHEMAS`` statement that contains
+   ``LIKE`` and a ``<character string literal>``.
+
+   .. code-block:: sql
+
+      SHOW SCHEMAS LIKE 'p%';
+
+V009: SHOW SEQUENCES
+--------------------
+
+``SHOW SEQUENCES`` returns the name of each sequence of a schema (see
+:ref:`show:SHOW SEQUENCES`). ``LIKE`` and ``IN`` can be in any order. It's
+flagged only with V009, and not with the features of the query that it
+executes.
+
+**Conformance Rules**
+
+1. Without Feature V009-01, "``SHOW SEQUENCES``", conforming SQL language shall
+   not contain a ``SHOW SEQUENCES`` statement.
+
+   .. code-block:: sql
+
+      SHOW SEQUENCES;
+
+   A query of ``INFORMATION_SCHEMA.SEQUENCES`` returns the same names in
+   standard SQL.
+
+2. Without Feature V009-02, "``SHOW SEQUENCES`` with ``LIKE``", conforming SQL
+   language shall not contain a ``SHOW SEQUENCES`` statement that contains
+   ``LIKE`` and a ``<character string literal>``.
+
+   .. code-block:: sql
+
+      SHOW SEQUENCES LIKE 'order%';
+
+3. Without Feature V009-03, "``SHOW SEQUENCES`` with ``IN``", conforming SQL
+   language shall not contain a ``SHOW SEQUENCES`` statement that contains
+   ``IN`` and ``CURRENT_SCHEMA`` or a ``<schema name>``.
+
+   .. code-block:: sql
+
+      SHOW SEQUENCES IN sales;
+
+V010: SHOW TABLES
+-----------------
+
+``SHOW TABLES`` returns the name of each base table of a schema (see
+:ref:`show:SHOW TABLES`). ``LIKE`` and ``IN`` can be in any order. It's
+flagged only with V010, and not with the features of the query that it
+executes.
+
+**Conformance Rules**
+
+1. Without Feature V010-01, "``SHOW TABLES``", conforming SQL language shall
+   not contain a ``SHOW TABLES`` statement.
+
+   .. code-block:: sql
+
+      SHOW TABLES;
+
+   A query of ``INFORMATION_SCHEMA.TABLES`` returns the same names in standard
+   SQL.
+
+2. Without Feature V010-02, "``SHOW TABLES`` with ``LIKE``", conforming SQL
+   language shall not contain a ``SHOW TABLES`` statement that contains
+   ``LIKE`` and a ``<character string literal>``.
+
+   .. code-block:: sql
+
+      SHOW TABLES LIKE 'artists%';
+
+3. Without Feature V010-03, "``SHOW TABLES`` with ``IN``", conforming SQL
+   language shall not contain a ``SHOW TABLES`` statement that contains ``IN``
+   and ``CURRENT_SCHEMA`` or a ``<schema name>``.
+
+   .. code-block:: sql
+
+      SHOW TABLES IN sales LIKE 'o%';
+
+   This is also flagged with V010-02.
+
+V011: SHOW VIEWS
+----------------
+
+``SHOW VIEWS`` returns the name of each view of a schema (see
+:ref:`show:SHOW VIEWS`). ``LIKE`` and ``IN`` can be in any order. It's flagged
+only with V011, and not with the features of the query that it executes.
+
+**Conformance Rules**
+
+1. Without Feature V011-01, "``SHOW VIEWS``", conforming SQL language shall not
+   contain a ``SHOW VIEWS`` statement.
+
+   .. code-block:: sql
+
+      SHOW VIEWS;
+
+   A query of ``INFORMATION_SCHEMA.TABLES`` (or ``INFORMATION_SCHEMA.VIEWS``)
+   returns the same names in standard SQL.
+
+2. Without Feature V011-02, "``SHOW VIEWS`` with ``LIKE``", conforming SQL
+   language shall not contain a ``SHOW VIEWS`` statement that contains ``LIKE``
+   and a ``<character string literal>``.
+
+   .. code-block:: sql
+
+      SHOW VIEWS LIKE 'top%';
+
+3. Without Feature V011-03, "``SHOW VIEWS`` with ``IN``", conforming SQL
+   language shall not contain a ``SHOW VIEWS`` statement that contains ``IN``
+   and ``CURRENT_SCHEMA`` or a ``<schema name>``.
+
+   .. code-block:: sql
+
+      SHOW VIEWS IN CURRENT_SCHEMA;
+
+V012: SHOW CREATE SEQUENCE
+--------------------------
+
+``SHOW CREATE SEQUENCE`` returns the ``CREATE SEQUENCE`` of a sequence (see
+:ref:`show:SHOW CREATE SEQUENCE`).
+
+**Conformance Rules**
+
+1. Without Feature V012-01, "``SHOW CREATE SEQUENCE``", conforming SQL language
+   shall not contain ``SHOW CREATE SEQUENCE`` and a ``<sequence generator
+   name>``.
+
+   .. code-block:: sql
+
+      SHOW CREATE SEQUENCE seq1;
+
+V013: SHOW CREATE TABLE
+-----------------------
+
+``SHOW CREATE TABLE`` returns the ``CREATE TABLE`` of a table, and a
+``CREATE INDEX`` for each of its indexes (see :ref:`show:SHOW CREATE TABLE`).
+``ONLY`` or ``WITHOUT`` (not both) returns only some parts of it. Each
+``SHOW CREATE TABLE`` is flagged with V013-01.
+
+**Conformance Rules**
+
+1. Without Feature V013-01, "``SHOW CREATE TABLE``", conforming SQL language
+   shall not contain ``SHOW CREATE TABLE`` and a ``<table name>``.
+
+   .. code-block:: sql
+
+      SHOW CREATE TABLE albums;
+
+2. Without Feature V013-02, "``SHOW CREATE TABLE`` with ``ONLY``", conforming
+   SQL language shall not contain a ``SHOW CREATE TABLE`` that contains
+   ``ONLY`` and a list of parts.
+
+   .. code-block:: sql
+
+      SHOW CREATE TABLE albums ONLY COLUMNS, PRIMARY KEY;
+
+3. Without Feature V013-03, "``SHOW CREATE TABLE`` with ``WITHOUT``",
+   conforming SQL language shall not contain a ``SHOW CREATE TABLE`` that
+   contains ``WITHOUT`` and a list of parts.
+
+   .. code-block:: sql
+
+      SHOW CREATE TABLE albums WITHOUT INDEXES;
+
+V014: SHOW CREATE VIEW
+----------------------
+
+``SHOW CREATE VIEW`` returns the ``CREATE VIEW`` of a view (see
+:ref:`show:SHOW CREATE VIEW`).
+
+**Conformance Rules**
+
+1. Without Feature V014-01, "``SHOW CREATE VIEW``", conforming SQL language
+   shall not contain ``SHOW CREATE VIEW`` and a ``<table name>``.
+
+   .. code-block:: sql
+
+      SHOW CREATE VIEW top_albums;
+
+   ``INFORMATION_SCHEMA.VIEWS`` has the ``<query expression>`` of a view in
+   standard SQL.

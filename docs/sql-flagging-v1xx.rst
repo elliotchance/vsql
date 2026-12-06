@@ -1,0 +1,587 @@
+V1XX: Statements of the Standard
+================================
+
+.. contents::
+   :local:
+   :depth: 1
+
+A statement of the standard, other than a query, such as ``DROP TABLE``. An
+alias of a statement is an extension of that statement. See :doc:`sql-flagging`
+for how the language is flagged.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Feature ID
+     - Description
+
+   * - ``V101``
+     - ``CREATE SCHEMA``.
+
+   * - ``V101-01``
+     - ``CREATE SCHEMA IF NOT EXISTS`` (see :doc:`create-schema`).
+
+   * - ``V102``
+     - ``DROP SCHEMA``.
+
+   * - ``V102-01``
+     - ``DROP SCHEMA IF EXISTS`` (see :doc:`drop-schema`).
+
+   * - ``V103``
+     - ``CREATE TABLE``.
+
+   * - ``V103-01``
+     - ``CREATE TABLE IF NOT EXISTS`` (see :doc:`create-table`).
+
+   * - ``V103-02``
+     - ``CREATE TABLE AS`` with a query that isn't in parentheses (see
+       :doc:`create-table`).
+
+   * - ``V103-03``
+     - ``CREATE TABLE AS`` without ``WITH DATA`` or ``WITH NO DATA`` (it's
+       ``WITH DATA``).
+
+   * - ``V104``
+     - ``DROP TABLE``.
+
+   * - ``V104-01``
+     - ``DROP TABLE`` without ``CASCADE`` or ``RESTRICT`` (it's ``RESTRICT``).
+
+   * - ``V104-02``
+     - ``DROP TABLE IF EXISTS`` (see :doc:`drop-table`).
+
+   * - ``V105``
+     - ``ALTER TABLE``.
+
+   * - ``V105-01``
+     - ``DROP COLUMN`` without ``CASCADE`` or ``RESTRICT`` (it's ``RESTRICT``).
+
+   * - ``V105-02``
+     - ``DROP CONSTRAINT`` without ``CASCADE`` or ``RESTRICT`` (it's
+       ``RESTRICT``).
+
+   * - ``V106``
+     - ``CREATE SEQUENCE``.
+
+   * - ``V106-01``
+     - ``CREATE SEQUENCE IF NOT EXISTS`` (see :doc:`create-sequence`).
+
+   * - ``V107``
+     - ``DROP SEQUENCE``.
+
+   * - ``V107-01``
+     - ``DROP SEQUENCE`` without ``CASCADE`` or ``RESTRICT`` (it's
+       ``RESTRICT``).
+
+   * - ``V107-02``
+     - ``DROP SEQUENCE IF EXISTS`` (see :doc:`drop-sequence`).
+
+   * - ``V108``
+     - ``DECLARE CURSOR`` (see :doc:`declare-cursor`).
+
+   * - ``V108-01``
+     - ``DECLARE CURSOR`` outside of an SQL-client module.
+
+   * - ``V109``
+     - ``OPEN`` (see :doc:`open`).
+
+   * - ``V109-01``
+     - ``OPEN`` outside of an SQL-client module.
+
+   * - ``V110``
+     - ``FETCH`` (see :doc:`fetch`).
+
+   * - ``V110-01``
+     - ``FETCH`` without ``INTO`` (the row is returned).
+
+   * - ``V111``
+     - ``CLOSE`` (see :doc:`close`).
+
+   * - ``V111-01``
+     - ``CLOSE`` outside of an SQL-client module.
+
+   * - ``V112``
+     - ``DELETE`` (see :doc:`delete`).
+
+   * - ``V112-01``
+     - ``DELETE ... WHERE CURRENT OF`` outside of an SQL-client module.
+
+   * - ``V113``
+     - ``UPDATE`` (see :doc:`update`).
+
+   * - ``V113-01``
+     - ``UPDATE ... WHERE CURRENT OF`` outside of an SQL-client module.
+
+   * - ``V114``
+     - ``START TRANSACTION`` (see :doc:`start-transaction`).
+
+   * - ``V114-01``
+     - ``BEGIN`` instead of ``START TRANSACTION``.
+
+   * - ``V115``
+     - ``COMMIT`` (see :doc:`commit`).
+
+   * - ``V115-01``
+     - ``COMMIT TRANSACTION`` instead of ``COMMIT``.
+
+   * - ``V115-02``
+     - ``END`` instead of ``COMMIT``.
+
+   * - ``V116``
+     - ``ROLLBACK`` (see :doc:`rollback`).
+
+   * - ``V116-01``
+     - ``ROLLBACK TRANSACTION`` instead of ``ROLLBACK``.
+
+   * - ``V116-02``
+     - ``ABORT`` instead of ``ROLLBACK``.
+
+   * - ``V117``
+     - ``PREPARE`` (see :doc:`sql-client-modules`).
+
+   * - ``V117-01``
+     - ``PREPARE`` from a literal, rather than a host parameter.
+
+   * - ``V118``
+     - ``EXECUTE IMMEDIATE``.
+
+   * - ``V118-01``
+     - ``EXECUTE IMMEDIATE`` of a literal, rather than a host parameter.
+
+   * - ``V119``
+     - ``DROP VIEW`` (see :doc:`drop-view`).
+
+   * - ``V119-01``
+     - ``DROP VIEW`` without ``CASCADE`` or ``RESTRICT`` (it's ``RESTRICT``).
+
+V101: CREATE SCHEMA
+-------------------
+
+The ``CREATE SCHEMA`` of the standard always creates the schema. vsql can also
+skip it when the schema already exists.
+
+**Conformance Rules**
+
+1. Without Feature V101-01, "``CREATE SCHEMA IF NOT EXISTS``", conforming SQL
+   language shall not contain a ``<schema definition>`` that contains
+   ``IF NOT EXISTS``.
+
+   .. code-block:: sql
+
+      CREATE SCHEMA IF NOT EXISTS shop;
+
+V102: DROP SCHEMA
+-----------------
+
+The ``DROP SCHEMA`` of the standard always drops the schema. vsql can also skip
+it when the schema doesn't exist. ``DROP SCHEMA`` always needs ``CASCADE`` or
+``RESTRICT``, the same as in the standard.
+
+**Conformance Rules**
+
+1. Without Feature V102-01, "``DROP SCHEMA IF EXISTS``", conforming SQL
+   language shall not contain a ``<drop schema statement>`` that contains
+   ``IF EXISTS``.
+
+   .. code-block:: sql
+
+      DROP SCHEMA IF EXISTS shop RESTRICT;
+
+V103: CREATE TABLE
+------------------
+
+vsql can skip a table that already exists. A ``CREATE TABLE`` with ``AS`` (the
+``<as subquery clause>``) also has a shorter form than the standard.
+
+**Conformance Rules**
+
+1. Without Feature V103-01, "``CREATE TABLE IF NOT EXISTS``", conforming SQL
+   language shall not contain a ``<table definition>`` that contains
+   ``IF NOT EXISTS``.
+
+   .. code-block:: sql
+
+      CREATE TABLE IF NOT EXISTS products (id INT, title VARCHAR(100));
+
+   The ``AS`` form is flagged too, such as
+   ``CREATE TABLE IF NOT EXISTS u AS (SELECT x FROM t) WITH DATA``.
+
+2. Without Feature V103-02, "``CREATE TABLE AS`` with a query that isn't in
+   parentheses", conforming SQL language shall not contain an
+   ``<as subquery clause>`` that contains a ``<query expression>`` that isn't a
+   ``<table subquery>``.
+
+   .. code-block:: sql
+
+      CREATE TABLE u AS SELECT x FROM t WITH NO DATA;
+
+   ``CREATE TABLE u AS (SELECT x FROM t) WITH NO DATA`` is the same in standard
+   SQL.
+
+3. Without Feature V103-03, "``CREATE TABLE AS`` without ``WITH DATA`` or
+   ``WITH NO DATA`` (it's ``WITH DATA``)", conforming SQL language shall not
+   contain an ``<as subquery clause>`` that doesn't contain a
+   ``<with or without data>``.
+
+   .. code-block:: sql
+
+      CREATE TABLE v AS (SELECT x FROM t);
+
+   ``CREATE TABLE v AS (SELECT x FROM t) WITH DATA`` is the same in standard
+   SQL. ``CREATE TABLE v AS SELECT x FROM t`` is flagged with V103-02 and
+   V103-03.
+
+V104: DROP TABLE
+----------------
+
+The ``DROP TABLE`` of the standard always needs ``CASCADE`` or ``RESTRICT``,
+and always drops the table. ``CASCADE`` isn't flagged with V104 (it needs
+F032).
+
+**Conformance Rules**
+
+1. Without Feature V104-01, "``DROP TABLE`` without ``CASCADE`` or
+   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop table statement>`` that doesn't contain a ``<drop behavior>``.
+
+   .. code-block:: sql
+
+      DROP TABLE products;
+
+   ``DROP TABLE products RESTRICT`` is the same in standard SQL.
+
+2. Without Feature V104-02, "``DROP TABLE IF EXISTS``", conforming SQL language
+   shall not contain a ``<drop table statement>`` that contains ``IF EXISTS``.
+
+   .. code-block:: sql
+
+      DROP TABLE IF EXISTS products RESTRICT;
+
+   ``DROP TABLE IF EXISTS products`` is also flagged with V104-01.
+
+V105: ALTER TABLE
+-----------------
+
+In the standard, a ``DROP COLUMN`` or ``DROP CONSTRAINT`` of an ``ALTER TABLE``
+always needs ``CASCADE`` or ``RESTRICT``. The other actions of ``ALTER TABLE``
+aren't flagged with V105.
+
+**Conformance Rules**
+
+1. Without Feature V105-01, "``DROP COLUMN`` without ``CASCADE`` or
+   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop column definition>`` that doesn't contain a ``<drop behavior>``.
+
+   .. code-block:: sql
+
+      ALTER TABLE products DROP COLUMN price;
+
+   ``ALTER TABLE products DROP COLUMN price RESTRICT`` is the same in standard
+   SQL. ``DROP price`` (without ``COLUMN``) is flagged the same way.
+
+2. Without Feature V105-02, "``DROP CONSTRAINT`` without ``CASCADE`` or
+   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop table constraint definition>`` that doesn't contain a
+   ``<drop behavior>``.
+
+   .. code-block:: sql
+
+      ALTER TABLE products DROP CONSTRAINT positive_price;
+
+   ``ALTER TABLE products DROP CONSTRAINT positive_price RESTRICT`` is the same
+   in standard SQL.
+
+V106: CREATE SEQUENCE
+---------------------
+
+The ``CREATE SEQUENCE`` of the standard always creates the sequence. vsql can
+also skip it when the sequence already exists.
+
+**Conformance Rules**
+
+1. Without Feature V106-01, "``CREATE SEQUENCE IF NOT EXISTS``", conforming SQL
+   language shall not contain a ``<sequence generator definition>`` that
+   contains ``IF NOT EXISTS``.
+
+   .. code-block:: sql
+
+      CREATE SEQUENCE IF NOT EXISTS order_numbers;
+
+V107: DROP SEQUENCE
+-------------------
+
+The ``DROP SEQUENCE`` of the standard always needs ``CASCADE`` or ``RESTRICT``,
+and always drops the sequence.
+
+**Conformance Rules**
+
+1. Without Feature V107-01, "``DROP SEQUENCE`` without ``CASCADE`` or
+   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop sequence generator statement>`` that doesn't contain a
+   ``<drop behavior>``.
+
+   .. code-block:: sql
+
+      DROP SEQUENCE order_numbers;
+
+   ``DROP SEQUENCE order_numbers RESTRICT`` is the same in standard SQL.
+
+2. Without Feature V107-02, "``DROP SEQUENCE IF EXISTS``", conforming SQL
+   language shall not contain a ``<drop sequence generator statement>`` that
+   contains ``IF EXISTS``.
+
+   .. code-block:: sql
+
+      DROP SEQUENCE IF EXISTS order_numbers RESTRICT;
+
+   ``DROP SEQUENCE IF EXISTS order_numbers`` is also flagged with V107-01.
+
+V108: DECLARE CURSOR
+--------------------
+
+In the standard, a cursor is only in an SQL-client module or an embedded SQL
+program. vsql also has cursors in direct SQL, such as in the CLI or a
+connection of a client. vsql compiles an embedded SQL program into a module,
+so V108 to V113 aren't flagged in a module or an embedded SQL program.
+
+**Conformance Rules**
+
+1. Without Feature V108-01, "``DECLARE CURSOR`` outside of an SQL-client
+   module", conforming SQL language shall not contain a ``<declare cursor>``
+   that isn't in an ``<SQL-client module definition>`` or an
+   ``<embedded SQL host program>``.
+
+   .. code-block:: sql
+
+      DECLARE c CURSOR FOR SELECT * FROM products;
+
+V109: OPEN
+----------
+
+``OPEN`` of a cursor in direct SQL is an extension, the same as
+``DECLARE CURSOR`` (see V108).
+
+**Conformance Rules**
+
+1. Without Feature V109-01, "``OPEN`` outside of an SQL-client module",
+   conforming SQL language shall not contain an ``<open statement>`` that isn't
+   in an ``<SQL-client module definition>`` or an
+   ``<embedded SQL host program>``.
+
+   .. code-block:: sql
+
+      OPEN c;
+
+V110: FETCH
+-----------
+
+In the standard, a ``FETCH`` always puts the values of the row into targets
+with ``INTO``. In direct SQL, vsql returns the row instead. A ``FETCH`` in an
+SQL-client module or an embedded SQL program always has ``INTO``, so it isn't
+flagged with V110.
+
+**Conformance Rules**
+
+1. Without Feature V110-01, "``FETCH`` without ``INTO`` (the row is
+   returned)", conforming SQL language shall not contain a ``<fetch statement>``
+   that doesn't contain ``INTO <fetch target list>``.
+
+   .. code-block:: sql
+
+      FETCH NEXT FROM c;
+
+   ``FETCH c`` and ``FETCH FROM c`` are flagged the same way.
+
+V111: CLOSE
+-----------
+
+``CLOSE`` of a cursor in direct SQL is an extension, the same as
+``DECLARE CURSOR`` (see V108).
+
+**Conformance Rules**
+
+1. Without Feature V111-01, "``CLOSE`` outside of an SQL-client module",
+   conforming SQL language shall not contain a ``<close statement>`` that isn't
+   in an ``<SQL-client module definition>`` or an
+   ``<embedded SQL host program>``.
+
+   .. code-block:: sql
+
+      CLOSE c;
+
+V112: DELETE
+------------
+
+A ``DELETE`` with ``WHERE CURRENT OF`` uses a cursor. In direct SQL, it's an
+extension, the same as ``DECLARE CURSOR`` (see V108). A ``DELETE`` with a
+search condition isn't flagged with V112.
+
+**Conformance Rules**
+
+1. Without Feature V112-01, "``DELETE ... WHERE CURRENT OF`` outside of an
+   SQL-client module", conforming SQL language shall not contain a
+   ``<delete statement: positioned>`` that isn't in an
+   ``<SQL-client module definition>`` or an ``<embedded SQL host program>``.
+
+   .. code-block:: sql
+
+      DELETE FROM products WHERE CURRENT OF c;
+
+V113: UPDATE
+------------
+
+An ``UPDATE`` with ``WHERE CURRENT OF`` uses a cursor. In direct SQL, it's an
+extension, the same as ``DECLARE CURSOR`` (see V108). An ``UPDATE`` with a
+search condition isn't flagged with V113.
+
+**Conformance Rules**
+
+1. Without Feature V113-01, "``UPDATE ... WHERE CURRENT OF`` outside of an
+   SQL-client module", conforming SQL language shall not contain an
+   ``<update statement: positioned>`` that isn't in an
+   ``<SQL-client module definition>`` or an ``<embedded SQL host program>``.
+
+   .. code-block:: sql
+
+      UPDATE products SET price = 0 WHERE CURRENT OF c;
+
+V114: START TRANSACTION
+-----------------------
+
+``BEGIN`` is an alias of ``START TRANSACTION``. It's also flagged with T241,
+the same as ``START TRANSACTION``.
+
+**Conformance Rules**
+
+1. Without Feature V114-01, "``BEGIN`` instead of ``START TRANSACTION``",
+   conforming SQL language shall not contain a
+   ``<start transaction statement>`` that contains ``BEGIN``.
+
+   .. code-block:: sql
+
+      BEGIN;
+
+   ``START TRANSACTION`` is the same in standard SQL. ``BEGIN TRANSACTION`` and
+   ``BEGIN WORK`` are flagged the same way. A ``BEGIN`` can have transaction
+   modes, such as ``BEGIN ISOLATION LEVEL SERIALIZABLE``.
+
+V115: COMMIT
+------------
+
+``COMMIT TRANSACTION`` and ``END`` are aliases of ``COMMIT``. ``COMMIT WORK``
+is in the standard, so it isn't flagged with V115.
+
+**Conformance Rules**
+
+1. Without Feature V115-01, "``COMMIT TRANSACTION`` instead of ``COMMIT``",
+   conforming SQL language shall not contain a ``<commit statement>`` that
+   contains ``TRANSACTION``.
+
+   .. code-block:: sql
+
+      COMMIT TRANSACTION;
+
+   ``COMMIT`` is the same in standard SQL. ``COMMIT TRANSACTION`` can't have
+   ``AND CHAIN``.
+
+2. Without Feature V115-02, "``END`` instead of ``COMMIT``", conforming SQL
+   language shall not contain a ``<commit statement>`` that contains ``END``.
+
+   .. code-block:: sql
+
+      END;
+
+   ``COMMIT`` is the same in standard SQL. ``END TRANSACTION`` and ``END WORK``
+   are flagged the same way.
+
+V116: ROLLBACK
+--------------
+
+``ROLLBACK TRANSACTION`` and ``ABORT`` are aliases of ``ROLLBACK``.
+``ROLLBACK WORK`` is in the standard, so it isn't flagged with V116.
+
+**Conformance Rules**
+
+1. Without Feature V116-01, "``ROLLBACK TRANSACTION`` instead of
+   ``ROLLBACK``", conforming SQL language shall not contain a
+   ``<rollback statement>`` that contains ``TRANSACTION``.
+
+   .. code-block:: sql
+
+      ROLLBACK TRANSACTION;
+
+   ``ROLLBACK`` is the same in standard SQL. ``ROLLBACK TRANSACTION`` can't
+   have ``AND CHAIN`` or a ``<savepoint clause>``.
+
+2. Without Feature V116-02, "``ABORT`` instead of ``ROLLBACK``", conforming SQL
+   language shall not contain a ``<rollback statement>`` that contains
+   ``ABORT``.
+
+   .. code-block:: sql
+
+      ABORT;
+
+   ``ROLLBACK`` is the same in standard SQL. ``ABORT TRANSACTION`` and
+   ``ABORT WORK`` are flagged the same way.
+
+V117: PREPARE
+-------------
+
+``PREPARE`` is a statement of an SQL-client module or an embedded SQL program
+(see :doc:`sql-client-modules`). In the standard, the statement to prepare is
+in a host parameter. vsql also takes a literal. ``PREPARE`` is also flagged
+with B031.
+
+**Conformance Rules**
+
+1. Without Feature V117-01, "``PREPARE`` from a literal, rather than a host
+   parameter", conforming SQL language shall not contain a
+   ``<prepare statement>`` that contains a ``<literal>``.
+
+   .. code-block:: sql
+
+      PROCEDURE prepare_one (SQLSTATE);
+        PREPARE one FROM 'VALUES 1';
+
+   ``PREPARE one FROM :sql``, with ``:sql`` a ``CHARACTER VARYING`` host
+   parameter, is the same in standard SQL.
+
+V118: EXECUTE IMMEDIATE
+-----------------------
+
+``EXECUTE IMMEDIATE`` is a statement of an SQL-client module or an embedded SQL
+program (see :doc:`sql-client-modules`). In the standard, the statement to
+execute is in a host parameter. vsql also takes a literal. ``EXECUTE
+IMMEDIATE`` is also flagged with B031.
+
+**Conformance Rules**
+
+1. Without Feature V118-01, "``EXECUTE IMMEDIATE`` of a literal, rather than a
+   host parameter", conforming SQL language shall not contain an
+   ``<execute immediate statement>`` that contains a ``<literal>``.
+
+   .. code-block:: sql
+
+      PROCEDURE commit_now (SQLSTATE);
+        EXECUTE IMMEDIATE 'COMMIT';
+
+   ``EXECUTE IMMEDIATE :sql``, with ``:sql`` a ``CHARACTER VARYING`` host
+   parameter, is the same in standard SQL.
+
+V119: DROP VIEW
+---------------
+
+The ``DROP VIEW`` of the standard always needs ``CASCADE`` or ``RESTRICT``.
+``CASCADE`` isn't flagged with V119 (it needs F032).
+
+**Conformance Rules**
+
+1. Without Feature V119-01, "``DROP VIEW`` without ``CASCADE`` or
+   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop view statement>`` that doesn't contain a ``<drop behavior>``.
+
+   .. code-block:: sql
+
+      DROP VIEW cheap_products;
+
+   ``DROP VIEW cheap_products RESTRICT`` is the same in standard SQL.

@@ -1,4 +1,4 @@
--- # VSQL.FUNCTIONS (V006-01) has a row for each function that can be called:
+-- # VSQL.FUNCTIONS (V601-01) has a row for each function that can be called:
 -- # each overload of a built-in function, and each function that
 -- # create_function registers. It has the columns of ROUTINES. A built-in
 -- # function is described as an external function, as if CREATE FUNCTION made
@@ -87,7 +87,7 @@ SELECT specific_name, is_deterministic, sql_data_access, is_null_call FROM vsql.
 -- SPECIFIC_NAME: CONCAT_WS_1 IS_DETERMINISTIC: YES SQL_DATA_ACCESS: NO SQL IS_NULL_CALL: NO
 -- SPECIFIC_NAME: VERSION_1 IS_DETERMINISTIC: NO SQL_DATA_ACCESS: NO SQL IS_NULL_CALL: NO
 
--- # VSQL.FUNCTION_PARAMETERS (V006-02) has a row for each parameter of each
+-- # VSQL.FUNCTION_PARAMETERS (V601-02) has a row for each parameter of each
 -- # function in FUNCTIONS, with the columns of PARAMETERS. The parameters of a
 -- # function that vsql has beyond the standard have names, which aren't
 -- # reserved words.
@@ -131,7 +131,7 @@ DELETE FROM vsql.functions;
 /* flags */
 SELECT COUNT(*) FROM vsql.functions WHERE routine_name = 'GCD';
 SELECT COUNT(*) FROM vsql.function_parameters WHERE specific_name = 'GCD_1';
--- #flags V006-01
+-- #flags V601-01
 -- COL1: 9
--- #flags F391, V006-02
+-- #flags F391, V601-02
 -- COL1: 2

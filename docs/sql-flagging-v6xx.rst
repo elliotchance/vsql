@@ -1,0 +1,97 @@
+V6XX: Objects of the Database
+=============================
+
+.. contents::
+   :local:
+   :depth: 1
+
+An object in the database that isn't in the standard, such as a view of the
+``VSQL`` schema, or a change to an object of the standard, such as a new view
+of ``INFORMATION_SCHEMA``. Each ``VXXX`` is the objects of one subject, such as
+the views of ``VACUUM``. See :doc:`sql-flagging` for how the language is
+flagged.
+
+A view of the ``VSQL`` schema (see :doc:`vsql-schema`) is flagged when a
+``<table reference>`` references it, at catalog lookup. It isn't flagged when a
+statement changes it, such as a ``VACUUM`` that changes ``VSQL.LAST_VACUUM``.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Feature ID
+     - Description
+
+   * - ``V601``
+     - The views of the functions in the ``VSQL`` schema (see
+       :doc:`vsql-schema`).
+
+   * - ``V601-01``
+     - ``VSQL.FUNCTIONS``.
+
+   * - ``V601-02``
+     - ``VSQL.FUNCTION_PARAMETERS``.
+
+   * - ``V602``
+     - The views of ``VACUUM`` in the ``VSQL`` schema (see :doc:`vacuum`).
+
+   * - ``V602-01``
+     - ``VSQL.LAST_VACUUM``.
+
+   * - ``V602-02``
+     - ``VSQL.LAST_VACUUM_ANALYZE``.
+
+V601: Functions
+---------------
+
+The views of the functions that can be called, and their parameters (see
+:doc:`vsql-schema`). ``SHOW FUNCTIONS`` reads ``VSQL.FUNCTIONS``, but it's
+flagged only with V007 (see :doc:`sql-flagging-v0xx`).
+
+**Conformance Rules**
+
+1. Without Feature V601-01, "``VSQL.FUNCTIONS``", conforming SQL language shall
+   not contain a ``<table reference>`` that references the view
+   ``VSQL.FUNCTIONS``.
+
+   .. code-block:: sql
+
+      SELECT * FROM vsql.functions WHERE routine_name = 'GCD';
+
+2. Without Feature V601-02, "``VSQL.FUNCTION_PARAMETERS``", conforming SQL
+   language shall not contain a ``<table reference>`` that references the view
+   ``VSQL.FUNCTION_PARAMETERS``.
+
+   .. code-block:: sql
+
+      SELECT * FROM vsql.function_parameters WHERE specific_name = 'GCD_1';
+
+   The name ``FUNCTION_PARAMETERS`` is longer than 18 characters, so it's also
+   flagged with F391.
+
+V602: VACUUM
+------------
+
+The views of the results of the last ``VACUUM`` and ``VACUUM ANALYZE`` (see
+:doc:`vacuum`). The ``VACUUM`` statement is flagged with V004 (see
+:doc:`sql-flagging-v0xx`).
+
+**Conformance Rules**
+
+1. Without Feature V602-01, "``VSQL.LAST_VACUUM``", conforming SQL language
+   shall not contain a ``<table reference>`` that references the view
+   ``VSQL.LAST_VACUUM``.
+
+   .. code-block:: sql
+
+      SELECT * FROM vsql.last_vacuum;
+
+2. Without Feature V602-02, "``VSQL.LAST_VACUUM_ANALYZE``", conforming SQL
+   language shall not contain a ``<table reference>`` that references the view
+   ``VSQL.LAST_VACUUM_ANALYZE``.
+
+   .. code-block:: sql
+
+      SELECT * FROM vsql.last_vacuum_analyze;
+
+   The name ``LAST_VACUUM_ANALYZE`` is longer than 18 characters, so it's also
+   flagged with F391.

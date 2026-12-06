@@ -1,4 +1,4 @@
-// v015_show_storage.v contains SHOW STORAGE, which is not part of the
+// v006_show_storage.v contains SHOW STORAGE, which is not part of the
 // standard. It shows how much of the file each table and index uses.
 
 module vsql
@@ -77,8 +77,8 @@ fn (k ShowStorageKind) str() string {
 // <character string literal>. It does not use the case of the letters (like
 // ILIKE). The rows of VSQL.LAST_VACUUM_ANALYZE do not change.
 //
-// Each kind is flagged as its own extension: TABLES V015-01, INDEXES V015-02,
-// LARGE OBJECTS V015-03 and CATALOG V015-04. ALL (or no FOR) is flagged as the
+// Each kind is flagged as its own extension: TABLES V006-01, INDEXES V006-02,
+// LARGE OBJECTS V006-03 and CATALOG V006-04. ALL (or no FOR) is flagged as the
 // three kinds that it returns.
 //
 // The result is for people to read first, thus the sizes are text (a client

@@ -49,4 +49,4 @@ vsql/std_2_7_17_query_expression.v: STE 6.3: descriptive sentence has 26 words (
 vsql/v416_file_functions.v: STE 1.1: "MODIFIED" is not approved (use "CHANGED")
 
 # A column name in capitals (UTILIZATION of SHOW STORAGE) is read as a word.
-vsql/v015_show_storage.v: STE 1.1: "UTILIZATION" is not approved (use "USE")
+vsql/v006_show_storage.v: STE 1.1: "UTILIZATION" is not approved (use "USE")

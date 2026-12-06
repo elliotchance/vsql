@@ -51,7 +51,7 @@ SELECT COUNT(*), SUM(n) FROM t WHERE v >= '';
 -- COL1: 30 COL2: 2295 COL3: 1800
 -- COL1: 30 COL2: 2295
 
--- # VSQL.LAST_VACUUM (V004-02) has a row for each table, index and the large
+-- # VSQL.LAST_VACUUM (V602-01) has a row for each table, index and the large
 -- # objects of a table that had pages packed, and one for the file. A page with
 -- # only definitions isn't counted for an object, so PAGES_READ can add up to
 -- # less than the first number of the message. FULL and FREE PAGES don't pack
@@ -188,5 +188,5 @@ VACUUM VERBOSE;
 -- # Reading LAST_VACUUM is flagged.
 /* flags */
 SELECT COUNT(*) FROM vsql.last_vacuum;
--- #flags V004-02
+-- #flags V602-01
 -- COL1: 0

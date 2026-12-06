@@ -331,10 +331,10 @@ options.
 It reads every page of the schema (or catalog), so it can be slow for a large
 file. It doesn't change ``VSQL.LAST_VACUUM_ANALYZE``. ``SHOW STORAGE`` isn't a
 query, so it can't be explained. Each kind of object is flagged as its own
-extension: ``TABLES`` as ``V015-01``, ``INDEXES`` as ``V015-02``,
-``LARGE OBJECTS`` as ``V015-03`` and ``CATALOG`` as ``V015-04``. ``ALL`` (or no
+extension: ``TABLES`` as ``V006-01``, ``INDEXES`` as ``V006-02``,
+``LARGE OBJECTS`` as ``V006-03`` and ``CATALOG`` as ``V006-04``. ``ALL`` (or no
 ``FOR``) is flagged as all three kinds that it returns. ``LIKE`` is flagged as
-``V015-05`` and ``IN`` as ``V015-06``.
+``V006-05`` and ``IN`` as ``V006-06``.
 
 .. code-block:: sql
 

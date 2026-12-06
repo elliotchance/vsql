@@ -5972,7 +5972,7 @@ Returns the comment of a database object.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V501-04``), and it returns ``NULL`` (vsql has no comments).
+vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V506-01``), and it returns ``NULL`` (vsql has no comments).
 
 pg_available_wal_summaries
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -6249,7 +6249,7 @@ Returns the argument list that identifies a function, without defaults.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V501-08``), and it returns an empty string (there's no ``pg_proc`` to describe).
+vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V505-05``), and it returns an empty string (there's no ``pg_proc`` to describe).
 
 pg_get_function_result
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -6405,7 +6405,7 @@ Returns the name of a role from its oid.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V501-03``), and it returns ``vsql`` for any oid (every object is owned by the only user).
+vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V505-08``), and it returns ``vsql`` for any oid (every object is owned by the only user).
 
 pg_get_viewdef
 ^^^^^^^^^^^^^^
@@ -7157,7 +7157,7 @@ Returns a string that describes the version of the server.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V501-01``), and it returns the version string of PostgreSQL 9.3.10, for the clients that check it. ``vsql version`` on the command line prints the version of vsql.
+vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V501-02``), and it returns the version string of PostgreSQL 9.3.10, for the clients that check it. ``vsql version`` on the command line prints the version of vsql.
 
 System Administration Functions
 -------------------------------
@@ -7210,7 +7210,7 @@ Returns the value of a configuration parameter.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V501-02``), and it returns ``90310`` for any name (the ``server_version_num`` of PostgreSQL 9.3.10), for the clients that check it.
+vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V507-01``), and it returns ``90310`` for any name (the ``server_version_num`` of PostgreSQL 9.3.10), for the clients that check it.
 
 gin_clean_pending_list
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -7593,7 +7593,7 @@ Returns the disk space the indexes of a table use.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V501-07``), and it returns ``NULL`` (the size isn't known).
+vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V508-02``), and it returns ``NULL`` (the size isn't known).
 
 pg_is_in_recovery
 ^^^^^^^^^^^^^^^^^
@@ -8180,7 +8180,7 @@ Returns the disk space a table uses, without its indexes.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V501-06``), and it returns ``NULL`` (the size isn't known).
+vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V508-04``), and it returns ``NULL`` (the size isn't known).
 
 pg_tablespace_size
 ^^^^^^^^^^^^^^^^^^
@@ -8216,7 +8216,7 @@ Returns the disk space a table uses, with its indexes and TOAST data.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V501-05``), and it returns ``NULL`` (the size isn't known).
+vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V508-05``), and it returns ``NULL`` (the size isn't known).
 
 pg_try_advisory_lock
 ^^^^^^^^^^^^^^^^^^^^

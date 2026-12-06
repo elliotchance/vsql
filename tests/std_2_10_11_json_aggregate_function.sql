@@ -165,6 +165,26 @@ SELECT JSON_OBJECTAGG(k : x RETURNING JSON) FROM t;
 -- #flags T801, T812, T814
 -- COL1: {"a":1,"b":2}
 
+-- # An explicit FORMAT JSON of RETURNING JSON is flagged with T851 (10.13,
+-- # Conformance Rules, 3). So is an explicit FORMAT JSON of a JSON value
+-- # (10.12, Conformance Rules, 3).
+/* flags */
+CREATE TABLE t (k VARCHAR(10), x INT);
+INSERT INTO t VALUES ('a', 1);
+SELECT JSON_ARRAYAGG(x RETURNING JSON FORMAT JSON) FROM t;
+SELECT JSON_OBJECTAGG(k VALUE x RETURNING JSON FORMAT JSON) FROM t;
+SELECT JSON_ARRAYAGG(JSON('[1]') FORMAT JSON) FROM t;
+-- #flags
+-- msg: CREATE TABLE 1
+-- #flags
+-- msg: INSERT 1
+-- #flags T801, T811, T851
+-- COL1: [1]
+-- #flags T801, T812, T851
+-- COL1: {"a":1}
+-- #flags T801, T811, T851
+-- COL1: [[1]]
+
 -- # NULL ON NULL is the default (Syntax Rules, 4.a). With no rows, the result
 -- # is NULL (General Rules, 4.b.i). The members with the same key are kept.
 /* types */

@@ -183,10 +183,18 @@ SELECT * FROM JSON_TABLE(JSON('{"a": [1, "x"], "s": "abc"}'), 'lax $' COLUMNS (a
 -- A: [1,"x"] (JSON) T: [1,"x"] (CHARACTER VARYING(20)) W: [1,"x"] (JSON) S: abc (CHARACTER VARYING(5)) K: "abc" (CHARACTER VARYING(5))
 
 -- # FORMAT JSON of a JSON column needs Feature T851 (Conformance Rules, 10).
+-- # A JSON column without FORMAT JSON, or a character string column with
+-- # FORMAT JSON, isn't flagged with T851.
 /* flags */
 SELECT * FROM JSON_TABLE(JSON('{"a": 1}'), 'lax $' COLUMNS (a JSON FORMAT JSON)) AS t;
+SELECT * FROM JSON_TABLE(JSON('{"a": 1}'), 'lax $' COLUMNS (NESTED PATH 'lax $' COLUMNS (a JSON FORMAT JSON))) AS t;
+SELECT * FROM JSON_TABLE(JSON('{"a": 1}'), 'lax $' COLUMNS (a JSON, b VARCHAR(5) FORMAT JSON PATH 'lax $.a')) AS t;
 -- #flags T801, T821, T851
 -- A: 1
+-- #flags T801, T821, T851
+-- A: 1
+-- #flags T801, T821
+-- A: 1 B: 1
 
 -- # A formatted column is NULL ON EMPTY and NULL ON ERROR by default (Syntax
 -- # Rules, 1.f.x and 1.f.xi.2). Each can be NULL, ERROR, EMPTY ARRAY or EMPTY

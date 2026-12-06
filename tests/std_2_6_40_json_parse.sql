@@ -15,6 +15,19 @@ SELECT JSON(s), JSON(c), JSON(s || '') FROM t;
 -- msg: INSERT 1
 -- COL1: {"a":1} COL2: [true] COL3: {"a":1}
 
+-- # FORMAT JSON is implicit (Syntax Rules, 2). An explicit FORMAT JSON is
+-- # flagged with T851 (Conformance Rules, 3), also with an ENCODING.
+/* flags */
+VALUES JSON('[1]');
+VALUES JSON('[1]' FORMAT JSON);
+VALUES JSON(X'7B7D' FORMAT JSON ENCODING UTF8);
+-- #flags F641, F661, T801
+-- COL1: [1]
+-- #flags F641, F661, T801, T851
+-- COL1: [1]
+-- #flags F641, F661, T021, T801, T851
+-- COL1: {}
+
 -- # The text must be a character string.
 VALUES JSON(123);
 -- error 42804: data type mismatch in JSON: expected character string or binary string but got INTEGER

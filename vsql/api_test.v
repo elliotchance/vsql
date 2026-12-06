@@ -583,7 +583,7 @@ fn test_prepared_stmt_dynamic_parameters() {
 
 	// When vsql compiles a dynamic parameter to find its type, it does not use
 	// the value. If it used the value, the value is the null value.
-	assert parameter_result('', new_type('INTEGER', 0, 0)).run(mut db, Row{}, map[string]Value{})!.is_null
+	assert parameter_result('', new_type('INTEGER', 0, 0)).eval(mut db, Row{}, map[string]Value{})!.is_null
 
 	// A statement that does not return rows has no columns.
 	mut create := db.prepare('CREATE TABLE t (x INT)')!

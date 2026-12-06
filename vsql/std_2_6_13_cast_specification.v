@@ -20,7 +20,7 @@ fn (e CastOperand) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e CastOperand) compile(mut c Compiler) !CompileResult {
+fn (e CastOperand) compile(mut c Compiler) !BoundExpr {
 	match e {
 		ValueExpression, NullSpecification {
 			return e.compile(mut c)!
@@ -53,7 +53,7 @@ fn (e CastSpecification) pstr(params map[string]Value) string {
 	return 'CAST(${e.expr.pstr(params)} AS ${e.target})'
 }
 
-fn (e CastSpecification) compile(mut c Compiler) !CompileResult {
+fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	check_data_type(e.target)!
 
 	if template := e.template {
@@ -63,13 +63,10 @@ fn (e CastSpecification) compile(mut c Compiler) !CompileResult {
 	// CAST(NULL AS T) is the null value of type T (General Rule 2). The NULL has
 	// no type of its own to cast from.
 	if e.expr is NullSpecification {
-		return CompileResult{
-			run:          fn [e] (mut conn Connection, data Row, params map[string]Value) !Value {
-				return Value{
-					typ:     e.target
-					is_null: true
-				}
-			}
+		return BoundExpr{
+			eval_fn:      eval_cast_null
+			op:           'CAST NULL'
+			data:         e.target
 			typ:          e.target
 			contains_agg: false
 		}
@@ -102,17 +99,32 @@ fn (e CastSpecification) compile(mut c Compiler) !CompileResult {
 		c.check_deterministic('CAST from ${from} to ${e.target}')!
 	}
 
-	return CompileResult{
-		run:          fn [e, compiled_expr] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled_expr.run(mut conn, data, params)!
+	// A CAST to a string can add a warning, so it has no op.
+	op := if e.target.typ.is_string() { '' } else { 'CAST AS ${e.target}' }
 
-			return cast_specification(mut conn, value, e.target)
-		}
+	return BoundExpr{
+		eval_fn:      eval_cast
+		op:           op
+		args:         [compiled_expr]
+		data:         e.target
 		typ:          e.target
 		contains_agg: compiled_expr.contains_agg
 		// A CAST to a string is not constant (see fold).
 		constant:     compiled_expr.constant && !e.target.typ.is_string()
 	}.fold()
+}
+
+fn eval_cast_null(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return Value{
+		typ:     e.data as Type
+		is_null: true
+	}
+}
+
+fn eval_cast(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	value := e.args[0].eval(mut conn, data, params)!
+
+	return cast_specification(mut conn, value, e.data as Type)
 }
 
 // compile_template compiles a CAST with a <cast template> (FORMAT). It can cast
@@ -123,7 +135,7 @@ fn (e CastSpecification) compile(mut c Compiler) !CompileResult {
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.e.i.1, 12.e.i.1, 14.a.i, 16.a.i, 17.a.i, 18.a.i and 19.a.i
-fn (e CastSpecification) compile_template(mut c Compiler, template DatetimeTemplate) !CompileResult {
+fn (e CastSpecification) compile_template(mut c Compiler, template DatetimeTemplate) !BoundExpr {
 	if e.expr is NullSpecification {
 		return sqlstate_42601('NULL cannot be cast with a FORMAT')
 	}
@@ -149,26 +161,37 @@ fn (e CastSpecification) compile_template(mut c Compiler, template DatetimeTempl
 		return sqlstate_42601('CAST from ${from} to ${to} cannot have a FORMAT')
 	}
 
-	return CompileResult{
-		run:          fn [e, compiled_expr, template] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled_expr.run(mut conn, data, params)!
-			if value.is_null {
-				return Value{
-					typ:     e.target
-					is_null: true
-				}
-			}
-
-			if e.target.uses_time() {
-				return template.parse_datetime(mut conn, value.string_value(), e.target)!
-			}
-
-			return formatted_character_value(template.format_datetime(value.time_value()),
-				e.target)!
-		}
+	return BoundExpr{
+		eval_fn:      eval_cast_template
+		args:         [compiled_expr]
+		data:         CastTemplateData{template, e.target}
 		typ:          e.target
 		contains_agg: compiled_expr.contains_agg
 	}
+}
+
+// CastTemplateData is the BoundData of a CAST with a FORMAT.
+struct CastTemplateData {
+	template DatetimeTemplate
+	target   Type
+}
+
+fn eval_cast_template(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as CastTemplateData
+	value := e.args[0].eval(mut conn, data, params)!
+	if value.is_null {
+		return Value{
+			typ:     d.target
+			is_null: true
+		}
+	}
+
+	if d.target.uses_time() {
+		return d.template.parse_datetime(mut conn, value.string_value(), d.target)!
+	}
+
+	return formatted_character_value(d.template.format_datetime(value.time_value()),
+		d.target)!
 }
 
 // formatted_character_value is the formatted string s as the character string

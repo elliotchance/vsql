@@ -55,12 +55,12 @@ fn register_make_interval_funcs(mut conn Connection) ! {
 // interval if the arguments give only years or months. If not, it is a
 // day-time interval to the smallest unit that the arguments give. An argument
 // that is a constant 0 or NULL does not give a unit.
-fn make_interval_type(mut c Compiler, args []CompileResult) !Type {
+fn make_interval_type(mut c Compiler, args []BoundExpr) !Type {
 	mut year_month, mut day_time := false, false
 	mut end := IntervalField.second
 	for i, arg in args {
 		if arg.constant {
-			value := arg.run(mut c.conn, Row{}, c.params)!
+			value := arg.eval(mut c.conn, Row{}, c.params)!
 			if value.is_null || value.as_numeric()!.is_zero() {
 				continue
 			}

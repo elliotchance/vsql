@@ -3,7 +3,7 @@ module vsql
 // The concept is in ISO/IEC 9075-1:2023, 4.9.2, Determinism and constraints.
 
 // A Compiler compiles the expressions of a statement into functions that
-// calculate their values for a row (see CompileResult). Its fields are the
+// calculate their values for a row (see BoundExpr). Its fields are the
 // state of the part of the statement that it compiles now.
 struct Compiler {
 	tables map[string]&Table
@@ -31,7 +31,7 @@ mut:
 	// aggregates are all of the aggregate functions of the expression that it
 	// compiles (such as the two in "MIN(x) * AVG(x)"). vsql calculates them for
 	// each group before it calculates the expression.
-	aggregates []AggregateFunction
+	aggregates []GroupAggregate
 	// next_value_not_allowed is the clause that it compiles (such as "WHERE"),
 	// when that clause cannot contain a NEXT VALUE FOR.
 	//
@@ -39,7 +39,7 @@ mut:
 	next_value_not_allowed string
 	// case_operands are the fields of the case operand of each simple CASE
 	// that it compiles now (the innermost is last), see CaseOperand.
-	case_operands [][]CompileResult
+	case_operands [][]BoundExpr
 	// grouping_columns is set while it compiles the select list of a grouped
 	// query. A column reference must then be one of these columns, unless it
 	// is in the argument of an aggregate function (in_aggregate).
@@ -247,7 +247,7 @@ fn is_nondeterministic_type(t Type) bool {
 // these forms, vsql compiles it the same as all other comparands.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7.c.ii
-fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !CompileResult {
+fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !BoundExpr {
 	mut y := e.pstr(c.params)
 	mut z := ?Term(none)
 	if e is CommonValueExpression {
@@ -297,7 +297,7 @@ fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !Compi
 // IN), and not an ordering operation (such as <).
 //
 // null_parameter is true when a side is a dynamic parameter with the value
-// NULL (see CompileResult). vsql can compare it with all types, as before when
+// NULL (see BoundExpr). vsql can compare it with all types, as before when
 // it checked each pair of values. Thus, vsql can still describe a prepared
 // statement with a NULL for each parameter that has no known type yet.
 //
@@ -351,12 +351,40 @@ fn (c Compiler) check_time_zone_comparison(left Type, right Type) ! {
 	}
 }
 
-type CompiledFn = fn (mut conn Connection, data Row, params map[string]Value) !Value
+// EvalFn calculates the value of the expression e for a row (data). It is a
+// plain function, not a closure: its operands are e.args, and all other things
+// that it needs are in e.data. Thus, vsql does not allocate a closure for each
+// part of each expression, and two expressions can be compared (see
+// same_expr).
+type EvalFn = fn (mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value
 
-struct CompileResult {
-	run          CompiledFn @[required]
-	typ          Type       @[required]
-	contains_agg bool       @[required]
+// BoundData is the data that an EvalFn needs, other than the operands. Each
+// kind of expression has its own type of data, such as the operator of a
+// comparison. vsql gets it with "e.data as T".
+interface BoundData {}
+
+// NoData is the BoundData of an expression that needs only its operands.
+struct NoData {}
+
+// A BoundExpr is a compiled (bound) expression. vsql resolved its names and
+// calculated its type when it compiled it. It is a tree: args are the operands
+// (such as the two sides of "a + b"), and eval_fn calculates the value from
+// them.
+struct BoundExpr {
+	// eval_fn calculates the value (see EvalFn). It is nil only for an
+	// expression that vsql compiles to find its type, and never evaluates.
+	eval_fn EvalFn = unsafe { nil }
+	// op names the operation and the parts of it that are not operands (such
+	// as "<" or "CAST AS INTEGER"). Two expressions with the same op and the
+	// same args always have the same value for the same row (see same_expr).
+	// It is empty for an operation that can have a different value each time
+	// (such as RANDOM()).
+	op   string
+	args []BoundExpr
+	data BoundData = NoData{}
+	typ  Type @[required]
+	// contains_agg is true when the expression has an aggregate function.
+	contains_agg bool @[required]
 	// null_parameter is true for a dynamic parameter with the value NULL. Its
 	// type is the type of that value. That is not always the type that the
 	// expression uses it as (see check_comparison).
@@ -364,7 +392,7 @@ struct CompileResult {
 	// untyped_parameter is the name of the dynamic parameter (such as "?1")
 	// that the expression is. It is set when vsql compiles the expression to
 	// find its type, and that type is not known yet (see describe_parameters).
-	// A dynamic parameter in parentheses has the same CompileResult, so it is
+	// A dynamic parameter in parentheses has the same BoundExpr, so it is
 	// also the dynamic parameter.
 	untyped_parameter string
 	// constant is set when the expression always has the same value for a
@@ -378,17 +406,75 @@ struct CompileResult {
 	is_error bool
 }
 
-fn (c CompileResult) with_agg(contains_agg bool) CompileResult {
-	return CompileResult{
-		run:               c.run
-		typ:               c.typ
-		contains_agg:      contains_agg
-		constant:          c.constant
-		null_parameter:    c.null_parameter
-		untyped_parameter: c.untyped_parameter
-		is_error:          c.is_error
+// eval calculates the value of the expression for a row (data).
+@[inline]
+fn (e &BoundExpr) eval(mut conn Connection, data Row, params map[string]Value) !Value {
+	return e.eval_fn(mut conn, e, data, params)
+}
+
+// bound_expr returns an expression (see BoundExpr) of the operation op, with
+// the operands args. It has an aggregate function when an operand has one.
+fn bound_expr(op string, typ Type, args []BoundExpr, data BoundData, eval_fn EvalFn) BoundExpr {
+	return BoundExpr{
+		eval_fn:      eval_fn
+		op:           op
+		args:         args
+		data:         data
+		typ:          typ
+		contains_agg: args.any(it.contains_agg)
 	}
 }
+
+// same_expr is true when a and b always have the same value for the same row.
+// Then they are the same operation (see BoundExpr.op) on the same operands.
+// It is false when vsql does not know, such as for RANDOM(). A
+// folded expression (see fold) is the same as the expression that it folds.
+fn same_expr(a BoundExpr, b BoundExpr) bool {
+	if a.op == fold_op && a.args.len == 1 {
+		return same_expr(a.args[0], b)
+	}
+	if b.op == fold_op && b.args.len == 1 {
+		return same_expr(a, b.args[0])
+	}
+	if a.op == '' || a.op != b.op || a.args.len != b.args.len || a.typ != b.typ {
+		return false
+	}
+	for i in 0 .. a.args.len {
+		if !same_expr(a.args[i], b.args[i]) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// key is a text that is the same for two expressions only when same_expr is
+// true for them. It is none when vsql cannot compare the expression (see
+// BoundExpr.op).
+fn (e BoundExpr) key() ?string {
+	if e.op == fold_op && e.args.len == 1 {
+		return e.args[0].key()
+	}
+	if e.op == '' {
+		return none
+	}
+
+	mut args := []string{cap: e.args.len}
+	for arg in e.args {
+		args << arg.key()?
+	}
+
+	return '${e.op} ${e.typ}(${args.join(', ')})'
+}
+
+fn (c BoundExpr) with_agg(contains_agg bool) BoundExpr {
+	return BoundExpr{
+		...c
+		contains_agg: contains_agg
+	}
+}
+
+const fold_op = 'FOLD'
 
 // FoldedValue is the value of a constant expression, after vsql calculated
 // it one time (see fold).
@@ -407,28 +493,31 @@ mut:
 // An expression that can add a warning (such as a CAST that truncates a
 // string) must not be constant. If it is, vsql adds the warning only one
 // time.
-fn (c CompileResult) fold() CompileResult {
+fn (c BoundExpr) fold() BoundExpr {
 	if !c.constant {
 		return c
 	}
 
-	run := c.run
-	mut folded := &FoldedValue{}
-	return CompileResult{
-		run:               fn [run, mut folded] (mut conn Connection, data Row, params map[string]Value) !Value {
-			if value := folded.value {
-				return value
-			}
-
-			value := run(mut conn, data, params)!
-			folded.value = value
-			return value
-		}
+	return BoundExpr{
+		eval_fn:           eval_folded
+		op:                fold_op
+		args:              [c]
+		data:              &FoldedValue{}
 		typ:               c.typ
 		contains_agg:      c.contains_agg
 		constant:          true
 		null_parameter:    c.null_parameter
 		untyped_parameter: c.untyped_parameter
-		is_error:          c.is_error
 	}
+}
+
+fn eval_folded(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	mut folded := e.data as &FoldedValue
+	if value := folded.value {
+		return value
+	}
+
+	value := e.args[0].eval(mut conn, data, params)!
+	folded.value = value
+	return value
 }

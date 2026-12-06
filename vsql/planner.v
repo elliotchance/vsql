@@ -1839,7 +1839,7 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 	mut new_rows := []Row{cap: rows.len}
 	// vsql compiles each expression for the first row, and then keeps it for
 	// the rows after it.
-	mut compiled := []CompileResult{cap: o.exprs.len}
+	mut compiled := []BoundExpr{cap: o.exprs.len}
 
 	// All of the rows have the same keys. An expression with the same id as an
 	// expression before it replaces its value (slots is the position of each
@@ -1866,7 +1866,7 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 		}
 		mut values := []Value{len: keys.len}
 		for i, result in compiled {
-			values[slots[i]] = result.run(mut o.conn, row, o.params)!
+			values[slots[i]] = result.eval(mut o.conn, row, o.params)!
 		}
 
 		// The new row keeps the id of the row, so that a positioned DELETE or

@@ -7,7 +7,7 @@ module vsql
 // never a constant (see fold), and has its own compile.
 //
 // It never has a value. Thus, like an untyped NULL, it has the type of the
-// other results of a CASE or COALESCE (see CompileResult.is_error). If it is
+// other results of a CASE or COALESCE (see BoundExpr.is_error). If it is
 // the value of a column, it has the type of the column. In other locations, it
 // is a CHARACTER VARYING.
 //
@@ -31,7 +31,7 @@ fn register_error_funcs(mut conn Connection) ! {
 	})!
 }
 
-fn compile_error(mut c Compiler, e RoutineInvocation) !CompileResult {
+fn compile_error(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	if e.args.len != 1 {
 		return sqlstate_42883('ERROR has ${e.args.len} ${pluralize(e.args.len, 'argument')} but needs 1 argument')
 	}
@@ -51,22 +51,27 @@ fn compile_error(mut c Compiler, e RoutineInvocation) !CompileResult {
 	null_type := c.null_type or { Type{.is_varchar, 0, 0, false, false} }
 	typ := Type{null_type.typ, null_type.size, null_type.scale, false, false}
 
-	return CompileResult{
-		run:          fn [message, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := message.run(mut conn, data, params)!
-
-			// It does not fail when vsql only checks the expression, such as
-			// for an UPDATE that matched no rows.
-			if conn.dry_run {
-				return new_null_value(typ.typ).with_type(typ)
-			}
-
-			return func_error(FunctionContext{ conn: conn }, [value])
-		}
+	return BoundExpr{
+		eval_fn:      eval_error
+		args:         [message]
+		data:         typ
 		typ:          typ
 		contains_agg: message.contains_agg
 		is_error:     true
 	}
+}
+
+fn eval_error(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	value := e.args[0].eval(mut conn, data, params)!
+
+	// It does not fail when vsql only checks the expression, such as
+	// for an UPDATE that matched no rows.
+	if conn.dry_run {
+		typ := e.data as Type
+		return new_null_value(typ.typ).with_type(typ)
+	}
+
+	return func_error(FunctionContext{ conn: conn }, [value])
 }
 
 // func_error always fails. ERROR(NULL) has the name of the condition as its

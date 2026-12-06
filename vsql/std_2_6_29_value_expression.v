@@ -14,7 +14,7 @@ fn (e ValueExpression) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e ValueExpression) compile(mut c Compiler) !CompileResult {
+fn (e ValueExpression) compile(mut c Compiler) !BoundExpr {
 	match e {
 		CommonValueExpression, BooleanValueExpression {
 			return e.compile(mut c)!
@@ -32,7 +32,7 @@ fn (e CommonValueExpression) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e CommonValueExpression) compile(mut c Compiler) !CompileResult {
+fn (e CommonValueExpression) compile(mut c Compiler) !BoundExpr {
 	match e {
 		NumericValueExpression, CharacterValueExpression, DatetimePrimary {
 			return e.compile(mut c)!

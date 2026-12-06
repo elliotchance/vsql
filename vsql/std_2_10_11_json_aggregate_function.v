@@ -28,7 +28,7 @@ fn (e JsonObjectAggregate) pstr(params map[string]Value) string {
 // the columns of a grouped query (see ListaggSetFunction.compile).
 //
 // ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Syntax Rules, 4.a and 4.d
-fn (e JsonObjectAggregate) compile(mut c Compiler) !CompileResult {
+fn (e JsonObjectAggregate) compile(mut c Compiler) !BoundExpr {
 	in_aggregate := c.in_aggregate
 	aggregated_columns := c.aggregated_columns
 	c.in_aggregate = true
@@ -46,7 +46,7 @@ fn (e JsonObjectAggregate) compile(mut c Compiler) !CompileResult {
 	to := c.json_constructor_type(e.returning, [value])!
 	compile_filter(mut c, e.filter, name)!
 
-	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate)!
+	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, name)!
 }
 
 // eval is the result of JSON_OBJECTAGG for the rows of a group, after its
@@ -76,12 +76,12 @@ fn (e JsonObjectAggregate) eval(mut c Compiler, rows []Row) !Value {
 	mut members := []JsonbMember{cap: rows.len}
 	mut keys := map[string]bool{}
 	for row in rows {
-		k := key.run(mut c.conn, row, c.params)!
+		k := key.eval(mut c.conn, row, c.params)!
 		if k.is_null {
 			return sqlstate_22004('key of a JSON object member')
 		}
 		check_unique_json_key(mut keys, unique, k.string_value())!
-		v := value.value.run(mut c.conn, row, c.params)!
+		v := value.value.eval(mut c.conn, row, c.params)!
 		item := json_constructor_item(mut c.conn, v, value.format, value.encoding, unique)!
 		if null_on_null || item[0] != jsonb_null {
 			members << JsonbMember{k.string_value(), item}
@@ -143,7 +143,7 @@ fn (e JsonArrayAggregate) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 1.e
 // ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Syntax Rules, 5.a and 5.b
-fn (e JsonArrayAggregate) compile(mut c Compiler) !CompileResult {
+fn (e JsonArrayAggregate) compile(mut c Compiler) !BoundExpr {
 	in_aggregate := c.in_aggregate
 	aggregated_columns := c.aggregated_columns
 	c.in_aggregate = true
@@ -156,7 +156,7 @@ fn (e JsonArrayAggregate) compile(mut c Compiler) !CompileResult {
 	name := e.pstr(c.params)
 	value := e.value.compile(mut c, 'in JSON_ARRAYAGG')!
 	mut contains_agg := value.value.contains_agg
-	mut keys := []CompileResult{}
+	mut keys := []BoundExpr{}
 	for spec in e.order {
 		key := spec.expr.compile(mut c)!
 		keys << key
@@ -171,7 +171,7 @@ fn (e JsonArrayAggregate) compile(mut c Compiler) !CompileResult {
 	to := c.json_constructor_type(e.returning, [value])!
 	compile_filter(mut c, e.filter, name)!
 
-	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate)!
+	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, name)!
 }
 
 // eval is the result of JSON_ARRAYAGG for the rows of a group, after its
@@ -209,7 +209,7 @@ fn (e JsonArrayAggregate) eval(mut c Compiler, rows []Row) !Value {
 	null_on_null := e.null_clause == .null_on_null
 	mut items := [][]u8{cap: sorted.len}
 	for row in sorted {
-		v := value.value.run(mut c.conn, row, c.params)!
+		v := value.value.eval(mut c.conn, row, c.params)!
 		item := json_constructor_item(mut c.conn, v, value.format, value.encoding, false)!
 		if null_on_null || item[0] != jsonb_null {
 			items << item

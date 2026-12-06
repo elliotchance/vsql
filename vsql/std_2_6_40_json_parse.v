@@ -63,7 +63,7 @@ fn (mut p Parser) json_key_uniqueness_constraint(feature string) !JsonUniqueness
 //
 // ISO/IEC 9075-2:2023, 6.40, <JSON parse>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 8
-fn (e JsonParse) compile(mut c Compiler) !CompileResult {
+fn (e JsonParse) compile(mut c Compiler) !BoundExpr {
 	unique := e.uniqueness == .with_unique
 	compiled := c.with_type(e.e.compile(mut c)!, Type{
 		typ:  .is_varchar
@@ -84,22 +84,33 @@ fn (e JsonParse) compile(mut c Compiler) !CompileResult {
 	// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.w
 	c.check_deterministic('JSON')!
 
-	return CompileResult{
-		run:          fn [compiled, encoding, unique] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled.run(mut conn, data, params)!
-
-			// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 2
-			if value.is_null {
-				return new_null_value(.is_json)
-			}
-
-			// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 3
-			return new_json_value(parse_json_text_with(json_text_of(value, encoding)!, unique)!)
-		}
-		typ:          Type{.is_json, 0, 0, false, false}
-		contains_agg: compiled.contains_agg
-		constant:     compiled.constant
+	// JSON is possibly not deterministic, so op is empty.
+	return BoundExpr{
+		...bound_expr('', Type{.is_json, 0, 0, false, false}, [compiled],
+			JsonParseData{encoding, unique},
+			eval_json_parse)
+		constant: compiled.constant
 	}.fold()
+}
+
+fn eval_json_parse(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	value := e.args[0].eval(mut conn, data, params)!
+
+	// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 2
+	if value.is_null {
+		return new_null_value(.is_json)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 3
+	d := e.data as JsonParseData
+	return new_json_value(parse_json_text_with(json_text_of(value, d.encoding)!, d.unique)!)
+}
+
+// JsonParseData is the BoundData of JSON: the ENCODING of a binary string, and
+// unique for WITH UNIQUE KEYS.
+struct JsonParseData {
+	encoding JsonEncoding
+	unique   bool
 }
 
 // json_parse is a <JSON parse>. FORMAT JSON is implicit, and an explicit

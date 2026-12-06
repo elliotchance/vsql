@@ -31,7 +31,7 @@ fn (e BetweenPredicate) pstr(params map[string]Value) string {
 // row. X, Y and Z can also be rows of the same degree.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7.c.iv
-fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !CompileResult {
+fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !BoundExpr {
 	untyped_expr := e.expr.compile_fields(mut c)!
 	untyped_left := e.left.compile_fields(mut c)!
 	untyped_right := if retrospective && !e.not && !e.symmetric
@@ -56,40 +56,53 @@ fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !Com
 		}
 	}
 
-	return CompileResult{
-		run:          fn [e, compiled_expr, compiled_left, compiled_right] (mut conn Connection, data Row, params map[string]Value) !Value {
-			expr := run_fields(mut conn, compiled_expr, data, params)!
-			left := run_fields(mut conn, compiled_left, data, params)!
-			right := run_fields(mut conn, compiled_right, data, params)!
+	// The args are the fields of X, then Y, then Z (they have the same
+	// degree).
+	mut args := compiled_expr.clone()
+	args << compiled_left
+	args << compiled_right
+	not := if e.not { 'NOT ' } else { '' }
+	symmetric := if e.symmetric { 'SYMMETRIC ' } else { '' }
+	return bound_expr('${not}BETWEEN ${symmetric}', new_type('BOOLEAN', 0, 0), args,
+		BetweenData{e.not, e.symmetric}, eval_between)
+}
 
-			// ISO/IEC 9075-2:2023, 8.3, <between predicate>, Syntax Rules, 4
-			// and 6 (ASYMMETRIC is implicit, Syntax Rules, 1):
-			//
-			//   X BETWEEN ASYMMETRIC Y AND Z is X >= Y AND X <= Z
-			//   X BETWEEN SYMMETRIC Y AND Z is
-			//     (X BETWEEN ASYMMETRIC Y AND Z) OR (X BETWEEN ASYMMETRIC Z AND Y)
-			//
-			// With three-valued logic, a NULL bound does not always make the
-			// result UNKNOWN. For example, 5 BETWEEN NULL AND 2 is FALSE.
-			mut result := between_asymmetric(compare_rows(conn, expr, left)!, compare_rows(conn,
-				expr, right)!)
-			if e.symmetric {
-				result = truth_or(result, between_asymmetric(compare_rows(conn, expr,
-					right)!, compare_rows(conn, expr, left)!))
-			}
+// BetweenData is the BoundData of a BETWEEN.
+struct BetweenData {
+	not       bool
+	symmetric bool
+}
 
-			// ISO/IEC 9075-2:2023, 8.3, <between predicate>, Syntax Rules, 3
-			// and 5: X NOT BETWEEN ... is NOT (X BETWEEN ...).
-			if e.not {
-				result = truth_not(result)
-			}
+fn eval_between(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as BetweenData
+	n := e.args.len / 3
+	expr := run_fields(mut conn, e.args[..n], data, params)!
+	left := run_fields(mut conn, e.args[n..2 * n], data, params)!
+	right := run_fields(mut conn, e.args[2 * n..], data, params)!
 
-			return result.value()
-		}
-		typ:          new_type('BOOLEAN', 0, 0)
-		contains_agg: compiled_expr.any(it.contains_agg) || compiled_left.any(it.contains_agg)
-			|| compiled_right.any(it.contains_agg)
+	// ISO/IEC 9075-2:2023, 8.3, <between predicate>, Syntax Rules, 4
+	// and 6 (ASYMMETRIC is implicit, Syntax Rules, 1):
+	//
+	//   X BETWEEN ASYMMETRIC Y AND Z is X >= Y AND X <= Z
+	//   X BETWEEN SYMMETRIC Y AND Z is
+	//     (X BETWEEN ASYMMETRIC Y AND Z) OR (X BETWEEN ASYMMETRIC Z AND Y)
+	//
+	// With three-valued logic, a NULL bound does not always make the
+	// result UNKNOWN. For example, 5 BETWEEN NULL AND 2 is FALSE.
+	mut result := between_asymmetric(compare_rows(conn, expr, left)!, compare_rows(conn,
+		expr, right)!)
+	if d.symmetric {
+		result = truth_or(result, between_asymmetric(compare_rows(conn, expr,
+			right)!, compare_rows(conn, expr, left)!))
 	}
+
+	// ISO/IEC 9075-2:2023, 8.3, <between predicate>, Syntax Rules, 3
+	// and 5: X NOT BETWEEN ... is NOT (X BETWEEN ...).
+	if d.not {
+		result = truth_not(result)
+	}
+
+	return result.value()
 }
 
 // Truth is a value of three-valued logic. Unknown is the same as the null value

@@ -14,7 +14,7 @@ fn (e NextValueExpression) pstr(_ map[string]Value) string {
 	return 'NEXT VALUE FOR ${e.name}'
 }
 
-fn (e NextValueExpression) compile(mut c Compiler) !CompileResult {
+fn (e NextValueExpression) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
 	if c.distinct {
 		return sqlstate_42601('NEXT VALUE FOR cannot be used in SELECT DISTINCT')
@@ -53,33 +53,48 @@ fn (e NextValueExpression) compile(mut c Compiler) !CompileResult {
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 3
 	typ := catalog.storage.sequence(name)!.typ
 
-	return CompileResult{
-		run:          fn [name, mut catalog, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			// Multiple NEXT VALUE FOR the same sequence in the same row must return
-			// the same value.
-			key := name.id()
-			if value := data.data.get(sequence_value_key(key)) {
-				return sequence_value(mut conn, value.as_int(), typ)
-			}
-			if next := conn.row_sequence_values[key] {
-				return sequence_value(mut conn, next, typ)
-			}
-
-			if conn.dry_run {
-				sequence := catalog.storage.sequence(name)!
-				return sequence_value(mut conn, sequence.current_value, typ)
-			}
-
-			next := catalog.storage.sequence_next_value(name)!
-			conn.row_sequence_values[key] = next
-			conn.sequence_currvals[key] = next
-			conn.lastval = next
-
-			return sequence_value(mut conn, next, typ)
-		}
+	// NEXT VALUE FOR has no op, because each row has a new value.
+	return BoundExpr{
+		eval_fn:      eval_next_value
+		data:         &NextValueData{name, typ, catalog}
 		typ:          typ
 		contains_agg: false
 	}
+}
+
+// NextValueData is the sequence of a NEXT VALUE FOR. It is on the heap
+// because vsql changes the catalog through it.
+@[heap]
+struct NextValueData {
+	name Identifier
+	typ  Type
+mut:
+	catalog &CatalogConnection
+}
+
+fn eval_next_value(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	mut d := e.data as &NextValueData
+	// Multiple NEXT VALUE FOR the same sequence in the same row must return
+	// the same value.
+	key := d.name.id()
+	if value := data.data.get(sequence_value_key(key)) {
+		return sequence_value(mut conn, value.as_int(), d.typ)
+	}
+	if next := conn.row_sequence_values[key] {
+		return sequence_value(mut conn, next, d.typ)
+	}
+
+	if conn.dry_run {
+		sequence := d.catalog.storage.sequence(d.name)!
+		return sequence_value(mut conn, sequence.current_value, d.typ)
+	}
+
+	next := d.catalog.storage.sequence_next_value(d.name)!
+	conn.row_sequence_values[key] = next
+	conn.sequence_currvals[key] = next
+	conn.lastval = next
+
+	return sequence_value(mut conn, next, d.typ)
 }
 
 // sequence_value is a value of a sequence with the data type typ, which is
@@ -138,7 +153,7 @@ fn (mut o SequenceValuesOperation) execute(rows []Row) ![]Row {
 	mut new_rows := []Row{cap: rows.len}
 	// Each expression is compiled on the first row, then kept for the rows
 	// after it.
-	mut compiled := []CompileResult{cap: o.exprs.len}
+	mut compiled := []BoundExpr{cap: o.exprs.len}
 
 	for row in rows {
 		o.conn.begin_row()
@@ -148,7 +163,7 @@ fn (mut o SequenceValuesOperation) execute(rows []Row) ![]Row {
 			}
 		}
 		for result in compiled {
-			result.run(mut o.conn, row, o.params)!
+			result.eval(mut o.conn, row, o.params)!
 		}
 
 		mut data := row.data.clone()

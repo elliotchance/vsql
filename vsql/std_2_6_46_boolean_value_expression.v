@@ -20,7 +20,7 @@ fn (e BooleanPrimary) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e BooleanPrimary) compile(mut c Compiler) !CompileResult {
+fn (e BooleanPrimary) compile(mut c Compiler) !BoundExpr {
 	match e {
 		Predicate, BooleanPredicand {
 			return e.compile(mut c)!
@@ -39,7 +39,7 @@ fn (e BooleanPredicand) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e BooleanPredicand) compile(mut c Compiler) !CompileResult {
+fn (e BooleanPredicand) compile(mut c Compiler) !BoundExpr {
 	match e {
 		BooleanValueExpression {
 			return e.compile(mut c)!
@@ -75,53 +75,52 @@ fn (e BooleanValueExpression) pstr(params map[string]Value) string {
 // is not a boolean.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 3
-fn check_boolean_operand(op string, operand CompileResult) ! {
+fn check_boolean_operand(op string, operand BoundExpr) ! {
 	if operand.typ.typ != .is_boolean {
 		return sqlstate_42804('in ${op}', 'BOOLEAN', operand.typ.str())
 	}
 }
 
-fn (e BooleanValueExpression) compile(mut c Compiler) !CompileResult {
+fn (e BooleanValueExpression) compile(mut c Compiler) !BoundExpr {
 	if expr := e.expr {
 		compiled_a := c.with_boolean_type(expr.compile(mut c)!)
 		compiled_b := c.with_boolean_type(e.term.compile(mut c)!)
 		check_boolean_operand('OR', compiled_a)!
 		check_boolean_operand('OR', compiled_b)!
 
-		return CompileResult{
-			run:          fn [compiled_a, compiled_b] (mut conn Connection, data Row, params map[string]Value) !Value {
-				// When the left side is TRUE, vsql does not evaluate the right
-				// side, so the right side cannot cause an error (such as ERROR,
-				// V414-01). The standard lets each implementation decide if it
-				// evaluates the right side.
-				//
-				// ISO/IEC 9075-1:2023, 6.3.3.3, Rule evaluation order
-				a := compiled_a.run(mut conn, data, params)!
-				if a.is_true() {
-					return new_boolean_value(true)
-				}
-				b := compiled_b.run(mut conn, data, params)!
-
-				// The truth table for OR (Table 14).
-				//
-				// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, General Rules, 3
-
-				if a.is_null {
-					if b.is_true() {
-						return new_boolean_value(true)
-					}
-
-					return new_unknown_value()
-				}
-
-				return b
-			}
-			typ:          new_type('BOOLEAN', 0, 0)
-			contains_agg: compiled_a.contains_agg || compiled_b.contains_agg
-		}
+		return bound_expr('OR', new_type('BOOLEAN', 0, 0), [compiled_a, compiled_b], NoData{},
+			eval_or)
 	}
 
 	return e.term.compile(mut c)!
+}
+
+fn eval_or(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	// When the left side is TRUE, vsql does not evaluate the right
+	// side, so the right side cannot cause an error (such as ERROR,
+	// V414-01). The standard lets each implementation decide if it
+	// evaluates the right side.
+	//
+	// ISO/IEC 9075-1:2023, 6.3.3.3, Rule evaluation order
+	a := e.args[0].eval(mut conn, data, params)!
+	if a.is_true() {
+		return new_boolean_value(true)
+	}
+	b := e.args[1].eval(mut conn, data, params)!
+
+	// The truth table for OR (Table 14).
+	//
+	// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, General Rules, 3
+
+	if a.is_null {
+		if b.is_true() {
+			return new_boolean_value(true)
+		}
+
+		return new_unknown_value()
+	}
+
+	return b
 }
 
 struct BooleanTerm {
@@ -137,45 +136,44 @@ fn (e BooleanTerm) pstr(params map[string]Value) string {
 	return e.factor.pstr(params)
 }
 
-fn (e BooleanTerm) compile(mut c Compiler) !CompileResult {
+fn (e BooleanTerm) compile(mut c Compiler) !BoundExpr {
 	if term := e.term {
 		compiled_a := c.with_boolean_type(term.compile(mut c)!)
 		compiled_b := c.with_boolean_type(e.factor.compile(mut c)!)
 		check_boolean_operand('AND', compiled_a)!
 		check_boolean_operand('AND', compiled_b)!
 
-		return CompileResult{
-			run:          fn [compiled_a, compiled_b] (mut conn Connection, data Row, params map[string]Value) !Value {
-				// When the left side is FALSE, vsql does not evaluate the right
-				// side, like OR.
-				//
-				// ISO/IEC 9075-1:2023, 6.3.3.3, Rule evaluation order
-				a := compiled_a.run(mut conn, data, params)!
-				if a.is_false() {
-					return new_boolean_value(false)
-				}
-				b := compiled_b.run(mut conn, data, params)!
-
-				// The truth table for AND (Table 13).
-				//
-				// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, General Rules, 3
-
-				if a.is_null {
-					if b.is_false() {
-						return new_boolean_value(false)
-					}
-
-					return new_unknown_value()
-				}
-
-				return b
-			}
-			typ:          new_type('BOOLEAN', 0, 0)
-			contains_agg: compiled_a.contains_agg || compiled_b.contains_agg
-		}
+		return bound_expr('AND', new_type('BOOLEAN', 0, 0), [compiled_a, compiled_b], NoData{},
+			eval_and)
 	}
 
 	return e.factor.compile(mut c)!
+}
+
+fn eval_and(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	// When the left side is FALSE, vsql does not evaluate the right
+	// side, like OR.
+	//
+	// ISO/IEC 9075-1:2023, 6.3.3.3, Rule evaluation order
+	a := e.args[0].eval(mut conn, data, params)!
+	if a.is_false() {
+		return new_boolean_value(false)
+	}
+	b := e.args[1].eval(mut conn, data, params)!
+
+	// The truth table for AND (Table 13).
+	//
+	// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, General Rules, 3
+
+	if a.is_null {
+		if b.is_false() {
+			return new_boolean_value(false)
+		}
+
+		return new_unknown_value()
+	}
+
+	return b
 }
 
 // BooleanTest for "IS [ NOT ] { TRUE | FALSE | UNKNOWN }".
@@ -234,7 +232,7 @@ fn (e BooleanTest) is_negative() bool {
 	return e.inverse
 }
 
-fn (e BooleanTest) compile(mut c Compiler) !CompileResult {
+fn (e BooleanTest) compile(mut c Compiler) !BoundExpr {
 	// A negative boolean factor cannot contain a possible source of
 	// non-determinism.
 	//
@@ -249,49 +247,65 @@ fn (e BooleanTest) compile(mut c Compiler) !CompileResult {
 
 	if v := e.value {
 		check_boolean_operand('IS', compiled)!
-		return CompileResult{
-			run:          fn [e, v, compiled] (mut conn Connection, data Row, params map[string]Value) !Value {
-				// The truth table for IS (Table 15).
-				//
-				// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, General Rules, 3
-
-				value := compiled.run(mut conn, data, params)!
-				mut result := new_boolean_value(false)
-
-				if value.is_null {
-					result = new_boolean_value(v.is_null)
-				} else if value.bool_value() == .is_true {
-					result = new_boolean_value(v.is_true())
-				} else {
-					result = new_boolean_value(v.is_false())
-				}
-
-				if e.not {
-					result = match result.bool_value() {
-						.is_true { new_boolean_value(false) }
-						.is_false { new_boolean_value(true) }
-					}
-				}
-
-				return e.unary_not(result)!
-			}
-			typ:          new_type('BOOLEAN', 0, 0)
-			contains_agg: compiled.contains_agg
-		}
+		return bound_expr(e.pstr_op(v), new_type('BOOLEAN', 0, 0), [compiled], BooleanTestData{e, v},
+			eval_boolean_test)
 	}
 
 	if e.inverse {
 		check_boolean_operand('NOT', compiled)!
-		return CompileResult{
-			run:          fn [e, compiled] (mut conn Connection, data Row, params map[string]Value) !Value {
-				return e.unary_not(compiled.run(mut conn, data, params)!)!
-			}
-			typ:          compiled.typ
-			contains_agg: compiled.contains_agg
-		}
+		return bound_expr('NOT', compiled.typ, [compiled], BooleanTestData{e, new_unknown_value()},
+			eval_boolean_not)
 	}
 
 	return compiled
+}
+
+// BooleanTestData is the BoundData of IS and NOT. value is the truth value
+// after IS (it is not used by NOT).
+struct BooleanTestData {
+	test  BooleanTest
+	value Value
+}
+
+// pstr_op is the op (see BoundExpr) of "IS [ NOT ] v", with a NOT before it
+// if the test is inverted.
+fn (e BooleanTest) pstr_op(v Value) string {
+	prefix := if e.inverse { 'NOT ' } else { '' }
+	not := if e.not { 'NOT ' } else { '' }
+	return '${prefix}IS ${not}${v.str()}'
+}
+
+fn eval_boolean_test(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as BooleanTestData
+
+	// The truth table for IS (Table 15).
+	//
+	// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, General Rules, 3
+
+	value := e.args[0].eval(mut conn, data, params)!
+	mut result := new_boolean_value(false)
+
+	if value.is_null {
+		result = new_boolean_value(d.value.is_null)
+	} else if value.bool_value() == .is_true {
+		result = new_boolean_value(d.value.is_true())
+	} else {
+		result = new_boolean_value(d.value.is_false())
+	}
+
+	if d.test.not {
+		result = match result.bool_value() {
+			.is_true { new_boolean_value(false) }
+			.is_false { new_boolean_value(true) }
+		}
+	}
+
+	return d.test.unary_not(result)!
+}
+
+fn eval_boolean_not(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as BooleanTestData
+	return d.test.unary_not(e.args[0].eval(mut conn, data, params)!)!
 }
 
 // boolean_value_expression is a <boolean value expression>.

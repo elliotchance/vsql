@@ -56,7 +56,7 @@ mut:
 	// (see ConnectionOptions.files and check_file_aliases).
 	files []FileAlias
 	// V never frees a closure itself, and each expression that vsql compiles
-	// makes some closures (see CompileResult). Thus, each statement runs in a
+	// makes some closures (see BoundExpr). Thus, each statement runs in a
 	// frame of lifetime, and vsql releases the closures that it made when it
 	// ends, see PreparedStmt.query. frame_work runs frame_stmt (or describes
 	// frame_describe, see describe_parameters). vsql makes it only one time,

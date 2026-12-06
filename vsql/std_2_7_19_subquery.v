@@ -52,7 +52,7 @@ mut:
 	row Row
 	// aggregates collects the aggregate functions in the subquery that are of
 	// the containing query, see Compiler.aggregation_scope.
-	aggregates []AggregateFunction
+	aggregates []GroupAggregate
 	// varies is set (while vsql plans or evaluates the subquery) if its result
 	// can be different each time that a statement evaluates it. The reason is
 	// that it refers to a query that contains it (see vary_subqueries), or it
@@ -252,32 +252,41 @@ fn subquery_rows(mut conn Connection, plan SubqueryPlan, data Row) ![][]Value {
 //
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, Syntax Rules, 2 and 5
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, General Rules, 3
-fn (e Subquery) compile(mut c Compiler) !CompileResult {
+fn (e Subquery) compile(mut c Compiler) !BoundExpr {
 	return compile_scalar_subquery(e.plan_column(mut c)!)
 }
 
-fn compile_scalar_subquery(plan SubqueryPlan) CompileResult {
+fn compile_scalar_subquery(plan SubqueryPlan) BoundExpr {
 	typ := plan.plan.columns()[0].typ
 
-	return CompileResult{
-		run:          fn [plan, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			values := subquery_values(mut conn, plan, data)!
-			if values.len > 1 {
-				return sqlstate_21000()
-			}
-
-			if values.len == 0 {
-				return Value{
-					typ:     typ
-					is_null: true
-				}
-			}
-
-			return values[0]
-		}
+	// The op is empty, because it is a subquery.
+	return BoundExpr{
+		eval_fn:      eval_scalar_subquery
+		data:         ScalarSubqueryData{plan}
 		typ:          typ
 		contains_agg: plan.contains_agg
 	}
+}
+
+// ScalarSubqueryData is the BoundData of a <scalar subquery>.
+struct ScalarSubqueryData {
+	plan SubqueryPlan
+}
+
+fn eval_scalar_subquery(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	values := subquery_values(mut conn, (e.data as ScalarSubqueryData).plan, data)!
+	if values.len > 1 {
+		return sqlstate_21000()
+	}
+
+	if values.len == 0 {
+		return Value{
+			typ:     e.typ
+			is_null: true
+		}
+	}
+
+	return values[0]
 }
 
 // compile_fields is for a subquery that is all of a <row value constructor> or
@@ -288,7 +297,7 @@ fn compile_scalar_subquery(plan SubqueryPlan) CompileResult {
 //
 // ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Syntax Rules, 3.a
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, Syntax Rules, 3 and 6
-fn (e Subquery) compile_fields(mut c Compiler) ![]CompileResult {
+fn (e Subquery) compile_fields(mut c Compiler) ![]BoundExpr {
 	plan := e.plan(mut c)!
 	columns := plan.plan.columns()
 	if columns.len == 1 {
@@ -304,16 +313,12 @@ fn (e Subquery) compile_fields(mut c Compiler) ![]CompileResult {
 	// first field evaluates the subquery, and the other fields come from the
 	// same row.
 	mut row := &RowSubqueryValues{}
-	mut fields := []CompileResult{}
+	mut fields := []BoundExpr{}
 	for i, column in columns {
-		fields << CompileResult{
-			run:          fn [plan, mut row, i] (mut conn Connection, data Row, params map[string]Value) !Value {
-				if i == 0 {
-					row.values = row_subquery_values(mut conn, plan, data)!
-				}
-
-				return row.values[i]
-			}
+		// The op is empty, because it is a subquery.
+		fields << BoundExpr{
+			eval_fn:      eval_row_subquery_field
+			data:         &RowSubqueryField{plan, row, i}
 			typ:          column.typ
 			contains_agg: plan.contains_agg
 		}
@@ -327,6 +332,25 @@ fn (e Subquery) compile_fields(mut c Compiler) ![]CompileResult {
 struct RowSubqueryValues {
 mut:
 	values []Value
+}
+
+// RowSubqueryField is the BoundData of the field (at index) of a <row
+// subquery>. All of the fields share the row.
+@[heap]
+struct RowSubqueryField {
+	plan SubqueryPlan
+mut:
+	row   &RowSubqueryValues
+	index int
+}
+
+fn eval_row_subquery_field(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	mut d := e.data as &RowSubqueryField
+	if d.index == 0 {
+		d.row.values = row_subquery_values(mut conn, d.plan, data)!
+	}
+
+	return d.row.values[d.index]
 }
 
 // row_subquery_values returns the value of a <row subquery>. The subquery must

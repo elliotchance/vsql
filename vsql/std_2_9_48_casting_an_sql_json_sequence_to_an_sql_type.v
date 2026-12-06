@@ -78,7 +78,7 @@ fn (p Parser) is_literal(start int) bool {
 // DEFAULT.
 struct CompiledJsonBehavior {
 	kind  JsonBehaviorKind
-	value ?CompileResult
+	value ?BoundExpr
 }
 
 // compile_json_behavior compiles the behavior b. It is NULL if it is not
@@ -103,7 +103,7 @@ fn compile_json_behavior(mut c Compiler, b ?JsonBehavior, to Type) !CompiledJson
 // ISO/IEC 9075-2:2023, 9.48, Casting an SQL/JSON sequence to an SQL type, General Rules, 4.b and 5
 fn (b CompiledJsonBehavior) result(mut conn Connection, data Row, params map[string]Value, to Type, error IError) !Value {
 	if value := b.value {
-		return cast_specification(mut conn, value.run(mut conn, data, params)!, to)!
+		return cast_specification(mut conn, value.eval(mut conn, data, params)!, to)!
 	}
 	if b.kind == .is_error {
 		return error

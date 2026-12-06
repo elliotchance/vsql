@@ -712,7 +712,7 @@ fn (e ExtractExpression) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 6.a, 6.b, 7.a and 7.b
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 4.a, 4.b.i and 4.b.ii
-fn (e ExtractExpression) compile(mut c Compiler) !CompileResult {
+fn (e ExtractExpression) compile(mut c Compiler) !BoundExpr {
 	compiled := e.source.compile(mut c)!
 	typ := compiled.typ
 	mut expected := 'TIME WITH TIME ZONE or TIMESTAMP WITH TIME ZONE'
@@ -755,114 +755,121 @@ fn (e ExtractExpression) compile(mut c Compiler) !CompileResult {
 		new_type('INTEGER', 0, 0)
 	}
 
-	return CompileResult{
-		run:          fn [e, compiled, return_type] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled.run(mut conn, data, params)!
-			if value.is_null {
-				return Value{
-					typ:     return_type
-					is_null: true
-				}
-			}
+	return BoundExpr{
+		...bound_expr('EXTRACT ${e.field}', return_type, [compiled], ExtractData{e.field, return_type},
+			eval_extract)
+		constant: compiled.constant
+	}.fold()
+}
 
-			t := value.time_value()
-			return match e.field {
-				'YEAR' {
-					new_integer_value(t.t.year)
-				}
-				'MONTH' {
-					new_integer_value(t.t.month)
-				}
-				'DAY' {
-					new_integer_value(t.t.day)
-				}
-				'HOUR' {
-					new_integer_value(t.t.hour)
-				}
-				'MINUTE' {
-					new_integer_value(t.t.minute)
-				}
-				'SECOND' {
-					seconds := '${t.t.second}${t.str_fractional_seconds(return_type.scale)}'
-					with_numeric_type(new_numeric_value(seconds), return_type)
-				}
-				'DOW' {
-					new_integer_value(iso_day_of_week(days_from_civil(t.t.year, t.t.month,
-						t.t.day)) % 7)
-				}
-				'ISODOW' {
-					new_integer_value(iso_day_of_week(days_from_civil(t.t.year, t.t.month,
-						t.t.day)))
-				}
-				'DOY' {
-					new_integer_value(days_from_civil(t.t.year, t.t.month, t.t.day) - days_from_civil(t.t.year,
-						1, 1) + 1)
-				}
-				'WEEK' {
-					week, _ := iso_week(t.t.year, t.t.month, t.t.day)
-					new_integer_value(week)
-				}
-				'ISOYEAR' {
-					_, year := iso_week(t.t.year, t.t.month, t.t.day)
-					new_integer_value(year)
-				}
-				'QUARTER' {
-					new_integer_value((t.t.month - 1) / 3 + 1)
-				}
-				'EPOCH' {
-					seconds := i64(days_from_civil(t.t.year, t.t.month, t.t.day)) * 86400 +
-						t.t.hour * 3600 + t.t.minute * 60 + t.t.second - i64(t.time_zone) * 60
-					with_numeric_type(new_numeric_value(epoch_string(seconds, t.str_fractional_seconds(return_type.scale))),
-						return_type)
-				}
-				'JULIAN' {
-					day := i64(days_from_civil(t.t.year, t.t.month, t.t.day)) + julian_day_1970
-					if return_type.scale == 0 {
-						with_numeric_type(new_numeric_value(day.str()), return_type)
-					} else {
-						micros := (i64(t.t.hour) * 3600 + t.t.minute * 60 + t.t.second) * 1000000 +
-							t.t.nanosecond / 1000
-						// The fraction of the day to 12 places, which is
-						// micros * 10^12 / (86400 * 10^6).
-						fraction := micros * 1000000 / 86400
-						with_numeric_type(new_numeric_value('${day}.${fraction:012}'), return_type)
-					}
-				}
-				'CENTURY' {
-					new_integer_value((t.t.year + 99) / 100)
-				}
-				'DECADE' {
-					new_integer_value(t.t.year / 10)
-				}
-				'MILLENNIUM' {
-					new_integer_value((t.t.year + 999) / 1000)
-				}
-				'MILLISECONDS' {
-					micros := t.str_fractional_seconds(6)
-					mut ms := '${t.t.second * 1000 + micros[1..4].int()}'
-					if return_type.scale > 0 {
-						ms += '.' + micros[4..4 + return_type.scale]
-					}
-					with_numeric_type(new_numeric_value(ms), return_type)
-				}
-				'MICROSECONDS' {
-					new_integer_value(t.t.second * 1000000 + t.t.nanosecond / 1000)
-				}
-				'TIMEZONE' {
-					new_integer_value(int(t.time_zone) * 60)
-				}
-				'TIMEZONE_HOUR' {
-					new_integer_value(t.time_zone / 60)
-				}
-				else {
-					new_integer_value(t.time_zone % 60)
-				}
+struct ExtractData {
+	field       string
+	return_type Type
+}
+
+fn eval_extract(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as ExtractData
+	value := e.args[0].eval(mut conn, data, params)!
+	if value.is_null {
+		return Value{
+			typ:     d.return_type
+			is_null: true
+		}
+	}
+
+	t := value.time_value()
+	return match d.field {
+		'YEAR' {
+			new_integer_value(t.t.year)
+		}
+		'MONTH' {
+			new_integer_value(t.t.month)
+		}
+		'DAY' {
+			new_integer_value(t.t.day)
+		}
+		'HOUR' {
+			new_integer_value(t.t.hour)
+		}
+		'MINUTE' {
+			new_integer_value(t.t.minute)
+		}
+		'SECOND' {
+			seconds := '${t.t.second}${t.str_fractional_seconds(d.return_type.scale)}'
+			with_numeric_type(new_numeric_value(seconds), d.return_type)
+		}
+		'DOW' {
+			new_integer_value(iso_day_of_week(days_from_civil(t.t.year, t.t.month,
+				t.t.day)) % 7)
+		}
+		'ISODOW' {
+			new_integer_value(iso_day_of_week(days_from_civil(t.t.year, t.t.month,
+				t.t.day)))
+		}
+		'DOY' {
+			new_integer_value(days_from_civil(t.t.year, t.t.month, t.t.day) - days_from_civil(t.t.year,
+				1, 1) + 1)
+		}
+		'WEEK' {
+			week, _ := iso_week(t.t.year, t.t.month, t.t.day)
+			new_integer_value(week)
+		}
+		'ISOYEAR' {
+			_, year := iso_week(t.t.year, t.t.month, t.t.day)
+			new_integer_value(year)
+		}
+		'QUARTER' {
+			new_integer_value((t.t.month - 1) / 3 + 1)
+		}
+		'EPOCH' {
+			seconds := i64(days_from_civil(t.t.year, t.t.month, t.t.day)) * 86400 +
+				t.t.hour * 3600 + t.t.minute * 60 + t.t.second - i64(t.time_zone) * 60
+			with_numeric_type(new_numeric_value(epoch_string(seconds, t.str_fractional_seconds(d.return_type.scale))),
+				d.return_type)
+		}
+		'JULIAN' {
+			day := i64(days_from_civil(t.t.year, t.t.month, t.t.day)) + julian_day_1970
+			if d.return_type.scale == 0 {
+				with_numeric_type(new_numeric_value(day.str()), d.return_type)
+			} else {
+				micros := (i64(t.t.hour) * 3600 + t.t.minute * 60 + t.t.second) * 1000000 +
+					t.t.nanosecond / 1000
+				// The fraction of the day to 12 places, which is
+				// micros * 10^12 / (86400 * 10^6).
+				fraction := micros * 1000000 / 86400
+				with_numeric_type(new_numeric_value('${day}.${fraction:012}'), d.return_type)
 			}
 		}
-		typ:          return_type
-		contains_agg: compiled.contains_agg
-		constant:     compiled.constant
-	}.fold()
+		'CENTURY' {
+			new_integer_value((t.t.year + 99) / 100)
+		}
+		'DECADE' {
+			new_integer_value(t.t.year / 10)
+		}
+		'MILLENNIUM' {
+			new_integer_value((t.t.year + 999) / 1000)
+		}
+		'MILLISECONDS' {
+			micros := t.str_fractional_seconds(6)
+			mut ms := '${t.t.second * 1000 + micros[1..4].int()}'
+			if d.return_type.scale > 0 {
+				ms += '.' + micros[4..4 + d.return_type.scale]
+			}
+			with_numeric_type(new_numeric_value(ms), d.return_type)
+		}
+		'MICROSECONDS' {
+			new_integer_value(t.t.second * 1000000 + t.t.nanosecond / 1000)
+		}
+		'TIMEZONE' {
+			new_integer_value(int(t.time_zone) * 60)
+		}
+		'TIMEZONE_HOUR' {
+			new_integer_value(t.time_zone / 60)
+		}
+		else {
+			new_integer_value(t.time_zone % 60)
+		}
+	}
 }
 
 // compile_interval is EXTRACT of a primary datetime field from an interval,
@@ -874,7 +881,7 @@ fn (e ExtractExpression) compile(mut c Compiler) !CompileResult {
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 6.a, 7.a and 7.b
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 4.a
-fn (e ExtractExpression) compile_interval(compiled CompileResult) !CompileResult {
+fn (e ExtractExpression) compile_interval(compiled BoundExpr) !BoundExpr {
 	q := compiled.typ.interval_qualifier()
 	field := interval_field_from_string(e.field)
 	if int(field) < int(q.start) || int(field) > int(q.end) {
@@ -889,22 +896,30 @@ fn (e ExtractExpression) compile_interval(compiled CompileResult) !CompileResult
 		new_type('INTEGER', 0, 0)
 	}
 
-	return CompileResult{
-		run:          fn [compiled, q, field, return_type] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled.run(mut conn, data, params)!
-			if value.is_null {
-				return Value{
-					typ:     return_type
-					is_null: true
-				}
-			}
-
-			return extract_interval(value.int_value(), q, field, return_type)
-		}
-		typ:          return_type
-		contains_agg: compiled.contains_agg
-		constant:     compiled.constant
+	return BoundExpr{
+		...bound_expr('EXTRACT INTERVAL ${e.field}', return_type, [compiled], ExtractIntervalData{q, field, return_type},
+			eval_extract_interval)
+		constant: compiled.constant
 	}.fold()
+}
+
+struct ExtractIntervalData {
+	q           IntervalQualifier
+	field       IntervalField
+	return_type Type
+}
+
+fn eval_extract_interval(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as ExtractIntervalData
+	value := e.args[0].eval(mut conn, data, params)!
+	if value.is_null {
+		return Value{
+			typ:     d.return_type
+			is_null: true
+		}
+	}
+
+	return extract_interval(value.int_value(), d.q, d.field, d.return_type)
 }
 
 // extract_interval is the field of the interval x (a number of months or

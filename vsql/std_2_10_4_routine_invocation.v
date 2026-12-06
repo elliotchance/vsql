@@ -66,7 +66,7 @@ fn (e RoutineInvocation) qualified_name() string {
 	return name
 }
 
-fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
+fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	// A qualified name must be of a schema that exists, and only finds the
 	// routines of that schema.
 	//
@@ -108,7 +108,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 	}
 
 	// The column references of each argument are kept for the flagger.
-	mut args := []CompileResult{}
+	mut args := []BoundExpr{}
 	mut arg_columns := [][]AggregatedColumn{}
 	for arg in e.args {
 		columns := c.aggregated_columns.len
@@ -185,14 +185,16 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 			return sqlstate_42601('nested set function: ${e.pstr(c.params)}')
 		}
 
-		compile_filter(mut c, e.filter, e.pstr(c.params))!
+		filter := compile_filter(mut c, e.filter, e.pstr(c.params))!
+		name := if e.distinct { '${func_name} DISTINCT' } else { func_name }
+		key := aggregate_key(name, args, filter, e.pstr(c.params))
 
 		typ := if func_name in binary_set_functions {
 			binary_set_function_type(func_name, arg_types)
 		} else {
 			set_function_type(func_name, arg_types[0])
 		}
-		return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate)!
+		return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate, key)!
 	}
 
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 21
@@ -239,7 +241,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 	// when it is a constant (V403-02 and V403-03).
 	if func_name in ['ROUND', 'TRUNC'] && e.args.len == 2
 		&& return_type.typ in [.is_numeric, .is_decimal] && compiled_args[1].constant {
-		places := compiled_args[1].run(mut c.conn, Row{}, c.params)!
+		places := compiled_args[1].eval(mut c.conn, Row{}, c.params)!
 		if !places.is_null {
 			return_type = rounding_function_type(func_name, arg_types[0], places.as_int())
 		}
@@ -256,7 +258,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 	}
 	// RANDOM_BINARY(n) is a BINARY VARYING(n) when n is a constant (V403-26).
 	if func_name == 'RANDOM_BINARY' && compiled_args[0].constant {
-		n := compiled_args[0].run(mut c.conn, Row{}, c.params)!
+		n := compiled_args[0].eval(mut c.conn, Row{}, c.params)!
 		if !n.is_null && n.int_value() >= 0 && n.int_value() <= max_binary_length {
 			return_type = Type{.is_varbinary, int(n.int_value()), 0, false, false}
 		}
@@ -265,82 +267,111 @@ fn (e RoutineInvocation) compile(mut c Compiler) !CompileResult {
 		&& return_type.typ in [.is_numeric, .is_decimal]
 	is_external := c.conn.external_function(found_func) != none
 
-	return CompileResult{
-		run:          fn [found_func, func_name, arg_types, compiled_args, is_fold, is_text, is_exact, is_external, return_type] (mut conn Connection, data Row, params map[string]Value) !Value {
-			mut args := []Value{}
-			for i, typ in arg_types {
-				// The argument can need an implicit cast to the parameter type,
-				// such as a SMALLINT to a DOUBLE PRECISION. The target has no
-				// size, so that the cast does not truncate the value (see
-				// implicit_cast_type).
-				arg := compiled_args[i].run(mut conn, data, params)!
-				mut target := typ
-				param_typ := found_func.arg_types[i]
-				if is_external {
-					// vsql assigns each argument of a function that create_function
-					// registers to the type of its parameter. Thus, a CHARACTER(3)
-					// parameter gets 'a' with two spaces, and a VARCHAR(2) parameter
-					// with 'abc' is a 22001 error.
-					//
-					// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 4.c.i
-					target = param_typ
-				} else if param_typ.typ == .is_decfloat && return_type.typ == .is_decfloat {
-					// Every argument of a DECFLOAT function has the precision of the
-					// result (see register_decfloat_funcs).
-					target = return_type
-				} else if func_name == 'RANDOM' {
-					// Both arguments have the type of the result (V403-24).
-					target = return_type
-				} else if typ.typ != param_typ.typ && typ.typ.is_number() {
-					target = implicit_cast_type(arg, param_typ)
-				} else if typ.typ == .is_date && param_typ.typ != .is_date {
-					// A DATE argument of a TIMESTAMP parameter (see implicit_cast_cost)
-					// is cast to the TIMESTAMP.
-					//
-					// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 4.b
-					target = param_typ
-				}
+	// A function that is not deterministic, or that can add a warning, has no
+	// op. So does a function that create_function registers.
+	op := if found_func.is_deterministic && !is_fold && !is_external {
+		'FUNCTION ${func_name}(${arg_types.map(it.str()).join(', ')}) USING ${e.using}'
+	} else {
+		''
+	}
 
-				args << cast(mut conn, 'argument ${i + 1} in ${func_name}', arg, target)!
-			}
-
-			// See Func.called_on_null_input.
-			if !found_func.called_on_null_input && args.any(it.is_null) {
-				return Value{
-					typ:     return_type
-					is_null: true
-				}
-			}
-
-			result := found_func.func(FunctionContext{ conn: conn }, args)!
-			// A custom function can return infinity or NaN, which are not SQL
-			// values (see check_finite).
-			check_finite(result)!
-			// The bucket after the range (count + 1) may not fit in the type of
-			// the count, which is a 22003 error.
-			//
-			// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 17.d.ii and 17.e.ii
-			if func_name == 'WIDTH_BUCKET' {
-				return cast(mut conn, 'WIDTH_BUCKET', result, return_type)!
-			}
-			if is_fold {
-				return fold_result(mut conn, result, return_type)
-			}
-			if is_exact {
-				return with_numeric_type(result, return_type)
-			}
-			if is_text {
-				return result.with_type(return_type)
-			}
-
-			return result
-		}
-		typ:          return_type
-		contains_agg: compiled_args.any(it.contains_agg)
+	return BoundExpr{
+		...bound_expr(op, return_type, compiled_args, RoutineData{
+			func:        found_func
+			func_name:   func_name
+			arg_types:   arg_types
+			is_fold:     is_fold
+			is_text:     is_text
+			is_exact:    is_exact
+			is_external: is_external
+			return_type: return_type
+		}, eval_routine)
 		// UPPER and LOWER can add a warning, see fold.
-		constant:     found_func.is_deterministic && !is_fold
-			&& compiled_args.all(it.constant)
+		constant: found_func.is_deterministic && !is_fold && compiled_args.all(it.constant)
 	}.fold()
+}
+
+// RoutineData is a call of the function func (see RoutineInvocation.compile).
+struct RoutineData {
+	func        Func
+	func_name   string
+	arg_types   []Type
+	is_fold     bool
+	is_text     bool
+	is_exact    bool
+	is_external bool
+	return_type Type
+}
+
+fn eval_routine(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as RoutineData
+	mut args := []Value{}
+	for i, typ in d.arg_types {
+		// The argument can need an implicit cast to the parameter type,
+		// such as a SMALLINT to a DOUBLE PRECISION. The target has no
+		// size, so that the cast does not truncate the value (see
+		// implicit_cast_type).
+		arg := e.args[i].eval(mut conn, data, params)!
+		mut target := typ
+		param_typ := d.func.arg_types[i]
+		if d.is_external {
+			// vsql assigns each argument of a function that create_function
+			// registers to the type of its parameter. Thus, a CHARACTER(3)
+			// parameter gets 'a' with two spaces, and a VARCHAR(2) parameter
+			// with 'abc' is a 22001 error.
+			//
+			// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 4.c.i
+			target = param_typ
+		} else if param_typ.typ == .is_decfloat && d.return_type.typ == .is_decfloat {
+			// Every argument of a DECFLOAT function has the precision of the
+			// result (see register_decfloat_funcs).
+			target = d.return_type
+		} else if d.func_name == 'RANDOM' {
+			// Both arguments have the type of the result (V403-24).
+			target = d.return_type
+		} else if typ.typ != param_typ.typ && typ.typ.is_number() {
+			target = implicit_cast_type(arg, param_typ)
+		} else if typ.typ == .is_date && param_typ.typ != .is_date {
+			// A DATE argument of a TIMESTAMP parameter (see implicit_cast_cost)
+			// is cast to the TIMESTAMP.
+			//
+			// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 4.b
+			target = param_typ
+		}
+
+		args << cast(mut conn, 'argument ${i + 1} in ${d.func_name}', arg, target)!
+	}
+
+	// See Func.called_on_null_input.
+	if !d.func.called_on_null_input && args.any(it.is_null) {
+		return Value{
+			typ:     d.return_type
+			is_null: true
+		}
+	}
+
+	result := d.func.func(FunctionContext{ conn: conn }, args)!
+	// A custom function can return infinity or NaN, which are not SQL
+	// values (see check_finite).
+	check_finite(result)!
+	// The bucket after the range (count + 1) may not fit in the type of
+	// the count, which is a 22003 error.
+	//
+	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 17.d.ii and 17.e.ii
+	if d.func_name == 'WIDTH_BUCKET' {
+		return cast(mut conn, 'WIDTH_BUCKET', result, d.return_type)!
+	}
+	if d.is_fold {
+		return fold_result(mut conn, result, d.return_type)
+	}
+	if d.is_exact {
+		return with_numeric_type(result, d.return_type)
+	}
+	if d.is_text {
+		return result.with_type(d.return_type)
+	}
+
+	return result
 }
 
 // fold_result gives the result of UPPER or LOWER the declared type of its

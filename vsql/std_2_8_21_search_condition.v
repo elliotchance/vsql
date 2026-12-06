@@ -18,7 +18,7 @@ mut:
 	// compiled is the compiled condition. vsql compiles it when it makes the
 	// plan for a WHERE (see add_where_plan), or for the first row (see
 	// eval_as_bool).
-	compiled []CompileResult
+	compiled []BoundExpr
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 }
@@ -27,7 +27,7 @@ fn (o &WhereOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
-fn new_where_operation(condition BooleanValueExpression, params map[string]Value, conn &Connection, columns Columns, tables map[string]&Table, compiled []CompileResult) &WhereOperation {
+fn new_where_operation(condition BooleanValueExpression, params map[string]Value, conn &Connection, columns Columns, tables map[string]&Table, compiled []BoundExpr) &WhereOperation {
 	return &WhereOperation{condition, params, columns, tables, conn, compiled, StepStats{}}
 }
 
@@ -56,7 +56,7 @@ fn (mut o WhereOperation) execute(rows []Row) ![]Row {
 
 // eval_as_bool compiles e on the first row (compiled is empty) and keeps it in
 // compiled for the rows after it.
-fn eval_as_bool(mut conn Connection, data Row, e BooleanValueExpression, params map[string]Value, tables map[string]&Table, mut compiled []CompileResult) !bool {
+fn eval_as_bool(mut conn Connection, data Row, e BooleanValueExpression, params map[string]Value, tables map[string]&Table, mut compiled []BoundExpr) !bool {
 	conn.check_canceled()!
 	if compiled.len == 0 {
 		mut c := Compiler{
@@ -67,7 +67,7 @@ fn eval_as_bool(mut conn Connection, data Row, e BooleanValueExpression, params 
 		compiled << e.compile(mut c)!
 	}
 	// ISO/IEC 9075-2:2023, 8.21, <search condition>, General Rules, 1
-	v := compiled[0].run(mut conn, data, params)!
+	v := compiled[0].eval(mut conn, data, params)!
 
 	if v.typ.typ == .is_boolean {
 		return v.is_true()

@@ -9,7 +9,7 @@ module vsql
 // type. The value does not decide the type.
 //
 // vsql compiles the statement (and does not execute it) with each dynamic
-// parameter as an untyped null value (see CompileResult.untyped_parameter).
+// parameter as an untyped null value (see BoundExpr.untyped_parameter).
 // Each expression that can give a type to a dynamic parameter gives it that
 // type (see Compiler.with_type). Thus, a dynamic parameter that is untyped
 // after the compilation is a syntax error, for example each "?" in "? + ?".
@@ -272,30 +272,33 @@ fn (stmt UpdateStatementSearched) describe_set_clauses(mut conn Connection, para
 // its type (see describe_parameters). Its value is the null value, because
 // vsql never executes it. untyped is its name if vsql does not know its type
 // yet.
-fn parameter_result(untyped string, typ Type) CompileResult {
-	return CompileResult{
-		run:               fn [typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			return Value{
-				typ:     typ
-				is_null: true
-			}
-		}
+fn parameter_result(untyped string, typ Type) BoundExpr {
+	return BoundExpr{
+		eval_fn:           eval_parameter_result
+		data:              typ
 		typ:               typ
 		contains_agg:      false
 		untyped_parameter: untyped
 	}
 }
 
+fn eval_parameter_result(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return Value{
+		typ:     e.data as Type
+		is_null: true
+	}
+}
+
 // is_untyped is true if r is a dynamic parameter, and vsql does not know its
 // type yet.
-fn (c Compiler) is_untyped(r CompileResult) bool {
+fn (c Compiler) is_untyped(r BoundExpr) bool {
 	return r.untyped_parameter != '' && r.untyped_parameter !in c.conn.parameter_types
 }
 
 // with_type returns r, if r is not a dynamic parameter without a known type.
 // If r is such a parameter, its type becomes typ (without NOT NULL, because it
 // can be the null value), and the result has that type.
-fn (mut c Compiler) with_type(r CompileResult, typ Type) CompileResult {
+fn (mut c Compiler) with_type(r BoundExpr, typ Type) BoundExpr {
 	if !c.is_untyped(r) {
 		return r
 	}
@@ -311,7 +314,7 @@ fn (mut c Compiler) with_type(r CompileResult, typ Type) CompileResult {
 // results (9.5, Result of data type combinations), after derive. The
 // parameters stay untyped if all of the results are dynamic parameters, or if
 // vsql cannot combine the types of the other results.
-fn (mut c Compiler) with_types(results []CompileResult, derive fn (Type) Type) []CompileResult {
+fn (mut c Compiler) with_types(results []BoundExpr, derive fn (Type) Type) []BoundExpr {
 	if !c.conn.describing {
 		return results
 	}
@@ -338,13 +341,13 @@ fn (mut c Compiler) with_types(results []CompileResult, derive fn (Type) Type) [
 // common_value_expression), so it is not always a BOOLEAN.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xii
-fn (mut c Compiler) with_boolean_type(r CompileResult) CompileResult {
+fn (mut c Compiler) with_boolean_type(r BoundExpr) BoundExpr {
 	return c.with_type(r, Type{.is_boolean, 0, 0, false, false})
 }
 
 // with_pair_types is with_types for two operands, such as the sides of a
 // comparison.
-fn (mut c Compiler) with_pair_types(a CompileResult, b CompileResult, derive fn (Type) Type) (CompileResult, CompileResult) {
+fn (mut c Compiler) with_pair_types(a BoundExpr, b BoundExpr, derive fn (Type) Type) (BoundExpr, BoundExpr) {
 	typed := c.with_types([a, b], derive)
 
 	return typed[0], typed[1]
@@ -352,7 +355,7 @@ fn (mut c Compiler) with_pair_types(a CompileResult, b CompileResult, derive fn 
 
 // with_row_types is with_types for each position of rows that are compared
 // with each other, such as "(a, b) = (?, ?)" or the values of an IN.
-fn (mut c Compiler) with_row_types(rows [][]CompileResult) [][]CompileResult {
+fn (mut c Compiler) with_row_types(rows [][]BoundExpr) [][]BoundExpr {
 	if !c.conn.describing {
 		return rows
 	}
@@ -365,7 +368,7 @@ fn (mut c Compiler) with_row_types(rows [][]CompileResult) [][]CompileResult {
 		}
 	}
 	for j in 0 .. degree {
-		mut column := []CompileResult{}
+		mut column := []BoundExpr{}
 		for row in typed {
 			if j < row.len {
 				column << row[j]
@@ -387,7 +390,7 @@ fn (mut c Compiler) with_row_types(rows [][]CompileResult) [][]CompileResult {
 // with_field_types gives a type to each dynamic parameter in fields that does
 // not have a known type. The type is the type in the same position of types,
 // for example the columns of a subquery that vsql compares it with.
-fn (mut c Compiler) with_field_types(fields []CompileResult, types []Type) []CompileResult {
+fn (mut c Compiler) with_field_types(fields []BoundExpr, types []Type) []BoundExpr {
 	mut typed := fields.clone()
 	for i, typ in types {
 		if i < typed.len {
@@ -405,7 +408,7 @@ fn (mut c Compiler) with_field_types(fields []CompileResult, types []Type) []Com
 // character strings.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxv
-fn (mut c Compiler) with_pattern_types(value CompileResult, pattern CompileResult, escape CompileResult, has_escape bool) (CompileResult, CompileResult, CompileResult) {
+fn (mut c Compiler) with_pattern_types(value BoundExpr, pattern BoundExpr, escape BoundExpr, has_escape bool) (BoundExpr, BoundExpr, BoundExpr) {
 	mut operands := [value, pattern]
 	if has_escape {
 		operands << escape
@@ -427,7 +430,7 @@ fn (mut c Compiler) with_pattern_types(value CompileResult, pattern CompileResul
 // they stay untyped.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.vii, 5.a.vii.1.A-D, 5.a.vii.2, 5.a.vii.2.A and 5.a.vii.2.B
-fn (mut c Compiler) with_similar_substring_types(value CompileResult, pattern CompileResult, escape CompileResult) (CompileResult, CompileResult, CompileResult) {
+fn (mut c Compiler) with_similar_substring_types(value BoundExpr, pattern BoundExpr, escape BoundExpr) (BoundExpr, BoundExpr, BoundExpr) {
 	if ![value, pattern, escape].any(!c.is_untyped(it) && it.typ.typ.is_string()) {
 		return value, pattern, escape
 	}
@@ -451,7 +454,7 @@ fn (mut c Compiler) with_similar_substring_types(value CompileResult, pattern Co
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.iii, 5.a.iv and 5.a.v
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxx.1 and 5.a.xxx
-fn (mut c Compiler) with_argument_types(function_name string, args []CompileResult) []CompileResult {
+fn (mut c Compiler) with_argument_types(function_name string, args []BoundExpr) []BoundExpr {
 	return match function_name {
 		// UPPER and LOWER also have a CHARACTER LARGE OBJECT form, but a dynamic
 		// parameter is a CHARACTER VARYING, like all other character strings.

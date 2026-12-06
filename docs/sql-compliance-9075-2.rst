@@ -1593,7 +1593,7 @@ Optional Features
    * - ✅ **T670**
      - **Schema and data statement mixing**
 
-   * - ⭕ **T801**
+   * - ✅ **T801**
      - **JSON data type**
 
    * - ✅ **T802**

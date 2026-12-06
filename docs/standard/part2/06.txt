@@ -1918,7 +1918,7 @@
 6.41/GR/1                implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql
 6.41/GR/2                container    - -
 6.41/GR/2.a              implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql
-6.41/GR/2.b              deviates     vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql a datetime is a string with its ISO 8601 value, because a JSON value cannot have a datetime yet (#2135)
+6.41/GR/2.b              implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql
 6.41/CR/1                implemented  vsql/std_2_6_41_json_scalar.v tests/std_2_6_41_json_scalar.sql
 # 6.42, <datetime value expression>
 6.42                     implemented  vsql/std_2_6_42_datetime_value_expression.v tests/std_2_6_43_date_time_value_function.sql

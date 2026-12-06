@@ -40,10 +40,13 @@ fn (e JsonScalar) compile(mut c Compiler) !CompileResult {
 
 			// ISO/IEC 9075-2:2023, 6.41, <JSON scalar>, General Rules, 2.b
 			//
-			// The scalar is the same as a value of a constructor (see
-			// json_constructor_item). Thus a datetime is a string with its
-			// ISO 8601 value, because a JSON value cannot have a datetime
-			// yet (#2135).
+			// A datetime is an SQL/JSON datetime. It is not a string, as it is
+			// in a constructor. Other scalars are the same as a value of a
+			// constructor (see json_constructor_item).
+			if cast_kind(value.typ.typ) in [.date, .time, .timestamp] {
+				return new_json_value(json_encoding(jsonb_datetime_node(value)))
+			}
+
 			return new_json_value(json_encoding(json_constructor_item(mut conn, value,
 				false, .unspecified, false)!))
 		}

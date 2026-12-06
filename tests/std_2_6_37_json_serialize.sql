@@ -61,6 +61,11 @@ VALUES JSON_SERIALIZE(JSON('1') RETURNING VARBINARY(10));
 VALUES JSON(JSON_SERIALIZE(JSON('{"a": [1e2, "é"]}'))) = JSON('{"a": [1e2, "é"]}');
 -- COL1: TRUE
 
+-- # A datetime can't be in JSON text (9.43, General Rules, 2.a.ii.2), also
+-- # when it's in an array. The error is 22032 (invalid JSON text).
+VALUES JSON_SERIALIZE(JSON_ARRAY(1, JSON_QUERY(JSON('"2024-01-02"'), 'lax $.datetime()')));
+-- error 22032: invalid JSON text: an SQL/JSON datetime cannot be in JSON text
+
 -- # The order of the members of an object in the text is
 -- # implementation-dependent, so JSON_SERIALIZE is possibly non-deterministic
 -- # (9.16, Syntax Rules, 1.v). It can't be in a CHECK constraint or a generated

@@ -1289,8 +1289,10 @@ gives the values of its variables. See :doc:`json` for the paths."
 		long_description:  "Makes a ``JSON`` that is one scalar. A character string is a JSON string, and
 isn't parsed as JSON text (use ``JSON`` for that). A number keeps its digits
 and its scale, and a ``REAL``, a ``DOUBLE PRECISION`` or a number with an
-exponent is approximate. A datetime is a string with its ISO 8601 value, as in
-``JSON_ARRAY``. ``JSON_SCALAR(NULL)`` is ``NULL``, not the JSON ``null``."
+exponent is approximate. A datetime is an SQL/JSON datetime, which is shown as
+a string with its ISO 8601 value, but is still a datetime in a path (in
+``JSON_ARRAY`` it is a string). It can't be serialized as JSON text.
+``JSON_SCALAR(NULL)`` is ``NULL``, not the JSON ``null``."
 	},
 	FunctionDoc{
 		name:              'JSON_SERIALIZE'

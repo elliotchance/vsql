@@ -1617,7 +1617,7 @@ Optional Features
    * - ⭕ **T821**
      - **Basic SQL/JSON query operators**
 
-   * - ❌ **T822**
+   * - ✅ **T822**
      - **SQL/JSON: IS JSON WITH UNIQUE KEYS predicate**
 
    * - ✅ **T823**

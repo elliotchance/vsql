@@ -688,11 +688,6 @@ Connection
       run each statement from :vfunc:`split_statements`. A pattern of include that does not
       match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
 
-   .. vfunc:: pub fn (conn &Connection) counters() StatementCounters
-
-      counters returns the counters of the work of the last statement that the
-      connection ran, or of the statement that runs now (see :vtype:`StatementCounters`).
-
    .. vfunc:: pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction
 
       :vfunc:`create_function <Connection.create_function>` registers func as the body of a function that a CREATE
@@ -1988,59 +1983,6 @@ SizingItem
    .. vfield:: SizingItem.comments string
 
       comments is the COMMENTS, which explains the value.
-
-StatementCounters
-~~~~~~~~~~~~~~~~~
-
-.. vtype:: pub struct StatementCounters
-
-   .. code-block:: v
-
-      pub struct StatementCounters {
-      pub mut:
-      	rows_read u64
-      	key_rows_read u64
-      	join_pairs u64
-      	filtered_rows u64
-      	kept_rows     u64
-      	sorted_rows u64
-      }
-
-   :vtype:`StatementCounters` count the work of a statement, such as the rows that it
-   reads. :vfunc:`Connection.counters` returns them for the last statement, and the
-   "counters" directive of the SQL tests shows them. A statement that a
-   different statement runs (such as a statement of a routine) adds to the
-   counters of the outermost statement.
-
-   .. vfield:: StatementCounters.rows_read u64
-
-      :vfield:`rows_read <StatementCounters.rows_read>` is the number of rows that vsql read from tables without a key.
-
-   .. vfield:: StatementCounters.key_rows_read u64
-
-      :vfield:`key_rows_read <StatementCounters.key_rows_read>` is the number of rows that vsql read with a PRIMARY KEY or
-      an index.
-
-   .. vfield:: StatementCounters.join_pairs u64
-
-      :vfield:`join_pairs <StatementCounters.join_pairs>` is the number of pairs of rows that a join evaluated its
-      condition for.
-
-   .. vfield:: StatementCounters.filtered_rows u64
-
-      :vfield:`filtered_rows <StatementCounters.filtered_rows>` is the number of rows that a WHERE evaluated its condition
-      for, and :vfield:`kept_rows <StatementCounters.kept_rows>` is the number of them that it kept.
-
-   .. vfield:: StatementCounters.kept_rows u64
-
-   .. vfield:: StatementCounters.sorted_rows u64
-
-      :vfield:`sorted_rows <StatementCounters.sorted_rows>` is the number of rows that an ORDER BY sorted.
-
-   .. vfunc:: pub fn (c StatementCounters) str() string
-
-      str lists the counters that are not zero, such as ":vfield:`rows_read <StatementCounters.rows_read>`\ =6
-      :vfield:`join_pairs <StatementCounters.join_pairs>`\ =4". It is empty when all of them are zero.
 
 StatementRange
 ~~~~~~~~~~~~~~

@@ -36,6 +36,12 @@ mut:
 	// order sorts the groups by the grouping columns (see group_rows). It is
 	// none without a GROUP BY.
 	order ?&OrderOperation
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &GroupOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn new_group_operation(select_exprs []DerivedColumn, group_exprs []Identifier, having ?BooleanValueExpression, params map[string]Value, mut conn Connection, tables map[string]&Table) !&GroupOperation {
@@ -66,7 +72,7 @@ fn new_group_operation(select_exprs []DerivedColumn, group_exprs []Identifier, h
 		}
 	}
 
-	return &GroupOperation{select_exprs, group_exprs, having, params, columns, tables, conn, [], map[string][]ValueExpression{}, none}
+	return &GroupOperation{select_exprs, group_exprs, having, params, columns, tables, conn, [], map[string][]ValueExpression{}, none, StepStats{}}
 }
 
 // group_column finds the column for a GROUP BY expression in the tables of the

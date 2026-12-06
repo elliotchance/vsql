@@ -40,6 +40,13 @@ statement changes it, such as a ``VACUUM`` that changes ``VSQL.LAST_VACUUM``.
    * - ``V602-02``
      - ``VSQL.LAST_VACUUM_ANALYZE``.
 
+   * - ``V603``
+     - The views of ``EXPLAIN`` in the ``VSQL`` schema (see
+       :ref:`explain:After a Statement Runs`).
+
+   * - ``V603-01``
+     - ``VSQL.LAST_EXPLAIN``.
+
 V601: Functions
 ---------------
 
@@ -95,3 +102,21 @@ The views of the results of the last ``VACUUM`` and ``VACUUM ANALYZE`` (see
 
    The name ``LAST_VACUUM_ANALYZE`` is longer than 18 characters, so it's also
    flagged with F391.
+
+V603: EXPLAIN
+-------------
+
+The view of the plan of the last statement that planned a query, with what
+happened when each step ran (see :ref:`explain:After a Statement Runs`). The
+``EXPLAIN`` statement is flagged with V001, and ``SHOW EXPLAIN`` with V015 (see
+:doc:`sql-flagging-v0xx`).
+
+**Conformance Rules**
+
+1. Without Feature V603-01, "``VSQL.LAST_EXPLAIN``", conforming SQL language
+   shall not contain a ``<table reference>`` that references the view
+   ``VSQL.LAST_EXPLAIN``.
+
+   .. code-block:: sql
+
+      SELECT step, description, actual_rows FROM vsql.last_explain;

@@ -281,6 +281,21 @@ fn test_virtual_table_where() ! {
 	assert words == ['there']
 }
 
+// test_virtual_table_operation_str tests the text of the step that reads a
+// virtual table. EXPLAIN does not use it, but each PlanOperation has one.
+fn test_virtual_table_operation_str() ! {
+	mut db := open(':memory:')!
+	db.create_virtual_table('CREATE VIRTUAL TABLE foo (num INT)', fn (mut t VirtualTable) ! {
+		t.done()
+	})!
+
+	mut texts := []string{}
+	for id, table in db.catalog().virtual_tables {
+		texts << VirtualTableOperation{id, table, db, StepStats{}}.str()
+	}
+	assert texts.filter(it.starts_with('VIRTUAL TABLE ') && it.contains('FOO')).len == 1
+}
+
 fn test_random_updates() ! {
 	file_name := 'test_random_updates.vsql'
 	if os.exists(file_name) {

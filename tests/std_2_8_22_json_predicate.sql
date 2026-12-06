@@ -116,10 +116,58 @@ VALUES '1' FORMAT JSON;
 VALUES '1' FORMAT;
 -- error 42601: syntax error: unexpected FORMAT at line 1, column 12 near "VALUES '1' FORMAT"
 
--- # The <JSON key uniqueness constraint> needs Feature T822, which vsql
--- # doesn't support yet.
+-- # A <JSON key uniqueness constraint> needs Feature T822 (Conformance Rules,
+-- # 4). KEYS is optional.
+/* flags */
 VALUES '1' IS JSON WITH UNIQUE KEYS;
--- error 42601: syntax error: unexpected WITH at line 1, column 20 near "'1' IS JSON WITH UNIQUE"
+-- #flags F641, F661, T801, T821, T822
+-- COL1: TRUE
+
+/* flags */
+VALUES '{"a": 1, "a": 2}' IS NOT JSON OBJECT WITHOUT UNIQUE;
+-- #flags F641, F661, T801, T821, T822
+-- COL1: FALSE
+
+-- # WITHOUT UNIQUE KEYS is implicit (Syntax Rules, 3). With WITH UNIQUE KEYS,
+-- # text that has an object with two members that have the same key isn't JSON
+-- # (General Rules, 2.c and 3.a, and 9.42, General Rules, 3.a.iii.2). It's not
+-- # an error. All objects are checked, also nested objects. The same key in two
+-- # different objects is not a duplicate.
+CREATE TABLE k (id INT, s VARCHAR(100));
+INSERT INTO k VALUES (1, '{"a": 1, "b": 2}'), (2, '{"a": 1, "a": 2}'), (3, '[{"a": 1}, {"a": 1}]'), (4, '[1, {"x": {"a": 1, "a": 1}}]'), (5, '{"a": {"a": 1}}'), (6, '{"a": 1, "\u0061": 2}'), (7, '"a"'), (8, NULL), (9, '{"a": 1,}');
+SELECT id, s IS JSON AS j, s IS JSON WITHOUT UNIQUE KEYS AS wo, s IS JSON WITH UNIQUE KEYS AS w, s IS NOT JSON WITH UNIQUE KEYS AS nw, s IS JSON OBJECT WITH UNIQUE KEYS AS ow FROM k;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 9
+-- ID: 1 J: TRUE WO: TRUE W: TRUE NW: FALSE OW: TRUE
+-- ID: 2 J: TRUE WO: TRUE W: FALSE NW: TRUE OW: FALSE
+-- ID: 3 J: TRUE WO: TRUE W: TRUE NW: FALSE OW: FALSE
+-- ID: 4 J: TRUE WO: TRUE W: FALSE NW: TRUE OW: FALSE
+-- ID: 5 J: TRUE WO: TRUE W: TRUE NW: FALSE OW: TRUE
+-- ID: 6 J: TRUE WO: TRUE W: FALSE NW: TRUE OW: FALSE
+-- ID: 7 J: TRUE WO: TRUE W: TRUE NW: FALSE OW: FALSE
+-- ID: 8 J: UNKNOWN WO: UNKNOWN W: UNKNOWN NW: UNKNOWN OW: UNKNOWN
+-- ID: 9 J: FALSE WO: FALSE W: FALSE NW: TRUE OW: FALSE
+
+VALUES (X'7B2261223A312C2261223A327D' IS JSON WITH UNIQUE KEYS, X'7B2261223A312C2262223A327D' IS JSON SCALAR WITH UNIQUE KEYS, '{"a": 1, "a": 2}' FORMAT JSON IS JSON ARRAY WITH UNIQUE KEYS);
+-- COL1: FALSE COL2: FALSE COL3: FALSE
+
+-- # A JSON isn't parsed, so its keys aren't checked (General Rules, 2.b). The
+-- # members of a JSON with the same key are kept.
+VALUES (JSON('{"a": 1, "a": 2}') IS JSON WITH UNIQUE KEYS, JSON('{"a": 1, "a": 2}') IS NOT JSON OBJECT WITH UNIQUE KEYS, CAST(NULL AS JSON) IS JSON WITH UNIQUE KEYS);
+-- COL1: TRUE COL2: FALSE COL3: UNKNOWN
+
+-- # IS NOT JSON ... WITH UNIQUE KEYS is the same as NOT (... IS JSON ... WITH
+-- # UNIQUE KEYS) (Syntax Rules, 4).
+VALUES ('{"a": 1, "a": 2}' IS NOT JSON WITH UNIQUE KEYS, NOT ('{"a": 1, "a": 2}' IS JSON WITH UNIQUE KEYS));
+-- COL1: TRUE COL2: TRUE
+
+-- # A <JSON key uniqueness constraint> is only WITH UNIQUE or WITHOUT UNIQUE.
+VALUES '1' IS JSON WITH KEYS;
+-- error 42601: syntax error: unexpected WITH at line 1, column 20 near "'1' IS JSON WITH KEYS"
+
+/* extensions V001-01 */
+EXPLAIN VALUES ('1' IS JSON WITH UNIQUE, '1' IS NOT JSON SCALAR WITHOUT UNIQUE KEYS);
+-- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN, COL2 BOOLEAN) = ROW('1' IS JSON WITH UNIQUE KEYS, '1' IS NOT JSON SCALAR WITHOUT UNIQUE KEYS)
 
 -- # It's shown in EXPLAIN.
 /* extensions V001-01 */

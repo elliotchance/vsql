@@ -14,16 +14,16 @@ enum JsonPredicateType {
 	scalar // SCALAR
 }
 
-// JsonPredicate is a <JSON predicate>. format is the <JSON input clause>, and
-// has_type is true if the <JSON predicate type constraint> is
-// explicit. vsql does not support a <JSON key uniqueness constraint> (Feature
-// T822) yet.
+// JsonPredicate is a <JSON predicate>. format is the <JSON input clause>,
+// has_type is true if the <JSON predicate type constraint> is explicit, and
+// uniqueness is the <JSON key uniqueness constraint>.
 struct JsonPredicate {
-	expr     RowValueConstructorPredicand
-	format   JsonFormat
-	not      bool
-	typ      JsonPredicateType
-	has_type bool
+	expr       RowValueConstructorPredicand
+	format     JsonFormat
+	not        bool
+	typ        JsonPredicateType
+	has_type   bool
+	uniqueness JsonUniqueness
 }
 
 fn (e JsonPredicate) pstr(params map[string]Value) string {
@@ -35,6 +35,7 @@ fn (e JsonPredicate) pstr(params map[string]Value) string {
 	if e.has_type {
 		s += ' ' + e.typ.str().to_upper()
 	}
+	s += e.uniqueness.str()
 
 	return s
 }
@@ -48,6 +49,7 @@ fn (e JsonPredicate) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Conformance Rules, 5
 fn (e JsonPredicate) compile(mut c Compiler) !CompileResult {
 	compiled := c.with_type(e.expr.compile(mut c)!, json_type)
+	unique := e.uniqueness == .with_unique
 	if !compiled.null_parameter {
 		check_json_input_type(compiled.typ, e.format, 'in IS JSON')!
 	}
@@ -56,7 +58,7 @@ fn (e JsonPredicate) compile(mut c Compiler) !CompileResult {
 	}
 
 	return CompileResult{
-		run:          fn [e, compiled] (mut conn Connection, data Row, params map[string]Value) !Value {
+		run:          fn [e, compiled, unique] (mut conn Connection, data Row, params map[string]Value) !Value {
 			value := compiled.run(mut conn, data, params)!
 
 			// - GR 2.a
@@ -65,7 +67,7 @@ fn (e JsonPredicate) compile(mut c Compiler) !CompileResult {
 			}
 
 			// - SR 4. IS NOT JSON is the negation of IS JSON.
-			return new_boolean_value(is_json(value, e.format.encoding, e.typ) != e.not)
+			return new_boolean_value(is_json(value, e.format.encoding, e.typ, unique) != e.not)
 		}
 		typ:          new_type('BOOLEAN', 0, 0)
 		contains_agg: compiled.contains_agg
@@ -74,13 +76,19 @@ fn (e JsonPredicate) compile(mut c Compiler) !CompileResult {
 
 // is_json is true if the value v, which is not NULL, is an SQL/JSON item of
 // the type typ. A JSON is always an SQL/JSON item. A character string or a
-// binary string is JSON text, which is parsed (see json_input_root). Text that
-// cannot be parsed for any reason (such as an array that is nested too deep, or
-// octets that are not valid in the encoding) is not JSON.
+// binary string is JSON text, which is parsed (see json_input_root_with). Text
+// that cannot be parsed for any reason (such as an array that is nested too
+// deep, or octets that are not valid in the encoding) is not JSON.
+//
+// If unique is true (WITH UNIQUE KEYS), text that has an object with two
+// members that have the same key is not JSON. This applies to all the objects
+// in the text, also the nested objects. A JSON is not parsed, so it is not
+// checked. Thus it is JSON also if two members of an object have the same key.
 //
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, General Rules, 2.b, 2.c and 3
-fn is_json(v Value, encoding JsonEncoding, typ JsonPredicateType) bool {
-	root := json_input_root(v, encoding) or { return false }
+// ISO/IEC 9075-2:2023, 9.42, Parsing JSON text, General Rules, 3.a.iii.2
+fn is_json(v Value, encoding JsonEncoding, typ JsonPredicateType, unique bool) bool {
+	root := json_input_root_with(v, encoding, unique) or { return false }
 	is_array := root[0] in [jsonb_empty_array, jsonb_array]
 	is_object := root[0] in [jsonb_empty_object, jsonb_object]
 
@@ -116,13 +124,14 @@ fn (mut p Parser) at_json_predicate() bool {
 }
 
 // json_predicate_part_2 is the rest of a <JSON predicate>, after its <JSON
-// predicate input> (left). FORMAT JSON and VALUE are implicit. The input is a
+// predicate input> (left). FORMAT JSON, VALUE and WITHOUT UNIQUE KEYS are
+// implicit. A <JSON key uniqueness constraint> is flagged with T822. The input is a
 // JSON or a string, which are both flagged with T801. This is what the
 // standard says, even though the input of a <JSON input expression> that is a
 // string needs T803 instead.
 //
-// ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Syntax Rules, 1 and 2
-// ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Conformance Rules, 1 to 3
+// ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Syntax Rules, 1 to 3
+// ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Conformance Rules, 1 to 4
 fn (mut p Parser) json_predicate_part_2(left RowValueConstructorPredicand) !JsonPredicate {
 	format := p.json_input_clause()!
 	p.expect(token_is)!
@@ -141,8 +150,9 @@ fn (mut p Parser) json_predicate_part_2(left RowValueConstructorPredicand) !Json
 	} else {
 		has_type = false
 	}
+	uniqueness := p.json_key_uniqueness_constraint('T822')!
 	p.flag('T801')
 	p.flag('T821')
 
-	return JsonPredicate{left, format, not, typ, has_type}
+	return JsonPredicate{left, format, not, typ, has_type, uniqueness}
 }

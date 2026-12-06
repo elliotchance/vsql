@@ -85,6 +85,19 @@ It's ``FALSE`` for text that can't be parsed for any reason, such as arrays
 nested more than 1000 deep. A ``JSON`` is always ``TRUE``, unless it's
 ``NULL``. ``FORMAT JSON`` can be before ``IS``, which changes nothing.
 
+``WITH UNIQUE KEYS`` at the end also checks that no object in the text (also a
+nested object) has two members with the same key (Feature T822). Text with a
+duplicate key is ``FALSE``, not an error. ``WITHOUT UNIQUE KEYS`` is the
+default, and ``KEYS`` is optional:
+
+.. code-block:: sql
+
+  VALUES ('{"a": 1, "a": 2}' IS JSON, '{"a": 1, "a": 2}' IS JSON WITH UNIQUE KEYS, '[{"a": 1}, {"a": 2}]' IS JSON ARRAY WITH UNIQUE KEYS);
+  -- COL1: TRUE COL2: FALSE COL3: TRUE
+
+A ``JSON`` isn't text, so its keys aren't checked: it's always ``TRUE`` with
+``WITH UNIQUE KEYS``, even if an object in it has the same key twice.
+
 Numbers
 ^^^^^^^
 

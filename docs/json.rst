@@ -63,7 +63,14 @@ character string. ``RETURNING`` gives the type of the text:
 
 ``JSON_SCALAR`` makes a ``JSON`` from one character string, number,
 ``BOOLEAN`` or datetime, without parsing it. So ``JSON_SCALAR('[1]')`` is the
-JSON string ``"[1]"``, but ``JSON('[1]')`` is an array.
+JSON string ``"[1]"``, but ``JSON('[1]')`` is an array. A datetime is an
+SQL/JSON datetime (see `SQL/JSON Paths`_), not a string as in the
+constructors:
+
+.. code-block:: sql
+
+  VALUES JSON_VALUE(JSON_SCALAR(DATE '2024-02-29'), 'lax $.type()');
+  -- COL1: date
 
 IS JSON
 ^^^^^^^
@@ -208,9 +215,10 @@ SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
 
   * - Datetimes
     - There are no datetimes, only strings.
-    - A scalar can be a datetime, but only from SQL (such as the item methods
-      of the SQL/JSON path language, which vsql doesn't support yet). Parsing
-      text never makes one: ``"2024-01-01"`` is a string.
+    - A scalar can be a datetime, but only from SQL (such as ``JSON_SCALAR``
+      of a datetime, or the item method ``datetime()``). Parsing text never
+      makes one: ``"2024-01-01"`` is a string. JSON text can't have one, so
+      ``JSON_SERIALIZE`` of a datetime is a ``22032`` error.
 
   * - Limits
     - Each program can limit the size, depth and range of what it reads.
@@ -937,7 +945,7 @@ error. Datetimes can be compared with each other, and with ``PASSING`` values:
   -- COL1: ["02/01/2024"]
 
 A datetime can be a result of ``JSON_VALUE``, and it can be in a ``JSON`` value
-from ``JSON_QUERY``, which can be stored in a table. A ``JSON`` value shows a
+from ``JSON_QUERY`` or ``JSON_SCALAR``, which can be stored in a table. A ``JSON`` value shows a
 datetime as a string, but it's still a datetime in a path. JSON text doesn't
 have datetimes, so ``JSON_QUERY ... RETURNING VARCHAR`` of a datetime is a
 ``22032`` error:

@@ -71,7 +71,16 @@ fn (e JsonSerialize) compile(mut c Compiler) !CompileResult {
 				}
 			}
 
-			// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, General Rules, 3
+			// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, General Rules, 3 and 3.a
+			// ISO/IEC 9075-2:2023, 9.43, Serializing an SQL/JSON item, General Rules, 2.a.ii.2
+			//
+			// No JSON text is an SQL/JSON datetime. Thus there is no JSON
+			// text for a value that is or has a datetime (such as
+			// JSON_SCALAR(CURRENT_DATE)).
+			if jsonb_has_datetime(jsonb_root(value.string_value())) {
+				return sqlstate_22032('an SQL/JSON datetime cannot be in JSON text')
+			}
+
 			return json_text_value(mut conn, serialize_json(value.string_value()), to,
 				encoding)!
 		}

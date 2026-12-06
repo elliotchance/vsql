@@ -366,8 +366,10 @@ JSON_SCALAR
 Makes a ``JSON`` that is one scalar. A character string is a JSON string, and
 isn't parsed as JSON text (use ``JSON`` for that). A number keeps its digits
 and its scale, and a ``REAL``, a ``DOUBLE PRECISION`` or a number with an
-exponent is approximate. A datetime is a string with its ISO 8601 value, as in
-``JSON_ARRAY``. ``JSON_SCALAR(NULL)`` is ``NULL``, not the JSON ``null``.
+exponent is approximate. A datetime is an SQL/JSON datetime, which is shown as
+a string with its ISO 8601 value, but is still a datetime in a path (in
+``JSON_ARRAY`` it is a string). It can't be serialized as JSON text.
+``JSON_SCALAR(NULL)`` is ``NULL``, not the JSON ``null``.
 
 **Examples**
 
@@ -382,10 +384,12 @@ exponent is approximate. A datetime is a string with its ISO 8601 value, as in
   VALUES JSON_SCALAR(DATE '2024-02-29');
   -- COL1: "2024-02-29"
 
+  VALUES JSON_VALUE(JSON_SCALAR(DATE '2024-02-29'), 'lax $.type()');
+  -- COL1: date
+
 **Compatibility**
 
-- **SQL standard:** T801 (JSON data type). The standard says that a datetime
-  is an SQL/JSON datetime, not a string.
+- **SQL standard:** T801 (JSON data type).
 - **Other databases:**
 
   - PostgreSQL: ``JSON_SCALAR`` (PostgreSQL 16) or ``to_jsonb``.

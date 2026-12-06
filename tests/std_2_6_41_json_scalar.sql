@@ -13,11 +13,22 @@ VALUES (JSON_SCALAR(0), JSON_SCALAR(-12), JSON_SCALAR(1.50), JSON_SCALAR(CAST(1.
 VALUES (JSON_SCALAR(TRUE), JSON_SCALAR(FALSE));
 -- COL1: true COL2: false
 
--- # A datetime is a string with its ISO 8601 value, as for JSON_OBJECT and
--- # JSON_ARRAY. This deviates from General Rules, 2.b, because a JSON can't
--- # have a datetime yet.
+-- # A datetime is an SQL/JSON datetime (General Rules, 2.b). It's shown as a
+-- # string, but it's still a datetime in a path. In JSON_OBJECT and
+-- # JSON_ARRAY a datetime is a string.
 VALUES (JSON_SCALAR(DATE '2024-02-29'), JSON_SCALAR(TIMESTAMP '2024-02-29 10:20:30'), JSON_SCALAR(TIME '12:00:00+01:00'));
 -- COL1: "2024-02-29" COL2: "2024-02-29T10:20:30" COL3: "12:00:00+0100"
+
+VALUES (JSON_VALUE(JSON_SCALAR(DATE '2024-02-29'), 'lax $.type()'), JSON_VALUE(JSON_SCALAR(TIME '12:00:00'), 'lax $.type()'), JSON_VALUE(JSON_SCALAR(TIME '12:00:00+01:00'), 'lax $.type()'), JSON_VALUE(JSON_SCALAR(TIMESTAMP '2024-02-29 10:20:30.5'), 'lax $.type()'), JSON_VALUE(JSON_SCALAR(TIMESTAMP '2024-02-29 10:20:30+01:00'), 'lax $.type()'));
+-- COL1: date COL2: time without time zone COL3: time with time zone COL4: timestamp without time zone COL5: timestamp with time zone
+
+VALUES (JSON_VALUE(JSON_SCALAR(DATE '2024-02-29'), 'lax $' RETURNING DATE), JSON_EXISTS(JSON_SCALAR(DATE '2024-02-29'), 'lax $ ? (@ > $D)' PASSING DATE '2024-02-28' AS d), JSON_VALUE(JSON_ARRAY(DATE '2024-02-29'), 'lax $[0].type()'));
+-- COL1: 2024-02-29 COL2: TRUE COL3: string
+
+-- # A datetime can't be serialized as JSON text, so JSON_SERIALIZE is a 22032
+-- # error.
+VALUES JSON_SERIALIZE(JSON_SCALAR(DATE '2024-02-29'));
+-- error 22032: invalid JSON text: an SQL/JSON datetime cannot be in JSON text
 
 -- # A NULL is NULL, which isn't the SQL/JSON null (General Rules, 2.a).
 /* types */

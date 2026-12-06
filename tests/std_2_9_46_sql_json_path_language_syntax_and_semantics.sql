@@ -362,9 +362,188 @@ VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with 1)');
 VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ starts with $)');
 -- error 42601: syntax error: unexpected "$" at position 24 of SQL/JSON path
 
--- # vsql doesn't support like_regex (Feature T837) yet.
-VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex "^a")');
--- error 42601: syntax error: like_regex is not supported at position 12 of SQL/JSON path
+-- # like_regex is True if a string matches an XQuery regular expression, as
+-- # fn:matches does, and needs Feature T837 (General Rules, 12.d). The match
+-- # can be at any position of the string. In lax mode, the arrays are
+-- # unwrapped. An item that is not a string makes the result Unknown in strict
+-- # mode, or if no other item matches.
+/* flags */
+VALUES JSON_QUERY(JSON('["abc", "xAbXc", "ab", 1, "ABC"]'), 'lax $ ? (@ like_regex "^ab.*c" flag "i")' WITH WRAPPER);
+-- #flags F641, F661, T801, T821, T828, T829, T835, T837
+-- COL1: ["abc","ABC"]
+
+VALUES (JSON_EXISTS(JSON('"xaby"'), 'lax $ ? (@ like_regex "ab")'), JSON_EXISTS(JSON('"ab"'), 'lax $ ? (@ like_regex "ba")'), JSON_EXISTS(JSON('["x", 1, "ab"]'), 'lax $ ? (@ like_regex "b")'), JSON_EXISTS(JSON('["x", 1]'), 'lax $ ? ((@ like_regex "b") is unknown)'));
+-- COL1: TRUE COL2: FALSE COL3: TRUE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('["ab", 1]'), 'strict $ ? ((@[*] like_regex "b") is unknown)'), JSON_EXISTS(JSON('["ab"]'), 'strict $ ? ((@ like_regex "b") is unknown)'), JSON_EXISTS(JSON('["ab"]'), 'strict $ ? (@[*] like_regex "b")'), JSON_EXISTS(JSON('{}'), 'strict $ ? ((@.a like_regex "b") is unknown)'));
+-- COL1: TRUE COL2: TRUE COL3: TRUE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"ab"'), 'lax $ ? (!(@ like_regex "b") || @ like_regex "^a")'), JSON_EXISTS(JSON('["x", true, null]'), 'lax $ ? ((@ like_regex "y") is unknown)'), JSON_EXISTS(JSON('"ab"'), 'lax $ ? (@ like_regex "")'), JSON_EXISTS(JSON('""'), 'lax $ ? (@ like_regex "a")'));
+-- COL1: TRUE COL2: TRUE COL3: TRUE COL4: FALSE
+
+-- # The pattern and the flags are strings. The pattern must be an XQuery
+-- # regular expression and the flags must be an XQuery option flag, or the path
+-- # is a syntax error (Syntax Rules, 7).
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex 1)');
+-- error 42601: syntax error: unexpected "1" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex "a" flag i)');
+-- error 42601: syntax error: unexpected "i" at position 32 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex "a" flags "i")');
+-- error 42601: syntax error: unexpected "flags" at position 27 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex "a" flag "iz")');
+-- error 42601: syntax error: invalid XQuery option flag "z" at position 32 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex "a)")');
+-- error 42601: syntax error: invalid XQuery regular expression: unexpected ")" at position 23 of SQL/JSON path
+
+-- # The flags: "s" lets "." match a line terminator, "m" lets "^" and "$" match
+-- # at each line, "i" ignores case, "x" removes the white space (but not in a
+-- # character class expression) and "q" makes each character match itself. A
+-- # flag can be there more than once.
+VALUES (JSON_EXISTS(JSON('"a\nb"'), 'lax $ ? (@ like_regex "a.b")'), JSON_EXISTS(JSON('"a\nb"'), 'lax $ ? (@ like_regex "a.b" flag "s")'), JSON_EXISTS(JSON('"a\nb\nc"'), 'lax $ ? (@ like_regex "^b$")'), JSON_EXISTS(JSON('"a\nb\nc"'), 'lax $ ? (@ like_regex "^b$" flag "m")'));
+-- COL1: FALSE COL2: TRUE COL3: FALSE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"a\r\nb"'), 'lax $ ? (@ like_regex "a$" flag "m")'), JSON_EXISTS(JSON('"a\r\nb"'), 'lax $ ? (@ like_regex "\\r^" flag "m")'), JSON_EXISTS(JSON('"a\r\nb"'), 'lax $ ? (@ like_regex "$\\n" flag "m")'), JSON_EXISTS(JSON('"a\r\nb"'), 'lax $ ? (@ like_regex "\\n^b" flag "m")'));
+-- COL1: TRUE COL2: FALSE COL3: FALSE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"a\nb"'), 'lax $ ? (@ like_regex "a^")'), JSON_EXISTS(JSON('"ab"'), 'lax $ ? (@ like_regex "a^b" flag "m")'), JSON_EXISTS(JSON('"ab"'), 'lax $ ? (@ like_regex "a$b" flag "m")'), JSON_EXISTS(JSON('"a\u2028b"'), 'lax $ ? (@ like_regex "a$" flag "m")'));
+-- COL1: FALSE COL2: FALSE COL3: FALSE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"xABCx"'), 'lax $ ? (@ like_regex "abc" flag "i")'), JSON_EXISTS(JSON('"ABC"'), 'lax $ ? (@ like_regex "^[a-c]+$" flag "ii")'), JSON_EXISTS(JSON('"A"'), 'lax $ ? (@ like_regex "[^a]" flag "i")'), JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "\\p{Lu}" flag "i")'));
+-- COL1: TRUE COL2: TRUE COL3: FALSE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"ß"'), 'lax $ ? (@ like_regex "SS" flag "i")'), JSON_EXISTS(JSON('"ſ"'), 'lax $ ? (@ like_regex "S" flag "i")'), JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex "a b  c" flag "x")'), JSON_EXISTS(JSON('" "'), 'lax $ ? (@ like_regex "[ ]" flag "x")'));
+-- COL1: FALSE COL2: TRUE COL3: TRUE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"[a"'), 'lax $ ? (@ like_regex "\\[ a" flag "x")'), JSON_EXISTS(JSON('"axb"'), 'lax $ ? (@ like_regex "a.b" flag "q")'), JSON_EXISTS(JSON('"a.b"'), 'lax $ ? (@ like_regex "A.B" flag "qi")'), JSON_EXISTS(JSON('"ab"'), 'lax $ ? (@ like_regex "a b" flag "qxms")'));
+-- COL1: TRUE COL2: FALSE COL3: TRUE COL4: FALSE
+
+-- # Branches, groups and quantifiers. A quantifier can be reluctant (with a
+-- # "?" after it), which doesn't change whether a string matches.
+VALUES (JSON_EXISTS(JSON('"cd"'), 'lax $ ? (@ like_regex "^(ab|cd|)$")'), JSON_EXISTS(JSON('"abab"'), 'lax $ ? (@ like_regex "^(?:ab)+$")'), JSON_EXISTS(JSON('"bbc"'), 'lax $ ? (@ like_regex "^a?b+c*$")'), JSON_EXISTS(JSON('"aa"'), 'lax $ ? (@ like_regex "^a+?a??a*?$")'));
+-- COL1: TRUE COL2: TRUE COL3: TRUE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"aa"'), 'lax $ ? (@ like_regex "^a{2}$")'), JSON_EXISTS(JSON('"aaa"'), 'lax $ ? (@ like_regex "^a{2}$")'), JSON_EXISTS(JSON('"aaaa"'), 'lax $ ? (@ like_regex "^a{2,}$")'), JSON_EXISTS(JSON('"aaa"'), 'lax $ ? (@ like_regex "^a{1,2}?$")'));
+-- COL1: TRUE COL2: FALSE COL3: TRUE COL4: FALSE
+
+VALUES (JSON_EXISTS(JSON('"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac"'), 'lax $ ? (@ like_regex "^(a*)*b$")'), JSON_EXISTS(JSON('""'), 'lax $ ? (@ like_regex "^(a?){1000000000}$")'), JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "a{99999999999}")'), JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "a{0}b{0,0}")'));
+-- COL1: FALSE COL2: TRUE COL3: FALSE COL4: TRUE
+
+-- # A back-reference matches the same characters as a group. The longest number
+-- # that is a group before it is the number of the group. A group that didn't
+-- # match matches the empty string.
+VALUES (JSON_EXISTS(JSON('"aabaa"'), 'lax $ ? (@ like_regex "^(a+)b\\1$")'), JSON_EXISTS(JSON('"aaba"'), 'lax $ ? (@ like_regex "^(a+)b\\1$")'), JSON_EXISTS(JSON('"aa0"'), 'lax $ ? (@ like_regex "^(a)\\10$")'), JSON_EXISTS(JSON('"abcdefghijj"'), 'lax $ ? (@ like_regex "^(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\\10$")'));
+-- COL1: TRUE COL2: FALSE COL3: TRUE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"b"'), 'lax $ ? (@ like_regex "^(a)?b\\1$")'), JSON_EXISTS(JSON('"aba"'), 'lax $ ? (@ like_regex "(ab)\\1")'), JSON_EXISTS(JSON('"aA"'), 'lax $ ? (@ like_regex "^(?:x|)(a)\\1$" flag "i")'), JSON_EXISTS(JSON('"aA"'), 'lax $ ? (@ like_regex "^(a)\\1$")'));
+-- COL1: TRUE COL2: FALSE COL3: TRUE COL4: FALSE
+
+VALUES JSON_EXISTS(JSON('"aa"'), 'lax $ ? (@ like_regex "(a\\1)")');
+-- error 42601: syntax error: invalid XQuery regular expression: back-reference to group 1 that is not before it at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"aa"'), 'lax $ ? (@ like_regex "(a)\\2")');
+-- error 42601: syntax error: invalid XQuery regular expression: back-reference to group 2 that is not before it at position 23 of SQL/JSON path
+
+-- # Character class expressions, with ranges, negation and subtraction. A "-"
+-- # is a character only at the start or the end.
+VALUES (JSON_EXISTS(JSON('"b"'), 'lax $ ? (@ like_regex "^[a-c]$")'), JSON_EXISTS(JSON('"b"'), 'lax $ ? (@ like_regex "^[^a-c]$")'), JSON_EXISTS(JSON('"b"'), 'lax $ ? (@ like_regex "^[a-z-[aeiou]]$")'), JSON_EXISTS(JSON('"e"'), 'lax $ ? (@ like_regex "^[a-z-[aeiou]]$")'));
+-- COL1: TRUE COL2: FALSE COL3: TRUE COL4: FALSE
+
+VALUES (JSON_EXISTS(JSON('"-"'), 'lax $ ? (@ like_regex "^[-a]$")'), JSON_EXISTS(JSON('"-"'), 'lax $ ? (@ like_regex "^[a-]$")'), JSON_EXISTS(JSON('"]"'), 'lax $ ? (@ like_regex "^[\\]\\-]$")'), JSON_EXISTS(JSON('"\r"'), 'lax $ ? (@ like_regex "^[\\n-\\r]$")'));
+-- COL1: TRUE COL2: TRUE COL3: TRUE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"5"'), 'lax $ ? (@ like_regex "^[x\\d]$")'), JSON_EXISTS(JSON('"$"'), 'lax $ ? (@ like_regex "^[$^.]$")'), JSON_EXISTS(JSON('"^"'), 'lax $ ? (@ like_regex "^[^^]$")'), JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "^[^\\P{Ll}]$")'));
+-- COL1: TRUE COL2: TRUE COL3: FALSE COL4: TRUE
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "[]")');
+-- error 42601: syntax error: invalid XQuery regular expression: unexpected "]" in a character class expression at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "[a")');
+-- error 42601: syntax error: invalid XQuery regular expression: expected "]" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "[a-[b]")');
+-- error 42601: syntax error: invalid XQuery regular expression: expected "]" after a subtraction at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "[a[b]]")');
+-- error 42601: syntax error: invalid XQuery regular expression: unexpected "[" in a character class expression at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "[z-a]")');
+-- error 42601: syntax error: invalid XQuery regular expression: invalid range "z-a" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "[a-b-c]")');
+-- error 42601: syntax error: invalid XQuery regular expression: "-" must be escaped in a character class expression at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "[a\\q]")');
+-- error 42601: syntax error: invalid XQuery regular expression: invalid escape "\q" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "[a\\")');
+-- error 42601: syntax error: invalid XQuery regular expression: "\" at the end at position 23 of SQL/JSON path
+
+-- # Escapes: "\s" is space, tab or a line terminator (where a carriage return
+-- # followed by a line feed is one line terminator), "\d" is a decimal digit,
+-- # "\w" is a character that isn't a punctuation, a separator or "other", "\i"
+-- # and "\c" are the characters of an XML name, and "\p{X}" is a General
+-- # Category or a block. The upper case form is each other character.
+VALUES (JSON_EXISTS(JSON('"a\r\nb"'), 'lax $ ? (@ like_regex "^a\\sb$")'), JSON_EXISTS(JSON('"a\r\nb"'), 'lax $ ? (@ like_regex "^a\\s\\sb$")'), JSON_EXISTS(JSON('"a\tb"'), 'lax $ ? (@ like_regex "^\\S\\s\\S$")'), JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "a\\s")'));
+-- COL1: TRUE COL2: TRUE COL3: TRUE COL4: FALSE
+
+VALUES (JSON_EXISTS(JSON('"\u0663x"'), 'lax $ ? (@ like_regex "^\\d\\D$")'), JSON_EXISTS(JSON('"a1_"'), 'lax $ ? (@ like_regex "^\\w\\w\\W$")'), JSON_EXISTS(JSON('"a-1"'), 'lax $ ? (@ like_regex "^\\i\\c\\c$")'), JSON_EXISTS(JSON('"1 "'), 'lax $ ? (@ like_regex "^\\I\\C$")'));
+-- COL1: TRUE COL2: TRUE COL3: TRUE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"Ab1"'), 'lax $ ? (@ like_regex "^\\p{Lu}\\p{L}\\P{L}$")'), JSON_EXISTS(JSON('"\u0378"'), 'lax $ ? (@ like_regex "^\\p{Cn}$")'), JSON_EXISTS(JSON('"\u00e9"'), 'lax $ ? (@ like_regex "^\\p{IsLatin-1Supplement}$")'), JSON_EXISTS(JSON('"\u00e9"'), 'lax $ ? (@ like_regex "^\\p{Is latin_1 supplement}\\P{IsBasicLatin}?$")'));
+-- COL1: TRUE COL2: TRUE COL3: TRUE COL4: TRUE
+
+VALUES (JSON_EXISTS(JSON('"a.b"'), 'lax $ ? (@ like_regex "^a\\.b$")'), JSON_EXISTS(JSON('"a\tb"'), 'lax $ ? (@ like_regex "^a\\tb$")'), JSON_EXISTS(JSON('"\n"'), 'lax $ ? (@ like_regex "^.$")'), JSON_EXISTS(JSON('"\n"'), 'lax $ ? (@ like_regex "^.$" flag "s")'));
+-- COL1: TRUE COL2: TRUE COL3: FALSE COL4: TRUE
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "\\q")');
+-- error 42601: syntax error: invalid XQuery regular expression: invalid escape "\q" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "a\\")');
+-- error 42601: syntax error: invalid XQuery regular expression: "\" at the end at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "\\p")');
+-- error 42601: syntax error: invalid XQuery regular expression: expected "{" after "\p" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "\\p{Lu")');
+-- error 42601: syntax error: invalid XQuery regular expression: expected "}" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "\\p{Xy}")');
+-- error 42601: syntax error: invalid XQuery regular expression: unknown category "Xy" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "\\p{Cs}")');
+-- error 42601: syntax error: invalid XQuery regular expression: unknown category "Cs" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "\\p{IsNothing}")');
+-- error 42601: syntax error: invalid XQuery regular expression: unknown block "IsNothing" at position 23 of SQL/JSON path
+
+-- # Other errors in the pattern.
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "(a")');
+-- error 42601: syntax error: invalid XQuery regular expression: expected ")" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "(?a)")');
+-- error 42601: syntax error: invalid XQuery regular expression: expected ":" after "(?" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "*a")');
+-- error 42601: syntax error: invalid XQuery regular expression: unexpected "*" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "a**")');
+-- error 42601: syntax error: invalid XQuery regular expression: unexpected "*" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "a}")');
+-- error 42601: syntax error: invalid XQuery regular expression: unexpected "}" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "a{2")');
+-- error 42601: syntax error: invalid XQuery regular expression: expected "}" at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "a{,2}")');
+-- error 42601: syntax error: invalid XQuery regular expression: expected a number in a quantifier at position 23 of SQL/JSON path
+
+VALUES JSON_EXISTS(JSON('"a"'), 'lax $ ? (@ like_regex "a{3,2}")');
+-- error 42601: syntax error: invalid XQuery regular expression: 3 is more than 2 in a quantifier at position 23 of SQL/JSON path
 
 -- # A filter can be in a filter, and @ is the item of the innermost filter.
 VALUES JSON_QUERY(JSON('[{"a": [1, 2]}, {"a": [0]}]'), 'lax $[*] ? (exists (@.a ? (@ > 1)))' WITH WRAPPER);

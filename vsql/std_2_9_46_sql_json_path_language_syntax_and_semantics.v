@@ -22,16 +22,14 @@ import math.big
 //   subscript ([0, 2 to 3], Feature T833), and the wildcard array accessor
 //   ([*]).
 // - A filter expression (?(@.price > 10), Feature T835). Its predicate can use
-//   exists, the comparison operators, starts with (Feature T836), is unknown,
-//   !, && and ||.
+//   exists, the comparison operators, like_regex (Feature T837), starts with
+//   (Feature T836), is unknown, !, && and ||.
 // - The item methods type(), size(), double(), ceiling(), floor(), abs(),
 //   datetime() and keyvalue() (Feature T832).
 // - The item methods bigint(), boolean(), date(), decimal(), integer(),
 //   number(), string(), time(), time_tz(), timestamp() and timestamp_tz()
 //   (Features T865 to T878).
 // - The arithmetic operators (+, -, *, / and %), and parentheses.
-//
-// vsql does not support the like_regex predicate (Feature T837) yet.
 //
 // The concepts are in:
 //
@@ -61,6 +59,7 @@ enum JsonPathOp {
 	// The predicates, which are only in a filter.
 	exists      // exists (args[0])
 	compare     // args[0] key args[1], where key is ==, !=, <, >, <= or >=
+	like_regex  // args[0] like_regex regex
 	starts_with // args[0] starts with args[1]
 	is_unknown  // (args[0]) is unknown
 	not         // !args[0]
@@ -70,9 +69,11 @@ enum JsonPathOp {
 
 // JsonPathNode is a <JSON path wff>, or a part of one. template is the
 // template of datetime(). to is the implicit datetime type of the template, or
-// the type that an item method such as integer() casts to.
+// the type that an item method such as integer() casts to. regex is the
+// pattern and the flags of a like_regex.
 struct JsonPathNode {
 	template ?DatetimeTemplate
+	regex    XqueryRegex
 	to       Type
 	op       JsonPathOp
 	node     []u8   // the node of a literal
@@ -732,7 +733,12 @@ fn (mut p JsonPathParser) non_delimited() !JsonPathNode {
 		}
 	}
 	if p.accept_name('like_regex') {
-		return json_path_error('like_regex is not supported', token.pos)
+		p.feature('T837')
+		return JsonPathNode{
+			op:    .like_regex
+			regex: p.like_regex()!
+			args:  [left]
+		}
 	}
 	if p.accept_name('starts') {
 		if !p.accept_name('with') {
@@ -758,6 +764,36 @@ fn (mut p JsonPathParser) non_delimited() !JsonPathNode {
 	}
 
 	return p.unexpected()
+}
+
+// like_regex is the <JSON like_regex pattern> and the optional <JSON like_regex
+// flags> after like_regex. Each is a string. The pattern must be an XQuery
+// regular expression, and the flags must be an XQuery option flag. Thus, a
+// path that is not valid is a syntax error, before it is evaluated.
+//
+// ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 7
+fn (mut p JsonPathParser) like_regex() !XqueryRegex {
+	pattern := p.peek()
+	if pattern.kind != .string {
+		return p.unexpected()
+	}
+	p.pos++
+
+	mut flags := XqueryFlags{}
+	if p.accept_name('flag') {
+		token := p.peek()
+		if token.kind != .string {
+			return p.unexpected()
+		}
+		p.pos++
+		flags = parse_xquery_flags(token.text) or {
+			return json_path_error(err.msg(), token.pos)
+		}
+	}
+
+	return parse_xquery_regex(pattern.text, flags) or {
+		json_path_error('invalid XQuery regular expression: ${err.msg()}', pattern.pos)
+	}
 }
 
 fn json_path_literal(node []u8) JsonPathNode {
@@ -1377,6 +1413,9 @@ fn (n JsonPathNode) test(env JsonPathEnv, last int) JsonPathTruth {
 		.compare {
 			return n.test_compare(env, last)
 		}
+		.like_regex {
+			return n.test_like_regex(env, last)
+		}
 		.starts_with {
 			return n.test_starts_with(env, last)
 		}
@@ -1419,7 +1458,7 @@ fn (n JsonPathNode) test(env JsonPathEnv, last int) JsonPathTruth {
 // made the predicate True. If both are true in lax mode, the result can be
 // True or Unknown (it is implementation-dependent). vsql chooses True.
 //
-// ISO/IEC 9075-2:2023, 9.46, General Rules, 12.c.iii.2.E and 12.e.ii.3.D
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 12.c.iii.2.E, 12.d.ii.2.F and 12.e.ii.3.D
 fn json_path_found(env JsonPathEnv, err bool, found bool) JsonPathTruth {
 	if env.strict && err {
 		return .is_unknown
@@ -1532,6 +1571,27 @@ fn json_path_scalar_kind(node []u8) string {
 		jsonb_datetime { datetime_fields(jsonb_datetime_type(node).typ) }
 		else { '' }
 	}
+}
+
+// test_like_regex is True if a string of the operand matches the regular
+// expression, as fn:matches does. In lax mode, the arrays are unwrapped. An
+// item that is not a string is an error, which makes the result Unknown in
+// strict mode, or if no other item matches.
+//
+// ISO/IEC 9075-2:2023, 9.46, General Rules, 12.d
+fn (n JsonPathNode) test_like_regex(env JsonPathEnv, last int) JsonPathTruth {
+	items := n.args[0].eval_unwrapped(env, last) or { return .is_unknown }
+	mut err := false
+	mut found := false
+	for item in items {
+		if json_path_scalar_kind(item) != 'string' {
+			err = true
+		} else if n.regex.matches(jsonb_scalar_value(item).string_value()) {
+			found = true
+		}
+	}
+
+	return json_path_found(env, err, found)
 }
 
 // test_starts_with is True if a string of the left operand starts with the

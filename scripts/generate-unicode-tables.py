@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """generate-unicode-tables.py writes the data behind normalize_nfc (in
-vsql/unicode_normalization.v) and is_source_language_character (in
-vsql/lexer.v) to stdout from Python's unicodedata. To move to a newer version of
-Unicode:
+vsql/unicode_normalization.v), is_source_language_character (in vsql/lexer.v)
+and the category and block escapes of XQuery regular expressions (in
+vsql/std_2_9_28_xquery_regular_expression_matching.v) to stdout from Python's
+unicodedata and Blocks.txt. Python's unicodedata doesn't have the blocks, so
+Blocks.txt (from https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt) must
+be the same version of Unicode. To move to a newer version of Unicode:
 
-  scripts/generate-unicode-tables.py > vsql/unicode_tables.v
+  scripts/generate-unicode-tables.py Blocks.txt > vsql/unicode_tables.v
   v fmt -w vsql/unicode_tables.v
 """
 
+import re
+import sys
 import unicodedata
 
 
@@ -22,12 +27,33 @@ def table(name, comment, entries):
 # identifier.
 EXCLUDED_CATEGORIES = {'Cc', 'Cf', 'Cn', 'Cs', 'Zl', 'Zp'}
 
+# The General Categories, in the order of their numbers in
+# unicode_general_categories.
+CATEGORIES = ['Lu', 'Ll', 'Lt', 'Lm', 'Lo', 'Mn', 'Mc', 'Me', 'Nd', 'Nl', 'No',
+              'Pc', 'Pd', 'Ps', 'Pe', 'Pi', 'Pf', 'Po', 'Zs', 'Zl', 'Zp', 'Sm',
+              'Sc', 'Sk', 'So', 'Cc', 'Cf', 'Cs', 'Co', 'Cn']
+
+blocks = []
+with open(sys.argv[1]) as f:
+    for line in f:
+        match = re.match(r'^([0-9A-F]+)\.\.([0-9A-F]+); (.+)$', line.strip())
+        if match:
+            blocks.append((int(match[1], 16), int(match[2], 16), match[3]))
+
+categories = []
 classes = []
 decompositions = []
 compositions = []
 excluded = []
 for code_point in range(0x110000):
     char = chr(code_point)
+    category = CATEGORIES.index(unicodedata.category(char))
+    if category != CATEGORIES.index('Cn'):
+        if categories and categories[-1][1] == code_point - 1 and categories[-1][2] == category:
+            categories[-1][1] = code_point
+        else:
+            categories.append([code_point, code_point, category])
+
     if unicodedata.category(char) in EXCLUDED_CATEGORIES:
         if excluded and excluded[-1][1] == code_point - 1:
             excluded[-1][1] = code_point
@@ -72,3 +98,19 @@ print(table('unicode_excluded_identifier_characters', [
     'unicode_excluded_identifier_characters has each range of code points in the',
     'General Categories Cc, Cf, Cn, Cs, Zl and Zp, sorted as: first << 21 | last',
 ], [first << 21 | last for first, last in excluded]))
+print()
+print('// unicode_general_categories is the name of each General Category, by its')
+print('// number in unicode_categories.')
+print('const unicode_general_categories = [' + ', '.join(f"'{c}'" for c in CATEGORIES) + ']')
+print()
+print(table('unicode_categories', [
+    'unicode_categories has each range of code points that have the same General',
+    'Category (other than Cn), sorted as: first << 26 | last << 5 | category',
+], [first << 26 | last << 5 | category for first, last, category in categories]))
+print()
+print(table('unicode_block_ranges', [
+    'unicode_block_ranges has the range of each block, sorted as: first << 21 | last',
+], [first << 21 | last for first, last, _ in blocks]))
+print()
+print('// unicode_block_names has the name of each block in unicode_block_ranges.')
+print('const unicode_block_names = [' + ', '.join(f"'{name}'" for _, _, name in blocks) + ']')

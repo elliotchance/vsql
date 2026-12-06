@@ -1654,25 +1654,25 @@
 9.27/GR/4                n/a          - - polymorphic table functions (B200)
 9.27/GR/5                n/a          - - polymorphic table functions (B200)
 # 9.28, XQuery regular expression matching
-9.28                     n/a          - - XQuery regular expressions (F841)
-9.28/GR/1                n/a          - - XQuery regular expressions (F841)
+9.28                     partial      vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql only whether a string matches (T837), not the match vectors of LIKE_REGEX (F841)
+9.28/GR/1                implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.28/GR/2                container    - -
-9.28/GR/2.a              n/a          - - XQuery regular expressions (F841)
-9.28/GR/2.b              n/a          - - XQuery regular expressions (F841)
+9.28/GR/2.a              implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.28/GR/2.b              impl-defined - - never: every character string is UCS
 9.28/GR/3                container    - -
-9.28/GR/3.a              n/a          - - XQuery regular expressions (F841)
-9.28/GR/3.b              n/a          - - XQuery regular expressions (F841)
+9.28/GR/3.a              implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.28/GR/3.b              impl-defined - - never: every character string is UCS
 9.28/GR/4                n/a          - - XQuery regular expressions (F841)
 9.28/GR/5                n/a          - - XQuery regular expressions (F841)
 9.28/GR/6                n/a          - - XQuery regular expressions (F841)
 9.28/GR/7                n/a          - - XQuery regular expressions (F841)
 9.28/GR/8                n/a          - - XQuery regular expressions (F841)
-9.28/GR/9                n/a          - - XQuery regular expressions (F841)
-9.28/GR/9.a              n/a          - - XQuery regular expressions (F841)
-9.28/GR/9.a.i            n/a          - - XQuery regular expressions (F841)
-9.28/GR/9.a.ii           n/a          - - XQuery regular expressions (F841)
-9.28/GR/9.a.iii          n/a          - - XQuery regular expressions (F841)
-9.28/GR/9.b              n/a          - - XQuery regular expressions (F841)
+9.28/GR/9                implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.28/GR/9.a              implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.28/GR/9.a.i            implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.28/GR/9.a.ii           implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.28/GR/9.a.iii          implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.28/GR/9.b              impl-defined - - never: every character string is UCS
 9.28/GR/10               n/a          - - XQuery regular expressions (F841)
 9.28/GR/11               n/a          - - XQuery regular expressions (F841)
 9.28/GR/11.a             n/a          - - XQuery regular expressions (F841)
@@ -2050,14 +2050,14 @@
 9.45/GR/1.e              implemented  vsql/std_2_9_45_sql_json_path_language_lexical_elements.v tests/std_2_9_45_sql_json_path_language_lexical_elements.sql
 9.45/CR/1                implemented  vsql/std_2_9_45_sql_json_path_language_lexical_elements.v tests/std_2_9_45_sql_json_path_language_lexical_elements.sql
 # 9.46, SQL/JSON path language: syntax and semantics
-9.46                     partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
-9.46/SR/1                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46                     implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/SR/1                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/SR/2                implemented  vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_14_json_api_common_syntax.sql
-9.46/SR/3                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/SR/3                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/SR/4                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql,tests/std_2_10_14_json_api_common_syntax.sql
 9.46/SR/5                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/SR/6                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/SR/7                n/a          - - SQL/JSON path language: regex_like predicate (T837)
+9.46/SR/7                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/SR/8                implemented  vsql/std_2_10_14_json_api_common_syntax.v,vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/SR/9                impl-defined vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql vsql doesn't reject a path that would always raise an error
 9.46/SR/10               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -2076,9 +2076,9 @@
 9.46/SR/10.f.v           implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/SR/10.g             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/SR/10.h             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/SR/11               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
-9.46/GR/1                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
-9.46/GR/2                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/SR/11               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/1                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/2                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/3                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/4                impl-defined vsql/std_2_10_14_json_api_common_syntax.v tests/std_2_10_12_json_input_expression.sql vsql parses the context item before it evaluates the path (IA050)
 9.46/GR/4.a              implemented  vsql/std_2_10_14_json_api_common_syntax.v,vsql/std_2_10_12_json_input_expression.v tests/std_2_10_12_json_input_expression.sql
@@ -2103,9 +2103,9 @@
 9.46/GR/8.b.i            implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/8.b.ii           implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/8.c              implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/GR/9                partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
-9.46/GR/10               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
-9.46/GR/11               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/GR/9                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/10               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.a             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.a.i           n/a          - - JSON_TABLE (T821)
 9.46/GR/11.a.ii          implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -2131,9 +2131,9 @@
 9.46/GR/11.d             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.e             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.f             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/GR/11.g             partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
-9.46/GR/11.g.i           partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
-9.46/GR/11.g.ii          partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/GR/11.g             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.i           implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/11.g.ii          implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.1        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.1.A      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/11.g.ii.1.A.I    implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -2475,24 +2475,24 @@
 9.46/GR/12.c.iii.2.E.III implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/12.c.iii.2.E.IV  implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/12.c.iii.2.E.V   implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/GR/12.d             n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.i           n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii          n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.1        n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2        n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.A      n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.B      n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.C      n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.D      n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.E      n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.E.I    n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.E.II   n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.F      n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.F.I    n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.F.II   n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.F.III  n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.F.IV   n/a          - - SQL/JSON path language: regex_like predicate (T837)
-9.46/GR/12.d.ii.2.F.V    n/a          - - SQL/JSON path language: regex_like predicate (T837)
+9.46/GR/12.d             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.i           implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii          implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.1        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.A      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.B      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.C      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.D      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.E      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.E.I    implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.E.II   implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.F      implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.F.I    implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.F.II   impl-defined vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql True
+9.46/GR/12.d.ii.2.F.III  implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.F.IV   implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/12.d.ii.2.F.V    implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/12.e             implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/12.e.i           implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/12.e.ii          implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -2533,15 +2533,15 @@
 9.46/GR/12.i.ii.1        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/12.i.ii.2        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/GR/12.i.ii.3        implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/GR/13               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
-9.46/GR/14               partial      vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql without like_regex (T837)
+9.46/GR/13               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
+9.46/GR/14               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/1                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/2                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/3                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/4                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/5                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/6                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
-9.46/CR/7                n/a          - - SQL/JSON path language: regex_like predicate (T837)
+9.46/CR/7                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/8                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/9                implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.46/CR/10               implemented  vsql/std_2_9_46_sql_json_path_language_syntax_and_semantics.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql

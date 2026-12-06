@@ -498,6 +498,12 @@ struct ReadDirOperation {
 	params map[string]Value
 mut:
 	conn &Connection
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &ReadDirOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 const read_dir_columns = ['NAME', 'PATH', 'TYPE', 'SIZE', 'MODIFIED']
@@ -516,7 +522,7 @@ fn new_read_dir_operation(args []ValueExpression, params map[string]Value, mut c
 		return sqlstate_42883('function does not exist: READ_DIR(${types.map(it.str()).join(', ')})')
 	}
 
-	return &ReadDirOperation{args[0], params, conn}
+	return &ReadDirOperation{args[0], params, conn, StepStats{}}
 }
 
 fn (o &ReadDirOperation) str() string {

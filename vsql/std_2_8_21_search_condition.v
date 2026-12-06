@@ -19,10 +19,16 @@ mut:
 	// plan for a WHERE (see add_where_plan), or for the first row (see
 	// eval_as_bool).
 	compiled []CompileResult
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &WhereOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn new_where_operation(condition BooleanValueExpression, params map[string]Value, conn &Connection, columns Columns, tables map[string]&Table, compiled []CompileResult) &WhereOperation {
-	return &WhereOperation{condition, params, columns, tables, conn, compiled}
+	return &WhereOperation{condition, params, columns, tables, conn, compiled, StepStats{}}
 }
 
 fn (o &WhereOperation) str() string {
@@ -44,8 +50,6 @@ fn (mut o WhereOperation) execute(rows []Row) ![]Row {
 			new_rows << row
 		}
 	}
-	o.conn.counters.filtered_rows += u64(rows.len)
-	o.conn.counters.kept_rows += u64(new_rows.len)
 
 	return new_rows
 }

@@ -93,7 +93,15 @@ fn (e QuerySpecification) pstr(params map[string]Value) string {
 // A SingleRowOperation is the table of a query without a <from clause>. It has
 // one row and no columns. Thus, vsql evaluates the select list one time, and
 // the select list cannot refer to a column of this query.
-struct SingleRowOperation {}
+struct SingleRowOperation {
+mut:
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &SingleRowOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
+}
 
 fn (o &SingleRowOperation) str() string {
 	return 'SINGLE ROW'
@@ -146,6 +154,12 @@ struct DistinctOperation {
 mut:
 	conn  &Connection
 	exprs []DerivedColumn
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &DistinctOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn new_distinct_operation(mut conn Connection, params map[string]Value, select_list SelectList, tables map[string]&Table, columns Columns) !&DistinctOperation {
@@ -166,7 +180,7 @@ fn new_distinct_operation(mut conn Connection, params map[string]Value, select_l
 		check_grouping_operand(mut conn, compiled.typ, 'column ${i + 1} of SELECT DISTINCT')!
 	}
 
-	return &DistinctOperation{params, columns, tables, conn, expr_operation.exprs}
+	return &DistinctOperation{params, columns, tables, conn, expr_operation.exprs, StepStats{}}
 }
 
 fn (o &DistinctOperation) str() string {

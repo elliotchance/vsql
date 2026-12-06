@@ -28,6 +28,10 @@ Views
 last ``VACUUM ANALYZE``, see :doc:`vacuum`. Their columns are named and typed
 like the views of the ``INFORMATION_SCHEMA``.
 
+``LAST_EXPLAIN`` is the plan of the last statement of the connection that
+planned a query, with what happened when each step ran, see
+:ref:`explain:After a Statement Runs`.
+
 ``FUNCTIONS`` and ``FUNCTION_PARAMETERS`` are every function that can be
 called, see `The FUNCTIONS View`_.
 

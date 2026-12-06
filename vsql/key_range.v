@@ -308,14 +308,20 @@ mut:
 	conn &Connection
 	// key_operation sets covered (see covered_factors).
 	covered []bool
+	// stats are counted when the step runs, see StepStats.
+	stats StepStats
+}
+
+fn (o &KeyOperation) step_stats() &StepStats {
+	return unsafe { &o.stats }
 }
 
 fn new_primary_key_operation(table Table, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, none, conditions, params, conn, []}
+	return &KeyOperation{table, none, conditions, params, conn, [], StepStats{}}
 }
 
 fn new_index_operation(table Table, index Index, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, index, conditions, params, conn, []}
+	return &KeyOperation{table, index, conditions, params, conn, [], StepStats{}}
 }
 
 fn (o &KeyOperation) str() string {
@@ -413,14 +419,6 @@ fn (mut o KeyOperation) execute(_ []Row) ![]Row {
 // visible version. read skips the entries that are not visible, because the
 // visible version of the row has a different entry (or no entry).
 fn (mut o KeyOperation) read(row Row) ![]Row {
-	rows := o.read_key(row)!
-	o.conn.counters.key_rows_read += u64(rows.len)
-
-	return rows
-}
-
-// read_key is read, without the counters.
-fn (mut o KeyOperation) read_key(row Row) ![]Row {
 	mut key_columns := []KeyColumn{}
 	mut prefix := row_key_prefix(o.table.id)
 	if index := o.index {

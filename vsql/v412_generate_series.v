@@ -94,13 +94,13 @@ fn (o &GenerateSeriesOperation) connection() &Connection {
 }
 
 // table_function_compiler compiles the arguments of a table function, which
-// cannot contain NEXT VALUE FOR.
-fn table_function_compiler(conn &Connection, params map[string]Value, name string) Compiler {
+// cannot contain NEXT VALUE FOR. clause is the table function.
+fn table_function_compiler(conn &Connection, params map[string]Value, clause Clause) Compiler {
 	return Compiler{
-		conn:                   conn
-		params:                 params
-		next_value_not_allowed: name
-		aggregation_query:      values_aggregation_query(conn)
+		conn:              conn
+		params:            params
+		clause:            clause
+		aggregation_query: values_aggregation_query(conn)
 	}
 }
 
@@ -110,13 +110,11 @@ fn table_function_compiler(conn &Connection, params map[string]Value, name strin
 // For a DATE or a TIMESTAMP, the step is necessary and must be an interval.
 // The column has the type of the datetime plus the interval.
 fn new_generate_series_operation(args []ValueExpression, params map[string]Value, mut conn Connection) !&GenerateSeriesOperation {
-	mut c := table_function_compiler(conn, params, 'GENERATE_SERIES')
+	mut c := table_function_compiler(conn, params, .generate_series)
 	mut types := []Type{}
 	for arg in args {
 		compiled := arg.compile(mut c)!
-		if compiled.contains_agg {
-			return sqlstate_42601('an aggregate function cannot be used in GENERATE_SERIES')
-		}
+		check_no_aggregate(compiled.contains_agg, 'GENERATE_SERIES')!
 		types << compiled.typ
 	}
 
@@ -169,7 +167,7 @@ fn (o &GenerateSeriesOperation) columns() Columns {
 // because the series would never end.
 fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 	o.conn.begin_row()
-	mut c := table_function_compiler(o.conn, o.params, 'GENERATE_SERIES')
+	mut c := table_function_compiler(o.conn, o.params, .generate_series)
 	mut values := []Value{}
 	for arg in o.args {
 		v := arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!

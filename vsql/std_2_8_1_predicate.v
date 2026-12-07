@@ -36,10 +36,10 @@ fn (e Predicate) compile(mut c Compiler) !BoundExpr {
 	// deterministic, not a comparison in a CASE that is one of its comparands.
 	// A quantified comparison cannot be retrospectively deterministic, because
 	// a CHECK cannot contain a subquery (Feature F671).
-	retrospective := c.retrospective
-	c.retrospective = false
+	retrospective := c.clause == .check_condition
+	clause := c.leave_check_condition()
 	defer {
-		c.retrospective = retrospective
+		c.clause = clause
 	}
 
 	match e {

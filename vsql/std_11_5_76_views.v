@@ -282,16 +282,7 @@ fn (mut c Compiler) record_column_usage(e Identifier) {
 	}
 
 	// The same order that Identifier.compile_column finds the column.
-	mut tables := c.tables.clone()
-	if !e.is_column_of(c.conn, tables, c.context) {
-		for i := c.conn.subquery_scopes.len - 1; i >= 0; i-- {
-			scope := c.conn.subquery_scopes[i]
-			if e.is_column_of(c.conn, scope.tables, scope.context) {
-				tables = scope.tables.clone()
-				break
-			}
-		}
-	}
+	tables := c.column_tables(e)
 
 	for _, table in tables {
 		if e.is_column_of_table(c.conn, table) {

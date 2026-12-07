@@ -45,16 +45,16 @@ fn (e CaseExpression) compile(mut c Compiler) !BoundExpr {
 	// because the other values decide if vsql evaluates it.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
-	next_value_not_allowed := c.next_value_not_allowed
-	if next_value_not_allowed == '' {
-		c.next_value_not_allowed = match e {
-			CaseExpressionNullIf { 'NULLIF' }
-			CaseExpressionCoalesce { 'COALESCE' }
-			CaseExpressionSimple, CaseExpressionSearched { 'CASE' }
-		}
+	clause := c.clause
+	if clause == .unrestricted {
+		c.enter(match e {
+			CaseExpressionNullIf { Clause.nullif }
+			CaseExpressionCoalesce { Clause.coalesce }
+			CaseExpressionSimple, CaseExpressionSearched { Clause.case_expression }
+		})
 	}
 	defer {
-		c.next_value_not_allowed = next_value_not_allowed
+		c.clause = clause
 	}
 
 	match e {

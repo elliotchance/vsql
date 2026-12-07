@@ -8,11 +8,11 @@ module vsql
 struct Compiler {
 	tables map[string]&Table
 	params map[string]Value @[required]
-	// in_sort_key is true while it compiles the <sort key>s of an ORDER BY
-	// (see Identifier.compile).
-	in_sort_key bool
 mut:
 	conn &Connection @[required]
+	// clause is the part of the statement that it compiles now (see Clause).
+	// Use enter to change it.
+	clause Clause
 	// context is the table that a column name refers to, when the statement
 	// has only one table. Examples are the table of an UPDATE or of a CHECK. A
 	// qualified column name must then be a column of this table (see
@@ -32,11 +32,6 @@ mut:
 	// compiles (such as the two in "MIN(x) * AVG(x)"). vsql calculates them for
 	// each group before it calculates the expression.
 	aggregates []GroupAggregate
-	// next_value_not_allowed is the clause that it compiles (such as "WHERE"),
-	// when that clause cannot contain a NEXT VALUE FOR.
-	//
-	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
-	next_value_not_allowed string
 	// case_operands are the fields of the case operand of each simple CASE
 	// that it compiles now (the innermost is last), see CaseOperand.
 	case_operands [][]BoundExpr
@@ -61,8 +56,6 @@ mut:
 	// aggregation_query is set while it compiles a VALUES, which is not a query
 	// specification, see values_aggregation_query.
 	aggregation_query ?int
-	// distinct is set while it compiles the select list of a "SELECT DISTINCT".
-	distinct bool
 	// distinct_columns is set while it compiles the ORDER BY of a
 	// "SELECT DISTINCT".
 	// A column reference must then be one of these columns of the select list,
@@ -78,25 +71,14 @@ mut:
 	// next_value_sort_keys are the select list items that a sort key refers to
 	// by name, and that use a NEXT VALUE FOR, see SequenceValuesOperation.
 	next_value_sort_keys []ValueExpression
-	// restricted is the name of the part that it compiles (such as "a CHECK
-	// constraint"). It is set when that part must be deterministic (see
-	// check_deterministic) and cannot contain a subquery or a parameter.
+	// These fields are for a CHECK or a generation expression (see
+	// Clause.restriction):
 	//
 	// - A CHECK on a column can use only that column, check_column.
 	// - A generation expression cannot use a generated column.
 	//   generation_column is the column of the generation expression.
 	// - check_columns are the columns that a CHECK or a generation expression
 	//   uses (see CheckConstraintDefinition.columns).
-	//
-	// A parameter is not permitted, so it also cannot be in the
-	// <table contents source> of a <table definition>.
-	//
-	// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 4
-	restricted string
-	// retrospective is set while it compiles the search condition of a CHECK.
-	// It stops at a part that cannot be a retrospectively deterministic
-	// <boolean value expression> (see compile_retrospective).
-	retrospective     bool
 	check_column      string
 	generation_column string
 	check_columns     map[string]bool
@@ -108,6 +90,114 @@ mut:
 	//
 	// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 4
 	stored_definition bool
+}
+
+// A Clause is the part of a statement that vsql compiles an expression in.
+// The rules for an expression change with its clause:
+//
+// - NEXT VALUE FOR cannot be in some clauses (see next_value_place).
+// - Some clauses must be deterministic and cannot contain a subquery or a
+//   parameter (see restriction).
+// - Each column reference of a sort key in ORDER BY has the rules of
+//   Identifier.compile.
+//
+// The clause of an expression is unrestricted when no other value applies,
+// such as the select list or a SET.
+enum Clause {
+	unrestricted
+	// distinct_select_list is the select list of a "SELECT DISTINCT".
+	distinct_select_list
+	where_clause
+	// joined_filter is a part of a WHERE that vsql tries to apply before a
+	// join (see add_table_where_plan).
+	joined_filter
+	// key_condition is the value of an outer reference that vsql uses as a key
+	// (see outer_key_value). It cannot have a subquery or a parameter, and must
+	// be deterministic.
+	key_condition
+	join_condition
+	having
+	order_by
+	values
+	json_table
+	generate_series
+	read_dir
+	// check_condition is the search condition of a CHECK, where a comparison
+	// can be retrospectively deterministic (see compile_retrospective).
+	// check_constraint is a part of the CHECK where it cannot.
+	check_condition
+	check_constraint
+	// retrospective_comparand is the comparand of a retrospectively
+	// deterministic comparison in a CHECK, such as CURRENT_DATE. vsql already
+	// checked its parts (see compile_retrospective).
+	retrospective_comparand
+	generation_expression
+	// nullif, coalesce and case_expression are a NULLIF, COALESCE or CASE in
+	// an unrestricted clause.
+	nullif
+	coalesce
+	case_expression
+}
+
+// enter changes the clause, and returns the clause before it. The caller puts
+// back the clause that enter returns when it is done.
+fn (mut c Compiler) enter(clause Clause) Clause {
+	previous := c.clause
+	c.clause = clause
+	return previous
+}
+
+// leave_check_condition changes a check_condition to a check_constraint. Then
+// a comparison is not retrospectively deterministic. It returns the clause
+// before it, which the caller puts back.
+fn (mut c Compiler) leave_check_condition() Clause {
+	previous := c.clause
+	if previous == .check_condition {
+		c.clause = .check_constraint
+	}
+	return previous
+}
+
+// next_value_place is the name of the clause (such as "WHERE") in the error,
+// when the clause cannot contain a NEXT VALUE FOR. It is '' when it can.
+//
+// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
+fn (c Clause) next_value_place() string {
+	return match c {
+		.unrestricted { '' }
+		.distinct_select_list { 'SELECT DISTINCT' }
+		.where_clause, .joined_filter, .key_condition { 'WHERE' }
+		.join_condition { 'a join condition' }
+		.having { 'HAVING' }
+		.order_by { 'ORDER BY' }
+		.values { 'VALUES' }
+		.json_table { 'JSON_TABLE' }
+		.generate_series { 'GENERATE_SERIES' }
+		.read_dir { 'READ_DIR' }
+		.check_condition, .check_constraint, .retrospective_comparand { 'a CHECK constraint' }
+		.generation_expression { 'a generation expression' }
+		.nullif { 'NULLIF' }
+		.coalesce { 'COALESCE' }
+		.case_expression { 'CASE' }
+	}
+}
+
+// restriction is the name of the clause (such as "a CHECK constraint") in the
+// error, when the clause must be deterministic (see check_deterministic). It
+// also cannot contain a subquery or a parameter. It is '' for other clauses.
+//
+// A parameter is not permitted, so it also cannot be in the
+// <table contents source> of a <table definition>.
+//
+// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 4
+fn (c Clause) restriction() string {
+	return match c {
+		.check_condition, .check_constraint { 'a CHECK constraint' }
+		.generation_expression { 'a generation expression' }
+		.joined_filter { 'a filter of a joined table' }
+		.key_condition { 'a key condition' }
+		else { '' }
+	}
 }
 
 // An AggregatedColumn is a column reference in the argument of an aggregate
@@ -191,6 +281,19 @@ fn (mut c Compiler) set_grouping_columns(body SimpleTable) ! {
 	c.grouping_columns = columns
 }
 
+// check_no_aggregate returns an error if an expression has an aggregate
+// function (contains_agg), and the place of the expression (such as "WHERE")
+// cannot have one. vsql calls it after it compiles the expression. An
+// aggregate function of an outer query is a value here, so it is not in
+// contains_agg (see aggregation_scope).
+//
+// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
+fn check_no_aggregate(contains_agg bool, place string) ! {
+	if contains_agg {
+		return sqlstate_42601('an aggregate function cannot be used in ${place}')
+	}
+}
+
 // check_deterministic returns an error if the expression (what describes it)
 // is possibly not deterministic, and it is in a CHECK constraint or a
 // generation expression. If vsql permitted it, a row could satisfy the
@@ -205,8 +308,9 @@ fn (mut c Compiler) set_grouping_columns(body SimpleTable) ! {
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7
 fn (c Compiler) check_deterministic(what string) ! {
-	if c.restricted != '' {
-		return sqlstate_42601('${what} cannot be used in ${c.restricted}')
+	restriction := c.clause.restriction()
+	if restriction != '' {
+		return sqlstate_42601('${what} cannot be used in ${restriction}')
 	}
 	c.conn.check_deterministic(what)!
 }
@@ -275,10 +379,9 @@ fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !Bound
 		}
 	}
 
-	restricted := c.restricted
-	c.restricted = ''
+	clause := c.enter(.retrospective_comparand)
 	defer {
-		c.restricted = restricted
+		c.clause = clause
 	}
 
 	return e.compile(mut c)!

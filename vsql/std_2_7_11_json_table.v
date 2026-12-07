@@ -731,10 +731,10 @@ fn json_table_plan(mut plan Plan, table JsonTable, correlation Correlation, para
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.b
 fn new_json_table_operation(table JsonTable, tables map[string]&Table, params map[string]Value, mut conn Connection) !&JsonTableOperation {
 	mut c := Compiler{
-		conn:                   conn
-		params:                 params
-		tables:                 tables
-		next_value_not_allowed: 'JSON_TABLE'
+		conn:   conn
+		params: params
+		tables: tables
+		clause: .json_table
 	}
 	common := table.common.compile(mut c, 'JSON_TABLE')!
 	on_error := table.on_error or { JsonTableErrorBehavior.is_empty }
@@ -748,9 +748,7 @@ fn new_json_table_operation(table JsonTable, tables map[string]&Table, params ma
 	}
 	root := compile_json_table_node(mut c, table.common.path, table.common.path_name,
 		table.columns, on_error, plans, mut result)!
-	if common.contains_agg || c.aggregates.len > 0 {
-		return sqlstate_42601('an aggregate function cannot be used in JSON_TABLE')
-	}
+	check_no_aggregate(common.contains_agg || c.aggregates.len > 0, 'JSON_TABLE')!
 
 	return &JsonTableOperation{table, params, result, common, root, on_error, conn, StepStats{}}
 }

@@ -77,10 +77,10 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
 	mut c := Compiler{
-		conn:                   conn
-		params:                 params
-		next_value_not_allowed: 'VALUES'
-		aggregation_query:      values_aggregation_query(conn)
+		conn:              conn
+		params:            params
+		clause:            .values
+		aggregation_query: values_aggregation_query(conn)
 	}
 
 	// All rows must have the same number of columns, and each column has the
@@ -102,9 +102,7 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 		// permitted.
 		//
 		// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
-		if compiled.any(it.contains_agg) {
-			return sqlstate_42601('an aggregate function cannot be used in VALUES')
-		}
+		check_no_aggregate(compiled.any(it.contains_agg), 'VALUES')!
 
 		if i == 0 {
 			types = compiled.map(Type{it.typ.typ, it.typ.size, it.typ.scale, false, false})

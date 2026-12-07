@@ -107,6 +107,16 @@ SELECT s.t."c" FROM s.t, s;
 -- msg: CREATE TABLE 1
 -- error 42702: ambiguous column: S.T."c"
 
+-- # The column reference can also be an outer reference.
+CREATE SCHEMA s;
+CREATE TABLE s.t ("c" INT);
+CREATE TABLE s (t JSON);
+SELECT (SELECT s.t."c" FROM s) FROM s.t;
+-- msg: CREATE SCHEMA 1
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- error 42702: ambiguous column: S.T."c"
+
 -- # An identifier chain that can't be a part of an SQL/JSON path is only a
 -- # column reference.
 CREATE SCHEMA s;

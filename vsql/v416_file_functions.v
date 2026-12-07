@@ -513,13 +513,11 @@ fn (o &ReadDirOperation) connection() &Connection {
 const read_dir_columns = ['NAME', 'PATH', 'TYPE', 'SIZE', 'MODIFIED']
 
 fn new_read_dir_operation(args []ValueExpression, params map[string]Value, mut conn Connection) !&ReadDirOperation {
-	mut c := table_function_compiler(conn, params, 'READ_DIR')
+	mut c := table_function_compiler(conn, params, .read_dir)
 	mut types := []Type{}
 	for arg in args {
 		compiled := arg.compile(mut c)!
-		if compiled.contains_agg {
-			return sqlstate_42601('an aggregate function cannot be used in READ_DIR')
-		}
+		check_no_aggregate(compiled.contains_agg, 'READ_DIR')!
 		types << compiled.typ
 	}
 	if types.len != 1 || !types[0].typ.is_string() {
@@ -561,7 +559,7 @@ fn (o &ReadDirOperation) columns() Columns {
 // for a name that is write-only.
 fn (mut o ReadDirOperation) execute(_ []Row) ![]Row {
 	o.conn.begin_row()
-	mut c := table_function_compiler(o.conn, o.params, 'READ_DIR')
+	mut c := table_function_compiler(o.conn, o.params, .read_dir)
 	v := o.arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
 	if v.is_null {
 		return []Row{}

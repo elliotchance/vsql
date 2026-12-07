@@ -231,7 +231,7 @@ fn (g GenerationClause) str() string {
 // - A parameter.
 // - A generated column (only base columns).
 // - A possible source of non-determinism, or a subquery (see
-//   Compiler.restricted).
+//   Clause.restriction).
 // - An aggregate function, or NEXT VALUE FOR.
 //
 // The table does not have to exist, so the CREATE TABLE can check the
@@ -242,24 +242,21 @@ fn (g GenerationClause) str() string {
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 1 and 10.c to 10.f
 fn (g GenerationClause) compile(mut conn Connection, table Table, column Column, stored bool) !BoundExpr {
 	mut c := Compiler{
-		conn:                   conn
-		params:                 map[string]Value{}
-		tables:                 {
+		conn:              conn
+		params:            map[string]Value{}
+		tables:            {
 			table.name.id(): &Table{
 				...table
 			}
 		}
-		context:                table.name
-		next_value_not_allowed: 'a generation expression'
-		restricted:             'a generation expression'
-		generation_column:      column.name.sub_entity_name
-		stored_definition:      stored
+		context:           table.name
+		clause:            .generation_expression
+		generation_column: column.name.sub_entity_name
+		stored_definition: stored
 	}
 	compiled := g.expr.compile(mut c)!
 
-	if compiled.contains_agg {
-		return sqlstate_42601('an aggregate function cannot be used in a generation expression')
-	}
+	check_no_aggregate(compiled.contains_agg, 'a generation expression')!
 
 	return compiled
 }
@@ -276,7 +273,7 @@ fn (g GenerationClause) columns(mut conn Connection, table Table, column Column)
 			}
 		}
 		context:           table.name
-		restricted:        'a generation expression'
+		clause:            .generation_expression
 		generation_column: column.name.sub_entity_name
 		stored_definition: true
 	}

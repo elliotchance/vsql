@@ -204,7 +204,7 @@ fn compare_fields(op ComparisonOperator, left []BoundExpr, right []BoundExpr) Bo
 }
 
 // compile_comparison compiles the comparison. If it is retrospective (see
-// Compiler.retrospective), the greater comparand can be the current date or
+// Clause.check_condition), the greater comparand can be the current date or
 // timestamp.
 //
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7.c.ii

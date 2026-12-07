@@ -184,6 +184,25 @@ fn compare_rows(conn &Connection, x []Value, y []Value) ![]CompareResult {
 	return cmps
 }
 
+// compare_fields returns the comparison "left op right". left and right are
+// the fields of two rows of the same degree, or two values (one field each).
+// vsql already checked that it can compare them.
+fn compare_fields(op ComparisonOperator, left []BoundExpr, right []BoundExpr) BoundExpr {
+	if left.len == 1 {
+		// The last entry for the operator is for all of the types that vsql
+		// can compare (see operators).
+		name := 'COMPARE ${op}'
+		entry := operators.filter(it.name == name).last()
+		return bound_expr(name, new_type('BOOLEAN', 0, 0), [left[0], right[0]], entry,
+			eval_operator)
+	}
+
+	mut args := left.clone()
+	args << right
+	return bound_expr('COMPARE ROW ${op}', new_type('BOOLEAN', 0, 0), args, ComparisonData{op, left.len},
+		eval_row_comparison)
+}
+
 // compile_comparison compiles the comparison. If it is retrospective (see
 // Compiler.retrospective), the greater comparand can be the current date or
 // timestamp.

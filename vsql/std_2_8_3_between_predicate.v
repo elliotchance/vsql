@@ -56,27 +56,27 @@ fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !Bou
 		}
 	}
 
-	// The args are the fields of X, then Y, then Z (they have the same
-	// degree).
-	args := flatten(mut rows)
-	not := if e.not { 'NOT ' } else { '' }
-	symmetric := if e.symmetric { 'SYMMETRIC ' } else { '' }
-	return bound_expr('${not}BETWEEN ${symmetric}', new_type('BOOLEAN', 0, 0), args,
-		BetweenData{e.not, e.symmetric}, eval_between)
-}
-
-// BetweenData is the BoundData of a BETWEEN.
-struct BetweenData {
-	not       bool
-	symmetric bool
-}
-
-fn eval_between(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	d := &(e.data as BetweenData)
-	n := e.args.len / 3
-	expr := run_fields(mut conn, e.args[..n], data, params)!
-	left := run_fields(mut conn, e.args[n..2 * n], data, params)!
-	right := run_fields(mut conn, e.args[2 * n..], data, params)!
+	// vsql rewrites the predicate as comparisons. It evaluates X, Y and Z one
+	// time each, and in that order (see Let), before it compares them.
+	mut lets := []Let{}
+	mut x := []BoundExpr{}
+	mut y := []BoundExpr{}
+	mut z := []BoundExpr{}
+	for fields in rows {
+		for f in fields {
+			lets << new_let(f)
+		}
+	}
+	n := rows[0].len
+	for i, l in lets {
+		if i < n {
+			x << l.ref
+		} else if i < 2 * n {
+			y << l.ref
+		} else {
+			z << l.ref
+		}
+	}
 
 	// ISO/IEC 9075-2:2023, 8.3, <between predicate>, Syntax Rules, 4
 	// and 6 (ASYMMETRIC is implicit, Syntax Rules, 1):
@@ -84,23 +84,28 @@ fn eval_between(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 	//   X BETWEEN ASYMMETRIC Y AND Z is X >= Y AND X <= Z
 	//   X BETWEEN SYMMETRIC Y AND Z is
 	//     (X BETWEEN ASYMMETRIC Y AND Z) OR (X BETWEEN ASYMMETRIC Z AND Y)
-	//
-	// With three-valued logic, a NULL bound does not always make the
-	// result UNKNOWN. For example, 5 BETWEEN NULL AND 2 is FALSE.
-	mut result := between_asymmetric(compare_rows(conn, expr, left)!, compare_rows(conn,
-		expr, right)!)
-	if d.symmetric {
-		result = truth_or(result, between_asymmetric(compare_rows(conn, expr,
-			right)!, compare_rows(conn, expr, left)!))
+	mut result := between_asymmetric(x, y, z)
+	if e.symmetric {
+		result = bound_expr('OR', new_type('BOOLEAN', 0, 0), [result, between_asymmetric(x, z, y)],
+			NoData{}, eval_or)
 	}
 
 	// ISO/IEC 9075-2:2023, 8.3, <between predicate>, Syntax Rules, 3
 	// and 5: X NOT BETWEEN ... is NOT (X BETWEEN ...).
-	if d.not {
-		result = truth_not(result)
+	if e.not {
+		result = bound_expr('NOT', result.typ, [result], NoData{}, eval_boolean_not)
 	}
 
-	return result.value()
+	return wrap_lets(lets, result)
+}
+
+// between_asymmetric is "X >= Y AND X <= Z". x, y and z are the fields of X, Y
+// and Z.
+fn between_asymmetric(x []BoundExpr, y []BoundExpr, z []BoundExpr) BoundExpr {
+	return bound_expr('AND', new_type('BOOLEAN', 0, 0), [
+		compare_fields(.greater_than_or_equal, x, y),
+		compare_fields(.less_than_or_equal, x, z),
+	], NoData{}, eval_and)
 }
 
 // Truth is a value of three-valued logic. Unknown is the same as the null value
@@ -117,15 +122,6 @@ fn (t Truth) value() Value {
 		.is_false { new_boolean_value(false) }
 		.is_unknown { new_unknown_value() }
 	}
-}
-
-// between_asymmetric is "X >= Y AND X <= Z", given the comparisons of X with Y
-// (lower) and X with Z (upper).
-fn between_asymmetric(lower []CompareResult, upper []CompareResult) Truth {
-	at_least := ComparisonOperator.greater_than_or_equal.row_truth(lower)
-	at_most := ComparisonOperator.less_than_or_equal.row_truth(upper)
-
-	return truth_and(at_least, at_most)
 }
 
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, General Rules, 3,

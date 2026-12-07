@@ -75,8 +75,14 @@ fn (e CaseExpression) compile(mut c Compiler) !BoundExpr {
 			c.flag_equality_operands(compiled_a.typ, compiled_b.typ)
 			c.check_time_zone_comparison(compiled_a.typ, compiled_b.typ)!
 
-			return bound_expr('NULLIF', compiled_a.typ, [compiled_a, compiled_b], NoData{},
-				eval_nullif)
+			// vsql evaluates V1 one time (see Let). The result is V1, not V1
+			// converted to a type.
+			v1 := new_let(compiled_a)
+			return wrap_lets([v1], bound_expr('CASE WHEN 1', compiled_a.typ, [
+				compare_fields(.equal, [v1.ref], [compiled_b]),
+				bound_expr('CASE NULL', compiled_a.typ, [], NoData{}, eval_case_null),
+				v1.ref,
+			], NoData{}, eval_case_searched))
 		}
 		CaseExpressionCoalesce {
 			// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xvi
@@ -102,7 +108,27 @@ fn (e CaseExpression) compile(mut c Compiler) !BoundExpr {
 				}
 			}
 
-			return bound_expr('COALESCE', typ, compiled_exprs, NoData{}, eval_coalesce)
+			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 1.d and 1.e:
+			//
+			//   COALESCE(V1) is V1
+			//   COALESCE(V1, V2, ...) is
+			//     CASE WHEN V1 IS NOT NULL THEN V1 ELSE COALESCE(V2, ...) END
+			//
+			// vsql evaluates each value one time (see Let), and converts it to
+			// the type of the result.
+			mut result := bound_expr('COALESCE RESULT', typ, [compiled_exprs.last()], NoData{},
+				eval_coalesce_result)
+			for i := compiled_exprs.len - 2; i >= 0; i-- {
+				v := new_let(compiled_exprs[i])
+				result = wrap_lets([v], bound_expr('CASE WHEN 1', typ, [
+					bound_expr('IS NOT NULL', new_type('BOOLEAN', 0, 0), [v.ref], NullData{true},
+						eval_null_predicate),
+					bound_expr('COALESCE RESULT', typ, [v.ref], NoData{}, eval_coalesce_result),
+					result,
+				], NoData{}, eval_case_searched))
+			}
+
+			return result
 		}
 		CaseExpressionSimple {
 			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.c
@@ -142,38 +168,39 @@ fn (e CaseExpression) compile(mut c Compiler) !BoundExpr {
 				c.conn.flag('F262')
 			}
 
-			mut fields := []BoundExpr{cap: compiled_operand.len}
-			for i, compiled_field in compiled_operand {
-				fields << case_operand_field(compiled_field, i)
-			}
-			c.case_operands << fields
+			// vsql evaluates each field of the case operand one time (see
+			// Let). Each <when operand> reads it as the case operand.
+			lets := compiled_operand.map(new_let(it))
+			c.case_operands << lets.map(it.ref)
 			defer {
 				c.case_operands.pop()
 			}
 
-			// The args are the fields of the case operand, then the <when
-			// operand>s of each WHEN, then the results.
-			operand_fields := compiled_operand.len
-			mut args := []BoundExpr{}
-			args << compiled_operand
-			mut when_operands := []int{}
+			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.i:
+			// "WHEN WO1, WO2 THEN R" is "WHEN CO = WO1 OR CO = WO2 THEN R" of a
+			// searched CASE. Each <when operand> is already its predicate (see
+			// CaseWhenOperand).
+			mut conditions := []BoundExpr{}
 			for when in e.whens {
-				for when_operand in when.operands {
-					args << when_operand.predicate.compile(mut c)!
+				mut condition := when.operands[0].predicate.compile(mut c)!
+				for when_operand in when.operands[1..] {
+					condition = bound_expr('OR', new_type('BOOLEAN', 0, 0), [
+						condition,
+						when_operand.predicate.compile(mut c)!,
+					], NoData{}, eval_or)
 				}
-				when_operands << when.operands.len
+				conditions << condition
 			}
 
 			compiled_results, _ := compile_case_results(mut c, e.whens.map(it.result),
 				e.else_result)!
-			args << compiled_results
 
-			// The op is empty, because the expression sets the values of the
-			// case operand.
-			return bound_expr('', compiled_results[0].typ, args, CaseSimpleData{
-				fields:        operand_fields
-				when_operands: when_operands
-			}, eval_case_simple)
+			// The args are the conditions, then the results (see
+			// eval_case_searched).
+			mut args := conditions.clone()
+			args << compiled_results
+			return wrap_lets(lets, bound_expr('CASE WHEN ${conditions.len}', compiled_results[0].typ,
+				args, NoData{}, eval_case_searched))
 		}
 		CaseExpressionSearched {
 			mut compiled_conditions := []BoundExpr{}
@@ -269,62 +296,14 @@ fn compile_case_results(mut c Compiler, thens []CaseResult, else_result CaseResu
 	return converted, contains_agg
 }
 
-fn eval_nullif(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	a := e.args[0].eval(mut conn, data, params)!
-	b := e.args[1].eval(mut conn, data, params)!
-
-	cmp := compare(conn, a, b)!
-	if cmp == .is_equal {
-		return new_null_value(a.typ.typ)
+// eval_coalesce_result is a result of COALESCE, in the type of the result.
+fn eval_coalesce_result(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	value := e.args[0].eval(mut conn, data, params)!
+	if value.is_null {
+		return new_null_value(e.typ.typ)
 	}
 
-	return a
-}
-
-fn eval_coalesce(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	for i in 0 .. e.args.len {
-		value := e.args[i].eval(mut conn, data, params)!
-
-		if !value.is_null {
-			return convert_to_combined_type(mut conn, 'in COALESCE', value, e.typ)!
-		}
-	}
-
-	return new_null_value(e.typ.typ)
-}
-
-// CaseSimpleData is the BoundData of a simple CASE. The args are the fields
-// of the case operand, then the <when operand>s (when_operands has the
-// number for each WHEN), then the results (the last is the ELSE).
-struct CaseSimpleData {
-	fields        int
-	when_operands []int
-}
-
-// eval_case_simple puts the values of the case operand on
-// Connection.case_operand_values while it evaluates the <when operand>s,
-// which get them with eval_case_operand_field.
-fn eval_case_simple(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	d := &(e.data as CaseSimpleData)
-	conn.case_operand_values << run_fields(mut conn, e.args[..d.fields], data, params)!
-	defer {
-		conn.pop_case_operand_values()
-	}
-
-	// A WHEN matches if any of its <when operand>s is TRUE.
-	mut next := d.fields
-	results := e.args.len - d.when_operands.len - 1
-	for i, count in d.when_operands {
-		for j in next .. next + count {
-			value := e.args[j].eval(mut conn, data, params)!
-			if !value.is_null && value.bool_value() == .is_true {
-				return e.args[results + i].eval(mut conn, data, params)!
-			}
-		}
-		next += count
-	}
-
-	return e.args[e.args.len - 1].eval(mut conn, data, params)!
+	return convert_to_combined_type(mut conn, 'in COALESCE', value, e.typ)!
 }
 
 fn eval_case_searched(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -492,7 +471,7 @@ fn (e CaseWhenOperand) pstr(params map[string]Value) string {
 }
 
 // CaseOperand is the case operand of a simple CASE, which each <when operand>
-// uses. The CASE evaluates it (see eval_case_simple).
+// uses. The CASE evaluates it (see Let).
 struct CaseOperand {}
 
 // case_operand is a CaseOperand as the left of a predicate.
@@ -512,50 +491,13 @@ fn (e CaseOperand) compile(mut c Compiler) !BoundExpr {
 		return sqlstate_42601('a row value cannot be used here')
 	}
 
-	return case_operand_field(&c.case_operands[last][0], 0)
+	return c.case_operands[last][0]
 }
 
 // is_case_operand is true for a CaseOperand.
 fn (e RowValueConstructorPredicand) is_case_operand() bool {
 	return e is BooleanPredicand && e is NonparenthesizedValueExpressionPrimary
 		&& e is CaseOperand
-}
-
-// case_operand_field returns the value of the field (at index) of the case
-// operand. compiled_field is the compiled field. Each <when operand> gets its
-// own field (see Compiler.case_operands).
-fn case_operand_field(compiled_field &BoundExpr, index int) BoundExpr {
-	// The op is empty, because the value is set by the CASE for each row.
-	return BoundExpr{
-		eval_fn:        eval_case_operand_field
-		data:           CaseOperandField{index}
-		typ:            compiled_field.typ
-		contains_agg:   false
-		null_parameter: compiled_field.null_parameter
-	}
-}
-
-// CaseOperandField is the BoundData of a field (at index) of the case
-// operand.
-struct CaseOperandField {
-	index int
-}
-
-// eval_case_operand_field returns a field of the case operand of the CASE that
-// vsql evaluates now. That is the last values on
-// Connection.case_operand_values. A <when operand> cannot have a field of
-// another CASE, because a CaseOperand is always of the innermost CASE (see
-// Compiler.case_operands).
-fn eval_case_operand_field(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	d := &(e.data as CaseOperandField)
-	return conn.case_operand_values.last()[d.index]
-}
-
-// pop_case_operand_values removes the values of the case operand of the CASE
-// that vsql evaluated (see eval_case_simple).
-fn (mut conn Connection) pop_case_operand_values() {
-	values := conn.case_operand_values.pop()
-	_ = values
 }
 
 fn new_case_expression_simple(operand &RowValueConstructorPredicand, whens []CaseExpressionSimpleWhen, else_result &CaseResult) CaseExpressionSimple {

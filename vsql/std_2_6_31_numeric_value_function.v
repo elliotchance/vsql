@@ -731,7 +731,7 @@ fn (e ExtractExpression) compile(mut c Compiler) !BoundExpr {
 	}
 	// A primary datetime field of an interval (see extract_interval).
 	if typ.typ.is_interval() && e.field in ['YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND'] {
-		return e.compile_interval(compiled)!
+		return e.compile_interval(mut c, compiled)!
 	}
 	if e.field in ['YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND'] {
 		expected = expected.replace(' or ', ', ') + ' or INTERVAL'
@@ -759,7 +759,7 @@ fn (e ExtractExpression) compile(mut c Compiler) !BoundExpr {
 		...bound_expr('EXTRACT ${e.field}', return_type, [compiled], ExtractData{e.field, return_type},
 			eval_extract)
 		constant: compiled.constant
-	}.fold()
+	}.fold(mut c)
 }
 
 struct ExtractData {
@@ -881,7 +881,7 @@ fn eval_extract(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 6.a, 7.a and 7.b
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 4.a
-fn (e ExtractExpression) compile_interval(compiled BoundExpr) !BoundExpr {
+fn (e ExtractExpression) compile_interval(mut c Compiler, compiled BoundExpr) !BoundExpr {
 	q := compiled.typ.interval_qualifier()
 	field := interval_field_from_string(e.field)
 	if int(field) < int(q.start) || int(field) > int(q.end) {
@@ -900,7 +900,7 @@ fn (e ExtractExpression) compile_interval(compiled BoundExpr) !BoundExpr {
 		...bound_expr('EXTRACT INTERVAL ${e.field}', return_type, [compiled], ExtractIntervalData{q, field, return_type},
 			eval_extract_interval)
 		constant: compiled.constant
-	}.fold()
+	}.fold(mut c)
 }
 
 struct ExtractIntervalData {

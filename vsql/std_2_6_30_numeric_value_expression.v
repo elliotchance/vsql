@@ -42,7 +42,7 @@ fn (e NumericValueExpression) compile(mut c Compiler) !BoundExpr {
 				e.op)!, [compiled_n, compiled_term], ResolvedArithmeticData{e.op, &ResolvedBinary{}},
 				eval_resolved_arithmetic)
 			constant: compiled_n.constant && compiled_term.constant
-		}.fold()
+		}.fold(mut c)
 	}
 
 	return compiled_term
@@ -111,7 +111,7 @@ fn (e Term) compile(mut c Compiler) !BoundExpr {
 			...bound_expr('ARITHMETIC ${e.op}', arithmetic_type(compiled_term.typ, compiled_factor.typ,
 				e.op)!, [compiled_term, compiled_factor], ArithmeticData{e.op}, eval_arithmetic)
 			constant: compiled_term.constant && compiled_factor.constant
-		}.fold()
+		}.fold(mut c)
 	}
 
 	return compiled_factor
@@ -134,7 +134,7 @@ fn (e SignedValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
 	return BoundExpr{
 		...bound_expr('SIGN ${e.sign}', compiled.typ, [compiled], SignData{e.sign}, eval_sign)
 		constant: compiled.constant
-	}.fold()
+	}.fold(mut c)
 }
 
 struct SignData {

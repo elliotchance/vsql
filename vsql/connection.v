@@ -343,16 +343,46 @@ fn open_database_named(path string, catalog_name string, connection_options Conn
 	// opens it before it has the PUBLIC schema.
 	if !os.exists(path) && path != ':memory:' {
 		check_page_size(options.page_size)!
-		mut session := session_lock_exclusive(session_path(path))!
-		if !os.exists(path) {
+		mut session := SessionLock{
+			path: session_path(path)
+		}
+		if lock_new_database(path, mut session)! {
 			return create_database(path, catalog_name, options, session)
 		}
-
-		// A different connection made the file while this one waited.
-		session.close()
 	}
 
 	return open_connection(path, catalog_name, options, none)
+}
+
+// lock_new_database returns true if this connection must create the database
+// file at path. Then session has the exclusive session lock. It returns false
+// if a different connection made the file, also if that occurred after this
+// connection checked. Then session has no lock.
+//
+// The connection does not wait for the exclusive lock. The connection that
+// creates the file changes its exclusive lock to a shared lock, and keeps the
+// shared lock while it stays open. Thus a wait for the exclusive lock can be
+// longer than the life of that connection, for example in a connection pool.
+// Instead, if a different connection has a lock, this connection waits for a
+// shared lock, which it gets after the PUBLIC schema is made. Then the file
+// exists. If the file does not exist, the other lock was from a connection that
+// also did not find the file, and this connection tries again.
+fn lock_new_database(path string, mut session SessionLock) !bool {
+	for {
+		exclusive := session.try_lock_exclusive()!
+		if !exclusive {
+			session = session_lock(session.path)!
+		}
+		if os.exists(path) {
+			session.close()
+			return false
+		}
+		if exclusive {
+			return true
+		}
+		session.close()
+		time.sleep(time.millisecond)
+	}
 }
 
 // create_database makes a new database file, and opens it. The connection

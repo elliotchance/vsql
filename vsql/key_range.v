@@ -5,7 +5,8 @@ module vsql
 
 // A KeyCondition is a condition of the WHERE clause that compares a column of a
 // key (the PRIMARY KEY or an index) with a value. The value is the same for
-// each row, such as 10 in "id >= 10" (or "10 <= id"). The conditions decrease
+// each row, such as 10 in "id >= 10" (or "10 <= id"), or a column of a query
+// that contains this query (see outer_key_value). The conditions decrease
 // the number of rows that vsql reads. vsql still applies the WHERE clause to
 // each of these rows, except for the parts that the range covers exactly (see
 // covered_factors).
@@ -35,7 +36,9 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 	where := body.table_expression.where_clause or { return none }
 	factors := and_factors(where)
 	mut operation := best_key_operation(factors, base_table, table, map[string]&Table{},
-		params, mut conn) or { return none }
+		from_clause_names(body.table_expression.from_clause), params, mut conn) or {
+		return none
+	}
 	operation.covered = operation.covered_factors(factors)
 
 	return operation
@@ -51,7 +54,9 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 // The value that a condition compares a column with can use only the columns
 // of value_tables. These are the other tables of a join (see JoinOperation),
 // and their values come from the row that the join gives to KeyOperation.read.
-fn best_key_operation(factors []BooleanTest, base_table Table, table Table, value_tables map[string]&Table, params map[string]Value, mut conn Connection) ?&KeyOperation {
+// When from_names is not none, the value can also be a column of a query that
+// contains this query (see outer_key_value).
+fn best_key_operation(factors []BooleanTest, base_table Table, table Table, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) ?&KeyOperation {
 	if factors.len == 0 {
 		return none
 	}
@@ -60,7 +65,7 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 	mut best_score := 0
 	if base_table.key_columns().len > 0 {
 		conditions := key_conditions_of(factors, base_table, table, base_table.key_columns(),
-			value_tables, params, mut conn)
+			value_tables, from_names, params, mut conn)
 		best_score = key_score(conditions)
 		if best_score > 0 {
 			best = new_primary_key_operation(base_table, conditions, params, conn)
@@ -70,7 +75,7 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 	catalog := conn.catalog_for(base_table.name)
 	for index in catalog.storage.table_indexes(base_table.id) {
 		conditions := key_conditions_of(factors, base_table, table, index.columns.map(it.name),
-			value_tables, params, mut conn)
+			value_tables, from_names, params, mut conn)
 		score := key_score(conditions)
 		if score > best_score {
 			best = new_index_operation(base_table, index, conditions, params, conn)
@@ -103,11 +108,11 @@ fn and_factors(condition BooleanValueExpression) []BooleanTest {
 
 // key_conditions_of are the conditions (in factors) for the key_columns of
 // base_table.
-fn key_conditions_of(factors []BooleanTest, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, params map[string]Value, mut conn Connection) []KeyCondition {
+fn key_conditions_of(factors []BooleanTest, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) []KeyCondition {
 	mut conditions := []KeyCondition{}
 	for i, factor in factors {
 		for condition in key_conditions(factor, base_table, table, key_columns, value_tables,
-			params, mut conn) {
+			from_names, params, mut conn) {
 			conditions << KeyCondition{
 				...condition
 				factor: i
@@ -137,7 +142,7 @@ fn key_score(conditions []KeyCondition) int {
 
 // key_conditions are the conditions of one part of an AND. BETWEEN is the same
 // as two conditions.
-fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, params map[string]Value, mut conn Connection) []KeyCondition {
+fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) []KeyCondition {
 	if _ := test.value {
 		return []
 	}
@@ -156,11 +161,11 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 		ComparisonPredicate {
 			if predicate.op != .not_equal {
 				if condition := key_condition(predicate.left, predicate.op, predicate.right,
-					base_table, table, key_columns, value_tables, params, mut conn)
+					base_table, table, key_columns, value_tables, from_names, params, mut conn)
 				{
 					conditions << condition
 				} else if condition := key_condition(predicate.right, predicate.op.reverse(),
-					predicate.left, base_table, table, key_columns, value_tables, params, mut conn)
+					predicate.left, base_table, table, key_columns, value_tables, from_names, params, mut conn)
 				{
 					conditions << condition
 				}
@@ -169,12 +174,12 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 		BetweenPredicate {
 			if !predicate.not && !predicate.symmetric {
 				if condition := key_condition(predicate.expr, .greater_than_or_equal,
-					predicate.left, base_table, table, key_columns, value_tables, params, mut conn)
+					predicate.left, base_table, table, key_columns, value_tables, from_names, params, mut conn)
 				{
 					conditions << condition
 				}
 				if condition := key_condition(predicate.expr, .less_than_or_equal, predicate.right,
-					base_table, table, key_columns, value_tables, params, mut conn)
+					base_table, table, key_columns, value_tables, from_names, params, mut conn)
 				{
 					conditions << condition
 				}
@@ -192,7 +197,7 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 // cannot refer to a column (also an outer reference), except a column of
 // value_tables. The types must be comparable. If they are not, the WHERE clause
 // (or join condition) must raise the error, even if vsql reads no rows.
-fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator, value_side RowValueConstructorPredicand, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, params map[string]Value, mut conn Connection) ?KeyCondition {
+fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator, value_side RowValueConstructorPredicand, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) ?KeyCondition {
 	column := new_column_identifier(column_side.pstr(params)) or { return none }
 	if column.custom_id != '' || !column.is_column_of_table(conn, table) {
 		return none
@@ -239,7 +244,10 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		}
 		next_value_not_allowed: 'WHERE'
 	}
-	value := value_side.compile(mut c) or { return none }
+	value := value_side.compile(mut c) or {
+		outer_key_value(value_side, from_names or { return none }, subquery_scopes,
+			params, mut conn) or { return none }
+	}
 	if value.contains_agg || !is_key_comparable(column_type.typ, value.typ.typ) {
 		return none
 	}
@@ -250,6 +258,60 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		value:  value
 		text:   '${column_side.pstr(params)} ${op} ${value_side.pstr(params)}'
 		exact:  is_exact_key_value(mut conn, value, column_type, params)
+	}
+}
+
+// outer_key_value is the value of a key condition that is a column of a query
+// that contains this query (an outer reference). An example is t.id in the
+// subquery of "SELECT (SELECT COUNT(*) FROM x WHERE x.t_id = t.id) FROM t". The
+// subquery runs again for each row of t, and each time, t.id has one value.
+// Thus, vsql can read only the rows of x that have that value.
+//
+// The column must be qualified. Its qualifier must not be the name of a table
+// of this query (from_names). If it is, the column can be a column of a
+// different table of this query. An example is m.id in "FROM x JOIN m ON ...
+// WHERE x.t_id = m.id", when a query that contains it also has a table m.
+fn outer_key_value(value_side RowValueConstructorPredicand, from_names []string, scopes []SubqueryScope, params map[string]Value, mut conn Connection) ?CompileResult {
+	if scopes.len == 0 {
+		return none
+	}
+	column := new_column_identifier(value_side.pstr(params)) or { return none }
+	if column.custom_id != '' || column.entity_name == '' || column.entity_name in from_names {
+		return none
+	}
+
+	conn.subquery_scopes = scopes
+	mut c := Compiler{
+		conn:                   conn
+		params:                 params
+		tables:                 {
+			'': &Table{}
+		}
+		next_value_not_allowed: 'WHERE'
+	}
+	return value_side.compile(mut c) or { return none }
+}
+
+// from_clause_names are the names of the tables of a FROM clause (their
+// correlation names, or the names of the tables). It is none when a table has
+// neither, such as a derived table without a correlation name.
+fn from_clause_names(from_clause TableReference) ?[]string {
+	match from_clause {
+		QualifiedJoin {
+			mut names := from_clause_names(from_clause.left_table)?
+			names << from_clause_names(from_clause.right_table)?
+			return names
+		}
+		TablePrimary {
+			if from_clause.correlation.name.sub_entity_name != '' {
+				return [from_clause.correlation.name.sub_entity_name]
+			}
+			body := from_clause.body
+			if body is Identifier {
+				return [body.entity_name]
+			}
+			return none
+		}
 	}
 }
 

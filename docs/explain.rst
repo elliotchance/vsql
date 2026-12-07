@@ -135,6 +135,17 @@ index:
    -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where PRICE BETWEEN 10 AND 20
    -- STEP: 3 DESCRIPTION: Calculate NAME from step 2
 
+In a subquery, the value can also be a column of a query that contains it,
+such as ``p.price`` below. The subquery runs again for each row of
+``products``, so it only reads the rows of the index that have that price. The
+column must have the name of its table (or correlation name) before it, and
+that name can't also be a table of the subquery:
+
+.. code-block:: sql
+
+   SELECT p.name, (SELECT COUNT(*) FROM products WHERE products.price = p.price)
+   FROM products AS p;
+
 When the ``PRIMARY KEY`` or more than one index could be used, the one with the
 most leading columns compared with ``=`` (and then a range of the next column)
 is used. The ``PRIMARY KEY`` is used when they're the same, then the index

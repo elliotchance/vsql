@@ -210,7 +210,7 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			return PlanStep{
 				operator:    'PROJECT'
 				input_1:     input
-				description: 'Calculate ${column_names(operation.columns())}${if input > 0 {
+				description: 'Calculate ${operation.used_column_names()}${if input > 0 {
 					' from step ${input}'
 				} else {
 					''
@@ -337,6 +337,22 @@ fn short_name(name Identifier) string {
 
 // column_names are the names of columns, for the description of a step. A
 // name is quoted if it must be (see requote_identifier), such as " RANGE ".
+// used_column_names are the names of the columns that the select list
+// calculates (see ExprOperation.unused).
+fn (o ExprOperation) used_column_names() string {
+	mut columns := []Column{}
+	for i, column in o.columns {
+		if o.unused.len == 0 || !o.unused[i] {
+			columns << column
+		}
+	}
+	if columns.len == 0 {
+		return 'no columns'
+	}
+
+	return column_names(columns)
+}
+
 fn column_names(columns Columns) string {
 	return columns.map(if it.name.sub_entity_name != '' {
 		requote_identifier(it.name.sub_entity_name)

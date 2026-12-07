@@ -50,6 +50,10 @@ fn (o &JoinOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &JoinOperation) connection() &Connection {
+	return o.conn
+}
+
 // build_step_stats are the stats of the HASH_BUILD step (see build_stats).
 fn (o &JoinOperation) build_step_stats() &StepStats {
 	return unsafe { &o.build_stats }
@@ -248,6 +252,7 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 		// HASH_BUILD is in the time of this step too, as the time of a step
 		// that it runs.
 		start := time.sys_mono_now()
+		previous := o.conn.enter_step(&o.build_stats)
 		hashed := if outer_rows.len < all_inner_rows.len {
 			// "hash_table = ... or { none }" does not work: V then returns
 			// an empty error from the query.
@@ -261,6 +266,7 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 			}
 			all_inner_rows.len
 		}
+		o.conn.leave_step(previous)
 		o.stats.nested_ns += o.build_stats.add(hashed, start) - start
 	}
 	for outer_index, outer_row in outer_rows {
@@ -282,6 +288,7 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 			} else if value := join_hash_row(mut o.conn, outer_row, table.outer, o.params) {
 				hashed = true
 				if value.ok {
+					o.conn.add_hash_probe()
 					indexes = table.rows[value.hash] or { []int{} }
 					inner_rows = indexes.map(all_inner_rows[it])
 				}
@@ -351,10 +358,13 @@ fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, 
 	mut start := time.sys_mono_now()
 	first := start
 	for mut operation in after {
+		previous := o.conn.enter_step(operation.step_stats())
 		result = operation.execute(result) or {
+			o.conn.leave_step(previous)
 			operation.step_stats().add_batch(0, start)
 			return err
 		}
+		o.conn.leave_step(previous)
 		start = operation.step_stats().add_batch(result.len, start)
 	}
 	o.stats.nested_ns += start - first
@@ -399,7 +409,9 @@ fn (mut o JoinOperation) inner_rows(outer_row Row, all_inner_rows []Row) ![]Row 
 	// The loop of the lookup is also counted when it fails.
 	start := time.sys_mono_now()
 	mut found := 0
+	previous := o.conn.enter_step(lookup.step_stats())
 	defer {
+		o.conn.leave_step(previous)
 		o.stats.nested_ns += lookup.step_stats().add(found, start) - start
 	}
 	mut rows := lookup.read(outer_row)!

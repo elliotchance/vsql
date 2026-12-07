@@ -634,6 +634,10 @@ fn (o &OrderOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &OrderOperation) connection() &Connection {
+	return o.conn
+}
+
 fn new_order_operation(order []SortSpecification, params map[string]Value, conn &Connection, columns Columns, tables map[string]&Table, result_columns map[string][]ValueExpression) &OrderOperation {
 	return &OrderOperation{order, params, columns, tables, result_columns, conn, StepStats{}}
 }
@@ -704,6 +708,7 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 	}
 
 	mut keys := [][]Value{cap: rows.len}
+	o.conn.add_evaluations(rows.len * compiled.len)
 	for row in rows {
 		mut key := []Value{cap: compiled.len}
 		for e in compiled {
@@ -824,6 +829,10 @@ mut:
 
 fn (o &LimitOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
+}
+
+fn (o &LimitOperation) connection() &Connection {
+	return o.conn
 }
 
 fn new_limit_operation(fetch ?FetchFirstClause, offset ?ValueSpecification, params map[string]Value, mut conn Connection, columns Columns) &LimitOperation {
@@ -1046,6 +1055,10 @@ mut:
 
 fn (o &SetOperationOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
+}
+
+fn (o &SetOperationOperation) connection() &Connection {
+	return o.conn
 }
 
 fn new_set_operation_operation(op SetOperation, left Plan, right Plan, mut conn Connection) !&SetOperationOperation {
@@ -1563,6 +1576,10 @@ fn (o &WorkingTableOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &WorkingTableOperation) connection() &Connection {
+	return o.conn
+}
+
 fn (o &WorkingTableOperation) str() string {
 	return 'WORKING TABLE (${o.columns})'
 }
@@ -1607,6 +1624,10 @@ mut:
 
 fn (o &RecursiveUnionOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
+}
+
+fn (o &RecursiveUnionOperation) connection() &Connection {
+	return o.conn
 }
 
 fn (o &RecursiveUnionOperation) str() string {

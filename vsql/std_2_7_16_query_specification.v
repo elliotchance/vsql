@@ -95,12 +95,17 @@ fn (e QuerySpecification) pstr(params map[string]Value) string {
 // the select list cannot refer to a column of this query.
 struct SingleRowOperation {
 mut:
+	conn &Connection
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 }
 
 fn (o &SingleRowOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
+}
+
+fn (o &SingleRowOperation) connection() &Connection {
+	return o.conn
 }
 
 fn (o &SingleRowOperation) str() string {
@@ -162,6 +167,10 @@ fn (o &DistinctOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &DistinctOperation) connection() &Connection {
+	return o.conn
+}
+
 fn new_distinct_operation(mut conn Connection, params map[string]Value, select_list SelectList, tables map[string]&Table, columns Columns) !&DistinctOperation {
 	expr_operation := new_expr_operation(mut conn, params, select_list, tables)!
 
@@ -207,6 +216,7 @@ fn (mut o DistinctOperation) execute(rows []Row) ![]Row {
 	for row in rows {
 		o.conn.begin_row()
 		mut values := []Value{}
+		o.conn.add_evaluations(compiled.len)
 		for expr in compiled {
 			values << expr.eval(mut o.conn, row, o.params)!
 		}
@@ -246,6 +256,7 @@ fn (s &RowSet) candidates(values []Value) []int {
 // find returns the position of the first row that is a duplicate of values, or
 // -1.
 fn (s &RowSet) find(conn &Connection, values []Value) !int {
+	conn.add_hash_probe()
 	for i in s.candidates(values) {
 		if is_duplicate_row(conn, s.rows[i], values)! {
 			return i

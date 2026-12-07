@@ -392,6 +392,10 @@ fn (o &KeyOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &KeyOperation) connection() &Connection {
+	return o.conn
+}
+
 fn new_primary_key_operation(table Table, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
 	return &KeyOperation{table, none, conditions, params, conn, [], StepStats{}}
 }
@@ -524,6 +528,7 @@ fn (mut o KeyOperation) read(row Row) ![]Row {
 	mut entries := catalog.storage.btree.new_range_iterator(min, max)
 	for {
 		entry := entries.next() or { break }
+		catalog.storage.rows_read++
 		if !catalog.storage.is_visible(entry.tid, entry.xid) {
 			continue
 		}
@@ -550,6 +555,7 @@ fn (o &KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max []u8
 		if !include_max && object.key == max {
 			break
 		}
+		catalog.storage.rows_read++
 		if catalog.storage.is_visible(object.tid, object.xid) {
 			mut row := new_row_from_bytes_with_ids(o.table, ids, object.value, object.tid)
 			rows << catalog.storage.resolve_row(mut row)!

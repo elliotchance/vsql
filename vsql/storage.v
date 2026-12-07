@@ -48,6 +48,9 @@ mut:
 	// vsql replaces btree for each operation, because each operation needs a
 	// new pager.
 	btree Btree
+	// rows_read is the number of rows that vsql read from the tables and
+	// indexes (see StepWork).
+	rows_read u64
 	// The table definitions are in memory, because most operations need them
 	// (for example, to read and write rows). vsql loads all of the tables when
 	// it opens the database.
@@ -611,8 +614,11 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 		&& f.file_pager.page_size == header.page_size {
 		f.file_pager.root_page = header.root_page
 	} else {
+		// The count of the pages that were read goes on (see StepWork).
+		pages_read := if f.file_pager != unsafe { nil } { f.file_pager.pages_read } else { 0 }
 		f.file_pager = new_file_pager(mut f.file, header.page_size, header.root_page,
 			f.cache_size)!
+		f.file_pager.pages_read = pages_read
 	}
 	f.file_pager.free = header.free_page
 	f.pager_wal = wal
@@ -1529,6 +1535,7 @@ fn (mut s RowScanner) next_rows(limit int) ![]Row {
 	mut rows := []Row{}
 	for rows.len < limit {
 		object := s.iter.next() or { break }
+		s.storage.rows_read++
 		if s.storage.is_visible(object.tid, object.xid) {
 			mut row := new_row_from_bytes_needed(s.table, s.ids, s.needed, object.value,
 				object.tid)

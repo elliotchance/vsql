@@ -103,6 +103,10 @@ fn (o &VirtualTableOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &VirtualTableOperation) connection() &Connection {
+	return o.conn
+}
+
 fn (o VirtualTableOperation) str() string {
 	return 'VIRTUAL TABLE ${o.table_name} (${o.table.create_table_stmt.columns()})'
 }

@@ -89,6 +89,10 @@ fn (o &GenerateSeriesOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &GenerateSeriesOperation) connection() &Connection {
+	return o.conn
+}
+
 // table_function_compiler compiles the arguments of a table function, which
 // cannot contain NEXT VALUE FOR.
 fn table_function_compiler(conn &Connection, params map[string]Value, name string) Compiler {

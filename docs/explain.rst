@@ -55,10 +55,11 @@ meaning, so programs can read them:
   it can give a row, such as a sort.
 - ``DESCRIPTION VARCHAR``: the description that the ``EXPLAIN`` statement
   shows.
-- ``ACTUAL_ROWS BIGINT``, ``ACTUAL_LOOPS BIGINT`` and ``ACTUAL_TIME_MS DOUBLE
-  PRECISION``: what happened when the step ran (see `After a Statement
-  Runs`_). They're always ``NULL`` in ``EXPLAIN()``, because it doesn't run
-  the statement.
+- ``ACTUAL_ROWS BIGINT``, ``ACTUAL_LOOPS BIGINT``, ``ACTUAL_TIME DOUBLE
+  PRECISION`` and the ``BIGINT`` columns of the work of the step
+  (``ACTUAL_ROWS_READ`` to ``ACTUAL_ALLOCATED_BYTES``): what happened when the
+  step ran (see `After a Statement Runs`_). They're always ``NULL`` in
+  ``EXPLAIN()``, because it doesn't run the statement.
 - ``ERROR_CODE VARCHAR`` and ``ERROR_MESSAGE VARCHAR``: the error of the
   statement (see `After a Statement Runs`_). They're always ``NULL`` in
   ``EXPLAIN()``.
@@ -248,12 +249,48 @@ For each step that ran:
 - ``ACTUAL_LOOPS`` is how many times the step ran. That's 1 for most steps,
   but the rows of a table that a join finds with a key are read once for each
   row of the other side.
-- ``ACTUAL_TIME_MS`` is the time of the step, in milliseconds, for all of its
+- ``ACTUAL_TIME`` is the time of the step, in seconds, for all of its
   loops. It doesn't include the time of other steps, such as the two sides of
   a join.
 
+The other ``ACTUAL_`` columns are the work that the step did itself, for all
+of its loops. Unlike the time, the work is the same each time that a statement
+runs on the same rows, so a test can check it, and a change to vsql that makes
+a step do more work shows in them:
+
+- ``ACTUAL_ROWS_READ`` is the number of rows that the step read from a table
+  or an index, including the rows that a condition then left out.
+- ``ACTUAL_PAGES_READ`` is the number of times that the step read a page of
+  the database. A page that it reads again counts again.
+- ``ACTUAL_EVALUATIONS`` is the number of times that the step calculated an
+  expression for a row, such as a condition, a column of the select list or a
+  sort key. An expression with other expressions in it counts one time.
+- ``ACTUAL_HASH_PROBES`` is the number of times that the step looked for a
+  value in a hash table, such as for a hash join, a ``GROUP BY`` or
+  ``DISTINCT``.
+- ``ACTUAL_ALLOCATED_BYTES`` is the memory that the step allocated. Unlike the
+  other work, it can be different for a different build of vsql, and other
+  connections in the same process can add to it.
+
 They're ``NULL`` for a step that didn't run, such as a step after one that
 failed, or the other side of a join that found its rows with a key.
+
+.. code-block:: sql
+
+   INSERT INTO products (product_id, name, price)
+   VALUES (1, 'Pen', 1.50), (2, 'Desk', 120.00), (3, 'Lamp', 35.00),
+     (4, 'Chair', 80.00);
+   SELECT name FROM products WHERE price > 10 ORDER BY name;
+
+   SELECT step, operator, actual_rows_read, actual_evaluations
+   FROM vsql.last_explain;
+   -- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS_READ: 4 ACTUAL_EVALUATIONS: 0
+   -- STEP: 2 OPERATOR: FILTER ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 4
+   -- STEP: 3 OPERATOR: SORT ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 3
+   -- STEP: 4 OPERATOR: PROJECT ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 3
+
+The ``WHERE`` is calculated for each of the 4 rows, and the sort key and the
+select list for each of the 3 rows that are left.
 
 .. code-block:: sql
 

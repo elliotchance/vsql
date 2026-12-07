@@ -172,7 +172,12 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		DESCRIPTION ${information_schema_character_data} NOT NULL,
 		ACTUAL_ROWS BIGINT,
 		ACTUAL_LOOPS BIGINT,
-		ACTUAL_TIME_MS DOUBLE PRECISION,
+		ACTUAL_TIME DOUBLE PRECISION,
+		ACTUAL_ROWS_READ BIGINT,
+		ACTUAL_PAGES_READ BIGINT,
+		ACTUAL_EVALUATIONS BIGINT,
+		ACTUAL_HASH_PROBES BIGINT,
+		ACTUAL_ALLOCATED_BYTES BIGINT,
 		ERROR_CODE ${information_schema_character_data},
 		ERROR_MESSAGE ${information_schema_character_data}
 	)', vsql_last_explain, fn (mut t VirtualTable) ! {

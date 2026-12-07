@@ -506,6 +506,10 @@ fn (o &ReadDirOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &ReadDirOperation) connection() &Connection {
+	return o.conn
+}
+
 const read_dir_columns = ['NAME', 'PATH', 'TYPE', 'SIZE', 'MODIFIED']
 
 fn new_read_dir_operation(args []ValueExpression, params map[string]Value, mut conn Connection) !&ReadDirOperation {

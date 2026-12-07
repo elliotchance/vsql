@@ -200,7 +200,11 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 		// The time of HASH_BUILD is in the time of this step too, as the time
 		// of a step that it runs.
 		start := time.sys_mono_now()
-		hash_table = o.build_hash_table(all_inner_rows) or { none }
+		// "hash_table = ... or { none }" does not work: V then returns an
+		// empty error from the query.
+		if built := o.build_hash_table(all_inner_rows) {
+			hash_table = built
+		}
 		o.stats.nested_ns += o.build_stats.add(all_inner_rows.len, start) - start
 	}
 	for outer_row in outer_rows {

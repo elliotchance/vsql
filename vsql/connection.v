@@ -89,10 +89,6 @@ mut:
 	external_functions []ExternalFunction
 	// cast_rules are for CAST() (see cast.v).
 	cast_rules map[string]CastFunc
-	// unary_operators and binary_operators are for operators (see
-	// operators.v).
-	unary_operators  map[string]UnaryOperatorFunc
-	binary_operators map[string]BinaryOperatorFunc
 	// current_schema is the schema of a table name that has no schema (the
 	// CURRENT_SCHEMA). Its first value is 'PUBLIC'.
 	current_schema string
@@ -563,7 +559,6 @@ fn (mut work KeptWork) run() ! {
 	if work.open {
 		conn.make_frame_work()
 		register_builtin_funcs(mut conn)!
-		register_operators(mut conn)
 	}
 
 	conn.add_catalog_now(work.catalog_name, work.path, work.options, work.session)!

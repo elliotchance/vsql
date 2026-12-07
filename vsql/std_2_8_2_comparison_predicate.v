@@ -215,24 +215,51 @@ fn (e ComparisonPredicate) compile_comparison(mut c Compiler, retrospective bool
 	c.check_comparison(compiled_left.typ, compiled_right.typ, compiled_left.null_parameter
 		|| compiled_right.null_parameter, e.op in [.equal, .not_equal])!
 
-	return bound_expr('COMPARE ${e.op}', new_type('BOOLEAN', 0, 0), [compiled_left, compiled_right],
-		ComparisonData{e.op, 1}, eval_comparison)
+	// vsql can compare a dynamic parameter with the value NULL with all types
+	// (see check_comparison). Thus, it finds the operator for the type of the
+	// other operand.
+	mut types := [compiled_left.typ, compiled_right.typ]
+	if compiled_left.null_parameter {
+		types[0] = compiled_right.typ
+	} else if compiled_right.null_parameter {
+		types[1] = compiled_left.typ
+	}
+
+	return c.compile_operator('COMPARE ${e.op}', e.op.str(), [compiled_left, compiled_right],
+		types, new_type('BOOLEAN', 0, 0))!
 }
 
-// ComparisonData is the BoundData of a comparison. The first fields operands
-// are one side, and the other operands are the other side. fields is 1 for a
-// comparison of two values.
+// ComparisonData is the BoundData of a comparison of rows. The first fields
+// operands are one side, and the other operands are the other side.
 struct ComparisonData {
 	op     ComparisonOperator
 	fields int
 }
 
-fn eval_comparison(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	op := (e.data as ComparisonData).op
-	left := e.args[0].eval(mut conn, data, params)!
-	right := e.args[1].eval(mut conn, data, params)!
+// compare_equal and the other functions below are the comparison operators
+// of two values (see operators).
+fn compare_equal(mut conn Connection, _ Type, left Value, right Value) !Value {
+	return ComparisonOperator.equal.truth(compare(conn, left, right)!).value()
+}
 
-	return op.truth(compare(conn, left, right)!).value()
+fn compare_not_equal(mut conn Connection, _ Type, left Value, right Value) !Value {
+	return ComparisonOperator.not_equal.truth(compare(conn, left, right)!).value()
+}
+
+fn compare_less_than(mut conn Connection, _ Type, left Value, right Value) !Value {
+	return ComparisonOperator.less_than.truth(compare(conn, left, right)!).value()
+}
+
+fn compare_greater_than(mut conn Connection, _ Type, left Value, right Value) !Value {
+	return ComparisonOperator.greater_than.truth(compare(conn, left, right)!).value()
+}
+
+fn compare_less_than_or_equal(mut conn Connection, _ Type, left Value, right Value) !Value {
+	return ComparisonOperator.less_than_or_equal.truth(compare(conn, left, right)!).value()
+}
+
+fn compare_greater_than_or_equal(mut conn Connection, _ Type, left Value, right Value) !Value {
+	return ComparisonOperator.greater_than_or_equal.truth(compare(conn, left, right)!).value()
 }
 
 fn eval_row_comparison(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

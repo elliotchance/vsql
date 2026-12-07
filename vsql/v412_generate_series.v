@@ -224,7 +224,7 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 // overflow), the same as when you add the interval to start.
 fn (mut o GenerateSeriesOperation) next_value(start Value, value Value, step Value, i i64) !Value {
 	if o.typ.typ.is_number() {
-		next := eval_binary(mut o.conn, value, '+', step)!
+		next := add_numbers(mut o.conn, o.typ, value, step)!
 		return convert_to_combined_type(mut o.conn, 'in GENERATE_SERIES', next, o.typ)!
 	}
 

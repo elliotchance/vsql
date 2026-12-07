@@ -313,8 +313,7 @@ fn (mut c Compiler) check_comparison(left Type, right Type, null_parameter bool,
 		return
 	}
 
-	if !comparable_types(left.typ, right.typ) || (left.typ.is_datetime()
-		&& right.typ.is_datetime() && datetime_fields(left.typ) != datetime_fields(right.typ)) {
+	if !comparable(left, right) {
 		return sqlstate_42883('cannot compare ${left} and ${right}')
 	}
 
@@ -323,6 +322,13 @@ fn (mut c Compiler) check_comparison(left Type, right Type, null_parameter bool,
 	}
 
 	c.check_time_zone_comparison(left, right)!
+}
+
+// comparable is true when vsql can compare values of the declared types left
+// and right (see check_comparison).
+fn comparable(left Type, right Type) bool {
+	return comparable_types(left.typ, right.typ) && (!left.typ.is_datetime()
+		|| !right.typ.is_datetime() || datetime_fields(left.typ) == datetime_fields(right.typ))
 }
 
 // flag_equality_operands flags the features of the operands of an equality
@@ -372,8 +378,7 @@ type EvalFn = fn (mut conn Connection, e &BoundExpr, data Row, params map[string
 // so that a BoundExpr stays small. A function has many BoundExprs on its stack.
 // With large BoundExprs, a stack frame was approximately 64 KB, and tcc on
 // ARM64 compiled such a function incorrectly.
-type BoundData = ArithmeticData
-	| AtTimeZoneData
+type BoundData = AtTimeZoneData
 	| BetweenData
 	| BooleanTestData
 	| BoxedParameter
@@ -407,18 +412,19 @@ type BoundData = ArithmeticData
 	| JsonValueData
 	| LikeData
 	| MatchData
+	| MissingOperator
 	| NamedStringData
 	| NextValueData
 	| NoData
 	| NullData
+	| Operator
 	| OuterAggregateData
 	| OuterReference
 	| QuantifiedComparisonData
-	| ResolvedArithmeticData
+	| ResolvedOperator
 	| RoutineData
 	| RowSubqueryField
 	| ScalarSubqueryData
-	| SignData
 	| SubstringData
 	| TrimData
 	| Type

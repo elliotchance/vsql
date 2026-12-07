@@ -37,45 +37,13 @@ fn (e NumericValueExpression) compile(mut c Compiler) !BoundExpr {
 		// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xi
 		compiled_n, compiled_term = c.with_pair_types(compiled_n, compiled_term, same_type)
 
-		return BoundExpr{
-			...bound_expr('ARITHMETIC ${e.op}', arithmetic_type(compiled_n.typ, compiled_term.typ,
-				e.op)!, [compiled_n, compiled_term], ResolvedArithmeticData{e.op, &ResolvedBinary{}},
-				eval_resolved_arithmetic)
-			constant: compiled_n.constant && compiled_term.constant
-		}.fold(mut c)
+		return c.compile_operator('ARITHMETIC ${e.op}', e.op, [compiled_n, compiled_term], [
+			compiled_n.typ,
+			compiled_term.typ,
+		], compiled_n.typ)!.with_resolved_binary()
 	}
 
 	return compiled_term
-}
-
-// ArithmeticData is the operator (+, -, * or /) of a binary operation.
-struct ArithmeticData {
-	op string
-}
-
-fn eval_arithmetic(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	d := &(e.data as ArithmeticData)
-	mut left := e.args[0].eval(mut conn, data, params)!
-	mut right := e.args[1].eval(mut conn, data, params)!
-
-	return eval_binary(mut conn, left, d.op, right)!
-}
-
-// ResolvedArithmeticData is the operator (+ or -) of a binary operation, and
-// the operator function that vsql found for the types of its last two values
-// (see ResolvedBinary).
-struct ResolvedArithmeticData {
-	op       string
-	resolved &ResolvedBinary
-}
-
-fn eval_resolved_arithmetic(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	d := &(e.data as ResolvedArithmeticData)
-	mut left := e.args[0].eval(mut conn, data, params)!
-	mut right := e.args[1].eval(mut conn, data, params)!
-
-	mut resolved := d.resolved
-	return resolved.eval(mut conn, left, d.op, right)!
 }
 
 struct Term {
@@ -107,11 +75,10 @@ fn (e Term) compile(mut c Compiler) !BoundExpr {
 		compiled_term, compiled_factor = c.with_pair_types(compiled_term, compiled_factor,
 			same_type)
 
-		return BoundExpr{
-			...bound_expr('ARITHMETIC ${e.op}', arithmetic_type(compiled_term.typ, compiled_factor.typ,
-				e.op)!, [compiled_term, compiled_factor], ArithmeticData{e.op}, eval_arithmetic)
-			constant: compiled_term.constant && compiled_factor.constant
-		}.fold(mut c)
+		return c.compile_operator('ARITHMETIC ${e.op}', e.op, [compiled_term, compiled_factor], [
+			compiled_term.typ,
+			compiled_factor.typ,
+		], compiled_term.typ)!
 	}
 
 	return compiled_factor
@@ -131,31 +98,7 @@ fn (e SignedValueExpressionPrimary) pstr(params map[string]Value) string {
 fn (e SignedValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
 	compiled := e.e.compile(mut c)!
 
-	return BoundExpr{
-		...bound_expr('SIGN ${e.sign}', compiled.typ, [compiled], SignData{e.sign}, eval_sign)
-		constant: compiled.constant
-	}.fold(mut c)
-}
-
-struct SignData {
-	sign string
-}
-
-fn eval_sign(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	d := &(e.data as SignData)
-	value := e.args[0].eval(mut conn, data, params)!
-
-	key := '${d.sign} ${value.typ.typ}'
-	if fnc := conn.unary_operators[key] {
-		if value.is_null {
-			return value
-		}
-
-		unary_fn := fnc as UnaryOperatorFunc
-		return unary_fn(conn, value)!
-	}
-
-	return sqlstate_42883('operator does not exist: ${key}')
+	return c.compile_operator('SIGN ${e.sign}', e.sign, [compiled], [compiled.typ], compiled.typ)!
 }
 
 type NumericPrimary = &TimeZoneExpression
@@ -258,9 +201,8 @@ fn arithmetic_type(t1 Type, t2 Type, op string) !Type {
 		return check_derived_scale(exact_arithmetic_type(t1, t2, op))!
 	}
 
-	// Two numbers always have a supertype. For other types, the operator does
-	// not exist, and eval_binary returns that error.
-	return arithmetic_supertype(t1, t2) or { t1 }
+	// Two numbers always have a supertype.
+	return arithmetic_supertype(t1, t2)!
 }
 
 // arithmetic_supertype returns the type that vsql casts the two operands to:
@@ -281,10 +223,43 @@ fn arithmetic_supertype(t1 Type, t2 Type) !Type {
 	return most_specific_type(t1, t2)
 }
 
-// A ResolvedBinary is the operator function that eval_binary found for the
+// with_resolved_binary returns e (a + or - of two numbers) with a different
+// eval. That eval finds the function of the operator only when the types of
+// the values change (see ResolvedBinary). A folded expression, and an operator
+// that does not exist, are returned as they are.
+fn (e BoundExpr) with_resolved_binary() BoundExpr {
+	if e.op == fold_op || e.data !is Operator {
+		return e
+	}
+
+	return BoundExpr{
+		...e
+		eval_fn: eval_resolved_operator
+		data:    ResolvedOperator{e.data as Operator, &ResolvedBinary{}}
+	}
+}
+
+// ResolvedOperator is the BoundData of a + or - of two numbers. It is the entry
+// of the operator (see Operator), and the function that vsql found for the
+// types of its last two values (see ResolvedBinary).
+struct ResolvedOperator {
+	op       Operator
+	resolved &ResolvedBinary
+}
+
+fn eval_resolved_operator(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as ResolvedOperator
+	left := e.args[0].eval(mut conn, data, params)!
+	right := e.args[1].eval(mut conn, data, params)!
+
+	mut resolved := d.resolved
+	return resolved.eval(mut conn, d.op, e.typ, left, right)!
+}
+
+// A ResolvedBinary is the operator function that eval_numbers found for the
 // types of the last two numbers of an expression. The values of an expression
-// usually have the same types each time, so vsql does not find the function
-// again for each row.
+// usually have the same types each time. Thus, vsql does not find the
+// function, the supertype and the casts again for each row.
 @[heap]
 struct ResolvedBinary {
 mut:
@@ -296,31 +271,26 @@ mut:
 	fnc        BinaryOperatorFunc = unsafe { nil }
 }
 
-fn (mut r ResolvedBinary) eval(mut conn Connection, x Value, op string, y Value) !Value {
+// eval calculates the operator op (+ or -) for the numbers x and y. typ is the
+// declared type of the result (see OperatorFn).
+fn (mut r ResolvedBinary) eval(mut conn Connection, op Operator, typ Type, x Value, y Value) !Value {
 	if !r.ok || x.typ != r.left || y.typ != r.right {
-		if !x.typ.typ.is_number() || !y.typ.typ.is_number() {
-			return eval_binary(mut conn, x, op, y)!
-		}
-		supertype := arithmetic_supertype(x.typ, y.typ) or {
-			return eval_binary(mut conn, x, op, y)!
-		}
+		supertype := arithmetic_supertype(x.typ, y.typ) or { return op.eval(mut conn, typ, x, y)! }
 		// The cast to a NUMERIC (or DECIMAL or DECFLOAT) depends on the value.
 		if supertype.typ !in [.is_smallint, .is_integer, .is_bigint, .is_real, .is_double_precision] {
-			return eval_binary(mut conn, x, op, y)!
-		}
-		fnc := conn.binary_operators['${supertype.typ} ${op} ${supertype.typ}'] or {
-			return eval_binary(mut conn, x, op, y)!
+			return op.eval(mut conn, typ, x, y)!
 		}
 		r.left = x.typ
 		r.right = y.typ
 		r.left_cast = implicit_cast_type(x, supertype)
 		r.right_cast = implicit_cast_type(y, supertype)
-		r.fnc = fnc
+		r.fnc = if op.symbol == '+' { addition(supertype.typ) } else { subtraction(supertype.typ) }
 		r.ok = true
 	}
 
 	left := if x.typ == r.left_cast { x } else { cast(mut conn, '', x, r.left_cast)! }
 	right := if y.typ == r.right_cast { y } else { cast(mut conn, '', y, r.right_cast)! }
+	// ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 1
 	if left.is_null || right.is_null {
 		return Value{
 			typ:     left.typ
@@ -329,37 +299,6 @@ fn (mut r ResolvedBinary) eval(mut conn Connection, x Value, op string, y Value)
 	}
 
 	return r.fnc(conn, left, right)
-}
-
-fn eval_binary(mut conn Connection, x Value, op string, y Value) !Value {
-	mut left := x
-	mut right := y
-
-	mut key := '${left.typ.typ} ${op} ${right.typ.typ}'
-	if left.typ.typ.is_number() && right.typ.typ.is_number() {
-		supertype := arithmetic_supertype(left.typ, right.typ) or {
-			return sqlstate_42883('operator does not exist: ${key}')
-		}
-		left = cast(mut conn, '', left, implicit_cast_type(left, supertype))!
-		right = cast(mut conn, '', right, implicit_cast_type(right, supertype))!
-		key = '${supertype.typ} ${op} ${supertype.typ}'
-	}
-
-	if fnc := conn.binary_operators[key] {
-		// ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General
-		// Rules, 1
-		if left.is_null || right.is_null {
-			return Value{
-				typ:     left.typ
-				is_null: true
-			}
-		}
-
-		op_fn := fnc as BinaryOperatorFunc
-		return op_fn(conn, left, right)
-	}
-
-	return sqlstate_42883('operator does not exist: ${key}')
 }
 
 // decfloat_supertype returns the type of an operation on two numbers when one

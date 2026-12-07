@@ -62,48 +62,48 @@ fn (e Concatenation) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.ix
 	compiled_left, compiled_right := c.with_pair_types(e.left.compile(mut c)!, e.right.compile(mut c)!,
 		character_type)
-	if compiled_left.typ.typ.is_binary_string() && compiled_right.typ.typ.is_binary_string() {
-		return compile_binary_concatenation(mut c, compiled_left, compiled_right)
+	compiled := c.compile_operator('CONCATENATION', '||', [compiled_left, compiled_right], [
+		compiled_left.typ,
+		compiled_right.typ,
+	], new_type('CHARACTER VARYING', 0, 0))!
+	if c.conn.flagging {
+		c.flag_concatenation(compiled.typ)
 	}
-	typ := concatenation_type(compiled_left.typ, compiled_right.typ)!
 
-	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, Conformance Rules, 4
-	if c.conn.flagging && typ.typ == .is_clob {
+	return compiled
+}
+
+// flag_concatenation flags the features of a concatenation with the result
+// type typ. A CHARACTER LARGE OBJECT needs Feature T040. For a
+// <binary concatenation>, a BINARY LARGE OBJECT needs Feature T048, and other
+// binary strings need T021 (one of the two is sufficient).
+//
+// ISO/IEC 9075-2:2023, 4.4.3.1, Operators that operate on binary strings and return binary strings
+// ISO/IEC 9075-2:2023, 6.32, <string value expression>, Conformance Rules, 2, 3 and 4
+fn (mut c Compiler) flag_concatenation(typ Type) {
+	if typ.typ == .is_clob {
 		c.conn.flag('T040')
+	} else if typ.typ.is_binary_string() {
+		c.conn.flag(if typ.typ == .is_blob { 'T048' } else { 'T021' })
 	}
-
-	return bound_expr('CONCATENATION', typ, [compiled_left, compiled_right], typ, eval_concatenation)
 }
 
-fn eval_concatenation(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	typ := e.data as Type
-	mut left := e.args[0].eval(mut conn, data, params)!
-	mut right := e.args[1].eval(mut conn, data, params)!
-
-	if left.typ.typ.is_string() && right.typ.typ.is_string() {
-		// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 1 and 2.b.i
-		if left.is_null || right.is_null {
-			return new_null_value(.is_varchar).with_type(typ)
-		}
-
-		return new_varchar_value(limit_concatenation(concatenate_strings(left.string_value(),
-			right.string_value()), typ)!).with_type(typ)
-	}
-
-	return sqlstate_42883('operator does not exist: ${left.typ.typ} || ${right.typ.typ}')
+// concatenate_character_strings is the concatenation of two character strings
+// (see operators). typ is the declared type of the result.
+//
+// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 2.b.i
+fn concatenate_character_strings(mut conn Connection, typ Type, left Value, right Value) !Value {
+	return new_varchar_value(limit_concatenation(concatenate_strings(left.string_value(),
+		right.string_value()), typ)!).with_type(typ)
 }
 
-// concatenation_type returns the declared type of a concatenation, which has
-// the sum of the lengths of the two operands. It is a CHARACTER LARGE OBJECT if
-// one operand is, and it is fixed-length (CHARACTER) only when the two operands
-// are.
+// concatenation_type returns the declared type of a concatenation of two
+// character strings, which has the sum of the lengths of the two operands. It
+// is a CHARACTER LARGE OBJECT if one operand is, and it is fixed-length
+// (CHARACTER) only when the two operands are.
 //
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 3
 fn concatenation_type(left Type, right Type) !Type {
-	if !left.typ.is_string() || !right.typ.is_string() {
-		return new_type('CHARACTER VARYING', 0, 0)
-	}
-
 	// A size of 0 means the length is unknown (or the maximum, for a CHARACTER
 	// LARGE OBJECT), so the result is too.
 	size := if left.size > 0 && right.size > 0 { i64(left.size) + right.size } else { 0 }
@@ -182,33 +182,12 @@ fn limit_concatenation(s string, typ Type) !string {
 	return runes[..limit].string()
 }
 
-// compile_binary_concatenation is a <binary concatenation>, which is a
-// concatenation of two binary strings. A BINARY LARGE OBJECT needs Feature
-// T048, and other binary strings need T021 (one of the two is sufficient).
+// concatenate_binary_strings is a <binary concatenation>, which is a
+// concatenation of two binary strings (see operators). typ is the declared type
+// of the result.
 //
-// ISO/IEC 9075-2:2023, 4.4.3.1, Operators that operate on binary strings and return binary strings
-// ISO/IEC 9075-2:2023, 6.32, <string value expression>, Conformance Rules, 2 and 3
-fn compile_binary_concatenation(mut c Compiler, compiled_left BoundExpr, compiled_right BoundExpr) !BoundExpr {
-	typ := binary_concatenation_type(compiled_left.typ, compiled_right.typ)!
-	if c.conn.flagging {
-		c.conn.flag(if typ.typ == .is_blob { 'T048' } else { 'T021' })
-	}
-
-	return bound_expr('BINARY CONCATENATION', typ, [compiled_left, compiled_right], typ,
-		eval_binary_concatenation)
-}
-
-fn eval_binary_concatenation(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	typ := e.data as Type
-	left := e.args[0].eval(mut conn, data, params)!
-	right := e.args[1].eval(mut conn, data, params)!
-
-	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 3.a
-	if left.is_null || right.is_null {
-		return new_null_value(typ.typ).with_type(typ)
-	}
-
-	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 3.b
+// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 3.b
+fn concatenate_binary_strings(mut conn Connection, typ Type, left Value, right Value) !Value {
 	return new_binary_string_value(typ.typ, limit_binary_concatenation(left.string_value() +
 		right.string_value(), typ)!).with_type(typ)
 }

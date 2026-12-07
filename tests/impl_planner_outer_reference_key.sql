@@ -49,6 +49,40 @@ SELECT m.id, (SELECT COUNT(*) FROM x JOIN m ON m.id = x.t_id WHERE x.t_id = m.id
 -- ID: 1 C: 3
 -- ID: 2 C: 3
 
+-- # This is also true in an expression, such as LOWER(n.name).
+CREATE TABLE y (id INT PRIMARY KEY, k VARCHAR(10));
+CREATE TABLE n (id INT PRIMARY KEY, name VARCHAR(10));
+INSERT INTO y (id, k) VALUES (1, 'a'), (2, 'b');
+INSERT INTO n (id, name) VALUES (1, 'A'), (2, 'B');
+/* extensions V002-01 */
+CREATE INDEX y_k ON y (k);
+SELECT n.id, (SELECT COUNT(*) FROM y JOIN n ON n.id = y.id WHERE y.k = LOWER(n.name)) AS c FROM n;
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 2
+-- msg: INSERT 2
+-- msg: CREATE INDEX 1
+-- ID: 1 C: 2
+-- ID: 2 C: 2
+
+-- # The value can be an expression of outer references.
+/* extensions V002-01 */
+CREATE INDEX x_k ON x (k);
+SELECT t.id, (SELECT COUNT(*) FROM x WHERE 1 / x.d > 0 AND x.k = LOWER(UPPER(t.k))) AS c FROM t WHERE t.id < 3;
+SELECT t.id, (SELECT COUNT(*) FROM x WHERE 1 / x.d > 0 AND x.t_id = t.id + 0) AS c FROM t WHERE t.id < 3;
+-- msg: CREATE INDEX 1
+-- ID: 1 C: 2
+-- ID: 2 C: 1
+-- ID: 1 C: 2
+-- ID: 2 C: 1
+
+-- # A value with a subquery doesn't use the key, but has the same result.
+SELECT t.id, (SELECT COUNT(*) FROM x WHERE x.t_id = (SELECT t.id FROM m WHERE m.id = 1)) AS c FROM t;
+-- ID: 1 C: 2
+-- ID: 2 C: 1
+-- ID: 3 C: 0
+-- ID: 4 C: 0
+
 -- # An unqualified outer reference doesn't use the key, but has the same
 -- # result.
 SELECT id, (SELECT COUNT(*) FROM x WHERE x.t_id = id) AS c FROM t;

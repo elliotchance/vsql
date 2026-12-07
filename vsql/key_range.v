@@ -267,19 +267,17 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 // subquery runs again for each row of t, and each time, t.id has one value.
 // Thus, vsql can read only the rows of x that have that value.
 //
-// The column must be qualified. Its qualifier must not be the name of a table
-// of this query (from_names). If it is, the column can be a column of a
-// different table of this query. An example is m.id in "FROM x JOIN m ON ...
-// WHERE x.t_id = m.id", when a query that contains it also has a table m.
+// The value can also be an expression of outer references, such as
+// LOWER(t.name). Each column of the value must be an outer reference that is
+// qualified. Its qualifier must not be the name of a table of this query
+// (from_names). If it is, the column can be a column of a different table of
+// this query. An example is m.id in "FROM x JOIN m ON ... WHERE x.t_id = m.id",
+// when a query that contains it also has a table m. The value also cannot have
+// a subquery, because the outer references of a subquery are not checked.
 fn outer_key_value(value_side RowValueConstructorPredicand, from_names []string, scopes []SubqueryScope, params map[string]Value, mut conn Connection) ?CompileResult {
 	if scopes.len == 0 {
 		return none
 	}
-	column := new_column_identifier(value_side.pstr(params)) or { return none }
-	if column.custom_id != '' || column.entity_name == '' || column.entity_name in from_names {
-		return none
-	}
-
 	conn.subquery_scopes = scopes
 	mut c := Compiler{
 		conn:                   conn
@@ -288,8 +286,16 @@ fn outer_key_value(value_side RowValueConstructorPredicand, from_names []string,
 			'': &Table{}
 		}
 		next_value_not_allowed: 'WHERE'
+		restricted:             'a key condition'
 	}
-	return value_side.compile(mut c) or { return none }
+	value := value_side.compile(mut c) or { return none }
+	for column in c.outer_columns {
+		if column.entity_name == '' || column.entity_name in from_names {
+			return none
+		}
+	}
+
+	return value
 }
 
 // from_clause_names are the names of the tables of a FROM clause (their

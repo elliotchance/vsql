@@ -654,7 +654,7 @@ fn columns_view_row(catalog_name string, table Table, i int, column Column) []Va
 fn generation_expression(column Column) Value {
 	generated := column.generated or { return new_null_value(.is_varchar) }
 
-	return new_varchar_value(generated.text)
+	return new_varchar_value(escape_definition_strings(generated.text))
 }
 
 // identity_descriptor is IS_IDENTITY to IDENTITY_CYCLE of the COLUMNS view,
@@ -887,7 +887,7 @@ fn column_default(column Column) Value {
 	if column.default_value == none {
 		return new_null_value(.is_varchar)
 	}
-	s := column.default_text
+	s := escape_definition_strings(column.default_text)
 	if s.runes().len > max_character_length {
 		return new_varchar_value('TRUNCATED')
 	}

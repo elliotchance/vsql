@@ -5,6 +5,7 @@ module vsql
 
 import encoding.utf8
 import math.big
+import strings
 
 // Token is a token of a statement. start and end are the byte positions of
 // its first character and of the character after it, in the text that the
@@ -147,6 +148,30 @@ fn tokenize(sql_stmt string) ![]Token {
 	tokens, _ := tokenize_with_features(sql_stmt)!
 
 	return tokens
+}
+
+// escape_definition_strings is text (the SQL of a definition, as it was
+// written) with each character string literal that has a control character
+// (such as a newline) written again as a Unicode string (see
+// sql_string_literal). The rest of text does not change, also the white space
+// and comments between the tokens. If text has an error, it does not change.
+fn escape_definition_strings(text string) string {
+	tokens := tokenize(text) or { return text }
+	mut sb := strings.new_builder(text.len)
+	mut i := 0
+	for token in tokens {
+		if token.token == token_literal_string && token.str.runes().any(is_escaped_literal_character(it)) {
+			sb.write_string(text[i..token.start])
+			sb.write_string(sql_string_literal(token.str))
+			i = token.end
+		}
+	}
+	if i == 0 {
+		return text
+	}
+	sb.write_string(text[i..])
+
+	return sb.str()
 }
 
 // mixed_parameters_error is the error for a statement that uses "?" and "$n".

@@ -489,6 +489,7 @@ fn sql_literal(typ vsql.Type, value string) string {
 				not_null: false
 			}})'
 		}
+		else {}
 	}
 
 	return 'CAST(${quote_string(value)} AS ${vsql.Type{

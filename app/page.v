@@ -681,6 +681,9 @@ fn type_emoji(t vsql.Type) string {
 		.is_interval_year_month, .is_interval_day_time {
 			'&#129000;' // yellow
 		}
+		.is_json {
+			'&#11036;' // white
+		}
 	}
 }
 

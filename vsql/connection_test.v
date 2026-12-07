@@ -399,6 +399,38 @@ fn test_open_new_file_fails() ! {
 	os.rm(file_name)!
 }
 
+// A connection that does not find the file must not wait for the connection
+// that makes it to close. That connection keeps its shared session lock while
+// it is open, like a connection in a connection pool. The shared lock that the
+// test holds is that connection: it moves a database file to the path while it
+// holds the lock.
+fn test_open_new_file_while_creator_is_open() ! {
+	file_name := 'test_open_new_file_while_creator_is_open.vsql'
+	made_name := 'test_open_new_file_while_creator_is_open_made.vsql'
+	for name in [file_name, made_name] {
+		if os.exists(name) {
+			os.rm(name)!
+		}
+	}
+	mut made := open(made_name)!
+	made.close()
+
+	mut creator := session_lock(session_path(file_name))!
+	defer {
+		creator.close()
+	}
+	mover := spawn fn (from string, to string) ! {
+		time.sleep(50 * time.millisecond)
+		os.mv(from, to)!
+	}(made_name, file_name)
+
+	mut db := open(file_name)!
+	mover.wait()!
+	db.query('CREATE TABLE t (x INT)')!
+	db.close()
+	os.rm(file_name)!
+}
+
 // data_file_locked returns true if a lock is on the database file at path. It
 // tries to get an exclusive lock through a different open file, which fails if
 // a connection has a lock.

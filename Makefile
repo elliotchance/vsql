@@ -1,4 +1,4 @@
-.PHONY: all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: calibrate-costs all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used.
 .SUFFIXES:
@@ -545,6 +545,16 @@ examples/%:
 	v $(V3_OPTIONS) run examples/$*.v
 
 # Benchmarking
+
+# calibrate-costs prints the weights of the work of a step for ACTUAL_COST, and
+# the steps whose time the weights fit worst. WRITE=1 also writes them to
+# vsql/cost_weights.v (see scripts/calibrate-costs.v).
+calibrate-costs:
+	$(V) $(V3_OPTIONS) -prod -o bin/calibrate-costs scripts/calibrate-costs.v
+	WRITE=$(WRITE) ./bin/calibrate-costs
+ifneq ($(WRITE),)
+	$(V) fmt -w vsql/cost_weights.v
+endif
 
 bench: bench-on-disk bench-memory
 

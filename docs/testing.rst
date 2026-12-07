@@ -514,6 +514,14 @@ returns, and ``std_2_7_10_inner_join_explain.sql`` tests how they're found
 the error of a statement that can't be explained, stays with the results.
 ``TEST=_explain`` runs only the tests of plans.
 
+The weights of ``ACTUAL_COST`` (see :doc:`explain`) are in
+``vsql/cost_weights.v``. ``make calibrate-costs`` runs queries on large tables,
+then finds the weights that best match the time of each step. It shows the
+weights and the steps that take much more or less time than their cost, which
+is work that isn't counted yet. ``make calibrate-costs WRITE=1`` also updates
+``vsql/cost_weights.v``. Run it again after a change to the work that's
+counted, or to how fast the work is.
+
 Behaviour that the standard leaves to the implementation (implementation-defined)
 is still tested in the ``std_`` file of its Subclause.
 

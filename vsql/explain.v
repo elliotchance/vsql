@@ -4,6 +4,7 @@
 // operations) is still a flat list.
 module vsql
 
+import math
 import time
 
 // A PlanStep is one step of a plan. The fields other than description have a
@@ -78,6 +79,51 @@ mut:
 	// the same process can add to it, and it can be different for a different
 	// version of V.
 	allocated_bytes u64
+}
+
+// CostWeights are the weights of the work of a step, for ACTUAL_COST. The cost
+// of a step is the sum of each count of its work (and its rows and loops)
+// times its weight. Thus it is like the time of the step. But it is the same
+// each time that the step runs on the same rows. scripts/calibrate-costs.v finds the
+// weights from the times of steps, and writes them to cost_weights.v. They are
+// relative: a row that a step read is 1.
+struct CostWeights {
+	rows        f64
+	loops       f64
+	rows_read   f64
+	pages_read  f64
+	evaluations f64
+	hash_probes f64
+	// sort_comparisons is the weight of each comparison of a sort (see
+	// sort_comparisons).
+	sort_comparisons f64
+}
+
+// cost is the cost of a step with stats (see CostWeights). operator is the
+// OPERATOR of the step. It does not use the memory that the step allocated,
+// because that is not the same each time.
+fn (w CostWeights) cost(operator string, stats StepStats) f64 {
+	work := stats.work
+	return w.rows * f64(stats.rows) + w.loops * f64(stats.loops) +
+		w.rows_read * f64(work.rows_read) + w.pages_read * f64(work.pages_read) +
+		w.evaluations * f64(work.evaluations) + w.hash_probes * f64(work.hash_probes) +
+		w.sort_comparisons * sort_comparisons(operator, stats.rows, stats.loops)
+}
+
+// sort_comparisons is about the number of comparisons of a step that sorts its
+// rows (SORT, and HASH_AGGREGATE, which sorts its groups). A sort of n rows
+// compares about n * log2(n) times. The comparisons are not counted as work,
+// because each kind of value takes a different time to compare. rows are the
+// rows of the step in all of its loops, so each loop sorts rows / loops rows.
+// scripts/calibrate-costs.v has a copy of this function.
+fn sort_comparisons(operator string, rows u64, loops u64) f64 {
+	// A sort of 0 or 1 rows does not compare.
+	if operator !in ['SORT', 'HASH_AGGREGATE'] || rows < 2 * loops {
+		return 0
+	}
+	n := f64(rows) / f64(loops)
+
+	return f64(loops) * n * math.log2(n)
 }
 
 // add adds a loop of a step, which gave rows in the time since start (from
@@ -468,6 +514,7 @@ const explain_columns = [
 	explain_column('ACTUAL_EVALUATIONS', .is_bigint),
 	explain_column('ACTUAL_HASH_PROBES', .is_bigint),
 	explain_column('ACTUAL_ALLOCATED_BYTES', .is_bigint),
+	explain_column('ACTUAL_COST', .is_double_precision),
 	explain_column('ERROR_CODE', .is_varchar),
 	explain_column('ERROR_MESSAGE', .is_varchar),
 ]
@@ -570,6 +617,7 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 		mut actual_rows := new_null_value(.is_bigint)
 		mut actual_loops := new_null_value(.is_bigint)
 		mut actual_time := new_null_value(.is_double_precision)
+		mut actual_cost := new_null_value(.is_double_precision)
 		mut work := map[string]Value{}
 		for name in work_column_names {
 			work[name] = new_null_value(.is_bigint)
@@ -588,6 +636,7 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 				0
 			}
 			actual_time = new_double_precision_value(f64(self_ns) / 1e9)
+			actual_cost = new_double_precision_value(cost_weights.cost(step.operator, step.stats))
 		}
 		mut values := {
 			'STEP':          new_integer_value(step.step)
@@ -602,6 +651,7 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 			'ACTUAL_ROWS':   actual_rows
 			'ACTUAL_LOOPS':  actual_loops
 			'ACTUAL_TIME':   actual_time
+			'ACTUAL_COST':   actual_cost
 			'ERROR_CODE':    optional_varchar(last.error_code)
 			'ERROR_MESSAGE': optional_varchar(last.error_message)
 		}

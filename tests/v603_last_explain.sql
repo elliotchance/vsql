@@ -266,3 +266,31 @@ SELECT step, operator, actual_rows_read, actual_pages_read FROM vsql.last_explai
 -- STEP: 1 OPERATOR: PK_RANGE ACTUAL_ROWS_READ: 1 ACTUAL_PAGES_READ: 6
 -- STEP: 2 OPERATOR: AGGREGATE ACTUAL_ROWS_READ: 0 ACTUAL_PAGES_READ: 0
 -- STEP: 3 OPERATOR: PROJECT ACTUAL_ROWS_READ: 0 ACTUAL_PAGES_READ: 0
+
+-- # ACTUAL_COST is the work of the step, with a weight for each kind of work
+-- # (see scripts/calibrate-costs.v). The weights can change, so it is only
+-- # checked that it is more than 0.
+SELECT COUNT(*) AS c FROM t;
+SELECT step, operator, actual_cost > 0 AS ok FROM vsql.last_explain;
+SELECT COUNT(*) AS c FROM u JOIN t ON t.id = u.t_id;
+SELECT step, operator, actual_cost > 0 AS ok FROM vsql.last_explain;
+-- C: 3
+-- STEP: 1 OPERATOR: SCAN OK: TRUE
+-- STEP: 2 OPERATOR: AGGREGATE OK: TRUE
+-- STEP: 3 OPERATOR: PROJECT OK: TRUE
+-- C: 3
+-- STEP: 1 OPERATOR: SCAN OK: TRUE
+-- STEP: 2 OPERATOR: PK_RANGE OK: TRUE
+-- STEP: 3 OPERATOR: INDEX_NL_JOIN OK: TRUE
+-- STEP: 4 OPERATOR: AGGREGATE OK: TRUE
+-- STEP: 5 OPERATOR: PROJECT OK: TRUE
+
+-- # The cost of a sort includes about n * log2(n) comparisons of its n rows.
+SELECT x FROM t ORDER BY x DESC;
+SELECT step, operator, actual_cost > 0 AS ok FROM vsql.last_explain;
+-- X: 30
+-- X: 20
+-- X: 10
+-- STEP: 1 OPERATOR: SCAN OK: TRUE
+-- STEP: 2 OPERATOR: SORT OK: TRUE
+-- STEP: 3 OPERATOR: PROJECT OK: TRUE

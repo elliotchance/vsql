@@ -417,7 +417,7 @@ fn join_lookup(inner_reference TableReference, inner_names []string, outer_names
 	base_table := catalog.storage.table(table_name_id)
 	table := tables[inner_names[0]] or { return none }
 	operation := best_key_operation(and_factors(specification), base_table, table,
-		value_tables, params, mut conn)?
+		value_tables, none, params, mut conn)?
 
 	return JoinLookup{base_table, table, operation}
 }
@@ -460,6 +460,26 @@ fn add_common_columns_range_variable(tables map[string]&Table, first_table int, 
 
 // reads_stored_table is true when op reads the rows of a table (not a view,
 // which vsql reads from a subplan).
+// correlated_stored_table is the stored table of a table with a correlation
+// name, such as t in "t AS x", when plan only reads the table (see
+// create_select_plan_without_join). It is none for a view, which has no key.
+fn correlated_stored_table(table_reference TablePrimary, plan Plan, table Table, mut conn Connection) ?Table {
+	body := table_reference.body
+	if body !is Identifier || table_reference.correlation.name.sub_entity_name == '' {
+		return none
+	}
+	if _, _ := conn.find_view(body as Identifier) {
+		return none
+	}
+	// add_correlation_plan always reads the table from a subplan.
+	subplan := plan.subplans[table.name.id()] or { return none }
+	if subplan.operations.len != 1 || !reads_stored_table(subplan.operations[0]) {
+		return none
+	}
+
+	return (subplan.operations[0] as TableOperation).table
+}
+
 fn reads_stored_table(op PlanOperation) bool {
 	if op is TableOperation {
 		return !op.table_is_subplan
@@ -489,10 +509,25 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 			// can use a key. It then reads only the rows that the WHERE clause
 			// can be true for. vsql reads a view from a subplan, so a view has
 			// no key.
-			reads_table := plan.operations.len == 1 && reads_stored_table(plan.operations[0])
-			if preserved && reads_table && table_reference.correlation.name.sub_entity_name == '' {
-				if key := key_operation(body, table, table, params, mut conn) {
-					plan.operations = [PlanOperation(key)]
+			if preserved && plan.operations.len == 1 {
+				first := plan.operations[0]
+				if reads_stored_table(first) && table_reference.correlation.name.sub_entity_name == '' {
+					if key := key_operation(body, table, table, params, mut conn) {
+						plan.operations = [PlanOperation(key)]
+					}
+				} else if base_table := correlated_stored_table(table_reference, plan, table, mut
+					conn)
+				{
+					// A table with a correlation name, such as "t AS x", reads
+					// the table in a subplan, so that its rows use the new
+					// names (see create_select_plan_without_join).
+					if key := key_operation(body, base_table, table, params, mut conn) {
+						plan = Plan{}
+						add_correlation_plan(mut &plan, table_reference.correlation.name,
+							Plan{
+								operations: [PlanOperation(key)]
+							}, table_reference.correlation, params, mut conn)!
+					}
 				}
 			}
 

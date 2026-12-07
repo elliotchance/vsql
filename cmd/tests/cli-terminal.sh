@@ -88,5 +88,16 @@ out = run([("SELECT REPEAT('y', 100) AS y;\r", 2)], 40)
 check('\r\n' + 'y' * 40 + '\r\n' + 'y' * 40 + '\r\n' + 'y' * 20 + '\r\n'
       in out, 'the column was not wrapped', out)
 
+# A character that isn't ASCII is wrapped by the columns that it uses: an
+# accent that combines with the letter before it uses none, and a wide
+# character uses two.
+out = run([("SELECT REPEAT(U&'x\\0301', 50) AS x;\r", 2)], 40)
+x = 'x\u0301'
+check('\r\n' + x * 40 + '\r\n' + x * 10 + '\r\n' in out,
+      'the combining accents were not wrapped', out)
+out = run([("SELECT 'a' || REPEAT(U&'\\6F22', 30) AS w;\r", 2)], 40)
+check('\r\na' + '\u6f22' * 19 + '\r\n' + '\u6f22' * 11 + '\r\n' in out,
+      'the wide characters were not wrapped', out)
+
 print('OK')
 EOF

@@ -131,6 +131,19 @@ fn get_tests() ![]SQLTest {
 							}
 						}
 					}
+				} else if contents.starts_with('generate ') {
+					generate_table_sql(contents[9..]) or {
+						panic('${test_file_path}:${line_number + 1}: ${err.msg()}')
+					}
+					// The statements of a generate directive run like the
+					// setup or an include: their output is not checked.
+					if in_setup {
+						setup << contents
+					} else if define_name != '' {
+						defines[define_name] << 'include ' + contents
+					} else {
+						stmts << 'include ' + contents
+					}
 				} else if define_name != '' {
 					panic('${test_file_path}:${line_number + 1}: define ${define_name} can only have statements')
 				} else if contents.starts_with('connection ') {
@@ -237,6 +250,128 @@ fn sql_test_extensions(stmt string) []string {
 	_, _, _, features := parse_sql(stmt) or { return [] }
 
 	return features.filter(is_vsql_extension(it))
+}
+
+// generate_table_sql returns the statements of a "generate" directive, which
+// makes a table with many rows:
+//
+//   generate NAME ROWS: COLUMN, ...
+//
+// Each COLUMN is a name, a kind of value and then options. The kinds are:
+//
+// - serial: 1, 2, 3 and so on, in the order of the rows.
+// - unique: each value from 1 to ROWS one time, in a mixed order.
+// - range A B: a value from A to B (both included).
+// - skew P: 1 in P percent of the rows, and a value from 2 to ROWS + 1 in the
+//   other rows.
+// - text N: a CHARACTER VARYING(N) of N characters, with the number of the row
+//   at the end, so each value is different.
+//
+// The options are "nulls P" (P percent of the values are NULL), "primary key"
+// and "index" (an index of only that column). The values are always the same:
+// they come from a hash of the number of the row, not from a random number.
+fn generate_table_sql(spec string) ![]string {
+	head, columns_spec := spec.split_once(':') or {
+		return error('generate needs "NAME ROWS: COLUMN, ...": ${spec}')
+	}
+	head_parts := head.fields()
+	if head_parts.len != 2 || !head_parts[1].is_int() || head_parts[1].int() < 0 {
+		return error('generate needs "NAME ROWS: COLUMN, ...": ${spec}')
+	}
+	table := head_parts[0]
+	rows := head_parts[1].int()
+
+	mut definitions := []string{}
+	mut names := []string{}
+	mut values := []string{}
+	mut indexes := []string{}
+	for column_index, column_spec in columns_spec.split(',') {
+		words := column_spec.fields()
+		if words.len < 2 {
+			return error('generate needs a name and a kind for each column: ${spec}')
+		}
+		name := words[0]
+		// hash is a value from 0 to 2147483646 for each row. Each column and
+		// each use in a column has its own salt, so the values of different
+		// columns are not related.
+		hash := fn [column_index] (use int) string {
+			salt := 7919 * (column_index * 3 + use + 1)
+			x := 'MOD(CAST(n AS BIGINT) * 48271 + ${salt}, CAST(2147483647 AS BIGINT))'
+			return 'MOD(${x} * ${x}, CAST(2147483647 AS BIGINT))'
+		}
+		mut data_type := 'INTEGER'
+		mut value := ''
+		mut i := 2
+		match words[1] {
+			'serial' {
+				value = 'n'
+			}
+			'unique' {
+				// n * prime MOD rows is each value one time, when rows is not a
+				// multiple of the prime.
+				mut prime := 7919
+				for p in [7919, 7927, 7933] {
+					if rows % p != 0 {
+						prime = p
+						break
+					}
+				}
+				value = 'CAST(MOD(CAST(n AS BIGINT) * ${prime}, ${math.max(rows, 1)}) + 1 AS INTEGER)'
+			}
+			'range' {
+				if words.len < 4 || !words[2].is_int() || !words[3].is_int()
+					|| words[3].int() < words[2].int() {
+					return error('generate needs "range A B" with A <= B: ${spec}')
+				}
+				value = 'CAST(${words[2]} + MOD(${hash(0)}, ${words[3].int() - words[2].int() + 1}) AS INTEGER)'
+				i = 4
+			}
+			'skew' {
+				if words.len < 3 || !words[2].is_int() {
+					return error('generate needs "skew P": ${spec}')
+				}
+				value = 'CASE WHEN MOD(${hash(0)}, 100) < ${words[2]} THEN 1 ELSE CAST(2 + MOD(${hash(1)}, ${math.max(rows, 1)}) AS INTEGER) END'
+				i = 3
+			}
+			'text' {
+				if words.len < 3 || !words[2].is_int() || words[2].int() < 10 {
+					return error('generate needs "text N" with N >= 10: ${spec}')
+				}
+				data_type = 'CHARACTER VARYING(${words[2]})'
+				value = "LPAD(CAST(n AS CHARACTER VARYING(10)), ${words[2]}, 'x')"
+				i = 3
+			}
+			else {
+				return error('generate has no kind "${words[1]}": ${spec}')
+			}
+		}
+		mut definition := '${name} ${data_type}'
+		for i < words.len {
+			if words[i] == 'nulls' && i + 1 < words.len && words[i + 1].is_int() {
+				value = 'CASE WHEN MOD(${hash(2)}, 100) < ${words[i + 1]} THEN NULL ELSE ${value} END'
+				i += 2
+			} else if words[i] == 'primary' && i + 1 < words.len && words[i + 1] == 'key' {
+				definition += ' PRIMARY KEY'
+				i += 2
+			} else if words[i] == 'index' {
+				indexes << 'CREATE INDEX ${table}_${name} ON ${table} (${name});'
+				i++
+			} else {
+				return error('generate has no option "${words[i]}": ${spec}')
+			}
+		}
+		definitions << definition
+		names << name
+		values << value
+	}
+
+	mut sqls := ['CREATE TABLE ${table} (${definitions.join(', ')});']
+	if rows > 0 {
+		sqls << 'INSERT INTO ${table} (${names.join(', ')}) SELECT ${values.join(', ')} FROM GENERATE_SERIES(1, ${rows}) AS generated (n);'
+	}
+	sqls << indexes
+
+	return sqls
 }
 
 // parse_params returns the values of a "params" directive, with the names
@@ -402,15 +537,17 @@ fn (mode SQLTestMode) str() string {
 // modes are the modes that a test can run in. A test that needs more than one
 // connection does not run in memory, because connections cannot share a
 // database in memory. A test with a fault also does not run in memory,
-// because the faults occur when vsql reads and writes the file. The MEMORY=0
-// and FILE=0 environment variables remove a mode.
+// because the faults occur when vsql reads and writes the file. A test of a
+// plan (in a file that ends with "_explain.sql") runs only in memory, because
+// a plan is the same on disk. The MEMORY=0 and FILE=0 environment variables
+// remove a mode.
 fn (test SQLTest) modes() []SQLTestMode {
 	mut modes := []SQLTestMode{}
 	if $env('MEMORY') != '0'
 		&& !test.stmts.any(it.starts_with('connection ') || it.starts_with('fault ')) {
 		modes << .in_memory
 	}
-	if $env('FILE') != '0' {
+	if $env('FILE') != '0' && !test.file_name.ends_with('_explain.sql') {
 		modes << .on_disk
 	}
 
@@ -785,6 +922,16 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			println('  ${stmt.trim_space()}')
 		}
 
+		if stmt.starts_with('generate ') {
+			for sql in generate_table_sql(stmt[9..])! {
+				output := db.run(sql, map[string]Value{}, false, false)!
+				if output.error != '' {
+					return error('setup failed: ${sql}: ${output.error}')
+				}
+			}
+			continue
+		}
+
 		for id in sql_test_extensions(stmt) {
 			problems << 'setup uses vsql extension ${id}: ${stmt.trim_space()}'
 		}
@@ -807,6 +954,15 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			sql := stmt[8..]
 			if verbose {
 				println('  ${sql.trim_space()}')
+			}
+			if sql.starts_with('generate ') {
+				for generated in generate_table_sql(sql[9..])! {
+					output := db.run(generated, map[string]Value{}, false, false)!
+					if output.error != '' {
+						problems << 'generate failed: ${generated}: ${output.error}'
+					}
+				}
+				continue
 			}
 			for id in sql_test_extensions(sql) {
 				problems << 'include uses vsql extension ${id}: ${sql.trim_space()}'

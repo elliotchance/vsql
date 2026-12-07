@@ -55,8 +55,9 @@ mut:
 	// function is an aggregate of (see aggregation_scope).
 	aggregated_columns []AggregatedColumn
 	// outer_references is the number of the outer references that it compiled
-	// (see Identifier.compile_outer).
+	// (see Identifier.compile_outer), and outer_columns are their names.
 	outer_references int
+	outer_columns    []Identifier
 	// aggregation_query is set while it compiles a VALUES, which is not a query
 	// specification, see values_aggregation_query.
 	aggregation_query ?int

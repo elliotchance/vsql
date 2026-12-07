@@ -834,6 +834,7 @@ fn (e Identifier) is_column_of_table(conn &Connection, table Table) bool {
 fn (e Identifier) compile_outer(mut c Compiler, i int) !CompileResult {
 	scope := c.conn.subquery_scopes[i]
 	c.outer_references++
+	c.outer_columns << e
 
 	// ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 15
 	// ISO/IEC 9075-2:2023, 7.14, <having clause>, Syntax Rules, 4

@@ -270,6 +270,9 @@ mut:
 	cancel_state &stdatomic.AtomicVal[u32] = stdatomic.new_atomic[u32](statement_idle)
 	// warning_count is the number of warnings that the connection ever added.
 	warning_count u64
+	// statement_number increases for each statement that runs, see
+	// DecorrelatedExists.
+	statement_number u64
 	// plan_cache keeps the plans of queries, see PlanCache.
 	plan_cache PlanCache
 pub mut:

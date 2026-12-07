@@ -1332,6 +1332,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		plan.operations << operation
 	}
 
+	plan.leave_out_unused_columns()!
 	plan.with_results = with_results
 
 	return plan
@@ -1482,24 +1483,35 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 // vsql compiled the expressions when it made the plan, so they compile again
 // without an error.
 fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
-	if !o.operations[1..end].any(it is ExprOperation) {
+	return used_columns(table, o.operations[1..end])
+}
+
+// used_columns is true for each column of table that operations use. It is
+// empty if all of the columns can be necessary, see needed_columns. It is also
+// empty if one of the operations is not a filter, a select list, an ORDER BY
+// or a FETCH FIRST.
+fn used_columns(table TableOperation, operations []PlanOperation) ![]bool {
+	if !operations.any(it is ExprOperation) || operations.any(it !is WhereOperation
+		&& it !is ExprOperation && it !is OrderOperation && it !is LimitOperation) {
 		return []
 	}
 
 	mut conn := table.conn
+	collect_columns := conn.collect_columns
+	collected_columns := conn.collected_columns.clone()
+	collected_subquery := conn.collected_subquery
 	warnings := conn.warnings.clone()
 	conn.collect_columns = true
 	conn.collected_columns = map[string]bool{}
 	conn.collected_subquery = false
 	defer {
-		conn.collect_columns = false
-		conn.collected_columns = map[string]bool{}
-		conn.collected_subquery = false
+		conn.collect_columns = collect_columns
+		conn.collected_columns = collected_columns
+		conn.collected_subquery = collected_subquery
 		conn.warnings = warnings
 	}
 
-	for i in 1 .. end {
-		operation := &o.operations[i]
+	for operation in operations {
 		if operation is WhereOperation {
 			mut c := Compiler{
 				conn:   conn
@@ -1508,7 +1520,12 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 			}
 			operation.condition.compile(mut c)!
 		} else if operation is ExprOperation {
-			for expr in operation.exprs {
+			for i, expr in operation.exprs {
+				// A column that the query above does not use (see
+				// Plan.leave_out_unused_columns) does not use its columns.
+				if operation.unused.len > 0 && operation.unused[i] {
+					continue
+				}
 				mut c := Compiler{
 					conn:   conn
 					params: operation.params
@@ -1516,6 +1533,12 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 				}
 				expr.expr.compile(mut c)!
 			}
+		} else if operation is OrderOperation {
+			compile_sort_keys(conn, operation.order, operation.params, operation.tables,
+				operation.result_columns)!
+		} else if operation is LimitOperation {
+			compile_sort_keys(conn, operation.order, operation.params, operation.tables,
+				operation.result_columns)!
 		}
 	}
 
@@ -1525,6 +1548,83 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 	}
 
 	return ids.map(it in conn.collected_columns)
+}
+
+// compile_sort_keys compiles the sort keys of an ORDER BY (or the ORDER BY
+// of a FETCH FIRST WITH TIES) the same as OrderOperation.execute.
+fn compile_sort_keys(conn &Connection, order []SortSpecification, params map[string]Value, tables map[string]&Table, result_columns map[string][]ValueExpression) ! {
+	for spec in order {
+		mut c := Compiler{
+			conn:           conn
+			params:         params
+			tables:         tables
+			result_columns: result_columns
+		}
+		spec.expr.compile(mut c)!
+	}
+}
+
+// leave_out_unused_columns stops the select list of a view or a derived table
+// from calculating a column that the query does not use. For example, c in
+// "SELECT x FROM (SELECT x, (SELECT ...) AS c FROM t) AS v". The column is
+// then NULL (see ExprOperation.unused). The column stays in the rows, because
+// TableOperation finds the columns of the subplan by their positions.
+//
+// vsql leaves out a column only if:
+//
+// - The view or derived table is the only table in FROM (not a join).
+//   A view or derived table in it can then also leave out columns.
+// - The operations after it are only a WHERE, the select list, an ORDER BY
+//   and a FETCH FIRST, and they use no subquery (see used_columns).
+// - The subplan ends with a select list, and it has no DISTINCT, GROUP BY or
+//   aggregate function. Without a column, these can give different rows. A
+//   set operation (such as UNION) does not end with a select list.
+// - The subplan is not the result of a WITH query, which other parts of the
+//   query can also read (see WithResult).
+//
+// A column that is left out does not raise its errors, such as a division by
+// zero. This is permitted, because the order of evaluation of the parts of a
+// query is implementation-dependent.
+fn (mut o Plan) leave_out_unused_columns() ! {
+	if o.operations.len < 2 || o.operations[0] !is TableOperation {
+		return
+	}
+	table := o.operations[0] as TableOperation
+	if !table.table_is_subplan || table.table.columns.any(it.name.custom_id != '') {
+		return
+	}
+	mut subplan := o.subplans[table.table_name.id()] or { return }
+	if subplan.with_result != unsafe { nil } || subplan.operations.len == 0
+		|| subplan.operations.any(it is DistinctOperation || it is GroupOperation
+			|| it is SequenceValuesOperation) {
+		return
+	}
+	last := subplan.operations.last()
+	if last !is ExprOperation {
+		return
+	}
+
+	needed := used_columns(table, o.operations[1..])!
+	if needed.len == 0 {
+		return
+	}
+
+	mut operation := last as ExprOperation
+	operation.unused = []bool{len: operation.exprs.len, init: index >= needed.len
+		|| !needed[index]}
+	if !operation.unused.any(it) {
+		return
+	}
+
+	// The operations can also be in a different plan (the plan of the view
+	// that vsql made the subplan from). Thus, vsql changes only a copy.
+	mut operations := subplan.operations.clone()
+	operations[operations.len - 1] = operation
+	subplan.operations = operations
+
+	// The subplan can now need fewer columns of its own view or derived table,
+	// such as when a view reads a view.
+	subplan.leave_out_unused_columns()!
 }
 
 // execute_scan reads the rows of table some at a time, and sends each batch
@@ -1607,6 +1707,10 @@ mut:
 	tables  map[string]&Table
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
+	// unused is true for each expression that the query does not use (see
+	// Plan.leave_out_unused_columns). vsql does not calculate it, and its
+	// value is NULL. It is empty if the query uses all of the expressions.
+	unused []bool
 }
 
 fn (o &ExprOperation) step_stats() &StepStats {
@@ -1729,7 +1833,7 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 		}
 	}
 
-	return ExprOperation{conn, params, exprs, columns, tables, StepStats{}}
+	return ExprOperation{conn, params, exprs, columns, tables, StepStats{}, []}
 }
 
 // column_not_null is true if a column reference in the select list refers to
@@ -1857,17 +1961,32 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 		slots << slot
 	}
 
+	// used are the positions of the expressions that vsql calculates. Each
+	// other expression is NULL (see unused).
+	mut used := []int{cap: o.exprs.len}
+	mut nulls := []Value{len: keys.len}
+	for i in 0 .. o.exprs.len {
+		if o.unused.len > 0 && o.unused[i] {
+			nulls[slots[i]] = Value{
+				typ:     o.columns[i].typ
+				is_null: true
+			}
+		} else {
+			used << i
+		}
+	}
+
 	for row in rows {
 		o.conn.check_canceled()!
 		o.conn.begin_row()
 		if compiled.len == 0 {
-			for expr in o.exprs {
-				compiled << expr.expr.compile(mut c)!
+			for i in used {
+				compiled << o.exprs[i].expr.compile(mut c)!
 			}
 		}
-		mut values := []Value{len: keys.len}
+		mut values := nulls.clone()
 		for i, result in compiled {
-			values[slots[i]] = result.run(mut o.conn, row, o.params)!
+			values[slots[used[i]]] = result.run(mut o.conn, row, o.params)!
 		}
 
 		// The new row keeps the id of the row, so that a positioned DELETE or

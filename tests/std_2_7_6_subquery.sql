@@ -51,7 +51,7 @@ SELECT x, y FROM (SELECT x, y FROM t1);
 /* extensions V001-01 V201-02 */
 EXPLAIN SELECT y FROM (SELECT x, y FROM t1);
 -- STEP: 1 DESCRIPTION: Read all of T1
--- STEP: 2 DESCRIPTION: Calculate X, Y from step 1
+-- STEP: 2 DESCRIPTION: Calculate Y from step 1
 -- STEP: 3 DESCRIPTION: Use the rows of step 2 as $1
 -- STEP: 4 DESCRIPTION: Calculate Y from step 3
 

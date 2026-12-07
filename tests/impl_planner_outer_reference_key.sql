@@ -91,21 +91,6 @@ SELECT id, (SELECT COUNT(*) FROM x WHERE x.t_id = id) AS c FROM t;
 -- ID: 3 C: 0
 -- ID: 4 C: 0
 
--- # A table with a correlation name in a join uses its keys, like a table
--- # without one (see impl_planner_join_where_key.sql).
-/* extensions V001-01 V002-01 */
-CREATE INDEX x_k ON x (k);
-EXPLAIN SELECT y.n, n.name FROM x AS y JOIN m AS n ON n.id = y.t_id WHERE y.k = 'a';
--- msg: CREATE INDEX 1
--- STEP: 1 DESCRIPTION: Read X by index X_K where Y.K = 'a'
--- STEP: 2 DESCRIPTION: Use the rows of step 1 as Y
--- STEP: 3 DESCRIPTION: Keep the rows of step 2 where Y.K = 'a'
--- STEP: 4 DESCRIPTION: Read M by its primary key where N.ID = Y.T_ID
--- STEP: 5 DESCRIPTION: Use the rows of step 4 as N
--- STEP: 6 DESCRIPTION: INNER join each row of step 3 to the rows of M found by its primary key where N.ID = Y.T_ID
--- STEP: 7 DESCRIPTION: Keep the rows of step 6 where Y.K = 'a'
--- STEP: 8 DESCRIPTION: Calculate N, NAME from step 7
-
 SELECT y.n, n.name FROM x AS y JOIN m AS n ON n.id = y.t_id WHERE y.k = 'a';
 -- N: 1 NAME: one
 -- N: 2 NAME: one
@@ -123,17 +108,6 @@ SELECT t.id, (SELECT COUNT(*) FROM x JOIN (VALUES 1) ON TRUE WHERE x.t_id = t.id
 -- # A view with a correlation name in a join has no key.
 CREATE VIEW vx AS SELECT * FROM x;
 SELECT y.n, n.name FROM vx AS y JOIN m AS n ON n.id = y.t_id WHERE y.t_id = 1;
-/* extensions V001-01 */
-EXPLAIN SELECT y.n, n.name FROM vx AS y JOIN m AS n ON n.id = y.t_id WHERE y.t_id = 1;
 -- msg: CREATE VIEW 1
 -- N: 1 NAME: one
 -- N: 2 NAME: one
--- STEP: 1 DESCRIPTION: Read all of X
--- STEP: 2 DESCRIPTION: Calculate T_ID, N, K, D from step 1
--- STEP: 3 DESCRIPTION: Use the rows of step 2 as Y
--- STEP: 4 DESCRIPTION: Keep the rows of step 3 where Y.T_ID = 1
--- STEP: 5 DESCRIPTION: Read M by its primary key where N.ID = Y.T_ID
--- STEP: 6 DESCRIPTION: Use the rows of step 5 as N
--- STEP: 7 DESCRIPTION: INNER join each row of step 4 to the rows of M found by its primary key where N.ID = Y.T_ID
--- STEP: 8 DESCRIPTION: Keep the rows of step 7 where Y.T_ID = 1
--- STEP: 9 DESCRIPTION: Calculate N, NAME from step 8

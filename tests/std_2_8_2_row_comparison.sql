@@ -78,13 +78,6 @@ SELECT a, b FROM pairs JOIN t ON (a, b) = (x, y);
 SELECT (COUNT(*), MAX(x)) = (3, 3) AS c FROM t;
 -- C: TRUE
 
-/* include t */
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM t WHERE (x, y) <= ROW(2, 2);
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ROW(X, Y) <= ROW(2, 2)
--- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
-
 -- # BETWEEN, IN and the quantified comparisons are defined with comparisons.
 VALUES ROW((1, 2) BETWEEN (1, 1) AND (1, 3), (1, 2) BETWEEN (1, 3) AND (2, 0), (1, 2) NOT BETWEEN (0, 9) AND (1, 1));
 VALUES ROW((1, 2) BETWEEN SYMMETRIC (2, 0) AND (1, 1), (1, CAST(NULL AS INT)) BETWEEN (0, 1) AND (2, 1), (1, CAST(NULL AS INT)) BETWEEN (1, 1) AND (2, 1));

@@ -1,0 +1,9 @@
+/* extensions V001-01 */
+CREATE TABLE t1 (x INT);
+INSERT INTO t1 (x) VALUES (0);
+EXPLAIN SELECT * FROM t1 WHERE x NOT BETWEEN SYMMETRIC 3 AND 1;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X NOT BETWEEN SYMMETRIC 3 AND 1
+-- STEP: 3 DESCRIPTION: Calculate X from step 2

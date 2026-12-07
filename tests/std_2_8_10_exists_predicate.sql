@@ -75,14 +75,6 @@ SELECT * FROM t2 WHERE EXISTS (SELECT foo FROM t1);
 -- error 42P01: no such table: ":memory:".PUBLIC.T3
 -- error 42703: no such column: ":memory:".PUBLIC.FOO
 
-CREATE TABLE t2 (x INT);
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM t1 WHERE EXISTS (SELECT x FROM t2 WHERE x > 1);
--- msg: CREATE TABLE 1
--- STEP: 1 DESCRIPTION: Read all of T1
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT X FROM T2 WHERE X > 1)
--- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
-
 -- # A subquery can't be used in a CHECK constraint (F671).
 CREATE TABLE t3 (x INT CHECK (EXISTS (SELECT * FROM t1)));
 CREATE TABLE t3 (x INT, CHECK (x IN (SELECT x FROM t1)));

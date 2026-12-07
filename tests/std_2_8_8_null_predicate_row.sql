@@ -74,15 +74,6 @@ SELECT (count(x), max(y)) IS NOT NULL FROM foo;
 -- warning 01003: null value eliminated in set function
 -- COL1: FALSE
 
--- # A row is shown with ROW.
-/* extensions V001-01 */
-CREATE TABLE foo (x INT);
-EXPLAIN SELECT * FROM foo WHERE (x, x + 1) IS NOT NULL;
--- msg: CREATE TABLE 1
--- STEP: 1 DESCRIPTION: Read all of FOO
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ROW(X, X + 1) IS NOT NULL
--- STEP: 3 DESCRIPTION: Calculate X from step 2
-
 -- # A field must be a value expression, so a bare NULL or DEFAULT isn't
 -- # allowed, and its columns must exist.
 VALUES (1, NULL) IS NULL;

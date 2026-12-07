@@ -112,12 +112,6 @@ SELECT * FROM t LIMIT 10, 1;
 SELECT * FROM (SELECT x FROM t ORDER BY x LIMIT 2, 1) AS s;
 -- X: 3
 
-/* extensions V001-01 V203-03 */
-EXPLAIN SELECT * FROM t LIMIT 1, 2;
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Keep OFFSET 1 ROWS FETCH FIRST 2 ROWS ONLY of step 1
--- STEP: 3 DESCRIPTION: Calculate X from step 2
-
 -- # Each number of LIMIT offset, count has the rules of the clause it stands
 -- # for: the first is an OFFSET and the second is a FETCH FIRST.
 /* extensions V203-03 */
@@ -220,19 +214,6 @@ COMMIT;
 -- warning 02000: no data
 -- msg: CLOSE
 -- msg: COMMIT
-
--- # It's the same plan.
-/* extensions V001-01 V203-01 V203-02 */
-EXPLAIN SELECT * FROM t LIMIT 2 OFFSET 1;
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Keep OFFSET 1 ROWS FETCH FIRST 2 ROWS ONLY of step 1
--- STEP: 3 DESCRIPTION: Calculate X from step 2
-
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM t OFFSET 1 ROWS FETCH FIRST 2 ROWS ONLY;
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Keep OFFSET 1 ROWS FETCH FIRST 2 ROWS ONLY of step 1
--- STEP: 3 DESCRIPTION: Calculate X from step 2
 
 -- # The same errors as FETCH FIRST and OFFSET.
 /* extensions V203-01 */

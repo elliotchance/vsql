@@ -505,6 +505,14 @@ that need a different setup are kept apart (such as
 Subclause that its tests are mostly about, and a test can also be repeated in
 the files of each Subclause that it tests.
 
+A file that ends with ``_explain.sql`` has the tests of the plans of its
+queries, and the file without ``_explain`` has the tests of their results. For
+example, ``std_2_7_10_inner_join.sql`` tests which rows an ``INNER JOIN``
+returns, and ``std_2_7_10_inner_join_explain.sql`` tests how they're found
+(see :doc:`explain`). A test that only shows that a query can be explained, or
+the error of a statement that can't be explained, stays with the results.
+``TEST=_explain`` runs only the tests of plans.
+
 Behaviour that the standard leaves to the implementation (implementation-defined)
 is still tested in the ``std_`` file of its Subclause.
 

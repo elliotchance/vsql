@@ -1,0 +1,8 @@
+-- # It's shown in EXPLAIN.
+/* extensions V001-01 */
+CREATE TABLE j (s VARCHAR(100));
+EXPLAIN SELECT * FROM j WHERE s FORMAT JSON IS NOT JSON ARRAY AND s IS JSON;
+-- msg: CREATE TABLE 1
+-- STEP: 1 DESCRIPTION: Read all of J
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where S FORMAT JSON IS NOT JSON ARRAY AND S IS JSON
+-- STEP: 3 DESCRIPTION: Calculate S from step 2

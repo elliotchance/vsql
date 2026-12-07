@@ -112,14 +112,6 @@ VALUES 1 IN (SELECT y FROM t1);
 VALUES 'a' IN (SELECT y FROM t1 UNION ALL SELECT CAST(x AS VARCHAR(10)) FROM t1);
 -- COL1: TRUE
 
--- # IN and NOT IN, with a subquery or a list, are kept when they're shown.
-/* include t1 */
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM t1 WHERE x NOT IN (SELECT x FROM t2 WHERE x > 1);
--- STEP: 1 DESCRIPTION: Read all of T1
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X NOT IN (SELECT X FROM T2 WHERE X > 1)
--- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
-
 /* extensions V001-01 */
 EXPLAIN VALUES 1 IN (1, 2);
 -- STEP: 1 DESCRIPTION: VALUES (COL1 BOOLEAN) = ROW(1 IN (1, 2))

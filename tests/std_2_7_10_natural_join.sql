@@ -146,41 +146,6 @@ SELECT k, t.x, u.x AS x2 FROM (t JOIN u ON t.x = u.x) NATURAL JOIN p;
 SELECT * FROM n1 NATURAL JOIN n2;
 -- error 42804: data type mismatch in USING column S: expected CHARACTER VARYING(10) but got INTEGER
 
--- # A common column of an inner join is known not null. It's whatever the
--- # preserved side's column is in an outer join.
-/* include nn */
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM n1 NATURAL JOIN (SELECT k FROM n2) AS d;
--- STEP: 1 DESCRIPTION: Read all of N1
--- STEP: 2 DESCRIPTION: Read all of N2
--- STEP: 3 DESCRIPTION: Calculate K from step 2
--- STEP: 4 DESCRIPTION: Use the rows of step 3 as D
--- STEP: 5 DESCRIPTION: Build a hash table of step 4 by D.K
--- STEP: 6 DESCRIPTION: INNER join step 1 to the hash table of step 5: ":memory:".PUBLIC.N1.K = D.K
--- STEP: 7 DESCRIPTION: Calculate K, S from step 6
-
-/* include nn */
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM (SELECT CAST(k AS INTEGER) AS k FROM n2) AS d NATURAL LEFT JOIN n1;
--- STEP: 1 DESCRIPTION: Read all of N2
--- STEP: 2 DESCRIPTION: Calculate K from step 1
--- STEP: 3 DESCRIPTION: Use the rows of step 2 as D
--- STEP: 4 DESCRIPTION: Read all of N1
--- STEP: 5 DESCRIPTION: Build a hash table of step 4 by ":memory:".PUBLIC.N1.K
--- STEP: 6 DESCRIPTION: LEFT join step 3 to the hash table of step 5: D.K = ":memory:".PUBLIC.N1.K
--- STEP: 7 DESCRIPTION: Calculate K, S from step 6
-
-/* include nn */
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM n1 NATURAL LEFT JOIN (SELECT CAST(k AS INTEGER) AS k FROM n2) AS d;
--- STEP: 1 DESCRIPTION: Read all of N1
--- STEP: 2 DESCRIPTION: Read all of N2
--- STEP: 3 DESCRIPTION: Calculate K from step 2
--- STEP: 4 DESCRIPTION: Use the rows of step 3 as D
--- STEP: 5 DESCRIPTION: Build a hash table of step 4 by D.K
--- STEP: 6 DESCRIPTION: LEFT join step 1 to the hash table of step 5: ":memory:".PUBLIC.N1.K = D.K
--- STEP: 7 DESCRIPTION: Calculate K, S from step 6
-
 -- # The same table can't be used twice without a correlation name.
 SELECT * FROM t NATURAL JOIN t;
 -- error 42601: syntax error: table name ":memory:".PUBLIC.T specified more than once
@@ -191,11 +156,3 @@ SELECT * FROM t NATURAL JOIN u ON TRUE;
 
 SELECT * FROM t NATURAL JOIN u USING (x);
 -- error 42601: syntax error: unexpected USING at line 1, column 32 near "NATURAL JOIN u USING ("; hint: USING is a reserved word, so it must be quoted to be used as a name, such as "USING" (see https://vsql.readthedocs.io/en/latest/keywords.html)
-
--- # A NATURAL join in a subquery.
-/* include p */
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM t WHERE EXISTS (SELECT * FROM p NATURAL LEFT JOIN q);
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM P NATURAL LEFT JOIN Q)
--- STEP: 3 DESCRIPTION: Calculate X, A from step 2

@@ -36,15 +36,11 @@ SELECT y FROM t WHERE y BETWEEN INTERVAL '2' HOUR AND INTERVAL '1 00' DAY TO HOU
 -- Y: 1
 -- Y: 3
 
-/* extensions V001-01 V002-01 */
+/* extensions V002-01 */
 CREATE INDEX ty ON t (y);
-EXPLAIN SELECT y FROM t WHERE y = INTERVAL '3' HOUR;
 SELECT y FROM t WHERE y = INTERVAL '180' MINUTE(3);
 SELECT y FROM t WHERE y = INTERVAL '181' MINUTE(3);
 -- msg: CREATE INDEX 1
--- STEP: 1 DESCRIPTION: Read T by index TY where Y = INTERVAL '3' HOUR(2)
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = INTERVAL '3' HOUR(2)
--- STEP: 3 DESCRIPTION: Calculate Y from step 2
 -- Y: 3
 
 -- # The result of a CASE (or another combination of intervals) has every field

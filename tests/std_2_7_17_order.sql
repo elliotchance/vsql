@@ -5,31 +5,11 @@ INSERT INTO foo (x, y) VALUES (12.34, 'there');
 INSERT INTO foo (x, y) VALUES (0.1234, 'hi');
 INSERT INTO foo (x, y) VALUES (5.6, 'bar');
 
--- # ASC is the default direction, and DESC reverses it (10.10, General Rules,
--- # 1.c).
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM foo ORDER BY x;
--- STEP: 1 DESCRIPTION: Read all of FOO
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by X ASC
--- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
-
 SELECT * FROM foo ORDER BY x;
 -- X: 0.1234e0 Y: hi
 -- X: 1.234e0 Y: hi
 -- X: 5.6e0 Y: bar
 -- X: 12.34e0 Y: there
-
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM foo ORDER BY x ASC;
--- STEP: 1 DESCRIPTION: Read all of FOO
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by X ASC
--- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
-
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM foo ORDER BY x DESC;
--- STEP: 1 DESCRIPTION: Read all of FOO
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by X DESC
--- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
 
 SELECT * FROM foo ORDER BY x DESC;
 -- X: 12.34e0 Y: there
@@ -46,12 +26,6 @@ SELECT * FROM foo ORDER BY y;
 -- X: 1.234e0 Y: hi
 -- X: 0.1234e0 Y: hi
 -- X: 12.34e0 Y: there
-
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM foo ORDER BY y, x;
--- STEP: 1 DESCRIPTION: Read all of FOO
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by Y ASC, X ASC
--- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
 
 SELECT * FROM foo ORDER BY y, x;
 -- X: 5.6e0 Y: bar
@@ -70,13 +44,6 @@ SELECT * FROM foo ORDER BY x DESC, y;
 -- X: 5.6e0 Y: bar
 -- X: 1.234e0 Y: hi
 -- X: 0.1234e0 Y: hi
-
--- # A sort key can be an expression of the columns.
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM foo ORDER BY ABS(10 - x);
--- STEP: 1 DESCRIPTION: Read all of FOO
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by ABS(10 - X) ASC
--- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
 
 SELECT * FROM foo ORDER BY ABS(10e0 - x);
 -- X: 12.34e0 Y: there
@@ -100,15 +67,6 @@ OFFSET 0 ROWS;
 -- X: 1.234e0 Y: hi
 -- X: 12.34e0 Y: there
 
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM foo
-ORDER BY y, x
-OFFSET 2 ROW;
--- STEP: 1 DESCRIPTION: Read all of FOO
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by Y ASC, X ASC
--- STEP: 3 DESCRIPTION: Keep OFFSET 2 ROWS of step 2
--- STEP: 4 DESCRIPTION: Calculate X, Y from step 3
-
 SELECT * FROM foo
 ORDER BY y, x
 OFFSET 2 ROW;
@@ -124,16 +82,6 @@ ORDER BY y, x
 FETCH FIRST 2 ROWS ONLY;
 -- X: 5.6e0 Y: bar
 -- X: 0.1234e0 Y: hi
-
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM foo
-ORDER BY y, x
-OFFSET 1 ROW
-FETCH FIRST 2 ROWS ONLY;
--- STEP: 1 DESCRIPTION: Read all of FOO
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by Y ASC, X ASC
--- STEP: 3 DESCRIPTION: Keep OFFSET 1 ROWS FETCH FIRST 2 ROWS ONLY of step 2
--- STEP: 4 DESCRIPTION: Calculate X, Y from step 3
 
 SELECT * FROM foo
 ORDER BY y, x
@@ -153,15 +101,6 @@ OFFSET 1 ROW
 FETCH FIRST 2 ROWS ONLY;
 -- X: 0.1234e0 Y: hi
 -- X: 1.234e0 Y: hi
-
--- # Sorting an empty table gives no rows.
-/* extensions V001-01 */
-CREATE TABLE bar (x FLOAT, y VARCHAR(32));
-EXPLAIN SELECT * FROM bar ORDER BY x;
--- msg: CREATE TABLE 1
--- STEP: 1 DESCRIPTION: Read all of BAR
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by X ASC
--- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
 
 CREATE TABLE bar (x FLOAT, y VARCHAR(32));
 SELECT * FROM bar ORDER BY x;

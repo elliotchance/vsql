@@ -372,7 +372,7 @@ fn (v View) bytes() []u8 {
 		else { ' WITH ${v.check_option} CHECK OPTION' }
 	}
 
-	return 'CREATE VIEW ${v.name.storage_sql()} (${columns}) AS ${v.query}${check_option}'.bytes()
+	return 'CREATE VIEW ${v.name.storage_sql()} (${columns}) AS ${escape_definition_strings(v.query)}${check_option}'.bytes()
 }
 
 // query_expression parses the query of the view again.

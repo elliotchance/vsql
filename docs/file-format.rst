@@ -1124,9 +1124,11 @@ written in a key, such as ``PUBLIC.FOO``) contains a view definition, as a
   CREATE VIEW "PUBLIC"."FOO" ("ID", "TOTAL") AS SELECT id, SUM(x) FROM bar GROUP BY id
 
 It always has the names of the columns, which are fixed when the view is
-created. The query is kept exactly as it was written (including any comments
-and new lines in it), so its names are resolved again each time the view is
-read, in the schema of the view.
+created. The query is kept as it was written (including any comments and new
+lines in it), so its names are resolved again each time the view is read, in
+the schema of the view. Only a string with a control character (such as a
+newline) is written again as a Unicode string, such as ``U&'a\000Ab'``. This
+is the same string, so any version of vsql can read it.
 
 A view with a CHECK OPTION ends with ``WITH CHECK OPTION`` (when it's
 ``CASCADED``) or ``WITH LOCAL CHECK OPTION``, after the query.

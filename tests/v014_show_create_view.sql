@@ -28,3 +28,19 @@ SHOW CREATE VIEW v1;
 -- msg: CREATE VIEW 1
 -- #flags V014-01
 -- DEFINITION: CREATE VIEW "PUBLIC"."V1" ("X") AS SELECT x FROM t1;
+
+-- # A string with a control character (such as a newline or a tab) is a
+-- # Unicode string in the definition, so that the definition does not have the
+-- # character itself. A backslash is then two backslashes. Another string, and
+-- # the white space between the tokens, do not change.
+/* extensions V014-01 */
+CREATE VIEW v1 AS SELECT 'a<U+000A>b' AS x, 'c\d<U+0009>''e' AS y,<U+000A>'f\g' AS z FROM (VALUES 1) t (n);
+SHOW CREATE VIEW v1;
+SELECT x = 'a' || U&'\000A' || 'b', y = 'c\d' || U&'\0009' || '''e' FROM v1;
+SELECT view_definition FROM information_schema.views WHERE table_name = 'V1';
+-- msg: CREATE VIEW 1
+-- DEFINITION: CREATE VIEW "PUBLIC"."V1" ("X", "Y", "Z") AS SELECT U&'a\000Ab' AS x, U&'c\\d\0009''e' AS y,
+-- 'f\g' AS z FROM (VALUES 1) t (n);
+-- COL1: TRUE COL2: TRUE
+-- VIEW_DEFINITION: SELECT U&'a\000Ab' AS x, U&'c\\d\0009''e' AS y,
+-- 'f\g' AS z FROM (VALUES 1) t (n)

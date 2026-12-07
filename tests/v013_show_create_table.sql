@@ -260,3 +260,18 @@ SHOW CREATE TABLE t1 WITHOUT INDEXES;
 -- DEFINITION: CREATE TABLE "PUBLIC"."T1" (
 --   "A" INTEGER
 -- );
+
+-- # A string with a control character (such as a newline) is a Unicode string
+-- # in a DEFAULT, a CHECK and a generated column (see SHOW CREATE VIEW).
+/* extensions V013-01 */
+CREATE TABLE t1 (a VARCHAR(10) DEFAULT 'a<U+000A>b' CHECK (a <> 'c<U+000A>d'), b VARCHAR(20) GENERATED ALWAYS AS (a || 'e<U+000A>f'));
+SHOW CREATE TABLE t1;
+SELECT column_name, column_default, generation_expression FROM information_schema.columns WHERE table_name = 'T1';
+-- msg: CREATE TABLE 1
+-- DEFINITION: CREATE TABLE "PUBLIC"."T1" (
+--   "A" CHARACTER VARYING(10) DEFAULT U&'a\000Ab',
+--   "B" CHARACTER VARYING(20) GENERATED ALWAYS AS (a || U&'e\000Af'),
+--   CHECK (A <> U&'c\000Ad')
+-- );
+-- COLUMN_NAME: A COLUMN_DEFAULT: U&'a\000Ab' GENERATION_EXPRESSION: NULL
+-- COLUMN_NAME: B COLUMN_DEFAULT: NULL GENERATION_EXPRESSION: (a || U&'e\000Af')

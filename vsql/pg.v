@@ -758,8 +758,9 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 					if column.default_value != none {
 						t.next_values([new_integer_value(0),
 							new_integer_value(tables[table.name.storage_id()]),
-							new_integer_value(i + 1), new_varchar_value(column.default_text),
-							new_varchar_value(column.default_text)])
+							new_integer_value(i + 1),
+							new_varchar_value(escape_definition_strings(column.default_text)),
+							new_varchar_value(escape_definition_strings(column.default_text))])
 					}
 				}
 			}

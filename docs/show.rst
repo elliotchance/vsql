@@ -40,7 +40,9 @@ that creates the object again. vsql builds the SQL from the object as it is
 now, the same way as :doc:`vsql out <cli-out>`. So it means the same as the
 statement that created the object, but the layout can be different, the names
 are quoted and have their schema, and values that were left out (such as the
-defaults of a sequence) are there. The ``INFORMATION_SCHEMA`` and ``VSQL``
+defaults of a sequence) are there. A string with a control character (such as
+a newline or a tab) is a Unicode string, so ``'a`` and ``b'`` on two lines is
+``U&'a\000Ab'``. The ``INFORMATION_SCHEMA`` and ``VSQL``
 schemas, and their views, aren't in the database, so they can't be shown.
 ``SHOW CREATE`` isn't a query, so it can't be explained.
 

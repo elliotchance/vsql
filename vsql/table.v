@@ -214,7 +214,7 @@ fn (t Table) bytes() []u8 {
 	for i, col in t.columns {
 		mut element := '${delimit_identifier(col.name.sub_entity_name)} ${col.typ}'
 		if col.default_value != none {
-			element += ' DEFAULT ${col.default_text}'
+			element += ' DEFAULT ${escape_definition_strings(col.default_text)}'
 		}
 		if identity := col.identity {
 			element += ' ${*identity}'

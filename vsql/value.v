@@ -5,6 +5,7 @@
 module vsql
 
 import math
+import strings
 
 // ISO/IEC 9075-1:2023, 4.6.2, Null value
 
@@ -479,7 +480,7 @@ fn (v Value) pstr(_ map[string]Value) string {
 	}
 
 	if v.typ.typ != .is_numeric && (v.typ.uses_string() || v.typ.uses_time()) {
-		return "'${v.str().replace("'", "''")}'"
+		return sql_string_literal(v.str())
 	}
 
 	return v.str()
@@ -533,6 +534,54 @@ pub fn (v Value) literal() string {
 			"JSON('${v.str().replace("'", "''")}')"
 		}
 	}
+}
+
+// definition_literal is the same as literal, but a string with a control
+// character (such as a newline) is a Unicode string (see sql_string_literal).
+// A definition (such as a DEFAULT) uses it, but a value (such as in QUOTE or
+// in the INSERTs of a dump) does not.
+fn (v Value) definition_literal() string {
+	if !v.is_null && v.typ.typ in [.is_varchar, .is_character, .is_clob] {
+		return sql_string_literal(v.string_value())
+	}
+
+	return v.literal()
+}
+
+// sql_string_literal is s as a <character string literal>, such as 'it''s'. A
+// control character (such as a newline or a tab) and a line or paragraph
+// separator are not visible in the SQL. If s has one, the literal is a
+// <Unicode character string literal> instead, and each one of these characters
+// is a Unicode escape. A backslash is then two backslashes. For example, a
+// newline between "a" and "b" is U&'a\000Ab'.
+fn sql_string_literal(s string) string {
+	if !s.runes().any(is_escaped_literal_character(it)) {
+		return "'${s.replace("'", "''")}'"
+	}
+
+	mut sb := strings.new_builder(s.len + 10)
+	sb.write_string("U&'")
+	for c in s.runes() {
+		if is_escaped_literal_character(c) {
+			sb.write_string('\\${u32(c):04X}')
+		} else if c == `\\` {
+			sb.write_string('\\\\')
+		} else if c == `'` {
+			sb.write_string("''")
+		} else {
+			sb.write_rune(c)
+		}
+	}
+	sb.write_u8(`'`)
+
+	return sb.str()
+}
+
+// is_escaped_literal_character is true for a character that sql_string_literal
+// writes as a Unicode escape: a control character (U+0000 to U+001F and U+007F
+// to U+009F), or a line or paragraph separator (U+2028 and U+2029).
+fn is_escaped_literal_character(c rune) bool {
+	return c < 0x20 || (c >= 0x7F && c <= 0x9F) || c == 0x2028 || c == 0x2029
 }
 
 fn approximate_numeric_literal(s string) string {

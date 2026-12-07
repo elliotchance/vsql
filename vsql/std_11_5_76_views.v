@@ -68,7 +68,7 @@ fn view_check_option(c &CatalogConnection, table Table) Value {
 fn view_definition(c &CatalogConnection, table Table) Value {
 	view := c.storage.views[table.name.storage_id()] or { return new_null_value(.is_varchar) }
 
-	return new_varchar_value(view.query)
+	return new_varchar_value(escape_definition_strings(view.query))
 }
 
 // ISO/IEC 9075-11:2006, 5.73, VIEW_COLUMN_USAGE view

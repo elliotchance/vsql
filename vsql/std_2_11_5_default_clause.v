@@ -25,7 +25,7 @@ fn (o DefaultOption) str() string {
 		CurrentSchema { 'CURRENT_SCHEMA' }
 		DatetimeValueFunction { o.pstr(map[string]Value{}) }
 		NullSpecification { 'NULL' }
-		Value { o.literal() }
+		Value { o.definition_literal() }
 	}
 }
 

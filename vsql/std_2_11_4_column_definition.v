@@ -221,7 +221,7 @@ struct GenerationClause {
 // str returns the generated column as the file has it in the CREATE TABLE (see
 // Table.bytes).
 fn (g GenerationClause) str() string {
-	return 'GENERATED ALWAYS AS ${g.text}'
+	return 'GENERATED ALWAYS AS ${escape_definition_strings(g.text)}'
 }
 
 // compile returns the generation expression of the column, to evaluate for a

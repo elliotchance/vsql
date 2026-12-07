@@ -136,6 +136,32 @@ def gc_redirects(folder):
     ])
 
 
+# V's execute_capture_nix.h (the helper that os.execute uses to start a
+# process) declares posix_spawn and its file actions with void * instead of
+# including <spawn.h>, and its own type for the file actions. V compiles it on
+# its own, but here it's in the same file as the generated C, which includes
+# <spawn.h>, and the two declarations of each function clash. So <spawn.h> is
+# included in place of the declarations, and V's type is the real one.
+SPAWN_HEADER = 'execute_capture_nix.h'
+SPAWN_PROTOTYPE = re.compile(r'^\s*extern\s+int\s+posix_spawn\w*\s*\(.*\);\s*$')
+SPAWN_ACTIONS = re.compile(r'^\s*typedef\s+struct\s*\{[^}]*\}\s*v_posix_spawn_file_actions_t\s*;\s*$')
+
+
+def real_spawn(lines):
+    out = []
+    included = False
+    for line in lines:
+        if SPAWN_ACTIONS.match(line) or SPAWN_PROTOTYPE.match(line):
+            if not included:
+                out.append('#include <spawn.h>\n')
+                included = True
+            if SPAWN_ACTIONS.match(line):
+                out.append('typedef posix_spawn_file_actions_t v_posix_spawn_file_actions_t;\n')
+        else:
+            out.append(line)
+    return out
+
+
 GC_PROTOTYPE = re.compile(r'^[A-Za-z_][\w ]*[\w*]\s*\b(GC_\w+)\(.*\);\s*$')
 INCLUDE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]')
 DIRECTIVE = re.compile(r'^\s*#\s*(\w+)')
@@ -210,7 +236,8 @@ def platform_source(folder, program, platform, defines):
     lines += runtime
     if os_ == 'macos':
         lines += [f'#undef {name}\n' for name in MACOS_SEMAPHORES]
-    lines += without_gc_prototypes(generated, ''.join(runtime))
+    lines += without_helper_prototypes(without_gc_prototypes(generated, ''.join(runtime)),
+                                       ''.join(runtime))
     return lines
 
 
@@ -241,6 +268,28 @@ def without_gc_prototypes(lines, runtime):
     return out
 
 
+# A function that a C helper of V defines, such as v_os_posix_spawn in
+# posix_spawn_nix.c.
+HELPER_DEFINITION = re.compile(r'^\w[\w \t*]*?\b(v_\w+)\s*\([^;{]*\)\s*\{', re.M)
+HELPER_PROTOTYPE = re.compile(r'^[A-Za-z_][\w ]*[\w*]\s*\b(v_\w+)\(.*\);\s*$')
+
+
+def without_helper_prototypes(lines, runtime):
+    """V compiles some C helpers on their own (posix_spawn_nix.c has
+    "const char*" parameters), and declares the functions that it calls with
+    its own types ("char*"). Here the helper is in the same file, before the
+    generated C, so the two declarations clash. The one from V is commented
+    out, so the helper's definition is used."""
+    defined = set(HELPER_DEFINITION.findall(runtime))
+    out = []
+    for line in lines:
+        m = HELPER_PROTOTYPE.match(line)
+        if m and m.group(1) in defined:
+            line = f'// {line.rstrip()} (defined by a helper of V)\n'
+        out.append(line)
+    return out
+
+
 def inline(folder, path, once, after=None):
     """The lines of a file, with the files that it includes from the folder in
     place of their #include, like the C compiler does with "-I folder". A file
@@ -252,6 +301,8 @@ def inline(folder, path, once, after=None):
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith('\n'):
         lines[-1] += '\n'
+    if os.path.basename(path) == SPAWN_HEADER:
+        lines = real_spawn(lines)
     if re.search(r'^\s*#\s*pragma\s+once\b', text, re.M) or include_guard(lines):
         key = os.path.realpath(path)
         if key in once:

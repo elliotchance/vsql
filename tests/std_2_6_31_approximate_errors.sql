@@ -35,7 +35,7 @@ VALUES POWER(10e0, 400e0);
 -- # but SINH(0) is still zero.
 VALUES SINH(1000e0);
 VALUES SINH(-1000e0);
-VALUES COSH(710e0);
+VALUES COSH(711e0);
 VALUES COSH(-1000e0);
 VALUES ROW(SINH(0e0), COSH(0e0));
 -- error 22003: numeric value out of range

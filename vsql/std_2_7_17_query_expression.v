@@ -590,7 +590,14 @@ fn (stmt QueryExpression) execute(mut conn Connection, params map[string]Value, 
 		}
 	}
 
-	mut plan := create_plan(stmt, params, mut conn)!
+	// A query that a different statement runs (such as a function) has its own
+	// parameters, so the box of the kept plan is only for this query.
+	outer_running := conn.plan_cache.running
+	conn.plan_cache.running = unsafe { nil }
+	defer {
+		conn.plan_cache.running = outer_running
+	}
+	mut plan := conn.cached_plan(stmt, params)!
 	conn.set_last_explain(plan)
 
 	rows := plan.execute([]Row{})!

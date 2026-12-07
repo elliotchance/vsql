@@ -59,11 +59,34 @@ fn (e DynamicParameterSpecification) compile(mut c Compiler) !CompileResult {
 		return parameter_result(e.name, untyped_parameter_type)
 	}
 
-	p := c.params[e.name] or { return sqlstate_42p02(e.name) }
+	mut p := c.params[e.name] or { return sqlstate_42p02(e.name) }
+	// A kept plan that runs now has new values (see PlanCache.running).
+	running := c.conn.plan_cache.running
+	if running != unsafe { nil } {
+		p = running.values[e.name] or { p }
+	}
 
 	// ISO/IEC 9075-2:2023, 6.1, <data type>, General Rules, 2
 	if !p.is_null && p.typ.typ in [.is_character, .is_varchar] {
 		check_noncharacters(p.string_value())!
+	}
+
+	// A plan that vsql keeps reads the value that the statement runs with now,
+	// see PlanCache.
+	mut box := c.conn.plan_cache.box
+	if box != unsafe { nil } {
+		name := e.name
+		return CompileResult{
+			run:            fn [p, mut box, name] (mut conn Connection, data Row, params map[string]Value) !Value {
+				box.reads++
+				return box.values[name] or { p }
+			}
+			typ:            p.typ
+			contains_agg:   false
+			null_parameter: p.is_null
+			constant:       true
+			parameter:      e.name
+		}
 	}
 
 	return CompileResult{
@@ -74,6 +97,7 @@ fn (e DynamicParameterSpecification) compile(mut c Compiler) !CompileResult {
 		contains_agg:   false
 		null_parameter: p.is_null
 		constant:       true
+		parameter:      e.name
 	}
 }
 

@@ -44,6 +44,11 @@ fn (o &JoinOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+// build_step_stats are the stats of the HASH_BUILD step (see build_stats).
+fn (o &JoinOperation) build_step_stats() &StepStats {
+	return unsafe { &o.build_stats }
+}
+
 fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool) &JoinOperation {
 	mut names := map[string]string{}
 	mut operation := ?&KeyOperation(none)

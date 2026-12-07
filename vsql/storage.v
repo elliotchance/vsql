@@ -34,6 +34,9 @@ enum TransactionState {
 struct Storage {
 mut:
 	header Header
+	// schema_loads increases each time that the schema in memory changes, see
+	// PlanCache.
+	schema_loads u64
 	// catalog is the connection of the storage. A large value uses it to lock
 	// the file, to read the value after its statement (see read_large_value).
 	// file_locks is the number of locks on the file now.
@@ -646,6 +649,7 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 // load_schema reads the tables, schemas and indexes that the current
 // transaction can see from the file.
 fn (mut f Storage) load_schema(catalog_name string) ! {
+	f.schema_loads++
 	// vsql must read the schema in an isolation block. The block can be part of
 	// an active transaction, or not.
 	f.isolation_start()!
@@ -761,6 +765,7 @@ fn (mut f Storage) recover(mut header Header) ! {
 // count). But it also prevents two names that are unique only until both
 // transactions commit.
 fn (mut f Storage) schema_changed() ! {
+	f.schema_loads++
 	if f.snapshot_isolation {
 		if f.header.schema_version != f.transaction_snapshot.schema_version {
 			return sqlstate_40001('avoiding concurrent change to the schema')

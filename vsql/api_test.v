@@ -1741,3 +1741,23 @@ fn test_agent_branch_serialization_failure() ! {
 	a.close(true)!
 	db.query('COMMIT')!
 }
+
+// A kept plan runs again with the new values of the parameters. A part of the
+// plan that compiles while it runs, such as the rows of VALUES, also gets them
+// (see PlanCache.running).
+fn test_kept_plan_new_parameters() ! {
+	mut db := open(':memory:')!
+	for sql in ['VALUES CAST(? AS INTEGER)', 'SELECT * FROM (VALUES CAST(? AS INTEGER)) AS t (x)'] {
+		for v in [1, 2, 3] {
+			mut stmt := db.prepare(sql)!
+			result := stmt.query({
+				'?1': new_integer_value(v)
+			})!
+			mut values := []int{}
+			for row in result {
+				values << row.get_int(result.columns[0].name.sub_entity_name)!
+			}
+			assert values == [v], sql
+		}
+	}
+}

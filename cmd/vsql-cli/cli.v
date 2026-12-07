@@ -196,8 +196,11 @@ fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options Result
 		}
 	}
 
+	// The time is how long the statement took, not how long it takes to print
+	// its result.
+	elapsed := time.ticks() - start
 	if result.msg != '' {
-		println('${result.msg} (${time.ticks() - start} ms)\n')
+		println('${result.msg} (${elapsed} ms)\n')
 		return true
 	}
 
@@ -206,7 +209,7 @@ fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options Result
 		return false
 	}
 
-	println('${total_rows} ${vsql.pluralize(total_rows, 'row')} (${time.ticks() - start} ms)\n')
+	println('${total_rows} ${vsql.pluralize(total_rows, 'row')} (${elapsed} ms)\n')
 	return true
 }
 
@@ -234,6 +237,17 @@ struct ResultOptions {
 
 // print_result prints the rows of a result in the format of -format, and
 // returns the number of rows.
+// The results of a query are printed in writes of about output_buffer_size
+// bytes, because a write for each line is slow on a terminal.
+const output_buffer_size = 65536
+
+// flush_output prints the lines in out when there are enough of them.
+fn flush_output(mut out strings.Builder) {
+	if out.len >= output_buffer_size {
+		print(out.str())
+	}
+}
+
 fn print_result(result vsql.Result, options ResultOptions) !int {
 	if options.format == 'table' {
 		return print_table(result, options.column_names, options.null_value, options.bands)
@@ -273,19 +287,24 @@ fn print_result(result vsql.Result, options ResultOptions) !int {
 // The first line is the column names, unless column_names is false. Nothing is
 // printed when there are no rows. A NULL is shown as null_value.
 fn print_sqlite(result vsql.Result, column_names bool, null_value string) !int {
+	mut out := strings.new_builder(output_buffer_size)
+	defer {
+		print(out.str())
+	}
 	mut total_rows := 0
 	for row in result {
 		check_interrupt()!
 		if total_rows == 0 && column_names {
-			println(result.columns.map(it.name.sub_entity_name).join('|'))
+			out.writeln(result.columns.map(it.name.sub_entity_name).join('|'))
 		}
 		mut cells := []string{}
 		for column in result.columns {
 			value := row.get_column(column)!
 			cells << if value.is_null { null_value } else { value.str() }
 		}
-		println(cells.join('|'))
+		out.writeln(cells.join('|'))
 		total_rows++
+		flush_output(mut out)
 	}
 
 	return total_rows
@@ -357,7 +376,7 @@ fn print_table(result vsql.Result, column_names bool, null_value string, bands_a
 	for column in result.columns {
 		names << column.name.sub_entity_name
 		widths << if column_names {
-			utf8_str_visible_length(column.name.sub_entity_name)
+			visible_width(column.name.sub_entity_name)
 		} else {
 			0
 		}
@@ -367,7 +386,7 @@ fn print_table(result vsql.Result, column_names bool, null_value string, bands_a
 	for cells in rows {
 		for i, lines in cells {
 			for line in lines {
-				widths[i] = int_max(widths[i], utf8_str_visible_length(line))
+				widths[i] = int_max(widths[i], visible_width(line))
 			}
 		}
 	}
@@ -401,7 +420,7 @@ fn print_table(result vsql.Result, column_names bool, null_value string, bands_a
 				}
 				widths[i] = available
 				if column_names {
-					widths[i] = int_max(widths[i], utf8_str_visible_length(names[i]))
+					widths[i] = int_max(widths[i], visible_width(names[i]))
 				}
 			}
 		}
@@ -416,12 +435,16 @@ fn print_table(result vsql.Result, column_names bool, null_value string, bands_a
 		}
 		'-'.repeat(digits) + '-+-' + '-'.repeat(width)
 	}
+	mut out := strings.new_builder(output_buffer_size)
+	defer {
+		print(out.str())
+	}
 	if column_names {
 		for b, band in bands {
-			println(band_prefix(digits, b, true) +
+			out.writeln(band_prefix(digits, b, true) +
 				table_line(band.map(names[it]), band.map(widths[it]), band.map(right_align[it])))
 		}
-		println(divider)
+		out.writeln(divider)
 	}
 	mut previous_tall := false
 	for r, cells in rows {
@@ -435,7 +458,7 @@ fn print_table(result vsql.Result, column_names bool, null_value string, bands_a
 		}
 		tall := bands.len > 1 || heights[0] > 1
 		if r > 0 && (tall || previous_tall) {
-			println(divider)
+			out.writeln(divider)
 		}
 		previous_tall = tall
 
@@ -446,9 +469,10 @@ fn print_table(result vsql.Result, column_names bool, null_value string, bands_a
 						band.map(right_align[it]))
 				// A line after the first can have empty values at the end,
 				// which would leave spaces at the end of the line.
-				println(if l > 0 { line.trim_right(' ') } else { line })
+				out.writeln(if l > 0 { line.trim_right(' ') } else { line })
 			}
 		}
+		flush_output(mut out)
 	}
 
 	return rows.len
@@ -504,19 +528,47 @@ fn band_prefix(digits int, b int, first bool) string {
 }
 
 // wrap_lines splits each line that is wider than width into lines of width.
+//
+// A printable ASCII character is one column, and it always starts a new
+// character on the screen (a grapheme). Another character can join the
+// characters before it, such as a combining accent. So only the end of the
+// line after its last ASCII character (tail) is measured again for each
+// character. Measuring the whole line for each character took seconds for long
+// values.
 fn wrap_lines(lines []string, width int) []string {
 	mut wrapped := []string{}
 	for line in lines {
-		mut part := ''
-		for r in line.runes() {
-			c := r.str()
-			if part != '' && utf8_str_visible_length(part + c) > width {
-				wrapped << part
-				part = ''
+		mut part_start := 0
+		mut tail_start := 0
+		// head_width is the width of line[part_start..tail_start].
+		mut head_width := 0
+		mut tail_width := 0
+		mut i := 0
+		for i < line.len {
+			n := int_max(utf8_char_len(line[i]), 1)
+			end := int_min(i + n, line.len)
+			ascii := n == 1 && line[i] >= ` ` && line[i] < 0x7f
+			new_width := if ascii {
+				head_width + tail_width + 1
+			} else {
+				head_width + visible_width(line[tail_start..end])
 			}
-			part += c
+			if i > part_start && new_width > width {
+				wrapped << line[part_start..i]
+				part_start = i
+				tail_start = i
+				head_width = 0
+				tail_width = if ascii { 1 } else { visible_width(line[i..end]) }
+			} else if ascii {
+				head_width += tail_width
+				tail_start = i
+				tail_width = 1
+			} else {
+				tail_width = new_width - head_width
+			}
+			i = end
 		}
-		wrapped << part
+		wrapped << line[part_start..]
 	}
 	return wrapped
 }
@@ -539,7 +591,7 @@ fn print_vertical(result vsql.Result, column_names bool, null_value string) !int
 	mut name_width := 0
 	if column_names {
 		for name in names {
-			name_width = int_max(name_width, utf8_str_visible_length(name))
+			name_width = int_max(name_width, visible_width(name))
 		}
 	}
 
@@ -553,7 +605,7 @@ fn print_vertical(result vsql.Result, column_names bool, null_value string) !int
 			value := row.get_column(column)!
 			lines := cell_lines(if value.is_null { null_value } else { value.str() })
 			for line in lines {
-				value_width = int_max(value_width, utf8_str_visible_length(line))
+				value_width = int_max(value_width, visible_width(line))
 			}
 			cells << lines
 		}
@@ -565,21 +617,26 @@ fn print_vertical(result vsql.Result, column_names bool, null_value string) !int
 	} else {
 		'-'.repeat(value_width)
 	}
+	mut out := strings.new_builder(output_buffer_size)
+	defer {
+		print(out.str())
+	}
 	for r, cells in rows {
 		if r > 0 {
-			println(divider)
+			out.writeln(divider)
 		}
 		for i, lines in cells {
 			for l, line in lines {
 				if !column_names {
-					println(line)
+					out.writeln(line)
 					continue
 				}
 				name := if l == 0 { names[i] } else { '' }
-				padding := ' '.repeat(name_width - utf8_str_visible_length(name))
-				println('${name}${padding} | ${line}'.trim_right(' '))
+				padding := ' '.repeat(name_width - visible_width(name))
+				out.writeln('${name}${padding} | ${line}'.trim_right(' '))
 			}
 		}
+		flush_output(mut out)
 	}
 
 	return rows.len
@@ -597,7 +654,7 @@ fn cell_lines(s string) []string {
 fn table_line(cells []string, widths []int, right_align []bool) string {
 	mut padded := []string{}
 	for i, cell in cells {
-		padding := ' '.repeat(widths[i] - utf8_str_visible_length(cell))
+		padding := ' '.repeat(widths[i] - visible_width(cell))
 		padded << if right_align[i] {
 			padding + cell
 		} else if i == cells.len - 1 {
@@ -608,6 +665,18 @@ fn table_line(cells []string, widths []int, right_align []bool) string {
 	}
 
 	return padded.join(' | ')
+}
+
+// visible_width is the number of columns that s uses on a terminal. Text that is
+// only printable ASCII characters uses one column for each character, which is
+// much faster to find than the width of other text.
+fn visible_width(s string) int {
+	for c in s {
+		if c < ` ` || c >= 0x7f {
+			return utf8_str_visible_length(s)
+		}
+	}
+	return s.len
 }
 
 fn is_number(typ vsql.Type) bool {

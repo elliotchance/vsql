@@ -314,6 +314,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`LEFT <functions-string:LEFT>`
      - First characters or octets of a string
      - String
+   * - :alias:`LEN <functions-string:LEN>`
+     - Same as ``LENGTH``
+     - String
    * - :ref:`LENGTH <functions-string:LENGTH>`
      - Number of characters in a string, or bytes in a binary string
      - String

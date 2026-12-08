@@ -48,18 +48,23 @@ fn register_string_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'SPLIT_PART', [varchar, varchar, bigint], false, func_split_part, varchar, false, true, [
 		vsql_split_part,
 	], [], false})!
-	// LENGTH (V404-10) is another name for CHAR_LENGTH. Like PostgreSQL and
-	// SQLite, the length of a binary string is its number of octets, the same
-	// as OCTET_LENGTH.
-	conn.register_func(Func{'LENGTH', [varchar], false, func_char_length, integer, false, true, [
-		vsql_length,
-	], [], false})!
-	conn.register_func(Func{'LENGTH', [varbinary], false, func_octet_length, integer, false, true, [
-		vsql_length,
-	], [], false})!
-	conn.register_func(Func{'LENGTH', [blob], false, func_octet_length, integer, false, true, [
-		vsql_length,
-	], [], false})!
+	// LENGTH (V404-10) and LEN (V404-19) are other names for CHAR_LENGTH. Like
+	// PostgreSQL and SQLite, the length of a binary string is its number of
+	// octets, the same as OCTET_LENGTH.
+	for name, feature in {
+		'LENGTH': vsql_length
+		'LEN':    vsql_len
+	} {
+		conn.register_func(Func{name, [varchar], false, func_char_length, integer, false, true, [
+			feature,
+		], [], false})!
+		conn.register_func(Func{name, [varbinary], false, func_octet_length, integer, false, true, [
+			feature,
+		], [], false})!
+		conn.register_func(Func{name, [blob], false, func_octet_length, integer, false, true, [
+			feature,
+		], [], false})!
+	}
 	// REVERSE (V404-11) has the type of its argument (see
 	// RoutineInvocation.compile).
 	conn.register_func(Func{'REVERSE', [varchar], false, func_reverse, varchar, false, true, [
@@ -413,6 +418,7 @@ const string_arg_names = {
 	'ENDS_WITH':   ['STRING', 'SUFFIX']
 	'INITCAP':     ['STRING']
 	'LEFT':        ['STRING', 'N']
+	'LEN':         ['STRING']
 	'LENGTH':      ['STRING']
 	'QUOTE_IDENT': ['NAME']
 	'REPEAT':      ['STRING', 'N']

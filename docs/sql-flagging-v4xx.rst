@@ -233,6 +233,9 @@ the language is flagged.
    * - ``V404-18``
      - ``TRANSLATE`` with three arguments.
 
+   * - ``V404-19``
+     - ``LEN``.
+
    * - ``V405``
      - Aggregate functions (see :doc:`functions-aggregate`).
 

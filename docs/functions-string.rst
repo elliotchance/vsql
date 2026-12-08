@@ -599,6 +599,42 @@ by ``(``.
     negative ``n`` is an empty string (or an error in SQL Server).
   - SQLite and Oracle: no equivalent, use ``SUBSTR``.
 
+LEN
+^^^
+
+.. code-block:: sql
+
+   LEN(string CHARACTER VARYING) INTEGER
+   LEN(string BINARY VARYING) INTEGER
+   LEN(string BINARY LARGE OBJECT) INTEGER
+
+``LEN`` is another name for ``LENGTH``, see ``LENGTH``. It is a vsql extension
+flagged by ``V404-19`` (see :doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES LEN('hello');
+  -- COL1: 5
+
+  VALUES LEN('😊£');
+  -- COL1: 2
+
+  VALUES LEN(X'010203');
+  -- COL1: 3
+
+**Compatibility**
+
+- **SQL standard:** not standard, use ``CHAR_LENGTH`` (or ``OCTET_LENGTH`` for
+  a binary string).
+- **Other databases:**
+
+  - SQL Server: ``LEN``, which doesn't count spaces at the end. For a binary
+    string, it's the number of bytes, the same as vsql.
+  - Excel and Google Sheets: ``LEN``, the same for text.
+  - Other databases: see ``LENGTH``.
+
 LENGTH
 ^^^^^^
 

@@ -481,7 +481,7 @@ fn (mut c Compiler) with_similar_substring_types(value BoundExpr, pattern BoundE
 // argument_types returns the type of each argument of a function, after it
 // gives types to the dynamic parameters that are arguments:
 //
-// - CHAR_LENGTH, LENGTH, OCTET_LENGTH, REVERSE, UPPER, LOWER, LEFT, RIGHT,
+// - CHAR_LENGTH, LENGTH, LEN, OCTET_LENGTH, REVERSE, UPPER, LOWER, LEFT, RIGHT,
 //   POSITION, STARTS_WITH, ENDS_WITH, MOD, GCD and LCM have their own rules.
 // - vsql uses the rules of an SQL-invoked routine for a different function. An
 //   argument gets the type of its parameter (a character string becomes a
@@ -497,7 +497,7 @@ fn (mut c Compiler) argument_types(function_name string, args []BoundExpr) []Typ
 	match function_name {
 		// UPPER and LOWER also have a CHARACTER LARGE OBJECT form, but a dynamic
 		// parameter is a CHARACTER VARYING, like all other character strings.
-		'CHAR_LENGTH', 'LENGTH', 'OCTET_LENGTH', 'REVERSE', 'UPPER', 'LOWER' {
+		'CHAR_LENGTH', 'LENGTH', 'LEN', 'OCTET_LENGTH', 'REVERSE', 'UPPER', 'LOWER' {
 			for i in 0 .. args.len {
 				types[i] = c.parameter_type(&args[i], character_type(untyped_parameter_type))
 			}

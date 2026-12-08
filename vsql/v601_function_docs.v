@@ -1417,6 +1417,13 @@ is kept. A large object stays a large object. See also ``RIGHT``.
 by ``(``."
 	},
 	FunctionDoc{
+		name:              'LEN'
+		category:          'String'
+		short_description: 'Same as ``LENGTH``'
+		long_description:  '``LEN`` is another name for ``LENGTH``, see ``LENGTH``. It is a vsql extension
+flagged by ``V404-19`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
 		name:              'LENGTH'
 		category:          'String'
 		short_description: 'Number of characters in a string, or bytes in a binary string'

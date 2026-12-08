@@ -262,6 +262,7 @@ import arrays
 // - V404-16: LEFT.
 // - V404-17: RIGHT.
 // - V404-18: TRANSLATE with three arguments.
+// - V404-19: LEN.
 //
 // V405: Aggregate functions.
 // - V405-01: MODE() WITHIN GROUP.
@@ -596,6 +597,7 @@ const vsql_quote_ident = 'V404-15'
 const vsql_left = 'V404-16'
 const vsql_right = 'V404-17'
 const vsql_translate = 'V404-18'
+const vsql_len = 'V404-19'
 const vsql_mode = 'V405-01'
 const vsql_product = 'V405-02'
 const vsql_median = 'V405-03'

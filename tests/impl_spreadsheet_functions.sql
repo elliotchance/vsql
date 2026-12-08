@@ -2010,7 +2010,7 @@ VALUES SUBSTRING('Apple' FROM 1 FOR 3 USING OCTETS);
 
 -- # LEN
 -- # =LEN("Apple")
-VALUES CHAR_LENGTH('Apple');
+VALUES LEN('Apple');
 -- COL1: 5
 
 -- # LENB

@@ -7964,16 +7964,16 @@ Bytes are counted in UTF-8, so text that isn't plain ASCII counts differently.
 LEN
 ^^^
 
-✅ vsql has the same function: ``CHAR_LENGTH``.
+✅ vsql has the same function: ``LEN``.
 
 Returns the number of characters in text.
 
 .. code-block:: sql
 
   -- =LEN(text)
-  VALUES CHAR_LENGTH(/*text*/);
+  VALUES LEN(/*text*/);
   -- =LEN("Apple")
-  VALUES CHAR_LENGTH('Apple');
+  VALUES LEN('Apple');
   -- COL1: 5
 
 LENB

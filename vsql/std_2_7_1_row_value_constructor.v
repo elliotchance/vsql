@@ -59,13 +59,8 @@ fn (e RowValueConstructorPredicand) compile_fields(mut c Compiler) ![]BoundExpr 
 		}
 		CommonValueExpression, BooleanPredicand {
 			if e.is_case_operand() {
-				// Each use gets its own fields (see case_operand_field).
-				last := c.case_operands.len - 1
-				mut fields := []BoundExpr{cap: c.case_operands[last].len}
-				for i in 0 .. c.case_operands[last].len {
-					fields << case_operand_field(&c.case_operands[last][i], i)
-				}
-				return fields
+				// Each use gets its own copy of the fields (see Let).
+				return c.case_operands.last().clone()
 			}
 			if subquery := subquery_of(e) {
 				return subquery.compile_fields(mut c)!

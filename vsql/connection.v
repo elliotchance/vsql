@@ -100,9 +100,6 @@ mut:
 	// row that vsql calculates now. All of the NEXT VALUE FOR expressions of
 	// the same sequence must return the same value in a row. See begin_row().
 	row_sequence_values map[string]i64
-	// case_operand_values are the values of the case operand of each simple
-	// CASE that vsql evaluates now, the innermost last (see eval_case_simple).
-	case_operand_values [][]Value
 	// row_subquery_values is the row of the <row subquery> that vsql evaluates
 	// now (see eval_row_subquery).
 	row_subquery_values []Value

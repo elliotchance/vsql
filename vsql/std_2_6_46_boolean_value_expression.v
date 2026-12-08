@@ -205,11 +205,9 @@ fn (e BooleanTest) pstr(params map[string]Value) string {
 	return prefix + e.expr.pstr(params)
 }
 
+// unary_not inverts v when a NOT comes before the test (see inverse). v is the
+// result of the test, which is TRUE or FALSE.
 fn (e BooleanTest) unary_not(v Value) !Value {
-	if v.is_null {
-		return new_unknown_value()
-	}
-
 	if e.inverse {
 		return match v.bool_value() {
 			.is_true { new_boolean_value(false) }
@@ -253,15 +251,13 @@ fn (e BooleanTest) compile(mut c Compiler) !BoundExpr {
 
 	if e.inverse {
 		check_boolean_operand('NOT', compiled)!
-		return bound_expr('NOT', compiled.typ, [compiled], BooleanTestData{e, new_unknown_value()},
-			eval_boolean_not)
+		return bound_expr('NOT', compiled.typ, [compiled], NoData{}, eval_boolean_not)
 	}
 
 	return compiled
 }
 
-// BooleanTestData is the BoundData of IS and NOT. value is the truth value
-// after IS (it is not used by NOT).
+// BooleanTestData is the BoundData of IS. value is the truth value after IS.
 struct BooleanTestData {
 	test  BooleanTest
 	value Value
@@ -303,9 +299,15 @@ fn eval_boolean_test(mut conn Connection, e &BoundExpr, data Row, params map[str
 	return d.test.unary_not(result)!
 }
 
+// eval_boolean_not is NOT, which inverts TRUE and FALSE. NOT UNKNOWN is
+// UNKNOWN.
 fn eval_boolean_not(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	d := &(e.data as BooleanTestData)
-	return d.test.unary_not(e.args[0].eval(mut conn, data, params)!)!
+	value := e.args[0].eval(mut conn, data, params)!
+	if value.is_null {
+		return new_unknown_value()
+	}
+
+	return new_boolean_value(value.bool_value() == .is_false)
 }
 
 // boolean_value_expression is a <boolean value expression>.

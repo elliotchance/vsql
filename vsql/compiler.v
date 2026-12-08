@@ -379,11 +379,8 @@ type EvalFn = fn (mut conn Connection, e &BoundExpr, data Row, params map[string
 // With large BoundExprs, a stack frame was approximately 64 KB, and tcc on
 // ARM64 compiled such a function incorrectly.
 type BoundData = AtTimeZoneData
-	| BetweenData
 	| BooleanTestData
 	| BoxedParameter
-	| CaseOperandField
-	| CaseSimpleData
 	| CastTemplateData
 	| ColumnRef
 	| ComparisonData
@@ -410,6 +407,7 @@ type BoundData = AtTimeZoneData
 	| JsonQueryData
 	| JsonSerializeData
 	| JsonValueData
+	| LetData
 	| LikeData
 	| MatchData
 	| MissingOperator
@@ -531,17 +529,37 @@ fn bound_expr(op string, typ Type, args []BoundExpr, data BoundData, eval_fn Eva
 // It is false when vsql does not know, such as for RANDOM(). A
 // folded expression (see fold) is the same as the expression that it folds.
 fn same_expr(a BoundExpr, b BoundExpr) bool {
+	return same_expr_in(a, b, []voidptr{}, []voidptr{})
+}
+
+// same_expr_in is same_expr inside LETs (see Let). a_lets and b_lets are the
+// slots of the LETs that contain a and b, the innermost is last. A LET REF of
+// a and a LET REF of b are the same when they read the LET at the same depth.
+fn same_expr_in(a BoundExpr, b BoundExpr, a_lets []voidptr, b_lets []voidptr) bool {
 	if a.op == fold_op && a.args.len == 1 {
-		return same_expr(a.args[0], b)
+		return same_expr_in(a.args[0], b, a_lets, b_lets)
 	}
 	if b.op == fold_op && b.args.len == 1 {
-		return same_expr(a, b.args[0])
+		return same_expr_in(a, b.args[0], a_lets, b_lets)
 	}
 	if a.op == '' || a.op != b.op || a.args.len != b.args.len || a.typ != b.typ {
 		return false
 	}
+	if a.op == let_ref_op {
+		ia := a_lets.index(let_slot(a))
+		ib := b_lets.index(let_slot(b))
+		return ia >= 0 && ib >= 0 && a_lets.len - ia == b_lets.len - ib
+	}
 	for i in 0 .. a.args.len {
-		if !same_expr(a.args[i], b.args[i]) {
+		// The body of a LET is its second operand.
+		if a.op == let_op && i == 1 {
+			mut inner_a := a_lets.clone()
+			inner_a << let_slot(a)
+			mut inner_b := b_lets.clone()
+			inner_b << let_slot(b)
+			return same_expr_in(a.args[1], b.args[1], inner_a, inner_b)
+		}
+		if !same_expr_in(a.args[i], b.args[i], a_lets, b_lets) {
 			return false
 		}
 	}
@@ -553,16 +571,35 @@ fn same_expr(a BoundExpr, b BoundExpr) bool {
 // true for them. It is none when vsql cannot compare the expression (see
 // BoundExpr.op).
 fn (e BoundExpr) key() ?string {
+	return e.key_in([]voidptr{})
+}
+
+// key_in is key inside LETs (see same_expr_in). A LET REF has the depth of its
+// LET, not the slot. Thus, two expressions that vsql compiles separately can
+// have the same key.
+fn (e BoundExpr) key_in(lets []voidptr) ?string {
 	if e.op == fold_op && e.args.len == 1 {
-		return e.args[0].key()
+		return e.args[0].key_in(lets)
 	}
 	if e.op == '' {
 		return none
 	}
+	if e.op == let_ref_op {
+		// A LET REF outside of its LET has the address of its slot.
+		i := lets.index(let_slot(e))
+		depth := if i >= 0 { '${lets.len - 1 - i}' } else { '${let_slot(e)}' }
+		return '${let_ref_op} ${depth} ${e.typ}'
+	}
 
 	mut args := []string{cap: e.args.len}
-	for arg in e.args {
-		args << arg.key()?
+	for i, arg in e.args {
+		if e.op == let_op && i == 1 {
+			mut inner := lets.clone()
+			inner << let_slot(e)
+			args << arg.key_in(inner)?
+		} else {
+			args << arg.key_in(lets)?
+		}
 	}
 
 	return '${e.op} ${e.typ}(${args.join(', ')})'
@@ -673,4 +710,107 @@ fn eval_constant(mut conn Connection, e &BoundExpr, data Row, params map[string]
 
 fn eval_deferred_error(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	return (e.data as DeferredError).err
+}
+
+const let_op = 'LET'
+const let_ref_op = 'LET REF'
+
+// LetSlot is the value of a LET for the row that vsql evaluates now (see Let).
+@[heap]
+struct LetSlot {
+mut:
+	value Value
+}
+
+// A Let is a value that an expression uses more than one time. vsql uses it
+// when it rewrites a shorthand, such as COALESCE, as the expression that the
+// standard defines it as:
+//
+// - The LET evaluates value one time for each row, then it evaluates its body.
+// - Each LET REF in the body reads that value. Thus, a subquery or RANDOM() is
+//   evaluated only one time.
+// - A column reference, literal or parameter has no LET. ref is value.
+//
+// vsql keeps the value in a slot, not on a stack. The LET puts back the
+// previous value when its body is done. Thus, the value is correct also when
+// vsql evaluates the same LET again inside its body.
+// LetData is the BoundData of a LET and of its LET REFs. They share the slot.
+struct LetData {
+	slot &LetSlot
+}
+
+struct Let {
+	value BoundExpr
+	ref   BoundExpr
+	slot  &LetSlot = unsafe { nil }
+}
+
+// new_let returns a Let for value (see Let).
+fn new_let(value BoundExpr) Let {
+	if value.is_simple() {
+		return Let{
+			value: value
+			ref:   value
+		}
+	}
+
+	slot := &LetSlot{}
+	return Let{
+		value: value
+		slot:  slot
+		ref:   BoundExpr{
+			eval_fn:        eval_let_ref
+			op:             let_ref_op
+			data:           LetData{slot}
+			typ:            value.typ
+			contains_agg:   false
+			null_parameter: value.null_parameter
+		}
+	}
+}
+
+// is_simple is true for a column reference, a literal or a parameter. vsql
+// can evaluate it more than one time, and the result is always the same.
+fn (e BoundExpr) is_simple() bool {
+	return e.args.len == 0 && e.untyped_parameter == ''
+		&& (e.op.starts_with('COLUMN ') || e.op.starts_with('VALUE ')
+			|| e.op.starts_with('PARAMETER '))
+}
+
+// wrap_lets returns body inside each of lets. The first is the outermost LET.
+// Thus, vsql evaluates the values in the order of lets.
+fn wrap_lets(lets []Let, body BoundExpr) BoundExpr {
+	mut result := body
+	for i := lets.len - 1; i >= 0; i-- {
+		l := lets[i]
+		if l.slot != unsafe { nil } {
+			result = bound_expr(let_op, result.typ, [l.value, result], LetData{l.slot},
+				eval_let)
+		}
+	}
+
+	return result
+}
+
+// let_slot returns the slot of a LET or a LET REF.
+fn let_slot(e BoundExpr) voidptr {
+	return voidptr((e.data as LetData).slot)
+}
+
+fn eval_let(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	mut slot := (e.data as LetData).slot
+	value := e.args[0].eval(mut conn, data, params)!
+	previous := slot.value
+	slot.value = value
+	result := e.args[1].eval(mut conn, data, params) or {
+		slot.value = previous
+		return err
+	}
+	slot.value = previous
+
+	return result
+}
+
+fn eval_let_ref(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return (e.data as LetData).slot.value
 }

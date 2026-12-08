@@ -323,7 +323,7 @@ invalid escape sequence error.
 
 A pattern that's made from a column or a parameter needs its ``%``, ``_`` and
 escape characters to be escaped, so that they match only themselves.
-:ref:`LIKE_ESCAPE <functions-string:LIKE_ESCAPE>` does that, such as
+:ref:`LIKE_ESCAPE <functions-quoting-and-escaping:LIKE_ESCAPE>` does that, such as
 ``name LIKE LIKE_ESCAPE(prefix) || '%' ESCAPE '\'``.
 
 *Examples*
@@ -596,7 +596,7 @@ that has a class such as ``[:ALPHA:]`` is a ``2200B`` escape character conflict.
 A pattern that's made from a column or a parameter needs its special characters
 and escape characters to be escaped. Otherwise, a value such as ``C++`` is an
 invalid regular expression (``2201B``), and a ``%`` matches too much.
-:ref:`SIMILAR_ESCAPE <functions-string:SIMILAR_ESCAPE>` does that, such as
+:ref:`SIMILAR_ESCAPE <functions-quoting-and-escaping:SIMILAR_ESCAPE>` does that, such as
 ``name SIMILAR TO '%(' || SIMILAR_ESCAPE(word) || ')%' ESCAPE '\'``.
 
 *Examples*

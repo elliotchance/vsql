@@ -153,7 +153,9 @@ that they use is in NFC, so ``'e' || U&'\0301'`` is ``U&'\00E9'``. If one of
 the strings is not in NFC, the result is kept as it is.
 
 See :doc:`functions-string` for the string functions, such as ``UPPER`` and
-``SUBSTRING``, and ``||`` to concatenate strings.
+``SUBSTRING``, and ``||`` to concatenate strings. There are also
+:doc:`functions-encoding`, :doc:`functions-fuzzy-matching` and
+:doc:`functions-quoting-and-escaping`.
 
 Notes
 -----

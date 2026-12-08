@@ -189,7 +189,9 @@ the language is flagged.
      - ``ATANH``.
 
    * - ``V404``
-     - String functions (see :doc:`functions-string`).
+     - String functions (see :doc:`functions-string`,
+       :doc:`functions-encoding`, :doc:`functions-fuzzy-matching` and
+       :doc:`functions-quoting-and-escaping`).
 
    * - ``V404-01``
      - ``TRIM`` with only ``FROM``, such as ``TRIM(FROM x)``.
@@ -285,7 +287,7 @@ the language is flagged.
      - ``ARG_MAX``.
 
    * - ``V406``
-     - Binary string functions (see :doc:`functions-string`).
+     - Binary string functions (see :doc:`functions-encoding`).
 
    * - ``V406-01``
      - ``BINARY_TO_HEX``.
@@ -315,7 +317,7 @@ the language is flagged.
      - ``BINARY_TO_UUID``.
 
    * - ``V410``
-     - Size functions (see :doc:`functions-string`).
+     - Size functions (see :doc:`functions-utility`).
 
    * - ``V410-01``
      - ``FORMAT_SIZE``.
@@ -997,10 +999,12 @@ V404: String Functions
 ----------------------
 
 The string functions that the standard doesn't have (see
-:doc:`functions-string`). ``TRIM`` and ``TRANSLATE`` are reserved words, so
-their extensions are parsed from the syntax. ``LEFT`` and ``RIGHT`` are also
-reserved words, but they're functions when a ``(`` comes after them. A join,
-such as ``LEFT JOIN``, isn't flagged.
+:doc:`functions-string`, :doc:`functions-encoding`,
+:doc:`functions-fuzzy-matching` and :doc:`functions-quoting-and-escaping`).
+``TRIM`` and ``TRANSLATE`` are reserved words, so their extensions are parsed
+from the syntax. ``LEFT`` and ``RIGHT`` are also reserved words, but they're
+functions when a ``(`` comes after them. A join, such as ``LEFT JOIN``, isn't
+flagged.
 
 **Conformance Rules**
 
@@ -1246,7 +1250,7 @@ V406: Binary String Functions
 -----------------------------
 
 The functions that change a binary string to text and back (see
-:doc:`functions-string`).
+:doc:`functions-encoding`).
 
 **Conformance Rules**
 
@@ -1319,7 +1323,7 @@ V410: Size Functions
 --------------------
 
 The functions that format and read a number of bytes, such as ``1.5 MB`` (see
-:doc:`functions-string`).
+:doc:`functions-utility`).
 
 **Conformance Rules**
 

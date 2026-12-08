@@ -201,7 +201,7 @@ A value that isn't a number or an interval (such as a ``VARCHAR``) is a
 	},
 	FunctionDoc{
 		name:              'BASE64_TO_BINARY'
-		category:          'String'
+		category:          'Encoding'
 		short_description: 'Convert base64 text to a binary string'
 		long_description:  "Converts base64 (RFC 4648, with ``+`` and ``/``) to a binary string (see
 :doc:`binary`). The ``=`` padding at the end is optional, and whitespace (such
@@ -226,7 +226,7 @@ doesn't fit in a ``BIGINT`` is a ``22003`` error.
 	},
 	FunctionDoc{
 		name:              'BINARY_TO_BASE64'
-		category:          'String'
+		category:          'Encoding'
 		short_description: 'Convert a binary string to base64 text'
 		long_description:  "Converts a binary string (see :doc:`binary`) to base64 (RFC 4648, with ``+``
 and ``/``), 4 characters for every 3 octets, with ``=`` padding at the end and
@@ -239,7 +239,7 @@ that's longer than 10485760 characters (the longest ``CHARACTER VARYING``) is a
 	},
 	FunctionDoc{
 		name:              'BINARY_TO_HEX'
-		category:          'String'
+		category:          'Encoding'
 		short_description: 'Convert a binary string to hexadecimal digits'
 		long_description:  "Converts a binary string (see :doc:`binary`) to two upper case hexadecimal
 digits for each octet, the same way that it's shown. A ``BINARY(n)`` includes
@@ -466,7 +466,7 @@ UTF-8 instead, like ``OCTET_LENGTH``.'
 	},
 	FunctionDoc{
 		name:              'CHR'
-		category:          'String'
+		category:          'Encoding'
 		short_description: 'Character with a Unicode code point'
 		long_description:  'The character with a Unicode code point, the opposite of ``UNICODE``. 0, a
 negative number, a surrogate (``0xD800`` to ``0xDFFF``) or a number above
@@ -1013,7 +1013,7 @@ the same type. A ``REAL`` argument returns a ``DOUBLE PRECISION``."
 	},
 	FunctionDoc{
 		name:              'FORMAT_SIZE'
-		category:          'String'
+		category:          'Utility'
 		short_description: 'Format a number of bytes as a size'
 		long_description:  "Formats a number of bytes as a size, such as ``24 MB``. Any exact number can be
 used, and it's rounded to whole bytes.
@@ -1159,7 +1159,7 @@ See also `LEAST`_."
 	},
 	FunctionDoc{
 		name:              'HEX_TO_BINARY'
-		category:          'String'
+		category:          'Encoding'
 		short_description: 'Convert hexadecimal digits to a binary string'
 		long_description:  "Converts pairs of hexadecimal digits (in upper or lower case) to a binary
 string (see :doc:`binary`), one octet for each pair. Anything else, including
@@ -1542,7 +1542,7 @@ same as ``OCTET_LENGTH``.
 	},
 	FunctionDoc{
 		name:              'LEVENSHTEIN'
-		category:          'String'
+		category:          'Fuzzy Matching'
 		short_description: 'Edit distance between two strings'
 		long_description:  "The edit distance between two strings: the smallest number of inserts, deletes
 and substitutions of one character that change ``A`` into ``B``. Each of them
@@ -1579,7 +1579,7 @@ about ``2.55e305`` is too large.
 	},
 	FunctionDoc{
 		name:              'LIKE_ESCAPE'
-		category:          'String'
+		category:          'Quoting and Escaping'
 		short_description: 'Escape the special characters of a LIKE pattern'
 		long_description:  "Returns ``STRING`` with an escape character before each ``%``, ``_`` and
 escape character. Thus, the result is a ``LIKE`` pattern that matches only
@@ -2036,7 +2036,7 @@ result is a ``BINARY VARYING`` (or a ``BINARY LARGE OBJECT`` if either one is)."
 	},
 	FunctionDoc{
 		name:              'PARSE_SIZE'
-		category:          'String'
+		category:          'Utility'
 		short_description: 'Convert a size to a number of bytes'
 		long_description:  "Converts a size, such as ``'23 MiB'``, to a number of bytes, rounded to a whole
 number (with a half rounded away from zero).
@@ -2184,7 +2184,7 @@ still be called ``product``."
 	},
 	FunctionDoc{
 		name:              'QUOTE'
-		category:          'String'
+		category:          'Quoting and Escaping'
 		short_description: 'An SQL literal for a value'
 		long_description:  "Returns an SQL literal that results in the same value, and the same kind of
 type, when it's used in a statement. It's for building SQL, such as an
@@ -2239,7 +2239,7 @@ of the column.
 	},
 	FunctionDoc{
 		name:              'QUOTE_IDENT'
-		category:          'String'
+		category:          'Quoting and Escaping'
 		short_description: 'A delimited identifier for a name'
 		long_description:  'Returns a delimited identifier: the name in double quotes, with each ``"``
 doubled. It always adds the quotes, so the name keeps its case (a name that
@@ -2593,7 +2593,7 @@ a ``NUMERIC(1)``, and a ``REAL`` returns a ``DOUBLE PRECISION``.
 	},
 	FunctionDoc{
 		name:              'SIMILAR_ESCAPE'
-		category:          'String'
+		category:          'Quoting and Escaping'
 		short_description: 'Escape the special characters of a SIMILAR TO pattern'
 		long_description:  "Returns ``STRING`` with an escape character before each special character of a
 ``SIMILAR TO`` pattern (``%``, ``_``, ``|``, ``*``, ``+``, ``?``, ``{``,
@@ -2662,7 +2662,7 @@ constraint or a generated column.
 	},
 	FunctionDoc{
 		name:              'SOUNDEX'
-		category:          'String'
+		category:          'Fuzzy Matching'
 		short_description: 'Code for how a name sounds in English'
 		long_description:  "The American Soundex code of a name, so that names that sound alike in English
 have the same code, such as ``R163`` for both ``Robert`` and ``Rupert``:
@@ -2924,7 +2924,7 @@ of the result is the same as ``ROUND``, but without the extra digit.
 	},
 	FunctionDoc{
 		name:              'UNICODE'
-		category:          'String'
+		category:          'Encoding'
 		short_description: 'Unicode code point of a character'
 		long_description:  "The Unicode code point of the first character of the string. An empty string is
 0, and the padding of a ``CHARACTER(n)`` counts, so

@@ -74,18 +74,18 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`AVG <functions-aggregate:AVG>`
      - Average value
      - Aggregate
-   * - :ref:`BASE64_TO_BINARY <functions-string:BASE64_TO_BINARY>`
+   * - :ref:`BASE64_TO_BINARY <functions-encoding:BASE64_TO_BINARY>`
      - Convert base64 text to a binary string
-     - String
+     - Encoding
    * - :ref:`BASE_TO_INTEGER <functions-number-base:BASE_TO_INTEGER>`
      - Read an integer in a radix from 2 to 36
      - Number Base
-   * - :ref:`BINARY_TO_BASE64 <functions-string:BINARY_TO_BASE64>`
+   * - :ref:`BINARY_TO_BASE64 <functions-encoding:BINARY_TO_BASE64>`
      - Convert a binary string to base64 text
-     - String
-   * - :ref:`BINARY_TO_HEX <functions-string:BINARY_TO_HEX>`
+     - Encoding
+   * - :ref:`BINARY_TO_HEX <functions-encoding:BINARY_TO_HEX>`
      - Convert a binary string to hexadecimal digits
-     - String
+     - Encoding
    * - :ref:`BINARY_TO_IP <functions-ip:BINARY_TO_IP>`
      - Convert 4 or 16 octets to an IP address string
      - IP Address
@@ -137,9 +137,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`CHAR_LENGTH <functions-string:CHAR_LENGTH>`
      - Number of characters in a string
      - String
-   * - :ref:`CHR <functions-string:CHR>`
+   * - :ref:`CHR <functions-encoding:CHR>`
      - Character with a Unicode code point
-     - String
+     - Encoding
    * - :ref:`COALESCE <functions-conditional:COALESCE>`
      - First value that isn't ``NULL``
      - Conditional
@@ -242,9 +242,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`FLOOR <functions-rounding:FLOOR>`
      - Round down to an integer
      - Rounding
-   * - :ref:`FORMAT_SIZE <functions-string:FORMAT_SIZE>`
+   * - :ref:`FORMAT_SIZE <functions-utility:FORMAT_SIZE>`
      - Format a number of bytes as a size
-     - String
+     - Utility
    * - :ref:`GAMMA <functions-error-and-gamma:GAMMA>`
      - Gamma function
      - Error and Gamma
@@ -263,9 +263,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`GREATEST <functions-conditional:GREATEST>`
      - Greatest of the values
      - Conditional
-   * - :ref:`HEX_TO_BINARY <functions-string:HEX_TO_BINARY>`
+   * - :ref:`HEX_TO_BINARY <functions-encoding:HEX_TO_BINARY>`
      - Convert hexadecimal digits to a binary string
-     - String
+     - Encoding
    * - :ref:`HEX_TO_INTEGER <functions-number-base:HEX_TO_INTEGER>`
      - Read a hexadecimal integer
      - Number Base
@@ -344,15 +344,15 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`LENGTH <functions-string:LENGTH>`
      - Number of characters in a string, or bytes in a binary string
      - String
-   * - :ref:`LEVENSHTEIN <functions-string:LEVENSHTEIN>`
+   * - :ref:`LEVENSHTEIN <functions-fuzzy-matching:LEVENSHTEIN>`
      - Edit distance between two strings
-     - String
+     - Fuzzy Matching
    * - :ref:`LGAMMA <functions-error-and-gamma:LGAMMA>`
      - Natural logarithm of the gamma function
      - Error and Gamma
-   * - :ref:`LIKE_ESCAPE <functions-string:LIKE_ESCAPE>`
+   * - :ref:`LIKE_ESCAPE <functions-quoting-and-escaping:LIKE_ESCAPE>`
      - Escape the special characters of a LIKE pattern
-     - String
+     - Quoting and Escaping
    * - :ref:`LISTAGG <functions-aggregate:LISTAGG>`
      - Join the group's strings into one
      - Aggregate
@@ -431,9 +431,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`OVERLAY <functions-string:OVERLAY>`
      - Replace part of a string
      - String
-   * - :ref:`PARSE_SIZE <functions-string:PARSE_SIZE>`
+   * - :ref:`PARSE_SIZE <functions-utility:PARSE_SIZE>`
      - Convert a size to a number of bytes
-     - String
+     - Utility
    * - :ref:`PERCENTILE_CONT <functions-aggregate:PERCENTILE_CONT>`
      - Interpolated value at a fraction of the sorted values
      - Aggregate
@@ -455,12 +455,12 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`PRODUCT <functions-aggregate:PRODUCT>`
      - Every value multiplied together
      - Aggregate
-   * - :ref:`QUOTE <functions-string:QUOTE>`
+   * - :ref:`QUOTE <functions-quoting-and-escaping:QUOTE>`
      - An SQL literal for a value
-     - String
-   * - :ref:`QUOTE_IDENT <functions-string:QUOTE_IDENT>`
+     - Quoting and Escaping
+   * - :ref:`QUOTE_IDENT <functions-quoting-and-escaping:QUOTE_IDENT>`
      - A delimited identifier for a name
-     - String
+     - Quoting and Escaping
    * - :ref:`RADIANS <functions-trigonometric:RADIANS>`
      - Degrees to radians
      - Trigonometric
@@ -542,9 +542,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`SIGN <functions-arithmetic:SIGN>`
      - Sign of a number: -1, 0 or 1
      - Arithmetic
-   * - :ref:`SIMILAR_ESCAPE <functions-string:SIMILAR_ESCAPE>`
+   * - :ref:`SIMILAR_ESCAPE <functions-quoting-and-escaping:SIMILAR_ESCAPE>`
      - Escape the special characters of a SIMILAR TO pattern
-     - String
+     - Quoting and Escaping
    * - :ref:`SIN <functions-trigonometric:SIN>`
      - Sine
      - Trigonometric
@@ -557,9 +557,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :alias:`SOME <functions-aggregate:SOME>`
      - Same as ``ANY``
      - Aggregate
-   * - :ref:`SOUNDEX <functions-string:SOUNDEX>`
+   * - :ref:`SOUNDEX <functions-fuzzy-matching:SOUNDEX>`
      - Code for how a name sounds in English
-     - String
+     - Fuzzy Matching
    * - :ref:`SPLIT_PART <functions-string:SPLIT_PART>`
      - Nth part of a string split on a delimiter
      - String
@@ -605,9 +605,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`TRUNC <functions-rounding:TRUNC>`
      - Truncate towards zero
      - Rounding
-   * - :ref:`UNICODE <functions-string:UNICODE>`
+   * - :ref:`UNICODE <functions-encoding:UNICODE>`
      - Unicode code point of a character
-     - String
+     - Encoding
    * - :ref:`UPPER <functions-string:UPPER>`
      - Convert a string to upper case
      - String

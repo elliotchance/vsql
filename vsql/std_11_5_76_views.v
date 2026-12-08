@@ -315,7 +315,7 @@ fn (mut conn Connection) view_usage_of(catalog_name string, view View) ?ViewUsag
 	defer {
 		conn.view_usage = previous
 	}
-	view_query_plan(mut conn, name, query) or { return none }
+	view_query_plan(mut conn, name, query, map[string]Value{}) or { return none }
 
 	return *usage
 }

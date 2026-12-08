@@ -844,6 +844,29 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			table = add_correlation_plan(mut &plan, table_name, subplan, from_clause.correlation,
 				params, mut conn)!
 
+			// The query can use a key of its table for the WHERE clause, see
+			// pushed_down_query. vsql already planned the query one time, so it
+			// keeps the warnings and recursive_reads from that time.
+			if filter {
+				if pushed := pushed_down_query(from_clause.body, subplan, body, table,
+					params, mut conn)
+				{
+					warnings := conn.warnings.clone()
+					warning_count := conn.warning_count
+					recursive_reads := conn.recursive_reads
+					mut pushed_subplan := create_query_expression_plan(pushed, params, mut
+						conn, from_clause.correlation)!
+					conn.warnings = warnings
+					conn.warning_count = warning_count
+					conn.recursive_reads = recursive_reads
+					pushed_subplan.with_result = subplan.with_result
+
+					plan = Plan{}
+					table = add_correlation_plan(mut &plan, table_name, pushed_subplan,
+						from_clause.correlation, params, mut conn)!
+				}
+			}
+
 			if filter {
 				add_where_plan(mut &plan, body, params, conn, {
 					table.name.id(): &Table{
@@ -1789,9 +1812,7 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 			for _, table in tables {
 				columns << star_columns(table)
 				for column in table.columns {
-					exprs << DerivedColumn{ValueExpression(CommonValueExpression(DatetimePrimary(ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(column.name)))))), Identifier{
-						sub_entity_name: column.name.sub_entity_name
-					}}
+					exprs << column_derived_column(column)
 				}
 			}
 		}
@@ -2058,4 +2079,218 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 	}
 
 	return new_rows
+}
+
+// pushed_down_query is the query of a view or a derived table, with more parts
+// in its WHERE clause. body is the query that reads it. Each new part is a part
+// of the WHERE clause of body (see and_factors). That part compares a column of
+// query with a value (see pushed_down_factor).
+//
+// vsql can then use the PRIMARY KEY or an index of the table that query reads
+// (see key_operation). It also calculates the select list of query only for
+// the rows that it keeps. vsql still applies the whole WHERE clause of body to
+// the rows of query.
+//
+// subplan is the plan of query, and table is its rows as body names them. The
+// rows are the same only when query reads one table, and does not group,
+// remove duplicate rows or limit the rows. The result is none when there are
+// no parts to add.
+fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecification, table Table, params map[string]Value, mut conn Connection) ?QueryExpression {
+	where := body.table_expression.where_clause or { return none }
+	spec := if query.body is QuerySpecification { query.body } else { return none }
+	if query.fetch != none || query.offset != none || spec.without_from || spec.distinct
+		|| spec.offset != none || spec.fetch != none
+		|| spec.table_expression.group_clause.len > 0
+		|| spec.table_expression.having_clause != none
+		|| spec.table_expression.from_clause !is TablePrimary {
+		return none
+	}
+
+	// The select list, with each asterisk replaced by its columns (see
+	// new_expr_operation). A query with an aggregate function (and without
+	// GROUP BY) has a GroupOperation.
+	mut exprs := []DerivedColumn{}
+	for operation in subplan.operations {
+		if operation is GroupOperation || operation is SequenceValuesOperation {
+			return none
+		}
+		if operation is ExprOperation {
+			exprs = operation.exprs.clone()
+		}
+	}
+
+	mut factors := []BooleanTest{}
+	for factor in and_factors(where) {
+		if pushed := pushed_down_factor(factor, exprs, table, params, mut conn) {
+			factors << pushed
+		}
+	}
+	if factors.len == 0 {
+		return none
+	}
+
+	// The new parts are after the parts of the WHERE clause of query. If that
+	// WHERE clause has an OR, it is not a list of parts.
+	mut term := BooleanTerm{
+		factor: factors[0]
+	}
+	if query_where := spec.table_expression.where_clause {
+		if _ := query_where.expr {
+			return none
+		}
+		term = BooleanTerm{
+			term:   &BooleanTerm{
+				...query_where.term
+			}
+			factor: factors[0]
+		}
+	}
+	for factor in factors[1..] {
+		term = BooleanTerm{
+			term:   &BooleanTerm{
+				...term
+			}
+			factor: factor
+		}
+	}
+
+	return QueryExpression{
+		...query
+		body: QuerySpecification{
+			...spec
+			table_expression: &TableExpression{
+				...spec.table_expression
+				where_clause: BooleanValueExpression{
+					term: term
+				}
+			}
+		}
+	}
+}
+
+// pushed_down_factor is factor (a part of the WHERE clause of the query that
+// reads a view or a derived table) for the query of the view or derived table
+// (see pushed_down_query). The factor must compare a column of table with a
+// value, such as "id = 3", "3 < id" or "id BETWEEN 1 AND 5". The select list
+// item of the column (in exprs) must be a column reference. The factor then
+// uses that column reference instead.
+//
+// The value must have the same value for each row. It can have only literals,
+// parameters and operations on them (see BoundExpr.constant). Thus, it has the
+// same value in the query of a view, which resolves names in the schema of the
+// view.
+fn pushed_down_factor(factor BooleanTest, exprs []DerivedColumn, table Table, params map[string]Value, mut conn Connection) ?BooleanTest {
+	if factor.value != none || factor.inverse {
+		return none
+	}
+
+	primary := *factor.expr
+	predicate := match primary {
+		Predicate { primary }
+		else { return none }
+	}
+
+	match predicate {
+		ComparisonPredicate {
+			if left := pushed_down_column(predicate.left, exprs, table, params, conn) {
+				if is_pushed_down_value(predicate.right, params, mut conn) {
+					return new_boolean_test(&BooleanPrimary(Predicate(ComparisonPredicate{
+						...predicate
+						left: left
+					})), false, none, false)
+				}
+			}
+			if right := pushed_down_column(predicate.right, exprs, table, params, conn) {
+				if is_pushed_down_value(predicate.left, params, mut conn) {
+					return new_boolean_test(&BooleanPrimary(Predicate(ComparisonPredicate{
+						...predicate
+						right: right
+					})), false, none, false)
+				}
+			}
+		}
+		BetweenPredicate {
+			if expr := pushed_down_column(predicate.expr, exprs, table, params, conn) {
+				if is_pushed_down_value(predicate.left, params, mut conn)
+					&& is_pushed_down_value(predicate.right, params, mut conn) {
+					return new_boolean_test(&BooleanPrimary(Predicate(BetweenPredicate{
+						...predicate
+						expr: expr
+					})), false, none, false)
+				}
+			}
+		}
+		else {}
+	}
+
+	return none
+}
+
+// pushed_down_column is the select list item (in exprs) of the column of table
+// that side refers to, when that item is a column reference.
+fn pushed_down_column(side RowValueConstructorPredicand, exprs []DerivedColumn, table Table, params map[string]Value, conn &Connection) ?RowValueConstructorPredicand {
+	column := new_column_identifier(side.pstr(params)) or { return none }
+	if column.custom_id != '' || !column.is_column_of_table(conn, table) {
+		return none
+	}
+
+	// Two columns with the same name have a custom_id (see
+	// add_correlation_plan).
+	mut position := -1
+	for i, c in table.columns {
+		if c.name.custom_id == '' && c.name.sub_entity_name == column.sub_entity_name {
+			position = i
+		}
+	}
+	if position < 0 || position >= exprs.len {
+		return none
+	}
+	reference := exprs[position].column_reference() or { return none }
+	if reference.custom_id != '' {
+		return none
+	}
+
+	// A column of an asterisk has the full name of its table (see
+	// column_derived_column). Without the qualifier, it is the same column,
+	// because the query reads only one table.
+	name := if reference.catalog_name != '' {
+		Identifier{
+			sub_entity_name: reference.sub_entity_name
+		}
+	} else {
+		reference
+	}
+
+	return RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(name))))
+}
+
+// is_pushed_down_value is true when the value side of a factor (see
+// pushed_down_factor) has the same value for each row, and in each schema.
+fn is_pushed_down_value(side RowValueConstructorPredicand, params map[string]Value, mut conn Connection) bool {
+	// Without the scopes of the queries that contain this query, a column of a
+	// different query is an unknown column, not an outer reference. Compiling
+	// the value must not change the connection.
+	subquery_scopes := conn.subquery_scopes
+	subquery_tables := conn.subquery_tables.clone()
+	warnings := conn.warnings.clone()
+	warning_count := conn.warning_count
+	conn.subquery_scopes = []
+	defer {
+		conn.subquery_scopes = subquery_scopes
+		conn.subquery_tables = subquery_tables
+		conn.warnings = warnings
+		conn.warning_count = warning_count
+	}
+
+	mut c := Compiler{
+		conn:                   conn
+		params:                 params
+		tables:                 {
+			'': &Table{}
+		}
+		next_value_not_allowed: 'WHERE'
+	}
+	value := side.compile(mut c) or { return false }
+
+	return !value.contains_agg && (value.constant || value.parameter != '')
 }

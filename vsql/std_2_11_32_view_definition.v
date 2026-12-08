@@ -86,7 +86,7 @@ fn (stmt ViewDefinition) create(mut conn Connection) ! {
 	// planned like they are in a derived table.
 	//
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Conformance Rules, 6 to 8
-	subplan := view_query_plan(mut conn, name, stmt.query)!
+	subplan := view_query_plan(mut conn, name, stmt.query, map[string]Value{})!
 	query_columns := subplan.columns()
 
 	// A view column list is needed for a column with an implementation-dependent
@@ -163,7 +163,7 @@ fn (mut conn Connection) check_view_deterministic(view View, name Identifier) ! 
 	}
 
 	query := view.query_expression()!
-	view_query_plan(mut conn, name, query)!
+	view_query_plan(mut conn, name, query, map[string]Value{})!
 
 	scope := conn.enter_view(name)
 	defer {
@@ -177,16 +177,29 @@ fn (mut conn Connection) check_view_deterministic(view View, name Identifier) ! 
 // view_query_plan plans the query of the view called name. vsql resolves its
 // names in the schema of the view when it plans the query, and when it
 // executes the query (see Plan.execute).
-fn view_query_plan(mut conn Connection, name Identifier, query QueryExpression) !Plan {
+fn view_query_plan(mut conn Connection, name Identifier, query QueryExpression, params map[string]Value) !Plan {
 	scope := conn.enter_view(name)
 	defer {
 		conn.leave_view(scope)
 	}
 
-	mut plan := create_query_expression_plan(query, map[string]Value{}, mut conn, Correlation{})!
+	mut plan := create_query_expression_plan(query, params, mut conn, Correlation{})!
 	plan.view = PlanView{name, conn}
 
 	return plan
+}
+
+// view_query_plan_without_usage is view_query_plan for a query that reads the
+// view. The objects that the query of the view uses are not objects that the
+// query that reads the view uses (see Connection.view_usage).
+fn view_query_plan_without_usage(mut conn Connection, name Identifier, query QueryExpression, params map[string]Value) !Plan {
+	usage := conn.view_usage
+	conn.view_usage = unsafe { nil }
+	defer {
+		conn.view_usage = usage
+	}
+
+	return view_query_plan(mut conn, name, query, params)!
 }
 
 // ViewScope is how the connection resolved names before it started on the query
@@ -230,7 +243,7 @@ fn view_table(mut conn Connection, catalog_name string, view View) Table {
 	mut columns := []Column{}
 	// The query was parsed when the view was created, so it always can be.
 	if query := view.query_expression() {
-		if plan := view_query_plan(mut conn, name, query) {
+		if plan := view_query_plan(mut conn, name, query, map[string]Value{}) {
 			query_columns := plan.columns()
 			if query_columns.len >= view.columns.len {
 				for i, column in view.columns {
@@ -305,15 +318,7 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 		...view.name
 		catalog_name: catalog_name
 	}
-	// The objects that the query of the view uses are not objects that the
-	// query that reads the view uses.
-	usage := conn.view_usage
-	conn.view_usage = unsafe { nil }
-	subplan := view_query_plan(mut conn, name, query) or {
-		conn.view_usage = usage
-		return err
-	}
-	conn.view_usage = usage
+	subplan := view_query_plan_without_usage(mut conn, name, query, map[string]Value{})!
 
 	// A column that the query no longer has (such as a column of a table that
 	// was dropped) is an error, but extra columns (a table read with * that
@@ -343,10 +348,30 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 	}
 
 	mut plan := Plan{}
-	table := add_correlation_plan(mut &plan, correlation.name, subplan, correlation,
+	mut table := add_correlation_plan(mut &plan, correlation.name, subplan, correlation,
 		params, mut conn)!
 	if !isnil(conn.view_usage) {
 		conn.view_usage.add_correlation(table, view.name, view.columns)
+	}
+
+	// The query can use a key of its table for the WHERE clause, see
+	// pushed_down_query. vsql already planned the query one time, so it keeps
+	// the warnings and recursive_reads from that time.
+	if filter {
+		if pushed := pushed_down_query(query, subplan, body, table, params, mut conn) {
+			warnings := conn.warnings.clone()
+			warning_count := conn.warning_count
+			recursive_reads := conn.recursive_reads
+			pushed_subplan := view_query_plan_without_usage(mut conn, name, pushed,
+				params)!
+			conn.warnings = warnings
+			conn.warning_count = warning_count
+			conn.recursive_reads = recursive_reads
+
+			plan = Plan{}
+			table = add_correlation_plan(mut &plan, correlation.name, pushed_subplan,
+				correlation, params, mut conn)!
+		}
 	}
 
 	if filter {

@@ -73,7 +73,7 @@ fn (mut conn Connection) view_row_ids(name Identifier, view View) !map[string]bo
 		conn.without_view_where = without_view_where
 	}
 
-	mut plan := view_query_plan(mut conn, name, view.query_expression()!)!
+	mut plan := view_query_plan(mut conn, name, view.query_expression()!, map[string]Value{})!
 	mut ids := map[string]bool{}
 	for row in plan.execute([]Row{})! {
 		ids[row.id.hex()] = true

@@ -98,28 +98,8 @@ fn sort_key_column(spec SortSpecification, table Table, result_columns map[strin
 }
 
 // value_column_reference is the column if the expression is only a column
-// reference, such as "a" or "t.a". A column reference is parsed as a
-// BooleanValueExpression, and each column of "SELECT *" is a DatetimePrimary
-// (see new_expr_operation).
+// reference, such as "a" or "t.a" (see DerivedColumn.column_reference).
 fn value_column_reference(expr ValueExpression) ?Identifier {
-	if expr is CommonValueExpression {
-		common := CommonValueExpression(expr)
-		if common is DatetimePrimary {
-			datetime := DatetimePrimary(common)
-			if datetime is ValueExpressionPrimary {
-				primary := ValueExpressionPrimary(datetime)
-				if primary is NonparenthesizedValueExpressionPrimary {
-					nonparenthesized := NonparenthesizedValueExpressionPrimary(primary)
-					if nonparenthesized is &Identifier {
-						return *nonparenthesized
-					}
-				}
-			}
-		}
-
-		return none
-	}
-
 	return DerivedColumn{
 		expr: expr
 	}.column_reference()

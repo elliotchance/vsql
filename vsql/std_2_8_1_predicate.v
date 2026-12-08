@@ -21,6 +21,10 @@ type Predicate = BetweenPredicate
 	| UniquePredicate
 
 fn (e Predicate) pstr(params map[string]Value) string {
+	return fold_text(e.pstr_unfolded(params), params)
+}
+
+fn (e Predicate) pstr_unfolded(params map[string]Value) string {
 	return match e {
 		ComparisonPredicate, BetweenPredicate, InPredicate, CharacterLikePredicate,
 		SimilarPredicate, NullPredicate, QuantifiedComparisonPredicate, ExistsPredicate,
@@ -32,6 +36,10 @@ fn (e Predicate) pstr(params map[string]Value) string {
 }
 
 fn (e Predicate) compile(mut c Compiler) !BoundExpr {
+	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+}
+
+fn (e Predicate) compile_unfolded(mut c Compiler) !BoundExpr {
 	// Only a comparison or BETWEEN of this predicate can be retrospectively
 	// deterministic, not a comparison in a CASE that is one of its comparands.
 	// A quantified comparison cannot be retrospectively deterministic, because

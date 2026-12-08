@@ -273,7 +273,7 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		column: key_column
 		op:     op
 		value:  value
-		text:   '${column_side.pstr(params)} ${op} ${value_side.pstr(params)}'
+		text:   '${column_side.pstr(params)} ${op} ${value_side.pstr(c.fold_params())}'
 		exact:  is_exact_key_value(mut conn, value, column_type, params)
 	}
 }

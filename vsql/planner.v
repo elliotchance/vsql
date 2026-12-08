@@ -688,7 +688,7 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 	compiled := c.with_boolean_type(condition.compile(mut c) or { return })
 	last_columns := plan.operations[plan.operations.len - 1].columns()
 	plan.operations << new_where_operation(condition, params, conn, last_columns, tables,
-		[compiled])
+		[compiled], c.folds)
 	plan.add_optimization(plan.operations.len - 1, optimization_filter_before_join)
 }
 
@@ -1101,7 +1101,7 @@ fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Valu
 
 		last_columns := plan.operations[plan.operations.len - 1].columns()
 		plan.operations << new_where_operation(condition, params, conn, last_columns,
-			tables, compiled_condition)
+			tables, compiled_condition, c.folds)
 	}
 }
 
@@ -1189,7 +1189,7 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 	// ISO/IEC 9075-2:2023, 7.14, <having clause>, General Rules, 1
 	if having := having_clause {
 		plan.operations << new_where_operation(having, params, conn, plan.columns(),
-			tables, [])
+			tables, [], {})
 	}
 
 	return has_set_function

@@ -376,7 +376,7 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			return step
 		}
 		WhereOperation {
-			predicate := operation.condition.pstr(operation.params)
+			predicate := operation.condition.pstr(with_folds(operation.params, operation.folds))
 			return PlanStep{
 				operator:    'FILTER'
 				input_1:     input

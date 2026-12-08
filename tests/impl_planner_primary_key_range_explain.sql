@@ -64,7 +64,7 @@ EXPLAIN SELECT * FROM t WHERE id <> 2 AND id < 2;
 -- # a subquery. A value that uses a column of the row (id = id) can't be.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 1 + 1;
--- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 1 + 1
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 2
 -- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 /* extensions V001-01 */

@@ -8,9 +8,9 @@ CREATE TABLE u (id INT PRIMARY KEY, t_id INT);
 INSERT INTO t (id, x, y) VALUES (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c');
 INSERT INTO u (id, t_id) VALUES (1, 1), (2, 1), (3, 3);
 
--- # Q101-01 calculates 10 + 10 one time. Without it, the expression is
--- # calculated for each row. The steps don't count the work that it saves, so
--- # only the codes are different.
+-- # Q101-01 calculates 10 + 10 one time, and the step shows its value. Without
+-- # it, the expression is calculated for each row. The steps don't count the
+-- # work that it saves.
 /* extensions V017-01 */
 SELECT id FROM t WHERE x = 10 + 10;
 SELECT step, description, optimizations FROM vsql.last_explain;
@@ -19,7 +19,7 @@ SELECT id FROM t WHERE x = 10 + 10;
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 + 10 OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
@@ -36,7 +36,7 @@ SELECT id FROM t WHERE x = (1 + 2) * 10 - 10;
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = (1 + 2) * 10 - 10 OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
@@ -53,7 +53,7 @@ SELECT id FROM t WHERE x = ABS(-20);
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = ABS(-20) OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
@@ -70,7 +70,7 @@ SELECT id FROM t WHERE x = CAST('20' AS INT);
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST('20' AS INTEGER) OPTIMIZATIONS: Q101-06
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-06
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
@@ -92,16 +92,16 @@ SELECT id FROM t WHERE x = CAST(1 + 2 AS BIGINT) * 10 - 10;
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST(10 + 10 AS BIGINT) OPTIMIZATIONS: Q101-06
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-06
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST(10 + 10 AS BIGINT) OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST(20 AS BIGINT) OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST(1 + 2 AS BIGINT) * 10 - 10 OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Each code is for one kind of constant expression, so without Q101-01, a
@@ -114,12 +114,12 @@ SELECT id FROM t WHERE x = CAST('20' AS INT);
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST('20' AS INTEGER) OPTIMIZATIONS: Q101-06
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-06
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST('20' AS INTEGER) OPTIMIZATIONS: Q101-06
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-06
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-02 calculates a constant character string one time.
@@ -131,7 +131,7 @@ SELECT id FROM t WHERE y = 'a' || 'b' OR y = 'b';
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'a' || 'b' OR Y = 'b' OPTIMIZATIONS: Q101-02
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'ab' OR Y = 'b' OPTIMIZATIONS: Q101-02
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
@@ -148,7 +148,7 @@ SELECT id FROM t WHERE HEX_TO_BINARY('0' || CAST(x / 10 AS VARCHAR(1)) || 'ff') 
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where HEX_TO_BINARY('0' || CAST(X / 10 AS CHARACTER VARYING(1)) || 'ff') = X'02' || X'FF' OPTIMIZATIONS: Q101-03
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where HEX_TO_BINARY('0' || CAST(X / 10 AS CHARACTER VARYING(1)) || 'ff') = X'02FF' OPTIMIZATIONS: Q101-03
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
@@ -166,7 +166,7 @@ SELECT id FROM t WHERE DATE '2020-01-01' + x * INTERVAL '1' DAY = DATE '2020-01-
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where DATE '2020-01-01' + X * INTERVAL '1' DAY(2) = DATE '2020-01-01' + INTERVAL '20' DAY(2) OPTIMIZATIONS: Q101-04
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where DATE '2020-01-01' + X * INTERVAL '1' DAY(2) = DATE '2020-01-21' OPTIMIZATIONS: Q101-04
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
@@ -183,7 +183,7 @@ SELECT id FROM t WHERE x * INTERVAL '1' DAY = INTERVAL '10' DAY + INTERVAL '10' 
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X * INTERVAL '1' DAY(2) = INTERVAL '10' DAY(2) + INTERVAL '10' DAY(2) OPTIMIZATIONS: Q101-04
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X * INTERVAL '1' DAY(2) = INTERVAL '20' DAY(8) OPTIMIZATIONS: Q101-04
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
@@ -200,7 +200,7 @@ SELECT id FROM t WHERE x = 20 OR 1 = 2;
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OR 1 = 2 OPTIMIZATIONS: Q101-05
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OR FALSE OPTIMIZATIONS: Q101-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
@@ -235,7 +235,7 @@ SELECT id FROM t WHERE x * (1 + 1) = 20 + 20;
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X * (1 + 1) = 20 + 20 OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X * 2 = 40 OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
@@ -253,7 +253,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X IN (5 + 5, 15 + 15) AND X BETWEEN 1 + 1 AND 25 + 5 OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X IN (10, 30) AND X BETWEEN 2 AND 30 OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 1
@@ -273,7 +273,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2 N: 3.0
 -- ID: 3 N: 3.0
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 1.5 + 1.5 OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 3.0 OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID, N from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 1 N: 3.0

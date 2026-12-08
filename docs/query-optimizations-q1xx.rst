@@ -84,8 +84,13 @@ of constant expression, so the rules of this section are for each of them:
    ``ABS(-3)`` (Q101-01). When a constant expression is in a larger constant
    expression, such as ``1 + 2`` in ``CAST(1 + 2 AS BIGINT)``, vsql calculates
    the larger one, so the code is for the larger one (Q101-06).
-7. When a code of Q101 is off, a constant expression of its kind is calculated
-   again for each row. A constant expression in it can still be calculated one
+7. The description of the ``FILTER`` step, and of a range of a key (see
+   :doc:`query-optimizations-q2xx`), shows the value instead of the
+   expression, such as ``X = 20`` for ``x = 10 + 10``. An expression that uses
+   a parameter of a plan that vsql kept, or that raises an error, is shown as
+   it is.
+8. When a code of Q101 is off, a constant expression of its kind is calculated
+   again for each row, and the description shows the expression. A constant expression in it can still be calculated one
    time, if its own code is on. For example, when Q101-06 is off,
    ``CAST(1 + 2 AS BIGINT)`` is calculated for each row, but ``1 + 2`` is
    calculated one time (Q101-01). A constant expression of a kind that is off
@@ -103,7 +108,7 @@ of constant expression, so the rules of this section are for each of them:
 
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 10 + 10');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
-   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 + 10 OPTIMIZATIONS: Q101-01
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-01
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 **Q101-02**: A constant character string is calculated one time.
@@ -118,7 +123,7 @@ of constant expression, so the rules of this section are for each of them:
 
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE y = ''a'' || ''b''');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
-   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'a' || 'b' OPTIMIZATIONS: Q101-02
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'ab' OPTIMIZATIONS: Q101-02
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 **Q101-03**: A constant binary string is calculated one time.
@@ -129,7 +134,7 @@ of constant expression, so the rules of this section are for each of them:
 
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE HEX_TO_BINARY(y) = X''01'' || X''02''');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
-   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where HEX_TO_BINARY(Y) = X'01' || X'02' OPTIMIZATIONS: Q101-03
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where HEX_TO_BINARY(Y) = X'0102' OPTIMIZATIONS: Q101-03
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 **Q101-04**: A constant datetime or interval is calculated one time.
@@ -142,7 +147,7 @@ of constant expression, so the rules of this section are for each of them:
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t
    WHERE DATE ''2020-01-01'' + x * INTERVAL ''1'' DAY < DATE ''2020-01-01'' + INTERVAL ''1'' MONTH');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
-   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where DATE '2020-01-01' + X * INTERVAL '1' DAY(2) < DATE '2020-01-01' + INTERVAL '1' MONTH(2) OPTIMIZATIONS: Q101-04
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where DATE '2020-01-01' + X * INTERVAL '1' DAY(2) < DATE '2020-02-01' OPTIMIZATIONS: Q101-04
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 **Q101-05**: A constant condition is calculated one time.
@@ -153,7 +158,7 @@ of constant expression, so the rules of this section are for each of them:
 
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 10 OR 1 = 2');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
-   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 OR 1 = 2 OPTIMIZATIONS: Q101-05
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 OR FALSE OPTIMIZATIONS: Q101-05
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 **Q101-06**: A ``CAST`` of a constant is calculated one time.
@@ -166,7 +171,7 @@ of constant expression, so the rules of this section are for each of them:
 
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = CAST(''20'' AS INT)');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
-   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST('20' AS INTEGER) OPTIMIZATIONS: Q101-06
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-06
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 **Q101-07**: A constant ``JSON`` value is calculated one time.
@@ -178,7 +183,7 @@ of constant expression, so the rules of this section are for each of them:
 
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE JSON(y) = JSON(''[1, 2]'')');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
-   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where JSON(Y) = JSON('[1, 2]') OPTIMIZATIONS: Q101-07
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where JSON(Y) = JSON('[1,2]') OPTIMIZATIONS: Q101-07
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 Q102: Unused Columns

@@ -81,7 +81,7 @@ EXPLAIN SELECT * FROM t1 JOIN t2 ON a = c WHERE b IN (SELECT d / 10 FROM t2) AND
 -- STEP: 2 DESCRIPTION: Read all of T2
 -- STEP: 3 DESCRIPTION: Build a hash table of step 2 by C
 -- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: A = C
--- STEP: 5 DESCRIPTION: Keep the rows of step 4 where B IN (SELECT D / 10 FROM T2) AND 1 = 1
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where B IN (SELECT D / 10 FROM T2) AND TRUE
 -- STEP: 6 DESCRIPTION: Calculate A, B, C, D from step 5
 
 -- # A comma is a join too.

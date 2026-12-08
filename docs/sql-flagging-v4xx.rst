@@ -251,6 +251,12 @@ the language is flagged.
    * - ``V404-25``
      - ``SIMILAR_ESCAPE``.
 
+   * - ``V404-26``
+     - ``LEVENSHTEIN``.
+
+   * - ``V404-27``
+     - ``SOUNDEX``.
+
    * - ``V405``
      - Aggregate functions (see :doc:`functions-aggregate`).
 
@@ -1152,6 +1158,20 @@ such as ``LEFT JOIN``, isn't flagged.
     .. code-block:: sql
 
        VALUES SIMILAR_ESCAPE('C++');
+
+26. Without Feature V404-26, "``LEVENSHTEIN``", conforming SQL language shall
+    not contain a ``<routine invocation>`` of ``LEVENSHTEIN``.
+
+    .. code-block:: sql
+
+       VALUES LEVENSHTEIN('kitten', 'sitting');
+
+27. Without Feature V404-27, "``SOUNDEX``", conforming SQL language shall not
+    contain a ``<routine invocation>`` of ``SOUNDEX``.
+
+    .. code-block:: sql
+
+       VALUES SOUNDEX('Robert');
 
 V405: Aggregate Functions
 -------------------------

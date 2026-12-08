@@ -149,6 +149,22 @@ fn register_string_funcs(mut conn Connection) ! {
 		conn.register_func(Func{name, [varchar], false, f, varchar, false, true, features, [], false})!
 		conn.register_func(Func{name, [varchar, varchar], false, f, varchar, false, true, features, [], false})!
 	}
+	// LEVENSHTEIN and SOUNDEX (V404-26 and V404-27) are for fuzzy matching of
+	// text. They also accept a CHARACTER LARGE OBJECT, but not a binary string.
+	// A call with a CHARACTER VARYING and a CHARACTER LARGE OBJECT uses the
+	// CHARACTER LARGE OBJECT form. SOUNDEX is a CHARACTER VARYING(4) (see
+	// RoutineInvocation.compile).
+	for t in [varchar, clob] {
+		conn.register_func(Func{'LEVENSHTEIN', [t, t], false, func_levenshtein, integer, false, true, [
+			vsql_levenshtein,
+		], [], false})!
+		conn.register_func(Func{'LEVENSHTEIN', [t, t, bigint], false, func_levenshtein, integer, false, true, [
+			vsql_levenshtein,
+		], [], false})!
+		conn.register_func(Func{'SOUNDEX', [t], false, func_soundex, Type{SQLType.is_varchar, 4, 0, false, false}, false, true, [
+			vsql_soundex,
+		], [], false})!
+	}
 	// TRANSLATE (V404-18) is a CHARACTER VARYING with the length of the string,
 	// because it can only remove characters (see RoutineInvocation.compile).
 	// TRANSLATE is a reserved word, so the parser parses it.
@@ -306,6 +322,165 @@ fn escape_pattern(args []Value, special []rune) !Value {
 	}
 
 	return new_varchar_value(result.string())
+}
+
+// LEVENSHTEIN(CHARACTER VARYING, CHARACTER VARYING [, BIGINT]) INTEGER, and for
+// a CHARACTER LARGE OBJECT
+//
+// The edit distance between two strings. It is the smallest number of inserts,
+// deletes and substitutions of one character that change string a into
+// string b. vsql counts characters, not bytes, and compares
+// them by code point. Thus, the comparison is case-sensitive.
+//
+// The third argument is the maximum distance. If the distance is more than the
+// maximum, the result is the maximum + 1. A negative maximum is a 22023 error.
+fn func_levenshtein(_ FunctionContext, args []Value) !Value {
+	a := args[0].string_value().runes()
+	b := args[1].string_value().runes()
+	longest := if a.len > b.len { a.len } else { b.len }
+	if args.len == 3 {
+		max_distance := args[2].int_value()
+		if max_distance < 0 {
+			return sqlstate_22023('LEVENSHTEIN: max_distance must not be negative')
+		}
+		if max_distance < longest {
+			return new_integer_value(levenshtein_distance(a, b, int(max_distance)))
+		}
+	}
+
+	// The distance is never more than the length of the longer string. Thus,
+	// a band of that width is the full table.
+	return new_integer_value(levenshtein_distance(a, b, longest))
+}
+
+// levenshtein_distance is the edit distance between a and b, or max + 1 if the
+// distance is more than max. It uses dynamic programming with two rows of the
+// table, and the rows are as long as the shorter string. Each row has a value
+// only for a diagonal band of width 2 * max + 1. A cell out of the band always
+// has a distance that is more than max, so vsql uses max + 1 for it.
+fn levenshtein_distance(a []rune, b []rune, max int) int {
+	// The longer string is the rows, and the shorter string is the columns.
+	rows, columns := if a.len >= b.len { a, b } else { b, a }
+	n, m := rows.len, columns.len
+	out_of_band := max + 1
+	if n - m > max {
+		return out_of_band
+	}
+	if m == 0 {
+		return n
+	}
+
+	mut previous := []int{len: m + 1, init: if index <= max { index } else { out_of_band }}
+	mut current := []int{len: m + 1}
+	for i in 1 .. n + 1 {
+		low := if i - max > 1 { i - max } else { 1 }
+		high := if i + max < m { i + max } else { m }
+		current[0] = if i <= max { i } else { out_of_band }
+		mut row_minimum := current[0]
+		if low > 1 {
+			current[low - 1] = out_of_band
+			row_minimum = out_of_band
+		}
+		for j in low .. high + 1 {
+			mut d := previous[j - 1]
+			if rows[i - 1] != columns[j - 1] {
+				d++
+			}
+			if previous[j] + 1 < d {
+				d = previous[j] + 1
+			}
+			if current[j - 1] + 1 < d {
+				d = current[j - 1] + 1
+			}
+			if d > out_of_band {
+				d = out_of_band
+			}
+			current[j] = d
+			if d < row_minimum {
+				row_minimum = d
+			}
+		}
+		if high < m {
+			current[high + 1] = out_of_band
+		}
+
+		// The smallest value of a row never gets smaller in the next rows.
+		// Thus, when it is more than max, the distance is also more than max.
+		if row_minimum > max {
+			return out_of_band
+		}
+		// The swap changes only which array is which, so it does not copy the
+		// rows.
+		unsafe {
+			previous, current = current, previous
+		}
+	}
+
+	return previous[m]
+}
+
+// SOUNDEX(CHARACTER VARYING) CHARACTER VARYING(4), and for a CHARACTER LARGE
+// OBJECT
+//
+// The American Soundex code of a name, such as R163 for Robert and Rupert:
+//
+// - vsql ignores each character that is not an ASCII letter. Thus, the result
+//   is an empty string when there is no ASCII letter.
+// - The first letter is in upper case.
+// - Each of the subsequent letters has a digit (see soundex_digit).
+// - Letters with the same digit that are next to each other have one digit.
+//   This also applies to the first letter. A vowel between them keeps the two
+//   digits, but H and W do not.
+// - vsql removes the vowels, H and W. It adds zeros or removes digits until
+//   the code has 4 characters.
+fn func_soundex(_ FunctionContext, args []Value) !Value {
+	mut code := []u8{cap: 4}
+	mut last := u8(0)
+	for c in args[0].string_value().to_upper_ascii() {
+		if c < `A` || c > `Z` {
+			continue
+		}
+		digit := soundex_digit(c)
+		if code.len == 0 {
+			code << c
+		} else if digit == `0` {
+			// A vowel separates two letters with the same digit.
+			last = 0
+			continue
+		} else if digit == 0 || digit == last {
+			// H and W do not separate two letters with the same digit.
+			continue
+		} else {
+			code << digit
+			if code.len == 4 {
+				break
+			}
+		}
+		last = digit
+	}
+	if code.len == 0 {
+		return new_varchar_value('')
+	}
+	for code.len < 4 {
+		code << `0`
+	}
+
+	return new_varchar_value(code.bytestr())
+}
+
+// soundex_digit is the Soundex digit of an upper case ASCII letter. It is "0"
+// for a vowel (A, E, I, O, U or Y), and 0 for H or W.
+fn soundex_digit(c u8) u8 {
+	return match c {
+		`B`, `F`, `P`, `V` { `1` }
+		`C`, `G`, `J`, `K`, `Q`, `S`, `X`, `Z` { `2` }
+		`D`, `T` { `3` }
+		`L` { `4` }
+		`M`, `N` { `5` }
+		`R` { `6` }
+		`H`, `W` { 0 }
+		else { `0` }
+	}
 }
 
 // LEFT(CHARACTER VARYING, BIGINT) CHARACTER VARYING
@@ -475,6 +650,7 @@ const string_arg_names = {
 	'INITCAP':        ['STRING']
 	'LEFT':           ['STRING', 'N']
 	'LENGTH':         ['STRING']
+	'LEVENSHTEIN':    ['A', 'B', 'MAX_DISTANCE']
 	'LIKE_ESCAPE':    ['STRING', 'ESCAPE_CHARACTER']
 	'QUOTE_IDENT':    ['NAME']
 	'REPEAT':         ['STRING', 'N']
@@ -482,6 +658,7 @@ const string_arg_names = {
 	'REVERSE':        ['STRING']
 	'RIGHT':          ['STRING', 'N']
 	'SIMILAR_ESCAPE': ['STRING', 'ESCAPE_CHARACTER']
+	'SOUNDEX':        ['STRING']
 	'SPLIT_PART':     ['STRING', 'DELIMITER', 'N']
 	'STARTS_WITH':    ['STRING', 'PREFIX']
 	'TRANSLATE':      ['STRING', 'FROM', 'TO']

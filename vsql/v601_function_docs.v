@@ -1541,6 +1541,31 @@ same as ``OCTET_LENGTH``.
 :doc:`sql-flagging`). The standard name is ``CHAR_LENGTH``.'
 	},
 	FunctionDoc{
+		name:              'LEVENSHTEIN'
+		category:          'String'
+		short_description: 'Edit distance between two strings'
+		long_description:  "The edit distance between two strings: the smallest number of inserts, deletes
+and substitutions of one character that change ``A`` into ``B``. Each of them
+costs 1. It counts characters, not bytes (the same as ``CHAR_LENGTH``), so
+``LEVENSHTEIN('£', '$')`` is 1. The padding of a ``CHARACTER`` is counted too.
+
+The comparison is by code point, so it's case-sensitive, like the other
+comparisons of text in vsql. Use ``UPPER`` on both sides to ignore the case.
+
+``MAX_DISTANCE`` is optional, and must be at least 0 (otherwise it's a
+``22023`` error). With it, the result is the distance if it's at most
+``MAX_DISTANCE``, otherwise ``MAX_DISTANCE + 1``. Only a band of the table
+(``2 * MAX_DISTANCE + 1`` characters wide) is calculated, and it stops early,
+so ``WHERE LEVENSHTEIN(a, b, 2) <= 2`` is fast even for long strings.
+
+The result is an ``INTEGER``. If an argument is ``NULL``, the result is
+``NULL``. Binary strings aren't accepted. It's an O(n·m) algorithm without
+``MAX_DISTANCE``, so it's slow for long strings.
+
+``LEVENSHTEIN`` is a vsql extension flagged by ``V404-26`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'LGAMMA'
 		category:          'Error and Gamma'
 		short_description: 'Natural logarithm of the gamma function'
@@ -2634,6 +2659,32 @@ constraint or a generated column.
 		category:          'Aggregate'
 		short_description: 'Same as ``ANY``'
 		long_description:  '``SOME`` is another name for ``ANY``, see ``ANY``.'
+	},
+	FunctionDoc{
+		name:              'SOUNDEX'
+		category:          'String'
+		short_description: 'Code for how a name sounds in English'
+		long_description:  "The American Soundex code of a name, so that names that sound alike in English
+have the same code, such as ``R163`` for both ``Robert`` and ``Rupert``:
+
+1. Every character that isn't an ASCII letter is ignored, including letters
+   such as ``é``. Letters are case-insensitive.
+2. The first letter is kept, in upper case.
+3. The other letters are coded: ``B``, ``F``, ``P`` and ``V`` are 1; ``C``,
+   ``G``, ``J``, ``K``, ``Q``, ``S``, ``X`` and ``Z`` are 2; ``D`` and ``T``
+   are 3; ``L`` is 4; ``M`` and ``N`` are 5; ``R`` is 6.
+4. Letters next to each other with the same code are coded once, including the
+   first letter (``Pfister`` is ``P236``). A vowel (``A``, ``E``, ``I``, ``O``,
+   ``U`` or ``Y``) between them keeps both (``Tymczak`` is ``T522``), but ``H``
+   and ``W`` don't (``Ashcraft`` is ``A261``).
+5. The vowels, ``H`` and ``W`` are dropped, and the code is padded with zeros
+   or cut to 4 characters (``Lee`` is ``L000``).
+
+The result is a ``CHARACTER VARYING(4)``, which is an empty string when there
+are no ASCII letters. If the argument is ``NULL``, the result is ``NULL``.
+
+``SOUNDEX`` is a vsql extension flagged by ``V404-27`` (see
+:doc:`sql-flagging`)."
 	},
 	FunctionDoc{
 		name:              'SPLIT_PART'

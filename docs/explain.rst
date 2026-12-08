@@ -57,9 +57,9 @@ meaning, so programs can read them:
   shows.
 - ``ACTUAL_ROWS BIGINT``, ``ACTUAL_LOOPS BIGINT``, ``ACTUAL_TIME DOUBLE
   PRECISION`` and the ``BIGINT`` columns of the work of the step
-  (``ACTUAL_ROWS_READ`` to ``ACTUAL_ALLOCATED_BYTES``): what happened when the
-  step ran (see `After a Statement Runs`_). They're always ``NULL`` in
-  ``EXPLAIN()``, because it doesn't run the statement.
+  (``ACTUAL_ROWS_READ`` to ``ACTUAL_ALLOCATED_BYTES``) and ``ACTUAL_COST DOUBLE
+  PRECISION``: what happened when the step ran (see `After a Statement Runs`_).
+  They're always ``NULL`` in ``EXPLAIN()``, because it doesn't run the statement.
 - ``ERROR_CODE VARCHAR`` and ``ERROR_MESSAGE VARCHAR``: the error of the
   statement (see `After a Statement Runs`_). They're always ``NULL`` in
   ``EXPLAIN()``.
@@ -291,6 +291,12 @@ a step do more work shows in them:
 - ``ACTUAL_ALLOCATED_BYTES`` is the memory that the step allocated. Unlike the
   other work, it can be different for a different build of vsql, and other
   connections in the same process can add to it.
+- ``ACTUAL_COST`` is the total of the work of the step (but not
+  ``ACTUAL_ALLOCATED_BYTES``), with a weight for each type of work. A step
+  that sorts (``SORT`` and ``HASH_AGGREGATE``) also has the cost of about n ×
+  log2(n) comparisons of its n rows. The weight of a row that's read is 1. The
+  other weights are relative to it, so the cost is about the same on each
+  computer. Use it to find the steps that do the most work.
 
 They're ``NULL`` for a step that didn't run, such as a step after one that
 failed, or the other side of a join that found its rows with a key.

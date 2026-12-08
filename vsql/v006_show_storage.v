@@ -43,16 +43,49 @@ fn (k ShowStorageKind) str() string {
 	}
 }
 
+// ShowStorageColumn is a column of the result of a SHOW STORAGE, which ORDER BY
+// can sort by.
+enum ShowStorageColumn {
+	object_name
+	object_type
+	total_size
+	utilization
+	reclaimable
+	expired_versions
+}
+
+// show_storage_column_names are the names of each ShowStorageColumn, in order.
+const show_storage_column_names = ['OBJECT_NAME', 'OBJECT_TYPE', 'TOTAL_SIZE', 'UTILIZATION',
+	'RECLAIMABLE', 'EXPIRED_VERSIONS']
+
+// ShowStorageSortKey is a column of the ORDER BY of a SHOW STORAGE.
+struct ShowStorageSortKey {
+	column ShowStorageColumn
+	desc   bool
+}
+
+// ShowStorageObject is a row of a SHOW STORAGE, before the sizes are text.
+struct ShowStorageObject {
+	name             Value
+	typ              Value
+	total_bytes      i64
+	used_bytes       i64
+	reclaimable      i64
+	expired_versions i64
+}
+
 // ShowStorageStatement is a SHOW STORAGE, which has options in any order:
 //
 //   SHOW STORAGE [ FOR { ALL | <kind> [ { , <kind> }... ] } ]
 //     [ IN { CURRENT_SCHEMA | <schema name> } ] [ LIKE <pattern> ]
+//     [ ORDER BY <column> [ ASC | DESC ] [ { , <column> [ ASC | DESC ] }... ] ]
 //   SHOW STORAGE FOR CATALOG
 //
 //   <kind> ::= TABLES | INDEXES | LARGE OBJECTS
 //
 // It does a VACUUM ANALYZE of the schema (the current schema without IN), and
-// returns a row for each object, ordered by OBJECT_NAME and then OBJECT_TYPE:
+// returns a row for each object, ordered by OBJECT_NAME and then OBJECT_TYPE
+// (after the columns of ORDER BY, if there are any):
 //
 // - OBJECT_NAME and OBJECT_TYPE are the table or index, as in
 //   VSQL.LAST_VACUUM_ANALYZE. The large values of a table are a different
@@ -77,6 +110,12 @@ fn (k ShowStorageKind) str() string {
 // <character string literal>. It does not use the case of the letters (like
 // ILIKE). The rows of VSQL.LAST_VACUUM_ANALYZE do not change.
 //
+// ORDER BY is not an expression. It is only the names of the columns of the
+// result, and each column can be in the list only one time. Each column is ASC
+// (the default) or DESC. TOTAL_SIZE and RECLAIMABLE are sorted by their bytes,
+// not their text. For the ratio of used bytes, NULL is less than any other
+// value (as in a query). ORDER BY is flagged as V006-07.
+//
 // Each kind is flagged as its own extension: TABLES V006-01, INDEXES V006-02,
 // LARGE OBJECTS V006-03 and CATALOG V006-04. ALL (or no FOR) is flagged as the
 // three kinds that it returns.
@@ -89,6 +128,8 @@ struct ShowStorageStatement {
 	// schema is empty for the current schema.
 	schema  Identifier
 	pattern ?string
+	// order is empty without ORDER BY.
+	order []ShowStorageSortKey
 }
 
 // show_storage_columns are the columns of the result of a SHOW STORAGE.
@@ -119,6 +160,7 @@ fn (mut p Parser) show_storage_statement() !Stmt {
 	mut stmt := ShowStorageStatement{}
 	mut has_for := false
 	mut has_in := false
+	mut has_order := false
 	for {
 		if !has_for && p.accept(token_for) {
 			has_for = true
@@ -143,12 +185,20 @@ fn (mut p Parser) show_storage_statement() !Stmt {
 				...stmt
 				pattern: p.character_string_literal()!.string_value()
 			}
+		} else if !has_order && p.accept(token_order) {
+			p.expect(token_by)!
+			has_order = true
+			p.flag(vsql_show_storage_order_by)
+			stmt = ShowStorageStatement{
+				...stmt
+				order: p.show_storage_sort_keys()!
+			}
 		} else {
 			break
 		}
 	}
 	if ShowStorageKind.catalog in stmt.kinds
-		&& (stmt.kinds.len > 1 || has_in || stmt.pattern != none) {
+		&& (stmt.kinds.len > 1 || has_in || stmt.pattern != none || has_order) {
 		return sqlstate_42601('SHOW STORAGE FOR CATALOG cannot have other options')
 	}
 	kinds := if stmt.kinds.len == 0 {
@@ -188,6 +238,112 @@ fn (mut p Parser) show_storage_kinds() ![]ShowStorageKind {
 		if !p.accept(token_operator_comma) {
 			return kinds
 		}
+	}
+}
+
+// show_storage_sort_keys is the list of columns after ORDER BY. Each column can
+// only be in the list one time.
+fn (mut p Parser) show_storage_sort_keys() ![]ShowStorageSortKey {
+	mut keys := []ShowStorageSortKey{}
+	for {
+		name := p.column_name()!.sub_entity_name
+		index := show_storage_column_names.index(name)
+		if index < 0 {
+			return sqlstate_42703(Identifier{}, name)
+		}
+		column := unsafe { ShowStorageColumn(index) }
+		if keys.any(it.column == column) {
+			return sqlstate_42601('SHOW STORAGE ORDER BY cannot have ${name} more than one time')
+		}
+		desc := p.accept(token_desc)
+		if !desc {
+			p.accept(token_asc)
+		}
+		keys << ShowStorageSortKey{
+			column: column
+			desc:   desc
+		}
+		if !p.accept(token_operator_comma) {
+			return keys
+		}
+	}
+}
+
+// utilization is the ratio of used bytes in the result, in thousandths. It is
+// rounded half away from zero. It is none for an object without pages.
+fn (o ShowStorageObject) utilization() ?i64 {
+	if o.total_bytes == 0 {
+		return none
+	}
+
+	return (o.used_bytes * 1000 + o.total_bytes / 2) / o.total_bytes
+}
+
+// compare is less than, equal to or more than 0 for the column of a and b.
+fn (c ShowStorageColumn) compare(a ShowStorageObject, b ShowStorageObject) int {
+	return match c {
+		.object_name {
+			a.name.string_value().compare(b.name.string_value())
+		}
+		.object_type {
+			a.typ.string_value().compare(b.typ.string_value())
+		}
+		.total_size {
+			compare_i64(a.total_bytes, b.total_bytes)
+		}
+		.utilization {
+			// NULL (no pages) is less than any other value. It is the value of
+			// the column (to 3 decimal places), so the objects that have the same
+			// value are then sorted by name.
+			compare_i64(a.utilization() or { -1 }, b.utilization() or { -1 })
+		}
+		.reclaimable {
+			compare_i64(a.reclaimable, b.reclaimable)
+		}
+		.expired_versions {
+			compare_i64(a.expired_versions, b.expired_versions)
+		}
+	}
+}
+
+fn compare_i64(a i64, b i64) int {
+	return if a < b {
+		-1
+	} else if a > b {
+		1
+	} else {
+		0
+	}
+}
+
+// show_storage_compare compares a and b by the keys of ORDER BY, and then by
+// OBJECT_NAME and OBJECT_TYPE.
+fn show_storage_compare(a ShowStorageObject, b ShowStorageObject, keys []ShowStorageSortKey) int {
+	for key in keys {
+		cmp := key.column.compare(a, b)
+		if cmp != 0 {
+			return if key.desc { -cmp } else { cmp }
+		}
+	}
+	name := ShowStorageColumn.object_name.compare(a, b)
+	if name != 0 {
+		return name
+	}
+
+	return ShowStorageColumn.object_type.compare(a, b)
+}
+
+// show_storage_sort sorts the objects by the keys of ORDER BY. It is an
+// insertion sort, because a schema has few objects.
+fn show_storage_sort(mut objects []ShowStorageObject, keys []ShowStorageSortKey) {
+	for i in 1 .. objects.len {
+		object := objects[i]
+		mut j := i
+		for j > 0 && show_storage_compare(objects[j - 1], object, keys) > 0 {
+			objects[j] = objects[j - 1]
+			j--
+		}
+		objects[j] = object
 	}
 }
 
@@ -237,37 +393,40 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 	} else {
 		stmt.kinds.map(it.object_type())
 	}
-	mut objects := conn.last_vacuum_analyze.filter(it[3].string_value() in types)
-	if stmt.pattern != none {
-		objects = objects.filter(like_matches(ilike_value(it[2].string_value()), pattern))
-	}
-	// By OBJECT_NAME, then OBJECT_TYPE.
-	objects.sort_with_compare(fn (a &[]Value, b &[]Value) int {
-		name := (*a)[2].string_value().compare((*b)[2].string_value())
-		return if name != 0 {
-			name
-		} else {
-			(*a)[3].string_value().compare((*b)[3].string_value())
+	mut objects := []ShowStorageObject{}
+	for row in conn.last_vacuum_analyze {
+		if row[3].string_value() !in types {
+			continue
 		}
-	})
+		if stmt.pattern != none && !like_matches(ilike_value(row[2].string_value()), pattern) {
+			continue
+		}
+		total := row[6].int_value()
+		objects << ShowStorageObject{
+			name:             if is_catalog { row[0] } else { row[2] }
+			typ:              if is_catalog { new_varchar_value('CATALOG') } else { row[3] }
+			total_bytes:      total
+			used_bytes:       row[7].int_value()
+			reclaimable:      total - row[15].int_value()
+			expired_versions: row[9].int_value()
+		}
+	}
+	show_storage_sort(mut objects, stmt.order)
 
 	mut rows := []Row{}
 	for object in objects {
-		total := object[6].int_value()
-		utilization := if total == 0 {
-			new_null_value(.is_numeric)
-		} else {
-			// Rounded half away from zero, to 3 decimal places.
-			thousandths := (object[7].int_value() * 1000 + total / 2) / total
+		utilization := if thousandths := object.utilization() {
 			new_numeric_value('${thousandths / 1000}.${thousandths % 1000:03}')
+		} else {
+			new_null_value(.is_numeric)
 		}
 		rows << new_row({
-			'OBJECT_NAME':      if is_catalog { object[0] } else { object[2] }
-			'OBJECT_TYPE':      if is_catalog { new_varchar_value('CATALOG') } else { object[3] }
-			'TOTAL_SIZE':       show_storage_size(total)!
+			'OBJECT_NAME':      object.name
+			'OBJECT_TYPE':      object.typ
+			'TOTAL_SIZE':       show_storage_size(object.total_bytes)!
 			'UTILIZATION':      utilization
-			'RECLAIMABLE':      show_storage_size(total - object[15].int_value())!
-			'EXPIRED_VERSIONS': new_bigint_value(object[9].int_value())
+			'RECLAIMABLE':      show_storage_size(object.reclaimable)!
+			'EXPIRED_VERSIONS': new_bigint_value(object.expired_versions)
 		})
 	}
 

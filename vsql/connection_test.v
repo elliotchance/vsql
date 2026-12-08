@@ -605,3 +605,25 @@ fn test_lazy_views_and_indexes() ! {
 	}
 	db.close()
 }
+
+// test_disabled_optimizations tests that ConnectionOptions.disabled_optimizations
+// turns the optimizations off when the connection opens, and that a code that
+// is not known stops the open.
+fn test_disabled_optimizations() ! {
+	mut options := default_connection_options()
+	options.disabled_optimizations = 'q301, Q401-01'
+	mut db := open_database(':memory:', options)!
+	mut result := db.query("SELECT code FROM vsql.optimizations WHERE is_enabled = 'NO'")!
+	mut codes := []string{}
+	for row in result {
+		codes << row.get_string('CODE')!
+	}
+	assert codes == ['Q301-01', 'Q401-01']
+
+	options.disabled_optimizations = 'Q999'
+	open_database(':memory:', options) or {
+		assert err.msg() == 'invalid parameter value: unknown query optimization: Q999'
+		return
+	}
+	assert false
+}

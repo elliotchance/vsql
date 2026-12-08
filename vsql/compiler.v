@@ -749,7 +749,7 @@ struct DeferredError {
 // string) must not be constant. If it is, vsql adds the warning when it
 // compiles the expression, also when there are no rows.
 fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
-	if !e.constant {
+	if !e.constant || !c.conn.optimization_enabled(constant_optimization(e)) {
 		return e
 	}
 

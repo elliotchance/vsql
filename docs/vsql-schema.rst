@@ -38,7 +38,8 @@ called, see `The FUNCTIONS View`_.
 
 ``OPTIMIZATIONS`` is the code and description of each query optimization that
 the ``OPTIMIZATIONS`` column of :doc:`explain` can show, see
-:doc:`query-optimizations`.
+:doc:`query-optimizations`. ``IS_ENABLED`` is ``YES`` or ``NO`` for a code,
+and ``NULL`` for a group (see :doc:`set-optimizations`).
 
 ``COSTS`` is the weights of the costs of the catalog, which ``SET COSTS``
 changes, and ``LAST_CALIBRATION`` is the steps of the last ``SET COSTS ... TO

@@ -82,14 +82,15 @@ mut:
 // plan_cache_key is the key of a query in the PlanCache, or '' if it cannot use
 // the cache.
 fn (mut c Connection) plan_cache_key(p &PreparedStmt, params map[string]Value) string {
-	if p.plan_id == 0 || p.explain || p.writes || c.flagging {
+	if p.plan_id == 0 || p.explain || p.writes || c.flagging
+		|| !c.optimization_enabled(optimization_kept_plan) {
 		return ''
 	}
 	if p.stmt !is QueryExpression {
 		return ''
 	}
 
-	mut key := '${p.plan_id} ${c.plan_cache.epoch} ${c.current_catalog}.${c.current_schema}'
+	mut key := '${p.plan_id} ${c.plan_cache.epoch} ${c.current_catalog}.${c.current_schema} ${c.disabled_optimizations_key()}'
 	mut names := params.keys()
 	names.sort()
 	for name in names {

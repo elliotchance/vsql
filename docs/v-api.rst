@@ -826,6 +826,7 @@ ConnectionOptions
       	isolation_level IsolationLevel = .serializable
       	full_fsync bool
       	files []FileAlias
+      	disabled_optimizations string
       }
 
    :vtype:`ConnectionOptions` can change the behavior of a connection when it is opened.
@@ -916,6 +917,15 @@ ConnectionOptions
       SQL (see :vtype:`FileAlias`). There are none by default, so the file functions
       cannot use any file. The "vsql" command sets them with -fs-read-only,
       -fs-write-only and -fs-read-write (see :vfunc:`parse_file_alias`).
+
+   .. vfield:: ConnectionOptions.disabled_optimizations string
+
+      :vfield:`disabled_optimizations <ConnectionOptions.disabled_optimizations>` are the query optimizations that are off when
+      the connection opens, such as 'Q301-01, Q401'. It is the same as SET
+      OPTIMIZATIONS DISABLE with that value. Use it to stop vsql from using an
+      optimization that has a bug until a new version fixes it. See the "Query
+      Optimizations" page of the docs. It is empty by default, so all of them
+      are on.
 
 DirectOptions
 ~~~~~~~~~~~~~
@@ -1511,8 +1521,8 @@ PreparedStmt
       Table 39, "SQL-statement codes" in ISO/IEC 9075-2 (the COMMAND_FUNCTION and
       DYNAMIC_FUNCTION of a diagnostics area). A query is a
       <dynamic select statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR,
-      CREATE INDEX, DROP INDEX, VACUUM, SHOW CREATE, SHOW STORAGE and SET COSTS
-      are not standard statements, so their codes are negative.
+      CREATE INDEX, DROP INDEX, VACUUM, SHOW CREATE, SHOW STORAGE, SET COSTS and
+      SET OPTIMIZATIONS are not standard statements, so their codes are negative.
 
    .. vfunc:: pub fn (p PreparedStmt) positioned_cursor() string
 

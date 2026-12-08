@@ -233,8 +233,9 @@ fn (mut p Parser) show_explain() !Stmt {
 
 // show_optimizations_query is the query of SHOW OPTIMIZATIONS (V016-01). It has
 // the code and description of each query optimization (see
-// query_optimizations.v). It has no options.
-const show_optimizations_query = 'SELECT code, description FROM vsql.optimizations ORDER BY code'
+// query_optimizations.v), and if it is on (see SET OPTIMIZATIONS). It has no
+// options.
+const show_optimizations_query = 'SELECT code, description, is_enabled FROM vsql.optimizations ORDER BY code'
 
 fn (mut p Parser) show_optimizations() !Stmt {
 	p.flag(vsql_show_optimizations)

@@ -46,6 +46,7 @@ The statements that are only used in an SQL-client module, such as
    set-constraints.rst
    set-costs.rst
    set-names.rst
+   set-optimizations.rst
    set-schema.rst
    set-session-characteristics.rst
    set-time-zone.rst

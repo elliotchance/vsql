@@ -249,12 +249,14 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 	})!
 
 	// OPTIMIZATIONS has the code and description of each query optimization
-	// (see query_optimizations.v).
+	// (see query_optimizations.v), and if it is on for the connection that
+	// reads it.
 	register_vsql_view(mut catalog, 'CREATE TABLE OPTIMIZATIONS (
 		CODE ${information_schema_character_data} NOT NULL,
-		DESCRIPTION ${information_schema_character_data} NOT NULL
+		DESCRIPTION ${information_schema_character_data} NOT NULL,
+		IS_ENABLED ${information_schema_yes_or_no}
 	)', vsql_optimizations, fn (mut t VirtualTable) ! {
-		for row in optimizations_rows() {
+		for row in t.conn.optimizations_rows() {
 			t.next_values(row)
 		}
 		t.done()

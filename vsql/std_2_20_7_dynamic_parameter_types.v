@@ -121,6 +121,11 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 		SetCatalogStatement {
 			describe_session_name(mut conn, params, stmt.catalog_name)!
 		}
+		SetOptimizationsStatement {
+			if codes := stmt.codes {
+				describe_session_name(mut conn, params, codes)!
+			}
+		}
 		SetSchemaStatement {
 			describe_session_name(mut conn, params, stmt.schema_name)!
 		}

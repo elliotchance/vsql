@@ -232,6 +232,7 @@ fn (p PreparedStmt) is_transaction_initiating() bool {
 		&& p.stmt !is SetSchemaStatement && p.stmt !is SetConstraintsModeStatement
 		&& p.stmt !is SetTransactionStatement && p.stmt !is SetSessionCharacteristicsStatement
 		&& p.stmt !is SetNamesStatement && p.stmt !is SetLocalTimeZoneStatement
+		&& p.stmt !is SetOptimizationsStatement
 		&& p.stmt !is ConnectStatement
 		&& p.stmt !is SetConnectionStatement && p.stmt !is DisconnectStatement
 }

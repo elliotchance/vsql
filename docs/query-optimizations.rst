@@ -69,6 +69,23 @@ when the plan has that optimization. ``VSQL.LAST_EXPLAIN`` (see
 the codes that depend on how the statement ran, such as a plan that vsql kept
 (Q501-01).
 
+Turning Optimizations Off
+-------------------------
+
+``SET OPTIMIZATIONS DISABLE`` turns off optimizations for the connection, and
+``SET OPTIMIZATIONS ENABLE`` turns them on again (see
+:doc:`set-optimizations`). The rules of each code say what vsql does when it's
+off.
+
+.. code-block:: sql
+
+   SET OPTIMIZATIONS DISABLE 'Q201-01';
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id = 2');
+   -- msg: SET OPTIMIZATIONS 1
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = 2 OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL
+
 Tests
 -----
 

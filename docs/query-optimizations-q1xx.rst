@@ -84,6 +84,11 @@ of constant expression, so the rules of this section are for each of them:
    ``ABS(-3)`` (Q101-01). When a constant expression is in a larger constant
    expression, such as ``1 + 2`` in ``CAST(1 + 2 AS BIGINT)``, vsql calculates
    the larger one, so the code is for the larger one (Q101-06).
+7. When a code of Q101 is off, a constant expression of its kind is calculated
+   again for each row. A constant expression in it can still be calculated one
+   time, if its own code is on. For example, when Q101-06 is off,
+   ``CAST(1 + 2 AS BIGINT)`` is calculated for each row, but ``1 + 2`` is
+   calculated one time (Q101-01). See :doc:`set-optimizations`.
 
 **Q101-01**: A constant number is calculated one time.
 
@@ -195,6 +200,9 @@ query does not use.
    order in which the parts of a query are evaluated is
    implementation-dependent.
 6. The code is on the ``PROJECT`` step of the select list of the view.
+7. When Q102-01 is off, each column of the view or derived table is calculated.
+   So an error in a column that the query doesn't use, such as a division by
+   zero, is raised. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 
@@ -222,6 +230,8 @@ each statement.
 4. The code is on the ``FILTER`` step of a ``WHERE`` clause that has the
    subquery. A subquery in the other parts of a query is also evaluated one
    time, but those steps don't show the code.
+5. When Q103-01 is off, the subquery is evaluated again for each row. See
+   :doc:`set-optimizations`.
 
 .. code-block:: sql
 
@@ -252,6 +262,8 @@ statement, into a hash table.
 6. It isn't used while vsql flags the statement (see :doc:`sql-flagging`).
 7. The code is on the ``FILTER`` step of the ``WHERE`` clause that has the
    ``EXISTS``.
+8. When Q103-02 is off, the subquery of the ``EXISTS`` is evaluated again for
+   each row. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 

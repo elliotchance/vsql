@@ -224,7 +224,20 @@ fn bound_subquery_plan(data BoundData) ?&SubqueryPlan {
 	}
 }
 
-// optimizations_rows are the rows of VSQL.OPTIMIZATIONS.
-fn optimizations_rows() [][]Value {
-	return query_optimizations.map([new_varchar_value(it.code), new_varchar_value(it.description)])
+// optimizations_rows are the rows of VSQL.OPTIMIZATIONS for conn. IS_ENABLED
+// is YES or NO for an optimization (see SET OPTIMIZATIONS), and NULL for a
+// group.
+fn (conn &Connection) optimizations_rows() [][]Value {
+	mut rows := [][]Value{}
+	for optimization in query_optimizations {
+		enabled := if optimization.code.contains('-') {
+			yes_or_no(conn.optimization_enabled(optimization.code))
+		} else {
+			new_null_value(.is_varchar)
+		}
+		rows << [new_varchar_value(optimization.code), new_varchar_value(optimization.description),
+			enabled]
+	}
+
+	return rows
 }

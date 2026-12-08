@@ -104,6 +104,9 @@ import arrays
 // V016: SHOW OPTIMIZATIONS.
 // - V016-01: SHOW OPTIMIZATIONS.
 //
+// V017: SET OPTIMIZATIONS.
+// - V017-01: SET OPTIMIZATIONS.
+//
 // V018: SET COSTS.
 // - V018-01: SET COSTS.
 //
@@ -519,6 +522,7 @@ const vsql_show_create_without = 'V013-03'
 const vsql_show_create_view = 'V014-01'
 const vsql_show_explain = 'V015-01'
 const vsql_show_optimizations = 'V016-01'
+const vsql_set_optimizations = 'V017-01'
 const vsql_set_costs = 'V018-01'
 const vsql_show_costs = 'V019-01'
 const vsql_create_schema_if_not_exists = 'V101-01'

@@ -48,6 +48,10 @@ them:
    of the key. That order is implementation-dependent, so it can be different
    from the order of a sort.
 6. There's no ``SORT`` step. The code is on the step that reads the rows.
+7. When the code of a key is off, vsql doesn't use the order of that key. If
+   no other key has the order, the rows are sorted. Rows that have the same
+   values in the ``ORDER BY`` can then be in a different order. See
+   :doc:`set-optimizations`.
 
 **Q401-01**: An ``ORDER BY`` uses the order of the ``PRIMARY KEY``, without a
 sort.

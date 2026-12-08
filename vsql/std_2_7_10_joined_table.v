@@ -83,7 +83,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 	}
 	// A lateral right side is read again for each outer row, so it has no
 	// hash table.
-	keys := if lateral {
+	keys := if lateral || !conn.optimization_enabled(optimization_hash_join) {
 		[]JoinHashKey{}
 	} else {
 		join_hash_keys(specification, outer_columns, inner_columns, params)

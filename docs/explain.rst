@@ -147,6 +147,26 @@ that name can't also be a table of the subquery:
    SELECT p.name, (SELECT COUNT(*) FROM products WHERE products.price = p.price)
    FROM products AS p;
 
+A ``WHERE`` clause on a view or a derived table can also use a key of the table
+that its query reads. Each comparison (joined by ``AND``) of a column of the view
+with a value is also applied in the query of the view, when that column is a
+column of the table (not an expression). Thus, only those rows are calculated.
+This works when the query reads one table, without ``GROUP BY``, ``HAVING``,
+``DISTINCT``, an aggregate function, ``OFFSET`` or ``FETCH``. The whole
+``WHERE`` clause is still applied to the rows of the view:
+
+.. code-block:: sql
+
+   CREATE VIEW product_names AS
+   SELECT p.product_id AS id, UPPER(p.name) AS upper_name FROM products AS p;
+   EXPLAIN SELECT * FROM product_names WHERE id = 100;
+   -- STEP: 1 DESCRIPTION: Read PRODUCTS by its primary key where P.PRODUCT_ID = 100
+   -- STEP: 2 DESCRIPTION: Use the rows of step 1 as P
+   -- STEP: 3 DESCRIPTION: Calculate ID, UPPER_NAME from step 2
+   -- STEP: 4 DESCRIPTION: Use the rows of step 3 as PRODUCT_NAMES
+   -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ID = 100
+   -- STEP: 6 DESCRIPTION: Calculate ID, UPPER_NAME from step 5
+
 When the ``PRIMARY KEY`` or more than one index could be used, the one with the
 most leading columns compared with ``=`` (and then a range of the next column)
 is used. The ``PRIMARY KEY`` is used when they're the same, then the index

@@ -698,7 +698,7 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 		tables:         o.tables
 		result_columns: o.result_columns
 	}
-	mut compiled := []CompileResult{cap: o.order.len}
+	mut compiled := []BoundExpr{cap: o.order.len}
 	for spec in o.order {
 		compiled << spec.expr.compile(mut c)!
 	}
@@ -707,7 +707,7 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 	for row in rows {
 		mut key := []Value{cap: compiled.len}
 		for e in compiled {
-			key << e.run(mut o.conn, row, o.params)!
+			key << e.eval(mut o.conn, row, o.params)!
 		}
 		keys << key
 	}
@@ -863,7 +863,7 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 	}
 	mut offset := i64(0)
 	if off := o.offset {
-		offset = row_count('OFFSET', off.compile(mut c)!.run(mut o.conn, Row{}, o.params)!)!
+		offset = row_count('OFFSET', off.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!)!
 
 		// General Rule 6b: The offset must not be negative.
 		if offset < 0 {
@@ -879,7 +879,7 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 	// (General Rules, 7.b.ii).
 	mut fetch := i64(rows.len)
 	if f := o.fetch {
-		value := f.count.compile(mut c)!.run(mut o.conn, Row{}, o.params)!
+		value := f.count.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
 		fetch = if f.percent {
 			fetch_percentage(value, rows.len)!
 		} else {
@@ -923,9 +923,9 @@ fn (mut o LimitOperation) max_rows() !int {
 	}
 	mut offset := i64(0)
 	if off := o.offset {
-		offset = row_count('OFFSET', off.compile(mut c)!.run(mut o.conn, Row{}, o.params)!)!
+		offset = row_count('OFFSET', off.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!)!
 	}
-	fetch := row_count('FETCH FIRST', f.count.compile(mut c)!.run(mut o.conn, Row{}, o.params)!)!
+	fetch := row_count('FETCH FIRST', f.count.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!)!
 	if offset < 0 || fetch < 1 || fetch >= i64(max_int) - offset {
 		return max_int
 	}
@@ -946,7 +946,7 @@ fn (mut o LimitOperation) end_of_peers(rows []Row, end int) !int {
 		tables:         o.tables
 		result_columns: o.result_columns
 	}
-	mut compiled := []CompileResult{cap: o.order.len}
+	mut compiled := []BoundExpr{cap: o.order.len}
 	for spec in o.order {
 		compiled << spec.expr.compile(mut c)!
 	}
@@ -963,10 +963,10 @@ fn (mut o LimitOperation) end_of_peers(rows []Row, end int) !int {
 	return i
 }
 
-fn (mut o LimitOperation) sort_key(compiled []CompileResult, row Row) ![]Value {
+fn (mut o LimitOperation) sort_key(compiled []BoundExpr, row Row) ![]Value {
 	mut key := []Value{cap: compiled.len}
 	for e in compiled {
-		key << e.run(mut o.conn, row, o.params)!
+		key << e.eval(mut o.conn, row, o.params)!
 	}
 
 	return key

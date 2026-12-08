@@ -837,7 +837,7 @@ fn compile_json_table_node(mut c Compiler, path JsonPath, path_name string, colu
 		return JsonTableNode{path, compiled, false, JsonTableSiblings{}, indexes}
 	}
 
-	return JsonTableNode{path, compiled, plan.kind == .is_inner, json_table_siblings(plan.plans[0],
+	return JsonTableNode{path, compiled, plan.kind == .is_inner, json_table_siblings(&plan.plans[0],
 		children), indexes}
 }
 
@@ -845,21 +845,25 @@ fn compile_json_table_node(mut c Compiler, path JsonPath, path_name string, colu
 // are the compiled NESTED COLUMNS that it joins.
 //
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.k.iii.4 and 1.k.iii.5
-fn json_table_siblings(plan JsonTablePlan, children map[string]JsonTableNode) JsonTableSiblings {
+fn json_table_siblings(plan &JsonTablePlan, children map[string]JsonTableNode) JsonTableSiblings {
 	if plan.kind !in [.is_union, .is_cross] {
 		return JsonTableSiblings{
 			operands: [JsonTableJoin(children[plan.name])]
 		}
 	}
 
+	mut operands := []JsonTableJoin{cap: plan.plans.len}
+	for i in 0 .. plan.plans.len {
+		operand := &plan.plans[i]
+		if operand.kind in [.is_union, .is_cross] {
+			operands << json_table_siblings(operand, children)
+		} else {
+			operands << children[operand.name]
+		}
+	}
 	return JsonTableSiblings{
 		cross:    plan.kind == .is_cross
-		operands: plan.plans.map(fn [children] (operand JsonTablePlan) JsonTableJoin {
-			if operand.kind in [.is_union, .is_cross] {
-				return json_table_siblings(operand, children)
-			}
-			return children[operand.name]
-		})
+		operands: operands
 	}
 }
 
@@ -953,7 +957,7 @@ fn (o &JsonTableOperation) columns() Columns {
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, General Rules, 1.a, 1.d and 1.e.i
 fn (mut o JsonTableOperation) execute(_ []Row) ![]Row {
 	data := o.conn.lateral_row()
-	input := o.common.run(mut o.conn, data, o.params)!
+	input := o.common.eval(mut o.conn, data, o.params)!
 	if input.context.is_null {
 		return []Row{}
 	}
@@ -1096,7 +1100,12 @@ fn (mut o JsonTableOperation) column_value(column CompiledJsonTableColumn, j int
 		seq := column.path.eval(env) or {
 			return column.on_error.result(mut o.conn, data, o.params, column.typ, err)!
 		}
-		return cast_json_sequence(mut o.conn, data, o.params, seq, column.on_empty, column.typ) or {
+		if seq.len == 0 {
+			return column.on_empty.result(mut o.conn, data, o.params, column.typ, sqlstate_22035()) or {
+				return column.on_error.result(mut o.conn, data, o.params, column.typ, err)!
+			}
+		}
+		return cast_json_sequence(mut o.conn, seq, column.typ) or {
 			return column.on_error.result(mut o.conn, data, o.params, column.typ, err)!
 		}
 	}

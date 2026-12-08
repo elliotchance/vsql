@@ -31,70 +31,86 @@ fn (e InPredicate) pstr(params map[string]Value) string {
 	} + 'IN ${values}'
 }
 
-fn (e InPredicate) compile(mut c Compiler) !CompileResult {
+fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
 	mut rows := [e.expr.compile_fields(mut c)!]
 	for value in e.values {
 		rows << value.compile_fields(mut c)!
 	}
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxiii
-	rows = c.with_row_types(rows)
-	mut compiled_expr := rows[0]
-	mut contains_agg := compiled_expr.any(it.contains_agg)
-	compiled_values := rows[1..]
-	for compiled in compiled_values {
-		c.check_row_comparison(compiled_expr.map(it.typ), compiled.map(it.typ), null_parameters(compiled_expr,
-			compiled), true)!
-		contains_agg = contains_agg || compiled.any(it.contains_agg)
+	c.set_row_types(mut rows)
+	mut contains_agg := rows[0].any(it.contains_agg)
+	for i in 1 .. rows.len {
+		c.check_row_comparison(rows[0].map(it.typ), rows[i].map(it.typ), null_parameters(rows[0],
+			rows[i]), true)!
+		contains_agg = contains_agg || rows[i].any(it.contains_agg)
 	}
 
-	mut plan := ?SubqueryPlan(none)
+	mut plan := ?&SubqueryPlan(none)
 	if subquery := e.subquery {
-		subquery_plan := plan_compared_subquery(mut c, subquery, mut compiled_expr, true)!
+		subquery_plan := plan_compared_subquery(mut c, subquery, mut rows[0], true)!
 		contains_agg = contains_agg || subquery_plan.contains_agg
-		plan = subquery_plan
+		plan = &SubqueryPlan{ ...subquery_plan }
 	}
 
-	return CompileResult{
-		run:          fn [e, compiled_expr, compiled_values, plan] (mut conn Connection, data Row, params map[string]Value) !Value {
-			expr := run_fields(mut conn, compiled_expr, data, params)!
-
-			// ISO/IEC 9075-2:2023, 8.4, <in predicate>, Syntax Rules, 2, 4 and
-			// 5:
-			//
-			//   RVC IN (A, B, C) is RVC = ANY (VALUES A, B, C)
-			//   RVC NOT IN IPV is NOT (RVC IN IPV)
-			//   RVC IN IPV is RVC = ANY IPV
-			//
-			// So the result is TRUE if any value (or row) is equal, FALSE if
-			// every one is not equal (or there are none) and otherwise UNKNOWN.
-			//
-			// The values are comparable (see check_row_comparison). Thus, it
-			// stops at the first value that is equal, and does not evaluate the
-			// remaining values of the list.
-			mut result := Truth.is_false
-			if subquery_plan := plan {
-				result = quantified_comparison(conn, expr, .equal, false, subquery_rows(mut conn,
-					subquery_plan, data)!)!
-			}
-			for compiled_value in compiled_values {
-				if result == .is_true {
-					break
-				}
-
-				row := run_fields(mut conn, compiled_value, data, params)!
-				result = truth_or(result, ComparisonOperator.equal.row_truth(compare_rows(conn,
-					expr, row)!))
-			}
-			if e.not {
-				result = truth_not(result)
-			}
-
-			return result.value()
-		}
-		typ:          new_type('BOOLEAN', 0, 0)
+	// The args are the fields of the expression, then the fields of each
+	// value. The op is empty for a subquery.
+	fields := rows[0].len
+	values := rows.len - 1
+	args := flatten(mut rows)
+	not := if e.not { 'NOT ' } else { '' }
+	op := if plan == none { '${not}IN ${values}' } else { '' }
+	return BoundExpr{
+		...bound_expr(op, new_type('BOOLEAN', 0, 0), args, InData{e.not, plan, fields},
+			eval_in)
 		contains_agg: contains_agg
 	}
+}
+
+// InData is the BoundData of IN. fields is the degree of the expression
+// (and of each value).
+struct InData {
+	not    bool
+	plan   ?&SubqueryPlan
+	fields int
+}
+
+fn eval_in(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as InData)
+	expr := run_fields(mut conn, e.args[..d.fields], data, params)!
+
+	// ISO/IEC 9075-2:2023, 8.4, <in predicate>, Syntax Rules, 2, 4 and
+	// 5:
+	//
+	//   RVC IN (A, B, C) is RVC = ANY (VALUES A, B, C)
+	//   RVC NOT IN IPV is NOT (RVC IN IPV)
+	//   RVC IN IPV is RVC = ANY IPV
+	//
+	// So the result is TRUE if any value (or row) is equal, FALSE if
+	// every one is not equal (or there are none) and otherwise UNKNOWN.
+	//
+	// The values are comparable (see check_row_comparison). Thus, it
+	// stops at the first value that is equal, and does not evaluate the
+	// remaining values of the list.
+	mut result := Truth.is_false
+	if subquery_plan := d.plan {
+		result = quantified_comparison(conn, expr, .equal, false, subquery_rows(mut conn,
+			subquery_plan, data)!)!
+	}
+	for i := d.fields; i < e.args.len; i += d.fields {
+		if result == .is_true {
+			break
+		}
+
+		row := run_fields(mut conn, e.args[i..i + d.fields], data, params)!
+		result = truth_or(result, ComparisonOperator.equal.row_truth(compare_rows(conn,
+			expr, row)!))
+	}
+	if d.not {
+		result = truth_not(result)
+	}
+
+	return result.value()
 }
 
 // in_predicate_part_2 is the remaining part of an <in predicate>: a subquery,

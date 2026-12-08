@@ -240,7 +240,7 @@ fn condition_area_limit(mut conn Connection, params map[string]Value, size Diagn
 		conn:   conn
 		params: params
 	}
-	v := size.number_of_conditions.compile(mut c)!.run(mut conn, Row{}, params)!
+	v := size.number_of_conditions.compile(mut c)!.eval(mut conn, Row{}, params)!
 
 	// ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>, Syntax Rules, 6
 	if !v.typ.uses_int() && !(v.typ.typ in [.is_numeric, .is_decimal] && v.typ.scale == 0) {

@@ -98,9 +98,9 @@ fn (mut p Parser) json_api_common_syntax(in_table bool) !JsonApiCommonSyntax {
 // argument>s. context_encoding is the ENCODING of the context item, and
 // encodings is the ENCODING of each <JSON argument>.
 struct CompiledJsonApiCommonSyntax {
-	context          CompileResult
+	context          BoundExpr
 	context_encoding JsonEncoding
-	args             []CompileResult
+	args             []BoundExpr
 	formats          []bool
 	encodings        []JsonEncoding
 	names            []string
@@ -141,7 +141,7 @@ fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApi
 	context := c.with_type(e.context.compile(mut c)!, json_type)
 	c.check_json_input(context, e.format, 'in ${name}')!
 
-	mut args := []CompileResult{}
+	mut args := []BoundExpr{}
 	mut formats := []bool{}
 	mut contains_agg := context.contains_agg
 	for arg in e.passing {
@@ -170,33 +170,65 @@ fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApi
 	return CompiledJsonApiCommonSyntax{context, e.format.encoding, args, formats, e.passing.map(it.format.encoding), e.passing.map(it.name), contains_agg}
 }
 
-// run is the values of the context item and the variables for the row. The
-// variables are not evaluated if the context item is NULL. A character string
-// is parsed before the path is evaluated, even if the path does not use it,
-// which is implementation-defined.
+// eval is the values of the context item and the variables for the row (see
+// eval_json_api_input).
+fn (e CompiledJsonApiCommonSyntax) eval(mut conn Connection, data Row, params map[string]Value) !JsonApiInput {
+	return eval_json_api_input(mut conn, e.context, e.args, e.vars(), data, params)!
+}
+
+// JsonApiVars is the part of a CompiledJsonApiCommonSyntax that is not an
+// operand. It has the ENCODING of the context item, and the FORMAT JSON,
+// ENCODING and name of each variable. A JSON function keeps it in its
+// BoundData. The
+// context item and the values of the variables are its first operands (see
+// bound_args).
+struct JsonApiVars {
+	context_encoding JsonEncoding
+	formats          []bool
+	encodings        []JsonEncoding
+	names            []string
+}
+
+fn (e CompiledJsonApiCommonSyntax) vars() JsonApiVars {
+	return JsonApiVars{e.context_encoding, e.formats, e.encodings, e.names}
+}
+
+// bound_args is the context item and then the value of each variable. They are
+// the first operands of a JSON function.
+fn (e CompiledJsonApiCommonSyntax) bound_args() []BoundExpr {
+	mut args := [e.context]
+	args << e.args
+	return args
+}
+
+// eval_json_api_input is the values of the context item and the variables for
+// the row. args has the value of each variable in vars. The variables are not
+// evaluated if the context item is NULL. A character string is parsed before
+// the path is evaluated, even if the path does not use it, which is
+// implementation-defined.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 4
-fn (e CompiledJsonApiCommonSyntax) run(mut conn Connection, data Row, params map[string]Value) !JsonApiInput {
-	mut context := e.context.run(mut conn, data, params)!
+fn eval_json_api_input(mut conn Connection, context_expr &BoundExpr, args []BoundExpr, vars JsonApiVars, data Row, params map[string]Value) !JsonApiInput {
+	mut context := context_expr.eval(mut conn, data, params)!
 	mut context_error := ?IError(none)
-	mut vars := map[string][][]u8{}
+	mut values := map[string][][]u8{}
 	mut errors := map[string]IError{}
 	if !context.is_null {
 		if context.typ.typ != .is_json {
-			if root := json_input_root(context, e.context_encoding) {
+			if root := json_input_root(context, vars.context_encoding) {
 				context = new_json_value(json_encoding(root))
 			} else {
 				context_error = err
 			}
 		}
-		for i, arg in e.args {
-			value := arg.run(mut conn, data, params)!
-			vars[e.names[i]] = json_path_variable(mut conn, value, e.formats[i], e.encodings[i]) or {
-				errors[e.names[i]] = err
+		for i in 0 .. vars.names.len {
+			value := args[i].eval(mut conn, data, params)!
+			values[vars.names[i]] = json_path_variable(mut conn, value, vars.formats[i], vars.encodings[i]) or {
+				errors[vars.names[i]] = err
 				continue
 			}
 		}
 	}
 
-	return JsonApiInput{context, context_error, vars, errors}
+	return JsonApiInput{context, context_error, values, errors}
 }

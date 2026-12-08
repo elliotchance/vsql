@@ -23,7 +23,7 @@ fn (e NumericValueExpression) pstr(params map[string]Value) string {
 	return e.term.pstr(params)
 }
 
-fn (e NumericValueExpression) compile(mut c Compiler) !CompileResult {
+fn (e NumericValueExpression) compile(mut c Compiler) !BoundExpr {
 	mut compiled_term := e.term.compile(mut c)!
 
 	if n := e.n {
@@ -37,21 +37,45 @@ fn (e NumericValueExpression) compile(mut c Compiler) !CompileResult {
 		// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xi
 		compiled_n, compiled_term = c.with_pair_types(compiled_n, compiled_term, same_type)
 
-		mut resolved := &ResolvedBinary{}
-		return CompileResult{
-			run:          fn [e, compiled_n, compiled_term, mut resolved] (mut conn Connection, data Row, params map[string]Value) !Value {
-				mut left := compiled_n.run(mut conn, data, params)!
-				mut right := compiled_term.run(mut conn, data, params)!
-
-				return resolved.eval(mut conn, left, e.op, right)!
-			}
-			typ:          arithmetic_type(compiled_n.typ, compiled_term.typ, e.op)!
-			contains_agg: compiled_term.contains_agg || compiled_n.contains_agg
-			constant:     compiled_n.constant && compiled_term.constant
+		return BoundExpr{
+			...bound_expr('ARITHMETIC ${e.op}', arithmetic_type(compiled_n.typ, compiled_term.typ,
+				e.op)!, [compiled_n, compiled_term], ResolvedArithmeticData{e.op, &ResolvedBinary{}},
+				eval_resolved_arithmetic)
+			constant: compiled_n.constant && compiled_term.constant
 		}.fold()
 	}
 
 	return compiled_term
+}
+
+// ArithmeticData is the operator (+, -, * or /) of a binary operation.
+struct ArithmeticData {
+	op string
+}
+
+fn eval_arithmetic(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as ArithmeticData)
+	mut left := e.args[0].eval(mut conn, data, params)!
+	mut right := e.args[1].eval(mut conn, data, params)!
+
+	return eval_binary(mut conn, left, d.op, right)!
+}
+
+// ResolvedArithmeticData is the operator (+ or -) of a binary operation, and
+// the operator function that vsql found for the types of its last two values
+// (see ResolvedBinary).
+struct ResolvedArithmeticData {
+	op       string
+	resolved &ResolvedBinary
+}
+
+fn eval_resolved_arithmetic(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as ResolvedArithmeticData)
+	mut left := e.args[0].eval(mut conn, data, params)!
+	mut right := e.args[1].eval(mut conn, data, params)!
+
+	mut resolved := d.resolved
+	return resolved.eval(mut conn, left, d.op, right)!
 }
 
 struct Term {
@@ -68,7 +92,7 @@ fn (e Term) pstr(params map[string]Value) string {
 	return e.factor.pstr(params)
 }
 
-fn (e Term) compile(mut c Compiler) !CompileResult {
+fn (e Term) compile(mut c Compiler) !BoundExpr {
 	mut compiled_factor := e.factor.compile(mut c)!
 
 	if term := e.term {
@@ -83,16 +107,10 @@ fn (e Term) compile(mut c Compiler) !CompileResult {
 		compiled_term, compiled_factor = c.with_pair_types(compiled_term, compiled_factor,
 			same_type)
 
-		return CompileResult{
-			run:          fn [e, compiled_term, compiled_factor] (mut conn Connection, data Row, params map[string]Value) !Value {
-				mut left := compiled_term.run(mut conn, data, params)!
-				mut right := compiled_factor.run(mut conn, data, params)!
-
-				return eval_binary(mut conn, left, e.op, right)!
-			}
-			typ:          arithmetic_type(compiled_term.typ, compiled_factor.typ, e.op)!
-			contains_agg: compiled_factor.contains_agg || compiled_term.contains_agg
-			constant:     compiled_term.constant && compiled_factor.constant
+		return BoundExpr{
+			...bound_expr('ARITHMETIC ${e.op}', arithmetic_type(compiled_term.typ, compiled_factor.typ,
+				e.op)!, [compiled_term, compiled_factor], ArithmeticData{e.op}, eval_arithmetic)
+			constant: compiled_term.constant && compiled_factor.constant
 		}.fold()
 	}
 
@@ -110,29 +128,34 @@ fn (e SignedValueExpressionPrimary) pstr(params map[string]Value) string {
 	return e.sign + e.e.pstr(params)
 }
 
-fn (e SignedValueExpressionPrimary) compile(mut c Compiler) !CompileResult {
+fn (e SignedValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
 	compiled := e.e.compile(mut c)!
 
-	return CompileResult{
-		run:          fn [e, compiled] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled.run(mut conn, data, params)!
-
-			key := '${e.sign} ${value.typ.typ}'
-			if fnc := conn.unary_operators[key] {
-				if value.is_null {
-					return value
-				}
-
-				unary_fn := fnc as UnaryOperatorFunc
-				return unary_fn(conn, value)!
-			}
-
-			return sqlstate_42883('operator does not exist: ${key}')
-		}
-		typ:          compiled.typ
-		contains_agg: compiled.contains_agg
-		constant:     compiled.constant
+	return BoundExpr{
+		...bound_expr('SIGN ${e.sign}', compiled.typ, [compiled], SignData{e.sign}, eval_sign)
+		constant: compiled.constant
 	}.fold()
+}
+
+struct SignData {
+	sign string
+}
+
+fn eval_sign(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as SignData)
+	value := e.args[0].eval(mut conn, data, params)!
+
+	key := '${d.sign} ${value.typ.typ}'
+	if fnc := conn.unary_operators[key] {
+		if value.is_null {
+			return value
+		}
+
+		unary_fn := fnc as UnaryOperatorFunc
+		return unary_fn(conn, value)!
+	}
+
+	return sqlstate_42883('operator does not exist: ${key}')
 }
 
 type NumericPrimary = &TimeZoneExpression
@@ -152,7 +175,7 @@ fn (e NumericPrimary) pstr(params map[string]Value) string {
 	}
 }
 
-fn (e NumericPrimary) compile(mut c Compiler) !CompileResult {
+fn (e NumericPrimary) compile(mut c Compiler) !BoundExpr {
 	match e {
 		SignedValueExpressionPrimary, ValueExpressionPrimary, RoutineInvocation, ExtractExpression,
 		IntervalQualifiedPrimary, DatetimeValueFunction, &TimeZoneExpression {

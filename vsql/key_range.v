@@ -15,7 +15,7 @@ struct KeyCondition {
 	column int
 	// op is how the column compares with the value. It is never not_equal.
 	op    ComparisonOperator
-	value CompileResult
+	value BoundExpr
 	// text is how EXPLAIN shows the condition.
 	text string
 	// factor is the position of the part of the AND that has the condition.
@@ -274,7 +274,7 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 // this query. An example is m.id in "FROM x JOIN m ON ... WHERE x.t_id = m.id",
 // when a query that contains it also has a table m. The value also cannot have
 // a subquery, because the outer references of a subquery are not checked.
-fn outer_key_value(value_side RowValueConstructorPredicand, from_names []string, scopes []SubqueryScope, params map[string]Value, mut conn Connection) ?CompileResult {
+fn outer_key_value(value_side RowValueConstructorPredicand, from_names []string, scopes []SubqueryScope, params map[string]Value, mut conn Connection) ?BoundExpr {
 	if scopes.len == 0 {
 		return none
 	}
@@ -329,7 +329,7 @@ fn from_clause_names(from_clause TableReference) ?[]string {
 // can round values of other types (such as a BIGINT compared with a DOUBLE
 // PRECISION), and their keys can compare differently from their values (such
 // as with trailing spaces).
-fn is_exact_key_value(mut conn Connection, value CompileResult, typ Type, params map[string]Value) bool {
+fn is_exact_key_value(mut conn Connection, value BoundExpr, typ Type, params map[string]Value) bool {
 	integers := [SQLType.is_smallint, .is_integer, .is_bigint]
 	if !value.constant || typ.typ !in integers || value.typ.typ !in integers {
 		return false
@@ -344,7 +344,7 @@ fn is_exact_key_value(mut conn Connection, value CompileResult, typ Type, params
 	}
 
 	// NULL is not exact, because it is not equal to itself.
-	v := value.run(mut conn, Row{}, params) or { return false }
+	v := value.eval(mut conn, Row{}, params) or { return false }
 	exact_cast(mut conn, v, typ) or { return false }
 
 	return true
@@ -638,7 +638,7 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 				continue
 			}
 
-			value := condition.value.run(mut conn, row, params) or { continue }
+			value := condition.value.eval(mut conn, row, params) or { continue }
 			if value.is_null {
 				return none
 			}

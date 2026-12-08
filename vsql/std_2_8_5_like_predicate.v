@@ -26,7 +26,7 @@ struct CharacterLikePredicatePart2 {
 
 // check_string_operands returns an error if one of the operands of LIKE or
 // SIMILAR TO is not a character string.
-fn check_string_operands(op string, left CompileResult, right CompileResult) ! {
+fn check_string_operands(op string, left BoundExpr, right BoundExpr) ! {
 	if !left.typ.typ.is_string() || !right.typ.typ.is_string() {
 		return sqlstate_42883('operator does not exist: ${left.typ.typ} ${op} ${right.typ.typ}')
 	}
@@ -54,14 +54,13 @@ fn (e CharacterLikePredicate) pstr(params map[string]Value) string {
 // The value, the pattern and the escape character must be character strings.
 //
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, Syntax Rules, 1
-fn (e CharacterLikePredicate) compile(mut c Compiler) !CompileResult {
+fn (e CharacterLikePredicate) compile(mut c Compiler) !BoundExpr {
 	mut compiled_right := e.right.compile(mut c)!
 	mut compiled_l := e.left.compile(mut c)!
 	mut compiled_escape := if escape := e.escape {
 		escape.compile(mut c)!
 	} else {
-		CompileResult{
-			run:          unsafe { nil }
+		BoundExpr{
 			typ:          Type{}
 			contains_agg: false
 		}
@@ -79,51 +78,82 @@ fn (e CharacterLikePredicate) compile(mut c Compiler) !CompileResult {
 	}
 	c.flag_lob_pattern(compiled_l, compiled_right)
 
-	return CompileResult{
-		run:          fn [e, compiled_l, compiled_right, compiled_escape, has_escape] (mut conn Connection, data Row, params map[string]Value) !Value {
-			left := compiled_l.run(mut conn, data, params)!
-			right := compiled_right.run(mut conn, data, params)!
+	return bound_expr(e.like_op(''), new_type('BOOLEAN', 0, 0), like_args(compiled_l,
+		compiled_right, compiled_escape, has_escape), LikeData{e.not, e.insensitive},
+		eval_like)
+}
 
-			// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 3.a
-			if left.is_null || right.is_null {
-				return new_unknown_value()
-			}
+// LikeData is the BoundData of LIKE and ILIKE. The args are the value, the
+// pattern and the escape character (only if there is an ESCAPE).
+struct LikeData {
+	not         bool
+	insensitive bool
+}
 
-			mut escape := ?rune(none)
-			if has_escape {
-				escape_value := compiled_escape.run(mut conn, data, params)!
-
-				// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules,
-				// 3.a.ii
-				if escape_value.is_null {
-					return new_unknown_value()
-				}
-
-				escape = escape_character(escape_value)!
-			}
-
-			// vsql finds the escape character in the pattern before it folds
-			// the pattern. Thus, it escapes only the character that the SQL
-			// has.
-			pattern := like_pattern(right.string_value(), escape)!
-			result := if e.insensitive {
-				like_matches(ilike_value(left.string_value()), ilike_pattern(pattern))
-			} else {
-				like_matches(like_value(left.string_value()), pattern)
-			}
-
-			// ISO/IEC 9075-2:2023, 8.5, <like predicate>, Syntax Rules, 3.b
-			// and 3.c
-			if e.not {
-				return new_boolean_value(!result)
-			}
-
-			return new_boolean_value(result)
-		}
-		typ:          new_type('BOOLEAN', 0, 0)
-		contains_agg: compiled_right.contains_agg || compiled_l.contains_agg
-			|| compiled_escape.contains_agg
+// like_op is the op of a LIKE (see BoundExpr.op). kind is '' for a LIKE of
+// character strings.
+fn (e CharacterLikePredicate) like_op(kind string) string {
+	mut op := kind + e.operator()
+	if e.not {
+		op = 'NOT ' + op
 	}
+	if e.escape != none {
+		op += ' ESCAPE'
+	}
+
+	return op
+}
+
+// like_args is the args of a LIKE or SIMILAR TO. The escape character is an
+// arg only if there is an ESCAPE.
+fn like_args(value BoundExpr, pattern BoundExpr, escape BoundExpr, has_escape bool) []BoundExpr {
+	if has_escape {
+		return [value, pattern, escape]
+	}
+
+	return [value, pattern]
+}
+
+fn eval_like(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as LikeData)
+	left := e.args[0].eval(mut conn, data, params)!
+	right := e.args[1].eval(mut conn, data, params)!
+
+	// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 3.a
+	if left.is_null || right.is_null {
+		return new_unknown_value()
+	}
+
+	mut escape := ?rune(none)
+	if e.args.len == 3 {
+		escape_value := e.args[2].eval(mut conn, data, params)!
+
+		// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules,
+		// 3.a.ii
+		if escape_value.is_null {
+			return new_unknown_value()
+		}
+
+		escape = escape_character(escape_value)!
+	}
+
+	// vsql finds the escape character in the pattern before it folds
+	// the pattern. Thus, it escapes only the character that the SQL
+	// has.
+	pattern := like_pattern(right.string_value(), escape)!
+	result := if d.insensitive {
+		like_matches(ilike_value(left.string_value()), ilike_pattern(pattern))
+	} else {
+		like_matches(like_value(left.string_value()), pattern)
+	}
+
+	// ISO/IEC 9075-2:2023, 8.5, <like predicate>, Syntax Rules, 3.b
+	// and 3.c
+	if d.not {
+		return new_boolean_value(!result)
+	}
+
+	return new_boolean_value(result)
 }
 
 // flag_lob_pattern flags a LIKE or SIMILAR TO of a CHARACTER LARGE OBJECT
@@ -131,7 +161,7 @@ fn (e CharacterLikePredicate) compile(mut c Compiler) !CompileResult {
 //
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, Conformance Rules, 5 and 6
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Conformance Rules, 2
-fn (mut c Compiler) flag_lob_pattern(value CompileResult, pattern CompileResult) {
+fn (mut c Compiler) flag_lob_pattern(value BoundExpr, pattern BoundExpr) {
 	if c.conn.flagging && (value.typ.typ == .is_clob || pattern.typ.typ == .is_clob) {
 		c.conn.flag('T042')
 	}
@@ -145,7 +175,7 @@ fn (mut c Compiler) flag_lob_pattern(value CompileResult, pattern CompileResult)
 // ISO/IEC 9075-2:2023, 4.4.3.2, Other operators involving binary strings
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, Syntax Rules, 2 and 4
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, Conformance Rules, 1
-fn (e CharacterLikePredicate) compile_octet_like(mut c Compiler, compiled_l CompileResult, compiled_right CompileResult, compiled_escape CompileResult, has_escape bool) !CompileResult {
+fn (e CharacterLikePredicate) compile_octet_like(mut c Compiler, compiled_l BoundExpr, compiled_right BoundExpr, compiled_escape BoundExpr, has_escape bool) !BoundExpr {
 	if !compiled_right.typ.typ.is_binary_string()
 		|| (has_escape && !compiled_escape.typ.typ.is_binary_string()) {
 		return sqlstate_42883('operator does not exist: ${compiled_l.typ.typ} LIKE ${compiled_right.typ.typ}')
@@ -154,52 +184,51 @@ fn (e CharacterLikePredicate) compile_octet_like(mut c Compiler, compiled_l Comp
 		c.conn.flag('T022')
 	}
 
-	return CompileResult{
-		run:          fn [e, compiled_l, compiled_right, compiled_escape, has_escape] (mut conn Connection, data Row, params map[string]Value) !Value {
-			left := compiled_l.run(mut conn, data, params)!
-			right := compiled_right.run(mut conn, data, params)!
+	return bound_expr(e.like_op('OCTET '), new_type('BOOLEAN', 0, 0), like_args(compiled_l,
+		compiled_right, compiled_escape, has_escape), LikeData{e.not, false}, eval_octet_like)
+}
 
-			// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.a.i
-			if left.is_null || right.is_null {
-				return new_unknown_value()
-			}
+fn eval_octet_like(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as LikeData)
+	left := e.args[0].eval(mut conn, data, params)!
+	right := e.args[1].eval(mut conn, data, params)!
 
-			mut escape := ?rune(none)
-			if has_escape {
-				escape_value := compiled_escape.run(mut conn, data, params)!
-
-				// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.a.ii
-				if escape_value.is_null {
-					return new_unknown_value()
-				}
-
-				// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.d.i.1
-				escape_octet := escape_value.string_value()
-				if escape_octet.len != 1 {
-					return sqlstate_2200d()
-				}
-				escape = rune(escape_octet[0])
-			}
-
-			// Each octet is a "character" of the pattern and the value, so the
-			// LIKE of character strings matches them the same way.
-			//
-			// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.b-4.f
-			pattern := like_pattern_runes(right.string_value().bytes().map(rune(it)), escape)!
-			result := like_matches(left.string_value().bytes().map(LikeValueChar{rune(it), false}),
-				pattern)
-
-			// ISO/IEC 9075-2:2023, 8.5, <like predicate>, Syntax Rules, 4.b and 4.c
-			if e.not {
-				return new_boolean_value(!result)
-			}
-
-			return new_boolean_value(result)
-		}
-		typ:          new_type('BOOLEAN', 0, 0)
-		contains_agg: compiled_right.contains_agg || compiled_l.contains_agg
-			|| compiled_escape.contains_agg
+	// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.a.i
+	if left.is_null || right.is_null {
+		return new_unknown_value()
 	}
+
+	mut escape := ?rune(none)
+	if e.args.len == 3 {
+		escape_value := e.args[2].eval(mut conn, data, params)!
+
+		// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.a.ii
+		if escape_value.is_null {
+			return new_unknown_value()
+		}
+
+		// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.d.i.1
+		escape_octet := escape_value.string_value()
+		if escape_octet.len != 1 {
+			return sqlstate_2200d()
+		}
+		escape = rune(escape_octet[0])
+	}
+
+	// Each octet is a "character" of the pattern and the value, so the
+	// LIKE of character strings matches them the same way.
+	//
+	// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.b-4.f
+	pattern := like_pattern_runes(right.string_value().bytes().map(rune(it)), escape)!
+	result := like_matches(left.string_value().bytes().map(LikeValueChar{rune(it), false}),
+		pattern)
+
+	// ISO/IEC 9075-2:2023, 8.5, <like predicate>, Syntax Rules, 4.b and 4.c
+	if d.not {
+		return new_boolean_value(!result)
+	}
+
+	return new_boolean_value(result)
 }
 
 // escape_character is the character of the ESCAPE of a LIKE or SIMILAR TO, or a

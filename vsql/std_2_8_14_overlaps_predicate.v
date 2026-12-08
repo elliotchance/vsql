@@ -16,21 +16,19 @@ fn (e OverlapsPredicate) pstr(params map[string]Value) string {
 	return '${e.left.pstr(params)} OVERLAPS ${e.right.pstr(params)}'
 }
 
-fn (e OverlapsPredicate) compile(mut c Compiler) !CompileResult {
+fn (e OverlapsPredicate) compile(mut c Compiler) !BoundExpr {
 	// A dynamic parameter has the type of the field in the same position of the
 	// other row value predicand. Every field is a datetime (see below), so that
 	// is the type of the other start or end of a period.
 	//
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxiv
-	typed := c.with_row_types([e.left.compile_fields(mut c)!, e.right.compile_fields(mut c)!])
-	compiled_left := typed[0]
-	compiled_right := typed[1]
-	rows := [compiled_left, compiled_right]
+	mut rows := [e.left.compile_fields(mut c)!, e.right.compile_fields(mut c)!]
+	c.set_row_types(mut rows)
 
 	// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, Syntax Rules, 1
-	for compiled in rows {
-		if compiled.len != 2 {
-			return sqlstate_42601('OVERLAPS needs a row of degree 2, not ${compiled.len}')
+	for i in 0 .. rows.len {
+		if rows[i].len != 2 {
+			return sqlstate_42601('OVERLAPS needs a row of degree 2, not ${rows[i].len}')
 		}
 	}
 
@@ -39,26 +37,25 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !CompileResult {
 	// interval that vsql can add to the first field. All of the fields must be
 	// comparable. A dynamic parameter with the value NULL is permitted, as for
 	// a comparison (see check_comparison).
-	for field in [compiled_left[0], compiled_right[0]] {
+	left, right := unsafe { &rows[0][0] }, unsafe { &rows[1][0] }
+	for field in [left, right] {
 		if !field.null_parameter && !field.typ.typ.is_datetime() {
 			return sqlstate_42804('in OVERLAPS', 'DATE, TIME or TIMESTAMP', field.typ.str())
 		}
 	}
-	for row in rows {
-		if row[1].typ.typ.is_interval() {
-			datetime_plus_interval_type(row[0].typ, row[1].typ) or {
-				return sqlstate_42804('in OVERLAPS', 'an interval that can be added to ${row[0].typ}',
-					row[1].typ.str())
+	mut pairs := [[left, right]]
+	for i in 0 .. rows.len {
+		start, end := unsafe { &rows[i][0] }, unsafe { &rows[i][1] }
+		if end.typ.typ.is_interval() {
+			datetime_plus_interval_type(start.typ, end.typ) or {
+				return sqlstate_42804('in OVERLAPS', 'an interval that can be added to ${start.typ}',
+					end.typ.str())
 			}
-		} else if !row[1].null_parameter && !row[1].typ.typ.is_datetime() {
+		} else if !end.null_parameter && !end.typ.typ.is_datetime() {
 			return sqlstate_42804('in OVERLAPS', 'DATE, TIME, TIMESTAMP or INTERVAL',
-				row[1].typ.str())
-		}
-	}
-	mut pairs := [[compiled_left[0], compiled_right[0]]]
-	for row in rows {
-		if !row[1].typ.typ.is_interval() {
-			pairs << row
+				end.typ.str())
+		} else {
+			pairs << [start, end]
 		}
 	}
 	for pair in pairs {
@@ -66,47 +63,47 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !CompileResult {
 			|| pair[1].null_parameter, false)!
 	}
 
-	return CompileResult{
-		run:          fn [compiled_left, compiled_right] (mut conn Connection, data Row, params map[string]Value) !Value {
-			left := overlaps_end(run_fields(mut conn, compiled_left, data, params)!)!
-			right := overlaps_end(run_fields(mut conn, compiled_right, data, params)!)!
+	// The args are the two fields of the left row, then the right row.
+	args := flatten(mut rows)
+	return bound_expr('OVERLAPS', new_type('BOOLEAN', 0, 0), args, NoData{}, eval_overlaps)
+}
 
-			// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
-			// Rules, 1: a row that is the null value (each field is NULL) makes
-			// the result Unknown.
-			if (left[0].is_null && left[1].is_null) || (right[0].is_null && right[1].is_null) {
-				return new_unknown_value()
-			}
+fn eval_overlaps(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	left := overlaps_end(run_fields(mut conn, e.args[..2], data, params)!)!
+	right := overlaps_end(run_fields(mut conn, e.args[2..], data, params)!)!
 
-			// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
-			// Rules, 2 to 6: vsql puts each period in order. A NULL start
-			// becomes the end.
-			s1, t1 := overlaps_period(conn, left[0], left[1])!
-			s2, t2 := overlaps_period(conn, right[0], right[1])!
-
-			// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
-			// Rules, 7:
-			//
-			//   ( S1 > S2 AND NOT ( S1 >= T2 AND T1 >= T2 ) )
-			//   OR ( S2 > S1 AND NOT ( S2 >= T1 AND T2 >= T1 ) )
-			//   OR ( S1 = S2 AND ( T1 <> T2 OR T1 = T2 ) )
-			//
-			// Periods that share only an endpoint do not overlap, but a period
-			// that is one point at the start of the other period overlaps it.
-			a := truth_and(overlaps_truth(conn, .greater_than, s1, s2)!, truth_not(truth_and(overlaps_truth(conn,
-				.greater_than_or_equal, s1, t2)!, overlaps_truth(conn, .greater_than_or_equal,
-				t1, t2)!)))
-			b := truth_and(overlaps_truth(conn, .greater_than, s2, s1)!, truth_not(truth_and(overlaps_truth(conn,
-				.greater_than_or_equal, s2, t1)!, overlaps_truth(conn, .greater_than_or_equal,
-				t2, t1)!)))
-			d := truth_and(overlaps_truth(conn, .equal, s1, s2)!, truth_or(overlaps_truth(conn,
-				.not_equal, t1, t2)!, overlaps_truth(conn, .equal, t1, t2)!))
-
-			return truth_or(truth_or(a, b), d).value()
-		}
-		typ:          new_type('BOOLEAN', 0, 0)
-		contains_agg: compiled_left.any(it.contains_agg) || compiled_right.any(it.contains_agg)
+	// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
+	// Rules, 1: a row that is the null value (each field is NULL) makes
+	// the result Unknown.
+	if (left[0].is_null && left[1].is_null) || (right[0].is_null && right[1].is_null) {
+		return new_unknown_value()
 	}
+
+	// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
+	// Rules, 2 to 6: vsql puts each period in order. A NULL start
+	// becomes the end.
+	s1, t1 := overlaps_period(conn, left[0], left[1])!
+	s2, t2 := overlaps_period(conn, right[0], right[1])!
+
+	// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
+	// Rules, 7:
+	//
+	//   ( S1 > S2 AND NOT ( S1 >= T2 AND T1 >= T2 ) )
+	//   OR ( S2 > S1 AND NOT ( S2 >= T1 AND T2 >= T1 ) )
+	//   OR ( S1 = S2 AND ( T1 <> T2 OR T1 = T2 ) )
+	//
+	// Periods that share only an endpoint do not overlap, but a period
+	// that is one point at the start of the other period overlaps it.
+	a := truth_and(overlaps_truth(conn, .greater_than, s1, s2)!, truth_not(truth_and(overlaps_truth(conn,
+		.greater_than_or_equal, s1, t2)!, overlaps_truth(conn, .greater_than_or_equal,
+		t1, t2)!)))
+	b := truth_and(overlaps_truth(conn, .greater_than, s2, s1)!, truth_not(truth_and(overlaps_truth(conn,
+		.greater_than_or_equal, s2, t1)!, overlaps_truth(conn, .greater_than_or_equal,
+		t2, t1)!)))
+	d := truth_and(overlaps_truth(conn, .equal, s1, s2)!, truth_or(overlaps_truth(conn,
+		.not_equal, t1, t2)!, overlaps_truth(conn, .equal, t1, t2)!))
+
+	return truth_or(truth_or(a, b), d).value()
 }
 
 // overlaps_end is the row (D, E) of a period, where E is D + I when the second

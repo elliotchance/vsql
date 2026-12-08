@@ -88,7 +88,7 @@ fn (e JsonSimplifiedAccessor) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 9.b.iv.2, 9.c and 11
 // ISO/IEC 9075-2:2023, 6.36, <JSON simplified accessor>, Syntax Rules, 2
-fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !CompileResult {
+fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !BoundExpr {
 	if e.in_chain {
 		column := (e.primary as NonparenthesizedValueExpressionPrimary) as &Identifier
 		is_json := c.is_json_column(*column)

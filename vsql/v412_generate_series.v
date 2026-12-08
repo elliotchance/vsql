@@ -168,7 +168,7 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 	mut c := table_function_compiler(o.conn, o.params, 'GENERATE_SERIES')
 	mut values := []Value{}
 	for arg in o.args {
-		v := arg.compile(mut c)!.run(mut o.conn, Row{}, o.params)!
+		v := arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
 		if v.is_null {
 			return []Row{}
 		}

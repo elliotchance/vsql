@@ -22,7 +22,7 @@ fn (mut o GroupOperation) group_rows(rows []Row) ![][]Row {
 		params: o.params
 		tables: o.tables
 	}
-	mut compiled := []CompileResult{}
+	mut compiled := []BoundExpr{}
 	for expr in o.group_exprs {
 		compiled << expr.compile(mut c)!
 	}
@@ -34,7 +34,7 @@ fn (mut o GroupOperation) group_rows(rows []Row) ![][]Row {
 	for row in rows {
 		mut values := []Value{cap: compiled.len}
 		for key in compiled {
-			values << key.run(mut o.conn, row, o.params)!
+			values << key.eval(mut o.conn, row, o.params)!
 		}
 		mut found := groups.find(o.conn, values)!
 		if found < 0 {

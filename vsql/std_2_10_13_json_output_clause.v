@@ -81,12 +81,12 @@ fn json_output_encoding(returning ?JsonOutputClause) JsonEncoding {
 // ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Syntax Rules, 1, 2 and 3
 // ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Syntax Rules, 1 and 2
 // ISO/IEC 9075-2:2023, 9.43, Serializing an SQL/JSON item, Syntax Rules, 2.a
-fn (mut c Compiler) json_constructor_type(returning ?JsonOutputClause, inputs []CompiledJsonInput) !Type {
+fn (mut c Compiler) json_constructor_type(returning ?JsonOutputClause, has_json bool) !Type {
 	if r := returning {
 		check_json_output(r.typ, r.format)!
 		return r.typ
 	}
-	if inputs.any(it.value.typ.typ == .is_json) {
+	if has_json {
 		return json_type
 	}
 	if c.conn.flagging {

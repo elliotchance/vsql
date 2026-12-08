@@ -231,14 +231,12 @@ fn (e DiagnosticsFunction) pstr(params map[string]Value) string {
 // other diagnostics functions.
 //
 // ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, Syntax Rules, 1 and 3
-fn (e DiagnosticsFunction) compile(mut c Compiler) !CompileResult {
+fn (e DiagnosticsFunction) compile(mut c Compiler) !BoundExpr {
 	c.check_deterministic('non-deterministic function DIAGNOSTICS')!
 	c.conn.vary_subqueries(0)
 
-	mut number := CompileResult{
-		run:          fn (mut _ Connection, _ Row, _ map[string]Value) !Value {
-			return new_bigint_value(0)
-		}
+	mut number := BoundExpr{
+		eval_fn:      eval_diagnostics_no_number
 		typ:          Type{.is_bigint, 0, 0, false, false}
 		contains_agg: false
 	}
@@ -258,18 +256,33 @@ fn (e DiagnosticsFunction) compile(mut c Compiler) !CompileResult {
 		Type{.is_varchar, 0, 0, false, false}
 	}
 
-	return CompileResult{
-		run:          fn [item, number, typ] (mut conn Connection, data Row, params map[string]Value) !Value {
-			n := number.run(mut conn, data, params)!
-			if n.is_null {
-				return new_null_value(typ.typ)
-			}
-
-			return diagnostics_item(conn, item, n.as_int())
-		}
+	return BoundExpr{
+		eval_fn:      eval_diagnostics
+		args:         [number]
+		data:         DiagnosticsData{item, typ}
 		typ:          typ
 		contains_agg: number.contains_agg
 	}
+}
+
+// DiagnosticsData is the BoundData of DIAGNOSTICS.
+struct DiagnosticsData {
+	item string
+	typ  Type
+}
+
+fn eval_diagnostics_no_number(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return new_bigint_value(0)
+}
+
+fn eval_diagnostics(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as DiagnosticsData)
+	n := e.args[0].eval(mut conn, data, params)!
+	if n.is_null {
+		return new_null_value(d.typ.typ)
+	}
+
+	return diagnostics_item(conn, d.item, n.as_int())
 }
 
 // condition_number is the number of the condition (from the last argument, or

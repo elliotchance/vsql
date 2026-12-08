@@ -9,7 +9,7 @@ module vsql
 // from the column that it is assigned to.
 type ContextuallyTypedValueSpecification = DefaultSpecification | NullSpecification
 
-fn (e ContextuallyTypedValueSpecification) compile(mut c Compiler) !CompileResult {
+fn (e ContextuallyTypedValueSpecification) compile(mut c Compiler) !BoundExpr {
 	match e {
 		DefaultSpecification, NullSpecification {
 			return e.compile(mut c)!
@@ -27,18 +27,22 @@ fn (e NullSpecification) pstr(_ map[string]Value) string {
 	return 'NULL'
 }
 
-fn (e NullSpecification) compile(mut c Compiler) !CompileResult {
+fn (e NullSpecification) compile(mut c Compiler) !BoundExpr {
 	if null_type := c.null_type {
-		return CompileResult{
-			run:          fn [null_type] (mut conn Connection, data Row, params map[string]Value) !Value {
-				return new_null_value(null_type.typ)
-			}
+		return BoundExpr{
+			eval_fn:      eval_null_specification
+			op:           'NULL'
+			data:         null_type
 			typ:          null_type
 			contains_agg: false
 		}
 	}
 
 	return sqlstate_42601('cannot determine value of untyped NULL')
+}
+
+fn eval_null_specification(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return new_null_value((e.data as Type).typ)
 }
 
 // DefaultSpecification is the DEFAULT key word. It is the default value of its
@@ -49,24 +53,14 @@ fn (e NullSpecification) compile(mut c Compiler) !CompileResult {
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, General Rules, 3.a, 3.b and 3.e
 struct DefaultSpecification {}
 
-fn (e DefaultSpecification) compile(mut c Compiler) !CompileResult {
+fn (e DefaultSpecification) compile(mut c Compiler) !BoundExpr {
 	if table := c.identity {
 		mut catalog := c.conn.catalog_for(table.name)
 		start_value := ((table.identity_column() or { Column{} }).identity or { &IdentityColumn{} }).sequence.start_value
 
-		return CompileResult{
-			run:          fn [table, mut catalog, start_value] (mut conn Connection, data Row, params map[string]Value) !Value {
-				// Like NEXT VALUE FOR, a check of the expression does not use a
-				// value of the sequence.
-				if conn.dry_run {
-					return new_bigint_value(start_value)
-				}
-
-				next := catalog.storage.identity_next_value(table)!
-				conn.lastval = next
-
-				return new_bigint_value(next)
-			}
+		return BoundExpr{
+			eval_fn:      eval_default_identity
+			data:         DefaultIdentity{&Table{ ...table }, start_value, catalog}
 			typ:          new_type('BIGINT', 0, 0)
 			contains_agg: false
 		}
@@ -77,6 +71,29 @@ fn (e DefaultSpecification) compile(mut c Compiler) !CompileResult {
 	}
 
 	return NullSpecification{}.compile(mut c)!
+}
+
+// DefaultIdentity is the BoundData of DEFAULT for an identity column.
+struct DefaultIdentity {
+	table       &Table
+	start_value i64
+mut:
+	catalog &CatalogConnection
+}
+
+fn eval_default_identity(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	mut d := unsafe { &(e.data as DefaultIdentity) }
+
+	// Like NEXT VALUE FOR, a check of the expression does not use a
+	// value of the sequence.
+	if conn.dry_run {
+		return new_bigint_value(d.start_value)
+	}
+
+	next := d.catalog.storage.identity_next_value(d.table)!
+	conn.lastval = next
+
+	return new_bigint_value(next)
 }
 
 // identity_of returns the table when the column is its identity column, for

@@ -13,7 +13,7 @@ fn (e ExistsPredicate) pstr(params map[string]Value) string {
 	return 'EXISTS ${e.subquery.pstr(params)}'
 }
 
-fn (e ExistsPredicate) compile(mut c Compiler) !CompileResult {
+fn (e ExistsPredicate) compile(mut c Compiler) !BoundExpr {
 	// The subquery can have any number of columns, which is Feature T501,
 	// "Enhanced EXISTS predicate" (ISO/IEC 9075-2:2023, 8.10,
 	// <exists predicate>, Conformance Rules, 1).
@@ -22,14 +22,24 @@ fn (e ExistsPredicate) compile(mut c Compiler) !CompileResult {
 		return decorrelated
 	}
 
-	return CompileResult{
-		run:          fn [plan] (mut conn Connection, data Row, params map[string]Value) !Value {
-			// ISO/IEC 9075-2:2023, 8.10, <exists predicate>, General Rules, 2
-			return new_boolean_value(run_subquery(mut conn, plan, data)!.len > 0)
-		}
+	// The op is empty, because it has a subquery.
+	return BoundExpr{
+		eval_fn:      eval_exists
+		data:         ExistsData{&SubqueryPlan{ ...plan }}
 		typ:          new_type('BOOLEAN', 0, 0)
 		contains_agg: plan.contains_agg
 	}
+}
+
+// ExistsData is the BoundData of EXISTS.
+struct ExistsData {
+	plan &SubqueryPlan
+}
+
+fn eval_exists(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	// ISO/IEC 9075-2:2023, 8.10, <exists predicate>, General Rules, 2
+	d := &(e.data as ExistsData)
+	return new_boolean_value(run_subquery(mut conn, d.plan, data)!.len > 0)
 }
 
 // exists_predicate is an <exists predicate> (see flag_exists).

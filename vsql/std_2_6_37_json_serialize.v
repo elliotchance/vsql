@@ -42,7 +42,7 @@ fn (e JsonSerialize) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 9.43, Serializing an SQL/JSON item, Syntax Rules, 1 and 2.a
 // ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Syntax Rules, 2.a and 2.b
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.v
-fn (e JsonSerialize) compile(mut c Compiler) !CompileResult {
+fn (e JsonSerialize) compile(mut c Compiler) !BoundExpr {
 	compiled := c.with_type(e.e.compile(mut c)!, json_type)
 	if !compiled.null_parameter && compiled.typ.typ != .is_json {
 		return sqlstate_42804('in JSON_SERIALIZE', 'JSON', compiled.typ.str())
@@ -56,34 +56,38 @@ fn (e JsonSerialize) compile(mut c Compiler) !CompileResult {
 	check_json_output(to, JsonFormat{ encoding: encoding })!
 	c.check_deterministic('JSON_SERIALIZE')!
 
-	return CompileResult{
-		run:          fn [compiled, to, encoding] (mut conn Connection, data Row, params map[string]Value) !Value {
-			value := compiled.run(mut conn, data, params)!
+	// JSON_SERIALIZE is possibly not deterministic, so op is empty.
+	return bound_expr('', to, [compiled], JsonSerializeData{encoding}, eval_json_serialize)
+}
 
-			// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, General Rules, 1 and 2
-			if value.is_null {
-				return Value{
-					typ:     to
-					is_null: true
-				}
-			}
+// JsonSerializeData is the BoundData of JSON_SERIALIZE: the ENCODING of the
+// result.
+struct JsonSerializeData {
+	encoding JsonEncoding
+}
 
-			// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, General Rules, 3 and 3.a
-			// ISO/IEC 9075-2:2023, 9.43, Serializing an SQL/JSON item, General Rules, 2.a.ii.2
-			//
-			// No JSON text is an SQL/JSON datetime. Thus there is no JSON
-			// text for a value that is or has a datetime (such as
-			// JSON_SCALAR(CURRENT_DATE)).
-			if jsonb_has_datetime(jsonb_root(value.string_value())) {
-				return sqlstate_22032('an SQL/JSON datetime cannot be in JSON text')
-			}
+fn eval_json_serialize(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	value := e.args[0].eval(mut conn, data, params)!
 
-			return json_text_value(mut conn, serialize_json(value.string_value()), to,
-				encoding)!
+	// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, General Rules, 1 and 2
+	if value.is_null {
+		return Value{
+			typ:     e.typ
+			is_null: true
 		}
-		typ:          to
-		contains_agg: compiled.contains_agg
 	}
+
+	// ISO/IEC 9075-2:2023, 6.37, <JSON serialize>, General Rules, 3 and 3.a
+	// ISO/IEC 9075-2:2023, 9.43, Serializing an SQL/JSON item, General Rules, 2.a.ii.2
+	//
+	// No JSON text is an SQL/JSON datetime. Thus there is no JSON text for a
+	// value that is or has a datetime (such as JSON_SCALAR(CURRENT_DATE)).
+	if jsonb_has_datetime(jsonb_root(value.string_value())) {
+		return sqlstate_22032('an SQL/JSON datetime cannot be in JSON text')
+	}
+
+	return json_text_value(mut conn, serialize_json(value.string_value()), e.typ,
+		(e.data as JsonSerializeData).encoding)!
 }
 
 // json_serialize is a <JSON serialize>. It is flagged with T801. The result

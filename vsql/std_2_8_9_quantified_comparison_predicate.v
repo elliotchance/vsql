@@ -22,18 +22,18 @@ fn (e QuantifiedComparisonPredicate) pstr(params map[string]Value) string {
 
 // plan_compared_subquery plans a subquery whose rows are compared with expr,
 // which is a row or a single value (see compile_fields).
-fn plan_compared_subquery(mut c Compiler, subquery Subquery, mut expr []CompileResult, equality bool) !SubqueryPlan {
+fn plan_compared_subquery(mut c Compiler, subquery Subquery, mut expr []BoundExpr, equality bool) !SubqueryPlan {
 	plan := subquery.plan_row(mut c, expr.len)!
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxii and 5.a.xxiii
-	expr = c.with_field_types(expr, plan.plan.columns().map(it.typ))
+	c.set_field_types(mut expr, plan.plan.columns().map(it.typ))
 	c.check_row_comparison(expr.map(it.typ), plan.plan.columns().map(it.typ), null_parameters(expr,
 		[]), equality)!
 
 	return plan
 }
 
-fn (e QuantifiedComparisonPredicate) compile(mut c Compiler) !CompileResult {
+fn (e QuantifiedComparisonPredicate) compile(mut c Compiler) !BoundExpr {
 	mut compiled_expr := e.expr.compile_fields(mut c)!
 	plan := plan_compared_subquery(mut c, e.subquery, mut compiled_expr, e.op in [
 		.equal,
@@ -45,16 +45,28 @@ fn (e QuantifiedComparisonPredicate) compile(mut c Compiler) !CompileResult {
 	}
 	e.op.check_ordering_operands(mut c.conn, types)!
 
-	return CompileResult{
-		run:          fn [e, compiled_expr, plan] (mut conn Connection, data Row, params map[string]Value) !Value {
-			expr := run_fields(mut conn, compiled_expr, data, params)!
-			rows := subquery_rows(mut conn, plan, data)!
-
-			return quantified_comparison(conn, expr, e.op, e.all, rows)!.value()
-		}
-		typ:          new_type('BOOLEAN', 0, 0)
+	// The args are the fields of the expression. The op is empty, because it
+	// has a subquery.
+	return BoundExpr{
+		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, QuantifiedComparisonData{e.op, e.all, &SubqueryPlan{ ...plan }},
+			eval_quantified_comparison)
 		contains_agg: compiled_expr.any(it.contains_agg) || plan.contains_agg
 	}
+}
+
+// QuantifiedComparisonData is the BoundData of a quantified comparison.
+struct QuantifiedComparisonData {
+	op   ComparisonOperator
+	all  bool
+	plan &SubqueryPlan
+}
+
+fn eval_quantified_comparison(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as QuantifiedComparisonData)
+	expr := run_fields(mut conn, e.args, data, params)!
+	rows := subquery_rows(mut conn, d.plan, data)!
+
+	return quantified_comparison(conn, expr, d.op, d.all, rows)!.value()
 }
 
 // quantified_comparison compares expr with each of the rows (which are single

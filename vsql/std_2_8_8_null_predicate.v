@@ -19,31 +19,36 @@ fn (e NullPredicate) pstr(params map[string]Value) string {
 	return '${e.expr.pstr(params)} IS NULL'
 }
 
-fn (e NullPredicate) compile(mut c Compiler) !CompileResult {
+fn (e NullPredicate) compile(mut c Compiler) !BoundExpr {
 	compiled := e.expr.compile_fields(mut c)!
 
-	return CompileResult{
-		run:          fn [e, compiled] (mut conn Connection, data Row, params map[string]Value) !Value {
-			// ISO/IEC 9075-2:2023, 8.8, <null predicate>, General Rules, 2:
-			// for a row, IS NULL is true when every value is NULL and IS NOT
-			// NULL is true when none are. So a row with some NULLs is neither
-			// (Table 16, <null predicate> semantics).
-			mut nulls := 0
-			for element in compiled {
-				if element.run(mut conn, data, params)!.is_null {
-					nulls++
-				}
-			}
+	not := if e.not { 'NOT ' } else { '' }
+	return bound_expr('IS ${not}NULL', new_type('BOOLEAN', 0, 0), compiled, NullData{e.not},
+		eval_null_predicate)
+}
 
-			if e.not {
-				return new_boolean_value(nulls == 0)
-			}
+// NullData is the BoundData of IS [ NOT ] NULL. The args are the fields.
+struct NullData {
+	not bool
+}
 
-			return new_boolean_value(nulls == compiled.len)
+fn eval_null_predicate(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	// ISO/IEC 9075-2:2023, 8.8, <null predicate>, General Rules, 2:
+	// for a row, IS NULL is true when every value is NULL and IS NOT
+	// NULL is true when none are. So a row with some NULLs is neither
+	// (Table 16, <null predicate> semantics).
+	mut nulls := 0
+	for i in 0 .. e.args.len {
+		if e.args[i].eval(mut conn, data, params)!.is_null {
+			nulls++
 		}
-		typ:          new_type('BOOLEAN', 0, 0)
-		contains_agg: compiled.any(it.contains_agg)
 	}
+
+	if (e.data as NullData).not {
+		return new_boolean_value(nulls == 0)
+	}
+
+	return new_boolean_value(nulls == e.args.len)
 }
 
 // null_predicate_part_2 is the rest of a <null predicate>: IS NULL or IS NOT

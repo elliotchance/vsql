@@ -43,7 +43,7 @@ fn (mut conn Connection) check_view_option(target UpdatableView, rows []Row) ! {
 	// The names in checked_views are of views that exist, see updatable_view.
 	mut seen := []map[string]bool{}
 	for name in target.checked_views {
-		view := conn.catalog_for(name).storage.views[name.storage_id()]
+		view, _ := conn.catalog_for(name).storage.find_view(name.storage_id())!
 		seen << conn.view_row_ids(name, view)!
 		if view.check_option == 'CASCADED' {
 			break

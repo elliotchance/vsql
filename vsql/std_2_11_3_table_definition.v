@@ -139,7 +139,7 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 	check_writable_schema(table_name)!
 	mut catalog := conn.catalog_for(table_name)
 	if table_name.storage_id() in catalog.storage.tables
-		|| table_name.storage_id() in catalog.storage.views
+		|| catalog.storage.is_view(table_name.storage_id())!
 		|| table_name.storage_id() in catalog.virtual_tables {
 		// The table does not change, and vsql does not compare it with this
 		// definition. vsql also does not check the definition.
@@ -156,7 +156,7 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 	mut table := definition.table(table_name, 0)!
 	mut other_names := catalog.storage.schema_constraint_names(table_name)
 	other_names << reserved_names
-	table.name_constraints(other_names, catalog.storage.schema_index_names(table_name))!
+	table.name_constraints(other_names, catalog.storage.schema_index_names(table_name)!)!
 	resolve_generated_columns(mut conn, mut table, 0)!
 	if !defer_foreign_keys {
 		resolve_foreign_keys(mut conn, mut table)!

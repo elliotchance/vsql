@@ -280,7 +280,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 				}
 			}
 		}
-		mut views := catalog.storage.views.values().filter(it.name.schema_name == schema.name)
+		mut views := catalog.storage.all_views()!.values().filter(it.name.schema_name == schema.name)
 		views.sort_with_compare(fn (a &View, b &View) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})

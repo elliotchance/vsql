@@ -548,3 +548,60 @@ fn test_page_cache_without_log() ! {
 	writer.close()
 	reader.close()
 }
+
+// storage_of returns the storage of the only catalog of a connection.
+fn storage_of(db &Connection) &Storage {
+	for _, catalog in db.catalogs {
+		return &catalog.storage
+	}
+
+	return unsafe { nil }
+}
+
+fn test_lazy_views_and_indexes() ! {
+	file_name := 'test_lazy_views_and_indexes.vsql'
+	if os.exists(file_name) {
+		os.rm(file_name) or { return err }
+	}
+
+	mut db := open(file_name)!
+	db.query('CREATE TABLE t1 (id INT NOT NULL, x INT, PRIMARY KEY (id))')!
+	db.query('CREATE INDEX t1_x ON t1 (x)')!
+	db.query('CREATE TABLE t2 (id INT NOT NULL, PRIMARY KEY (id))')!
+	db.query('INSERT INTO t2 (id) VALUES (1)')!
+	db.query('CREATE VIEW v1 AS SELECT x FROM t1')!
+	db.close()
+
+	// A statement that uses only t2 does not read the view or the index of
+	// t1.
+	db = open(file_name)!
+	db.query('SELECT id FROM t2')!
+	mut storage := storage_of(db)
+	assert !storage.lazy.all_views
+	assert storage.lazy.views.len == 0
+	assert !storage.lazy.all_indexes
+	assert storage.lazy.indexes.len == 0
+
+	// The index of t1 is read when an INSERT must change it, so a SELECT that
+	// uses the index finds the row.
+	db.query('INSERT INTO t1 (id, x) VALUES (1, 10)')!
+	assert storage_of(db).lazy.indexes.len == 1
+	mut ids := []int{}
+	for row in db.query('SELECT id FROM t1 WHERE x = 10')! {
+		ids << row.get_int('ID')!
+	}
+	assert ids == [1]
+	for row in db.query('SELECT x FROM v1')! {
+		assert row.get_int('X')! == 10
+	}
+
+	// A view that a ROLLBACK removes is not found again.
+	db.query('START TRANSACTION')!
+	db.query('CREATE VIEW v2 AS SELECT id FROM t2')!
+	db.query('SELECT id FROM v2')!
+	db.query('ROLLBACK')!
+	if _ := db.query('SELECT id FROM v2') {
+		assert false
+	}
+	db.close()
+}

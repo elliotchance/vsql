@@ -73,7 +73,9 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 	}
 
 	catalog := conn.catalog_for(base_table.name)
-	for index in catalog.storage.table_indexes(base_table.id) {
+	// An index that vsql cannot read is not used (the statement then fails
+	// when it reads the table).
+	for index in catalog.storage.table_indexes(base_table.id) or { []Index{} } {
 		conditions := key_conditions_of(factors, base_table, table, index.columns.map(it.name),
 			value_tables, from_names, params, mut conn)
 		score := key_score(conditions)

@@ -70,7 +70,7 @@ fn (stmt ViewDefinition) create(mut conn Connection) ! {
 	// A view has the same names as tables.
 	//
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 4
-	if name.storage_id() in catalog.storage.tables || name.storage_id() in catalog.storage.views
+	if name.storage_id() in catalog.storage.tables || catalog.storage.is_view(name.storage_id())!
 		|| name.storage_id() in catalog.virtual_tables {
 		return sqlstate_42p07_table(name) // duplicate table
 	}
@@ -267,7 +267,12 @@ fn view_table(mut conn Connection, catalog_name string, view View) Table {
 fn (mut conn Connection) find_view(identifier Identifier) ?(View, string) {
 	name := conn.resolve_schema_identifier(identifier) or { return none }
 	catalog := conn.catalogs[name.catalog_name] or { return none }
-	view := catalog.storage.views[name.storage_id()] or { return none }
+	// A view that vsql cannot read is not found. The statement then fails when
+	// it reads the table of the same name.
+	view, found := catalog.storage.find_view(name.storage_id()) or { View{}, false }
+	if !found {
+		return none
+	}
 
 	return view, name.catalog_name
 }
@@ -426,7 +431,8 @@ fn (mut f Storage) create_view(name Identifier, view View) ! {
 	f.btree.add(new_page_object(view_object_key(view.name), f.transaction_id, 0, stored.bytes()))!
 
 	f.save_schema()
-	f.views[view.name.storage_id()] = stored
+	f.lazy.views[view.name.storage_id()] = stored
+	f.lazy.view_ids[view.name.storage_id()] = true
 	f.schema_changed()!
 }
 
@@ -439,25 +445,9 @@ fn (mut f Storage) delete_view(view View) ! {
 	f.btree.expire(view_object_key(view.name), view.tid, f.transaction_id)!
 
 	f.save_schema()
-	f.views.delete(view.name.storage_id())
+	f.lazy.views.delete(view.name.storage_id())
+	f.lazy.view_ids[view.name.storage_id()] = true
 	f.schema_changed()!
-}
-
-// load_views reads the views that are visible to the current transaction, see
-// load_schema.
-fn (mut f Storage) load_views() ! {
-	f.views = map[string]View{}
-	mut iter := f.btree.new_range_iterator('W'.bytes(), 'X'.bytes())
-	for {
-		object := iter.next() or { break }
-		if f.is_visible(object.tid, object.xid) {
-			view := new_view_from_bytes(object.value, object.tid)!
-			f.views[view.name.storage_id()] = view
-		}
-	}
-	if err := iter.err {
-		return err
-	}
 }
 
 // RecursiveViewHead is a CREATE RECURSIVE VIEW before its query, see

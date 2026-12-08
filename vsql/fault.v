@@ -28,6 +28,8 @@ module vsql
 //   transaction or for a commit (see isolation.v).
 // - isolation_start: the isolation block of an operation on the file does not
 //   start (see Storage.isolation_start).
+// - lazy_schema: vsql does not read a view or the indexes of a table when a
+//   statement first needs them (see LazySchema).
 // - lock: vsql does not lock the database file to write to it.
 // - lock_shared: vsql does not lock the database file to read it.
 // - open: vsql does not open the database file.
@@ -51,9 +53,10 @@ module vsql
 //   the commit.
 // - write_version: the file needs a newer version of vsql to change it.
 const fault_names = ['accept', 'checkpoint', 'constraint_index', 'create_file', 'empty_leaf',
-	'isolation_end', 'isolation_lock', 'isolation_start', 'lock', 'lock_shared', 'open', 'read_header',
-	'read_page', 'recover', 'remove_log', 'session_shared', 'wal_bad_header', 'wal_bad_magic',
-	'wal_corrupt_frame', 'wal_torn_frame', 'wal_unknown_frame', 'wal_write', 'write_version']
+	'isolation_end', 'isolation_lock', 'isolation_start', 'lazy_schema', 'lock', 'lock_shared',
+	'open', 'read_header', 'read_page', 'recover', 'remove_log', 'session_shared', 'wal_bad_header',
+	'wal_bad_magic', 'wal_corrupt_frame', 'wal_torn_frame', 'wal_unknown_frame', 'wal_write',
+	'write_version']
 
 struct FaultPoints {
 mut:

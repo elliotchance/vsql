@@ -93,7 +93,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		COMMIT_ACTION ${cd}
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for table in c.information_schema_tables(mut t.conn) {
+			for table in c.information_schema_tables(mut t.conn)! {
 				t.next_values(tables_view_row(c.catalog_name, table))
 			}
 			t.done()
@@ -147,7 +147,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		IS_UPDATABLE ${yn} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for table in c.information_schema_tables(mut t.conn) {
+			for table in c.information_schema_tables(mut t.conn)! {
 				for i, column in table.columns {
 					t.next_values(columns_view_row(c.catalog_name, table, i, column))
 				}
@@ -163,7 +163,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		CHECK_CLAUSE ${cd}
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for table in c.information_schema_tables(mut t.conn) {
+			for table in c.information_schema_tables(mut t.conn)! {
 				for row in check_constraints_view_rows(c.catalog_name, table) {
 					t.next_values(row)
 				}
@@ -187,7 +187,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		ENFORCED ${yn} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for table in c.information_schema_tables(mut t.conn) {
+			for table in c.information_schema_tables(mut t.conn)! {
 				for row in table_constraints_view_rows(c.catalog_name, table) {
 					t.next_values(row)
 				}
@@ -208,7 +208,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		POSITION_IN_UNIQUE_CONSTRAINT ${cn}
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for table in c.information_schema_tables(mut t.conn) {
+			for table in c.information_schema_tables(mut t.conn)! {
 				if table.is_virtual {
 					continue
 				}
@@ -250,7 +250,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		DELETE_RULE ${cd} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for table in c.information_schema_tables(mut t.conn) {
+			for table in c.information_schema_tables(mut t.conn)! {
 				for i, key in table.foreign_keys {
 					t.next_values(referential_constraints_view_row(c.catalog_name, table,
 						i, c.storage.table(key.referenced_table.storage_id())))
@@ -510,12 +510,12 @@ fn (mut catalog CatalogConnection) add_information_schema_table(create_table str
 // view is a virtual table (see view_table), the same as the views of the
 // INFORMATION_SCHEMA. conn is the connection that reads the
 // INFORMATION_SCHEMA.
-fn (catalog &CatalogConnection) information_schema_tables(mut conn Connection) []Table {
+fn (catalog &CatalogConnection) information_schema_tables(mut conn Connection) ![]Table {
 	mut tables := []Table{}
 	for _, table in catalog.storage.tables {
 		tables << table
 	}
-	for _, view in catalog.storage.views {
+	for _, view in catalog.storage.all_views()! {
 		tables << view_table(mut conn, catalog.catalog_name, view)
 	}
 	for _, virtual_table in catalog.virtual_tables {

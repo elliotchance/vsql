@@ -61,7 +61,7 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 		entity_name:     table.name.entity_name
 		sub_entity_name: name
 	}.storage_id()
-	dependents := conn.dependent_views(catalog, [], [column_id])
+	dependents := conn.dependent_views(catalog, [], [column_id])!
 	if dependents.len > 0 && d.behavior == 'RESTRICT' {
 		return sqlstate_2bp01('view ${Identifier{
 			...dependents[0].name
@@ -149,7 +149,7 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 
 	// The index of a UNIQUE constraint is dropped with the constraint.
 	mut indexes := []Index{}
-	for index in catalog.storage.table_indexes(table.id) {
+	for index in catalog.storage.table_indexes(table.id)! {
 		if index.columns.any(it.name == name) {
 			indexes << index
 		}

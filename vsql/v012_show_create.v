@@ -207,7 +207,8 @@ fn (stmt ShowCreateStatement) definition(mut conn Connection) !string {
 			return catalog.storage.sequence(name)!.str()
 		}
 		.view {
-			view := catalog.storage.views[id] or {
+			view, found := catalog.storage.find_view(id)!
+			if !found {
 				if id in catalog.storage.tables {
 					return sqlstate_42601('${name} is a table, not a view')
 				}
@@ -218,7 +219,7 @@ fn (stmt ShowCreateStatement) definition(mut conn Connection) !string {
 		}
 		else {
 			table := catalog.storage.tables[id] or {
-				if id in catalog.storage.views {
+				if catalog.storage.is_view(id)! {
 					return sqlstate_42601('${name} is a view, not a table')
 				}
 				return sqlstate_42p01('table', name.str()) // table does not exist
@@ -229,8 +230,8 @@ fn (stmt ShowCreateStatement) definition(mut conn Connection) !string {
 			// connection replaces the file lock of the first, and the first lock
 			// then stays locked until the process stops.
 			mut indexes := []Index{}
-			for _, index in catalog.storage.indexes {
-				if index.table_name.storage_id() == id && !table.is_constraint_index(index) {
+			for index in catalog.storage.table_indexes(table.id)! {
+				if !table.is_constraint_index(index) {
 					indexes << index
 				}
 			}

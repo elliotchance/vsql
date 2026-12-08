@@ -48,7 +48,7 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 		entity_name:     table.name.entity_name
 		sub_entity_name: name
 	}.storage_id()
-	views := conn.dependent_views(conn.catalog_for(table.name), [], [column_id])
+	views := conn.dependent_views(conn.catalog_for(table.name), [], [column_id])!
 	if views.len > 0 {
 		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)}, it is used by view ${Identifier{
 			...views[0].name

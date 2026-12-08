@@ -44,7 +44,7 @@ fn (stmt DropTableStatement) execute(mut conn Connection, _ map[string]Value, el
 	}
 	mut catalog := conn.catalog_for(table_name)
 	table := catalog.storage.table(table_name.storage_id())
-	dependents := conn.dependent_views(catalog, [table_name.storage_id()], [])
+	dependents := conn.dependent_views(catalog, [table_name.storage_id()], [])!
 	if stmt.behavior == 'RESTRICT'
 		&& (catalog.storage.referencing_tables(table).len > 0 || dependents.len > 0) {
 		return sqlstate_2bp01(table_name.str())

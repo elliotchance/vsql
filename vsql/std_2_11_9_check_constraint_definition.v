@@ -37,7 +37,7 @@ fn (e CheckConstraintDefinition) str() string {
 // - A parameter.
 // - An aggregate function.
 // - A subquery.
-// - A possible source of non-determinism (see Compiler.restricted), other than
+// - A possible source of non-determinism (see Clause.restriction), other than
 //   a retrospectively deterministic comparison (see compile_retrospective).
 //
 // The table does not have to exist, so the CREATE TABLE can check the
@@ -48,19 +48,17 @@ fn (e CheckConstraintDefinition) str() string {
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Syntax Rules, 1, 2 and 5
 fn (e CheckConstraintDefinition) compile(mut conn Connection, table Table, stored bool) !BoundExpr {
 	mut c := Compiler{
-		conn:                   conn
-		params:                 map[string]Value{}
-		tables:                 {
+		conn:              conn
+		params:            map[string]Value{}
+		tables:            {
 			table.name.id(): &Table{
 				...table
 			}
 		}
-		context:                table.name
-		next_value_not_allowed: 'a CHECK constraint'
-		restricted:             'a CHECK constraint'
-		retrospective:          true
-		check_column:           e.column_name
-		stored_definition:      stored
+		context:           table.name
+		clause:            .check_condition
+		check_column:      e.column_name
+		stored_definition: stored
 	}
 	return e.compile_with(mut c)
 }
@@ -76,7 +74,7 @@ fn (e CheckConstraintDefinition) columns(mut conn Connection, table Table) ![]st
 			}
 		}
 		context:           table.name
-		restricted:        'a CHECK constraint'
+		clause:            .check_constraint
 		stored_definition: true
 	}
 	e.compile_with(mut c)!
@@ -87,9 +85,7 @@ fn (e CheckConstraintDefinition) columns(mut conn Connection, table Table) ![]st
 fn (e CheckConstraintDefinition) compile_with(mut c Compiler) !BoundExpr {
 	compiled := e.search_condition.compile(mut c)!
 
-	if compiled.contains_agg {
-		return sqlstate_42601('an aggregate function cannot be used in a CHECK constraint')
-	}
+	check_no_aggregate(compiled.contains_agg, 'a CHECK constraint')!
 
 	if compiled.typ.typ != .is_boolean {
 		return sqlstate_42804('in CHECK constraint', 'BOOLEAN', compiled.typ.str())

@@ -26,7 +26,7 @@ fn (e BetweenPredicate) pstr(params map[string]Value) string {
 
 // compile_between compiles the predicate. "X BETWEEN Z AND Y" is the same as
 // "X >= Z AND X <= Y". Thus, if it is retrospective (see
-// Compiler.retrospective), Y can be the current date or timestamp. This is not
+// Clause.check_condition), Y can be the current date or timestamp. This is not
 // possible with NOT, with SYMMETRIC (which also has "X >= Y"), or when Y is a
 // row. X, Y and Z can also be rows of the same degree.
 //

@@ -16,8 +16,8 @@ fn (e NextValueExpression) pstr(_ map[string]Value) string {
 
 fn (e NextValueExpression) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
-	if c.distinct {
-		return sqlstate_42601('NEXT VALUE FOR cannot be used in SELECT DISTINCT')
+	if c.clause == .distinct_select_list {
+		return sqlstate_42601('NEXT VALUE FOR cannot be used in ${c.clause.next_value_place()}')
 	}
 
 	name := c.conn.resolve_catalog_identifier(e.name)!
@@ -29,8 +29,9 @@ fn (e NextValueExpression) compile(mut c Compiler) !BoundExpr {
 	// result.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
-	if c.next_value_not_allowed != '' {
-		return sqlstate_42601('NEXT VALUE FOR cannot be used in ${c.next_value_not_allowed}')
+	place := c.clause.next_value_place()
+	if place != '' {
+		return sqlstate_42601('NEXT VALUE FOR cannot be used in ${place}')
 	}
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
 	if c.conn.next_value_not_allowed != '' {

@@ -82,8 +82,7 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 
 	// The tables of the subquery. It is planned without the scopes of the
 	// queries that contain it, so that it cannot refer to them.
-	scopes := c.conn.subquery_scopes
-	c.conn.subquery_scopes = []
+	scopes := c.conn.keep_scopes(0)
 	defer {
 		c.conn.subquery_scopes = scopes
 	}

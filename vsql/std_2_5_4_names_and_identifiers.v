@@ -425,7 +425,7 @@ fn (e Identifier) compile(mut c Compiler) !BoundExpr {
 	// This is also true for a reference in an aggregate function.
 	//
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Conformance Rules, 25
-	if c.in_sort_key && e.custom_id == '' && c.grouping_columns != none {
+	if c.clause == .order_by && e.custom_id == '' && c.grouping_columns != none {
 		c.conn.flag('F868')
 	}
 
@@ -463,7 +463,7 @@ fn (e Identifier) compile(mut c Compiler) !BoundExpr {
 		// the grouping columns. ORDER BY is not included.
 		//
 		// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.ac
-		if is_column_reference && !c.in_sort_key && is_nondeterministic_type(compiled.typ)
+		if is_column_reference && c.clause != .order_by && is_nondeterministic_type(compiled.typ)
 			&& e.is_grouping_column(grouping_columns) {
 			c.conn.check_deterministic('GROUP BY of ${compiled.typ}')!
 		}
@@ -479,7 +479,7 @@ fn (e Identifier) compile(mut c Compiler) !BoundExpr {
 	if c.check_column != '' && e.custom_id == '' && e.sub_entity_name != c.check_column {
 		return sqlstate_42601('CHECK on column ${c.check_column} cannot use column ${e.sub_entity_name}')
 	}
-	if c.restricted != '' && e.custom_id == '' {
+	if c.clause.restriction() != '' && e.custom_id == '' {
 		c.check_columns[e.sub_entity_name] = true
 	}
 
@@ -542,16 +542,11 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 
 	// A column of a query that contains this subquery (an outer reference),
 	// unless it is a column of this query.
-	if c.conn.subquery_scopes.len > 0 && !e.is_column_of(c.conn, c.tables, c.context) {
-		for i := c.conn.subquery_scopes.len - 1; i >= 0; i-- {
-			scope := c.conn.subquery_scopes[i]
-			if e.is_column_of(c.conn, scope.tables, scope.context) {
-				if e.is_ambiguous_in(c.conn, scope.tables) {
-					return sqlstate_42702(e.sub_entity_name)
-				}
-				return e.compile_outer(mut c, i)
-			}
+	if i := c.outer_scope(e) {
+		if e.is_ambiguous_in(c.conn, c.conn.subquery_scopes[i].tables) {
+			return sqlstate_42702(e.sub_entity_name)
 		}
+		return e.compile_outer(mut c, i)
 	}
 
 	// A column must be in one of the tables in the FROM clause.
@@ -816,8 +811,7 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !BoundExpr {
 		tables:  scope.tables
 		context: scope.context
 	}
-	scopes := c.conn.subquery_scopes.clone()
-	c.conn.subquery_scopes = scopes[..i].clone()
+	scopes := c.conn.keep_scopes(i)
 	compiled := e.compile_column(mut outer) or {
 		c.conn.subquery_scopes = scopes
 		return err

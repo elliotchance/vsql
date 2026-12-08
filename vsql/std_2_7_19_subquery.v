@@ -61,6 +61,56 @@ mut:
 	varies bool
 }
 
+// The scope stack is Connection.subquery_scopes. It has the scope of each
+// query that contains the expression that vsql compiles or evaluates now. The
+// innermost query is last. A name that is not in the Compiler is in one of
+// these scopes (an outer reference). These functions change the stack:
+//
+// - enter_scope adds the scope of a subquery, and leave_scope removes it.
+// - keep_scopes hides the inner scopes, and returns the stack to put back.
+
+fn (mut conn Connection) enter_scope(scope SubqueryScope) {
+	conn.subquery_scopes << scope
+}
+
+fn (mut conn Connection) leave_scope() SubqueryScope {
+	return conn.subquery_scopes.pop()
+}
+
+// keep_scopes keeps only the first depth scopes. Then a column of a hidden
+// query is not an outer reference. It returns the stack before the change.
+fn (mut conn Connection) keep_scopes(depth int) []SubqueryScope {
+	previous := conn.subquery_scopes.clone()
+	conn.subquery_scopes = previous[..depth].clone()
+	return previous
+}
+
+// outer_scope is the index of the innermost scope that has the column e, when e
+// is not a column of the Compiler (see Identifier.compile_column).
+fn (c &Compiler) outer_scope(e Identifier) ?int {
+	if c.conn.subquery_scopes.len == 0 || e.is_column_of(c.conn, c.tables, c.context) {
+		return none
+	}
+	for i := c.conn.subquery_scopes.len - 1; i >= 0; i-- {
+		scope := c.conn.subquery_scopes[i]
+		if e.is_column_of(c.conn, scope.tables, scope.context) {
+			return i
+		}
+	}
+
+	return none
+}
+
+// column_tables are the tables of the query that has the column e. They are
+// the tables of the Compiler, or of an outer scope (see outer_scope).
+fn (c &Compiler) column_tables(e Identifier) map[string]&Table {
+	if i := c.outer_scope(e) {
+		return c.conn.subquery_scopes[i].tables.clone()
+	}
+
+	return c.tables.clone()
+}
+
 // SubqueryResult is the rows of a subquery that the statement evaluated. If
 // vsql must evaluate it each time, varies is set.
 struct SubqueryResult {
@@ -96,8 +146,9 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	// ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Conformance
 	// Rules, 1 (Feature F671)
 	// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 10.f
-	if c.restricted != '' {
-		return sqlstate_42601('a subquery cannot be used in ${c.restricted}')
+	restriction := c.clause.restriction()
+	if restriction != '' {
+		return sqlstate_42601('a subquery cannot be used in ${restriction}')
 	}
 
 	// This is also the <filter clause> of an aggregate function (see
@@ -127,15 +178,15 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	// An aggregate function of a query that contains this subquery is a value of
 	// that query's row (or group), see Compiler.aggregation_scope.
 	outer_aggregates := c.conn.subquery_scopes.map(it.aggregates.len)
-	c.conn.subquery_scopes << scope
+	c.conn.enter_scope(scope)
 	plan := create_query_expression_plan(*e.query, c.params, mut c.conn, Correlation{}) or {
-		c.conn.subquery_scopes.pop()
+		c.conn.leave_scope()
 		return err
 	}
 
 	// The aggregate functions of this query are calculated with its other
 	// aggregate functions (see GroupOperation).
-	planned := c.conn.subquery_scopes.pop()
+	planned := c.conn.leave_scope()
 	aggregates := planned.aggregates
 	c.aggregates << aggregates
 
@@ -193,12 +244,12 @@ fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 		}
 	}
 
-	conn.subquery_scopes << SubqueryScope{
+	conn.enter_scope(SubqueryScope{
 		...plan.scope
 		row: data
-	}
+	})
 	defer {
-		conn.subquery_scopes.pop()
+		conn.leave_scope()
 	}
 
 	mut p := plan.plan

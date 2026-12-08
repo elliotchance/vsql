@@ -179,10 +179,10 @@ fn new_distinct_operation(mut conn Connection, params map[string]Value, select_l
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 2
 	mut c := Compiler{
-		conn:     conn
-		params:   params
-		tables:   tables
-		distinct: true
+		conn:   conn
+		params: params
+		tables: tables
+		clause: .distinct_select_list
 	}
 	for i, expr in expr_operation.exprs {
 		compiled := expr.expr.compile(mut c)!

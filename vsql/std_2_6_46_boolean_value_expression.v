@@ -47,10 +47,9 @@ fn (e BooleanPredicand) compile(mut c Compiler) !BoundExpr {
 		NonparenthesizedValueExpressionPrimary {
 			// A predicate in it (such as in a CASE) cannot be retrospectively
 			// deterministic.
-			retrospective := c.retrospective
-			c.retrospective = false
+			clause := c.leave_check_condition()
 			defer {
-				c.retrospective = retrospective
+				c.clause = clause
 			}
 
 			return e.compile(mut c)!
@@ -235,10 +234,9 @@ fn (e BooleanTest) compile(mut c Compiler) !BoundExpr {
 	// non-determinism.
 	//
 	// ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7.e.ii
-	retrospective := c.retrospective
-	c.retrospective = retrospective && !e.is_negative()
+	clause := if e.is_negative() { c.leave_check_condition() } else { c.clause }
 	mut compiled := e.expr.compile(mut c)!
-	c.retrospective = retrospective
+	c.clause = clause
 	if e.value != none || e.inverse {
 		compiled = c.with_boolean_type(compiled)
 	}

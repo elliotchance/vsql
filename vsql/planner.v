@@ -317,14 +317,13 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	// ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 6
 	// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
 	mut c := Compiler{
-		conn:                   conn
-		params:                 params
-		tables:                 join_tables
-		next_value_not_allowed: 'a join condition'
+		conn:   conn
+		params: params
+		tables: join_tables
+		clause: .join_condition
 	}
-	if c.with_boolean_type(specification.compile(mut c)!).contains_agg {
-		return sqlstate_42601('an aggregate function cannot be used in a join condition')
-	}
+	check_no_aggregate(c.with_boolean_type(specification.compile(mut c)!).contains_agg,
+		'a join condition')!
 
 	left_names := before_right.filter(it !in before_left)
 	right_names := tables.keys().filter(it !in before_right)
@@ -610,7 +609,7 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 // - That does not compile with only this table in scope. It uses a different
 //   table of the join, or a column of an outer query.
 // - That has a subquery, a parameter or a possible source of non-determinism
-//   (see Compiler.restricted). Thus, the factor has the same value for a row
+//   (see Clause.restriction). Thus, the factor has the same value for a row
 //   before and after the join.
 // - That uses no column. It has the same value for each row.
 // - That a key of the table covers.
@@ -623,8 +622,7 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 	// Compiling a factor must not change the connection. A warning comes again
 	// when vsql compiles the whole WHERE clause.
 	warnings := conn.warnings.clone()
-	scopes := conn.subquery_scopes
-	conn.subquery_scopes = []
+	scopes := conn.keep_scopes(0)
 	defer {
 		conn.warnings = warnings
 		conn.subquery_scopes = scopes
@@ -647,11 +645,10 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 		}
 
 		mut c := Compiler{
-			conn:                   conn
-			params:                 params
-			tables:                 tables
-			restricted:             'a filter of a joined table'
-			next_value_not_allowed: 'WHERE'
+			conn:   conn
+			params: params
+			tables: tables
+			clause: .joined_filter
 		}
 		condition := BooleanValueExpression{
 			term: BooleanTerm{
@@ -1054,10 +1051,10 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Value, conn &Connection, tables map[string]&Table, covered []bool) ! {
 	if where := body.table_expression.where_clause {
 		mut c := Compiler{
-			conn:                   conn
-			params:                 params
-			tables:                 tables
-			next_value_not_allowed: 'WHERE'
+			conn:   conn
+			params: params
+			tables: tables
+			clause: .where_clause
 		}
 
 		// An aggregate function of an outer query (which is a value here) is
@@ -1066,9 +1063,7 @@ fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Valu
 		// ISO/IEC 9075-2:2023, 7.12, <where clause>, Syntax Rules, 1
 		// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
 		compiled := c.with_boolean_type(where.compile(mut c)!)
-		if compiled.contains_agg {
-			return sqlstate_42601('an aggregate function cannot be used in WHERE')
-		}
+		check_no_aggregate(compiled.contains_agg, 'WHERE')!
 
 		// The filter uses the condition that vsql compiled above, and does not
 		// compile it again, unless parts of it are covered.
@@ -1144,7 +1139,7 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 	//
 	// ISO/IEC 9075-2:2023, 7.14, <having clause>, Syntax Rules, 3
 	if having := having_clause {
-		c.next_value_not_allowed = 'HAVING'
+		c.clause = .having
 		compiled_having := c.with_boolean_type(having.compile(mut c)!)
 		has_set_function = has_set_function || compiled_having.contains_agg
 		if compiled_having.typ.typ != .is_boolean {
@@ -1341,11 +1336,10 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		// compiles them here to find errors (such as an ambiguous column) also
 		// when there are no rows.
 		mut c := Compiler{
-			conn:                   conn
-			params:                 params
-			tables:                 tables
-			next_value_not_allowed: 'ORDER BY'
-			in_sort_key:            true
+			conn:   conn
+			params: params
+			tables: tables
+			clause: .order_by
 		}
 		result_columns := if stmt.body is QuerySpecification {
 			new_expr_operation(mut conn, params, stmt.body.exprs, tables)!.columns()
@@ -1364,10 +1358,8 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 			// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
 			compiled := spec.expr.compile(mut c)!
 			check_ordering_operand(mut conn, compiled.typ, '${spec.expr.pstr(params)} in ORDER BY')!
-			if compiled.contains_agg
-				&& !(stmt.body is QuerySpecification && plan.operations.any(it is GroupOperation)) {
-				return sqlstate_42601('an aggregate function cannot be used in ORDER BY unless the query is grouped')
-			}
+			check_no_aggregate(compiled.contains_agg && !(stmt.body is QuerySpecification
+				&& plan.operations.any(it is GroupOperation)), 'ORDER BY unless the query is grouped')!
 
 			order << SortSpecification{
 				expr:        spec.expr

@@ -366,9 +366,7 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 	//
 	// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
 	compiled := element.compile(mut c)!
-	if compiled.contains_agg {
-		return sqlstate_42601('an aggregate function cannot be used in VALUES')
-	}
+	check_no_aggregate(compiled.contains_agg, 'VALUES')!
 
 	raw_value := compiled.eval(mut conn, Row{}, params)!
 

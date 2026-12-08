@@ -27,9 +27,7 @@ fn (e UpdateSource) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 
-	if compiled.contains_agg {
-		return sqlstate_42601('an aggregate function cannot be used in SET')
-	}
+	check_no_aggregate(compiled.contains_agg, 'SET')!
 
 	return compiled
 }

@@ -330,11 +330,11 @@ fn (mut p Parser) json_column_accessor(n int) !NonparenthesizedValueExpressionPr
 // is_column reports whether the column reference e is a column of the query, or
 // of a query that contains it (an outer reference).
 fn (c &Compiler) is_column(e Identifier) bool {
-	if e.is_column_of(c.conn, c.tables, c.context) {
+	if _ := c.outer_scope(e) {
 		return true
 	}
 
-	return c.conn.subquery_scopes.any(e.is_column_of(c.conn, it.tables, it.context))
+	return e.is_column_of(c.conn, c.tables, c.context)
 }
 
 // is_json_column reports whether the column reference e is a column (see

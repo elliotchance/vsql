@@ -44,8 +44,9 @@ fn (e DynamicParameterSpecification) pstr(params map[string]Value) string {
 fn (e DynamicParameterSpecification) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Syntax Rules, 1
 	// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 1
-	if c.restricted != '' {
-		return sqlstate_42601('parameter ${e.name} cannot be used in ${c.restricted}')
+	restriction := c.clause.restriction()
+	if restriction != '' {
+		return sqlstate_42601('parameter ${e.name} cannot be used in ${restriction}')
 	}
 
 	// While vsql prepares the statement, the type of the parameter comes from

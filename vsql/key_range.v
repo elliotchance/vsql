@@ -221,9 +221,8 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 
 	// Remove the scopes of the queries that contain this query. Then a column
 	// of a different query is an unknown column, not an outer reference.
-	subquery_scopes := conn.subquery_scopes
+	subquery_scopes := conn.keep_scopes(0)
 	subquery_tables := conn.subquery_tables.clone()
-	conn.subquery_scopes = []
 	defer {
 		conn.subquery_scopes = subquery_scopes
 		conn.subquery_tables = subquery_tables
@@ -233,16 +232,16 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 	// not, the compiler accepts the column, and looks for it in the row only
 	// when it evaluates the value.
 	mut c := Compiler{
-		conn:                   conn
-		params:                 params
-		tables:                 if value_tables.len > 0 {
+		conn:   conn
+		params: params
+		tables: if value_tables.len > 0 {
 			value_tables
 		} else {
 			{
 				'': &Table{}
 			}
 		}
-		next_value_not_allowed: 'WHERE'
+		clause: .where_clause
 	}
 	value := value_side.compile(mut c) or {
 		outer_key_value(value_side, from_names or { return none }, subquery_scopes,
@@ -280,13 +279,12 @@ fn outer_key_value(value_side RowValueConstructorPredicand, from_names []string,
 	}
 	conn.subquery_scopes = scopes
 	mut c := Compiler{
-		conn:                   conn
-		params:                 params
-		tables:                 {
+		conn:   conn
+		params: params
+		tables: {
 			'': &Table{}
 		}
-		next_value_not_allowed: 'WHERE'
-		restricted:             'a key condition'
+		clause: .key_condition
 	}
 	value := value_side.compile(mut c) or { return none }
 	for column in c.outer_columns {

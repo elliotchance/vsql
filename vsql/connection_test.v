@@ -508,3 +508,43 @@ fn test_open_during_statement() ! {
 	}
 	assert nums == [1]
 }
+
+// file_pager_of returns the pager of the only catalog of a connection.
+fn file_pager_of(db &Connection) voidptr {
+	for _, catalog in db.catalogs {
+		return voidptr(catalog.storage.file_pager)
+	}
+
+	return unsafe { nil }
+}
+
+fn test_page_cache_without_log() ! {
+	file_name := 'test_page_cache_without_log.vsql'
+	if os.exists(file_name) {
+		os.rm(file_name) or { return err }
+	}
+
+	mut db := open(file_name)!
+	db.query('CREATE TABLE t (id INT NOT NULL, PRIMARY KEY (id))')!
+	db.query('INSERT INTO t (id) VALUES (1)')!
+	db.close()
+
+	// The file has no log now, so the pager (and its cache) must last after
+	// each statement that only reads.
+	mut reader := open(file_name)!
+	mut writer := open(file_name)!
+	reader.query('SELECT id FROM t')!
+	pager := file_pager_of(reader)
+	reader.query('SELECT id FROM t')!
+	assert file_pager_of(reader) == pager
+
+	// A change by a different connection must not use the old cache.
+	writer.query('INSERT INTO t (id) VALUES (2)')!
+	mut ids := []int{}
+	for row in reader.query('SELECT id FROM t')! {
+		ids << row.get_int('ID')!
+	}
+	assert ids == [1, 2]
+	writer.close()
+	reader.close()
+}

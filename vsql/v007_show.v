@@ -147,6 +147,10 @@ fn (mut p Parser) show_statement() !Stmt {
 		p.pos++
 		return p.show_costs()
 	}
+	if p.pos < p.tokens.len && p.tokens[p.pos].is_word(p.text, 'OPTIMIZATIONS') {
+		p.pos++
+		return p.show_optimizations()
+	}
 	// The subcommand is a word in any case, such as "tables" for TABLES.
 	mut show := ShowQuery{}
 	for name, query in show_queries {
@@ -220,11 +224,26 @@ fn (mut p Parser) show_statement() !Stmt {
 // show_explain_query is the query of SHOW EXPLAIN (V015-01). It has the steps
 // of the plan of the statement before it, and what happened when they ran
 // (see LastExplain). It has no options.
-const show_explain_query = 'SELECT step, description, actual_rows, actual_loops, actual_time FROM vsql.last_explain ORDER BY step'
+const show_explain_query = 'SELECT step, description, optimizations, actual_rows, actual_loops, actual_time FROM vsql.last_explain ORDER BY step'
 
 fn (mut p Parser) show_explain() !Stmt {
 	p.flag(vsql_show_explain)
-	query := parse_tokens(tokenize(show_explain_query)!, show_explain_query)! as QueryExpression
+	return show_fixed_query(show_explain_query)
+}
+
+// show_optimizations_query is the query of SHOW OPTIMIZATIONS (V016-01). It has
+// the code and description of each query optimization (see
+// query_optimizations.v). It has no options.
+const show_optimizations_query = 'SELECT code, description FROM vsql.optimizations ORDER BY code'
+
+fn (mut p Parser) show_optimizations() !Stmt {
+	p.flag(vsql_show_optimizations)
+	return show_fixed_query(show_optimizations_query)
+}
+
+// show_fixed_query is the statement of a SHOW that is always the same query.
+fn show_fixed_query(text string) !Stmt {
+	query := parse_tokens(tokenize(text)!, text)! as QueryExpression
 
 	return QueryExpression{
 		...query

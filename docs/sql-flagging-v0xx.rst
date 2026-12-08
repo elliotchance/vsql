@@ -173,6 +173,12 @@ A statement that isn't in the standard, such as ``EXPLAIN``. See
    * - ``V015-01``
      - ``SHOW EXPLAIN`` (see :doc:`show-explain`).
 
+   * - ``V016``
+     - ``SHOW OPTIMIZATIONS``.
+
+   * - ``V016-01``
+     - ``SHOW OPTIMIZATIONS`` (see :doc:`show-optimizations`).
+
    * - ``V018``
      - ``SET COSTS``.
 
@@ -643,6 +649,24 @@ what happened when each step ran (see :doc:`show-explain`). It reads
       SHOW EXPLAIN;
 
    ``VSQL.LAST_EXPLAIN`` (V603-01) has the same steps.
+
+V016: SHOW OPTIMIZATIONS
+------------------------
+
+``SHOW OPTIMIZATIONS`` returns the code and description of each query
+optimization (see :doc:`show-optimizations`). It reads
+``VSQL.OPTIMIZATIONS``, but it's flagged only with V016.
+
+**Conformance Rules**
+
+1. Without Feature V016-01, "``SHOW OPTIMIZATIONS``", conforming SQL language
+   shall not contain ``SHOW OPTIMIZATIONS``.
+
+   .. code-block:: sql
+
+      SHOW OPTIMIZATIONS;
+
+   ``VSQL.OPTIMIZATIONS`` (V603-02) has the same rows.
 
 V018: SET COSTS
 ---------------

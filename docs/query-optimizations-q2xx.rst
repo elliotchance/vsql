@@ -1,0 +1,150 @@
+Q2XX: Access Paths
+==================
+
+.. contents::
+   :local:
+   :depth: 1
+
+The optimizations of how vsql reads the rows of a table. See
+:doc:`query-optimizations` for the codes, and for the tables of the examples.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Code
+     - Description
+
+   * - ``Q201``
+     - Primary key.
+
+   * - ``Q201-01``
+     - Read only the rows in a range of the ``PRIMARY KEY``.
+
+   * - ``Q202``
+     - Index.
+
+   * - ``Q202-01``
+     - Read only the rows in a range of an index.
+
+   * - ``Q203``
+     - Covered conditions.
+
+   * - ``Q203-01``
+     - A condition that the range of a key covers is not checked again.
+
+   * - ``Q204``
+     - Early stop of a scan.
+
+   * - ``Q204-01``
+     - ``FETCH FIRST`` stops the read of a table when it has its rows.
+
+Q201: Primary Key
+-----------------
+
+**Q201-01**: Read only the rows in a range of the ``PRIMARY KEY``.
+
+1. The ``WHERE`` clause compares a column of the ``PRIMARY KEY`` with a value
+   that's the same for each row, with ``=``, ``<``, ``<=``, ``>``, ``>=`` or
+   ``BETWEEN``. The value can be on either side. The comparisons are joined by
+   ``AND``. An ``OR`` can be true for any row, so it doesn't make a range.
+2. ``NOT BETWEEN`` isn't one range, and ``BETWEEN SYMMETRIC`` can have its
+   bounds either way around, so neither makes a range.
+3. With a ``PRIMARY KEY`` of more than one column, the columns compared with
+   ``=`` must be the first ones. Then the next column can have a range.
+4. The value can use literals, parameters, and the columns of a query that
+   contains it (in a subquery, an outer reference has one value each time that
+   the subquery runs).
+5. A value that the column can't hold exactly (such as ``1.5`` for an
+   ``INTEGER``), ``NULL``, or a value that fails (such as ``1 / 0``) isn't used
+   for the range. When there's more than one bound on the same side, the
+   tightest one is used.
+6. The ``WHERE`` clause is still applied to each row that's read, except for
+   the comparisons that the range covers (see Q203-01).
+7. In a join, the ``WHERE`` clause also makes a range of a table that's never
+   ``NULL``-extended: either side of an ``INNER JOIN``, the left side of a
+   ``LEFT JOIN`` and the right side of a ``RIGHT JOIN``. The condition of a join
+   makes a range of the other side (see :doc:`query-optimizations-q3xx`).
+8. The code is on the ``PK_RANGE`` step.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id = 2');
+   -- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 2 OPTIMIZATIONS: Q201-01, Q203-01
+   -- STEP: 2 DESCRIPTION: Calculate X from step 1 OPTIMIZATIONS: NULL
+
+Q202: Index
+-----------
+
+**Q202-01**: Read only the rows in a range of an index.
+
+1. An index (see :doc:`create-index`) makes a range in the same way as the
+   ``PRIMARY KEY`` (see Q201-01), for its columns. The rows are read in the
+   order of the index.
+2. When the ``PRIMARY KEY`` or more than one index can make a range, the one
+   with the most leading columns compared with ``=`` (and then a range of the
+   next column) is used. The ``PRIMARY KEY`` is used when they're the same,
+   then the index that's first by name.
+3. A ``NULL`` is never in a range.
+4. The code is on the ``INDEX_RANGE`` step. A read of all of an index (for its
+   order, see :doc:`query-optimizations-q4xx`) doesn't have this code.
+
+.. code-block:: sql
+
+   CREATE INDEX t_x ON t (x);
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 20');
+   -- STEP: 1 DESCRIPTION: Read T by index T_X where X = 20 OPTIMIZATIONS: Q202-01, Q203-01
+   -- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: NULL
+
+Q203: Covered Conditions
+------------------------
+
+**Q203-01**: A condition that the range of a key covers is not checked again.
+
+1. A condition is one of the parts of the ``WHERE`` clause that are joined by
+   ``AND``.
+2. The range of the ``PRIMARY KEY`` (Q201-01) or of an index (Q202-01) covers a
+   condition exactly when the condition is ``=``, ``>=``, ``<=`` or ``BETWEEN``
+   of an integer column (``SMALLINT``, ``INTEGER`` or ``BIGINT``) with an
+   integer value that the column can hold, that uses only literals and
+   parameters, and that the range uses.
+3. The ``WHERE`` clause doesn't check a covered condition for each row. When
+   each condition is covered, there's no ``FILTER`` step.
+4. Other conditions are still checked. A ``<`` or ``>``, and the values of the
+   other data types (such as approximate numbers), aren't always compared in
+   the same way as their keys.
+5. The code is on the ``PK_RANGE`` or ``INDEX_RANGE`` step.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id >= 2 AND id < 3');
+   -- STEP: 1 DESCRIPTION: Read T by its primary key where ID >= 2 AND ID < 3 OPTIMIZATIONS: Q201-01, Q203-01
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID < 3 OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL
+
+Q204: Early Stop of a Scan
+--------------------------
+
+**Q204-01**: ``FETCH FIRST`` stops the read of a table when it has its rows.
+
+1. The query reads all of a table (not a range of a key, a view or a derived
+   table), then has only a ``WHERE`` clause and the select list, then a
+   ``FETCH FIRST`` (with or without ``OFFSET``). There's no join, ``GROUP BY``,
+   ``DISTINCT`` or ``ORDER BY`` before the ``FETCH FIRST``.
+2. A ``FETCH FIRST`` with ``PERCENT`` or ``WITH TIES`` needs all of the rows, so
+   it can't stop the read.
+3. vsql reads 1024 rows at a time, and sends them through the ``WHERE`` clause
+   and the select list. It stops at the end of the batch that has the rows of
+   the ``OFFSET`` and the ``FETCH FIRST``. Thus, it can read more rows than it
+   needs, but not more than 1023 more.
+4. A count that isn't valid, or that's larger than the most rows that vsql can
+   have, reads all of the rows. The ``FETCH FIRST`` then raises the same
+   exception as without the optimization.
+5. The code is on the ``SCAN`` step.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE y <> ''a'' FETCH FIRST 2 ROWS ONLY');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: Q204-01
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y <> 'a' OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Keep FETCH FIRST 2 ROWS ONLY of step 2 OPTIMIZATIONS: NULL
+   -- STEP: 4 DESCRIPTION: Calculate ID from step 3 OPTIMIZATIONS: NULL

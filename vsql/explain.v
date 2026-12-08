@@ -33,6 +33,9 @@ mut:
 	// estimate is the rows that the planner expects the step to give, each
 	// time that it runs (see estimate_step).
 	estimate StepEstimate
+	// optimizations are the codes of the query optimizations of the step (see
+	// query_optimizations.v).
+	optimizations []string
 	// stats are what happened when the step ran.
 	stats StepStats
 }
@@ -255,8 +258,24 @@ fn (p Plan) add_steps(mut steps []PlanStep) int {
 	}
 
 	mut last := 0
-	for operation in p.operations {
-		for mut step in operation_steps(operation, last, named, steps.len + 1) {
+	for i, operation in p.operations {
+		codes := p.optimizations[i] or { []string{} }
+		mut operation_steps := operation_steps(operation, last, named, steps.len + 1)
+		// Only the last step of a hash join stops early. The hash table has all
+		// of the rows of the other side.
+		if i == 0 && p.stops_early() {
+			operation_steps[operation_steps.len - 1].optimizations << if operation is JoinOperation {
+				optimization_join_stops_early
+			} else {
+				optimization_scan_stops_early
+			}
+		}
+		for mut step in operation_steps {
+			for code in codes {
+				if code !in step.optimizations {
+					step.optimizations << code
+				}
+			}
 			step.step = steps.len + 1
 			step.estimate = estimate_step(operation, step, steps)
 			steps << step
@@ -284,26 +303,29 @@ fn operation_steps(operation PlanOperation, input int, named map[string]int, nex
 			join_type := operation.join_type.str()
 			return [
 				PlanStep{
-					operator:    'HASH_BUILD'
-					input_1:     inner
-					predicate:   keys
-					blocking:    true
-					description: 'Build a hash table of step ${inner} by ${keys}'
-					stats:       operation.build_stats
+					operator:      'HASH_BUILD'
+					input_1:       inner
+					predicate:     keys
+					blocking:      true
+					description:   'Build a hash table of step ${inner} by ${keys}'
+					optimizations: [optimization_hash_join]
+					stats:         operation.build_stats
 				},
 				PlanStep{
-					operator:    'HASH_JOIN'
-					input_1:     outer
-					input_2:     next
-					join_type:   join_type
-					predicate:   predicate
-					description: '${join_type} join step ${outer} to the hash table of step ${next}: ${predicate}'
-					stats:       operation.stats
+					operator:      'HASH_JOIN'
+					input_1:       outer
+					input_2:       next
+					join_type:     join_type
+					predicate:     predicate
+					description:   '${join_type} join step ${outer} to the hash table of step ${next}: ${predicate}'
+					optimizations: [optimization_hash_join]
+					stats:         operation.stats
 				},
 			]
 		}
 	}
 	mut step := operation_step(operation, input, named)
+	step.optimizations = operation_optimizations(operation)
 	step.stats = *operation.step_stats()
 	return [step]
 }
@@ -530,6 +552,7 @@ const explain_columns = [
 	explain_column('BLOCKING', .is_boolean),
 	explain_column('DESCRIPTION', .is_varchar),
 	explain_column('ESTIMATED_ROWS', .is_bigint),
+	explain_column('OPTIMIZATIONS', .is_varchar),
 	explain_column('ACTUAL_ROWS', .is_bigint),
 	explain_column('ACTUAL_LOOPS', .is_bigint),
 	explain_column('ACTUAL_TIME', .is_double_precision),
@@ -800,6 +823,7 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 			'BLOCKING':       new_boolean_value(step.blocking)
 			'DESCRIPTION':    new_varchar_value(step.description)
 			'ESTIMATED_ROWS': step.estimate.value()
+			'OPTIMIZATIONS':  optional_varchar(step_optimizations(step, plan.kept))
 			'ACTUAL_ROWS':    actual_rows
 			'ACTUAL_LOOPS':   actual_loops
 			'ACTUAL_TIME':    actual_time
@@ -817,6 +841,19 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 	}
 
 	return rows
+}
+
+// step_optimizations are the codes of the optimizations of step, sorted and
+// separated by ", " (see query_optimizations.v). A step of a plan that vsql
+// kept (see Plan.kept) also has the code of a kept plan.
+fn step_optimizations(step PlanStep, kept bool) string {
+	mut codes := step.optimizations.clone()
+	if kept {
+		codes << optimization_kept_plan
+	}
+	codes.sort()
+
+	return codes.join(', ')
 }
 
 fn optional_step(step int) Value {

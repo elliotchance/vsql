@@ -58,6 +58,10 @@ meaning, so programs can read them:
 - ``ESTIMATED_ROWS BIGINT``: the number of rows that the step is expected to
   give each time that it runs, from the statistics of the tables (see
   `Estimated Rows`_). It's ``NULL`` without statistics.
+- ``OPTIMIZATIONS VARCHAR``: the codes of the query optimizations of the step,
+  sorted and separated by ``,`` (such as ``Q201-01, Q203-01``), or ``NULL``
+  when it has none. Each code always means the same optimization (see
+  :doc:`query-optimizations`).
 - ``ACTUAL_ROWS BIGINT``, ``ACTUAL_LOOPS BIGINT``, ``ACTUAL_TIME DOUBLE
   PRECISION`` and the ``BIGINT`` columns of the work of the step
   (``ACTUAL_ROWS_READ`` to ``ACTUAL_ALLOCATED_BYTES``) and ``ACTUAL_COST DOUBLE
@@ -432,6 +436,7 @@ See Also
 
 - :doc:`create-index`
 - :doc:`delete`
+- :doc:`query-optimizations`
 - :doc:`select`
 - :doc:`update`
 - :doc:`values`

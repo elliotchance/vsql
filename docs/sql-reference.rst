@@ -54,6 +54,7 @@ The statements that are only used in an SQL-client module, such as
    show-create.rst
    show-explain.rst
    show-functions.rst
+   show-optimizations.rst
    show-schemas.rst
    show-sequences.rst
    show-storage.rst

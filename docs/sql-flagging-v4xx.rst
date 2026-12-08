@@ -152,6 +152,18 @@ the language is flagged.
    * - ``V403-17``
      - ``LGAMMA``.
 
+   * - ``V403-18``
+     - ``INTEGER_TO_BASE``.
+
+   * - ``V403-19``
+     - ``BASE_TO_INTEGER``.
+
+   * - ``V403-20``
+     - ``INTEGER_TO_HEX``.
+
+   * - ``V403-21``
+     - ``HEX_TO_INTEGER``.
+
    * - ``V403-22``
      - ``TRIM_SCALE``.
 
@@ -865,21 +877,49 @@ the standard, but only for exact numbers with a scale of 0.
 
        VALUES LGAMMA(5);
 
-18. Without Feature V403-22, "``TRIM_SCALE``", conforming SQL language shall
+18. Without Feature V403-18, "``INTEGER_TO_BASE``", conforming SQL language
+    shall not contain a ``<routine invocation>`` of ``INTEGER_TO_BASE``.
+
+    .. code-block:: sql
+
+       VALUES INTEGER_TO_BASE(255, 2);
+
+19. Without Feature V403-19, "``BASE_TO_INTEGER``", conforming SQL language
+    shall not contain a ``<routine invocation>`` of ``BASE_TO_INTEGER``.
+
+    .. code-block:: sql
+
+       VALUES BASE_TO_INTEGER('11111111', 2);
+
+20. Without Feature V403-20, "``INTEGER_TO_HEX``", conforming SQL language shall
+    not contain a ``<routine invocation>`` of ``INTEGER_TO_HEX``.
+
+    .. code-block:: sql
+
+       VALUES INTEGER_TO_HEX(255);
+
+21. Without Feature V403-21, "``HEX_TO_INTEGER``", conforming SQL language shall
+    not contain a ``<routine invocation>`` of ``HEX_TO_INTEGER``.
+
+    .. code-block:: sql
+
+       VALUES HEX_TO_INTEGER('FF');
+
+22. Without Feature V403-22, "``TRIM_SCALE``", conforming SQL language shall
     not contain a ``<routine invocation>`` of ``TRIM_SCALE``.
 
     .. code-block:: sql
 
        VALUES TRIM_SCALE(2.500);
 
-19. Without Feature V403-23, "``MIN_SCALE``", conforming SQL language shall not
+23. Without Feature V403-23, "``MIN_SCALE``", conforming SQL language shall not
     contain a ``<routine invocation>`` of ``MIN_SCALE``.
 
     .. code-block:: sql
 
        VALUES MIN_SCALE(2.500);
 
-20. Without Feature V403-24, "``RANDOM`` with a minimum and maximum",
+24. Without Feature V403-24, "``RANDOM`` with a minimum and maximum",
     conforming SQL language shall not contain a ``<routine invocation>`` of
     ``RANDOM`` with two arguments. It isn't flagged with V403-06.
 
@@ -887,7 +927,7 @@ the standard, but only for exact numbers with a scale of 0.
 
        VALUES RANDOM(1, 6);
 
-21. Without Feature V403-25, "``RANDOM_NORMAL``", conforming SQL language shall
+25. Without Feature V403-25, "``RANDOM_NORMAL``", conforming SQL language shall
     not contain a ``<routine invocation>`` of ``RANDOM_NORMAL``, with zero, one
     or two arguments.
 
@@ -895,28 +935,28 @@ the standard, but only for exact numbers with a scale of 0.
 
        VALUES RANDOM_NORMAL(100, 15);
 
-22. Without Feature V403-26, "``RANDOM_BINARY``", conforming SQL language shall
+26. Without Feature V403-26, "``RANDOM_BINARY``", conforming SQL language shall
     not contain a ``<routine invocation>`` of ``RANDOM_BINARY``.
 
     .. code-block:: sql
 
        VALUES RANDOM_BINARY(16);
 
-23. Without Feature V403-27, "``ASINH``", conforming SQL language shall not
+27. Without Feature V403-27, "``ASINH``", conforming SQL language shall not
     contain a ``<routine invocation>`` of ``ASINH``.
 
     .. code-block:: sql
 
        VALUES ASINH(1);
 
-24. Without Feature V403-28, "``ACOSH``", conforming SQL language shall not
+28. Without Feature V403-28, "``ACOSH``", conforming SQL language shall not
     contain a ``<routine invocation>`` of ``ACOSH``.
 
     .. code-block:: sql
 
        VALUES ACOSH(2);
 
-25. Without Feature V403-29, "``ATANH``", conforming SQL language shall not
+29. Without Feature V403-29, "``ATANH``", conforming SQL language shall not
     contain a ``<routine invocation>`` of ``ATANH``.
 
     .. code-block:: sql

@@ -45,6 +45,7 @@ The functions are in these categories:
    functions-exponent-and-logarithm.rst
    functions-file.rst
    functions-json.rst
+   functions-number-base.rst
    functions-random.rst
    functions-rounding.rst
    functions-sequences.rst

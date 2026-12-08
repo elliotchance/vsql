@@ -60,6 +60,21 @@ fn register_string_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'LENGTH', [blob], false, func_octet_length, integer, false, true, [
 		vsql_length,
 	], [], false})!
+	// UCASE and LCASE (V404-22 and V404-23) are other names for UPPER and
+	// LOWER. They have the declared type of their operand, like UPPER and LOWER
+	// (see fold_result).
+	conn.register_func(Func{'UCASE', [clob], false, func_upper, clob, false, true, [
+		vsql_ucase,
+	], [], false})!
+	conn.register_func(Func{'UCASE', [varchar], false, func_upper, varchar, false, true, [
+		vsql_ucase,
+	], [], false})!
+	conn.register_func(Func{'LCASE', [clob], false, func_lower, clob, false, true, [
+		vsql_lcase,
+	], [], false})!
+	conn.register_func(Func{'LCASE', [varchar], false, func_lower, varchar, false, true, [
+		vsql_lcase,
+	], [], false})!
 	// REVERSE (V404-11) has the type of its argument (see
 	// RoutineInvocation.compile).
 	conn.register_func(Func{'REVERSE', [varchar], false, func_reverse, varchar, false, true, [
@@ -412,6 +427,7 @@ const string_arg_names = {
 	'CHR':         ['CODE_POINT']
 	'ENDS_WITH':   ['STRING', 'SUFFIX']
 	'INITCAP':     ['STRING']
+	'LCASE':       ['STRING']
 	'LEFT':        ['STRING', 'N']
 	'LENGTH':      ['STRING']
 	'QUOTE_IDENT': ['NAME']
@@ -422,5 +438,6 @@ const string_arg_names = {
 	'SPLIT_PART':  ['STRING', 'DELIMITER', 'N']
 	'STARTS_WITH': ['STRING', 'PREFIX']
 	'TRANSLATE':   ['STRING', 'FROM', 'TO']
+	'UCASE':       ['STRING']
 	'UNICODE':     ['STRING']
 }

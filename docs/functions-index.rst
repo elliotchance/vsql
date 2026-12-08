@@ -305,6 +305,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`LAST_DAY <functions-date-and-time:LAST_DAY>`
      - Last day of the month of a date
      - Date and Time
+   * - :alias:`LCASE <functions-string:LCASE>`
+     - Same as ``LOWER``
+     - String
    * - :ref:`LCM <functions-arithmetic:LCM>`
      - Least common multiple
      - Arithmetic
@@ -566,6 +569,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`TRUNC <functions-rounding:TRUNC>`
      - Truncate towards zero
      - Rounding
+   * - :alias:`UCASE <functions-string:UCASE>`
+     - Same as ``UPPER``
+     - String
    * - :ref:`UNICODE <functions-string:UNICODE>`
      - Unicode code point of a character
      - String

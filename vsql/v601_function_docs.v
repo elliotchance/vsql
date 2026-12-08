@@ -1369,6 +1369,13 @@ zone, the same as a ``CAST`` to ``DATE``. A NULL source is NULL.
 :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
+		name:              'LCASE'
+		category:          'String'
+		short_description: 'Same as ``LOWER``'
+		long_description:  '``LCASE`` is another name for ``LOWER``, see ``LOWER``. It is a vsql extension
+flagged by ``V404-23`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
 		name:              'LCM'
 		category:          'Arithmetic'
 		short_description: 'Least common multiple'
@@ -2714,6 +2721,13 @@ than 34 significant digits is rounded to 34, like a ``CAST`` to a
 of the result is the same as ``ROUND``, but without the extra digit.
 
 ``TRUNC`` is a vsql extension flagged by ``V403-03`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'UCASE'
+		category:          'String'
+		short_description: 'Same as ``UPPER``'
+		long_description:  '``UCASE`` is another name for ``UPPER``, see ``UPPER``. It is a vsql extension
+flagged by ``V404-22`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'UNICODE'

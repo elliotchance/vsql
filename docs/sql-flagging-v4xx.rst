@@ -233,6 +233,12 @@ the language is flagged.
    * - ``V404-18``
      - ``TRANSLATE`` with three arguments.
 
+   * - ``V404-22``
+     - ``UCASE``.
+
+   * - ``V404-23``
+     - ``LCASE``.
+
    * - ``V405``
      - Aggregate functions (see :doc:`functions-aggregate`).
 

@@ -1742,9 +1742,9 @@ Converts a string to lower case.
 .. code-block:: sql
 
   -- LCASE(str)
-  VALUES LOWER(/*str*/);
+  VALUES LCASE(/*str*/);
   -- LCASE('MySQL')
-  VALUES LOWER('MySQL');
+  VALUES LCASE('MySQL');
   -- COL1: mysql
 
 LEFT
@@ -2242,9 +2242,9 @@ Converts a string to upper case.
 .. code-block:: sql
 
   -- UCASE(str)
-  VALUES UPPER(/*str*/);
+  VALUES UCASE(/*str*/);
   -- UCASE('Hej')
-  VALUES UPPER('Hej');
+  VALUES UCASE('Hej');
   -- COL1: HEJ
 
 UNHEX

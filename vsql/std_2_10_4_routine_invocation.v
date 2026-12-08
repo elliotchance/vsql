@@ -212,10 +212,11 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	compiled_args := args
 
 	// UPPER and LOWER have the declared type of their operand (see fold_result).
-	// So does INITCAP (V404-04).
+	// So do INITCAP (V404-04), UCASE (V404-22) and LCASE (V404-23).
 	//
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 9
-	is_fold := func_name in ['UPPER', 'LOWER', 'INITCAP'] && arg_types[0].typ.is_string()
+	is_fold := func_name in ['UPPER', 'LOWER', 'INITCAP', 'UCASE', 'LCASE']
+		&& arg_types[0].typ.is_string()
 	// SPLIT_PART (V404-07) is a CHARACTER VARYING with the length of the string,
 	// like SUBSTRING, and CHR (V404-05) is a CHARACTER VARYING(1). REVERSE
 	// (V404-11) has the same type as its argument, which is always the same

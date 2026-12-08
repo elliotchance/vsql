@@ -549,6 +549,32 @@ case mappings, so it can also be truncated with a ``01004`` warning.
   - PostgreSQL and Oracle: ``INITCAP``.
   - MySQL, SQLite and SQL Server: no equivalent.
 
+LCASE
+^^^^^
+
+.. code-block:: sql
+
+   LCASE(CHARACTER VARYING) CHARACTER VARYING
+   LCASE(CHARACTER LARGE OBJECT) CHARACTER LARGE OBJECT
+
+``LCASE`` is another name for ``LOWER``, see ``LOWER``. It is a vsql extension
+flagged by ``V404-23`` (see :doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES LCASE('Hello');
+  -- COL1: hello
+
+**Compatibility**
+
+- **SQL standard:** not standard, use ``LOWER``.
+- **Other databases:**
+
+  - MySQL and MariaDB: ``LCASE``.
+  - Other databases: ``LOWER``.
+
 LEFT
 ^^^^
 
@@ -1676,6 +1702,32 @@ provided. The result is a ``BINARY VARYING`` with the maximum length of
   - SQL Server: ``TRIM(characters FROM string)``, ``LTRIM`` and ``RTRIM``.
   - Oracle: ``TRIM``, which only allows one character like the standard, and
     ``LTRIM`` and ``RTRIM`` with any number of characters.
+
+UCASE
+^^^^^
+
+.. code-block:: sql
+
+   UCASE(CHARACTER VARYING) CHARACTER VARYING
+   UCASE(CHARACTER LARGE OBJECT) CHARACTER LARGE OBJECT
+
+``UCASE`` is another name for ``UPPER``, see ``UPPER``. It is a vsql extension
+flagged by ``V404-22`` (see :doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES UCASE('Hello');
+  -- COL1: HELLO
+
+**Compatibility**
+
+- **SQL standard:** not standard, use ``UPPER``.
+- **Other databases:**
+
+  - MySQL and MariaDB: ``UCASE``.
+  - Other databases: ``UPPER``.
 
 UNICODE
 ^^^^^^^

@@ -495,7 +495,7 @@ VALUES POSITION('bar' IN 'foobarbar');
 
 -- # LCASE
 -- # LCASE('MySQL')
-VALUES LOWER('MySQL');
+VALUES LCASE('MySQL');
 -- COL1: mysql
 
 -- # LEFT
@@ -661,7 +661,7 @@ VALUES TRIM(LEADING 'x' FROM 'xxxbarxxx');
 
 -- # UCASE
 -- # UCASE('Hej')
-VALUES UPPER('Hej');
+VALUES UCASE('Hej');
 -- COL1: HEJ
 
 -- # UPPER

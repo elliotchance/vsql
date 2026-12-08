@@ -20,6 +20,11 @@ pub:
 	elapsed_parse time.Duration
 	// elapsed_exec is how long it took to execute the statement.
 	elapsed_exec time.Duration
+	// elapsed_lock is how long the statement waited for locks, such as for
+	// the transaction of a different connection to end. It is part of the
+	// time of the statement, but not always part of elapsed_exec. It is 0 for
+	// a statement that a different statement runs.
+	elapsed_lock time.Duration
 	// msg is the status of a statement that does not return rows, such as
 	// "CREATE TABLE 1" or "INSERT 3". It is empty for a query, and a statement
 	// with a msg has no columns or rows.

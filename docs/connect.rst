@@ -50,12 +50,12 @@ Examples
 
    $ vsql cli main.vsql
    vsql> CONNECT TO 'archive.vsql' AS 'archive';
-   CONNECT (12 ms)
+   CONNECT (0.012s)
 
    vsql> SELECT * FROM orders;
 
    vsql> SET CONNECTION DEFAULT;
-   SET CONNECTION (0 ms)
+   SET CONNECTION (0s)
 
 See Also
 --------

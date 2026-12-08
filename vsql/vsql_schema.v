@@ -180,6 +180,9 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		ACTUAL_HASH_PROBES BIGINT,
 		ACTUAL_ALLOCATED_BYTES BIGINT,
 		ACTUAL_COST DOUBLE PRECISION,
+		STATEMENT_TIME DOUBLE PRECISION,
+		PLAN_TIME DOUBLE PRECISION,
+		LOCK_WAIT_TIME DOUBLE PRECISION,
 		ERROR_CODE ${information_schema_character_data},
 		ERROR_MESSAGE ${information_schema_character_data}
 	)', vsql_last_explain, fn (mut t VirtualTable) ! {

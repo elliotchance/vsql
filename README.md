@@ -16,17 +16,17 @@ your browser. It's a single binary written in pure V, with nothing else to insta
 ```text
 $ vsql cli shop.vsql
 vsql> CREATE TABLE products (name VARCHAR(50), price NUMERIC(10, 2));
-CREATE TABLE 1 (0 ms)
+CREATE TABLE 1 (0s)
 
 vsql> INSERT INTO products (name, price) VALUES ('Coffee', 4.50), ('Bagel', 2.25);
-INSERT 2 (1 ms)
+INSERT 2 (0.001s)
 
 vsql> SELECT * FROM products ORDER BY name;
 NAME   | PRICE
 -------+------
 Bagel  |  2.25
 Coffee |  4.50
-2 rows (1 ms)
+2 rows (0.001s)
 ```
 
 Why vsql?

@@ -258,6 +258,9 @@ mut:
 	// which VSQL.LAST_EXPLAIN shows while the statement runs.
 	last_explain  ?LastExplain
 	shown_explain ?LastExplain
+	// statement_clock times the outermost statement (see StatementClock). It
+	// is none between statements.
+	statement_clock ?StatementClock
 	// step is the step of a plan that vsql adds work to (see StepWork). It is
 	// idle_step when no step runs. pages_read, rows_read and allocated_bytes
 	// are the totals of the storage and V the last time that vsql added them
@@ -759,7 +762,7 @@ fn (mut conn CatalogConnection) recover_log() ! {
 // not on the disk. If the process stops before vsql removes the log, the next
 // connection copies it again, which does not change the file.
 fn (mut conn CatalogConnection) remove_log() ! {
-	conn.options.mutex.@lock()
+	conn.lock_mutex()
 	defer {
 		conn.options.mutex.unlock()
 	}
@@ -786,7 +789,7 @@ fn (mut conn CatalogConnection) remove_log() ! {
 
 // replay_log copies the log into the database file, see recover_log.
 fn (mut conn CatalogConnection) replay_log() ! {
-	conn.options.mutex.@lock()
+	conn.lock_mutex()
 	defer {
 		conn.options.mutex.unlock()
 	}
@@ -807,11 +810,13 @@ fn (mut conn CatalogConnection) replay_log() ! {
 fn (mut conn CatalogConnection) lock_file(exclusive bool) ! {
 	for {
 		conn.storage.open_file(conn.path)!
+		start := time.sys_mono_now()
 		if exclusive {
 			flock_lock_exclusive(mut conn.storage.data_lock, conn.storage.file, conn.path)!
 		} else {
 			flock_lock_shared(mut conn.storage.data_lock, conn.storage.file, conn.path)!
 		}
+		conn.storage.lock_wait_ns += time.sys_mono_now() - start
 		conn.storage.file_locks++
 
 		$if !windows {
@@ -826,6 +831,22 @@ fn (mut conn CatalogConnection) lock_file(exclusive bool) ! {
 	}
 
 	conn.storage.log.sync()
+}
+
+// lock_mutex locks the mutex of the file for a change (see
+// ConnectionOptions.mutex). It adds the time that it waited to
+// Storage.lock_wait_ns.
+fn (mut conn CatalogConnection) lock_mutex() {
+	start := time.sys_mono_now()
+	conn.options.mutex.@lock()
+	conn.storage.lock_wait_ns += time.sys_mono_now() - start
+}
+
+// rlock_mutex is lock_mutex for a read.
+fn (mut conn CatalogConnection) rlock_mutex() {
+	start := time.sys_mono_now()
+	conn.options.mutex.@rlock()
+	conn.storage.lock_wait_ns += time.sys_mono_now() - start
 }
 
 // unlock_file unlocks the database file, which stays open.
@@ -863,7 +884,7 @@ fn (mut conn CatalogConnection) open_read_connection() ! {
 		return
 	}
 
-	conn.options.mutex.@rlock()
+	conn.rlock_mutex()
 
 	conn.lock_file(false) or {
 		conn.options.mutex.runlock()
@@ -928,7 +949,7 @@ fn (mut conn CatalogConnection) open_write_connection() ! {
 		conn.storage.statement_deferral = true
 	}
 
-	conn.options.mutex.@lock()
+	conn.lock_mutex()
 
 	conn.lock_file(true) or {
 		conn.options.mutex.unlock()

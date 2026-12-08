@@ -46,7 +46,7 @@ statement that changes the file fails with a ``25006`` error:
    X
    -
    1
-   1 row (1 ms)
+   1 row (0.001s)
 
    vsql> INSERT INTO t (x) VALUES (2);
    Error 25006: read-only sql transaction: database needs file format 65535 to be changed, but this version of vsql only supports up to 5
@@ -97,10 +97,10 @@ changed the database:
 
    $ vsql cli db.vsql
    vsql> START TRANSACTION;
-   START TRANSACTION (1 ms)
+   START TRANSACTION (0.001s)
 
    vsql> INSERT INTO t (x) VALUES (2);
-   INSERT 1 (0 ms)
+   INSERT 1 (0s)
 
 Another ``vsql cli`` can still query the committed rows straight away, but a
 statement that changes the database waits, and fails after 5 seconds if the
@@ -113,7 +113,7 @@ first transaction is still active:
    X
    -
    1
-   1 row (1 ms)
+   1 row (0.001s)
 
    vsql> INSERT INTO t (x) VALUES (3);
    Error 40001: serialization failure: timed out after 5.000s waiting for another connection to finish its transaction

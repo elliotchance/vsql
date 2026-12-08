@@ -814,6 +814,57 @@ fn test_isolation_waits() ! {
 	quick.query('COMMIT')!
 }
 
+// A statement that waits for the transaction of a different connection has
+// the time that it waited in Result.elapsed_lock and in VSQL.LAST_EXPLAIN.
+fn test_lock_wait_time() ! {
+	dir := os.join_path(os.temp_dir(), 'vsql-sql-test-lock-wait-time-${os.getpid()}')
+	os.rmdir_all(dir) or {}
+	os.mkdir_all(dir)!
+	defer {
+		os.rmdir_all(dir) or {}
+	}
+	path := os.join_path(dir, 'test.vsql')
+	options := isolation_test_options(5 * time.second)
+
+	mut db := open_database(path, options)!
+	defer {
+		db.close()
+	}
+	db.query('CREATE TABLE t (x INT)')!
+	db.query('INSERT INTO t (x) VALUES (1)')!
+
+	// A lock that no other connection has is quick to get, but the time to
+	// get it is not always 0.
+	assert db.query('UPDATE t SET x = 2')!.elapsed_lock < 20 * time.millisecond
+	assert db.query('SELECT DISTINCT lock_wait_time FROM vsql.last_explain')!.rows[0].get_f64('LOCK_WAIT_TIME')! < 0.02
+
+	db.query('START TRANSACTION')!
+	db.query('UPDATE t SET x = 3')!
+
+	// The other connection waits until this transaction ends. The thread
+	// sends to ready before it starts the statement, so the wait is almost
+	// all of the sleep.
+	ready := chan bool{cap: 1}
+	waiter := spawn fn [path, options, ready] () !(time.Duration, f64, f64) {
+		mut other := open_database(path, options)!
+		defer {
+			other.close()
+		}
+		ready <- true
+		result := other.query('UPDATE t SET x = 4')!
+		row := other.query('SELECT DISTINCT statement_time, lock_wait_time FROM vsql.last_explain')!.rows[0]
+		return result.elapsed_lock, row.get_f64('STATEMENT_TIME')!, row.get_f64('LOCK_WAIT_TIME')!
+	}()
+	_ := <-ready
+	time.sleep(100 * time.millisecond)
+	db.query('COMMIT')!
+	elapsed_lock, statement_time, lock_wait_time := waiter.wait()!
+	assert elapsed_lock >= 20 * time.millisecond
+	assert lock_wait_time >= 0.02
+	assert statement_time >= lock_wait_time
+	assert db.query('SELECT x FROM t')!.rows[0].get_int('X')! == 4
+}
+
 // A SERIALIZABLE transaction keeps its pages in memory only while it has an
 // exclusive deferral lock (see Storage.prepare_commit). A statement on a
 // different connection that changes the database has a shared deferral lock.

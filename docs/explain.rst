@@ -63,6 +63,9 @@ meaning, so programs can read them:
   (``ACTUAL_ROWS_READ`` to ``ACTUAL_ALLOCATED_BYTES``) and ``ACTUAL_COST DOUBLE
   PRECISION``: what happened when the step ran (see `After a Statement Runs`_).
   They're always ``NULL`` in ``EXPLAIN()``, because it doesn't run the statement.
+- ``STATEMENT_TIME DOUBLE PRECISION``, ``PLAN_TIME DOUBLE PRECISION``
+  and ``LOCK_WAIT_TIME DOUBLE PRECISION``: the times of the statement (see
+  `After a Statement Runs`_). They're always ``NULL`` in ``EXPLAIN()``.
 - ``ERROR_CODE VARCHAR`` and ``ERROR_MESSAGE VARCHAR``: the error of the
   statement (see `After a Statement Runs`_). They're always ``NULL`` in
   ``EXPLAIN()``.
@@ -381,6 +384,29 @@ select list for each of the 3 rows that are left.
    -- STEP: 2 OPERATOR: PK_RANGE ACTUAL_ROWS: 3 ACTUAL_LOOPS: 4
    -- STEP: 3 OPERATOR: INDEX_NL_JOIN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
    -- STEP: 4 OPERATOR: PROJECT ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1
+
+The times of all of the statement are the same in every row. They're in
+seconds:
+
+- ``STATEMENT_TIME`` is the time of the statement, from when it started
+  until it ended. It doesn't include the time to parse it.
+- ``LOCK_WAIT_TIME`` is the time that the statement waited for locks. For
+  example, a statement waits for the ``SERIALIZABLE`` transaction of a
+  different connection to end (see :doc:`transactions`), or for a different
+  connection to finish its change of the file.
+- ``PLAN_TIME`` is the time from the start of the statement until it
+  planned its query, without the time that it waited for locks. That includes
+  the time to read the schema and to compile the expressions.
+
+The time that's left (``STATEMENT_TIME`` minus ``PLAN_TIME`` and
+``LOCK_WAIT_TIME``) is the time of the steps, and of the commit of the
+statement.
+
+.. code-block:: sql
+
+   SELECT DISTINCT statement_time >= plan_time + lock_wait_time AS ok
+   FROM vsql.last_explain;
+   -- OK: TRUE
 
 When the statement fails, ``ERROR_CODE`` and ``ERROR_MESSAGE`` are the
 SQLSTATE and the message of the error that it returned, in every row.

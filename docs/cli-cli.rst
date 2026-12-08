@@ -9,18 +9,32 @@ right-aligned. Type ``exit`` (or press ctrl+d) to leave:
 
    $ vsql cli test.vsql
    vsql> CREATE TABLE foo (a INT);
-   CREATE TABLE 1 (0 ms)
+   CREATE TABLE 1 (0s)
 
    vsql> INSERT INTO foo (a) VALUES (1234);
-   INSERT 1 (1 ms)
+   INSERT 1 (0.001s)
 
    vsql> SELECT * FROM foo;
       A
    ----
    1234
-   1 row (0 ms)
+   1 row (0s)
 
    vsql> exit
+
+The time after each result is how long the statement took, in seconds (with
+no more than 3 decimal places). When the statement waited for a lock for at
+least 0.01 seconds (such as for the SQL-transaction of a different connection
+to end), the time is split into the time that it waited and the time of the
+rest of the statement (execution). The parts add up to the total:
+
+.. code-block:: text
+
+   vsql> UPDATE foo SET a = 2;
+   UPDATE 1 (8.25s = 0.15s execution + 8.1s lock wait)
+
+``VSQL.LAST_EXPLAIN`` shows more of the time of the last statement (see
+:doc:`explain`).
 
 A value with newlines is shown on more than one line. A divider separates
 that row from the rows next to it, so it reads as one row:
@@ -34,7 +48,7 @@ that row from the rows next to it, so it reads as one row:
       | line
    ---+----------
     2 | two lines
-   2 rows (0 ms)
+   2 rows (0s)
 
 A table that is wider than the terminal is shown in numbered bands of columns.
 The column names have one line for each band, and each row has the same
@@ -55,7 +69,7 @@ another way to show a wide table:
    --+------------------------------------
    1 |  2 | Toast
    2 | Sliced and toasted to order |  3.50
-   2 rows (0 ms)
+   2 rows (0s)
 
 Without a file (``vsql cli``), or with ``:memory:`` as the file name, the
 database is in memory (see :doc:`in-memory-database`).
@@ -69,12 +83,12 @@ input. Only the results are printed (not the version or a prompt):
    COL1
    ----
       1
-   1 row (0 ms)
+   1 row (0s)
 
    COL1
    ----
    a
-   1 row (0 ms)
+   1 row (0s)
 
 - Like ``psql -c``, the last statement doesn't need a semicolon.
 - ``-execute`` can be given more than once, and they're run in order.
@@ -165,10 +179,10 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
    $ vsql cli -autocommit=false test.vsql
    vsql> INSERT INTO foo (a)
       ->   VALUES (5678);
-   INSERT 1 (1 ms)
+   INSERT 1 (0.001s)
 
    vsql> COMMIT;
-   COMMIT (0 ms)
+   COMMIT (0s)
 
 ``-format`` changes how the rows of a result are shown:
 
@@ -194,7 +208,7 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
    ------+-------
    NAME  | Coffee
    PRICE | 4.50
-   2 rows (0 ms)
+   2 rows (0s)
 
 The JSON values are the same as ``vsql out`` (see :doc:`cli-out`): integers are
 numbers, booleans are ``true`` or ``false``, ``NULL`` and ``UNKNOWN`` are
@@ -212,12 +226,12 @@ numbers, booleans are ``true`` or ``false``, ``NULL`` and ``UNKNOWN`` are
        "A": 5678
      }
    ]
-   2 rows (0 ms)
+   2 rows (0s)
 
    $ vsql cli -format compactjson test.vsql
    vsql> SELECT * FROM foo;
    [{"A":1234},{"A":5678}]
-   2 rows (0 ms)
+   2 rows (0s)
 
 ``-no-column-names`` leaves out the column names. For a ``table``, that's the
 first two lines. For ``vertical``, each line is only the value. For ``csv``,
@@ -230,12 +244,12 @@ each row is an array of its values instead of an object:
    vsql> SELECT * FROM foo;
    1234|a
    5678|b
-   2 rows (0 ms)
+   2 rows (0s)
 
    $ vsql cli -format compactjson -no-column-names test.vsql
    vsql> SELECT * FROM foo;
    [[1234,"a"],[5678,"b"]]
-   2 rows (0 ms)
+   2 rows (0s)
 
 ``-null`` changes how a ``NULL`` is shown in a ``table``, ``vertical``,
 ``csv``, ``tsv`` or ``sqlite``, which is ``NULL`` by default. In JSON it's

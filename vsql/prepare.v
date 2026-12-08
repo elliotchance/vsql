@@ -107,6 +107,7 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 		// A statement that failed can leave a step that it ran.
 		c.step = &c.idle_step
 	}
+	started_clock := outermost && c.start_statement_clock()
 	defer {
 		if outermost {
 			c.shown_explain = none
@@ -126,11 +127,15 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 				c.last_explain = last
 			}
 		}
+		c.end_statement_clock(started_clock)
 		return err
 	}
 	c.end_diagnostics(result.row_count(), none)
 
-	return result
+	return Result{
+		...result
+		elapsed_lock: c.end_statement_clock(started_clock)
+	}
 }
 
 // query_frame runs the statement in a frame of the lifetime when it can (see

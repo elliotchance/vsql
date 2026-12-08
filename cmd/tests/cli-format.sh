@@ -67,7 +67,7 @@ grep -Fx -- '22.5 | a' $TXT_FILE
 # two rows (also under the column names), and none at the start or end. A CR LF
 # is one newline, and a newline at the end does not make an empty line.
 multiline() {
-  $VSQL cli -execute "SELECT TRIM(TRAILING ' ' FROM name) AS name, id FROM (VALUES (U&'a\\000Ab', 1), ('c', 2), (U&'d\\000D\\000Ae\\000A', 3), (U&'f\\000Ag', 4), ('h', 5)) AS t (name, id)" "$@" | grep -v ' ms)$' | sed '/^$/d' > $TXT_FILE
+  $VSQL cli -execute "SELECT TRIM(TRAILING ' ' FROM name) AS name, id FROM (VALUES (U&'a\\000Ab', 1), ('c', 2), (U&'d\\000D\\000Ae\\000A', 3), (U&'f\\000Ag', 4), ('h', 5)) AS t (name, id)" "$@" | grep -vE '\([0-9.]+s( = .*)?\)$' | sed '/^$/d' > $TXT_FILE
   cat $TXT_FILE
 }
 multiline

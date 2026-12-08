@@ -431,7 +431,9 @@ ifeq ($(OS),Windows_NT)
 CLI_TEST_ENV = TMPDIR="$$(cygpath -m "$${TMPDIR:-/tmp}")"
 endif
 
+# cli-test runs the V tests in cmd/vsql-cli/ and then each test in cmd/tests/.
 cli-test: $(VSQL_BIN)
+	$(V) $(V3_OPTIONS) $(BUILD_OPTIONS) test cmd/vsql-cli/
 	for f in `ls cmd/tests/*.sh`; do \
 		echo $$f; $(CLI_TEST_ENV) VSQL=$(VSQL_BIN) ./$$f || exit 1; \
 	done

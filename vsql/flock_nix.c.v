@@ -118,6 +118,9 @@ mut:
 	// queue is the lock that connections hold one at a time, to wait for this
 	// lock (see acquire).
 	queue &IsolationLock = unsafe { nil }
+	// wait_ns is the total time that acquire waited for this lock, in
+	// nanoseconds (see Connection.lock_wait_ns).
+	wait_ns u64
 }
 
 // try_lock gets the lock. The connection must not hold the lock yet. It

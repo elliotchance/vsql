@@ -1664,7 +1664,8 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 // or a FETCH FIRST.
 fn used_columns(table TableOperation, operations []PlanOperation) ![]bool {
 	if !operations.any(it is ExprOperation) || operations.any(it !is WhereOperation
-		&& it !is ExprOperation && it !is OrderOperation && it !is LimitOperation) {
+		&& it !is ExprOperation && it !is OrderOperation && it !is LimitOperation
+		&& it !is GroupOperation) {
 		return []
 	}
 
@@ -1710,6 +1711,26 @@ fn used_columns(table TableOperation, operations []PlanOperation) ![]bool {
 				operation.result_columns)!
 		} else if operation is LimitOperation {
 			compile_sort_keys(conn, operation.order, operation.params, operation.tables,
+				operation.result_columns)!
+		} else if operation is GroupOperation {
+			// The columns of a group are its grouping columns, and the arguments
+			// of its aggregate functions (in the select list, HAVING and ORDER
+			// BY).
+			mut c := Compiler{
+				conn:   conn
+				params: operation.params
+				tables: operation.tables
+			}
+			for column in operation.group_exprs {
+				column.compile(mut c)!
+			}
+			for expr in operation.select_exprs {
+				expr.expr.compile(mut c)!
+			}
+			if having := operation.having {
+				having.compile(mut c)!
+			}
+			compile_sort_keys(conn, operation.sort_keys, operation.params, operation.tables,
 				operation.result_columns)!
 		}
 	}

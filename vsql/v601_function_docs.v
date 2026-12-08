@@ -532,6 +532,29 @@ The type of the result, and the arguments it accepts, are the same as
 :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
+		name:              'CONVERT_UNIT'
+		category:          'Unit'
+		short_description: 'Convert a value between units of measure'
+		long_description:  "Converts ``x`` from ``from_unit`` to ``to_unit``, such as kilometers to miles.
+The units are the unit identifiers of Unicode CLDR, such as ``kilometer``,
+``mile-per-hour`` and ``fahrenheit`` (see the list of units above). The case of
+a unit isn't important, so ``'Kilometer'`` is the same as ``'kilometer'``.
+
+``x`` can be any number, and the result is always a ``DOUBLE PRECISION``. It's
+``NULL`` if any argument is ``NULL``. A temperature also has an offset, so 100
+``celsius`` is 212 ``fahrenheit``.
+
+These are a ``22023`` error (invalid parameter value):
+
+- A unit that isn't known, such as ``'km'`` or ``'kilometre'``.
+- Units of different quantities, such as ``'meter'`` and ``'second'``.
+
+A result that is too large for a ``DOUBLE PRECISION`` is a ``22003`` error.
+
+``CONVERT_UNIT`` is a vsql extension flagged by ``V418-01`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'CORR'
 		category:          'Statistical'
 		short_description: 'Correlation coefficient'

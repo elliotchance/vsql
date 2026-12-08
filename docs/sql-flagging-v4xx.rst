@@ -550,6 +550,12 @@ the language is flagged.
    * - ``V417-05``
      - ``IS_IPV6``.
 
+   * - ``V418``
+     - Unit functions (see :doc:`functions-units`).
+
+   * - ``V418-01``
+     - ``CONVERT_UNIT``.
+
 Most of these functions are routines of the ``VSQL`` schema. vsql flags a call
 of one when it finds the function that the call uses (the "Catalog Lookup"
 extent of checking, see :doc:`sql-flagging`). Thus, a column with the same name
@@ -1921,3 +1927,18 @@ binary string, and test if an address is in a CIDR range (see
    .. code-block:: sql
 
       VALUES IS_IPV6('2001:db8::1');
+
+V418: Unit Functions
+--------------------
+
+The functions that convert a value from one unit of measure to another (see
+:doc:`functions-units`).
+
+**Conformance Rules**
+
+1. Without Feature V418-01, "``CONVERT_UNIT``", conforming SQL language shall
+   not contain a ``<routine invocation>`` of ``CONVERT_UNIT``.
+
+   .. code-block:: sql
+
+      VALUES CONVERT_UNIT(10, 'kilometer', 'mile');

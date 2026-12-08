@@ -563,7 +563,9 @@ that isn't a Unicode code point (see :doc:`functions-encoding`), field 0 of
 ``SPLIT_PART`` (see :doc:`functions-string`) or ``QUOTE_IDENT`` of an empty
 string (see :doc:`functions-quoting-and-escaping`). It's also a path of a file
 function that contains ``..``, or that is a directory when it must be a file
-(or the other way around, see :doc:`functions-file`).
+(or the other way around, see :doc:`functions-file`). Or it's a unit of
+``CONVERT_UNIT`` that isn't known, or two units of different quantities (see
+:doc:`functions-units`).
 
 **Examples**
 

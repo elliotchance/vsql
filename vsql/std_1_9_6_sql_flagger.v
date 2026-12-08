@@ -380,6 +380,9 @@ import arrays
 // - V417-04: IS_IPV4.
 // - V417-05: IS_IPV6.
 //
+// V418: Unit functions.
+// - V418-01: CONVERT_UNIT.
+//
 // V501: PostgreSQL session information functions.
 // - V501-01: current_database().
 // - V501-02: version().
@@ -671,6 +674,7 @@ const vsql_binary_to_ip = 'V417-02'
 const vsql_ip_in_range = 'V417-03'
 const vsql_is_ipv4 = 'V417-04'
 const vsql_is_ipv6 = 'V417-05'
+const vsql_convert_unit = 'V418-01'
 // vsql_diagnostics_items are the items of DIAGNOSTICS. Their features start at
 // V415-05, in this order: the statement information items of Table 37, and
 // then the condition information items of Table 38.

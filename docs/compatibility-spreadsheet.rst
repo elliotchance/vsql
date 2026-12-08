@@ -1654,13 +1654,22 @@ gives ``3+-4i``, which the spreadsheet would write as ``3-4i``.
 CONVERT
 ^^^^^^^
 
-❌ vsql has no equivalent yet.
-
-.. code-block:: text
-
-  =CONVERT(number, from_unit, to_unit)
+✅ vsql's ``CONVERT_UNIT`` does the same thing (see :doc:`functions-units`).
 
 Converts a measurement from one unit to another, such as miles to kilometers.
+
+.. code-block:: sql
+
+  -- =CONVERT(number, from_unit, to_unit)
+  VALUES CONVERT_UNIT(/*number*/, /*from_unit*/, /*to_unit*/);
+  -- =CONVERT(1, "mi", "km")
+  VALUES CONVERT_UNIT(1, 'mile', 'kilometer');
+  -- COL1: 1.609344e0
+
+The names of the units are different. vsql uses the unit identifiers of
+Unicode CLDR, such as ``mile`` for ``"mi"``, ``celsius`` for ``"C"`` and
+``square-meter`` for ``"m2"``. A prefix is a word, such as ``kilometer`` for
+``"km"``.
 
 DEC2BIN
 ^^^^^^^

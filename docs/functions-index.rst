@@ -332,6 +332,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`LGAMMA <functions-error-and-gamma:LGAMMA>`
      - Natural logarithm of the gamma function
      - Error and Gamma
+   * - :ref:`LIKE_ESCAPE <functions-string:LIKE_ESCAPE>`
+     - Escape the special characters of a LIKE pattern
+     - String
    * - :ref:`LISTAGG <functions-aggregate:LISTAGG>`
      - Join the group's strings into one
      - Aggregate
@@ -521,6 +524,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`SIGN <functions-arithmetic:SIGN>`
      - Sign of a number: -1, 0 or 1
      - Arithmetic
+   * - :ref:`SIMILAR_ESCAPE <functions-string:SIMILAR_ESCAPE>`
+     - Escape the special characters of a SIMILAR TO pattern
+     - String
    * - :ref:`SIN <functions-trigonometric:SIN>`
      - Sine
      - Trigonometric

@@ -137,6 +137,18 @@ fn register_string_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'QUOTE_IDENT', [varchar], false, func_quote_ident, varchar, false, true, [
 		vsql_quote_ident,
 	], [], false})!
+	// LIKE_ESCAPE and SIMILAR_ESCAPE (V404-24 and V404-25) escape the special
+	// characters of a LIKE or SIMILAR TO pattern. The escape character is
+	// optional. The result can be two times longer than the string. Thus, it
+	// is a CHARACTER VARYING without a maximum length, like REPLACE.
+	for name, f in {
+		'LIKE_ESCAPE':    func_like_escape
+		'SIMILAR_ESCAPE': func_similar_escape
+	} {
+		features := [if name == 'LIKE_ESCAPE' { vsql_like_escape } else { vsql_similar_escape }]
+		conn.register_func(Func{name, [varchar], false, f, varchar, false, true, features, [], false})!
+		conn.register_func(Func{name, [varchar, varchar], false, f, varchar, false, true, features, [], false})!
+	}
 	// TRANSLATE (V404-18) is a CHARACTER VARYING with the length of the string,
 	// because it can only remove characters (see RoutineInvocation.compile).
 	// TRANSLATE is a reserved word, so the parser parses it.
@@ -242,6 +254,55 @@ fn func_translate(_ FunctionContext, args []Value) !Value {
 		} else {
 			result << r
 		}
+	}
+
+	return new_varchar_value(result.string())
+}
+
+// like_special_characters are the characters that LIKE_ESCAPE escapes. It
+// also escapes the escape character.
+//
+// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 3.b.i.2
+const like_special_characters = [`%`, `_`]
+
+// similar_special_characters are the characters that SIMILAR_ESCAPE escapes.
+// It also escapes the escape character. An escape character before a different
+// character is an invalid regular expression (2201B).
+//
+// ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Syntax Rules, 6
+const similar_special_characters = [`%`, `_`, `|`, `*`, `+`, `?`, `{`, `(`, `)`, `[`, `]`, `^`,
+	`-`]
+
+// LIKE_ESCAPE(CHARACTER VARYING [, CHARACTER VARYING]) CHARACTER VARYING
+//
+// The string with an escape character before each "%", "_" and escape
+// character. Thus, a LIKE pattern with the same ESCAPE matches only the string
+// itself. The default escape character is a backslash.
+fn func_like_escape(_ FunctionContext, args []Value) !Value {
+	return escape_pattern(args, like_special_characters)
+}
+
+// SIMILAR_ESCAPE(CHARACTER VARYING [, CHARACTER VARYING]) CHARACTER VARYING
+//
+// The string with an escape character before each special character of a
+// SIMILAR TO pattern, and before each escape character. See func_like_escape.
+fn func_similar_escape(_ FunctionContext, args []Value) !Value {
+	return escape_pattern(args, similar_special_characters)
+}
+
+// escape_pattern puts the escape character before each special character and
+// each escape character of the string. One pass does all of the characters.
+// Thus, the result is the same as when vsql escapes the escape character
+// first. The escape character must be exactly one character, as for the ESCAPE
+// of LIKE (22019).
+fn escape_pattern(args []Value, special []rune) !Value {
+	escape := if args.len == 2 { escape_character(args[1])! } else { `\\` }
+	mut result := []rune{}
+	for r in args[0].string_value().runes() {
+		if r == escape || r in special {
+			result << escape
+		}
+		result << r
 	}
 
 	return new_varchar_value(result.string())
@@ -409,18 +470,20 @@ fn func_split_part(_ FunctionContext, args []Value) !Value {
 // string_arg_names are the names of the parameters of the functions in this
 // file (see builtin_arg_names).
 const string_arg_names = {
-	'CHR':         ['CODE_POINT']
-	'ENDS_WITH':   ['STRING', 'SUFFIX']
-	'INITCAP':     ['STRING']
-	'LEFT':        ['STRING', 'N']
-	'LENGTH':      ['STRING']
-	'QUOTE_IDENT': ['NAME']
-	'REPEAT':      ['STRING', 'N']
-	'REPLACE':     ['STRING', 'TARGET', 'REPLACEMENT']
-	'REVERSE':     ['STRING']
-	'RIGHT':       ['STRING', 'N']
-	'SPLIT_PART':  ['STRING', 'DELIMITER', 'N']
-	'STARTS_WITH': ['STRING', 'PREFIX']
-	'TRANSLATE':   ['STRING', 'FROM', 'TO']
-	'UNICODE':     ['STRING']
+	'CHR':            ['CODE_POINT']
+	'ENDS_WITH':      ['STRING', 'SUFFIX']
+	'INITCAP':        ['STRING']
+	'LEFT':           ['STRING', 'N']
+	'LENGTH':         ['STRING']
+	'LIKE_ESCAPE':    ['STRING', 'ESCAPE_CHARACTER']
+	'QUOTE_IDENT':    ['NAME']
+	'REPEAT':         ['STRING', 'N']
+	'REPLACE':        ['STRING', 'TARGET', 'REPLACEMENT']
+	'REVERSE':        ['STRING']
+	'RIGHT':          ['STRING', 'N']
+	'SIMILAR_ESCAPE': ['STRING', 'ESCAPE_CHARACTER']
+	'SPLIT_PART':     ['STRING', 'DELIMITER', 'N']
+	'STARTS_WITH':    ['STRING', 'PREFIX']
+	'TRANSLATE':      ['STRING', 'FROM', 'TO']
+	'UNICODE':        ['STRING']
 }

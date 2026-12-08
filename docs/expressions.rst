@@ -321,6 +321,11 @@ character followed by ``%``, ``_`` or the escape character itself matches that
 character literally. Any other use of the escape character in ``Y`` is a ``22025``
 invalid escape sequence error.
 
+A pattern that's made from a column or a parameter needs its ``%``, ``_`` and
+escape characters to be escaped, so that they match only themselves.
+:ref:`LIKE_ESCAPE <functions-string:LIKE_ESCAPE>` does that, such as
+``name LIKE LIKE_ESCAPE(prefix) || '%' ESCAPE '\'``.
+
 *Examples*
 
 .. code-block:: sql
@@ -587,6 +592,12 @@ other use of the escape character is an invalid regular expression (``2201B``),
 unless the escape character is itself a special character, in which case it's a
 ``2200C`` invalid use of escape character error. With ``ESCAPE ':'``, a pattern
 that has a class such as ``[:ALPHA:]`` is a ``2200B`` escape character conflict.
+
+A pattern that's made from a column or a parameter needs its special characters
+and escape characters to be escaped. Otherwise, a value such as ``C++`` is an
+invalid regular expression (``2201B``), and a ``%`` matches too much.
+:ref:`SIMILAR_ESCAPE <functions-string:SIMILAR_ESCAPE>` does that, such as
+``name SIMILAR TO '%(' || SIMILAR_ESCAPE(word) || ')%' ESCAPE '\'``.
 
 *Examples*
 

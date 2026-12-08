@@ -245,6 +245,12 @@ the language is flagged.
    * - ``V404-18``
      - ``TRANSLATE`` with three arguments.
 
+   * - ``V404-24``
+     - ``LIKE_ESCAPE``.
+
+   * - ``V404-25``
+     - ``SIMILAR_ESCAPE``.
+
    * - ``V405``
      - Aggregate functions (see :doc:`functions-aggregate`).
 
@@ -1114,6 +1120,20 @@ such as ``LEFT JOIN``, isn't flagged.
     .. code-block:: sql
 
        VALUES TRANSLATE('abc', 'ab', 'xy');
+
+24. Without Feature V404-24, "``LIKE_ESCAPE``", conforming SQL language shall
+    not contain a ``<routine invocation>`` of ``LIKE_ESCAPE``.
+
+    .. code-block:: sql
+
+       VALUES LIKE_ESCAPE('100%');
+
+25. Without Feature V404-25, "``SIMILAR_ESCAPE``", conforming SQL language shall
+    not contain a ``<routine invocation>`` of ``SIMILAR_ESCAPE``.
+
+    .. code-block:: sql
+
+       VALUES SIMILAR_ESCAPE('C++');
 
 V405: Aggregate Functions
 -------------------------

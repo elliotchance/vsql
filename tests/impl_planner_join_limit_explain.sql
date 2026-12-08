@@ -1,8 +1,3 @@
--- # A FETCH FIRST after a join stops the join when it has its rows (see
--- # JoinOperation.execute_limited). The join joins one row of t1 (4 rows) at a
--- # time to the rows of t2 (3 rows), so the ACTUAL_ROWS of the join are the
--- # rows that it made before it stopped.
-
 /* setup */
 CREATE TABLE t1 (a INT);
 CREATE TABLE t2 (b INT, c INT);

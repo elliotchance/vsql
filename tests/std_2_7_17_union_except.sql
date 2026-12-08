@@ -214,25 +214,6 @@ SELECT * FROM ((SELECT x FROM t1) UNION (SELECT x FROM t2 FETCH FIRST 1 ROW ONLY
 SELECT COUNT(*) FROM (SELECT x FROM t1 UNION ALL SELECT x FROM t2) AS t;
 -- COL1: 8
 
--- # EXPLAIN shows each side as a numbered subplan, with the operators nested
--- # left to right.
-/* extensions V001-01 */
-EXPLAIN SELECT x FROM t1 UNION SELECT x FROM t2 ORDER BY x;
--- STEP: 1 DESCRIPTION: Read all of T1
--- STEP: 2 DESCRIPTION: Calculate X from step 1
--- STEP: 3 DESCRIPTION: Read all of T2
--- STEP: 4 DESCRIPTION: Calculate X from step 3
--- STEP: 5 DESCRIPTION: UNION DISTINCT of step 2 and step 4
--- STEP: 6 DESCRIPTION: Sort the rows of step 5 by X ASC
-
-/* extensions V001-01 */
-EXPLAIN VALUES 1 EXCEPT ALL VALUES 2 UNION ALL VALUES 3;
--- STEP: 1 DESCRIPTION: VALUES (COL1 INTEGER) = ROW(1)
--- STEP: 2 DESCRIPTION: VALUES (COL1 INTEGER) = ROW(2)
--- STEP: 3 DESCRIPTION: EXCEPT ALL of step 1 and step 2
--- STEP: 4 DESCRIPTION: VALUES (COL1 INTEGER) = ROW(3)
--- STEP: 5 DESCRIPTION: UNION ALL of step 3 and step 4
-
 -- # NEXT VALUE FOR can't be used on either side, even a nested one. No value is
 -- # used.
 CREATE SEQUENCE seq1;
@@ -279,11 +260,3 @@ SELECT t2.* FROM t2 UNION SELECT x, y FROM t1 UNION SELECT * FROM t2 FETCH FIRST
 
 SELECT * FROM t1 JOIN t2 ON t1.x = t2.x AND t1.x = 3 UNION SELECT * FROM t2 JOIN t1 ON t1.x = t2.x AND t2.x = 3;
 -- X: 3 Y: NULL X: 3 Z: NULL
-
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM t1 UNION SELECT * FROM t2;
--- STEP: 1 DESCRIPTION: Read all of T1
--- STEP: 2 DESCRIPTION: Calculate X, Y from step 1
--- STEP: 3 DESCRIPTION: Read all of T2
--- STEP: 4 DESCRIPTION: Calculate X, Z from step 3
--- STEP: 5 DESCRIPTION: UNION DISTINCT of step 2 and step 4

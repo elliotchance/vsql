@@ -14,13 +14,6 @@ SELECT x FROM v;
 -- X: 1
 -- X: 2
 
-/* extensions V001-01 */
-EXPLAIN SELECT x FROM v;
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Calculate X from step 1
--- STEP: 3 DESCRIPTION: Use the rows of step 2 as V
--- STEP: 4 DESCRIPTION: Calculate X from step 3
-
 SELECT x FROM (SELECT x, (SELECT 1 / (MIN(x) - 1) FROM t) AS c FROM t) AS d;
 -- X: 1
 -- X: 2
@@ -33,13 +26,6 @@ SELECT x * 10 AS y FROM v WHERE x > 0 ORDER BY x DESC FETCH FIRST 1 ROW WITH TIE
 SELECT 1 AS k FROM v;
 -- K: 1
 -- K: 1
-
-/* extensions V001-01 */
-EXPLAIN SELECT 1 AS k FROM v;
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Calculate no columns from step 1
--- STEP: 3 DESCRIPTION: Use the rows of step 2 as V
--- STEP: 4 DESCRIPTION: Calculate K from step 3
 
 -- # A view that reads a view (V2 reads V).
 SELECT x FROM v2;

@@ -1,0 +1,10 @@
+/* setup */
+CREATE TABLE t1 (x INT);
+INSERT INTO t1 (x) VALUES (1), (2), (3), (4), (5), (6), (7), (8), (9), (10);
+CREATE TABLE t2 (x INT);
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM t1 FETCH FIRST 20 PERCENT ROWS ONLY;
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Keep FETCH FIRST 20 PERCENT ROWS ONLY of step 1
+-- STEP: 3 DESCRIPTION: Calculate X from step 2

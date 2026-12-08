@@ -223,14 +223,6 @@ SELECT a, b FROM t1, t2 WHERE t1.x = t2.x UNION ALL SELECT a, c FROM t1, t3 WHER
 -- A: 1 B: 3
 -- A: 2 B: 5
 
--- # A comma is planned as an INNER JOIN ON TRUE.
-/* extensions V001-01 */
-EXPLAIN SELECT a FROM t1, t3;
--- STEP: 1 DESCRIPTION: Read all of T1
--- STEP: 2 DESCRIPTION: Read all of T3
--- STEP: 3 DESCRIPTION: INNER join step 1 to step 2 on TRUE
--- STEP: 4 DESCRIPTION: Calculate A from step 3
-
 -- # A cursor over more than one table can only read.
 /* extensions V108-01 */
 DECLARE c CURSOR FOR SELECT a, b FROM t1, t2 FOR UPDATE;

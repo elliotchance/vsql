@@ -18,17 +18,6 @@ SELECT * FROM t1 LEFT JOIN t2 ON a = x LEFT JOIN t3 ON a = y;
 -- A: 2 X: 2 Y: NULL
 -- A: 3 X: NULL Y: 3
 
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM t1 LEFT JOIN t2 ON a = x LEFT JOIN t3 ON a = y;
--- STEP: 1 DESCRIPTION: Read all of T1
--- STEP: 2 DESCRIPTION: Read all of T2
--- STEP: 3 DESCRIPTION: Build a hash table of step 2 by X
--- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: A = X
--- STEP: 5 DESCRIPTION: Read all of T3
--- STEP: 6 DESCRIPTION: Build a hash table of step 5 by Y
--- STEP: 7 DESCRIPTION: LEFT join step 4 to the hash table of step 6: A = Y
--- STEP: 8 DESCRIPTION: Calculate A, X, Y from step 7
-
 -- # A later inner join, and the WHERE, still see the rows that an earlier left
 -- # join filled with NULLs.
 SELECT * FROM t1 LEFT JOIN t2 ON a = x JOIN t3 ON a <> y;

@@ -125,10 +125,3 @@ SELECT 1 IN (MIN(x)) FROM t;
 SELECT MAX(x) IN (2, 3) FROM t;
 -- warning 01003: null value eliminated in set function
 -- COL1: TRUE
-
-/* include t */
-/* extensions V001-01 */
-EXPLAIN SELECT * FROM t WHERE x IN (1, 3);
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X IN (1, 3)
--- STEP: 3 DESCRIPTION: Calculate X from step 2

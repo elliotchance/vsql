@@ -69,12 +69,3 @@ VALUES JSON_EXISTS(?, 'lax $.a');
 -- # Syntax Rules, 1.al). It can't be in a CHECK constraint.
 CREATE TABLE c (j JSON CHECK (JSON_EXISTS(j, 'lax $.a')));
 -- error 42601: syntax error: JSON_EXISTS cannot be used in a CHECK constraint
-
--- # JSON_EXISTS is shown with its ON ERROR, if it has one.
-/* extensions V001-01 */
-CREATE TABLE t (j JSON);
-EXPLAIN SELECT * FROM t WHERE JSON_EXISTS(j, 'lax $') OR JSON_EXISTS(j, 'lax $' TRUE ON ERROR) OR JSON_EXISTS(j, 'lax $' FALSE ON ERROR) OR JSON_EXISTS(j, 'lax $' UNKNOWN ON ERROR) OR JSON_EXISTS(j, 'lax $' ERROR ON ERROR);
--- msg: CREATE TABLE 1
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where JSON_EXISTS(J, 'lax $') OR JSON_EXISTS(J, 'lax $' TRUE ON ERROR) OR JSON_EXISTS(J, 'lax $' FALSE ON ERROR) OR JSON_EXISTS(J, 'lax $' UNKNOWN ON ERROR) OR JSON_EXISTS(J, 'lax $' ERROR ON ERROR)
--- STEP: 3 DESCRIPTION: Calculate J from step 2

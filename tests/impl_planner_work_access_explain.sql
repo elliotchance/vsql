@@ -1,0 +1,71 @@
+/* setup */
+/* generate big 2000: id serial primary key, a unique index, b range 1 100 index, c range 1 10, nn range 1 20 nulls 50 index */
+/* generate mid 500: id serial primary key, big_id range 1 2000 index, v range 1 50 */
+/* generate small 50: id serial primary key, w range 1 10 */
+
+-- # A primary key is read for each value of an IN list, or each side of an
+-- # OR. Now, all rows are read.
+SELECT COUNT(*) AS c FROM big WHERE id IN (5, 500, 1500);
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+SELECT COUNT(*) AS c FROM big WHERE id = 5 OR id = 500;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- C: 3
+-- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 2 OPERATOR: FILTER R: 3 L: 1 RR: 0
+-- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
+-- C: 2
+-- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 2 OPERATOR: FILTER R: 2 L: 1 RR: 0
+-- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
+
+-- # An index is used for an IN list in the same way. Now, all rows are read.
+SELECT COUNT(*) AS c FROM big WHERE b IN (1, 2, 3);
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- C: 56
+-- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 2 OPERATOR: FILTER R: 56 L: 1 RR: 0
+-- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
+
+-- # An OR of two conditions that each can use an index can read both ranges.
+-- # Now, all rows are read.
+SELECT COUNT(*) AS c FROM big WHERE b = 42 OR a = 77;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- C: 25
+-- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 2 OPERATOR: FILTER R: 25 L: 1 RR: 0
+-- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
+
+-- # An index has the NULL values, so IS NULL can use it. Now, all rows are
+-- # read.
+SELECT COUNT(*) AS c FROM big WHERE nn IS NULL;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- C: 973
+-- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 2 OPERATOR: FILTER R: 973 L: 1 RR: 0
+-- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
+
+-- # When almost all rows are in the range of an index, reading all of the
+-- # table is less work. Now, the index is used, and each row is read two times
+-- # (the index entry, then the row). The range also has the rows where b = 99,
+-- # which the FILTER step removes.
+SELECT COUNT(*) AS c FROM big WHERE b < 99;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- C: 1961
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 1984 L: 1 RR: 3968
+-- STEP: 2 OPERATOR: FILTER R: 1961 L: 1 RR: 0
+-- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
+
+-- # MIN and MAX of the primary key need only the first and last rows. Now, all
+-- # rows are read.
+SELECT MIN(id) AS mn, MAX(id) AS mx FROM big;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- MN: 1 MX: 2000
+-- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 2 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
+-- STEP: 3 OPERATOR: PROJECT R: 1 L: 1 RR: 0

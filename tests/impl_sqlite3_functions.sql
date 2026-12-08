@@ -190,22 +190,26 @@ VALUES SIGN(-7.5);
 
 -- # substr
 -- # SELECT substr('Cherry', 2, 3);
-VALUES SUBSTRING('Cherry' FROM 2 FOR 3);
+/* extensions V404-20 */
+VALUES SUBSTRING('Cherry', 2, 3);
 -- COL1: her
 
 -- # substr
 -- # SELECT substr('Cherry', 3);
-VALUES SUBSTRING('Cherry' FROM 3);
+/* extensions V404-20 */
+VALUES SUBSTRING('Cherry', 3);
 -- COL1: erry
 
 -- # substring
 -- # SELECT substring('Banana', 3, 2);
-VALUES SUBSTRING('Banana' FROM 3 FOR 2);
+/* extensions V404-20 */
+VALUES SUBSTRING('Banana', 3, 2);
 -- COL1: na
 
 -- # substring
 -- # SELECT substring('Banana', 3);
-VALUES SUBSTRING('Banana' FROM 3);
+/* extensions V404-20 */
+VALUES SUBSTRING('Banana', 3);
 -- COL1: nana
 
 -- # trim

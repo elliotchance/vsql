@@ -679,15 +679,15 @@ Returns part of a text, from a starting character, for a number of characters (o
 .. code-block:: sql
 
   -- substr(X, Y, Z)
-  VALUES SUBSTRING(/*X*/ FROM /*Y*/ FOR /*Z*/);
+  VALUES SUBSTRING(/*X*/, /*Y*/, /*Z*/);
   -- SELECT substr('Cherry', 2, 3);
-  VALUES SUBSTRING('Cherry' FROM 2 FOR 3);
+  VALUES SUBSTRING('Cherry', 2, 3);
   -- COL1: her
 
   -- substr(X, Y)
-  VALUES SUBSTRING(/*X*/ FROM /*Y*/);
+  VALUES SUBSTRING(/*X*/, /*Y*/);
   -- SELECT substr('Cherry', 3);
-  VALUES SUBSTRING('Cherry' FROM 3);
+  VALUES SUBSTRING('Cherry', 3);
   -- COL1: erry
 
 A negative ``Y`` counts from the end in SQLite, so ``substr('Cherry', -3)``
@@ -702,15 +702,15 @@ Returns part of a text, the same as substr.
 .. code-block:: sql
 
   -- substring(X, Y, Z)
-  VALUES SUBSTRING(/*X*/ FROM /*Y*/ FOR /*Z*/);
+  VALUES SUBSTRING(/*X*/, /*Y*/, /*Z*/);
   -- SELECT substring('Banana', 3, 2);
-  VALUES SUBSTRING('Banana' FROM 3 FOR 2);
+  VALUES SUBSTRING('Banana', 3, 2);
   -- COL1: na
 
   -- substring(X, Y)
-  VALUES SUBSTRING(/*X*/ FROM /*Y*/);
+  VALUES SUBSTRING(/*X*/, /*Y*/);
   -- SELECT substring('Banana', 3);
-  VALUES SUBSTRING('Banana' FROM 3);
+  VALUES SUBSTRING('Banana', 3);
   -- COL1: nana
 
 See `substr`_.

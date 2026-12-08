@@ -1133,6 +1133,21 @@ fn is_string_value_function(token int) bool {
 		token_ltrim, token_rtrim, token_lpad, token_rpad, token_translate]
 }
 
+// substring_arguments are the start position, the optional string length and
+// the ")" of SUBSTRING with commas (V404-20). The parser already read the
+// string and the comma after it. The result is the same as SUBSTRING with FROM
+// and FOR, but without USING.
+fn (mut p Parser) substring_arguments(value &CharacterValueExpression) !CharacterValueFunction {
+	from := new_ref(p.numeric_value_expression()!)
+	mut length := ?&NumericValueExpression(none)
+	if p.accept(token_operator_comma) {
+		length = new_ref(p.numeric_value_expression()!)
+	}
+	p.expect(token_operator_right_paren)!
+	return CharacterValueFunction(new_character_substring_function(value, from, length,
+		''))
+}
+
 // string_value_function is a <string value function> (a <character value
 // function>).
 fn (mut p Parser) string_value_function() !CharacterValueFunction {
@@ -1151,6 +1166,10 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 				p.flag('T581')
 				return CharacterValueFunction(new_regular_expression_substring_function(value,
 					pattern, escape))
+			}
+			if p.accept(token_operator_comma) {
+				p.flag(vsql_substring_commas)
+				return p.substring_arguments(value)!
 			}
 			p.expect(token_from)!
 			from := new_ref(p.numeric_value_expression()!)

@@ -500,7 +500,12 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 	}
 
 	// The object is in the sorted objects, so the old pointers can be wrong.
-	// Use the first object of each page (new or not).
+	// The key of a pointer is only a lower bound of the keys in its page (see
+	// separator_key). Thus, for each page after a leaf page, use the shortest
+	// key between the two pages. For the first page, and for each page that
+	// is not a leaf, use its first key. A non-leaf page does not have all of
+	// the keys under its pointers. Thus a shorter key can be less than a key
+	// on the left.
 	//
 	// The tids are zero, because the pointers in non-leaf pages are not
 	// versions of objects (all transactions can see them).
@@ -508,7 +513,12 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 	for i, group in groups {
 		mut buf := new_empty_bytes()
 		buf.write_i32(page_numbers[i])
-		pointers << new_page_object(group[0].key.clone(), 0, 0, buf.bytes())
+		key := if i > 0 && kind == kind_leaf {
+			separator_key(groups[i - 1].last().key, group[0].key)
+		} else {
+			group[0].key.clone()
+		}
+		pointers << new_page_object(key, 0, 0, buf.bytes())
 	}
 
 	// If the page was the root, make a new root.
@@ -536,15 +546,22 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 	if inserted_at == 0 {
 		mut parent := p.pager.fetch_page(path[path.len - 2])!
 		mut old_key := []u8{}
+		mut found := false
 		for parent_object in parent.objects() {
 			mut buf := new_bytes(parent_object.value)
 			if buf.read_i32() == left_page_number {
 				old_key = parent_object.key.clone()
+				found = true
 				break
 			}
 		}
-		parent_split = p.replace_pointer(path[..path.len - 1], mut parent, old_key,
-			pointers[0])!
+
+		// The old key is still a lower bound if it is not more than the new
+		// first key. Then keep it, because it can be shorter.
+		if !found || compare_bytes(old_key, pointers[0].key) > 0 {
+			parent_split = p.replace_pointer(path[..path.len - 1], mut parent, old_key,
+				pointers[0])!
+		}
 	}
 
 	// Add a pointer to each new page to the parent of the page before it. A
@@ -684,6 +701,32 @@ fn (p Btree) fill_objects(objects []PageObject) [][]PageObject {
 	groups << group
 
 	return groups
+}
+
+// separator_key returns the shortest key that is more than left and not more
+// than right, which is a beginning of right. left is the last key of a leaf
+// page, and right is the first key of the next leaf page. The result is the
+// key of the pointer to the next page.
+//
+// A pointer only has to be a lower bound of the keys in its page. It must also
+// be more than the keys in the page before it (see find_pointer). With long
+// keys (such as paths), the pointers are then shorter. Thus each non-leaf page
+// has more of them, and the B-tree has fewer levels.
+//
+// If left is not less than right (two versions of one key on different pages),
+// the result is right.
+fn separator_key(left []u8, right []u8) []u8 {
+	if compare_bytes(left, right) >= 0 {
+		return right.clone()
+	}
+
+	// The first byte that is different, or the end of left.
+	mut i := 0
+	for i < left.len && i < right.len && left[i] == right[i] {
+		i++
+	}
+
+	return right[..i + 1].clone()
 }
 
 // add_page_pointer adds the pointer to a new page to the parent of the last

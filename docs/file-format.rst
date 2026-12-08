@@ -419,8 +419,12 @@ i32 that references the `Leaf Page`_ number. For example, a non-leaf page of
     - 3976 bytes
 
 Objects within a non-leaf page are ordered based on the object's *Key*. This is
-important for scanning (such as range queries) to improve performance as the
-*Key* itself is the first *Key* in the referenced `Leaf Page`_. Here is an
+important for scanning (such as range queries) to improve performance. The *Key*
+of a pointer is a lower bound of the keys in the referenced `Leaf Page`_, and it's
+more than the keys in the page before it. It doesn't have to be a key in the page:
+when a leaf page splits, the pointer to the new page is the shortest beginning of
+its first *Key* that's more than the last *Key* of the page before it. This keeps
+the non-leaf pages small when the keys are long (such as paths). Here is an
 example of how a `Non-leaf Page`_ references a `Leaf Page`_ (the keys are
 written as text to keep them short):
 
@@ -436,7 +440,7 @@ written as text to keep them short):
     - 234 (i32)
 
   * - 1
-    - ``mango``
+    - ``m``
     - 345 (i32)
 
 .. list-table:: Page 234 (leaf)
@@ -458,13 +462,18 @@ written as text to keep them short):
     - ``kiwi``
     - ...
 
-Any key from ``apple`` up to (but not including) ``mango`` is in page 234, and
-keys from ``mango`` onwards are in page 345.
+Any key from ``apple`` up to (but not including) ``m`` is in page 234, and keys
+from ``m`` onwards (such as ``mango``, the first *Key* of page 345) are in page
+345.
 
 It's also important to note that as the B-tree gets larger, there may be
 multiple non-leaf pages that need to be traversed this way. The process will
 always end with a leaf page. A parent of a non-leaf (which must also be a
-non-leaf) uses the *Key* that points to the first *Key* in the child page.
+non-leaf) uses the first *Key* in the child page.
+
+Files from older versions of vsql have the full first *Key* of each page in the
+pointers. Both kinds of pointers can be in the same file, and any version of
+vsql can read and change it.
 
 Free Page
 ---------

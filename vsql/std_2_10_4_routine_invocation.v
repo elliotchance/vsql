@@ -222,9 +222,10 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	// length. MAKE_INTERVAL (V402-21) has the interval type of its arguments.
 	// TRANSLATE (V404-18) is never longer than its string, like SPLIT_PART.
 	// LEFT and RIGHT (V404-16 and V404-17) are a varying string with the length
-	// of their argument, like SUBSTRING.
+	// of their argument, like SUBSTRING. SOUNDEX (V404-27) is a CHARACTER
+	// VARYING(4).
 	is_text := func_name in ['SPLIT_PART', 'CHR', 'REVERSE', 'MAKE_INTERVAL', 'TRANSLATE', 'LEFT',
-		'RIGHT']
+		'RIGHT', 'SOUNDEX']
 	mut return_type := if is_fold || func_name == 'REVERSE' {
 		Type{arg_types[0].typ, arg_types[0].size, 0, false, false}
 	} else if func_name in ['SPLIT_PART', 'TRANSLATE'] {

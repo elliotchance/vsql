@@ -329,6 +329,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`LENGTH <functions-string:LENGTH>`
      - Number of characters in a string, or bytes in a binary string
      - String
+   * - :ref:`LEVENSHTEIN <functions-string:LEVENSHTEIN>`
+     - Edit distance between two strings
+     - String
    * - :ref:`LGAMMA <functions-error-and-gamma:LGAMMA>`
      - Natural logarithm of the gamma function
      - Error and Gamma
@@ -539,6 +542,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :alias:`SOME <functions-aggregate:SOME>`
      - Same as ``ANY``
      - Aggregate
+   * - :ref:`SOUNDEX <functions-string:SOUNDEX>`
+     - Code for how a name sounds in English
+     - String
    * - :ref:`SPLIT_PART <functions-string:SPLIT_PART>`
      - Nth part of a string split on a delimiter
      - String

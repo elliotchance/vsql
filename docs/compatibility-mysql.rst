@@ -2088,13 +2088,20 @@ Removes the spaces at the end of a string.
 SOUNDEX
 ^^^^^^^
 
-.. code-block:: text
-
-  SOUNDEX(str)
-
 Returns a code for how a word sounds in English, so that words that sound alike have the same code.
 
-No equivalent.
+.. code-block:: sql
+
+  -- SOUNDEX(str)
+  VALUES SOUNDEX(/*str*/);
+  -- SOUNDEX('Hello')
+  VALUES SOUNDEX('Hello');
+  -- COL1: H400
+
+The code of vsql is always 4 characters, where MySQL doesn't cut a longer code,
+such as ``Q36324`` for ``Quadratically`` (``Q363`` in vsql). MySQL also drops
+the vowels before it joins letters with the same code, so a few names have a
+different code, such as ``Tymczak`` (``T522`` in vsql).
 
 SPACE
 ^^^^^

@@ -603,13 +603,18 @@ accept a text at all.
 soundex
 ^^^^^^^
 
-.. code-block:: text
-
-  soundex(X)
-
 Returns the four character Soundex code of a text. Only when SQLite is built with SQLITE_SOUNDEX.
 
-No equivalent.
+.. code-block:: sql
+
+  -- soundex(X)
+  VALUES SOUNDEX(/*X*/);
+  -- SELECT soundex('Robert');
+  VALUES SOUNDEX('Robert');
+  -- COL1: R163
+
+For a text without letters, SQLite returns ``?000``, where vsql returns an empty
+string.
 
 sqlite_compileoption_get
 ^^^^^^^^^^^^^^^^^^^^^^^^

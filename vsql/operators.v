@@ -1,5 +1,6 @@
-// operators.v has the functions of the unary and binary arithmetic operators
-// of expressions, for each numeric type (and intervals for the unary minus).
+// operators.v has the operators of expressions, such as + and =, in one table
+// (see Operator). It also has the functions of the arithmetic operators, for
+// each numeric type (and intervals for the unary minus).
 //
 // A divisor of zero raises 22012 (division by zero). An exact result that
 // does not fit in its type raises 22003 (numeric value out of range), and a
@@ -11,82 +12,370 @@ module vsql
 
 import math.big
 
-type UnaryOperatorFunc = fn (conn &Connection, v Value) !Value
+// OperatorFn calculates the result of an operator from the values of its
+// operands. typ is the declared type of the result. The operand of a unary
+// operator is left, and right is the same value.
+type OperatorFn = fn (mut conn Connection, typ Type, left Value, right Value) !Value
+
+// An Operator is an entry of the table of operators (see operators). It is one
+// operator for a family of operand types, such as + for two numbers. It is for
+// operators what Func is for functions:
+//
+// - name is the op of the expression (see BoundExpr.op), such as
+//   "ARITHMETIC +".
+// - symbol is the operator, such as "+" or "||".
+// - unary is true for an operator with one operand, such as "-x".
+// - accepts is true for the declared types of the operands that the entry is
+//   for. A unary operator gets its operand as left and right.
+// - result_type returns the declared type of the result. It returns an error
+//   if vsql cannot make that type.
+// - eval calculates the result, see OperatorFn.
+// - null_in_null_out is true when the result is NULL if an operand is NULL.
+//   Then vsql does not call eval.
+// - deterministic is false when the result can change with the session, such
+//   as with its time zone.
+// - can_warn is true when eval can add a warning. Then the expression is not
+//   constant, see BoundExpr.fold.
+struct Operator {
+	name             string
+	symbol           string
+	unary            bool
+	accepts          fn (left Type, right Type) bool                 @[required]
+	result_type      fn (left Type, right Type, symbol string) !Type @[required]
+	eval             OperatorFn @[required]
+	null_in_null_out bool
+	deterministic    bool
+	can_warn         bool
+}
+
+// operators are all of the operators. find_operator uses the first entry that
+// accepts the types. Thus, an entry for some of the types of a family is
+// before the entry for all of them.
+//
+// Datetime arithmetic is not in the table, see compile_datetime_arithmetic.
+const operators = [
+	// ISO/IEC 9075-2:2023, 6.30, <numeric value expression>
+	numeric_operator('+', add_numbers),
+	numeric_operator('-', subtract_numbers),
+	numeric_operator('*', multiply_numbers),
+	numeric_operator('/', divide_numbers),
+	sign_operator('+', unary_plus),
+	sign_operator('-', unary_minus),
+	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>
+	//
+	// A comparison of a datetime with a time zone and one without a time zone
+	// uses the time zone of the session (see compare_datetimes).
+	comparison_operator(.equal, compare_equal, mixed_time_zones, false),
+	comparison_operator(.not_equal, compare_not_equal, mixed_time_zones, false),
+	comparison_operator(.less_than, compare_less_than, mixed_time_zones, false),
+	comparison_operator(.greater_than, compare_greater_than, mixed_time_zones, false),
+	comparison_operator(.less_than_or_equal, compare_less_than_or_equal, mixed_time_zones,
+		false),
+	comparison_operator(.greater_than_or_equal, compare_greater_than_or_equal, mixed_time_zones,
+		false),
+	comparison_operator(.equal, compare_equal, comparable, true),
+	comparison_operator(.not_equal, compare_not_equal, comparable, true),
+	comparison_operator(.less_than, compare_less_than, comparable, true),
+	comparison_operator(.greater_than, compare_greater_than, comparable, true),
+	comparison_operator(.less_than_or_equal, compare_less_than_or_equal, comparable, true),
+	comparison_operator(.greater_than_or_equal, compare_greater_than_or_equal, comparable,
+		true),
+	// ISO/IEC 9075-2:2023, 6.32, <string value expression>
+	//
+	// The result is NULL if an operand is NULL.
+	//
+	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 1, 2.b.i and 3.a
+	Operator{
+		name:             'CONCATENATION'
+		symbol:           '||'
+		accepts:          both_character_strings
+		result_type:      concatenation_result_type
+		eval:             concatenate_character_strings
+		null_in_null_out: true
+		deterministic:    true
+	},
+	Operator{
+		name:             'BINARY CONCATENATION'
+		symbol:           '||'
+		accepts:          both_binary_strings
+		result_type:      binary_concatenation_result_type
+		eval:             concatenate_binary_strings
+		null_in_null_out: true
+		deterministic:    true
+	},
+]
+
+// numeric_operator is the entry of a binary arithmetic operator (+, -, * or /)
+// for two numbers. The result is NULL if an operand is NULL. But eval gets the
+// NULL, because the type of the result is the type of the values (see
+// eval_numbers).
+fn numeric_operator(symbol string, eval OperatorFn) Operator {
+	return Operator{
+		name:          'ARITHMETIC ${symbol}'
+		symbol:        symbol
+		accepts:       both_numbers
+		result_type:   arithmetic_type
+		eval:          eval
+		deterministic: true
+	}
+}
+
+// sign_operator is the entry of a unary + or - for a number or an interval.
+// The result has the type of the operand. eval also gets a NULL (see
+// unary_minus).
+fn sign_operator(symbol string, eval OperatorFn) Operator {
+	return Operator{
+		name:          'SIGN ${symbol}'
+		symbol:        symbol
+		unary:         true
+		accepts:       number_or_interval
+		result_type:   operand_type
+		eval:          eval
+		deterministic: true
+	}
+}
+
+// comparison_operator is the entry of the comparison op for the types that
+// accepts is true for. The result is a BOOLEAN. It is UNKNOWN if an operand is
+// NULL.
+//
+// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 1.a
+fn comparison_operator(op ComparisonOperator, eval OperatorFn, accepts fn (Type, Type) bool, deterministic bool) Operator {
+	return Operator{
+		name:             'COMPARE ${op}'
+		symbol:           op.str()
+		accepts:          accepts
+		result_type:      boolean_type
+		eval:             eval
+		null_in_null_out: true
+		deterministic:    deterministic
+	}
+}
+
+fn both_numbers(left Type, right Type) bool {
+	return left.typ.is_number() && right.typ.is_number()
+}
+
+fn number_or_interval(left Type, _ Type) bool {
+	return left.typ.is_number() || left.typ.is_interval()
+}
+
+fn both_character_strings(left Type, right Type) bool {
+	return left.typ.is_string() && right.typ.is_string()
+}
+
+fn both_binary_strings(left Type, right Type) bool {
+	return left.typ.is_binary_string() && right.typ.is_binary_string()
+}
+
+// mixed_time_zones is true for two datetimes that vsql can compare, when only
+// one of them has a time zone.
+fn mixed_time_zones(left Type, right Type) bool {
+	return comparable(left, right) && left.typ.is_datetime()
+		&& left.has_time_zone() != right.has_time_zone()
+}
+
+fn operand_type(left Type, _ Type, _ string) !Type {
+	return left
+}
+
+fn boolean_type(_ Type, _ Type, _ string) !Type {
+	return Type{.is_boolean, 0, 0, false, false}
+}
+
+fn concatenation_result_type(left Type, right Type, _ string) !Type {
+	return concatenation_type(left, right)!
+}
+
+fn binary_concatenation_result_type(left Type, right Type, _ string) !Type {
+	return binary_concatenation_type(left, right)!
+}
+
+// find_operator returns the first entry of operators for the symbol and the
+// declared types of the operands. A unary operator has one type.
+fn find_operator(symbol string, types []Type) ?Operator {
+	for op in operators {
+		if op.symbol == symbol && op.unary == (types.len == 1)
+			&& op.accepts(types[0], types.last()) {
+			return op
+		}
+	}
+
+	return none
+}
+
+// compile_operator compiles the operator symbol with the operands args. types
+// are the declared types that vsql finds the entry with (see find_operator).
+// Usually, they are the types of args.
+//
+// The expression is constant when all of its operands are constant, and the
+// entry is deterministic and cannot add a warning.
+//
+// If there is no entry, the operator does not exist. Then the expression has
+// the name and the type missing_type, and it raises an error when it runs.
+// Thus, as for an error of a constant expression, the error occurs only if
+// there is a row.
+fn (mut c Compiler) compile_operator(name string, symbol string, args []BoundExpr, types []Type, missing_type Type) !BoundExpr {
+	op := find_operator(symbol, types) or {
+		return bound_expr(name, missing_type, args, MissingOperator{symbol}, eval_missing_operator)
+	}
+
+	return BoundExpr{
+		...bound_expr(op.name, op.result_type(types[0], types.last(), symbol)!, args,
+			op, eval_operator)
+		constant: op.deterministic && !op.can_warn && args.all(it.constant)
+	}.fold(mut c)
+}
+
+fn eval_operator(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	op := &(e.data as Operator)
+	left := e.args[0].eval(mut conn, data, params)!
+	right := if op.unary { left } else { e.args[1].eval(mut conn, data, params)! }
+
+	if op.null_in_null_out && (left.is_null || right.is_null) {
+		return Value{
+			typ:     e.typ
+			is_null: true
+		}
+	}
+
+	return op.eval(mut conn, e.typ, left, right)!
+}
+
+// MissingOperator is the BoundData of an operator that has no entry for the
+// types of its operands (see compile_operator).
+struct MissingOperator {
+	symbol string
+}
+
+fn eval_missing_operator(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	symbol := (e.data as MissingOperator).symbol
+	left := e.args[0].eval(mut conn, data, params)!
+	if e.args.len == 1 {
+		return sqlstate_42883('operator does not exist: ${symbol} ${left.typ.typ}')
+	}
+
+	right := e.args[1].eval(mut conn, data, params)!
+	return sqlstate_42883('operator does not exist: ${left.typ.typ} ${symbol} ${right.typ.typ}')
+}
 
 type BinaryOperatorFunc = fn (conn &Connection, a Value, b Value) !Value
 
-fn register_operators(mut conn Connection) {
-	register_unary_operators(mut conn)
-	register_binary_operators(mut conn)
+// eval_numbers calculates a binary arithmetic operator for the numbers x and y.
+// vsql casts them to their supertype (see arithmetic_supertype). Then func
+// gives the function of the operator for that type.
+//
+// The supertype comes from the types of the values. They can be different from
+// the declared types of the operands.
+fn eval_numbers(mut conn Connection, x Value, y Value, func fn (SQLType) BinaryOperatorFunc) !Value {
+	supertype := arithmetic_supertype(x.typ, y.typ)!
+	a := cast(mut conn, '', x, implicit_cast_type(x, supertype))!
+	b := cast(mut conn, '', y, implicit_cast_type(y, supertype))!
+
+	// ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 1
+	if a.is_null || b.is_null {
+		return Value{
+			typ:     a.typ
+			is_null: true
+		}
+	}
+
+	return func(a.typ.typ)(conn, a, b)!
 }
 
-fn register_unary_operators(mut conn Connection) {
-	conn.unary_operators['- NUMERIC'] = unary_negate_numeric
-	conn.unary_operators['- DECIMAL'] = unary_negate_decimal
-	conn.unary_operators['- BIGINT'] = unary_negate_bigint
-	conn.unary_operators['- DOUBLE PRECISION'] = unary_negate_double_precision
-	conn.unary_operators['- REAL'] = unary_negate_real
-	conn.unary_operators['- SMALLINT'] = unary_negate_smallint
-	conn.unary_operators['- INTEGER'] = unary_negate_integer
-	conn.unary_operators['- INTERVAL'] = unary_negate_interval
-
-	conn.unary_operators['+ NUMERIC'] = unary_passthru
-	conn.unary_operators['+ DECIMAL'] = unary_passthru
-	conn.unary_operators['+ BIGINT'] = unary_passthru
-	conn.unary_operators['+ DOUBLE PRECISION'] = unary_passthru
-	conn.unary_operators['+ REAL'] = unary_passthru
-	conn.unary_operators['+ INTEGER'] = unary_passthru
-	conn.unary_operators['+ SMALLINT'] = unary_passthru
-
-	conn.unary_operators['- DECFLOAT'] = unary_negate_decfloat
-	conn.unary_operators['+ DECFLOAT'] = unary_passthru
-	conn.unary_operators['+ INTERVAL'] = unary_passthru
+fn add_numbers(mut conn Connection, _ Type, x Value, y Value) !Value {
+	return eval_numbers(mut conn, x, y, addition)!
 }
 
-fn register_binary_operators(mut conn Connection) {
-	conn.binary_operators['NUMERIC + NUMERIC'] = binary_numeric_plus_numeric
-	conn.binary_operators['NUMERIC - NUMERIC'] = binary_numeric_minus_numeric
-	conn.binary_operators['NUMERIC * NUMERIC'] = binary_numeric_multiply_numeric
-	conn.binary_operators['NUMERIC / NUMERIC'] = binary_numeric_divide_numeric
-
-	conn.binary_operators['DECIMAL + DECIMAL'] = binary_decimal_plus_decimal
-	conn.binary_operators['DECIMAL - DECIMAL'] = binary_decimal_minus_decimal
-	conn.binary_operators['DECIMAL * DECIMAL'] = binary_decimal_multiply_decimal
-	conn.binary_operators['DECIMAL / DECIMAL'] = binary_decimal_divide_decimal
-
-	conn.binary_operators['DOUBLE PRECISION + DOUBLE PRECISION'] = binary_double_precision_plus_double_precision
-	conn.binary_operators['DOUBLE PRECISION - DOUBLE PRECISION'] = binary_double_precision_minus_double_precision
-	conn.binary_operators['DOUBLE PRECISION * DOUBLE PRECISION'] = binary_double_precision_multiply_double_precision
-	conn.binary_operators['DOUBLE PRECISION / DOUBLE PRECISION'] = binary_double_precision_divide_double_precision
-
-	conn.binary_operators['REAL + REAL'] = binary_real_plus_real
-	conn.binary_operators['REAL - REAL'] = binary_real_minus_real
-	conn.binary_operators['REAL * REAL'] = binary_real_multiply_real
-	conn.binary_operators['REAL / REAL'] = binary_real_divide_real
-
-	conn.binary_operators['SMALLINT + SMALLINT'] = binary_smallint_plus_smallint
-	conn.binary_operators['SMALLINT - SMALLINT'] = binary_smallint_minus_smallint
-	conn.binary_operators['SMALLINT * SMALLINT'] = binary_smallint_multiply_smallint
-	conn.binary_operators['SMALLINT / SMALLINT'] = binary_smallint_divide_smallint
-
-	conn.binary_operators['INTEGER + INTEGER'] = binary_integer_plus_integer
-	conn.binary_operators['INTEGER - INTEGER'] = binary_integer_minus_integer
-	conn.binary_operators['INTEGER * INTEGER'] = binary_integer_multiply_integer
-	conn.binary_operators['INTEGER / INTEGER'] = binary_integer_divide_integer
-
-	conn.binary_operators['BIGINT + BIGINT'] = binary_bigint_plus_bigint
-	conn.binary_operators['BIGINT - BIGINT'] = binary_bigint_minus_bigint
-	conn.binary_operators['BIGINT * BIGINT'] = binary_bigint_multiply_bigint
-	conn.binary_operators['BIGINT / BIGINT'] = binary_bigint_divide_bigint
-
-	conn.binary_operators['DECFLOAT + DECFLOAT'] = binary_decfloat_plus_decfloat
-	conn.binary_operators['DECFLOAT - DECFLOAT'] = binary_decfloat_minus_decfloat
-	conn.binary_operators['DECFLOAT * DECFLOAT'] = binary_decfloat_multiply_decfloat
-	conn.binary_operators['DECFLOAT / DECFLOAT'] = binary_decfloat_divide_decfloat
+fn subtract_numbers(mut conn Connection, _ Type, x Value, y Value) !Value {
+	return eval_numbers(mut conn, x, y, subtraction)!
 }
 
-fn unary_passthru(_ &Connection, v Value) !Value {
-	return v
+fn multiply_numbers(mut conn Connection, _ Type, x Value, y Value) !Value {
+	return eval_numbers(mut conn, x, y, multiplication)!
+}
+
+fn divide_numbers(mut conn Connection, _ Type, x Value, y Value) !Value {
+	return eval_numbers(mut conn, x, y, division)!
+}
+
+// addition and the other functions below give the function of an arithmetic
+// operator for the numeric type t. The else branch is for a DECFLOAT, which is
+// the only other numeric type.
+fn addition(t SQLType) BinaryOperatorFunc {
+	return match t {
+		.is_smallint { binary_smallint_plus_smallint }
+		.is_integer { binary_integer_plus_integer }
+		.is_bigint { binary_bigint_plus_bigint }
+		.is_numeric { binary_numeric_plus_numeric }
+		.is_decimal { binary_decimal_plus_decimal }
+		.is_real { binary_real_plus_real }
+		.is_double_precision { binary_double_precision_plus_double_precision }
+		else { binary_decfloat_plus_decfloat }
+	}
+}
+
+fn subtraction(t SQLType) BinaryOperatorFunc {
+	return match t {
+		.is_smallint { binary_smallint_minus_smallint }
+		.is_integer { binary_integer_minus_integer }
+		.is_bigint { binary_bigint_minus_bigint }
+		.is_numeric { binary_numeric_minus_numeric }
+		.is_decimal { binary_decimal_minus_decimal }
+		.is_real { binary_real_minus_real }
+		.is_double_precision { binary_double_precision_minus_double_precision }
+		else { binary_decfloat_minus_decfloat }
+	}
+}
+
+fn multiplication(t SQLType) BinaryOperatorFunc {
+	return match t {
+		.is_smallint { binary_smallint_multiply_smallint }
+		.is_integer { binary_integer_multiply_integer }
+		.is_bigint { binary_bigint_multiply_bigint }
+		.is_numeric { binary_numeric_multiply_numeric }
+		.is_decimal { binary_decimal_multiply_decimal }
+		.is_real { binary_real_multiply_real }
+		.is_double_precision { binary_double_precision_multiply_double_precision }
+		else { binary_decfloat_multiply_decfloat }
+	}
+}
+
+fn division(t SQLType) BinaryOperatorFunc {
+	return match t {
+		.is_smallint { binary_smallint_divide_smallint }
+		.is_integer { binary_integer_divide_integer }
+		.is_bigint { binary_bigint_divide_bigint }
+		.is_numeric { binary_numeric_divide_numeric }
+		.is_decimal { binary_decimal_divide_decimal }
+		.is_real { binary_real_divide_real }
+		.is_double_precision { binary_double_precision_divide_double_precision }
+		else { binary_decfloat_divide_decfloat }
+	}
+}
+
+fn unary_plus(mut _ Connection, _ Type, x Value, _ Value) !Value {
+	return x
+}
+
+// unary_minus is the negative of a number or an interval. A NULL keeps its
+// type, which is not always the declared type (see eval_numbers).
+fn unary_minus(mut conn Connection, _ Type, x Value, _ Value) !Value {
+	if x.is_null {
+		return x
+	}
+
+	return match x.typ.typ {
+		.is_smallint { unary_negate_smallint(conn, x)! }
+		.is_integer { unary_negate_integer(conn, x)! }
+		.is_bigint { unary_negate_bigint(conn, x)! }
+		.is_numeric { unary_negate_numeric(conn, x)! }
+		.is_decimal { unary_negate_decimal(conn, x)! }
+		.is_real { unary_negate_real(conn, x)! }
+		.is_double_precision { unary_negate_double_precision(conn, x)! }
+		.is_decfloat { unary_negate_decfloat(conn, x)! }
+		else { unary_negate_interval(conn, x)! }
+	}
 }
 
 fn unary_negate_numeric(_ &Connection, v Value) !Value {

@@ -78,6 +78,8 @@ There's no ``CAST`` between a binary string and a character string.
 ``HEX_TO_BINARY`` converts them back. ``BINARY_TO_BASE64`` and
 ``BASE64_TO_BINARY`` do the same with base64, and ``UUID_TO_BINARY`` and
 ``BINARY_TO_UUID`` store a UUID as a ``BINARY(16)`` (see :doc:`functions`).
+``IP_TO_BINARY`` and ``BINARY_TO_IP`` store an IPv4 or IPv6 address as 4 or 16
+octets (see :doc:`functions-ip`).
 
 .. code-block:: sql
 

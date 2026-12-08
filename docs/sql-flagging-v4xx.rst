@@ -521,6 +521,24 @@ the language is flagged.
    * - ``V416-10``
      - ``DIR_EXISTS``.
 
+   * - ``V417``
+     - IP address functions (see :doc:`functions-ip`).
+
+   * - ``V417-01``
+     - ``IP_TO_BINARY``.
+
+   * - ``V417-02``
+     - ``BINARY_TO_IP``.
+
+   * - ``V417-03``
+     - ``IP_IN_RANGE``.
+
+   * - ``V417-04``
+     - ``IS_IPV4``.
+
+   * - ``V417-05``
+     - ``IS_IPV6``.
+
 Most of these functions are routines of the ``VSQL`` schema. vsql flags a call
 of one when it finds the function that the call uses (the "Catalog Lookup"
 extent of checking, see :doc:`sql-flagging`). Thus, a column with the same name
@@ -1832,3 +1850,47 @@ function in ``FROM``, like ``GENERATE_SERIES`` (V412-01).
     .. code-block:: sql
 
        VALUES DIR_EXISTS('/data');
+
+V417: IP Address Functions
+--------------------------
+
+The functions that convert an IPv4 or IPv6 address between its text and a
+binary string, and test if an address is in a CIDR range (see
+:doc:`functions-ip`).
+
+**Conformance Rules**
+
+1. Without Feature V417-01, "``IP_TO_BINARY``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``IP_TO_BINARY``.
+
+   .. code-block:: sql
+
+      VALUES IP_TO_BINARY('192.168.1.10');
+
+2. Without Feature V417-02, "``BINARY_TO_IP``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``BINARY_TO_IP``.
+
+   .. code-block:: sql
+
+      VALUES BINARY_TO_IP(X'C0A8010A');
+
+3. Without Feature V417-03, "``IP_IN_RANGE``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``IP_IN_RANGE``.
+
+   .. code-block:: sql
+
+      VALUES IP_IN_RANGE('192.168.1.10', '192.168.0.0/16');
+
+4. Without Feature V417-04, "``IS_IPV4``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``IS_IPV4``.
+
+   .. code-block:: sql
+
+      VALUES IS_IPV4('192.168.1.10');
+
+5. Without Feature V417-05, "``IS_IPV6``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``IS_IPV6``.
+
+   .. code-block:: sql
+
+      VALUES IS_IPV6('2001:db8::1');

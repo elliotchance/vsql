@@ -5506,24 +5506,34 @@ No equivalent.
 INET6_ATON
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  INET6_ATON(expr)
-
 Turns an IPv6 or IPv4 address into its bytes.
 
-No equivalent.
+.. code-block:: sql
+
+  -- INET6_ATON(expr)
+  VALUES IP_TO_BINARY(/*expr*/);
+  -- INET6_ATON('fdfe::5a55:caff:fefa:9089')
+  VALUES IP_TO_BINARY('fdfe::5a55:caff:fefa:9089');
+  -- COL1: FDFE0000000000005A55CAFFFEFA9089
+
+An IPv4 octet with a leading zero is an error.
 
 INET6_NTOA
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  INET6_NTOA(expr)
-
 Writes the bytes of an IPv6 or IPv4 address in their usual text form.
 
-No equivalent.
+.. code-block:: sql
+
+  -- INET6_NTOA(expr)
+  VALUES BINARY_TO_IP(/*expr*/);
+  -- INET6_NTOA(UNHEX('FDFE0000000000005A55CAFFFEFA9089'))
+  VALUES BINARY_TO_IP(X'FDFE0000000000005A55CAFFFEFA9089');
+  -- COL1: fdfe::5a55:caff:fefa:9089
+
+Bytes that aren't 4 or 16 long are an error, rather than ``NULL``. Only an
+IPv4-mapped address ends with an IPv4 address, so ``::1.2.3.4`` is
+``::102:304``.
 
 INET_ATON
 ^^^^^^^^^
@@ -5550,13 +5560,17 @@ No equivalent.
 IS_IPV4
 ^^^^^^^
 
-.. code-block:: text
-
-  IS_IPV4(expr)
-
 Tells whether a string is a valid IPv4 address.
 
-No equivalent.
+.. code-block:: sql
+
+  -- IS_IPV4(expr)
+  VALUES IS_IPV4(/*expr*/);
+  -- IS_IPV4('10.0.5.9')
+  VALUES IS_IPV4('10.0.5.9');
+  -- COL1: TRUE
+
+The result is a ``BOOLEAN``, rather than 1 or 0. An octet with a leading zero is ``FALSE``.
 
 IS_IPV4_COMPAT
 ^^^^^^^^^^^^^^
@@ -5583,13 +5597,17 @@ No equivalent.
 IS_IPV6
 ^^^^^^^
 
-.. code-block:: text
-
-  IS_IPV6(expr)
-
 Tells whether a string is a valid IPv6 address.
 
-No equivalent.
+.. code-block:: sql
+
+  -- IS_IPV6(expr)
+  VALUES IS_IPV6(/*expr*/);
+  -- IS_IPV6('::1')
+  VALUES IS_IPV6('::1');
+  -- COL1: TRUE
+
+The result is a ``BOOLEAN``, rather than 1 or 0.
 
 IS_UUID
 ^^^^^^^

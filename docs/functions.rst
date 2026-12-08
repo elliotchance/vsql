@@ -44,6 +44,7 @@ The functions are in these categories:
    functions-error-and-gamma.rst
    functions-exponent-and-logarithm.rst
    functions-file.rst
+   functions-ip.rst
    functions-json.rst
    functions-number-base.rst
    functions-random.rst

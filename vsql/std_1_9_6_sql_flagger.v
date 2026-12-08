@@ -370,6 +370,13 @@ import arrays
 // - V416-09: READ_DIR.
 // - V416-10: DIR_EXISTS.
 //
+// V417: IP address functions.
+// - V417-01: IP_TO_BINARY.
+// - V417-02: BINARY_TO_IP.
+// - V417-03: IP_IN_RANGE.
+// - V417-04: IS_IPV4.
+// - V417-05: IS_IPV6.
+//
 // V501: PostgreSQL session information functions.
 // - V501-01: current_database().
 // - V501-02: version().
@@ -653,6 +660,11 @@ const vsql_make_dir = 'V416-07'
 const vsql_remove_dir = 'V416-08'
 const vsql_read_dir = 'V416-09'
 const vsql_dir_exists = 'V416-10'
+const vsql_ip_to_binary = 'V417-01'
+const vsql_binary_to_ip = 'V417-02'
+const vsql_ip_in_range = 'V417-03'
+const vsql_is_ipv4 = 'V417-04'
+const vsql_is_ipv6 = 'V417-05'
 // vsql_diagnostics_items are the items of DIAGNOSTICS. Their features start at
 // V415-05, in this order: the statement information items of Table 37, and
 // then the condition information items of Table 38.

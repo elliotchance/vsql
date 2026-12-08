@@ -102,11 +102,11 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 			break
 		}
 	}
-	elapsed := time.ticks() - start
+	elapsed := format_seconds(time.ticks() - start)
 	if failure != '' {
-		status = 'Error (${elapsed} ms)'
+		status = 'Error (${elapsed})'
 	} else if result.msg != '' {
-		status = '${result.msg} (${elapsed} ms)'
+		status = '${result.msg} (${elapsed})'
 	} else if explain && result.columns.map(it.name.sub_entity_name) == ['STEP', 'DESCRIPTION'] {
 		// Only the first statement has EXPLAIN before it, so the result of the
 		// last statement is possibly not a plan.
@@ -116,7 +116,7 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 		}
 		output.write_string('<pre class="explain">${lines.join('\n')}</pre>')
 		count = lines.len
-		status = '${count} ${vsql.pluralize(count, 'row')} (${elapsed} ms)'
+		status = '${count} ${vsql.pluralize(count, 'row')} (${elapsed})'
 	} else if result.columns.len > 0 {
 		// The user can change the rows of SELECT * FROM a table with a PRIMARY
 		// KEY (see edit.v and app_edit.js). The row actions are hidden until
@@ -213,9 +213,9 @@ fn (a &App) run_query(mut conn vsql.Connection, query_text string, params Params
 		output.write_string('</table>')
 		if count > max_result_rows {
 			output.write_string('<p class="more-rows">There are more rows than the ${max_result_rows} shown. Change the query to see the others, such as with WHERE or OFFSET.</p>')
-			status = '${max_result_rows}+ rows (${elapsed} ms)'
+			status = '${max_result_rows}+ rows (${elapsed})'
 		} else {
-			status = '${count} ${vsql.pluralize(count, 'row')} (${elapsed} ms)'
+			status = '${count} ${vsql.pluralize(count, 'row')} (${elapsed})'
 		}
 		has_rows = true
 	}
@@ -347,4 +347,16 @@ fn posted_params(form urllib.Values) Params {
 	}
 
 	return Params{values, types}
+}
+
+// format_seconds returns milliseconds as seconds, with no more than 3 decimal
+// places and without trailing zeros. For example, 8100 is "8.1s" and 53 is
+// "0.053s". The CLI shows times the same way.
+fn format_seconds(ms i64) string {
+	fraction := '${ms % 1000:03}'.trim_right('0')
+	if fraction == '' {
+		return '${ms / 1000}s'
+	}
+
+	return '${ms / 1000}.${fraction}s'
 }

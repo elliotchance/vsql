@@ -14,7 +14,7 @@ def test_choose_table(ui):
     expect(ui.page).to_have_url(ui.app.url)
     expect(ui.active_tab).to_have_text(re.compile(r'^SELECT \* FROM PUBLIC\."my <t>"'))
     expect(ui.editor).to_have_value('SELECT * FROM PUBLIC."my <t>"')
-    expect(ui.status).to_have_text(re.compile(r'^2 rows \(\d+ ms\)$'))
+    expect(ui.status).to_have_text(re.compile(r'^2 rows \(\d+(\.\d{1,3})?s\)$'))
     expect(ui.headers).to_have_text(['🟦XINTEGER', '🟩SCHARACTER VARYING(10)'])
     expect(ui.rows.nth(0).locator('td')).to_have_text(['1', 'a&b'])
     expect(ui.rows.nth(1).locator('td.null')).to_have_text(['NULL', 'NULL'])

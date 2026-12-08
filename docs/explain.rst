@@ -55,6 +55,9 @@ meaning, so programs can read them:
   it can give a row, such as a sort.
 - ``DESCRIPTION VARCHAR``: the description that the ``EXPLAIN`` statement
   shows.
+- ``ESTIMATED_ROWS BIGINT``: the number of rows that the step is expected to
+  give each time that it runs, from the statistics of the tables (see
+  `Estimated Rows`_). It's ``NULL`` without statistics.
 - ``ACTUAL_ROWS BIGINT``, ``ACTUAL_LOOPS BIGINT``, ``ACTUAL_TIME DOUBLE
   PRECISION`` and the ``BIGINT`` columns of the work of the step
   (``ACTUAL_ROWS_READ`` to ``ACTUAL_ALLOCATED_BYTES``) and ``ACTUAL_COST DOUBLE
@@ -252,6 +255,55 @@ never ``NULL``-extended: either side of an ``INNER JOIN``, the left side of a
 A ``GROUP BY`` puts the rows into groups with a hash table of the values of the
 grouping columns, then sorts only the groups (one row each), so the groups are
 in the order of the grouping columns.
+
+Estimated Rows
+--------------
+
+``ESTIMATED_ROWS`` comes from the statistics that ``VACUUM ANALYZE`` collects
+for each table (see :ref:`vacuum:Statistics`). It's ``NULL`` for a table
+without statistics (such as before its first ``VACUUM ANALYZE``, or a virtual
+table), and for each step that uses the rows of that step. The statistics
+aren't changed by an ``INSERT``, ``UPDATE`` or ``DELETE``, so the estimates
+are only as good as the last ``VACUUM ANALYZE``.
+
+Each condition keeps a part of the rows:
+
+- A column ``=`` a value keeps the rows of one of its distinct values, and
+  ``<>`` keeps the others.
+- A range of a number (such as ``<``, ``>=`` or ``BETWEEN``) with a value
+  that's known before the rows are read keeps the part between the smallest
+  and largest values of the column, as if the values were spread evenly
+  between them.
+- ``IS NULL`` keeps the ``NULL`` values, and ``IS NOT NULL`` the others.
+- Otherwise, such as for a value that's only known when the rows are read, or
+  a column without statistics, ``=`` keeps 0.5% of the rows, and a range or
+  any other condition keeps a third of them.
+
+Conditions joined by ``AND`` keep the product of their parts, and ``OR`` keeps
+the sum of their parts (without the rows that both keep). A condition that a
+step before already applied (such as the range of a key, or a ``WHERE`` of one
+table that's applied again after a join) isn't counted again. This is also
+true for a ``WHERE`` on a derived table or a view that's applied before and
+after its ``SUBPLAN``. A column keeps its statistics when it gets a new name
+(such as ``n AS m``).
+
+A join keeps the part of the pairs of rows that its condition keeps. When the
+condition compares a column of each side with ``=``, each row matches the rows
+of one value of the column with more distinct values. A ``GROUP BY`` has a
+group for each combination of the distinct values of its columns, but not more
+than its rows, and ``FETCH FIRST`` and ``OFFSET`` are applied when their values
+are known before the rows are read.
+
+The rows are for each time that the step runs, so for a step that runs more
+than once (such as the other side of a join that finds its rows with a key),
+it's ``ACTUAL_ROWS`` divided by ``ACTUAL_LOOPS`` that it estimates. It's rounded,
+but it's at least 1 when the step can have any rows.
+
+.. code-block:: sql
+
+   VACUUM ANALYZE ON TABLE products;
+   SELECT step, operator, estimated_rows
+   FROM EXPLAIN('SELECT name FROM products WHERE price > 10');
 
 After a Statement Runs
 ----------------------

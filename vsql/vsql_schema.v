@@ -170,6 +170,7 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		PREDICATE ${information_schema_character_data},
 		BLOCKING BOOLEAN NOT NULL,
 		DESCRIPTION ${information_schema_character_data} NOT NULL,
+		ESTIMATED_ROWS BIGINT,
 		ACTUAL_ROWS BIGINT,
 		ACTUAL_LOOPS BIGINT,
 		ACTUAL_TIME DOUBLE PRECISION,

@@ -4,6 +4,7 @@
 
 module vsql
 
+import encoding.binary
 import time
 
 // AnalyzeCounts are the leaf pages and objects of one object (see
@@ -134,6 +135,9 @@ mut:
 	finished   bool
 	stop       []u8
 	unfinished map[string]bool
+	// collectors collect the statistics of the tables, by their IDs (see
+	// TableStatistics).
+	collectors map[u64]StatisticsCollector
 }
 
 // counts is true for an object that has a row in the result.
@@ -173,6 +177,13 @@ fn (mut a VacuumAnalysis) leaf(number int, first_key []u8, objects []PageObject)
 			a.file.expired_versions++
 		}
 		new_page := a.whole && a.fill.add(0, object.key, length)
+		if !expired && object.key[0] == `R` {
+			table_id := binary.big_endian_u64(object.key[1..9])
+			if mut collector := a.collectors[table_id] {
+				collector.add(object)
+				a.collectors[table_id] = collector
+			}
+		}
 		if a.counts(id) {
 			mut c := a.objects[id] or { AnalyzeCounts{} }
 			c.used_bytes += length
@@ -210,10 +221,21 @@ fn (mut a VacuumAnalysis) freed(key []u8) {
 // the batches (and the totals are possibly not exact). TIMEOUT stops it after
 // the current batch.
 //
+// It also collects the statistics of each table that it read all of the rows
+// of (see TableStatistics), and saves them. This is the only change that it
+// makes, so it waits like any statement that changes the database. A ROLLBACK
+// undoes it.
+//
 // The result is "VACUUM ANALYZE pages", the number of leaf pages that it read.
 // It clears the rows of VSQL.LAST_VACUUM_ANALYZE (see
 // Connection.last_vacuum_analyze) first, so they are empty if it fails.
 fn (stmt VacuumStatement) analyze(mut conn Connection, elapsed_parse time.Duration) !Result {
+	return stmt.analyze_objects(mut conn, elapsed_parse, true)
+}
+
+// analyze_objects is VACUUM ANALYZE. SHOW STORAGE also uses it, but it does not
+// change the database, so it does not collect the statistics.
+fn (stmt VacuumStatement) analyze_objects(mut conn Connection, elapsed_parse time.Duration, collect bool) !Result {
 	t := start_timer()
 	conn.last_vacuum_analyze = [][]Value{}
 
@@ -225,15 +247,30 @@ fn (stmt VacuumStatement) analyze(mut conn Connection, elapsed_parse time.Durati
 
 	mut read := 0
 	mut rows := [][]Value{}
+	mut analyses := []VacuumAnalysis{}
 	for target in targets {
 		mut a := VacuumAnalysis{
 			whole: target.whole
 			ids:   target.ids
 		}
 		a.file_pages(mut conn, target.catalog)!
+		if collect {
+			a.add_collectors(mut conn, target.catalog)!
+		}
 		a.read(mut conn, run, target)!
 		read += a.pages_read
 		rows << a.rows(target.catalog, vacuum_names(mut conn, target.catalog)!)
+		analyses << a
+	}
+
+	if collect {
+		conn.open_write_connection()!
+		defer {
+			conn.release_write_connection()
+		}
+		for i, a in analyses {
+			a.save_statistics(mut conn, targets[i].catalog)!
+		}
 	}
 	conn.last_vacuum_analyze = rows
 
@@ -306,6 +343,41 @@ fn (mut a VacuumAnalysis) batch(mut conn Connection, catalog_name string, start 
 	a.pages_read += read
 
 	return done, next
+}
+
+// add_collectors adds a StatisticsCollector for each table that VACUUM ANALYZE
+// reads.
+fn (mut a VacuumAnalysis) add_collectors(mut conn Connection, catalog_name string) ! {
+	mut catalog := conn.catalog_for(Identifier{ catalog_name: catalog_name })
+	catalog.open_read_connection()!
+	defer {
+		catalog.release_read_connection()
+	}
+
+	for _, table in catalog.storage.tables {
+		if a.counts('TABLE ${table.id}') {
+			a.collectors[table.id] = new_statistics_collector(table)
+		}
+	}
+}
+
+// save_statistics saves the statistics of each table that VACUUM ANALYZE read
+// all of the rows of. A TIMEOUT can stop it before that, and then the table
+// keeps the statistics that it had.
+fn (a VacuumAnalysis) save_statistics(mut conn Connection, catalog_name string) ! {
+	if a.whole && !a.finished {
+		return
+	}
+
+	mut catalog := conn.catalog_for(Identifier{ catalog_name: catalog_name })
+	for table_id, collector in a.collectors {
+		// A different connection can drop the table while VACUUM ANALYZE reads
+		// it.
+		if 'TABLE ${table_id}' !in a.unfinished
+			&& catalog.storage.tables.values().any(it.id == table_id) {
+			catalog.storage.save_statistics(table_id, collector.statistics())!
+		}
+	}
 }
 
 // free_pages is the number of free pages in the file.

@@ -32,8 +32,9 @@ needed (such as after a ``DELETE`` or ``DROP TABLE``) are kept for the rows that
 are added next (see :doc:`file-format`), and the pages that are left are often
 only partly full. ``VACUUM`` puts the rows, index entries and large values into
 fewer pages, and makes the file shorter. ``VACUUM ANALYZE`` doesn't change
-anything, it finds out how much space each table and index takes, and what
-``VACUUM`` would make it (see `ANALYZE`_).
+the pages, it finds out how much space each table and index takes, and what
+``VACUUM`` would make it (see `ANALYZE`_). It also collects the statistics of
+the tables that the query planner uses (see `Statistics`_).
 
 Nothing that can be seen changes: the rows, tables, indexes and sequences are
 the same. Reading the database can be faster afterwards, because there are
@@ -133,7 +134,7 @@ ANALYZE
 
 ``VACUUM ANALYZE`` finds out how much of the file each table, index and the
 large values of each table take, and what each of ``COMPACT``, ``FULL`` and
-``FREE PAGES`` would leave, without changing anything. It's in
+``FREE PAGES`` would leave, without changing the pages. It's in
 ``VSQL.LAST_VACUUM_ANALYZE`` (see `LAST_VACUUM_ANALYZE`_):
 
 .. code-block:: sql
@@ -147,14 +148,41 @@ The objects are the same as for ``VACUUM`` (see `Objects`_), and the
 ``COMPACT``, ``FULL`` or ``FREE PAGES`` (that's a ``42601`` error).
 
 It reads every leaf page of the objects (or of the B-tree, without any), and
-the free pages, but it doesn't write anything. It's read in batches of about
+the free pages. It only writes the statistics of the tables (see
+`Statistics`_). It's read in batches of about
 1,000 pages, like ``COMPACT``, and other connections can change the database in
 between, so the numbers might not add up exactly when the database is being
-changed. It doesn't wait for a transaction of another connection, and it can be
-in a transaction.
+changed. It doesn't wait for a transaction of another connection while it
+reads, and it can be in a transaction.
 
 The result is ``VACUUM ANALYZE`` followed by the number of pages that were
 read, such as ``VACUUM ANALYZE 2400``.
+
+Statistics
+^^^^^^^^^^
+
+While it reads the rows of a table, ``VACUUM ANALYZE`` also collects the
+statistics of the table, which the query planner uses to estimate the number
+of rows of each step of a plan (see :ref:`explain:Estimated Rows`):
+
+- The number of rows.
+- For each column, the number of ``NULL`` values and of distinct values (an
+  estimate, when there are more than 256).
+- For each column that's a number, its smallest and largest values.
+
+The statistics are kept in the file (see :doc:`file-format`), so every
+connection uses them, and they're replaced by the next ``VACUUM ANALYZE`` of the
+table. ``VACUUM ANALYZE ON TABLE`` collects them for only that table, and
+``ON INDEX`` doesn't collect any. They're saved only for a table that it read
+all of the rows of, so a ``TIMEOUT`` that stops it first leaves the statistics
+that the table had. They aren't changed by an ``INSERT``, ``UPDATE`` or
+``DELETE``, so run ``VACUUM ANALYZE`` again after the rows have changed a lot.
+``DROP TABLE`` removes them.
+
+Saving them is a change to the database, so at the end it waits for a
+``SERIALIZABLE`` transaction of another connection that has changed the
+database, like any other statement that changes the database (see
+`Transactions`_). In a transaction, a ``ROLLBACK`` undoes them.
 
 LAST_VACUUM
 -----------
@@ -324,7 +352,7 @@ COMMITTED`` or ``REPEATABLE READ`` transaction, or a transaction that has only
 read.
 
 ``VACUUM`` itself can't be in a transaction (that's a ``25001`` error, except
-``VACUUM ANALYZE``, which doesn't change anything), because it changes pages,
+``VACUUM ANALYZE``, which only changes the statistics), because it changes pages,
 rather than rows, which can't be undone by a ``ROLLBACK``.
 Like any other statement, each batch is written through the write-ahead log, so
 if the process stops, the file has every batch that was committed, and none of

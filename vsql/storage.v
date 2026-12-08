@@ -1251,6 +1251,7 @@ fn (mut f Storage) delete_table(table_name string, tid u64) ! {
 	if _ := f.table(table_name).identity_column() {
 		f.delete_identity(table_id)!
 	}
+	f.delete_statistics(table_id)!
 
 	// vsql expires the rows like a DELETE, so it removes them when the
 	// transaction ends.

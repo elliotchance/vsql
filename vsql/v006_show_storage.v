@@ -390,7 +390,7 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 		]
 		analyze: true
 	}
-	analyze.analyze(mut conn, 0)!
+	analyze.analyze_objects(mut conn, 0, false)!
 
 	// The columns of VSQL.LAST_VACUUM_ANALYZE (see register_vsql_schema).
 	types := if stmt.kinds.len == 0 {

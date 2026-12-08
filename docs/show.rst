@@ -331,9 +331,10 @@ order, and each one can only be there one time:
   the columns, not expressions, and each column can only be in the list one
   time. Each column is sorted ``ASC`` (from the smallest, the default) or
   ``DESC`` (from the largest). ``TOTAL_SIZE`` and ``RECLAIMABLE`` are sorted by
-  their bytes, so ``2 kB`` is after ``512 B``. A ``NULL`` ``UTILIZATION`` is
-  before any other value for ``ASC``, and after them for ``DESC``. The rows that
-  have the same values are then ordered by ``OBJECT_NAME`` and ``OBJECT_TYPE``.
+  their bytes, so ``2 kB`` is after ``512 B``. A ``NULL`` ``ESTIMATED_ROWS``
+  or ``UTILIZATION`` is before any other value for ``ASC``, and after them for
+  ``DESC``. The rows that have the same values are then ordered by
+  ``OBJECT_NAME`` and ``OBJECT_TYPE``.
 
 ``FOR CATALOG`` returns only one row, for the whole current catalog (its file,
 see :doc:`catalogs-and-schemas`). Its ``OBJECT_NAME`` is the name of the
@@ -352,6 +353,14 @@ options (not even ``ORDER BY``).
      - The table or index, and ``TABLE``, ``INDEX`` or ``LARGE OBJECTS`` (the
        large values of a table). Or the catalog and ``CATALOG``.
 
+   * - ``ESTIMATED_ROWS``
+     - The rows of a table, or the entries of an index (``VERSIONS`` minus
+       ``EXPIRED_VERSIONS``, see :doc:`vacuum`). It's an estimate, because a
+       transaction that hasn't committed changes it: its new rows are
+       counted, and the rows that it deleted are still counted. ``NULL`` for
+       ``LARGE OBJECTS`` and ``CATALOG``. To get the exact number of rows that
+       a transaction can see, use ``SELECT COUNT(*)``.
+
    * - ``TOTAL_SIZE``
      - The size of the pages of the object (see ``FORMAT_SIZE``).
 
@@ -364,10 +373,6 @@ options (not even ``ORDER BY``).
    * - ``RECLAIMABLE``
      - The size that ``VACUUM`` (``COMPACT``) can remove from the object.
 
-   * - ``EXPIRED_VERSIONS``
-     - The versions of rows that were deleted or replaced, which are still
-       kept while another transaction can see them.
-
 It reads every page of the schema (or catalog), so it can be slow for a large
 file. It doesn't change ``VSQL.LAST_VACUUM_ANALYZE``. ``SHOW STORAGE`` isn't a
 query, so it can't be explained. Each kind of object is flagged as its own
@@ -379,12 +384,12 @@ extension: ``TABLES`` as ``V006-01``, ``INDEXES`` as ``V006-02``,
 .. code-block:: sql
 
    SHOW STORAGE FOR TABLES;
-   -- OBJECT_NAME: ALBUMS OBJECT_TYPE: TABLE TOTAL_SIZE: 9 MB UTILIZATION: 0.902 RECLAIMABLE: 1.2 MB EXPIRED_VERSIONS: 0
-   -- OBJECT_NAME: ARTISTS OBJECT_TYPE: TABLE TOTAL_SIZE: 41 kB UTILIZATION: 0.713 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
+   -- OBJECT_NAME: ALBUMS OBJECT_TYPE: TABLE ESTIMATED_ROWS: 54210 TOTAL_SIZE: 9 MB UTILIZATION: 0.902 RECLAIMABLE: 1.2 MB
+   -- OBJECT_NAME: ARTISTS OBJECT_TYPE: TABLE ESTIMATED_ROWS: 312 TOTAL_SIZE: 41 kB UTILIZATION: 0.713 RECLAIMABLE: 0 B
 
    SHOW STORAGE FOR TABLES ORDER BY utilization;
-   -- OBJECT_NAME: ARTISTS OBJECT_TYPE: TABLE TOTAL_SIZE: 41 kB UTILIZATION: 0.713 RECLAIMABLE: 0 B EXPIRED_VERSIONS: 0
-   -- OBJECT_NAME: ALBUMS OBJECT_TYPE: TABLE TOTAL_SIZE: 9 MB UTILIZATION: 0.902 RECLAIMABLE: 1.2 MB EXPIRED_VERSIONS: 0
+   -- OBJECT_NAME: ARTISTS OBJECT_TYPE: TABLE ESTIMATED_ROWS: 312 TOTAL_SIZE: 41 kB UTILIZATION: 0.713 RECLAIMABLE: 0 B
+   -- OBJECT_NAME: ALBUMS OBJECT_TYPE: TABLE ESTIMATED_ROWS: 54210 TOTAL_SIZE: 9 MB UTILIZATION: 0.902 RECLAIMABLE: 1.2 MB
 
 SHOW TABLES
 -----------

@@ -599,7 +599,7 @@ fn test_prepared_stmt_dynamic_parameters() {
 	// SHOW STORAGE returns a row for each object.
 	mut show_storage := db.prepare('SHOW STORAGE')!
 	assert show_storage.columns({})!.map(it.name.sub_entity_name) == ['OBJECT_NAME', 'OBJECT_TYPE',
-		'TOTAL_SIZE', 'UTILIZATION', 'RECLAIMABLE', 'EXPIRED_VERSIONS']
+		'ESTIMATED_ROWS', 'TOTAL_SIZE', 'UTILIZATION', 'RECLAIMABLE']
 }
 
 // A table or column that does not exist is an error when you prepare a

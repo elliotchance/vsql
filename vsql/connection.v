@@ -269,8 +269,12 @@ mut:
 	// idle_step when no step runs. pages_read, rows_read and allocated_bytes
 	// are the totals of the storage and V the last time that vsql added them
 	// to a step (see add_storage_work).
-	step            &StepStats = unsafe { nil }
-	idle_step       StepStats
+	step      &StepStats = unsafe { nil }
+	idle_step StepStats
+	// subquery_depth is more than 0 while a subquery runs. Its steps are not
+	// in the plan that EXPLAIN shows, so enter_step does not change step. Thus
+	// the work of the subquery is added to the step that evaluates it.
+	subquery_depth  int
 	pages_read      u64
 	rows_read       u64
 	allocated_bytes u32

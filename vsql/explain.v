@@ -192,6 +192,9 @@ fn (conn &Connection) add_hash_probe() {
 // enter_step makes step the step that vsql adds work to (see StepWork), and
 // returns the step before it, for leave_step.
 fn (mut conn Connection) enter_step(step &StepStats) &StepStats {
+	if conn.subquery_depth > 0 {
+		return conn.step
+	}
 	conn.add_storage_work()
 	previous := conn.step
 	conn.step = unsafe { step }
@@ -230,6 +233,17 @@ fn (mut conn Connection) add_storage_work() {
 	conn.pages_read = pages_read
 	conn.rows_read = rows_read
 	conn.allocated_bytes = allocated
+}
+
+// execute_subquery runs p, which is the plan of a subquery, and adds all of
+// its work to the step that runs now (see Connection.subquery_depth).
+fn (mut p Plan) execute_subquery(mut conn Connection) ![]Row {
+	conn.subquery_depth++
+	defer {
+		conn.subquery_depth--
+	}
+
+	return p.execute([]Row{})
 }
 
 // execute_nested runs the plan p in a step, and adds its time to the

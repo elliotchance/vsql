@@ -9,48 +9,47 @@ INSERT INTO t (id, x, y) VALUES (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c');
 INSERT INTO u (id, t_id) VALUES (1, 1), (2, 1), (3, 3);
 
 -- # Q103-01 evaluates the subquery one time. Without it, the subquery is
--- # evaluated for each row of T. The steps don't count the work that it saves,
--- # so only the codes are different.
+-- # evaluated for each row of T. The work of the subquery is in the step that
+-- # evaluates it.
 /* extensions V017-01 */
 SELECT id FROM t WHERE x > (SELECT MIN(t_id) FROM u);
-SELECT step, description, optimizations FROM vsql.last_explain;
+SELECT step, description, optimizations, actual_rows, actual_rows_read, actual_evaluations FROM vsql.last_explain;
 SET OPTIMIZATIONS DISABLE 'Q103-01';
 SELECT id FROM t WHERE x > (SELECT MIN(t_id) FROM u);
-SELECT step, description, optimizations FROM vsql.last_explain;
+SELECT step, description, optimizations, actual_rows, actual_rows_read, actual_evaluations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 2
 -- ID: 3
--- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT MIN(T_ID) FROM U) OPTIMIZATIONS: Q103-01
--- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3 ACTUAL_EVALUATIONS: 0
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT MIN(T_ID) FROM U) OPTIMIZATIONS: Q103-01 ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3 ACTUAL_EVALUATIONS: 4
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 3
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 1
 -- ID: 2
 -- ID: 3
--- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT MIN(T_ID) FROM U) OPTIMIZATIONS: NULL
--- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3 ACTUAL_EVALUATIONS: 0
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT MIN(T_ID) FROM U) OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 9 ACTUAL_EVALUATIONS: 6
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 3
 
 -- # Q103-02 reads U one time, into a hash table. Without it, the subquery is
--- # evaluated for each row of T. The steps don't count the work that it saves,
--- # so only the codes are different.
+-- # evaluated for each row of T.
 /* extensions V017-01 */
 SELECT id FROM t WHERE EXISTS (SELECT * FROM u WHERE u.t_id = t.id);
-SELECT step, description, optimizations FROM vsql.last_explain;
+SELECT step, description, optimizations, actual_rows, actual_rows_read, actual_evaluations, actual_hash_probes FROM vsql.last_explain;
 SET OPTIMIZATIONS DISABLE 'Q103-02';
 SELECT id FROM t WHERE EXISTS (SELECT * FROM u WHERE u.t_id = t.id);
-SELECT step, description, optimizations FROM vsql.last_explain;
+SELECT step, description, optimizations, actual_rows, actual_rows_read, actual_evaluations, actual_hash_probes FROM vsql.last_explain;
 -- ID: 1
 -- ID: 3
--- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: Q103-02
--- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3 ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: Q103-02 ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 3 ACTUAL_EVALUATIONS: 3 ACTUAL_HASH_PROBES: 3
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 2 ACTUAL_HASH_PROBES: 0
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 1
 -- ID: 3
--- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: NULL
--- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3 ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 9 ACTUAL_EVALUATIONS: 18 ACTUAL_HASH_PROBES: 0
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 2 ACTUAL_HASH_PROBES: 0
 
 -- # Q103-01 evaluates an uncorrelated IN subquery one time.
 /* extensions V017-01 */

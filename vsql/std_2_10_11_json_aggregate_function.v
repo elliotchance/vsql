@@ -44,9 +44,15 @@ fn (e JsonObjectAggregate) compile(mut c Compiler) !BoundExpr {
 		return sqlstate_42601('nested set function: ${name}')
 	}
 	to := c.json_constructor_type(e.returning, value.value.typ.typ == .is_json)!
-	compile_filter(mut c, e.filter, name)!
+	filter := compile_filter(mut c, e.filter, name)!
 
-	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, name)!
+	// The key has each option that changes the result.
+	returning := if r := e.returning { r.str() } else { '' }
+	options := '${e.member.value.format}${e.null_clause}${e.uniqueness}${returning}'
+	agg_key := aggregate_key('JSON_OBJECTAGG${options}', [key, value.value], filter,
+		name)
+
+	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, agg_key)!
 }
 
 // eval is the result of JSON_OBJECTAGG for the rows of a group, after its
@@ -169,9 +175,15 @@ fn (e JsonArrayAggregate) compile(mut c Compiler) !BoundExpr {
 		check_ordering_operand(mut c.conn, keys[i].typ, '${spec.expr.pstr(c.params)} in JSON_ARRAYAGG')!
 	}
 	to := c.json_constructor_type(e.returning, value.value.typ.typ == .is_json)!
-	compile_filter(mut c, e.filter, name)!
+	filter := compile_filter(mut c, e.filter, name)!
 
-	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, name)!
+	// The key has each option that changes the result.
+	returning := if r := e.returning { r.str() } else { '' }
+	options := '${e.value.format}${e.null_clause}${returning}'
+	agg_key := sorted_aggregate_key('JSON_ARRAYAGG${options}', [value.value], e.order,
+		keys, filter, name)
+
+	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, agg_key)!
 }
 
 // eval is the result of JSON_ARRAYAGG for the rows of a group, after its

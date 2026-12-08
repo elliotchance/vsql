@@ -1754,19 +1754,27 @@ Pattern Matching Functions
 --------------------------
 
 ``LIKE``, ``ILIKE``, ``SIMILAR TO`` and ``SUBSTRING ... SIMILAR`` work in vsql
-as they do in PostgreSQL. POSIX regular expressions (``~`` and the
-``regexp_`` functions) have no equivalent.
+as they do in PostgreSQL. The ``regexp_`` functions use POSIX regular
+expressions, and the SQL standard regex functions of vsql (such as
+``OCCURRENCES_REGEX``) use XQuery regular expressions. They're mostly the same
+for simple patterns, but XQuery has no POSIX classes (such as
+``[[:alpha:]]``), word boundaries (``\y``) or lookahead, and its flags are
+``i``, ``s``, ``m``, ``x`` and ``q``. The ``~`` operators have no equivalent.
 
 regexp_count
 ^^^^^^^^^^^^
 
-.. code-block:: text
+Counts how many times a regular expression matches a string.
 
-  regexp_count(string text, pattern text [, start integer [, flags text]]) → integer
+.. code-block:: sql
 
-Counts how many times a POSIX regular expression matches a string.
+  -- regexp_count(string text, pattern text [, start integer [, flags text]]) → integer
+  VALUES OCCURRENCES_REGEX(/*pattern*/ FLAG /*flags*/ IN /*string*/ FROM /*start*/);
+  -- regexp_count('ABCABCAXYaxy', 'A.', 1, 'i')
+  VALUES OCCURRENCES_REGEX('A.' FLAG 'i' IN 'ABCABCAXYaxy' FROM 1);
+  -- COL1: 4
 
-No equivalent.
+A start that's past the end of the string is ``-1`` rather than ``0``.
 
 regexp_instr
 ^^^^^^^^^^^^

@@ -546,6 +546,34 @@ fn sqlstate_2201b() IError {
 	}
 }
 
+// SQLState2201S is SQLSTATE 2201S, invalid XQuery regular expression: the
+// pattern of a regex function (such as OCCURRENCES_REGEX) is not an XQuery
+// regular expression.
+pub struct SQLState2201S {
+	SQLState
+}
+
+fn sqlstate_2201s(msg string) IError {
+	return SQLState2201S{
+		code: sqlstate_to_int('2201S')
+		msg:  'invalid XQuery regular expression: ${msg}'
+	}
+}
+
+// SQLState2201T is SQLSTATE 2201T, invalid XQuery option flag. The FLAG of a
+// regex function (such as OCCURRENCES_REGEX) has a character that is not one
+// of "s", "m", "i", "x" and "q".
+pub struct SQLState2201T {
+	SQLState
+}
+
+fn sqlstate_2201t(msg string) IError {
+	return SQLState2201T{
+		code: sqlstate_to_int('2201T')
+		msg:  'invalid XQuery option flag: ${msg}'
+	}
+}
+
 // SQLState2201W is SQLSTATE 2201W, invalid row count in fetch first clause.
 pub struct SQLState2201W {
 	SQLState

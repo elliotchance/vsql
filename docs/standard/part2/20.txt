@@ -351,8 +351,8 @@
 20.7/GR/5.a.xxxiii       n/a          - - nested window functions (T619) and locators (T561)
 20.7/GR/5.a.xxxiv        n/a          - - regular expressions (F841)
 20.7/GR/5.a.xxxv         n/a          - - locators (T561)
-20.7/GR/5.a.xxxvi        n/a          - - regular expressions (F841) and row pattern recognition (R010)
-20.7/GR/5.a.xxxvii       n/a          - - regular expressions (F841)
+20.7/GR/5.a.xxxvi        implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql LIKE_REGEX (F841) is not implemented
+20.7/GR/5.a.xxxvii       implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql
 20.7/GR/5.b              implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_20_7_dynamic_parameter_types.sql
 20.7/GR/6                implemented  vsql/std_2_20_7_prepare_statement.c,vsql/prepare.v libvsql/module/test_main.c,vsql/api_test.v
 20.7/GR/6.a              n/a          - - extended dynamic cursors (B032)

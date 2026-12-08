@@ -3,7 +3,8 @@ module vsql
 // ISO/IEC 9075-2:2023, 9.28, XQuery regular expression matching
 //
 // This file contains the XQuery regular expressions. The like_regex predicate
-// of an SQL/JSON path (Feature T837) uses them. The syntax is the syntax of the
+// of an SQL/JSON path (Feature T837) and the regex functions (such as
+// OCCURRENCES_REGEX) use them. The syntax is the syntax of the
 // regular expressions of XML Schema, with the changes of fn:matches in XQuery
 // and XPath Functions and Operators 3.1:
 //
@@ -12,7 +13,7 @@ module vsql
 // - A group can be a non-capturing group, such as "(?:ab)".
 // - A back-reference, such as "\1", matches the same characters as a group.
 // - A quantifier can be reluctant, such as "a*?". This does not change whether
-//   a string matches.
+//   a string matches, but it changes which match a function finds.
 // - The flags "s", "m", "i", "x" and "q" change how the pattern matches.
 //
 // The line boundaries are the line boundaries of Unicode Technical Standard
@@ -23,8 +24,12 @@ module vsql
 //   (U+2029)
 // - a carriage return followed by a line feed
 //
-// vsql only finds whether a string has a match. It does not find the positions
-// of the matches (the match vectors).
+// A match starts at the first position that has a match. Of the matches at
+// that position, it is the match that a backtracking matcher finds first:
+//
+// - An alternation tries its branches from the left.
+// - A greedy quantifier tries more repetitions first, and a reluctant
+//   quantifier tries fewer repetitions first.
 
 // XqueryFlags is an XQuery option flag:
 //
@@ -79,7 +84,8 @@ enum XqueryKind {
 	back_reference // \group
 }
 
-// XqueryNode is one part of a parsed XQuery regular expression.
+// XqueryNode is one part of a parsed XQuery regular expression. lazy is true
+// for a reluctant quantifier, such as "a*?".
 struct XqueryNode {
 	kind  XqueryKind
 	set   XqueryCharSet
@@ -87,6 +93,7 @@ struct XqueryNode {
 	min   int
 	max   int
 	group int
+	lazy  bool
 }
 
 // XqueryCharSet is a set of characters: a character class expression (such as
@@ -281,8 +288,7 @@ fn (mut p XqueryParser) branch() !XqueryNode {
 }
 
 // piece is a <piece>: an atom with an optional quantifier. A "?" after the
-// quantifier makes it reluctant, which does not change whether a string
-// matches.
+// quantifier makes it reluctant.
 fn (mut p XqueryParser) piece() !XqueryNode {
 	atom := p.atom()!
 	if p.pos >= p.chars.len {
@@ -309,7 +315,8 @@ fn (mut p XqueryParser) piece() !XqueryNode {
 			return atom
 		}
 	}
-	if p.next_is(`?`) {
+	lazy := p.next_is(`?`)
+	if lazy {
 		p.pos++
 	}
 
@@ -318,6 +325,7 @@ fn (mut p XqueryParser) piece() !XqueryNode {
 		args: [atom]
 		min:  min
 		max:  max
+		lazy: lazy
 	}
 }
 
@@ -721,34 +729,42 @@ fn (mut p XqueryParser) class_char(first bool) !rune {
 
 // XqueryState is a position in the string after part of a match. groups is
 // the start and the end of each capturing group (-1 if the group did not
-// match), or empty if the pattern has no back-reference.
+// match), or empty if the matcher does not keep the groups.
 struct XqueryState {
 	pos    int
 	groups []int
 }
 
-fn (s XqueryState) key() string {
-	return if s.groups.len == 0 { s.pos.str() } else { '${s.pos} ${s.groups}' }
+// XqueryMatcher matches a pattern with the characters of a string:
+//
+// - track is true if the states keep the positions of the groups.
+// - key_groups is true if two states with the same position but different
+//   groups are different states. This is necessary only for a
+//   back-reference. If not, the groups of the first state are the groups of
+//   the match that a backtracking matcher finds first.
+struct XqueryMatcher {
+	chars      []rune
+	flags      XqueryFlags
+	track      bool
+	key_groups bool
 }
 
-// xquery_add adds the state to states if it is not in seen, and reports
-// whether it was added.
-fn xquery_add(mut states []XqueryState, mut seen map[string]bool, state XqueryState) bool {
-	key := state.key()
+// key is a text that is the same for two states only if each match after them
+// is the same.
+fn (m XqueryMatcher) key(s XqueryState) string {
+	return if m.key_groups { '${s.pos} ${s.groups}' } else { s.pos.str() }
+}
+
+// add adds the state to states if it is not in seen. The states before it
+// are matches that a backtracking matcher finds first, so a state that is
+// already in states keeps its place.
+fn (m XqueryMatcher) add(mut states []XqueryState, mut seen map[string]bool, state XqueryState) {
+	key := m.key(state)
 	if key in seen {
-		return false
+		return
 	}
 	seen[key] = true
 	states << state
-
-	return true
-}
-
-// XqueryMatcher matches a pattern with the characters of a string.
-struct XqueryMatcher {
-	chars []rune
-	flags XqueryFlags
-	track bool
 }
 
 // matches reports whether the string has a match of the regular expression at
@@ -757,9 +773,10 @@ struct XqueryMatcher {
 // ISO/IEC 9075-2:2023, 9.28, General Rules, 9
 fn (r XqueryRegex) matches(s string) bool {
 	m := XqueryMatcher{
-		chars: s.runes()
-		flags: r.flags
-		track: r.back_references
+		chars:      s.runes()
+		flags:      r.flags
+		track:      r.back_references
+		key_groups: r.back_references
 	}
 	mut starts := []XqueryState{}
 	for pos in 0 .. m.chars.len + 1 {
@@ -772,10 +789,60 @@ fn (r XqueryRegex) matches(s string) bool {
 	return m.ends(r.root, starts).len > 0
 }
 
+// XqueryMatch is a match of a regular expression. start and end are the
+// indexes of its first character and of the character after it. groups is
+// the start and the end of each capturing group (-1 if the group is not in the
+// match).
+struct XqueryMatch {
+	start  int
+	end    int
+	groups []int
+}
+
+// find returns the first match that starts at or after the index from, or
+// none if there is no such match.
+fn (r XqueryRegex) find(chars []rune, from int) ?XqueryMatch {
+	m := XqueryMatcher{
+		chars:      chars
+		flags:      r.flags
+		track:      true
+		key_groups: r.back_references
+	}
+	for pos in from .. chars.len + 1 {
+		ends := m.ends(r.root, [XqueryState{pos, []int{len: 2 * r.groups, init: -1}}])
+		if ends.len > 0 {
+			return XqueryMatch{pos, ends[0].pos, ends[0].groups}
+		}
+	}
+
+	return none
+}
+
+// match_vectors returns the list of matches that do not overlap, from the index
+// from. The next match starts at the end of the match before it. After an
+// empty match, the next match starts at least one character after it. A match
+// can be empty at the end of the string, but it cannot start after the end.
+//
+// ISO/IEC 9075-2:2023, 9.28, General Rules, 6, 7, 11 and 12
+fn (r XqueryRegex) match_vectors(chars []rune, from int) []XqueryMatch {
+	mut matches := []XqueryMatch{}
+	mut pos := from
+	for pos <= chars.len {
+		found := r.find(chars, pos) or { break }
+		matches << found
+		pos = if found.end > found.start { found.end } else { found.start + 1 }
+	}
+
+	return matches
+}
+
 // ends returns each state after a match of the node that starts at one of the
 // states. It keeps all of the possible states (and does not try each choice
 // and backtrack). Without back-references, a state is only a position. Thus,
 // the time increases only with the length of the string and the pattern.
+//
+// The states are in the sequence that a backtracking matcher finds them. Thus,
+// the first state is the end of the match that it finds first.
 fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 	mut out := []XqueryState{}
 	mut seen := map[string]bool{}
@@ -788,9 +855,11 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 			return current
 		}
 		.alternation {
-			for arg in n.args {
-				for state in m.ends(arg, states) {
-					xquery_add(mut out, mut seen, state)
+			for state in states {
+				for arg in n.args {
+					for end in m.ends(arg, [state]) {
+						m.add(mut out, mut seen, end)
+					}
 				}
 			}
 		}
@@ -816,10 +885,10 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 				}
 				c := m.chars[state.pos]
 				if c in [` `, `\t`] || c in xquery_line_terminators {
-					xquery_add(mut out, mut seen, XqueryState{state.pos + 1, state.groups})
+					m.add(mut out, mut seen, XqueryState{state.pos + 1, state.groups})
 				}
 				if c == `\r` && state.pos + 1 < m.chars.len && m.chars[state.pos + 1] == `\n` {
-					xquery_add(mut out, mut seen, XqueryState{state.pos + 2, state.groups})
+					m.add(mut out, mut seen, XqueryState{state.pos + 2, state.groups})
 				}
 			}
 		}
@@ -849,7 +918,7 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 					mut groups := end.groups.clone()
 					groups[2 * n.group - 2] = state.pos
 					groups[2 * n.group - 1] = end.pos
-					xquery_add(mut out, mut seen, XqueryState{end.pos, groups})
+					m.add(mut out, mut seen, XqueryState{end.pos, groups})
 				}
 			}
 		}
@@ -870,60 +939,86 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 	return out
 }
 
-// repeat returns the states after min to max matches of args[0] (or any
-// number of matches more than min, if max is -1). After min matches, a state
-// that it already has does not need to repeat again. The matches after that
-// state are already in the result.
-fn (m XqueryMatcher) repeat(n XqueryNode, states []XqueryState) []XqueryState {
-	mut current := states.clone()
-	mut count := 0
-	for count < n.min {
-		next := m.ends(n.args[0], current)
-		count++
-		if xquery_same_states(next, current) {
-			// The next matches can only find these states again.
-			break
-		}
-		current = next.clone()
-	}
+// XqueryRepeat is a state in repeat. count is the number of matches of the
+// repeated node before the state. done is true when repeat has tried each
+// match after the state, and only has to add the state.
+struct XqueryRepeat {
+	state XqueryState
+	count int
+	done  bool
+}
 
+// repeat returns the states after min to max matches of args[0] (or any
+// number of matches more than min, if max is -1). It tries the matches in the
+// sequence of a backtracking matcher, with a stack:
+//
+// - A greedy quantifier adds a state after each state that has more matches.
+// - A reluctant quantifier adds a state before each state that has more
+//   matches.
+// - After min matches, the count is not important if max is -1. Thus, a state
+//   that it has already tried does not need to repeat again.
+// - With a maximum, a state is tried again only with a lower count, which can
+//   have more matches.
+// - An empty match of args[0] can repeat until the count is min. More empty
+//   matches do not find a different state.
+fn (m XqueryMatcher) repeat(n XqueryNode, states []XqueryState) []XqueryState {
 	mut out := []XqueryState{}
 	mut seen := map[string]bool{}
-	for state in current {
-		xquery_add(mut out, mut seen, state)
+	mut tried := map[string]int{}
+	mut stack := []XqueryRepeat{}
+	for i := states.len - 1; i >= 0; i-- {
+		stack << XqueryRepeat{
+			state: states[i]
+		}
 	}
-	mut next := out.clone()
-	for next.len > 0 && (n.max < 0 || count < n.max) {
-		ends := m.ends(n.args[0], next)
-		count++
-		next = []
-		for state in ends {
-			if xquery_add(mut out, mut seen, state) {
-				next << state
+	for stack.len > 0 {
+		r := stack.pop()
+		if r.done {
+			m.add(mut out, mut seen, r.state)
+			continue
+		}
+
+		key := m.key(r.state)
+		tried_key := if r.count < n.min { '${key} ${r.count}' } else { key }
+		if tried_key in tried && tried[tried_key] <= r.count {
+			continue
+		}
+		tried[tried_key] = r.count
+
+		if r.count >= n.min {
+			if n.lazy {
+				m.add(mut out, mut seen, r.state)
+			} else {
+				stack << XqueryRepeat{
+					state: r.state
+					done:  true
+				}
+			}
+		}
+		if n.max >= 0 && r.count >= n.max {
+			continue
+		}
+
+		next := m.ends(n.args[0], [r.state])
+		for i := next.len - 1; i >= 0; i-- {
+			mut count := r.count + 1
+			if m.key(next[i]) == key {
+				if r.count >= n.min {
+					continue
+				}
+				count = n.min
+			}
+			if n.max < 0 && count > n.min {
+				count = n.min
+			}
+			stack << XqueryRepeat{
+				state: next[i]
+				count: count
 			}
 		}
 	}
 
 	return out
-}
-
-// xquery_same_states reports whether a and b have the same states. Each state
-// is only one time in a list.
-fn xquery_same_states(a []XqueryState, b []XqueryState) bool {
-	if a.len != b.len {
-		return false
-	}
-	mut keys := map[string]bool{}
-	for state in b {
-		keys[state.key()] = true
-	}
-	for state in a {
-		if state.key() !in keys {
-			return false
-		}
-	}
-
-	return true
 }
 
 // is_line_start reports whether "^" matches at pos: at the start of the

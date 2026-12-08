@@ -428,6 +428,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`NULLIF <functions-conditional:NULLIF>`
      - ``NULL`` if two values are equal
      - Conditional
+   * - :ref:`OCCURRENCES_REGEX <functions-string:OCCURRENCES_REGEX>`
+     - How many times a regular expression matches
+     - String
    * - :ref:`OCTET_LENGTH <functions-string:OCTET_LENGTH>`
      - Length of a string in bytes
      - String

@@ -419,6 +419,7 @@ type BoundData = AtTimeZoneData
 	| OuterAggregateData
 	| OuterReference
 	| QuantifiedComparisonData
+	| RegexData
 	| ResolvedOperator
 	| RoutineData
 	| RowSubqueryField

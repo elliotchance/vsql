@@ -983,7 +983,7 @@ Optional Features
    * - ❌ **F841**
      - **LIKE_REGEX predicate**
 
-   * - ❌ **F842**
+   * - ✅ **F842**
      - **OCCURRENCES_REGEX function**
 
    * - ❌ **F843**
@@ -995,10 +995,10 @@ Optional Features
    * - ❌ **F845**
      - **TRANSLATE_REGEX**
 
-   * - ❌ **F846**
+   * - ⭕ **F846**
      - **Octet support in regular expression operators**
 
-   * - ❌ **F847**
+   * - ⭕ **F847**
      - **Nonconstant regular expressions**
 
    * - ✅ **F850**

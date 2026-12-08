@@ -261,7 +261,7 @@ statement of the connection that planned a query, with what happened when each
 step ran. There's no need to run the statement again, or to know before it runs
 that its plan will be needed. It has the same columns as the ``EXPLAIN()``
 table function (see `Output`_), and ``SHOW EXPLAIN`` is a short way to read it
-(see :ref:`show:SHOW EXPLAIN`).
+(see :doc:`show-explain`).
 
 For each step that ran:
 

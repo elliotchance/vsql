@@ -65,112 +65,113 @@ A statement that isn't in the standard, such as ``EXPLAIN``. See
 
    * - ``V006-01``
      - ``SHOW STORAGE`` of ``TABLES``, also without ``FOR`` or with ``ALL``
-       (see :ref:`show:SHOW STORAGE`).
+       (see :doc:`show-storage`).
 
    * - ``V006-02``
      - ``SHOW STORAGE`` of ``INDEXES``, also without ``FOR`` or with ``ALL``
-       (see :ref:`show:SHOW STORAGE`).
+       (see :doc:`show-storage`).
 
    * - ``V006-03``
      - ``SHOW STORAGE`` of ``LARGE OBJECTS``, also without ``FOR`` or with
-       ``ALL`` (see :ref:`show:SHOW STORAGE`).
+       ``ALL`` (see :doc:`show-storage`).
 
    * - ``V006-04``
-     - ``SHOW STORAGE FOR CATALOG`` (see :ref:`show:SHOW STORAGE`).
+     - ``SHOW STORAGE FOR CATALOG`` (see :doc:`show-storage`).
 
    * - ``V006-05``
-     - ``SHOW STORAGE`` with ``LIKE`` (see :ref:`show:SHOW STORAGE`).
+     - ``SHOW STORAGE`` with ``LIKE`` (see :doc:`show-storage`).
 
    * - ``V006-06``
-     - ``SHOW STORAGE`` with ``IN`` (see :ref:`show:SHOW STORAGE`).
+     - ``SHOW STORAGE`` with ``IN`` (see :doc:`show-storage`).
 
    * - ``V006-07``
-     - ``SHOW STORAGE`` with ``ORDER BY`` (see :ref:`show:SHOW STORAGE`).
+     - ``SHOW STORAGE`` with ``ORDER BY`` (see :doc:`show-storage`).
 
    * - ``V007``
      - ``SHOW FUNCTIONS``.
 
    * - ``V007-01``
-     - ``SHOW FUNCTIONS`` (see :ref:`show:SHOW FUNCTIONS`).
+     - ``SHOW FUNCTIONS`` (see :doc:`show-functions`).
 
    * - ``V007-02``
-     - ``SHOW FUNCTIONS`` with ``LIKE`` (see :ref:`show:SHOW FUNCTIONS`).
+     - ``SHOW FUNCTIONS`` with ``LIKE`` (see :doc:`show-functions`).
 
    * - ``V008``
      - ``SHOW SCHEMAS``.
 
    * - ``V008-01``
-     - ``SHOW SCHEMAS`` (see :ref:`show:SHOW SCHEMAS`).
+     - ``SHOW SCHEMAS`` (see :doc:`show-schemas`).
 
    * - ``V008-02``
-     - ``SHOW SCHEMAS`` with ``LIKE`` (see :ref:`show:SHOW SCHEMAS`).
+     - ``SHOW SCHEMAS`` with ``LIKE`` (see :doc:`show-schemas`).
 
    * - ``V009``
      - ``SHOW SEQUENCES``.
 
    * - ``V009-01``
-     - ``SHOW SEQUENCES`` (see :ref:`show:SHOW SEQUENCES`).
+     - ``SHOW SEQUENCES`` (see :doc:`show-sequences`).
 
    * - ``V009-02``
-     - ``SHOW SEQUENCES`` with ``LIKE`` (see :ref:`show:SHOW SEQUENCES`).
+     - ``SHOW SEQUENCES`` with ``LIKE`` (see :doc:`show-sequences`).
 
    * - ``V009-03``
-     - ``SHOW SEQUENCES`` with ``IN`` (see :ref:`show:SHOW SEQUENCES`).
+     - ``SHOW SEQUENCES`` with ``IN`` (see :doc:`show-sequences`).
 
    * - ``V010``
      - ``SHOW TABLES``.
 
    * - ``V010-01``
-     - ``SHOW TABLES`` (see :ref:`show:SHOW TABLES`).
+     - ``SHOW TABLES`` (see :doc:`show-tables`).
 
    * - ``V010-02``
-     - ``SHOW TABLES`` with ``LIKE`` (see :ref:`show:SHOW TABLES`).
+     - ``SHOW TABLES`` with ``LIKE`` (see :doc:`show-tables`).
 
    * - ``V010-03``
-     - ``SHOW TABLES`` with ``IN`` (see :ref:`show:SHOW TABLES`).
+     - ``SHOW TABLES`` with ``IN`` (see :doc:`show-tables`).
 
    * - ``V011``
      - ``SHOW VIEWS``.
 
    * - ``V011-01``
-     - ``SHOW VIEWS`` (see :ref:`show:SHOW VIEWS`).
+     - ``SHOW VIEWS`` (see :doc:`show-views`).
 
    * - ``V011-02``
-     - ``SHOW VIEWS`` with ``LIKE`` (see :ref:`show:SHOW VIEWS`).
+     - ``SHOW VIEWS`` with ``LIKE`` (see :doc:`show-views`).
 
    * - ``V011-03``
-     - ``SHOW VIEWS`` with ``IN`` (see :ref:`show:SHOW VIEWS`).
+     - ``SHOW VIEWS`` with ``IN`` (see :doc:`show-views`).
 
    * - ``V012``
      - ``SHOW CREATE SEQUENCE``.
 
    * - ``V012-01``
-     - ``SHOW CREATE SEQUENCE`` (see :ref:`show:SHOW CREATE SEQUENCE`).
+     - ``SHOW CREATE SEQUENCE`` (see :ref:`show-create:SHOW CREATE SEQUENCE`).
 
    * - ``V013``
      - ``SHOW CREATE TABLE``.
 
    * - ``V013-01``
-     - ``SHOW CREATE TABLE`` (see :ref:`show:SHOW CREATE TABLE`).
+     - ``SHOW CREATE TABLE`` (see :ref:`show-create:SHOW CREATE TABLE`).
 
    * - ``V013-02``
-     - ``SHOW CREATE TABLE`` with ``ONLY`` (see :ref:`show:ONLY and WITHOUT`).
+     - ``SHOW CREATE TABLE`` with ``ONLY`` (see
+       :ref:`show-create:ONLY and WITHOUT`).
 
    * - ``V013-03``
      - ``SHOW CREATE TABLE`` with ``WITHOUT`` (see
-       :ref:`show:ONLY and WITHOUT`).
+       :ref:`show-create:ONLY and WITHOUT`).
 
    * - ``V014``
      - ``SHOW CREATE VIEW``.
 
    * - ``V014-01``
-     - ``SHOW CREATE VIEW`` (see :ref:`show:SHOW CREATE VIEW`).
+     - ``SHOW CREATE VIEW`` (see :ref:`show-create:SHOW CREATE VIEW`).
 
    * - ``V015``
      - ``SHOW EXPLAIN``.
 
    * - ``V015-01``
-     - ``SHOW EXPLAIN`` (see :ref:`show:SHOW EXPLAIN`).
+     - ``SHOW EXPLAIN`` (see :doc:`show-explain`).
 
 V001: EXPLAIN
 -------------
@@ -308,7 +309,7 @@ V006: SHOW STORAGE
 ------------------
 
 ``SHOW STORAGE`` returns the size of each table, index and the large objects of
-a table, or of the whole file (see :ref:`show:SHOW STORAGE`). ``FOR`` is a list
+a table, or of the whole file (see :doc:`show-storage`). ``FOR`` is a list
 of the kinds of objects, and ``FOR``, ``LIKE``, ``IN`` and ``ORDER BY`` can be in
 any order.
 Each kind that it returns is flagged on its own, so ``ALL`` (or no ``FOR``) is
@@ -389,7 +390,7 @@ V007: SHOW FUNCTIONS
 --------------------
 
 ``SHOW FUNCTIONS`` returns the prototype of each function (see
-:ref:`show:SHOW FUNCTIONS`). It's flagged only with V007, and not with the
+:doc:`show-functions`). It's flagged only with V007, and not with the
 features of the query that it executes.
 
 **Conformance Rules**
@@ -413,7 +414,7 @@ V008: SHOW SCHEMAS
 ------------------
 
 ``SHOW SCHEMAS`` returns the name of each schema of the current catalog (see
-:ref:`show:SHOW SCHEMAS`). It's flagged only with V008, and not with the
+:doc:`show-schemas`). It's flagged only with V008, and not with the
 features of the query that it executes.
 
 **Conformance Rules**
@@ -440,7 +441,7 @@ V009: SHOW SEQUENCES
 --------------------
 
 ``SHOW SEQUENCES`` returns the name of each sequence of a schema (see
-:ref:`show:SHOW SEQUENCES`). ``LIKE`` and ``IN`` can be in any order. It's
+:doc:`show-sequences`). ``LIKE`` and ``IN`` can be in any order. It's
 flagged only with V009, and not with the features of the query that it
 executes.
 
@@ -476,7 +477,7 @@ V010: SHOW TABLES
 -----------------
 
 ``SHOW TABLES`` returns the name of each base table of a schema (see
-:ref:`show:SHOW TABLES`). ``LIKE`` and ``IN`` can be in any order. It's
+:doc:`show-tables`). ``LIKE`` and ``IN`` can be in any order. It's
 flagged only with V010, and not with the features of the query that it
 executes.
 
@@ -514,7 +515,7 @@ V011: SHOW VIEWS
 ----------------
 
 ``SHOW VIEWS`` returns the name of each view of a schema (see
-:ref:`show:SHOW VIEWS`). ``LIKE`` and ``IN`` can be in any order. It's flagged
+:doc:`show-views`). ``LIKE`` and ``IN`` can be in any order. It's flagged
 only with V011, and not with the features of the query that it executes.
 
 **Conformance Rules**
@@ -549,7 +550,7 @@ V012: SHOW CREATE SEQUENCE
 --------------------------
 
 ``SHOW CREATE SEQUENCE`` returns the ``CREATE SEQUENCE`` of a sequence (see
-:ref:`show:SHOW CREATE SEQUENCE`).
+:ref:`show-create:SHOW CREATE SEQUENCE`).
 
 **Conformance Rules**
 
@@ -565,9 +566,10 @@ V013: SHOW CREATE TABLE
 -----------------------
 
 ``SHOW CREATE TABLE`` returns the ``CREATE TABLE`` of a table, and a
-``CREATE INDEX`` for each of its indexes (see :ref:`show:SHOW CREATE TABLE`).
-``ONLY`` or ``WITHOUT`` (not both) returns only some parts of it. Each
-``SHOW CREATE TABLE`` is flagged with V013-01.
+``CREATE INDEX`` for each of its indexes (see
+:ref:`show-create:SHOW CREATE TABLE`). ``ONLY`` or ``WITHOUT`` (not both)
+returns only some parts of it. Each ``SHOW CREATE TABLE`` is flagged with
+V013-01.
 
 **Conformance Rules**
 
@@ -598,7 +600,7 @@ V014: SHOW CREATE VIEW
 ----------------------
 
 ``SHOW CREATE VIEW`` returns the ``CREATE VIEW`` of a view (see
-:ref:`show:SHOW CREATE VIEW`).
+:ref:`show-create:SHOW CREATE VIEW`).
 
 **Conformance Rules**
 
@@ -616,7 +618,7 @@ V015: SHOW EXPLAIN
 ------------------
 
 ``SHOW EXPLAIN`` returns the steps of the plan of the statement before it, with
-what happened when each step ran (see :ref:`show:SHOW EXPLAIN`). It reads
+what happened when each step ran (see :doc:`show-explain`). It reads
 ``VSQL.LAST_EXPLAIN``, but it's flagged only with V015.
 
 **Conformance Rules**

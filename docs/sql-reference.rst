@@ -49,7 +49,14 @@ The statements that are only used in an SQL-client module, such as
    set-session-characteristics.rst
    set-time-zone.rst
    set-transaction.rst
-   show.rst
+   show-create.rst
+   show-explain.rst
+   show-functions.rst
+   show-schemas.rst
+   show-sequences.rst
+   show-storage.rst
+   show-tables.rst
+   show-views.rst
    start-transaction.rst
    update.rst
    vacuum.rst

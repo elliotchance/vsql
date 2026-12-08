@@ -1833,15 +1833,20 @@ No equivalent.
 regexp_replace
 ^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  regexp_replace(string text, pattern text, replacement text [, start integer [, N integer]] [, flags text]) → text
-
 Replaces the first (or Nth, or every) match of a POSIX regular expression in a string.
 
-No equivalent.
+.. code-block:: sql
 
-``REPLACE`` replaces every occurrence of a fixed string.
+  -- regexp_replace(string text, pattern text, replacement text [, start integer [, N integer]] [, flags text]) → text
+  VALUES TRANSLATE_REGEX(/*pattern*/ FLAG /*flags*/ IN /*string*/ WITH /*replacement*/ FROM /*start*/ OCCURRENCE /*N*/);
+  -- regexp_replace('Thomas', '.[mN]a.', 'M')
+  VALUES TRANSLATE_REGEX('.[mN]a.' IN 'Thomas' WITH 'M' OCCURRENCE 1);
+  -- COL1: ThM
+
+Without ``OCCURRENCE`` (or with ``OCCURRENCE ALL``), vsql replaces each match,
+like the ``g`` flag or an ``N`` of 0. In the replacement, a capture group is
+``$1`` (not ``\1``), and the whole match is ``$0`` (not ``&``). ``REPLACE``
+replaces every occurrence of a fixed string.
 
 regexp_split_to_array
 ^^^^^^^^^^^^^^^^^^^^^

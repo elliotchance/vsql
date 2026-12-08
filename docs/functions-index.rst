@@ -608,6 +608,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`TRANSLATE <functions-string:TRANSLATE>`
      - Replace or remove single characters
      - String
+   * - :ref:`TRANSLATE_REGEX <functions-string:TRANSLATE_REGEX>`
+     - Replace the matches of a regular expression
+     - String
    * - :ref:`TRIM <functions-string:TRIM>`
      - Remove a character from the ends of a string
      - String

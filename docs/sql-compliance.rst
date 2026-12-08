@@ -18,7 +18,7 @@ vsql follows three of them. Each has its own page:
    * - :doc:`sql-compliance-9075-2`
      - The SQL language
      - 138 of 163
-     - 147 of 408
+     - 149 of 408
 
    * - :doc:`sql-compliance-9075-3`
      - The C API

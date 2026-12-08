@@ -552,6 +552,32 @@ The ``FLAG`` of ``OCCURRENCES_REGEX`` has a character that isn't ``s``, ``m``,
   VALUES OCCURRENCES_REGEX('a' FLAG 'g' IN 'abc');
   -- error 2201T: invalid XQuery option flag: "g"
 
+``2201U`` attempt to replace a zero-length string
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``TRANSLATE_REGEX`` found an empty match to replace, or its pattern can match
+an empty string.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES TRANSLATE_REGEX('x*' IN 'abc' WITH '-');
+  -- error 2201U: attempt to replace a zero-length string
+
+``2201V`` invalid XQuery replacement string
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The replacement of ``TRANSLATE_REGEX`` has a ``\`` that isn't before a ``\``
+or a ``$``, or a ``$`` that isn't before a digit.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES TRANSLATE_REGEX('a' IN 'abc' WITH '$x');
+  -- error 2201V: invalid XQuery replacement string: "$" must be before a digit
+
 ``2201W`` invalid row count in fetch first clause
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

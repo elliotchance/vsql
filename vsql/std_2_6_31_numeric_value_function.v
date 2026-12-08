@@ -1211,7 +1211,7 @@ fn (mut p Parser) extract_field() !string {
 }
 
 // RegexFunction is a regex function that has the same syntax as
-// OCCURRENCES_REGEX, POSITION_REGEX or SUBSTRING_REGEX:
+// OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX or TRANSLATE_REGEX:
 //
 //   OCCURRENCES_REGEX(pattern [ FLAG flag ] IN subject [ FROM start ]
 //     [ USING { CHARACTERS | OCTETS } ])
@@ -1221,6 +1221,9 @@ fn (mut p Parser) extract_field() !string {
 //   SUBSTRING_REGEX(pattern [ FLAG flag ] IN subject [ FROM start ]
 //     [ USING { CHARACTERS | OCTETS } ] [ OCCURRENCE occurrence ]
 //     [ GROUP group ])
+//   TRANSLATE_REGEX(pattern [ FLAG flag ] IN subject [ WITH replacement ]
+//     [ FROM start ] [ USING { CHARACTERS | OCTETS } ]
+//     [ OCCURRENCE { occurrence | ALL } ])
 //
 // The pattern is an XQuery regular expression (see parse_xquery_regex). The
 // expressions are references, because a CharacterValueExpression can contain
@@ -1243,6 +1246,10 @@ struct RegexFunction {
 	position   string
 	occurrence ?&NumericValueExpression
 	group      ?&NumericValueExpression
+	// The replacement of TRANSLATE_REGEX.
+	replacement ?&CharacterValueExpression
+	// all is true for TRANSLATE_REGEX with OCCURRENCE ALL.
+	all bool
 }
 
 fn (e RegexFunction) pstr(params map[string]Value) string {
@@ -1255,6 +1262,9 @@ fn (e RegexFunction) pstr(params map[string]Value) string {
 		s += ' FLAG ${flag.pstr(params)}'
 	}
 	s += ' IN ${e.subject.pstr(params)}'
+	if replacement := e.replacement {
+		s += ' WITH ${replacement.pstr(params)}'
+	}
 	if from := e.from {
 		s += ' FROM ${from.pstr(params)}'
 	}
@@ -1263,6 +1273,9 @@ fn (e RegexFunction) pstr(params map[string]Value) string {
 	}
 	if occurrence := e.occurrence {
 		s += ' OCCURRENCE ${occurrence.pstr(params)}'
+	}
+	if e.all {
+		s += ' OCCURRENCE ALL'
 	}
 	if group := e.group {
 		s += ' GROUP ${group.pstr(params)}'
@@ -1275,13 +1288,14 @@ fn (e RegexFunction) pstr(params map[string]Value) string {
 // parenthesis. The parser has read the "(".
 //
 // - USING is Feature F846.
-// - A pattern or a flag that is not a literal or a dynamic parameter is
-//   Feature F847.
+// - A pattern, a flag or a replacement that is not a literal or a dynamic
+//   parameter is Feature F847.
 //
 // START and AFTER are only for POSITION_REGEX. A pattern can start with a
 // column named AFTER, so AFTER before IN or FLAG is the pattern.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Conformance Rules, 22, 24 and 25
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 15 and 16
 fn (mut p Parser) regex_function(name string) !RegexFunction {
 	mut position := ''
 	if name == 'POSITION_REGEX' && p.peek() in [token_start, token_after]
@@ -1296,6 +1310,10 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 	}
 	p.expect(token_in)!
 	subject := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	mut replacement := ?&CharacterValueExpression(none)
+	if name == 'TRANSLATE_REGEX' && p.accept(token_with) {
+		replacement = new_ref[CharacterValueExpression](p.character_value_expression()!)
+	}
 	mut from := ?&NumericValueExpression(none)
 	if p.accept(token_from) {
 		from = new_ref(p.numeric_value_expression()!)
@@ -1303,6 +1321,13 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 	units := if p.accept(token_using) { p.numeric_char_length_units()! } else { '' }
 	mut occurrence := ?&NumericValueExpression(none)
 	mut group := ?&NumericValueExpression(none)
+	mut all := false
+	if name == 'TRANSLATE_REGEX' && p.accept(token_occurrence) {
+		all = p.accept(token_all)
+		if !all {
+			occurrence = new_ref(p.numeric_value_expression()!)
+		}
+	}
 	if name in ['POSITION_REGEX', 'SUBSTRING_REGEX'] {
 		if p.accept(token_occurrence) {
 			occurrence = new_ref(p.numeric_value_expression()!)
@@ -1316,39 +1341,46 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 	if units != '' {
 		p.flag('F846')
 	}
-	if !is_character_value_specification(pattern) {
+	mut operands := [pattern]
+	if f := flag {
+		operands << f
+	}
+	if r := replacement {
+		operands << r
+	}
+	if operands.any(!is_character_value_specification(it)) {
 		p.flag('F847')
-	} else if f := flag {
-		if !is_character_value_specification(f) {
-			p.flag('F847')
-		}
 	}
 
 	return RegexFunction{
-		name:       name
-		pattern:    pattern
-		flag:       flag
-		subject:    subject
-		from:       from
-		using:      units
-		position:   position
-		occurrence: occurrence
-		group:      group
+		name:        name
+		pattern:     pattern
+		flag:        flag
+		subject:     subject
+		from:        from
+		using:       units
+		position:    position
+		occurrence:  occurrence
+		group:       group
+		replacement: replacement
+		all:         all
 	}
 }
 
 // compile checks the operands of a regex function:
 //
-// - The pattern, the flag and the subject must be character strings. A
-//   dynamic parameter is a CHARACTER VARYING.
+// - The pattern, the flag, the subject and the replacement must be character
+//   strings. A dynamic parameter is a CHARACTER VARYING.
 // - The start position must be an exact numeric with scale 0. A dynamic
 //   parameter is a NUMERIC. So must the occurrence and the group.
 //
-// The result is an INTEGER, or a string for SUBSTRING_REGEX.
+// The result is an INTEGER, or a string for SUBSTRING_REGEX and
+// TRANSLATE_REGEX.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 1, 3.a and 3.b
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 4.a, 4.c, 4.d, 4.f and 4.g
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 7, 8.a, 8.c, 8.d and 8.e
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 12.a to 12.e
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxxvi and 5.a.xxxvii
 fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 	varchar := Type{.is_varchar, 0, 0, false, false}
@@ -1360,9 +1392,15 @@ fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 		signature += ' FLAG ${flag.typ}'
 	}
 	subject := c.with_type(e.subject.compile(mut c)!, varchar)
-	signature += ' IN ${subject.typ})'
+	signature += ' IN ${subject.typ}'
+	mut replacement := ValueSpecification(new_varchar_value('')).compile(mut c)!
+	if r := e.replacement {
+		replacement = c.with_type(r.compile(mut c)!, varchar)
+		signature += ' WITH ${replacement.typ}'
+	}
+	signature += ')'
 	mut strings := [pattern, flag, subject]
-	if strings.any(!it.typ.typ.is_string()) {
+	if [pattern, flag, subject, replacement].any(!it.typ.typ.is_string()) {
 		return sqlstate_42883('function does not exist: ${signature}')
 	}
 
@@ -1382,6 +1420,18 @@ fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 	}
 
 	strings << c.regex_number(e.name, 'regex occurrence', e.occurrence, 1)!
+	if e.name == 'TRANSLATE_REGEX' {
+		strings << replacement
+		typ := e.translate_regex_type(subject.typ)!
+		// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 12.c
+		all := if _ := e.occurrence { false } else { true }
+		return bound_expr(e.op(), typ, strings, RegexData{
+			name:   e.name
+			octets: e.using == 'OCTETS'
+			all:    all
+			typ:    typ
+		}, eval_translate_regex)
+	}
 	strings << c.regex_number(e.name, 'regex capture group', e.group, 0)!
 	if e.name == 'SUBSTRING_REGEX' {
 		// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 8.f
@@ -1409,8 +1459,42 @@ fn (e RegexFunction) op() string {
 	if e.using != '' {
 		op += ' USING ${e.using}'
 	}
+	if e.all {
+		op += ' OCCURRENCE ALL'
+	}
 
 	return op
+}
+
+// translate_regex_type is the type of the result of TRANSLATE_REGEX. Without a
+// replacement (or with the literal ''), it is the same as SUBSTRING_REGEX.
+// Otherwise, the result can be longer than the subject. Thus, it is a
+// CHARACTER VARYING or a CHARACTER LARGE OBJECT with no maximum length (IL047).
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 12.f
+fn (e RegexFunction) translate_regex_type(subject Type) !Type {
+	typ := varying_string_type(e.name, subject)!
+	if r := e.replacement {
+		if !is_zero_length_literal(r) {
+			return Type{typ.typ, 0, 0, false, false}
+		}
+	}
+
+	return typ
+}
+
+// is_zero_length_literal is true if an expression is the literal ''.
+fn is_zero_length_literal(e CharacterValueExpression) bool {
+	primary := primary_of(RowValueConstructorPredicand(CommonValueExpression(e))) or {
+		return false
+	}
+	if primary is ValueSpecification {
+		if primary is Value {
+			return !primary.is_null && primary.typ.typ.is_string() && primary.string_value() == ''
+		}
+	}
+
+	return false
 }
 
 // regex_number compiles the occurrence or the group of a regex function. It
@@ -1425,15 +1509,20 @@ fn (mut c Compiler) regex_number(function_name string, name string, e ?&NumericV
 	return ValueSpecification(new_integer_value(value)).compile(mut c)!
 }
 
-// RegexData is the BoundData of a regex function. The args are the pattern,
-// the flag, the subject and the start position, and then the occurrence and
-// the group of POSITION_REGEX and SUBSTRING_REGEX. octets is true for USING
-// OCTETS, and after is true for POSITION_REGEX(AFTER ...). typ is the type of
-// the result of SUBSTRING_REGEX.
+// RegexData is the BoundData of a regex function:
+//
+// - The args are the pattern, the flag, the subject and the start position.
+// - Then, POSITION_REGEX and SUBSTRING_REGEX have the occurrence and the
+//   group. TRANSLATE_REGEX has the occurrence and the replacement.
+// - octets is true for USING OCTETS.
+// - after is true for POSITION_REGEX(AFTER ...).
+// - all is true for TRANSLATE_REGEX without an occurrence (or with ALL).
+// - typ is the type of the result of SUBSTRING_REGEX and TRANSLATE_REGEX.
 struct RegexData {
 	name   string
 	octets bool
 	after  bool
+	all    bool
 	typ    Type
 }
 

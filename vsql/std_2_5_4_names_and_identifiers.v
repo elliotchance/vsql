@@ -400,6 +400,9 @@ fn (e Identifier) compile(mut c Compiler) !BoundExpr {
 			return result
 		}
 	}
+	if c.only_result_columns {
+		return sqlstate_42703(Identifier{}, e.str())
+	}
 
 	// The column must exist before vsql compares it with the grouping columns.
 	// If not, vsql would report an unknown column as a column that is not

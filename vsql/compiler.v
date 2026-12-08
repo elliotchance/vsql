@@ -70,6 +70,9 @@ mut:
 	// result_columns is set while it compiles an ORDER BY, see
 	// set_result_columns.
 	result_columns map[string][]ValueExpression
+	// only_result_columns is set when each name in the expression must be a
+	// name in result_columns, see push_down_order.
+	only_result_columns bool
 	// uses_next_value is set when it compiles a NEXT VALUE FOR.
 	uses_next_value bool
 	// next_value_sort_keys are the select list items that a sort key refers to

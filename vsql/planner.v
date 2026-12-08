@@ -863,8 +863,8 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			// pushed_down_query. vsql already planned the query one time, so it
 			// keeps the warnings and recursive_reads from that time.
 			if filter {
-				if pushed := pushed_down_query(from_clause.body, subplan, body, table,
-					params, mut conn)
+				if pushed, all_pushed := pushed_down_query(from_clause.body, subplan,
+					body, table, params, mut conn)
 				{
 					warnings := conn.warnings.clone()
 					warning_count := conn.warning_count
@@ -876,7 +876,9 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 					conn.recursive_reads = recursive_reads
 					pushed_subplan.with_result = subplan.with_result
 
-					plan = Plan{}
+					plan = Plan{
+						where_pushed: all_pushed
+					}
 					table = add_correlation_plan(mut &plan, table_name, pushed_subplan,
 						from_clause.correlation, params, mut conn)!
 				}
@@ -1420,6 +1422,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	}
 
 	if stmt.body is QuerySpecification {
+		push_down_order(mut plan, stmt, stmt.body, params, mut conn)
 		mut operation := new_expr_operation(mut conn, params, stmt.body.exprs, tables)!
 		if !plan.operations.any(it is GroupOperation) {
 			set_result_key(mut operation.columns, stmt.body, tables, mut conn)
@@ -1442,7 +1445,10 @@ mut:
 	// row_limit is the most rows that the plan needs, or 0 for all of them.
 	// A join sets it to find if a table is small (see JoinOperation.scan_plan).
 	row_limit int
-	params    map[string]Value
+	// where_pushed is true when the query of the view or derived table that the
+	// plan reads applies the whole WHERE clause (see pushed_down_query).
+	where_pushed bool
+	params       map[string]Value
 	// subplans are the plans of the derived tables, views and joined tables,
 	// by name. An operation (such as a TableOperation) reads a subplan by its
 	// name.
@@ -2188,8 +2194,9 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 // subplan is the plan of query, and table is its rows as body names them. The
 // rows are the same only when query reads one table, and does not group,
 // remove duplicate rows or limit the rows. The result is none when there are
-// no parts to add.
-fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecification, table Table, params map[string]Value, mut conn Connection) ?QueryExpression {
+// no parts to add. The second result is true when it added all of the parts
+// of the WHERE clause of body.
+fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecification, table Table, params map[string]Value, mut conn Connection) ?(QueryExpression, bool) {
 	where := body.table_expression.where_clause or { return none }
 	spec := if query.body is QuerySpecification { query.body } else { return none }
 	if query.fetch != none || query.offset != none || spec.without_from || spec.distinct
@@ -2214,7 +2221,8 @@ fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecificatio
 	}
 
 	mut factors := []BooleanTest{}
-	for factor in and_factors(where) {
+	all_factors := and_factors(where)
+	for factor in all_factors {
 		if pushed := pushed_down_factor(factor, exprs, table, params, mut conn) {
 			factors << pushed
 		}
@@ -2259,7 +2267,7 @@ fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecificatio
 				}
 			}
 		}
-	}
+	}, factors.len == all_factors.len
 }
 
 // pushed_down_factor is factor (a part of the WHERE clause of the query that
@@ -2439,6 +2447,143 @@ fn is_pushed_down_pattern(pattern CharacterValueExpression, escape ?&CharacterVa
 	}
 	if e := escape {
 		return is_pushed_down_value(CommonValueExpression(*e), params, mut conn)
+	}
+
+	return true
+}
+
+// push_down_order also applies the ORDER BY, OFFSET and FETCH FIRST of stmt
+// in the query of the view or derived table that stmt reads. Then that query
+// calculates its select list only for the rows that stmt keeps. This is
+// faster when the select list has a subquery. pushed_down_query does the same
+// for a WHERE clause.
+//
+// plan is the plan of stmt, before its select list. It must read one view or
+// derived table, and then only apply a WHERE clause, the ORDER BY, the OFFSET
+// and the FETCH FIRST. The query of the view or derived table must apply the
+// whole WHERE clause (see Plan.where_pushed). If not, the WHERE clause could
+// remove rows after the query keeps only the first rows.
+//
+// The plan of the query must read its rows and keep some of them, then
+// calculate its select list. It must not group the rows, remove duplicate
+// rows or limit the rows. The query then sorts the rows, and keeps the first
+// rows for the OFFSET and FETCH FIRST (see LimitOperation.keep_offset),
+// before it calculates its select list. stmt still sorts and limits the rows.
+//
+// Each name in a sort key must be a column of the view that is a column of a
+// table of its query (see sort_key_columns). A sort key must have the same
+// value each time (see Clause.restriction). Thus, the two sorts have the same
+// order.
+fn push_down_order(mut plan Plan, stmt QueryExpression, body QuerySpecification, params map[string]Value, mut conn Connection) {
+	fetch := stmt.fetch or { return }
+	if fetch.percent || body.distinct || body.offset != none || body.fetch != none {
+		return
+	}
+
+	mut first := plan.operations[0]
+	if mut first is TableOperation {
+		if !first.table_is_subplan {
+			return
+		}
+		for operation in plan.operations[1..] {
+			if operation is WhereOperation {
+				if !plan.where_pushed {
+					return
+				}
+			} else if operation !is OrderOperation && operation !is LimitOperation {
+				return
+			}
+		}
+
+		mut subplan := plan.subplans[first.table_name.id()] or { return }
+		if subplan.with_result != unsafe { nil } {
+			return
+		}
+		mut last := subplan.operations[subplan.operations.len - 1]
+		if mut last is ExprOperation {
+			for operation in subplan.operations[..subplan.operations.len - 1] {
+				if operation !is TableOperation && operation !is KeyOperation
+					&& operation !is WhereOperation && operation !is JoinOperation {
+					return
+				}
+			}
+
+			result_columns := sort_key_columns(first.table, last, conn)
+			if !can_push_down_sort_keys(stmt.order, params, last.tables, result_columns, mut
+				conn)
+			{
+				return
+			}
+
+			columns := subplan.operations[subplan.operations.len - 2].columns()
+			mut operations := subplan.operations[..subplan.operations.len - 1].clone()
+			if stmt.order.len > 0 {
+				operations << new_order_operation(stmt.order, params, conn, columns,
+					last.tables, result_columns)
+			}
+			mut limit := new_limit_operation(stmt.fetch, stmt.offset, params, mut conn,
+				columns)
+			limit.order = stmt.order
+			limit.tables = last.tables
+			limit.result_columns = result_columns
+			limit.keep_offset = true
+			operations << limit
+			operations << last
+			subplan.operations = operations
+		}
+	}
+}
+
+// sort_key_columns are the columns of table (a view or a derived table) that a
+// sort key can use in its query (see push_down_order), with the select list
+// item (in expr) of each. The item must be a column of a table of the query,
+// such as "m.title". A column that has the same name as another column is not
+// included.
+fn sort_key_columns(table Table, expr ExprOperation, conn &Connection) map[string][]ValueExpression {
+	mut columns := map[string][]ValueExpression{}
+	for i, column in table.columns {
+		if column.name.custom_id != '' || i >= expr.exprs.len {
+			continue
+		}
+		reference := expr.exprs[i].column_reference() or { continue }
+		for _, t in expr.tables {
+			if reference.custom_id == '' && reference.is_column_of_table(conn, t) {
+				columns[column.name.sub_entity_name] = [expr.exprs[i].expr]
+			}
+		}
+	}
+
+	return columns
+}
+
+// can_push_down_sort_keys is true when each name in each sort key is a column
+// in result_columns (see sort_key_columns). Each sort key must also have the
+// same value each time. It cannot contain a subquery or a parameter.
+fn can_push_down_sort_keys(order []SortSpecification, params map[string]Value, tables map[string]&Table, result_columns map[string][]ValueExpression, mut conn Connection) bool {
+	// Compiling the sort keys must not change the connection (see
+	// is_pushed_down_value).
+	subquery_scopes := conn.subquery_scopes
+	subquery_tables := conn.subquery_tables.clone()
+	warnings := conn.warnings.clone()
+	warning_count := conn.warning_count
+	conn.subquery_scopes = []
+	defer {
+		conn.subquery_scopes = subquery_scopes
+		conn.subquery_tables = subquery_tables
+		conn.warnings = warnings
+		conn.warning_count = warning_count
+	}
+
+	mut c := Compiler{
+		conn:                conn
+		params:              params
+		tables:              tables
+		result_columns:      result_columns
+		only_result_columns: true
+		clause:              .key_condition
+	}
+	for spec in order {
+		spec.expr.compile(mut c) or { return false }
 	}
 
 	return true

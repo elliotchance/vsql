@@ -823,6 +823,9 @@ mut:
 	order          []SortSpecification
 	tables         map[string]&Table
 	result_columns map[string][]ValueExpression
+	// keep_offset is true when the rows that OFFSET skips are also kept. A
+	// later LimitOperation then skips them (see push_down_order).
+	keep_offset bool
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 }
@@ -879,7 +882,7 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 			return sqlstate_2201x()
 		}
 
-		if offset >= rows.len {
+		if offset >= rows.len && !o.keep_offset {
 			return []Row{}
 		}
 	}
@@ -910,6 +913,9 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 		if f.with_ties && end < rows.len {
 			end = o.end_of_peers(rows, end)!
 		}
+	}
+	if o.keep_offset {
+		return rows[..end]
 	}
 
 	return rows[offset..end]

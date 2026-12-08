@@ -446,7 +446,11 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			return PlanStep{
 				operator:    'LIMIT'
 				input_1:     input
-				description: 'Keep ${operation.str().trim_left('&')}${of}'
+				description: if operation.keep_offset && operation.offset != none {
+					'Keep ${operation.str().trim_left('&')}${of}, and the rows that OFFSET skips'
+				} else {
+					'Keep ${operation.str().trim_left('&')}${of}'
+				}
 			}
 		}
 		DistinctOperation {

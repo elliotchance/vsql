@@ -33,6 +33,7 @@ fn (mut o GroupOperation) group_rows(rows []Row) ![][]Row {
 	mut groups := RowSet{}
 	for row in rows {
 		mut values := []Value{cap: compiled.len}
+		o.conn.add_evaluations(compiled.len)
 		for key in compiled {
 			values << key.eval(mut o.conn, row, o.params)!
 		}

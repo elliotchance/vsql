@@ -707,6 +707,10 @@ fn (o &JsonTableOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &JsonTableOperation) connection() &Connection {
+	return o.conn
+}
+
 // json_table_plan plans a JSON_TABLE in FROM, which must have a correlation
 // name. Its context item, PASSING clause and each DEFAULT can refer to the
 // tables before it in FROM (conn.lateral_tables).

@@ -44,6 +44,10 @@ fn (o &GroupOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &GroupOperation) connection() &Connection {
+	return o.conn
+}
+
 fn new_group_operation(select_exprs []DerivedColumn, group_exprs []Identifier, having ?BooleanValueExpression, params map[string]Value, mut conn Connection, tables map[string]&Table) !&GroupOperation {
 	mut columns := []Column{}
 

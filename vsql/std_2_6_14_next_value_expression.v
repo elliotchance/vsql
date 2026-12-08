@@ -135,6 +135,10 @@ fn (o &SequenceValuesOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &SequenceValuesOperation) connection() &Connection {
+	return o.conn
+}
+
 fn (o &SequenceValuesOperation) str() string {
 	return 'SEQUENCE VALUES (${o.exprs.map(it.pstr(o.params)).join(', ')})'
 }

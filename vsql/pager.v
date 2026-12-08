@@ -45,6 +45,9 @@ mut:
 	// discard forgets the pages that the current statement changed, because
 	// the statement failed. See Storage.discard_statement.
 	discard()
+	// total_pages_read is the number of times that the pager read a page,
+	// see StepWork.
+	total_pages_read() u64
 }
 
 struct MemoryPager {
@@ -62,6 +65,8 @@ mut:
 	// free is the first free page (see Pager.free_page), or -1 for none.
 	free       int = -1
 	saved_free int = -1
+	// pages_read is the number of times that the pager read a page.
+	pages_read u64
 }
 
 fn new_memory_pager() &MemoryPager {
@@ -75,7 +80,12 @@ fn (mut p MemoryPager) fetch_page(page_number int) !Page {
 	return (p.read_page(page_number)!).clone()
 }
 
+fn (mut p MemoryPager) total_pages_read() u64 {
+	return p.pages_read
+}
+
 fn (mut p MemoryPager) read_page(page_number int) !Page {
+	p.pages_read++
 	if page := p.dirty[page_number] {
 		return page
 	}
@@ -209,6 +219,8 @@ mut:
 	// file_total_pages is the number of pages in the file. It is less than
 	// total_pages until vsql writes the new pages.
 	file_total_pages int
+	// pages_read is the number of times that the pager read a page.
+	pages_read u64
 }
 
 // new_file_pager needs a file that already has a database (see
@@ -234,10 +246,15 @@ fn (mut p FilePager) fetch_page(page_number int) !Page {
 	return (p.read_page(page_number)!).clone()
 }
 
+fn (mut p FilePager) total_pages_read() u64 {
+	return p.pages_read
+}
+
 fn (mut p FilePager) read_page(page_number int) !Page {
 	// The fault is first, so a test can make each read fail. This includes a
 	// read of a page that is in memory.
 	fault_point('read_page')!
+	p.pages_read++
 
 	if data := p.dirty[page_number] {
 		return page_view(data)

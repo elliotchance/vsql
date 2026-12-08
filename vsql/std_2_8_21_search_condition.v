@@ -27,6 +27,10 @@ fn (o &WhereOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &WhereOperation) connection() &Connection {
+	return o.conn
+}
+
 fn new_where_operation(condition BooleanValueExpression, params map[string]Value, conn &Connection, columns Columns, tables map[string]&Table, compiled []BoundExpr) &WhereOperation {
 	return &WhereOperation{condition, params, columns, tables, conn, compiled, StepStats{}}
 }
@@ -67,6 +71,7 @@ fn eval_as_bool(mut conn Connection, data Row, e BooleanValueExpression, params 
 		compiled << e.compile(mut c)!
 	}
 	// ISO/IEC 9075-2:2023, 8.21, <search condition>, General Rules, 1
+	conn.add_evaluations(1)
 	v := compiled[0].eval(mut conn, data, params)!
 
 	if v.typ.typ == .is_boolean {

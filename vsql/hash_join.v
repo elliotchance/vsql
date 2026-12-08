@@ -110,6 +110,7 @@ fn join_hash_value(v Value) !(string, bool) {
 // is not ok when a key is NULL.
 fn join_hash_row(mut conn Connection, row Row, keys []BoundExpr, params map[string]Value) !HashValue {
 	mut parts := []string{}
+	conn.add_evaluations(keys.len)
 	for i in 0 .. keys.len {
 		value := keys[i].eval(mut conn, row, params)!
 		part, ok := join_hash_value(value)!
@@ -203,6 +204,7 @@ fn (mut o JoinOperation) build_outer_hash_table(keys []JoinHashKey, outer_rows [
 	for j, row in inner_rows {
 		value := join_hash_row(mut o.conn, row, inner, o.params)!
 		if value.ok {
+			o.conn.add_hash_probe()
 			for i in outer_of[value.hash] or { continue } {
 				table.per_outer[i] << j
 			}

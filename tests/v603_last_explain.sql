@@ -8,7 +8,7 @@ CREATE TABLE u (id INT PRIMARY KEY, t_id INT);
 INSERT INTO u VALUES (1, 1), (2, 1), (3, 3), (4, 9);
 
 SELECT x FROM t WHERE x > 10 ORDER BY x DESC;
-SELECT step, operator, actual_rows, actual_loops, actual_time_ms >= 0 AS ok, error_code, error_message FROM vsql.last_explain;
+SELECT step, operator, actual_rows, actual_loops, actual_time >= 0 AS ok, error_code, error_message FROM vsql.last_explain;
 -- X: 30
 -- X: 20
 -- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1 OK: TRUE ERROR_CODE: NULL ERROR_MESSAGE: NULL
@@ -28,7 +28,7 @@ SELECT COUNT(*) AS c FROM vsql.last_explain;
 -- # It has the same columns as the EXPLAIN() table function.
 /* types */
 VALUES 1;
-SELECT step, operator, input_1, input_2, join_type, object_name, predicate, blocking, description, actual_rows, actual_loops, actual_time_ms >= 0 AS ok, error_code, error_message FROM vsql.last_explain;
+SELECT step, operator, input_1, input_2, join_type, object_name, predicate, blocking, description, actual_rows, actual_loops, actual_time >= 0 AS ok, error_code, error_message FROM vsql.last_explain;
 -- COL1: 1 (INTEGER)
 -- STEP: 1 (INTEGER) OPERATOR: VALUES (CHARACTER VARYING(10485760)) INPUT_1: NULL (INTEGER) INPUT_2: NULL (INTEGER) JOIN_TYPE: NULL (CHARACTER VARYING(10485760)) OBJECT_NAME: NULL (CHARACTER VARYING(10485760)) PREDICATE: NULL (CHARACTER VARYING(10485760)) BLOCKING: FALSE (BOOLEAN) DESCRIPTION: VALUES (COL1 INTEGER) = ROW(1) (CHARACTER VARYING(10485760)) ACTUAL_ROWS: 1 (BIGINT) ACTUAL_LOOPS: 1 (BIGINT) OK: TRUE (BOOLEAN) ERROR_CODE: NULL (CHARACTER VARYING(10485760)) ERROR_MESSAGE: NULL (CHARACTER VARYING(10485760))
 
@@ -179,11 +179,11 @@ ROLLBACK;
 -- # show, which didn't run. The last call of EXPLAIN() is the one that's kept.
 /* extensions V001-01 */
 EXPLAIN SELECT x FROM t;
-SELECT step, operator, actual_rows, actual_loops, actual_time_ms FROM vsql.last_explain;
+SELECT step, operator, actual_rows, actual_loops, actual_time FROM vsql.last_explain;
 -- STEP: 1 DESCRIPTION: Read all of T
 -- STEP: 2 DESCRIPTION: Calculate X from step 1
--- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ACTUAL_TIME_MS: NULL
--- STEP: 2 OPERATOR: PROJECT ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ACTUAL_TIME_MS: NULL
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ACTUAL_TIME: NULL
+-- STEP: 2 OPERATOR: PROJECT ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ACTUAL_TIME: NULL
 
 SELECT a.step, b.step FROM EXPLAIN('SELECT x FROM t') AS a, EXPLAIN('VALUES 1') AS b;
 SELECT step, operator, actual_rows FROM vsql.last_explain;
@@ -200,3 +200,69 @@ SELECT step, operator, actual_rows, actual_loops, error_code FROM vsql.last_expl
 -- STEP: 2 OPERATOR: PK_RANGE ACTUAL_ROWS: 3 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
 -- STEP: 3 OPERATOR: INDEX_NL_JOIN ACTUAL_ROWS: 0 ACTUAL_LOOPS: 1 ERROR_CODE: 22012
 -- STEP: 4 OPERATOR: PROJECT ACTUAL_ROWS: NULL ACTUAL_LOOPS: NULL ERROR_CODE: 22012
+
+-- # The other ACTUAL_ columns are the work of each step. A filter calculates
+-- # its condition for each row, and the sort calculates its key.
+SELECT x FROM t WHERE x > 10 ORDER BY x DESC;
+SELECT step, actual_rows_read, actual_pages_read, actual_evaluations, actual_hash_probes, actual_allocated_bytes >= 0 AS ok FROM vsql.last_explain;
+-- X: 30
+-- X: 20
+-- STEP: 1 ACTUAL_ROWS_READ: 3 ACTUAL_PAGES_READ: 6 ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0 OK: TRUE
+-- STEP: 2 ACTUAL_ROWS_READ: 0 ACTUAL_PAGES_READ: 0 ACTUAL_EVALUATIONS: 3 ACTUAL_HASH_PROBES: 0 OK: TRUE
+-- STEP: 3 ACTUAL_ROWS_READ: 0 ACTUAL_PAGES_READ: 0 ACTUAL_EVALUATIONS: 2 ACTUAL_HASH_PROBES: 0 OK: TRUE
+-- STEP: 4 ACTUAL_ROWS_READ: 0 ACTUAL_PAGES_READ: 0 ACTUAL_EVALUATIONS: 2 ACTUAL_HASH_PROBES: 0 OK: TRUE
+
+-- # A join without a key or "=" calculates its condition for each pair of
+-- # rows. A hash join hashes the rows of one side (in HASH_BUILD), then looks
+-- # for each row of the other side in the hash table.
+SELECT COUNT(*) AS c FROM u JOIN t ON t.x = u.t_id * 10;
+SELECT step, operator, actual_rows_read, actual_evaluations, actual_hash_probes FROM vsql.last_explain;
+SELECT COUNT(*) AS c FROM u JOIN t ON t.x = u.t_id;
+SELECT step, operator, actual_rows_read, actual_evaluations, actual_hash_probes FROM vsql.last_explain;
+-- C: 3
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS_READ: 4 ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 2 OPERATOR: SCAN ACTUAL_ROWS_READ: 3 ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 3 OPERATOR: NL_JOIN ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 12 ACTUAL_HASH_PROBES: 0
+-- STEP: 4 OPERATOR: AGGREGATE ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 5 OPERATOR: PROJECT ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 1 ACTUAL_HASH_PROBES: 0
+-- C: 0
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS_READ: 4 ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 2 OPERATOR: SCAN ACTUAL_ROWS_READ: 3 ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 3 OPERATOR: HASH_BUILD ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 3 ACTUAL_HASH_PROBES: 0
+-- STEP: 4 OPERATOR: HASH_JOIN ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 4 ACTUAL_HASH_PROBES: 4
+-- STEP: 5 OPERATOR: AGGREGATE ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 6 OPERATOR: PROJECT ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 1 ACTUAL_HASH_PROBES: 0
+
+-- # A GROUP BY and DISTINCT look for the group of each row in a hash table.
+SELECT t_id, COUNT(*) AS c FROM u GROUP BY t_id;
+SELECT step, operator, actual_evaluations, actual_hash_probes FROM vsql.last_explain;
+SELECT DISTINCT t_id FROM u;
+SELECT step, operator, actual_evaluations, actual_hash_probes FROM vsql.last_explain;
+-- T_ID: 1 C: 2
+-- T_ID: 3 C: 1
+-- T_ID: 9 C: 1
+-- STEP: 1 OPERATOR: SCAN ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 2 OPERATOR: HASH_AGGREGATE ACTUAL_EVALUATIONS: 7 ACTUAL_HASH_PROBES: 4
+-- STEP: 3 OPERATOR: PROJECT ACTUAL_EVALUATIONS: 6 ACTUAL_HASH_PROBES: 0
+-- T_ID: 1
+-- T_ID: 3
+-- T_ID: 9
+-- STEP: 1 OPERATOR: SCAN ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 2 OPERATOR: DISTINCT ACTUAL_EVALUATIONS: 4 ACTUAL_HASH_PROBES: 4
+-- STEP: 3 OPERATOR: PROJECT ACTUAL_EVALUATIONS: 3 ACTUAL_HASH_PROBES: 0
+
+-- # A scan reads each page of the table, and a key reads only the pages on the
+-- # way to its rows.
+/* generate g 1000: id serial primary key, x range 1 10 */
+SELECT COUNT(*) AS c FROM g;
+SELECT step, operator, actual_rows_read, actual_pages_read FROM vsql.last_explain;
+SELECT COUNT(*) AS c FROM g WHERE id = 500;
+SELECT step, operator, actual_rows_read, actual_pages_read FROM vsql.last_explain;
+-- C: 1000
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS_READ: 1000 ACTUAL_PAGES_READ: 313
+-- STEP: 2 OPERATOR: AGGREGATE ACTUAL_ROWS_READ: 0 ACTUAL_PAGES_READ: 0
+-- STEP: 3 OPERATOR: PROJECT ACTUAL_ROWS_READ: 0 ACTUAL_PAGES_READ: 0
+-- C: 1
+-- STEP: 1 OPERATOR: PK_RANGE ACTUAL_ROWS_READ: 1 ACTUAL_PAGES_READ: 6
+-- STEP: 2 OPERATOR: AGGREGATE ACTUAL_ROWS_READ: 0 ACTUAL_PAGES_READ: 0
+-- STEP: 3 OPERATOR: PROJECT ACTUAL_ROWS_READ: 0 ACTUAL_PAGES_READ: 0

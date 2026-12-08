@@ -104,6 +104,8 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	if outermost {
 		c.shown_explain = c.last_explain
 		c.last_explain = none
+		// A statement that failed can leave a step that it ran.
+		c.step = &c.idle_step
 	}
 	defer {
 		if outermost {

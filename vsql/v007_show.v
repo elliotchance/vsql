@@ -216,7 +216,7 @@ fn (mut p Parser) show_statement() !Stmt {
 // show_explain_query is the query of SHOW EXPLAIN (V015-01). It has the steps
 // of the plan of the statement before it, and what happened when they ran
 // (see LastExplain). It has no options.
-const show_explain_query = 'SELECT step, description, actual_rows, actual_loops, actual_time_ms FROM vsql.last_explain ORDER BY step'
+const show_explain_query = 'SELECT step, description, actual_rows, actual_loops, actual_time FROM vsql.last_explain ORDER BY step'
 
 fn (mut p Parser) show_explain() !Stmt {
 	p.flag(vsql_show_explain)

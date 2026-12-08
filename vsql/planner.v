@@ -17,6 +17,10 @@ interface PlanOperation {
 	// a method, not a field of the interface. A field of an interface points
 	// into the value that it had when it was made.
 	step_stats() &StepStats
+	// connection is the connection that runs the step. vsql adds the work of
+	// the step to its step (see StepWork). It is a method for the same reason
+	// as step_stats.
+	connection() &Connection
 mut:
 	execute(row []Row) ![]Row
 }
@@ -132,7 +136,9 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 						custom_id: '\$1'
 					}
 				}
-				plan.operations << &SingleRowOperation{}
+				plan.operations << &SingleRowOperation{
+					conn: conn
+				}
 				tables[table.name.id()] = &Table{
 					...table
 				}
@@ -1508,10 +1514,13 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 			if max_rows < max_int {
 				mut after := o.operations[1..end]
 				start := time.sys_mono_now()
+				previous := first.connection().enter_step(first.step_stats())
 				rows = first.execute_limited(mut after, max_rows) or {
+					first.connection().leave_step(previous)
 					first.step_stats().add(0, start)
 					return err
 				}
+				first.connection().leave_step(previous)
 				first.step_stats().add(rows.len, start)
 				next = end
 			}
@@ -1522,10 +1531,14 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 	// clock only one time (see StepStats).
 	mut start := time.sys_mono_now()
 	for i in next .. o.operations.len {
+		mut conn := o.operations[i].connection()
+		previous := conn.enter_step(o.operations[i].step_stats())
 		rows = o.operations[i].execute(rows) or {
+			conn.leave_step(previous)
 			o.operations[i].step_stats().add(0, start)
 			return err
 		}
+		conn.leave_step(previous)
 		start = o.operations[i].step_stats().add(rows.len, start)
 	}
 
@@ -1711,7 +1724,12 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int, max_rows int) ![
 	mut rows := []Row{}
 	for rows.len < max_rows {
 		table.conn.check_canceled()!
-		mut batch := scanner.next_rows(scan_batch_size)!
+		previous := table.conn.enter_step(table.step_stats())
+		mut batch := scanner.next_rows(scan_batch_size) or {
+			table.conn.leave_step(previous)
+			return err
+		}
+		table.conn.leave_step(previous)
 		start = table.step_stats().add_batch(batch.len, start)
 		if batch.len == 0 {
 			break
@@ -1721,10 +1739,13 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int, max_rows int) ![
 			if batches == 1 {
 				o.operations[i].step_stats().loops++
 			}
+			previous_step := table.conn.enter_step(o.operations[i].step_stats())
 			batch = o.operations[i].execute(batch) or {
+				table.conn.leave_step(previous_step)
 				o.operations[i].step_stats().add_batch(0, start)
 				return err
 			}
+			table.conn.leave_step(previous_step)
 			start = o.operations[i].step_stats().add_batch(batch.len, start)
 		}
 		rows << batch
@@ -1778,6 +1799,10 @@ mut:
 
 fn (o &ExprOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
+}
+
+fn (o &ExprOperation) connection() &Connection {
+	return o.conn
 }
 
 fn new_expr_operation(mut conn Connection, params map[string]Value, select_list SelectList, tables map[string]&Table) !ExprOperation {
@@ -2048,6 +2073,7 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 			}
 		}
 		mut values := nulls.clone()
+		o.conn.add_evaluations(compiled.len)
 		for i, result in compiled {
 			values[slots[used[i]]] = result.eval(mut o.conn, row, o.params)!
 		}

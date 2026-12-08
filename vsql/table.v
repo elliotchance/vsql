@@ -656,6 +656,10 @@ fn (o &TableOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &TableOperation) connection() &Connection {
+	return o.conn
+}
+
 fn (o TableOperation) str() string {
 	return 'TABLE ${o.table_name} (${o.pretty_columns()})'
 }

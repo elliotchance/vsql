@@ -46,6 +46,10 @@ fn (o &ValuesOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
+fn (o &ValuesOperation) connection() &Connection {
+	return o.conn
+}
+
 // values_aggregation_query returns the subquery scope of the aggregation query
 // of an aggregate function without column references, in a VALUES that vsql
 // plans or evaluates now. A VALUES is not a query specification, so the

@@ -50,6 +50,34 @@ mut:
 	// ran, such as the two sides of a join.
 	time_ns   u64
 	nested_ns u64
+	// work is the work that the step did itself, not including the other
+	// steps that it ran (see StepWork).
+	work StepWork
+}
+
+// StepWork is the work that a step did, in all of its loops. Unlike the time,
+// it is the same each time that the step runs on the same rows, so a test can
+// check it. Each count is a different kind of work, which takes a different
+// time. Connection.step is the step that vsql adds the work to.
+struct StepWork {
+mut:
+	// rows_read is the number of rows that vsql read from a table or an
+	// index, including the rows that a condition then left out.
+	rows_read u64
+	// pages_read is the number of times that vsql read a page of the
+	// database. A page that it reads again counts again.
+	pages_read u64
+	// evaluations is the number of times that vsql calculated an expression
+	// for a row. Examples are a condition, a column of the select list and a
+	// sort key. An expression with other expressions in it counts one time.
+	evaluations u64
+	// hash_probes is the number of times that vsql looked for a value in a
+	// hash table, such as for a join or a GROUP BY.
+	hash_probes u64
+	// allocated_bytes is the memory that vsql allocated. Other connections in
+	// the same process can add to it, and it can be different for a different
+	// version of V.
+	allocated_bytes u64
 }
 
 // add adds a loop of a step, which gave rows in the time since start (from
@@ -72,6 +100,65 @@ fn (mut s StepStats) add_batch(rows int, start u64) u64 {
 	s.time_ns += now - start
 
 	return now
+}
+
+// add_evaluations adds n evaluations to the step that runs (see StepWork).
+@[inline]
+fn (conn &Connection) add_evaluations(n int) {
+	unsafe {
+		conn.step.work.evaluations += u64(n)
+	}
+}
+
+// add_hash_probe adds a hash probe to the step that runs (see StepWork).
+@[inline]
+fn (conn &Connection) add_hash_probe() {
+	unsafe {
+		conn.step.work.hash_probes++
+	}
+}
+
+// enter_step makes step the step that vsql adds work to (see StepWork), and
+// returns the step before it, for leave_step.
+fn (mut conn Connection) enter_step(step &StepStats) &StepStats {
+	conn.add_storage_work()
+	previous := conn.step
+	conn.step = unsafe { step }
+
+	return previous
+}
+
+// leave_step makes previous (from enter_step) the step that vsql adds work to
+// again.
+fn (mut conn Connection) leave_step(previous &StepStats) {
+	conn.add_storage_work()
+	conn.step = unsafe { previous }
+}
+
+// add_storage_work adds the pages and rows that the storage read, and the
+// memory that vsql allocated, since the last time to conn.step. The storage
+// counts them, because it does not know the step.
+fn (mut conn Connection) add_storage_work() {
+	mut pages_read := u64(0)
+	mut rows_read := u64(0)
+	for _, catalog in conn.catalogs {
+		pages_read += catalog.storage.btree.pager.total_pages_read()
+		rows_read += catalog.storage.rows_read
+	}
+	allocated := u32(gc_heap_usage().total_bytes)
+	mut step := conn.step
+	// A catalog that the statement detached takes its counts with it, so a
+	// total can be less than before.
+	if pages_read > conn.pages_read {
+		step.work.pages_read += pages_read - conn.pages_read
+	}
+	if rows_read > conn.rows_read {
+		step.work.rows_read += rows_read - conn.rows_read
+	}
+	step.work.allocated_bytes += u64(allocated - conn.allocated_bytes)
+	conn.pages_read = pages_read
+	conn.rows_read = rows_read
+	conn.allocated_bytes = allocated
 }
 
 // execute_nested runs the plan p in a step, and adds its time to the
@@ -375,10 +462,20 @@ const explain_columns = [
 	explain_column('DESCRIPTION', .is_varchar),
 	explain_column('ACTUAL_ROWS', .is_bigint),
 	explain_column('ACTUAL_LOOPS', .is_bigint),
-	explain_column('ACTUAL_TIME_MS', .is_double_precision),
+	explain_column('ACTUAL_TIME', .is_double_precision),
+	explain_column('ACTUAL_ROWS_READ', .is_bigint),
+	explain_column('ACTUAL_PAGES_READ', .is_bigint),
+	explain_column('ACTUAL_EVALUATIONS', .is_bigint),
+	explain_column('ACTUAL_HASH_PROBES', .is_bigint),
+	explain_column('ACTUAL_ALLOCATED_BYTES', .is_bigint),
 	explain_column('ERROR_CODE', .is_varchar),
 	explain_column('ERROR_MESSAGE', .is_varchar),
 ]
+
+// work_column_names are the ACTUAL_ columns of StepWork, in the order of its
+// fields.
+const work_column_names = ['ACTUAL_ROWS_READ', 'ACTUAL_PAGES_READ', 'ACTUAL_EVALUATIONS',
+	'ACTUAL_HASH_PROBES', 'ACTUAL_ALLOCATED_BYTES']
 
 fn explain_column(name string, typ SQLType) Column {
 	return Column{
@@ -406,6 +503,10 @@ mut:
 
 fn (o &ExplainOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
+}
+
+fn (o &ExplainOperation) connection() &Connection {
+	return o.conn
 }
 
 fn (o &ExplainOperation) str() string {
@@ -469,7 +570,16 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 		mut actual_rows := new_null_value(.is_bigint)
 		mut actual_loops := new_null_value(.is_bigint)
 		mut actual_time := new_null_value(.is_double_precision)
+		mut work := map[string]Value{}
+		for name in work_column_names {
+			work[name] = new_null_value(.is_bigint)
+		}
 		if step.stats.loops > 0 {
+			w := step.stats.work
+			for i, value in [w.rows_read, w.pages_read, w.evaluations, w.hash_probes,
+				w.allocated_bytes] {
+				work[work_column_names[i]] = new_bigint_value(i64(value))
+			}
 			actual_rows = new_bigint_value(i64(step.stats.rows))
 			actual_loops = new_bigint_value(i64(step.stats.loops))
 			self_ns := if step.stats.time_ns > step.stats.nested_ns {
@@ -477,24 +587,28 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 			} else {
 				0
 			}
-			actual_time = new_double_precision_value(f64(self_ns) / 1e6)
+			actual_time = new_double_precision_value(f64(self_ns) / 1e9)
 		}
-		rows << new_row({
-			'STEP':           new_integer_value(step.step)
-			'OPERATOR':       new_varchar_value(step.operator)
-			'INPUT_1':        optional_step(step.input_1)
-			'INPUT_2':        optional_step(step.input_2)
-			'JOIN_TYPE':      optional_varchar(step.join_type)
-			'OBJECT_NAME':    optional_varchar(step.object_name)
-			'PREDICATE':      optional_varchar(step.predicate)
-			'BLOCKING':       new_boolean_value(step.blocking)
-			'DESCRIPTION':    new_varchar_value(step.description)
-			'ACTUAL_ROWS':    actual_rows
-			'ACTUAL_LOOPS':   actual_loops
-			'ACTUAL_TIME_MS': actual_time
-			'ERROR_CODE':     optional_varchar(last.error_code)
-			'ERROR_MESSAGE':  optional_varchar(last.error_message)
-		})
+		mut values := {
+			'STEP':          new_integer_value(step.step)
+			'OPERATOR':      new_varchar_value(step.operator)
+			'INPUT_1':       optional_step(step.input_1)
+			'INPUT_2':       optional_step(step.input_2)
+			'JOIN_TYPE':     optional_varchar(step.join_type)
+			'OBJECT_NAME':   optional_varchar(step.object_name)
+			'PREDICATE':     optional_varchar(step.predicate)
+			'BLOCKING':      new_boolean_value(step.blocking)
+			'DESCRIPTION':   new_varchar_value(step.description)
+			'ACTUAL_ROWS':   actual_rows
+			'ACTUAL_LOOPS':  actual_loops
+			'ACTUAL_TIME':   actual_time
+			'ERROR_CODE':    optional_varchar(last.error_code)
+			'ERROR_MESSAGE': optional_varchar(last.error_message)
+		}
+		for name, value in work {
+			values[name] = value
+		}
+		rows << new_row(values)
 	}
 
 	return rows

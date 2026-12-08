@@ -261,6 +261,15 @@ mut:
 	// which VSQL.LAST_EXPLAIN shows while the statement runs.
 	last_explain  ?LastExplain
 	shown_explain ?LastExplain
+	// step is the step of a plan that vsql adds work to (see StepWork). It is
+	// idle_step when no step runs. pages_read, rows_read and allocated_bytes
+	// are the totals of the storage and V the last time that vsql added them
+	// to a step (see add_storage_work).
+	step            &StepStats = unsafe { nil }
+	idle_step       StepStats
+	pages_read      u64
+	rows_read       u64
+	allocated_bytes u32
 	// diagnostics is the diagnostics area of the last statement of this
 	// connection. vsql keeps statement_diagnostics while a statement runs,
 	// until it replaces diagnostics (see begin_diagnostics).
@@ -485,6 +494,7 @@ fn open_connection(path string, catalog_name string, options ConnectionOptions, 
 		}
 	}
 
+	conn.step = &conn.idle_step
 	conn.lifetime = closure.new_lifetime()
 	conn.kept = closure.new_lifetime()
 	conn.plan_cache.lifetime = closure.new_lifetime()

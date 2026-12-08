@@ -2739,6 +2739,34 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`2201G <sqlstate:\`\`2201G\`\` invalid argument for width bucket function>` for when it's raised.
 
+.. vtype:: pub struct SQLState2201S
+
+   .. code-block:: v
+
+      pub struct SQLState2201S {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2201S` is SQLSTATE 2201S, invalid XQuery regular expression: the
+   pattern of a regex function (such as OCCURRENCES_REGEX) is not an XQuery
+   regular expression.
+
+   See :ref:`2201S <sqlstate:\`\`2201S\`\` invalid XQuery regular expression>` for when it's raised.
+
+.. vtype:: pub struct SQLState2201T
+
+   .. code-block:: v
+
+      pub struct SQLState2201T {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2201T` is SQLSTATE 2201T, invalid XQuery option flag. The FLAG of a
+   regex function (such as OCCURRENCES_REGEX) has a character that is not one
+   of "s", "m", "i", "x" and "q".
+
+   See :ref:`2201T <sqlstate:\`\`2201T\`\` invalid XQuery option flag>` for when it's raised.
+
 .. vtype:: pub struct SQLState2201W
 
    .. code-block:: v

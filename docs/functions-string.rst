@@ -794,6 +794,78 @@ Works like `BTRIM`_, but only removes the ``CHARACTERS`` from the start of
 - **Other databases:** ``LTRIM`` in PostgreSQL, SQLite and Oracle. MySQL and
   SQL Server only remove spaces.
 
+OCCURRENCES_REGEX
+^^^^^^^^^^^^^^^^^
+
+.. code-block:: text
+
+   OCCURRENCES_REGEX(PATTERN [ FLAG FLAGS ] IN STRING [ FROM START ]
+     [ USING { CHARACTERS | OCTETS } ])
+
+.. code-block:: sql
+
+   OCCURRENCES_REGEX(CHARACTER VARYING IN CHARACTER VARYING) INTEGER
+
+Returns how many times ``PATTERN`` matches ``STRING``. The matches don't
+overlap: each match starts at or after the end of the one before it. A match
+can be empty (such as ``x*``), and then the next match starts one character
+later.
+
+``PATTERN`` is an XQuery regular expression (the same as ``like_regex`` in a
+JSON path, see :doc:`functions-json`): ``.``, ``*``, ``+``, ``?``, ``{n,m}``,
+``|``, ``(...)``, ``(?:...)``, back-references such as ``\1``, character
+classes such as ``[a-z]``, and escapes such as ``\d``, ``\s``, ``\w`` and
+``\p{Lu}``. ``^`` and ``$`` match at the start and the end of ``STRING``. At
+each position, the match is the one a backtracking matcher finds first, so an
+alternation tries its branches from the left, and ``*?`` (a reluctant
+quantifier) matches as little as it can.
+
+``FLAGS`` is a string of the XQuery flags, each of which can be in any order:
+
+- ``i``: matching is case-insensitive.
+- ``s``: ``.`` also matches a line terminator.
+- ``m``: ``^`` and ``$`` also match at the start and the end of each line.
+- ``x``: white space in the pattern is ignored (except in ``[...]``).
+- ``q``: the pattern is matched as it is, without any special characters.
+
+The matches start at or after ``START`` (1 when it's not given), counted in
+characters, or in bytes of the UTF-8 with ``USING OCTETS``. ``^`` still only
+matches at the start of ``STRING``. A ``START`` that's before the first or
+after the last character returns ``-1``, even for an empty string. A ``START``
+in the middle of a multibyte character starts at the next character.
+
+The result is ``NULL`` if ``PATTERN``, ``FLAGS``, ``STRING`` or ``START`` is
+``NULL``. A pattern that isn't an XQuery regular expression is an error
+(``2201S``), and so is a flag other than the ones above (``2201T``).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES OCCURRENCES_REGEX('a' IN 'banana');
+  -- COL1: 3
+
+  VALUES OCCURRENCES_REGEX('[a-z]+' IN 'one two  three');
+  -- COL1: 3
+
+  VALUES OCCURRENCES_REGEX('A' FLAG 'i' IN 'banana' FROM 3);
+  -- COL1: 2
+
+  VALUES OCCURRENCES_REGEX('a+?' IN 'aaa');
+  -- COL1: 3
+
+**Compatibility**
+
+- **SQL standard:** Feature F842 (OCCURRENCES_REGEX function). ``USING`` is
+  F846 (Octet support in regular expression operators), and a ``PATTERN`` or
+  ``FLAGS`` that isn't a literal or a parameter is F847 (Nonconstant regular
+  expressions).
+- **Other databases:** they use other kinds of regular expressions (POSIX or
+  PCRE), which are mostly the same for simple patterns, but have other flags.
+
+  - PostgreSQL and Oracle: ``REGEXP_COUNT(string, pattern, start, flags)``.
+  - MySQL, SQLite and SQL Server: no equivalent.
+
 OCTET_LENGTH
 ^^^^^^^^^^^^
 

@@ -105,6 +105,7 @@ type NumericPrimary = &TimeZoneExpression
 	| DatetimeValueFunction
 	| ExtractExpression
 	| IntervalQualifiedPrimary
+	| RegexFunction
 	| RoutineInvocation
 	| SignedValueExpressionPrimary
 	| ValueExpressionPrimary
@@ -112,7 +113,7 @@ type NumericPrimary = &TimeZoneExpression
 fn (e NumericPrimary) pstr(params map[string]Value) string {
 	return match e {
 		SignedValueExpressionPrimary, ValueExpressionPrimary, RoutineInvocation, ExtractExpression,
-		IntervalQualifiedPrimary, DatetimeValueFunction, &TimeZoneExpression {
+		IntervalQualifiedPrimary, DatetimeValueFunction, &TimeZoneExpression, RegexFunction {
 			e.pstr(params)
 		}
 	}
@@ -121,7 +122,7 @@ fn (e NumericPrimary) pstr(params map[string]Value) string {
 fn (e NumericPrimary) compile(mut c Compiler) !BoundExpr {
 	match e {
 		SignedValueExpressionPrimary, ValueExpressionPrimary, RoutineInvocation, ExtractExpression,
-		IntervalQualifiedPrimary, DatetimeValueFunction, &TimeZoneExpression {
+		IntervalQualifiedPrimary, DatetimeValueFunction, &TimeZoneExpression, RegexFunction {
 			return e.compile(mut c)!
 		}
 	}

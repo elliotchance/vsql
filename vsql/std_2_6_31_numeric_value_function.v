@@ -1076,7 +1076,8 @@ fn is_numeric_value_function(token int) bool {
 	return token in [token_position, token_char_length, token_character_length, token_octet_length,
 		token_abs, token_mod, token_sin, token_cos, token_tan, token_sinh, token_cosh, token_tanh,
 		token_asin, token_acos, token_atan, token_log, token_log10, token_ln, token_exp, token_power,
-		token_sqrt, token_floor, token_ceil, token_ceiling, token_width_bucket, token_extract]
+		token_sqrt, token_floor, token_ceil, token_ceiling, token_width_bucket, token_extract,
+		token_occurrences_regex]
 }
 
 // numeric_value_function is a <numeric value function>. The functions that are
@@ -1096,6 +1097,11 @@ fn (mut p Parser) numeric_value_function() !NumericPrimary {
 			units := if p.accept(token_using) { p.numeric_char_length_units()! } else { '' }
 			p.expect(token_operator_right_paren)!
 			return NumericPrimary(new_position_expression(a, b, units))
+		}
+		token_occurrences_regex {
+			// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Conformance Rules, 21
+			p.flag('F842')
+			return NumericPrimary(p.regex_function(name)!)
 		}
 		token_char_length, token_character_length {
 			e := p.character_value_expression()!
@@ -1197,4 +1203,244 @@ fn (mut p Parser) extract_field() !string {
 			return unhandled()
 		}
 	}
+}
+
+// RegexFunction is a regex function that has the same syntax as
+// OCCURRENCES_REGEX:
+//
+//   OCCURRENCES_REGEX(pattern [ FLAG flag ] IN subject [ FROM start ]
+//     [ USING { CHARACTERS | OCTETS } ])
+//
+// The pattern is an XQuery regular expression (see parse_xquery_regex). The
+// expressions are references, because a CharacterValueExpression can contain
+// a RegexFunction, and V keeps the value of a sum type inline.
+//
+// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Format
+struct RegexFunction {
+	name    string
+	pattern &CharacterValueExpression
+	flag    ?&CharacterValueExpression
+	subject &CharacterValueExpression
+	from    ?&NumericValueExpression
+	// CHARACTERS or OCTETS, or '' without USING, which is CHARACTERS.
+	//
+	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 3.d.ii
+	using string
+}
+
+fn (e RegexFunction) pstr(params map[string]Value) string {
+	mut s := '${e.name}(${e.pattern.pstr(params)}'
+	if flag := e.flag {
+		s += ' FLAG ${flag.pstr(params)}'
+	}
+	s += ' IN ${e.subject.pstr(params)}'
+	if from := e.from {
+		s += ' FROM ${from.pstr(params)}'
+	}
+	if e.using != '' {
+		s += ' USING ${e.using}'
+	}
+
+	return s + ')'
+}
+
+// regex_function is the operands of a regex function, and its right
+// parenthesis. The parser has read the "(".
+//
+// - USING is Feature F846.
+// - A pattern or a flag that is not a literal or a dynamic parameter is
+//   Feature F847.
+//
+// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Conformance Rules, 22 and 25
+fn (mut p Parser) regex_function(name string) !RegexFunction {
+	pattern := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	mut flag := ?&CharacterValueExpression(none)
+	if p.accept(token_flag) {
+		flag = new_ref[CharacterValueExpression](p.character_value_expression()!)
+	}
+	p.expect(token_in)!
+	subject := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	mut from := ?&NumericValueExpression(none)
+	if p.accept(token_from) {
+		from = new_ref(p.numeric_value_expression()!)
+	}
+	units := if p.accept(token_using) { p.numeric_char_length_units()! } else { '' }
+	p.expect(token_operator_right_paren)!
+
+	if units != '' {
+		p.flag('F846')
+	}
+	if !is_character_value_specification(pattern) {
+		p.flag('F847')
+	} else if f := flag {
+		if !is_character_value_specification(f) {
+			p.flag('F847')
+		}
+	}
+
+	return RegexFunction{
+		name:    name
+		pattern: pattern
+		flag:    flag
+		subject: subject
+		from:    from
+		using:   units
+	}
+}
+
+// compile checks the operands of a regex function:
+//
+// - The pattern, the flag and the subject must be character strings. A
+//   dynamic parameter is a CHARACTER VARYING.
+// - The start position must be an exact numeric with scale 0. A dynamic
+//   parameter is a NUMERIC.
+//
+// The result is an INTEGER.
+//
+// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 1, 3.a and 3.b
+// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxxvi and 5.a.xxxvii
+fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
+	varchar := Type{.is_varchar, 0, 0, false, false}
+	pattern := c.with_type(e.pattern.compile(mut c)!, varchar)
+	mut flag := ValueSpecification(new_varchar_value('')).compile(mut c)!
+	mut signature := '${e.name}(${pattern.typ}'
+	if f := e.flag {
+		flag = c.with_type(f.compile(mut c)!, varchar)
+		signature += ' FLAG ${flag.typ}'
+	}
+	subject := c.with_type(e.subject.compile(mut c)!, varchar)
+	signature += ' IN ${subject.typ})'
+	mut strings := [pattern, flag, subject]
+	if strings.any(!it.typ.typ.is_string()) {
+		return sqlstate_42883('function does not exist: ${signature}')
+	}
+
+	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 3.c
+	mut from := ValueSpecification(new_integer_value(1)).compile(mut c)!
+	if f := e.from {
+		check_substring_argument(e.name, 'start position', f, c.with_type(f.compile(mut c)!,
+			position_parameter_type).typ)!
+		from = f.compile(mut c)!
+	}
+	strings << from
+
+	op := if e.using == '' { e.name } else { '${e.name} USING ${e.using}' }
+
+	return bound_expr(op, Type{.is_integer, 0, 0, false, false}, strings, RegexData{
+		name:   e.name
+		octets: e.using == 'OCTETS'
+	}, eval_occurrences_regex)
+}
+
+// RegexData is the BoundData of a regex function. The args are the pattern,
+// the flag, the subject and the start position. octets is true for USING
+// OCTETS.
+struct RegexData {
+	name   string
+	octets bool
+}
+
+// RegexOperands is the values of the operands of a regex function, after the
+// checks that are the same for each function:
+//
+// - is_null is true if the result is NULL.
+// - out_of_range is true if the start position is not in the subject.
+// - chars is the characters of the subject.
+// - start is the index of the first character that a match can start at.
+// - offsets is the octet of the start of each character (and the end of the
+//   last one), with USING OCTETS. If not, it is empty.
+// - regex is the parsed pattern.
+struct RegexOperands {
+	is_null      bool
+	out_of_range bool
+	chars        []rune
+	start        int
+	offsets      []int
+	regex        XqueryRegex
+}
+
+// operands returns the values of the operands of a regex function:
+//
+// - With USING OCTETS, the start position is counted in octets of the UTF-8.
+//   If it is not the first octet of a character, vsql starts at the next
+//   character.
+// - A NULL start position is a NULL result, like a NULL pattern.
+//
+// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 18.b.i, 18.b.ii and 18.b.iii
+fn (d &RegexData) operands(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !RegexOperands {
+	pattern := e.args[0].eval(mut conn, data, params)!
+	flag := e.args[1].eval(mut conn, data, params)!
+	subject := e.args[2].eval(mut conn, data, params)!
+	from := e.args[3].eval(mut conn, data, params)!
+	if pattern.is_null || flag.is_null || subject.is_null || from.is_null {
+		return RegexOperands{
+			is_null: true
+		}
+	}
+
+	s := subject.string_value()
+	chars := s.runes()
+	sp := substring_position(d.name, 'start position', from)!
+	length := if d.octets { s.len } else { chars.len }
+	if sp < 1 || sp > length {
+		return RegexOperands{
+			out_of_range: true
+		}
+	}
+
+	mut start := int(sp - 1)
+	mut offsets := []int{}
+	if d.octets {
+		offsets = []int{cap: chars.len + 1}
+		mut octet := 0
+		for c in chars {
+			offsets << octet
+			octet += c.length_in_bytes()
+		}
+		offsets << octet
+		start = 0
+		for offsets[start] < sp - 1 {
+			start++
+		}
+	}
+
+	return RegexOperands{
+		chars:   chars
+		start:   start
+		offsets: offsets
+		regex:   parse_regex_operands(pattern.string_value(), flag.string_value())!
+	}
+}
+
+// parse_regex_operands returns the parsed pattern. The pattern must be an
+// XQuery regular expression (2201S), and the flag must be an XQuery option
+// flag (2201T). If both are not, the error is for the pattern.
+//
+// ISO/IEC 9075-2:2023, 9.28, General Rules, 4 and 5
+fn parse_regex_operands(pattern string, flag string) !XqueryRegex {
+	flags := parse_xquery_flags(flag) or {
+		parse_xquery_regex(pattern, XqueryFlags{}) or { return sqlstate_2201s(err.msg()) }
+		return sqlstate_2201t(err.msg())
+	}
+
+	return parse_xquery_regex(pattern, flags) or { sqlstate_2201s(err.msg()) }
+}
+
+// OCCURRENCES_REGEX(pattern IN subject) INTEGER is the number of matches of the
+// pattern that do not overlap, from the start position. It is -1 if the start
+// position is not in the subject.
+//
+// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 18
+fn eval_occurrences_regex(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as RegexData)
+	o := d.operands(mut conn, e, data, params)!
+	if o.is_null {
+		return new_null_value(.is_integer)
+	}
+	if o.out_of_range {
+		return new_integer_value(-1)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 18.b.iv
+	return new_integer_value(o.regex.match_vectors(o.chars, o.start).len)
 }

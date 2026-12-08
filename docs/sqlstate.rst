@@ -526,6 +526,32 @@ The count of a ``WIDTH_BUCKET`` must be positive, and its bounds can't be equal.
   VALUES WIDTH_BUCKET(5, 1, 1, 3);
   -- error 2201G: invalid argument for width bucket function
 
+``2201S`` invalid XQuery regular expression
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The pattern of ``OCCURRENCES_REGEX`` is not an XQuery regular expression (see
+:doc:`functions-string`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES OCCURRENCES_REGEX('(a' IN 'abc');
+  -- error 2201S: invalid XQuery regular expression: expected ")"
+
+``2201T`` invalid XQuery option flag
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The ``FLAG`` of ``OCCURRENCES_REGEX`` has a character that isn't ``s``, ``m``,
+``i``, ``x`` or ``q``.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES OCCURRENCES_REGEX('a' FLAG 'g' IN 'abc');
+  -- error 2201T: invalid XQuery option flag: "g"
+
 ``2201W`` invalid row count in fetch first clause
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

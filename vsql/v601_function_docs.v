@@ -2875,6 +2875,28 @@ its own (a ``2201B`` error).
 a vsql extension flagged by ``V404-20`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
+		name:              'SUBSTRING_REGEX'
+		category:          'String'
+		short_description: 'The part of a string that a regular expression matches'
+		long_description:  "Returns the characters of a match of ``PATTERN`` in ``STRING``, or ``NULL``
+when there's no such match. ``PATTERN`` and ``FLAGS`` are the same as
+`OCCURRENCES_REGEX`_, and the match is the same as `POSITION_REGEX`_:
+``OCCURRENCE`` is the number of the match (1 when it's not given), and
+``GROUP`` is the number of a capture group in it (0, when it's not given, is
+the whole match). The matches start at or after ``START`` (1 when it's not
+given), counted in characters, or in bytes of the UTF-8 with ``USING
+OCTETS``.
+
+The result is ``NULL`` when ``OCCURRENCE`` is less than 1, ``GROUP`` is less
+than 0 or more than the number of groups, the group isn't in the match, or
+``START`` is before the first or after the last character. It's also ``NULL``
+if any of the arguments is ``NULL``. An empty match is an empty string.
+
+The result is a ``CHARACTER VARYING`` with the maximum length of ``STRING``, or
+a ``CHARACTER LARGE OBJECT`` for one. A pattern that isn't an XQuery regular
+expression is an error (``2201S``), and so is an invalid flag (``2201T``)."
+	},
+	FunctionDoc{
 		name:              'SUM'
 		category:          'Aggregate'
 		short_description: 'Sum of the values'

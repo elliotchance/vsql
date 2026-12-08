@@ -1221,6 +1221,66 @@ a vsql extension flagged by ``V404-20`` (see :doc:`sql-flagging`).
   A negative ``START`` counts from the end of the string in MySQL, SQLite and
   Oracle, so ``SUBSTR('hello', -3)`` is ``'llo'`` there.
 
+SUBSTRING_REGEX
+^^^^^^^^^^^^^^^
+
+.. code-block:: text
+
+   SUBSTRING_REGEX(PATTERN [ FLAG FLAGS ] IN STRING [ FROM START ]
+     [ USING { CHARACTERS | OCTETS } ] [ OCCURRENCE OCCURRENCE ]
+     [ GROUP GROUP ])
+
+.. code-block:: sql
+
+   SUBSTRING_REGEX(CHARACTER VARYING IN CHARACTER VARYING) CHARACTER VARYING
+   SUBSTRING_REGEX(CHARACTER VARYING IN CHARACTER LARGE OBJECT) CHARACTER LARGE OBJECT
+
+Returns the characters of a match of ``PATTERN`` in ``STRING``, or ``NULL``
+when there's no such match. ``PATTERN`` and ``FLAGS`` are the same as
+`OCCURRENCES_REGEX`_, and the match is the same as `POSITION_REGEX`_:
+``OCCURRENCE`` is the number of the match (1 when it's not given), and
+``GROUP`` is the number of a capture group in it (0, when it's not given, is
+the whole match). The matches start at or after ``START`` (1 when it's not
+given), counted in characters, or in bytes of the UTF-8 with ``USING
+OCTETS``.
+
+The result is ``NULL`` when ``OCCURRENCE`` is less than 1, ``GROUP`` is less
+than 0 or more than the number of groups, the group isn't in the match, or
+``START`` is before the first or after the last character. It's also ``NULL``
+if any of the arguments is ``NULL``. An empty match is an empty string.
+
+The result is a ``CHARACTER VARYING`` with the maximum length of ``STRING``, or
+a ``CHARACTER LARGE OBJECT`` for one. A pattern that isn't an XQuery regular
+expression is an error (``2201S``), and so is an invalid flag (``2201T``).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES SUBSTRING_REGEX('[0-9]+' IN 'abc 123 45');
+  -- COL1: 123
+
+  VALUES SUBSTRING_REGEX('[0-9]+' IN 'abc 123 45' OCCURRENCE 2);
+  -- COL1: 45
+
+  VALUES SUBSTRING_REGEX('(\w+)@(\w+)' IN 'mail bob@example' GROUP 2);
+  -- COL1: example
+
+**Compatibility**
+
+- **SQL standard:** Feature F844 (SUBSTRING_REGEX). ``USING`` is F846 (Octet
+  support in regular expression operators), and a ``PATTERN`` or ``FLAGS``
+  that isn't a literal or a parameter is F847 (Nonconstant regular
+  expressions).
+- **Other databases:** they use other kinds of regular expressions (POSIX or
+  PCRE), which are mostly the same for simple patterns, but have other flags.
+
+  - PostgreSQL and Oracle: ``REGEXP_SUBSTR(string, pattern, start,
+    occurrence, flags, group)``.
+  - MySQL: ``REGEXP_SUBSTR(string, pattern, start, occurrence, match_type)``,
+    without a group.
+  - SQLite and SQL Server: no equivalent.
+
 TRANSLATE
 ^^^^^^^^^
 

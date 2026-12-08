@@ -27,8 +27,8 @@ def test_functions_popup(ui):
     expect(ui.page.locator('select.function-category option').first).to_have_text(re.compile(r'^All \((1[6-9]\d|[2-9]\d\d)\)$'))
     expect(ui.page.locator('dialog.functions .history-header strong')).to_have_text('Functions')
     expect(ui.functions.filter(has_text=re.compile(r'^UPPER\('))).not_to_have_count(0)
-    expect(ui.functions.filter(has_text=re.compile(r'^SUBSTRING'))).to_have_count(1)
-    expect(ui.functions.filter(has_text=re.compile(r'^SUBSTRING')).locator('pre')).to_have_text('SUBSTRING')
+    expect(ui.functions.filter(has_text=re.compile(r'^SUBSTRING(?!_)'))).to_have_count(1)
+    expect(ui.functions.filter(has_text=re.compile(r'^SUBSTRING(?!_)')).locator('pre')).to_have_text('SUBSTRING')
     expect(cbrt.locator('pre .kw')).to_have_text(['DOUBLE', 'PRECISION'])
 
     # A function that isn't deterministic says so, and the rest of the arguments

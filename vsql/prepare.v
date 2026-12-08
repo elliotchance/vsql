@@ -134,10 +134,7 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	}
 	c.end_diagnostics(result.row_count(), none)
 
-	return Result{
-		...result
-		elapsed_lock: c.end_statement_clock(started_clock)
-	}
+	return result.with_waits(c.end_statement_clock(started_clock))
 }
 
 // query_frame runs the statement in a frame of the lifetime when it can (see

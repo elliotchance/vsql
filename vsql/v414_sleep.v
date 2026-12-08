@@ -34,6 +34,13 @@ fn func_sleep(ctx FunctionContext, args []Value) !Value {
 		// cancel it.
 		total := if seconds < 9.2e9 { time.Duration(i64(seconds * 1e9)) } else { time.infinite }
 		sw := time.new_stopwatch()
+		// The wait is part of the time that the statement waited (see
+		// WaitTimes), also if it is canceled.
+		defer {
+			unsafe {
+				ctx.conn.sleep_ns += u64(sw.elapsed().nanoseconds())
+			}
+		}
 		for {
 			ctx.conn.check_canceled()!
 			left := total - sw.elapsed()

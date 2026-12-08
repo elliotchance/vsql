@@ -9,6 +9,7 @@
 module vsql
 
 import os
+import time
 
 enum TransactionState {
 	not_active
@@ -163,6 +164,10 @@ mut:
 	// of the file and for the lock of the file, in nanoseconds (see
 	// Connection.lock_wait_ns).
 	lock_wait_ns u64
+	// io_ns is the time that the connection waited to read the header of the
+	// file and to commit (see wal_finish), in nanoseconds. The pager and the
+	// log count the other reads and writes (see io_wait_ns).
+	io_ns u64
 	// wal_prepared is the current statement after vsql added it to the
 	// write-ahead log, but before it commits (see prepare_commit).
 	wal_prepared ?WalPrepared
@@ -488,11 +493,13 @@ fn (mut f Storage) finish_commit(path string) ! {
 	}
 	f.wal_prepared = none
 	wal_finish(mut f.file, path, mut prepared) or {
+		f.io_ns += prepared.io_ns
 		f.pager_wal = none
 		f.pager_header = []u8{}
 		f.must_undo_pages()
 		return io_error(err)
 	}
+	f.io_ns += prepared.io_ns
 	f.log.finished(prepared)
 
 	// The pages are in the file now, so the cache also has them. The end of the
@@ -579,6 +586,18 @@ fn new_storage(btree Btree) Storage {
 	}
 }
 
+// io_wait_ns is the total time that the connection waited for the database
+// file and its log, in nanoseconds (see Connection.io_wait_ns). That is:
+//
+// - the reads of pages that are not in memory.
+// - the reads of the header and the log.
+// - the writes and syncs of a commit.
+// - a recovery.
+fn (f &Storage) io_wait_ns() u64 {
+	pager_ns := if f.file_pager != unsafe { nil } { f.file_pager.io_ns } else { 0 }
+	return f.io_ns + f.log.io_ns + pager_ns
+}
+
 // open_file opens the database file. Call it before vsql locks the file,
 // because the lock is on the open file. It does nothing if the file is already
 // open.
@@ -599,7 +618,9 @@ fn (mut f Storage) open_file(path string) ! {
 // file has an exclusive lock.
 fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	fault_point('read_header')!
+	start := time.sys_mono_now()
 	mut header := read_header(mut f.file)!
+	f.io_ns += io_ns_since(start)
 	f.read_only = !exclusive
 
 	// The header and pages in memory are newer than the file. No other
@@ -628,11 +649,14 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	if f.file_pager != unsafe { nil } && same_log && f.file_pager.page_size == header.page_size {
 		f.file_pager.root_page = header.root_page
 	} else {
-		// The count of the pages that were read goes on (see StepWork).
+		// The count of the pages that were read, and the time of the reads, go
+		// on (see StepWork and io_wait_ns).
 		pages_read := if f.file_pager != unsafe { nil } { f.file_pager.pages_read } else { 0 }
+		io_ns := if f.file_pager != unsafe { nil } { f.file_pager.io_ns } else { 0 }
 		f.file_pager = new_file_pager(mut f.file, header.page_size, header.root_page,
 			f.cache_size)!
 		f.file_pager.pages_read = pages_read
+		f.file_pager.io_ns = io_ns
 	}
 	f.file_pager.free = header.free_page
 	f.pager_wal = wal

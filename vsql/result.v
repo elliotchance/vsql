@@ -25,6 +25,13 @@ pub:
 	// time of the statement, but not always part of elapsed_exec. It is 0 for
 	// a statement that a different statement runs.
 	elapsed_lock time.Duration
+	// elapsed_io is how long the statement waited for the database files.
+	// That is the reads of pages that were not in memory, and the writes and
+	// syncs of its commit. elapsed_sleep is how long SLEEP waited. Like
+	// elapsed_lock, they are part of the time of the statement. They are 0
+	// for a statement that a different statement runs.
+	elapsed_io    time.Duration
+	elapsed_sleep time.Duration
 	// msg is the status of a statement that does not return rows, such as
 	// "CREATE TABLE 1" or "INSERT 3". It is empty for a query, and a statement
 	// with a msg has no columns or rows.
@@ -78,4 +85,15 @@ pub fn (mut r Result) next() ?Row {
 	}
 
 	return r.rows[r.idx]
+}
+
+// with_waits is the result with the times that its statement waited (see
+// elapsed_lock).
+fn (r Result) with_waits(waits WaitTimes) Result {
+	return Result{
+		...r
+		elapsed_lock:  time.Duration(i64(waits.lock_ns))
+		elapsed_io:    time.Duration(i64(waits.io_ns))
+		elapsed_sleep: time.Duration(i64(waits.sleep_ns))
+	}
 }

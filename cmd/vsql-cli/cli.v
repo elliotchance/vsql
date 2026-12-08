@@ -197,9 +197,12 @@ fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options Result
 	}
 
 	// The time is how long the statement took, not how long it takes to print
-	// its result (see format_time).
+	// its result (see format_time). The parts are the times that it waited for
+	// locks, for the disk and for SLEEP.
 	time_text := format_time(time.ticks() - start, [
 		TimePart{'lock wait', result.elapsed_lock.milliseconds()},
+		TimePart{'disk wait', result.elapsed_io.milliseconds()},
+		TimePart{'sleep', result.elapsed_sleep.milliseconds()},
 	])
 	if result.msg != '' {
 		println('${result.msg} (${time_text})\n')

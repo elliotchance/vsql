@@ -184,6 +184,7 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		ACTUAL_ROWS BIGINT,
 		ACTUAL_LOOPS BIGINT,
 		ACTUAL_TIME DOUBLE PRECISION,
+		ACTUAL_WAIT_TIME DOUBLE PRECISION,
 		ACTUAL_ROWS_READ BIGINT,
 		ACTUAL_PAGES_READ BIGINT,
 		ACTUAL_EVALUATIONS BIGINT,
@@ -193,6 +194,8 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		STATEMENT_TIME DOUBLE PRECISION,
 		PLAN_TIME DOUBLE PRECISION,
 		LOCK_WAIT_TIME DOUBLE PRECISION,
+		IO_WAIT_TIME DOUBLE PRECISION,
+		SLEEP_TIME DOUBLE PRECISION,
 		ERROR_CODE ${information_schema_character_data},
 		ERROR_MESSAGE ${information_schema_character_data}
 	)', vsql_last_explain, fn (mut t VirtualTable) ! {

@@ -1606,6 +1606,8 @@ Result
       	elapsed_parse time.Duration
       	elapsed_exec time.Duration
       	elapsed_lock time.Duration
+      	elapsed_io    time.Duration
+      	elapsed_sleep time.Duration
       	msg string
       	// ... private fields
       }
@@ -1633,6 +1635,16 @@ Result
       the transaction of a different connection to end. It is part of the
       time of the statement, but not always part of :vfield:`elapsed_exec <Result.elapsed_exec>`. It is 0 for
       a statement that a different statement runs.
+
+   .. vfield:: Result.elapsed_io time.Duration
+
+      :vfield:`elapsed_io <Result.elapsed_io>` is how long the statement waited for the database files.
+      That is the reads of pages that were not in memory, and the writes and
+      syncs of its commit. :vfield:`elapsed_sleep <Result.elapsed_sleep>` is how long SLEEP waited. Like
+      :vfield:`elapsed_lock <Result.elapsed_lock>`, they are part of the time of the statement. They are 0
+      for a statement that a different statement runs.
+
+   .. vfield:: Result.elapsed_sleep time.Duration
 
    .. vfield:: Result.msg string
 

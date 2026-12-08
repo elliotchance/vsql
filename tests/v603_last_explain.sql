@@ -297,16 +297,26 @@ SELECT step, operator, actual_cost > 0 AS ok FROM vsql.last_explain;
 
 -- # The times of the statement are the same in each row. They change, so these
 -- # tests only check how they compare: the time of the statement includes the
--- # time to plan and the time that it waited for locks. A statement that failed
--- # also has them. EXPLAIN() didn't run the statement, so they are NULL.
+-- # time to plan and the times that it waited for locks, the disk and SLEEP. A
+-- # statement that failed also has them. EXPLAIN() didn't run the statement, so
+-- # they are NULL.
 SELECT x FROM t WHERE x > 10;
-SELECT COUNT(DISTINCT statement_time) AS c, MIN(statement_time) >= MIN(plan_time) + MIN(lock_wait_time) AS ok, MIN(plan_time) > 0 AS planned, MIN(lock_wait_time) >= 0 AS waited FROM vsql.last_explain;
+SELECT COUNT(DISTINCT statement_time) AS c, MIN(statement_time) >= MIN(plan_time) + MIN(lock_wait_time) + MIN(io_wait_time) + MIN(sleep_time) AS ok, MIN(plan_time) > 0 AS planned, MIN(lock_wait_time) >= 0 AND MIN(io_wait_time) >= 0 AS waited, MIN(sleep_time) = 0 AS not_slept FROM vsql.last_explain;
 SELECT x / 0 FROM t;
 SELECT DISTINCT statement_time > 0 AS ok, error_code FROM vsql.last_explain;
-SELECT DISTINCT statement_time, plan_time, lock_wait_time FROM EXPLAIN('SELECT x FROM t');
+SELECT DISTINCT statement_time, plan_time, lock_wait_time, io_wait_time, sleep_time, actual_wait_time FROM EXPLAIN('SELECT x FROM t');
 -- X: 20
 -- X: 30
--- C: 1 OK: TRUE PLANNED: TRUE WAITED: TRUE
+-- C: 1 OK: TRUE PLANNED: TRUE WAITED: TRUE NOT_SLEPT: TRUE
 -- error 22012: division by zero
 -- OK: TRUE ERROR_CODE: 22012
--- STATEMENT_TIME: NULL PLAN_TIME: NULL LOCK_WAIT_TIME: NULL
+-- STATEMENT_TIME: NULL PLAN_TIME: NULL LOCK_WAIT_TIME: NULL IO_WAIT_TIME: NULL SLEEP_TIME: NULL ACTUAL_WAIT_TIME: NULL
+
+-- # The time of SLEEP is in SLEEP_TIME, and in the ACTUAL_WAIT_TIME of the step
+-- # that calculated it. ACTUAL_WAIT_TIME is part of ACTUAL_TIME.
+SELECT SLEEP(0.02) AS s FROM t WHERE x = 10;
+SELECT step, operator, actual_wait_time >= 0.02 AS slept, actual_time >= actual_wait_time AS ok, sleep_time >= 0.02 AS statement_slept, statement_time >= plan_time + lock_wait_time + io_wait_time + sleep_time AS statement_ok FROM vsql.last_explain;
+-- S: NULL
+-- STEP: 1 OPERATOR: SCAN SLEPT: FALSE OK: TRUE STATEMENT_SLEPT: TRUE STATEMENT_OK: TRUE
+-- STEP: 2 OPERATOR: FILTER SLEPT: FALSE OK: TRUE STATEMENT_SLEPT: TRUE STATEMENT_OK: TRUE
+-- STEP: 3 OPERATOR: PROJECT SLEPT: TRUE OK: TRUE STATEMENT_SLEPT: TRUE STATEMENT_OK: TRUE

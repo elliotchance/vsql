@@ -335,11 +335,26 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	//
 	// ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 5
 	lateral := join.join_type in [.inner, .left] && contains_json_table(join.right_table)
-	lookup := if join.join_type == .full || lateral {
-		none
-	} else if join.join_type == .right {
+	// An INNER join can read either side first. Sometimes only the right side
+	// has a key that the WHERE clause can use. Then vsql reads the rows of the
+	// right side first. For each of them, it finds the rows of the left side
+	// with a lookup, and does not read all of the left side. An example is
+	// "FROM t1 JOIN t2 ON t1.x = t2.y WHERE t2.z = 1", with a PRIMARY KEY on x
+	// and an index on z (see Q305-01). When the left side has no lookup, vsql
+	// reads the left side first.
+	swap := join.join_type == .inner && !lateral && reads_by_key(right) && !reads_by_key(left)
+		&& conn.optimization_enabled(optimization_join_order)
+	left_lookup := if join.join_type == .right || swap {
 		join_lookup(join.left_table, left_names, right_names, specification, tables,
 			params, mut conn, allow_virtual)
+	} else {
+		none
+	}
+	outer_is_right := join.join_type == .right || (swap && left_lookup != none)
+	lookup := if join.join_type == .full || lateral {
+		none
+	} else if outer_is_right {
+		left_lookup
 	} else {
 		join_lookup(join.right_table, right_names, left_names, specification, tables,
 			params, mut conn, allow_virtual)
@@ -347,7 +362,7 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	mut scan_plan := ?&Plan(none)
 	if l := lookup {
 		// EXPLAIN shows the lookup instead of reading the whole table.
-		inner := if join.join_type == .right { '\$1' } else { '\$2' }
+		inner := if outer_is_right { '\$1' } else { '\$2' }
 		mut inner_plan := plan.subplans[inner] or { &Plan{} }
 		if l.table.name.id() == l.base_table.name.id() {
 			// A PRIMARY KEY lookup reads the rows in the same order as reading
@@ -399,7 +414,8 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	}
 
 	mut join_operation := new_join_operation(left_columns, join.join_type, right_columns,
-		specification, common_columns, params, conn, plan, join_tables, lookup, lateral)
+		specification, common_columns, params, conn, plan, join_tables, lookup, lateral,
+		outer_is_right)
 	join_operation.scan_plan = scan_plan
 	plan.operations << join_operation
 
@@ -516,6 +532,23 @@ fn correlated_stored_table(table_reference TablePrimary, plan Plan, table Table,
 	}
 
 	return (subplan.operations[0] as TableOperation).table
+}
+
+// reads_by_key is true when plan reads only some of the rows of its table with
+// a key that the WHERE clause chose (see create_table_reference_plan). The key
+// can also be in the subplan of a table with a correlation name.
+fn reads_by_key(plan Plan) bool {
+	first := plan.operations[0] or { return false }
+	if first is KeyOperation {
+		return true
+	}
+	if first is TableOperation && first.table_is_subplan && plan.subplans.len == 1 {
+		for _, subplan in plan.subplans {
+			return subplan.operations.len > 0 && subplan.operations[0] is KeyOperation
+		}
+	}
+
+	return false
 }
 
 fn reads_stored_table(op PlanOperation) bool {

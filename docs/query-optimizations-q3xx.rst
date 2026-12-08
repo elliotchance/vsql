@@ -9,8 +9,9 @@ The optimizations of joins. See :doc:`query-optimizations` for the codes, and
 for the tables of the examples.
 
 A join reads every row of one side (the outer side), which is the left side,
-or the right side of a ``RIGHT JOIN``. For each of them, it finds the rows of
-the other side (the inner side) that can match it.
+or the right side of a ``RIGHT JOIN`` (and of some ``INNER JOIN``\ s, see
+Q305-01). For each of them, it finds the rows of the other side (the inner
+side) that can match it.
 
 .. list-table::
    :header-rows: 1
@@ -45,6 +46,13 @@ the other side (the inner side) that can match it.
 
    * - ``Q304-01``
      - ``FETCH FIRST`` stops a join when it has its rows.
+
+   * - ``Q305``
+     - Join order.
+
+   * - ``Q305-01``
+     - An ``INNER JOIN`` reads the right side first when only that side has a
+       key for the ``WHERE`` clause.
 
 Q301: Hash Join
 ---------------
@@ -195,4 +203,34 @@ Q304: Early Stop of a Join
    -- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01
    -- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: U.T_ID = T.X OPTIMIZATIONS: Q301-01, Q304-01
    -- STEP: 5 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 4 OPTIMIZATIONS: NULL
+   -- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL
+
+Q305: Join Order
+----------------
+
+**Q305-01**: An ``INNER JOIN`` reads the right side first when only that side
+has a key for the ``WHERE`` clause.
+
+1. The join is an ``INNER JOIN`` of two tables. The ``WHERE`` clause makes a
+   range of a key of the right side (see Q201-01 and Q202-01), but not of the
+   left side.
+2. The join condition makes a range of a key of the left side, with the
+   columns of the right side (see Q302).
+3. Then vsql reads the rows of the range of the right side first. For each of
+   them, it finds the rows of the left side by its key. Thus, it doesn't read
+   all of the left side.
+4. The columns of the joined rows are in the same order. The rows are in the
+   order of the right side, so a query needs ``ORDER BY`` for an order.
+5. The code is on the join step.
+6. When Q305-01 is off, vsql reads the left side first. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id WHERE u.id > 1');
+   -- STEP: 1 DESCRIPTION: Read T by its primary key where T.ID = U.T_ID OPTIMIZATIONS: Q201-01
+   -- STEP: 2 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01
+   -- STEP: 3 DESCRIPTION: Keep the rows of step 2 where U.ID > 1 OPTIMIZATIONS: Q303-01
+   -- STEP: 4 DESCRIPTION: INNER join each row of step 3 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-01
+   -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where U.ID > 1 OPTIMIZATIONS: NULL
    -- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL

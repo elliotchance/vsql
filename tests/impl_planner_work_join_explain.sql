@@ -41,8 +41,8 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 SELECT COUNT(*) AS c FROM mid JOIN big ON big.id = mid.big_id WHERE big.b = 42;
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- C: 6
--- STEP: 1 OPERATOR: SCAN R: 500 L: 1 RR: 500
--- STEP: 2 OPERATOR: PK_RANGE R: NULL L: NULL RR: NULL
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 6 L: 24 RR: 12
+-- STEP: 2 OPERATOR: INDEX_RANGE R: 24 L: 1 RR: 48
 -- STEP: 3 OPERATOR: INDEX_NL_JOIN R: 6 L: 1 RR: 0
 -- STEP: 4 OPERATOR: FILTER R: 6 L: 1 RR: 0
 -- STEP: 5 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0

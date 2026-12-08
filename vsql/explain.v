@@ -314,7 +314,7 @@ fn (p Plan) add_steps(mut steps []PlanStep) int {
 fn operation_steps(operation PlanOperation, input int, named map[string]int, next int) []PlanStep {
 	if operation is JoinOperation {
 		if operation.lookup == none && operation.hash_keys.len > 0 {
-			outer, inner := if operation.join_type == .right {
+			outer, inner := if operation.outer_is_right {
 				named['\$2'], named['\$1']
 			} else {
 				named['\$1'], named['\$2']
@@ -468,7 +468,7 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			}
 		}
 		JoinOperation {
-			outer, inner := if operation.join_type == .right {
+			outer, inner := if operation.outer_is_right {
 				named['\$2'], named['\$1']
 			} else {
 				named['\$1'], named['\$2']

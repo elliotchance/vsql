@@ -58,6 +58,8 @@ const query_optimizations = [
 	QueryOptimization{optimization_filter_before_join, 'A condition of the WHERE that uses one table removes its rows before the join.'},
 	QueryOptimization{'Q304', 'Early stop of a join.'},
 	QueryOptimization{optimization_join_stops_early, 'FETCH FIRST stops a join when it has its rows.'},
+	QueryOptimization{'Q305', 'Join order.'},
+	QueryOptimization{optimization_join_order, 'An INNER JOIN reads the right side first when only that side has a key for the WHERE clause.'},
 	QueryOptimization{'Q401', 'Key order.'},
 	QueryOptimization{optimization_primary_key_order, 'An ORDER BY uses the order of the PRIMARY KEY, without a sort.'},
 	QueryOptimization{optimization_index_order, 'An ORDER BY uses the order of an index, without a sort.'},
@@ -84,6 +86,7 @@ const optimization_primary_key_join = 'Q302-01'
 const optimization_index_join = 'Q302-02'
 const optimization_filter_before_join = 'Q303-01'
 const optimization_join_stops_early = 'Q304-01'
+const optimization_join_order = 'Q305-01'
 const optimization_primary_key_order = 'Q401-01'
 const optimization_index_order = 'Q401-02'
 const optimization_kept_plan = 'Q501-01'
@@ -129,6 +132,9 @@ fn operation_optimizations(operation PlanOperation) []string {
 			}
 		}
 		JoinOperation {
+			if operation.outer_is_right && operation.join_type == .inner {
+				codes << optimization_join_order
+			}
 			if lookup := operation.lookup {
 				codes << if lookup.index != none {
 					optimization_index_join

@@ -156,6 +156,16 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t J
 -- STEP: 5 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 4 OPTIMIZATIONS: NULL
 -- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL
 
+-- # Q305-01: U has a key for the WHERE clause and T doesn't, so the join
+-- # reads U first, and finds the row of T for each of its rows.
+SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id WHERE u.id > 1');
+-- STEP: 1 DESCRIPTION: Read T by its primary key where T.ID = U.T_ID OPTIMIZATIONS: Q201-01
+-- STEP: 2 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where U.ID > 1 OPTIMIZATIONS: Q303-01
+-- STEP: 4 DESCRIPTION: INNER join each row of step 3 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-01
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where U.ID > 1 OPTIMIZATIONS: NULL
+-- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL
+
 -- # Q401-01: The rows are read in the order of the PRIMARY KEY, so they're not
 -- # sorted.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t ORDER BY id');

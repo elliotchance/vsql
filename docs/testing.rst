@@ -492,6 +492,15 @@ followed by a title in lower case:
   ``std_11_5_21_columns.sql`` tests the COLUMNS view (Part 11, 5.21).
 - ``vNNN_`` or ``vNNN_NN_``: a vsql extension, by its Feature ID (see
   :doc:`sql-flagging`). For example, ``v302_01_ilike.sql`` tests V302-01.
+- ``qNNN_``: a query optimization, by its group code (see
+  :doc:`query-optimizations`). For example, ``q301_hash_join.sql`` tests
+  Q301. The file tests each rule of the optimization in the docs. A test of a
+  case that uses the optimization runs the query with it, and again after
+  ``SET OPTIMIZATIONS DISABLE`` (see :doc:`set-optimizations`), so it shows
+  what the optimization changes in the plan that runs. A test of a case that
+  the rules leave out runs the query one time, to show that the optimization
+  isn't used. Tests of plans that are more broad, such as how optimizations
+  work together, are in the ``_explain.sql`` files.
 - ``impl_AREA_``: how vsql is implemented, where the standard doesn't say
   anything. ``AREA`` is one of ``storage`` (pages, the B-tree, the WAL and
   MVCC), ``planner`` (how a query finds its rows), ``api`` (the V API, such as

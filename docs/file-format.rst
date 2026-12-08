@@ -503,6 +503,9 @@ are ignored, so that new types of objects can be added (see
   * - ``B``
     - `Blob Object`_
 
+  * - ``C``
+    - `Cost Object`_
+
   * - ``F``
     - `Fragment Object`_
 
@@ -1043,6 +1046,41 @@ visible version in place, without changing its *TID* or *XID*. However,
 ``CREATE SEQUENCE``, ``DROP SEQUENCE`` and an ``ALTER SEQUENCE`` that changes
 the value (such as ``RESTART``) create or expire versions like any other object,
 so they are undone by a ``ROLLBACK``.
+
+Cost Object
+-----------
+
+A Cost Object (has the ``C`` prefix, followed by the name of the weight, such
+as ``CPAGES_READ``) contains a weight of the costs of the catalog (see
+:doc:`set-costs`):
+
+.. list-table::
+  :header-rows: 1
+
+  * - Part
+    - Format
+    - Description
+
+  * - *Weight*
+    - f64 (8 bytes)
+    - The weight.
+
+  * - *Source*
+    - u8 (1 byte)
+    - What set the weight: ``0`` (``DEFAULT``), ``1`` (``SET``) or ``2``
+      (``CALIBRATED``).
+
+  * - *Changed At*
+    - i64 (8 bytes)
+    - When the weight changed, in microseconds since 1970-01-01 00:00:00 UTC.
+
+A new file has an object for each weight, with the default weights. A file made
+by an older version of vsql has none until ``SET COSTS`` changes a weight, and
+a weight without an object is the default. ``SET COSTS`` creates a new version
+of the object, like an ``UPDATE`` of a row, so a ``ROLLBACK`` undoes it. A name
+that vsql doesn't know is ignored, so a newer version can add a weight. The
+objects don't need a newer version of the file format: an older version of vsql
+ignores them, and it doesn't use the weights.
 
 Large Value Object
 ------------------

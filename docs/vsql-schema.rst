@@ -6,7 +6,8 @@ VSQL Schema
 Every catalog has a ``VSQL`` schema, for everything that's built into vsql
 that isn't in the SQL standard. Like the ``INFORMATION_SCHEMA`` (see
 :doc:`information-schema`), it's always there, and it isn't stored in the
-database file or part of a dump.
+database file or part of a dump. Only the weights that ``COSTS`` shows are in
+the file.
 
 The ``VSQL`` schema is read-only. Creating, changing or dropping anything in
 it (or the schema itself) is a ``42501`` error, and a schema can't be created
@@ -34,6 +35,11 @@ planned a query, with what happened when each step ran, see
 
 ``FUNCTIONS`` and ``FUNCTION_PARAMETERS`` are every function that can be
 called, see `The FUNCTIONS View`_.
+
+``COSTS`` is the weights of the costs of the catalog, which ``SET COSTS``
+changes, and ``LAST_CALIBRATION`` is the steps of the last ``SET COSTS ... TO
+CALIBRATED`` of the connection, see :doc:`set-costs`. ``COSTS`` is the only view
+that's different in each catalog.
 
 Functions
 ---------

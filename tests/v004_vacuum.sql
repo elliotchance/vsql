@@ -13,7 +13,7 @@ DELETE FROM t WHERE id = 3;
 /* flags */
 VACUUM;
 -- #flags V004-01
--- msg: VACUUM 477 1
+-- msg: VACUUM 482 1
 
 -- # The pages of the rows that are deleted are removed, so the next VACUUM
 -- # has nothing to remove.
@@ -25,8 +25,8 @@ VACUUM;
 SELECT COUNT(*) FROM t;
 -- msg: INSERT 20
 -- msg: DELETE 15
--- msg: VACUUM 485 3
--- msg: VACUUM 480 0
+-- msg: VACUUM 490 5
+-- msg: VACUUM 481 0
 -- COL1: 7
 
 /* extensions V002-01 V004-01 */
@@ -36,7 +36,7 @@ SELECT id, x, CHAR_LENGTH(c), SUBSTRING(c FROM 59998) FROM t WHERE x >= 'a';
 INSERT INTO t (id, x, c) VALUES (3, 'c', REPEAT('xyz', 20000));
 SELECT id, CHAR_LENGTH(c) FROM t;
 -- msg: CREATE INDEX 1
--- msg: VACUUM 479 0
+-- msg: VACUUM 484 2
 -- ID: 1 X: a COL3: 60000 COL4: abc
 -- ID: 2 X: b COL3: 5 COL4:
 -- msg: INSERT 1
@@ -78,12 +78,12 @@ VACUUM;
 -- 1: msg: START TRANSACTION
 -- 1: msg: INSERT 60
 -- 1: msg: DELETE 1
--- 2: msg: VACUUM 137 0
+-- 2: msg: VACUUM 144 0
 -- 2: COL1: 3
 -- 1: COL1: 62
 -- 1: msg: COMMIT
 -- 2: COL1: 62 COL2: 1 COL3: 70
--- 2: msg: VACUUM 137 0
+-- 2: msg: VACUUM 144 0
 
 -- # A transaction that's rolled back after a VACUUM leaves the rows as they
 -- # were.
@@ -109,11 +109,11 @@ VACUUM;
 -- 1: msg: DELETE 60
 -- 1: msg: INSERT 1
 -- 1: msg: UPDATE 4
--- 2: msg: VACUUM 139 0
+-- 2: msg: VACUUM 145 0
 -- 1: msg: ROLLBACK
 -- 1: COL1: 63 COL2: 70
 -- 1: X: a
--- 2: msg: VACUUM 139 1
+-- 2: msg: VACUUM 146 1
 
 /* extensions V004-01 */
 EXPLAIN VACUUM;

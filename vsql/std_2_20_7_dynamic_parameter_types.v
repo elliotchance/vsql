@@ -127,6 +127,17 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 		SetNamesStatement {
 			describe_session_name(mut conn, params, stmt.value)!
 		}
+		SetCostsStatement {
+			mut c := Compiler{
+				conn:   conn
+				params: params
+			}
+			for assignment in stmt.assignments {
+				if value := assignment.value {
+					c.with_type(value.compile(mut c)!, new_type('DOUBLE PRECISION', 0, 0))
+				}
+			}
+		}
 		SetLocalTimeZoneStatement {
 			if value := stmt.value {
 				mut c := Compiler{

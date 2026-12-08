@@ -143,6 +143,10 @@ fn (mut p Parser) show_statement() !Stmt {
 		p.pos++
 		return p.show_explain()
 	}
+	if p.pos < p.tokens.len && p.tokens[p.pos].is_word(p.text, 'COSTS') {
+		p.pos++
+		return p.show_costs()
+	}
 	// The subcommand is a word in any case, such as "tables" for TABLES.
 	mut show := ShowQuery{}
 	for name, query in show_queries {
@@ -221,6 +225,20 @@ const show_explain_query = 'SELECT step, description, actual_rows, actual_loops,
 fn (mut p Parser) show_explain() !Stmt {
 	p.flag(vsql_show_explain)
 	query := parse_tokens(tokenize(show_explain_query)!, show_explain_query)! as QueryExpression
+
+	return QueryExpression{
+		...query
+		show: true
+	}
+}
+
+// show_costs_query is the query of SHOW COSTS (V019-01). It has the weights of
+// the costs of the current catalog (see v018_set_costs.v). It has no options.
+const show_costs_query = 'SELECT name, weight, source FROM vsql.costs ORDER BY name'
+
+fn (mut p Parser) show_costs() !Stmt {
+	p.flag(vsql_show_costs)
+	query := parse_tokens(tokenize(show_costs_query)!, show_costs_query)! as QueryExpression
 
 	return QueryExpression{
 		...query

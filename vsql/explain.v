@@ -86,10 +86,10 @@ mut:
 
 // CostWeights are the weights of the work of a step, for ACTUAL_COST. The cost
 // of a step is the sum of each count of its work (and its rows and loops)
-// times its weight. Thus it is like the time of the step. But it is the same
-// each time that the step runs on the same rows. scripts/calibrate-costs.v finds the
-// weights from the times of steps, and writes them to cost_weights.v. They are
-// relative: a row that a step read is 1.
+// times its weight. Thus it is like the time of the step, but it is the same
+// each time that the step runs on the same rows. The weights are relative: a
+// row that a step read is 1. Each catalog has its own weights, which SET COSTS
+// changes (see v018_set_costs.v). The defaults are in cost_weights.v.
 struct CostWeights {
 	rows        f64
 	loops       f64
@@ -100,6 +100,26 @@ struct CostWeights {
 	// sort_comparisons is the weight of each comparison of a sort (see
 	// sort_comparisons).
 	sort_comparisons f64
+}
+
+// new_cost_weights makes the weights from their values, in the order of
+// cost_weight_names.
+fn new_cost_weights(values []f64) CostWeights {
+	return CostWeights{
+		rows:             values[0]
+		loops:            values[1]
+		rows_read:        values[2]
+		pages_read:       values[3]
+		evaluations:      values[4]
+		hash_probes:      values[5]
+		sort_comparisons: values[6]
+	}
+}
+
+// values are the weights, in the order of cost_weight_names.
+fn (w CostWeights) values() []f64 {
+	return [w.rows, w.loops, w.rows_read, w.pages_read, w.evaluations, w.hash_probes,
+		w.sort_comparisons]
 }
 
 // cost is the cost of a step with stats (see CostWeights). operator is the
@@ -118,7 +138,6 @@ fn (w CostWeights) cost(operator string, stats StepStats) f64 {
 // compares about n * log2(n) times. The comparisons are not counted as work,
 // because each kind of value takes a different time to compare. rows are the
 // rows of the step in all of its loops, so each loop sorts rows / loops rows.
-// scripts/calibrate-costs.v has a copy of this function.
 fn sort_comparisons(operator string, rows u64, loops u64) f64 {
 	// A sort of 0 or 1 rows does not compare.
 	if operator !in ['SORT', 'HASH_AGGREGATE'] || rows < 2 * loops {
@@ -594,6 +613,9 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 // because they are almost never read.
 struct LastExplain {
 	plan Plan
+	// weights are the weights of ACTUAL_COST. vsql reads them from the
+	// current catalog only when it makes the rows (see register_vsql_schema).
+	weights CostWeights
 mut:
 	// error_code and error_message are the SQLSTATE and the message of the
 	// error of the statement, when it failed after it planned.
@@ -641,7 +663,7 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 				0
 			}
 			actual_time = new_double_precision_value(f64(self_ns) / 1e9)
-			actual_cost = new_double_precision_value(cost_weights.cost(step.operator, step.stats))
+			actual_cost = new_double_precision_value(last.weights.cost(step.operator, step.stats))
 		}
 		mut values := {
 			'STEP':           new_integer_value(step.step)

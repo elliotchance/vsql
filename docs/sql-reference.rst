@@ -44,11 +44,13 @@ The statements that are only used in an SQL-client module, such as
    set-catalog.rst
    set-connection.rst
    set-constraints.rst
+   set-costs.rst
    set-names.rst
    set-schema.rst
    set-session-characteristics.rst
    set-time-zone.rst
    set-transaction.rst
+   show-costs.rst
    show-create.rst
    show-explain.rst
    show-functions.rst

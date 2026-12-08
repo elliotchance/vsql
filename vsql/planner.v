@@ -2301,12 +2301,12 @@ fn is_pushed_down_value(side RowValueConstructorPredicand, params map[string]Val
 	}
 
 	mut c := Compiler{
-		conn:                   conn
-		params:                 params
-		tables:                 {
+		conn:   conn
+		params: params
+		tables: {
 			'': &Table{}
 		}
-		next_value_not_allowed: 'WHERE'
+		clause: .where_clause
 	}
 	value := side.compile(mut c) or { return false }
 

@@ -1443,6 +1443,29 @@ about ``2.55e305`` is too large.
 ``LGAMMA`` is a vsql extension flagged by ``V403-17`` (see :doc:`sql-flagging`)."
 	},
 	FunctionDoc{
+		name:              'LIKE_ESCAPE'
+		category:          'String'
+		short_description: 'Escape the special characters of a LIKE pattern'
+		long_description:  "Returns ``STRING`` with an escape character before each ``%``, ``_`` and
+escape character. Thus, the result is a ``LIKE`` pattern that matches only
+``STRING`` itself, when the ``LIKE`` has the same ``ESCAPE``. Use it for a
+pattern that's made from a column or a parameter, which could have a ``%`` or
+a ``_`` that would match too much.
+
+``ESCAPE_CHARACTER`` is a backslash (``\\``) if it isn't given. It must be
+exactly one character, otherwise it's a ``22019`` invalid escape character
+error, the same as for ``ESCAPE``. A ``LIKE`` has no escape character without
+``ESCAPE``, so remember to add ``ESCAPE '\\'``. If an argument is ``NULL``, the
+result is ``NULL``.
+
+Each character is escaped only once, which is the same as escaping the escape
+character first. The result is a ``CHARACTER VARYING``. See also
+`SIMILAR_ESCAPE`_.
+
+``LIKE_ESCAPE`` is a vsql extension flagged by ``V404-24`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'LISTAGG'
 		category:          'Aggregate'
 		short_description: "Join the group's strings into one"
@@ -2432,6 +2455,29 @@ positive. An integer returns the same type, a ``NUMERIC`` or ``DECIMAL`` returns
 a ``NUMERIC(1)``, and a ``REAL`` returns a ``DOUBLE PRECISION``.
 
 ``SIGN`` is a vsql extension flagged by ``V403-04`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'SIMILAR_ESCAPE'
+		category:          'String'
+		short_description: 'Escape the special characters of a SIMILAR TO pattern'
+		long_description:  "Returns ``STRING`` with an escape character before each special character of a
+``SIMILAR TO`` pattern (``%``, ``_``, ``|``, ``*``, ``+``, ``?``, ``{``,
+``(``, ``)``, ``[``, ``]``, ``^`` and ``-``) and before each escape character.
+Thus, the result is a ``SIMILAR TO`` pattern that matches only ``STRING``
+itself, when the ``SIMILAR TO`` has the same ``ESCAPE``. Use it for a pattern
+that's made from a column or a parameter, such as ``C++``, which would
+otherwise be an invalid regular expression (``2201B``) or match too much.
+
+No other character is escaped, such as ``}``, ``.`` or ``:``, because an escape
+character before them is an invalid regular expression (``2201B``).
+
+``ESCAPE_CHARACTER`` is a backslash (``\\``) if it isn't given, and must be
+exactly one character (``22019``), the same as for `LIKE_ESCAPE`_. Each
+character is escaped only once. If an argument is ``NULL``, the result is
+``NULL``. The result is a ``CHARACTER VARYING``.
+
+``SIMILAR_ESCAPE`` is a vsql extension flagged by ``V404-25`` (see
+:doc:`sql-flagging`)."
 	},
 	FunctionDoc{
 		name:              'SIN'

@@ -376,7 +376,8 @@ ENDS_WITH
 
 - **SQL standard:** not standard. ``LIKE`` works for a constant, but a suffix
   from a column or parameter needs its ``%``, ``_`` and escape characters to be
-  escaped.
+  escaped, such as with `LIKE_ESCAPE`_:
+  ``string LIKE '%' || LIKE_ESCAPE(suffix) ESCAPE '\'``.
 - **Other databases:**
 
   - BigQuery and DuckDB: ``ENDS_WITH``.
@@ -642,6 +643,58 @@ same as ``OCTET_LENGTH``.
   - MySQL and MariaDB: ``LENGTH`` is the number of bytes, which is
     ``OCTET_LENGTH`` in vsql.
   - SQL Server: ``LEN``, which doesn't count spaces at the end.
+
+LIKE_ESCAPE
+^^^^^^^^^^^
+
+.. code-block:: sql
+
+   LIKE_ESCAPE(string CHARACTER VARYING) CHARACTER VARYING
+   LIKE_ESCAPE(string CHARACTER VARYING, escape_character CHARACTER VARYING) CHARACTER VARYING
+
+Returns ``STRING`` with an escape character before each ``%``, ``_`` and
+escape character. Thus, the result is a ``LIKE`` pattern that matches only
+``STRING`` itself, when the ``LIKE`` has the same ``ESCAPE``. Use it for a
+pattern that's made from a column or a parameter, which could have a ``%`` or
+a ``_`` that would match too much.
+
+``ESCAPE_CHARACTER`` is a backslash (``\``) if it isn't given. It must be
+exactly one character, otherwise it's a ``22019`` invalid escape character
+error, the same as for ``ESCAPE``. A ``LIKE`` has no escape character without
+``ESCAPE``, so remember to add ``ESCAPE '\'``. If an argument is ``NULL``, the
+result is ``NULL``.
+
+Each character is escaped only once, which is the same as escaping the escape
+character first. The result is a ``CHARACTER VARYING``. See also
+`SIMILAR_ESCAPE`_.
+
+``LIKE_ESCAPE`` is a vsql extension flagged by ``V404-24`` (see
+:doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES LIKE_ESCAPE('100%_x');
+  -- COL1: 100\%\_x
+
+  VALUES LIKE_ESCAPE('50%!', '!');
+  -- COL1: 50!%!!
+
+  VALUES '100% sure' LIKE LIKE_ESCAPE('100%') || '%' ESCAPE '\';
+  -- COL1: TRUE
+
+  VALUES '1000 sure' LIKE LIKE_ESCAPE('100%') || '%' ESCAPE '\';
+  -- COL1: FALSE
+
+**Compatibility**
+
+- **SQL standard:** not standard, and there's no standard way. ``REPLACE``
+  (also not standard) can escape the escape character, and then ``%`` and
+  ``_``.
+- **Other databases:** no equivalent in PostgreSQL, MySQL, SQLite, Oracle, SQL
+  Server or DuckDB. DuckDB's ``like_escape(string, pattern, escape)`` is
+  different: it's ``string LIKE pattern ESCAPE escape``.
 
 LOWER
 ^^^^^
@@ -1351,6 +1404,57 @@ Works like `BTRIM`_, but only removes the ``CHARACTERS`` from the end of
 - **Other databases:** ``RTRIM`` in PostgreSQL, SQLite and Oracle. MySQL and
   SQL Server only remove spaces.
 
+SIMILAR_ESCAPE
+^^^^^^^^^^^^^^
+
+.. code-block:: sql
+
+   SIMILAR_ESCAPE(string CHARACTER VARYING) CHARACTER VARYING
+   SIMILAR_ESCAPE(string CHARACTER VARYING, escape_character CHARACTER VARYING) CHARACTER VARYING
+
+Returns ``STRING`` with an escape character before each special character of a
+``SIMILAR TO`` pattern (``%``, ``_``, ``|``, ``*``, ``+``, ``?``, ``{``,
+``(``, ``)``, ``[``, ``]``, ``^`` and ``-``) and before each escape character.
+Thus, the result is a ``SIMILAR TO`` pattern that matches only ``STRING``
+itself, when the ``SIMILAR TO`` has the same ``ESCAPE``. Use it for a pattern
+that's made from a column or a parameter, such as ``C++``, which would
+otherwise be an invalid regular expression (``2201B``) or match too much.
+
+No other character is escaped, such as ``}``, ``.`` or ``:``, because an escape
+character before them is an invalid regular expression (``2201B``).
+
+``ESCAPE_CHARACTER`` is a backslash (``\``) if it isn't given, and must be
+exactly one character (``22019``), the same as for `LIKE_ESCAPE`_. Each
+character is escaped only once. If an argument is ``NULL``, the result is
+``NULL``. The result is a ``CHARACTER VARYING``.
+
+``SIMILAR_ESCAPE`` is a vsql extension flagged by ``V404-25`` (see
+:doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES SIMILAR_ESCAPE('Guns (N) Roses');
+  -- COL1: Guns \(N\) Roses
+
+  VALUES SIMILAR_ESCAPE('C++ {1}.', '!');
+  -- COL1: C!+!+ !{1}.
+
+  VALUES ' C++ ' SIMILAR TO '% ' || SIMILAR_ESCAPE('C++') || ' %' ESCAPE '\';
+  -- COL1: TRUE
+
+  VALUES 'Guns N Roses' SIMILAR TO '%[^a-zA-Z0-9]' || SIMILAR_ESCAPE('(N)') || '[^a-zA-Z0-9]%' ESCAPE '\';
+  -- COL1: FALSE
+
+**Compatibility**
+
+- **SQL standard:** not standard, and there's no standard way. ``REPLACE``
+  (also not standard) can escape the escape character, and then each special
+  character.
+- **Other databases:** no equivalent in PostgreSQL, MySQL, SQLite, Oracle, SQL
+  Server or DuckDB.
+
 SPLIT_PART
 ^^^^^^^^^^
 
@@ -1437,7 +1541,8 @@ strings (see :doc:`binary`), which are compared by octet.
 
 - **SQL standard:** not standard. ``LIKE`` works for a constant, but a prefix
   from a column or parameter needs its ``%``, ``_`` and escape characters to be
-  escaped.
+  escaped, such as with `LIKE_ESCAPE`_:
+  ``string LIKE LIKE_ESCAPE(prefix) || '%' ESCAPE '\'``.
 - **Other databases:**
 
   - BigQuery and DuckDB: ``STARTS_WITH``.

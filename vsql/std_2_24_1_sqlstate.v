@@ -509,7 +509,7 @@ fn sqlstate_22018() IError {
 }
 
 // SQLState22021 is SQLSTATE 22021, character not in repertoire: READ_FILE read
-// a file that is not UTF-8.
+// a file that is not UTF-8, or DECRYPT_AES decrypted a value that is not UTF-8.
 pub struct SQLState22021 {
 	SQLState
 }
@@ -861,6 +861,20 @@ fn sqlstate_2203g() IError {
 	return SQLState2203G{
 		code: sqlstate_to_int('2203G')
 		msg:  'SQL/JSON item cannot be cast to target type'
+	}
+}
+
+// SQLState22V01 is SQLSTATE 22V01, decryption failed (a vsql extension): the
+// data was not encrypted with the key and method, or it was changed after it
+// was encrypted.
+pub struct SQLState22V01 {
+	SQLState
+}
+
+fn sqlstate_22v01() IError {
+	return SQLState22V01{
+		code: sqlstate_to_int('22V01')
+		msg:  'decryption failed: wrong key or corrupt data'
 	}
 }
 

@@ -80,7 +80,8 @@ There's no ``CAST`` between a binary string and a character string.
 ``BINARY_TO_UUID`` store a UUID as a ``BINARY(16)`` (see :doc:`functions`).
 ``IP_TO_BINARY`` and ``BINARY_TO_IP`` store an IPv4 or IPv6 address as 4 or 16
 octets (see :doc:`functions-ip`). ``HASH`` returns the digest of a value as a
-binary string (see :doc:`functions-hash`).
+binary string (see :doc:`functions-hash`), and ``ENCRYPT`` and ``DECRYPT``
+encrypt and decrypt a value as one (see :doc:`functions-encryption`).
 
 .. code-block:: sql
 

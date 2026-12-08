@@ -537,6 +537,7 @@ fn register_builtin_funcs(mut conn Connection) ! {
 	register_decfloat_funcs(mut conn)!
 	register_binary_funcs(mut conn)!
 	register_hash_funcs(mut conn)!
+	register_encryption_funcs(mut conn)!
 	register_uuid_funcs(mut conn)!
 	register_size_funcs(mut conn)!
 	register_build_funcs(mut conn)!

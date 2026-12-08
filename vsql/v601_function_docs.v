@@ -732,6 +732,38 @@ precision of the source returns it unchanged. A NULL source is NULL, and a NULL
 field is an error."
 	},
 	FunctionDoc{
+		name:              'DECRYPT'
+		category:          'Encryption'
+		short_description: 'Decrypt the data of ENCRYPT with a key'
+		long_description:  "Decrypts the data of ``ENCRYPT`` with the key in the second argument and the
+method in the third argument, the same ones that it was encrypted with. The
+result is a binary string, even if a character string was encrypted, so it
+can be compared to the octets of the original value, or decrypted as text
+with ``DECRYPT_AES`` (for ``AES_256_GCM``).
+
+A wrong key, a different method, or data that was changed (or that's too
+short to have a nonce and tag) is a ``22V01`` error. A key that isn't the
+length of the method, or a method that doesn't exist, is a ``22023`` error.
+
+``DECRYPT`` is a vsql extension flagged by ``V409-02`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'DECRYPT_AES'
+		category:          'Encryption'
+		short_description: 'Decrypt the base64 text of ENCRYPT_AES'
+		long_description:  "Decrypts the base64 text of ``ENCRYPT_AES`` with a 32 octet key, and returns
+the original text. It's the same as ``DECRYPT(BASE64_TO_BINARY(text), key,
+'AES_256_GCM')``, as text.
+
+Text that isn't base64 is a ``22018`` error, and a value that isn't UTF-8
+(because a binary string was encrypted) is a ``22021`` error. Otherwise, the
+errors are the same as ``DECRYPT``.
+
+``DECRYPT_AES`` is a vsql extension flagged by ``V409-04`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'DEGREES'
 		category:          'Trigonometric'
 		short_description: 'Radians to degrees'
@@ -804,6 +836,48 @@ module, except that:
 name), and ``FALSE`` if it's a file, doesn't exist or isn't given.
 
 ``DIR_EXISTS`` is a vsql extension flagged by ``V416-10`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'ENCRYPT'
+		category:          'Encryption'
+		short_description: 'Encrypt a value with a key and a method'
+		long_description:  "Encrypts the first argument (a character string is encrypted as its UTF-8
+octets) with the key in the second argument and the method in the third
+argument (in upper or lower case):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Method
+     - Key length (octets)
+
+   * - ``AES_128_GCM``
+     - 16
+   * - ``AES_256_GCM``
+     - 32
+   * - ``CHACHA20_POLY1305``
+     - 32
+
+A key that isn't the length of the method, or a method that doesn't exist, is
+a ``22023`` error. A result that's longer than 10485760 octets (the longest
+``BINARY VARYING``) is a ``22001`` error.
+
+``ENCRYPT`` is a vsql extension flagged by ``V409-01`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'ENCRYPT_AES'
+		category:          'Encryption'
+		short_description: 'Encrypt text with AES_256_GCM as base64'
+		long_description:  "Encrypts text with ``AES_256_GCM`` and a 32 octet key, and returns the
+encrypted data as base64. It's the same as ``BINARY_TO_BASE64(ENCRYPT(text,
+key, 'AES_256_GCM'))``. ``DECRYPT_AES`` decrypts it.
+
+A key that isn't 32 octets is a ``22023`` error. A result that's longer than
+10485760 characters (the longest ``CHARACTER VARYING``) is a ``22001`` error.
+
+``ENCRYPT_AES`` is a vsql extension flagged by ``V409-03`` (see
 :doc:`sql-flagging`)."
 	},
 	FunctionDoc{

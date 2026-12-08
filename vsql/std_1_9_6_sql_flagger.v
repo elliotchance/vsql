@@ -302,6 +302,12 @@ import arrays
 // - V408-04: SHA256.
 // - V408-05: SHA512.
 //
+// V409: Encryption functions.
+// - V409-01: ENCRYPT.
+// - V409-02: DECRYPT.
+// - V409-03: ENCRYPT_AES.
+// - V409-04: DECRYPT_AES.
+//
 // V410: Size functions.
 // - V410-01: FORMAT_SIZE.
 // - V410-02: PARSE_SIZE.
@@ -654,6 +660,10 @@ const vsql_md5 = 'V408-02'
 const vsql_sha1 = 'V408-03'
 const vsql_sha256 = 'V408-04'
 const vsql_sha512 = 'V408-05'
+const vsql_encrypt = 'V409-01'
+const vsql_decrypt = 'V409-02'
+const vsql_encrypt_aes = 'V409-03'
+const vsql_decrypt_aes = 'V409-04'
 const vsql_format_size = 'V410-01'
 const vsql_parse_size = 'V410-02'
 const vsql_build_version = 'V411-01'

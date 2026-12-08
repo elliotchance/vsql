@@ -337,6 +337,21 @@ the language is flagged.
    * - ``V408-05``
      - ``SHA512``.
 
+   * - ``V409``
+     - Encryption functions (see :doc:`functions-encryption`).
+
+   * - ``V409-01``
+     - ``ENCRYPT``.
+
+   * - ``V409-02``
+     - ``DECRYPT``.
+
+   * - ``V409-03``
+     - ``ENCRYPT_AES``.
+
+   * - ``V409-04``
+     - ``DECRYPT_AES``.
+
    * - ``V410``
      - Size functions (see :doc:`functions-utility`).
 
@@ -1388,6 +1403,42 @@ The functions that hash a binary or character string (see
    .. code-block:: sql
 
       VALUES SHA512('abc');
+
+V409: Encryption Functions
+--------------------------
+
+The functions that encrypt and decrypt a value with a key (see
+:doc:`functions-encryption`).
+
+**Conformance Rules**
+
+1. Without Feature V409-01, "``ENCRYPT``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``ENCRYPT``.
+
+   .. code-block:: sql
+
+      VALUES ENCRYPT(X'CAFE', X'000102030405060708090A0B0C0D0E0F', 'AES_128_GCM');
+
+2. Without Feature V409-02, "``DECRYPT``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``DECRYPT``.
+
+   .. code-block:: sql
+
+      VALUES DECRYPT(X'00', X'000102030405060708090A0B0C0D0E0F', 'AES_128_GCM');
+
+3. Without Feature V409-03, "``ENCRYPT_AES``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``ENCRYPT_AES``.
+
+   .. code-block:: sql
+
+      VALUES ENCRYPT_AES('hello', X'000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F');
+
+4. Without Feature V409-04, "``DECRYPT_AES``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``DECRYPT_AES``.
+
+   .. code-block:: sql
+
+      VALUES DECRYPT_AES('aGVsbG8=', X'000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F');
 
 V410: Size Functions
 --------------------

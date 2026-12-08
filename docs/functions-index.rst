@@ -194,6 +194,12 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`DATE_TRUNC <functions-date-and-time:DATE_TRUNC>`
      - Round a datetime down to the start of a unit
      - Date and Time
+   * - :ref:`DECRYPT <functions-encryption:DECRYPT>`
+     - Decrypt the data of ENCRYPT with a key
+     - Encryption
+   * - :ref:`DECRYPT_AES <functions-encryption:DECRYPT_AES>`
+     - Decrypt the base64 text of ENCRYPT_AES
+     - Encryption
    * - :ref:`DEGREES <functions-trigonometric:DEGREES>`
      - Radians to degrees
      - Trigonometric
@@ -209,6 +215,12 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`DIR_EXISTS <functions-file:DIR_EXISTS>`
      - If a directory exists
      - File
+   * - :ref:`ENCRYPT <functions-encryption:ENCRYPT>`
+     - Encrypt a value with a key and a method
+     - Encryption
+   * - :ref:`ENCRYPT_AES <functions-encryption:ENCRYPT_AES>`
+     - Encrypt text with AES_256_GCM as base64
+     - Encryption
    * - :ref:`ENDS_WITH <functions-string:ENDS_WITH>`
      - Whether a string ends with a suffix
      - String

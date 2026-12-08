@@ -633,7 +633,9 @@ The row count of an ``OFFSET`` must not be negative.
 ``22021`` character not in repertoire
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``READ_FILE`` read a file that is not UTF-8 (see :doc:`functions-file`).
+``READ_FILE`` read a file that is not UTF-8 (see :doc:`functions-file`), or
+``DECRYPT_AES`` decrypted a binary string that is not UTF-8 (see
+:doc:`functions-encryption`).
 
 ``22023`` invalid parameter value
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -947,6 +949,20 @@ The SQL/JSON path of ``JSON_VALUE`` found an array or an object, which is not an
 
   VALUES JSON_VALUE(JSON('1'), 'lax $' RETURNING DATE ERROR ON ERROR);
   -- error 2203G: SQL/JSON item cannot be cast to target type
+
+``22V01`` decryption failed
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``DECRYPT`` or ``DECRYPT_AES`` got data that was not encrypted with the key and
+method, or that changed after it was encrypted. This code is a vsql extension.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES DECRYPT(X'000000000000000000000000AB6E47D42CEC13BDF53A67B21257BD',
+    X'000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F', 'CHACHA20_POLY1305');
+  -- error 22V01: decryption failed: wrong key or corrupt data
 
 Class ``23``: Integrity Constraint Violation
 --------------------------------------------

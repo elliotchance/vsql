@@ -30,12 +30,24 @@ fn (e CharacterValueFunction) pstr(params map[string]Value) string {
 }
 
 fn (e CharacterValueFunction) compile(mut c Compiler) !BoundExpr {
-	match e {
+	compiled := match e {
 		CharacterSubstringFunction, OverlayFunction, RegularExpressionSubstringFunction,
 		TrimFunction, RoutineInvocation, MultiCharacterTrimFunction, PadFunction, RegexFunction {
-			return e.compile(mut c)!
+			e.compile(mut c)!
 		}
 	}
+
+	// A string function of constant operands is a constant expression (see
+	// fold). A function with an empty op can have a different value each time
+	// (see BoundExpr.op), and a RoutineInvocation already folds itself.
+	if !compiled.constant && compiled.op != '' && compiled.args.len > 0
+		&& compiled.args.all(it.constant) {
+		return BoundExpr{
+			...compiled
+			constant: true
+		}.fold(mut c)
+	}
+	return compiled
 }
 
 // value is a reference because it can contain another CharacterSubstringFunction,

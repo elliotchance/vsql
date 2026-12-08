@@ -110,10 +110,9 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 		typ:          e.target
 		contains_agg: compiled_expr.contains_agg
 		reads_box:    compiled_expr.reads_box
-		// A CAST to a character or binary string is not constant, because it
-		// can add a warning (see fold).
-		constant:     compiled_expr.constant && !e.target.typ.is_string()
-			&& !e.target.typ.is_binary_string()
+		// A CAST to a character or binary string can add a warning. fold adds
+		// it again for each row.
+		constant:     compiled_expr.constant
 	}.fold(mut c)
 }
 

@@ -504,6 +504,7 @@ type BoundData = AtTimeZoneData
 	| ExtractData
 	| ExtractIntervalData
 	| FoldedValue
+	| FoldedWarnings
 	| GreatestOrLeastData
 	| InData
 	| JsonArrayQueryData
@@ -728,6 +729,16 @@ struct FoldedValue {
 mut:
 	value      ?Value
 	generation u64
+	// warnings are the warnings that the expression added when vsql
+	// calculated it. Each row adds them again (see fold).
+	warnings []IError
+}
+
+// FoldedWarnings is the BoundData of a constant expression that added
+// warnings when vsql calculated it at compile time (see fold).
+struct FoldedWarnings {
+	value    Value
+	warnings []IError
 }
 
 // DeferredError is the BoundData of a constant expression that failed when
@@ -748,10 +759,10 @@ struct DeferredError {
 //   a row, the same as for an expression that is not constant.
 // - An expression that reads a ParamBox (see reads_box) is calculated at the
 //   first row. vsql calculates it again each time that a kept plan runs.
-//
-// An expression that can add a warning (such as a CAST that truncates a
-// string) must not be constant. If it is, vsql adds the warning when it
-// compiles the expression, also when there are no rows.
+// - A warning (such as of a CAST that truncates a string) is not added then.
+//   Each time that the expression runs, it adds the same warnings. Thus, a
+//   warning occurs once for each row, the same as for an expression that is
+//   not constant.
 fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
 	if !e.constant || !c.conn.optimization_enabled(constant_optimization(e)) {
 		return e
@@ -777,10 +788,12 @@ fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
 	// column.
 	mut conn := c.conn
 	mut deferred := ?IError(none)
-	value := e.eval(mut conn, Row{}, c.params) or {
+	result := e.eval_keeping_warnings(mut conn, Row{}, c.params) or {
 		deferred = err
-		Value{}
+		FoldedWarnings{}
 	}
+	value := result.value
+	added := result.warnings
 	if err := deferred {
 		return BoundExpr{
 			...folded
@@ -789,10 +802,52 @@ fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
 		}
 	}
 
+	if added.len > 0 {
+		return BoundExpr{
+			...folded
+			eval_fn: eval_folded_warnings
+			data:    FoldedWarnings{value, added}
+		}
+	}
+
 	return BoundExpr{
 		...folded
 		eval_fn: eval_constant
 		data:    value
+	}
+}
+
+// eval_keeping_warnings returns the value of e, and the warnings that it adds.
+// They are not added to conn. Each one is kept, also when there are more than
+// conn keeps (see condition_area_limit).
+fn (e &BoundExpr) eval_keeping_warnings(mut conn Connection, data Row, params map[string]Value) !FoldedWarnings {
+	warnings := conn.warnings
+	warning_count := conn.warning_count
+	more_conditions := conn.more_conditions
+	condition_area_limit := conn.condition_area_limit
+	conn.warnings = []
+	conn.condition_area_limit = max_int
+	defer {
+		conn.warnings = warnings
+		conn.warning_count = warning_count
+		conn.more_conditions = more_conditions
+		conn.condition_area_limit = condition_area_limit
+	}
+
+	value := e.eval(mut conn, data, params)!
+	return FoldedWarnings{value, conn.warnings.clone()}
+}
+
+// folded_value is the value of a constant expression that vsql calculated at
+// compile time (see fold).
+fn (e BoundExpr) folded_value() ?Value {
+	if e.op != fold_op {
+		return none
+	}
+	return match e.data {
+		Value { e.data }
+		FoldedWarnings { e.data.value }
+		else { none }
 	}
 }
 
@@ -810,8 +865,8 @@ const fold_param = 'FOLD '
 // An expression that vsql calculates later (it reads a ParamBox), or that
 // fails, has no value yet, so EXPLAIN shows its expression.
 fn (mut c Compiler) keep_fold[T](e T, compiled BoundExpr) BoundExpr {
-	if compiled.op == fold_op && compiled.data is Value {
-		c.folds[fold_param + e.pstr(c.fold_params())] = compiled.data
+	if value := compiled.folded_value() {
+		c.folds[fold_param + e.pstr(c.fold_params())] = value
 	}
 	return compiled
 }
@@ -849,14 +904,29 @@ fn eval_folded(mut conn Connection, e &BoundExpr, data Row, params map[string]Va
 	// PlanCache.generation).
 	if value := folded.value {
 		if folded.generation == conn.plan_cache.generation {
+			for warning in folded.warnings {
+				conn.add_warning(warning)
+			}
 			return value
 		}
 	}
 
-	value := e.args[0].eval(mut conn, data, params)!
-	folded.value = value
+	result := e.args[0].eval_keeping_warnings(mut conn, data, params)!
+	for warning in result.warnings {
+		conn.add_warning(warning)
+	}
+	folded.value = result.value
 	folded.generation = conn.plan_cache.generation
-	return value
+	folded.warnings = result.warnings
+	return result.value
+}
+
+fn eval_folded_warnings(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	folded := e.data as FoldedWarnings
+	for warning in folded.warnings {
+		conn.add_warning(warning)
+	}
+	return folded.value
 }
 
 fn eval_constant(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

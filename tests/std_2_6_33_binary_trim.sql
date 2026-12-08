@@ -57,7 +57,7 @@ VALUES TRIM(X'01' FROM 'a');
 EXPLAIN SELECT * FROM (VALUES ROW(1)) AS t (x) WHERE TRIM(X'0102') IS NOT NULL AND TRIM(LEADING X'01' FROM X'0102') IS NOT NULL;
 -- STEP: 1 DESCRIPTION: VALUES (X INTEGER) = ROW(1)
 -- STEP: 2 DESCRIPTION: Use the rows of step 1 as T
--- STEP: 3 DESCRIPTION: Keep the rows of step 2 where TRIM(BOTH FROM X'0102') IS NOT NULL AND TRIM(LEADING X'01' FROM X'0102') IS NOT NULL
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where X'0102' IS NOT NULL AND X'02' IS NOT NULL
 -- STEP: 4 DESCRIPTION: Calculate X from step 3
 
 -- # A <binary trim function> is a <binary value function> (Feature T022), and

@@ -34,8 +34,6 @@ type OperatorFn = fn (mut conn Connection, typ Type, left Value, right Value) !V
 //   Then vsql does not call eval.
 // - deterministic is false when the result can change with the session, such
 //   as with its time zone.
-// - can_warn is true when eval can add a warning. Then the expression is not
-//   constant, see BoundExpr.fold.
 struct Operator {
 	name             string
 	symbol           string
@@ -45,7 +43,6 @@ struct Operator {
 	eval             OperatorFn @[required]
 	null_in_null_out bool
 	deterministic    bool
-	can_warn         bool
 }
 
 // operators are all of the operators. find_operator uses the first entry that
@@ -223,7 +220,7 @@ fn (mut c Compiler) compile_operator(name string, symbol string, args []BoundExp
 	return BoundExpr{
 		...bound_expr(op.name, op.result_type(types[0], types.last(), symbol)!, args,
 			op, eval_operator)
-		constant: op.deterministic && !op.can_warn && args.all(it.constant)
+		constant: op.deterministic && args.all(it.constant)
 	}.fold(mut c)
 }
 

@@ -131,6 +131,41 @@ statements aren't saved for the rest of the session, so the shell has to be
 restarted after fixing it. The file isn't used when the input isn't a terminal,
 so scripts don't add to it, or on Windows.
 
+When the output is a terminal, a result shown as a table (the default
+``-format``) has colors. The column names are bold, the lines between the cells
+are gray, and each family of types has one color:
+
+- Strings are green.
+- Numbers are cyan.
+- Dates, times, timestamps and intervals are yellow.
+- Booleans are magenta.
+- Binary strings are blue.
+- ``NULL`` is gray, so it's different from the string ``'NULL'`` (green).
+
+The colors are only on the text, so the columns still line up. The start of an
+error (such as ``Error 42601:``) is red, the start of a warning (such as
+``Warning 01004:``) is yellow, and the start of a notice (such as
+``Notice 02000:``) is gray. The colors are the terminal's standard colors, so
+they follow its theme.
+
+In a terminal, the SQL also has colors while it's typed. A value has the same
+color as in a table, such as ``'abc'`` (green), ``DATE '2026-12-02'`` (yellow,
+but not the qualifier of an interval, such as ``DAY``), ``TRUE`` (magenta),
+``X'BEEF'`` (blue) and ``NULL`` (gray). The other key words are bold blue,
+parameters (``?`` and ``$1``) are underlined, comments are gray and italic (if
+the terminal can show italic), and the prompt (``vsql>`` and ``->``) is gray. A
+string or comment that isn't finished on one line carries on into the next
+lines of the same statement.
+
+There are no colors in the SQL when the input isn't a terminal, and none in a
+table when the output isn't a terminal (such as when it goes to a pipe or a
+file). There are no colors on Windows. Use ``-no-color``, or set the
+``NO_COLOR`` environment variable (see https://no-color.org), to turn them off:
+
+.. code-block:: text
+
+   $ vsql cli -no-color test.vsql
+
 The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
 "Direct invocation of SQL"):
 

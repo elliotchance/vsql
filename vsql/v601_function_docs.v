@@ -251,6 +251,21 @@ converts it back.
 :doc:`sql-flagging`)."
 	},
 	FunctionDoc{
+		name:              'BINARY_TO_IP'
+		category:          'IP Address'
+		short_description: 'Convert 4 or 16 octets to an IP address string'
+		long_description:  "Converts the octets of an IP address to its text. 4 octets are an IPv4
+address, such as ``192.168.1.10``. 16 octets are an IPv6 address, in the
+canonical form of RFC 5952: lower case digits without leading zeros, and the
+longest run of two or more groups of zeros as ``::``. An IPv4-mapped address
+(``::ffff:0:0/96``) ends with its IPv4 address, such as ``::ffff:1.2.3.4``. A
+binary string of any other length is a ``22018`` error. It's the opposite of
+``IP_TO_BINARY``.
+
+``BINARY_TO_IP`` is a vsql extension flagged by ``V417-02`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'BINARY_TO_UUID'
 		category:          'UUID'
 		short_description: 'Convert 16 octets to a UUID string'
@@ -1217,6 +1232,61 @@ zeros.
 		long_description:  'The same as ``INTEGER_TO_BASE(number, 16)``.
 
 ``INTEGER_TO_HEX`` is a vsql extension flagged by ``V403-20`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'IP_IN_RANGE'
+		category:          'IP Address'
+		short_description: 'Whether an IP address is in a CIDR range'
+		long_description:  "``TRUE`` if the address is in the CIDR range, such as ``'10.0.0.0/8'`` or
+``'2001:db8::/32'``: the first bits of the address (as many as the prefix
+length after the ``/``) are the same as the range. The other bits of the range
+don't have to be zero. The address can be its text or its octets (see
+``IP_TO_BINARY``). An address of the other family (IPv4 or IPv6) is ``FALSE``,
+and so is an IPv4-mapped IPv6 address in an IPv4 range.
+
+An address that isn't valid is a ``22018`` error. A range that isn't an address,
+a ``/`` and a prefix length (at most 32 for IPv4, 128 for IPv6) is a ``22023``
+error.
+
+``IP_IN_RANGE`` is a vsql extension flagged by ``V417-03`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'IP_TO_BINARY'
+		category:          'IP Address'
+		short_description: 'Convert an IP address string to 4 or 16 octets'
+		long_description:  "Converts the text of an IPv4 address to 4 octets, or an IPv6 address to 16
+octets. The digits of an IPv6 address can be upper or lower case, it can use
+``::``, and it can end with an IPv4 address. Text that isn't an address is a
+``22018`` error, including an IPv4 octet with a leading zero (such as
+``010.0.0.1``) and an IPv6 zone ID (such as ``fe80::1%eth0``).
+
+An IPv4-mapped IPv6 address (such as ``::ffff:1.2.3.4``) stays 16 octets. It
+isn't converted to IPv4.
+
+``IP_TO_BINARY`` is a vsql extension flagged by ``V417-01`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
+		name:              'IS_IPV4'
+		category:          'IP Address'
+		short_description: 'Whether a string is an IPv4 address'
+		long_description:  '``TRUE`` if the text is an IPv4 address that ``IP_TO_BINARY`` accepts,
+otherwise ``FALSE`` (never an error). An IPv4-mapped IPv6 address (such as
+``::ffff:1.2.3.4``) is ``FALSE``.
+
+``IS_IPV4`` is a vsql extension flagged by ``V417-04`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'IS_IPV6'
+		category:          'IP Address'
+		short_description: 'Whether a string is an IPv6 address'
+		long_description:  '``TRUE`` if the text is an IPv6 address that ``IP_TO_BINARY`` accepts,
+otherwise ``FALSE`` (never an error).
+
+``IS_IPV6`` is a vsql extension flagged by ``V417-05`` (see
 :doc:`sql-flagging`).'
 	},
 	FunctionDoc{

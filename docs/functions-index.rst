@@ -86,6 +86,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`BINARY_TO_HEX <functions-string:BINARY_TO_HEX>`
      - Convert a binary string to hexadecimal digits
      - String
+   * - :ref:`BINARY_TO_IP <functions-ip:BINARY_TO_IP>`
+     - Convert 4 or 16 octets to an IP address string
+     - IP Address
    * - :ref:`BINARY_TO_UUID <functions-uuid:BINARY_TO_UUID>`
      - Convert 16 octets to a UUID string
      - UUID
@@ -278,6 +281,18 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`INTEGER_TO_HEX <functions-number-base:INTEGER_TO_HEX>`
      - Write an integer in hexadecimal
      - Number Base
+   * - :ref:`IP_IN_RANGE <functions-ip:IP_IN_RANGE>`
+     - Whether an IP address is in a CIDR range
+     - IP Address
+   * - :ref:`IP_TO_BINARY <functions-ip:IP_TO_BINARY>`
+     - Convert an IP address string to 4 or 16 octets
+     - IP Address
+   * - :ref:`IS_IPV4 <functions-ip:IS_IPV4>`
+     - Whether a string is an IPv4 address
+     - IP Address
+   * - :ref:`IS_IPV6 <functions-ip:IS_IPV6>`
+     - Whether a string is an IPv6 address
+     - IP Address
    * - :ref:`JSON <functions-json:JSON>`
      - Parse JSON text
      - JSON

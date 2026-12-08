@@ -497,6 +497,9 @@ fn builtin_arg_names(name string) ?[]string {
 	if names := uuid_arg_names[name] {
 		return names
 	}
+	if names := ip_arg_names[name] {
+		return names
+	}
 	if names := size_arg_names[name] {
 		return names
 	}
@@ -537,6 +540,7 @@ fn register_builtin_funcs(mut conn Connection) ! {
 	register_currval_lastval_funcs(mut conn)!
 	register_error_funcs(mut conn)!
 	register_file_funcs(mut conn)!
+	register_ip_funcs(mut conn)!
 }
 
 // routine_invocation is a <routine invocation>. A dynamic parameter in its

@@ -107,6 +107,12 @@ mut:
 	// the last time that the cache of file_pager was the same as the file (see
 	// open). It is none when vsql does not know this.
 	pager_wal ?WalPosition
+	// pager_header is the header of the file at the last time that the cache
+	// of file_pager was the same as the file. vsql uses it only when the file
+	// has no log (or an empty log). Then pager_wal cannot show changes by other
+	// connections. But each change starts a transaction, and this changes the
+	// header (see isolation_start). It is empty when vsql does not know this.
+	pager_header []u8
 	// deferred is true while file_pager has pages that vsql did not write to
 	// the file yet. Statements of the current SERIALIZABLE transaction changed
 	// these pages (see prepare_commit).
@@ -481,6 +487,7 @@ fn (mut f Storage) finish_commit(path string) ! {
 	f.wal_prepared = none
 	wal_finish(mut f.file, path, mut prepared) or {
 		f.pager_wal = none
+		f.pager_header = []u8{}
 		f.must_undo_pages()
 		return io_error(err)
 	}
@@ -511,6 +518,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 	// newest pages (see FilePager.discard).
 	if !f.deferred {
 		f.pager_wal = none
+		f.pager_header = []u8{}
 	}
 
 	f.header = f.snapshot.header
@@ -606,9 +614,17 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	// position as after the last statement of this connection, no other
 	// connection changed the file. Then the cached pages are still correct,
 	// and vsql does not read them again for each statement.
+	//
+	// Without a log (such as before the first change, or after a checkpoint),
+	// the header shows the same thing (see pager_header).
 	wal := f.log.position(header.page_size)
-	if f.file_pager != unsafe { nil } && wal != none && f.pager_wal == wal
-		&& f.file_pager.page_size == header.page_size {
+	header_bytes := if wal == none { header.bytes() } else { []u8{} }
+	same_log := if wal == none {
+		f.pager_wal == none && f.pager_header.len > 0 && f.pager_header == header_bytes
+	} else {
+		f.pager_wal == wal
+	}
+	if f.file_pager != unsafe { nil } && same_log && f.file_pager.page_size == header.page_size {
 		f.file_pager.root_page = header.root_page
 	} else {
 		f.file_pager = new_file_pager(mut f.file, header.page_size, header.root_page,
@@ -616,6 +632,7 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	}
 	f.file_pager.free = header.free_page
 	f.pager_wal = wal
+	f.pager_header = header_bytes
 	f.btree = new_btree(f.file_pager, header.page_size)
 	f.btree.undo = f.undo
 
@@ -784,6 +801,7 @@ fn (mut f Storage) close_files() {
 	f.file.close()
 	f.log.file.close()
 	f.pager_wal = none
+	f.pager_header = []u8{}
 }
 
 // table returns the definition of a table that the caller already found (such

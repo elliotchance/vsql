@@ -288,7 +288,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		}, eval_routine)
 		// UPPER and LOWER can add a warning, see fold.
 		constant: found_func.is_deterministic && !is_fold && compiled_args.all(it.constant)
-	}.fold()
+	}.fold(mut c)
 }
 
 // RoutineData is a call of the function func (see RoutineInvocation.compile).

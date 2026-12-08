@@ -90,7 +90,7 @@ fn (e JsonParse) compile(mut c Compiler) !BoundExpr {
 			JsonParseData{encoding, unique},
 			eval_json_parse)
 		constant: compiled.constant
-	}.fold()
+	}.fold(mut c)
 }
 
 fn eval_json_parse(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

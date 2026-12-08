@@ -109,9 +109,12 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 		data:         e.target
 		typ:          e.target
 		contains_agg: compiled_expr.contains_agg
-		// A CAST to a string is not constant (see fold).
+		reads_box:    compiled_expr.reads_box
+		// A CAST to a character or binary string is not constant, because it
+		// can add a warning (see fold).
 		constant:     compiled_expr.constant && !e.target.typ.is_string()
-	}.fold()
+			&& !e.target.typ.is_binary_string()
+	}.fold(mut c)
 }
 
 fn eval_cast_null(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

@@ -110,7 +110,7 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 		...bound_expr('DATETIME ${op}', typ, [left, right], DatetimeArithmeticData{op, typ},
 			eval_datetime_operator)
 		constant: left.constant && right.constant
-	}.fold(), true
+	}.fold(mut c), true
 }
 
 struct DatetimeArithmeticData {
@@ -444,7 +444,7 @@ fn (mut c Compiler) compile_datetime_difference(x BoundExpr, y BoundExpr, typ Ty
 		// which can change.
 		constant: left.constant && right.constant && !left.typ.has_time_zone()
 			&& !right.typ.has_time_zone()
-	}.fold()
+	}.fold(mut c)
 }
 
 struct DatetimeDifferenceData {

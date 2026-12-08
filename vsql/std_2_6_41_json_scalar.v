@@ -32,7 +32,7 @@ fn (e JsonScalar) compile(mut c Compiler) !BoundExpr {
 	return BoundExpr{
 		...bound_expr('JSON_SCALAR', json_type, [compiled], NoData{}, eval_json_scalar)
 		constant: compiled.constant
-	}.fold()
+	}.fold(mut c)
 }
 
 fn eval_json_scalar(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

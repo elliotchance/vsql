@@ -15,7 +15,11 @@ const plan_cache_size = 64
 @[heap]
 struct ParamBox {
 mut:
-	values map[string]Value
+	// values has the value of each parameter, in the order of slots. names
+	// gives the slot of each parameter name. A parameter in the plan reads its
+	// value from its slot, which is faster than a search by name.
+	values []Value
+	names  map[string]int
 	// reads is the number of times that a parameter was read. If vsql reads a
 	// parameter while it makes the plan, the plan depends on its value, and
 	// vsql cannot keep it.
@@ -194,7 +198,7 @@ fn (mut conn Connection) cached_plan(stmt QueryExpression, params map[string]Val
 						check_noncharacters(value.string_value())!
 					}
 				}
-				cached.box.values = params
+				cached.box.fill(params)
 				conn.plan_cache.generation++
 				conn.plan_cache.running = cached.box
 				plan.reset_stats()
@@ -209,9 +213,8 @@ fn (mut conn Connection) cached_plan(stmt QueryExpression, params map[string]Val
 		return create_plan(stmt, params, mut conn)!
 	}
 
-	mut box := &ParamBox{
-		values: params
-	}
+	mut box := &ParamBox{}
+	box.fill(params)
 	warnings := conn.warning_count
 	conn.plan_cache.box = box
 	plan := create_plan(stmt, params, mut conn) or {
@@ -234,6 +237,26 @@ fn (mut conn Connection) cached_plan(stmt QueryExpression, params map[string]Val
 	}
 
 	return plan
+}
+
+// fill puts the values of params in the box. A parameter that does not have a
+// slot gets the next slot.
+fn (mut box ParamBox) fill(params map[string]Value) {
+	for name, value in params {
+		box.values[box.slot(name, value)] = value
+	}
+}
+
+// slot returns the slot of the parameter name. If it does not have one, it
+// gets the next slot, with the value.
+fn (mut box ParamBox) slot(name string, value Value) int {
+	if slot := box.names[name] {
+		return slot
+	}
+
+	box.names[name] = box.values.len
+	box.values << value
+	return box.values.len - 1
 }
 
 // reset_stats clears the stats of each step of p (see StepStats). A kept plan

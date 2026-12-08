@@ -63,7 +63,9 @@ fn (e DynamicParameterSpecification) compile(mut c Compiler) !BoundExpr {
 	// A kept plan that runs now has new values (see PlanCache.running).
 	running := c.conn.plan_cache.running
 	if running != unsafe { nil } {
-		p = running.values[e.name] or { p }
+		if slot := running.names[e.name] {
+			p = running.values[slot]
+		}
 	}
 
 	// ISO/IEC 9075-2:2023, 6.1, <data type>, General Rules, 2
@@ -79,11 +81,12 @@ fn (e DynamicParameterSpecification) compile(mut c Compiler) !BoundExpr {
 		return BoundExpr{
 			eval_fn:        eval_boxed_parameter
 			op:             'PARAMETER ${e.name}'
-			data:           BoxedParameter{box, e.name, p}
+			data:           BoxedParameter{box, box.slot(e.name, p)}
 			typ:            p.typ
 			contains_agg:   false
 			null_parameter: p.is_null
 			constant:       true
+			reads_box:      true
 			parameter:      e.name
 		}
 	}
@@ -105,18 +108,18 @@ fn (e DynamicParameterSpecification) compile(mut c Compiler) !BoundExpr {
 }
 
 // BoxedParameter is the BoundData of a dynamic parameter in a plan that vsql
-// keeps (see PlanCache). value is the value that vsql compiled the plan with.
+// keeps (see PlanCache). slot is the position of its value in the box (see
+// ParamBox.names).
 struct BoxedParameter {
-	box   &ParamBox
-	name  string
-	value Value
+	box  &ParamBox
+	slot int
 }
 
 fn eval_boxed_parameter(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	mut parameter := unsafe { &(e.data as BoxedParameter) }
 	mut box := parameter.box
 	box.reads++
-	return box.values[parameter.name] or { parameter.value }
+	return box.values[parameter.slot]
 }
 
 fn (e GeneralValueSpecification) pstr(params map[string]Value) string {

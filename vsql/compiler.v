@@ -388,6 +388,7 @@ type BoundData = ArithmeticData
 	| DatetimeFunctionData
 	| DecorrelatedExistsData
 	| DefaultIdentity
+	| DeferredError
 	| DiagnosticsData
 	| DistinctData
 	| ExistsData
@@ -465,6 +466,10 @@ struct BoundExpr {
 	// it compiles the expression) and operations on them that use only their
 	// operands, such as "1 + 2", "CAST(:x AS INT)" or "ABS(-3)". See fold.
 	constant bool
+	// reads_box is true when the expression reads a dynamic parameter from a
+	// ParamBox. Its value can change each time that a kept plan runs (see
+	// fold).
+	reads_box bool
 	// is_error is set for ERROR (V414-01), which never has a value. Like an
 	// untyped NULL, it takes the type of the other results of a CASE or
 	// COALESCE (see compile_error).
@@ -511,6 +516,7 @@ fn bound_expr(op string, typ Type, args []BoundExpr, data BoundData, eval_fn Eva
 		data:         data
 		typ:          typ
 		contains_agg: args.any(it.contains_agg)
+		reads_box:    args.any(it.reads_box)
 	}
 }
 
@@ -573,30 +579,69 @@ mut:
 	generation u64
 }
 
-// fold returns c with a run that calculates a constant expression only the
-// first time, and then returns the same value. vsql calculates it for the
-// first row, not when it compiles it. Thus, an error (such as "1 / 0") occurs
-// only if there is a row, the same as for an expression that is not constant.
-// The value keeps its type, so "1.5 + 1.5" is still a NUMERIC.
+// DeferredError is the BoundData of a constant expression that failed when
+// vsql calculated it at compile time (see fold).
+struct DeferredError {
+	err IError
+}
+
+// fold returns e with a run that calculates a constant expression only one
+// time, and then returns the same value. The value keeps its type, so
+// "1.5 + 1.5" is still a NUMERIC.
+//
+// vsql calculates the value when it compiles the expression. These are the
+// exceptions:
+//
+// - An error (such as "1 / 0") is not raised then. The expression raises the
+//   same error each time that it runs. Thus, the error occurs only if there is
+//   a row, the same as for an expression that is not constant.
+// - An expression that reads a ParamBox (see reads_box) is calculated at the
+//   first row. vsql calculates it again each time that a kept plan runs.
 //
 // An expression that can add a warning (such as a CAST that truncates a
-// string) must not be constant. If it is, vsql adds the warning only one
-// time.
-fn (c BoundExpr) fold() BoundExpr {
-	if !c.constant {
-		return c
+// string) must not be constant. If it is, vsql adds the warning when it
+// compiles the expression, also when there are no rows.
+fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
+	if !e.constant {
+		return e
+	}
+
+	folded := BoundExpr{
+		eval_fn:           eval_folded
+		op:                fold_op
+		args:              [e]
+		data:              FoldedValue{}
+		typ:               e.typ
+		contains_agg:      e.contains_agg
+		constant:          true
+		reads_box:         e.reads_box
+		null_parameter:    e.null_parameter
+		untyped_parameter: e.untyped_parameter
+	}
+	if e.reads_box {
+		return folded
+	}
+
+	// vsql calculates the value without a row, because the expression has no
+	// column.
+	mut conn := c.conn
+	mut deferred := ?IError(none)
+	value := e.eval(mut conn, Row{}, c.params) or {
+		deferred = err
+		Value{}
+	}
+	if err := deferred {
+		return BoundExpr{
+			...folded
+			eval_fn: eval_deferred_error
+			data:    DeferredError{err}
+		}
 	}
 
 	return BoundExpr{
-		eval_fn:           eval_folded
-		op:                fold_op
-		args:              [c]
-		data:              FoldedValue{}
-		typ:               c.typ
-		contains_agg:      c.contains_agg
-		constant:          true
-		null_parameter:    c.null_parameter
-		untyped_parameter: c.untyped_parameter
+		...folded
+		eval_fn: eval_constant
+		data:    value
 	}
 }
 
@@ -614,4 +659,12 @@ fn eval_folded(mut conn Connection, e &BoundExpr, data Row, params map[string]Va
 	folded.value = value
 	folded.generation = conn.plan_cache.generation
 	return value
+}
+
+fn eval_constant(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return e.data as Value
+}
+
+fn eval_deferred_error(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	return (e.data as DeferredError).err
 }

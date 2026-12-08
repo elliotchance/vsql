@@ -48,15 +48,15 @@ fn (k ShowStorageKind) str() string {
 enum ShowStorageColumn {
 	object_name
 	object_type
+	estimated_rows
 	total_size
 	utilization
 	reclaimable
-	expired_versions
 }
 
 // show_storage_column_names are the names of each ShowStorageColumn, in order.
-const show_storage_column_names = ['OBJECT_NAME', 'OBJECT_TYPE', 'TOTAL_SIZE', 'UTILIZATION',
-	'RECLAIMABLE', 'EXPIRED_VERSIONS']
+const show_storage_column_names = ['OBJECT_NAME', 'OBJECT_TYPE', 'ESTIMATED_ROWS', 'TOTAL_SIZE',
+	'UTILIZATION', 'RECLAIMABLE']
 
 // ShowStorageSortKey is a column of the ORDER BY of a SHOW STORAGE.
 struct ShowStorageSortKey {
@@ -66,12 +66,13 @@ struct ShowStorageSortKey {
 
 // ShowStorageObject is a row of a SHOW STORAGE, before the sizes are text.
 struct ShowStorageObject {
-	name             Value
-	typ              Value
-	total_bytes      i64
-	used_bytes       i64
-	reclaimable      i64
-	expired_versions i64
+	name Value
+	typ  Value
+	// estimated_rows is none for LARGE OBJECTS and CATALOG.
+	estimated_rows ?i64
+	total_bytes    i64
+	used_bytes     i64
+	reclaimable    i64
 }
 
 // ShowStorageStatement is a SHOW STORAGE, which has options in any order:
@@ -91,13 +92,16 @@ struct ShowStorageObject {
 //   VSQL.LAST_VACUUM_ANALYZE. The large values of a table are a different
 //   object (LARGE OBJECTS). FOR only returns the kinds in its list. ALL (the
 //   default) is all three kinds.
+// - ESTIMATED_ROWS is VERSIONS minus EXPIRED_VERSIONS of a table (its rows) or
+//   an index (its entries). It is an estimate. The new rows of a transaction
+//   that has not committed are counted, and its deleted rows are also counted.
+//   It is NULL for LARGE OBJECTS and CATALOG.
 // - TOTAL_SIZE is TOTAL_BYTES, as FORMAT_SIZE makes it.
 // - UTILIZATION is USED_BYTES divided by TOTAL_BYTES, to 3 decimal places. It
 //   is NULL for an object without pages. A small object can share a page with
 //   another object, which the page is counted for, so it can be more than 1.
 // - RECLAIMABLE is the size that VACUUM COMPACT can remove (TOTAL_BYTES minus
 //   TOTAL_BYTES_AFTER_COMPACT), as FORMAT_SIZE makes it.
-// - EXPIRED_VERSIONS is the same as in VSQL.LAST_VACUUM_ANALYZE.
 //
 // FOR CATALOG only returns one row for the current catalog, which is its file
 // (the FILE row of VSQL.LAST_VACUUM_ANALYZE). OBJECT_NAME is the name of the
@@ -113,8 +117,8 @@ struct ShowStorageObject {
 // ORDER BY is not an expression. It is only the names of the columns of the
 // result, and each column can be in the list only one time. Each column is ASC
 // (the default) or DESC. TOTAL_SIZE and RECLAIMABLE are sorted by their bytes,
-// not their text. For the ratio of used bytes, NULL is less than any other
-// value (as in a query). ORDER BY is flagged as V006-07.
+// not their text. For ESTIMATED_ROWS and the ratio of used bytes, NULL is less
+// than any other value (as in a query). ORDER BY is flagged as V006-07.
 //
 // Each kind is flagged as its own extension: TABLES V006-01, INDEXES V006-02,
 // LARGE OBJECTS V006-03 and CATALOG V006-04. ALL (or no FOR) is flagged as the
@@ -137,10 +141,10 @@ fn show_storage_columns() []Column {
 	return [
 		show_storage_column('OBJECT_NAME', new_type('VARCHAR', 0, 0)),
 		show_storage_column('OBJECT_TYPE', new_type('VARCHAR', 0, 0)),
+		show_storage_column('ESTIMATED_ROWS', new_type('BIGINT', 0, 0)),
 		show_storage_column('TOTAL_SIZE', new_type('VARCHAR', 0, 0)),
 		show_storage_column('UTILIZATION', new_type('NUMERIC', 0, 3)),
 		show_storage_column('RECLAIMABLE', new_type('VARCHAR', 0, 0)),
-		show_storage_column('EXPIRED_VERSIONS', new_type('BIGINT', 0, 0)),
 	]
 }
 
@@ -288,6 +292,10 @@ fn (c ShowStorageColumn) compare(a ShowStorageObject, b ShowStorageObject) int {
 		.object_type {
 			a.typ.string_value().compare(b.typ.string_value())
 		}
+		.estimated_rows {
+			// NULL is less than any other value.
+			compare_i64(a.estimated_rows or { -1 }, b.estimated_rows or { -1 })
+		}
 		.total_size {
 			compare_i64(a.total_bytes, b.total_bytes)
 		}
@@ -299,9 +307,6 @@ fn (c ShowStorageColumn) compare(a ShowStorageObject, b ShowStorageObject) int {
 		}
 		.reclaimable {
 			compare_i64(a.reclaimable, b.reclaimable)
-		}
-		.expired_versions {
-			compare_i64(a.expired_versions, b.expired_versions)
 		}
 	}
 }
@@ -402,13 +407,19 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 			continue
 		}
 		total := row[6].int_value()
+		typ := row[3].string_value()
+		estimated_rows := if !is_catalog && typ in ['TABLE', 'INDEX'] {
+			?i64(row[8].int_value() - row[9].int_value())
+		} else {
+			none
+		}
 		objects << ShowStorageObject{
-			name:             if is_catalog { row[0] } else { row[2] }
-			typ:              if is_catalog { new_varchar_value('CATALOG') } else { row[3] }
-			total_bytes:      total
-			used_bytes:       row[7].int_value()
-			reclaimable:      total - row[15].int_value()
-			expired_versions: row[9].int_value()
+			name:           if is_catalog { row[0] } else { row[2] }
+			typ:            if is_catalog { new_varchar_value('CATALOG') } else { row[3] }
+			estimated_rows: estimated_rows
+			total_bytes:    total
+			used_bytes:     row[7].int_value()
+			reclaimable:    total - row[15].int_value()
 		}
 	}
 	show_storage_sort(mut objects, stmt.order)
@@ -420,13 +431,18 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 		} else {
 			new_null_value(.is_numeric)
 		}
+		estimated_rows := if n := object.estimated_rows {
+			new_bigint_value(n)
+		} else {
+			new_null_value(.is_bigint)
+		}
 		rows << new_row({
-			'OBJECT_NAME':      object.name
-			'OBJECT_TYPE':      object.typ
-			'TOTAL_SIZE':       show_storage_size(object.total_bytes)!
-			'UTILIZATION':      utilization
-			'RECLAIMABLE':      show_storage_size(object.reclaimable)!
-			'EXPIRED_VERSIONS': new_bigint_value(object.expired_versions)
+			'OBJECT_NAME':    object.name
+			'OBJECT_TYPE':    object.typ
+			'ESTIMATED_ROWS': estimated_rows
+			'TOTAL_SIZE':     show_storage_size(object.total_bytes)!
+			'UTILIZATION':    utilization
+			'RECLAIMABLE':    show_storage_size(object.reclaimable)!
 		})
 	}
 

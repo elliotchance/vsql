@@ -30,6 +30,9 @@ mut:
 	// its first row.
 	blocking    bool
 	description string
+	// estimate is the rows that the planner expects the step to give, each
+	// time that it runs (see estimate_step).
+	estimate StepEstimate
 	// stats are what happened when the step ran.
 	stats StepStats
 }
@@ -236,6 +239,7 @@ fn (p Plan) add_steps(mut steps []PlanStep) int {
 	for operation in p.operations {
 		for mut step in operation_steps(operation, last, named, steps.len + 1) {
 			step.step = steps.len + 1
+			step.estimate = estimate_step(operation, step, steps)
 			steps << step
 			last = step.step
 		}
@@ -506,6 +510,7 @@ const explain_columns = [
 	explain_column('PREDICATE', .is_varchar),
 	explain_column('BLOCKING', .is_boolean),
 	explain_column('DESCRIPTION', .is_varchar),
+	explain_column('ESTIMATED_ROWS', .is_bigint),
 	explain_column('ACTUAL_ROWS', .is_bigint),
 	explain_column('ACTUAL_LOOPS', .is_bigint),
 	explain_column('ACTUAL_TIME', .is_double_precision),
@@ -639,21 +644,22 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 			actual_cost = new_double_precision_value(cost_weights.cost(step.operator, step.stats))
 		}
 		mut values := {
-			'STEP':          new_integer_value(step.step)
-			'OPERATOR':      new_varchar_value(step.operator)
-			'INPUT_1':       optional_step(step.input_1)
-			'INPUT_2':       optional_step(step.input_2)
-			'JOIN_TYPE':     optional_varchar(step.join_type)
-			'OBJECT_NAME':   optional_varchar(step.object_name)
-			'PREDICATE':     optional_varchar(step.predicate)
-			'BLOCKING':      new_boolean_value(step.blocking)
-			'DESCRIPTION':   new_varchar_value(step.description)
-			'ACTUAL_ROWS':   actual_rows
-			'ACTUAL_LOOPS':  actual_loops
-			'ACTUAL_TIME':   actual_time
-			'ACTUAL_COST':   actual_cost
-			'ERROR_CODE':    optional_varchar(last.error_code)
-			'ERROR_MESSAGE': optional_varchar(last.error_message)
+			'STEP':           new_integer_value(step.step)
+			'OPERATOR':       new_varchar_value(step.operator)
+			'INPUT_1':        optional_step(step.input_1)
+			'INPUT_2':        optional_step(step.input_2)
+			'JOIN_TYPE':      optional_varchar(step.join_type)
+			'OBJECT_NAME':    optional_varchar(step.object_name)
+			'PREDICATE':      optional_varchar(step.predicate)
+			'BLOCKING':       new_boolean_value(step.blocking)
+			'DESCRIPTION':    new_varchar_value(step.description)
+			'ESTIMATED_ROWS': step.estimate.value()
+			'ACTUAL_ROWS':    actual_rows
+			'ACTUAL_LOOPS':   actual_loops
+			'ACTUAL_TIME':    actual_time
+			'ACTUAL_COST':    actual_cost
+			'ERROR_CODE':     optional_varchar(last.error_code)
+			'ERROR_MESSAGE':  optional_varchar(last.error_message)
 		}
 		for name, value in work {
 			values[name] = value

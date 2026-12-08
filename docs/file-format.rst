@@ -1233,6 +1233,44 @@ key of the version. The value is the TID of the version as a u64.
 When a ``REPEATABLE READ`` transaction ends, every version that no snapshot can
 see anymore is removed, with its Retained Version Object.
 
+Statistics Object
+-----------------
+
+A Statistics Object (has the ``A`` prefix, followed by the table ID as a u64)
+contains the statistics of a table, from the last ``VACUUM ANALYZE`` of the
+table (see :ref:`vacuum:Statistics`). ``VACUUM ANALYZE`` replaces it with a new
+version, so a ``ROLLBACK`` undoes it, and ``DROP TABLE`` expires it.
+
+.. list-table::
+  :header-rows: 1
+
+  * - Part
+    - Format
+    - Description
+
+  * - *Rows*
+    - i64 (8 bytes)
+    - The number of rows of the table.
+
+  * - *Column Count*
+    - i32 (4 bytes)
+    - The number of columns that follow.
+
+  * - *Columns*
+    - variable
+    - For each column, in order of their names: the name of the column (its
+      length as an i32, then the name), the number of ``NULL`` values (i64),
+      the estimated number of distinct values (i64), whether the column has a
+      range (bool), and the smallest and largest values (f64 each). The
+      smallest and largest values are 0 when the column has no range.
+
+The columns have their names, rather than their positions, so the statistics of
+a column are still found after another column is dropped. It doesn't need a
+newer version (see `Compatibility`_): an older version of vsql ignores it, and
+it doesn't change how rows are written. A Statistics Object of a table that an
+older version dropped is never used, because the table ID is never used
+again.
+
 Write-Ahead Log
 ---------------
 

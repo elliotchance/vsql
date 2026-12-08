@@ -1,11 +1,12 @@
 module vsql
 
-// LazySchema has the views and indexes that a connection read from the file.
-// The first statement of a connection reads all of the tables and schemas (see
-// load_schema), but it does not read the views and indexes. Each one is read
-// when a statement first needs it. Thus a statement that uses one table does
-// not read the definitions of all of the views and indexes. These are in
-// different parts of the B-tree. On a cold cache, each part is a random read.
+// LazySchema has the views, indexes and statistics that a connection read from
+// the file. The first statement of a connection reads all of the tables and
+// schemas (see load_schema), but it does not read the views, indexes and
+// statistics. Each one is read when a statement first needs it. Thus a
+// statement that uses one table does not read the definitions of all of the
+// views and indexes. These are in different parts of the B-tree. On a cold
+// cache, each part is a random read.
 //
 // A LazySchema is on the heap, so that a function that cannot change Storage
 // (such as table_indexes) can read a view or index and keep it.
@@ -25,18 +26,25 @@ mut:
 	index_tables map[u64]bool
 	// all_indexes is true when indexes has all of the indexes.
 	all_indexes bool
+	// statistics has the statistics that vsql read, by the table ID (see
+	// TableStatistics). A key of statistics_tables is the ID of each table that
+	// vsql looked for, with or without statistics.
+	statistics        map[u64]TableStatistics
+	statistics_tables map[u64]bool
 }
 
 // clone copies the LazySchema, so vsql can put it back if a statement fails
 // (see save_schema).
 fn (l &LazySchema) clone() &LazySchema {
 	return &LazySchema{
-		views:        l.views.clone()
-		view_ids:     l.view_ids.clone()
-		all_views:    l.all_views
-		indexes:      l.indexes.clone()
-		index_tables: l.index_tables.clone()
-		all_indexes:  l.all_indexes
+		views:             l.views.clone()
+		view_ids:          l.view_ids.clone()
+		all_views:         l.all_views
+		indexes:           l.indexes.clone()
+		index_tables:      l.index_tables.clone()
+		all_indexes:       l.all_indexes
+		statistics:        l.statistics.clone()
+		statistics_tables: l.statistics_tables.clone()
 	}
 }
 

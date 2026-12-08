@@ -161,7 +161,12 @@ that name can't also be a table of the subquery:
 A ``WHERE`` clause on a view or a derived table can also use a key of the table
 that its query reads. Each comparison (joined by ``AND``) of a column of the view
 with a value is also applied in the query of the view, when that column is a
-column of the table (not an expression). Thus, only those rows are calculated.
+column of the table (not an expression). A comparison can be ``=``, ``<>``,
+``<``, ``>``, ``<=``, ``>=``, ``BETWEEN``, ``IN`` with a list of values,
+``LIKE``, ``ILIKE``, ``SIMILAR TO`` or ``IS NULL``, also with ``NOT`` (such as
+``NOT LIKE``).
+Thus, only those rows are calculated, which is faster when the view has a
+subquery in its select list, even when no key can be used.
 This works when the query reads one table, without ``GROUP BY``, ``HAVING``,
 ``DISTINCT``, an aggregate function, ``OFFSET`` or ``FETCH``. The whole
 ``WHERE`` clause is still applied to the rows of the view:

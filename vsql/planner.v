@@ -2265,7 +2265,8 @@ fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecificatio
 // pushed_down_factor is factor (a part of the WHERE clause of the query that
 // reads a view or a derived table) for the query of the view or derived table
 // (see pushed_down_query). The factor must compare a column of table with a
-// value, such as "id = 3", "3 < id" or "id BETWEEN 1 AND 5". The select list
+// value, such as "id = 3", "3 < id", "id BETWEEN 1 AND 5", "id IN (1, 2)",
+// "name LIKE '%a%'", "name SIMILAR TO 'a%'" or "name IS NULL". The select list
 // item of the column (in exprs) must be a column reference. The factor then
 // uses that column reference instead.
 //
@@ -2312,6 +2313,46 @@ fn pushed_down_factor(factor BooleanTest, exprs []DerivedColumn, table Table, pa
 						expr: expr
 					})), false, none, false)
 				}
+			}
+		}
+		CharacterLikePredicate {
+			if left := pushed_down_column(predicate.left, exprs, table, params, conn) {
+				if is_pushed_down_pattern(predicate.right, predicate.escape, params, mut conn) {
+					return new_boolean_test(&BooleanPrimary(Predicate(CharacterLikePredicate{
+						...predicate
+						left: left
+					})), false, none, false)
+				}
+			}
+		}
+		SimilarPredicate {
+			if left := pushed_down_column(predicate.left, exprs, table, params, conn) {
+				if is_pushed_down_pattern(predicate.right, predicate.escape, params, mut conn) {
+					return new_boolean_test(&BooleanPrimary(Predicate(SimilarPredicate{
+						...predicate
+						left: left
+					})), false, none, false)
+				}
+			}
+		}
+		InPredicate {
+			if predicate.subquery == none {
+				if expr := pushed_down_column(predicate.expr, exprs, table, params, conn) {
+					if predicate.values.all(is_pushed_down_value(it, params, mut conn)) {
+						return new_boolean_test(&BooleanPrimary(Predicate(InPredicate{
+							...predicate
+							expr: expr
+						})), false, none, false)
+					}
+				}
+			}
+		}
+		NullPredicate {
+			if expr := pushed_down_column(predicate.expr, exprs, table, params, conn) {
+				return new_boolean_test(&BooleanPrimary(Predicate(NullPredicate{
+					...predicate
+					expr: expr
+				})), false, none, false)
 			}
 		}
 		else {}
@@ -2387,4 +2428,18 @@ fn is_pushed_down_value(side RowValueConstructorPredicand, params map[string]Val
 	value := side.compile(mut c) or { return false }
 
 	return !value.contains_agg && (value.constant || value.parameter != '')
+}
+
+// is_pushed_down_pattern is true when the pattern of a LIKE or SIMILAR TO, and
+// its escape character, have the same value for each row (see
+// is_pushed_down_value).
+fn is_pushed_down_pattern(pattern CharacterValueExpression, escape ?&CharacterValueExpression, params map[string]Value, mut conn Connection) bool {
+	if !is_pushed_down_value(CommonValueExpression(pattern), params, mut conn) {
+		return false
+	}
+	if e := escape {
+		return is_pushed_down_value(CommonValueExpression(*e), params, mut conn)
+	}
+
+	return true
 }

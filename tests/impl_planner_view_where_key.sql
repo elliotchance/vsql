@@ -36,6 +36,35 @@ SELECT * FROM item_view WHERE item_id = ?;
 -- #params SELECT * FROM item_view WHERE item_id = 4.0e0
 -- ITEM_ID: 4 ITEM_NAME: a ITEM_NOTE_COUNT: 0
 
+SELECT * FROM item_view WHERE item_name LIKE 'a%';
+-- ITEM_ID: 1 ITEM_NAME: a ITEM_NOTE_COUNT: 1
+-- ITEM_ID: 4 ITEM_NAME: a ITEM_NOTE_COUNT: 0
+
+SELECT * FROM item_view WHERE item_name NOT LIKE 'a%' AND item_note_count = 0;
+-- ITEM_ID: 2 ITEM_NAME: b ITEM_NOTE_COUNT: 0
+
+SELECT * FROM item_view WHERE item_name SIMILAR TO 'b';
+-- ITEM_ID: 2 ITEM_NAME: b ITEM_NOTE_COUNT: 0
+
+SELECT * FROM item_view WHERE item_id IN (3, 4, 5);
+-- ITEM_ID: 3 ITEM_NAME: NULL ITEM_NOTE_COUNT: 2
+-- ITEM_ID: 4 ITEM_NAME: a ITEM_NOTE_COUNT: 0
+
+SELECT * FROM item_view WHERE item_id NOT IN (1, 2);
+-- ITEM_ID: 3 ITEM_NAME: NULL ITEM_NOTE_COUNT: 2
+-- ITEM_ID: 4 ITEM_NAME: a ITEM_NOTE_COUNT: 0
+
+SELECT * FROM item_view WHERE item_name IS NULL;
+-- ITEM_ID: 3 ITEM_NAME: NULL ITEM_NOTE_COUNT: 2
+
+SELECT * FROM item_view WHERE item_name IS NOT NULL AND item_note_count = 1;
+-- ITEM_ID: 1 ITEM_NAME: a ITEM_NOTE_COUNT: 1
+
+/* params 'b%' */
+SELECT * FROM item_view WHERE item_name LIKE ?;
+-- #params SELECT * FROM item_view WHERE item_name LIKE 'b%'
+-- ITEM_ID: 2 ITEM_NAME: b ITEM_NOTE_COUNT: 0
+
 SELECT * FROM item_star WHERE id = 2;
 -- ID: 2 NAME: b
 

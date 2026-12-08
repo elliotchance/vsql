@@ -247,6 +247,9 @@ the language is flagged.
    * - ``V404-18``
      - ``TRANSLATE`` with three arguments.
 
+   * - ``V404-20``
+     - ``SUBSTRING`` with commas, such as ``SUBSTRING(x, 2, 3)``.
+
    * - ``V404-24``
      - ``LIKE_ESCAPE``.
 

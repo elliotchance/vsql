@@ -611,22 +611,26 @@ VALUES CASE WHEN 'text' < 'text2' THEN -1 WHEN 'text' > 'text2' THEN 1 ELSE 0 EN
 
 -- # SUBSTR
 -- # SUBSTR('Quadratically', 5)
-VALUES SUBSTRING('Quadratically' FROM 5);
+/* extensions V404-20 */
+VALUES SUBSTRING('Quadratically', 5);
 -- COL1: ratically
 
 -- # SUBSTR
 -- # SUBSTR('Quadratically', 5, 6)
-VALUES SUBSTRING('Quadratically' FROM 5 FOR 6);
+/* extensions V404-20 */
+VALUES SUBSTRING('Quadratically', 5, 6);
 -- COL1: ratica
 
 -- # SUBSTRING
 -- # SUBSTRING('Quadratically', 5)
-VALUES SUBSTRING('Quadratically' FROM 5);
+/* extensions V404-20 */
+VALUES SUBSTRING('Quadratically', 5);
 -- COL1: ratically
 
 -- # SUBSTRING
 -- # SUBSTRING('Quadratically', 5, 6)
-VALUES SUBSTRING('Quadratically' FROM 5 FOR 6);
+/* extensions V404-20 */
+VALUES SUBSTRING('Quadratically', 5, 6);
 -- COL1: ratica
 
 -- # SUBSTRING

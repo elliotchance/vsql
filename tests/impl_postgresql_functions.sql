@@ -458,7 +458,8 @@ VALUES POSITION('ig' IN 'high');
 
 -- # substr
 -- # substr('alphabet', 3, 2)
-VALUES SUBSTRING('alphabet' FROM 3 FOR 2);
+/* extensions V404-20 */
+VALUES SUBSTRING('alphabet', 3, 2);
 -- COL1: ph
 
 -- # substring

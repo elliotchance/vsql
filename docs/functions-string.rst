@@ -971,6 +971,8 @@ SUBSTRING
      [ USING { CHARACTERS | OCTETS } ]
    )
 
+   SUBSTRING(STRING, START [, LENGTH ])
+
    SUBSTRING(STRING SIMILAR PATTERN ESCAPE ESCAPE_CHARACTER)
 
 .. code-block:: sql
@@ -1022,6 +1024,10 @@ pattern matches as little as it can from the end, so the middle pattern gets
 the rest. Each pattern can be empty, otherwise it must be a valid pattern on
 its own (a ``2201B`` error).
 
+``SUBSTRING(STRING, START, LENGTH)``, with commas, is the same as
+``SUBSTRING(STRING FROM START FOR LENGTH)``, and ``LENGTH`` is optional. It is
+a vsql extension flagged by ``V404-20`` (see :doc:`sql-flagging`).
+
 **Examples**
 
 .. code-block:: sql
@@ -1033,6 +1039,9 @@ its own (a ``2201B`` error).
   -- COL1:
 
   VALUES SUBSTRING('hello world' FROM 3 FOR 5);
+  -- COL1: llo w
+
+  VALUES SUBSTRING('hello world', 3, 5);
   -- COL1: llo w
 
   VALUES SUBSTRING('hello' FROM 0 FOR 3);
@@ -1060,6 +1069,7 @@ its own (a ``2201B`` error).
 
 - **SQL standard:** Core SQL (E021-06). ``USING`` is part of T061 (UCS
   support), and ``SIMILAR`` is T581 (Regular expression substring function).
+  The form with commas is not standard.
 - **Other databases:** none of them have ``USING``.
 
   - PostgreSQL: ``SUBSTRING(string FROM start FOR length)``,

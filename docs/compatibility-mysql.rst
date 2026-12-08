@@ -2139,16 +2139,19 @@ Returns part of a string, from a position and optionally for a length.
 .. code-block:: sql
 
   -- SUBSTR(str, pos)
-  VALUES SUBSTRING(/*str*/ FROM /*pos*/);
+  VALUES SUBSTRING(/*str*/, /*pos*/);
   -- SUBSTR('Quadratically', 5)
-  VALUES SUBSTRING('Quadratically' FROM 5);
+  VALUES SUBSTRING('Quadratically', 5);
   -- COL1: ratically
 
   -- SUBSTR(str, pos, len)
-  VALUES SUBSTRING(/*str*/ FROM /*pos*/ FOR /*len*/);
+  VALUES SUBSTRING(/*str*/, /*pos*/, /*len*/);
   -- SUBSTR('Quadratically', 5, 6)
-  VALUES SUBSTRING('Quadratically' FROM 5 FOR 6);
+  VALUES SUBSTRING('Quadratically', 5, 6);
   -- COL1: ratica
+
+A negative pos counts from the end in MySQL, but not in vsql (see
+``SUBSTRING``).
 
 SUBSTRING
 ^^^^^^^^^
@@ -2158,15 +2161,15 @@ Returns part of a string, from a position and optionally for a length.
 .. code-block:: sql
 
   -- SUBSTRING(str, pos)
-  VALUES SUBSTRING(/*str*/ FROM /*pos*/);
+  VALUES SUBSTRING(/*str*/, /*pos*/);
   -- SUBSTRING('Quadratically', 5)
-  VALUES SUBSTRING('Quadratically' FROM 5);
+  VALUES SUBSTRING('Quadratically', 5);
   -- COL1: ratically
 
   -- SUBSTRING(str, pos, len)
-  VALUES SUBSTRING(/*str*/ FROM /*pos*/ FOR /*len*/);
+  VALUES SUBSTRING(/*str*/, /*pos*/, /*len*/);
   -- SUBSTRING('Quadratically', 5, 6)
-  VALUES SUBSTRING('Quadratically' FROM 5 FOR 6);
+  VALUES SUBSTRING('Quadratically', 5, 6);
   -- COL1: ratica
 
   -- SUBSTRING(str, -pos)

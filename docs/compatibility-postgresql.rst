@@ -1409,12 +1409,12 @@ Returns the part of a string from a position, for a number of characters or to t
 .. code-block:: sql
 
   -- substr(string text, start integer [, count integer]) → text
-  VALUES SUBSTRING(/*string*/ FROM /*start*/ FOR /*count*/);
+  VALUES SUBSTRING(/*string*/, /*start*/, /*count*/);
   -- substr('alphabet', 3, 2)
-  VALUES SUBSTRING('alphabet' FROM 3 FOR 2);
+  VALUES SUBSTRING('alphabet', 3, 2);
   -- COL1: ph
 
-The ``bytea`` form has no equivalent.
+The ``bytea`` form is ``SUBSTRING`` of a binary string (see :doc:`binary`).
 
 substring
 ^^^^^^^^^

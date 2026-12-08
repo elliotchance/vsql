@@ -2784,7 +2784,11 @@ or ``NULL`` if ``STRING`` doesn\'t match.
 The first pattern matches as little as it can from the start, and the last
 pattern matches as little as it can from the end, so the middle pattern gets
 the rest. Each pattern can be empty, otherwise it must be a valid pattern on
-its own (a ``2201B`` error).'
+its own (a ``2201B`` error).
+
+``SUBSTRING(STRING, START, LENGTH)``, with commas, is the same as
+``SUBSTRING(STRING FROM START FOR LENGTH)``, and ``LENGTH`` is optional. It is
+a vsql extension flagged by ``V404-20`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'SUM'

@@ -1779,13 +1779,17 @@ A start that's past the end of the string is ``-1`` rather than ``0``.
 regexp_instr
 ^^^^^^^^^^^^
 
-.. code-block:: text
+Returns the position of the Nth match of a regular expression in a string, or 0 if there's none.
 
-  regexp_instr(string text, pattern text [, start integer [, N integer [, endoption integer [, flags text [, subexpr integer]]]]]) → integer
+.. code-block:: sql
 
-Returns the position of the Nth match of a POSIX regular expression in a string, or 0 if there's none.
+  -- regexp_instr(string text, pattern text [, start integer [, N integer [, endoption integer [, flags text [, subexpr integer]]]]]) → integer
+  VALUES POSITION_REGEX(/*START or AFTER*/ /*pattern*/ FLAG /*flags*/ IN /*string*/ FROM /*start*/ OCCURRENCE /*N*/ GROUP /*subexpr*/);
+  -- regexp_instr('ABCDEF', 'c(.)(..)', 1, 1, 0, 'i', 2)
+  VALUES POSITION_REGEX(START 'c(.)(..)' FLAG 'i' IN 'ABCDEF' FROM 1 OCCURRENCE 1 GROUP 2);
+  -- COL1: 5
 
-No equivalent.
+An ``endoption`` of 0 is ``START`` and 1 is ``AFTER``.
 
 regexp_like
 ^^^^^^^^^^^

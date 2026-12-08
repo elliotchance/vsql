@@ -2203,6 +2203,31 @@ including a ``BINARY LARGE OBJECT``, and then the position is counted in
 octets and can't have ``USING``."
 	},
 	FunctionDoc{
+		name:              'POSITION_REGEX'
+		category:          'String'
+		short_description: 'Where a regular expression matches'
+		long_description:  "Returns the position of a match of ``PATTERN`` in ``STRING``, counted from 1,
+or 0 when there's no such match. ``PATTERN`` and ``FLAGS`` are the same as
+`OCCURRENCES_REGEX`_, and so are the matches: they don't overlap, and they
+start at or after ``START`` (1 when it's not given).
+
+``OCCURRENCE`` is the number of the match (1 when it's not given), and
+``GROUP`` is the number of a capture group in it, counting each ``(`` from the
+left (0, when it's not given, is the whole match). A group in a quantifier is
+its last match. The position is the first character of the match (or group),
+or the character after it with ``AFTER``.
+
+The result is 0 when ``OCCURRENCE`` is less than 1, ``GROUP`` is less than 0 or
+more than the number of groups, the group isn't in the match (such as the
+second group of ``(a)|(b)`` matching ``a``), or ``START`` is before the first
+or after the last character. The positions are counted in characters, or in
+bytes of the UTF-8 with ``USING OCTETS``.
+
+The result is ``NULL`` if any of the arguments is ``NULL``. A pattern that
+isn't an XQuery regular expression is an error (``2201S``), and so is an
+invalid flag (``2201T``)."
+	},
+	FunctionDoc{
 		name:              'POWER'
 		category:          'Exponent and Logarithm'
 		short_description: 'A number raised to a power'

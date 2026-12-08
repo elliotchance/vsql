@@ -986,7 +986,7 @@ Optional Features
    * - ✅ **F842**
      - **OCCURRENCES_REGEX function**
 
-   * - ❌ **F843**
+   * - ✅ **F843**
      - **POSITION_REGEX function**
 
    * - ❌ **F844**

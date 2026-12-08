@@ -56,7 +56,7 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 SELECT COUNT(*) AS c FROM big WHERE b < 99;
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- C: 1961
--- STEP: 1 OPERATOR: INDEX_RANGE R: 1984 L: 1 RR: 3968
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 1961 L: 1 RR: 3922
 -- STEP: 2 OPERATOR: FILTER R: 1961 L: 1 RR: 0
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0

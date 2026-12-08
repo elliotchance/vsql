@@ -118,7 +118,7 @@ EXPLAIN SELECT * FROM t WHERE id = 2.0;
 /* include si */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM si WHERE id <= 100000 AND id >= 2;
--- STEP: 1 DESCRIPTION: Read SI by its primary key where ID <= 100000 AND ID >= 2
+-- STEP: 1 DESCRIPTION: Read SI by its primary key where ID >= 2
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID <= 100000
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2
 
@@ -179,7 +179,7 @@ EXPLAIN SELECT * FROM c WHERE a >= 2 AND b = 1;
 /* include c */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM c WHERE a = 1.5 AND b = 1;
--- STEP: 1 DESCRIPTION: Read C by its primary key where A = 1.5 AND B = 1
+-- STEP: 1 DESCRIPTION: Read all of C
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where A = 1.5 AND B = 1
 -- STEP: 3 DESCRIPTION: Calculate A, B, X from step 2
 

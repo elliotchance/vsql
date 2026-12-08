@@ -45,7 +45,7 @@ SELECT step, description, optimizations, actual_rows FROM vsql.last_explain;
 -- ID: 1 ID: 2
 -- ID: 3 ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3
--- STEP: 2 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 3
+-- STEP: 2 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 2
 -- STEP: 3 DESCRIPTION: Keep the rows of step 2 where U.ID > 1 OPTIMIZATIONS: Q303-01 ACTUAL_ROWS: 2
 -- STEP: 4 DESCRIPTION: Build a hash table of step 3 by U.T_ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 2
 -- STEP: 5 DESCRIPTION: INNER join step 1 to the hash table of step 4: U.T_ID = T.ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 2
@@ -55,9 +55,9 @@ SELECT step, description, optimizations, actual_rows FROM vsql.last_explain;
 -- ID: 1 ID: 2
 -- ID: 3 ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3
--- STEP: 2 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 3
--- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 3
--- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: U.T_ID = T.ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 3
+-- STEP: 2 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 2
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 2
+-- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: U.T_ID = T.ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 2
 -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where U.ID > 1 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2
 -- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2
 
@@ -71,7 +71,7 @@ SELECT step, description, optimizations, actual_rows FROM vsql.last_explain;
 -- ID: 1 ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where T.Y = 'a' OPTIMIZATIONS: Q303-01 ACTUAL_ROWS: 1
--- STEP: 3 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 3
+-- STEP: 3 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 2
 -- STEP: 4 DESCRIPTION: Keep the rows of step 3 where U.ID > 1 OPTIMIZATIONS: Q303-01 ACTUAL_ROWS: 2
 -- STEP: 5 DESCRIPTION: Build a hash table of step 4 by U.T_ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 1
 -- STEP: 6 DESCRIPTION: INNER join step 2 to the hash table of step 5: U.T_ID = T.ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 1
@@ -80,9 +80,9 @@ SELECT step, description, optimizations, actual_rows FROM vsql.last_explain;
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 1 ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3
--- STEP: 2 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 3
--- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 3
--- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: U.T_ID = T.ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 3
+-- STEP: 2 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 2
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 2
+-- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: U.T_ID = T.ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 2
 -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where T.Y = 'a' AND U.ID > 1 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1
 -- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1
 

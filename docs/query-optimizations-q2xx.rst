@@ -55,20 +55,23 @@ Q201: Primary Key
    contains it (in a subquery, an outer reference has one value each time that
    the subquery runs).
 5. A value that the column can't hold exactly (such as ``1.5`` for an
-   ``INTEGER``), ``NULL``, or a value that fails (such as ``1 / 0``) isn't used
-   for the range. When there's more than one bound on the same side, the
-   tightest one is used.
-6. The ``WHERE`` clause is still applied to each row that's read, except for
+   ``INTEGER``), or a value that fails (such as ``1 / 0``), isn't used for the
+   range. When it's the only condition, the step reads all of the rows. A
+   ``NULL`` makes a range without rows, because a comparison with ``NULL`` is
+   never true. When there's more than one bound on the same side, the tightest
+   one is used.
+6. A bound of ``>`` or ``<`` doesn't read the rows that are equal to it.
+7. The ``WHERE`` clause is still applied to each row that's read, except for
    the comparisons that the range covers (see Q203-01).
-7. In a join, the ``WHERE`` clause also makes a range of a table that's never
+8. In a join, the ``WHERE`` clause also makes a range of a table that's never
    ``NULL``-extended: either side of an ``INNER JOIN``, the left side of a
    ``LEFT JOIN`` and the right side of a ``RIGHT JOIN``. The condition of a join
    makes a range of the other side (see :doc:`query-optimizations-q3xx`).
-8. The code is on the ``PK_RANGE`` step.
-9. When Q201-01 is off, vsql reads all of the rows of the table (or uses an
-   index, see Q202-01), and the conditions are applied to each row. Q302-01
-   needs Q201-01, so a join doesn't find its rows by the ``PRIMARY KEY``
-   either. See :doc:`set-optimizations`.
+9. The code is on the ``PK_RANGE`` step.
+10. When Q201-01 is off, vsql reads all of the rows of the table (or uses an
+    index, see Q202-01), and the conditions are applied to each row. Q302-01
+    needs Q201-01, so a join doesn't find its rows by the ``PRIMARY KEY``
+    either. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 

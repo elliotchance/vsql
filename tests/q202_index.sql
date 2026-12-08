@@ -106,7 +106,7 @@ SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
--- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 1 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 1 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 2
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 1 AND X = 20 AND Y = 'b' OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
 
@@ -144,3 +144,42 @@ SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 OR X = 30 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0
+
+-- # A > or < bound of an index doesn't read the entries that are equal to the
+-- # bound.
+/* extensions V002-01 V017-01 */
+CREATE INDEX t_x ON t (x);
+SELECT id FROM t WHERE x > 10 AND x < 30;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q202-01';
+SELECT id FROM t WHERE x > 10 AND x < 30;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+-- msg: CREATE INDEX 1
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read T by index T_X where X > 10 AND X < 30 OPTIMIZATIONS: Q202-01 ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 2
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 10 AND X < 30 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 10 AND X < 30 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+
+-- # A > or < bound of a DESC index.
+/* extensions V002-01 V017-01 */
+CREATE INDEX t_x ON t (x DESC);
+SELECT id FROM t WHERE x > 10 AND x < 30;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q202-01';
+SELECT id FROM t WHERE x > 10 AND x < 30;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+-- msg: CREATE INDEX 1
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read T by index T_X where X > 10 AND X < 30 OPTIMIZATIONS: Q202-01 ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 2
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 10 AND X < 30 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 10 AND X < 30 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0

@@ -70,11 +70,11 @@ SELECT * FROM t WHERE y = CAST(NULL AS INT);
 SELECT * FROM t WHERE y < 100000000000;
 -- msg: CREATE INDEX 1
 -- ID: 4 X: b Y: 2
+-- ID: 1 X: b Y: 5
 -- ID: 3 X: c Y: 1
 -- ID: 4 X: b Y: 2
 -- ID: 5 X: NULL Y: 3
 -- ID: 6 X: a b Y: 4
--- ID: 1 X: b Y: 5
 
 -- # Each leading column compared with = narrows the range, then a range of the
 -- # next column. A condition on a later column alone can't use the index.

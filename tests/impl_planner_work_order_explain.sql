@@ -41,7 +41,7 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- ID: 15
 -- ID: 332
 -- ID: 388
--- STEP: 1 OPERATOR: INDEX_RANGE R: 1076 L: 1 RR: 2152
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 1060 L: 1 RR: 2120
 -- STEP: 2 OPERATOR: FILTER R: 1060 L: 1 RR: 0
 -- STEP: 3 OPERATOR: LIMIT R: 3 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 3 L: 1 RR: 0

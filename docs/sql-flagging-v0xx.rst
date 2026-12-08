@@ -84,6 +84,9 @@ A statement that isn't in the standard, such as ``EXPLAIN``. See
    * - ``V006-06``
      - ``SHOW STORAGE`` with ``IN`` (see :ref:`show:SHOW STORAGE`).
 
+   * - ``V006-07``
+     - ``SHOW STORAGE`` with ``ORDER BY`` (see :ref:`show:SHOW STORAGE`).
+
    * - ``V007``
      - ``SHOW FUNCTIONS``.
 
@@ -306,7 +309,8 @@ V006: SHOW STORAGE
 
 ``SHOW STORAGE`` returns the size of each table, index and the large objects of
 a table, or of the whole file (see :ref:`show:SHOW STORAGE`). ``FOR`` is a list
-of the kinds of objects, and ``FOR``, ``LIKE`` and ``IN`` can be in any order.
+of the kinds of objects, and ``FOR``, ``LIKE``, ``IN`` and ``ORDER BY`` can be in
+any order.
 Each kind that it returns is flagged on its own, so ``ALL`` (or no ``FOR``) is
 flagged with V006-01, V006-02 and V006-03.
 
@@ -370,6 +374,16 @@ flagged with V006-01, V006-02 and V006-03.
       SHOW STORAGE FOR INDEXES IN music;
 
    This example is also flagged with V006-02.
+
+7. Without Feature V006-07, "``SHOW STORAGE`` with ``ORDER BY``", conforming
+   SQL language shall not contain a ``SHOW STORAGE`` statement that contains
+   ``ORDER BY`` and a list of the names of the columns of its result.
+
+   .. code-block:: sql
+
+      SHOW STORAGE FOR TABLES ORDER BY total_size DESC;
+
+   This example is also flagged with V006-01.
 
 V007: SHOW FUNCTIONS
 --------------------

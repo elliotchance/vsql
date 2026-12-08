@@ -62,6 +62,7 @@ import arrays
 // - V006-04: SHOW STORAGE FOR CATALOG.
 // - V006-05: SHOW STORAGE with LIKE.
 // - V006-06: SHOW STORAGE with IN.
+// - V006-07: SHOW STORAGE with ORDER BY.
 //
 // V007: SHOW FUNCTIONS.
 // - V007-01: SHOW FUNCTIONS.
@@ -464,6 +465,7 @@ const vsql_show_storage_large_objects = 'V006-03'
 const vsql_show_storage_catalog = 'V006-04'
 const vsql_show_storage_like = 'V006-05'
 const vsql_show_storage_in = 'V006-06'
+const vsql_show_storage_order_by = 'V006-07'
 const vsql_functions_view = 'V601-01'
 const vsql_function_parameters_view = 'V601-02'
 const vsql_last_explain = 'V603-01'

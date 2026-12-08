@@ -316,37 +316,6 @@ fn new_index_from_bytes(key []u8, data []u8, tid u64, table Table) !Index {
 	return sqlstate_xx001('not an index definition: ${data.bytestr()}')
 }
 
-// table_indexes are the indexes of a table, sorted by name.
-fn (f Storage) table_indexes(table_id u64) []Index {
-	mut indexes := []Index{}
-	for _, index in f.indexes {
-		if index.table_id == table_id {
-			indexes << index
-		}
-	}
-	indexes.sort(a.name.entity_name < b.name.entity_name)
-
-	return indexes
-}
-
-// load_indexes reads the indexes that the current transaction can see from the
-// file, after vsql loads the tables. Call it only in an isolation block.
-fn (mut f Storage) load_indexes() ! {
-	mut tables := map[u64]Table{}
-	for _, table in f.tables {
-		tables[table.id] = table
-	}
-
-	f.save_schema()
-	f.indexes = map[string]Index{}
-	for object in f.read_objects('N'.bytes(), 'O'.bytes())! {
-		mut buf := new_bytes(object.key[1..])
-		table := tables[buf.read_u64()] or { continue }
-		index := new_index_from_bytes(object.key, object.value, object.tid, table)!
-		f.indexes[index.name.storage_id()] = index
-	}
-}
-
 // create_index adds the index (to table t), with an entry for each visible row.
 // The caller must make sure that the table has no rows that are not visible
 // (see has_concurrent_changes).
@@ -415,7 +384,7 @@ fn (mut f Storage) create_index(definition Index, t Table, check_unique bool) ! 
 	}
 
 	f.save_schema()
-	f.indexes[index.name.storage_id()] = index
+	f.lazy.indexes[index.name.storage_id()] = index
 	f.schema_changed()!
 }
 
@@ -431,7 +400,7 @@ fn (mut f Storage) delete_index(index Index) ! {
 	f.expire_objects(index_entry_prefix(index.id), index_entry_prefix(index.id + 1))!
 
 	f.save_schema()
-	f.indexes.delete(index.name.storage_id())
+	f.lazy.indexes.delete(index.name.storage_id())
 	f.schema_changed()!
 }
 
@@ -446,7 +415,7 @@ fn (mut f Storage) expire_objects(start []u8, end []u8) ! {
 // which has an id) to each index of t. If the entry already exists, because
 // the current transaction expired it, the entry gets a new version.
 fn (mut f Storage) add_index_entries(t Table, row Row) ! {
-	for index in f.table_indexes(t.id) {
+	for index in f.table_indexes(t.id)! {
 		f.btree.update(new_page_object(index.entry_key(t, row)!, f.transaction_id, 0,
 			[]u8{}))!
 	}
@@ -455,7 +424,7 @@ fn (mut f Storage) add_index_entries(t Table, row Row) ! {
 // delete_index_entries expires the entry of a row (which has an id) in each
 // index of t.
 fn (mut f Storage) delete_index_entries(t Table, row Row) ! {
-	for index in f.table_indexes(t.id) {
+	for index in f.table_indexes(t.id)! {
 		key := index.entry_key(t, row)!
 		f.expire_objects(key, key)!
 	}
@@ -466,7 +435,7 @@ fn (mut f Storage) delete_index_entries(t Table, row Row) ! {
 // where the two entries are different. If they are the same, it does not change
 // the entry.
 fn (mut f Storage) update_index_entries(t Table, old Row, new Row) ! {
-	for index in f.table_indexes(t.id) {
+	for index in f.table_indexes(t.id)! {
 		old_key := index.entry_key(t, Row{
 			...old
 			id: new.id
@@ -501,7 +470,7 @@ fn (i Index) unique_violation(t Table) IError {
 // so UPDATE t SET u = u + 1 operates correctly. check_unique_constraints checks
 // the index of a UNIQUE constraint.
 fn (mut f Storage) check_unique_indexes(t Table, rows []Row) ! {
-	indexes := f.table_indexes(t.id).filter(it.unique && !t.is_constraint_index(it))
+	indexes := f.table_indexes(t.id)!.filter(it.unique && !t.is_constraint_index(it))
 	if indexes.len == 0 || rows.len == 0 {
 		return
 	}
@@ -573,9 +542,13 @@ fn (t Table) is_constraint_index(index Index) bool {
 // have this index until vsql needs it. Then vsql creates it.
 fn (mut f Storage) constraint_index(t Table, constraint UniqueConstraint) !Index {
 	name := t.constraint_identifier(constraint.name)
-	return f.indexes[name.storage_id()] or {
-		f.create_constraint_index(t, name, constraint.columns, true)!
+	for index in f.table_indexes(t.id)! {
+		if index.name.storage_id() == name.storage_id() {
+			return index
+		}
 	}
+
+	return f.create_constraint_index(t, name, constraint.columns, true)!
 }
 
 // foreign_key_index is the index that a FOREIGN KEY of t uses to find the rows
@@ -592,7 +565,8 @@ fn (mut f Storage) constraint_index(t Table, constraint UniqueConstraint) !Index
 fn (f Storage) foreign_key_index(t Table, key ForeignKey) ?Index {
 	mut columns := key.columns.clone()
 	columns.sort()
-	for index in f.table_indexes(t.id) {
+	// Without the index (if vsql cannot read it), vsql reads all of the rows.
+	for index in f.table_indexes(t.id) or { return none } {
 		if index.columns.len < columns.len {
 			continue
 		}
@@ -625,8 +599,10 @@ fn (mut f Storage) build_constraint_indexes(old Table, t Table) ! {
 		}
 
 		name := t.constraint_identifier(constraint.name)
-		if index := f.indexes[name.storage_id()] {
-			f.delete_index(index)!
+		for index in f.table_indexes(t.id)! {
+			if index.name.storage_id() == name.storage_id() {
+				f.delete_index(index)!
+			}
 		}
 	}
 
@@ -643,7 +619,7 @@ fn (mut f Storage) build_constraint_indexes(old Table, t Table) ! {
 // wrote or deleted a row of t, it is an error. This is because the index
 // cannot have the entry of that row.
 fn (mut f Storage) create_constraint_index(t Table, name Identifier, columns []string, unique bool) !Index {
-	if name.storage_id() in f.indexes {
+	if name.storage_id() in f.all_indexes()! {
 		return sqlstate_42p07('index', name.str()) // duplicate index
 	}
 
@@ -660,7 +636,7 @@ fn (mut f Storage) create_constraint_index(t Table, name Identifier, columns []s
 		unique:     unique
 	}, t, false)!
 
-	return f.indexes[name.storage_id()]
+	return f.lazy.indexes[name.storage_id()]
 }
 
 // check_drop_index returns an error if the index is the index of a UNIQUE
@@ -709,7 +685,7 @@ fn (mut f Storage) check_indexes() ! {
 		f.end_isolation()
 	}
 
-	for _, index in f.indexes {
+	for _, index in f.all_indexes()! {
 		table := f.tables[index.table_name.storage_id()] or {
 			return sqlstate_xx001('index ${index.name} is on table ${index.table_name}, which does not exist')
 		}
@@ -788,7 +764,7 @@ fn (stmt CreateIndexStatement) create(mut conn Connection) !(bool, bool, time.Du
 		schema_name:  table_name.schema_name
 		entity_name:  stmt.index_name.entity_name
 	}
-	if name.storage_id() in catalog.storage.indexes {
+	if name.storage_id() in catalog.storage.all_indexes()! {
 		if stmt.if_not_exists {
 			return true, false, 0
 		}
@@ -852,7 +828,7 @@ fn (stmt DropIndexStatement) execute(mut conn Connection, _ map[string]Value, el
 		return err
 	}
 	mut catalog := conn.catalog_for(name)
-	index := catalog.storage.indexes[name.storage_id()] or {
+	index := catalog.storage.all_indexes()![name.storage_id()] or {
 		if stmt.if_exists {
 			return new_result_msg('DROP INDEX 0', elapsed_parse, t.elapsed())
 		}

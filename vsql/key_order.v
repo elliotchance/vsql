@@ -65,7 +65,9 @@ fn use_key_order(mut plan Plan, order []SortSpecification, result_columns map[st
 	}
 
 	catalog := conn.catalog_for(table.name)
-	for index in catalog.storage.table_indexes(table.id) {
+	// An index that vsql cannot read is not used (the statement then fails
+	// when it reads the table).
+	for index in catalog.storage.table_indexes(table.id) or { []Index{} } {
 		if is_key_order(order, columns, index.columns.map(KeyOrderColumn{it.name, it.desc}),
 			[]int{})
 		{

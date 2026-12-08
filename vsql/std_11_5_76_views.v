@@ -39,14 +39,14 @@ fn (mut catalog CatalogConnection) register_views_view() ! {
 		INSERTABLE_INTO ${yn} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for table in c.information_schema_tables(mut t.conn) {
+			for table in c.information_schema_tables(mut t.conn)! {
 				if table.is_virtual {
 					t.next_values([
 						new_varchar_value(c.catalog_name), // TABLE_CATALOG
 						new_varchar_value(table.name.schema_name), // TABLE_SCHEMA
 						new_varchar_value(table.name.entity_name), // TABLE_NAME
-						view_definition(c, table), // VIEW_DEFINITION
-						view_check_option(c, table), // CHECK_OPTION
+						view_definition(c, table)!, // VIEW_DEFINITION
+						view_check_option(c, table)!, // CHECK_OPTION
 						yes_or_no(table.updatable), // IS_UPDATABLE
 						yes_or_no(table.updatable), // INSERTABLE_INTO
 					])
@@ -57,16 +57,22 @@ fn (mut catalog CatalogConnection) register_views_view() ! {
 }
 
 // view_check_option is the CHECK_OPTION of the VIEWS view.
-fn view_check_option(c &CatalogConnection, table Table) Value {
-	view := c.storage.views[table.name.storage_id()] or { return new_varchar_value('NONE') }
+fn view_check_option(c &CatalogConnection, table Table) !Value {
+	view, found := c.storage.find_view(table.name.storage_id())!
+	if !found {
+		return new_varchar_value('NONE')
+	}
 
 	return new_varchar_value(if view.check_option != '' { view.check_option } else { 'NONE' })
 }
 
 // view_definition is the VIEW_DEFINITION of the VIEWS view, which is NULL for
 // the views of the INFORMATION_SCHEMA.
-fn view_definition(c &CatalogConnection, table Table) Value {
-	view := c.storage.views[table.name.storage_id()] or { return new_null_value(.is_varchar) }
+fn view_definition(c &CatalogConnection, table Table) !Value {
+	view, found := c.storage.find_view(table.name.storage_id())!
+	if !found {
+		return new_null_value(.is_varchar)
+	}
 
 	return new_varchar_value(escape_definition_strings(view.query))
 }
@@ -108,7 +114,7 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 		COLUMN_NAME ${id} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for view in c.sorted_views() {
+			for view in c.sorted_views()! {
 				usage := t.conn.view_usage_of(c.catalog_name, view) or { continue }
 				for column in usage.columns {
 					t.next_values(view_usage_row(c.catalog_name, view, [
@@ -130,7 +136,7 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 		SPECIFIC_NAME ${id} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for view in c.sorted_views() {
+			for view in c.sorted_views()! {
 				usage := t.conn.view_usage_of(c.catalog_name, view) or { continue }
 				for routine in usage.routines {
 					t.next_values(view_usage_row(c.catalog_name, view, [
@@ -151,7 +157,7 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 		TABLE_NAME ${id} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for view in c.sorted_views() {
+			for view in c.sorted_views()! {
 				usage := t.conn.view_usage_of(c.catalog_name, view) or { continue }
 				for table in usage.tables {
 					t.next_values(view_usage_row(c.catalog_name, view, [
@@ -175,8 +181,8 @@ fn view_usage_row(catalog_name string, view View, used []string) []Value {
 }
 
 // sorted_views are the views of the catalog, ordered by schema and name.
-fn (catalog &CatalogConnection) sorted_views() []View {
-	mut views := catalog.storage.views.values()
+fn (catalog &CatalogConnection) sorted_views() ![]View {
+	mut views := catalog.storage.all_views()!.values()
 	views.sort_with_compare(fn (a &View, b &View) int {
 		if a.name.schema_name != b.name.schema_name {
 			return a.name.schema_name.compare(b.name.schema_name)

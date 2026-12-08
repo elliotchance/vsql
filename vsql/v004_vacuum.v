@@ -299,13 +299,13 @@ fn (mut target VacuumTarget) add_range(prefix u8, id u64, object string) {
 }
 
 // add_table adds the rows of a table, and its indexes and large objects.
-fn (mut target VacuumTarget) add_table(storage Storage, table Table, indexes bool, large_objects bool) {
+fn (mut target VacuumTarget) add_table(storage Storage, table Table, indexes bool, large_objects bool) ! {
 	target.add_range(`R`, table.id, 'TABLE ${table.id}')
 	if large_objects {
 		target.add_range(`L`, table.id, 'LARGE OBJECTS ${table.id}')
 	}
 	if indexes {
-		for _, index in storage.indexes {
+		for index in storage.table_indexes(table.id)! {
 			if index.table_id == table.id {
 				target.add_range(`X`, index.id, 'INDEX ${index.id}')
 			}
@@ -341,7 +341,7 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 				mut target := vacuum_target(mut targets, name.catalog_name)
 				for _, table in catalog.storage.tables {
 					if table.name.schema_name == name.schema_name {
-						target.add_table(catalog.storage, table, true, true)
+						target.add_table(catalog.storage, table, true, true)!
 					}
 				}
 			}
@@ -350,12 +350,12 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 				catalog := conn.catalog_for(name)
 				mut target := vacuum_target(mut targets, name.catalog_name)
 				target.add_table(catalog.storage, catalog.storage.table(name.storage_id()),
-					object.indexes, object.large_objects)
+					object.indexes, object.large_objects)!
 			}
 			.index {
 				name := conn.resolve_schema_identifier(object.name)!
 				catalog := conn.catalog_for(name)
-				index := catalog.storage.indexes[name.storage_id()] or {
+				index := catalog.storage.all_indexes()![name.storage_id()] or {
 					return sqlstate_42704('index', name.str())
 				}
 				vacuum_target(mut targets, name.catalog_name).add_range(`X`, index.id,
@@ -965,7 +965,7 @@ fn vacuum_names(mut conn Connection, catalog_name string) !map[string][]string {
 		names['TABLE ${table.id}'] = [schema_name, name, name, '1 TABLE']
 		names['LARGE OBJECTS ${table.id}'] = [schema_name, name, name, '3 LARGE OBJECTS']
 	}
-	for _, index in catalog.storage.indexes {
+	for _, index in catalog.storage.all_indexes()! {
 		names['INDEX ${index.id}'] = [index.name.schema_name, index.name.entity_name,
 			index.table_name.entity_name, '2 INDEX']
 	}

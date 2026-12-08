@@ -1789,7 +1789,7 @@ pub fn (mut conn CatalogConnection) indexes(schema string) ![]Index {
 	}
 
 	mut indexes := []Index{}
-	for _, index in conn.storage.indexes {
+	for _, index in conn.storage.all_indexes()! {
 		if index.name.schema_name == schema {
 			indexes << index
 		}
@@ -1911,7 +1911,7 @@ fn (mut conn Connection) resolve_table_identifier(identifier Identifier, allow_v
 
 	// A view is read as a derived table (see create_view_plan), and INSERT,
 	// UPDATE and DELETE change its base table (see updatable_view).
-	if id in catalog.storage.views {
+	if catalog.storage.is_view(id)! {
 		return sqlstate_42601('${ident} is a view, not a table')
 	}
 

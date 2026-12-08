@@ -957,6 +957,8 @@ The faults are:
      - Locking the isolation file, for a ``SERIALIZABLE`` transaction or to commit changes.
    * - ``isolation_start``
      - Starting the isolation block of an operation on the file.
+   * - ``lazy_schema``
+     - Reading a view, or the indexes of a table, when a statement first needs them.
    * - ``lock``
      - Locking the database file to write to it.
    * - ``lock_shared``

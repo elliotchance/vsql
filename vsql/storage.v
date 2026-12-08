@@ -55,8 +55,9 @@ mut:
 	// (for example, to read and write rows). vsql loads all of the tables when
 	// it opens the database.
 	tables map[string]Table
-	// views are in memory, like tables (see View).
-	views map[string]View
+	// lazy has the views and indexes, which vsql reads only when it needs them
+	// (see LazySchema).
+	lazy &LazySchema = &LazySchema{}
 	// The first statement opens file. It stays open until the connection
 	// closes, because to open and close it takes more time than the
 	// statement. vsql locks it only during each statement. It is unbuffered,
@@ -92,10 +93,6 @@ mut:
 	transaction_keys map[string]bool
 	// The schemas are in memory, like the tables.
 	schemas map[string]Schema
-	// The indexes are also in memory, because each write to a table must change
-	// its indexes. Their keys are the storage_id of their name (which is in the
-	// schema of their table).
-	indexes map[string]Index
 	// read_only is true when the file has only a shared lock. A read only
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
@@ -191,9 +188,8 @@ struct StatementSnapshot {
 mut:
 	header            Header
 	tables            map[string]Table
-	views             map[string]View
+	lazy              &LazySchema = &LazySchema{}
 	schemas           map[string]Schema
-	indexes           map[string]Index
 	transaction_state TransactionState
 	transaction_id    u64
 	transaction_pages map[int]bool
@@ -259,9 +255,8 @@ fn (mut f Storage) begin_statement() {
 fn (mut f Storage) save_schema() {
 	if f.snapshot.in_statement && !f.snapshot.schema_saved {
 		f.snapshot.tables = f.tables.clone()
-		f.snapshot.views = f.views.clone()
+		f.snapshot.lazy = f.lazy.clone()
 		f.snapshot.schemas = f.schemas.clone()
-		f.snapshot.indexes = f.indexes.clone()
 		f.snapshot.schema_saved = true
 	}
 }
@@ -527,9 +522,8 @@ fn (mut f Storage) discard_statement(path string) ! {
 	f.header = f.snapshot.header
 	if f.snapshot.schema_saved {
 		f.tables = f.snapshot.tables.clone()
-		f.views = f.snapshot.views.clone()
+		f.lazy = f.snapshot.lazy.clone()
 		f.schemas = f.snapshot.schemas.clone()
-		f.indexes = f.snapshot.indexes.clone()
 	}
 	f.transaction_state = f.snapshot.transaction_state
 	f.transaction_id = f.snapshot.transaction_id
@@ -707,8 +701,9 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		return err
 	}
 
-	f.load_indexes()!
-	f.load_views()!
+	// The views and indexes are read when a statement needs them (see
+	// LazySchema).
+	f.lazy = &LazySchema{}
 }
 
 // parse_definition parses the definition of a schema object (such as a table).
@@ -944,9 +939,9 @@ fn (mut f Storage) create_table(definition Table) ! {
 }
 
 // schema_index_names are the names of the indexes in the schema of the table.
-fn (f Storage) schema_index_names(table_name Identifier) []string {
+fn (f Storage) schema_index_names(table_name Identifier) ![]string {
 	mut names := []string{}
-	for _, index in f.indexes {
+	for _, index in f.all_indexes()! {
 		if index.name.schema_name == table_name.schema_name {
 			names << index.name.entity_name
 		}
@@ -1249,7 +1244,7 @@ fn (mut f Storage) delete_table(table_name string, tid u64) ! {
 	f.check_concurrent_references(f.table(table_name))!
 
 	table_id := f.table(table_name).id
-	for index in f.table_indexes(table_id) {
+	for index in f.table_indexes(table_id)! {
 		f.delete_index(index)!
 	}
 	f.btree.expire(table_object_key(table_id), tid, f.transaction_id)!

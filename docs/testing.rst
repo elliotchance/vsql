@@ -455,7 +455,8 @@ the statements before it haven't changed, gets its own block. Statements that ev
 defined once and included (see `Directive: define`_).
 
 Each block is run twice, first with an in-memory database and then with a
-database file, and only passes if both pass. Both use 256 byte pages so that
+database file, and only passes if both pass. A block in a file that ends with
+``_explain.sql`` is only run in memory, because a plan is the same on disk. Both use 256 byte pages so that
 even small tests split pages and store large values across several pages. Tests
 that use the ``connection`` directive only run on disk, and catalogs from
 ``create_catalog`` are always in memory.
@@ -1032,6 +1033,42 @@ creates:
 
 It can be given more than once. The files are used for every connection of the
 test, in memory and on disk, and through the server.
+
+Directive: generate
+^^^^^^^^^^^^^^^^^^^
+
+A ``generate`` directive makes a table with many rows, such as for a test of a
+plan (see `Naming Test Files`_). It gives the name of the table, the number of
+rows and then each column:
+
+.. code-block:: sql
+
+   /* setup */
+   /* generate orders 10000: id serial primary key, customer_id range 1 100 index, amount range 0 1000 nulls 10, status skew 90, note text 200 */
+
+Each column is a name, a kind of value and then options. The column is an
+``INTEGER``, but a ``text`` column is a ``CHARACTER VARYING``. These are the
+kinds:
+
+- ``serial``: 1, 2, 3 and so on, in the order of the rows.
+- ``unique``: each number from 1 to the number of rows one time, but not in
+  the order of the rows.
+- ``range A B``: a number from ``A`` to ``B``.
+- ``skew P``: 1 in about ``P`` percent of the rows, and a number from 2 to the
+  number of rows plus one in the other rows.
+- ``text N``: ``N`` characters, with the number of the row at the end, so each
+  value is different.
+
+These are the options:
+
+- ``nulls P``: about ``P`` percent of the values are ``NULL``.
+- ``primary key``: the column is the ``PRIMARY KEY``.
+- ``index``: an index of only that column, named ``TABLE_COLUMN``.
+
+The values aren't random, so they're the same each time. The directive can be
+in the setup, in a define (see `Directive: define`_) or in a test. Its output
+isn't checked, and it can use vsql extensions without the ``extensions``
+directive. A table can have 0 rows.
 
 Directive: in
 ^^^^^^^^^^^^^

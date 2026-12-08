@@ -294,3 +294,19 @@ SELECT step, operator, actual_cost > 0 AS ok FROM vsql.last_explain;
 -- STEP: 1 OPERATOR: SCAN OK: TRUE
 -- STEP: 2 OPERATOR: SORT OK: TRUE
 -- STEP: 3 OPERATOR: PROJECT OK: TRUE
+
+-- # The times of the statement are the same in each row. They change, so these
+-- # tests only check how they compare: the time of the statement includes the
+-- # time to plan and the time that it waited for locks. A statement that failed
+-- # also has them. EXPLAIN() didn't run the statement, so they are NULL.
+SELECT x FROM t WHERE x > 10;
+SELECT COUNT(DISTINCT statement_time) AS c, MIN(statement_time) >= MIN(plan_time) + MIN(lock_wait_time) AS ok, MIN(plan_time) > 0 AS planned, MIN(lock_wait_time) >= 0 AS waited FROM vsql.last_explain;
+SELECT x / 0 FROM t;
+SELECT DISTINCT statement_time > 0 AS ok, error_code FROM vsql.last_explain;
+SELECT DISTINCT statement_time, plan_time, lock_wait_time FROM EXPLAIN('SELECT x FROM t');
+-- X: 20
+-- X: 30
+-- C: 1 OK: TRUE PLANNED: TRUE WAITED: TRUE
+-- error 22012: division by zero
+-- OK: TRUE ERROR_CODE: 22012
+-- STATEMENT_TIME: NULL PLAN_TIME: NULL LOCK_WAIT_TIME: NULL

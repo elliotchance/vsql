@@ -159,6 +159,10 @@ mut:
 	// the current statement has the lock.
 	deferral           IsolationLock
 	statement_deferral bool
+	// lock_wait_ns is the total time that the connection waited for the mutex
+	// of the file and for the lock of the file, in nanoseconds (see
+	// Connection.lock_wait_ns).
+	lock_wait_ns u64
 	// wal_prepared is the current statement after vsql added it to the
 	// write-ahead log, but before it commits (see prepare_commit).
 	wal_prepared ?WalPrepared

@@ -197,10 +197,12 @@ fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options Result
 	}
 
 	// The time is how long the statement took, not how long it takes to print
-	// its result.
-	elapsed := time.ticks() - start
+	// its result (see format_time).
+	time_text := format_time(time.ticks() - start, [
+		TimePart{'lock wait', result.elapsed_lock.milliseconds()},
+	])
 	if result.msg != '' {
-		println('${result.msg} (${elapsed} ms)\n')
+		println('${result.msg} (${time_text})\n')
 		return true
 	}
 
@@ -209,7 +211,7 @@ fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options Result
 		return false
 	}
 
-	println('${total_rows} ${vsql.pluralize(total_rows, 'row')} (${elapsed} ms)\n')
+	println('${total_rows} ${vsql.pluralize(total_rows, 'row')} (${time_text})\n')
 	return true
 }
 

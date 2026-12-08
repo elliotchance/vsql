@@ -60,6 +60,24 @@ fn (mut conn Connection) direct_statement(sql_stmt string, options DirectOptions
 	check_direct_parameters(tokens)!
 	check_direct_query(prepared.stmt)!
 
+	// The time of the statement starts after vsql parsed it, but before it
+	// starts an implicit SQL-transaction. Thus, the times include the wait for
+	// the isolation lock (see StatementTimes).
+	started_clock := conn.start_statement_clock()
+	result := conn.direct_prepared(mut prepared, options) or {
+		conn.end_statement_clock(started_clock)
+		return err
+	}
+
+	return Result{
+		...result
+		elapsed_lock: conn.end_statement_clock(started_clock)
+	}
+}
+
+// direct_prepared runs a <direct SQL statement> that vsql parsed and checked
+// (see direct_statement).
+fn (mut conn Connection) direct_prepared(mut prepared PreparedStmt, options DirectOptions) !Result {
 	// The SQL-transaction has the characteristics of a SET TRANSACTION. Each
 	// constraint has its initial constraint mode, rather than immediate.
 	//

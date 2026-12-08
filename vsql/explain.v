@@ -520,6 +520,9 @@ const explain_columns = [
 	explain_column('ACTUAL_HASH_PROBES', .is_bigint),
 	explain_column('ACTUAL_ALLOCATED_BYTES', .is_bigint),
 	explain_column('ACTUAL_COST', .is_double_precision),
+	explain_column('STATEMENT_TIME', .is_double_precision),
+	explain_column('PLAN_TIME', .is_double_precision),
+	explain_column('LOCK_WAIT_TIME', .is_double_precision),
 	explain_column('ERROR_CODE', .is_varchar),
 	explain_column('ERROR_MESSAGE', .is_varchar),
 ]
@@ -599,6 +602,105 @@ mut:
 	// error of the statement, when it failed after it planned.
 	error_code    string
 	error_message string
+	// times are the times of the statement. They are none until the
+	// statement ends (see Connection.end_statement_clock).
+	times ?StatementTimes
+}
+
+// StatementTimes are the times of a statement, in nanoseconds, for the
+// statement columns of VSQL.LAST_EXPLAIN:
+//
+// - statement_ns is the time of all of the statement.
+// - lock_wait_ns is the time that the statement waited for locks (see
+//   Connection.lock_wait_ns).
+// - plan_ns is the time from the start of the statement until it planned,
+//   without the time that it waited for locks in that period.
+struct StatementTimes {
+	statement_ns u64
+	lock_wait_ns u64
+	plan_ns      u64
+}
+
+// A StatementClock times the outermost statement (see StatementTimes). The
+// times are from time.sys_mono_now.
+struct StatementClock {
+	// start_ns is when the statement started, and start_lock_wait_ns is
+	// Connection.lock_wait_ns then.
+	start_ns           u64
+	start_lock_wait_ns u64
+mut:
+	// planned_ns is when the statement first set the plan of
+	// VSQL.LAST_EXPLAIN, and planned_lock_wait_ns is Connection.lock_wait_ns
+	// then. They are 0 until then.
+	planned_ns           u64
+	planned_lock_wait_ns u64
+}
+
+// lock_wait_ns is the total time that the connection waited for locks, in
+// nanoseconds. That is the mutex and the lock of each file (see
+// Storage.lock_wait_ns), and the isolation lock and the deferral lock (see
+// IsolationLock).
+fn (conn &Connection) lock_wait_ns() u64 {
+	mut total := u64(0)
+	for _, catalog in conn.catalogs {
+		total += catalog.storage.lock_wait_ns + catalog.storage.isolation.wait_ns +
+			catalog.storage.deferral.wait_ns
+	}
+
+	return total
+}
+
+// start_statement_clock starts the clock of the outermost statement (see
+// StatementClock). It returns false if the clock already runs, because
+// Connection.direct starts it before PreparedStmt.query. Only the function that
+// started the clock ends it (see end_statement_clock).
+fn (mut conn Connection) start_statement_clock() bool {
+	if conn.statement_clock != none {
+		return false
+	}
+
+	conn.statement_clock = StatementClock{
+		start_ns:           time.sys_mono_now()
+		start_lock_wait_ns: conn.lock_wait_ns()
+	}
+	return true
+}
+
+// end_statement_clock stops the clock of the outermost statement, if started
+// is the result of start_statement_clock. It adds the times of the statement
+// to the plan of VSQL.LAST_EXPLAIN (see StatementTimes), and it returns the
+// time that the statement waited for locks. If started is false, a different
+// function ends the clock, and it returns 0.
+fn (mut conn Connection) end_statement_clock(started bool) time.Duration {
+	if !started {
+		return 0
+	}
+	clock := conn.statement_clock or { return 0 }
+	conn.statement_clock = none
+
+	// A catalog that the statement removed takes its time out of the total.
+	// Thus, a time can be less than 0, and is then 0.
+	lock_wait_ns := ns_since(conn.lock_wait_ns(), clock.start_lock_wait_ns)
+	if mut last := conn.last_explain {
+		mut plan_ns := u64(0)
+		if clock.planned_ns > 0 {
+			plan_ns = ns_since(ns_since(clock.planned_ns, clock.start_ns), ns_since(clock.planned_lock_wait_ns,
+				clock.start_lock_wait_ns))
+		}
+		last.times = StatementTimes{
+			statement_ns: ns_since(time.sys_mono_now(), clock.start_ns)
+			lock_wait_ns: lock_wait_ns
+			plan_ns:      plan_ns
+		}
+		conn.last_explain = last
+	}
+
+	return time.Duration(i64(lock_wait_ns))
+}
+
+// ns_since is end - start, or 0 if end is before start.
+fn ns_since(end u64, start u64) u64 {
+	return if end > start { end - start } else { 0 }
 }
 
 // set_last_explain replaces the plan of VSQL.LAST_EXPLAIN with plan. A
@@ -610,13 +712,35 @@ fn (mut conn Connection) set_last_explain(plan Plan) {
 	conn.last_explain = LastExplain{
 		plan: plan
 	}
+
+	// The plan time of the statement ends when it first sets the plan. A plan
+	// that it sets after that (such as of an EXPLAIN() that it runs) is part of
+	// the time that it runs.
+	if mut clock := conn.statement_clock {
+		if clock.planned_ns == 0 {
+			clock.planned_ns = time.sys_mono_now()
+			clock.planned_lock_wait_ns = conn.lock_wait_ns()
+			conn.statement_clock = clock
+		}
+	}
 }
 
 // explain_rows are the rows of the EXPLAIN() table function and
 // VSQL.LAST_EXPLAIN for the plan, in the order of their steps. The ACTUAL_
 // columns are NULL for a step that did not run (see StepStats), and the ERROR_
-// columns are NULL if the statement did not fail.
+// columns are NULL if the statement did not fail. The columns of the times of
+// the statement (see StatementTimes) are the same in each row, and are NULL
+// for EXPLAIN().
 fn (plan Plan) explain_rows(last LastExplain) []Row {
+	mut statement_time := new_null_value(.is_double_precision)
+	mut plan_time := new_null_value(.is_double_precision)
+	mut lock_wait_time := new_null_value(.is_double_precision)
+	if times := last.times {
+		statement_time = new_double_precision_value(f64(times.statement_ns) / 1e9)
+		plan_time = new_double_precision_value(f64(times.plan_ns) / 1e9)
+		lock_wait_time = new_double_precision_value(f64(times.lock_wait_ns) / 1e9)
+	}
+
 	mut rows := []Row{}
 	for step in plan.plan_steps() {
 		mut actual_rows := new_null_value(.is_bigint)
@@ -658,6 +782,9 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 			'ACTUAL_LOOPS':   actual_loops
 			'ACTUAL_TIME':    actual_time
 			'ACTUAL_COST':    actual_cost
+			'STATEMENT_TIME': statement_time
+			'PLAN_TIME':      plan_time
+			'LOCK_WAIT_TIME': lock_wait_time
 			'ERROR_CODE':     optional_varchar(last.error_code)
 			'ERROR_MESSAGE':  optional_varchar(last.error_message)
 		}

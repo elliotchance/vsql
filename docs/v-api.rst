@@ -1595,6 +1595,7 @@ Result
       	columns []Column
       	elapsed_parse time.Duration
       	elapsed_exec time.Duration
+      	elapsed_lock time.Duration
       	msg string
       	// ... private fields
       }
@@ -1615,6 +1616,13 @@ Result
    .. vfield:: Result.elapsed_exec time.Duration
 
       :vfield:`elapsed_exec <Result.elapsed_exec>` is how long it took to execute the statement.
+
+   .. vfield:: Result.elapsed_lock time.Duration
+
+      :vfield:`elapsed_lock <Result.elapsed_lock>` is how long the statement waited for locks, such as for
+      the transaction of a different connection to end. It is part of the
+      time of the statement, but not always part of :vfield:`elapsed_exec <Result.elapsed_exec>`. It is 0 for
+      a statement that a different statement runs.
 
    .. vfield:: Result.msg string
 

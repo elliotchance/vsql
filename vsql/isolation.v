@@ -125,6 +125,10 @@ fn (mut l IsolationLock) acquire_cancelable(state IsolationLockState, timeout ti
 		return
 	}
 
+	start := time.sys_mono_now()
+	defer {
+		l.wait_ns += time.sys_mono_now() - start
+	}
 	deadline := time.now().add(timeout)
 	if isnil(l.queue) {
 		l.queue = &IsolationLock{

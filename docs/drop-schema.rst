@@ -17,9 +17,9 @@ returned and no action will be taken.
 
 If ``CASCADE`` is specified then the schema is dropped, including any objects
 within it. A ``FOREIGN KEY`` of a table in another schema that
-references one of its tables, and a view in another schema that reads one of its
-tables or views, are also dropped (see :doc:`drop-table` and
-:doc:`drop-view`).
+references one of its tables, and a view or function in another schema that
+reads one of its tables or views or calls one of its functions, are also
+dropped (see :doc:`drop-table`, :doc:`drop-view` and :doc:`drop-function`).
 
 One of ``CASCADE`` or ``RESTRICT`` must be provided.
 

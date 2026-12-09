@@ -45,9 +45,10 @@ that's not possible:
   has its own index as well as the index of a ``UNIQUE`` constraint, so that the
   table ends up with the same indexes.
 
-Views (see :doc:`create-view`) come last, with the query as it was written. A
-view comes after the views that it reads (otherwise they're in the order of
-their names). With ``-no-schema``, the names in the query don't change, so they
+SQL functions (see :doc:`create-function`) and then views (see
+:doc:`create-view`) come last, with the ``RETURN`` or query as it was written. A
+function comes after the functions that it calls, and a view comes after the
+views that it reads (otherwise they're in the order of their names). With ``-no-schema``, the names in the query don't change, so they
 need to be found in the schema that the output is loaded into. ``-data-only``
 leaves them out.
 

@@ -683,8 +683,8 @@ Connection
 
    .. vfunc:: pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) !
 
-      dump writes the schemas, sequences, tables, rows, indexes, foreign keys and
-      views of the current catalog as SQL. To load the output into a new database,
+      dump writes the schemas, sequences, tables, rows, indexes, foreign keys,
+      functions and views of the current catalog as SQL. To load the output into a new database,
       run each statement from :vfunc:`split_statements`. A pattern of include that does not
       match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
 
@@ -994,8 +994,8 @@ DumpOptions
 
    .. vfield:: DumpOptions.include []string
 
-      include only includes the objects (sequences, tables, foreign keys and
-      views) that match one of these "schema.name" patterns. Each part can have
+      include only includes the objects (sequences, tables, foreign keys,
+      functions and views) that match one of these "schema.name" patterns. Each part can have
       the wildcards of ``string.match_glob``, and case is ignored. Without any
       it is the same as ``*.*``.
 

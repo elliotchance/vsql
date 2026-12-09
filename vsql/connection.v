@@ -1462,28 +1462,33 @@ fn (mut conn Connection) catalog_for(ident Identifier) &CatalogConnection {
 	}
 }
 
-fn (conn Connection) find_function(func_name string, arg_types []Type) !Func {
-	return conn.find_function_in('', func_name, arg_types)
-}
-
 // find_function_in finds the function that a call with a name and arguments
 // uses. A name without a schema (schema_name is empty) finds a standard
-// function first, and only then a routine of the VSQL schema. VSQL is always
-// the last schema of the SQL-path. This is because vsql uses only the first
-// schema of the path that has a function with that name and arguments. A name
-// with the schema VSQL finds only the routines of VSQL. No other schema has
-// routines.
+// function first. Then it finds a function of the current schema, and then a
+// routine of the VSQL schema. Thus, the SQL-path is the current schema and
+// then VSQL, and VSQL is always the last schema of the SQL-path.
+//
+// vsql uses only the first schema of the path that has a function with that
+// name and arguments. A name with a schema finds only the functions of that
+// schema. It also returns the SQL function and true, when it finds one (see
+// SqlFunction.func).
 //
 // ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, Syntax Rules, 9.c and 9.e
-fn (conn Connection) find_function_in(schema_name string, func_name string, arg_types []Type) !Func {
+fn (mut conn Connection) find_function_in(schema_name string, func_name string, arg_types []Type) !(Func, SqlFunction, bool) {
 	if schema_name == '' {
 		if f := conn.best_function(func_name, arg_types, false) {
-			return f
+			return f, SqlFunction{}, false
+		}
+	}
+	if schema_name != vsql_schema_name {
+		function, found := conn.find_sql_function_call(schema_name, func_name, arg_types)!
+		if found {
+			return function.func(), function, true
 		}
 	}
 	if schema_name in ['', vsql_schema_name] {
 		if f := conn.best_function(func_name, arg_types, true) {
-			return f
+			return f, SqlFunction{}, false
 		}
 	}
 
@@ -1516,40 +1521,48 @@ fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_rout
 			return f
 		}
 
-		mut cost := 0
-		for i, t in arg_types {
-			// All CHARACTER types are CHARACTER VARYING, and BINARY types are
-			// BINARY VARYING, for the argument and the parameter (so that a
-			// call can use a function with a CHARACTER parameter). vsql
-			// compares only the SQLType, so that the precision, scale and
-			// nullability are not part of the comparison.
-			c := implicit_cast_cost(function_arg_type(t), function_arg_type(f.arg_types[i])) or {
-				cost = -1
-				break
-			}
-
-			// vsql does not (yet) implicitly cast the arguments of aggregate
-			// functions, but it does for the binary set functions (see
-			// register_builtin_funcs).
-			if c > 0 && f.is_agg && f.name !in binary_set_functions {
-				cost = -1
-				break
-			}
-
-			cost += c
-		}
-
+		cost := function_cost(f, arg_types) or { continue }
 		if cost == 0 {
 			return f
 		}
 
-		if cost > 0 && (best_cost < 0 || cost < best_cost) {
+		if best_cost < 0 || cost < best_cost {
 			best = f
 			best_cost = cost
 		}
 	}
 
 	return best
+}
+
+// function_cost is the cost of the implicit casts of the arguments to the
+// parameters of the function (see implicit_cast_cost). It is 0 when no
+// argument needs a cast, and none when an argument cannot be cast.
+fn function_cost(f Func, arg_types []Type) ?int {
+	if arg_types.len != f.arg_types.len {
+		return none
+	}
+
+	mut cost := 0
+	for i, t in arg_types {
+		// All CHARACTER types are CHARACTER VARYING, and BINARY types are
+		// BINARY VARYING, for the argument and the parameter (so that a call
+		// can use a function with a CHARACTER parameter). vsql compares only
+		// the SQLType, so that the precision, scale and nullability are not
+		// part of the comparison.
+		c := implicit_cast_cost(function_arg_type(t), function_arg_type(f.arg_types[i]))?
+
+		// vsql does not (yet) implicitly cast the arguments of aggregate
+		// functions, but it does for the binary set functions (see
+		// register_builtin_funcs).
+		if c > 0 && f.is_agg && f.name !in binary_set_functions {
+			return none
+		}
+
+		cost += c
+	}
+
+	return cost
 }
 
 // implicit_cast_cost returns 0 if the types are the same. If vsql can

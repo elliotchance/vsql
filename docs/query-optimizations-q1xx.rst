@@ -65,7 +65,8 @@ of constant expression, so the rules of this section are for each of them:
 1. A constant expression has only literals, parameters, and operations on them
    that use only their operands, such as ``1 + 2``, ``CAST(:x AS INT)`` or
    ``ABS(-3)``. A literal or a parameter alone isn't an operation, so it isn't
-   calculated.
+   calculated. A string function, such as ``LOWER('B')`` or ``SUBSTRING('abc'
+   FROM 2)``, and a concatenation are also operations on their operands.
 2. vsql calculates it when it compiles the expression, and each row then uses
    that value. The value keeps its data type, so ``1.5 + 1.5`` is still a
    ``NUMERIC``.
@@ -73,31 +74,35 @@ of constant expression, so the rules of this section are for each of them:
    compiles it. The expression raises the same error each time that it's
    evaluated, so the error occurs only if there's a row, the same as without
    the optimization.
-4. A constant expression that uses a parameter of a plan that vsql kept (see
+4. A warning of the expression (such as of ``CAST('abc' AS VARCHAR(1))``)
+   isn't added when vsql compiles it. The expression adds the same warnings
+   each time that it's evaluated, so there's a warning for each row, the same
+   as without the optimization.
+5. A constant expression that uses a parameter of a plan that vsql kept (see
    :doc:`query-optimizations-q5xx`) is calculated again each time that the plan
    runs.
-5. The code is on the ``FILTER`` step of a ``WHERE`` clause that has a constant
+6. The code is on the ``FILTER`` step of a ``WHERE`` clause that has a constant
    expression. vsql also calculates a constant expression one time in the
    other parts of a query, but those steps don't show the code.
-6. A ``CAST`` has the code Q101-06. Each other constant expression has the code
+7. A ``CAST`` has the code Q101-06. Each other constant expression has the code
    of the data type of its value, also when it's a function, such as
    ``ABS(-3)`` (Q101-01). When a constant expression is in a larger constant
    expression, such as ``1 + 2`` in ``CAST(1 + 2 AS BIGINT)``, vsql calculates
    the larger one, so the code is for the larger one (Q101-06).
-7. The description of the ``FILTER`` step, and of a range of a key (see
+8. The description of the ``FILTER`` step, and of a range of a key (see
    :doc:`query-optimizations-q2xx`), shows the value instead of the
    expression, such as ``X = 20`` for ``x = 10 + 10``. An expression that uses
    a parameter of a plan that vsql kept, or that raises an error, is shown as
    it is.
-8. When a code of Q101 is off, a constant expression of its kind is calculated
-   again for each row, and the description shows the expression. A constant expression in it can still be calculated one
-   time, if its own code is on. For example, when Q101-06 is off,
-   ``CAST(1 + 2 AS BIGINT)`` is calculated for each row, but ``1 + 2`` is
-   calculated one time (Q101-01). A constant expression of a kind that is off
-   can also be in a larger constant expression of a kind that is on, which is
-   calculated one time. For example, when Q101-06 is off,
-   ``CAST(1 + 2 AS BIGINT) * 10`` is still calculated one time (Q101-01). See
-   :doc:`set-optimizations`.
+9. When a code of Q101 is off, a constant expression of its kind is calculated
+   again for each row, and the description shows the expression. A constant
+   expression in it can still be calculated one time, if its own code is on.
+   For example, when Q101-06 is off, ``CAST(1 + 2 AS BIGINT)`` is calculated
+   for each row, but ``1 + 2`` is calculated one time (Q101-01). A constant
+   expression of a kind that is off can also be in a larger constant
+   expression of a kind that is on, which is calculated one time. For example,
+   when Q101-06 is off, ``CAST(1 + 2 AS BIGINT) * 10`` is still calculated one
+   time (Q101-01). See :doc:`set-optimizations`.
 
 **Q101-01**: A constant number is calculated one time.
 
@@ -115,9 +120,9 @@ of constant expression, so the rules of this section are for each of them:
 
 1. The value is a ``CHARACTER``, ``CHARACTER VARYING`` or ``CHARACTER LARGE
    OBJECT``.
-2. A function or operation that can add a warning (such as ``UPPER``, which can
-   truncate its result) isn't constant, because the warning must be added only
-   if there's a row.
+2. A function that can add a warning, such as ``UPPER`` (which can truncate
+   its result), is also calculated one time. Its warnings are added for each
+   row (see rule 4 of Q101).
 
 .. code-block:: sql
 
@@ -163,8 +168,9 @@ of constant expression, so the rules of this section are for each of them:
 
 **Q101-06**: A ``CAST`` of a constant is calculated one time.
 
-1. A ``CAST`` to a character or binary string isn't constant, because it can
-   add a warning (when it truncates the value).
+1. A ``CAST`` to a character or binary string is also calculated one time,
+   when it truncates the value. Its warning is added for each row (see rule 4
+   of Q101).
 2. A ``CAST`` with a ``FORMAT`` isn't constant.
 
 .. code-block:: sql

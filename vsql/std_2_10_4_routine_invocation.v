@@ -287,8 +287,8 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 			is_external: is_external
 			return_type: return_type
 		}, eval_routine)
-		// UPPER and LOWER can add a warning, see fold.
-		constant: found_func.is_deterministic && !is_fold && compiled_args.all(it.constant)
+		// UPPER and LOWER can add a warning. fold adds it again for each row.
+		constant: found_func.is_deterministic && compiled_args.all(it.constant)
 	}.fold(mut c)
 }
 

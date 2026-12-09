@@ -355,3 +355,124 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 5 OPTIMIZATIONS: Q201-01
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 5 AND X = 1 / 0 OPTIMIZATIONS: NULL
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # Q101-02 calculates a string function one time.
+/* extensions V017-01 */
+SELECT id FROM t WHERE y = LOWER('B');
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q101-02';
+SELECT id FROM t WHERE y = LOWER('B');
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'b' OPTIMIZATIONS: Q101-02
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = LOWER('B') OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # Q101-02 calculates SUBSTRING and TRIM one time.
+/* extensions V017-01 */
+SELECT id FROM t WHERE y = SUBSTRING('abc' FROM 2 FOR 1) OR y = TRIM('  c  ');
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q101-02';
+SELECT id FROM t WHERE y = SUBSTRING('abc' FROM 2 FOR 1) OR y = TRIM('  c  ');
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- ID: 2
+-- ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'b' OR Y = 'c' OPTIMIZATIONS: Q101-02
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 2
+-- ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = SUBSTRING('abc' FROM 2 FOR 1) OR Y = TRIM(BOTH FROM '  c  ') OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # Q101-02 calculates a concatenation one time.
+/* extensions V017-01 */
+SELECT id FROM t WHERE y = 'b' || '';
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q101-02';
+SELECT id FROM t WHERE y = 'b' || '';
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'b' OPTIMIZATIONS: Q101-02
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'b' || '' OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # A constant expression that adds a warning adds it for each row, the same as
+-- # without Q101-06.
+/* extensions V017-01 */
+SELECT id FROM t WHERE y = CAST('bcd' AS VARCHAR(1));
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q101-06';
+SELECT id FROM t WHERE y = CAST('bcd' AS VARCHAR(1));
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- warning 01004: string data, right truncation
+-- warning 01004: string data, right truncation
+-- warning 01004: string data, right truncation
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'b' OPTIMIZATIONS: Q101-06
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- warning 01004: string data, right truncation
+-- warning 01004: string data, right truncation
+-- warning 01004: string data, right truncation
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = CAST('bcd' AS CHARACTER VARYING(1)) OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # A constant expression that adds a warning doesn't add it when there are no
+-- # rows, the same as without Q101-06.
+/* extensions V017-01 */
+SELECT id FROM t WHERE id > 5 AND y = CAST('bcd' AS VARCHAR(1));
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q101-06';
+SELECT id FROM t WHERE id > 5 AND y = CAST('bcd' AS VARCHAR(1));
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 5 OPTIMIZATIONS: Q201-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 5 AND Y = 'b' OPTIMIZATIONS: Q101-06
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 5 OPTIMIZATIONS: Q201-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 5 AND Y = CAST('bcd' AS CHARACTER VARYING(1)) OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # An expression with a parameter is calculated at the first row, and its
+-- # warning is added again for each row.
+/* extensions V017-01 */
+/* params 'b' */
+SELECT id FROM t WHERE y = CAST(? || 'cd' AS VARCHAR(1));
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q101-06';
+/* params 'b' */
+SELECT id FROM t WHERE y = CAST(? || 'cd' AS VARCHAR(1));
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- #params SELECT id FROM t WHERE y = CAST('b' || 'cd' AS VARCHAR(1))
+-- warning 01004: string data, right truncation
+-- warning 01004: string data, right truncation
+-- warning 01004: string data, right truncation
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = CAST('b' || 'cd' AS CHARACTER VARYING(1)) OPTIMIZATIONS: Q101-06
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- #params SELECT id FROM t WHERE y = CAST('b' || 'cd' AS VARCHAR(1))
+-- warning 01004: string data, right truncation
+-- warning 01004: string data, right truncation
+-- warning 01004: string data, right truncation
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = CAST('b' || 'cd' AS CHARACTER VARYING(1)) OPTIMIZATIONS: Q101-02
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL

@@ -48,7 +48,7 @@ VALUES SUBSTRING(X'0102' FROM 1 USING OCTETS);
 EXPLAIN SELECT * FROM (VALUES ROW(1)) AS t (x) WHERE SUBSTRING(X'0102' FROM 1 FOR 1) IS NOT NULL AND SUBSTRING('ab' FROM 2) IS NOT NULL;
 -- STEP: 1 DESCRIPTION: VALUES (X INTEGER) = ROW(1)
 -- STEP: 2 DESCRIPTION: Use the rows of step 1 as T
--- STEP: 3 DESCRIPTION: Keep the rows of step 2 where SUBSTRING(X'0102' FROM 1 FOR 1) IS NOT NULL AND SUBSTRING('ab' FROM 2) IS NOT NULL
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where X'01' IS NOT NULL AND 'b' IS NOT NULL
 -- STEP: 4 DESCRIPTION: Calculate X from step 3
 
 -- # Only the octets of a large value that are in the result are read.

@@ -10,6 +10,10 @@ import math
 type CharacterValueExpression = CharacterPrimary | Concatenation
 
 fn (e CharacterValueExpression) pstr(params map[string]Value) string {
+	return fold_text(e.pstr_unfolded(params), params)
+}
+
+fn (e CharacterValueExpression) pstr_unfolded(params map[string]Value) string {
 	return match e {
 		Concatenation, CharacterPrimary {
 			e.pstr(params)
@@ -18,6 +22,10 @@ fn (e CharacterValueExpression) pstr(params map[string]Value) string {
 }
 
 fn (e CharacterValueExpression) compile(mut c Compiler) !BoundExpr {
+	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+}
+
+fn (e CharacterValueExpression) compile_unfolded(mut c Compiler) !BoundExpr {
 	match e {
 		Concatenation, CharacterPrimary {
 			return e.compile(mut c)!
@@ -28,6 +36,10 @@ fn (e CharacterValueExpression) compile(mut c Compiler) !BoundExpr {
 type CharacterPrimary = CharacterValueFunction | ValueExpressionPrimary
 
 fn (e CharacterPrimary) pstr(params map[string]Value) string {
+	return fold_text(e.pstr_unfolded(params), params)
+}
+
+fn (e CharacterPrimary) pstr_unfolded(params map[string]Value) string {
 	return match e {
 		ValueExpressionPrimary, CharacterValueFunction {
 			e.pstr(params)
@@ -36,6 +48,10 @@ fn (e CharacterPrimary) pstr(params map[string]Value) string {
 }
 
 fn (e CharacterPrimary) compile(mut c Compiler) !BoundExpr {
+	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+}
+
+fn (e CharacterPrimary) compile_unfolded(mut c Compiler) !BoundExpr {
 	match e {
 		ValueExpressionPrimary, CharacterValueFunction {
 			return e.compile(mut c)!

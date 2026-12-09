@@ -1398,23 +1398,23 @@
 6.33/SR/11.b.i           n/a          - - transliteration (F695)
 6.33/SR/11.b.ii          n/a          - - transliteration (F695)
 6.33/SR/11.c             n/a          - - transliteration (F695)
-6.33/SR/12               n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.a             n/a          - - TRANSLATE_REGEX (F845)
+6.33/SR/12               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/SR/12.a             implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/SR/12.b             container    - -
-6.33/SR/12.b.i           n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.b.ii          n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.c             n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.d             n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.e             n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.f             n/a          - - TRANSLATE_REGEX (F845)
+6.33/SR/12.b.i           implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql every character string is UCS
+6.33/SR/12.b.ii          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/SR/12.c             implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/SR/12.d             implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/SR/12.e             implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/SR/12.f             implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/SR/12.f.i           container    - -
-6.33/SR/12.f.i.1         n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.f.i.1.A       n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.f.i.1.B       n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.f.i.2         n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.f.i.2.A       n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.f.i.2.B       n/a          - - TRANSLATE_REGEX (F845)
-6.33/SR/12.f.ii          n/a          - - TRANSLATE_REGEX (F845)
+6.33/SR/12.f.i.1         implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/SR/12.f.i.1.A       implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/SR/12.f.i.1.B       implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/SR/12.f.i.2         implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/SR/12.f.i.2.A       impl-defined vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql no maximum length
+6.33/SR/12.f.i.2.B       impl-defined vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql no maximum length
+6.33/SR/12.f.ii          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/SR/13               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
 6.33/SR/14               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
 6.33/SR/14.a             container    - -
@@ -1559,22 +1559,22 @@
 6.33/GR/8.a              n/a          - - transliteration (F695)
 6.33/GR/8.b              n/a          - - transliteration (F695)
 6.33/GR/8.c              n/a          - - transliteration (F695)
-6.33/GR/9                n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.a              n/a          - - TRANSLATE_REGEX (F845)
+6.33/GR/9                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/GR/9.a              implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/GR/9.b              container    - -
-6.33/GR/9.b.i            n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.b.ii           n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.b.iii          n/a          - - TRANSLATE_REGEX (F845)
+6.33/GR/9.b.i            implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/GR/9.b.ii           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/GR/9.b.iii          impl-defined vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql the match starts at the next character
 6.33/GR/9.b.iv           container    - -
-6.33/GR/9.b.iv.1         n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.b.iv.2         n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.b.iv.2.A       n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.b.iv.2.A.I     n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.b.iv.2.A.II    n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.b.iv.2.A.III   n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.b.iv.2.B       n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.b.iv.2.B.I     n/a          - - TRANSLATE_REGEX (F845)
-6.33/GR/9.b.iv.2.B.II    n/a          - - TRANSLATE_REGEX (F845)
+6.33/GR/9.b.iv.1         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/GR/9.b.iv.2         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/GR/9.b.iv.2.A       implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/GR/9.b.iv.2.A.I     implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/GR/9.b.iv.2.A.II    implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/GR/9.b.iv.2.A.III   implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/GR/9.b.iv.2.B       implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/GR/9.b.iv.2.B.I     implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql replaced from the first to the last match, which gives the same result
+6.33/GR/9.b.iv.2.B.II    implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/GR/10               n/a          - - transcoding (F695)
 6.33/GR/10.a             n/a          - - transcoding (F695)
 6.33/GR/10.b             n/a          - - transcoding (F695)
@@ -1690,8 +1690,8 @@
 6.33/CR/11               n/a          - - a national character string type is the same as a character string type (6.1), so no value has a national declared type; F421 is flagged on the type instead (6.1, Conformance Rules, 6)
 6.33/CR/12               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/CR/13               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
-6.33/CR/14               n/a          - - TRANSLATE_REGEX (F845)
-6.33/CR/15               n/a          - - regular expressions (F846)
+6.33/CR/14               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
+6.33/CR/15               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/CR/16               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/CR/17               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_clob_functions.sql
 6.33/CR/18               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_binary_substring.sql,tests/std_2_6_33_binary_trim.sql

@@ -574,6 +574,33 @@ fn sqlstate_2201t(msg string) IError {
 	}
 }
 
+// SQLState2201U is SQLSTATE 2201U. TRANSLATE_REGEX found an empty match to
+// replace, or its pattern matches an empty string.
+pub struct SQLState2201U {
+	SQLState
+}
+
+fn sqlstate_2201u() IError {
+	return SQLState2201U{
+		code: sqlstate_to_int('2201U')
+		msg:  'attempt to replace a zero-length string'
+	}
+}
+
+// SQLState2201V is SQLSTATE 2201V, invalid XQuery replacement string. The
+// replacement of TRANSLATE_REGEX has a "\" that is not before "\" or "$", or
+// a "$" that is not before a digit.
+pub struct SQLState2201V {
+	SQLState
+}
+
+fn sqlstate_2201v(msg string) IError {
+	return SQLState2201V{
+		code: sqlstate_to_int('2201V')
+		msg:  'invalid XQuery replacement string: ${msg}'
+	}
+}
+
 // SQLState2201W is SQLSTATE 2201W, invalid row count in fetch first clause.
 pub struct SQLState2201W {
 	SQLState

@@ -1686,22 +1686,22 @@
 9.28/GR/11.e             implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
 9.28/GR/12               implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
 # 9.29, XQuery regular expression replacement
-9.29                     n/a          - - XQuery regular expressions (F841)
-9.29/GR/1                n/a          - - XQuery regular expressions (F841)
-9.29/GR/2                n/a          - - XQuery regular expressions (F841)
-9.29/GR/3                n/a          - - XQuery regular expressions (F841)
+9.29                     implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
+9.29/GR/1                implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
+9.29/GR/2                implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
+9.29/GR/3                implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
 9.29/GR/4                container    - -
-9.29/GR/4.a              n/a          - - XQuery regular expressions (F841)
-9.29/GR/4.b              n/a          - - XQuery regular expressions (F841)
-9.29/GR/5                n/a          - - XQuery regular expressions (F841)
-9.29/GR/6                n/a          - - XQuery regular expressions (F841)
-9.29/GR/7                n/a          - - XQuery regular expressions (F841)
-9.29/GR/8                n/a          - - XQuery regular expressions (F841)
-9.29/GR/9                n/a          - - XQuery regular expressions (F841)
-9.29/GR/9.a              n/a          - - XQuery regular expressions (F841)
-9.29/GR/9.b              n/a          - - XQuery regular expressions (F841)
-9.29/GR/10               n/a          - - XQuery regular expressions (F841)
-9.29/GR/11               n/a          - - XQuery regular expressions (F841)
+9.29/GR/4.a              implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
+9.29/GR/4.b              impl-defined - - never: every character string is UCS
+9.29/GR/5                implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
+9.29/GR/6                implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
+9.29/GR/7                implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
+9.29/GR/8                implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
+9.29/GR/9                implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
+9.29/GR/9.a              implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql a pattern that matches an empty string is a 2201U error, as in fn:replace()
+9.29/GR/9.b              impl-defined - - never: every character string is UCS
+9.29/GR/10               implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
+9.29/GR/11               implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql
 # 9.30, Data type identity
 9.30                     n/a          - - only used for application-time periods (T181), typed views (S043), SQL-invoked routines (T321) and user-defined types (S023)
 9.30/SR/1                n/a          - - only used for application-time periods (T181), typed views (S043), SQL-invoked routines (T321) and user-defined types (S023)

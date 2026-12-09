@@ -992,10 +992,10 @@ Optional Features
    * - ✅ **F844**
      - **SUBSTRING_REGEX**
 
-   * - ❌ **F845**
+   * - ✅ **F845**
      - **TRANSLATE_REGEX**
 
-   * - ⭕ **F846**
+   * - ✅ **F846**
      - **Octet support in regular expression operators**
 
    * - ⭕ **F847**

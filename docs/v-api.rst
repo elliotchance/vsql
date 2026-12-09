@@ -2785,6 +2785,33 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`2201T <sqlstate:\`\`2201T\`\` invalid XQuery option flag>` for when it's raised.
 
+.. vtype:: pub struct SQLState2201U
+
+   .. code-block:: v
+
+      pub struct SQLState2201U {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2201U` is SQLSTATE 2201U. TRANSLATE_REGEX found an empty match to
+   replace, or its pattern matches an empty string.
+
+   See :ref:`2201U <sqlstate:\`\`2201U\`\` attempt to replace a zero-length string>` for when it's raised.
+
+.. vtype:: pub struct SQLState2201V
+
+   .. code-block:: v
+
+      pub struct SQLState2201V {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2201V` is SQLSTATE 2201V, invalid XQuery replacement string. The
+   replacement of TRANSLATE_REGEX has a "\" that is not before "\" or "$", or
+   a "$" that is not before a digit.
+
+   See :ref:`2201V <sqlstate:\`\`2201V\`\` invalid XQuery replacement string>` for when it's raised.
+
 .. vtype:: pub struct SQLState2201W
 
    .. code-block:: v

@@ -8239,13 +8239,22 @@ The pattern must match the whole text, and ``%`` and ``_`` take the place of
 REGEXREPLACE
 ^^^^^^^^^^^^
 
-❌ vsql has no equivalent yet.
-
-.. code-block:: text
-
-  =REGEXREPLACE(text, pattern, replacement, [occurrence], [case_sensitivity])
+🔧 vsql has no ``REGEXREPLACE`` function, but an expression does the same thing.
 
 Replaces the parts of text that match a regular expression.
+
+.. code-block:: sql
+
+  -- =REGEXREPLACE(text, pattern, replacement, [occurrence], [case_sensitivity])
+  VALUES TRANSLATE_REGEX(/*pattern*/ IN /*text*/ WITH /*replacement*/);
+  -- =REGEXREPLACE("abc 123 45", "[0-9]+", "#")
+  VALUES TRANSLATE_REGEX('[0-9]+' IN 'abc 123 45' WITH '#');
+  -- COL1: abc # #
+
+``OCCURRENCE n`` replaces only the nth match, and ``FLAG 'i'`` is
+case-insensitive. ``$1`` in the replacement is a capture group. vsql uses
+XQuery regular expressions, which are mostly the same as the PCRE of a
+spreadsheet for simple patterns.
 
 REGEXTEST
 ^^^^^^^^^
@@ -8418,8 +8427,10 @@ Replaces occurrences of some text with other text.
   VALUES REPLACE('Apple', 'p', 'b');
   -- COL1: Abble
 
-There's no equivalent of ``instance_num`` to replace only one occurrence, other
-than ``TRANSLATE_REGEX`` (F845), which vsql doesn't support yet.
+To replace only one occurrence (``instance_num``), use ``TRANSLATE_REGEX`` with
+``FLAG 'q'``, so the text isn't a pattern:
+``TRANSLATE_REGEX('p' FLAG 'q' IN 'Apple' WITH 'b' OCCURRENCE 2)`` is
+``Apble``.
 
 T
 ^

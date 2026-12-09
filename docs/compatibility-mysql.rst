@@ -1987,13 +1987,20 @@ always case sensitive.
 REGEXP_REPLACE
 ^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  REGEXP_REPLACE(expr, pat, repl[, pos[, occurrence[, match_type]]])
-
 Replaces the matches of a regular expression in a string.
 
-No equivalent.
+.. code-block:: sql
+
+  -- REGEXP_REPLACE(expr, pat, repl[, pos[, occurrence[, match_type]]])
+  VALUES TRANSLATE_REGEX(/*pat*/ FLAG /*match_type*/ IN /*expr*/ WITH /*repl*/ FROM /*pos*/ OCCURRENCE /*occurrence*/);
+  -- REGEXP_REPLACE('a b c', 'b', 'X')
+  VALUES TRANSLATE_REGEX('b' IN 'a b c' WITH 'X');
+  -- COL1: a X c
+
+vsql uses XQuery regular expressions rather than ICU, which are mostly the same
+for simple patterns. An occurrence of 0 in MySQL replaces each match, which is
+no ``OCCURRENCE`` (or ``OCCURRENCE ALL``) in vsql. Both use ``$1`` for a
+capture group. vsql is case-sensitive unless the flags have ``i``.
 
 REGEXP_SUBSTR
 ^^^^^^^^^^^^^

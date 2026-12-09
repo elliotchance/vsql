@@ -2979,6 +2979,39 @@ the result is ``NULL``.
 yet. They're told apart by the comma."
 	},
 	FunctionDoc{
+		name:              'TRANSLATE_REGEX'
+		category:          'String'
+		short_description: 'Replace the matches of a regular expression'
+		long_description:  "Returns ``STRING`` with each match of ``PATTERN`` replaced by ``REPLACEMENT``
+(``''`` when it's not given, which removes the matches). ``PATTERN`` and ``FLAGS``
+are the same as `OCCURRENCES_REGEX`_, and the matches don't overlap. With
+``OCCURRENCE``, only the match with that number (from 1) is replaced, and
+``OCCURRENCE ALL`` is the same as no ``OCCURRENCE``. The matches start at or
+after ``START`` (1 when it's not given), counted in characters, or in bytes of
+the UTF-8 with ``USING OCTETS``. The characters before ``START`` don't change.
+
+In ``REPLACEMENT``, ``$N`` is the capture group N, ``$0`` is the whole match,
+``\\$`` is a ``$`` and ``\\\\`` is a ``\\``. A group that isn't in the match
+is an empty string. A digit after the first one is part of ``N`` only if there
+are that many groups. With the ``q`` flag, ``REPLACEMENT`` is only text. Any
+other ``\\`` or ``$`` is an error (``2201V``).
+
+The result is ``STRING`` when there's no match to replace, such as when
+``OCCURRENCE`` is less than 1 or more than the number of matches. It's ``NULL``
+when ``START`` is before the first or after the last character, or if any of
+the arguments is ``NULL``.
+
+A match can't be empty, and ``PATTERN`` can't match an empty string (as in
+XQuery's ``fn:replace``). Both are an error (``2201U``) if there's a match to
+replace. Thus, use ``a+`` instead of ``a*``.
+
+Without ``REPLACEMENT`` (or with ``''``), the result is a ``CHARACTER VARYING``
+with the maximum length of ``STRING``. Otherwise, it has no maximum length,
+because it can be longer than ``STRING``. A ``CHARACTER LARGE OBJECT`` gives a
+``CHARACTER LARGE OBJECT``. A pattern that isn't an XQuery regular expression
+is an error (``2201S``), and so is an invalid flag (``2201T``)."
+	},
+	FunctionDoc{
 		name:              'TRIM'
 		category:          'String'
 		short_description: 'Remove a character from the ends of a string'

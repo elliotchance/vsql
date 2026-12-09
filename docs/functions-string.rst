@@ -843,11 +843,9 @@ longer than ``STRING``.
 
 **Compatibility**
 
-- **SQL standard:** not standard. The standard way is ``TRANSLATE_REGEX``
-  (F845), which vsql doesn't support yet (see
-  `#1471 <https://github.com/elliotchance/vsql/issues/1471>`_). Its search is a
-  regular expression, so any special characters in ``FROM`` (such as ``.`` or
-  ``*``) have to be escaped.
+- **SQL standard:** not standard. The standard way is `TRANSLATE_REGEX`_
+  (F845). Its search is a regular expression, so any special characters in
+  ``FROM`` (such as ``.`` or ``*``) have to be escaped, or use the ``q`` flag.
 - **Other databases:** ``REPLACE`` in all of them. SQL Server's matching
   follows the collation, so it's usually case-insensitive. In Oracle a ``NULL``
   (or empty) ``FROM`` or ``TO`` isn't ``NULL``, it's treated like an empty
@@ -1032,9 +1030,8 @@ doesn't split the string, so it's the only field. The result is a
 
 **Compatibility**
 
-- **SQL standard:** not standard. The standard way is ``SUBSTRING_REGEX`` with
-  ``OCCURRENCE`` (F844), which vsql doesn't support yet (see
-  `#1185 <https://github.com/elliotchance/vsql/issues/1185>`_).
+- **SQL standard:** not standard. The standard way is `SUBSTRING_REGEX`_ with
+  ``OCCURRENCE`` (F844).
 - **Other databases:**
 
   - PostgreSQL: ``SPLIT_PART``.
@@ -1324,6 +1321,83 @@ yet. They're told apart by the comma.
   - SQL Server: ``TRANSLATE``, but ``FROM`` and ``TO`` must have the same
     length, otherwise it's an error.
   - MySQL and SQLite: no equivalent, nested ``REPLACE`` calls can be used.
+
+TRANSLATE_REGEX
+^^^^^^^^^^^^^^^
+
+.. code-block:: text
+
+   TRANSLATE_REGEX(PATTERN [ FLAG FLAGS ] IN STRING [ WITH REPLACEMENT ]
+     [ FROM START ] [ USING { CHARACTERS | OCTETS } ]
+     [ OCCURRENCE { OCCURRENCE | ALL } ])
+
+.. code-block:: sql
+
+   TRANSLATE_REGEX(CHARACTER VARYING IN CHARACTER VARYING) CHARACTER VARYING
+   TRANSLATE_REGEX(CHARACTER VARYING IN CHARACTER LARGE OBJECT) CHARACTER LARGE OBJECT
+
+Returns ``STRING`` with each match of ``PATTERN`` replaced by ``REPLACEMENT``
+(``''`` when it's not given, which removes the matches). ``PATTERN`` and ``FLAGS``
+are the same as `OCCURRENCES_REGEX`_, and the matches don't overlap. With
+``OCCURRENCE``, only the match with that number (from 1) is replaced, and
+``OCCURRENCE ALL`` is the same as no ``OCCURRENCE``. The matches start at or
+after ``START`` (1 when it's not given), counted in characters, or in bytes of
+the UTF-8 with ``USING OCTETS``. The characters before ``START`` don't change.
+
+In ``REPLACEMENT``, ``$N`` is the capture group N, ``$0`` is the whole match,
+``\$`` is a ``$`` and ``\\`` is a ``\``. A group that isn't in the match
+is an empty string. A digit after the first one is part of ``N`` only if there
+are that many groups. With the ``q`` flag, ``REPLACEMENT`` is only text. Any
+other ``\`` or ``$`` is an error (``2201V``).
+
+The result is ``STRING`` when there's no match to replace, such as when
+``OCCURRENCE`` is less than 1 or more than the number of matches. It's ``NULL``
+when ``START`` is before the first or after the last character, or if any of
+the arguments is ``NULL``.
+
+A match can't be empty, and ``PATTERN`` can't match an empty string (as in
+XQuery's ``fn:replace``). Both are an error (``2201U``) if there's a match to
+replace. Thus, use ``a+`` instead of ``a*``.
+
+Without ``REPLACEMENT`` (or with ``''``), the result is a ``CHARACTER VARYING``
+with the maximum length of ``STRING``. Otherwise, it has no maximum length,
+because it can be longer than ``STRING``. A ``CHARACTER LARGE OBJECT`` gives a
+``CHARACTER LARGE OBJECT``. A pattern that isn't an XQuery regular expression
+is an error (``2201S``), and so is an invalid flag (``2201T``).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES TRANSLATE_REGEX('[0-9]+' IN 'abc 123 45' WITH '#');
+  -- COL1: abc # #
+
+  VALUES TRANSLATE_REGEX('a' IN 'banana' WITH 'A' OCCURRENCE 2);
+  -- COL1: banAna
+
+  VALUES TRANSLATE_REGEX('(\w+)@(\w+)' IN 'bob@example' WITH '$2 at $1');
+  -- COL1: example at bob
+
+  VALUES TRANSLATE_REGEX('\s+' IN 'a  b   c');
+  -- COL1: abc
+
+**Compatibility**
+
+- **SQL standard:** Feature F845 (TRANSLATE_REGEX). ``USING`` is F846 (Octet
+  support in regular expression operators), and a ``PATTERN``, ``FLAGS`` or
+  ``REPLACEMENT`` that isn't a literal or a parameter is F847 (Nonconstant
+  regular expressions).
+- **Other databases:** they use other kinds of regular expressions (POSIX or
+  PCRE), which are mostly the same for simple patterns, but have other flags.
+  Most of them use ``\1`` for a group, not ``$1``.
+
+  - PostgreSQL: ``REGEXP_REPLACE(string, pattern, replacement, start, N,
+    flags)``, which replaces only the first match without the ``g`` flag.
+  - Oracle: ``REGEXP_REPLACE(string, pattern, replacement, start,
+    occurrence, flags)``, where an occurrence of 0 replaces each match.
+  - MySQL: ``REGEXP_REPLACE(string, pattern, replacement, start, occurrence,
+    match_type)``, which uses ``$1`` like vsql.
+  - SQLite and SQL Server: no equivalent.
 
 TRIM
 ^^^^

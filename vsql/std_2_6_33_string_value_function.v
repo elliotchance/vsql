@@ -1132,7 +1132,8 @@ fn register_string_value_funcs(mut conn Connection) ! {
 // value function>.
 fn is_string_value_function(token int) bool {
 	return token in [token_substring, token_upper, token_lower, token_overlay, token_trim, token_btrim,
-		token_ltrim, token_rtrim, token_lpad, token_rpad, token_translate, token_substring_regex]
+		token_ltrim, token_rtrim, token_lpad, token_rpad, token_translate, token_substring_regex,
+		token_translate_regex]
 }
 
 // substring_arguments are the start position, the optional string length and
@@ -1214,6 +1215,11 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 		token_substring_regex {
 			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 12, 13 and 16
 			p.flag('F844')
+			return CharacterValueFunction(p.regex_function(name)!)
+		}
+		token_translate_regex {
+			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 14
+			p.flag('F845')
 			return CharacterValueFunction(p.regex_function(name)!)
 		}
 		token_btrim, token_ltrim, token_rtrim {
@@ -1325,4 +1331,38 @@ fn eval_substring_regex(mut conn Connection, e &BoundExpr, data Row, params map[
 	}
 
 	return new_varchar_value(o.chars[start..end].string()).with_type(d.typ)
+}
+
+// TRANSLATE_REGEX(pattern IN subject WITH replacement) CHARACTER VARYING is
+// the subject with matches replaced, from the start position. It replaces each
+// match, or only the match number OCCURRENCE (from 1). It is the subject if
+// there is no such match. It is NULL if the start position is not in the
+// subject.
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 9
+fn eval_translate_regex(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as RegexData)
+	null := new_null_value(.is_varchar).with_type(d.typ)
+	occurrence := e.args[4].eval(mut conn, data, params)!
+	replacement := e.args[5].eval(mut conn, data, params)!
+	o := d.operands(mut conn, e, data, params)!
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 9.b.i, 9.b.ii, 9.b.iii and 9.b.iv.2.A.I
+	if o.is_null || replacement.is_null || (!d.all && occurrence.is_null) || o.out_of_range {
+		return null
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 9.b.iv.1
+	mut matches := o.regex.match_vectors(o.chars, o.start)
+	if !d.all {
+		// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 9.b.iv.2.A.II
+		occ := substring_position(d.name, 'regex occurrence', occurrence)!
+		if occ < 1 || occ > matches.len {
+			return new_varchar_value(o.chars.string()).with_type(d.typ)
+		}
+		matches = [matches[occ - 1]]
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 9.b.iv.2.A.III and 9.b.iv.2.B
+	return new_varchar_value(o.regex.replace(o.chars, matches, replacement.string_value())!.string()).with_type(d.typ)
 }

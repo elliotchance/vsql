@@ -2,9 +2,10 @@
 // WRITE=1). Do not change it by hand.
 module vsql
 
-// cost_weights are the weights of the work of a step, for ACTUAL_COST (see
+// default_cost_weights are the weights of the work of a step that a new
+// catalog starts with, and that SET COSTS ... TO DEFAULT puts back (see
 // CostWeights). A row read is 1, which took 152.6 nanoseconds.
-const cost_weights = CostWeights{
+const default_cost_weights = CostWeights{
 	rows:             0.200352
 	loops:            0.000000
 	rows_read:        1.000000

@@ -1,5 +1,7 @@
 module vsql
 
+import time
+
 // The VSQL schema has the objects of vsql that are not in the SQL standard.
 // Like the INFORMATION_SCHEMA, it is in each catalog, and it is always there.
 // You cannot create, drop or change it, and it is not in the file. _SYSTEM
@@ -109,6 +111,11 @@ fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 //   that reads it, with what happened when they ran (see LastExplain).
 // - FUNCTIONS and FUNCTION_PARAMETERS have every function (see
 //   register_functions_views).
+// - COSTS has the weights of the costs of the catalog (see v018_set_costs.v).
+//   It is the only view that is different in each catalog. ACTUAL_COST of
+//   LAST_EXPLAIN also uses the weights of the catalog of the view.
+// - LAST_CALIBRATION has the steps of the last calibration of the connection
+//   (see CostCalibration.rows).
 //
 // The vacuum views are only in memory, and they are removed when the connection closes.
 // Each view is the same in all catalogs, because a VACUUM can be of more than
@@ -186,12 +193,54 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		ERROR_CODE ${information_schema_character_data},
 		ERROR_MESSAGE ${information_schema_character_data}
 	)', vsql_last_explain, fn (mut t VirtualTable) ! {
-		if last := t.conn.shown_explain {
+		if shown := t.conn.shown_explain {
+			last := LastExplain{
+				...shown
+				weights: t.conn.catalog_for(t.create_table_stmt.table_name).storage.cost_weights()!.weights()
+			}
 			for row in last.plan.explain_rows(last) {
 				t.next_values(explain_columns.map(row.get(it.name.sub_entity_name) or {
 					new_null_value(it.typ.typ)
 				}))
 			}
+		}
+		t.done()
+	})!
+
+	register_vsql_view(mut catalog, 'CREATE TABLE COSTS (
+		NAME ${information_schema_sql_identifier} NOT NULL,
+		WEIGHT DOUBLE PRECISION NOT NULL,
+		DEFAULT_WEIGHT DOUBLE PRECISION NOT NULL,
+		SOURCE ${information_schema_character_data} NOT NULL,
+		CHANGED_AT TIMESTAMP(6) WITH TIME ZONE
+	)', vsql_costs_view, fn (mut t VirtualTable) ! {
+		costs := t.conn.catalog_for(t.create_table_stmt.table_name).storage.cost_weights()!
+		defaults := default_cost_weights.values()
+		for i, weight in costs.weights {
+			changed_at := if weight.changed_at == 0 {
+				new_null_value(.is_timestamp_with_time_zone)
+			} else {
+				new_timestamp_value(timestamp_with_time_zone_str(time.unix_microsecond(weight.changed_at / 1_000_000,
+					int(weight.changed_at % 1_000_000)), 0, 6))!
+			}
+			t.next_values([new_varchar_value(weight.name), new_double_precision_value(weight.weight),
+				new_double_precision_value(defaults[i]), new_varchar_value(weight.source.str()),
+				changed_at])
+		}
+		t.done()
+	})!
+
+	register_vsql_view(mut catalog, 'CREATE TABLE LAST_CALIBRATION (
+		QUERY ${information_schema_character_data} NOT NULL,
+		TABLE_ROWS BIGINT NOT NULL,
+		STEP INTEGER NOT NULL,
+		OPERATOR ${information_schema_character_data} NOT NULL,
+		ACTUAL_TIME DOUBLE PRECISION NOT NULL,
+		ACTUAL_COST DOUBLE PRECISION NOT NULL,
+		PREDICTED_TIME DOUBLE PRECISION NOT NULL
+	)', vsql_last_calibration, fn (mut t VirtualTable) ! {
+		for row in t.conn.last_calibration {
+			t.next_values(row)
 		}
 		t.done()
 	})!

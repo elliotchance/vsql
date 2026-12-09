@@ -252,6 +252,10 @@ mut:
 	// last_vacuum_analyze are the rows of VSQL.LAST_VACUUM_ANALYZE, from the
 	// last VACUUM ANALYZE of this connection (see VacuumStatement.analyze).
 	last_vacuum_analyze [][]Value
+	// last_calibration are the rows of VSQL.LAST_CALIBRATION, from the last
+	// SET COSTS ... TO CALIBRATED of this connection (see
+	// CostCalibration.rows).
+	last_calibration [][]Value
 	// last_explain is the plan of the last statement that planned a query (or
 	// of the last EXPLAIN statement or EXPLAIN() call), see set_last_explain.
 	// Each statement clears it when it starts, and moves it to shown_explain,
@@ -419,7 +423,7 @@ fn create_database(path string, catalog_name string, options ConnectionOptions, 
 	mut conn := open_connection(path, catalog_name, options, session)!
 
 	// The file is kept, but the connection must release its session lock.
-	conn.create_public_schema('public') or {
+	conn.init_catalog(catalog_name) or {
 		conn.close()
 		return err
 	}
@@ -430,30 +434,40 @@ fn create_database(path string, catalog_name string, options ConnectionOptions, 
 	return conn
 }
 
-// create_public_schema creates the PUBLIC schema of a new catalog. This is a
-// step of the open operation, not a statement of the connection. Thus, it is
+// init_catalog creates the PUBLIC schema of a new catalog, and stores its
+// default weights of costs (see v018_set_costs.v). This is a step of the open
+// operation, not statements of the connection. Thus, it is
 // always READ WRITE, also when the next SQL-transaction is READ ONLY (for
 // example, READ UNCOMMITTED). The characteristics of a SET TRANSACTION stay for
 // the next statement. In an active SQL-transaction, the statement does not
 // start an SQL-transaction, and vsql does not use these characteristics.
 // The characteristics of the current SQL-transaction (such as the isolation
 // level that transaction_isolation_level returns) also stay the same.
-fn (mut conn Connection) create_public_schema(schema_name string) ! {
+//
+// Each statement is on the catalog, which is the current catalog while they
+// run. The current catalog is then the same as before.
+fn (mut conn Connection) init_catalog(catalog_name string) ! {
+	current_catalog := conn.current_catalog
 	next := conn.next_transaction
 	read_only := conn.read_only
 	isolation_level := conn.isolation_level
 	condition_area_limit := conn.condition_area_limit
-	conn.next_transaction = TransactionCharacteristics{
-		isolation_level: .serializable
-	}
 	defer {
+		conn.current_catalog = current_catalog
 		conn.next_transaction = next
 		conn.read_only = read_only
 		conn.isolation_level = isolation_level
 		conn.condition_area_limit = condition_area_limit
 	}
 
-	conn.query('CREATE SCHEMA ${schema_name}')!
+	conn.current_catalog = catalog_name
+	for sql in ['CREATE SCHEMA PUBLIC', 'SET COSTS ALL TO DEFAULT'] {
+		// Each statement uses these characteristics, not the enduring ones.
+		conn.next_transaction = TransactionCharacteristics{
+			isolation_level: .serializable
+		}
+		conn.query(sql)!
+	}
 }
 
 // session_path is the file that each connection to the database at path has
@@ -711,12 +725,9 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 	}
 	conn.catalogs[catalog_name] = catalog
 
-	// A new catalog in memory needs its PUBLIC schema. The schema name has the
-	// catalog, so the current catalog does not change. The catalog name is a
-	// delimited identifier, because it is the exact name, which can be lower
-	// case.
+	// A new catalog in memory needs its PUBLIC schema and its weights.
 	if path == ':memory:' {
-		conn.create_public_schema('"${catalog_name.replace('"', '""')}".public')!
+		conn.init_catalog(catalog_name)!
 	}
 
 	// The catalog joins the SQL-transaction, but this does not change

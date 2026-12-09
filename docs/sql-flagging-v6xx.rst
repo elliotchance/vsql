@@ -47,6 +47,15 @@ statement changes it, such as a ``VACUUM`` that changes ``VSQL.LAST_VACUUM``.
    * - ``V603-01``
      - ``VSQL.LAST_EXPLAIN``.
 
+   * - ``V604``
+     - The views of the costs in the ``VSQL`` schema (see :doc:`set-costs`).
+
+   * - ``V604-01``
+     - ``VSQL.COSTS``.
+
+   * - ``V604-02``
+     - ``VSQL.LAST_CALIBRATION``.
+
 V601: Functions
 ---------------
 
@@ -120,3 +129,27 @@ happened when each step ran (see :ref:`explain:After a Statement Runs`). The
    .. code-block:: sql
 
       SELECT step, description, actual_rows FROM vsql.last_explain;
+
+V604: Costs
+-----------
+
+The views of the weights of the costs of the catalog, and of the last
+calibration (see :doc:`set-costs`). ``SET COSTS`` is flagged with V018, and
+``SHOW COSTS`` with V019 (see :doc:`sql-flagging-v0xx`).
+
+**Conformance Rules**
+
+1. Without Feature V604-01, "``VSQL.COSTS``", conforming SQL language shall not
+   contain a ``<table reference>`` that references the view ``VSQL.COSTS``.
+
+   .. code-block:: sql
+
+      SELECT name, weight FROM vsql.costs;
+
+2. Without Feature V604-02, "``VSQL.LAST_CALIBRATION``", conforming SQL
+   language shall not contain a ``<table reference>`` that references the view
+   ``VSQL.LAST_CALIBRATION``.
+
+   .. code-block:: sql
+
+      SELECT * FROM vsql.last_calibration;

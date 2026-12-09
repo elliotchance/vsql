@@ -351,7 +351,8 @@ a step do more work shows in them:
   that sorts (``SORT`` and ``HASH_AGGREGATE``) also has the cost of about n ×
   log2(n) comparisons of its n rows. The weight of a row that's read is 1. The
   other weights are relative to it, so the cost is about the same on each
-  computer. Use it to find the steps that do the most work.
+  computer. Use it to find the steps that do the most work. The weights are
+  kept in the catalog, and ``SET COSTS`` changes them (see :doc:`set-costs`).
 
 They're ``NULL`` for a step that didn't run, such as a step after one that
 failed, or the other side of a join that found its rows with a key.

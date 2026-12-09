@@ -327,6 +327,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		InsertStatement { 'INSERT' }
 		SchemaDefinition { 'CREATE SCHEMA' }
 		SequenceGeneratorDefinition { 'CREATE SEQUENCE' }
+		SetCostsStatement { 'SET COSTS' }
 		TableDefinition { 'CREATE TABLE' }
 		UpdateStatementPositioned, UpdateStatementSearched { 'UPDATE' }
 		VacuumStatement { 'VACUUM' }

@@ -173,6 +173,18 @@ A statement that isn't in the standard, such as ``EXPLAIN``. See
    * - ``V015-01``
      - ``SHOW EXPLAIN`` (see :doc:`show-explain`).
 
+   * - ``V018``
+     - ``SET COSTS``.
+
+   * - ``V018-01``
+     - ``SET COSTS`` (see :doc:`set-costs`).
+
+   * - ``V019``
+     - ``SHOW COSTS``.
+
+   * - ``V019-01``
+     - ``SHOW COSTS`` (see :doc:`show-costs`).
+
 V001: EXPLAIN
 -------------
 
@@ -631,3 +643,36 @@ what happened when each step ran (see :doc:`show-explain`). It reads
       SHOW EXPLAIN;
 
    ``VSQL.LAST_EXPLAIN`` (V603-01) has the same steps.
+
+V018: SET COSTS
+---------------
+
+``SET COSTS`` changes the weights of the costs of the current catalog (see
+:doc:`set-costs`).
+
+**Conformance Rules**
+
+1. Without Feature V018-01, "``SET COSTS``", conforming SQL language shall not
+   contain ``SET COSTS``.
+
+   .. code-block:: sql
+
+      SET COSTS PAGE_READ TO 25;
+
+V019: SHOW COSTS
+----------------
+
+``SHOW COSTS`` returns the weights of the costs of the current catalog (see
+:doc:`show-costs`). It reads ``VSQL.COSTS``, but it's flagged only with
+V019.
+
+**Conformance Rules**
+
+1. Without Feature V019-01, "``SHOW COSTS``", conforming SQL language shall not
+   contain ``SHOW COSTS``.
+
+   .. code-block:: sql
+
+      SHOW COSTS;
+
+   ``VSQL.COSTS`` (V604-01) has the same weights.

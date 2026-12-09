@@ -12,6 +12,11 @@ module vsql
 // fails as follows:
 //
 // - accept: the server does not accept a client (see Server.accept).
+// - calibration_size: SET COSTS ... TO CALIBRATED makes small tables and runs
+//   each query once, so that it is fast enough for a test (see
+//   calibrate_costs). This fault does not cause an error.
+// - calibration_time: SET COSTS ... TO CALIBRATED finds no step that took
+//   long enough to time.
 // - checkpoint: vsql does not copy a committed statement from the write-ahead
 //   log into the database file. This includes a statement that vsql recovers.
 // - constraint_index: a new table does not get the indexes of its constraints,
@@ -52,11 +57,11 @@ module vsql
 // - wal_write: vsql does not write a statement to the write-ahead log, before
 //   the commit.
 // - write_version: the file needs a newer version of vsql to change it.
-const fault_names = ['accept', 'checkpoint', 'constraint_index', 'create_file', 'empty_leaf',
-	'isolation_end', 'isolation_lock', 'isolation_start', 'lazy_schema', 'lock', 'lock_shared',
-	'open', 'read_header', 'read_page', 'recover', 'remove_log', 'session_shared', 'wal_bad_header',
-	'wal_bad_magic', 'wal_corrupt_frame', 'wal_torn_frame', 'wal_unknown_frame', 'wal_write',
-	'write_version']
+const fault_names = ['accept', 'calibration_size', 'calibration_time', 'checkpoint', 'constraint_index',
+	'create_file', 'empty_leaf', 'isolation_end', 'isolation_lock', 'isolation_start', 'lazy_schema',
+	'lock', 'lock_shared', 'open', 'read_header', 'read_page', 'recover', 'remove_log', 'session_shared',
+	'wal_bad_header', 'wal_bad_magic', 'wal_corrupt_frame', 'wal_torn_frame', 'wal_unknown_frame',
+	'wal_write', 'write_version']
 
 struct FaultPoints {
 mut:

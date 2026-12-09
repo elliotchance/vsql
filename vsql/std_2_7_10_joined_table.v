@@ -225,9 +225,9 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 	mut use_lookup := o.lookup != none
 	if mut scan := o.scan_plan {
 		if use_lookup && o.scan_hash_keys.len > 0 && outer_rows.len >= join_scan_threshold {
-			scan.row_limit = outer_rows.len
+			scan.set_row_limit(outer_rows.len)
 			scanned := scan.execute([]Row{})!
-			scan.row_limit = 0
+			scan.set_row_limit(0)
 			if scanned.len < outer_rows.len {
 				all_inner_rows = unsafe { scanned }
 				hash_keys = unsafe { o.scan_hash_keys }

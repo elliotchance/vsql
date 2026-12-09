@@ -377,15 +377,27 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 			}
 			inner_plan.operations[0] = l.operation
 		} else {
+			// The TableOperation gets its rows from its own subplans, which
+			// are the subplans of inner_plan. The lookup replaces the table
+			// there (below). Thus, the TableOperation of scan_plan needs its
+			// own subplans, or it would read the table with the lookup
+			// (without a row, so it would read all of the rows).
+			first := inner_plan.operations[0]
 			if l.operation.index == none && inner_plan.operations.len == 1
-				&& inner_plan.subplans.len == 1 {
+				&& inner_plan.subplans.len == 1 && first is TableOperation {
 				if table_plan := inner_plan.subplans[l.table.name.id()] {
+					subplans := {
+						l.table.name.id(): table_plan
+					}
 					scan_plan = &Plan{
-						operations: inner_plan.operations.clone()
+						operations: [
+							PlanOperation(TableOperation{
+								...first as TableOperation
+								subplans: subplans
+							}),
+						]
 						params:     inner_plan.params
-						subplans:   {
-							l.table.name.id(): table_plan
-						}
+						subplans:   subplans
 					}
 				}
 			}
@@ -1615,6 +1627,21 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 	}
 
 	return rows
+}
+
+// set_row_limit sets row_limit (0 for all of the rows). A plan that only
+// reads a subplan (such as a table with a correlation name, "t AS x") gets
+// its rows from the subplan, which reads the table. Thus, the subplan gets
+// the same row_limit, so that it also stops reading the table.
+fn (mut o Plan) set_row_limit(row_limit int) {
+	o.row_limit = row_limit
+	if o.operations.len == 1 {
+		first := o.operations[0]
+		if first is TableOperation && first.table_is_subplan {
+			mut subplan := first.subplans[first.table_name.id()] or { return }
+			subplan.set_row_limit(row_limit)
+		}
+	}
 }
 
 // streamed_end is the position of the first operation after the first one that

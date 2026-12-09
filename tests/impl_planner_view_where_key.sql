@@ -101,3 +101,36 @@ INSERT INTO item_checked (id, name) VALUES (11, 'c');
 -- # Two columns of a derived table with the same name can't be used.
 SELECT * FROM (SELECT name, name FROM items) AS d WHERE name = 'a';
 -- error 42702: ambiguous column: NAME
+
+-- # An IN subquery is also applied in the query of the view. Its names are the
+-- # same tables in the view, unless the view is in a different schema, or has
+-- # a WITH clause.
+CREATE SCHEMA other;
+CREATE TABLE other.notes (item_id INTEGER NOT NULL);
+INSERT INTO other.notes (item_id) VALUES (2);
+CREATE VIEW other.item_view AS SELECT id AS item_id, name AS item_name FROM public.items;
+CREATE VIEW item_with AS WITH notes AS (SELECT 4 AS item_id FROM items) SELECT id AS item_id, name AS item_name FROM items;
+SELECT * FROM item_view WHERE item_id IN (SELECT item_id FROM notes);
+SELECT * FROM item_view WHERE item_id NOT IN (SELECT item_id FROM notes WHERE item_id > 1);
+SELECT * FROM item_view WHERE item_id IN (SELECT n.item_id FROM notes AS n WHERE n.body = 'y' OR item_name = 'a');
+SELECT * FROM other.item_view WHERE item_id IN (SELECT item_id FROM notes);
+SELECT * FROM item_with WHERE item_id IN (SELECT item_id FROM notes);
+SELECT * FROM (SELECT id, name FROM items) AS d WHERE id IN (SELECT item_id FROM notes);
+-- msg: CREATE SCHEMA 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: CREATE VIEW 1
+-- msg: CREATE VIEW 1
+-- ITEM_ID: 1 ITEM_NAME: a ITEM_NOTE_COUNT: 1
+-- ITEM_ID: 3 ITEM_NAME: NULL ITEM_NOTE_COUNT: 2
+-- ITEM_ID: 1 ITEM_NAME: a ITEM_NOTE_COUNT: 1
+-- ITEM_ID: 2 ITEM_NAME: b ITEM_NOTE_COUNT: 0
+-- ITEM_ID: 4 ITEM_NAME: a ITEM_NOTE_COUNT: 0
+-- ITEM_ID: 1 ITEM_NAME: a ITEM_NOTE_COUNT: 1
+-- ITEM_ID: 3 ITEM_NAME: NULL ITEM_NOTE_COUNT: 2
+-- ITEM_ID: 1 ITEM_NAME: a
+-- ITEM_ID: 3 ITEM_NAME: NULL
+-- ITEM_ID: 1 ITEM_NAME: a
+-- ITEM_ID: 3 ITEM_NAME: NULL
+-- ID: 1 NAME: a
+-- ID: 3 NAME: NULL

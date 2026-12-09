@@ -350,10 +350,11 @@ EXPLAIN SELECT * FROM item_view WHERE item_name SIMILAR TO item_name;
 EXPLAIN SELECT * FROM item_view WHERE item_id IN (SELECT item_id FROM notes);
 -- STEP: 1 DESCRIPTION: Read all of ITEMS
 -- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
--- STEP: 3 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 2
--- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_VIEW
--- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ITEM_ID IN (SELECT ITEM_ID FROM NOTES)
--- STEP: 6 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 5
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where I.ID IN (SELECT ITEM_ID FROM NOTES)
+-- STEP: 4 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 3
+-- STEP: 5 DESCRIPTION: Use the rows of step 4 as ITEM_VIEW
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where ITEM_ID IN (SELECT ITEM_ID FROM NOTES)
+-- STEP: 7 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 6
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM item_upper WHERE upper_name IN ('A', 'B');
@@ -438,3 +439,33 @@ EXPLAIN SELECT * FROM item_union WHERE id = 3;
 -- STEP: 6 DESCRIPTION: Use the rows of step 5 as ITEM_UNION
 -- STEP: 7 DESCRIPTION: Keep the rows of step 6 where ID = 3
 -- STEP: 8 DESCRIPTION: Calculate ID from step 7
+
+-- # An IN subquery without an outer reference is also applied in the query of
+-- # a view or derived table. A subquery with an outer reference is not.
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_id IN (SELECT n.item_id FROM notes AS n WHERE n.body = item_name);
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_VIEW
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ITEM_ID IN (SELECT N.ITEM_ID FROM NOTES AS N WHERE N.BODY = ITEM_NAME)
+-- STEP: 6 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 5
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM (SELECT id, name FROM items) AS d WHERE id IN (SELECT item_id FROM notes);
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID IN (SELECT ITEM_ID FROM NOTES)
+-- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as D
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ID IN (SELECT ITEM_ID FROM NOTES)
+-- STEP: 6 DESCRIPTION: Calculate ID, NAME from step 5
+
+-- # It is not applied in a query with a WITH clause, because a name in the
+-- # subquery can then be a WITH query.
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM (WITH notes AS (SELECT id AS item_id FROM items) SELECT id, name FROM items) AS d WHERE id IN (SELECT item_id FROM notes);
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as D
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where ID IN (SELECT ITEM_ID FROM NOTES)
+-- STEP: 5 DESCRIPTION: Calculate ID, NAME from step 4

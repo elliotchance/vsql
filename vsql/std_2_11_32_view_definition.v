@@ -363,8 +363,10 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 	// pushed_down_query. vsql already planned the query one time, so it keeps
 	// the warnings and recursive_reads from that time.
 	if filter {
-		if pushed, all_pushed := pushed_down_query(query, subplan, body, table, params, mut
-			conn)
+		same_names := name.catalog_name == conn.current_catalog
+			&& name.schema_name == conn.current_schema
+		if pushed, all_pushed := pushed_down_query(query, subplan, body, table, same_names,
+			params, mut conn)
 		{
 			warnings := conn.warnings.clone()
 			warning_count := conn.warning_count

@@ -989,7 +989,7 @@ Optional Features
    * - ✅ **F843**
      - **POSITION_REGEX function**
 
-   * - ❌ **F844**
+   * - ✅ **F844**
      - **SUBSTRING_REGEX**
 
    * - ❌ **F845**

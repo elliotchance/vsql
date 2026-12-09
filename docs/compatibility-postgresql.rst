@@ -1868,13 +1868,15 @@ No equivalent.
 regexp_substr
 ^^^^^^^^^^^^^
 
-.. code-block:: text
+Returns the substring of the Nth match of a regular expression in a string.
 
-  regexp_substr(string text, pattern text [, start integer [, N integer [, flags text [, subexpr integer]]]]) → text
+.. code-block:: sql
 
-Returns the substring of the Nth match of a POSIX regular expression in a string.
-
-No equivalent.
+  -- regexp_substr(string text, pattern text [, start integer [, N integer [, flags text [, subexpr integer]]]]) → text
+  VALUES SUBSTRING_REGEX(/*pattern*/ FLAG /*flags*/ IN /*string*/ FROM /*start*/ OCCURRENCE /*N*/ GROUP /*subexpr*/);
+  -- regexp_substr('ABCDEF', 'c(.)(..)', 1, 1, 'i', 2)
+  VALUES SUBSTRING_REGEX('c(.)(..)' FLAG 'i' IN 'ABCDEF' FROM 1 OCCURRENCE 1 GROUP 2);
+  -- COL1: EF
 
 Data Type Formatting Functions
 ------------------------------

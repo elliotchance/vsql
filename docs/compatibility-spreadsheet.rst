@@ -8201,13 +8201,22 @@ spreadsheet gives ``2Nd``.
 REGEXEXTRACT
 ^^^^^^^^^^^^
 
-❌ vsql has no equivalent yet.
-
-.. code-block:: text
-
-  =REGEXEXTRACT(text, pattern, [return_mode], [case_sensitivity])
+🔧 vsql has no ``REGEXEXTRACT`` function, but an expression does the same thing.
 
 Returns the part of text that matches a regular expression.
+
+.. code-block:: sql
+
+  -- =REGEXEXTRACT(text, pattern, [return_mode], [case_sensitivity])
+  VALUES SUBSTRING_REGEX(/*pattern*/ IN /*text*/);
+  -- =REGEXEXTRACT("abc 123 45", "[0-9]+")
+  VALUES SUBSTRING_REGEX('[0-9]+' IN 'abc 123 45');
+  -- COL1: 123
+
+``OCCURRENCE n`` returns the nth match and ``GROUP n`` a capture group of it,
+in place of the ``return_mode``, and ``FLAG 'i'`` is case-insensitive. vsql
+uses XQuery regular expressions, which are mostly the same as the PCRE of a
+spreadsheet for simple patterns.
 
 REGEXMATCH
 ^^^^^^^^^^

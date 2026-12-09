@@ -1371,19 +1371,19 @@
 6.33/SR/7.b.i            implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_regular_expression_substring.sql
 6.33/SR/7.b.ii           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_clob_functions.sql
 6.33/SR/7.c              impl-defined vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_regular_expression_substring.sql the character set is always UTF8, and its collation is the only one
-6.33/SR/8                n/a          - - SUBSTRING_REGEX (F844)
-6.33/SR/8.a              n/a          - - SUBSTRING_REGEX (F844)
+6.33/SR/8                implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/SR/8.a              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/SR/8.b              container    - -
-6.33/SR/8.b.i            n/a          - - SUBSTRING_REGEX (F844)
-6.33/SR/8.b.ii           n/a          - - SUBSTRING_REGEX (F844)
-6.33/SR/8.c              n/a          - - SUBSTRING_REGEX (F844)
-6.33/SR/8.d              n/a          - - SUBSTRING_REGEX (F844)
-6.33/SR/8.e              n/a          - - SUBSTRING_REGEX (F844)
-6.33/SR/8.f              n/a          - - SUBSTRING_REGEX (F844)
+6.33/SR/8.b.i            implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql every character string is UCS
+6.33/SR/8.b.ii           implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/SR/8.c              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/SR/8.d              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/SR/8.e              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/SR/8.f              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/SR/8.f.i            container    - -
-6.33/SR/8.f.i.1          n/a          - - SUBSTRING_REGEX (F844)
-6.33/SR/8.f.i.2          n/a          - - SUBSTRING_REGEX (F844)
-6.33/SR/8.f.ii           n/a          - - SUBSTRING_REGEX (F844)
+6.33/SR/8.f.i.1          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/SR/8.f.i.2          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/SR/8.f.ii           implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/SR/9                implemented  vsql/std_2_10_4_routine_invocation.v tests/std_2_6_33_fold.sql
 6.33/SR/10               n/a          - - transcoding (F695)
 6.33/SR/10.a             n/a          - - transcoding (F695)
@@ -1509,19 +1509,19 @@
 6.33/GR/3.f.ii           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring.sql
 6.33/GR/3.f.ii.1         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring.sql
 6.33/GR/3.f.ii.2         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring.sql
-6.33/GR/4                n/a          - - SUBSTRING_REGEX (F844)
-6.33/GR/4.a              n/a          - - SUBSTRING_REGEX (F844)
+6.33/GR/4                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/GR/4.a              implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/GR/4.b              container    - -
-6.33/GR/4.b.i            n/a          - - SUBSTRING_REGEX (F844)
-6.33/GR/4.b.ii           n/a          - - SUBSTRING_REGEX (F844)
-6.33/GR/4.b.iii          n/a          - - SUBSTRING_REGEX (F844)
-6.33/GR/4.b.iv           n/a          - - SUBSTRING_REGEX (F844)
-6.33/GR/4.b.v            n/a          - - SUBSTRING_REGEX (F844)
-6.33/GR/4.b.vi           n/a          - - SUBSTRING_REGEX (F844)
-6.33/GR/4.b.vi.1         n/a          - - SUBSTRING_REGEX (F844)
-6.33/GR/4.b.vi.1.A       n/a          - - SUBSTRING_REGEX (F844)
-6.33/GR/4.b.vi.1.B       n/a          - - SUBSTRING_REGEX (F844)
-6.33/GR/4.b.vi.2         n/a          - - SUBSTRING_REGEX (F844)
+6.33/GR/4.b.i            implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/GR/4.b.ii           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/GR/4.b.iii          implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/GR/4.b.iv           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/GR/4.b.v            impl-defined vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql the match starts at the next character
+6.33/GR/4.b.vi           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/GR/4.b.vi.1         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/GR/4.b.vi.1.A       implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/GR/4.b.vi.1.B       implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/GR/4.b.vi.2         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/GR/5                n/a          - - NORMALIZE (T061)
 6.33/GR/5.a              n/a          - - NORMALIZE (T061)
 6.33/GR/5.b              n/a          - - NORMALIZE (T061)
@@ -1688,11 +1688,11 @@
 6.33/CR/9                n/a          - - specific type method (S261)
 6.33/CR/10               n/a          - - NORMALIZE (F394)
 6.33/CR/11               n/a          - - a national character string type is the same as a character string type (6.1), so no value has a national declared type; F421 is flagged on the type instead (6.1, Conformance Rules, 6)
-6.33/CR/12               n/a          - - SUBSTRING_REGEX (F844)
-6.33/CR/13               n/a          - - regular expressions (F846)
+6.33/CR/12               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
+6.33/CR/13               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/CR/14               n/a          - - TRANSLATE_REGEX (F845)
 6.33/CR/15               n/a          - - regular expressions (F846)
-6.33/CR/16               n/a          - - regular expressions (F847)
+6.33/CR/16               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/CR/17               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_clob_functions.sql
 6.33/CR/18               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_binary_substring.sql,tests/std_2_6_33_binary_trim.sql
 6.33/CR/19               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_pad_and_multi_character_trim.sql

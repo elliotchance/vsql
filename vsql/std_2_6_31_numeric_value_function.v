@@ -1211,13 +1211,16 @@ fn (mut p Parser) extract_field() !string {
 }
 
 // RegexFunction is a regex function that has the same syntax as
-// OCCURRENCES_REGEX or POSITION_REGEX:
+// OCCURRENCES_REGEX, POSITION_REGEX or SUBSTRING_REGEX:
 //
 //   OCCURRENCES_REGEX(pattern [ FLAG flag ] IN subject [ FROM start ]
 //     [ USING { CHARACTERS | OCTETS } ])
 //   POSITION_REGEX([ START | AFTER ] pattern [ FLAG flag ] IN subject
 //     [ FROM start ] [ USING { CHARACTERS | OCTETS } ]
 //     [ OCCURRENCE occurrence ] [ GROUP group ])
+//   SUBSTRING_REGEX(pattern [ FLAG flag ] IN subject [ FROM start ]
+//     [ USING { CHARACTERS | OCTETS } ] [ OCCURRENCE occurrence ]
+//     [ GROUP group ])
 //
 // The pattern is an XQuery regular expression (see parse_xquery_regex). The
 // expressions are references, because a CharacterValueExpression can contain
@@ -1300,7 +1303,7 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 	units := if p.accept(token_using) { p.numeric_char_length_units()! } else { '' }
 	mut occurrence := ?&NumericValueExpression(none)
 	mut group := ?&NumericValueExpression(none)
-	if name == 'POSITION_REGEX' {
+	if name in ['POSITION_REGEX', 'SUBSTRING_REGEX'] {
 		if p.accept(token_occurrence) {
 			occurrence = new_ref(p.numeric_value_expression()!)
 		}
@@ -1341,10 +1344,11 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 // - The start position must be an exact numeric with scale 0. A dynamic
 //   parameter is a NUMERIC. So must the occurrence and the group.
 //
-// The result is an INTEGER.
+// The result is an INTEGER, or a string for SUBSTRING_REGEX.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 1, 3.a and 3.b
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 4.a, 4.c, 4.d, 4.f and 4.g
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 7, 8.a, 8.c, 8.d and 8.e
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxxvi and 5.a.xxxvii
 fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 	varchar := Type{.is_varchar, 0, 0, false, false}
@@ -1379,6 +1383,15 @@ fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 
 	strings << c.regex_number(e.name, 'regex occurrence', e.occurrence, 1)!
 	strings << c.regex_number(e.name, 'regex capture group', e.group, 0)!
+	if e.name == 'SUBSTRING_REGEX' {
+		// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 8.f
+		typ := varying_string_type(e.name, subject.typ)!
+		return bound_expr(e.op(), typ, strings, RegexData{
+			name:   e.name
+			octets: e.using == 'OCTETS'
+			typ:    typ
+		}, eval_substring_regex)
+	}
 
 	return bound_expr(e.op(), Type{.is_integer, 0, 0, false, false}, strings, RegexData{
 		name:   e.name
@@ -1414,12 +1427,14 @@ fn (mut c Compiler) regex_number(function_name string, name string, e ?&NumericV
 
 // RegexData is the BoundData of a regex function. The args are the pattern,
 // the flag, the subject and the start position, and then the occurrence and
-// the group of POSITION_REGEX. octets is true for USING OCTETS, and after is
-// true for POSITION_REGEX(AFTER ...).
+// the group of POSITION_REGEX and SUBSTRING_REGEX. octets is true for USING
+// OCTETS, and after is true for POSITION_REGEX(AFTER ...). typ is the type of
+// the result of SUBSTRING_REGEX.
 struct RegexData {
 	name   string
 	octets bool
 	after  bool
+	typ    Type
 }
 
 // RegexOperands is the values of the operands of a regex function, after the
@@ -1494,25 +1509,33 @@ fn (d &RegexData) operands(mut conn Connection, e &BoundExpr, data Row, params m
 	}
 }
 
-// match_group returns the position and the length of the group (0 is the
-// whole match) of the match number occurrence (from 1). They are counted in
-// characters, or in octets with USING OCTETS. The position is 0 if the group
-// is not in the match. It is none if there are fewer matches.
+// match_range returns the indexes of the first character of the group (0 is
+// the whole match) of the match number occurrence (from 1), and of the
+// character after it. They are -1 if the group is not in the match. It is
+// none if there are fewer matches.
 //
 // ISO/IEC 9075-2:2023, 9.28, General Rules, 8, 10 and 11.d.ii
-fn (o RegexOperands) match_group(occurrence i64, group int) ?(int, int) {
+fn (o RegexOperands) match_range(occurrence i64, group int) ?(int, int) {
 	matches := o.regex.match_vectors(o.chars, o.start)
 	if occurrence > matches.len {
 		return none
 	}
 
 	m := matches[occurrence - 1]
-	mut start, mut end := m.start, m.end
 	if group > 0 {
-		start, end = m.groups[2 * group - 2], m.groups[2 * group - 1]
-		if start < 0 {
-			return 0, 0
-		}
+		return m.groups[2 * group - 2], m.groups[2 * group - 1]
+	}
+
+	return m.start, m.end
+}
+
+// match_group returns the position and the length of the group, like
+// match_range. They are counted in characters, or in octets with USING
+// OCTETS. The position is 0 if the group is not in the match.
+fn (o RegexOperands) match_group(occurrence i64, group int) ?(int, int) {
+	start, end := o.match_range(occurrence, group)?
+	if start < 0 {
+		return 0, 0
 	}
 	if o.offsets.len > 0 {
 		return o.offsets[start] + 1, o.offsets[end] - o.offsets[start]

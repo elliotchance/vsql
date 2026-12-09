@@ -2002,15 +2002,16 @@ Returns the part of a string that matches a pattern.
 
 .. code-block:: sql
 
-  -- REGEXP_SUBSTR(expr, pat)
-  VALUES SUBSTRING(/*expr*/ SIMILAR '%#"' || /*pattern*/ || '#"%' ESCAPE '#');
+  -- REGEXP_SUBSTR(expr, pat[, pos[, occurrence[, match_type]]])
+  VALUES SUBSTRING_REGEX(/*pat*/ FLAG /*match_type*/ IN /*expr*/ FROM /*pos*/ OCCURRENCE /*occurrence*/);
   -- REGEXP_SUBSTR('abc123def', '[0-9]+')
-  VALUES SUBSTRING('abc123def' SIMILAR '%#"[0-9]+#"%' ESCAPE '#');
+  VALUES SUBSTRING_REGEX('[0-9]+' IN 'abc123def');
   -- COL1: 123
 
-The pattern is a ``SIMILAR TO`` pattern (see `REGEXP_LIKE`_), and the part
-between the two ``#"`` is what's returned. The result is ``NULL`` when there's
-no match, as in MySQL.
+vsql uses XQuery regular expressions rather than ICU, which are mostly the same
+for simple patterns. The result is ``NULL`` when there's no match, as in MySQL.
+vsql is case-sensitive unless the flags have ``i``, and the ``n`` match type is
+the ``s`` flag.
 
 REPEAT
 ^^^^^^

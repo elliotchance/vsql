@@ -14,6 +14,7 @@ type CharacterValueFunction = CharacterSubstringFunction
 	| MultiCharacterTrimFunction
 	| OverlayFunction
 	| PadFunction
+	| RegexFunction
 	| RegularExpressionSubstringFunction
 	| RoutineInvocation // <fold>
 	| TrimFunction
@@ -21,7 +22,8 @@ type CharacterValueFunction = CharacterSubstringFunction
 fn (e CharacterValueFunction) pstr(params map[string]Value) string {
 	return match e {
 		RoutineInvocation, CharacterSubstringFunction, OverlayFunction,
-		RegularExpressionSubstringFunction, TrimFunction, MultiCharacterTrimFunction, PadFunction {
+		RegularExpressionSubstringFunction, TrimFunction, MultiCharacterTrimFunction, PadFunction,
+		RegexFunction {
 			e.pstr(params)
 		}
 	}
@@ -30,7 +32,7 @@ fn (e CharacterValueFunction) pstr(params map[string]Value) string {
 fn (e CharacterValueFunction) compile(mut c Compiler) !BoundExpr {
 	match e {
 		CharacterSubstringFunction, OverlayFunction, RegularExpressionSubstringFunction,
-		TrimFunction, RoutineInvocation, MultiCharacterTrimFunction, PadFunction {
+		TrimFunction, RoutineInvocation, MultiCharacterTrimFunction, PadFunction, RegexFunction {
 			return e.compile(mut c)!
 		}
 	}
@@ -1130,7 +1132,7 @@ fn register_string_value_funcs(mut conn Connection) ! {
 // value function>.
 fn is_string_value_function(token int) bool {
 	return token in [token_substring, token_upper, token_lower, token_overlay, token_trim, token_btrim,
-		token_ltrim, token_rtrim, token_lpad, token_rpad, token_translate]
+		token_ltrim, token_rtrim, token_lpad, token_rpad, token_translate, token_substring_regex]
 }
 
 // substring_arguments are the start position, the optional string length and
@@ -1209,6 +1211,11 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 		token_trim {
 			return CharacterValueFunction(p.trim_operands()!)
 		}
+		token_substring_regex {
+			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 12, 13 and 16
+			p.flag('F844')
+			return CharacterValueFunction(p.regex_function(name)!)
+		}
 		token_btrim, token_ltrim, token_rtrim {
 			source := new_ref[CharacterValueExpression](p.character_value_expression()!)
 			mut character := ?&CharacterValueExpression(none)
@@ -1283,4 +1290,39 @@ fn (mut p Parser) trim_operands() !TrimFunction {
 	p.expect(token_operator_right_paren)!
 
 	return new_trim_function(specification, e, source)
+}
+
+// SUBSTRING_REGEX(pattern IN subject) CHARACTER VARYING is the characters of a
+// match, from the start position. It is the match number OCCURRENCE (from 1),
+// or its capture group number GROUP (0 is the whole match). It is NULL if
+// there is no such match or group, or if the start position is not in the
+// subject.
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 4
+fn eval_substring_regex(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as RegexData)
+	null := new_null_value(.is_varchar).with_type(d.typ)
+	occurrence := e.args[4].eval(mut conn, data, params)!
+	group := e.args[5].eval(mut conn, data, params)!
+	o := d.operands(mut conn, e, data, params)!
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 4.b.i
+	if o.is_null || occurrence.is_null || group.is_null {
+		return null
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 4.b.ii to 4.b.v
+	occ := substring_position(d.name, 'regex occurrence', occurrence)!
+	cap := substring_position(d.name, 'regex capture group', group)!
+	if occ < 1 || cap < 0 || o.out_of_range || cap > o.regex.groups {
+		return null
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 4.b.vi
+	start, end := o.match_range(occ, int(cap)) or { return null }
+	if start < 0 {
+		return null
+	}
+
+	return new_varchar_value(o.chars[start..end].string()).with_type(d.typ)
 }

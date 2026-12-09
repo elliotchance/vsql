@@ -587,6 +587,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`SUBSTRING <functions-string:SUBSTRING>`
      - Part of a string
      - String
+   * - :ref:`SUBSTRING_REGEX <functions-string:SUBSTRING_REGEX>`
+     - The part of a string that a regular expression matches
+     - String
    * - :ref:`SUM <functions-aggregate:SUM>`
      - Sum of the values
      - Aggregate

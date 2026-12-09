@@ -139,11 +139,8 @@ CREATE FUNCTION f(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL DETERMINISTIC EXT
 CREATE FUNCTION public.f(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL;
 -- error 0A000: a function can only be in the VSQL schema
 
--- # An SQL routine body, a parameter mode and a parameter default aren't
--- # supported.
-CREATE FUNCTION f(x INTEGER) RETURNS INTEGER LANGUAGE SQL CONTAINS SQL RETURN x;
--- error 42601: syntax error: unexpected RETURN at line 1, column 72 near "SQL CONTAINS SQL RETURN x"
-
+-- # A parameter mode and a parameter default aren't supported. A function with
+-- # RETURN is an SQL function (see std_2_11_60_sql_invoked_routine_sql_functions.sql).
 CREATE FUNCTION f(IN x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL;
 -- error 42601: syntax error: unexpected IN at line 1, column 19 near "FUNCTION f(IN x"
 

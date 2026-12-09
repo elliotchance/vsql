@@ -581,18 +581,22 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 		write_line(mut w, foreign_key)!
 	}
 
-	// The query of a view is in vsql's SQL, which might not mean the same thing
-	// (or anything) in the other database.
+	// The body of a function and the query of a view are in vsql's SQL. This
+	// SQL might not mean the same thing (or anything) in the other database.
+	functions := selected_functions(objects, selection, options.data_only)
 	views := if options.data_only { []View{} } else { selected_views(objects, selection) }
-	if views.len > 0 && foreign_keys.len > 0 {
+	if (functions.len > 0 || views.len > 0) && foreign_keys.len > 0 {
 		write_line(mut w, '')!
+	}
+	for function in functions {
+		write_line(mut w, compat_comment('The function ${c.table_sql(options.output_name(function.name))} is left out: ${function.bytes().bytestr()}'))!
 	}
 	for view in views {
 		write_line(mut w, compat_comment('The view ${c.table_sql(options.output_name(view.name))} is left out: ${view.bytes().bytestr()}'))!
 	}
 
 	if options.transaction {
-		if foreign_keys.len > 0 || views.len > 0 {
+		if foreign_keys.len > 0 || functions.len > 0 || views.len > 0 {
 			write_line(mut w, '')!
 		}
 		write_line(mut w, 'COMMIT;')!

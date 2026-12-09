@@ -321,11 +321,17 @@ fn (p PreparedStmt) changes_database_name() string {
 		DeleteStatementPositioned, DeleteStatementSearched { 'DELETE' }
 		DropIndexStatement { 'DROP INDEX' }
 		DropSchemaStatement { 'DROP SCHEMA' }
+		DropRoutineStatement { 'DROP FUNCTION' }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE' }
 		DropTableStatement { 'DROP TABLE' }
 		DropViewStatement { 'DROP VIEW' }
 		InsertStatement { 'INSERT' }
 		SchemaDefinition { 'CREATE SCHEMA' }
+		// A CREATE FUNCTION with EXTERNAL cannot be executed (see
+		// SchemaFunction.execute).
+		SchemaFunction {
+			if p.stmt.return_statement != none { 'CREATE FUNCTION' } else { '' }
+		}
 		SequenceGeneratorDefinition { 'CREATE SEQUENCE' }
 		SetCostsStatement { 'SET COSTS' }
 		TableDefinition { 'CREATE TABLE' }

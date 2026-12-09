@@ -69,8 +69,8 @@ A function can be qualified by the ``VSQL`` schema (and the catalog), or not:
 
 A function that isn't qualified is found by the SQL path, which always ends with
 the ``VSQL`` schema. That can't be changed, so ``VSQL`` is the last place that
-a function is looked for. If another schema has a function with the same name
-(when vsql has ``CREATE FUNCTION``), that one is used, and ``VSQL.GCD`` is
+a function is looked for. If the current schema has an SQL function with the
+same name (see :doc:`create-function`), that one is used, and ``VSQL.GCD`` is
 always the built-in ``GCD``.
 
 A function of the SQL standard, such as ``ABS`` or ``UPPER``, isn't a routine.

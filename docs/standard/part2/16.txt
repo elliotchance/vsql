@@ -11,8 +11,8 @@
 # 16.2, <return statement>
 16.2                     n/a          - - SQL-invoked routines (T321)
 16.2/SR/1                n/a          - - SQL-invoked routines (T321)
-16.2/SR/2                n/a          - - SQL-invoked routines (T321)
+16.2/SR/2                implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 16.2/SR/3                n/a          - - SQL-invoked routines (T321)
-16.2/SR/4                n/a          - - SQL-invoked routines (T321)
-16.2/GR/1                n/a          - - SQL-invoked routines (T321)
+16.2/SR/4                implemented  vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
+16.2/GR/1                implemented  vsql/std_2_10_4_routine_invocation.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 16.2/GR/2                n/a          - - SQL-invoked routines (T321)

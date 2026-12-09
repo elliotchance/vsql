@@ -144,6 +144,10 @@ enum Clause {
 	nullif
 	coalesce
 	case_expression
+	// routine_body is the body of an SQL function (see SqlFunction.compile).
+	// It cannot contain a subquery or a parameter, but it does not have to be
+	// deterministic.
+	routine_body
 }
 
 // enter changes the clause, and returns the clause before it. The caller puts
@@ -186,6 +190,7 @@ fn (c Clause) next_value_place() string {
 		.nullif { 'NULLIF' }
 		.coalesce { 'COALESCE' }
 		.case_expression { 'CASE' }
+		.routine_body { 'a function' }
 	}
 }
 

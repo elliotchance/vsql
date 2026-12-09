@@ -150,6 +150,11 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	if restriction != '' {
 		return sqlstate_42601('a subquery cannot be used in ${restriction}')
 	}
+	// A function is CONTAINS SQL, so its body cannot read SQL-data (see
+	// new_sql_function).
+	if c.clause == .routine_body {
+		return sqlstate_0a000('a subquery cannot be used in a function, because it can only be CONTAINS SQL')
+	}
 
 	// This is also the <filter clause> of an aggregate function (see
 	// compile_filter).

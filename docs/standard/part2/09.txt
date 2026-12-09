@@ -997,8 +997,8 @@
 9.18/GR/8                n/a          - - SQL-invoked routines (T321)
 9.18/GR/8.a              n/a          - - SQL-invoked routines (T321)
 9.18/GR/8.b              container    - -
-9.18/GR/8.b.i            n/a          - - SQL-invoked routines (T321)
-9.18/GR/8.b.ii           n/a          - - SQL-invoked routines (T321)
+9.18/GR/8.b.i            implemented  vsql/std_2_10_4_routine_invocation.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
+9.18/GR/8.b.ii           implemented  vsql/std_2_10_4_routine_invocation.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 9.18/GR/8.b.iii          n/a          - - SQL-invoked routines (T321)
 9.18/GR/8.b.iv           container    - -
 9.18/GR/8.b.iv.1         n/a          - - SQL-invoked routines (T321)

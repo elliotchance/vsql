@@ -17,6 +17,7 @@ printf '%s\n' \
     'CREATE INDEX parent_name ON foo.parent (name);' \
     'CREATE TABLE baz (x INT, b BOOLEAN, s VARCHAR(20));' \
     "INSERT INTO baz (x, b, s) VALUES (7, TRUE, 'q\"t');" \
+    'CREATE FUNCTION foo.twice(x INT) RETURNS INT CONTAINS SQL RETURN x * 2;' \
 | $VSQL in $VSQL_FILE
 
 # check_out compares the output of "vsql out" (with CRs shown) to the expected
@@ -73,7 +74,13 @@ grep -x '  CONSTRAINT "FK1" FOREIGN KEY ("PID") REFERENCES "FOO"."PARENT" ("ID")
 if grep 'CREATE INDEX "FK1"\|ADD CONSTRAINT' $DIR/out.sql; then exit 1; fi
 test "$(grep -n 'CREATE TABLE "FOO"."PARENT"' $DIR/out.sql | cut -d: -f1)" -lt \
     "$(grep -n 'CREATE TABLE "FOO"."CHILD"' $DIR/out.sql | cut -d: -f1)"
-if $VSQL out -data-only $VSQL_FILE | grep 'INDEX'; then exit 1; fi
+if $VSQL out -data-only $VSQL_FILE | grep 'INDEX\|FUNCTION'; then exit 1; fi
+# A function is in the output after the tables, unless it's excluded. Another
+# database gets a comment instead.
+$VSQL out $VSQL_FILE | grep -x 'CREATE FUNCTION "FOO"."TWICE"("X" INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x \* 2;'
+if $VSQL out -exclude 'foo.twice' $VSQL_FILE | grep 'FUNCTION'; then exit 1; fi
+$VSQL out -compat postgresql $VSQL_FILE | grep 'The function .* is left out: CREATE FUNCTION'
+if $VSQL out -compat postgresql -data-only $VSQL_FILE | grep 'FUNCTION'; then exit 1; fi
 $VSQL out -schema-only $VSQL_FILE | grep -x 'CREATE INDEX "PARENT_NAME" ON "FOO"."PARENT" ("NAME");'
 
 # A foreign key isn't left out because its table is.

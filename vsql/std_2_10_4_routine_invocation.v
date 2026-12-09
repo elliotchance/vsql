@@ -10,8 +10,9 @@ module vsql
 // VSQL schema are the functions that are not in the standard, and the
 // functions that create_function registers (see vsql_schema_name). Thus, a
 // name can also have the schema name, such as VSQL.GCD (see
-// find_function_in). vsql does not support SQL routines (T321), so many of the
-// rules of 10.4 do not apply.
+// find_function_in). A call can also use an SQL function that CREATE FUNCTION
+// created in a schema (see compile_sql_function_call). vsql does not support
+// procedures or overloading, so many of the rules of 10.4 do not apply.
 //
 // The concepts are in:
 //
@@ -94,7 +95,8 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	// The arguments of an aggregate function may use any column of a grouped
 	// query.
 	in_aggregate := c.in_aggregate
-	is_agg := c.conn.funcs.any(it.name == e.function_name && it.is_agg)
+	is_agg := schema_name in ['', vsql_schema_name]
+		&& c.conn.funcs.any(it.name == e.function_name && it.is_agg)
 	c.in_aggregate = in_aggregate || is_agg
 	aggregated_columns := c.aggregated_columns
 	if is_agg {
@@ -140,13 +142,17 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	func_name := e.function_name
 
 	// ABS of an interval is an <interval absolute value function>.
-	if func_name == 'ABS' && arg_types.len == 1 && arg_types[0].typ.is_interval() {
+	if func_name == 'ABS' && schema_name == '' && arg_types.len == 1 && arg_types[0].typ.is_interval() {
 		return c.compile_interval_abs(args[0])
 	}
 
-	mut found_func := c.conn.find_function_in(schema_name, func_name, arg_types)!
+	mut found_func, sql_function, is_sql_function := c.conn.find_function_in(schema_name,
+		func_name, arg_types)!
+	if is_sql_function {
+		return c.compile_sql_function_call(e, found_func, sql_function, args, arg_types)
+	}
 	if !isnil(c.conn.view_usage) && c.conn.external_function(found_func) != none {
-		c.conn.view_usage.add_routine(c.conn.vsql_routine_specific_name(found_func))
+		c.conn.view_usage.add_routine(vsql_schema_name, c.conn.vsql_routine_specific_name(found_func))
 	}
 	if e.using != '' {
 		found_func = using_function(found_func, e.using, arg_types)!
@@ -302,6 +308,10 @@ struct RoutineData {
 	is_exact    bool
 	is_external bool
 	return_type Type
+	// body is the compiled body of an SQL function (sql_function), which vsql
+	// evaluates for the arguments, not func.
+	body         ?&BoundExpr
+	sql_function ?&SqlFunction
 }
 
 fn eval_routine(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -349,6 +359,17 @@ fn eval_routine(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 			typ:     d.return_type
 			is_null: true
 		}
+	}
+
+	// The result of an SQL function is the value of its body, for a row that
+	// has the arguments. vsql assigns it to the type of the result.
+	//
+	// ISO/IEC 9075-2:2023, 16.2, <return statement>, General Rules, 1
+	// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 8.b.i and 8.b.ii
+	if body := d.body {
+		function := d.sql_function or { return error('${d.func_name} has no SQL function') }
+		value := body.eval(mut conn, function.parameter_row(args), map[string]Value{})!
+		return cast(mut conn, 'RETURN of ${d.func_name}', value, d.return_type)
 	}
 
 	result := d.func.func(FunctionContext{ conn: conn }, args)!

@@ -31,6 +31,8 @@ SELECT code, is_enabled FROM vsql.optimizations WHERE code LIKE 'Q3%';
 -- CODE: Q304-01 IS_ENABLED: NO
 -- CODE: Q305 IS_ENABLED: NULL
 -- CODE: Q305-01 IS_ENABLED: NO
+-- CODE: Q306 IS_ENABLED: NULL
+-- CODE: Q306-01 IS_ENABLED: NO
 
 -- # The case of the letters and the spaces do not matter, and an empty code is
 -- # nothing.

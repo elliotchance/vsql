@@ -257,7 +257,7 @@ fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 	}
 
 	mut p := plan.plan
-	rows := p.execute([]Row{})!
+	rows := p.execute_subquery(mut conn)!
 
 	// vsql compiles the expressions of a subquery when it plans the subquery,
 	// so it usually finds then that the subquery varies. But vsql can compile

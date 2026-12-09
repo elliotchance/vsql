@@ -361,6 +361,10 @@ a step do more work shows in them:
 They're ``NULL`` for a step that didn't run, such as a step after one that
 failed, or the other side of a join that found its rows with a key.
 
+The steps of a subquery aren't in the plan, so the work of a subquery is in
+the step that evaluates it, such as the ``FILTER`` step of a ``WHERE`` with an
+``EXISTS``. A subquery that is evaluated for each row adds its work each time.
+
 .. code-block:: sql
 
    INSERT INTO products (product_id, name, price)

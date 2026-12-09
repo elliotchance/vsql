@@ -308,7 +308,7 @@ fn is_literal_text(text string) bool {
 fn (mut d DecorrelatedExists) build(mut conn Connection, params map[string]Value) ! {
 	d.keys = map[string][][]Value{}
 	d.statement = conn.statement_number
-	rows := d.plan.execute([]Row{})!
+	rows := d.plan.execute_subquery(mut conn)!
 	for row in rows {
 		mut values := []Value{cap: d.inner.len}
 		for i in 0 .. d.inner.len {
@@ -340,6 +340,7 @@ fn (mut d DecorrelatedExists) exists(mut conn Connection, data Row, params map[s
 	if !ok {
 		return false
 	}
+	conn.add_hash_probe()
 	for candidate in d.keys[hash] or { return false } {
 		mut equal := true
 		for i, value in values {

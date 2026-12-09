@@ -88,7 +88,11 @@ of constant expression, so the rules of this section are for each of them:
    again for each row. A constant expression in it can still be calculated one
    time, if its own code is on. For example, when Q101-06 is off,
    ``CAST(1 + 2 AS BIGINT)`` is calculated for each row, but ``1 + 2`` is
-   calculated one time (Q101-01). See :doc:`set-optimizations`.
+   calculated one time (Q101-01). A constant expression of a kind that is off
+   can also be in a larger constant expression of a kind that is on, which is
+   calculated one time. For example, when Q101-06 is off,
+   ``CAST(1 + 2 AS BIGINT) * 10`` is still calculated one time (Q101-01). See
+   :doc:`set-optimizations`.
 
 **Q101-01**: A constant number is calculated one time.
 

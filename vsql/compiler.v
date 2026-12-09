@@ -686,6 +686,17 @@ fn same_expr_in(a BoundExpr, b BoundExpr, a_lets []voidptr, b_lets []voidptr) bo
 // key is a text that is the same for two expressions only when same_expr is
 // true for them. It is none when vsql cannot compare the expression (see
 // BoundExpr.op).
+// column_id is the id of the column when the expression is only a column
+// reference. It is '' for other expressions.
+fn (e BoundExpr) column_id() string {
+	data := e.data
+	if data is ColumnRef {
+		return data.id
+	}
+
+	return ''
+}
+
 fn (e BoundExpr) key() ?string {
 	return e.key_in([]voidptr{})
 }

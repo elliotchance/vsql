@@ -54,6 +54,13 @@ side) that can match it.
      - An ``INNER JOIN`` reads the right side first when only that side has a
        key for the ``WHERE`` clause.
 
+   * - ``Q306``
+     - Join in the order of the sort keys.
+
+   * - ``Q306-01``
+     - A join with ``ORDER BY`` and ``FETCH FIRST`` reads the rows in the order
+       of the sort keys, and stops when it has the rows.
+
 Q301: Hash Join
 ---------------
 
@@ -234,3 +241,49 @@ has a key for the ``WHERE`` clause.
    -- STEP: 4 DESCRIPTION: INNER join each row of step 3 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-01
    -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where U.ID > 1 OPTIMIZATIONS: NULL
    -- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL
+
+Q306: Join in the Order of the Sort Keys
+----------------------------------------
+
+**Q306-01**: A join with ``ORDER BY`` and ``FETCH FIRST`` reads the rows in the
+order of the sort keys, and stops when it has the rows.
+
+1. The query sorts the rows of an ``INNER`` or ``LEFT`` join, and keeps the
+   first rows with ``FETCH FIRST`` (or ``LIMIT``), and optionally ``OFFSET``.
+   ``FETCH FIRST`` must have a number of rows, without ``PERCENT`` or
+   ``WITH TIES``. The query can also be a query of a view or a derived table
+   (see :doc:`explain`).
+2. The join finds the inner rows by the ``PRIMARY KEY`` of the inner table
+   (see Q302-01). This key has one column.
+3. The outer side starts with a table (the driven table), which is joined to
+   the other tables of the outer side with ``INNER`` or ``LEFT`` joins that use
+   a key. The ``PRIMARY KEY`` of the driven table starts with the column that
+   is equal to the key of the inner table in the join condition.
+4. The first sort keys use only the columns of the inner table. The other sort
+   keys are the first columns of the ``PRIMARY KEY`` of the driven table, in
+   order and ``ASC``.
+5. Then vsql reads all of the inner table, and sorts its rows by the first
+   sort keys. For each of them, in this order, it reads the rows of the driven
+   table by its ``PRIMARY KEY``, and joins them to the other tables. The rows
+   are then in the order of the sort keys. vsql stops when it has the rows for
+   ``OFFSET`` and ``FETCH FIRST``. The query still sorts them.
+6. A ``LEFT`` join also has the rows of the driven table that have no inner
+   row. Their sort keys are the same as for an inner row with only ``NULL``\ s.
+   If vsql gets to an inner row that isn't before them in the order, or does
+   not have all of the rows at the end, it joins the rows in the usual way.
+   This is also true when the first 64 inner rows show that vsql needs more
+   than half of the inner rows.
+7. The code is on the join step. The steps of the outer side do not show the
+   rows that vsql read for each inner row.
+8. When Q306-01 is off, vsql joins all of the rows, and then sorts them. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   EXPLAIN SELECT u.id, t.y FROM u JOIN t ON t.id = u.id ORDER BY t.y, u.id FETCH FIRST 2 ROWS ONLY;
+   -- STEP: 1 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Read T by its primary key where T.ID = U.ID OPTIMIZATIONS: Q201-01
+   -- STEP: 3 DESCRIPTION: INNER join each row of step 1 to the rows of T found by its primary key where T.ID = U.ID OPTIMIZATIONS: Q302-01, Q306-01
+   -- STEP: 4 DESCRIPTION: Sort the rows of step 3 by T.Y ASC, U.ID ASC OPTIMIZATIONS: NULL
+   -- STEP: 5 DESCRIPTION: Keep FETCH FIRST 2 ROWS ONLY of step 4 OPTIMIZATIONS: NULL
+   -- STEP: 6 DESCRIPTION: Calculate ID, Y from step 5 OPTIMIZATIONS: NULL

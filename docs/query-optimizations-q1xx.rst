@@ -1,0 +1,261 @@
+Q1XX: Rewrites
+==============
+
+.. contents::
+   :local:
+   :depth: 1
+
+The optimizations of expressions and subqueries. See
+:doc:`query-optimizations` for the codes, and for the tables of the examples.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Code
+     - Description
+
+   * - ``Q101``
+     - Constant expressions.
+
+   * - ``Q101-01``
+     - A constant number is calculated one time.
+
+   * - ``Q101-02``
+     - A constant character string is calculated one time.
+
+   * - ``Q101-03``
+     - A constant binary string is calculated one time.
+
+   * - ``Q101-04``
+     - A constant datetime or interval is calculated one time.
+
+   * - ``Q101-05``
+     - A constant condition is calculated one time.
+
+   * - ``Q101-06``
+     - A ``CAST`` of a constant is calculated one time.
+
+   * - ``Q101-07``
+     - A constant ``JSON`` value is calculated one time.
+
+   * - ``Q102``
+     - Unused columns.
+
+   * - ``Q102-01``
+     - A view or derived table does not calculate a column that the query does
+       not use.
+
+   * - ``Q103``
+     - Subqueries.
+
+   * - ``Q103-01``
+     - A subquery without an outer reference is evaluated one time for each
+       statement.
+
+   * - ``Q103-02``
+     - A correlated ``EXISTS`` reads its rows one time for each statement,
+       into a hash table.
+
+Q101: Constant Expressions
+--------------------------
+
+A constant expression is calculated one time. Each code of Q101 is for a kind
+of constant expression, so the rules of this section are for each of them:
+
+1. A constant expression has only literals, parameters, and operations on them
+   that use only their operands, such as ``1 + 2``, ``CAST(:x AS INT)`` or
+   ``ABS(-3)``. A literal or a parameter alone isn't an operation, so it isn't
+   calculated.
+2. vsql calculates it when it compiles the expression, and each row then uses
+   that value. The value keeps its data type, so ``1.5 + 1.5`` is still a
+   ``NUMERIC``.
+3. An error of the expression (such as ``1 / 0``) isn't raised when vsql
+   compiles it. The expression raises the same error each time that it's
+   evaluated, so the error occurs only if there's a row, the same as without
+   the optimization.
+4. A constant expression that uses a parameter of a plan that vsql kept (see
+   :doc:`query-optimizations-q5xx`) is calculated again each time that the plan
+   runs.
+5. The code is on the ``FILTER`` step of a ``WHERE`` clause that has a constant
+   expression. vsql also calculates a constant expression one time in the
+   other parts of a query, but those steps don't show the code.
+6. A ``CAST`` has the code Q101-06. Each other constant expression has the code
+   of the data type of its value, also when it's a function, such as
+   ``ABS(-3)`` (Q101-01). When a constant expression is in a larger constant
+   expression, such as ``1 + 2`` in ``CAST(1 + 2 AS BIGINT)``, vsql calculates
+   the larger one, so the code is for the larger one (Q101-06).
+
+**Q101-01**: A constant number is calculated one time.
+
+1. The value is a ``SMALLINT``, ``INTEGER``, ``BIGINT``, ``REAL``, ``DOUBLE
+   PRECISION``, ``DECIMAL``, ``NUMERIC`` or ``DECFLOAT``.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 10 + 10');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 + 10 OPTIMIZATIONS: Q101-01
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q101-02**: A constant character string is calculated one time.
+
+1. The value is a ``CHARACTER``, ``CHARACTER VARYING`` or ``CHARACTER LARGE
+   OBJECT``.
+2. A function or operation that can add a warning (such as ``UPPER``, which can
+   truncate its result) isn't constant, because the warning must be added only
+   if there's a row.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE y = ''a'' || ''b''');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'a' || 'b' OPTIMIZATIONS: Q101-02
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q101-03**: A constant binary string is calculated one time.
+
+1. The value is a ``BINARY``, ``BINARY VARYING`` or ``BINARY LARGE OBJECT``.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE HEX_TO_BINARY(y) = X''01'' || X''02''');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where HEX_TO_BINARY(Y) = X'01' || X'02' OPTIMIZATIONS: Q101-03
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q101-04**: A constant datetime or interval is calculated one time.
+
+1. The value is a ``DATE``, ``TIME``, ``TIMESTAMP`` (with or without a time
+   zone) or ``INTERVAL``.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t
+   WHERE DATE ''2020-01-01'' + x * INTERVAL ''1'' DAY < DATE ''2020-01-01'' + INTERVAL ''1'' MONTH');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where DATE '2020-01-01' + X * INTERVAL '1' DAY(2) < DATE '2020-01-01' + INTERVAL '1' MONTH(2) OPTIMIZATIONS: Q101-04
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q101-05**: A constant condition is calculated one time.
+
+1. The value is a ``BOOLEAN``, such as a comparison of constants.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 10 OR 1 = 2');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 OR 1 = 2 OPTIMIZATIONS: Q101-05
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q101-06**: A ``CAST`` of a constant is calculated one time.
+
+1. A ``CAST`` to a character or binary string isn't constant, because it can
+   add a warning (when it truncates the value).
+2. A ``CAST`` with a ``FORMAT`` isn't constant.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = CAST(''20'' AS INT)');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST('20' AS INTEGER) OPTIMIZATIONS: Q101-06
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q101-07**: A constant ``JSON`` value is calculated one time.
+
+1. The value is a ``JSON``, such as ``JSON('[1, 2]')``, which is parsed one
+   time.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE JSON(y) = JSON(''[1, 2]'')');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where JSON(Y) = JSON('[1, 2]') OPTIMIZATIONS: Q101-07
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+Q102: Unused Columns
+--------------------
+
+**Q102-01**: A view or derived table does not calculate a column that the
+query does not use.
+
+1. The view or derived table is the only table in the ``FROM`` clause (not a
+   join), and it isn't the query of a ``WITH``, which other parts of the query
+   can also read.
+2. After the view, the query has only a ``WHERE`` clause, the select list, an
+   ``ORDER BY`` and a ``FETCH FIRST``, without a subquery. A column that none
+   of them refer to isn't used.
+3. The query of the view ends with a select list, and has no ``DISTINCT``,
+   ``GROUP BY`` or aggregate function, because a different column can make
+   different rows. A set operation (such as ``UNION``) doesn't end with a
+   select list.
+4. The column isn't calculated, so its value is ``NULL``. The query of a view
+   that reads a view can then also leave out the columns of that view.
+5. **You can see it:** an error that only a column that isn't used raises,
+   such as a division by zero, doesn't occur. This is permitted, because the
+   order in which the parts of a query are evaluated is
+   implementation-dependent.
+6. The code is on the ``PROJECT`` step of the select list of the view.
+
+.. code-block:: sql
+
+   CREATE VIEW v AS SELECT id, x / 0 AS z FROM t;
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM v');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: Q102-01
+   -- STEP: 3 DESCRIPTION: Use the rows of step 2 as V OPTIMIZATIONS: NULL
+   -- STEP: 4 DESCRIPTION: Calculate ID from step 3 OPTIMIZATIONS: NULL
+
+Q103: Subqueries
+----------------
+
+**Q103-01**: A subquery without an outer reference is evaluated one time for
+each statement.
+
+1. A subquery has an outer reference when it (or a subquery in it) refers to a
+   column of a query that contains it, or to an aggregate function of that
+   query.
+2. A subquery without an outer reference, and without a function that can have
+   a different value each time (such as ``RANDOM()``), has the same result for
+   each row. vsql evaluates it the first time, and each row uses that result.
+3. Each statement evaluates it again, so a statement that runs again sees the
+   rows of the tables then.
+4. The code is on the ``FILTER`` step of a ``WHERE`` clause that has the
+   subquery. A subquery in the other parts of a query is also evaluated one
+   time, but those steps don't show the code.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x > (SELECT MIN(t_id) FROM u)');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT MIN(T_ID) FROM U) OPTIMIZATIONS: Q103-01
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q103-02**: A correlated ``EXISTS`` reads its rows one time for each
+statement, into a hash table.
+
+1. The ``EXISTS`` is ``EXISTS (SELECT ... FROM ... WHERE ...)``, where each
+   outer reference is in a comparison with ``=`` to a column of the subquery,
+   such as ``u.t_id = t.id``.
+2. The subquery has a select list of ``*``, or of only columns and literals. It
+   has no ``GROUP BY``, ``HAVING``, aggregate function, ``ORDER BY``,
+   ``OFFSET`` or ``FETCH FIRST``.
+3. The ``WHERE`` of the subquery is only comparisons joined by ``AND``. Each
+   comparison that isn't with an outer reference uses only columns of the
+   subquery and literals.
+4. Each column of the subquery that is compared with an outer reference must
+   have a data type that has the same hash value for equal values as the outer
+   reference.
+5. vsql reads the rows of the subquery without the comparisons with the outer
+   references one time for each statement, and keeps their values in a hash
+   table. Each row of the query then finds its values in the hash table. The
+   result is the same as the subquery.
+6. It isn't used while vsql flags the statement (see :doc:`sql-flagging`).
+7. The code is on the ``FILTER`` step of the ``WHERE`` clause that has the
+   ``EXISTS``.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE EXISTS (SELECT * FROM u WHERE u.t_id = t.id)');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: Q103-02
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL

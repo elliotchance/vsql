@@ -203,7 +203,10 @@ fn (mut conn Connection) cached_plan(stmt QueryExpression, params map[string]Val
 				conn.plan_cache.running = cached.box
 				plan.reset_stats()
 
-				return *plan
+				return Plan{
+					...*plan
+					kept: true
+				}
 			}
 			cached.plan = none
 		}

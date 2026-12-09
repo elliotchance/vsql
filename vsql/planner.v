@@ -678,6 +678,7 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 	last_columns := plan.operations[plan.operations.len - 1].columns()
 	plan.operations << new_where_operation(condition, params, conn, last_columns, tables,
 		[compiled])
+	plan.add_optimization(plan.operations.len - 1, optimization_filter_before_join)
 }
 
 // create_select_plan_without_join reads the rows of one table. When filter is
@@ -1393,6 +1394,8 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 			|| !use_key_order(mut plan, order, c.result_columns, params, mut conn) {
 			plan.operations << new_order_operation(order, params, conn, plan.columns(),
 				tables, c.result_columns)
+		} else {
+			plan.add_optimization(0, key_order_optimization(plan.operations[0]))
 		}
 	}
 
@@ -1441,6 +1444,13 @@ mut:
 	// WithResult.
 	with_results []&WithResult
 	with_result  &WithResult = unsafe { nil }
+	// optimizations are the codes of the query optimizations of each
+	// operation, by its position, that the operation itself does not show (see
+	// add_optimization).
+	optimizations map[int][]string
+	// kept is true when the plan is a plan that vsql kept, and runs again (see
+	// PlanCache).
+	kept bool
 }
 
 // PlanView is the view that a plan is the query of. vsql compiles some
@@ -1502,11 +1512,7 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 	// A join also sends the joined rows of each outer row through them, when a
 	// LIMIT is after them (see JoinOperation.execute_limited).
 	if o.operations.len > 1 || o.row_limit > 0 {
-		mut end := 1
-		for end < o.operations.len
-			&& (o.operations[end] is WhereOperation || o.operations[end] is ExprOperation) {
-			end++
-		}
+		end := o.streamed_end()
 
 		// A LIMIT right after these operations needs only its first rows.
 		// Thus, vsql stops reading the table, or joining the rows, when it has
@@ -1558,6 +1564,48 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 	}
 
 	return rows
+}
+
+// streamed_end is the position of the first operation after the first one that
+// is not a filter (WHERE) or a select list. execute_rows sends the rows of the
+// first operation through the operations before it some at a time.
+fn (o Plan) streamed_end() int {
+	mut end := 1
+	for end < o.operations.len
+		&& (o.operations[end] is WhereOperation || o.operations[end] is ExprOperation) {
+		end++
+	}
+
+	return end
+}
+
+// stops_early is true when a LIMIT right after the operations that
+// execute_rows streams (see streamed_end) stops the first operation when it has
+// its rows. That is a read of a table (not a subplan), or a join. Only a FETCH
+// FIRST without a percentage or WITH TIES can stop it. A count that is not
+// valid, or is too large, reads all of the rows (see LimitOperation.max_rows).
+// The plan must have an operation.
+fn (o Plan) stops_early() bool {
+	first := o.operations[0]
+	if first is TableOperation {
+		if first.table_is_subplan {
+			return false
+		}
+	} else if first !is JoinOperation {
+		return false
+	}
+
+	end := o.streamed_end()
+	if end >= o.operations.len {
+		return false
+	}
+	limit := o.operations[end]
+	if limit is LimitOperation {
+		fetch := limit.fetch or { return false }
+		return !fetch.percent && !fetch.with_ties
+	}
+
+	return false
 }
 
 // needed_columns is true for each column of table that the operations before

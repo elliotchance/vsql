@@ -1,0 +1,230 @@
+// query_optimizations.v has the codes of the query optimizations. EXPLAIN and
+// VSQL.LAST_EXPLAIN show the codes of each step in the OPTIMIZATIONS column,
+// and VSQL.OPTIMIZATIONS (and SHOW OPTIMIZATIONS) has all of them. See
+// docs/query-optimizations.rst.
+//
+// A code is QXXX-YY, like a Feature ID of the SQL flagger (see
+// std_1_9_6_sql_flagger.v). QXXX is a group of optimizations, and YY is one of
+// them. The first digit of QXXX is the area of the planner:
+//
+// - Q1XX: Rewrites of expressions and subqueries.
+// - Q2XX: Access paths, which are how vsql reads the rows of a table.
+// - Q3XX: Joins.
+// - Q4XX: Aggregation and sorting.
+// - Q5XX: Caching.
+//
+// A code never changes its meaning, and vsql never uses it again for a
+// different optimization. The docs keep the code of an optimization that vsql
+// no longer does, and mark it as retired.
+module vsql
+
+// A QueryOptimization is a code and its description, for VSQL.OPTIMIZATIONS.
+// The description is one sentence.
+struct QueryOptimization {
+	code        string
+	description string
+}
+
+// query_optimizations has each code, in order. A code without "-YY" is a
+// group. Each code must be in the docs (see query_optimizations_test.v).
+const query_optimizations = [
+	QueryOptimization{'Q101', 'Constant expressions.'},
+	QueryOptimization{optimization_constant_number, 'A constant number is calculated one time.'},
+	QueryOptimization{optimization_constant_character_string, 'A constant character string is calculated one time.'},
+	QueryOptimization{optimization_constant_binary_string, 'A constant binary string is calculated one time.'},
+	QueryOptimization{optimization_constant_datetime, 'A constant datetime or interval is calculated one time.'},
+	QueryOptimization{optimization_constant_boolean, 'A constant condition is calculated one time.'},
+	QueryOptimization{optimization_constant_cast, 'A CAST of a constant is calculated one time.'},
+	QueryOptimization{optimization_constant_json, 'A constant JSON value is calculated one time.'},
+	QueryOptimization{'Q102', 'Unused columns.'},
+	QueryOptimization{optimization_unused_columns, 'A view or derived table does not calculate a column that the query does not use.'},
+	QueryOptimization{'Q103', 'Subqueries.'},
+	QueryOptimization{optimization_subquery_once, 'A subquery without an outer reference is evaluated one time for each statement.'},
+	QueryOptimization{optimization_decorrelated_exists, 'A correlated EXISTS reads its rows one time for each statement, into a hash table.'},
+	QueryOptimization{'Q201', 'Primary key.'},
+	QueryOptimization{optimization_primary_key_range, 'Read only the rows in a range of the PRIMARY KEY.'},
+	QueryOptimization{'Q202', 'Index.'},
+	QueryOptimization{optimization_index_range, 'Read only the rows in a range of an index.'},
+	QueryOptimization{'Q203', 'Covered conditions.'},
+	QueryOptimization{optimization_covered_conditions, 'A condition that the range of a key covers is not checked again.'},
+	QueryOptimization{'Q204', 'Early stop of a scan.'},
+	QueryOptimization{optimization_scan_stops_early, 'FETCH FIRST stops the read of a table when it has its rows.'},
+	QueryOptimization{'Q301', 'Hash join.'},
+	QueryOptimization{optimization_hash_join, 'A join compares only the rows with the same hash value.'},
+	QueryOptimization{'Q302', 'Index join.'},
+	QueryOptimization{optimization_primary_key_join, 'A join finds the inner rows of each outer row by the PRIMARY KEY.'},
+	QueryOptimization{optimization_index_join, 'A join finds the inner rows of each outer row by an index.'},
+	QueryOptimization{'Q303', 'Filter before a join.'},
+	QueryOptimization{optimization_filter_before_join, 'A condition of the WHERE that uses one table removes its rows before the join.'},
+	QueryOptimization{'Q304', 'Early stop of a join.'},
+	QueryOptimization{optimization_join_stops_early, 'FETCH FIRST stops a join when it has its rows.'},
+	QueryOptimization{'Q401', 'Key order.'},
+	QueryOptimization{optimization_primary_key_order, 'An ORDER BY uses the order of the PRIMARY KEY, without a sort.'},
+	QueryOptimization{optimization_index_order, 'An ORDER BY uses the order of an index, without a sort.'},
+	QueryOptimization{'Q501', 'Kept plans.'},
+	QueryOptimization{optimization_kept_plan, 'A query that runs again uses the plan that vsql kept.'},
+]
+
+const optimization_constant_number = 'Q101-01'
+const optimization_constant_character_string = 'Q101-02'
+const optimization_constant_binary_string = 'Q101-03'
+const optimization_constant_datetime = 'Q101-04'
+const optimization_constant_boolean = 'Q101-05'
+const optimization_constant_cast = 'Q101-06'
+const optimization_constant_json = 'Q101-07'
+const optimization_unused_columns = 'Q102-01'
+const optimization_subquery_once = 'Q103-01'
+const optimization_decorrelated_exists = 'Q103-02'
+const optimization_primary_key_range = 'Q201-01'
+const optimization_index_range = 'Q202-01'
+const optimization_covered_conditions = 'Q203-01'
+const optimization_scan_stops_early = 'Q204-01'
+const optimization_hash_join = 'Q301-01'
+const optimization_primary_key_join = 'Q302-01'
+const optimization_index_join = 'Q302-02'
+const optimization_filter_before_join = 'Q303-01'
+const optimization_join_stops_early = 'Q304-01'
+const optimization_primary_key_order = 'Q401-01'
+const optimization_index_order = 'Q401-02'
+const optimization_kept_plan = 'Q501-01'
+
+// add_optimization adds the code of an optimization to operation i of the
+// plan. EXPLAIN shows it on each step of that operation (see Plan.add_steps).
+// The planner adds a code with this function only when the operation itself
+// does not show the optimization. Most codes come from the operation (see
+// operation_optimizations).
+fn (mut p Plan) add_optimization(i int, code string) {
+	mut codes := p.optimizations[i] or { []string{} }
+	if code !in codes {
+		codes << code
+	}
+	p.optimizations[i] = codes
+}
+
+// operation_optimizations are the codes of the optimizations that the fields of
+// operation show. A hash join has its own codes (see operation_steps).
+fn operation_optimizations(operation PlanOperation) []string {
+	mut codes := []string{}
+	match operation {
+		KeyOperation {
+			if operation.conditions.len > 0 {
+				codes << if operation.index != none {
+					optimization_index_range
+				} else {
+					optimization_primary_key_range
+				}
+			}
+			if true in operation.covered {
+				codes << optimization_covered_conditions
+			}
+		}
+		WhereOperation {
+			for compiled in operation.compiled {
+				compiled.add_optimizations(mut codes)
+			}
+		}
+		ExprOperation {
+			if true in operation.unused {
+				codes << optimization_unused_columns
+			}
+		}
+		JoinOperation {
+			if lookup := operation.lookup {
+				codes << if lookup.index != none {
+					optimization_index_join
+				} else {
+					optimization_primary_key_join
+				}
+			}
+		}
+		else {}
+	}
+
+	return codes
+}
+
+// add_optimizations adds the codes of the optimizations of the compiled
+// expression e, and of the expressions in it, to codes. An expression has
+// these optimizations:
+//
+// - It is a constant expression that vsql calculated one time (see fold and
+//   constant_optimization).
+// - It has a subquery that vsql evaluates one time for each statement (see
+//   SubqueryPlan.query).
+// - It is an EXISTS that vsql decorrelated (see DecorrelatedExists).
+fn (e &BoundExpr) add_optimizations(mut codes []string) {
+	mut code := ''
+	if e.op == fold_op {
+		code = constant_optimization(e.args[0])
+	} else if e.data is DecorrelatedExistsData {
+		code = optimization_decorrelated_exists
+	} else if plan := bound_subquery_plan(e.data) {
+		if plan.query != unsafe { nil } {
+			code = optimization_subquery_once
+		}
+	}
+	if code != '' && code !in codes {
+		codes << code
+	}
+
+	// The expression that a fold has as its argument is calculated one time.
+	// Thus, it does not show its own optimizations.
+	if e.op == fold_op {
+		return
+	}
+	for arg in e.args {
+		arg.add_optimizations(mut codes)
+	}
+}
+
+// constant_optimization is the code of the constant expression e, which vsql
+// calculated one time (see fold). A CAST has its own code. Each other
+// expression has the code of the type of its value.
+fn constant_optimization(e BoundExpr) string {
+	if e.eval_fn == eval_cast {
+		return optimization_constant_cast
+	}
+
+	return match e.typ.typ {
+		.is_smallint, .is_integer, .is_bigint, .is_real, .is_double_precision, .is_decimal,
+		.is_numeric, .is_decfloat {
+			optimization_constant_number
+		}
+		.is_character, .is_varchar, .is_clob {
+			optimization_constant_character_string
+		}
+		.is_binary, .is_varbinary, .is_blob {
+			optimization_constant_binary_string
+		}
+		.is_date, .is_time_without_time_zone, .is_time_with_time_zone,
+		.is_timestamp_without_time_zone, .is_timestamp_with_time_zone, .is_interval_year_month,
+		.is_interval_day_time {
+			optimization_constant_datetime
+		}
+		.is_boolean {
+			optimization_constant_boolean
+		}
+		.is_json {
+			optimization_constant_json
+		}
+	}
+}
+
+// bound_subquery_plan is the plan of the subquery of a predicate or scalar
+// subquery, or none for a different expression.
+fn bound_subquery_plan(data BoundData) ?&SubqueryPlan {
+	return match data {
+		ScalarSubqueryData { data.plan }
+		ExistsData { data.plan }
+		UniqueData { data.plan }
+		MatchData { data.plan }
+		QuantifiedComparisonData { data.plan }
+		InData { data.plan }
+		else { none }
+	}
+}
+
+// optimizations_rows are the rows of VSQL.OPTIMIZATIONS.
+fn optimizations_rows() [][]Value {
+	return query_optimizations.map([new_varchar_value(it.code), new_varchar_value(it.description)])
+}

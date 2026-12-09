@@ -36,6 +36,10 @@ planned a query, with what happened when each step ran, see
 ``FUNCTIONS`` and ``FUNCTION_PARAMETERS`` are every function that can be
 called, see `The FUNCTIONS View`_.
 
+``OPTIMIZATIONS`` is the code and description of each query optimization that
+the ``OPTIMIZATIONS`` column of :doc:`explain` can show, see
+:doc:`query-optimizations`.
+
 ``COSTS`` is the weights of the costs of the catalog, which ``SET COSTS``
 changes, and ``LAST_CALIBRATION`` is the steps of the last ``SET COSTS ... TO
 CALIBRATED`` of the connection, see :doc:`set-costs`. ``COSTS`` is the only view

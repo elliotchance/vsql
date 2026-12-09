@@ -47,6 +47,9 @@ statement changes it, such as a ``VACUUM`` that changes ``VSQL.LAST_VACUUM``.
    * - ``V603-01``
      - ``VSQL.LAST_EXPLAIN``.
 
+   * - ``V603-02``
+     - ``VSQL.OPTIMIZATIONS``.
+
    * - ``V604``
      - The views of the costs in the ``VSQL`` schema (see :doc:`set-costs`).
 
@@ -116,8 +119,10 @@ V603: EXPLAIN
 -------------
 
 The view of the plan of the last statement that planned a query, with what
-happened when each step ran (see :ref:`explain:After a Statement Runs`). The
-``EXPLAIN`` statement is flagged with V001, and ``SHOW EXPLAIN`` with V015 (see
+happened when each step ran (see :ref:`explain:After a Statement Runs`), and
+the view of the codes of the query optimizations (see
+:doc:`query-optimizations`). The ``EXPLAIN`` statement is flagged with V001,
+``SHOW EXPLAIN`` with V015 and ``SHOW OPTIMIZATIONS`` with V016 (see
 :doc:`sql-flagging-v0xx`).
 
 **Conformance Rules**
@@ -129,6 +134,14 @@ happened when each step ran (see :ref:`explain:After a Statement Runs`). The
    .. code-block:: sql
 
       SELECT step, description, actual_rows FROM vsql.last_explain;
+
+2. Without Feature V603-02, "``VSQL.OPTIMIZATIONS``", conforming SQL language
+   shall not contain a ``<table reference>`` that references the view
+   ``VSQL.OPTIMIZATIONS``.
+
+   .. code-block:: sql
+
+      SELECT code, description FROM vsql.optimizations;
 
 V604: Costs
 -----------

@@ -109,6 +109,8 @@ fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 //   VacuumAnalysis.rows).
 // - LAST_EXPLAIN has the steps of the plan of the statement before the one
 //   that reads it, with what happened when they ran (see LastExplain).
+// - OPTIMIZATIONS has the codes of the query optimizations that EXPLAIN shows
+//   (see query_optimizations.v).
 // - FUNCTIONS and FUNCTION_PARAMETERS have every function (see
 //   register_functions_views).
 // - COSTS has the weights of the costs of the catalog (see v018_set_costs.v).
@@ -178,6 +180,7 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		BLOCKING BOOLEAN NOT NULL,
 		DESCRIPTION ${information_schema_character_data} NOT NULL,
 		ESTIMATED_ROWS BIGINT,
+		OPTIMIZATIONS ${information_schema_character_data},
 		ACTUAL_ROWS BIGINT,
 		ACTUAL_LOOPS BIGINT,
 		ACTUAL_TIME DOUBLE PRECISION,
@@ -240,6 +243,18 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		PREDICTED_TIME DOUBLE PRECISION NOT NULL
 	)', vsql_last_calibration, fn (mut t VirtualTable) ! {
 		for row in t.conn.last_calibration {
+			t.next_values(row)
+		}
+		t.done()
+	})!
+
+	// OPTIMIZATIONS has the code and description of each query optimization
+	// (see query_optimizations.v).
+	register_vsql_view(mut catalog, 'CREATE TABLE OPTIMIZATIONS (
+		CODE ${information_schema_character_data} NOT NULL,
+		DESCRIPTION ${information_schema_character_data} NOT NULL
+	)', vsql_optimizations, fn (mut t VirtualTable) ! {
+		for row in optimizations_rows() {
 			t.next_values(row)
 		}
 		t.done()

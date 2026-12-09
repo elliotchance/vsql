@@ -1,0 +1,184 @@
+Q3XX: Joins
+===========
+
+.. contents::
+   :local:
+   :depth: 1
+
+The optimizations of joins. See :doc:`query-optimizations` for the codes, and
+for the tables of the examples.
+
+A join reads every row of one side (the outer side), which is the left side,
+or the right side of a ``RIGHT JOIN``. For each of them, it finds the rows of
+the other side (the inner side) that can match it.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Code
+     - Description
+
+   * - ``Q301``
+     - Hash join.
+
+   * - ``Q301-01``
+     - A join compares only the rows with the same hash value.
+
+   * - ``Q302``
+     - Index join.
+
+   * - ``Q302-01``
+     - A join finds the inner rows of each outer row by the ``PRIMARY KEY``.
+
+   * - ``Q302-02``
+     - A join finds the inner rows of each outer row by an index.
+
+   * - ``Q303``
+     - Filter before a join.
+
+   * - ``Q303-01``
+     - A condition of the ``WHERE`` that uses one table removes its rows before
+       the join.
+
+   * - ``Q304``
+     - Early stop of a join.
+
+   * - ``Q304-01``
+     - ``FETCH FIRST`` stops a join when it has its rows.
+
+Q301: Hash Join
+---------------
+
+**Q301-01**: A join compares only the rows with the same hash value.
+
+1. The join condition compares a column of each side with ``=``, joined by
+   ``AND`` to the rest of the condition. A test with ``IS`` or ``NOT`` isn't
+   used.
+2. The inner side can't find its rows with a key (see Q302).
+3. vsql makes a hash table of the rows of the inner side, by the values of
+   those columns. Each row of the outer side is then compared only with the
+   rows that have the same hash value, instead of with each row.
+4. The whole join condition is still applied to each pair of rows, so the
+   result is the same as comparing each pair.
+5. When the join runs, and the outer side has fewer rows, the hash table is of
+   the outer side instead. The plan and the order of the joined rows are the
+   same.
+6. A value that has no hash value (such as a ``DECIMAL`` that is too large for
+   a ``DOUBLE PRECISION``) is compared with each row of the other side.
+7. The code is on the ``HASH_BUILD`` and ``HASH_JOIN`` steps.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.x');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01
+   -- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: U.T_ID = T.X OPTIMIZATIONS: Q301-01
+   -- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4 OPTIMIZATIONS: NULL
+
+Q302: Index Join
+----------------
+
+**Q302-01**: A join finds the inner rows of each outer row by the ``PRIMARY
+KEY``.
+
+1. The inner side is a table, and the join condition makes a range of its
+   ``PRIMARY KEY`` in the same way as a ``WHERE`` clause (see
+   :doc:`query-optimizations-q2xx`). The values that the columns of the key
+   are compared with can also use the columns of the outer side.
+2. An ``OR`` in the join condition can be true for any row, so it can't make a
+   range.
+3. For each row of the outer side, vsql reads only the rows of the range. A
+   row of the outer side with a ``NULL`` in one of the values can't match any
+   row, so vsql reads none for it.
+4. The whole join condition is still applied to each pair of rows.
+5. When the join runs, and the outer side has 256 or more rows, vsql reads up
+   to that many rows of the inner side first. If it has fewer rows than the
+   outer side, it's joined with a hash table instead (see Q301-01). The plan
+   and the order of the joined rows are the same.
+6. The code is on the ``INDEX_NL_JOIN`` step. The step that reads the range has
+   Q201-01.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT u.id, t.y FROM u JOIN t ON t.id = u.t_id');
+   -- STEP: 1 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Read T by its primary key where T.ID = U.T_ID OPTIMIZATIONS: Q201-01
+   -- STEP: 3 DESCRIPTION: INNER join each row of step 1 to the rows of T found by its primary key where T.ID = U.T_ID OPTIMIZATIONS: Q302-01
+   -- STEP: 4 DESCRIPTION: Calculate ID, Y from step 3 OPTIMIZATIONS: NULL
+
+**Q302-02**: A join finds the inner rows of each outer row by an index.
+
+1. The same as Q302-01, for an index of the inner table. The ``PRIMARY KEY``
+   or index is chosen in the same way as for a ``WHERE`` clause (see Q202-01).
+2. The join with a hash table when the join runs (rule 5 of Q302-01) is only
+   for the ``PRIMARY KEY``.
+3. The code is on the ``INDEX_NL_JOIN`` step. The step that reads the range has
+   Q202-01.
+
+.. code-block:: sql
+
+   CREATE INDEX t_x ON t (x);
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT u.id, t.id FROM u JOIN t ON t.x = u.t_id');
+   -- STEP: 1 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Read T by index T_X where T.X = U.T_ID OPTIMIZATIONS: Q202-01
+   -- STEP: 3 DESCRIPTION: INNER join each row of step 1 to the rows of T found by index T_X where T.X = U.T_ID OPTIMIZATIONS: Q302-02
+   -- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3 OPTIMIZATIONS: NULL
+
+Q303: Filter Before a Join
+--------------------------
+
+**Q303-01**: A condition of the ``WHERE`` that uses one table removes its rows
+before the join.
+
+1. A condition is one of the parts of the ``WHERE`` clause that are joined by
+   ``AND``.
+2. The condition uses only the columns of one table of the join, and that
+   table is never ``NULL``-extended: either side of an ``INNER JOIN``, the left
+   side of a ``LEFT JOIN`` and the right side of a ``RIGHT JOIN``. A row that
+   the condition isn't true for can't then be in the result.
+3. A condition isn't used when it uses no column, or has a subquery, a
+   parameter, a column of a query that contains it, an aggregate function, or a
+   function that can have a different value each time. Thus, it has the same
+   value for a row before and after the join.
+4. A condition that a range of the table covers (see Q203-01) isn't used again.
+5. The whole ``WHERE`` clause is still applied to the joined rows.
+6. The code is on the ``FILTER`` step before the join.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id WHERE t.y = ''a''');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where T.Y = 'a' OPTIMIZATIONS: Q303-01
+   -- STEP: 3 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+   -- STEP: 4 DESCRIPTION: Build a hash table of step 3 by U.T_ID OPTIMIZATIONS: Q301-01
+   -- STEP: 5 DESCRIPTION: INNER join step 2 to the hash table of step 4: U.T_ID = T.ID OPTIMIZATIONS: Q301-01
+   -- STEP: 6 DESCRIPTION: Keep the rows of step 5 where T.Y = 'a' OPTIMIZATIONS: NULL
+   -- STEP: 7 DESCRIPTION: Calculate ID, ID from step 6 OPTIMIZATIONS: NULL
+
+Q304: Early Stop of a Join
+--------------------------
+
+**Q304-01**: ``FETCH FIRST`` stops a join when it has its rows.
+
+1. The query is a join, then has only a ``WHERE`` clause and the select list,
+   then a ``FETCH FIRST`` (with or without ``OFFSET``), without ``PERCENT`` or
+   ``WITH TIES``.
+2. vsql joins the rows of one row of the outer side at a time, and sends them
+   through the ``WHERE`` clause and the select list. It stops when it has the
+   rows of the ``OFFSET`` and the ``FETCH FIRST``. Thus, only the rows that the
+   ``WHERE`` clause keeps count.
+3. A count that isn't valid, or that's larger than the most rows that vsql can
+   have, joins all of the rows.
+4. The code is on the join step. The hash table of a hash join (see Q301-01)
+   still has all of the rows of its side.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.x FETCH FIRST 1 ROW ONLY');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01
+   -- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: U.T_ID = T.X OPTIMIZATIONS: Q301-01, Q304-01
+   -- STEP: 5 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 4 OPTIMIZATIONS: NULL
+   -- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL

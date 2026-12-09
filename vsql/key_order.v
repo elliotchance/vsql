@@ -194,3 +194,16 @@ fn key_order_read(mut plan Plan) ?KeyOrderRead {
 
 	return none
 }
+
+// key_order_optimization is the code of the key order (see use_key_order) of
+// the operation that reads the rows. The operation reads an index, or else
+// the table in the order of its PRIMARY KEY.
+fn key_order_optimization(operation PlanOperation) string {
+	if operation is KeyOperation {
+		if operation.index != none {
+			return optimization_index_order
+		}
+	}
+
+	return optimization_primary_key_order
+}

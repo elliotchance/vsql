@@ -84,7 +84,7 @@ SET OPTIMIZATIONS DISABLE 'Q201-01';
 SELECT x FROM t WHERE id > 1 AND id <= 2;
 SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
 -- X: 20
--- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 1 AND ID <= 2 OPTIMIZATIONS: Q201-01, Q203-01 ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 2
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 1 AND ID <= 2 OPTIMIZATIONS: Q201-01, Q203-01 ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 1
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 1 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
 -- msg: SET OPTIMIZATIONS 1
@@ -176,14 +176,14 @@ SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql
 -- # each row is read.
 SELECT x FROM t WHERE id = 1.5;
 SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
--- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 1.5 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = 1.5 OPTIMIZATIONS: NULL ACTUAL_ROWS: 0 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 0 ACTUAL_ROWS_READ: 0
 
 -- # A value that fails isn't used for the range.
 SELECT x FROM t WHERE id > 5 AND id = 1 / 0;
 SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
--- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 5 AND ID = 1 / 0 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 0 ACTUAL_ROWS_READ: 0
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 5 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 0 ACTUAL_ROWS_READ: 0
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 5 AND ID = 1 / 0 OPTIMIZATIONS: Q101-01 ACTUAL_ROWS: 0 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 0 ACTUAL_ROWS_READ: 0
 
@@ -258,3 +258,58 @@ SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql
 -- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: U.T_ID = T.ID OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 4 ACTUAL_ROWS_READ: 0
 -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where U.ID = 3 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
 -- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+
+-- # A > or < bound doesn't read the row that is equal to the bound.
+/* extensions V017-01 */
+SELECT x FROM t WHERE id > 1 AND id < 3;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q201-01';
+SELECT x FROM t WHERE id > 1 AND id < 3;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+-- X: 20
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 1 AND ID < 3 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 1 AND ID < 3 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- msg: SET OPTIMIZATIONS 1
+-- X: 20
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 1 AND ID < 3 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+
+-- # A > or < bound of the second column of the key.
+/* extensions V017-01 */
+CREATE TABLE c (a INT, b INT, v INT, PRIMARY KEY (a, b));
+INSERT INTO c (a, b, v) VALUES (1, 1, 11), (1, 2, 12), (1, 3, 13), (2, 2, 22);
+SELECT v FROM c WHERE a = 1 AND b > 1 AND b < 3;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q201-01';
+SELECT v FROM c WHERE a = 1 AND b > 1 AND b < 3;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 4
+-- V: 12
+-- STEP: 1 DESCRIPTION: Read C by its primary key where A = 1 AND B > 1 AND B < 3 OPTIMIZATIONS: Q201-01, Q203-01 ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where B > 1 AND B < 3 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- STEP: 3 DESCRIPTION: Calculate V from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- msg: SET OPTIMIZATIONS 1
+-- V: 12
+-- STEP: 1 DESCRIPTION: Read all of C OPTIMIZATIONS: NULL ACTUAL_ROWS: 4 ACTUAL_ROWS_READ: 4
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where A = 1 AND B > 1 AND B < 3 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- STEP: 3 DESCRIPTION: Calculate V from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+
+-- # A > and a >= with the same value: the > is tighter.
+/* extensions V017-01 */
+SELECT x FROM t WHERE id >= 2 AND id > 2;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q201-01';
+SELECT x FROM t WHERE id >= 2 AND id > 2;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+-- X: 30
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID >= 2 AND ID > 2 OPTIMIZATIONS: Q201-01, Q203-01 ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- msg: SET OPTIMIZATIONS 1
+-- X: 30
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID >= 2 AND ID > 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
+-- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0

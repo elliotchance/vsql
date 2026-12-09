@@ -269,6 +269,25 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		return none
 	}
 
+	// A constant that the column cannot hold exactly (such as 1.5 for an
+	// INTEGER), or that fails (such as 1 / 0), is never used for the range
+	// (see key_range). So it does not make a condition, and the plan does not
+	// read a range. NULL makes a range without rows.
+	//
+	// Only a value that vsql already has is checked: a literal or a value
+	// that Q101-01 calculated (see fold), which are in data, and a parameter.
+	// vsql does not calculate an expression now, because it can add a warning.
+	if value.data is DeferredError {
+		return none
+	}
+	if value.constant && !value.reads_box
+		&& (value.data is Value || (value.op != fold_op && value.args.len == 0)) {
+		v := value.eval(mut conn, Row{}, params) or { return none }
+		if !v.is_null {
+			key_value_bytes(mut conn, v, column_type) or { return none }
+		}
+	}
+
 	return KeyCondition{
 		column: key_column
 		op:     op
@@ -637,10 +656,11 @@ fn (c KeyColumn) part(value []u8) []u8 {
 //
 // Each column of the key that a condition compares with = adds its value to
 // the start of each key in the range. The first column that has no = can have
-// a lower bound and an upper bound. The range can include rows that the
-// conditions are not true for (such as the row with a value that is equal to
-// the bound of "<"). Thus vsql still applies the WHERE clause, except for the
-// parts that covered_factors says the range covers. A column with a lower or
+// a lower bound and an upper bound. A bound of ">" or "<" does not include the
+// keys that start with its value. The range can still include rows that the
+// conditions are not true for (such as a value that rounds to the bound).
+// Thus vsql still applies the WHERE clause, except for the parts that
+// covered_factors says the range covers. A column with a lower or
 // upper bound never includes NULL, because a comparison with NULL is never
 // true.
 //
@@ -655,6 +675,10 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 		mut equal := []u8{}
 		mut lower := []u8{}
 		mut upper := []u8{}
+		// lower_open and upper_open are true for a bound of ">" or "<", which
+		// does not include its value.
+		mut lower_open := false
+		mut upper_open := false
 		for condition in conditions {
 			if condition.column != i {
 				continue
@@ -670,13 +694,19 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 					equal = encoded.clone()
 				}
 				.greater_than, .greater_than_or_equal {
-					if lower.len == 0 || compare_bytes(encoded, lower) > 0 {
+					open := condition.op == .greater_than
+					cmp := if lower.len == 0 { 1 } else { compare_bytes(encoded, lower) }
+					if cmp > 0 || (cmp == 0 && open) {
 						lower = encoded.clone()
+						lower_open = open
 					}
 				}
 				else {
-					if upper.len == 0 || compare_bytes(encoded, upper) < 0 {
+					open := condition.op == .less_than
+					cmp := if upper.len == 0 { -1 } else { compare_bytes(encoded, upper) }
+					if cmp < 0 || (cmp == 0 && open) {
 						upper = encoded.clone()
+						upper_open = open
 					}
 				}
 			}
@@ -697,12 +727,21 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 			continue
 		}
 
-		// A DESC column has the largest values first.
+		// A DESC column has the largest values first. The range starts after
+		// the keys of an open first bound, and it ends before the keys of an
+		// open last bound. An empty bound has no value, so it is never open.
+		first, first_open := if column.desc { upper, upper_open } else { lower, lower_open }
+		last, last_open := if column.desc { lower, lower_open } else { upper, upper_open }
 		min = key.clone()
-		min << column.part(if column.desc { upper } else { lower })
+		min << column.part(first)
+		if first_open {
+			min = next_key(min)
+		}
 		max = key.clone()
-		max << column.part(if column.desc { lower } else { upper })
-		max = next_key(max)
+		max << column.part(last)
+		if !last_open {
+			max = next_key(max)
+		}
 	}
 
 	if min.len > 0 {

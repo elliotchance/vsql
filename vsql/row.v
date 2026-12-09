@@ -127,6 +127,54 @@ fn (d RowData) merged(other RowData) RowData {
 	return r
 }
 
+// A RowMerger makes the rows of a join. A row of a join has the keys of the
+// left row, then the keys of the right row. They never have the same key.
+// Each key has the correlation name of its table, and two tables in a FROM
+// cannot have the same correlation name (42712). Thus, the RowMerger
+// does not look for each key, as merged does.
+//
+// The rows of one step usually share one array of keys. Thus, the RowMerger
+// makes the merged keys one time for each pair of keys, and the merged rows
+// share them. Then each row only copies its values.
+struct RowMerger {
+mut:
+	ready      bool
+	left_keys  []string
+	right_keys []string
+	keys       []string
+}
+
+// same_keys is true when a and b are the same keys. When they are one array,
+// it does not compare the strings.
+fn same_keys(a []string, b []string) bool {
+	if unsafe { a.data == b.data } && a.len == b.len {
+		return true
+	}
+
+	return a == b
+}
+
+// merge is the keys and values of left, then those of right.
+fn (mut m RowMerger) merge(left RowData, right RowData) RowData {
+	if !m.ready || !same_keys(m.left_keys, left.keys) || !same_keys(m.right_keys, right.keys) {
+		m.ready = true
+		m.left_keys = left.keys
+		m.right_keys = right.keys
+		m.keys = []string{cap: left.keys.len + right.keys.len}
+		m.keys << left.keys
+		m.keys << right.keys
+	}
+
+	mut values := []Value{cap: m.keys.len}
+	values << left.values
+	values << right.values
+
+	return RowData{
+		keys:   m.keys
+		values: values
+	}
+}
+
 fn (d RowData) len() int {
 	return d.keys.len
 }

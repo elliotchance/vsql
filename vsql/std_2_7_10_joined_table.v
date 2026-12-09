@@ -48,6 +48,26 @@ mut:
 	// build_stats are the stats of the HASH_BUILD step of a hash join. Its
 	// time is in the nested_ns of stats.
 	build_stats StepStats
+	// merger makes the rows that match (see RowMerger). null_merger makes a
+	// row of the outer side with NULLs for the inner side. full_merger makes a
+	// row of the inner side with NULLs for the left side.
+	merger      RowMerger
+	null_merger RowMerger
+	full_merger RowMerger
+}
+
+// null_row_data has a NULL value for each column.
+fn null_row_data(columns Columns) RowData {
+	mut data := RowData{
+		keys:   []string{cap: columns.len}
+		values: []Value{cap: columns.len}
+	}
+	for column in columns {
+		data.keys << column.name.id()
+		data.values << new_null_value(column.typ.typ)
+	}
+
+	return data
 }
 
 fn (o &JoinOperation) step_stats() &StepStats {
@@ -205,6 +225,8 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int) ![]Row {
 	outer, inner := if o.outer_is_right { '\$2', '\$1' } else { '\$1', '\$2' }
 	inner_columns := if o.outer_is_right { o.left_columns } else { o.right_columns }
+	// A row of an outer join without a match has NULLs for the inner side.
+	inner_nulls := if o.join_type == .inner { RowData{} } else { null_row_data(inner_columns) }
 	// The steps of the two sides, the lookup and the steps in after run in
 	// this step, so their time is in nested_ns (see StepStats).
 	mut outer_plan := o.plan.subplans[outer] or { &Plan{} }
@@ -317,12 +339,9 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 			condition)!
 
 		if matches.len == 0 && o.join_type != .inner {
-			mut row := new_row(map[string]Value{})
-			row.data = row.data.merged(outer_row.data)
-			for k in inner_columns {
-				row.data.set(k.name.id(), new_null_value(k.typ.typ))
+			matches << Row{
+				data: o.null_merger.merge(outer_row.data, inner_nulls)
 			}
-			matches << row
 		}
 
 		rows << o.finish_rows(mut matches, mut after, common)!
@@ -331,14 +350,12 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 	// ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 5.d
 	if o.join_type == .full {
 		mut unmatched := []Row{}
+		left_nulls := null_row_data(o.left_columns)
 		for i, inner_row in all_inner_rows {
 			if !inner_matched[i] {
-				mut row := new_row(map[string]Value{})
-				for k in o.left_columns {
-					row.data.set(k.name.id(), new_null_value(k.typ.typ))
+				unmatched << Row{
+					data: o.full_merger.merge(left_nulls, inner_row.data)
 				}
-				row.data = row.data.merged(inner_row.data)
-				unmatched << row
 			}
 		}
 		rows << o.finish_rows(mut unmatched, mut after, common)!
@@ -384,9 +401,9 @@ fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, 
 fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, indexes []int, mut inner_matched []bool, mut condition []BoundExpr) ![]Row {
 	mut rows := []Row{}
 	for i, inner_row in inner_rows {
-		mut row := new_row(map[string]Value{})
-		row.data = row.data.merged(outer_row.data)
-		row.data = row.data.merged(inner_row.data)
+		mut row := Row{
+			data: o.merger.merge(outer_row.data, inner_row.data)
+		}
 
 		if eval_as_bool(mut o.conn, row, o.specification, o.params, o.tables, mut condition)! {
 			rows << row

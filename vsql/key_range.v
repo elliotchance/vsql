@@ -419,6 +419,12 @@ mut:
 	conn &Connection
 	// key_operation sets covered (see covered_factors).
 	covered []bool
+	// needed tells if vsql reads each column of the table. If it is empty, vsql
+	// reads all of them (see Plan.read_only_needed_columns).
+	needed []bool
+	// ids are the ids of the columns of the table (see Table.column_ids). vsql
+	// makes them one time, not for each row.
+	ids []string
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 }
@@ -432,11 +438,11 @@ fn (o &KeyOperation) connection() &Connection {
 }
 
 fn new_primary_key_operation(table Table, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, none, conditions, params, conn, [], StepStats{}}
+	return &KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}}
 }
 
 fn new_index_operation(table Table, index Index, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, index, conditions, params, conn, [], StepStats{}}
+	return &KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}}
 }
 
 fn (o &KeyOperation) str() string {
@@ -583,7 +589,6 @@ fn (mut o KeyOperation) read(row Row) ![]Row {
 // include_max is true.
 fn (o &KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max []u8, include_max bool) ![]Row {
 	mut rows := []Row{}
-	ids := o.table.column_ids()
 	mut iter := catalog.storage.btree.new_range_iterator(min, max)
 	for {
 		object := iter.next() or { break }
@@ -592,7 +597,8 @@ fn (o &KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max []u8
 		}
 		catalog.storage.rows_read++
 		if catalog.storage.is_visible(object.tid, object.xid) {
-			mut row := new_row_from_bytes_with_ids(o.table, ids, object.value, object.tid)
+			mut row := new_row_from_bytes_needed(o.table, o.ids, o.needed, object.value,
+				object.tid)
 			rows << catalog.storage.resolve_row(mut row)!
 		}
 	}

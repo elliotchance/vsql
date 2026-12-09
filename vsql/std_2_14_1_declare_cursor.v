@@ -450,9 +450,24 @@ fn (mut conn Connection) collect_column(e Identifier, tables map[string]&Table) 
 		for _, table in scopes[i] {
 			if e.is_column_of_table(conn, table) {
 				column := table.column(e.sub_entity_name) or { continue }
+				if i < scopes.len - 1 {
+					conn.collect_outer_column_id(column.name.id())
+				}
 				conn.collect_column_id(column.name.id())
 				return
 			}
+		}
+	}
+}
+
+// collect_outer_column_id adds a column of a query that contains this query
+// (an outer reference) to outer_columns, and its source columns (see
+// collect_column_id).
+fn (mut conn Connection) collect_outer_column_id(id string) {
+	if id !in conn.outer_columns {
+		conn.outer_columns[id] = true
+		for source in conn.correlated_columns[id] {
+			conn.collect_outer_column_id(source)
 		}
 	}
 }

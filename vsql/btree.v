@@ -747,9 +747,10 @@ fn (mut p Btree) add_page_pointer(path []int, pointer PageObject) ! {
 
 fn (p Btree) new_range_iterator(min []u8, max []u8) PageIterator {
 	return PageIterator{
-		btree: p
-		min:   min
-		max:   max
+		btree:   p
+		min:     min
+		max:     max
+		one_key: min == max
 	}
 }
 

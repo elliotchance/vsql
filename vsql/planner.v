@@ -1464,6 +1464,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	}
 
 	plan.leave_out_unused_columns()!
+	plan.read_only_needed_columns()!
 	plan.with_results = with_results
 
 	return plan
@@ -1683,37 +1684,42 @@ fn (o Plan) stop_enabled() bool {
 //
 // - There is no select list.
 // - An operation uses a subquery (vsql knows its columns only when it runs).
-// - An operation uses a column that is not a column of the table.
+// - An operation uses a column that is not a column of the table. A column of
+//   a query that contains this query (an outer reference) is not a problem,
+//   because its value does not come from the table.
 //
 // vsql compiled the expressions when it made the plan, so they compile again
 // without an error.
 fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
-	return used_columns(table, o.operations[1..end])
+	return used_columns(table.conn, table.table, o.operations[1..end])
 }
 
 // used_columns is true for each column of table that operations use. It is
 // empty if all of the columns can be necessary, see needed_columns. It is also
 // empty if one of the operations is not a filter, a select list, an ORDER BY
 // or a FETCH FIRST.
-fn used_columns(table TableOperation, operations []PlanOperation) ![]bool {
+fn used_columns(connection &Connection, table Table, operations []PlanOperation) ![]bool {
 	if !operations.any(it is ExprOperation) || operations.any(it !is WhereOperation
 		&& it !is ExprOperation && it !is OrderOperation && it !is LimitOperation
 		&& it !is GroupOperation) {
 		return []
 	}
 
-	mut conn := table.conn
+	mut conn := unsafe { connection }
 	collect_columns := conn.collect_columns
 	collected_columns := conn.collected_columns.clone()
 	collected_subquery := conn.collected_subquery
+	outer_columns := conn.outer_columns.clone()
 	warnings := conn.warnings.clone()
 	conn.collect_columns = true
 	conn.collected_columns = map[string]bool{}
 	conn.collected_subquery = false
+	conn.outer_columns = map[string]bool{}
 	defer {
 		conn.collect_columns = collect_columns
 		conn.collected_columns = collected_columns
 		conn.collected_subquery = collected_subquery
+		conn.outer_columns = outer_columns
 		conn.warnings = warnings
 	}
 
@@ -1768,8 +1774,21 @@ fn used_columns(table TableOperation, operations []PlanOperation) ![]bool {
 		}
 	}
 
-	ids := table.table.columns.map(it.name.id())
-	if conn.collected_subquery || conn.collected_columns.keys().any(it !in ids) {
+	ids := table.columns.map(it.name.id())
+
+	// A column of a correlation name also collects the columns that it comes
+	// from (see collect_column_id). They are not a problem.
+	mut known := map[string]bool{}
+	mut sources := ids.clone()
+	for sources.len > 0 {
+		id := sources.pop()
+		if id !in known {
+			known[id] = true
+			sources << conn.correlated_columns[id]
+		}
+	}
+	if conn.collected_subquery
+		|| conn.collected_columns.keys().any(it !in known && it !in conn.outer_columns) {
 		return []
 	}
 
@@ -1831,7 +1850,7 @@ fn (mut o Plan) leave_out_unused_columns() ! {
 		return
 	}
 
-	needed := used_columns(table, o.operations[1..])!
+	needed := used_columns(table.conn, table.table, o.operations[1..])!
 	if needed.len == 0 {
 		return
 	}
@@ -1852,6 +1871,37 @@ fn (mut o Plan) leave_out_unused_columns() ! {
 	// The subplan can now need fewer columns of its own view or derived table,
 	// such as when a view reads a view.
 	subplan.leave_out_unused_columns()!
+}
+
+// read_only_needed_columns stops a KeyOperation from reading the columns that
+// the plan does not use (see used_columns), as execute_scan does for a table.
+// This is important for a column with a large value, because vsql reads its
+// value from other pages. The KeyOperation is the first operation, or the only
+// operation of the subplan of a table with a correlation name, such as
+// "t AS x". The subplan has the same columns as the table, at the same
+// positions.
+fn (mut o Plan) read_only_needed_columns() ! {
+	if o.operations.len < 2 {
+		return
+	}
+	mut first := &o.operations[0]
+	if mut first is KeyOperation {
+		first.needed = used_columns(first.conn, first.table, o.operations[1..])!
+	} else if mut first is TableOperation {
+		if !first.table_is_subplan {
+			return
+		}
+		mut subplan := o.subplans[first.table_name.id()] or { return }
+		if subplan.with_result != unsafe { nil } || subplan.operations.len != 1 {
+			return
+		}
+		mut inner := &subplan.operations[0]
+		if mut inner is KeyOperation {
+			if inner.table.columns.len == first.table.columns.len {
+				inner.needed = used_columns(first.conn, first.table, o.operations[1..])!
+			}
+		}
+	}
 }
 
 // execute_scan reads the rows of table some at a time, and sends each batch

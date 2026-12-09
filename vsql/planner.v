@@ -1737,16 +1737,19 @@ fn used_columns(connection &Connection, table Table, operations []PlanOperation)
 	collected_columns := conn.collected_columns.clone()
 	collected_subquery := conn.collected_subquery
 	outer_columns := conn.outer_columns.clone()
+	uncorrelated_columns := conn.uncorrelated_columns.clone()
 	warnings := conn.warnings.clone()
 	conn.collect_columns = true
 	conn.collected_columns = map[string]bool{}
 	conn.collected_subquery = false
 	conn.outer_columns = map[string]bool{}
+	conn.uncorrelated_columns = map[string]bool{}
 	defer {
 		conn.collect_columns = collect_columns
 		conn.collected_columns = collected_columns
 		conn.collected_subquery = collected_subquery
 		conn.outer_columns = outer_columns
+		conn.uncorrelated_columns = uncorrelated_columns
 		conn.warnings = warnings
 	}
 
@@ -1815,7 +1818,8 @@ fn used_columns(connection &Connection, table Table, operations []PlanOperation)
 		}
 	}
 	if conn.collected_subquery
-		|| conn.collected_columns.keys().any(it !in known && it !in conn.outer_columns) {
+		|| conn.collected_columns.keys().any(it !in known && it !in conn.outer_columns
+			&& it !in conn.uncorrelated_columns) {
 		return []
 	}
 
@@ -1847,7 +1851,8 @@ fn compile_sort_keys(conn &Connection, order []SortSpecification, params map[str
 // - The view or derived table is the only table in FROM (not a join).
 //   A view or derived table in it can then also leave out columns.
 // - The operations after it are only a WHERE, the select list, an ORDER BY
-//   and a FETCH FIRST, and they use no subquery (see used_columns).
+//   and a FETCH FIRST. They use no subquery with an outer reference (see
+//   used_columns).
 // - The subplan ends with a select list, and it has no DISTINCT, GROUP BY or
 //   aggregate function. Without a column, these can give different rows. A
 //   set operation (such as UNION) does not end with a select list.

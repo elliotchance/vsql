@@ -1950,13 +1950,20 @@ also works for numbers, dates and the other types.
 REGEXP_INSTR
 ^^^^^^^^^^^^
 
-.. code-block:: text
-
-  REGEXP_INSTR(expr, pat[, pos[, occurrence[, return_option[, match_type]]]])
-
 Returns the position of a match of a regular expression in a string.
 
-No equivalent.
+.. code-block:: sql
+
+  -- REGEXP_INSTR(expr, pat[, pos[, occurrence[, return_option[, match_type]]]])
+  VALUES POSITION_REGEX(/*START or AFTER*/ /*pat*/ FLAG /*match_type*/ IN /*expr*/ FROM /*pos*/ OCCURRENCE /*occurrence*/);
+  -- REGEXP_INSTR('dog cat dog', 'dog', 1, 2)
+  VALUES POSITION_REGEX('dog' IN 'dog cat dog' FROM 1 OCCURRENCE 2);
+  -- COL1: 9
+
+vsql uses XQuery regular expressions rather than ICU, which are mostly the same
+for simple patterns. A ``return_option`` of 0 is ``START`` and 1 is ``AFTER``.
+vsql is case-sensitive unless the flags have ``i``, and the ``n`` match type is
+the ``s`` flag.
 
 REGEXP_LIKE
 ^^^^^^^^^^^

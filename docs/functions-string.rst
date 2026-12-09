@@ -706,6 +706,68 @@ octets and can't have ``USING``.
   - SQLite and Oracle: ``INSTR(string, search)``.
   - SQL Server: ``CHARINDEX(search, string)``.
 
+POSITION_REGEX
+^^^^^^^^^^^^^^
+
+.. code-block:: text
+
+   POSITION_REGEX([ START | AFTER ] PATTERN [ FLAG FLAGS ] IN STRING
+     [ FROM START ] [ USING { CHARACTERS | OCTETS } ]
+     [ OCCURRENCE OCCURRENCE ] [ GROUP GROUP ])
+
+.. code-block:: sql
+
+   POSITION_REGEX(CHARACTER VARYING IN CHARACTER VARYING) INTEGER
+
+Returns the position of a match of ``PATTERN`` in ``STRING``, counted from 1,
+or 0 when there's no such match. ``PATTERN`` and ``FLAGS`` are the same as
+`OCCURRENCES_REGEX`_, and so are the matches: they don't overlap, and they
+start at or after ``START`` (1 when it's not given).
+
+``OCCURRENCE`` is the number of the match (1 when it's not given), and
+``GROUP`` is the number of a capture group in it, counting each ``(`` from the
+left (0, when it's not given, is the whole match). A group in a quantifier is
+its last match. The position is the first character of the match (or group),
+or the character after it with ``AFTER``.
+
+The result is 0 when ``OCCURRENCE`` is less than 1, ``GROUP`` is less than 0 or
+more than the number of groups, the group isn't in the match (such as the
+second group of ``(a)|(b)`` matching ``a``), or ``START`` is before the first
+or after the last character. The positions are counted in characters, or in
+bytes of the UTF-8 with ``USING OCTETS``.
+
+The result is ``NULL`` if any of the arguments is ``NULL``. A pattern that
+isn't an XQuery regular expression is an error (``2201S``), and so is an
+invalid flag (``2201T``).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES POSITION_REGEX('[0-9]+' IN 'abc 123 45');
+  -- COL1: 5
+
+  VALUES POSITION_REGEX(AFTER '[0-9]+' IN 'abc 123 45' OCCURRENCE 2);
+  -- COL1: 11
+
+  VALUES POSITION_REGEX('(\w+)@(\w+)' IN 'mail bob@example' GROUP 2);
+  -- COL1: 10
+
+**Compatibility**
+
+- **SQL standard:** Feature F843 (POSITION_REGEX function). ``USING`` is F846
+  (Octet support in regular expression operators), and a ``PATTERN`` or
+  ``FLAGS`` that isn't a literal or a parameter is F847 (Nonconstant regular
+  expressions).
+- **Other databases:** they use other kinds of regular expressions (POSIX or
+  PCRE), which are mostly the same for simple patterns, but have other flags.
+
+  - PostgreSQL and Oracle: ``REGEXP_INSTR(string, pattern, start, occurrence,
+    return_option, flags, group)``, where a return option of 1 is ``AFTER``.
+  - MySQL: ``REGEXP_INSTR(string, pattern, start, occurrence, return_option,
+    match_type)``, without a group.
+  - SQLite and SQL Server: no equivalent.
+
 REPEAT
 ^^^^^^
 

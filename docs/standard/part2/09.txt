@@ -1654,7 +1654,7 @@
 9.27/GR/4                n/a          - - polymorphic table functions (B200)
 9.27/GR/5                n/a          - - polymorphic table functions (B200)
 # 9.28, XQuery regular expression matching
-9.28                     partial      vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql,tests/std_2_6_31_occurrences_regex.sql the match vectors do not have the positions of the capture groups yet (General Rules, 8 and 10)
+9.28                     implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql,tests/std_2_6_31_occurrences_regex.sql,tests/std_2_6_31_position_regex.sql
 9.28/GR/1                implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.28/GR/2                container    - -
 9.28/GR/2.a              implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
@@ -1666,23 +1666,23 @@
 9.28/GR/5                implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql
 9.28/GR/6                implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
 9.28/GR/7                implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
-9.28/GR/8                n/a          - - XQuery regular expressions (F841)
+9.28/GR/8                implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
 9.28/GR/9                implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.28/GR/9.a              implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.28/GR/9.a.i            implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.28/GR/9.a.ii           implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.28/GR/9.a.iii          implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_9_46_sql_json_path_language_syntax_and_semantics.sql
 9.28/GR/9.b              impl-defined - - never: every character string is UCS
-9.28/GR/10               n/a          - - XQuery regular expressions (F841)
+9.28/GR/10               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
 9.28/GR/11               implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
 9.28/GR/11.a             implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
 9.28/GR/11.b             implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
 9.28/GR/11.c             implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
 9.28/GR/11.d             implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
 9.28/GR/11.d.i           implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
-9.28/GR/11.d.ii          n/a          - - XQuery regular expressions (F841)
-9.28/GR/11.d.ii.1        n/a          - - XQuery regular expressions (F841)
-9.28/GR/11.d.ii.2        n/a          - - XQuery regular expressions (F841)
+9.28/GR/11.d.ii          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+9.28/GR/11.d.ii.1        implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+9.28/GR/11.d.ii.2        implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
 9.28/GR/11.e             implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
 9.28/GR/12               implemented  vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_6_31_occurrences_regex.sql
 # 9.29, XQuery regular expression replacement

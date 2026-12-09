@@ -1077,7 +1077,7 @@ fn is_numeric_value_function(token int) bool {
 		token_abs, token_mod, token_sin, token_cos, token_tan, token_sinh, token_cosh, token_tanh,
 		token_asin, token_acos, token_atan, token_log, token_log10, token_ln, token_exp, token_power,
 		token_sqrt, token_floor, token_ceil, token_ceiling, token_width_bucket, token_extract,
-		token_occurrences_regex]
+		token_occurrences_regex, token_position_regex]
 }
 
 // numeric_value_function is a <numeric value function>. The functions that are
@@ -1101,6 +1101,11 @@ fn (mut p Parser) numeric_value_function() !NumericPrimary {
 		token_occurrences_regex {
 			// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Conformance Rules, 21
 			p.flag('F842')
+			return NumericPrimary(p.regex_function(name)!)
+		}
+		token_position_regex {
+			// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Conformance Rules, 23
+			p.flag('F843')
 			return NumericPrimary(p.regex_function(name)!)
 		}
 		token_char_length, token_character_length {
@@ -1206,10 +1211,13 @@ fn (mut p Parser) extract_field() !string {
 }
 
 // RegexFunction is a regex function that has the same syntax as
-// OCCURRENCES_REGEX:
+// OCCURRENCES_REGEX or POSITION_REGEX:
 //
 //   OCCURRENCES_REGEX(pattern [ FLAG flag ] IN subject [ FROM start ]
 //     [ USING { CHARACTERS | OCTETS } ])
+//   POSITION_REGEX([ START | AFTER ] pattern [ FLAG flag ] IN subject
+//     [ FROM start ] [ USING { CHARACTERS | OCTETS } ]
+//     [ OCCURRENCE occurrence ] [ GROUP group ])
 //
 // The pattern is an XQuery regular expression (see parse_xquery_regex). The
 // expressions are references, because a CharacterValueExpression can contain
@@ -1226,10 +1234,20 @@ struct RegexFunction {
 	//
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 3.d.ii
 	using string
+	// START or AFTER for POSITION_REGEX, or '' without them, which is START.
+	//
+	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 4.b
+	position   string
+	occurrence ?&NumericValueExpression
+	group      ?&NumericValueExpression
 }
 
 fn (e RegexFunction) pstr(params map[string]Value) string {
-	mut s := '${e.name}(${e.pattern.pstr(params)}'
+	mut s := '${e.name}('
+	if e.position != '' {
+		s += '${e.position} '
+	}
+	s += e.pattern.pstr(params)
 	if flag := e.flag {
 		s += ' FLAG ${flag.pstr(params)}'
 	}
@@ -1239,6 +1257,12 @@ fn (e RegexFunction) pstr(params map[string]Value) string {
 	}
 	if e.using != '' {
 		s += ' USING ${e.using}'
+	}
+	if occurrence := e.occurrence {
+		s += ' OCCURRENCE ${occurrence.pstr(params)}'
+	}
+	if group := e.group {
+		s += ' GROUP ${group.pstr(params)}'
 	}
 
 	return s + ')'
@@ -1251,8 +1275,17 @@ fn (e RegexFunction) pstr(params map[string]Value) string {
 // - A pattern or a flag that is not a literal or a dynamic parameter is
 //   Feature F847.
 //
-// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Conformance Rules, 22 and 25
+// START and AFTER are only for POSITION_REGEX. A pattern can start with a
+// column named AFTER, so AFTER before IN or FLAG is the pattern.
+//
+// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Conformance Rules, 22, 24 and 25
 fn (mut p Parser) regex_function(name string) !RegexFunction {
+	mut position := ''
+	if name == 'POSITION_REGEX' && p.peek() in [token_start, token_after]
+		&& p.peek_at(1) !in [token_in, token_flag, token_operator_double_pipe] {
+		position = p.keyword()
+		p.pos++
+	}
 	pattern := new_ref[CharacterValueExpression](p.character_value_expression()!)
 	mut flag := ?&CharacterValueExpression(none)
 	if p.accept(token_flag) {
@@ -1265,6 +1298,16 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 		from = new_ref(p.numeric_value_expression()!)
 	}
 	units := if p.accept(token_using) { p.numeric_char_length_units()! } else { '' }
+	mut occurrence := ?&NumericValueExpression(none)
+	mut group := ?&NumericValueExpression(none)
+	if name == 'POSITION_REGEX' {
+		if p.accept(token_occurrence) {
+			occurrence = new_ref(p.numeric_value_expression()!)
+		}
+		if p.accept(token_group) {
+			group = new_ref(p.numeric_value_expression()!)
+		}
+	}
 	p.expect(token_operator_right_paren)!
 
 	if units != '' {
@@ -1279,12 +1322,15 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 	}
 
 	return RegexFunction{
-		name:    name
-		pattern: pattern
-		flag:    flag
-		subject: subject
-		from:    from
-		using:   units
+		name:       name
+		pattern:    pattern
+		flag:       flag
+		subject:    subject
+		from:       from
+		using:      units
+		position:   position
+		occurrence: occurrence
+		group:      group
 	}
 }
 
@@ -1293,11 +1339,12 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 // - The pattern, the flag and the subject must be character strings. A
 //   dynamic parameter is a CHARACTER VARYING.
 // - The start position must be an exact numeric with scale 0. A dynamic
-//   parameter is a NUMERIC.
+//   parameter is a NUMERIC. So must the occurrence and the group.
 //
 // The result is an INTEGER.
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 1, 3.a and 3.b
+// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 4.a, 4.c, 4.d, 4.f and 4.g
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxxvi and 5.a.xxxvii
 fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 	varchar := Type{.is_varchar, 0, 0, false, false}
@@ -1323,21 +1370,56 @@ fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 		from = f.compile(mut c)!
 	}
 	strings << from
+	if e.name == 'OCCURRENCES_REGEX' {
+		return bound_expr(e.op(), Type{.is_integer, 0, 0, false, false}, strings, RegexData{
+			name:   e.name
+			octets: e.using == 'OCTETS'
+		}, eval_occurrences_regex)
+	}
 
-	op := if e.using == '' { e.name } else { '${e.name} USING ${e.using}' }
+	strings << c.regex_number(e.name, 'regex occurrence', e.occurrence, 1)!
+	strings << c.regex_number(e.name, 'regex capture group', e.group, 0)!
 
-	return bound_expr(op, Type{.is_integer, 0, 0, false, false}, strings, RegexData{
+	return bound_expr(e.op(), Type{.is_integer, 0, 0, false, false}, strings, RegexData{
 		name:   e.name
 		octets: e.using == 'OCTETS'
-	}, eval_occurrences_regex)
+		after:  e.position == 'AFTER'
+	}, eval_position_regex)
+}
+
+// op is the op of a regex function (see BoundExpr.op).
+fn (e RegexFunction) op() string {
+	mut op := e.name
+	if e.position != '' {
+		op += ' ${e.position}'
+	}
+	if e.using != '' {
+		op += ' USING ${e.using}'
+	}
+
+	return op
+}
+
+// regex_number compiles the occurrence or the group of a regex function. It
+// must be an exact numeric with scale 0. Without it, it is value.
+fn (mut c Compiler) regex_number(function_name string, name string, e ?&NumericValueExpression, value int) !BoundExpr {
+	if n := e {
+		check_substring_argument(function_name, name, n, c.with_type(n.compile(mut c)!,
+			position_parameter_type).typ)!
+		return n.compile(mut c)!
+	}
+
+	return ValueSpecification(new_integer_value(value)).compile(mut c)!
 }
 
 // RegexData is the BoundData of a regex function. The args are the pattern,
-// the flag, the subject and the start position. octets is true for USING
-// OCTETS.
+// the flag, the subject and the start position, and then the occurrence and
+// the group of POSITION_REGEX. octets is true for USING OCTETS, and after is
+// true for POSITION_REGEX(AFTER ...).
 struct RegexData {
 	name   string
 	octets bool
+	after  bool
 }
 
 // RegexOperands is the values of the operands of a regex function, after the
@@ -1412,6 +1494,33 @@ fn (d &RegexData) operands(mut conn Connection, e &BoundExpr, data Row, params m
 	}
 }
 
+// match_group returns the position and the length of the group (0 is the
+// whole match) of the match number occurrence (from 1). They are counted in
+// characters, or in octets with USING OCTETS. The position is 0 if the group
+// is not in the match. It is none if there are fewer matches.
+//
+// ISO/IEC 9075-2:2023, 9.28, General Rules, 8, 10 and 11.d.ii
+fn (o RegexOperands) match_group(occurrence i64, group int) ?(int, int) {
+	matches := o.regex.match_vectors(o.chars, o.start)
+	if occurrence > matches.len {
+		return none
+	}
+
+	m := matches[occurrence - 1]
+	mut start, mut end := m.start, m.end
+	if group > 0 {
+		start, end = m.groups[2 * group - 2], m.groups[2 * group - 1]
+		if start < 0 {
+			return 0, 0
+		}
+	}
+	if o.offsets.len > 0 {
+		return o.offsets[start] + 1, o.offsets[end] - o.offsets[start]
+	}
+
+	return start + 1, end - start
+}
+
 // parse_regex_operands returns the parsed pattern. The pattern must be an
 // XQuery regular expression (2201S), and the flag must be an XQuery option
 // flag (2201T). If both are not, the error is for the pattern.
@@ -1443,4 +1552,38 @@ fn eval_occurrences_regex(mut conn Connection, e &BoundExpr, data Row, params ma
 
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 18.b.iv
 	return new_integer_value(o.regex.match_vectors(o.chars, o.start).len)
+}
+
+// POSITION_REGEX(pattern IN subject) INTEGER is the position of a match, from
+// the start position. It is the position of the match number OCCURRENCE (from
+// 1), or of its capture group number GROUP (0 is the whole match). With AFTER,
+// it is the position after the match or the group. It is 0 if there is no
+// such match or group, or if the start position is not in the subject.
+//
+// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 19
+fn eval_position_regex(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as RegexData)
+	occurrence := e.args[4].eval(mut conn, data, params)!
+	group := e.args[5].eval(mut conn, data, params)!
+	o := d.operands(mut conn, e, data, params)!
+
+	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 19.b.i
+	if o.is_null || occurrence.is_null || group.is_null {
+		return new_null_value(.is_integer)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 19.b.ii to 19.b.v
+	occ := substring_position(d.name, 'regex occurrence', occurrence)!
+	cap := substring_position(d.name, 'regex capture group', group)!
+	if occ < 1 || cap < 0 || o.out_of_range || cap > o.regex.groups {
+		return new_integer_value(0)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 19.b.vi
+	position, length := o.match_group(occ, int(cap)) or { return new_integer_value(0) }
+	if position == 0 {
+		return new_integer_value(0)
+	}
+
+	return new_integer_value(if d.after { position + length } else { position })
 }

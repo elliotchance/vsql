@@ -580,6 +580,7 @@ Non-reserved Words
    * ``NULLS``
    * ``NUMBER``
    * ``OBJECT``
+   * ``OCCURRENCE``
    * ``OCTETS``
    * ``OPTION``
    * ``OPTIONS``

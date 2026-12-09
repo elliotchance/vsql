@@ -1103,17 +1103,17 @@
 6.31/SR/3.d.i            implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql every character string is UCS
 6.31/SR/3.d.ii           implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql
 6.31/SR/3.e              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql
-6.31/SR/4                n/a          - - POSITION_REGEX (F843)
-6.31/SR/4.a              n/a          - - POSITION_REGEX (F843)
-6.31/SR/4.b              n/a          - - POSITION_REGEX (F843)
-6.31/SR/4.c              n/a          - - POSITION_REGEX (F843)
-6.31/SR/4.d              n/a          - - POSITION_REGEX (F843)
+6.31/SR/4                implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/SR/4.a              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/SR/4.b              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/SR/4.c              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/SR/4.d              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
 6.31/SR/4.e              container    - -
-6.31/SR/4.e.i            n/a          - - POSITION_REGEX (F843)
-6.31/SR/4.e.ii           n/a          - - POSITION_REGEX (F843)
-6.31/SR/4.f              n/a          - - POSITION_REGEX (F843)
-6.31/SR/4.g              n/a          - - POSITION_REGEX (F843)
-6.31/SR/4.h              n/a          - - POSITION_REGEX (F843)
+6.31/SR/4.e.i            implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql every character string is UCS
+6.31/SR/4.e.ii           implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/SR/4.f              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/SR/4.g              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/SR/4.h              implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
 6.31/SR/5                container    - -
 6.31/SR/5.a              untestable   - - a character string is always UTF8
 6.31/SR/5.b              implemented  vsql/std_2_10_4_routine_invocation.v tests/std_2_6_31_length.sql
@@ -1255,20 +1255,20 @@
 6.31/GR/18.b.ii          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql
 6.31/GR/18.b.iii         impl-defined vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql the match starts at the next character
 6.31/GR/18.b.iv          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql
-6.31/GR/19               n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.a             n/a          - - POSITION_REGEX (F843)
+6.31/GR/19               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/GR/19.a             implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
 6.31/GR/19.b             container    - -
-6.31/GR/19.b.i           n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.b.ii          n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.b.iii         n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.b.iv          n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.b.v           n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.b.vi          n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.b.vi.1        n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.b.vi.1.A      n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.b.vi.1.B      n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.b.vi.1.C      n/a          - - POSITION_REGEX (F843)
-6.31/GR/19.b.vi.2        n/a          - - POSITION_REGEX (F843)
+6.31/GR/19.b.i           implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/GR/19.b.ii          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/GR/19.b.iii         implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/GR/19.b.iv          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/GR/19.b.v           impl-defined vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql the match starts at the next character
+6.31/GR/19.b.vi          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/GR/19.b.vi.1        implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/GR/19.b.vi.1.A      implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/GR/19.b.vi.1.B      implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/GR/19.b.vi.1.C      implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/GR/19.b.vi.2        implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
 6.31/GR/20               n/a          - - row pattern recognition (R010)
 6.31/CR/1                n/a          - - row pattern recognition (R010)
 6.31/CR/2                n/a          - - arrays (S091) and multisets (S271)
@@ -1292,8 +1292,8 @@
 6.31/CR/20               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_1_9_6_flagging.sql
 6.31/CR/21               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql
 6.31/CR/22               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql
-6.31/CR/23               n/a          - - POSITION_REGEX (F843)
-6.31/CR/24               n/a          - - regular expressions (F846)
+6.31/CR/23               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
+6.31/CR/24               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_position_regex.sql
 6.31/CR/25               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_31_occurrences_regex.sql
 6.31/CR/26               n/a          - - ARRAY_MAX_CARDINALITY (S403)
 # 6.32, <string value expression>

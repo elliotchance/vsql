@@ -455,6 +455,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`POSITION <functions-string:POSITION>`
      - Where a string first appears in another
      - String
+   * - :ref:`POSITION_REGEX <functions-string:POSITION_REGEX>`
+     - Where a regular expression matches
+     - String
    * - :ref:`POWER <functions-exponent-and-logarithm:POWER>`
      - A number raised to a power
      - Exponent and Logarithm

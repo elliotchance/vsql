@@ -35,13 +35,26 @@ struct KeyCondition {
 fn key_operation(body QuerySpecification, base_table Table, table Table, params map[string]Value, mut conn Connection) ?&KeyOperation {
 	where := body.table_expression.where_clause or { return none }
 	factors := and_factors(where)
+	keys := KeyChoice{
+		primary_key: conn.optimization_enabled(optimization_primary_key_range)
+		indexes:     conn.optimization_enabled(optimization_index_range)
+	}
 	mut operation := best_key_operation(factors, base_table, table, map[string]&Table{},
-		from_clause_names(body.table_expression.from_clause), params, mut conn) or {
+		from_clause_names(body.table_expression.from_clause), params, keys, mut conn) or {
 		return none
 	}
-	operation.covered = operation.covered_factors(factors)
+	if conn.optimization_enabled(optimization_covered_conditions) {
+		operation.covered = operation.covered_factors(factors)
+	}
 
 	return operation
+}
+
+// KeyChoice is which keys best_key_operation can use. A key that the query
+// optimizations do not let it use is false (see Connection.optimization_enabled).
+struct KeyChoice {
+	primary_key bool
+	indexes     bool
 }
 
 // best_key_operation reads only the rows of a table that the conditions in
@@ -56,14 +69,14 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 // and their values come from the row that the join gives to KeyOperation.read.
 // When from_names is not none, the value can also be a column of a query that
 // contains this query (see outer_key_value).
-fn best_key_operation(factors []BooleanTest, base_table Table, table Table, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) ?&KeyOperation {
+fn best_key_operation(factors []BooleanTest, base_table Table, table Table, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, keys KeyChoice, mut conn Connection) ?&KeyOperation {
 	if factors.len == 0 {
 		return none
 	}
 
 	mut best := ?&KeyOperation(none)
 	mut best_score := 0
-	if base_table.key_columns().len > 0 {
+	if keys.primary_key && base_table.key_columns().len > 0 {
 		conditions := key_conditions_of(factors, base_table, table, base_table.key_columns(),
 			value_tables, from_names, params, mut conn)
 		best_score = key_score(conditions)
@@ -72,6 +85,9 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 		}
 	}
 
+	if !keys.indexes {
+		return best
+	}
 	catalog := conn.catalog_for(base_table.name)
 	// An index that vsql cannot read is not used (the statement then fails
 	// when it reads the table).

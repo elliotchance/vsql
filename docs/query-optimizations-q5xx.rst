@@ -47,6 +47,8 @@ Q501: Kept Plans
    query.
 7. The code is on each step of ``VSQL.LAST_EXPLAIN``. ``EXPLAIN()`` doesn't use
    a kept plan, so it never has this code.
+8. When Q501-01 is off, vsql plans each query each time that it runs, and
+   doesn't keep its plan. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 

@@ -446,8 +446,16 @@ fn join_lookup(inner_reference TableReference, inner_names []string, outer_names
 	}
 	base_table := catalog.storage.table(table_name_id)
 	table := tables[inner_names[0]] or { return none }
+	// The lookup reads a range of the key, so it also needs the optimization of
+	// that range.
+	keys := KeyChoice{
+		primary_key: conn.optimization_enabled(optimization_primary_key_join)
+			&& conn.optimization_enabled(optimization_primary_key_range)
+		indexes:     conn.optimization_enabled(optimization_index_join)
+			&& conn.optimization_enabled(optimization_index_range)
+	}
 	operation := best_key_operation(and_factors(specification), base_table, table,
-		value_tables, none, params, mut conn)?
+		value_tables, none, params, keys, mut conn)?
 
 	return JoinLookup{base_table, table, operation}
 }
@@ -614,6 +622,9 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 // - That uses no column. It has the same value for each row.
 // - That a key of the table covers.
 fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[string]Value, mut conn Connection, table &Table) {
+	if !conn.optimization_enabled(optimization_filter_before_join) {
+		return
+	}
 	where := body.table_expression.where_clause or { return }
 	tables := {
 		table.name.id(): table
@@ -1518,7 +1529,7 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 		// Thus, vsql stops reading the table, or joining the rows, when it has
 		// them.
 		mut max_rows := if o.row_limit > 0 { o.row_limit } else { max_int }
-		if end < o.operations.len {
+		if end < o.operations.len && o.stop_enabled() {
 			mut limit := &o.operations[end]
 			if mut limit is LimitOperation {
 				max_rows = limit.max_rows()!
@@ -1594,6 +1605,9 @@ fn (o Plan) stops_early() bool {
 	} else if first !is JoinOperation {
 		return false
 	}
+	if !o.stop_enabled() {
+		return false
+	}
 
 	end := o.streamed_end()
 	if end >= o.operations.len {
@@ -1606,6 +1620,19 @@ fn (o Plan) stops_early() bool {
 	}
 
 	return false
+}
+
+// stop_enabled is false when the query optimization that lets a LIMIT stop the
+// first operation is off (see stops_early). That is Q204-01 for the read of a
+// table, and Q304-01 for a join. The plan must have an operation.
+fn (o Plan) stop_enabled() bool {
+	first := o.operations[0]
+	conn := first.connection()
+	return if first is JoinOperation {
+		conn.optimization_enabled(optimization_join_stops_early)
+	} else {
+		conn.optimization_enabled(optimization_scan_stops_early)
+	}
 }
 
 // needed_columns is true for each column of table that the operations before
@@ -1729,7 +1756,8 @@ fn (mut o Plan) leave_out_unused_columns() ! {
 		return
 	}
 	table := o.operations[0] as TableOperation
-	if !table.table_is_subplan || table.table.columns.any(it.name.custom_id != '') {
+	if !table.table_is_subplan || table.table.columns.any(it.name.custom_id != '')
+		|| !table.conn.optimization_enabled(optimization_unused_columns) {
 		return
 	}
 	mut subplan := o.subplans[table.table_name.id()] or { return }

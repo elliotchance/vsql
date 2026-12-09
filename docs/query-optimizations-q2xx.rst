@@ -65,6 +65,10 @@ Q201: Primary Key
    ``LEFT JOIN`` and the right side of a ``RIGHT JOIN``. The condition of a join
    makes a range of the other side (see :doc:`query-optimizations-q3xx`).
 8. The code is on the ``PK_RANGE`` step.
+9. When Q201-01 is off, vsql reads all of the rows of the table (or uses an
+   index, see Q202-01), and the conditions are applied to each row. Q302-01
+   needs Q201-01, so a join doesn't find its rows by the ``PRIMARY KEY``
+   either. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 
@@ -87,6 +91,9 @@ Q202: Index
 3. A ``NULL`` is never in a range.
 4. The code is on the ``INDEX_RANGE`` step. A read of all of an index (for its
    order, see :doc:`query-optimizations-q4xx`) doesn't have this code.
+5. When Q202-01 is off, vsql reads all of the rows of the table (or uses the
+   ``PRIMARY KEY``, see Q201-01). Q302-02 needs Q202-01, so a join doesn't find
+   its rows by an index either. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 
@@ -113,6 +120,8 @@ Q203: Covered Conditions
    other data types (such as approximate numbers), aren't always compared in
    the same way as their keys.
 5. The code is on the ``PK_RANGE`` or ``INDEX_RANGE`` step.
+6. When Q203-01 is off, each condition is checked again for each row that the
+   range reads. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 
@@ -140,6 +149,8 @@ Q204: Early Stop of a Scan
    have, reads all of the rows. The ``FETCH FIRST`` then raises the same
    exception as without the optimization.
 5. The code is on the ``SCAN`` step.
+6. When Q204-01 is off, the table is read to its end, and ``FETCH FIRST`` keeps
+   the first rows. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 

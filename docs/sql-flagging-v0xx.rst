@@ -179,6 +179,12 @@ A statement that isn't in the standard, such as ``EXPLAIN``. See
    * - ``V016-01``
      - ``SHOW OPTIMIZATIONS`` (see :doc:`show-optimizations`).
 
+   * - ``V017``
+     - ``SET OPTIMIZATIONS``.
+
+   * - ``V017-01``
+     - ``SET OPTIMIZATIONS`` (see :doc:`set-optimizations`).
+
    * - ``V018``
      - ``SET COSTS``.
 
@@ -667,6 +673,21 @@ optimization (see :doc:`show-optimizations`). It reads
       SHOW OPTIMIZATIONS;
 
    ``VSQL.OPTIMIZATIONS`` (V603-02) has the same rows.
+
+V017: SET OPTIMIZATIONS
+-----------------------
+
+``SET OPTIMIZATIONS`` turns query optimizations off and on again for the
+connection (see :doc:`set-optimizations`).
+
+**Conformance Rules**
+
+1. Without Feature V017-01, "``SET OPTIMIZATIONS``", conforming SQL language
+   shall not contain ``SET OPTIMIZATIONS``.
+
+   .. code-block:: sql
+
+      SET OPTIMIZATIONS DISABLE 'Q301-01';
 
 V018: SET COSTS
 ---------------

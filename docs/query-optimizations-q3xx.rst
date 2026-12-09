@@ -66,6 +66,9 @@ Q301: Hash Join
 6. A value that has no hash value (such as a ``DECIMAL`` that is too large for
    a ``DOUBLE PRECISION``) is compared with each row of the other side.
 7. The code is on the ``HASH_BUILD`` and ``HASH_JOIN`` steps.
+8. When Q301-01 is off, each row of the outer side is compared with each row of
+   the inner side. A join that finds its rows by a key (see Q302) doesn't
+   change to a hash table when it runs. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 
@@ -98,6 +101,10 @@ KEY``.
    and the order of the joined rows are the same.
 6. The code is on the ``INDEX_NL_JOIN`` step. The step that reads the range has
    Q201-01.
+7. When Q302-01 is off, the join doesn't find its rows by the ``PRIMARY KEY``,
+   so it uses a hash table (see Q301-01) or compares each pair of rows. The
+   ``PRIMARY KEY`` can still be used by a ``WHERE`` (Q201-01). See
+   :doc:`set-optimizations`.
 
 .. code-block:: sql
 
@@ -115,6 +122,9 @@ KEY``.
    for the ``PRIMARY KEY``.
 3. The code is on the ``INDEX_NL_JOIN`` step. The step that reads the range has
    Q202-01.
+4. When Q302-02 is off, the join doesn't find its rows by an index, so it uses
+   a hash table (see Q301-01) or compares each pair of rows. See
+   :doc:`set-optimizations`.
 
 .. code-block:: sql
 
@@ -144,6 +154,8 @@ before the join.
 4. A condition that a range of the table covers (see Q203-01) isn't used again.
 5. The whole ``WHERE`` clause is still applied to the joined rows.
 6. The code is on the ``FILTER`` step before the join.
+7. When Q303-01 is off, the condition is applied to the joined rows, after the
+   join. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 
@@ -172,6 +184,8 @@ Q304: Early Stop of a Join
    have, joins all of the rows.
 4. The code is on the join step. The hash table of a hash join (see Q301-01)
    still has all of the rows of its side.
+5. When Q304-01 is off, the join makes all of its rows, and ``FETCH FIRST``
+   keeps the first rows. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 

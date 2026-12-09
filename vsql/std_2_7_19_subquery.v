@@ -197,7 +197,11 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 		}
 	}
 
-	query := if varies { unsafe { nil } } else { voidptr(e.query) }
+	query := if varies || !c.conn.optimization_enabled(optimization_subquery_once) {
+		unsafe { nil }
+	} else {
+		voidptr(e.query)
+	}
 
 	return SubqueryPlan{plan, scope, aggregates.len > 0, query}
 }

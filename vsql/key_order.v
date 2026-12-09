@@ -54,14 +54,19 @@ fn use_key_order(mut plan Plan, order []SortSpecification, result_columns map[st
 		columns << sort_key_column(spec, table, result_columns, conn) or { return false }
 	}
 
+	// Each kind of key has its own code (see key_order_optimization), which can
+	// be off.
 	if k := key {
-		return is_key_order(order, columns, k.order_columns(), k.equal_columns())
+		return conn.optimization_enabled(key_order_optimization(k))
+			&& is_key_order(order, columns, k.order_columns(), k.equal_columns())
 	}
 
-	if is_key_order(order, columns, table.key_columns().map(KeyOrderColumn{it, false}),
-		[]int{})
-	{
+	if conn.optimization_enabled(optimization_primary_key_order)
+		&& is_key_order(order, columns, table.key_columns().map(KeyOrderColumn{it, false}), []int{}) {
 		return true
+	}
+	if !conn.optimization_enabled(optimization_index_order) {
+		return false
 	}
 
 	catalog := conn.catalog_for(table.name)

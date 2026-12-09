@@ -290,6 +290,9 @@ mut:
 	statement_number u64
 	// plan_cache keeps the plans of queries, see PlanCache.
 	plan_cache PlanCache
+	// disabled_optimizations are the codes of the query optimizations that are
+	// off (see SET OPTIMIZATIONS).
+	disabled_optimizations map[string]bool
 pub mut:
 	// condition_area_limit is the most warnings that the current
 	// SQL-transaction keeps. DIAGNOSTICS SIZE sets it (see
@@ -351,6 +354,7 @@ fn open_database_named(path string, catalog_name string, connection_options Conn
 	// The files are checked before vsql creates a new file.
 	mut options := connection_options
 	options.files = check_file_aliases(options.files)!
+	optimization_codes(options.disabled_optimizations)!
 
 	// If the file does not exist, vsql makes a new file. A different
 	// connection can make it at the same time. Thus the exclusive session lock
@@ -508,6 +512,7 @@ fn open_connection(path string, catalog_name string, options ConnectionOptions, 
 		}
 	}
 
+	conn.set_optimizations(optimization_codes(options.disabled_optimizations)!, false)
 	conn.step = &conn.idle_step
 	conn.lifetime = closure.new_lifetime()
 	conn.kept = closure.new_lifetime()
@@ -2024,6 +2029,13 @@ pub mut:
 	// cannot use any file. The "vsql" command sets them with -fs-read-only,
 	// -fs-write-only and -fs-read-write (see parse_file_alias).
 	files []FileAlias
+	// disabled_optimizations are the query optimizations that are off when
+	// the connection opens, such as 'Q301-01, Q401'. It is the same as SET
+	// OPTIMIZATIONS DISABLE with that value. Use it to stop vsql from using an
+	// optimization that has a bug until a new version fixes it. See the "Query
+	// Optimizations" page of the docs. It is empty by default, so all of them
+	// are on.
+	disabled_optimizations string
 }
 
 // default_connection_options returns the sensible defaults that open() uses,

@@ -36,7 +36,8 @@ mut:
 //   possibly does not evaluate (AND does not evaluate its right side after
 //   FALSE).
 fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !BoundExpr {
-	if subquery.contains_agg || c.conn.flagging {
+	if subquery.contains_agg || c.conn.flagging
+		|| !c.conn.optimization_enabled(optimization_decorrelated_exists) {
 		return not_decorrelated()
 	}
 	for operation in subquery.plan.operations {

@@ -193,6 +193,25 @@ fn aggregate_key(name string, args []BoundExpr, filter []BoundExpr, text string)
 	return key
 }
 
+// sorted_aggregate_key is aggregate_key for an aggregate function that also
+// has sort keys, such as LISTAGG or PERCENTILE_CONT. keys are the compiled sort
+// keys of order. name must also contain each option that changes the result,
+// such as the separator of LISTAGG. Thus:
+//
+// - Two functions have the same key when each sort key is the same expression,
+//   with the same direction and the same position of NULLs.
+// - If vsql cannot compare a sort key, the key is the text of the function.
+fn sorted_aggregate_key(name string, args []BoundExpr, order []SortSpecification, keys []BoundExpr, filter []BoundExpr, text string) string {
+	mut parts := []string{cap: keys.len}
+	for i, spec in order {
+		direction := if spec.is_asc { 'ASC' } else { 'DESC' }
+		nulls := if spec.nulls_first { 'FIRST' } else { 'LAST' }
+		parts << '${keys[i].key() or { return text }} ${direction} NULLS ${nulls}'
+	}
+
+	return aggregate_key('${name} ORDER BY (${parts.join(', ')})', args, filter, text)
+}
+
 // aggregate_result returns the result of the aggregate function e, after the
 // compiler compiles its arguments (and filter) with in_aggregate set. typ is
 // its declared type, and in_aggregate tells if it is in the argument of another
@@ -1138,8 +1157,11 @@ fn (e ListaggSetFunction) compile(mut c Compiler) !BoundExpr {
 	name := e.pstr(c.params)
 	value := e.value.compile(mut c)!
 	mut contains_agg := value.contains_agg
+	mut keys := []BoundExpr{cap: e.order.len}
 	for spec in e.order {
-		if spec.expr.compile(mut c)!.contains_agg {
+		key := spec.expr.compile(mut c)!
+		keys << key
+		if key.contains_agg {
 			contains_agg = true
 		}
 	}
@@ -1156,18 +1178,27 @@ fn (e ListaggSetFunction) compile(mut c Compiler) !BoundExpr {
 	if e.distinct {
 		check_grouping_operand(mut c.conn, value.typ, 'DISTINCT argument of LISTAGG')!
 	}
-	for spec in e.order {
-		check_ordering_operand(mut c.conn, spec.expr.compile(mut c)!.typ, '${spec.expr.pstr(c.params)} in WITHIN GROUP')!
+	for i, spec in e.order {
+		check_ordering_operand(mut c.conn, keys[i].typ, '${spec.expr.pstr(c.params)} in WITHIN GROUP')!
 	}
 
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 11.e and 11.g
 	check_listagg_literal(e.separator)!
 	check_listagg_literal(e.overflow.filler)!
 
-	compile_filter(mut c, e.filter, name)!
+	filter := compile_filter(mut c, e.filter, name)!
+
+	// The key has each option that changes the result.
+	quantifier := if e.distinct { ' DISTINCT' } else { '' }
+	mut options := ' SEPARATOR ${e.separator.pstr(c.params)}'
+	if e.overflow.truncate {
+		options += ' TRUNCATE ${e.overflow.filler.pstr(c.params)} WITH COUNT ${e.overflow.with_count}'
+	}
+	key := sorted_aggregate_key('LISTAGG${quantifier}${options}', [value], e.order, keys,
+		filter, name)
 
 	return aggregate_result(mut c, AggregateFunction(e), listagg_type(), in_aggregate,
-		e.pstr(c.params))!
+		key)!
 }
 
 // check_listagg_literal checks that the separator or the filler of a LISTAGG
@@ -1364,10 +1395,12 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 	// compile compiles the non-aggregated arguments before the sort keys, so
 	// that their columns do not decide the query that the function is an
 	// aggregate of.
+	mut args := []BoundExpr{cap: e.args.len}
 	mut arg_types := []Type{}
 	mut contains_agg := false
 	for arg in e.args {
 		compiled := arg.compile(mut c)!
+		args << compiled
 		arg_types << compiled.typ
 		if compiled.contains_agg {
 			contains_agg = true
@@ -1389,9 +1422,11 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 		c.aggregated_columns = aggregated_columns
 	}
 
+	mut keys := []BoundExpr{cap: e.order.len}
 	mut key_types := []Type{}
 	for spec in e.order {
 		compiled := spec.expr.compile(mut c)!
+		keys << compiled
 		key_types << compiled.typ
 		if compiled.contains_agg {
 			contains_agg = true
@@ -1434,10 +1469,11 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 		return not_found
 	}
 
-	compile_filter(mut c, e.filter, name)!
+	filter := compile_filter(mut c, e.filter, name)!
 	c.flag_ordered_set_function(e)
+	key := sorted_aggregate_key(e.name, args, e.order, keys, filter, name)
 
-	return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate, e.pstr(c.params))!
+	return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate, key)!
 }
 
 // eval returns the result for the rows of a group (after its filter), and

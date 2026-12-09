@@ -89,7 +89,7 @@ fn (mut catalog CatalogConnection) rollback_transaction() ! {
 		for obj in page.objects() {
 			if (obj.tid == catalog.storage.transaction_id
 				|| obj.xid == catalog.storage.transaction_id) && obj.key[0] in [`T`, `S`, `N`,
-				`W`, `A`] {
+				`W`, `A`, `E`] {
 				schema_changed = true
 			}
 

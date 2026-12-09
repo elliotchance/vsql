@@ -59,8 +59,15 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		}
 	}
 
+	mut extensions := []ExtensionObject{}
+	for extension in catalog.storage.extensions_list() {
+		if extension.schema_name == schema_name {
+			extensions << extension
+		}
+	}
+
 	if stmt.behavior == 'RESTRICT'
-		&& (table_names.len > 0 || sequences.len > 0 || views.len > 0) {
+		&& (table_names.len > 0 || sequences.len > 0 || views.len > 0 || extensions.len > 0) {
 		return sqlstate_2bp01(schema_name)
 	}
 
@@ -91,6 +98,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	for sequence in sequences {
 		catalog.storage.delete_sequence(sequence.name, sequence.tid)!
+	}
+
+	for extension in extensions {
+		catalog.storage.delete_extension(extension)!
 	}
 
 	catalog.storage.delete_schema(schema_name, catalog.storage.schemas[schema_name].tid)!

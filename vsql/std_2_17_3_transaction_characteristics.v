@@ -315,15 +315,18 @@ fn (p PreparedStmt) changes_database() bool {
 // SQL-transaction.
 fn (p PreparedStmt) changes_database_name() string {
 	return match p.stmt {
+		AlterExtensionStatement { 'ALTER EXTENSION' }
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE' }
 		AlterTableStatement { 'ALTER TABLE' }
 		CreateIndexStatement { 'CREATE INDEX' }
 		DeleteStatementPositioned, DeleteStatementSearched { 'DELETE' }
+		DropExtensionStatement { 'DROP EXTENSION' }
 		DropIndexStatement { 'DROP INDEX' }
 		DropSchemaStatement { 'DROP SCHEMA' }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE' }
 		DropTableStatement { 'DROP TABLE' }
 		DropViewStatement { 'DROP VIEW' }
+		ExtensionDefinition { 'CREATE EXTENSION' }
 		InsertStatement { 'INSERT' }
 		SchemaDefinition { 'CREATE SCHEMA' }
 		SequenceGeneratorDefinition { 'CREATE SEQUENCE' }

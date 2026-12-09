@@ -17,10 +17,12 @@ The statements that are only used in an SQL-client module, such as
    :maxdepth: 1
 
    alter-sequence.rst
+   alter-extension.rst
    alter-table.rst
    close.rst
    commit.rst
    connect.rst
+   create-extension.rst
    create-index.rst
    create-schema.rst
    create-sequence.rst
@@ -29,6 +31,7 @@ The statements that are only used in an SQL-client module, such as
    declare-cursor.rst
    delete.rst
    disconnect.rst
+   drop-extension.rst
    drop-index.rst
    drop-schema.rst
    drop-sequence.rst

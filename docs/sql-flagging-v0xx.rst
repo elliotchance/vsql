@@ -197,6 +197,33 @@ A statement that isn't in the standard, such as ``EXPLAIN``. See
    * - ``V019-01``
      - ``SHOW COSTS`` (see :doc:`show-costs`).
 
+   * - ``V020``
+     - ``CREATE EXTENSION``.
+
+   * - ``V020-01``
+     - ``CREATE EXTENSION`` (see :doc:`create-extension`).
+
+   * - ``V020-02``
+     - ``CREATE EXTENSION IF NOT EXISTS``.
+
+   * - ``V021``
+     - ``DROP EXTENSION``.
+
+   * - ``V021-01``
+     - ``DROP EXTENSION`` (see :doc:`drop-extension`).
+
+   * - ``V021-02``
+     - ``DROP EXTENSION IF EXISTS``.
+
+   * - ``V021-03``
+     - ``DROP EXTENSION`` without a behavior (RESTRICT).
+
+   * - ``V022``
+     - ``ALTER EXTENSION``.
+
+   * - ``V022-01``
+     - ``ALTER EXTENSION ... UPDATE`` (see :doc:`alter-extension`).
+
 V001: EXPLAIN
 -------------
 
@@ -721,3 +748,74 @@ V019.
       SHOW COSTS;
 
    ``VSQL.COSTS`` (V604-01) has the same weights.
+
+V020: CREATE EXTENSION
+----------------------
+
+The standard does not have extensions (see :doc:`create-extension`). Each
+``CREATE EXTENSION`` is flagged with V020-01, and also with V020-02 if it has
+``IF NOT EXISTS``. The ``SCHEMA`` and ``VERSION`` clauses are part of V020-01.
+
+**Conformance Rules**
+
+1. Without Feature V020-01, "``CREATE EXTENSION``", conforming SQL language
+   shall not contain a ``CREATE EXTENSION`` statement.
+
+   .. code-block:: sql
+
+      CREATE EXTENSION uuid;
+
+2. Without Feature V020-02, "``CREATE EXTENSION IF NOT EXISTS``", conforming
+   SQL language shall not contain a ``CREATE EXTENSION`` statement that
+   contains ``IF NOT EXISTS``.
+
+   .. code-block:: sql
+
+      CREATE EXTENSION IF NOT EXISTS uuid;
+
+V021: DROP EXTENSION
+--------------------
+
+The standard does not have extensions (see :doc:`drop-extension`). Each
+``DROP EXTENSION`` is flagged with V021-01, with V021-03 if it has no
+``CASCADE`` or ``RESTRICT``, and with V021-02 if it has ``IF EXISTS``.
+``CASCADE`` is also flagged with F032, like any other ``DROP`` statement.
+
+**Conformance Rules**
+
+1. Without Feature V021-01, "``DROP EXTENSION``", conforming SQL language shall
+   not contain a ``DROP EXTENSION`` statement.
+
+   .. code-block:: sql
+
+      DROP EXTENSION uuid;
+
+2. Without Feature V021-02, "``DROP EXTENSION IF EXISTS``", conforming SQL
+   language shall not contain a ``DROP EXTENSION`` statement that contains
+   ``IF EXISTS``.
+
+   .. code-block:: sql
+
+      DROP EXTENSION IF EXISTS uuid;
+
+3. Without Feature V021-03, "``DROP EXTENSION`` without a behavior", conforming
+   SQL language shall not contain a ``DROP EXTENSION`` statement that does not
+   contain ``CASCADE`` or ``RESTRICT``.
+
+   .. code-block:: sql
+
+      DROP EXTENSION uuid;
+
+V022: ALTER EXTENSION
+---------------------
+
+The standard does not have extensions (see :doc:`alter-extension`).
+
+**Conformance Rules**
+
+1. Without Feature V022-01, "``ALTER EXTENSION ... UPDATE``", conforming SQL
+   language shall not contain an ``ALTER EXTENSION`` statement.
+
+   .. code-block:: sql
+
+      ALTER EXTENSION uuid UPDATE;

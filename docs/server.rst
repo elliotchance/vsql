@@ -98,11 +98,14 @@ it that clients use, which are flagged as ``V5XX`` (see :doc:`sql-flagging`):
   ``pg_settings`` has the run-time parameters.
 - The rest are empty: there are no comments (``pg_description`` and
   ``pg_shdescription``), constraints, indexes, triggers, rules, functions,
-  enums or extensions to describe (``pg_constraint``, ``pg_index``,
+  enums to describe (``pg_constraint``, ``pg_index``,
   ``pg_trigger``, ``pg_rewrite``, ``pg_proc``, ``pg_aggregate``, ``pg_enum``,
-  ``pg_extension``, ``pg_available_extensions``, ``pg_event_trigger``,
+  ``pg_event_trigger``,
   ``pg_foreign_data_wrapper``, ``pg_foreign_server``, ``pg_depend``,
   ``pg_inherits`` and ``pg_default_acl``).
+- ``pg_available_extensions`` has each extension that the program registered,
+  and ``pg_extension`` has the ones that are installed (see
+  :ref:`language-v:Extensions`).
 - The ``pg_get_userbyid()``, ``pg_get_function_identity_arguments()``,
   ``obj_description()``, ``shobj_description()``, ``pg_get_expr()``,
   ``pg_get_indexdef()``, ``pg_get_constraintdef()``, ``pg_get_ruledef()``,

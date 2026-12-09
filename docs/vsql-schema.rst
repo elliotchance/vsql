@@ -46,6 +46,9 @@ changes, and ``LAST_CALIBRATION`` is the steps of the last ``SET COSTS ... TO
 CALIBRATED`` of the connection, see :doc:`set-costs`. ``COSTS`` is the only view
 that's different in each catalog.
 
+``EXTENSIONS`` is the extensions that the program registered and the ones that
+are installed, with the version of each, see :ref:`language-v:Extensions`.
+
 Functions
 ---------
 
@@ -153,3 +156,17 @@ functions, so it's an ``ARRAY`` without any other type information:
   WHERE specific_name = 'CONCAT_WS_1';
   -- ORDINAL_POSITION: 1 PARAMETER_NAME: SEPARATOR DATA_TYPE: CHARACTER VARYING
   -- ORDINAL_POSITION: 2 PARAMETER_NAME: VARIADIC DATA_TYPE: ARRAY
+
+The EXTENSIONS View
+^^^^^^^^^^^^^^^^^^^
+
+One row for each extension that the program registered or that is installed in
+the catalog (see :ref:`language-v:Extensions`), with the version of the
+extension, the version that is installed (``NULL`` if it is not installed), the
+schema that it is installed in (also ``NULL`` if it is not installed) and the
+extensions that it requires, separated by a comma and a space.
+
+.. code-block:: sql
+
+  SELECT name, version, installed_version, schema FROM vsql.extensions;
+  -- NAME: UUID VERSION: 1.0.0 INSTALLED_VERSION: 1.0.0 SCHEMA: PUBLIC

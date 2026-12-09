@@ -145,6 +145,9 @@ struct DumpSchema {
 	// views are by name. They are in the output after everything else (see
 	// view_dump_order).
 	views []View
+	// extensions are the installed extensions of the schema (see
+	// ExtensionObject). They are in the output after the schema.
+	extensions []ExtensionObject
 }
 
 // DumpTable is a table in the output, and the FOREIGN KEYs that are part of its
@@ -216,14 +219,16 @@ fn (s DumpSchema) names() []string {
 		names << table.foreign_keys.map(it.name)
 	}
 	names << s.views.map(it.name.entity_name)
+	names << s.extensions.map(it.name)
 
 	return names
 }
 
-// dump writes the schemas, sequences, tables, rows, indexes, foreign keys and
-// views of the current catalog as SQL. To load the output into a new database,
-// run each statement from split_statements. A pattern of include that does not
-// match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
+// dump writes the schemas, extensions, sequences, tables, rows, indexes,
+// foreign keys and views of the current catalog as SQL. To load the output into
+// a new database, run each statement from split_statements. A pattern of
+// include that does not match anything is an error. dump cannot include
+// INFORMATION_SCHEMA or VSQL.
 pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	if options.data_only && options.schema_only {
 		return error('data_only and schema_only cannot be used together')
@@ -284,7 +289,8 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		views.sort_with_compare(fn (a &View, b &View) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
-		objects << DumpSchema{schema, sequences, tables, indexes, views}
+		extensions := catalog.storage.extensions_list().filter(it.schema_name == schema.name)
+		objects << DumpSchema{schema, sequences, tables, indexes, views, extensions}
 	}
 
 	for pattern in options.include {
@@ -343,6 +349,14 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			&& (names.any(selection.selected(schema.name, it))
 				|| (names.len == 0 && selection.empty_schema_selected(schema.name))) {
 			write_line(mut w, '${schema}\n')!
+		}
+
+		// The extensions come before the objects that can use them (such as a
+		// view with their functions).
+		for extension in object.extensions.filter(selection.selected(schema.name, it.name)) {
+			if !options.data_only {
+				write_line(mut w, '${extension.str()};\n')!
+			}
 		}
 
 		for sequence in object.sequences.filter(selection.selected(schema.name, it.name.entity_name)) {

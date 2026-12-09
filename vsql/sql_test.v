@@ -152,7 +152,8 @@ fn get_tests() ![]SQLTest {
 					stmts << replace_unicode(contents)
 				} else if contents.starts_with('create_catalog ')
 					|| contents.starts_with('virtual_table ')
-					|| contents.starts_with('external_function ') {
+					|| contents.starts_with('external_function ')
+					|| contents.starts_with('register_extension ') {
 					stmts << replace_unicode(contents)
 				} else if contents == 'out' || contents == 'in' {
 					stmts << contents
@@ -564,7 +565,8 @@ fn (test SQLTest) through_server() bool {
 		&& !test.stmts.any(it.starts_with('params '))
 		&& !test.stmts.any(it.starts_with('fault ') || it.starts_with('disconnect ')
 			|| it.starts_with('create_catalog ') || it.starts_with('virtual_table ')
-			|| it.starts_with('external_function ') || it == 'out' || it == 'in' || it.starts_with('clock '))
+			|| it.starts_with('external_function ') || it.starts_with('register_extension ')
+			|| it == 'out' || it == 'in' || it.starts_with('clock '))
 		&& !test.stmts.any(is_empty_query(it))
 }
 
@@ -1032,6 +1034,15 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			continue
 		}
 
+		// "register_extension <name> <version> [requires <name>...]"
+		// registers an extension (see register_test_extension).
+		if stmt.starts_with('register_extension ') {
+			register_test_extension(mut db.db, stmt[19..]) or {
+				actual += 'error ${sqlstate_from_int(err.code())}: ${err.msg()}\n'
+			}
+			continue
+		}
+
 		// "out" dumps the database, as "vsql out" does. "in" loads the dump
 		// into a new database and uses it in place of the old database, as
 		// "vsql in" does. The output of "in" shows only the errors of the
@@ -1243,6 +1254,55 @@ fn register_test_virtual_table(mut db Connection, directive string) ! {
 			t.next_values(rows[t.rows.len])
 		} else {
 			t.done()
+		}
+	})!
+}
+
+// register_test_extension registers an extension from a
+// "register_extension <name> <version> [requires <name>...]" or
+// "register_extension <name> <version> upgrade <version>" directive. Its
+// install function makes the table EXT_<name> with one row, so a test can see
+// that it ran. Its upgrade function makes the table EXT_UPGRADED.
+fn register_test_extension(mut db Connection, directive string) ! {
+	parts := directive.split(' ')
+	name := parts[0]
+	version := if parts.len > 1 { parts[1] } else { '' }
+	mut requires := []string{}
+	if parts.len > 3 && parts[2] == 'requires' {
+		requires = parts[3..]
+	}
+	mut upgrade := []ExtensionUpgrade{}
+	if parts.len > 3 && parts[2] == 'upgrade' {
+		upgrade = [
+			ExtensionUpgrade{
+				from: version
+				to:   parts[3]
+				run:  fn (mut ctx ExtensionContext) ! {
+					ctx.create_function('CREATE FUNCTION EXT_UPGRADED() RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL',
+						fn (_ FunctionContext, _ []Value) !Value {
+							return new_integer_value(8)
+						})!
+				}
+			},
+		]
+	}
+
+	db.register_extension(Extension{
+		name:     name
+		version:  version
+		requires: requires
+		upgrade:  upgrade
+		install:  fn [name] (mut ctx ExtensionContext) ! {
+			ctx.create_function('CREATE FUNCTION EXT_INSTALLED_${name}() RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL',
+				fn (_ FunctionContext, _ []Value) !Value {
+					return new_integer_value(9)
+				})!
+		}
+		register: fn [name] (mut ctx ExtensionContext) ! {
+			ctx.create_function('CREATE FUNCTION EXT_${name}() RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL',
+				fn (_ FunctionContext, _ []Value) !Value {
+					return new_integer_value(7)
+				})!
 		}
 	})!
 }

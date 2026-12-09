@@ -121,13 +121,14 @@ fn (mut conn Connection) rollback_to_savepoint(name string) ! {
 }
 
 fn (mut catalog CatalogConnection) rollback_to(state SavepointState) ! {
-	// If a table (T), schema (S), index (N) or view (W) changed, vsql must load
-	// the schema again.
+	// If a table (T), schema (S), index (N), view (W) or extension (E)
+	// changed, vsql must load the schema again.
 	schema_changed := catalog.storage.undo.entries[state.undo_length..].any(it.obj.key[0] in [
 		`T`,
 		`S`,
 		`N`,
 		`W`,
+		`E`,
 	])
 
 	catalog.storage.isolation_start()!

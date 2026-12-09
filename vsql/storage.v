@@ -94,6 +94,9 @@ mut:
 	transaction_keys map[string]bool
 	// The schemas are in memory, like the tables.
 	schemas map[string]Schema
+	// extensions are the installed extensions, by name (see
+	// Connection.install_extension and ExtensionObject).
+	extensions map[string]ExtensionObject
 	// read_only is true when the file has only a shared lock. A read only
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
@@ -199,6 +202,7 @@ mut:
 	tables            map[string]Table
 	lazy              &LazySchema = &LazySchema{}
 	schemas           map[string]Schema
+	extensions        map[string]ExtensionObject
 	transaction_state TransactionState
 	transaction_id    u64
 	transaction_pages map[int]bool
@@ -266,6 +270,7 @@ fn (mut f Storage) save_schema() {
 		f.snapshot.tables = f.tables.clone()
 		f.snapshot.lazy = f.lazy.clone()
 		f.snapshot.schemas = f.schemas.clone()
+		f.snapshot.extensions = f.extensions.clone()
 		f.snapshot.schema_saved = true
 	}
 }
@@ -535,6 +540,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 		f.tables = f.snapshot.tables.clone()
 		f.lazy = f.snapshot.lazy.clone()
 		f.schemas = f.snapshot.schemas.clone()
+		f.extensions = f.snapshot.extensions.clone()
 	}
 	f.transaction_state = f.snapshot.transaction_state
 	f.transaction_id = f.snapshot.transaction_id
@@ -723,6 +729,19 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		if f.is_visible(object.tid, object.xid) {
 			schema := new_schema_from_bytes(object.value, object.tid)!
 			f.schemas[schema.name] = schema
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+
+	f.extensions = map[string]ExtensionObject{}
+	iter = f.btree.new_range_iterator('E'.bytes(), 'F'.bytes())
+	for {
+		object := iter.next() or { break }
+		if f.is_visible(object.tid, object.xid) {
+			extension := new_extension_from_bytes(object.value, object.tid)!
+			f.extensions[extension.name] = extension
 		}
 	}
 	if err := iter.err {

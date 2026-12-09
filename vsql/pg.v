@@ -871,8 +871,8 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 		'CREATE VIRTUAL TABLE pg_rewrite (oid INTEGER, rulename VARCHAR(255), ev_class INTEGER, ev_type VARCHAR(1), ev_enabled VARCHAR(1), is_instead BOOLEAN, ev_qual VARCHAR(255), ev_action VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    pg_empty_table
 		'CREATE VIRTUAL TABLE pg_aggregate (aggfnoid INTEGER, aggkind VARCHAR(1), aggnumdirectargs INTEGER, aggtransfn VARCHAR(255), aggfinalfn VARCHAR(255), aggsortop INTEGER, aggtranstype INTEGER, agginitval VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 pg_empty_table
 		'CREATE VIRTUAL TABLE pg_default_acl (oid INTEGER, defaclrole INTEGER, defaclnamespace INTEGER, defaclobjtype VARCHAR(1), defaclacl VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       pg_empty_table
-		'CREATE VIRTUAL TABLE pg_extension (oid INTEGER, extname VARCHAR(255), extowner INTEGER, extnamespace INTEGER, extrelocatable BOOLEAN, extversion VARCHAR(255), extconfig VARCHAR(255), extcondition VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      pg_empty_table
-		'CREATE VIRTUAL TABLE pg_available_extensions (name VARCHAR(255), default_version VARCHAR(255), installed_version VARCHAR(255), comment VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   pg_empty_table
+		'CREATE VIRTUAL TABLE pg_extension (oid INTEGER, extname VARCHAR(255), extowner INTEGER, extnamespace INTEGER, extrelocatable BOOLEAN, extversion VARCHAR(255), extconfig VARCHAR(255), extcondition VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      pg_extension_table
+		'CREATE VIRTUAL TABLE pg_available_extensions (name VARCHAR(255), default_version VARCHAR(255), installed_version VARCHAR(255), comment VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   pg_available_extensions_table
 		'CREATE VIRTUAL TABLE pg_event_trigger (oid INTEGER, evtname VARCHAR(255), evtevent VARCHAR(255), evtowner INTEGER, evtfoid INTEGER, evtenabled VARCHAR(1), evttags VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       pg_empty_table
 		'CREATE VIRTUAL TABLE pg_foreign_data_wrapper (oid INTEGER, fdwname VARCHAR(255), fdwowner INTEGER, fdwhandler INTEGER, fdwvalidator INTEGER, fdwacl VARCHAR(255), fdwoptions VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             pg_empty_table
 		'CREATE VIRTUAL TABLE pg_foreign_server (oid INTEGER, srvname VARCHAR(255), srvowner INTEGER, srvfdw INTEGER, srvtype VARCHAR(255), srvversion VARCHAR(255), srvacl VARCHAR(255), srvoptions VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              pg_empty_table
@@ -891,6 +891,9 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 
 const pg_database_oid = 13000
 const pg_last_system_oid = 13000
+// pg_first_user_oid is the first oid that pg_oids gives to a schema or a table,
+// like the objects that a PostgreSQL user creates.
+const pg_first_user_oid = 16384
 const pg_catalog_namespace_oid = 11
 const pg_default_tablespace_oid = 1663
 const pg_utf8_encoding = 6
@@ -1060,7 +1063,7 @@ fn pg_oids(c &CatalogConnection, mut conn Connection) !(map[string]int, map[stri
 	}
 	names.sort()
 
-	mut oid := 16384
+	mut oid := pg_first_user_oid
 	mut namespaces := map[string]int{}
 	for name in names {
 		namespaces[name] = oid
@@ -1076,6 +1079,40 @@ fn pg_oids(c &CatalogConnection, mut conn Connection) !(map[string]int, map[stri
 }
 
 fn pg_empty_table(mut t VirtualTable) ! {
+	t.done()
+}
+
+// pg_extension_table has a row for each extension that is installed (see
+// ExtensionObject). The oid of an extension comes after the oids of pg_oids,
+// so it does not collide with the oid of a schema or a table.
+fn pg_extension_table(mut t VirtualTable) ! {
+	c := t.conn.catalog()
+	namespaces, tables := pg_oids(c, mut t.conn)!
+	mut oid := pg_first_user_oid + namespaces.len + tables.len
+	for ext in c.storage.extensions_list() {
+		namespace := namespaces[ext.schema_name] or { 0 }
+		t.next_values([new_integer_value(oid), new_varchar_value(ext.name),
+			new_integer_value(pg_user_oid), new_integer_value(namespace), new_boolean_value(false),
+			new_varchar_value(ext.version), new_null_value(.is_varchar), new_null_value(.is_varchar)])
+		oid++
+	}
+	t.done()
+}
+
+// pg_available_extensions_table has a row for each extension that the program
+// registered (see Connection.register_extension), with the version that is
+// installed (NULL if it is not installed).
+fn pg_available_extensions_table(mut t VirtualTable) ! {
+	c := t.conn.catalog()
+	for ext in t.conn.registered_extensions() {
+		installed_version := if ext.name in c.storage.extensions {
+			new_varchar_value(ext.version)
+		} else {
+			new_null_value(.is_varchar)
+		}
+		t.next_values([new_varchar_value(ext.name), new_varchar_value(ext.version), installed_version,
+			new_null_value(.is_varchar)])
+	}
 	t.done()
 }
 

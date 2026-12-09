@@ -683,10 +683,23 @@ Connection
 
    .. vfunc:: pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) !
 
-      dump writes the schemas, sequences, tables, rows, indexes, foreign keys and
-      views of the current catalog as SQL. To load the output into a new database,
-      run each statement from :vfunc:`split_statements`. A pattern of include that does not
-      match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
+      dump writes the schemas, extensions, sequences, tables, rows, indexes,
+      foreign keys and views of the current catalog as SQL. To load the output into
+      a new database, run each statement from :vfunc:`split_statements`. A pattern of
+      include that does not match anything is an error. dump cannot include
+      INFORMATION_SCHEMA or VSQL.
+
+   .. vfunc:: pub fn (mut conn Connection) register_extension(ext Extension) !
+
+      :vfunc:`register_extension <Connection.register_extension>` adds an extension that the connection can install with
+      CREATE EXTENSION (see v020_extension.v). The name is a regular identifier,
+      which is uppercased:
+
+      - A name that is not a regular identifier, or that is too long, is an error
+        42602.
+      - A name that is registered already is an error 42710.
+      - A version that is empty is an error 22023.
+      - A name in requires that is not registered is an error 42704.
 
    .. vfunc:: pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction
 
@@ -1031,6 +1044,147 @@ DumpOptions
       SCHEMA, so the output goes into the current schema of whatever loads it.
       Tables with the same name in different schemas will have the same name in
       the output. Do not use it with :vfield:`create_public_schema <DumpOptions.create_public_schema>`.
+
+Extension
+~~~~~~~~~
+
+.. vtype:: pub struct Extension
+
+   .. code-block:: v
+
+      pub struct Extension {
+      pub:
+      	name string
+      	version string
+      	requires []string
+      	upgrade []ExtensionUpgrade
+      	install ExtensionInstallFn = unsafe { nil }
+      	register ExtensionInstallFn = unsafe { nil }
+      }
+
+   An :vtype:`Extension` is a bundle of SQL objects and functions that a program
+   registers on a connection, and installs in its catalog (see
+   :vfunc:`Connection.register_extension` and CREATE EXTENSION).
+
+   It is like an extension of PostgreSQL: the SQL objects are in the database,
+   but the native functions come from the program that opens it (as PostgreSQL
+   needs the library of the extension on the server).
+
+   .. vfield:: Extension.name string
+
+      name is the name of the extension, such as "uuid". It is a regular
+      identifier, and it is uppercase, like every other name in the catalog.
+
+   .. vfield:: Extension.version string
+
+      version is the version of the extension, such as "1.2.0", which a later
+      version of the extension can upgrade.
+
+   .. vfield:: Extension.requires []string
+
+      requires are the names of the extensions that must be installed before
+      this one, in order.
+
+   .. vfield:: Extension.upgrade []ExtensionUpgrade
+
+      upgrade are the scripts that upgrade an installed extension from an
+      older version to a newer one (see ALTER EXTENSION ... UPDATE). The
+      version of the extension is the newest one.
+
+   .. vfield:: Extension.install ExtensionInstallFn = unsafe { nil }
+
+      install adds the objects of the extension to the current catalog (such
+      as its functions and virtual tables) and registers its functions. It
+      gets an :vtype:`ExtensionContext`, which does not refer to the connection (a
+      closure that refers to the connection would stop it from being freed).
+      It runs one time, when CREATE EXTENSION installs the extension, and can
+      be nil.
+
+   .. vfield:: Extension.register ExtensionInstallFn = unsafe { nil }
+
+      register adds the native functions of the extension to the connection.
+      It runs each time the program registers the extension (see
+      register_extension), because the functions are not in the file (like the
+      library of a PostgreSQL extension, the program must provide them when it
+      opens the database). It can be nil.
+
+ExtensionContext
+~~~~~~~~~~~~~~~~
+
+.. vtype:: pub struct ExtensionContext
+
+   .. code-block:: v
+
+      pub struct ExtensionContext {
+      pub:
+      	schema_name string
+      	old_version string
+      	new_version string
+      	// ... private fields
+      }
+
+   An :vtype:`ExtensionContext` is the argument of an :vtype:`ExtensionInstallFn`. It adds
+   objects and functions to the connection that installs the extension.
+
+   It has no method that runs a statement (such as query), because a statement
+   cannot run a different statement: it would lock the file again.
+
+   .. vfield:: ExtensionContext.schema_name string
+
+      :vfield:`schema_name <ExtensionContext.schema_name>` is the schema that the extension is installed in.
+
+   .. vfield:: ExtensionContext.old_version string
+
+      :vfield:`old_version <ExtensionContext.old_version>` is empty for an install, and the installed version for an
+      upgrade.
+
+   .. vfield:: ExtensionContext.new_version string
+
+      :vfield:`new_version <ExtensionContext.new_version>` is the version that the function makes.
+
+   .. vfunc:: pub fn (mut ctx ExtensionContext) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction
+
+      :vfunc:`create_function <ExtensionContext.create_function>` registers a function, like :vfunc:`Connection.create_function`.
+
+   .. vfunc:: pub fn (mut ctx ExtensionContext) create_virtual_table(create_table string, data VirtualTableProviderFn) !
+
+      :vfunc:`create_virtual_table <ExtensionContext.create_virtual_table>` registers a virtual table, like
+      :vfunc:`Connection.create_virtual_table`. Its name can use ctx.schema_name.
+
+ExtensionInstallFn
+~~~~~~~~~~~~~~~~~~
+
+.. vtype:: pub type ExtensionInstallFn = fn (mut ctx ExtensionContext) !
+
+   :vtype:`ExtensionInstallFn` is the function that installs or upgrades an extension
+   (see :vfield:`Extension.install` and :vfield:`ExtensionUpgrade.run`). It gets an
+   :vtype:`ExtensionContext`, which has the methods that an extension can use.
+
+ExtensionUpgrade
+~~~~~~~~~~~~~~~~
+
+.. vtype:: pub struct ExtensionUpgrade
+
+   .. code-block:: v
+
+      pub struct ExtensionUpgrade {
+      pub:
+      	from string
+      	to   string
+      	run ExtensionInstallFn = unsafe { nil }
+      }
+
+   An :vtype:`ExtensionUpgrade` upgrades an installed extension from version from to
+   version to (see :vfield:`Extension.upgrade`).
+
+   .. vfield:: ExtensionUpgrade.from string
+
+   .. vfield:: ExtensionUpgrade.to string
+
+   .. vfield:: ExtensionUpgrade.run ExtensionInstallFn = unsafe { nil }
+
+      run makes the change. It gets an :vtype:`ExtensionContext`, like
+      :vfield:`Extension.install`.
 
 ExternalFunction
 ~~~~~~~~~~~~~~~~
@@ -1521,8 +1675,9 @@ PreparedStmt
       Table 39, "SQL-statement codes" in ISO/IEC 9075-2 (the COMMAND_FUNCTION and
       DYNAMIC_FUNCTION of a diagnostics area). A query is a
       <dynamic select statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR,
-      CREATE INDEX, DROP INDEX, VACUUM, SHOW CREATE, SHOW STORAGE, SET COSTS and
-      SET OPTIMIZATIONS are not standard statements, so their codes are negative.
+      CREATE INDEX, DROP INDEX, VACUUM, SHOW CREATE, SHOW STORAGE, SET COSTS,
+      SET OPTIMIZATIONS, CREATE EXTENSION, DROP EXTENSION and ALTER EXTENSION are
+      not standard statements, so their codes are negative.
 
    .. vfunc:: pub fn (p PreparedStmt) positioned_cursor() string
 
@@ -3585,7 +3740,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    .. vfield:: SQLState42704.entity_type string
 
-      :vfield:`entity_type <SQLState42704.entity_type>` is 'constraint' or 'index'.
+      :vfield:`entity_type <SQLState42704.entity_type>` is 'constraint', 'index' or 'extension'.
 
    .. vfield:: SQLState42704.entity_name string
 
@@ -3608,7 +3763,7 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    .. vfield:: SQLState42710.entity_type string
 
-      :vfield:`entity_type <SQLState42710.entity_type>` is 'constraint'
+      :vfield:`entity_type <SQLState42710.entity_type>` is 'constraint' or 'extension'
 
    .. vfield:: SQLState42710.entity_name string
 

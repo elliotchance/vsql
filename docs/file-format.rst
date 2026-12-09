@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 7. Every version
+The version of the file format that vsql reads and writes is 9. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -238,6 +238,11 @@ the feature is no longer used.
       first row with a ``JSON`` value that has a datetime raises the
       *Read Version* and the *Write Version* to 8, because an older version
       can't read the value.
+
+  * - 9
+    - Extensions (see `Extension Object`_). The first ``CREATE EXTENSION``
+      raises the *Write Version* to 9, because an older version would ignore
+      the extension (it can still read the file).
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it
@@ -509,11 +514,17 @@ are ignored, so that new types of objects can be added (see
   * - First Byte
     - Object Type
 
+  * - ``A``
+    - `Statistics Object`_
+
   * - ``B``
     - `Blob Object`_
 
   * - ``C``
     - `Cost Object`_
+
+  * - ``E``
+    - `Extension Object`_
 
   * - ``F``
     - `Fragment Object`_
@@ -984,9 +995,9 @@ than one column can be put one after another and still be in order.
 Schema Objects
 --------------
 
-The definition of each schema, sequence, table and view is stored as the SQL
-statement that would create it, like SQLite does. When the file is opened, the
-statements are parsed to rebuild the schema in memory.
+The definition of each schema, sequence, table, view and extension is stored
+as the SQL statement that would create it, like SQLite does. When the file is
+opened, the statements are parsed to rebuild the schema in memory.
 
 The SQL is written so that it means the same thing in any version of vsql:
 
@@ -1179,6 +1190,22 @@ is the same string, so any version of vsql can read it.
 
 A view with a CHECK OPTION ends with ``WITH CHECK OPTION`` (when it's
 ``CASCADED``) or ``WITH LOCAL CHECK OPTION``, after the query.
+
+Extension Object
+----------------
+
+An Extension Object (has the ``E`` prefix, followed by the name of the
+extension, such as ``UUID``) contains an installed extension, as a
+``CREATE EXTENSION`` statement:
+
+.. code-block:: sql
+
+  CREATE EXTENSION "UUID" SCHEMA "PUBLIC" VERSION '1.0.0'
+
+The schema is where the objects of the extension are, and the version is the
+installed version (see :doc:`create-extension`). The native functions of the
+extension are not in the file, so the program registers them again when it
+opens the database.
 
 Index Object
 ------------

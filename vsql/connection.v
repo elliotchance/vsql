@@ -87,6 +87,10 @@ mut:
 	// external_functions are the definitions of the functions that
 	// create_function registered.
 	external_functions []ExternalFunction
+	// extensions are the extensions that register_extension added, by name
+	// (see extensions.v). The ones that are installed are in the catalog's
+	// file (see ExtensionObject).
+	extensions map[string]Extension
 	// cast_rules are for CAST() (see cast.v).
 	cast_rules map[string]CastFunc
 	// current_schema is the schema of a table name that has no schema (the

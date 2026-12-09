@@ -279,6 +279,8 @@ fn (mut p Parser) start() !Stmt {
 		token_alter {
 			if p.peek_at(1) == token_sequence {
 				p.alter_sequence_generator_statement()!
+			} else if p.peek_at(1) == token_extension {
+				p.alter_extension_statement()!
 			} else {
 				p.alter_table_statement()!
 			}
@@ -470,6 +472,9 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_function {
 			return p.schema_function()!
 		}
+		token_extension {
+			return p.extension_statement()!
+		}
 		else {
 			p.pos++
 			p.peek()
@@ -496,6 +501,9 @@ fn (mut p Parser) drop_statement() !Stmt {
 		}
 		token_index {
 			return p.drop_index_statement()!
+		}
+		token_extension {
+			return p.drop_extension_statement()!
 		}
 		else {
 			p.pos++

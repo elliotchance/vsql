@@ -9,6 +9,10 @@ type ValueExpressionPrimary = NonparenthesizedValueExpressionPrimary
 	| ParenthesizedValueExpression
 
 fn (e ValueExpressionPrimary) pstr(params map[string]Value) string {
+	return fold_text(e.pstr_unfolded(params), params)
+}
+
+fn (e ValueExpressionPrimary) pstr_unfolded(params map[string]Value) string {
 	return match e {
 		ParenthesizedValueExpression, NonparenthesizedValueExpressionPrimary {
 			e.pstr(params)
@@ -17,6 +21,10 @@ fn (e ValueExpressionPrimary) pstr(params map[string]Value) string {
 }
 
 fn (e ValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
+	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+}
+
+fn (e ValueExpressionPrimary) compile_unfolded(mut c Compiler) !BoundExpr {
 	match e {
 		ParenthesizedValueExpression, NonparenthesizedValueExpressionPrimary {
 			return e.compile(mut c)!
@@ -78,6 +86,10 @@ type NonparenthesizedValueExpressionPrimary = &AggregateFunction
 	| ValueSpecification
 
 fn (e NonparenthesizedValueExpressionPrimary) pstr(params map[string]Value) string {
+	return fold_text(e.pstr_unfolded(params), params)
+}
+
+fn (e NonparenthesizedValueExpressionPrimary) pstr_unfolded(params map[string]Value) string {
 	return match e {
 		ValueSpecification, &Identifier, &AggregateFunction, &RoutineInvocation, CaseExpression,
 		CaseOperand, CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, Subquery,
@@ -89,6 +101,10 @@ fn (e NonparenthesizedValueExpressionPrimary) pstr(params map[string]Value) stri
 }
 
 fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
+	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+}
+
+fn (e NonparenthesizedValueExpressionPrimary) compile_unfolded(mut c Compiler) !BoundExpr {
 	match e {
 		ValueSpecification, &Identifier, &AggregateFunction, CaseExpression, CaseOperand,
 		CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, &RoutineInvocation,

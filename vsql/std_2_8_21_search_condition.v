@@ -19,6 +19,9 @@ mut:
 	// plan for a WHERE (see add_where_plan), or for the first row (see
 	// eval_as_bool).
 	compiled []BoundExpr
+	// folds are the values of the constant expressions of compiled, for
+	// EXPLAIN (see keep_fold).
+	folds map[string]Value
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 }
@@ -31,8 +34,8 @@ fn (o &WhereOperation) connection() &Connection {
 	return o.conn
 }
 
-fn new_where_operation(condition BooleanValueExpression, params map[string]Value, conn &Connection, columns Columns, tables map[string]&Table, compiled []BoundExpr) &WhereOperation {
-	return &WhereOperation{condition, params, columns, tables, conn, compiled, StepStats{}}
+fn new_where_operation(condition BooleanValueExpression, params map[string]Value, conn &Connection, columns Columns, tables map[string]&Table, compiled []BoundExpr, folds map[string]Value) &WhereOperation {
+	return &WhereOperation{condition, params, columns, tables, conn, compiled, folds, StepStats{}}
 }
 
 fn (o &WhereOperation) str() string {

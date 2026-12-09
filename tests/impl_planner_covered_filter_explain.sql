@@ -88,14 +88,14 @@ EXPLAIN SELECT * FROM t WHERE id = 1 OR id = 2;
 -- # cast to the type that it's compared with (an integer).
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 1 + 1;
--- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 1 + 1
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 2
 -- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 /* params 3 */
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = CAST(? AS INT);
 -- #params EXPLAIN SELECT * FROM t WHERE id = CAST(3.0e0 AS INT)
--- STEP: 1 DESCRIPTION: Read T by its primary key where ID = CAST(3 AS INTEGER)
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 3
 -- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 /* params 3 */

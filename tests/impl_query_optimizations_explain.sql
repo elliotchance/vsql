@@ -12,19 +12,19 @@ CREATE VIEW v AS SELECT id, x / 0 AS z FROM t;
 -- # Q101-01: The constant expression 10 + 10 is calculated one time.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 10 + 10');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 + 10 OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-02: The constant character string 'a' || 'b' is calculated one time.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE y = ''a'' || ''b''');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'a' || 'b' OPTIMIZATIONS: Q101-02
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'ab' OPTIMIZATIONS: Q101-02
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-03: The constant binary string X'01' || X'02' is calculated one time.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE HEX_TO_BINARY(y) = X''01'' || X''02''');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where HEX_TO_BINARY(Y) = X'01' || X'02' OPTIMIZATIONS: Q101-03
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where HEX_TO_BINARY(Y) = X'0102' OPTIMIZATIONS: Q101-03
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-04: The constant date on the right is calculated one time. The left
@@ -32,37 +32,37 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE HEX
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t
 WHERE DATE ''2020-01-01'' + x * INTERVAL ''1'' DAY < DATE ''2020-01-01'' + INTERVAL ''1'' MONTH');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where DATE '2020-01-01' + X * INTERVAL '1' DAY(2) < DATE '2020-01-01' + INTERVAL '1' MONTH(2) OPTIMIZATIONS: Q101-04
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where DATE '2020-01-01' + X * INTERVAL '1' DAY(2) < DATE '2020-02-01' OPTIMIZATIONS: Q101-04
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-05: The constant condition 1 = 2 is calculated one time.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 10 OR 1 = 2');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 OR 1 = 2 OPTIMIZATIONS: Q101-05
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 OR FALSE OPTIMIZATIONS: Q101-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-06: The CAST is calculated one time.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = CAST(''20'' AS INT)');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST('20' AS INTEGER) OPTIMIZATIONS: Q101-06
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-06
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-06: 1 + 2 is in a constant CAST, so the code is for the CAST.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = CAST(1 + 2 AS BIGINT)');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST(1 + 2 AS BIGINT) OPTIMIZATIONS: Q101-06
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 3 OPTIMIZATIONS: Q101-06
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-01: ABS returns a number, so a function has the code of its value.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = ABS(-20)');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = ABS(-20) OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-07: The JSON value is parsed one time.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE JSON(y) = JSON(''[1, 2]'')');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where JSON(Y) = JSON('[1, 2]') OPTIMIZATIONS: Q101-07
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where JSON(Y) = JSON('[1,2]') OPTIMIZATIONS: Q101-07
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q102-01: The view doesn't calculate Z, so there's no division by zero.

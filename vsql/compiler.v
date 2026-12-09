@@ -9,7 +9,11 @@ struct Compiler {
 	tables map[string]&Table
 	params map[string]Value @[required]
 mut:
-	conn &Connection @[required]
+	// folds are the values of the constant expressions that it calculated
+	// (see fold), so that EXPLAIN can show a value instead of its expression
+	// (see keep_fold).
+	folds map[string]Value
+	conn  &Connection @[required]
 	// clause is the part of the statement that it compiles now (see Clause).
 	// Use enter to change it.
 	clause Clause
@@ -790,6 +794,53 @@ fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
 		eval_fn: eval_constant
 		data:    value
 	}
+}
+
+// fold_param is the start of the key of a value in folds. A parameter name
+// (such as ":x" or "?1") is one token, so it never has a space.
+const fold_param = 'FOLD '
+
+// keep_fold adds the value of compiled to folds, when compiled is a constant
+// expression that vsql calculated (see fold). e is the syntax of the
+// expression. The key is the text of e, with the values of the constant
+// expressions in it. For example, "(1 + 2) * 10" adds "1 + 2" (3), then
+// "(3)" (3), then "3 * 10" (30). Thus, fold_text finds them in the same
+// order, from the inside out, and shows "30".
+//
+// An expression that vsql calculates later (it reads a ParamBox), or that
+// fails, has no value yet, so EXPLAIN shows its expression.
+fn (mut c Compiler) keep_fold[T](e T, compiled BoundExpr) BoundExpr {
+	if compiled.op == fold_op && compiled.data is Value {
+		c.folds[fold_param + e.pstr(c.fold_params())] = compiled.data
+	}
+	return compiled
+}
+
+// fold_params are the params with the values of folds, for pstr (see
+// fold_text).
+fn (c &Compiler) fold_params() map[string]Value {
+	return with_folds(c.params, c.folds)
+}
+
+// with_folds is params with the values of folds (see keep_fold).
+fn with_folds(params map[string]Value, folds map[string]Value) map[string]Value {
+	if folds.len == 0 {
+		return params
+	}
+	mut all := params.clone()
+	for key, value in folds {
+		all[key] = value
+	}
+	return all
+}
+
+// fold_text is the value of the constant expression that has the text, when
+// vsql calculated it (see keep_fold). If not, it is the text.
+fn fold_text(text string, params map[string]Value) string {
+	if value := params[fold_param + text] {
+		return value.pstr(params)
+	}
+	return text
 }
 
 fn eval_folded(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

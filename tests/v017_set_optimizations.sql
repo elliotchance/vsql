@@ -254,10 +254,10 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x =
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 1 + 2');
 -- msg: SET OPTIMIZATIONS 1
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST(1 + 2 AS BIGINT) OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = CAST(3 AS BIGINT) OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 1 + 2 OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 3 OPTIMIZATIONS: Q101-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Without Q401-02, an index isn't read for its order, so the rows are

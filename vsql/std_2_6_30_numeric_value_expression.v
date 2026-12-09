@@ -16,6 +16,10 @@ struct NumericValueExpression {
 }
 
 fn (e NumericValueExpression) pstr(params map[string]Value) string {
+	return fold_text(e.pstr_unfolded(params), params)
+}
+
+fn (e NumericValueExpression) pstr_unfolded(params map[string]Value) string {
 	if n := e.n {
 		return '${n.pstr(params)} ${e.op} ${e.term.pstr(params)}'
 	}
@@ -24,6 +28,10 @@ fn (e NumericValueExpression) pstr(params map[string]Value) string {
 }
 
 fn (e NumericValueExpression) compile(mut c Compiler) !BoundExpr {
+	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+}
+
+fn (e NumericValueExpression) compile_unfolded(mut c Compiler) !BoundExpr {
 	mut compiled_term := e.term.compile(mut c)!
 
 	if n := e.n {
@@ -53,6 +61,10 @@ struct Term {
 }
 
 fn (e Term) pstr(params map[string]Value) string {
+	return fold_text(e.pstr_unfolded(params), params)
+}
+
+fn (e Term) pstr_unfolded(params map[string]Value) string {
 	if term := e.term {
 		return '${term.pstr(params)} ${e.op} ${e.factor.pstr(params)}'
 	}
@@ -61,6 +73,10 @@ fn (e Term) pstr(params map[string]Value) string {
 }
 
 fn (e Term) compile(mut c Compiler) !BoundExpr {
+	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+}
+
+fn (e Term) compile_unfolded(mut c Compiler) !BoundExpr {
 	mut compiled_factor := e.factor.compile(mut c)!
 
 	if term := e.term {
@@ -111,6 +127,10 @@ type NumericPrimary = &TimeZoneExpression
 	| ValueExpressionPrimary
 
 fn (e NumericPrimary) pstr(params map[string]Value) string {
+	return fold_text(e.pstr_unfolded(params), params)
+}
+
+fn (e NumericPrimary) pstr_unfolded(params map[string]Value) string {
 	return match e {
 		SignedValueExpressionPrimary, ValueExpressionPrimary, RoutineInvocation, ExtractExpression,
 		IntervalQualifiedPrimary, DatetimeValueFunction, &TimeZoneExpression, RegexFunction {
@@ -120,6 +140,10 @@ fn (e NumericPrimary) pstr(params map[string]Value) string {
 }
 
 fn (e NumericPrimary) compile(mut c Compiler) !BoundExpr {
+	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+}
+
+fn (e NumericPrimary) compile_unfolded(mut c Compiler) !BoundExpr {
 	match e {
 		SignedValueExpressionPrimary, ValueExpressionPrimary, RoutineInvocation, ExtractExpression,
 		IntervalQualifiedPrimary, DatetimeValueFunction, &TimeZoneExpression, RegexFunction {

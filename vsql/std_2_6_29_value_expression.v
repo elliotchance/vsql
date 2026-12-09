@@ -25,6 +25,10 @@ fn (e ValueExpression) compile(mut c Compiler) !BoundExpr {
 type CommonValueExpression = CharacterValueExpression | DatetimePrimary | NumericValueExpression
 
 fn (e CommonValueExpression) pstr(params map[string]Value) string {
+	return fold_text(e.pstr_unfolded(params), params)
+}
+
+fn (e CommonValueExpression) pstr_unfolded(params map[string]Value) string {
 	return match e {
 		NumericValueExpression, CharacterValueExpression, DatetimePrimary {
 			e.pstr(params)
@@ -33,6 +37,10 @@ fn (e CommonValueExpression) pstr(params map[string]Value) string {
 }
 
 fn (e CommonValueExpression) compile(mut c Compiler) !BoundExpr {
+	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+}
+
+fn (e CommonValueExpression) compile_unfolded(mut c Compiler) !BoundExpr {
 	match e {
 		NumericValueExpression, CharacterValueExpression, DatetimePrimary {
 			return e.compile(mut c)!

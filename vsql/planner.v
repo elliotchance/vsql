@@ -2652,10 +2652,10 @@ fn is_pushed_down_pattern(pattern CharacterValueExpression, escape ?&CharacterVa
 // rows for the OFFSET and FETCH FIRST (see LimitOperation.keep_offset),
 // before it calculates its select list. stmt still sorts and limits the rows.
 //
-// Each name in a sort key must be a column of the view that is a column of a
-// table of its query (see sort_key_columns). A sort key must have the same
-// value each time (see Clause.restriction). Thus, the two sorts have the same
-// order.
+// Each name in a sort key must be a column of the view (see
+// sort_key_columns). The query then uses the select list item of the column.
+// The sort key and these items must have the same value each time (see
+// Clause.restriction). Thus, the two sorts have the same order.
 fn push_down_order(mut plan Plan, stmt QueryExpression, body QuerySpecification, params map[string]Value, mut conn Connection) {
 	fetch := stmt.fetch or { return }
 	if fetch.percent || body.distinct || body.offset != none || body.fetch != none {
@@ -2690,7 +2690,7 @@ fn push_down_order(mut plan Plan, stmt QueryExpression, body QuerySpecification,
 				}
 			}
 
-			result_columns := sort_key_columns(first.table, last, conn)
+			result_columns := sort_key_columns(first.table, last)
 			if !can_push_down_sort_keys(stmt.order, params, last.tables, result_columns, mut
 				conn)
 			{
@@ -2718,20 +2718,13 @@ fn push_down_order(mut plan Plan, stmt QueryExpression, body QuerySpecification,
 
 // sort_key_columns are the columns of table (a view or a derived table) that a
 // sort key can use in its query (see push_down_order), with the select list
-// item (in expr) of each. The item must be a column of a table of the query,
-// such as "m.title". A column that has the same name as another column is not
-// included.
-fn sort_key_columns(table Table, expr ExprOperation, conn &Connection) map[string][]ValueExpression {
+// item (in expr) of each. can_push_down_sort_keys checks the items that the
+// sort keys use.
+fn sort_key_columns(table Table, expr ExprOperation) map[string][]ValueExpression {
 	mut columns := map[string][]ValueExpression{}
 	for i, column in table.columns {
-		if column.name.custom_id != '' || i >= expr.exprs.len {
-			continue
-		}
-		reference := expr.exprs[i].column_reference() or { continue }
-		for _, t in expr.tables {
-			if reference.custom_id == '' && reference.is_column_of_table(conn, t) {
-				columns[column.name.sub_entity_name] = [expr.exprs[i].expr]
-			}
+		if column.name.custom_id == '' && i < expr.exprs.len {
+			columns[column.name.sub_entity_name] = [expr.exprs[i].expr]
 		}
 	}
 
@@ -2739,8 +2732,9 @@ fn sort_key_columns(table Table, expr ExprOperation, conn &Connection) map[strin
 }
 
 // can_push_down_sort_keys is true when each name in each sort key is a column
-// in result_columns (see sort_key_columns). Each sort key must also have the
-// same value each time. It cannot contain a subquery or a parameter.
+// in result_columns (see sort_key_columns). Each sort key, and each select list
+// item that it uses, must also have the same value each time. They cannot
+// contain a subquery, a parameter or an outer reference.
 fn can_push_down_sort_keys(order []SortSpecification, params map[string]Value, tables map[string]&Table, result_columns map[string][]ValueExpression, mut conn Connection) bool {
 	// Compiling the sort keys must not change the connection (see
 	// is_pushed_down_value).

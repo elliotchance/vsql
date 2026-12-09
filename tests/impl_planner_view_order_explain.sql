@@ -10,6 +10,8 @@ CREATE TABLE notes (item_id INTEGER NOT NULL, body VARCHAR(20));
 CREATE VIEW item_view AS SELECT i.id AS item_id, i.name AS item_name, (SELECT COUNT(*) FROM notes n WHERE n.item_id = i.id) AS item_note_count FROM items i;
 CREATE VIEW item_join AS SELECT i.id AS item_id, n.body AS body FROM items i JOIN notes n ON n.item_id = i.id;
 CREATE VIEW item_upper AS SELECT i.id AS id, UPPER(i.name) AS upper_name FROM items AS i;
+CREATE VIEW item_coalesce AS SELECT i.id AS item_id, COALESCE(i.name, '') AS item_name, (SELECT COUNT(*) FROM notes n WHERE n.item_id = i.id) AS item_note_count FROM items i;
+CREATE VIEW item_random AS SELECT i.id AS id, RANDOM() AS r FROM items AS i;
 CREATE VIEW item_distinct AS SELECT DISTINCT id, name FROM items;
 CREATE VIEW item_union AS SELECT id FROM items UNION SELECT item_id FROM notes;
 
@@ -99,6 +101,32 @@ EXPLAIN SELECT * FROM (SELECT id, (SELECT COUNT(*) FROM notes) AS c FROM items) 
 -- STEP: 6 DESCRIPTION: Sort the rows of step 5 by ID ASC
 -- STEP: 7 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 6
 -- STEP: 8 DESCRIPTION: Calculate ID, C from step 7
+
+-- # A sort key can use a column of the view that is an expression, when the
+-- # expression has the same value each time.
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_upper ORDER BY upper_name FETCH FIRST 1 ROW ONLY;
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Sort the rows of step 2 by UPPER_NAME ASC
+-- STEP: 4 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 3
+-- STEP: 5 DESCRIPTION: Calculate ID, UPPER_NAME from step 4
+-- STEP: 6 DESCRIPTION: Use the rows of step 5 as ITEM_UPPER
+-- STEP: 7 DESCRIPTION: Sort the rows of step 6 by UPPER_NAME ASC
+-- STEP: 8 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 7
+-- STEP: 9 DESCRIPTION: Calculate ID, UPPER_NAME from step 8
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_coalesce ORDER BY item_name = '', item_name, item_id FETCH FIRST 2 ROWS ONLY;
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Sort the rows of step 2 by ITEM_NAME = '' ASC, ITEM_NAME ASC, ITEM_ID ASC
+-- STEP: 4 DESCRIPTION: Keep FETCH FIRST 2 ROWS ONLY of step 3
+-- STEP: 5 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 4
+-- STEP: 6 DESCRIPTION: Use the rows of step 5 as ITEM_COALESCE
+-- STEP: 7 DESCRIPTION: Sort the rows of step 6 by ITEM_NAME = '' ASC, ITEM_NAME ASC, ITEM_ID ASC
+-- STEP: 8 DESCRIPTION: Keep FETCH FIRST 2 ROWS ONLY of step 7
+-- STEP: 9 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 8
 
 -- # These are not applied in the query of the view.
 /* extensions V001-01 */
@@ -194,14 +222,14 @@ EXPLAIN SELECT * FROM item_view ORDER BY (SELECT MAX(id) FROM items) FETCH FIRST
 -- STEP: 7 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 6
 
 /* extensions V001-01 */
-EXPLAIN SELECT * FROM item_upper ORDER BY upper_name FETCH FIRST 1 ROW ONLY;
+EXPLAIN SELECT * FROM item_random ORDER BY r FETCH FIRST 1 ROW ONLY;
 -- STEP: 1 DESCRIPTION: Read all of ITEMS
 -- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
--- STEP: 3 DESCRIPTION: Calculate ID, UPPER_NAME from step 2
--- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_UPPER
--- STEP: 5 DESCRIPTION: Sort the rows of step 4 by UPPER_NAME ASC
+-- STEP: 3 DESCRIPTION: Calculate ID, R from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_RANDOM
+-- STEP: 5 DESCRIPTION: Sort the rows of step 4 by R ASC
 -- STEP: 6 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 5
--- STEP: 7 DESCRIPTION: Calculate ID, UPPER_NAME from step 6
+-- STEP: 7 DESCRIPTION: Calculate ID, R from step 6
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM item_distinct ORDER BY id FETCH FIRST 1 ROW ONLY;

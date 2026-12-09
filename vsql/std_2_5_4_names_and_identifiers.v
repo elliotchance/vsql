@@ -387,10 +387,13 @@ fn (e Identifier) compile(mut c Compiler) !BoundExpr {
 				return sqlstate_42702(e.sub_entity_name)
 			}
 
+			// In push_down_order, the select list item has the restrictions
+			// of the sort key.
 			mut select_list := Compiler{
 				conn:   c.conn
 				params: c.params
 				tables: c.tables
+				clause: if c.only_result_columns { c.clause } else { .unrestricted }
 			}
 			result := exprs[0].compile(mut select_list)!
 			if select_list.uses_next_value {

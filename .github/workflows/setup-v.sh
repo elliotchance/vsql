@@ -21,9 +21,16 @@ dir="${V_DIR:-$HOME/vlang}"
 tries=10
 retry=.github/workflows/retry.sh
 
-rm -rf "$dir"
-$retry git clone -q --filter=blob:none https://github.com/vlang/v "$dir" || exit 1
-$retry git clone -q --filter=blob:none https://github.com/vlang/vc "$dir/vc" || exit 1
+# clone clones a repository of vlang into a directory. A clone that fails can
+# leave part of the repository in the directory, and git can't clone into a
+# directory that isn't empty. Thus, each attempt removes the directory first.
+clone() {
+  $retry sh -c 'rm -rf "$2" && git clone -q --filter=blob:none "$1" "$2"' \
+    clone "https://github.com/vlang/$1" "$2"
+}
+
+clone v "$dir" || exit 1
+clone vc "$dir/vc" || exit 1
 git -C "$dir/vc" config branch.master.remote .
 git -C "$dir/vc" config branch.master.merge refs/heads/master
 

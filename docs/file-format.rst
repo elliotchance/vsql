@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 12. Every version
+The version of the file format that vsql reads and writes is 13. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -268,6 +268,13 @@ the feature is no longer used.
       raises the *Write Version* to 12, because an older version would create
       a column of the schema without the character set. It also raises the
       *Read Version* to 10, because version 10 is the first that can parse it.
+
+  * - 13
+    - SQL functions (see `Function Object`_). The first ``CREATE FUNCTION``
+      with a ``RETURN`` raises the *Write Version* to 13, because an older
+      version would ignore the function, so it could drop or change an object
+      that the function uses. The *Read Version* isn't raised, because older
+      versions ignore the new objects.
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it
@@ -556,6 +563,9 @@ are ignored, so that new types of objects can be added (see
 
   * - ``I``
     - `Identity Value Object`_
+
+  * - ``K``
+    - `Function Object`_
 
   * - ``L``
     - `Large Value Object`_
@@ -1282,6 +1292,23 @@ is the same string, so any version of vsql can read it.
 
 A view with a CHECK OPTION ends with ``WITH CHECK OPTION`` (when it's
 ``CASCADED``) or ``WITH LOCAL CHECK OPTION``, after the query.
+
+Function Object
+---------------
+
+A Function Object (has the ``K`` prefix, followed by the name of the function,
+as it's written in a key, such as ``PUBLIC.ADD_TAX``) contains an SQL function
+(see :doc:`create-function`), as a ``CREATE FUNCTION`` statement:
+
+.. code-block:: sql
+
+  CREATE FUNCTION "PUBLIC"."ADD_TAX"("AMOUNT" NUMERIC(10, 2)) RETURNS NUMERIC(10, 2) CONTAINS SQL RETURN amount * 1.1
+
+It always has the names and types of the parameters and the type of the result,
+and ``RETURNS NULL ON NULL INPUT`` (after ``CONTAINS SQL``) when the function
+has it. The ``RETURN`` is kept as it was written, the same as the query of a
+`View Object`_, so its names are resolved again each time the function is
+read, in the schema of the function.
 
 Index Object
 ------------

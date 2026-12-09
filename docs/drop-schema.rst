@@ -17,11 +17,12 @@ returned and no action will be taken.
 
 If ``CASCADE`` is specified then the schema is dropped, including any objects
 within it. A ``FOREIGN KEY`` of a table in another schema that
-references one of its tables, and a view in another schema that reads one of its
-tables or views, are also dropped (see :doc:`drop-table` and
-:doc:`drop-view`). Each collation of the schema is dropped like
-:doc:`drop-collation` with ``CASCADE``, so a column in another schema that
-uses it gets the default collation.
+references one of its tables, and a view or function in another schema that
+reads one of its tables or views or calls one of its functions, are also
+dropped (see :doc:`drop-table`, :doc:`drop-view` and :doc:`drop-function`).
+Each collation of the schema is dropped like :doc:`drop-collation` with
+``CASCADE``, so a column in another schema that uses it gets the default
+collation.
 Each translation, and then each character set, of the schema is dropped like a
 ``DROP TRANSLATION`` and a ``DROP CHARACTER SET``, so it's an error if an object
 in another schema uses it (see :doc:`drop-translation` and

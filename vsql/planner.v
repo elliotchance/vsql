@@ -827,7 +827,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				table = catalog.storage.table(table_name_id)
 				conn.flag_subquery_table(table_name)
 
-				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans, StepStats{}})
+				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans, [], StepStats{}})
 				mut covered := []bool{}
 				if filter {
 					if key := key_operation(body, table, table, params, mut conn) {
@@ -1094,7 +1094,7 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 		columns: columns
 	}
 
-	plan.operations << TableOperation{table_name, true, table, params, conn, plan.subplans, StepStats{}}
+	plan.operations << TableOperation{table_name, true, table, params, conn, plan.subplans, [], StepStats{}}
 
 	return table
 }
@@ -1726,10 +1726,24 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 // empty if one of the operations is not a filter, a select list, an ORDER BY
 // or a FETCH FIRST.
 fn used_columns(connection &Connection, table Table, operations []PlanOperation) ![]bool {
+	ids := table.columns.map(it.name.id())
+	collected, ok := collect_used_columns(connection, ids, operations, [])!
+	if !ok {
+		return []
+	}
+
+	return ids.map(it in collected)
+}
+
+// collect_used_columns are the ids of the columns that operations and the
+// conditions of joins use. ids are the columns of the tables that the
+// operations read. ok is false if all of the columns can be necessary (see
+// used_columns).
+fn collect_used_columns(connection &Connection, ids []string, operations []PlanOperation, joins []JoinOperation) !(map[string]bool, bool) {
 	if !operations.any(it is ExprOperation) || operations.any(it !is WhereOperation
 		&& it !is ExprOperation && it !is OrderOperation && it !is LimitOperation
 		&& it !is GroupOperation) {
-		return []
+		return map[string]bool{}, false
 	}
 
 	mut conn := unsafe { connection }
@@ -1804,7 +1818,15 @@ fn used_columns(connection &Connection, table Table, operations []PlanOperation)
 		}
 	}
 
-	ids := table.columns.map(it.name.id())
+	for join in joins {
+		mut c := Compiler{
+			conn:   conn
+			params: join.params
+			tables: join.tables
+			clause: .join_condition
+		}
+		join.specification.compile(mut c)!
+	}
 
 	// A column of a correlation name also collects the columns that it comes
 	// from (see collect_column_id). They are not a problem.
@@ -1820,10 +1842,11 @@ fn used_columns(connection &Connection, table Table, operations []PlanOperation)
 	if conn.collected_subquery
 		|| conn.collected_columns.keys().any(it !in known && it !in conn.outer_columns
 			&& it !in conn.uncorrelated_columns) {
-		return []
+		return map[string]bool{}, false
 	}
+	collected := conn.collected_columns.clone()
 
-	return ids.map(it in conn.collected_columns)
+	return collected, true
 }
 
 // compile_sort_keys compiles the sort keys of an ORDER BY (or the ORDER BY
@@ -1933,6 +1956,95 @@ fn (mut o Plan) read_only_needed_columns() ! {
 				inner.needed = used_columns(first.conn, first.table, o.operations[1..])!
 			}
 		}
+	} else if mut first is JoinOperation {
+		o.read_only_needed_join_columns()!
+	}
+}
+
+// read_only_needed_join_columns stops the reads of the inner tables of the
+// joins in the plan from reading the columns that the plan does not use. The
+// plan starts with a join, which can contain more joins. A read is a
+// lookup, or a read of all of a small table (see JoinOperation.scan_plan).
+//
+// The used columns are the columns of the operations after the first join (see
+// collect_used_columns), and of the condition of each join. vsql does not do
+// this for a join with common columns (USING or NATURAL), because a common
+// column gets its value from columns of the two sides.
+fn (mut o Plan) read_only_needed_join_columns() ! {
+	joins := plan_joins(o)
+	if joins.any(it.common_columns.len > 0) {
+		return
+	}
+	mut ids := []string{}
+	for _, table in joins[0].tables {
+		for column in table.columns {
+			ids << column.name.id()
+		}
+	}
+	collected, ok := collect_used_columns(joins[0].conn, ids, o.operations[1..], joins)!
+	if ok {
+		o.read_only_join_columns(collected)
+	}
+}
+
+// plan_joins are the join at the start of plan, and the joins of its sides.
+fn plan_joins(plan Plan) []JoinOperation {
+	mut joins := []JoinOperation{}
+	if plan.operations.len > 0 {
+		first := plan.operations[0]
+		if first is JoinOperation {
+			joins << first
+			for name in ['\$1', '\$2'] {
+				side := first.plan.subplans[name] or { continue }
+				joins << plan_joins(side)
+			}
+		}
+	}
+
+	return joins
+}
+
+// read_only_join_columns sets the needed columns of the inner table of each
+// join in the plan (see read_only_needed_join_columns). collected are the used
+// columns.
+fn (mut o Plan) read_only_join_columns(collected map[string]bool) {
+	mut first := &o.operations[0]
+	if mut first is JoinOperation {
+		needed := first.inner_table.columns.map(it.name.id() in collected)
+		if needed.len > 0 {
+			if mut lookup := first.lookup {
+				lookup.needed = needed
+			}
+			if mut scan := first.scan_plan {
+				scan.read_only_scan_columns(needed)
+			}
+		}
+		for name in ['\$1', '\$2'] {
+			mut side := first.plan.subplans[name] or { continue }
+			if side.operations.len > 0 {
+				side.read_only_join_columns(collected)
+			}
+		}
+	}
+}
+
+// read_only_scan_columns sets the needed columns of the TableOperation of a
+// JoinOperation.scan_plan. With a correlation name, the TableOperation reads
+// the table in its subplan, which has the same columns at the same positions.
+fn (mut o Plan) read_only_scan_columns(needed []bool) {
+	mut first := &o.operations[0]
+	if mut first is TableOperation {
+		if !first.table_is_subplan {
+			first.needed = needed
+			return
+		}
+		mut subplan := o.subplans[first.table_name.id()] or { return }
+		mut inner := &subplan.operations[0]
+		if mut inner is TableOperation {
+			if inner.table.columns.len == needed.len {
+				inner.needed = needed
+			}
+		}
 	}
 }
 
@@ -1948,7 +2060,7 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int, max_rows int) ![
 
 	mut start := time.sys_mono_now()
 	mut catalog := table.conn.catalog_for(table.table_name)
-	needed := o.needed_columns(mut table, end)!
+	needed := if table.needed.len > 0 { table.needed } else { o.needed_columns(mut table, end)! }
 	mut scanner := catalog.storage.scan_rows(table.table_name, needed)!
 	defer {
 		scanner.finish()

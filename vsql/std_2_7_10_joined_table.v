@@ -23,6 +23,9 @@ struct JoinOperation {
 	// the rows of the left side for each of its rows. A RIGHT join always does
 	// this. An INNER join does it when it is faster (see create_join_plan).
 	outer_is_right bool
+	// inner_table is the table of the lookup (see JoinLookup.table), with the
+	// names that the query uses. It is empty without a lookup.
+	inner_table Table
 mut:
 	conn &Connection
 	plan Plan
@@ -91,7 +94,9 @@ const join_scan_threshold = 256
 fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool, outer_is_right bool) &JoinOperation {
 	mut names := map[string]string{}
 	mut operation := ?&KeyOperation(none)
+	mut inner_table := Table{}
 	if l := lookup {
+		inner_table = l.table
 		if l.table.name.id() != l.base_table.name.id() {
 			for i, column in l.base_table.columns {
 				names[column.name.id()] = l.table.columns[i].name.id()
@@ -123,6 +128,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		tables:         tables
 		names:          names
 		outer_is_right: outer_is_right
+		inner_table:    inner_table
 		conn:           conn
 		plan:           plan
 		lookup:         operation

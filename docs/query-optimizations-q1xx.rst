@@ -206,8 +206,9 @@ query does not use.
    join), and it isn't the query of a ``WITH``, which other parts of the query
    can also read.
 2. After the view, the query has only a ``WHERE`` clause, the select list, an
-   ``ORDER BY`` and a ``FETCH FIRST``, without a subquery. A column that none
-   of them refer to isn't used.
+   ``ORDER BY`` and a ``FETCH FIRST``. A column that none of them refer to
+   isn't used. They can have a subquery only if it has no outer reference,
+   such as ``id IN (SELECT t_id FROM u)``.
 3. The query of the view ends with a select list, and has no ``DISTINCT``,
    ``GROUP BY`` or aggregate function, because a different column can make
    different rows. A set operation (such as ``UNION``) doesn't end with a

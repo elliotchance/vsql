@@ -160,9 +160,11 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 		return sqlstate_42601('a subquery cannot be used in an aggregate function')
 	}
 
-	if c.conn.collect_columns {
-		c.conn.collected_subquery = true
-	}
+	// The columns that a subquery without an outer reference (it does not
+	// vary) collects are not columns of the queries that contain it. They are
+	// in uncorrelated_columns (see used_columns).
+	collect_columns := c.conn.collect_columns
+	collected_columns := c.conn.collected_columns.clone()
 
 	scope := SubqueryScope{
 		tables:            c.tables
@@ -194,6 +196,17 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	for i, count in outer_aggregates {
 		if c.conn.subquery_scopes[i].aggregates.len > count {
 			varies = true
+		}
+	}
+	if collect_columns {
+		if varies {
+			c.conn.collected_subquery = true
+		} else {
+			for id, _ in c.conn.collected_columns {
+				if id !in collected_columns {
+					c.conn.uncorrelated_columns[id] = true
+				}
+			}
 		}
 	}
 

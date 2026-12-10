@@ -203,14 +203,33 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- STEP: 6 DESCRIPTION: Use the rows of step 5 as VU OPTIMIZATIONS: NULL
 -- STEP: 7 DESCRIPTION: Calculate ID from step 6 OPTIMIZATIONS: NULL
 
--- # Q102-01 isn't used when the query has a subquery.
-SELECT id FROM v WHERE id IN (SELECT t_id FROM u);
+-- # Q102-01 is also used when the query has a subquery without an outer
+-- # reference, because the subquery can't use a column of the view. Without
+-- # Q102-01, the division by zero in Z is an error.
+/* extensions V017-01 */
+SELECT id FROM v0 WHERE id IN (SELECT t_id FROM u);
 SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q102-01';
+SELECT id FROM v0 WHERE id IN (SELECT t_id FROM u);
 -- ID: 1
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-01, Q103-03
--- STEP: 3 DESCRIPTION: Calculate ID, Z from step 2 OPTIMIZATIONS: NULL
--- STEP: 4 DESCRIPTION: Use the rows of step 3 as V OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: Q102-01
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as V0 OPTIMIZATIONS: NULL
 -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-01, Q103-03
 -- STEP: 6 DESCRIPTION: Calculate ID from step 5 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- error 22012: division by zero
+
+-- # Q102-01 isn't used when the query has a subquery with an outer reference,
+-- # because vsql knows the columns that it uses only when it runs.
+SELECT id FROM v WHERE EXISTS (SELECT * FROM u WHERE u.t_id = v.id);
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- ID: 1
+-- ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Calculate ID, Z from step 1 OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as V OPTIMIZATIONS: NULL
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where EXISTS (SELECT * FROM U WHERE U.T_ID = V.ID) OPTIMIZATIONS: Q103-02
+-- STEP: 5 DESCRIPTION: Calculate ID from step 4 OPTIMIZATIONS: NULL

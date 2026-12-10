@@ -158,11 +158,13 @@ fn (o &KeyOperation) order_columns() []KeyOrderColumn {
 }
 
 // equal_columns are the positions of the columns of the key that the WHERE
-// clause compares with =. Each row has the same value for these columns.
+// clause compares with =. Each row has the same value for these columns. An
+// IN list (see key_in_condition) is not one of them, because the rows can
+// have each of its values.
 fn (o &KeyOperation) equal_columns() []int {
 	mut columns := []int{}
 	for condition in o.conditions {
-		if condition.op == .equal {
+		if condition.op == .equal && condition.values.len == 0 {
 			columns << condition.column
 		}
 	}

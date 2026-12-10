@@ -23,6 +23,10 @@ struct KeyCondition {
 	// exact is true when vsql knows (before it reads rows) that the key can
 	// use the value exactly (see is_exact_key_value).
 	exact bool
+	// values are the values of an IN list, such as "id IN (1, 2)". op is then
+	// equal, and value is the first value. vsql reads a range for each value
+	// (see KeyOperation.ranges).
+	values []BoundExpr
 }
 
 // key_operation reads only the rows of a table that the WHERE clause can be
@@ -189,6 +193,13 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 				}
 			}
 		}
+		InPredicate {
+			if condition := key_in_condition(predicate, base_table, table, key_columns,
+				value_tables, from_names, params, mut conn)
+			{
+				conditions << condition
+			}
+		}
 		BetweenPredicate {
 			if !predicate.not && !predicate.symmetric {
 				if condition := key_condition(predicate.expr, .greater_than_or_equal,
@@ -294,6 +305,33 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		value:  value
 		text:   '${column_side.pstr(params)} ${op} ${value_side.pstr(c.fold_params())}'
 		exact:  is_exact_key_value(mut conn, value, column_type, params)
+	}
+}
+
+// key_in_condition is "column IN (value, ...)" when each value makes a key
+// condition with = (see key_condition). It is not for NOT IN, or for a
+// subquery. The range of each value is read (see KeyOperation.ranges). The
+// condition is never exact, so the WHERE clause always checks it again (see
+// covered_factors).
+fn key_in_condition(predicate InPredicate, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) ?KeyCondition {
+	if predicate.not || predicate.subquery != none || predicate.values.len == 0 {
+		return none
+	}
+
+	first := key_condition(predicate.expr, .equal, predicate.values[0], base_table,
+		table, key_columns, value_tables, from_names, params, mut conn)?
+	mut values := [first.value]
+	for value in predicate.values[1..] {
+		condition := key_condition(predicate.expr, .equal, value, base_table, table,
+			key_columns, value_tables, from_names, params, mut conn)?
+		values << condition.value
+	}
+
+	return KeyCondition{
+		...first
+		text:   predicate.pstr(params)
+		exact:  false
+		values: values
 	}
 }
 
@@ -558,31 +596,117 @@ fn (mut o KeyOperation) read(row Row) ![]Row {
 			}
 		}
 	}
-	min, max := key_range(mut o.conn, o.params, row, prefix, key_columns, o.conditions) or {
-		return []
-	}
-
 	mut catalog := o.conn.catalog_for(o.table.name)
-	index := o.index or { return o.read_rows(mut catalog, min, max, false) }
-
 	mut rows := []Row{}
-	mut entries := catalog.storage.btree.new_range_iterator(min, max)
-	for {
-		entry := entries.next() or { break }
-		catalog.storage.rows_read++
-		if !catalog.storage.is_visible(entry.tid, entry.xid) {
+	for range in o.ranges(row, prefix, key_columns) {
+		index := o.index or {
+			rows << o.read_rows(mut catalog, range.min, range.max, false)!
 			continue
 		}
 
-		mut key := row_key_prefix(o.table.id)
-		key << index.entry_row_id(o.table, entry.key)!
-		rows << o.read_rows(mut catalog, key, key, true)!
-	}
-	if err := entries.err {
-		return err
+		mut entries := catalog.storage.btree.new_range_iterator(range.min, range.max)
+		for {
+			entry := entries.next() or { break }
+			catalog.storage.rows_read++
+			if !catalog.storage.is_visible(entry.tid, entry.xid) {
+				continue
+			}
+
+			mut key := row_key_prefix(o.table.id)
+			key << index.entry_row_id(o.table, entry.key)!
+			rows << o.read_rows(mut catalog, key, key, true)!
+		}
+		if err := entries.err {
+			return err
+		}
 	}
 
 	return rows
+}
+
+// A KeyRange is the first key to read, and the key after the last key (see
+// key_range).
+struct KeyRange {
+	min []u8
+	max []u8
+}
+
+// ranges are the ranges of keys that read reads, in the order of the key.
+// Without an IN list (see key_in_condition), it is the one range of the
+// conditions.
+//
+// With an IN list, it is a range for each value of the first IN list of a
+// column that has no other condition with =. A NULL value has no range,
+// because a comparison with NULL is never true. Two values can have the same
+// range (such as a value that is in the list two times, or an IN list of a
+// column after a column with a range). Then vsql reads the range one time. If
+// the key cannot use a value exactly (see key_value_bytes), or the value
+// fails, vsql reads the one range of the other conditions. The WHERE clause
+// always checks the IN list again (see key_in_condition), so the rows are the
+// same.
+//
+// The other IN lists are not used for the ranges.
+fn (mut o KeyOperation) ranges(row Row, prefix []u8, key_columns []KeyColumn) []KeyRange {
+	mut conditions := []KeyCondition{}
+	mut list := ?KeyCondition(none)
+	for condition in o.conditions {
+		if condition.values.len == 0 {
+			conditions << condition
+		} else if list == none && !o.conditions.any(it.column == condition.column
+			&& it.op == .equal && it.values.len == 0) {
+			list = condition
+		}
+	}
+
+	in_list := list or {
+		min, max := key_range(mut o.conn, o.params, row, prefix, key_columns, conditions) or {
+			return []
+		}
+		return [KeyRange{min, max}]
+	}
+
+	mut seen := map[string]bool{}
+	mut ranges := []KeyRange{}
+	for value in in_list.values {
+		v := value.eval(mut o.conn, row, o.params) or {
+			return o.single_range(row, prefix, key_columns, conditions)
+		}
+		if v.is_null {
+			continue
+		}
+		key_value_bytes(mut o.conn, v, key_columns[in_list.column].typ) or {
+			return o.single_range(row, prefix, key_columns, conditions)
+		}
+
+		mut with_value := conditions.clone()
+		with_value << KeyCondition{
+			...in_list
+			value:  value
+			values: []
+		}
+		min, max := key_range(mut o.conn, o.params, row, prefix, key_columns, with_value) or {
+			continue
+		}
+		if min.bytestr() !in seen {
+			seen[min.bytestr()] = true
+			ranges << KeyRange{min, max}
+		}
+	}
+	ranges.sort_with_compare(fn (a &KeyRange, b &KeyRange) int {
+		return compare_bytes(a.min, b.min)
+	})
+
+	return ranges
+}
+
+// single_range is the one range of conditions (without the IN lists), see
+// ranges.
+fn (mut o KeyOperation) single_range(row Row, prefix []u8, key_columns []KeyColumn, conditions []KeyCondition) []KeyRange {
+	min, max := key_range(mut o.conn, o.params, row, prefix, key_columns, conditions) or {
+		return []
+	}
+
+	return [KeyRange{min, max}]
 }
 
 // read_rows are the visible rows from min to max. They include max only when

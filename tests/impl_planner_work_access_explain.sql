@@ -3,14 +3,14 @@
 /* generate mid 500: id serial primary key, big_id range 1 2000 index, v range 1 50 */
 /* generate small 50: id serial primary key, w range 1 10 */
 
--- # A primary key is read for each value of an IN list, or each side of an
--- # OR. Now, all rows are read.
+-- # A primary key is read for each value of an IN list. It could also be read
+-- # for each side of an OR. Now, all rows are read for the OR.
 SELECT COUNT(*) AS c FROM big WHERE id IN (5, 500, 1500);
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 SELECT COUNT(*) AS c FROM big WHERE id = 5 OR id = 500;
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- C: 3
--- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 1 OPERATOR: PK_RANGE R: 3 L: 1 RR: 3
 -- STEP: 2 OPERATOR: FILTER R: 3 L: 1 RR: 0
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
@@ -20,11 +20,12 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
 
--- # An index is used for an IN list in the same way. Now, all rows are read.
+-- # An index is used for an IN list in the same way. Each row reads its index
+-- # entry and the row.
 SELECT COUNT(*) AS c FROM big WHERE b IN (1, 2, 3);
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- C: 56
--- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 56 L: 1 RR: 112
 -- STEP: 2 OPERATOR: FILTER R: 56 L: 1 RR: 0
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0

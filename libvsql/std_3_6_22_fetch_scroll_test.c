@@ -37,7 +37,6 @@ UTEST_F_SETUP(scroll) {
 }
 
 UTEST_F_TEARDOWN(scroll) {
-  (void)utest_result;
   free_handles(utest_fixture->env, utest_fixture->dbc, utest_fixture->stmt);
 }
 

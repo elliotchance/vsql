@@ -1,12 +1,10 @@
-/* windows.h must come before utest.h (in test.h), which otherwise declares
- * some of its functions itself. */
+#include "test.h"
+
 #ifdef _WIN32
 #include <windows.h>
 #else
 #include <pthread.h>
 #endif
-
-#include "test.h"
 
 /* Threads */
 

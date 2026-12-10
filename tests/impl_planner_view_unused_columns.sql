@@ -44,9 +44,15 @@ SELECT x FROM v GROUP BY x ORDER BY MAX(x) DESC;
 -- X: 2
 -- X: 1
 
--- # A subquery without an outer reference can't use a column of the view. A
--- # query with an outer reference in a subquery (below) calculates all of the
--- # columns.
+-- # A subquery with an outer reference uses only its outer references.
+SELECT x FROM v WHERE EXISTS (SELECT * FROM t WHERE t.x = v.x);
+-- X: 1
+-- X: 2
+
+SELECT x FROM v WHERE EXISTS (SELECT * FROM t WHERE t.x = v.c);
+-- error 22012: division by zero
+
+-- # A subquery without an outer reference can't use a column of the view.
 SELECT x FROM v WHERE x IN (SELECT x FROM t);
 -- X: 1
 -- X: 2
@@ -101,9 +107,6 @@ SELECT x FROM (SELECT x FROM t UNION SELECT (SELECT 1 / (MIN(x) - 1) FROM t) FRO
 -- error 22012: division by zero
 
 SELECT v.x FROM v, t;
--- error 22012: division by zero
-
-SELECT x FROM v WHERE EXISTS (SELECT * FROM t WHERE t.x = v.x);
 -- error 22012: division by zero
 
 SELECT d.y FROM (SELECT t.x, u.x, (SELECT 1 / (MIN(x) - 1) FROM t) AS y FROM t, t AS u) AS d;

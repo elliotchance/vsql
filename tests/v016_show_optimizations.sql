@@ -34,6 +34,8 @@ SHOW OPTIMIZATIONS;
 -- CODE: Q303-01 DESCRIPTION: A condition of the WHERE that uses one table removes its rows before the join. IS_ENABLED: YES
 -- CODE: Q304 DESCRIPTION: Early stop of a join. IS_ENABLED: NULL
 -- CODE: Q304-01 DESCRIPTION: FETCH FIRST stops a join when it has its rows. IS_ENABLED: YES
+-- CODE: Q305 DESCRIPTION: Join order. IS_ENABLED: NULL
+-- CODE: Q305-01 DESCRIPTION: An INNER JOIN reads the right side first when only that side has a key for the WHERE clause. IS_ENABLED: YES
 -- CODE: Q401 DESCRIPTION: Key order. IS_ENABLED: NULL
 -- CODE: Q401-01 DESCRIPTION: An ORDER BY uses the order of the PRIMARY KEY, without a sort. IS_ENABLED: YES
 -- CODE: Q401-02 DESCRIPTION: An ORDER BY uses the order of an index, without a sort. IS_ENABLED: YES
@@ -54,3 +56,5 @@ SELECT code, description FROM vsql.optimizations WHERE code LIKE 'Q3%' ORDER BY 
 -- CODE: Q303-01 DESCRIPTION: A condition of the WHERE that uses one table removes its rows before the join.
 -- CODE: Q304 DESCRIPTION: Early stop of a join.
 -- CODE: Q304-01 DESCRIPTION: FETCH FIRST stops a join when it has its rows.
+-- CODE: Q305 DESCRIPTION: Join order.
+-- CODE: Q305-01 DESCRIPTION: An INNER JOIN reads the right side first when only that side has a key for the WHERE clause.

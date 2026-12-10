@@ -19,6 +19,10 @@ struct JoinOperation {
 	// names are the names of the columns of the rows that lookup reads, when
 	// the table has a correlation name (see JoinLookup).
 	names map[string]string
+	// outer_is_right is true when vsql reads the right side first, and finds
+	// the rows of the left side for each of its rows. A RIGHT join always does
+	// this. An INNER join does it when it is faster (see create_join_plan).
+	outer_is_right bool
 mut:
 	conn &Connection
 	plan Plan
@@ -64,7 +68,7 @@ fn (o &JoinOperation) build_step_stats() &StepStats {
 // JoinOperation.scan_plan).
 const join_scan_threshold = 256
 
-fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool) &JoinOperation {
+fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool, outer_is_right bool) &JoinOperation {
 	mut names := map[string]string{}
 	mut operation := ?&KeyOperation(none)
 	if l := lookup {
@@ -76,7 +80,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		operation = l.operation
 	}
 
-	outer_columns, inner_columns := if join_type == .right {
+	outer_columns, inner_columns := if outer_is_right {
 		right_columns, left_columns
 	} else {
 		left_columns, right_columns
@@ -98,6 +102,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		params:         params
 		tables:         tables
 		names:          names
+		outer_is_right: outer_is_right
 		conn:           conn
 		plan:           plan
 		lookup:         operation
@@ -108,7 +113,8 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 }
 
 // A JoinLookup finds the rows of the inner side of a join (the right side, or
-// the left side of a RIGHT join) for each row of the outer side. It uses the
+// the left side when JoinOperation.outer_is_right) for each row of the outer
+// side. It uses the
 // PRIMARY KEY or an index of a table (base_table). table has the names that the
 // query uses, which are different with a correlation name, such as
 // "t AS x (a, b)".
@@ -182,7 +188,7 @@ fn possibly_nullable_columns(columns Columns) Columns {
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 3-5
 //
 // The rows are in the order of the outer side (the left side, or the right side
-// of a RIGHT join), then the inner side. vsql compares each row of the outer
+// when outer_is_right), then the inner side. vsql compares each row of the outer
 // side with all of the rows of the inner side. If there is a lookup, it
 // compares only with the rows that lookup finds. It still applies all of the
 // join condition to these rows. The rows of the right side of a FULL join that
@@ -197,8 +203,8 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 // join, see Plan.execute_rows), and stops when it has max_rows rows. Thus, a
 // FETCH FIRST of a join does not join all of the rows.
 fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int) ![]Row {
-	outer, inner := if o.join_type == .right { '\$2', '\$1' } else { '\$1', '\$2' }
-	inner_columns := if o.join_type == .right { o.left_columns } else { o.right_columns }
+	outer, inner := if o.outer_is_right { '\$2', '\$1' } else { '\$1', '\$2' }
+	inner_columns := if o.outer_is_right { o.left_columns } else { o.right_columns }
 	// The steps of the two sides, the lookup and the steps in after run in
 	// this step, so their time is in nested_ns (see StepStats).
 	mut outer_plan := o.plan.subplans[outer] or { &Plan{} }

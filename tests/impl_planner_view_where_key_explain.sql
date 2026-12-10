@@ -155,6 +155,69 @@ EXPLAIN SELECT * FROM item_upper WHERE id = 3;
 -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ID = 3
 -- STEP: 6 DESCRIPTION: Calculate ID, UPPER_NAME from step 5
 
+-- # LIKE, SIMILAR TO, IN and IS NULL of a column with a value are also applied
+-- # in the query of the view, so the select list is calculated only for the
+-- # rows that are kept.
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_name LIKE '%a%';
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where I.NAME LIKE '%a%'
+-- STEP: 4 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 3
+-- STEP: 5 DESCRIPTION: Use the rows of step 4 as ITEM_VIEW
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where ITEM_NAME LIKE '%a%'
+-- STEP: 7 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 6
+
+/* extensions V001-01 V302-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_name NOT ILIKE 'a!%' ESCAPE '!';
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where I.NAME NOT ILIKE 'a!%' ESCAPE '!'
+-- STEP: 4 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 3
+-- STEP: 5 DESCRIPTION: Use the rows of step 4 as ITEM_VIEW
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where ITEM_NAME NOT ILIKE 'a!%' ESCAPE '!'
+-- STEP: 7 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 6
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_name SIMILAR TO '(a|b)';
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where I.NAME SIMILAR TO '(a|b)'
+-- STEP: 4 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 3
+-- STEP: 5 DESCRIPTION: Use the rows of step 4 as ITEM_VIEW
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where ITEM_NAME SIMILAR TO '(a|b)'
+-- STEP: 7 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 6
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_id IN (2, 3);
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where I.ID IN (2, 3)
+-- STEP: 4 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 3
+-- STEP: 5 DESCRIPTION: Use the rows of step 4 as ITEM_VIEW
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where ITEM_ID IN (2, 3)
+-- STEP: 7 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 6
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_name IS NULL;
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where I.NAME IS NULL
+-- STEP: 4 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 3
+-- STEP: 5 DESCRIPTION: Use the rows of step 4 as ITEM_VIEW
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where ITEM_NAME IS NULL
+-- STEP: 7 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 6
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_name IS NOT NULL AND item_name NOT LIKE 'b%';
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where I.NAME IS NOT NULL AND I.NAME NOT LIKE 'b%'
+-- STEP: 4 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 3
+-- STEP: 5 DESCRIPTION: Use the rows of step 4 as ITEM_VIEW
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where ITEM_NAME IS NOT NULL AND ITEM_NAME NOT LIKE 'b%'
+-- STEP: 7 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 6
+
 -- # These parts of a WHERE are not applied in the query of the view.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM item_upper WHERE upper_name = 'A';
@@ -223,10 +286,11 @@ EXPLAIN SELECT * FROM item_view WHERE item_id BETWEEN 1 AND item_note_count;
 EXPLAIN SELECT * FROM item_view WHERE item_name LIKE 'a%' AND TRUE;
 -- STEP: 1 DESCRIPTION: Read all of ITEMS
 -- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
--- STEP: 3 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 2
--- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_VIEW
--- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ITEM_NAME LIKE 'a%' AND TRUE
--- STEP: 6 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 5
+-- STEP: 3 DESCRIPTION: Keep the rows of step 2 where I.NAME LIKE 'a%'
+-- STEP: 4 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 3
+-- STEP: 5 DESCRIPTION: Use the rows of step 4 as ITEM_VIEW
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where ITEM_NAME LIKE 'a%' AND TRUE
+-- STEP: 7 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 6
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM item_view WHERE item_id = ABS(item_id);
@@ -236,6 +300,87 @@ EXPLAIN SELECT * FROM item_view WHERE item_id = ABS(item_id);
 -- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_VIEW
 -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ITEM_ID = ABS(ITEM_ID)
 -- STEP: 6 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 5
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_upper WHERE upper_name LIKE 'A%';
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Calculate ID, UPPER_NAME from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_UPPER
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where UPPER_NAME LIKE 'A%'
+-- STEP: 6 DESCRIPTION: Calculate ID, UPPER_NAME from step 5
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_name LIKE CAST(item_note_count AS VARCHAR(10));
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_VIEW
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ITEM_NAME LIKE CAST(ITEM_NOTE_COUNT AS CHARACTER VARYING(10))
+-- STEP: 6 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 5
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_name LIKE 'a%' ESCAPE SUBSTRING(item_name FROM 1 FOR 1);
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_VIEW
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ITEM_NAME LIKE 'a%' ESCAPE SUBSTRING(ITEM_NAME FROM 1 FOR 1)
+-- STEP: 6 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 5
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_upper WHERE upper_name SIMILAR TO 'A';
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Calculate ID, UPPER_NAME from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_UPPER
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where UPPER_NAME SIMILAR TO 'A'
+-- STEP: 6 DESCRIPTION: Calculate ID, UPPER_NAME from step 5
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_name SIMILAR TO item_name;
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_VIEW
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ITEM_NAME SIMILAR TO ITEM_NAME
+-- STEP: 6 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 5
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_id IN (SELECT item_id FROM notes);
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_VIEW
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ITEM_ID IN (SELECT ITEM_ID FROM NOTES)
+-- STEP: 6 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 5
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_upper WHERE upper_name IN ('A', 'B');
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Calculate ID, UPPER_NAME from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_UPPER
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where UPPER_NAME IN ('A', 'B')
+-- STEP: 6 DESCRIPTION: Calculate ID, UPPER_NAME from step 5
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_view WHERE item_id IN (1, item_note_count);
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_VIEW
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ITEM_ID IN (1, ITEM_NOTE_COUNT)
+-- STEP: 6 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 5
+
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM item_upper WHERE upper_name IS NULL;
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
+-- STEP: 3 DESCRIPTION: Calculate ID, UPPER_NAME from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_UPPER
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where UPPER_NAME IS NULL
+-- STEP: 6 DESCRIPTION: Calculate ID, UPPER_NAME from step 5
 
 -- # These views do not have the same rows.
 /* extensions V001-01 */

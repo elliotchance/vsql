@@ -586,7 +586,7 @@
 9.16/SR/1                implemented  vsql/compiler.v tests/std_2_11_9_check_constraint.sql,tests/std_2_11_4_generated_column.sql
 9.16/SR/1.a              implemented  vsql/compiler.v tests/std_2_11_9_check_constraint.sql
 9.16/SR/1.b              definition   - -
-9.16/SR/1.c              n/a          - - window functions (T611)
+9.16/SR/1.c              implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 9.16/SR/1.d              implemented  vsql/compiler.v tests/std_2_11_9_check_constraint.sql
 9.16/SR/1.d.i            implemented  vsql/compiler.v tests/std_2_11_9_check_constraint.sql
 9.16/SR/1.d.ii           n/a          - - arrays (S091) and multisets (S271)
@@ -1320,11 +1320,11 @@
 9.23                     n/a          - - window functions (T611)
 9.23/SR/1                n/a          - - window functions (T611)
 9.23/SR/2                n/a          - - window functions (T611)
-9.23/SR/3                n/a          - - window functions (T611)
+9.23/SR/3                implemented  vsql/std_2_6_10_window_function.v,vsql/std_2_7_19_subquery.v tests/std_2_6_10_window_function.sql
 9.23/SR/4                n/a          - - window functions (T611)
 9.23/SR/5                n/a          - - window functions (T611)
 9.23/SR/5.a              n/a          - - window functions (T611)
-9.23/SR/5.b              n/a          - - window functions (T611)
+9.23/SR/5.b              implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 9.23/SR/5.c              container    - -
 9.23/SR/5.c.i            n/a          - - window functions (T611)
 9.23/SR/5.c.ii           n/a          - - window functions (T611)
@@ -1332,7 +1332,7 @@
 9.23/SR/5.e              n/a          - - window functions (T611)
 9.23/SR/5.e.i            n/a          - - window functions (T611)
 9.23/SR/5.e.ii           n/a          - - window functions (T611)
-9.23/SR/5.f              n/a          - - window functions (T611)
+9.23/SR/5.f              implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 9.23/SR/5.g              n/a          - - window functions (T611)
 9.23/SR/5.h              n/a          - - window functions (T611)
 9.23/SR/5.i              n/a          - - window functions (T611)

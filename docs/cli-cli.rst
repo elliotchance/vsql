@@ -23,15 +23,22 @@ right-aligned. Type ``exit`` (or press ctrl+d) to leave:
    vsql> exit
 
 The time after each result is how long the statement took, in seconds (with
-no more than 3 decimal places). When the statement waited for a lock for at
-least 0.01 seconds (such as for the SQL-transaction of a different connection
-to end), the time is split into the time that it waited and the time of the
-rest of the statement (execution). The parts add up to the total:
+no more than 3 decimal places). When the statement waited for at least 0.01
+seconds, the time is split into the time that it waited and the time of the
+rest of the statement (execution). It can wait for a lock (such as for the
+SQL-transaction of a different connection to end), for the disk (to read
+pages, or to commit), or for ``SLEEP``. The parts add up to the total:
 
 .. code-block:: text
 
    vsql> UPDATE foo SET a = 2;
    UPDATE 1 (8.25s = 0.15s execution + 8.1s lock wait)
+
+   vsql> SELECT COUNT(*) FROM genres;
+   1 row (0.381s = 0.006s execution + 0.375s disk wait)
+
+   vsql> VALUES SLEEP(2);
+   1 row (2.001s = 0.001s execution + 2s sleep)
 
 ``VSQL.LAST_EXPLAIN`` shows more of the time of the last statement (see
 :doc:`explain`).

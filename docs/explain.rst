@@ -63,13 +63,14 @@ meaning, so programs can read them:
   when it has none. Each code always means the same optimization (see
   :doc:`query-optimizations`).
 - ``ACTUAL_ROWS BIGINT``, ``ACTUAL_LOOPS BIGINT``, ``ACTUAL_TIME DOUBLE
-  PRECISION`` and the ``BIGINT`` columns of the work of the step
+  PRECISION``, ``ACTUAL_WAIT_TIME DOUBLE PRECISION`` and the ``BIGINT`` columns of the work of the step
   (``ACTUAL_ROWS_READ`` to ``ACTUAL_ALLOCATED_BYTES``) and ``ACTUAL_COST DOUBLE
   PRECISION``: what happened when the step ran (see `After a Statement Runs`_).
   They're always ``NULL`` in ``EXPLAIN()``, because it doesn't run the statement.
-- ``STATEMENT_TIME DOUBLE PRECISION``, ``PLAN_TIME DOUBLE PRECISION``
-  and ``LOCK_WAIT_TIME DOUBLE PRECISION``: the times of the statement (see
-  `After a Statement Runs`_). They're always ``NULL`` in ``EXPLAIN()``.
+- ``STATEMENT_TIME DOUBLE PRECISION``, ``PLAN_TIME DOUBLE PRECISION``,
+  ``LOCK_WAIT_TIME DOUBLE PRECISION``, ``IO_WAIT_TIME DOUBLE PRECISION`` and
+  ``SLEEP_TIME DOUBLE PRECISION``: the times of the statement (see `After a
+  Statement Runs`_). They're always ``NULL`` in ``EXPLAIN()``.
 - ``ERROR_CODE VARCHAR`` and ``ERROR_MESSAGE VARCHAR``: the error of the
   statement (see `After a Statement Runs`_). They're always ``NULL`` in
   ``EXPLAIN()``.
@@ -331,6 +332,11 @@ For each step that ran:
 - ``ACTUAL_TIME`` is the time of the step, in seconds, for all of its
   loops. It doesn't include the time of other steps, such as the two sides of
   a join.
+- ``ACTUAL_WAIT_TIME`` is the part of ``ACTUAL_TIME`` that the step waited:
+  for the disk (to read pages that aren't in the cache), for ``SLEEP``, or for
+  a lock. A faster plan can read fewer pages, but vsql can't make a wait
+  itself faster. On a slow disk, a step that reads pages that aren't in the
+  cache can have almost all of its time in ``ACTUAL_WAIT_TIME``.
 
 The other ``ACTUAL_`` columns are the work that the step did itself, for all
 of its loops. Unlike the time, the work is the same each time that a statement
@@ -403,17 +409,27 @@ seconds:
   example, a statement waits for the ``SERIALIZABLE`` transaction of a
   different connection to end (see :doc:`transactions`), or for a different
   connection to finish its change of the file.
+- ``IO_WAIT_TIME`` is the time that the statement waited for the database
+  file and its log: to read the pages and the header that aren't in the cache,
+  and to write and sync its changes when it commits. A read that the operating
+  system has in memory is also part of it, but it's much faster than a read
+  from the disk. It's always 0 for a database in memory.
+- ``SLEEP_TIME`` is the time that ``SLEEP`` waited.
 - ``PLAN_TIME`` is the time from the start of the statement until it
-  planned its query, without the time that it waited for locks. That includes
-  the time to read the schema and to compile the expressions.
+  planned its query, without the time that it waited (for locks, the disk or
+  ``SLEEP``). That includes the time to read the schema and to compile the
+  expressions.
 
-The time that's left (``STATEMENT_TIME`` minus ``PLAN_TIME`` and
-``LOCK_WAIT_TIME``) is the time of the steps, and of the commit of the
-statement.
+The time that's left (``STATEMENT_TIME`` minus ``PLAN_TIME``,
+``LOCK_WAIT_TIME``, ``IO_WAIT_TIME`` and ``SLEEP_TIME``) is the time of the
+steps and of the commit of the statement, without the waits. That's the time
+that vsql itself takes, which a better plan or a faster version of vsql can
+make shorter.
 
 .. code-block:: sql
 
-   SELECT DISTINCT statement_time >= plan_time + lock_wait_time AS ok
+   SELECT DISTINCT statement_time >= plan_time + lock_wait_time + io_wait_time
+     + sleep_time AS ok
    FROM vsql.last_explain;
    -- OK: TRUE
 

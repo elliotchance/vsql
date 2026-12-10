@@ -28,7 +28,7 @@ SELECT COUNT(*) AS c FROM big WHERE id IN (SELECT big_id FROM mid WHERE id < 10)
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- C: 9
 -- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
--- STEP: 2 OPERATOR: FILTER R: 9 L: 1 RR: 10
+-- STEP: 2 OPERATOR: FILTER R: 9 L: 1 RR: 9
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
 

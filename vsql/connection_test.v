@@ -627,3 +627,49 @@ fn test_disabled_optimizations() ! {
 	}
 	assert false
 }
+
+// A statement on a file has the time that it waited for the disk in
+// Result.elapsed_io and in VSQL.LAST_EXPLAIN. A commit always writes and syncs
+// the log, and a new connection reads the pages of its first scan from the
+// file. A database in memory does not wait for the disk.
+fn test_io_wait_time() ! {
+	dir := os.join_path(os.temp_dir(), 'vsql-test-io-wait-time-${os.getpid()}')
+	os.rmdir_all(dir) or {}
+	os.mkdir_all(dir)!
+	defer {
+		os.rmdir_all(dir) or {}
+	}
+	path := os.join_path(dir, 'test.vsql')
+
+	mut db := open(path)!
+	db.query('CREATE TABLE t (id INT PRIMARY KEY, x VARCHAR(100))')!
+	db.query('START TRANSACTION')!
+	for i in 0 .. 500 {
+		db.query("INSERT INTO t (id, x) VALUES (${i}, '${'x'.repeat(90)}')")!
+	}
+	db.query('COMMIT')!
+	result := db.query('UPDATE t SET x = x')!
+	assert result.elapsed_io > 0
+	assert db.query('SELECT DISTINCT io_wait_time FROM vsql.last_explain')!.rows[0].get_f64('IO_WAIT_TIME')! > 0
+	db.close()
+
+	mut other := open(path)!
+	defer {
+		other.close()
+	}
+	assert other.query('SELECT COUNT(*) AS c FROM t')!.rows[0].get_int('C')! == 500
+	scan := other.query("SELECT actual_time, actual_wait_time, io_wait_time, sleep_time FROM vsql.last_explain WHERE operator = 'SCAN'")!.rows[0]
+	assert scan.get_f64('ACTUAL_WAIT_TIME')! > 0
+	assert scan.get_f64('ACTUAL_TIME')! >= scan.get_f64('ACTUAL_WAIT_TIME')!
+	assert scan.get_f64('IO_WAIT_TIME')! >= scan.get_f64('ACTUAL_WAIT_TIME')!
+	assert scan.get_f64('SLEEP_TIME')! == 0
+
+	mut memory := open(':memory:')!
+	defer {
+		memory.close()
+	}
+	memory.query('CREATE TABLE t (x INT)')!
+	memory.query('INSERT INTO t (x) VALUES (1)')!
+	assert memory.query('UPDATE t SET x = 2')!.elapsed_io == 0
+	assert memory.query('SELECT DISTINCT io_wait_time FROM vsql.last_explain')!.rows[0].get_f64('IO_WAIT_TIME')! == 0
+}

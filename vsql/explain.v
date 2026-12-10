@@ -57,6 +57,9 @@ mut:
 	// ran, such as the two sides of a join.
 	time_ns   u64
 	nested_ns u64
+	// wait_ns is the part of the time of the step itself (time_ns without
+	// nested_ns) that it waited for locks, the disk or SLEEP (see WaitTimes).
+	wait_ns u64
 	// work is the work that the step did itself, not including the other
 	// steps that it ran (see StepWork).
 	work StepWork
@@ -209,9 +212,10 @@ fn (mut conn Connection) leave_step(previous &StepStats) {
 	conn.step = unsafe { previous }
 }
 
-// add_storage_work adds the pages and rows that the storage read, and the
-// memory that vsql allocated, since the last time to conn.step. The storage
-// counts them, because it does not know the step.
+// add_storage_work adds the work since the last time to conn.step. That is
+// the pages and rows that the storage read, the memory that vsql allocated,
+// and the time that vsql waited. The storage counts them, because it does not
+// know the step.
 fn (mut conn Connection) add_storage_work() {
 	mut pages_read := u64(0)
 	mut rows_read := u64(0)
@@ -220,6 +224,7 @@ fn (mut conn Connection) add_storage_work() {
 		rows_read += catalog.storage.rows_read
 	}
 	allocated := u32(gc_heap_usage().total_bytes)
+	wait_ns := conn.wait_times().total()
 	mut step := conn.step
 	// A catalog that the statement detached takes its counts with it, so a
 	// total can be less than before.
@@ -230,6 +235,8 @@ fn (mut conn Connection) add_storage_work() {
 		step.work.rows_read += rows_read - conn.rows_read
 	}
 	step.work.allocated_bytes += u64(allocated - conn.allocated_bytes)
+	step.wait_ns += ns_since(wait_ns, conn.wait_ns)
+	conn.wait_ns = wait_ns
 	conn.pages_read = pages_read
 	conn.rows_read = rows_read
 	conn.allocated_bytes = allocated
@@ -570,6 +577,7 @@ const explain_columns = [
 	explain_column('ACTUAL_ROWS', .is_bigint),
 	explain_column('ACTUAL_LOOPS', .is_bigint),
 	explain_column('ACTUAL_TIME', .is_double_precision),
+	explain_column('ACTUAL_WAIT_TIME', .is_double_precision),
 	explain_column('ACTUAL_ROWS_READ', .is_bigint),
 	explain_column('ACTUAL_PAGES_READ', .is_bigint),
 	explain_column('ACTUAL_EVALUATIONS', .is_bigint),
@@ -579,6 +587,8 @@ const explain_columns = [
 	explain_column('STATEMENT_TIME', .is_double_precision),
 	explain_column('PLAN_TIME', .is_double_precision),
 	explain_column('LOCK_WAIT_TIME', .is_double_precision),
+	explain_column('IO_WAIT_TIME', .is_double_precision),
+	explain_column('SLEEP_TIME', .is_double_precision),
 	explain_column('ERROR_CODE', .is_varchar),
 	explain_column('ERROR_MESSAGE', .is_varchar),
 ]
@@ -670,29 +680,75 @@ mut:
 // statement columns of VSQL.LAST_EXPLAIN:
 //
 // - statement_ns is the time of all of the statement.
-// - lock_wait_ns is the time that the statement waited for locks (see
-//   Connection.lock_wait_ns).
+// - waits are the times that the statement waited (see WaitTimes).
 // - plan_ns is the time from the start of the statement until it planned,
-//   without the time that it waited for locks in that period.
+//   without the time that it waited in that period.
 struct StatementTimes {
 	statement_ns u64
-	lock_wait_ns u64
+	waits        WaitTimes
 	plan_ns      u64
+}
+
+// WaitTimes are times that a connection waited, in nanoseconds. vsql cannot
+// make a statement faster in these times, because it waits for something else:
+//
+// - lock_ns is the wait for locks (see Connection.lock_wait_ns).
+// - io_ns is the wait for the database files (see Storage.io_wait_ns). That is
+//   the reads of pages that are not in memory, and the writes and syncs of a
+//   commit.
+// - sleep_ns is the wait of SLEEP.
+//
+// Each wait is two readings of the clock, around the call that waits. Thus
+// io_ns includes a read that the operating system has in memory.
+struct WaitTimes {
+	lock_ns  u64
+	io_ns    u64
+	sleep_ns u64
+}
+
+// total is the sum of the times.
+fn (w WaitTimes) total() u64 {
+	return w.lock_ns + w.io_ns + w.sleep_ns
+}
+
+// since is each time of w minus the same time of start, or 0 if it is less.
+// A catalog that a statement removed takes its times out of the totals of the
+// connection, so a total can be less than before.
+fn (w WaitTimes) since(start WaitTimes) WaitTimes {
+	return WaitTimes{
+		lock_ns:  ns_since(w.lock_ns, start.lock_ns)
+		io_ns:    ns_since(w.io_ns, start.io_ns)
+		sleep_ns: ns_since(w.sleep_ns, start.sleep_ns)
+	}
+}
+
+// wait_times are the total times that the connection waited (see WaitTimes).
+fn (conn &Connection) wait_times() WaitTimes {
+	mut io_ns := u64(0)
+	for _, catalog in conn.catalogs {
+		io_ns += catalog.storage.io_wait_ns()
+	}
+
+	return WaitTimes{
+		lock_ns:  conn.lock_wait_ns()
+		io_ns:    io_ns
+		sleep_ns: conn.sleep_ns
+	}
 }
 
 // A StatementClock times the outermost statement (see StatementTimes). The
 // times are from time.sys_mono_now.
 struct StatementClock {
-	// start_ns is when the statement started, and start_lock_wait_ns is
-	// Connection.lock_wait_ns then.
-	start_ns           u64
-	start_lock_wait_ns u64
+	// start_ns is when the statement started, and start_waits are
+	// Connection.wait_times then.
+	start_ns    u64
+	start_waits WaitTimes
 mut:
 	// planned_ns is when the statement first set the plan of
-	// VSQL.LAST_EXPLAIN, and planned_lock_wait_ns is Connection.lock_wait_ns
-	// then. They are 0 until then.
-	planned_ns           u64
-	planned_lock_wait_ns u64
+	// VSQL.LAST_EXPLAIN, and planned_waits are Connection.wait_times then.
+	// planned_ns is 0 until then.
+	planned_ns    u64
+	planned_waits WaitTimes
 }
 
 // lock_wait_ns is the total time that the connection waited for locks, in
@@ -719,8 +775,8 @@ fn (mut conn Connection) start_statement_clock() bool {
 	}
 
 	conn.statement_clock = StatementClock{
-		start_ns:           time.sys_mono_now()
-		start_lock_wait_ns: conn.lock_wait_ns()
+		start_ns:    time.sys_mono_now()
+		start_waits: conn.wait_times()
 	}
 	return true
 }
@@ -728,33 +784,30 @@ fn (mut conn Connection) start_statement_clock() bool {
 // end_statement_clock stops the clock of the outermost statement, if started
 // is the result of start_statement_clock. It adds the times of the statement
 // to the plan of VSQL.LAST_EXPLAIN (see StatementTimes), and it returns the
-// time that the statement waited for locks. If started is false, a different
-// function ends the clock, and it returns 0.
-fn (mut conn Connection) end_statement_clock(started bool) time.Duration {
+// times that the statement waited. If started is false, a different function
+// ends the clock, and the times are 0.
+fn (mut conn Connection) end_statement_clock(started bool) WaitTimes {
 	if !started {
-		return 0
+		return WaitTimes{}
 	}
-	clock := conn.statement_clock or { return 0 }
+	clock := conn.statement_clock or { return WaitTimes{} }
 	conn.statement_clock = none
 
-	// A catalog that the statement removed takes its time out of the total.
-	// Thus, a time can be less than 0, and is then 0.
-	lock_wait_ns := ns_since(conn.lock_wait_ns(), clock.start_lock_wait_ns)
+	waits := conn.wait_times().since(clock.start_waits)
 	if mut last := conn.last_explain {
 		mut plan_ns := u64(0)
 		if clock.planned_ns > 0 {
-			plan_ns = ns_since(ns_since(clock.planned_ns, clock.start_ns), ns_since(clock.planned_lock_wait_ns,
-				clock.start_lock_wait_ns))
+			plan_ns = ns_since(ns_since(clock.planned_ns, clock.start_ns), clock.planned_waits.since(clock.start_waits).total())
 		}
 		last.times = StatementTimes{
 			statement_ns: ns_since(time.sys_mono_now(), clock.start_ns)
-			lock_wait_ns: lock_wait_ns
+			waits:        waits
 			plan_ns:      plan_ns
 		}
 		conn.last_explain = last
 	}
 
-	return time.Duration(i64(lock_wait_ns))
+	return waits
 }
 
 // ns_since is end - start, or 0 if end is before start.
@@ -778,7 +831,7 @@ fn (mut conn Connection) set_last_explain(plan Plan) {
 	if mut clock := conn.statement_clock {
 		if clock.planned_ns == 0 {
 			clock.planned_ns = time.sys_mono_now()
-			clock.planned_lock_wait_ns = conn.lock_wait_ns()
+			clock.planned_waits = conn.wait_times()
 			conn.statement_clock = clock
 		}
 	}
@@ -794,10 +847,14 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 	mut statement_time := new_null_value(.is_double_precision)
 	mut plan_time := new_null_value(.is_double_precision)
 	mut lock_wait_time := new_null_value(.is_double_precision)
+	mut io_wait_time := new_null_value(.is_double_precision)
+	mut sleep_time := new_null_value(.is_double_precision)
 	if times := last.times {
 		statement_time = new_double_precision_value(f64(times.statement_ns) / 1e9)
 		plan_time = new_double_precision_value(f64(times.plan_ns) / 1e9)
-		lock_wait_time = new_double_precision_value(f64(times.lock_wait_ns) / 1e9)
+		lock_wait_time = new_double_precision_value(f64(times.waits.lock_ns) / 1e9)
+		io_wait_time = new_double_precision_value(f64(times.waits.io_ns) / 1e9)
+		sleep_time = new_double_precision_value(f64(times.waits.sleep_ns) / 1e9)
 	}
 
 	mut rows := []Row{}
@@ -805,6 +862,7 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 		mut actual_rows := new_null_value(.is_bigint)
 		mut actual_loops := new_null_value(.is_bigint)
 		mut actual_time := new_null_value(.is_double_precision)
+		mut actual_wait_time := new_null_value(.is_double_precision)
 		mut actual_cost := new_null_value(.is_double_precision)
 		mut work := map[string]Value{}
 		for name in work_column_names {
@@ -824,29 +882,33 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 				0
 			}
 			actual_time = new_double_precision_value(f64(self_ns) / 1e9)
+			actual_wait_time = new_double_precision_value(f64(step.stats.wait_ns) / 1e9)
 			actual_cost = new_double_precision_value(last.weights.cost(step.operator, step.stats))
 		}
 		mut values := {
-			'STEP':           new_integer_value(step.step)
-			'OPERATOR':       new_varchar_value(step.operator)
-			'INPUT_1':        optional_step(step.input_1)
-			'INPUT_2':        optional_step(step.input_2)
-			'JOIN_TYPE':      optional_varchar(step.join_type)
-			'OBJECT_NAME':    optional_varchar(step.object_name)
-			'PREDICATE':      optional_varchar(step.predicate)
-			'BLOCKING':       new_boolean_value(step.blocking)
-			'DESCRIPTION':    new_varchar_value(step.description)
-			'ESTIMATED_ROWS': step.estimate.value()
-			'OPTIMIZATIONS':  optional_varchar(step_optimizations(step, plan.kept))
-			'ACTUAL_ROWS':    actual_rows
-			'ACTUAL_LOOPS':   actual_loops
-			'ACTUAL_TIME':    actual_time
-			'ACTUAL_COST':    actual_cost
-			'STATEMENT_TIME': statement_time
-			'PLAN_TIME':      plan_time
-			'LOCK_WAIT_TIME': lock_wait_time
-			'ERROR_CODE':     optional_varchar(last.error_code)
-			'ERROR_MESSAGE':  optional_varchar(last.error_message)
+			'STEP':             new_integer_value(step.step)
+			'OPERATOR':         new_varchar_value(step.operator)
+			'INPUT_1':          optional_step(step.input_1)
+			'INPUT_2':          optional_step(step.input_2)
+			'JOIN_TYPE':        optional_varchar(step.join_type)
+			'OBJECT_NAME':      optional_varchar(step.object_name)
+			'PREDICATE':        optional_varchar(step.predicate)
+			'BLOCKING':         new_boolean_value(step.blocking)
+			'DESCRIPTION':      new_varchar_value(step.description)
+			'ESTIMATED_ROWS':   step.estimate.value()
+			'OPTIMIZATIONS':    optional_varchar(step_optimizations(step, plan.kept))
+			'ACTUAL_ROWS':      actual_rows
+			'ACTUAL_LOOPS':     actual_loops
+			'ACTUAL_TIME':      actual_time
+			'ACTUAL_WAIT_TIME': actual_wait_time
+			'ACTUAL_COST':      actual_cost
+			'STATEMENT_TIME':   statement_time
+			'PLAN_TIME':        plan_time
+			'LOCK_WAIT_TIME':   lock_wait_time
+			'IO_WAIT_TIME':     io_wait_time
+			'SLEEP_TIME':       sleep_time
+			'ERROR_CODE':       optional_varchar(last.error_code)
+			'ERROR_MESSAGE':    optional_varchar(last.error_message)
 		}
 		for name, value in work {
 			values[name] = value

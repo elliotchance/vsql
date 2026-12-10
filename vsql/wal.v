@@ -7,6 +7,7 @@ module vsql
 import encoding.binary
 import os
 import rand
+import time
 
 const wal_magic = 'vsqlwal\n'.bytes()
 
@@ -78,6 +79,9 @@ mut:
 	synced_pages       map[int]bool
 	unsynced_pages     map[int]bool
 	synced_total_pages int
+	// io_ns is the time that vsql waited for the log and the database file, in
+	// nanoseconds, while it read or changed the log (see Connection.io_wait_ns).
+	io_ns u64
 }
 
 // sync opens the log again if the open log is not the file at path. Call it
@@ -122,7 +126,9 @@ fn (mut l WalLog) position(page_size int) ?WalPosition {
 	if !l.file.is_opened {
 		return none
 	}
+	start := time.sys_mono_now()
 	salt, tail, _ := wal_tail(mut l.file, page_size)
+	l.io_ns += io_ns_since(start)
 	if tail == 0 {
 		return none
 	}
@@ -216,6 +222,9 @@ mut:
 	new_log bool
 	// sync is false if the log does not need a sync (see can_skip_sync).
 	sync bool = true
+	// io_ns is the time that wal_finish waited for the log and the database
+	// file, in nanoseconds (see Connection.io_wait_ns).
+	io_ns u64
 }
 
 // wal_prepare and wal_finish make the changes of a statement permanent:
@@ -268,33 +277,41 @@ fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pag
 	// Frames from the previous log are never valid, because each log has a new
 	// salt.
 	if is_new {
+		start := time.sys_mono_now()
 		wal.create() or { return sqlstate_58030('unable to create ${log_path}: ${err}') }
+		wal.io_ns += io_ns_since(start)
 	}
 	prepared.log = wal.file
 
-	wal_write_pages(mut file, path, is_new, page_numbers, mut prepared)!
+	wal_write_pages(mut file, path, is_new, page_numbers, mut prepared, mut wal)!
 	prepared.sync = !in_transaction || !wal.can_skip_sync(prepared)
 
 	return prepared
 }
 
 // wal_write_pages writes the page frames for wal_prepare.
-fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []int, mut prepared WalPrepared) ! {
+// It adds the time that it waited for the files to wal.io_ns.
+fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []int, mut prepared WalPrepared, mut wal WalLog) ! {
 	// The copy is the same open file.
 	mut log := prepared.log
 	log_path := prepared.log_path
+	mut start := time.sys_mono_now()
 	mut salt, mut tail, mut checksum := wal_tail(mut log, prepared.page_size)
+	wal.io_ns += io_ns_since(start)
 	if tail == 0 || tail + prepared.size > wal_max_size {
 		// The new log replaces the statements in the log, so the database file
 		// must have them. The new header must be on the disk before its frames
 		// replace the old frames. If not, after a power failure, vsql can find
 		// only some of the old statements, and copy them over newer pages.
+		start = time.sys_mono_now()
 		file.flush()
 		fsync(file, path, prepared.full_fsync)!
+		wal.io_ns += io_ns_since(start)
 		salt = rand.u32()
 		tail = wal_header_size
 		checksum = salt
 		prepared.new_log = true
+		start = time.sys_mono_now()
 		log.seek(0, .start)!
 		log.write(wal_header(salt, prepared.page_size, wal_state_committed, tail, checksum))!
 		log.flush()
@@ -305,6 +322,7 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 		if is_new {
 			fsync_dir(os.dir(os.real_path(log_path)))!
 		}
+		wal.io_ns += io_ns_since(start)
 	}
 
 	wal_corrupt_fault(mut log, wal_header(salt, prepared.page_size, wal_state_committed,
@@ -312,17 +330,21 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 
 	// If the process stops after this line, the next statement must look for
 	// this statement in the log.
+	start = time.sys_mono_now()
 	log.seek(wal_state_offset, .start)!
 	log.write([wal_state_committed])!
 
 	log.seek(tail, .start)!
+	wal.io_ns += io_ns_since(start)
 	// vsql uses one frame for all of the pages, not a new frame for each page.
 	mut frame := []u8{cap: wal_frame_header_size + prepared.page_size}
 	for page_number in page_numbers {
 		crash_point()
 		checksum = wal_put_frame(mut frame, wal_frame_page, page_number, prepared.pages[page_number],
 			checksum)
+		start = time.sys_mono_now()
 		log.write(frame)!
+		wal.io_ns += io_ns_since(start)
 	}
 
 	crash_point()
@@ -355,17 +377,23 @@ fn wal_finish(mut file os.File, path string, mut prepared WalPrepared) ! {
 		log.flush()
 		return fault_error('wal_corrupt_frame')
 	}
+	mut start := time.sys_mono_now()
 	log.write(commit_frame)!
 	log.flush()
 	if prepared.sync {
 		fsync(log, prepared.log_path, prepared.full_fsync)!
 	}
+	prepared.io_ns += io_ns_since(start)
 
 	// The statement is committed now, so it must not fail after this line. If
 	// vsql cannot copy the log into the database file, it keeps the log as it
 	// is. Then wal_recover copies it before the next statement or connection
 	// reads the file.
 	crash_point()
+	start = time.sys_mono_now()
+	defer {
+		prepared.io_ns += io_ns_since(start)
+	}
 	wal_checkpoint(mut file, path, prepared.page_size, prepared.pages, prepared.header_bytes,
 		prepared.total_pages) or { return }
 
@@ -451,7 +479,9 @@ fn wal_checkpoint(mut file os.File, path string, page_size int, pages map[int][]
 // does not exist, or if the log is too short to have a header.
 fn wal_read_header(mut wal WalLog) ?[]u8 {
 	mut header := []u8{len: wal_header_size}
+	start := time.sys_mono_now()
 	read := wal.file.read_from(0, mut header) or { return none }
+	wal.io_ns += io_ns_since(start)
 
 	return if read == wal_header_size { header } else { none }
 }
@@ -495,6 +525,12 @@ fn wal_recover(mut file os.File, path string, mut wal WalLog) ! {
 fn wal_replay(mut file os.File, path string, mut wal WalLog) ! {
 	fault_point('recover')!
 
+	// The copy of the log is almost all of the time, so all of it counts as
+	// time that vsql waited for the files.
+	start := time.sys_mono_now()
+	defer {
+		wal.io_ns += io_ns_since(start)
+	}
 	log_path := wal.path
 	data := os.read_bytes(log_path) or { return sqlstate_58030('unable to read ${log_path}: ${err}') }
 

@@ -11,6 +11,7 @@ module vsql
 
 import encoding.binary
 import os
+import time
 
 // A page that a caller gives to store_page or append_page then belongs to the
 // pager, so do not change it after that. Thus read_page can return the copy of
@@ -221,6 +222,9 @@ mut:
 	file_total_pages int
 	// pages_read is the number of times that the pager read a page.
 	pages_read u64
+	// io_ns is the time that the pager waited for the file to read pages
+	// that were not in memory, in nanoseconds (see Connection.io_wait_ns).
+	io_ns u64
 }
 
 // new_file_pager needs a file that already has a database (see
@@ -265,12 +269,14 @@ fn (mut p FilePager) read_page(page_number int) !Page {
 	}
 
 	// The header is before page 0.
+	start := time.sys_mono_now()
 	p.file.seek(int(header_size) + (p.page_size * page_number), .start) or {
 		return sqlstate_58030('unable to seek: ${err}')
 	}
 
 	mut buf := []u8{len: p.page_size}
 	p.file.read(mut buf) or { return sqlstate_58030('unable to read from file: ${err}') }
+	p.io_ns += io_ns_since(start)
 	p.cache_page(page_number, buf)
 
 	return page_view(buf)
@@ -472,4 +478,11 @@ fn new_free_page(next int, page_size int) Page {
 // next_free_page is the page after a free page on the free list, or -1.
 fn next_free_page(page Page) int {
 	return int(i32(binary.big_endian_u32(page.data)))
+}
+
+// io_ns_since is the time since start (from time.sys_mono_now), in
+// nanoseconds. vsql adds it to the time that it waited for the disk (see
+// Connection.io_wait_ns).
+fn io_ns_since(start u64) u64 {
+	return time.sys_mono_now() - start
 }

@@ -266,9 +266,9 @@ mut:
 	// is none between statements.
 	statement_clock ?StatementClock
 	// step is the step of a plan that vsql adds work to (see StepWork). It is
-	// idle_step when no step runs. pages_read, rows_read and allocated_bytes
-	// are the totals of the storage and V the last time that vsql added them
-	// to a step (see add_storage_work).
+	// idle_step when no step runs. pages_read, rows_read, allocated_bytes and
+	// wait_ns are the totals of the storage, V and wait_times the last time
+	// that vsql added them to a step (see add_storage_work).
 	step      &StepStats = unsafe { nil }
 	idle_step StepStats
 	// subquery_depth is more than 0 while a subquery runs. Its steps are not
@@ -278,6 +278,10 @@ mut:
 	pages_read      u64
 	rows_read       u64
 	allocated_bytes u32
+	wait_ns         u64
+	// sleep_ns is the total time that SLEEP waited on this connection, in
+	// nanoseconds (see wait_times).
+	sleep_ns u64
 	// diagnostics is the diagnostics area of the last statement of this
 	// connection. vsql keeps statement_diagnostics while a statement runs,
 	// until it replaces diagnostics (see begin_diagnostics).

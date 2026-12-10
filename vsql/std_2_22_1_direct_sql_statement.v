@@ -69,10 +69,7 @@ fn (mut conn Connection) direct_statement(sql_stmt string, options DirectOptions
 		return err
 	}
 
-	return Result{
-		...result
-		elapsed_lock: conn.end_statement_clock(started_clock)
-	}
+	return result.with_waits(conn.end_statement_clock(started_clock))
 }
 
 // direct_prepared runs a <direct SQL statement> that vsql parsed and checked

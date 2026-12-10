@@ -268,9 +268,12 @@ query does not use.
    statement reads its name one time. All of the reads of a ``WITH`` query have
    the same result.
 2. After the view or the join, the query has only a ``WHERE`` clause, the
-   select list, an ``ORDER BY`` and a ``FETCH FIRST``. A column that none of
-   them refer to is not used, unless a join condition refers to it. A subquery
-   uses the columns that are its outer references, such as ``v.id`` in
+   select list, an ``ORDER BY`` and a ``FETCH FIRST``. It can also have a
+   ``GROUP BY`` and ``HAVING`` clause, and window functions. A column that none
+   of them refer to is not used, unless a join condition refers to it. The
+   ``PARTITION BY`` and ``ORDER BY`` of a window function are used, also when the
+   query does not use its result. A subquery uses the columns that are its outer
+   references, such as ``v.id`` in
    ``(SELECT COUNT(*) FROM u WHERE u.t_id = v.id)``.
 3. The query of the view ends with a select list. It has no ``DISTINCT``,
    ``GROUP BY`` or aggregate function, because a different column can make

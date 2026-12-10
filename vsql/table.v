@@ -650,7 +650,9 @@ mut:
 	subplans map[string]&Plan
 	// needed tells if vsql reads each column of the table. If it is empty, the
 	// plan finds the columns (see Plan.needed_columns). A join sets it for the
-	// read of its inner table (see Plan.read_only_needed_join_columns).
+	// read of its inner table (see Plan.read_only_needed_join_columns), and the
+	// plan sets it for a table that is not streamed (see
+	// Plan.read_only_needed_columns).
 	needed []bool
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
@@ -764,7 +766,7 @@ fn (mut o TableOperation) execute(_ []Row) ![]Row {
 		mut catalog := o.conn.catalogs[o.table_name.catalog_name] or {
 			return sqlstate_3d000(o.table_name.catalog_name)
 		}
-		rows = catalog.storage.read_rows(o.table_name)!
+		rows = catalog.storage.read_rows_needed(o.table_name, o.needed)!
 	}
 
 	return rows

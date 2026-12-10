@@ -1536,7 +1536,13 @@ fn (mut f Storage) has_concurrent_objects(start []u8, end []u8) !bool {
 }
 
 fn (mut f Storage) read_rows(table_name Identifier) ![]Row {
-	mut scanner := f.scan_rows(table_name, [])!
+	return f.read_rows_needed(table_name, [])
+}
+
+// read_rows_needed is read_rows, but if needed is not empty, it reads only the
+// columns that needed has (see new_row_from_bytes_needed).
+fn (mut f Storage) read_rows_needed(table_name Identifier, needed []bool) ![]Row {
+	mut scanner := f.scan_rows(table_name, needed)!
 	defer {
 		scanner.finish()
 	}

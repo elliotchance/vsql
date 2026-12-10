@@ -290,17 +290,22 @@ fn subquery_values(mut conn Connection, plan SubqueryPlan, data Row) ![]Value {
 // subquery_rows runs the plan of a subquery and returns the values of every
 // row.
 fn subquery_rows(mut conn Connection, plan SubqueryPlan, data Row) ![][]Value {
+	return row_values(plan, run_subquery(mut conn, plan, data)!)
+}
+
+// row_values are the values of every row of a subquery (see run_subquery).
+fn row_values(plan SubqueryPlan, rows []Row) ![][]Value {
 	columns := plan.plan.columns()
-	mut rows := [][]Value{}
-	for row in run_subquery(mut conn, plan, data)! {
-		mut values := []Value{cap: columns.len}
+	mut values := [][]Value{cap: rows.len}
+	for row in rows {
+		mut one := []Value{cap: columns.len}
 		for column in columns {
-			values << row.get_column(column)!
+			one << row.get_column(column)!
 		}
-		rows << values
+		values << one
 	}
 
-	return rows
+	return values
 }
 
 // compile is a <scalar subquery>. It is NULL when there are no rows.

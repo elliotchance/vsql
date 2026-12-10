@@ -41,6 +41,7 @@ const query_optimizations = [
 	QueryOptimization{'Q103', 'Subqueries.'},
 	QueryOptimization{optimization_subquery_once, 'A subquery without an outer reference is evaluated one time for each statement.'},
 	QueryOptimization{optimization_decorrelated_exists, 'A correlated EXISTS reads its rows one time for each statement, into a hash table.'},
+	QueryOptimization{optimization_in_hash, 'An IN subquery without an outer reference finds the value in a hash table of its rows.'},
 	QueryOptimization{'Q201', 'Primary key.'},
 	QueryOptimization{optimization_primary_key_range, 'Read only the rows in a range of the PRIMARY KEY.'},
 	QueryOptimization{'Q202', 'Index.'},
@@ -77,6 +78,7 @@ const optimization_constant_json = 'Q101-07'
 const optimization_unused_columns = 'Q102-01'
 const optimization_subquery_once = 'Q103-01'
 const optimization_decorrelated_exists = 'Q103-02'
+const optimization_in_hash = 'Q103-03'
 const optimization_primary_key_range = 'Q201-01'
 const optimization_index_range = 'Q202-01'
 const optimization_covered_conditions = 'Q203-01'
@@ -158,6 +160,7 @@ fn operation_optimizations(operation PlanOperation) []string {
 // - It has a subquery that vsql evaluates one time for each statement (see
 //   SubqueryPlan.query).
 // - It is an EXISTS that vsql decorrelated (see DecorrelatedExists).
+// - It is an IN subquery that has a hash table (see InHash).
 fn (e &BoundExpr) add_optimizations(mut codes []string) {
 	mut code := ''
 	if e.op == fold_op {
@@ -171,6 +174,9 @@ fn (e &BoundExpr) add_optimizations(mut codes []string) {
 	}
 	if code != '' && code !in codes {
 		codes << code
+	}
+	if e.data is InData && e.data.hash != unsafe { nil } && optimization_in_hash !in codes {
+		codes << optimization_in_hash
 	}
 
 	// The expression that a fold has as its argument is calculated one time.

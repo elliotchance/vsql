@@ -211,5 +211,5 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
 -- STEP: 2 DESCRIPTION: Calculate ID, Z from step 1 OPTIMIZATIONS: NULL
 -- STEP: 3 DESCRIPTION: Use the rows of step 2 as V OPTIMIZATIONS: NULL
--- STEP: 4 DESCRIPTION: Keep the rows of step 3 where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-01
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-01, Q103-03
 -- STEP: 5 DESCRIPTION: Calculate ID from step 4 OPTIMIZATIONS: NULL

@@ -61,7 +61,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X IN (SELECT T_ID * 10 FROM U) OPTIMIZATIONS: Q103-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X IN (SELECT T_ID * 10 FROM U) OPTIMIZATIONS: Q103-01, Q103-03
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 1
@@ -198,3 +198,57 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT MAX(ID) FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: NULL
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # Q103-03 compares X only with the rows of the subquery that have its hash
+-- # value. Without it, X is compared with each row.
+/* extensions V017-01 */
+SELECT id FROM t WHERE x IN (SELECT t_id * 10 FROM u);
+SELECT step, optimizations, actual_evaluations, actual_hash_probes FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q103-03';
+SELECT id FROM t WHERE x IN (SELECT t_id * 10 FROM u);
+SELECT step, optimizations, actual_evaluations, actual_hash_probes FROM vsql.last_explain;
+-- ID: 1
+-- ID: 3
+-- STEP: 1 OPTIMIZATIONS: NULL ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 2 OPTIMIZATIONS: Q103-01, Q103-03 ACTUAL_EVALUATIONS: 6 ACTUAL_HASH_PROBES: 3
+-- STEP: 3 OPTIMIZATIONS: NULL ACTUAL_EVALUATIONS: 2 ACTUAL_HASH_PROBES: 0
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 1
+-- ID: 3
+-- STEP: 1 OPTIMIZATIONS: NULL ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
+-- STEP: 2 OPTIMIZATIONS: Q103-01 ACTUAL_EVALUATIONS: 6 ACTUAL_HASH_PROBES: 0
+-- STEP: 3 OPTIMIZATIONS: NULL ACTUAL_EVALUATIONS: 2 ACTUAL_HASH_PROBES: 0
+
+-- # Q103-03 gives the same results with NULL (UNKNOWN), NOT IN, no rows, the
+-- # case and trailing spaces of strings, different number types, and rows.
+/* extensions V017-01 */
+SELECT id, x IN (SELECT CASE WHEN id = 2 THEN NULL ELSE t_id * 10 END FROM u) AS i, x NOT IN (SELECT CASE WHEN id = 2 THEN NULL ELSE t_id * 10 END FROM u) AS n FROM t;
+SELECT id, CAST(NULL AS INT) IN (SELECT t_id FROM u) AS i, x IN (SELECT t_id FROM u WHERE id > 9) AS e FROM t WHERE id = 1;
+SELECT id FROM t WHERE y IN (SELECT 'A' FROM u) OR y IN (SELECT CAST('b' AS CHAR(5)) FROM u);
+SELECT id FROM t WHERE x IN (SELECT CAST(t_id * 10 AS DOUBLE PRECISION) FROM u);
+SELECT id FROM t WHERE (id, x) IN (SELECT t_id, t_id * 10 FROM u);
+SET OPTIMIZATIONS DISABLE 'Q103-03';
+SELECT id, x IN (SELECT CASE WHEN id = 2 THEN NULL ELSE t_id * 10 END FROM u) AS i, x NOT IN (SELECT CASE WHEN id = 2 THEN NULL ELSE t_id * 10 END FROM u) AS n FROM t;
+SELECT id, CAST(NULL AS INT) IN (SELECT t_id FROM u) AS i, x IN (SELECT t_id FROM u WHERE id > 9) AS e FROM t WHERE id = 1;
+SELECT id FROM t WHERE y IN (SELECT 'A' FROM u) OR y IN (SELECT CAST('b' AS CHAR(5)) FROM u);
+SELECT id FROM t WHERE x IN (SELECT CAST(t_id * 10 AS DOUBLE PRECISION) FROM u);
+SELECT id FROM t WHERE (id, x) IN (SELECT t_id, t_id * 10 FROM u);
+-- ID: 1 I: TRUE N: FALSE
+-- ID: 2 I: UNKNOWN N: UNKNOWN
+-- ID: 3 I: TRUE N: FALSE
+-- ID: 1 I: UNKNOWN E: FALSE
+-- ID: 2
+-- ID: 1
+-- ID: 3
+-- ID: 1
+-- ID: 3
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 1 I: TRUE N: FALSE
+-- ID: 2 I: UNKNOWN N: UNKNOWN
+-- ID: 3 I: TRUE N: FALSE
+-- ID: 1 I: UNKNOWN E: FALSE
+-- ID: 2
+-- ID: 1
+-- ID: 3
+-- ID: 1
+-- ID: 3

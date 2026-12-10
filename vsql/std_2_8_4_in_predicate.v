@@ -47,10 +47,20 @@ fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
 	}
 
 	mut plan := ?&SubqueryPlan(none)
+	mut hash := &InHash(unsafe { nil })
 	if subquery := e.subquery {
 		subquery_plan := plan_compared_subquery(mut c, subquery, mut rows[0], true)!
 		contains_agg = contains_agg || subquery_plan.contains_agg
 		plan = &SubqueryPlan{ ...subquery_plan }
+		columns := subquery_plan.plan.columns()
+		mut hashable := subquery_plan.query != unsafe { nil }
+			&& c.conn.optimization_enabled(optimization_in_hash) && columns.len == rows[0].len
+		for i, column in columns {
+			hashable = hashable && i < rows[0].len && hash_comparable(rows[0][i].typ, column.typ)
+		}
+		if hashable {
+			hash = &InHash{}
+		}
 	}
 
 	// The args are the fields of the expression, then the fields of each
@@ -61,18 +71,90 @@ fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
 	not := if e.not { 'NOT ' } else { '' }
 	op := if plan == none { '${not}IN ${values}' } else { '' }
 	return BoundExpr{
-		...bound_expr(op, new_type('BOOLEAN', 0, 0), args, InData{e.not, plan, fields},
+		...bound_expr(op, new_type('BOOLEAN', 0, 0), args, InData{e.not, plan, fields, hash},
 			eval_in)
 		contains_agg: contains_agg
 	}
 }
 
 // InData is the BoundData of IN. fields is the degree of the expression
-// (and of each value).
+// (and of each value). hash is nil, unless vsql looks for the expression in a
+// hash table of the rows of the subquery (see InHash).
 struct InData {
 	not    bool
 	plan   ?&SubqueryPlan
 	fields int
+mut:
+	hash &InHash
+}
+
+// InHash is a hash table of the rows of an IN subquery that vsql evaluates one
+// time for each statement (see run_subquery). vsql makes it again for each
+// statement (see statement_number). The expression then compares only with
+// the rows that have its hash value (see decorrelated_hash), not with all of
+// the rows. Equal values have the same hash value, and compare_rows checks
+// each candidate. A row that has a NULL has no hash value. vsql compares it
+// each time, because it can make the result UNKNOWN.
+@[heap]
+struct InHash {
+mut:
+	statement u64
+	built     bool
+	rows      [][]Value
+	buckets   map[string][]int
+	nulls     []int
+}
+
+// build puts rows in the hash table.
+fn (mut h InHash) build(conn &Connection, rows [][]Value) ! {
+	h.statement = conn.statement_number
+	h.built = true
+	h.rows = rows
+	h.buckets = map[string][]int{}
+	h.nulls = []int{}
+	for i, row in rows {
+		key, ok := decorrelated_hash(row)!
+		if ok {
+			h.buckets[key] << i
+		} else {
+			h.nulls << i
+		}
+	}
+}
+
+// truth is the result of "expr = ANY" the rows of the subquery (see
+// quantified_comparison), with the hash table.
+fn (mut h InHash) truth(mut conn Connection, plan SubqueryPlan, data Row, expr []Value) !Truth {
+	rows := run_subquery(mut conn, plan, data)!
+	result := conn.subquery_results[plan.query] or { SubqueryResult{} }
+	if result.varies {
+		return quantified_comparison(conn, expr, .equal, false, row_values(plan, rows)!)
+	}
+	if !h.built || h.statement != conn.statement_number {
+		h.build(conn, row_values(plan, rows)!)!
+	}
+	key, ok := decorrelated_hash(expr)!
+	if !ok {
+		return quantified_comparison(conn, expr, .equal, false, h.rows)
+	}
+
+	conn.add_hash_probe()
+	mut truth := Truth.is_false
+	for i in h.buckets[key] or { []int{} } {
+		truth = truth_or(truth, ComparisonOperator.equal.row_truth(compare_rows(conn,
+			expr, h.rows[i])!))
+		if truth == .is_true {
+			return truth
+		}
+	}
+	// A row that has a NULL is never equal (the NULL makes "=" UNKNOWN), but
+	// it can make the result UNKNOWN.
+	for i in h.nulls {
+		truth = truth_or(truth, ComparisonOperator.equal.row_truth(compare_rows(conn,
+			expr, h.rows[i])!))
+	}
+
+	return truth
 }
 
 fn eval_in(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -94,8 +176,13 @@ fn eval_in(mut conn Connection, e &BoundExpr, data Row, params map[string]Value)
 	// remaining values of the list.
 	mut result := Truth.is_false
 	if subquery_plan := d.plan {
-		result = quantified_comparison(conn, expr, .equal, false, subquery_rows(mut conn,
-			subquery_plan, data)!)!
+		if d.hash != unsafe { nil } {
+			mut hash := d.hash
+			result = hash.truth(mut conn, subquery_plan, data, expr)!
+		} else {
+			result = quantified_comparison(conn, expr, .equal, false, subquery_rows(mut conn,
+				subquery_plan, data)!)!
+		}
 	}
 	for i := d.fields; i < e.args.len; i += d.fields {
 		if result == .is_true {

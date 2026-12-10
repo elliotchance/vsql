@@ -56,6 +56,10 @@ The optimizations of expressions and subqueries. See
      - A correlated ``EXISTS`` reads its rows one time for each statement,
        into a hash table.
 
+   * - ``Q103-03``
+     - An ``IN`` subquery without an outer reference finds the value in a hash
+       table of its rows.
+
 Q101: Constant Expressions
 --------------------------
 
@@ -285,4 +289,28 @@ statement, into a hash table.
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE EXISTS (SELECT * FROM u WHERE u.t_id = t.id)');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
    -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: Q103-02
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q103-03**: An ``IN`` subquery without an outer reference finds the value in a
+hash table of its rows.
+
+1. The subquery is evaluated one time for each statement (see Q103-01).
+2. Each column of the subquery must have a data type that has the same hash
+   value for equal values as the value that ``IN`` compares with it.
+3. vsql puts the rows of the subquery in a hash table one time for each
+   statement. Each row of the query then compares its value only with the rows
+   that have the same hash value, and with the rows that have a ``NULL``. Thus,
+   the result is the same, also when it is ``UNKNOWN``.
+4. A value that has a ``NULL`` is compared with all of the rows.
+5. It is also used for ``NOT IN``.
+6. The code is on the ``FILTER`` step of the ``WHERE`` clause that has the
+   ``IN``.
+7. When Q103-03 is off, the value is compared with each row of the subquery.
+   See :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x IN (SELECT t_id * 10 FROM u)');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X IN (SELECT T_ID * 10 FROM U) OPTIMIZATIONS: Q103-01, Q103-03
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL

@@ -146,7 +146,7 @@ EXPLAIN SELECT * FROM item_view WHERE item_note_count > 0 ORDER BY item_id FETCH
 EXPLAIN SELECT item_name, COUNT(*) AS c FROM item_view GROUP BY item_name ORDER BY item_name FETCH FIRST 1 ROW ONLY;
 -- STEP: 1 DESCRIPTION: Read all of ITEMS
 -- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
--- STEP: 3 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 2
+-- STEP: 3 DESCRIPTION: Calculate ITEM_NAME from step 2
 -- STEP: 4 DESCRIPTION: Use the rows of step 3 as ITEM_VIEW
 -- STEP: 5 DESCRIPTION: Group the rows of step 4 by ITEM_NAME with a hash table, then sort the groups: ITEM_NAME, COUNT(*)
 -- STEP: 6 DESCRIPTION: Sort the rows of step 5 by ITEM_NAME ASC

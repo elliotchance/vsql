@@ -27,6 +27,23 @@ SELECT 1 AS k FROM v;
 -- K: 1
 -- K: 1
 
+-- # An aggregate function and a GROUP BY use only the columns that are in
+-- # them.
+SELECT COUNT(*) AS n FROM v;
+-- N: 2
+
+SELECT x, COUNT(*) AS n FROM v GROUP BY x ORDER BY x;
+-- X: 1 N: 1
+-- X: 2 N: 1
+
+SELECT SUM(x) AS s FROM v HAVING COUNT(*) > 1;
+-- S: 3
+
+/* extensions V202-03 */
+SELECT x FROM v GROUP BY x ORDER BY MAX(x) DESC;
+-- X: 2
+-- X: 1
+
 -- # A view that reads a view (V2 reads V).
 SELECT x FROM v2;
 -- X: 1
@@ -48,8 +65,21 @@ SELECT x FROM v ORDER BY c;
 SELECT x FROM v2 WHERE c = 1;
 -- error 22012: division by zero
 
--- # Each other query calculates all of the columns. DISTINCT and GROUP BY can
--- # give different rows without a column (V3 has DISTINCT). A WITH query can
+SELECT COUNT(c) AS n FROM v;
+-- error 22012: division by zero
+
+SELECT c, COUNT(*) AS n FROM v GROUP BY c;
+-- error 22012: division by zero
+
+SELECT x FROM v GROUP BY x HAVING MIN(c) IS NULL;
+-- error 22012: division by zero
+
+/* extensions V202-03 */
+SELECT x FROM v GROUP BY x ORDER BY MAX(c);
+-- error 22012: division by zero
+
+-- # Each other query calculates all of the columns. DISTINCT and GROUP BY in
+-- # the view can give different rows without a column (V3 has DISTINCT). A WITH query can
 -- # be read again.
 SELECT x FROM v3;
 -- error 22012: division by zero
@@ -64,9 +94,6 @@ SELECT x FROM (SELECT x FROM t UNION SELECT (SELECT 1 / (MIN(x) - 1) FROM t) FRO
 -- error 22012: division by zero
 
 SELECT v.x FROM v, t;
--- error 22012: division by zero
-
-SELECT COUNT(*) AS n FROM v;
 -- error 22012: division by zero
 
 SELECT x FROM v WHERE x IN (SELECT x FROM t);

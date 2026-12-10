@@ -183,6 +183,35 @@ This works when the query reads one table, without ``GROUP BY``, ``HAVING``,
    -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where ID = 100
    -- STEP: 6 DESCRIPTION: Calculate ID, UPPER_NAME from step 5
 
+In the same way, the ``ORDER BY``, ``OFFSET`` and ``FETCH FIRST`` of a query of
+a view or a derived table are also applied in the query of the view. Then only
+the rows that are kept are calculated. This works when each column in a sort
+key is a column of a table of the view (not an expression), and the sort key
+has the same value each time (it can't use ``RANDOM()``, a subquery or a
+parameter). The query must not have ``DISTINCT``, ``GROUP BY``, an aggregate
+function or ``FETCH FIRST`` with ``PERCENT``, and the query of the view must not
+have ``GROUP BY``, ``DISTINCT``, an aggregate function, ``OFFSET``,
+``FETCH FIRST`` or ``UNION``. All of the ``WHERE`` clause must also be applied
+in the query of the view (see above). The query of the view keeps the rows that
+``OFFSET`` skips, which the query then skips:
+
+.. code-block:: sql
+
+   CREATE VIEW product_orders AS
+   SELECT p.name, p.price,
+     (SELECT COUNT(*) FROM orders o WHERE o.product_id = p.product_id) AS order_count
+   FROM products AS p;
+   EXPLAIN SELECT * FROM product_orders ORDER BY price DESC FETCH FIRST 3 ROWS ONLY;
+   -- STEP: 1 DESCRIPTION: Read all of PRODUCTS
+   -- STEP: 2 DESCRIPTION: Use the rows of step 1 as P
+   -- STEP: 3 DESCRIPTION: Sort the rows of step 2 by PRICE DESC
+   -- STEP: 4 DESCRIPTION: Keep FETCH FIRST 3 ROWS ONLY of step 3
+   -- STEP: 5 DESCRIPTION: Calculate NAME, PRICE, ORDER_COUNT from step 4
+   -- STEP: 6 DESCRIPTION: Use the rows of step 5 as PRODUCT_ORDERS
+   -- STEP: 7 DESCRIPTION: Sort the rows of step 6 by PRICE DESC
+   -- STEP: 8 DESCRIPTION: Keep FETCH FIRST 3 ROWS ONLY of step 7
+   -- STEP: 9 DESCRIPTION: Calculate NAME, PRICE, ORDER_COUNT from step 8
+
 When the ``PRIMARY KEY`` or more than one index could be used, the one with the
 most leading columns compared with ``=`` (and then a range of the next column)
 is used. The ``PRIMARY KEY`` is used when they're the same, then the index

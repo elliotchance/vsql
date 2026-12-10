@@ -46,7 +46,10 @@ Q201: Primary Key
 1. The ``WHERE`` clause compares a column of the ``PRIMARY KEY`` with a value
    that's the same for each row, with ``=``, ``<``, ``<=``, ``>``, ``>=`` or
    ``BETWEEN``. The value can be on either side. The comparisons are joined by
-   ``AND``. An ``OR`` can be true for any row, so it doesn't make a range.
+   ``AND``. An ``OR`` can be true for any row, so it doesn't make a range. The
+   column can also have an integer constant added or subtracted, such as
+   ``5 + b = 1005`` (which is ``b = 1000``), when the column and the value are
+   also integers. That comparison is always applied again (see 8).
 2. ``NOT BETWEEN`` isn't one range, and ``BETWEEN SYMMETRIC`` can have its
    bounds either way around, so neither makes a range.
 3. An ``IN`` list, such as ``id IN (1, 2)``, reads a range for each of its

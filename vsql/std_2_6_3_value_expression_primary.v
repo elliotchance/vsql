@@ -84,6 +84,7 @@ type NonparenthesizedValueExpressionPrimary = &AggregateFunction
 	| CastSpecification
 	| Subquery
 	| ValueSpecification
+	| &WindowFunction
 
 fn (e NonparenthesizedValueExpressionPrimary) pstr(params map[string]Value) string {
 	return fold_text(e.pstr_unfolded(params), params)
@@ -94,7 +95,7 @@ fn (e NonparenthesizedValueExpressionPrimary) pstr_unfolded(params map[string]Va
 		ValueSpecification, &Identifier, &AggregateFunction, &RoutineInvocation, CaseExpression,
 		CaseOperand, CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, Subquery,
 		&DiagnosticsFunction, &JsonArrayConstructor, &JsonObjectConstructor, &JsonParse, &JsonQuery,
-		&JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction {
+		&JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction, &WindowFunction {
 			e.pstr(params)
 		}
 	}
@@ -109,7 +110,8 @@ fn (e NonparenthesizedValueExpressionPrimary) compile_unfolded(mut c Compiler) !
 		ValueSpecification, &Identifier, &AggregateFunction, CaseExpression, CaseOperand,
 		CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, &RoutineInvocation,
 		Subquery, &DiagnosticsFunction, &JsonArrayConstructor, &JsonObjectConstructor, &JsonParse,
-		&JsonQuery, &JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction {
+		&JsonQuery, &JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction,
+		&WindowFunction {
 			return e.compile(mut c)!
 		}
 	}
@@ -263,6 +265,9 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 		token_percent_rank, token_cume_dist, token_percentile_cont, token_percentile_disc,
 		token_json_arrayagg, token_json_objectagg {
 			return NonparenthesizedValueExpressionPrimary(new_ref[AggregateFunction](p.aggregate_function()!))
+		}
+		token_row_number {
+			return NonparenthesizedValueExpressionPrimary(new_ref(p.window_function()!))
 		}
 		token_case, token_nullif, token_coalesce {
 			return NonparenthesizedValueExpressionPrimary(p.case_expression()!)

@@ -919,7 +919,7 @@ SELECT name, (SELECT MIN(q.price) FROM products q WHERE q.price > p.price) FROM 
 
 -- # row_number
 -- # SELECT name, row_number() OVER (ORDER BY price) FROM products
-SELECT name, (SELECT COUNT(*) FROM products q WHERE q.price <= p.price) FROM products p ORDER BY price;
+SELECT name, ROW_NUMBER() OVER (ORDER BY price) FROM products ORDER BY price;
 -- NAME: Banana COL2: 1
 -- NAME: Apple COL2: 2
 -- NAME: Date COL2: 3

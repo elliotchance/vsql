@@ -205,7 +205,7 @@
 # 4.17.14, Grouped tables
 4.17.14                  implemented  vsql/std_2_7_13_group_by_clause.v tests/std_2_7_13_group_by.sql
 # 4.17.15, Windowed tables
-4.17.15                  n/a          - - window functions (T611)
+4.17.15                  partial      vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql only ROW_NUMBER, without a WINDOW clause or a frame
 # 4.18, Data analysis operations
 4.18                     implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_set_functions.sql
 # 4.18.1, Introduction to data analysis operations
@@ -213,7 +213,7 @@
 # 4.18.2, Groupfunctions
 4.18.2                   n/a          - - GROUPING (T433)
 # 4.18.3, Window functions
-4.18.3                   n/a          - - window functions (T611)
+4.18.3                   partial      vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql only ROW_NUMBER, without a WINDOW clause or a frame
 # 4.18.4, Aggregate functions
 4.18.4                   implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_set_functions.sql
 # 4.18.5, Row pattern measures

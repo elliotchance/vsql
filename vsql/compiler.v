@@ -46,6 +46,15 @@ mut:
 	// ISO/IEC 9075-2:2023, 7.16, <query specification>, Conformance Rules, 3
 	grouping_columns ?[]Column
 	in_aggregate     bool
+	// windows are all of the window functions of the expression that it
+	// compiles. WindowOperation calculates them for each row before vsql
+	// calculates the expression. in_window is set while it compiles the window
+	// of a window function.
+	windows   []QueryWindow
+	in_window bool
+	// statement is the statement (such as "UPDATE") of an expression that is
+	// not in a query. It cannot contain a window function (see window_place).
+	statement string
 	// recursive_refs is the number of the column references that it compiled
 	// to a recursive column (see Column.recursive).
 	recursive_refs int

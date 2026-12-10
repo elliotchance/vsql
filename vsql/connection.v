@@ -164,6 +164,9 @@ mut:
 	collect_columns    bool
 	collected_columns  map[string]bool
 	correlated_columns map[string][]string
+	// outer_columns are the collected columns that are outer references: a
+	// column of a query that contains the query (see collect_column).
+	outer_columns map[string]bool
 	// collected_subquery is set if vsql plans a subquery while collect_columns
 	// is set. vsql knows all of the columns that a subquery uses only when it
 	// runs.

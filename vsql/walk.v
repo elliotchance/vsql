@@ -6,6 +6,11 @@ struct PageIterator {
 	// min and max are inclusive.
 	min []u8
 	max []u8
+	// one_key is true when min and max are the same key. All of the versions
+	// of a key are in one leaf (see the rules at the top of btree.v), the leaf
+	// that search_page finds. Thus, the iterator stops at the end of the leaf,
+	// and does not read the parent pages to find the next leaf.
+	one_key bool
 mut:
 	btree Btree
 	// leaf is the leaf page that the iterator reads now, and leaf_end is where
@@ -80,6 +85,10 @@ fn (mut iter PageIterator) next() ?PageObject {
 			offset += iter.leaf.object_len(offset)
 		}
 		iter.depth_iterator[iter.depth_iterator.len - 1] = offset
+	}
+
+	if iter.one_key && iter.depth_iterator[iter.depth_iterator.len - 1] >= iter.leaf_end {
+		return none
 	}
 
 	// After the last object of the leaf, go up to the first parent that has a

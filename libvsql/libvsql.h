@@ -3213,6 +3213,36 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
   } while (0)
 
 /*
+ * Extensions
+ * ~~~~~~~~~~
+ *
+ * An extension is native code that adds functions and virtual tables to a
+ * connection with these routines (see VSQLCreateFunction and
+ * VSQLCreateVirtualTable). It is compiled into the program or the library, or
+ * it is a shared library that VSQLLoadExtension loads. The program that ships
+ * the code decides what it has, so there are no privileges on it.
+ *
+ * An extension is just more stuff that is loaded in: vsql does not know which
+ * extension provided an object. There is no ownership, no isolation, and no
+ * unload or reload (the library stays loaded while the process runs). The
+ * objects stay until the connection closes.
+ *
+ * VSQLLoadExtension loads the extension in the shared library at Path (which
+ * has PathLength octets, or SQL_NTS), and calls its entry point,
+ * vsql_extension_init, with the handle of the connection:
+ *
+ *   int vsql_extension_init(SQLINTEGER ConnectionHandle);
+ *
+ * The entry point registers the objects of the extension with the routines of
+ * this header, and returns 0. Any other result is an error 01000.
+ */
+SQLRETURN VSQLLoadExtension(
+    SQLHDBC      ConnectionHandle,
+    SQLCHAR     *Path,
+    SQLSMALLINT  PathLength
+);
+
+/*
  * vsql_module_agent is not part of the SQL/CLI. The C that "vsql module" makes
  * uses it, so that the SQL-client modules in a program share the same SQL-agent
  * (Feature F181, "Multiple module support"). It is a pointer that is NULL until

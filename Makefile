@@ -113,12 +113,18 @@ ifeq ($(OS),Windows_NT)
 LIBVSQL = bin/libvsql.dll
 LIBVSQL_C = gcc
 LIBVSQL_CPP = g++
+EXTENSION_LIB = bin/greeting.dll
+EXTENSION_LDFLAGS = -Wl,--export-all-symbols
 else ifeq ($(shell uname),Darwin)
 LIBVSQL = bin/libvsql.dylib
 LIBVSQL_RPATH = -Wl,-rpath,$(CURDIR)/bin
+EXTENSION_LIB = bin/greeting.dylib
+EXTENSION_PIC = -fPIC
 else
 LIBVSQL = bin/libvsql.so
 LIBVSQL_RPATH = -Wl,-rpath,$(CURDIR)/bin
+EXTENSION_LIB = bin/greeting.so
+EXTENSION_PIC = -fPIC
 endif
 LIBVSQL_C ?= cc
 LIBVSQL_CPP ?= c++
@@ -535,13 +541,19 @@ embed-test: $(LIBVSQL) $(VSQL_BIN)
 libvsql-test: libvsql-c-test
 	v run scripts/check-libvsql-constants.vsh
 
-libvsql-c-test: $(LIBVSQL)
+libvsql-c-test: $(LIBVSQL) $(EXTENSION_LIB)
 	$(LIBVSQL_CC) libvsql/test.c libvsql/extension.c libvsql/*_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-test
-	bin/libvsql-test
+	EXTENSION_LIBRARY=$(CURDIR)/$(EXTENSION_LIB) bin/libvsql-test
 	$(LIBVSQL_CC) libvsql/first_call.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-first-call
 	i=0; while [ $$i -lt 20 ]; do bin/libvsql-first-call || exit 1; i=$$((i+1)); done
 	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/libvsql-load-thread
 	bin/libvsql-load-thread $(LIBVSQL)
+
+# The extension of the tests is a shared library, so the tests load it like a
+# program would (see libvsql/extension_loader.v).
+$(EXTENSION_LIB): libvsql/extension.c libvsql/libvsql.h $(LIBVSQL)
+	mkdir -p bin
+	$(LIBVSQL_C) -shared $(EXTENSION_PIC) $(EXTENSION_LDFLAGS) libvsql/extension.c -Ilibvsql -Lbin -lvsql $(LIBVSQL_RPATH) -o $@
 
 examples/%:
 	v $(V3_OPTIONS) run examples/$*.v

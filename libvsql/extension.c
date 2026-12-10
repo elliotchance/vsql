@@ -45,3 +45,12 @@ SQLRETURN greeting_register(SQLHDBC ConnectionHandle) {
       ConnectionHandle, "CREATE VIRTUAL TABLE produce (price INTEGER)",
       produce);
 }
+
+/*
+ * vsql_extension_init is the entry point of the extension when it is a shared
+ * library (see VSQLLoadExtension). vsql calls it with the handle of the
+ * connection.
+ */
+int vsql_extension_init(SQLINTEGER ConnectionHandle) {
+  return greeting_register(ConnectionHandle) == SQL_SUCCESS ? 0 : 1;
+}

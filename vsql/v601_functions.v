@@ -47,6 +47,7 @@ const non_deterministic_syntax_functions = [
 	'JSON_VALUE',
 	'LOCALTIME',
 	'LOCALTIMESTAMP',
+	'ROW_NUMBER',
 ]
 
 // A VsqlFunction is a row of VSQL.FUNCTIONS. It is one of:

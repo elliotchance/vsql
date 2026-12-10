@@ -542,6 +542,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`ROW_COUNT <functions-diagnostics:ROW_COUNT>`
      - Rows changed by the previous statement
      - Diagnostics
+   * - :ref:`ROW_NUMBER <functions-window:ROW_NUMBER>`
+     - Number of the row in its window partition
+     - Window
    * - :ref:`RPAD <functions-string:RPAD>`
      - Pad the end of a string
      - String

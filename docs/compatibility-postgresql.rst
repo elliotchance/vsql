@@ -70,8 +70,8 @@ statement and example. These are the other differences to watch for:
   (or ``NULLS FIRST`` for a descending order) to an ``ORDER BY`` to get the
   same order as PostgreSQL.
 - There are no arrays, ``json``, ``uuid``, geometric, network, range or text
-  search types, no window functions (``OVER``) and no functions that return a
-  set of rows, so the functions for them have no equivalent. ``interval`` and
+  search types, only one window function (``row_number``) and no functions
+  that return a set of rows, so the functions for them have no equivalent. ``interval`` and
   ``bytea`` have equivalent types (``INTERVAL``, and ``BINARY VARYING`` or
   ``BINARY LARGE OBJECT``), but few functions for them yet, so most of the
   ``interval`` and ``bytea`` forms below still have no equivalent. Functions
@@ -5430,8 +5430,8 @@ No equivalent.
 Window Functions
 ----------------
 
-vsql has no window functions (``OVER``). A subquery on the same table can
-often give the same value for each row, as below. ``rank``, ``dense_rank``,
+``row_number`` is the only window function (``OVER``). A subquery on the
+same table can often give the same value for each row, as below. ``rank``, ``dense_rank``,
 ``percent_rank`` and ``cume_dist`` are in `Aggregate Functions`_.
 
 first_value
@@ -5536,15 +5536,16 @@ Returns the number of the current row in its partition, counting from 1.
 .. code-block:: sql
 
   -- row_number() → bigint
-  SELECT /*columns*/, (SELECT COUNT(*) FROM /*table*/ q WHERE q./*sort*/ <= p./*sort*/) FROM /*table*/ p;
+  SELECT /*columns*/, ROW_NUMBER() OVER (ORDER BY /*sort*/) FROM /*table*/;
   -- SELECT name, row_number() OVER (ORDER BY price) FROM products
-  SELECT name, (SELECT COUNT(*) FROM products q WHERE q.price <= p.price) FROM products p ORDER BY price;
+  SELECT name, ROW_NUMBER() OVER (ORDER BY price) FROM products ORDER BY price;
   -- NAME: Banana COL2: 1
   -- NAME: Apple COL2: 2
   -- NAME: Date COL2: 3
   -- NAME: Cherry COL2: 4
 
-This works when the sort column has no ties (each tie would get the same number).
+The result is an ``INTEGER``. ``PARTITION BY`` can only have columns, and
+there's no ``WINDOW`` clause, so the window can't have a name.
 
 Merge Support Functions
 -----------------------

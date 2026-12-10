@@ -138,7 +138,7 @@
 10.9/SR/5                n/a          - - row pattern recognition (R010)
 10.9/SR/6                n/a          - - row pattern recognition (R010)
 10.9/SR/7                container    - -
-10.9/SR/7.a              n/a          - - window functions (T611)
+10.9/SR/7.a              implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 10.9/SR/7.b              definition   - -
 10.9/SR/7.c              implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_set_quantifier.sql
 10.9/SR/7.d              container    - -
@@ -164,7 +164,7 @@
 10.9/SR/7.n              n/a          - - FUSION and INTERSECTION (S275)
 10.9/SR/8                implemented  vsql/std_2_10_9_aggregate_function.v,vsql/std_2_7_19_subquery.v tests/std_2_10_9_aggregate_filter.sql
 10.9/SR/9                implemented  vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_statistical_set_functions.sql
-10.9/SR/9.a              n/a          - - window functions (T611)
+10.9/SR/9.a              implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 10.9/SR/9.b              definition   - -
 10.9/SR/9.c              container    - -
 10.9/SR/9.c.i            impl-defined vsql/std_2_10_9_aggregate_function.v tests/std_2_10_9_statistical_set_functions.sql INTEGER

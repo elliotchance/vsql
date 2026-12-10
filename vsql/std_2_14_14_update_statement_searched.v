@@ -98,9 +98,10 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		}
 	}
 	mut c := Compiler{
-		conn:   conn
-		params: params
-		tables: tables
+		conn:      conn
+		params:    params
+		tables:    tables
+		statement: 'UPDATE'
 	}
 
 	// The only permitted value for a generated column, or a GENERATED ALWAYS

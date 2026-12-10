@@ -434,6 +434,14 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 				description: 'Group the rows${of} by ${by} with a hash table, then sort the groups: ${column_names(operation.columns())}'
 			}
 		}
+		WindowOperation {
+			return PlanStep{
+				operator:    'WINDOW'
+				input_1:     input
+				blocking:    true
+				description: 'Number the rows${of} for ${operation.str().all_after('WINDOW ')}'
+			}
+		}
 		OrderOperation {
 			return PlanStep{
 				operator:    'SORT'

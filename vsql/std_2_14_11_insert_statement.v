@@ -359,6 +359,7 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 		null_type:     column.typ
 		default_value: column.default_value
 		identity:      identity_of(table, column)
+		statement:     'INSERT'
 	}
 
 	// There is no query for an aggregate function, so an aggregate function

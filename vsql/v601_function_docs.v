@@ -2652,6 +2652,19 @@ any other statement, such as DDL, a query (including one that calls
 ``ROW_COUNT()``) or a statement that fails."
 	},
 	FunctionDoc{
+		name:              'ROW_NUMBER'
+		category:          'Window'
+		short_description: 'Number of the row in its window partition'
+		long_description:  "The number of the row in its window partition, from 1, in the order of the
+window's ``ORDER BY``. Without an ``ORDER BY`` (or for rows that are equal
+for it), the rows are numbered in the order that they were read, so the same
+query can number them differently.
+
+The result is an ``INTEGER``. It can only be in the select list or the
+``ORDER BY`` of a query, and the window can't contain another window
+function, a subquery or a column of an outer query (all ``42601`` errors)."
+	},
+	FunctionDoc{
 		name:              'RPAD'
 		category:          'String'
 		short_description: 'Pad the end of a string'

@@ -1200,11 +1200,11 @@ Adds up the values of a column that aren't NULL as a floating point number, and 
 Window Functions
 ----------------
 
-vsql doesn't have window functions (``OVER``) yet. Most of them can be
-written as a subquery that looks at the other rows, which is shown here with
-``OVER (ORDER BY price)``. ``/*key*/`` is what the window is ordered by. A
-``PARTITION BY`` becomes one more condition in the ``WHERE`` of the
-subquery, such as ``t2.category = t.category``.
+``row_number`` is the only window function (``OVER``) so far. Most of the
+others can be written as a subquery that looks at the other rows, which is
+shown here with ``OVER (ORDER BY price)``. ``/*key*/`` is what the window is
+ordered by. A ``PARTITION BY`` becomes one more condition in the ``WHERE`` of
+the subquery, such as ``t2.category = t.category``.
 
 cume_dist
 ^^^^^^^^^
@@ -1414,16 +1414,16 @@ Returns the number of the current row, counting from 1.
 .. code-block:: sql
 
   -- row_number() OVER (ORDER BY key)
-  SELECT (SELECT COUNT(*) FROM /*table*/ AS t2 WHERE t2./*key*/ <= t./*key*/) FROM /*table*/ AS t;
+  SELECT ROW_NUMBER() OVER (ORDER BY /*key*/) FROM /*table*/;
   -- SELECT name, row_number() OVER (ORDER BY price) AS rn FROM products ORDER BY price;
-  SELECT name, (SELECT COUNT(*) FROM products AS p2 WHERE p2.price <= p.price) AS rn
-  FROM products AS p ORDER BY price;
+  SELECT name, ROW_NUMBER() OVER (ORDER BY price) AS rn FROM products ORDER BY price;
   -- NAME: Banana RN: 1
   -- NAME: Apple RN: 2
   -- NAME: Date RN: 3
   -- NAME: Cherry RN: 4
 
-The key must be unique, or tied rows have the same number.
+``PARTITION BY`` can only have columns, and there's no ``WINDOW`` clause, so
+the window can't have a name.
 
 Math Functions
 --------------

@@ -30,10 +30,13 @@ Q501: Kept Plans
    uses a kept plan when it has the same text, the same data types of its
    parameters (and the same parameters that are ``NULL``), and the same current
    catalog and schema.
-2. The statement is a query (such as ``SELECT``) that isn't longer than 4096
-   bytes. It isn't an ``EXPLAIN``, and it doesn't change anything (such as with
-   ``NEXT VALUE FOR``). It isn't used while vsql flags the statement (see
-   :doc:`sql-flagging`).
+2. The statement is a query (such as ``SELECT``), or an ``UPDATE`` or
+   ``DELETE`` with a ``WHERE`` that isn't ``CURRENT OF`` a cursor. It isn't
+   longer than 4096 bytes. It isn't an ``EXPLAIN``, and it doesn't use
+   ``NEXT VALUE FOR``. It isn't used while vsql flags the statement (see
+   :doc:`sql-flagging`). The kept plan of an ``UPDATE`` or ``DELETE`` reads the
+   rows that it changes. vsql calculates the ``SET`` clauses of an ``UPDATE``
+   each time that it runs.
 3. vsql doesn't keep a plan that depends on the values of its parameters, or
    that added a warning when vsql made it.
 4. A change of the schema (from any connection), or of something else that

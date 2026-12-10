@@ -49,7 +49,11 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 		conn.resolve_table_identifier(stmt.table_name, false)!
 	}
 	mut catalog := conn.catalog_for(table_name)
-	mut plan := create_plan(stmt, params, mut conn)!
+	outer_running := conn.kept_plan_scope()
+	defer {
+		conn.end_kept_plan_scope(outer_running)
+	}
+	mut plan := conn.cached_plan(stmt, params)!
 	conn.set_last_explain(plan)
 	mut rows := current_rows(plan.execute([]Row{})!, stmt.current_of)
 	if is_view {

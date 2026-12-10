@@ -48,7 +48,11 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		conn.release_write_connection()
 	}
 
-	mut plan := create_plan(stmt, params, mut conn)!
+	outer_running := conn.kept_plan_scope()
+	defer {
+		conn.end_kept_plan_scope(outer_running)
+	}
+	mut plan := conn.cached_plan(stmt, params)!
 	conn.set_last_explain(plan)
 	rows := current_rows(plan.execute([]Row{})!, stmt.current_of)
 

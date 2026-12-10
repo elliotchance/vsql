@@ -40,6 +40,20 @@ mut:
 	undo &UndoLog = unsafe { nil }
 }
 
+// forget_written empties written_pages and written_keys, at the end of a
+// statement. clear() on a V map sets all of its memory to zero, and the memory
+// of a map does not get smaller. Thus, a statement that wrote many pages makes
+// each clear() after it slow, also for a small statement. A new map is small,
+// and a map that is empty does not change.
+fn (mut p Btree) forget_written() {
+	if p.written_pages.len > 0 {
+		p.written_pages = map[int]bool{}
+	}
+	if p.written_keys.len > 0 {
+		p.written_keys = map[string]bool{}
+	}
+}
+
 // UndoLog has each change to an object in the B-tree since the first savepoint
 // of the transaction, in order. Thus Btree.undo_to can undo the changes. The
 // log contains objects, so a blob is only the objects that it contains. The

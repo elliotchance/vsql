@@ -251,9 +251,10 @@ fn (mut f Storage) begin_statement() {
 		undo_length:          f.undo.entries.len
 		undo_recording:       f.undo.recording
 	}
-	f.btree.written_pages.clear()
-	f.btree.written_keys.clear()
-	f.sequence_values.clear()
+	f.btree.forget_written()
+	if f.sequence_values.len > 0 {
+		f.sequence_values = map[string]PageObject{}
+	}
 	if f.file_pager != unsafe { nil } {
 		f.file_pager.begin()
 	}
@@ -566,9 +567,10 @@ fn (mut f Storage) discard_statement(path string) ! {
 		f.undo.entries.trim(f.snapshot.undo_length)
 	}
 	f.btree.pager.discard()
-	f.btree.written_pages.clear()
-	f.btree.written_keys.clear()
-	f.sequence_values.clear()
+	f.btree.forget_written()
+	if f.sequence_values.len > 0 {
+		f.sequence_values = map[string]PageObject{}
+	}
 
 	if sequence_values.len > 0 {
 		for _, obj in sequence_values {
@@ -1713,8 +1715,7 @@ fn (mut f Storage) isolation_end() ! {
 	// transaction ends in the same statement, while the file is locked. Thus no
 	// other connection can split its pages, and it does not need the keys.
 	f.add_transaction_pages(f.transaction_state == .active)
-	f.btree.written_pages.clear()
-	f.btree.written_keys.clear()
+	f.btree.forget_written()
 
 	match f.transaction_state {
 		.not_active, .reading {
@@ -1736,7 +1737,9 @@ fn (mut f Storage) isolation_end() ! {
 	f.remove_expired(f.transaction_leaf_pages()!, false)!
 
 	f.save_transaction_pages()
-	f.transaction_pages.clear()
+	if f.transaction_pages.len > 0 {
+		f.transaction_pages = map[int]bool{}
+	}
 
 	f.header.active_transaction_ids.remove(f.transaction_id)
 }

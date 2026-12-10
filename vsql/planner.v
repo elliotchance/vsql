@@ -1745,10 +1745,11 @@ fn (o Plan) stop_enabled() bool {
 // It is empty if all of the columns can be necessary:
 //
 // - There is no select list.
-// - An operation uses a subquery (vsql knows its columns only when it runs).
 // - An operation uses a column that is not a column of the table. A column of
 //   a query that contains this query (an outer reference) is not a problem,
-//   because its value does not come from the table.
+//   because its value does not come from the table. A column of a table of a
+//   subquery is also not a problem. The outer references of the subquery are
+//   columns that the query uses (see Subquery.plan).
 //
 // vsql compiled the expressions when it made the plan, so they compile again
 // without an error.
@@ -1784,21 +1785,18 @@ fn collect_used_columns(connection &Connection, ids []string, operations []PlanO
 	mut conn := unsafe { connection }
 	collect_columns := conn.collect_columns
 	collected_columns := conn.collected_columns.clone()
-	collected_subquery := conn.collected_subquery
 	outer_columns := conn.outer_columns.clone()
-	uncorrelated_columns := conn.uncorrelated_columns.clone()
+	subquery_columns := conn.subquery_columns.clone()
 	warnings := conn.warnings.clone()
 	conn.collect_columns = true
 	conn.collected_columns = map[string]bool{}
-	conn.collected_subquery = false
 	conn.outer_columns = map[string]bool{}
-	conn.uncorrelated_columns = map[string]bool{}
+	conn.subquery_columns = map[string]bool{}
 	defer {
 		conn.collect_columns = collect_columns
 		conn.collected_columns = collected_columns
-		conn.collected_subquery = collected_subquery
 		conn.outer_columns = outer_columns
-		conn.uncorrelated_columns = uncorrelated_columns
+		conn.subquery_columns = subquery_columns
 		conn.warnings = warnings
 	}
 
@@ -1887,9 +1885,8 @@ fn collect_used_columns(connection &Connection, ids []string, operations []PlanO
 			sources << conn.correlated_columns[id]
 		}
 	}
-	if conn.collected_subquery
-		|| conn.collected_columns.keys().any(it !in known && it !in conn.outer_columns
-			&& it !in conn.uncorrelated_columns) {
+	if conn.collected_columns.keys().any(it !in known && it !in conn.outer_columns
+		&& it !in conn.subquery_columns) {
 		return map[string]bool{}, false
 	}
 	collected := conn.collected_columns.clone()
@@ -1922,8 +1919,7 @@ fn compile_sort_keys(conn &Connection, order []SortSpecification, params map[str
 // - The view or derived table is the only table in FROM (not a join).
 //   A view or derived table in it can then also leave out columns.
 // - The operations after it are only a WHERE, the select list, an ORDER BY,
-//   a FETCH FIRST and the window functions. They use no subquery with an outer reference (see
-//   used_columns).
+//   a FETCH FIRST and the window functions (see used_columns).
 // - The subplan ends with a select list, and it has no DISTINCT, GROUP BY or
 //   aggregate function. Without a column, these can give different rows. A
 //   set operation (such as UNION) does not end with a select list.
@@ -1971,6 +1967,11 @@ fn (mut o Plan) leave_out_unused_columns() ! {
 	operations[operations.len - 1] = operation
 	subplan.operations = operations
 
+	// The subplan can now read fewer columns of its table (see
+	// read_only_needed_columns). It found them before the query left out
+	// these columns.
+	subplan.read_only_needed_columns()!
+
 	// The subplan can now need fewer columns of its own view or derived table,
 	// such as when a view reads a view.
 	subplan.leave_out_unused_columns()!
@@ -1983,7 +1984,8 @@ fn (mut o Plan) leave_out_unused_columns() ! {
 // value from other pages. The KeyOperation is the first operation, or the only
 // operation of the subplan of a table with a correlation name, such as
 // "t AS x". The subplan has the same columns as the table, at the same
-// positions.
+// positions. The only operation of that subplan can also be a read of all of
+// the table.
 fn (mut o Plan) read_only_needed_columns() ! {
 	if o.operations.len < 2 {
 		return
@@ -2008,6 +2010,10 @@ fn (mut o Plan) read_only_needed_columns() ! {
 		mut inner := &subplan.operations[0]
 		if mut inner is KeyOperation {
 			if inner.table.columns.len == first.table.columns.len {
+				inner.needed = used_columns(first.conn, first.table, o.operations[1..])!
+			}
+		} else if mut inner is TableOperation {
+			if !inner.table_is_subplan && inner.table.columns.len == first.table.columns.len {
 				inner.needed = used_columns(first.conn, first.table, o.operations[1..])!
 			}
 		}
@@ -2765,14 +2771,12 @@ fn is_pushed_down_subquery(subquery Subquery, params map[string]Value, mut conn 
 	subquery_tables := conn.subquery_tables.clone()
 	warnings := conn.warnings.clone()
 	warning_count := conn.warning_count
-	collected_subquery := conn.collected_subquery
 	conn.subquery_scopes = []
 	defer {
 		conn.subquery_scopes = subquery_scopes
 		conn.subquery_tables = subquery_tables
 		conn.warnings = warnings
 		conn.warning_count = warning_count
-		conn.collected_subquery = collected_subquery
 	}
 
 	mut c := Compiler{

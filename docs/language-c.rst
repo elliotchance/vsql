@@ -92,3 +92,44 @@ Either way, it outputs:
 
    1.23
    4.56
+
+
+Extensions
+----------
+
+A program can add its own SQL functions and virtual tables to a connection,
+which is an extension. They are C functions (or any language that calls C)
+that use the same routines as the rest of the program (see
+:ref:`libvsql.h:Custom functions` and :ref:`libvsql.h:Virtual tables`), so an
+extension is compiled or linked with the program, or with the library that it
+uses. There is nothing to install in the database: each connection registers
+the extension after it connects, and its objects stay until the connection
+closes.
+
+``libvsql/extension.c`` is a small extension, with a function ``hello()`` and a
+virtual table ``produce``:
+
+.. literalinclude:: ../libvsql/extension.c
+   :language: c
+
+A program calls ``greeting_register()`` with its connection handle after
+``SQLConnect``:
+
+.. code-block:: c
+
+   if (greeting_register(dbc) != SQL_SUCCESS) {
+     /* the extension could not register its objects */
+   }
+   SQLExecDirect(stmt, (SQLCHAR *)"VALUES hello()", SQL_NTS);
+
+Compile it with the program, and link it with libvsql like any other program of
+this page:
+
+.. code-block:: sh
+
+   cc main.c greeting.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib" -o main
+
+There is no unload or cleanup, because the functions live until the connection
+closes, and the code is part of the program. The library or binary that has the
+extension is the one that decides what it can do, so there are no privileges on
+it.

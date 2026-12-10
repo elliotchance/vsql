@@ -344,7 +344,7 @@ fn (mut f Storage) transaction_leaf_pages() ![]int {
 	mut pages := []int{}
 	total := f.btree.pager.total_pages()
 	for page_number, _ in f.transaction_pages {
-		if page_number < total && f.btree.pager.read_page(page_number)!.kind == kind_leaf {
+		if page_number < total && f.btree.pager.peek_page(page_number)!.kind == kind_leaf {
 			pages << page_number
 		}
 	}
@@ -1622,8 +1622,15 @@ fn (f &Storage) may_have_concurrent_writes() bool {
 }
 
 fn (mut f Storage) read_objects(start []u8, end []u8) ![]PageObject {
+	return f.read_objects_with(mut f.btree.new_range_iterator(start, end))
+}
+
+// read_objects_with is read_objects with an iterator. With a peek iterator
+// (see Btree.new_peek_iterator), the key and value of each object are part of
+// a page that the B-tree can change. Btree.expire can change it, because it
+// changes only the xid of an object, so the other objects do not move.
+fn (mut f Storage) read_objects_with(mut iter PageIterator) ![]PageObject {
 	mut objs := []PageObject{}
-	mut iter := f.btree.new_range_iterator(start, end)
 	for {
 		object := iter.next() or { break }
 		if f.is_visible(object.tid, object.xid) {

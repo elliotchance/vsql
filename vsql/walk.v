@@ -11,6 +11,10 @@ struct PageIterator {
 	// that search_page finds. Thus, the iterator stops at the end of the leaf,
 	// and does not read the parent pages to find the next leaf.
 	one_key bool
+	// peek is true when the caller uses each object only until it changes the
+	// B-tree. Then the iterator reads the pages with peek_page, so the pager
+	// can still change them without a copy (see Pager).
+	peek bool
 mut:
 	btree Btree
 	// leaf is the leaf page that the iterator reads now, and leaf_end is where
@@ -48,11 +52,21 @@ mut:
 fn (mut iter PageIterator) parent(depth int) ![]PageObject {
 	for iter.parents.len <= depth {
 		mut objects := []PageObject{}
-		(iter.btree.pager.read_page(iter.path[iter.parents.len])!).objects_in_place(mut objects)
+		(iter.read_page(iter.path[iter.parents.len])!).objects_in_place(mut objects)
 		iter.parents << objects
 	}
 
 	return iter.parents[depth]
+}
+
+// read_page reads a page with peek_page if peek is true, or else with
+// read_page.
+fn (mut iter PageIterator) read_page(page_number int) !Page {
+	return if iter.peek {
+		iter.btree.pager.peek_page(page_number)!
+	} else {
+		iter.btree.pager.read_page(page_number)!
+	}
 }
 
 // fail stops the iterator because of err (see PageIterator.err).
@@ -78,7 +92,7 @@ fn (mut iter PageIterator) next() ?PageObject {
 
 		// Go past the keys of this leaf that are before min. The keys of a page
 		// are in order.
-		iter.leaf = iter.btree.pager.read_page(iter.path[iter.path.len - 1]) or { return iter.fail(err) }
+		iter.leaf = iter.read_page(iter.path[iter.path.len - 1]) or { return iter.fail(err) }
 		iter.leaf_end = int(iter.leaf.used) - page_header_size
 		mut offset := 0
 		for offset < iter.leaf_end && iter.leaf.compare_key_at(offset, iter.min) < 0 {
@@ -120,7 +134,7 @@ fn (mut iter PageIterator) next() ?PageObject {
 		for {
 			depth := iter.path.len - 1
 			if depth >= iter.parents.len {
-				page := iter.btree.pager.read_page(iter.path[depth]) or { return iter.fail(err) }
+				page := iter.read_page(iter.path[depth]) or { return iter.fail(err) }
 				iter.pages_read++
 				if page.kind != kind_not_leaf {
 					// Only the iterator uses the page, so it does not copy the

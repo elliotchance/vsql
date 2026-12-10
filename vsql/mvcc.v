@@ -330,9 +330,11 @@ fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
 	// from the B-tree, or merges it with a different page (see store_leaf).
 	mut shrunk := map[int][]u8{}
 	for page_number in page_numbers {
-		// vsql copies a page and writes it again only if it has an object to
-		// remove (see Pager.read_page).
-		page_in_place := f.btree.pager.read_page(page_number)!
+		// vsql changes a page and writes it again only if it has an object to
+		// remove. peek_page lets fetch_page give the same page without a copy
+		// (see Pager), so the objects in expired are part of the page that
+		// changes.
+		page_in_place := f.btree.pager.peek_page(page_number)!
 		if !f.commit_locked && page_in_place.has_object_of(f.transaction_id) {
 			f.lock_commit()!
 		}
@@ -344,25 +346,37 @@ fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
 			continue
 		}
 
+		// A delete moves only the objects after it, so delete the last object
+		// first. Then each object in expired is still in place when vsql reads
+		// it. Copy the key for shrunk before the deletes. Page.delete needs a
+		// copy of the key too. It moves the next object over the key, and then
+		// it compares the next object with the key (see free_path).
+		first_key := expired[0].key.clone()
 		mut page := f.btree.pager.fetch_page(page_number)!
-		for obj in expired {
+		for i := expired.len - 1; i >= 0; i-- {
+			obj := expired[i]
 			if obj.tid != f.transaction_id && snapshots.any(it.is_committed(obj.tid)) {
 				retained << PageObject{
 					...obj
-					key: obj.key.clone()
+					key:   obj.key.clone()
+					value: []u8{}
 				}
 				continue
 			}
 
-			page.delete(obj.key, obj.tid)
 			if obj.is_blob_ref {
-				blob_refs << obj
+				blob_refs << PageObject{
+					...obj
+					key:   obj.key.clone()
+					value: obj.value.clone()
+				}
 			}
+			page.delete(obj.key.clone(), obj.tid)
 		}
 
 		f.btree.pager.store_page(page_number, page)!
 		if page.used < f.btree.page_size / 4 {
-			shrunk[page_number] = expired[0].key.clone()
+			shrunk[page_number] = first_key
 		}
 	}
 

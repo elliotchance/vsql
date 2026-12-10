@@ -57,6 +57,10 @@ mut:
 	// (see Identifier.compile_outer), and outer_columns are their names.
 	outer_references int
 	outer_columns    []Identifier
+	// parameters is the number of the dynamic parameters that it compiled.
+	// Without a ParamBox, the compiled expression has the value of the
+	// parameter (see compiled_can_be_kept).
+	parameters int
 	// aggregation_query is set while it compiles a VALUES, which is not a query
 	// specification, see values_aggregation_query.
 	aggregation_query ?int
@@ -1041,4 +1045,21 @@ fn eval_let(mut conn Connection, e &BoundExpr, data Row, params map[string]Value
 
 fn eval_let_ref(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	return (e.data as LetData).slot.value
+}
+
+// compiled_can_be_kept is true when an operation of a kept plan (see
+// PlanCache) can keep what it compiled while it ran. The plan then uses it
+// the next time that it runs. Thus, it must not depend on the values of this
+// run:
+//
+// - It did not compile a dynamic parameter, which has the value of this run.
+// - It did not compile an outer reference, which has the value of a row of a
+//   query that contains it.
+// - It did not compile a column of a recursive query, which has different rows
+//   each time that the query runs again.
+// - It did not add a warning (warnings is the warning count before it
+//   compiled). If it keeps the result, the warning is not added again.
+fn (c Compiler) compiled_can_be_kept(warnings u64) bool {
+	return c.parameters == 0 && c.outer_references == 0 && c.recursive_refs == 0
+		&& c.conn.warning_count == warnings
 }

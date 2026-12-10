@@ -42,7 +42,9 @@ Q501: Kept Plans
    first run.
 5. The parameters of the query that runs again have their new values. A
    constant expression that uses a parameter is calculated again (see
-   :doc:`query-optimizations-q1xx`).
+   :doc:`query-optimizations-q1xx`). The select list, aggregate functions and
+   ``HAVING`` are also kept, unless they use a parameter, an outer reference or
+   a recursive query.
 6. The ``ACTUAL_`` columns of ``VSQL.LAST_EXPLAIN`` are only of this run of the
    query.
 7. The code is on each step of ``VSQL.LAST_EXPLAIN``. ``EXPLAIN()`` doesn't use

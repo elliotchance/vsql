@@ -38,6 +38,9 @@ mut:
 	order ?&OrderOperation
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
+	// kept_aggregates are the aggregate functions that the next execute uses
+	// (see compiled_can_be_kept). It is none until then.
+	kept_aggregates ?[]GroupAggregate
 }
 
 fn (o &GroupOperation) step_stats() &StepStats {
@@ -76,7 +79,7 @@ fn new_group_operation(select_exprs []DerivedColumn, group_exprs []Identifier, h
 		}
 	}
 
-	return &GroupOperation{select_exprs, group_exprs, having, params, columns, tables, conn, [], map[string][]ValueExpression{}, none, StepStats{}}
+	return &GroupOperation{select_exprs, group_exprs, having, params, columns, tables, conn, [], map[string][]ValueExpression{}, none, StepStats{}, none}
 }
 
 // group_column finds the column for a GROUP BY expression in the tables of the
@@ -121,6 +124,33 @@ fn (o &GroupOperation) columns() Columns {
 	return o.columns
 }
 
+// aggregates are the aggregate functions of the select list, HAVING and ORDER
+// BY. A kept plan keeps them for the next time that it runs (see
+// kept_aggregates).
+fn (mut o GroupOperation) aggregates() ![]GroupAggregate {
+	warnings := o.conn.warning_count
+	mut agg_c := Compiler{
+		conn:   o.conn
+		params: o.params
+		tables: o.tables
+	}
+	for expr in o.select_exprs {
+		expr.expr.compile(mut agg_c)!
+	}
+	if having := o.having {
+		having.compile(mut agg_c)!
+	}
+	agg_c.result_columns = o.result_columns.clone()
+	for spec in o.sort_keys {
+		spec.expr.compile(mut agg_c)!
+	}
+	if agg_c.compiled_can_be_kept(warnings) {
+		o.kept_aggregates = agg_c.aggregates
+	}
+
+	return agg_c.aggregates
+}
+
 fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 	mut c := Compiler{
 		conn:   o.conn
@@ -160,27 +190,13 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 	// values of their argument.
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 1.d, 4.b and 5
-	mut agg_c := Compiler{
-		conn:   o.conn
-		params: o.params
-		tables: o.tables
-	}
-	for expr in o.select_exprs {
-		expr.expr.compile(mut agg_c)!
-	}
-	if having := o.having {
-		having.compile(mut agg_c)!
-	}
-	agg_c.result_columns = o.result_columns.clone()
-	for spec in o.sort_keys {
-		spec.expr.compile(mut agg_c)!
-	}
+	aggregates := o.kept_aggregates or { o.aggregates()! }
 
 	mut null_eliminated := false
 	// Aggregate functions with the same key have the same result (see
 	// aggregate_key), so vsql calculates it one time.
 	mut calculated := map[string]bool{}
-	for group_aggregate in agg_c.aggregates {
+	for group_aggregate in aggregates {
 		key := group_aggregate.key
 		if key in calculated {
 			continue

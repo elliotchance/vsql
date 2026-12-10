@@ -548,6 +548,12 @@ fn (mut c Compiler) argument_types(function_name string, args []BoundExpr) []Typ
 			c.set_argument_types(args, same_type, mut types)
 		}
 		else {
+			// Only an untyped parameter gets the type of the function. The
+			// search of all of the functions is slow (because it copies them),
+			// and an expression can compile each time that it runs.
+			if !args.any(c.is_untyped(&it)) {
+				return types
+			}
 			candidates := c.conn.funcs.filter(it.name == function_name
 				&& it.arg_types.len == args.len && !it.is_agg)
 			if candidates.len == 1 {

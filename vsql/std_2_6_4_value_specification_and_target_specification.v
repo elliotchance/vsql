@@ -61,6 +61,7 @@ fn (e DynamicParameterSpecification) compile(mut c Compiler) !BoundExpr {
 	}
 
 	mut p := c.params[e.name] or { return sqlstate_42p02(e.name) }
+	c.parameters++
 	// A kept plan that runs now has new values (see PlanCache.running).
 	running := c.conn.plan_cache.running
 	if running != unsafe { nil } {

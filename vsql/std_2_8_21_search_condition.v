@@ -16,8 +16,9 @@ struct WhereOperation {
 mut:
 	conn &Connection
 	// compiled is the compiled condition. vsql compiles it when it makes the
-	// plan for a WHERE (see add_where_plan), or for the first row (see
-	// eval_as_bool).
+	// plan for a WHERE (see add_where_plan), or for the first row (such as for
+	// a HAVING). A kept plan uses the condition of the first row again only if
+	// it does not depend on this run (see compiled_can_be_kept).
 	compiled []BoundExpr
 	// folds are the values of the constant expressions of compiled, for
 	// EXPLAIN (see keep_fold).
@@ -50,6 +51,22 @@ fn (o &WhereOperation) columns() Columns {
 
 fn (mut o WhereOperation) execute(rows []Row) ![]Row {
 	mut new_rows := []Row{cap: rows.len}
+	mut keep := true
+	if o.compiled.len == 0 && rows.len > 0 {
+		warnings := o.conn.warning_count
+		mut c := Compiler{
+			conn:   o.conn
+			params: o.params
+			tables: o.tables
+		}
+		o.compiled << o.condition.compile(mut c)!
+		keep = c.compiled_can_be_kept(warnings)
+	}
+	defer {
+		if !keep {
+			o.compiled = []BoundExpr{}
+		}
+	}
 
 	for row in rows {
 		mut ok := eval_as_bool(mut o.conn, row, o.condition, o.params, o.tables, mut o.compiled)!

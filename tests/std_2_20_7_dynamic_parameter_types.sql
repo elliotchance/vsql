@@ -273,6 +273,13 @@ VALUES UPPER(?);
 -- #params VALUES UPPER('Ab')
 -- COL1: AB (CHARACTER VARYING(10485760))
 
+-- # A parameter that is not a character string keeps the type of the function.
+/* types */
+/* params 65 */
+VALUES CHR(?);
+-- #params VALUES CHR(65.0e0)
+-- COL1: A (CHARACTER VARYING(1))
+
 -- # A NULL takes the type of the dynamic parameter.
 /* params NULL BOOLEAN */
 SELECT x FROM t WHERE x = ?;

@@ -155,58 +155,6 @@ void free_handles(SQLHENV env, SQLHDBC dbc, SQLHSTMT stmt) {
   SQLFreeHandle(SQL_HANDLE_ENV, env);
 }
 
-void env_setup(int *utest_result, struct env *utest_fixture) {
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env),
-      SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc),
-      SQL_SUCCESS);
-}
-
-void env_teardown(int *utest_result, struct env *utest_fixture) {
-  (void)utest_result;
-  free_handles(utest_fixture->env, utest_fixture->dbc, SQL_NULL_HANDLE);
-}
-
-void db_setup(int *utest_result, struct db *utest_fixture) {
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env),
-      SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc),
-      SQL_SUCCESS);
-  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &utest_fixture->stmt),
-      SQL_SUCCESS);
-}
-
-void db_teardown(int *utest_result, struct db *utest_fixture) {
-  (void)utest_result;
-  free_handles(utest_fixture->env, utest_fixture->dbc, utest_fixture->stmt);
-}
-
-void row_setup(int *utest_result, struct row *utest_fixture) {
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env),
-      SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc),
-      SQL_SUCCESS);
-  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &utest_fixture->stmt),
-      SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, ROW_SQL), SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-}
-
-void row_teardown(int *utest_result, struct row *utest_fixture) {
-  (void)utest_result;
-  free_handles(utest_fixture->env, utest_fixture->dbc, utest_fixture->stmt);
-}
-
 SQLRETURN describe(SQLHSTMT stmt, SQLSMALLINT n, struct column *col) {
   return SQLDescribeCol(stmt, n, col->name, sizeof(col->name),
                         &col->name_length, &col->type, &col->size, &col->digits,

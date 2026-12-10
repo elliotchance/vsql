@@ -147,29 +147,41 @@ typedef uint32_t utest_uint32_t;
 #if defined(_WINDOWS_) || defined(_WINDOWS_H)
 typedef LARGE_INTEGER utest_large_integer;
 #else
-// use old QueryPerformanceCounter definitions (not sure is this needed in some
-// edge cases or not) on Win7 with VS2015 these extern declaration cause "second
-// C linkage of overloaded function not allowed" error
+// QueryPerformanceCounter and QueryPerformanceFrequency are declared here so
+// that windows.h isn't needed. They take a pointer to union _LARGE_INTEGER, the
+// same as in windows.h, so that windows.h can still be included after utest.h
+// (otherwise they're declared twice with different types, which is an error,
+// and "second C linkage of overloaded function not allowed" in C++). Only
+// QuadPart is used. (windows.h also has an anonymous struct, which isn't C99,
+// so a union of utest's own is used and cast to it.)
+#if defined(__clang__)
+#if __has_warning("-Wreserved-identifier")
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wreserved-identifier"
+#endif
+#endif
+union _LARGE_INTEGER;
+UTEST_C_FUNC __declspec(dllimport) int __stdcall QueryPerformanceCounter(
+    union _LARGE_INTEGER *);
+UTEST_C_FUNC __declspec(dllimport) int __stdcall QueryPerformanceFrequency(
+    union _LARGE_INTEGER *);
+#if defined(__clang__)
+#if __has_warning("-Wreserved-identifier")
+#pragma clang diagnostic pop
+#endif
+#endif
+
 typedef union {
-  struct {
-    unsigned long LowPart;
-    long HighPart;
-  } DUMMYSTRUCTNAME;
   struct {
     unsigned long LowPart;
     long HighPart;
   } u;
   utest_int64_t QuadPart;
 } utest_large_integer;
-
-UTEST_C_FUNC __declspec(dllimport) int __stdcall QueryPerformanceCounter(
-    utest_large_integer *);
-UTEST_C_FUNC __declspec(dllimport) int __stdcall QueryPerformanceFrequency(
-    utest_large_integer *);
+#endif
 
 #if defined(__MINGW64__) || defined(__MINGW32__)
 #pragma GCC diagnostic pop
-#endif
 #endif
 
 #elif defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) ||    \
@@ -294,8 +306,8 @@ UTEST_C_FUNC __declspec(dllimport) int __stdcall QueryPerformanceFrequency(
   static void __cdecl f(void);                                                 \
   UTEST_INITIALIZER_BEGIN_DISABLE_WARNINGS                                     \
   __pragma(comment(linker, "/include:" UTEST_SYMBOL_PREFIX #f "_"))            \
-      UTEST_C_FUNC                                                             \
-      __declspec(allocate(".CRT$XCU")) void(__cdecl * f##_)(void) = f;         \
+      UTEST_C_FUNC __declspec(allocate(".CRT$XCU")) void(__cdecl *             \
+                                                         f##_)(void) = f;      \
   UTEST_INITIALIZER_END_DISABLE_WARNINGS                                       \
   static void __cdecl f(void)
 #else
@@ -381,8 +393,8 @@ static UTEST_INLINE utest_int64_t utest_ns(void) {
 #if defined(_MSC_VER) || defined(__MINGW64__) || defined(__MINGW32__)
   utest_large_integer counter;
   utest_large_integer frequency;
-  QueryPerformanceCounter(&counter);
-  QueryPerformanceFrequency(&frequency);
+  QueryPerformanceCounter(UTEST_PTR_CAST(union _LARGE_INTEGER *, &counter));
+  QueryPerformanceFrequency(UTEST_PTR_CAST(union _LARGE_INTEGER *, &frequency));
   return utest_mul_div(counter.QuadPart, 1000000000, frequency.QuadPart);
 #elif defined(__linux__) && defined(__STRICT_ANSI__)
   return utest_mul_div(clock(), 1000000000, CLOCKS_PER_SEC);
@@ -460,7 +472,7 @@ UTEST_EXTERN struct utest_state_s utest_state;
 #endif
 #if defined(_MSC_VER)
 UTEST_C_FUNC __declspec(noinline) int utest_printf_msvc(const char *format,
-                                                       ...);
+                                                        ...);
 #define UTEST_PRINTF(...) ((void)utest_printf_msvc(__VA_ARGS__))
 #else
 #define UTEST_PRINTF(...)                                                      \
@@ -788,23 +800,23 @@ static UTEST_INLINE void utest_type_printer_pointer(const void *value) {
 }
 
 #define utest_type_printer(val)                                                \
-  _Generic((val),                                                              \
-      _Bool: utest_type_printer_bool,                                          \
-      char: utest_type_printer_char,                                           \
-      signed char: utest_type_printer_signed_char,                             \
-      unsigned char: utest_type_printer_unsigned_char,                         \
-      short: utest_type_printer_short,                                         \
-      unsigned short: utest_type_printer_unsigned_short,                       \
-      int: utest_type_printer_int,                                             \
-      long: utest_type_printer_long,                                           \
-      long long: utest_type_printer_long_long,                                 \
-      unsigned: utest_type_printer_unsigned,                                   \
-      unsigned long: utest_type_printer_unsigned_long,                         \
-      unsigned long long: utest_type_printer_unsigned_long_long,               \
-      float: utest_type_printer_float,                                         \
-      double: utest_type_printer_double,                                       \
-      long double: utest_type_printer_long_double,                             \
-      default: utest_type_printer_pointer)((val))
+  _Generic((val), _Bool                                                        \
+           : utest_type_printer_bool, char                                     \
+           : utest_type_printer_char, signed char                              \
+           : utest_type_printer_signed_char, unsigned char                     \
+           : utest_type_printer_unsigned_char, short                           \
+           : utest_type_printer_short, unsigned short                          \
+           : utest_type_printer_unsigned_short, int                            \
+           : utest_type_printer_int, long                                      \
+           : utest_type_printer_long, long long                                \
+           : utest_type_printer_long_long, unsigned                            \
+           : utest_type_printer_unsigned, unsigned long                        \
+           : utest_type_printer_unsigned_long, unsigned long long              \
+           : utest_type_printer_unsigned_long_long, float                      \
+           : utest_type_printer_float, double                                  \
+           : utest_type_printer_double, long double                            \
+           : utest_type_printer_long_double, default                           \
+           : utest_type_printer_pointer)((val))
 #else
 /*
    we don't have the ability to print the values we got, so we create a macro
@@ -813,31 +825,49 @@ static UTEST_INLINE void utest_type_printer_pointer(const void *value) {
 #define utest_type_printer(...) UTEST_PRINTF("undef")
 #endif
 
+/*
+   The utest_result of a setup or teardown is marked unused, since one that
+   doesn't fail the test doesn't use it, so clang's -Wused-but-marked-unused is
+   ignored where it is used (in the macros that check and skip).
+*/
+#if defined(__clang__)
+#define UTEST_SURPRESS_USED_BUT_MARKED_UNUSED                                  \
+  _Pragma("clang diagnostic ignored \"-Wused-but-marked-unused\"")
+#else
+#define UTEST_SURPRESS_USED_BUT_MARKED_UNUSED
+#endif
+
 #if defined(__clang__)
 #if __has_warning("-Wunsafe-buffer-usage-in-libc-call")
 #if defined(_MSC_VER)
 #define UTEST_SURPRESS_WARNING_BEGIN                                           \
-  __pragma(warning(push)) __pragma(warning(disable : 4127))                    \
-      __pragma(warning(disable : 4571)) __pragma(warning(disable : 4130))      \
-          _Pragma("clang diagnostic push")                                     \
-              _Pragma("clang diagnostic ignored \"-Wunsafe-buffer-usage-in-libc-call\"")
+  __pragma(warning(push)) __pragma(warning(disable : 4127)) __pragma(          \
+      warning(disable : 4571)) __pragma(warning(disable : 4130))               \
+      _Pragma("clang diagnostic push") _Pragma(                                \
+          "clang diagnostic ignored \"-Wunsafe-buffer-usage-in-libc-call\"")   \
+          UTEST_SURPRESS_USED_BUT_MARKED_UNUSED
 #define UTEST_SURPRESS_WARNING_END                                             \
   _Pragma("clang diagnostic pop") __pragma(warning(pop))
 #else
 #define UTEST_SURPRESS_WARNING_BEGIN                                           \
-  _Pragma("clang diagnostic push")                                             \
-      _Pragma("clang diagnostic ignored \"-Wunsafe-buffer-usage-in-libc-call\"")
+  _Pragma("clang diagnostic push") _Pragma(                                    \
+      "clang diagnostic ignored \"-Wunsafe-buffer-usage-in-libc-call\"")       \
+      UTEST_SURPRESS_USED_BUT_MARKED_UNUSED
 #define UTEST_SURPRESS_WARNING_END _Pragma("clang diagnostic pop")
 #endif
 #else
 #if defined(_MSC_VER)
 #define UTEST_SURPRESS_WARNING_BEGIN                                           \
   __pragma(warning(push)) __pragma(warning(disable : 4127))                    \
-      __pragma(warning(disable : 4571)) __pragma(warning(disable : 4130))
-#define UTEST_SURPRESS_WARNING_END __pragma(warning(pop))
+      __pragma(warning(disable : 4571)) __pragma(warning(disable : 4130))      \
+          _Pragma("clang diagnostic push")                                     \
+              UTEST_SURPRESS_USED_BUT_MARKED_UNUSED
+#define UTEST_SURPRESS_WARNING_END                                             \
+  _Pragma("clang diagnostic pop") __pragma(warning(pop))
 #else
-#define UTEST_SURPRESS_WARNING_BEGIN
-#define UTEST_SURPRESS_WARNING_END
+#define UTEST_SURPRESS_WARNING_BEGIN                                           \
+  _Pragma("clang diagnostic push") UTEST_SURPRESS_USED_BUT_MARKED_UNUSED
+#define UTEST_SURPRESS_WARNING_END _Pragma("clang diagnostic pop")
 #endif
 #endif
 #elif defined(_MSC_VER)
@@ -900,20 +930,22 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
 #endif
 
 #define UTEST_SKIP(msg)                                                        \
-  do {                                                                         \
+  UTEST_SURPRESS_WARNING_BEGIN do {                                            \
     UTEST_PRINTF("   Skipped : '%s'\n", (msg));                                \
     *utest_result = UTEST_TEST_SKIPPED;                                        \
     return;                                                                    \
-  } while (0)
+  }                                                                            \
+  while (0)                                                                    \
+  UTEST_SURPRESS_WARNING_END
 
 #if defined(__clang__)
-#define UTEST_SUPPRESS_SIGN_COMPARE_BEGIN                                     \
-  _Pragma("clang diagnostic push")                                            \
+#define UTEST_SUPPRESS_SIGN_COMPARE_BEGIN                                      \
+  _Pragma("clang diagnostic push")                                             \
       _Pragma("clang diagnostic ignored \"-Wsign-compare\"")
 #define UTEST_SUPPRESS_SIGN_COMPARE_END _Pragma("clang diagnostic pop")
 #elif defined(__GNUC__) && !defined(__TINYC__)
-#define UTEST_SUPPRESS_SIGN_COMPARE_BEGIN                                     \
-  _Pragma("GCC diagnostic push")                                              \
+#define UTEST_SUPPRESS_SIGN_COMPARE_BEGIN                                      \
+  _Pragma("GCC diagnostic push")                                               \
       _Pragma("GCC diagnostic ignored \"-Wsign-compare\"")
 #define UTEST_SUPPRESS_SIGN_COMPARE_END _Pragma("GCC diagnostic pop")
 #else
@@ -930,9 +962,9 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
                 _Pragma("clang diagnostic ignored \"-Wfloat-equal\"")          \
                     UTEST_AUTO(x) xEval = (x);                                 \
     UTEST_AUTO(y) yEval = (y);                                                 \
-    UTEST_SUPPRESS_SIGN_COMPARE_BEGIN                                         \
+    UTEST_SUPPRESS_SIGN_COMPARE_BEGIN                                          \
     if (!((xEval)cond(yEval))) {                                               \
-      UTEST_SUPPRESS_SIGN_COMPARE_END                                         \
+      UTEST_SUPPRESS_SIGN_COMPARE_END                                          \
       const char *const xAsString = #x;                                        \
       const char *const yAsString = #y;                                        \
       _Pragma("clang diagnostic pop")                                          \
@@ -961,9 +993,9 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
   UTEST_SURPRESS_WARNING_BEGIN do {                                            \
     UTEST_AUTO(x) xEval = (x);                                                 \
     UTEST_AUTO(y) yEval = (y);                                                 \
-    UTEST_SUPPRESS_SIGN_COMPARE_BEGIN                                         \
+    UTEST_SUPPRESS_SIGN_COMPARE_BEGIN                                          \
     if (!((xEval)cond(yEval))) {                                               \
-      UTEST_SUPPRESS_SIGN_COMPARE_END                                         \
+      UTEST_SUPPRESS_SIGN_COMPARE_END                                          \
       const char *const xAsString = #x;                                        \
       const char *const yAsString = #y;                                        \
       UTEST_PRINTF("%s:%i: Failure\n", __FILE__, __LINE__);                    \
@@ -1125,6 +1157,28 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
 #define ASSERT_MEMEQ(x, y, s) UTEST_MEMEQ(x, y, s, "", 1)
 #define ASSERT_MEMEQ_MSG(x, y, s, msg) UTEST_MEMEQ(x, y, s, msg, 1)
 
+/*
+   utest_print_string prints up to length characters of a string in quotes, or
+   NULL (without quotes) for a null pointer, which printf's %s can't be given.
+*/
+static UTEST_INLINE void utest_print_string(const char *str, size_t length) {
+  UTEST_SURPRESS_WARNING_BEGIN
+  if (UTEST_NULL == str) {
+    UTEST_PRINTF("NULL");
+  } else {
+    UTEST_PRINTF("\"%.*s\"", UTEST_CAST(int, length), str);
+  }
+  UTEST_SURPRESS_WARNING_END
+}
+
+/* utest_string_length is the length of a string, or 0 for a null pointer. */
+static UTEST_INLINE size_t utest_string_length(const char *str) {
+  UTEST_SURPRESS_WARNING_BEGIN
+  const size_t length = UTEST_NULL == str ? 0 : strlen(str);
+  UTEST_SURPRESS_WARNING_END
+  return length;
+}
+
 #define UTEST_STREQ(x, y, msg, is_assert)                                      \
   UTEST_SURPRESS_WARNING_BEGIN do {                                            \
     const char *xEval = (x);                                                   \
@@ -1132,8 +1186,12 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
     if (UTEST_NULL == xEval || UTEST_NULL == yEval ||                          \
         0 != strcmp(xEval, yEval)) {                                           \
       UTEST_PRINTF("%s:%i: Failure\n", __FILE__, __LINE__);                    \
-      UTEST_PRINTF("  Expected : \"%s\"\n", xEval);                            \
-      UTEST_PRINTF("    Actual : \"%s\"\n", yEval);                            \
+      UTEST_PRINTF("  Expected : (%s) == (%s)\n", #x, #y);                     \
+      UTEST_PRINTF("    Actual : ");                                           \
+      utest_print_string(xEval, utest_string_length(xEval));                   \
+      UTEST_PRINTF(" vs ");                                                    \
+      utest_print_string(yEval, utest_string_length(yEval));                   \
+      UTEST_PRINTF("\n");                                                      \
       if (strlen(msg) > 0) {                                                   \
         UTEST_PRINTF("   Message : %s\n", msg);                                \
       }                                                                        \
@@ -1158,8 +1216,12 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
     if (UTEST_NULL == xEval || UTEST_NULL == yEval ||                          \
         0 == strcmp(xEval, yEval)) {                                           \
       UTEST_PRINTF("%s:%i: Failure\n", __FILE__, __LINE__);                    \
-      UTEST_PRINTF("  Expected : \"%s\"\n", xEval);                            \
-      UTEST_PRINTF("    Actual : \"%s\"\n", yEval);                            \
+      UTEST_PRINTF("  Expected : (%s) != (%s)\n", #x, #y);                     \
+      UTEST_PRINTF("    Actual : ");                                           \
+      utest_print_string(xEval, utest_string_length(xEval));                   \
+      UTEST_PRINTF(" vs ");                                                    \
+      utest_print_string(yEval, utest_string_length(yEval));                   \
+      UTEST_PRINTF("\n");                                                      \
       if (strlen(msg) > 0) {                                                   \
         UTEST_PRINTF("   Message : %s\n", msg);                                \
       }                                                                        \
@@ -1185,8 +1247,13 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
     if (UTEST_NULL == xEval || UTEST_NULL == yEval ||                          \
         0 != UTEST_STRNCMP(xEval, yEval, nEval)) {                             \
       UTEST_PRINTF("%s:%i: Failure\n", __FILE__, __LINE__);                    \
-      UTEST_PRINTF("  Expected : \"%.*s\"\n", UTEST_CAST(int, nEval), xEval);  \
-      UTEST_PRINTF("    Actual : \"%.*s\"\n", UTEST_CAST(int, nEval), yEval);  \
+      UTEST_PRINTF("  Expected : (%s) == (%s) (first %s characters)\n", #x,    \
+                   #y, #n);                                                    \
+      UTEST_PRINTF("    Actual : ");                                           \
+      utest_print_string(xEval, nEval);                                        \
+      UTEST_PRINTF(" vs ");                                                    \
+      utest_print_string(yEval, nEval);                                        \
+      UTEST_PRINTF("\n");                                                      \
       if (strlen(msg) > 0) {                                                   \
         UTEST_PRINTF("   Message : %s\n", msg);                                \
       }                                                                        \
@@ -1212,8 +1279,13 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
     if (UTEST_NULL == xEval || UTEST_NULL == yEval ||                          \
         0 == UTEST_STRNCMP(xEval, yEval, nEval)) {                             \
       UTEST_PRINTF("%s:%i: Failure\n", __FILE__, __LINE__);                    \
-      UTEST_PRINTF("  Expected : \"%.*s\"\n", UTEST_CAST(int, nEval), xEval);  \
-      UTEST_PRINTF("    Actual : \"%.*s\"\n", UTEST_CAST(int, nEval), yEval);  \
+      UTEST_PRINTF("  Expected : (%s) != (%s) (first %s characters)\n", #x,    \
+                   #y, #n);                                                    \
+      UTEST_PRINTF("    Actual : ");                                           \
+      utest_print_string(xEval, nEval);                                        \
+      UTEST_PRINTF(" vs ");                                                    \
+      utest_print_string(yEval, nEval);                                        \
+      UTEST_PRINTF("\n");                                                      \
       if (strlen(msg) > 0) {                                                   \
         UTEST_PRINTF("   Message : %s\n", msg);                                \
       }                                                                        \
@@ -1368,8 +1440,8 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
 #if defined(__clang__)
 #if __has_warning("-Wunsafe-buffer-usage-in-libc-call")
 #define UTEST_SURPRESS_UNSAFE_BUFFER_USAGE                                     \
-  _Pragma("clang diagnostic ignored \"-Wunsafe-buffer-usage\"")                \
-      _Pragma("clang diagnostic ignored \"-Wunsafe-buffer-usage-in-libc-call\"")
+  _Pragma("clang diagnostic ignored \"-Wunsafe-buffer-usage\"") _Pragma(       \
+      "clang diagnostic ignored \"-Wunsafe-buffer-usage-in-libc-call\"")
 #elif __has_warning("-Wunsafe-buffer-usage")
 #define UTEST_SURPRESS_UNSAFE_BUFFER_USAGE                                     \
   _Pragma("clang diagnostic ignored \"-Wunsafe-buffer-usage\"")
@@ -1386,8 +1458,8 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
 
 #define UTEST_SURPRESS_COMPILER_WARNINGS_BEGIN                                 \
   _Pragma("clang diagnostic push")                                             \
-      UTEST_SURPRESS_UNSAFE_BUFFER_USAGE                                       \
-          UTEST_SURPRESS_GLOBAL_CONSTRUCTORS
+      UTEST_SURPRESS_UNSAFE_BUFFER_USAGE UTEST_SURPRESS_GLOBAL_CONSTRUCTORS    \
+          UTEST_SURPRESS_USED_BUT_MARKED_UNUSED
 #define UTEST_SURPRESS_COMPILER_WARNINGS_END _Pragma("clang diagnostic pop")
 #elif defined(__GNUC__) && __GNUC__ >= 8 && defined(__cplusplus)
 #define UTEST_SURPRESS_COMPILER_WARNINGS_BEGIN                                 \
@@ -1443,12 +1515,12 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
   void utest_run_##SET##_##NAME(int *utest_result)
 
 #define UTEST_F_SETUP(FIXTURE)                                                 \
-  static void utest_f_setup_##FIXTURE(int *utest_result,                       \
-                                      struct FIXTURE *utest_fixture)
+  UTEST_UNUSED static void utest_f_setup_##FIXTURE(                            \
+      UTEST_UNUSED int *utest_result, struct FIXTURE *utest_fixture)
 
 #define UTEST_F_TEARDOWN(FIXTURE)                                              \
-  static void utest_f_teardown_##FIXTURE(int *utest_result,                    \
-                                         struct FIXTURE *utest_fixture)
+  UTEST_UNUSED static void utest_f_teardown_##FIXTURE(                         \
+      UTEST_UNUSED int *utest_result, struct FIXTURE *utest_fixture)
 
 #define UTEST_F(FIXTURE, NAME)                                                 \
   UTEST_SURPRESS_WARNINGS_BEGIN                                                \
@@ -1500,12 +1572,14 @@ utest_strncpy_gcc(char *const dst, const char *const src, const size_t size) {
                                     struct FIXTURE *utest_fixture)
 
 #define UTEST_I_SETUP(FIXTURE)                                                 \
-  static void utest_i_setup_##FIXTURE(                                         \
-      int *utest_result, struct FIXTURE *utest_fixture, size_t utest_index)
+  UTEST_UNUSED static void utest_i_setup_##FIXTURE(                            \
+      UTEST_UNUSED int *utest_result, struct FIXTURE *utest_fixture,           \
+      size_t utest_index)
 
 #define UTEST_I_TEARDOWN(FIXTURE)                                              \
-  static void utest_i_teardown_##FIXTURE(                                      \
-      int *utest_result, struct FIXTURE *utest_fixture, size_t utest_index)
+  UTEST_UNUSED static void utest_i_teardown_##FIXTURE(                         \
+      UTEST_UNUSED int *utest_result, struct FIXTURE *utest_fixture,           \
+      size_t utest_index)
 
 #define UTEST_I(FIXTURE, NAME, INDEX)                                          \
   UTEST_SURPRESS_WARNINGS_BEGIN                                                \
@@ -2048,4 +2122,3 @@ cleanup:
 #endif
 
 #endif /* SHEREDOM_UTEST_H_INCLUDED */
-

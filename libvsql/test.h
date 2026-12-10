@@ -12,9 +12,6 @@
  *   db   An environment, a connection to a new in-memory database and a
  *        statement.
  *   row  The same as db, with the row from ROW_SQL fetched.
- *
- * utest.h makes each fixture's setup and teardown static, so they are defined
- * here (in every test file) and call the shared implementations.
  */
 
 #ifndef LIBVSQL_TEST_H
@@ -25,11 +22,7 @@
 
 #include "libvsql.h"
 
-/* utest.h is not pedantic C99 on Windows (it uses an unnamed struct). */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wpedantic"
 #include "utest.h"
-#pragma GCC diagnostic pop
 
 /* INTEGER_VALUE and SMALLINT_VALUE pass a value by reference, such as the Value
  * of SQLSetStmtAttr. HANDLE_VALUE passes a descriptor handle the same way. */
@@ -98,12 +91,17 @@ struct env {
   SQLHDBC dbc;
 };
 
-void env_setup(int *utest_result, struct env *utest_fixture);
-UTEST_UNUSED UTEST_F_SETUP(env) { env_setup(utest_result, utest_fixture); }
+UTEST_F_SETUP(env) {
+  ASSERT_EQ(
+      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env),
+      SQL_SUCCESS);
+  ASSERT_EQ(
+      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc),
+      SQL_SUCCESS);
+}
 
-void env_teardown(int *utest_result, struct env *utest_fixture);
-UTEST_UNUSED UTEST_F_TEARDOWN(env) {
-  env_teardown(utest_result, utest_fixture);
+UTEST_F_TEARDOWN(env) {
+  free_handles(utest_fixture->env, utest_fixture->dbc, SQL_NULL_HANDLE);
 }
 
 struct db {
@@ -112,11 +110,22 @@ struct db {
   SQLHSTMT stmt;
 };
 
-void db_setup(int *utest_result, struct db *utest_fixture);
-UTEST_UNUSED UTEST_F_SETUP(db) { db_setup(utest_result, utest_fixture); }
+UTEST_F_SETUP(db) {
+  ASSERT_EQ(
+      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env),
+      SQL_SUCCESS);
+  ASSERT_EQ(
+      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc),
+      SQL_SUCCESS);
+  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
+  ASSERT_EQ(
+      SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &utest_fixture->stmt),
+      SQL_SUCCESS);
+}
 
-void db_teardown(int *utest_result, struct db *utest_fixture);
-UTEST_UNUSED UTEST_F_TEARDOWN(db) { db_teardown(utest_result, utest_fixture); }
+UTEST_F_TEARDOWN(db) {
+  free_handles(utest_fixture->env, utest_fixture->dbc, utest_fixture->stmt);
+}
 
 /* The columns of ROW_SQL. */
 #define COL_NULL 1    /* INT, NULL */
@@ -136,12 +145,23 @@ struct row {
   SQLHSTMT stmt;
 };
 
-void row_setup(int *utest_result, struct row *utest_fixture);
-UTEST_UNUSED UTEST_F_SETUP(row) { row_setup(utest_result, utest_fixture); }
+UTEST_F_SETUP(row) {
+  ASSERT_EQ(
+      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env),
+      SQL_SUCCESS);
+  ASSERT_EQ(
+      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc),
+      SQL_SUCCESS);
+  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
+  ASSERT_EQ(
+      SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &utest_fixture->stmt),
+      SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt, ROW_SQL), SQL_SUCCESS);
+  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
+}
 
-void row_teardown(int *utest_result, struct row *utest_fixture);
-UTEST_UNUSED UTEST_F_TEARDOWN(row) {
-  row_teardown(utest_result, utest_fixture);
+UTEST_F_TEARDOWN(row) {
+  free_handles(utest_fixture->env, utest_fixture->dbc, utest_fixture->stmt);
 }
 
 /* column is what SQLDescribeCol returns for a column, see describe. */

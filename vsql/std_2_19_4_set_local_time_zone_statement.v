@@ -25,8 +25,9 @@ fn (stmt SetLocalTimeZoneStatement) execute(mut conn Connection, params map[stri
 	}
 
 	mut c := Compiler{
-		conn:   conn
-		params: params
+		conn:      conn
+		params:    params
+		statement: 'SET TIME ZONE'
 	}
 	mut compiled := expr.compile(mut c)!
 	c.set_type(mut compiled, hour_to_minute_type)

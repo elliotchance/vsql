@@ -49,8 +49,9 @@ fn (mut p Parser) sort_specification_list() ![]SortSpecification {
 }
 
 // sort_specification is a <sort specification>. A <null ordering> is flagged
-// with T611. If is_sort_key is false, it is in a <within group specification>.
-// Then its value is not a sort key, so it is not flagged as a sort key.
+// with T611. If is_sort_key is false, it is in a <within group specification>
+// or a <window order clause>. Then its value is not a sort key of a query, so
+// it is not flagged as one.
 //
 // ISO/IEC 9075-2:2023, 10.10, <sort specification list>, Conformance Rules, 1
 fn (mut p Parser) sort_specification(is_sort_key bool) !SortSpecification {

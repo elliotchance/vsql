@@ -3012,6 +3012,19 @@ also ``0`` after all other statements, such as DDL, a query (also a query that
 calls ``ROW_COUNT()``), or a statement that fails.'
 	},
 	FunctionDoc{
+		name:              'ROW_NUMBER'
+		category:          'Window'
+		short_description: 'Number of the row in its window partition'
+		long_description:  "The number of the row in its window partition, from 1, in the order of the
+window's ``ORDER BY``. Without an ``ORDER BY``, the numbers are in the order
+that vsql reads the rows. This is also true for rows that are equal for the
+``ORDER BY``. Thus, the same query can give them different numbers.
+
+The result is an ``INTEGER``. It can only be in the select list or the
+``ORDER BY`` of a query. The window cannot contain another window function, a
+subquery or a column of an outer query (all ``42601`` errors)."
+	},
+	FunctionDoc{
 		name:              'RPAD'
 		category:          'String'
 		short_description: 'Pad the end of a string'

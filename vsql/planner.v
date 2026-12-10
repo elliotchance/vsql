@@ -897,7 +897,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			// keeps the warnings and recursive_reads from that time.
 			if filter {
 				if pushed, all_pushed := pushed_down_query(from_clause.body, subplan,
-					body, table, params, mut conn)
+					body, table, true, params, mut conn)
 				{
 					warnings := conn.warnings.clone()
 					warning_count := conn.warning_count
@@ -2300,7 +2300,13 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 // remove duplicate rows or limit the rows. The result is none when there are
 // no parts to add. The second result is true when it added all of the parts
 // of the WHERE clause of body.
-fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecification, table Table, params map[string]Value, mut conn Connection) ?(QueryExpression, bool) {
+//
+// same_names is true when a table name has the same table in query as in
+// body. Only then can a part have a subquery (see is_pushed_down_subquery).
+// It is false for a view in a different schema, because the query of a view
+// uses the schema of the view. It is also false when query has a WITH clause,
+// because a name of a WITH query can then be a different table in query.
+fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecification, table Table, same_names bool, params map[string]Value, mut conn Connection) ?(QueryExpression, bool) {
 	where := body.table_expression.where_clause or { return none }
 	spec := if query.body is QuerySpecification { query.body } else { return none }
 	if query.fetch != none || query.offset != none || spec.without_from || spec.distinct
@@ -2327,7 +2333,9 @@ fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecificatio
 	mut factors := []BooleanTest{}
 	all_factors := and_factors(where)
 	for factor in all_factors {
-		if pushed := pushed_down_factor(factor, exprs, table, params, mut conn) {
+		if pushed := pushed_down_factor(factor, exprs, table, same_names
+			&& query.with_list.len == 0, params, mut conn)
+		{
 			factors << pushed
 		}
 	}
@@ -2378,15 +2386,16 @@ fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecificatio
 // reads a view or a derived table) for the query of the view or derived table
 // (see pushed_down_query). The factor must compare a column of table with a
 // value, such as "id = 3", "3 < id", "id BETWEEN 1 AND 5", "id IN (1, 2)",
-// "name LIKE '%a%'", "name SIMILAR TO 'a%'" or "name IS NULL". The select list
-// item of the column (in exprs) must be a column reference. The factor then
-// uses that column reference instead.
+// "name LIKE '%a%'", "name SIMILAR TO 'a%'" or "name IS NULL". It can also be
+// "id IN (SELECT ...)" when subquery is true (see is_pushed_down_subquery).
+// The select list item of the column (in exprs) must be a column reference.
+// The factor then uses that column reference instead.
 //
 // The value must have the same value for each row. It can have only literals,
 // parameters and operations on them (see BoundExpr.constant). Thus, it has the
 // same value in the query of a view, which resolves names in the schema of the
 // view.
-fn pushed_down_factor(factor BooleanTest, exprs []DerivedColumn, table Table, params map[string]Value, mut conn Connection) ?BooleanTest {
+fn pushed_down_factor(factor BooleanTest, exprs []DerivedColumn, table Table, subquery bool, params map[string]Value, mut conn Connection) ?BooleanTest {
 	if factor.value != none || factor.inverse {
 		return none
 	}
@@ -2448,14 +2457,17 @@ fn pushed_down_factor(factor BooleanTest, exprs []DerivedColumn, table Table, pa
 			}
 		}
 		InPredicate {
-			if predicate.subquery == none {
-				if expr := pushed_down_column(predicate.expr, exprs, table, params, conn) {
-					if predicate.values.all(is_pushed_down_value(it, params, mut conn)) {
-						return new_boolean_test(&BooleanPrimary(Predicate(InPredicate{
-							...predicate
-							expr: expr
-						})), false, none, false)
-					}
+			if expr := pushed_down_column(predicate.expr, exprs, table, params, conn) {
+				pushed := if in_subquery := predicate.subquery {
+					subquery && is_pushed_down_subquery(in_subquery, params, mut conn)
+				} else {
+					predicate.values.all(is_pushed_down_value(it, params, mut conn))
+				}
+				if pushed {
+					return new_boolean_test(&BooleanPrimary(Predicate(InPredicate{
+						...predicate
+						expr: expr
+					})), false, none, false)
 				}
 			}
 		}
@@ -2540,6 +2552,40 @@ fn is_pushed_down_value(side RowValueConstructorPredicand, params map[string]Val
 	value := side.compile(mut c) or { return false }
 
 	return !value.contains_agg && (value.constant || value.parameter != '')
+}
+
+// is_pushed_down_subquery is true when the subquery of an IN has the same rows
+// for each row. It also has them in the query of a view or derived table. It
+// must have no outer reference (see Subquery.plan), so it compiles without the
+// scopes of the queries that contain it. Its names then refer to the same
+// columns in the query of the view or derived table. Compiling the subquery
+// must not change the connection.
+fn is_pushed_down_subquery(subquery Subquery, params map[string]Value, mut conn Connection) bool {
+	subquery_scopes := conn.subquery_scopes
+	subquery_tables := conn.subquery_tables.clone()
+	warnings := conn.warnings.clone()
+	warning_count := conn.warning_count
+	collected_subquery := conn.collected_subquery
+	conn.subquery_scopes = []
+	defer {
+		conn.subquery_scopes = subquery_scopes
+		conn.subquery_tables = subquery_tables
+		conn.warnings = warnings
+		conn.warning_count = warning_count
+		conn.collected_subquery = collected_subquery
+	}
+
+	mut c := Compiler{
+		conn:   conn
+		params: params
+		tables: {
+			'': &Table{}
+		}
+		clause: .where_clause
+	}
+	plan := subquery.plan_column(mut c) or { return false }
+
+	return plan.query != unsafe { nil } && !plan.contains_agg
 }
 
 // is_pushed_down_pattern is true when the pattern of a LIKE or SIMILAR TO, and

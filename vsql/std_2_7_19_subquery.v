@@ -170,9 +170,10 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 		return sqlstate_42601('a subquery cannot be used in a window function')
 	}
 
-	// The columns that a subquery without an outer reference (it does not
-	// vary) collects are not columns of the queries that contain it. They are
-	// in uncorrelated_columns (see used_columns).
+	// The columns of the tables of the subquery that it collects are not
+	// columns of the queries that contain it. They are in subquery_columns
+	// (see used_columns). Its outer references are columns of a query that
+	// contains it (see collect_column), so that query reads them.
 	collect_columns := c.conn.collect_columns
 	collected_columns := c.conn.collected_columns.clone()
 
@@ -209,13 +210,9 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 		}
 	}
 	if collect_columns {
-		if varies {
-			c.conn.collected_subquery = true
-		} else {
-			for id, _ in c.conn.collected_columns {
-				if id !in collected_columns {
-					c.conn.uncorrelated_columns[id] = true
-				}
+		for id, _ in c.conn.collected_columns {
+			if id !in collected_columns && id !in c.conn.outer_columns {
+				c.conn.subquery_columns[id] = true
 			}
 		}
 	}

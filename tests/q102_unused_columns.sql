@@ -222,14 +222,14 @@ SELECT id FROM v0 WHERE id IN (SELECT t_id FROM u);
 -- msg: SET OPTIMIZATIONS 1
 -- error 22012: division by zero
 
--- # Q102-01 isn't used when the query has a subquery with an outer reference,
--- # because vsql knows the columns that it uses only when it runs.
+-- # Q102-01 is also used when the query has a subquery with an outer
+-- # reference. The subquery uses only its outer references (V.ID).
 SELECT id FROM v WHERE EXISTS (SELECT * FROM u WHERE u.t_id = v.id);
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Calculate ID, Z from step 1 OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: Q102-01
 -- STEP: 3 DESCRIPTION: Use the rows of step 2 as V OPTIMIZATIONS: NULL
 -- STEP: 4 DESCRIPTION: Keep the rows of step 3 where EXISTS (SELECT * FROM U WHERE U.T_ID = V.ID) OPTIMIZATIONS: Q103-02
 -- STEP: 5 DESCRIPTION: Calculate ID from step 4 OPTIMIZATIONS: NULL

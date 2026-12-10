@@ -676,9 +676,10 @@ fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
 //
 // - If a page becomes empty, pack_leaves removes it from the B-tree (see
 //   free_path). Then a search finds its keys in the page before it.
-// - If not, pack_leaves changes the pointer to the page in the parent to its
-//   new first key (the lower bound of the keys in the page). This is not the
-//   first pointer of the parent, so the pages above it do not change.
+// - If not, pack_leaves changes the pointer to the page in the parent to the
+//   shortest key after the keys that moved (see separator_key). It is the
+//   lower bound of the keys in the page. This is not the first pointer of the
+//   parent, so the pages above it do not change.
 //
 // pack_leaves does not pack pages of different parents together.
 //
@@ -763,8 +764,8 @@ fn (mut p Btree) pack_leaves(start []u8, end []u8, max_pages int, owner string, 
 			if moved > 0 {
 				p.store_page(left_number, left)!
 				mut parent_page := p.pager.fetch_page(parent_path.last())!
-				if p.replace_pointer(parent_path, mut parent_page, parent[i].key, new_page_object(right[moved].key,
-					0, 0, parent[i].value))! {
+				if p.replace_pointer(parent_path, mut parent_page, parent[i].key, new_page_object(separator_key(right[moved - 1].key,
+					right[moved].key), 0, 0, parent[i].value))! {
 					// The parent split (the new key is longer), so the
 					// pointers changed. pack_leaves continues from this page.
 					split = true

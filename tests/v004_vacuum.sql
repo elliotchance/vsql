@@ -109,11 +109,11 @@ VACUUM;
 -- 1: msg: DELETE 60
 -- 1: msg: INSERT 1
 -- 1: msg: UPDATE 4
--- 2: msg: VACUUM 145 0
+-- 2: msg: VACUUM 144 0
 -- 1: msg: ROLLBACK
 -- 1: COL1: 63 COL2: 70
 -- 1: X: a
--- 2: msg: VACUUM 146 1
+-- 2: msg: VACUUM 145 1
 
 /* extensions V004-01 */
 EXPLAIN VACUUM;

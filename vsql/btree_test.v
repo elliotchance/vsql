@@ -132,6 +132,9 @@ fn validate(mut p Pager) !int {
 	return total_objects
 }
 
+// validate_page validates the page and the pages under it. It returns the
+// smallest and largest keys of the leaf pages under it, and the number of
+// objects in them (see validate).
 fn validate_page(mut p Pager, page_number int) !([]u8, []u8, int) {
 	page := p.fetch_page(page_number)!
 	objects := page.objects()
@@ -145,29 +148,41 @@ fn validate_page(mut p Pager, page_number int) !([]u8, []u8, int) {
 	}
 
 	// For a non-leaf page, make sure that the child pages are valid, and agree
-	// with the pointers.
+	// with the pointers. The key of a pointer is a lower bound of the keys
+	// under it, and more than the keys under the pointer before it (see
+	// separator_key).
 	if page.kind == kind_not_leaf {
-		for object in objects {
+		mut smallest := []u8{}
+		mut largest := []u8{}
+		for i, object in objects {
 			mut buf := new_bytes(object.value)
 			object_value := buf.read_i32()
-			smallest, _, new_objects := validate_page(mut p, object_value)!
+			child_smallest, child_largest, new_objects := validate_page(mut p, object_value)!
 			total_objects += new_objects
 
-			// The test of the child page already examined its min and max. But
-			// its min must also be equal to the key of the pointer.
-			if compare_bytes(smallest, object.key) != 0 {
-				panic('${object.key.bytestr()} in page ${page_number} points to ${object_value}, but child page has head ${smallest.bytestr()}')
+			if compare_bytes(object.key, child_smallest) > 0 {
+				panic('${object.key.bytestr()} in page ${page_number} points to ${object_value}, but child page has smaller key ${child_smallest.bytestr()}')
 			}
-		}
-	} else {
-		for obj in objects {
-			// Ignore the blob objects and fragment objects.
-			if obj.key[0] == `B` || obj.key[0] == `F` {
-				continue
+			if i > 0 && compare_bytes(largest, object.key) >= 0 {
+				panic('${object.key.bytestr()} in page ${page_number} is not more than ${largest.bytestr()} before it')
 			}
 
-			total_objects++
+			if i == 0 {
+				smallest = child_smallest.clone()
+			}
+			largest = child_largest.clone()
 		}
+
+		return smallest, largest, total_objects
+	}
+
+	for obj in objects {
+		// Ignore the blob objects and fragment objects.
+		if obj.key[0] == `B` || obj.key[0] == `F` {
+			continue
+		}
+
+		total_objects++
 	}
 
 	return objects[0].key.clone(), objects[objects.len - 1].key.clone(), total_objects
@@ -462,4 +477,14 @@ fn test_btree_third_version_in_full_page() ! {
 		return
 	}
 	assert false, 'a third version was added'
+}
+
+fn test_separator_key() {
+	assert separator_key('apple'.bytes(), 'mango'.bytes()) == 'm'.bytes()
+	assert separator_key('mango'.bytes(), 'mangos'.bytes()) == 'mangos'.bytes()
+	assert separator_key('mango'.bytes(), 'mangosteen'.bytes()) == 'mangos'.bytes()
+	assert separator_key('/music/a/1.mp3'.bytes(), '/music/b/2.mp3'.bytes()) == '/music/b'.bytes()
+
+	// Two versions of one key can be on different pages.
+	assert separator_key('kiwi'.bytes(), 'kiwi'.bytes()) == 'kiwi'.bytes()
 }

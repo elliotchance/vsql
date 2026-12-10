@@ -93,8 +93,8 @@ These are the other differences:
     - ``CAST('abc' AS INTEGER)`` is a ``22018`` error.
 
   * - There are window functions (``OVER``).
-    - There are no window functions. For many of them, a subquery for each
-      row gives the same result (see `Window Functions`_).
+    - ``ROW_NUMBER`` is the only window function. For many of the others, a
+      subquery for each row gives the same result (see `Window Functions`_).
 
 For date and time arithmetic, add or subtract an ``INTERVAL``, such as
 ``DATE '2024-03-15' + INTERVAL '1' DAY`` (see `DATE_ADD`_). ``EXTRACT`` gets
@@ -5207,8 +5207,9 @@ Returns the fraction of the rows that sort before or with the current row.
   -- NAME: Date CD: 0.75e0
   -- NAME: Cherry CD: 1e0
 
-vsql has no window functions, so a subquery counts the rows for each row.
-``CUME_DIST(value) WITHIN GROUP (ORDER BY expr)`` gives it for one value.
+vsql has no ``CUME_DIST`` window function, so a subquery counts the rows for
+each row. ``CUME_DIST(value) WITHIN GROUP (ORDER BY expr)`` gives it for one
+value.
 
 DENSE_RANK
 ^^^^^^^^^^
@@ -5392,18 +5393,16 @@ Numbers the rows in an order, from 1.
 .. code-block:: sql
 
   -- ROW_NUMBER() OVER (ORDER BY expr)
-  SELECT (SELECT COUNT(*) FROM /*table*/ AS t2 WHERE t2./*expr*/ < t./*expr*/) + 1 FROM /*table*/ AS t;
+  SELECT ROW_NUMBER() OVER (ORDER BY /*expr*/) FROM /*table*/;
   -- SELECT name, ROW_NUMBER() OVER (ORDER BY price) AS rn FROM products ORDER BY price
-  SELECT name, (SELECT COUNT(*) FROM products AS p2 WHERE p2.price < p.price) + 1 AS rn
-  FROM products AS p ORDER BY price;
+  SELECT name, ROW_NUMBER() OVER (ORDER BY price) AS rn FROM products ORDER BY price;
   -- NAME: Banana RN: 1
   -- NAME: Apple RN: 2
   -- NAME: Date RN: 3
   -- NAME: Cherry RN: 4
 
-This is the same as `RANK`_, so it only numbers the rows one by one when
-the values are all different. Add more columns to the ``WHERE`` to break the
-ties.
+``PARTITION BY`` can only have columns. There is no ``WINDOW`` clause, so the
+window cannot have a name.
 
 Performance Schema Functions
 ----------------------------

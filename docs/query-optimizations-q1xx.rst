@@ -213,10 +213,12 @@ query does not use.
 1. The view or derived table is the only table in the ``FROM`` clause (not a
    join). It can be the query of a ``WITH`` only when the statement reads its
    name one time. All of the reads of a ``WITH`` query have the same result.
-2. After the view, the query has only a ``WHERE`` clause, the select list, an
-   ``ORDER BY`` and a ``FETCH FIRST``. A column that none of them refer to
-   isn't used. They can have a subquery only if it has no outer reference,
-   such as ``id IN (SELECT t_id FROM u)``.
+2. After the view, the query has only a ``WHERE`` clause, a ``GROUP BY`` and
+   ``HAVING`` clause, window functions, the select list, an ``ORDER BY`` and a
+   ``FETCH FIRST``. A column that none of them refer to isn't used. The
+   ``PARTITION BY`` and ``ORDER BY`` of a window function are used, even when
+   the query doesn't use its result. They can have a subquery only if it has no
+   outer reference, such as ``id IN (SELECT t_id FROM u)``.
 3. The query of the view ends with a select list, and has no ``DISTINCT``,
    ``GROUP BY`` or aggregate function, because a different column can make
    different rows. A set operation (such as ``UNION``) doesn't end with a

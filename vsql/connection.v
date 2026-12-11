@@ -1099,6 +1099,15 @@ fn (mut conn Connection) finish_write(success bool) ! {
 		catalog.unlock_write()
 	}
 
+	// A statement that committed but could not write its replication spool
+	// still succeeded, so it is a warning, not an error (see
+	// Storage.finish_commit).
+	for mut catalog in catalogs {
+		if replication_err := catalog.storage.take_replication_error() {
+			conn.add_warning(replication_err)
+		}
+	}
+
 	if err := first_err {
 		return err
 	}
@@ -2133,6 +2142,12 @@ pub mut:
 	// Optimizations" page of the docs. It is empty by default, so all of them
 	// are on.
 	disabled_optimizations string
+	// replication_spool copies each committed statement to the replication
+	// spool of the database file, for replicas (see docs/replication.rst). A
+	// replica that is behind applies the records, because the write-ahead log
+	// does not keep every change. It is off by default, because it writes the
+	// spool at each commit.
+	replication_spool bool
 }
 
 // default_connection_options returns the sensible defaults that open() uses,

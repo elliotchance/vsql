@@ -251,6 +251,12 @@ fn decode_replication_record(data []u8) ?(ReplicationRecord, int) {
 	}, 4 + length
 }
 
+// replication_path returns the name of the replication spool of the database
+// file at path (see docs/replication.rst).
+fn replication_path(path string) string {
+	return '${path}.replication'
+}
+
 // A ReplicationSpool is the file of replication records of a primary (see
 // docs/replication.rst). It is append-only while replicas read it, and a
 // replica reads it from the offset that it stored.

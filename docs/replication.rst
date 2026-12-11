@@ -127,6 +127,13 @@ the records before the position of the slowest replica, so the spool does not
 grow without bound. A replica that is gone for too long has to be copied
 again, which the primary reports.
 
+The spool is a copy, not the commit itself: a statement is committed when the
+log has it, so a primary that cannot write a record still succeeds, and the
+connection reports a warning instead. A replica must not skip the gap: the
+position of the next record does not continue the position that it applied
+(the salt, the tail and the checksum of the log), so it reports the gap and
+stops.
+
 Applying a batch
 ----------------
 

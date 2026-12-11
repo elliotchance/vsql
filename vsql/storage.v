@@ -174,6 +174,10 @@ mut:
 	// wal_prepared is the current statement after vsql added it to the
 	// write-ahead log, but before it commits (see prepare_commit).
 	wal_prepared ?WalPrepared
+	// replication_error is the error from the last write to the replication
+	// spool. The statement is committed, so the error does not fail it, but
+	// the connection reports it as a warning (see finish_write).
+	replication_error ?IError
 	// snapshot_isolation is true while a REPEATABLE READ transaction is active.
 	// The transaction sees transaction_snapshot (see take_snapshot).
 	snapshot_isolation   bool
@@ -508,6 +512,34 @@ fn (mut f Storage) finish_commit(path string) ! {
 	f.io_ns += prepared.io_ns
 	f.log.finished(prepared)
 
+	// A replica applies the same pages in the same order, so vsql copies the
+	// statement to the spool after the log has it (see docs/replication.rst).
+	// The statement is committed now, so a spool that cannot be written must
+	// not fail it (see wal_finish). But the loss must not be silent either:
+	// the connection reports the error as a warning, and a replica detects
+	// the gap because the position of the next record does not continue the
+	// position of the last one that it applied (the salt, the tail and the
+	// checksum).
+	if f.catalog.options.replication_spool {
+		spool := ReplicationSpool{
+			path: replication_path(path)
+		}
+		record := ReplicationRecord{
+			position: ReplicationPosition{
+				salt:     prepared.salt
+				tail:     prepared.tail + prepared.size
+				checksum: prepared.checksum
+			}
+			batch:    ReplicationBatch{
+				page_size:    prepared.page_size
+				pages:        prepared.pages
+				header_bytes: prepared.header_bytes
+				total_pages:  prepared.total_pages
+			}
+		}
+		spool.append(encode_replication_record(record)) or { f.replication_error = err }
+	}
+
 	// The pages are in the file now, so the cache also has them. The end of the
 	// log is now after this statement (see open).
 	if f.transaction_state == .active && prepared.pages.len > 0 {
@@ -517,6 +549,16 @@ fn (mut f Storage) finish_commit(path string) ! {
 	f.pager_wal = WalPosition{prepared.salt, prepared.tail + prepared.size}
 	f.deferred = false
 	f.deferral.release()
+}
+
+// take_replication_error returns the error from the last write to the
+// replication spool, and forgets it, so the connection reports it one time as
+// a warning (see finish_commit).
+fn (mut f Storage) take_replication_error() ?IError {
+	err := f.replication_error
+	f.replication_error = none
+
+	return err
 }
 
 // discard_statement discards the changes of the current statement, because it

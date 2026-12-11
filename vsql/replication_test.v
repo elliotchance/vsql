@@ -283,3 +283,147 @@ fn test_replication_spool_missing() ! {
 	assert spool.read_from(0)!.len == 0
 	spool.truncate(1000)!
 }
+
+// replication_record_frame_size returns the length that the statement of
+// record added to the write-ahead log: one frame for each page, and one frame
+// for the commit.
+fn replication_record_frame_size(record ReplicationRecord) int {
+	mut size := wal_frame_header_size + record.batch.header_bytes.len
+	for _, page in record.batch.pages {
+		size += wal_frame_header_size + page.len
+	}
+
+	return size
+}
+
+// replication_record_checksums returns the checksum of the log after the
+// pages of record (which the record has as its position), and after its commit
+// frame (where the next record starts), when the log is at checksum before it.
+// It writes the same frames as wal_prepare: the pages in page number order,
+// and the commit frame.
+fn replication_record_checksums(record ReplicationRecord, checksum u32) (u32, u32) {
+	mut page_numbers := record.batch.pages.keys()
+	page_numbers.sort()
+
+	mut next := checksum
+	for page_number in page_numbers {
+		_, frame_checksum := wal_frame(wal_frame_page, page_number, record.batch.pages[page_number],
+			next)
+		next = frame_checksum
+	}
+	_, commit_checksum := wal_frame(wal_frame_commit, record.batch.total_pages,
+		record.batch.header_bytes, next)
+
+	return next, commit_checksum
+}
+
+fn test_replication_spool_at_commit() ! {
+	path := os.join_path(os.vtmp_dir(), 'vsql_replication_spool_commit_${os.getpid()}.vsql')
+	defer {
+		os.rm(path) or {}
+		os.rm('${path}.wal') or {}
+		os.rm(replication_path(path)) or {}
+		os.rm('${path}.session') or {}
+		os.rm('${path}.lock') or {}
+	}
+
+	mut db := open_database(path, ConnectionOptions{
+		...default_connection_options()
+		replication_spool: true
+	})!
+	db.query('CREATE TABLE t (x INT)')!
+	db.query('INSERT INTO t (x) VALUES (1)')!
+	db.query('INSERT INTO t (x) VALUES (2)')!
+	db.query('UPDATE t SET x = x + 10')!
+	db.close()
+
+	spool := ReplicationSpool{
+		path: replication_path(path)
+	}
+	data := spool.read_from(0)!
+	assert data.len > 0
+
+	// Each record continues the log from the one before it: the first one
+	// starts after the log header, and each one adds its frames to the tail
+	// and to the checksum.
+	mut offset := 0
+	mut salt := u32(0)
+	mut checksum := u32(0)
+	mut tail := wal_header_size
+	mut records := 0
+	mut last := ReplicationRecord{}
+	for offset < data.len {
+		record, used := decode_replication_record(data[offset..]) or {
+			assert false, 'cannot decode the record at ${offset}'
+			return
+		}
+		offset += used
+		if records == 0 {
+			salt = record.position.salt
+			checksum = salt
+		} else {
+			assert record.position.salt == salt
+		}
+		before_commit, after_commit := replication_record_checksums(record, checksum)
+		assert record.position.checksum == before_commit
+		checksum = after_commit
+		tail += replication_record_frame_size(record)
+		assert record.position.tail == tail
+		last = record
+		records++
+	}
+	assert offset == data.len
+	assert records > 0
+
+	// The last record is the state of the database after the last statement,
+	// so it is the same as the file.
+	file := os.read_bytes(path)!
+	assert last.batch.page_size == 4096
+	assert last.batch.header_bytes == file[..header_size]
+	assert last.batch.total_pages == (file.len - header_size) / last.batch.page_size
+	for page_number, page in last.batch.pages {
+		start := header_size + page_number * last.batch.page_size
+		assert page == file[start..start + page.len]
+	}
+}
+
+fn test_replication_spool_off() ! {
+	path := os.join_path(os.vtmp_dir(), 'vsql_replication_spool_off_${os.getpid()}.vsql')
+	defer {
+		os.rm(path) or {}
+		os.rm('${path}.wal') or {}
+		os.rm(replication_path(path)) or {}
+		os.rm('${path}.session') or {}
+		os.rm('${path}.lock') or {}
+	}
+
+	mut db := open(path)!
+	db.query('CREATE TABLE t (x INT)')!
+	db.query('INSERT INTO t (x) VALUES (1)')!
+	db.close()
+
+	assert !os.exists(replication_path(path))
+}
+
+fn test_replication_spool_error() ! {
+	path := os.join_path(os.vtmp_dir(), 'vsql_replication_spool_error_${os.getpid()}.vsql')
+	spool_path := replication_path(path)
+	defer {
+		os.rmdir_all(spool_path) or {}
+		os.rm(path) or {}
+		os.rm('${path}.wal') or {}
+		os.rm('${path}.session') or {}
+		os.rm('${path}.lock') or {}
+	}
+
+	// The spool is a directory, so it cannot be written. The statement is
+	// committed, so it must succeed, but the connection reports it.
+	os.mkdir_all(spool_path)!
+	mut db := open_database(path, ConnectionOptions{
+		...default_connection_options()
+		replication_spool: true
+	})!
+	db.query('CREATE TABLE t (x INT)')!
+	assert db.warnings.len > 0
+	db.close()
+}

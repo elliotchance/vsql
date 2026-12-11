@@ -792,6 +792,34 @@ fn test_row_data_merged() {
 	assert a.value('Y').int_value() == 2
 }
 
+// The rows of a RowMerger share their keys while the keys of the rows that it
+// merges stay the same.
+fn test_row_merger() {
+	a := new_row_data_from_map({
+		'T.X': new_integer_value(1)
+	})
+	b := new_row_data_from_map({
+		'U.Y': new_integer_value(2)
+	})
+	c := new_row_data_from_map({
+		'U.Y': new_integer_value(3)
+	})
+	mut m := RowMerger{}
+	first := m.merge(a, b)
+	second := m.merge(a, c)
+	assert first.keys == ['T.X', 'U.Y']
+	assert first.values.map(it.int_value()) == [i64(1), 2]
+	assert second.values.map(it.int_value()) == [i64(1), 3]
+	assert unsafe { first.keys.data == second.keys.data }
+
+	d := new_row_data_from_map({
+		'V.Z': new_integer_value(4)
+	})
+	third := m.merge(a, d)
+	assert third.keys == ['T.X', 'V.Z']
+	assert first.keys == ['T.X', 'U.Y']
+}
+
 // A row has only the columns that the table had when vsql wrote it, so the
 // columns after them are NULL.
 fn test_row_with_fewer_columns() ! {

@@ -2028,6 +2028,9 @@ mut:
 	// Plan.leave_out_unused_columns). vsql does not calculate it, and its
 	// value is NULL. It is empty if the query uses all of the expressions.
 	unused []bool
+	// kept are the compiled expressions that the next execute uses (see
+	// compiled_can_be_kept). It is empty until then.
+	kept []BoundExpr
 }
 
 fn (o &ExprOperation) step_stats() &StepStats {
@@ -2152,7 +2155,7 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 		}
 	}
 
-	return ExprOperation{conn, params, exprs, columns, tables, StepStats{}, []}
+	return ExprOperation{conn, params, exprs, columns, tables, StepStats{}, [], []}
 }
 
 // column_not_null is true if a column reference in the select list refers to
@@ -2262,8 +2265,10 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 	}
 	mut new_rows := []Row{cap: rows.len}
 	// vsql compiles each expression for the first row, and then keeps it for
-	// the rows after it.
-	mut compiled := []BoundExpr{cap: o.exprs.len}
+	// the rows after it. A kept plan can also keep it for the next time that
+	// it runs (see kept). vsql replaces compiled with a new array, and never
+	// changes the array of kept.
+	mut compiled := unsafe { o.kept }
 
 	// All of the rows have the same keys. An expression with the same id as an
 	// expression before it replaces its value (slots is the position of each
@@ -2299,8 +2304,13 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 		o.conn.check_canceled()!
 		o.conn.begin_row()
 		if compiled.len == 0 {
+			warnings := o.conn.warning_count
+			compiled = []BoundExpr{cap: used.len}
 			for i in used {
 				compiled << o.exprs[i].expr.compile(mut c)!
+			}
+			if c.compiled_can_be_kept(warnings) {
+				o.kept = compiled
 			}
 		}
 		mut values := nulls.clone()

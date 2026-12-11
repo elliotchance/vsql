@@ -93,8 +93,9 @@ fn view_definition(c &CatalogConnection, table Table) !Value {
 // INFORMATION_SCHEMA). It is not a table that a different view reads for the
 // query. A column is a column of one of those tables that the query references,
 // also with *. A routine is a function that create_function registered (see
-// vsql_routines) that the query invokes. The views of the INFORMATION_SCHEMA do
-// not use the things that these views describe.
+// vsql_routines), or an SQL function (see SqlFunction), that the query
+// invokes. The views of the INFORMATION_SCHEMA do not use the things that
+// these views describe.
 //
 // The standard has only the views of the schemas that the current user owns.
 // There are no owners (#732), so these views have all of the views. A
@@ -140,8 +141,8 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 				usage := t.conn.view_usage_of(c.catalog_name, view) or { continue }
 				for routine in usage.routines {
 					t.next_values(view_usage_row(c.catalog_name, view, [
-						vsql_schema_name,
-						routine,
+						routine.schema_name,
+						routine.entity_name,
 					]))
 				}
 			}
@@ -203,8 +204,9 @@ mut:
 	// columns are the columns of the tables that the query references. The
 	// sub_entity_name is the name of the column.
 	columns []Identifier
-	// routines are the specific names of the routines of the VSQL schema.
-	routines []string
+	// routines are the routines that the query invokes. The schema_name is the
+	// schema of the routine, and the entity_name is its specific name.
+	routines []Identifier
 	// correlations are the tables that a table with a correlation name (such
 	// as "t AS x (a, b)") reads, by the id of the correlation name. Thus, the
 	// columns of the correlation name are the columns of the table.
@@ -262,10 +264,14 @@ fn (mut u ViewUsage) add_column(table_name Identifier, column_name string) {
 	}
 }
 
-fn (mut u ViewUsage) add_routine(specific_name string) {
-	if specific_name !in u.routines {
-		u.routines << specific_name
-		u.routines.sort()
+fn (mut u ViewUsage) add_routine(schema_name string, specific_name string) {
+	routine := Identifier{
+		schema_name: schema_name
+		entity_name: specific_name
+	}
+	if !u.routines.any(it.storage_id() == routine.storage_id()) {
+		u.routines << routine
+		u.routines.sort_with_compare(compare_view_usage)
 	}
 }
 

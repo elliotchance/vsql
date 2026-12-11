@@ -1,0 +1,330 @@
+module vsql
+
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>
+//
+// This file contains the SQL functions: the functions that CREATE FUNCTION
+// creates with a RETURN as their body (see new_sql_function). The file has
+// each function, so it is a part of the schema like a view. vsql reads a
+// function when a statement calls it (see find_sql_function), and compiles its
+// body into the statement (see SqlFunction.compile).
+//
+// The body resolves its names in the schema of the function, when vsql
+// creates the function and when a statement calls it. Thus, a function means
+// the same thing for all current schemas.
+//
+// The concepts are in:
+//
+// ISO/IEC 9075-1:2023, 4.12, Routines
+// ISO/IEC 9075-2:2023, 4.35, SQL-invoked routines
+
+// sql_function_file_format_version is the Write Version of a file that has an
+// SQL function. An older version of vsql ignores the functions, so it could
+// drop a schema and keep its functions.
+const sql_function_file_format_version = u16(9)
+
+// An SqlFunction is a function that CREATE FUNCTION created with a RETURN as
+// its body. The file has it as a CREATE FUNCTION (see bytes).
+struct SqlFunction {
+	// name has the schema. It has the catalog only after vsql reads the
+	// function from the file (see find_sql_function).
+	name                 Identifier
+	parameters           []SqlParameterDeclaration
+	return_type          Type
+	called_on_null_input bool
+	// body is the <return value> of the RETURN, as it was written.
+	body string
+	tid  u64
+}
+
+// bytes is the SQL of the function, which the file has. It is always CONTAINS
+// SQL, because that is the only SQL-data access that a function with RETURN
+// can have (see new_sql_function).
+fn (f SqlFunction) bytes() []u8 {
+	parameters := f.parameters.map('${delimit_identifier(it.name)} ${it.typ}').join(', ')
+	null_call := if f.called_on_null_input { '' } else { ' RETURNS NULL ON NULL INPUT' }
+
+	return 'CREATE FUNCTION ${f.name.storage_sql()}(${parameters}) RETURNS ${f.return_type} CONTAINS SQL${null_call} RETURN ${escape_definition_strings(f.body)}'.bytes()
+}
+
+// new_sql_function_from_bytes reads a Function Object, which is only ever a
+// CREATE FUNCTION with a RETURN.
+fn new_sql_function_from_bytes(data []u8, tid u64, catalog_name string) !SqlFunction {
+	stmt := parse_definition(data)! as SchemaFunction
+	body := stmt.return_statement or {
+		return error('a Function Object must be a CREATE FUNCTION with a RETURN')
+	}
+
+	return SqlFunction{
+		name:                 Identifier{
+			catalog_name: catalog_name
+			schema_name:  stmt.name.schema_name
+			entity_name:  stmt.name.entity_name
+		}
+		parameters:           stmt.parameters
+		return_type:          stmt.return_type
+		called_on_null_input: stmt.called_on_null_input
+		body:                 body.text
+		tid:                  tid
+	}
+}
+
+// specific_name is the specific name of the function. It is
+// implementation-dependent, but it must be unique in the schema. It is the
+// name and the number of the overload, like a routine of the VSQL schema (see
+// vsql_routines). vsql does not support overloading, so the number is always
+// 1.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.s and 9.u
+fn (f SqlFunction) specific_name() string {
+	return '${f.name.entity_name}_1'
+}
+
+// func is the function that a call finds (see find_function_in). vsql does not
+// call its func, because it evaluates the body (see eval_routine).
+fn (f SqlFunction) func() Func {
+	return Func{
+		name:                 f.name.entity_name
+		arg_types:            f.parameters.map(it.typ)
+		func:                 fn (_ FunctionContext, _ []Value) !Value {
+			return error('an SQL function has no V function')
+		}
+		return_type:          f.return_type
+		called_on_null_input: f.called_on_null_input
+		arg_names:            f.parameters.map(it.name)
+	}
+}
+
+// parameter_table is a table with the name of the function, which has a column
+// for each parameter. The body is compiled with this table in scope. Thus, the
+// body can use a parameter by its name, or with the name of the function as
+// its qualifier. The values of a call are a row of this table (see
+// parameter_row).
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 17 and 18
+fn (f SqlFunction) parameter_table() Table {
+	return Table{
+		name:    f.name
+		columns: f.parameters.map(Column{
+			name: Identifier{
+				catalog_name:    f.name.catalog_name
+				schema_name:     f.name.schema_name
+				entity_name:     f.name.entity_name
+				sub_entity_name: it.name
+			}
+			typ:  it.typ
+		})
+	}
+}
+
+// parameter_row is the row of parameter_table that has the arguments of a
+// call. Each argument already has the type of its parameter.
+fn (f SqlFunction) parameter_row(args []Value) Row {
+	mut data := map[string]Value{}
+	for i, param in f.parameters {
+		data[Identifier{
+			...f.name
+			sub_entity_name: param.name
+		}.id()] = args[i]
+	}
+
+	return new_row(data)
+}
+
+// return_statement is the RETURN of the function.
+fn (f SqlFunction) return_statement() !ReturnStatement {
+	stmt := parse_definition(f.bytes())! as SchemaFunction
+
+	return stmt.return_statement or { error('function ${f.name} has no RETURN') }
+}
+
+// compile compiles the body of the function, for CREATE FUNCTION and for each
+// call. The name of the function must have its catalog. The body cannot have:
+//
+// - A subquery, because the function is CONTAINS SQL (see new_sql_function).
+// - A parameter (see SchemaFunction.create).
+// - An aggregate function, because the body has no group of rows.
+// - A NEXT VALUE FOR. vsql does not support it in a function yet.
+//
+// A NULL has the type of the result. vsql assigns the value of the body to the
+// result (see eval_routine). Thus, the type of the body must be assignable to
+// the type of the result.
+//
+// The body does not use what the statement that calls it uses:
+//
+// - The columns of the parameter table are not columns of the query (see
+//   Connection.collect_columns).
+// - The routines that the body calls are not routines that a view uses (see
+//   ViewUsage).
+//
+// usage gets the routines that the body calls, unless it is nil.
+//
+// ISO/IEC 9075-2:2023, 16.2, <return statement>, Syntax Rules, 2 and 4
+fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &ViewUsage) !BoundExpr {
+	function := SqlFunction{
+		...f
+		name: Identifier{
+			...f.name
+			catalog_name: catalog_name
+		}
+	}
+	body := function.return_statement()!
+	table := function.parameter_table()
+
+	scope := conn.enter_view(function.name)
+	conn.next_value_not_allowed = 'a function'
+	view_usage := conn.view_usage
+	conn.view_usage = usage
+	collect_columns := conn.collect_columns
+	conn.collect_columns = false
+	defer {
+		conn.leave_view(scope)
+		conn.view_usage = view_usage
+		conn.collect_columns = collect_columns
+	}
+
+	mut c := Compiler{
+		conn:      conn
+		params:    map[string]Value{}
+		tables:    {
+			table.name.id(): &Table{
+				...table
+			}
+		}
+		context:   table.name
+		clause:    .routine_body
+		null_type: function.return_type
+	}
+	compiled := if value := body.value {
+		value.compile(mut c)!
+	} else {
+		NullSpecification{}.compile(mut c)!
+	}
+	check_no_aggregate(compiled.contains_agg, 'a function')!
+
+	// ISO/IEC 9075-2:2023, 9.2, Store assignment, Syntax Rules, 3
+	check_assignable(compiled.typ, function.return_type) or {
+		return sqlstate_42804('in RETURN of ${function.name}', function.return_type.str(),
+			compiled.typ.str())
+	}
+
+	return compiled
+}
+
+fn sql_function_object_key(name Identifier) []u8 {
+	return 'U${name.storage_id()}'.bytes()
+}
+
+// find_sql_function returns the function with the name (and true), or false if
+// the schema of the name does not have one.
+fn (f &Storage) find_sql_function(name Identifier) !(SqlFunction, bool) {
+	key := sql_function_object_key(name)
+	for object in f.read_visible_objects(key, key)! {
+		function := new_sql_function_from_bytes(object.value, object.tid, name.catalog_name)!
+		return function, true
+	}
+
+	return SqlFunction{}, false
+}
+
+// all_sql_functions returns the functions of the catalog, ordered by schema and
+// name.
+fn (f &Storage) all_sql_functions(catalog_name string) ![]SqlFunction {
+	mut functions := []SqlFunction{}
+	for object in f.read_visible_objects('U'.bytes(), 'V'.bytes())! {
+		functions << new_sql_function_from_bytes(object.value, object.tid, catalog_name)!
+	}
+	functions.sort_with_compare(fn (a &SqlFunction, b &SqlFunction) int {
+		if a.name.schema_name != b.name.schema_name {
+			return a.name.schema_name.compare(b.name.schema_name)
+		}
+		return a.name.entity_name.compare(b.name.entity_name)
+	})
+
+	return functions
+}
+
+// create_sql_function adds the function to the file.
+fn (mut f Storage) create_sql_function(function SqlFunction) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	// A function that a different active transaction created or dropped is not
+	// visible (see check_concurrent_name).
+	key := sql_function_object_key(function.name)
+	if f.has_concurrent_objects(key, key)! {
+		return sqlstate_40001('avoiding concurrent write on function ${function.name}')
+	}
+
+	if f.header.write_version < sql_function_file_format_version {
+		f.header.write_version = sql_function_file_format_version
+	}
+
+	f.btree.add(new_page_object(key, f.transaction_id, 0, function.bytes()))!
+	f.schema_changed()!
+}
+
+fn (mut f Storage) delete_sql_function(function SqlFunction) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	f.btree.expire(sql_function_object_key(function.name), function.tid, f.transaction_id)!
+	f.schema_changed()!
+}
+
+// find_sql_function_call returns the function in the schema (the current
+// schema when schema_name is empty) that a call with the name and arguments
+// uses. It is none when the schema does not have a function with the name,
+// or when the arguments cannot be cast to its parameters (see function_cost).
+fn (mut conn Connection) find_sql_function_call(schema_name string, func_name string, arg_types []Type) !(SqlFunction, bool) {
+	name := conn.resolve_schema_identifier(Identifier{
+		schema_name: schema_name
+		entity_name: func_name
+	}) or { return SqlFunction{}, false }
+	if name.schema_name in system_schema_names {
+		return SqlFunction{}, false
+	}
+	catalog := conn.catalog_for(name)
+	function, found := catalog.storage.find_sql_function(name)!
+	if !found {
+		return SqlFunction{}, false
+	}
+	function_cost(function.func(), arg_types) or { return SqlFunction{}, false }
+
+	return function, true
+}
+
+// compile_sql_function_call compiles a call of an SQL function. The arguments
+// are already compiled. vsql compiles the body of the function for each call,
+// so the body uses the functions and types that exist now.
+fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Func, function SqlFunction, args []BoundExpr, arg_types []Type) !BoundExpr {
+	if e.distinct || e.filter != none {
+		return sqlstate_42601('${e.function_name} is not an aggregate function')
+	}
+	if !isnil(c.conn.view_usage) {
+		c.conn.view_usage.add_routine(function.name.schema_name, function.specific_name())
+	}
+	c.check_deterministic('non-deterministic function ${e.function_name}')!
+	c.conn.vary_subqueries(0)
+
+	body := function.compile(mut c.conn, function.name.catalog_name, unsafe { nil })!
+
+	return bound_expr('', function.return_type, args, RoutineData{
+		func:         &Func{
+			...found_func
+		}
+		func_name:    e.function_name
+		arg_types:    arg_types
+		is_external:  true
+		return_type:  function.return_type
+		body:         &BoundExpr{
+			...body
+		}
+		sql_function: &SqlFunction{
+			...function
+		}
+	}, eval_routine)
+}

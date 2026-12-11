@@ -497,6 +497,9 @@ fn (mut p Parser) drop_statement() !Stmt {
 		token_index {
 			return p.drop_index_statement()!
 		}
+		token_function {
+			return p.drop_routine_statement()!
+		}
 		else {
 			p.pos++
 			p.peek()

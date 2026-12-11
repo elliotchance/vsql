@@ -13,8 +13,8 @@ pub:
 	// create_public_schema includes CREATE SCHEMA "PUBLIC". dump does
 	// not include it by default, because every catalog already has it.
 	create_public_schema bool
-	// include only includes the objects (sequences, tables, foreign keys and
-	// views) that match one of these "schema.name" patterns. Each part can have
+	// include only includes the objects (sequences, tables, foreign keys,
+	// functions and views) that match one of these "schema.name" patterns. Each part can have
 	// the wildcards of ``string.match_glob``, and case is ignored. Without any
 	// it is the same as ``*.*``.
 	include []string
@@ -145,6 +145,9 @@ struct DumpSchema {
 	// views are by name. They are in the output after everything else (see
 	// view_dump_order).
 	views []View
+	// functions are the SQL functions, by name. They are in the output before
+	// the views (see function_dump_order).
+	functions []SqlFunction
 }
 
 // DumpTable is a table in the output, and the FOREIGN KEYs that are part of its
@@ -216,12 +219,13 @@ fn (s DumpSchema) names() []string {
 		names << table.foreign_keys.map(it.name)
 	}
 	names << s.views.map(it.name.entity_name)
+	names << s.functions.map(it.name.entity_name)
 
 	return names
 }
 
-// dump writes the schemas, sequences, tables, rows, indexes, foreign keys and
-// views of the current catalog as SQL. To load the output into a new database,
+// dump writes the schemas, sequences, tables, rows, indexes, foreign keys,
+// functions and views of the current catalog as SQL. To load the output into a new database,
 // run each statement from split_statements. A pattern of include that does not
 // match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
 pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
@@ -284,7 +288,8 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		views.sort_with_compare(fn (a &View, b &View) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
-		objects << DumpSchema{schema, sequences, tables, indexes, views}
+		functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema.name)
+		objects << DumpSchema{schema, sequences, tables, indexes, views, functions}
 	}
 
 	for pattern in options.include {
@@ -476,11 +481,19 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		write_line(mut w, foreign_key)!
 	}
 
-	// The views come after everything else, because a view can read any table
-	// (and a table cannot read a view).
+	// The functions and then the views come after everything else, because a
+	// view can read any table and call any function (and a table cannot read
+	// a view or call a function).
+	functions := selected_functions(objects, selection, options.data_only)
 	views := if options.data_only { []View{} } else { selected_views(objects, selection) }
-	if views.len > 0 && foreign_keys.len > 0 {
+	if (functions.len > 0 || views.len > 0) && foreign_keys.len > 0 {
 		write_line(mut w, '')!
+	}
+	for function in functions {
+		write_line(mut w, SqlFunction{
+			...function
+			name: options.output_name(function.name)
+		}.bytes().bytestr() + ';')!
 	}
 	for view in views {
 		write_line(mut w, View{
@@ -490,11 +503,33 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	}
 
 	if options.transaction {
-		if foreign_keys.len > 0 || views.len > 0 {
+		if foreign_keys.len > 0 || functions.len > 0 || views.len > 0 {
 			write_line(mut w, '')!
 		}
 		write_line(mut w, 'COMMIT;')!
 	}
+}
+
+// selected_functions are the SQL functions of the output, in the order of
+// function_dump_order. The output has no functions if it has only the data.
+fn selected_functions(objects []DumpSchema, selection DumpFilter, data_only bool) []SqlFunction {
+	if data_only {
+		return []
+	}
+	mut functions := []SqlFunction{}
+	for object in objects {
+		functions << object.functions.filter(selection.selected(object.schema.name, it.name.entity_name))
+	}
+
+	return function_dump_order(functions)
+}
+
+// function_dump_order puts functions in an order where each function comes
+// after the functions that its body calls, the same as view_dump_order.
+fn function_dump_order(functions []SqlFunction) []SqlFunction {
+	order := dump_order_by_names(functions.map(it.name.entity_name), functions.map(it.body))
+
+	return order.map(functions[it])
 }
 
 // selected_views are the views of the output, in the order of view_dump_order.
@@ -508,22 +543,31 @@ fn selected_views(objects []DumpSchema, selection DumpFilter) []View {
 }
 
 // view_dump_order puts views in an order where each view comes after the views
-// that its query reads. Other views keep their order. A view reads another view
-// if its query has a name that is the same as the name of the other view. The
-// name can refer to a different object, but then only the order changes. When
-// each of the remaining views reads another one of them, the first of them is
-// next.
+// that its query reads (see dump_order_by_names).
 fn view_dump_order(views []View) []View {
+	order := dump_order_by_names(views.map(it.name.entity_name), views.map(it.query))
+
+	return order.map(views[it])
+}
+
+// dump_order_by_names returns the positions of objects (each with a name and
+// the SQL of its definition) in an order where each object comes after the
+// objects that it uses. Other objects keep their order. An object uses another
+// object if its SQL has a name that is the same as the name of the other
+// object. The name can refer to a different object, but then only the order
+// changes. When each of the remaining objects uses another one of them, the
+// first of them is next.
+fn dump_order_by_names(object_names []string, texts []string) []int {
 	mut names := [][]string{}
-	for view in views {
-		mut view_names := []string{}
-		// The query was tokenized when the view was created. A name that is a
+	for text in texts {
+		mut text_names := []string{}
+		// The SQL was tokenized when the object was created. A name that is a
 		// non-reserved word (such as T) is the token of that word.
-		for token in tokenize(view.query) or { []Token{} } {
+		for token in tokenize(text) or { []Token{} } {
 			match token.token {
 				token_literal_identifier {
-					name := token.identifier(view.query)
-					view_names << if name.starts_with('"') {
+					name := token.identifier(text)
+					text_names << if name.starts_with('"') {
 						name[1..name.len - 1]
 					} else {
 						name.to_upper()
@@ -531,24 +575,24 @@ fn view_dump_order(views []View) []View {
 				}
 				token_literal_string, token_literal_binary {}
 				else {
-					view_names << token.string_value()
+					text_names << token.string_value()
 				}
 			}
 		}
-		names << view_names
+		names << text_names
 	}
 
-	mut remaining := []int{len: views.len, init: index}
-	mut ordered := []View{}
+	mut remaining := []int{len: object_names.len, init: index}
+	mut ordered := []int{}
 	for remaining.len > 0 {
 		mut next := 0
-		for i, view_index in remaining {
-			if !remaining.any(it != view_index && views[it].name.entity_name in names[view_index]) {
+		for i, object_index in remaining {
+			if !remaining.any(it != object_index && object_names[it] in names[object_index]) {
 				next = i
 				break
 			}
 		}
-		ordered << views[remaining[next]]
+		ordered << remaining[next]
 		remaining.delete(next)
 	}
 

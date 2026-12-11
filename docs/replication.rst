@@ -12,9 +12,8 @@ that changes it. This is like the embedded replicas of libSQL, but it uses the
 write-ahead log of vsql (see :doc:`file-format`).
 
 The first version replicates a database that is not in use: a program opens the
-replica, applies the changes of the primary, and closes it. A later version
-applies the changes while other connections read the replica (see `Online
-replicas`_).
+replica, applies the changes of the primary, and closes it. A replica can also
+apply the changes while other connections read it (see `Online replicas`_).
 
 Why the write-ahead log
 ----------------------
@@ -52,7 +51,8 @@ Each database file ``app.vsql`` has these files for replication:
 
   * - ``app.vsql.session``
     - The lock that a connection holds while it is open (see :doc:`mvcc`).
-      Applying a batch takes it exclusively, so the replica is not in use.
+      Applying a batch offline takes it exclusively, so the replica is not in
+      use. The online apply takes the lock of the database file instead.
 
 Positions
 ---------
@@ -155,15 +155,36 @@ log, so applying it again does nothing.
 Online replicas
 ---------------
 
-Applying while a program reads the replica is a later step. The replica then
-takes the file lock of a statement (a shared lock for readers, an exclusive one
-for the apply), rather than requiring the whole connection to be closed. It
-also must not roll back a transaction of the primary: the header that it
-applies can have active transactions from the primary, which are not
-transactions of this process (see :doc:`mvcc`).
+``apply_replication_batch_online`` applies a batch while other connections read
+the replica. The replica is opened with ``ConnectionOptions.replica``, which
+makes the connection read-only for SQL, and the apply uses its connection:
 
-A replica connection is read-only for SQL, so it never starts its own write
-transaction. That is the only way that a primary is the only writer.
+- The replica connection never starts its own write transaction, so a primary
+  is the only writer. A statement that changes the database fails with
+  ``25006`` (read-only SQL transaction), also in a transaction that asks for
+  ``READ WRITE``.
+
+- The apply takes the mutex of the file and an exclusive lock on the database
+  file for its duration, like a statement. Readers take a shared lock for each
+  statement, so they wait for the apply, and the apply waits for them. It also
+  takes the isolation lock, so a ``SERIALIZABLE`` transaction does not run
+  while the batch commits (see :doc:`mvcc`).
+
+- The apply writes the batch through the write-ahead log, like the offline
+  apply. Then it refreshes the header and the schema in memory of the applying
+  connection. Other connections read the new header (and the schema, if its
+  version changed) at their next statement.
+
+- The header that it applies can have the active transactions of the primary.
+  They are not transactions of this process, and they are not crashed
+  transactions: the apply does not roll them back. A statement on a replica
+  must never open a write connection, because the recovery of a crashed
+  transaction (see :doc:`mvcc`) rolls back every active transaction that is
+  not its own when no other connection has the session lock. The read-only
+  connection prevents that.
+
+A replica file is a copy of its primary, so all of its connections must use
+``ConnectionOptions.replica``.
 
 Server and client
 -----------------

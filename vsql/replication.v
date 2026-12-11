@@ -8,13 +8,15 @@
 //
 // replication_batch reads the committed changes of a database file, and
 // apply_replication_batch applies them to a replica while no connection to it
-// is open. A later step is to sync a replica while the application uses it,
-// with the locks of the file (see isolation.v) and a Connection API.
+// is open. apply_replication_batch_online applies them while other connections
+// read the replica, with the locks of the file (see isolation.v) and a
+// Connection API.
 
 module vsql
 
 import encoding.binary
 import os
+import time
 
 // A ReplicationBatch is the committed changes in the write-ahead log of a
 // database, as read by replication_batch. It is the state of the database after
@@ -93,6 +95,16 @@ fn apply_replication_batch(path string, batch ReplicationBatch) ! {
 
 	// The batch is one statement, so it is added to the log like one (see
 	// wal_prepare).
+	write_replication_batch(mut file, path, mut log, batch)!
+}
+
+// write_replication_batch adds the batch to the write-ahead log of the
+// database file, and commits it, like a statement (see wal_prepare). It
+// returns the statement that it wrote, which has its position in the log.
+//
+// Call it only while the database file has an exclusive lock, and after
+// wal_recover.
+fn write_replication_batch(mut file os.File, path string, mut log WalLog, batch ReplicationBatch) !WalPrepared {
 	mut prepared := WalPrepared{
 		log_path:     log.path
 		page_size:    batch.page_size
@@ -116,6 +128,126 @@ fn apply_replication_batch(path string, batch ReplicationBatch) ! {
 	prepared.sync = true
 	wal_finish(mut file, path, mut prepared)!
 	log.finished(prepared)
+
+	return prepared
+}
+
+// apply_replication_batch_online applies the batch to the current catalog of
+// conn, while other connections read it (see docs/replication.rst).
+//
+// The catalog must be a replica (ConnectionOptions.replica), and conn must not
+// be in an SQL-transaction. The apply takes the locks of a statement for its
+// duration: the mutex of the file, an exclusive lock on the database file (so
+// readers, which take a shared lock, wait), and the isolation lock (so it does
+// not commit while a SERIALIZABLE transaction runs, see isolation.v).
+//
+// The batch is written through the write-ahead log, like
+// apply_replication_batch. Then the apply refreshes the header and the schema
+// in memory of conn. Other connections read them again at their next statement,
+// because the position of the log changed (and the schema version).
+//
+// The header of the batch can have the active transactions of the primary.
+// They are not transactions of this process, and the apply must not roll them
+// back (see docs/replication.rst).
+pub fn apply_replication_batch_online(mut conn Connection, batch ReplicationBatch) ! {
+	mut catalog := conn.catalogs[conn.current_catalog] or {
+		return sqlstate_3d000(conn.current_catalog)
+	}
+	if catalog.path == ':memory:' {
+		return sqlstate_0a000('an online replica must be a database file')
+	}
+	if !catalog.options.replica {
+		return sqlstate_25006('the catalog ${conn.current_catalog} is not a replica')
+	}
+	// The apply changes the file and the header and schema in memory of this
+	// connection. A transaction of the connection can have a header or a
+	// snapshot that the batch changes.
+	if conn.in_transaction() || conn.direct_query_transaction {
+		return sqlstate_25001()
+	}
+
+	// The isolation lock comes before the lock of the file, like a
+	// SERIALIZABLE transaction (see isolation.v). It keeps a SERIALIZABLE
+	// transaction from running while the batch commits.
+	timeout := catalog.options.lock_timeout
+	catalog.storage.isolation.acquire_cancelable(.exclusive, timeout, if timeout > 0 {
+		'timed out after ${timeout} waiting for another connection to finish its transaction'
+	} else {
+		'another connection has a transaction that must finish first'
+	}, catalog.cancel_state)!
+	defer {
+		catalog.storage.isolation.release()
+	}
+
+	catalog.lock_mutex()
+	defer {
+		catalog.options.mutex.unlock()
+	}
+
+	catalog.lock_file(true)!
+	defer {
+		catalog.unlock_file(true)
+	}
+
+	// The log can have a committed statement from a process that stopped
+	// before it copied it into the file. A recovery only copies the log into
+	// the file: it does not roll back a transaction.
+	wal_recover(mut catalog.storage.file, catalog.path, mut catalog.storage.log)!
+
+	header := read_header(mut catalog.storage.file)!
+	if header.page_size != batch.page_size {
+		return sqlstate_58030('the database at ${catalog.path} has a page size of ${header.page_size}, but the batch has ${batch.page_size}')
+	}
+	// The apply reads the header that it writes, to refresh the connection. A
+	// batch that it cannot read must not be written.
+	new_header := new_header_from_bytes(batch.header_bytes) or { return err }
+	if new_header.page_size != header.page_size {
+		return sqlstate_58030('the batch has a header with a page size of ${new_header.page_size}, but the database at ${catalog.path} has ${header.page_size}')
+	}
+
+	prepared := write_replication_batch(mut catalog.storage.file, catalog.path, mut catalog.storage.log,
+		batch)!
+
+	catalog.storage.refresh_after_replication(catalog.catalog_name, WalPosition{
+		salt: prepared.salt
+		tail: prepared.tail + prepared.size
+	})!
+}
+
+// refresh_after_replication replaces the pages and the header in memory after
+// an apply wrote a batch to the file, and loads the schema again if it changed.
+// position is the end of the log after the batch (see WalPosition). The apply
+// holds the exclusive lock of the file.
+fn (mut f Storage) refresh_after_replication(catalog_name string, position WalPosition) ! {
+	start := time.sys_mono_now()
+	mut header := read_header(mut f.file)!
+	f.io_ns += io_ns_since(start)
+
+	schema_changed := header.schema_version != f.header.schema_version || f.header.page_size == 0
+
+	// The batch changed pages in the file, so the cached pages are not valid.
+	// A new pager reads them again. The position of the log says that it is
+	// current, so the next statement does not make another one (see open).
+	f.pager_wal = position
+	f.pager_header = []u8{}
+	f.file_pager = new_file_pager(mut f.file, header.page_size, header.root_page, f.cache_size)!
+	f.file_pager.free = header.free_page
+	f.btree = new_btree(f.file_pager, header.page_size)
+	f.btree.undo = f.undo
+	old_header := f.header
+	f.header = header
+
+	if schema_changed {
+		// A replica is a reader: loading the schema must not change the
+		// header.
+		f.read_only = true
+		f.load_schema(catalog_name) or {
+			// The schema in memory is possibly only part of the new one. The
+			// next statement loads it again, because the header differs.
+			f.header = old_header
+			return err
+		}
+	}
 }
 
 // A ReplicationPosition is where a replica is in the changes of its primary:

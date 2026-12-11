@@ -291,7 +291,9 @@ fn (conn Connection) enduring_characteristics() TransactionCharacteristics {
 // ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.h.ii.1
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 9.c, 13.b and 13.e
 fn (mut conn Connection) initiate_transaction(characteristics TransactionCharacteristics) {
-	conn.read_only = characteristics.read_only
+	// A replica is read only for SQL, also if the statement asks for READ
+	// WRITE (see ConnectionOptions.replica).
+	conn.read_only = characteristics.read_only || conn.is_replica()
 	conn.isolation_level = characteristics.isolation_level
 	conn.condition_area_limit = if characteristics.condition_area_limit > 0 {
 		characteristics.condition_area_limit

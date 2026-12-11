@@ -504,10 +504,11 @@ fn resolve_update_names(stmt UpdateStatementSearched, params map[string]Value, m
 		}
 	}
 	mut c := Compiler{
-		conn:    conn
-		params:  params
-		tables:  tables
-		context: if has_correlation { Identifier{} } else { table.name }
+		conn:      conn
+		params:    params
+		tables:    tables
+		context:   if has_correlation { Identifier{} } else { table.name }
+		statement: 'UPDATE'
 	}
 	for clause in stmt.set {
 		if clause.source is ValueExpression {

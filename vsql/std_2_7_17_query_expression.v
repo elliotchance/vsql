@@ -717,24 +717,29 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 		keys << key
 	}
 
-	// A merge sort is O(n log n) and stable. Thus, rows that are equal for all
-	// of the sort keys (peers) stay in the order that vsql read them. It sorts
-	// the positions of the rows, so it can return the error of a comparison
-	// immediately.
-	mut positions := []int{len: rows.len, init: index}
-	mut buffer := []int{len: rows.len}
+	return sort_positions(o.conn, keys, o.order)!.map(rows[it])
+}
+
+// sort_positions is the positions of keys (the values of the sort keys of each
+// row) in the order of specs. A merge sort is O(n log n) and stable. Thus, rows
+// that are equal for all of the sort keys (peers) stay in the order of keys. It
+// sorts the positions, so it can return the error of a comparison
+// immediately.
+fn sort_positions(conn &Connection, keys [][]Value, specs []SortSpecification) ![]int {
+	mut positions := []int{len: keys.len, init: index}
+	mut buffer := []int{len: keys.len}
 	mut width := 1
-	for width < rows.len {
-		for lo := 0; lo < rows.len - width; lo += 2 * width {
+	for width < keys.len {
+		for lo := 0; lo < keys.len - width; lo += 2 * width {
 			mid := lo + width
-			hi := if mid + width < rows.len { mid + width } else { rows.len }
+			hi := if mid + width < keys.len { mid + width } else { keys.len }
 			mut i := lo
 			mut j := mid
 			mut k := lo
 			for i < mid && j < hi {
 				// The sort takes a row from the right half only if it is
 				// strictly less.
-				if sort_keys_cmp(o.conn, keys[positions[j]], keys[positions[i]], o.order)! < 0 {
+				if sort_keys_cmp(conn, keys[positions[j]], keys[positions[i]], specs)! < 0 {
 					buffer[k] = positions[j]
 					j++
 				} else {
@@ -760,7 +765,7 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 		width *= 2
 	}
 
-	return positions.map(rows[it])
+	return positions
 }
 
 // sort_keys_cmp compares the values of the sort keys of two rows.
@@ -776,7 +781,7 @@ fn sort_keys_cmp(conn &Connection, left []Value, right []Value, specs []SortSpec
 	//   ASC and NULLS LAST for DESC (see new_sort_specification).
 	// - Rows that are equal for all of the sort keys (peers) are in an
 	//   implementation-dependent order. This is the order that vsql read them,
-	//   because the merge sort in OrderOperation.execute is stable.
+	//   because the merge sort in sort_positions is stable.
 	//
 	// ISO/IEC 9075-2:2023, 10.10, <sort specification list>, Syntax Rules, 2 and 3
 	// ISO/IEC 9075-2:2023, 10.10, <sort specification list>, General Rules, 1

@@ -198,9 +198,28 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 	has_aggregate := add_group_by_plan(mut &plan, body.table_expression.group_clause,
 		body.table_expression.having_clause, select_exprs, params, mut conn, tables)!
 
+	// The window functions of the select list are calculated after the WHERE,
+	// GROUP BY and HAVING. A window function that is only in the ORDER BY is
+	// added later (see create_query_expression_plan). For a grouped query,
+	// this is the same as the window functions of a query of the groups (a
+	// grouped, windowed query).
+	//
+	// ISO/IEC 9075-2:2023, 7.15, <window clause>, General Rules, 1.b
+	// ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 12 and 13.a
+	mut windows := Compiler{
+		conn:   conn
+		params: params
+		tables: tables
+	}
+	for e in select_exprs {
+		e.expr.compile(mut windows)!
+	}
+	add_window_plan(mut plan, windows, params, tables)
+
 	// A query that reads a WITH RECURSIVE query in its own query can read it
 	// only one time (it is linearly recursive). It cannot have an aggregate
-	// function in its select list or HAVING. There are no window functions.
+	// function in its select list or HAVING, or a window function in its select
+	// list.
 	//
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ix.5.C,
 	// 3.j.ix.5.C.I, 3.j.ix.5.C.II and 3.j.x
@@ -210,6 +229,9 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 	}
 	if reads > 0 && has_aggregate {
 		return sqlstate_42601('a query that reads a WITH RECURSIVE query in its own query cannot use an aggregate function')
+	}
+	if reads > 0 && windows.windows.len > 0 {
+		return sqlstate_42601('a query that reads a WITH RECURSIVE query in its own query cannot use a window function')
 	}
 
 	if body.distinct {
@@ -1427,6 +1449,18 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 			}
 		}
 
+		// A window function in a sort key that is not also in the select list
+		// is calculated before the sort. Only the ORDER BY of a query
+		// specification can have one.
+		//
+		// ISO/IEC 9075-2:2023, 6.10, <window function>, Syntax Rules, 2.a
+		if c.windows.len > 0 {
+			if stmt.body !is QuerySpecification {
+				return sqlstate_42601('a window function cannot be used in the ORDER BY of a set operation')
+			}
+			add_window_plan(mut plan, c, params, tables)
+		}
+
 		sort_key_names = c.result_columns.clone()
 		for mut operation in plan.operations {
 			if mut operation is GroupOperation {
@@ -2474,7 +2508,8 @@ fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecificatio
 	// GROUP BY) has a GroupOperation.
 	mut exprs := []DerivedColumn{}
 	for operation in subplan.operations {
-		if operation is GroupOperation || operation is SequenceValuesOperation {
+		if operation is GroupOperation || operation is SequenceValuesOperation
+			|| operation is WindowOperation {
 			return none
 		}
 		if operation is ExprOperation {

@@ -307,6 +307,14 @@ most one row, even when the table is empty:
 
   SELECT COUNT(*) FROM products HAVING COUNT(*) = 0;
 
+Window Functions
+----------------
+
+A window function, such as ``ROW_NUMBER() OVER (ORDER BY price)``, calculates
+a value for each row from the other rows, after the ``WHERE``, ``GROUP BY`` and
+``HAVING``. It can be in the ``SELECT`` expressions and the ``ORDER BY``. See
+:doc:`functions-window`.
+
 WITH
 ----
 

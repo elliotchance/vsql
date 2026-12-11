@@ -1,5 +1,5 @@
-// plan_cache.v keeps the plans of queries, so that a query that runs again
-// does not make its plan again.
+// plan_cache.v keeps the plans of queries (and of searched UPDATE and DELETE
+// statements), so that a query that runs again does not make its plan again.
 
 module vsql
 
@@ -86,7 +86,11 @@ fn (mut c Connection) plan_cache_key(p &PreparedStmt, params map[string]Value) s
 		|| !c.optimization_enabled(optimization_kept_plan) {
 		return ''
 	}
-	if p.stmt !is QueryExpression {
+	// The plan of a searched UPDATE or DELETE reads the rows that it changes. A
+	// positioned UPDATE or DELETE (CURRENT OF a cursor) is a different
+	// statement, which does not use the cache.
+	if p.stmt !is QueryExpression && p.stmt !is UpdateStatementSearched
+		&& p.stmt !is DeleteStatementSearched {
 		return ''
 	}
 
@@ -179,11 +183,13 @@ fn (mut c Connection) reset_plan_cache() {
 	c.plan_cache.by_key = map[string]&CachedPlan{}
 }
 
-// cached_plan returns the plan of a query. It is the kept plan, if it is
-// correct for the schema now. If not, vsql makes the plan. It keeps the plan
-// if it runs in a frame of lifetime, and the plan does not depend on the
-// values of the parameters.
-fn (mut conn Connection) cached_plan(stmt QueryExpression, params map[string]Value) !Plan {
+// cached_plan returns the plan of a query, or of the rows that a searched
+// UPDATE or DELETE changes. It is the kept plan, if it is correct for the
+// schema now. If not, vsql makes the plan. It keeps the plan if it runs in a
+// frame of lifetime, and the plan does not depend on the values of the
+// parameters. The caller must set PlanCache.running back to the value that it
+// had before (see kept_plan_scope).
+fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !Plan {
 	key := conn.plan_cache.key
 	if key == '' {
 		return create_plan(stmt, params, mut conn)!
@@ -293,4 +299,21 @@ fn integer_width(typ SQLType) int {
 		.is_bigint { 8 }
 		else { 0 }
 	}
+}
+
+// kept_plan_scope starts a statement that can use a kept plan (see
+// cached_plan). A statement that a different statement runs (such as a
+// function) has its own parameters, so the box of the kept plan is only for
+// this statement. The caller must give the result to end_kept_plan_scope when
+// the statement ends.
+fn (mut conn Connection) kept_plan_scope() &ParamBox {
+	outer_running := conn.plan_cache.running
+	conn.plan_cache.running = unsafe { nil }
+
+	return outer_running
+}
+
+// end_kept_plan_scope ends a statement that kept_plan_scope started.
+fn (mut conn Connection) end_kept_plan_scope(outer_running &ParamBox) {
+	conn.plan_cache.running = outer_running
 }

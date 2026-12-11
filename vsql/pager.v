@@ -383,7 +383,10 @@ fn (mut p FilePager) committed() {
 			p.cache_page(page_number, p.dirty[page_number])
 		}
 	}
-	p.dirty.clear()
+	// A new map is faster than clear() on a large map, see Btree.forget_written.
+	if p.dirty.len > 0 {
+		p.dirty = map[int][]u8{}
+	}
 	p.file_total_pages = p.total_pages
 }
 

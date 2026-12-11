@@ -613,9 +613,10 @@ The row count of an ``OFFSET`` must not be negative.
 An argument of a function isn't one that it accepts, such as ``CHR`` of a number
 that isn't a Unicode code point (see :doc:`functions-encoding`), field 0 of
 ``SPLIT_PART`` (see :doc:`functions-string`) or ``QUOTE_IDENT`` of an empty
-string (see :doc:`functions-quoting-and-escaping`). It's also a path of a file
-function that contains ``..``, or that is a directory when it must be a file
-(or the other way around, see :doc:`functions-file`). Or it's a unit of
+string (see :doc:`functions-quoting-and-escaping`), or a method of ``HASH`` that
+doesn't exist (see :doc:`functions-hash`). It's also a path of a file function
+that contains ``..``, or that is a directory when it must be a file (or the
+other way around, see :doc:`functions-file`). Or it's a unit of
 ``CONVERT_UNIT`` that isn't known, or two units of different quantities (see
 :doc:`functions-units`).
 
@@ -625,6 +626,9 @@ function that contains ``..``, or that is a directory when it must be a file
 
   VALUES CHR(0);
   -- error 22023: invalid parameter value: CHR: 0 is not a valid Unicode code point
+
+  VALUES HASH('abc', 'SHA-256');
+  -- error 22023: invalid parameter value: HASH: SHA-256 is not a hash method
 
 ``22025`` invalid escape sequence
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

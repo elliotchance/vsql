@@ -319,6 +319,24 @@ the language is flagged.
    * - ``V407-04``
      - ``BINARY_TO_UUID``.
 
+   * - ``V408``
+     - Hash functions (see :doc:`functions-hash`).
+
+   * - ``V408-01``
+     - ``HASH``.
+
+   * - ``V408-02``
+     - ``MD5``.
+
+   * - ``V408-03``
+     - ``SHA1``.
+
+   * - ``V408-04``
+     - ``SHA256``.
+
+   * - ``V408-05``
+     - ``SHA512``.
+
    * - ``V410``
      - Size functions (see :doc:`functions-utility`).
 
@@ -1327,6 +1345,49 @@ The functions that make and change a UUID (see :doc:`functions-uuid`).
    .. code-block:: sql
 
       VALUES BINARY_TO_UUID(X'0190B4A27C3E7D6F8A1B2C3D4E5F6A7B');
+
+V408: Hash Functions
+--------------------
+
+The functions that hash a binary or character string (see
+:doc:`functions-hash`).
+
+**Conformance Rules**
+
+1. Without Feature V408-01, "``HASH``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``HASH``.
+
+   .. code-block:: sql
+
+      VALUES HASH('abc', 'SHA256');
+
+2. Without Feature V408-02, "``MD5``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``MD5``.
+
+   .. code-block:: sql
+
+      VALUES MD5('abc');
+
+3. Without Feature V408-03, "``SHA1``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``SHA1``.
+
+   .. code-block:: sql
+
+      VALUES SHA1('abc');
+
+4. Without Feature V408-04, "``SHA256``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``SHA256``.
+
+   .. code-block:: sql
+
+      VALUES SHA256('abc');
+
+5. Without Feature V408-05, "``SHA512``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``SHA512``.
+
+   .. code-block:: sql
+
+      VALUES SHA512('abc');
 
 V410: Size Functions
 --------------------

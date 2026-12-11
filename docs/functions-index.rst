@@ -266,6 +266,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`GREATEST <functions-conditional:GREATEST>`
      - Greatest of the values
      - Conditional
+   * - :ref:`HASH <functions-hash:HASH>`
+     - Digest of a value with a hash method
+     - Hash
    * - :ref:`HEX_TO_BINARY <functions-encoding:HEX_TO_BINARY>`
      - Convert hexadecimal digits to a binary string
      - Encoding
@@ -404,6 +407,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`MAX <functions-aggregate:MAX>`
      - Maximum value
      - Aggregate
+   * - :ref:`MD5 <functions-hash:MD5>`
+     - MD5 digest in hexadecimal
+     - Hash
    * - :ref:`MEDIAN <functions-aggregate:MEDIAN>`
      - Middle value
      - Aggregate
@@ -548,6 +554,15 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`RTRIM <functions-string:RTRIM>`
      - Remove characters from the end of a string
      - String
+   * - :ref:`SHA1 <functions-hash:SHA1>`
+     - SHA-1 digest in hexadecimal
+     - Hash
+   * - :ref:`SHA256 <functions-hash:SHA256>`
+     - SHA-256 digest in hexadecimal
+     - Hash
+   * - :ref:`SHA512 <functions-hash:SHA512>`
+     - SHA-512 digest in hexadecimal
+     - Hash
    * - :ref:`SIGN <functions-arithmetic:SIGN>`
      - Sign of a number: -1, 0 or 1
      - Arithmetic

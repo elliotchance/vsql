@@ -1,5 +1,6 @@
 module vsql
 
+import encoding.binary
 import os
 
 fn test_replication_batch() ! {
@@ -108,4 +109,124 @@ fn test_apply_replication_batch_page_size() ! {
 		return
 	}
 	assert false, 'the page size did not fail'
+}
+
+fn replication_record_example() ReplicationRecord {
+	return ReplicationRecord{
+		position: ReplicationPosition{
+			salt:     7
+			tail:     42
+			checksum: 99
+		}
+		batch:    ReplicationBatch{
+			page_size:    4096
+			pages:        {
+				2: [u8(1), 2]
+				5: [u8(3)]
+			}
+			header_bytes: []u8{len: 8}
+			total_pages:  10
+		}
+	}
+}
+
+// fix_replication_record_checksum makes the checksum of data match its body
+// again, after a test changed the body.
+fn fix_replication_record_checksum(mut data []u8) {
+	binary.big_endian_put_u32_at(mut data, crc32_update(0, data[8..]), 4)
+}
+
+fn test_replication_record() {
+	record := replication_record_example()
+	data := encode_replication_record(record)
+
+	decoded, used := decode_replication_record(data) or { panic('cannot decode the record') }
+	assert used == data.len
+	assert decoded.position.salt == 7
+	assert decoded.position.tail == 42
+	assert decoded.position.checksum == 99
+	assert decoded.batch.page_size == 4096
+	assert decoded.batch.total_pages == 10
+	assert decoded.batch.header_bytes.len == 8
+	assert decoded.batch.pages.len == 2
+	assert decoded.batch.pages[2] == [u8(1), 2]
+	assert decoded.batch.pages[5] == [u8(3)]
+
+	// A record after another one only reads its own bytes.
+	mut two := data.clone()
+	two << data
+	_, first_used := decode_replication_record(two) or {
+		panic('cannot decode the first record')
+	}
+	assert first_used == data.len
+}
+
+fn test_replication_record_invalid() {
+	data := encode_replication_record(replication_record_example())
+
+	// Too short to have a length and a checksum.
+	if _, _ := decode_replication_record([]u8{}) {
+		assert false, 'decoded an empty record'
+	}
+	if _, _ := decode_replication_record(data[..4]) {
+		assert false, 'decoded a record without a checksum'
+	}
+
+	// The length is longer than the data.
+	mut bad_length := data.clone()
+	binary.big_endian_put_u32_at(mut bad_length, u32(data.len), 0)
+	if _, _ := decode_replication_record(bad_length) {
+		assert false, 'decoded a record with a bad length'
+	}
+
+	// The checksum does not match.
+	mut bad_checksum := data.clone()
+	bad_checksum[data.len - 1] ^= 0xff
+	if _, _ := decode_replication_record(bad_checksum) {
+		assert false, 'decoded a record with a bad checksum'
+	}
+
+	// The body is too short for the fixed parts.
+	body := []u8{len: 4}
+	mut short_body := []u8{len: 8 + body.len}
+	binary.big_endian_put_u32_at(mut short_body, u32(4 + body.len), 0)
+	binary.big_endian_put_u32_at(mut short_body, crc32_update(0, body), 4)
+	if _, _ := decode_replication_record(short_body) {
+		assert false, 'decoded a record with a short body'
+	}
+
+	// The header is longer than the body.
+	// The body is: the position and the fixed fields (24), the header (8),
+	// the page count (4), and two pages of 4 + 2 and 4 + 1 bytes.
+	mut long_header := data.clone()
+	binary.big_endian_put_u32_at(mut long_header, u32(1000), 8 + 20)
+	fix_replication_record_checksum(mut long_header)
+	if _, _ := decode_replication_record(long_header) {
+		assert false, 'decoded a record with a long header'
+	}
+
+	// The page count needs more pages than the body has.
+	mut many_pages := data.clone()
+	binary.big_endian_put_u32_at(mut many_pages, u32(100), 8 + 24 + 8)
+	fix_replication_record_checksum(mut many_pages)
+	if _, _ := decode_replication_record(many_pages) {
+		assert false, 'decoded a record with too many pages'
+	}
+
+	// The first page is longer than the body has.
+	mut long_page := data.clone()
+	binary.big_endian_put_u32_at(mut long_page, u32(1000), 8 + 24 + 8 + 4 + 4)
+	fix_replication_record_checksum(mut long_page)
+	if _, _ := decode_replication_record(long_page) {
+		assert false, 'decoded a record with a long page'
+	}
+
+	// There are bytes after the last page.
+	mut trailing := data.clone()
+	trailing << u8(0)
+	binary.big_endian_put_u32_at(mut trailing, u32(trailing.len - 4), 0)
+	fix_replication_record_checksum(mut trailing)
+	if _, _ := decode_replication_record(trailing) {
+		assert false, 'decoded a record with trailing bytes'
+	}
 }

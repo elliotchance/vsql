@@ -13,6 +13,7 @@
 
 module vsql
 
+import encoding.binary
 import os
 
 // A ReplicationBatch is the committed changes in the write-ahead log of a
@@ -115,4 +116,137 @@ fn apply_replication_batch(path string, batch ReplicationBatch) ! {
 	prepared.sync = true
 	wal_finish(mut file, path, mut prepared)!
 	log.finished(prepared)
+}
+
+// A ReplicationPosition is where a replica is in the changes of its primary:
+// the salt of the log, and the tail and checksum of the last statement that it
+// applied.
+struct ReplicationPosition {
+	salt     u32
+	tail     int
+	checksum u32
+}
+
+// A ReplicationRecord is one committed statement in the spool of a primary
+// (see docs/replication.rst).
+struct ReplicationRecord {
+	position ReplicationPosition
+	batch    ReplicationBatch
+}
+
+// replication_record_min_length is the length of a record without its header
+// and pages: the position, page size, total pages, header length and page
+// count.
+const replication_record_min_length = 12 + 4 + 4 + 4 + 4
+
+// encode_replication_record returns the bytes of record in the spool format
+// (see docs/replication.rst).
+fn encode_replication_record(record ReplicationRecord) []u8 {
+	mut page_numbers := record.batch.pages.keys()
+	page_numbers.sort()
+
+	mut body_size := replication_record_min_length + record.batch.header_bytes.len
+	for page_number in page_numbers {
+		body_size += 4 + 4 + record.batch.pages[page_number].len
+	}
+	mut body := []u8{len: body_size}
+	binary.big_endian_put_u32_at(mut body, record.position.salt, 0)
+	binary.big_endian_put_u32_at(mut body, u32(record.position.tail), 4)
+	binary.big_endian_put_u32_at(mut body, record.position.checksum, 8)
+	binary.big_endian_put_u32_at(mut body, u32(record.batch.page_size), 12)
+	binary.big_endian_put_u32_at(mut body, u32(record.batch.total_pages), 16)
+	binary.big_endian_put_u32_at(mut body, u32(record.batch.header_bytes.len), 20)
+	mut offset := 24
+	for i, b in record.batch.header_bytes {
+		body[offset + i] = b
+	}
+	offset += record.batch.header_bytes.len
+	binary.big_endian_put_u32_at(mut body, u32(page_numbers.len), offset)
+	offset += 4
+	for page_number in page_numbers {
+		page := record.batch.pages[page_number]
+		binary.big_endian_put_u32_at(mut body, u32(page_number), offset)
+		binary.big_endian_put_u32_at(mut body, u32(page.len), offset + 4)
+		offset += 8
+		for i, b in page {
+			body[offset + i] = b
+		}
+		offset += page.len
+	}
+
+	mut data := []u8{len: 8 + body.len}
+	binary.big_endian_put_u32_at(mut data, u32(4 + body.len), 0)
+	binary.big_endian_put_u32_at(mut data, crc32_update(0, body), 4)
+	for i, b in body {
+		data[8 + i] = b
+	}
+
+	return data
+}
+
+// decode_replication_record reads one record from the start of data, and
+// returns it with the number of bytes that it used. It returns none if data
+// does not start with a whole record that has its checksum.
+fn decode_replication_record(data []u8) ?(ReplicationRecord, int) {
+	if data.len < 8 {
+		return none
+	}
+	length := int(binary.big_endian_u32_at(data, 0))
+	if length < 4 || 4 + length > data.len {
+		return none
+	}
+	body := data[8..4 + length]
+	if crc32_update(0, body) != binary.big_endian_u32_at(data, 4) {
+		return none
+	}
+	if body.len < replication_record_min_length {
+		return none
+	}
+
+	position := ReplicationPosition{
+		salt:     binary.big_endian_u32_at(body, 0)
+		tail:     int(binary.big_endian_u32_at(body, 4))
+		checksum: binary.big_endian_u32_at(body, 8)
+	}
+	page_size := int(binary.big_endian_u32_at(body, 12))
+	total_pages := int(binary.big_endian_u32_at(body, 16))
+	header_length := int(binary.big_endian_u32_at(body, 20))
+	mut offset := 24
+	if header_length > body.len - offset {
+		return none
+	}
+	header_bytes := body[offset..offset + header_length].clone()
+	offset += header_length
+	if body.len - offset < 4 {
+		return none
+	}
+	page_count := int(binary.big_endian_u32_at(body, offset))
+	offset += 4
+	mut pages := map[int][]u8{}
+	for _ in 0 .. page_count {
+		if body.len - offset < 8 {
+			return none
+		}
+		page_number := int(binary.big_endian_u32_at(body, offset))
+		page_length := int(binary.big_endian_u32_at(body, offset + 4))
+		offset += 8
+		if page_length > body.len - offset {
+			return none
+		}
+		pages[page_number] = body[offset..offset + page_length].clone()
+		offset += page_length
+	}
+	if offset != body.len {
+		return none
+	}
+
+	return ReplicationRecord{
+		position: position
+		batch:    ReplicationBatch{
+			page_size:    page_size
+			pages:        pages
+			header_bytes: header_bytes
+			total_pages:  total_pages
+		}
+	}, 4 + length
 }

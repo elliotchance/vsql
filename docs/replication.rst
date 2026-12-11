@@ -86,11 +86,11 @@ The spool is a file of records, one for each committed statement, in order:
 
   * - *Length*
     - u32 (4 bytes)
-    - The length of the rest of the record.
+    - The length of everything after this field (the checksum and the body).
 
   * - *Checksum*
     - u32 (4 bytes)
-    - The CRC-32 of the rest of the record.
+    - The CRC-32 of the body (everything after this field).
 
   * - *Position*
     - 12 bytes

@@ -1931,6 +1931,7 @@ fn (mut o Plan) leave_out_unused_columns() ! {
 
 // read_only_needed_columns stops a KeyOperation from reading the columns that
 // the plan does not use (see used_columns), as execute_scan does for a table.
+// It also does this for a table that is not streamed (see streamed_end).
 // This is important for a column with a large value, because vsql reads its
 // value from other pages. The KeyOperation is the first operation, or the only
 // operation of the subplan of a table with a correlation name, such as
@@ -1945,6 +1946,12 @@ fn (mut o Plan) read_only_needed_columns() ! {
 		first.needed = used_columns(first.conn, first.table, o.operations[1..])!
 	} else if mut first is TableOperation {
 		if !first.table_is_subplan {
+			// execute_scan finds the columns when it streams the rows. If no
+			// step after the table is streamed (such as a GROUP BY right
+			// after it), the table reads all of its rows at one time.
+			if o.streamed_end() == 1 {
+				first.needed = used_columns(first.conn, first.table, o.operations[1..])!
+			}
 			return
 		}
 		mut subplan := o.subplans[first.table_name.id()] or { return }

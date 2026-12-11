@@ -648,6 +648,10 @@ struct TableOperation {
 mut:
 	conn     &Connection
 	subplans map[string]&Plan
+	// needed tells if vsql reads each column of the table. If it is empty, the
+	// plan finds the columns (see Plan.needed_columns). A join sets it for the
+	// read of its inner table (see Plan.read_only_needed_join_columns).
+	needed []bool
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 }

@@ -44,6 +44,14 @@ SELECT x FROM v GROUP BY x ORDER BY MAX(x) DESC;
 -- X: 2
 -- X: 1
 
+-- # A window function uses only the columns of its PARTITION BY and ORDER BY.
+SELECT x, ROW_NUMBER() OVER (PARTITION BY x ORDER BY x DESC) AS n FROM v ORDER BY x;
+-- X: 1 N: 1
+-- X: 2 N: 1
+
+SELECT x FROM (SELECT x, ROW_NUMBER() OVER (ORDER BY x) AS n FROM v) AS d WHERE n = 2;
+-- X: 2
+
 -- # A subquery without an outer reference can't use a column of the view. A
 -- # query with an outer reference in a subquery (below) calculates all of the
 -- # columns.
@@ -76,6 +84,16 @@ SELECT COUNT(c) AS n FROM v;
 -- error 22012: division by zero
 
 SELECT c, COUNT(*) AS n FROM v GROUP BY c;
+-- error 22012: division by zero
+
+SELECT x, ROW_NUMBER() OVER (PARTITION BY c) AS n FROM v;
+-- error 22012: division by zero
+
+SELECT x, ROW_NUMBER() OVER (ORDER BY c) AS n FROM v;
+-- error 22012: division by zero
+
+-- # A window is calculated even when the query does not use its result.
+SELECT x FROM (SELECT x, ROW_NUMBER() OVER (ORDER BY c) AS n FROM v) AS d;
 -- error 22012: division by zero
 
 SELECT x FROM v GROUP BY x HAVING MIN(c) IS NULL;

@@ -1758,8 +1758,8 @@ fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
 
 // used_columns is true for each column of table that operations use. It is
 // empty if all of the columns can be necessary, see needed_columns. It is also
-// empty if one of the operations is not a filter, a select list, an ORDER BY
-// or a FETCH FIRST.
+// empty if one of the operations is not a filter, a select list, an ORDER BY,
+// a FETCH FIRST, a GROUP BY or a window.
 fn used_columns(connection &Connection, table Table, operations []PlanOperation) ![]bool {
 	ids := table.columns.map(it.name.id())
 	collected, ok := collect_used_columns(connection, ids, operations, [])!
@@ -1777,7 +1777,7 @@ fn used_columns(connection &Connection, table Table, operations []PlanOperation)
 fn collect_used_columns(connection &Connection, ids []string, operations []PlanOperation, joins []JoinOperation) !(map[string]bool, bool) {
 	if !operations.any(it is ExprOperation) || operations.any(it !is WhereOperation
 		&& it !is ExprOperation && it !is OrderOperation && it !is LimitOperation
-		&& it !is GroupOperation) {
+		&& it !is GroupOperation && it !is WindowOperation) {
 		return map[string]bool{}, false
 	}
 
@@ -1850,6 +1850,19 @@ fn collect_used_columns(connection &Connection, ids []string, operations []PlanO
 			}
 			compile_sort_keys(conn, operation.sort_keys, operation.params, operation.tables,
 				operation.result_columns)!
+		} else if operation is WindowOperation {
+			// The columns of a window are its partitioning columns and the
+			// columns of its sort keys. The window is calculated even if the
+			// select list does not use its result.
+			mut c := Compiler{
+				conn:      conn
+				params:    operation.params
+				tables:    operation.tables
+				in_window: true
+			}
+			for window in operation.windows {
+				window.func.window.compile(mut c)!
+			}
 		}
 	}
 
@@ -1908,8 +1921,8 @@ fn compile_sort_keys(conn &Connection, order []SortSpecification, params map[str
 //
 // - The view or derived table is the only table in FROM (not a join).
 //   A view or derived table in it can then also leave out columns.
-// - The operations after it are only a WHERE, the select list, an ORDER BY
-//   and a FETCH FIRST. They use no subquery with an outer reference (see
+// - The operations after it are only a WHERE, the select list, an ORDER BY,
+//   a FETCH FIRST and the window functions. They use no subquery with an outer reference (see
 //   used_columns).
 // - The subplan ends with a select list, and it has no DISTINCT, GROUP BY or
 //   aggregate function. Without a column, these can give different rows. A

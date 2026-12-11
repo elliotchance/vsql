@@ -965,6 +965,71 @@ A virtual table isn't part of a transaction. Its rows are read again each time,
 even inside a transaction, so two reads in the same transaction can see
 different rows. A ``ROLLBACK`` doesn't change it.
 
+Extensions
+----------
+
+An extension is a bundle of SQL objects and functions that you register once,
+and then install in a database:
+
+.. code-block:: v
+
+   db.register_extension(vsql.Extension{
+   	name:    'greeting'
+   	version: '1.0.0'
+   	install: fn (mut ctx vsql.ExtensionContext) ! {
+   		ctx.create_function('CREATE FUNCTION hello() RETURNS varchar LANGUAGE C NO SQL EXTERNAL',
+   			fn (_ vsql.FunctionContext, _ []vsql.Value) !vsql.Value {
+   				return vsql.new_varchar_value('hello')
+   			})!
+   	}
+   })!
+
+   db.query('CREATE EXTENSION greeting')!
+
+   result := db.query('SELECT hello() AS greeting')!
+   for row in result {
+   	println(row.get_string('GREETING')!)
+   }
+
+Outputs:
+
+.. code-block:: text
+
+   hello
+
+``register_extension`` makes an extension available on the connection. It has
+the name of the extension, its version, the names of the extensions that it
+requires (which must be registered first), and two functions: ``register`` and
+``install`` (each can be omitted). ``register`` runs immediately, and it adds
+the native functions of the extension to the connection. ``CREATE EXTENSION``
+runs ``install`` one time, and keeps the extension in the database. Both get an
+``ExtensionContext``, which can register functions (``create_function``) and
+virtual tables (``create_virtual_table``).
+
+The name is a regular identifier, and it is uppercase (``GREETING``), like
+every name in the catalog. Registering a name twice is ``42710``, and an empty
+version is ``22023``.
+
+The native functions are not in the file (like the library of a PostgreSQL
+extension, which must be on the server), so the program registers the extension
+each time that it opens the database. ``CREATE EXTENSION`` installs the objects
+(once), and ``VSQL.EXTENSIONS`` has a row for each registered or installed
+extension, with the installed version (see :doc:`vsql-schema`). The PostgreSQL
+catalogs ``pg_extension`` and ``pg_available_extensions`` have them too (see
+:doc:`server`).
+
+A later version of the extension upgrades an installed one with
+``ALTER EXTENSION ... UPDATE``, which runs the upgrades in its ``upgrade``
+list. See :doc:`create-extension`, :doc:`alter-extension` and
+:doc:`drop-extension`.
+
+A server registers the extensions for each client connection in
+``ServerOptions.connect`` (see :doc:`server`), since each client has its own
+connection.
+
+See also
+`examples/extensions.v <https://github.com/elliotchance/vsql/blob/main/examples/extensions.v>`_.
+
 Server
 ------
 

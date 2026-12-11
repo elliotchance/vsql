@@ -477,6 +477,21 @@ import arrays
 // V604: The views of the costs in the VSQL schema.
 // - V604-01: VSQL.COSTS.
 // - V604-02: VSQL.LAST_CALIBRATION.
+//
+// V605: The view of the extensions in the VSQL schema.
+// - V605-01: VSQL.EXTENSIONS.
+//
+// V020: CREATE EXTENSION.
+// - V020-01: CREATE EXTENSION.
+// - V020-02: IF NOT EXISTS.
+//
+// V021: DROP EXTENSION.
+// - V021-01: DROP EXTENSION.
+// - V021-02: IF EXISTS.
+// - V021-03: without <drop behavior>, which is RESTRICT.
+//
+// V022: ALTER EXTENSION.
+// - V022-01: ALTER EXTENSION ... UPDATE.
 const vsql_explain_query = 'V001-01'
 const vsql_explain_delete = 'V001-02'
 const vsql_explain_update = 'V001-03'
@@ -502,6 +517,13 @@ const vsql_last_explain = 'V603-01'
 const vsql_optimizations = 'V603-02'
 const vsql_costs_view = 'V604-01'
 const vsql_last_calibration = 'V604-02'
+const vsql_extensions_view = 'V605-01'
+const vsql_create_extension = 'V020-01'
+const vsql_create_extension_if_not_exists = 'V020-02'
+const vsql_drop_extension = 'V021-01'
+const vsql_drop_extension_if_exists = 'V021-02'
+const vsql_drop_extension_behavior = 'V021-03'
+const vsql_alter_extension = 'V022-01'
 const vsql_show_functions = 'V007-01'
 const vsql_show_functions_like = 'V007-02'
 const vsql_show_schemas = 'V008-01'

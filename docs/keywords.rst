@@ -712,6 +712,7 @@ Extension Key Words
 
    * ``ANALYZE``
    * ``COMPACT``
+   * ``EXTENSION``
    * ``IF``
    * ``ILIKE``
    * ``INDEX``

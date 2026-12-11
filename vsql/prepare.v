@@ -7,7 +7,8 @@ import builtin.closure
 import time
 
 // Stmt is one of the statements that vsql can prepare and execute.
-type Stmt = AlterSequenceGeneratorStatement
+type Stmt = AlterExtensionStatement
+	| AlterSequenceGeneratorStatement
 	| AlterTableStatement
 	| CloseStatement
 	| CommitStatement
@@ -18,10 +19,12 @@ type Stmt = AlterSequenceGeneratorStatement
 	| DeleteStatementSearched
 	| DisconnectStatement
 	| DropIndexStatement
+	| DropExtensionStatement
 	| DropSchemaStatement
 	| DropSequenceGeneratorStatement
 	| DropTableStatement
 	| DropViewStatement
+	| ExtensionDefinition
 	| FetchStatement
 	| InsertStatement
 	| OpenStatement
@@ -277,8 +280,9 @@ fn (mut p PreparedStmt) with_parameters(params map[string]Value) !map[string]Val
 // Table 39, "SQL-statement codes" in ISO/IEC 9075-2 (the COMMAND_FUNCTION and
 // DYNAMIC_FUNCTION of a diagnostics area). A query is a
 // <dynamic select statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR,
-// CREATE INDEX, DROP INDEX, VACUUM, SHOW CREATE, SHOW STORAGE, SET COSTS and
-// SET OPTIMIZATIONS are not standard statements, so their codes are negative.
+// CREATE INDEX, DROP INDEX, VACUUM, SHOW CREATE, SHOW STORAGE, SET COSTS,
+// SET OPTIMIZATIONS, CREATE EXTENSION, DROP EXTENSION and ALTER EXTENSION are
+// not standard statements, so their codes are negative.
 pub fn (p PreparedStmt) command_function() (string, int) {
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.c to 2.e
 	if p.explain {
@@ -287,6 +291,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 
 	return match p.stmt {
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE', 134 }
+		AlterExtensionStatement { 'ALTER EXTENSION', -12 }
 		AlterTableStatement { 'ALTER TABLE', 4 }
 		CloseStatement { 'CLOSE CURSOR', 9 }
 		CommitStatement { 'COMMIT WORK', 11 }
@@ -297,10 +302,12 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DeleteStatementSearched { 'DELETE WHERE', 19 }
 		DisconnectStatement { 'DISCONNECT', 22 }
 		DropIndexStatement { 'DROP INDEX', -4 }
+		DropExtensionStatement { 'DROP EXTENSION', -11 }
 		DropSchemaStatement { 'DROP SCHEMA', 31 }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE', 135 }
 		DropTableStatement { 'DROP TABLE', 32 }
 		DropViewStatement { 'DROP VIEW', 36 }
+		ExtensionDefinition { 'CREATE EXTENSION', -10 }
 		FetchStatement { 'FETCH', 45 }
 		InsertStatement { 'INSERT', 50 }
 		OpenStatement { 'OPEN', 53 }
@@ -605,6 +612,13 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
+		AlterExtensionStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
 		AlterTableStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
@@ -627,6 +641,20 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		DropIndexStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropExtensionStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		ExtensionDefinition {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

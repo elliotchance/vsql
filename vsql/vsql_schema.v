@@ -118,6 +118,8 @@ fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 //   LAST_EXPLAIN also uses the weights of the catalog of the view.
 // - LAST_CALIBRATION has the steps of the last calibration of the connection
 //   (see CostCalibration.rows).
+// - EXTENSIONS has the extensions that the program registered (see
+//   extensions.v).
 //
 // The vacuum views are only in memory, and they are removed when the connection closes.
 // Each view is the same in all catalogs, because a VACUUM can be of more than
@@ -266,6 +268,7 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 	})!
 
 	register_functions_views(mut catalog)!
+	register_extensions_view(mut catalog)!
 }
 
 fn register_vsql_view(mut catalog CatalogConnection, create_table string, feature string, data VirtualTableProviderFn) ! {

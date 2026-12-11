@@ -1169,7 +1169,7 @@ fn column_of(table Identifier, column_name string) Identifier {
 pub struct SQLState42704 {
 	SQLState
 pub:
-	// entity_type is 'constraint' or 'index'.
+	// entity_type is 'constraint', 'index' or 'extension'.
 	entity_type string
 	// entity_name is the name of the object.
 	entity_name string
@@ -1188,7 +1188,7 @@ fn sqlstate_42704(entity_type string, entity_name string) IError {
 pub struct SQLState42710 {
 	SQLState
 pub:
-	// entity_type is 'constraint'
+	// entity_type is 'constraint' or 'extension'
 	entity_type string
 	// entity_name is the name of the object
 	entity_name string

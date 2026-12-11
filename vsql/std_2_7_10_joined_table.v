@@ -57,6 +57,9 @@ mut:
 	merger      RowMerger
 	null_merger RowMerger
 	full_merger RowMerger
+	// drive runs the join in the order of the sort keys after it (see
+	// JoinDrive).
+	drive ?JoinDrive
 }
 
 // null_row_data has a NULL value for each column.
@@ -229,10 +232,16 @@ fn (mut o JoinOperation) execute(_ []Row) ![]Row {
 // join, see Plan.execute_rows), and stops when it has max_rows rows. Thus, a
 // FETCH FIRST of a join does not join all of the rows.
 fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int) ![]Row {
+	if mut drive := o.drive {
+		if after.len == 0 && o.conn.optimization_enabled(optimization_join_drive) {
+			rows, done := o.execute_drive(mut drive)!
+			if done {
+				return rows
+			}
+		}
+	}
+
 	outer, inner := if o.outer_is_right { '\$2', '\$1' } else { '\$1', '\$2' }
-	inner_columns := if o.outer_is_right { o.left_columns } else { o.right_columns }
-	// A row of an outer join without a match has NULLs for the inner side.
-	inner_nulls := if o.join_type == .inner { RowData{} } else { null_row_data(inner_columns) }
 	// The steps of the two sides, the lookup and the steps in after run in
 	// this step, so their time is in nested_ns (see StepStats).
 	mut outer_plan := o.plan.subplans[outer] or { &Plan{} }
@@ -242,6 +251,18 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 		mut inner_plan := o.plan.subplans[inner] or { &Plan{} }
 		all_inner_rows = inner_plan.execute_nested(mut o.stats)!
 	}
+
+	return o.join_rows(outer_rows, all_inner_rows, mut after, max_rows)
+}
+
+// join_rows joins outer_rows (the rows of the outer side) to the rows of the
+// inner side. all_inner_rows are the rows of the inner side when there is no
+// lookup.
+fn (mut o JoinOperation) join_rows(outer_rows []Row, all_inner_rows_ []Row, mut after []PlanOperation, max_rows int) ![]Row {
+	mut all_inner_rows := unsafe { all_inner_rows_ }
+	inner_columns := if o.outer_is_right { o.left_columns } else { o.right_columns }
+	// A row of an outer join without a match has NULLs for the inner side.
+	inner_nulls := if o.join_type == .inner { RowData{} } else { null_row_data(inner_columns) }
 	for mut step in after {
 		step.step_stats().loops++
 	}

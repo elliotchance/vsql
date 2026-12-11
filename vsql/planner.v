@@ -1477,6 +1477,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 
 	plan.leave_out_unused_columns()!
 	plan.read_only_needed_columns()!
+	use_join_drive(mut plan, mut conn)
 	plan.with_results = with_results
 
 	return plan
@@ -2813,7 +2814,7 @@ fn push_down_order(mut plan Plan, stmt QueryExpression, body QuerySpecification,
 			}
 
 			result_columns := sort_key_columns(first.table, last)
-			if !can_push_down_sort_keys(stmt.order, params, last.tables, result_columns, mut
+			if !can_push_down_sort_keys(stmt.order, params, last.tables, result_columns, true, mut
 				conn)
 			{
 				return
@@ -2834,6 +2835,7 @@ fn push_down_order(mut plan Plan, stmt QueryExpression, body QuerySpecification,
 			operations << limit
 			operations << last
 			subplan.operations = operations
+			use_join_drive(mut subplan, mut conn)
 		}
 	}
 }
@@ -2857,7 +2859,7 @@ fn sort_key_columns(table Table, expr ExprOperation) map[string][]ValueExpressio
 // in result_columns (see sort_key_columns). Each sort key, and each select list
 // item that it uses, must also have the same value each time. They cannot
 // contain a subquery, a parameter or an outer reference.
-fn can_push_down_sort_keys(order []SortSpecification, params map[string]Value, tables map[string]&Table, result_columns map[string][]ValueExpression, mut conn Connection) bool {
+fn can_push_down_sort_keys(order []SortSpecification, params map[string]Value, tables map[string]&Table, result_columns map[string][]ValueExpression, only_result_columns bool, mut conn Connection) bool {
 	// Compiling the sort keys must not change the connection (see
 	// is_pushed_down_value).
 	subquery_scopes := conn.subquery_scopes
@@ -2877,7 +2879,7 @@ fn can_push_down_sort_keys(order []SortSpecification, params map[string]Value, t
 		params:              params
 		tables:              tables
 		result_columns:      result_columns
-		only_result_columns: true
+		only_result_columns: only_result_columns
 		clause:              .key_condition
 	}
 	for spec in order {

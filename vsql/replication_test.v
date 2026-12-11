@@ -230,3 +230,56 @@ fn test_replication_record_invalid() {
 		assert false, 'decoded a record with trailing bytes'
 	}
 }
+
+fn test_replication_spool() ! {
+	spool := ReplicationSpool{
+		path: os.join_path(os.vtmp_dir(), 'vsql_replication_spool_${os.getpid()}.replication')
+	}
+	defer {
+		os.rm(spool.path) or {}
+	}
+	a := encode_replication_record(replication_record_example())
+	second_record := ReplicationRecord{
+		position: ReplicationPosition{
+			salt:     7
+			tail:     43
+			checksum: 99
+		}
+		batch:    replication_record_example().batch
+	}
+	b := encode_replication_record(second_record)
+
+	spool.append(a)!
+	spool.append(b)!
+	assert spool.size() == i64(a.len + b.len)
+
+	all := spool.read_from(0)!
+	assert all.len == a.len + b.len
+	only_second := spool.read_from(a.len)!
+	assert only_second.len == b.len
+	assert spool.read_from(spool.size())!.len == 0
+
+	record, used := decode_replication_record(only_second) or {
+		panic('cannot decode the second record')
+	}
+	assert used == b.len
+	assert record.position.tail == 43
+
+	// The first record is removed, so the spool starts with the second one.
+	spool.truncate(a.len)!
+	after := spool.read_from(0)!
+	assert after.len == b.len
+	// Nothing is removed after the end.
+	spool.truncate(spool.size())!
+	assert spool.size() == i64(b.len)
+}
+
+fn test_replication_spool_missing() ! {
+	spool := ReplicationSpool{
+		path: os.join_path(os.vtmp_dir(), 'vsql_replication_spool_missing_${os.getpid()}.replication')
+	}
+	os.rm(spool.path) or {}
+	assert spool.size() == 0
+	assert spool.read_from(0)!.len == 0
+	spool.truncate(1000)!
+}

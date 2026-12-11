@@ -250,3 +250,51 @@ fn decode_replication_record(data []u8) ?(ReplicationRecord, int) {
 		}
 	}, 4 + length
 }
+
+// A ReplicationSpool is the file of replication records of a primary (see
+// docs/replication.rst). It is append-only while replicas read it, and a
+// replica reads it from the offset that it stored.
+struct ReplicationSpool {
+	path string
+}
+
+// append adds whole records to the spool.
+fn (s ReplicationSpool) append(data []u8) ! {
+	mut file := os.open_append(s.path)!
+	defer {
+		file.close()
+	}
+	file.write(data)!
+	file.flush()
+}
+
+// size returns the length of the spool, or 0 if it does not exist.
+fn (s ReplicationSpool) size() i64 {
+	stat := os.stat(s.path) or { return 0 }
+
+	return stat.size
+}
+
+// read_from returns the bytes of the spool from offset to its end, or an empty
+// array if the spool does not exist or offset is at its end. It is a prefix of
+// whole records, unless a record is being appended. A record at the end that
+// is not whole is ignored by decode_replication_record.
+fn (s ReplicationSpool) read_from(offset i64) ![]u8 {
+	data := os.read_bytes(s.path) or { return []u8{} }
+	if offset >= data.len {
+		return []u8{}
+	}
+
+	return data[int(offset)..]
+}
+
+// truncate removes the bytes before offset, to keep the spool from growing
+// without bound. Call it while no replica reads the spool and the primary does
+// not append to it, because it rewrites the file.
+fn (s ReplicationSpool) truncate(offset i64) ! {
+	data := os.read_bytes(s.path) or { return }
+	if offset >= data.len {
+		return
+	}
+	os.write_file_array(s.path, data[int(offset)..])!
+}

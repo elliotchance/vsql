@@ -185,10 +185,9 @@ This works when the query reads one table, without ``GROUP BY``, ``HAVING``,
 
 In the same way, the ``ORDER BY``, ``OFFSET`` and ``FETCH FIRST`` of a query of
 a view or a derived table are also applied in the query of the view. Then only
-the rows that are kept are calculated. This works when each column in a sort
-key is a column of a table of the view (not an expression), and the sort key
-has the same value each time (it can't use ``RANDOM()``, a subquery or a
-parameter). The query must not have ``DISTINCT``, ``GROUP BY``, an aggregate
+the rows that are kept are calculated. This works when the sort key, and the
+expression of each column of the view that it uses, have the same value each
+time (they can't use ``RANDOM()``, a subquery or a parameter). The query must not have ``DISTINCT``, ``GROUP BY``, an aggregate
 function or ``FETCH FIRST`` with ``PERCENT``, and the query of the view must not
 have ``GROUP BY``, ``DISTINCT``, an aggregate function, ``OFFSET``,
 ``FETCH FIRST`` or ``UNION``. All of the ``WHERE`` clause must also be applied

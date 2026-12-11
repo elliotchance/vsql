@@ -190,6 +190,16 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 					predicate.left, base_table, table, key_columns, value_tables, from_names, params, mut conn)
 				{
 					conditions << condition
+				} else if condition := shifted_key_condition(predicate.left, predicate.op,
+					predicate.right, base_table, table, key_columns, value_tables, from_names,
+					params, mut conn)
+				{
+					conditions << condition
+				} else if condition := shifted_key_condition(predicate.right, predicate.op.reverse(),
+					predicate.left, base_table, table, key_columns, value_tables, from_names,
+					params, mut conn)
+				{
+					conditions << condition
 				}
 			}
 		}
@@ -305,6 +315,137 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		value:  value
 		text:   '${column_side.pstr(params)} ${op} ${value_side.pstr(c.fold_params())}'
 		exact:  is_exact_key_value(mut conn, value, column_type, params)
+	}
+}
+
+// shifted_key_condition is a key condition (see key_condition) for a column
+// plus or minus a constant k, such as "5 + b = 1005". It is the same as "b = 1005
+// - 5":
+//
+// - "column + k op value" and "k + column op value" are "column op value - k".
+// - "column - k op value" is "column op value + k".
+// - "k - column op value" is "column op' k - value", where op' is the reverse
+//   of op.
+//
+// The column, k and the value must be integers, because then the two
+// conditions are true for the same rows. For example, "b + 0.1 = 0.3" and
+// "b = 0.3 - 0.1" can be different with an approximate number. The condition is
+// never exact, so the WHERE clause always checks it again (see
+// covered_factors). If "value - k" fails (such as when it is too large),
+// key_range does not use the condition.
+fn shifted_key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator, value_side RowValueConstructorPredicand, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) ?KeyCondition {
+	if column_side !is CommonValueExpression {
+		return none
+	}
+	value := value_term(value_side)?
+	sum := column_side as CommonValueExpression
+	if sum !is NumericValueExpression {
+		return none
+	}
+	expr := sum as NumericValueExpression
+	// The operator of a numeric value expression is + or - (a term has * and
+	// /).
+	left := expr.n or { return none }
+	right := NumericValueExpression{
+		term: expr.term
+	}
+
+	mut column := CommonValueExpression(*left)
+	mut shifted_op := op
+	mut shifted := NumericValueExpression{}
+	if is_integer_constant(right, params, mut conn) {
+		shifted = NumericValueExpression{
+			n:    &NumericValueExpression{
+				term: value
+			}
+			op:   if expr.op == '+' { '-' } else { '+' }
+			term: parenthesized_term(right)
+		}
+	} else if is_integer_constant(*left, params, mut conn) {
+		column = right
+		if expr.op == '+' {
+			shifted = NumericValueExpression{
+				n:    &NumericValueExpression{
+					term: value
+				}
+				op:   '-'
+				term: parenthesized_term(*left)
+			}
+		} else {
+			shifted = NumericValueExpression{
+				n:    &NumericValueExpression{
+					term: parenthesized_term(*left)
+				}
+				op:   '-'
+				term: value
+			}
+			shifted_op = op.reverse()
+		}
+	} else {
+		return none
+	}
+
+	condition := key_condition(column, shifted_op, CommonValueExpression(shifted),
+		base_table, table, key_columns, value_tables, from_names, params, mut conn)?
+	integers := [SQLType.is_smallint, .is_integer, .is_bigint]
+	if condition.value.typ.typ !in integers {
+		return none
+	}
+	for c in base_table.columns {
+		if c.name.sub_entity_name == key_columns[condition.column] && c.typ.typ !in integers {
+			return none
+		}
+	}
+
+	return KeyCondition{
+		...condition
+		text:  '${column_side.pstr(params)} ${op} ${value_side.pstr(params)}'
+		exact: false
+	}
+}
+
+// is_integer_constant is true when e is an integer that does not use a column,
+// such as a literal or a parameter.
+fn is_integer_constant(e NumericValueExpression, params map[string]Value, mut conn Connection) bool {
+	mut c := Compiler{
+		conn:   conn
+		params: params
+		tables: {
+			'': &Table{}
+		}
+		clause: .where_clause
+	}
+	compiled := e.compile(mut c) or { return false }
+
+	return compiled.constant && !compiled.contains_agg
+		&& compiled.typ.typ in [.is_smallint, .is_integer, .is_bigint]
+}
+
+// value_term is the value of a comparison as a term of a numeric value
+// expression, or none if it is not a value (such as a row).
+fn value_term(e RowValueConstructorPredicand) ?Term {
+	match e {
+		CommonValueExpression {
+			return parenthesized_term(e)
+		}
+		BooleanPredicand {
+			if e is NonparenthesizedValueExpressionPrimary {
+				return Term{
+					factor: ValueExpressionPrimary(e)
+				}
+			}
+		}
+		ExplicitRowValueConstructor {}
+	}
+
+	return none
+}
+
+// parenthesized_term is e in parentheses, as a term of a numeric value
+// expression.
+fn parenthesized_term(e CommonValueExpression) Term {
+	return Term{
+		factor: ValueExpressionPrimary(new_parenthesized_value_expression(ValueExpression(e)))
 	}
 }
 

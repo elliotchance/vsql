@@ -64,8 +64,9 @@ fn (mut f Storage) check_primary_key(mut r Row, t Table) ! {
 		return
 	}
 
+	// The check only examines the objects, and it does not change the B-tree.
 	key := r.object_key(t)!
-	mut iter := f.btree.new_range_iterator(key, key)
+	mut iter := f.btree.new_peek_iterator(key, key)
 	for {
 		object := iter.next() or { break }
 		if f.is_concurrent_write(object) {

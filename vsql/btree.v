@@ -116,7 +116,7 @@ fn (mut p Btree) search_page(key []u8) !([]int, []int) {
 	mut current_page := p.pager.root_page()
 	for {
 		path << current_page
-		page := p.pager.read_page(current_page)!
+		page := p.pager.peek_page(current_page)!
 
 		// A leaf page is the end of the path. The key can be in it or not,
 		// but this is the page for the key. When the B-tree adds the key, it
@@ -415,12 +415,12 @@ fn (mut p Btree) fix_parent_pages(path []int) ! {
 		return
 	}
 
-	// Nothing changes a stored page in place (see Pager), so the key does not
+	// Nothing changes the leaf page in this function, so the key does not
 	// have to be a copy. Read only the key. The value of the first object in
 	// a leaf page can be a full blob object.
-	min_key := (p.pager.read_page(path[path.len - 1])!).object_key(0)
+	min_key := (p.pager.peek_page(path[path.len - 1])!).object_key(0)
 	for path_index in 0 .. path.len - 1 {
-		t_head := (p.pager.read_page(path[path_index])!).head()
+		t_head := (p.pager.peek_page(path[path_index])!).head()
 		if compare_bytes(min_key, t_head.key) < 0 {
 			mut t := p.pager.fetch_page(path[path_index])!
 			new_object := new_page_object(min_key.clone(), 0, 0, t_head.value.clone())
@@ -765,6 +765,18 @@ fn (p Btree) new_range_iterator(min []u8, max []u8) PageIterator {
 		min:     min
 		max:     max
 		one_key: min == max
+	}
+}
+
+// new_peek_iterator is new_range_iterator for a caller that uses each object
+// only until it changes the B-tree (see PageIterator.peek).
+fn (p Btree) new_peek_iterator(min []u8, max []u8) PageIterator {
+	return PageIterator{
+		btree:   p
+		min:     min
+		max:     max
+		one_key: min == max
+		peek:    true
 	}
 }
 

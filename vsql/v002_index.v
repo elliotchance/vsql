@@ -406,7 +406,7 @@ fn (mut f Storage) delete_index(index Index) ! {
 
 // expire_objects expires each visible object from start to end (inclusive).
 fn (mut f Storage) expire_objects(start []u8, end []u8) ! {
-	for object in f.read_objects(start, end)! {
+	for object in f.read_objects_with(mut f.btree.new_peek_iterator(start, end))! {
 		f.btree.expire(object.key, object.tid, f.transaction_id)!
 	}
 }

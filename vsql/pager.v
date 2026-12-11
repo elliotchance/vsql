@@ -15,12 +15,21 @@ import time
 
 // A page that a caller gives to store_page or append_page then belongs to the
 // pager, so do not change it after that. Thus read_page can return the copy of
-// the pager, which is only to read. fetch_page returns a copy that the caller
+// the pager, which is only to read. fetch_page returns a page that the caller
 // can change and store again.
+//
+// fetch_page does not copy a page that the current statement already changed,
+// if nothing read the page after that (see MemoryPager.owned). The caller
+// changes the page of the pager, so it must store the page again, or the
+// statement must fail.
 interface Pager {
 mut:
 	fetch_page(page_number int) !Page
 	read_page(page_number int) !Page
+	// peek_page is read_page for a caller that does not keep the page, or a
+	// part of it, after the next change to the B-tree. Thus fetch_page can
+	// still give that page without a copy. Btree.search_page uses it.
+	peek_page(page_number int) !Page
 	store_page(page_number int, page Page) !
 	append_page(page Page) !int
 	total_pages() int
@@ -60,7 +69,13 @@ mut:
 	// dirty contains the pages that the current statement changed. The pager
 	// keeps them only if the statement is successful (see commit). total is
 	// the number of pages, with these changes.
-	dirty           map[int]Page
+	dirty map[int]Page
+	// owned has the pages in dirty that fetch_page can give without a copy,
+	// with the address of their data. fetch_page copied each of them from a
+	// page that the statement did not change, and only the B-tree changed it
+	// after that. read_page removes a page from owned, because the caller can
+	// keep a part of it, such as a row.
+	owned           map[int]voidptr
 	total           int
 	saved_root_page int
 	// free is the first free page (see Pager.free_page), or -1 for none.
@@ -75,10 +90,22 @@ fn new_memory_pager() &MemoryPager {
 }
 
 // fetch_page copies the page, because the B-tree changes the data of a page in
-// place before it stores it. store_page and append_page do not copy the page
-// again, because nothing changes a stored page.
+// place before it stores it. But it does not copy a page that it copied before
+// in the statement, if nothing read it after that (see owned). store_page and
+// append_page do not copy the page again.
 fn (mut p MemoryPager) fetch_page(page_number int) !Page {
-	return (p.read_page(page_number)!).clone()
+	if data := p.owned[page_number] {
+		if page := p.dirty[page_number] {
+			if page.data.data == data {
+				p.pages_read++
+				return page
+			}
+		}
+	}
+
+	page := (p.read_page(page_number)!).clone()
+	p.owned[page_number] = page.data.data
+	return page
 }
 
 fn (mut p MemoryPager) total_pages_read() u64 {
@@ -86,6 +113,13 @@ fn (mut p MemoryPager) total_pages_read() u64 {
 }
 
 fn (mut p MemoryPager) read_page(page_number int) !Page {
+	if p.owned.len > 0 {
+		p.owned.delete(page_number)
+	}
+	return p.peek_page(page_number)
+}
+
+fn (mut p MemoryPager) peek_page(page_number int) !Page {
 	p.pages_read++
 	if page := p.dirty[page_number] {
 		return page
@@ -94,8 +128,15 @@ fn (mut p MemoryPager) read_page(page_number int) !Page {
 	return p.pages[page_number]
 }
 
+// store_page keeps the page in owned only if it is the page that fetch_page
+// gave. A different page can be a page that something else uses.
 fn (mut p MemoryPager) store_page(page_number int, page Page) ! {
 	p.dirty[page_number] = page
+	if data := p.owned[page_number] {
+		if data != page.data.data {
+			p.owned.delete(page_number)
+		}
+	}
 }
 
 fn (mut p MemoryPager) total_pages() int {
@@ -111,6 +152,9 @@ fn (mut p MemoryPager) append_page(page Page) !int {
 	}
 
 	p.dirty[p.total] = page
+	if p.owned.len > 0 {
+		p.owned.delete(p.total)
+	}
 	p.total++
 
 	return p.total - 1
@@ -141,6 +185,7 @@ fn (mut p MemoryPager) truncate(total_pages int) {
 	for page_number, _ in p.dirty {
 		if page_number >= total_pages {
 			p.dirty.delete(page_number)
+			p.owned.delete(page_number)
 		}
 	}
 	p.total = total_pages
@@ -148,6 +193,7 @@ fn (mut p MemoryPager) truncate(total_pages int) {
 
 fn (mut p MemoryPager) replace_pages(pages []Page, root int) ! {
 	p.dirty = map[int]Page{}
+	p.forget_owned()
 	for i, page in pages {
 		p.dirty[i] = page
 	}
@@ -169,15 +215,25 @@ fn (mut p MemoryPager) commit() {
 	}
 
 	p.dirty = map[int]Page{}
+	p.forget_owned()
 	p.saved_root_page = p.root_page
 	p.saved_free = p.free
 }
 
 fn (mut p MemoryPager) discard() {
 	p.dirty = map[int]Page{}
+	p.forget_owned()
 	p.total = p.pages.len
 	p.root_page = p.saved_root_page
 	p.free = p.saved_free
+}
+
+// forget_owned empties owned, because the pages are not dirty now. A new map is
+// faster than clear() on a large map, see Btree.forget_written.
+fn (mut p MemoryPager) forget_owned() {
+	if p.owned.len > 0 {
+		p.owned = map[int]voidptr{}
+	}
 }
 
 struct FilePager {
@@ -188,6 +244,11 @@ mut:
 	// dirty contains the pages that changed. vsql writes them to the file only
 	// at the end of the statement (see wal_prepare).
 	dirty map[int][]u8
+	// owned has the pages in dirty that fetch_page can give without a copy,
+	// with the address of their data. store_page made each of them in the
+	// current statement, and only the B-tree changed it after that (see
+	// MemoryPager.owned).
+	owned map[int]voidptr
 	// root_page is the page at the top of the B-tree, where each search starts.
 	// It can change when the B-tree splits or merges pages.
 	root_page int
@@ -246,7 +307,19 @@ fn new_file_pager(mut file os.File, page_size int, root_page int, cache_size int
 	}
 }
 
+// fetch_page gives the page in dirty, and not a copy, if it is in owned. Then
+// store_page changes only the header of that page.
 fn (mut p FilePager) fetch_page(page_number int) !Page {
+	if owned := p.owned[page_number] {
+		if data := p.dirty[page_number] {
+			if data.data == owned {
+				fault_point('read_page')!
+				p.pages_read++
+				return page_view(data)
+			}
+		}
+	}
+
 	return (p.read_page(page_number)!).clone()
 }
 
@@ -255,6 +328,13 @@ fn (mut p FilePager) total_pages_read() u64 {
 }
 
 fn (mut p FilePager) read_page(page_number int) !Page {
+	if p.owned.len > 0 {
+		p.owned.delete(page_number)
+	}
+	return p.peek_page(page_number)
+}
+
+fn (mut p FilePager) peek_page(page_number int) !Page {
 	// The fault is first, so a test can make each read fail. This includes a
 	// read of a page that is in memory.
 	fault_point('read_page')!
@@ -330,7 +410,19 @@ fn (page Page) bytes() []u8 {
 	return b.bytes()
 }
 
+// store_page copies the page, unless it is the page in owned that fetch_page
+// gave. Then the data is already in place, and only the header changes.
 fn (mut p FilePager) store_page(page_number int, page Page) ! {
+	if owned := p.owned[page_number] {
+		if mut data := p.dirty[page_number] {
+			if data.data == owned && page.data.data == voidptr(unsafe { &u8(owned) + page_header_size }) {
+				data[0] = page.kind
+				binary.big_endian_put_u16_at(mut data, page.used, 2)
+				return
+			}
+		}
+	}
+
 	if page_number !in p.undo && page_number !in p.undo_new {
 		if data := p.dirty[page_number] {
 			p.undo[page_number] = data
@@ -338,12 +430,17 @@ fn (mut p FilePager) store_page(page_number int, page Page) ! {
 			p.undo_new[page_number] = true
 		}
 	}
-	p.dirty[page_number] = page.bytes()
+	data := page.bytes()
+	p.dirty[page_number] = data
+	p.owned[page_number] = data.data
 }
 
 // begin starts each statement that changes the database. Call it at the
 // start of the statement, so that discard knows what to put back.
 fn (mut p FilePager) begin() {
+	// A page that an earlier statement made goes into undo when the statement
+	// stores it, so the statement must not change it in place.
+	p.forget_owned()
 	p.undo = map[int][]u8{}
 	p.undo_new = map[int]bool{}
 	p.undo_total_pages = p.total_pages
@@ -387,6 +484,7 @@ fn (mut p FilePager) committed() {
 	if p.dirty.len > 0 {
 		p.dirty = map[int][]u8{}
 	}
+	p.forget_owned()
 	p.file_total_pages = p.total_pages
 }
 
@@ -400,9 +498,17 @@ fn (mut p FilePager) drop_dirty(root_page int, free_page int) {
 		}
 	}
 	p.dirty = map[int][]u8{}
+	p.forget_owned()
 	p.total_pages = p.file_total_pages
 	p.root_page = root_page
 	p.free = free_page
+}
+
+// forget_owned empties owned (see MemoryPager.forget_owned).
+fn (mut p FilePager) forget_owned() {
+	if p.owned.len > 0 {
+		p.owned = map[int]voidptr{}
+	}
 }
 
 fn (mut p FilePager) total_pages() int {

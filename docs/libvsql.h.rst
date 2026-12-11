@@ -4532,6 +4532,32 @@ For a batch, the C function checks Batch::
 .. c:macro:: VSQL_TABLE_ERROR(Sqlstate, Message)
 
 
+Extensions
+~~~~~~~~~~
+
+An extension is native code that adds functions and virtual tables to a
+connection with these routines (see :c:func:`VSQLCreateFunction` and
+:c:func:`VSQLCreateVirtualTable`). It is compiled into the program or the library, or
+it is a shared library that :c:func:`VSQLLoadExtension` loads. The program that ships
+the code decides what it has, so there are no privileges on it.
+
+An extension is just more stuff that is loaded in: vsql does not know which
+extension provided an object. There is no ownership, no isolation, and no
+unload or reload (the library stays loaded while the process runs). The
+objects stay until the connection closes.
+
+:c:func:`VSQLLoadExtension` loads the extension in the shared library at Path (which
+has PathLength octets, or :c:macro:`SQL_NTS`), and calls its entry point,
+vsql_extension_init, with the handle of the connection:
+
+  int vsql_extension_init(:c:type:`SQLINTEGER` ConnectionHandle);
+
+The entry point registers the objects of the extension with the routines of
+this header, and returns 0. Any other result is an error 01000.
+
+.. c:function:: SQLRETURN VSQLLoadExtension(SQLHDBC ConnectionHandle, SQLCHAR *Path, SQLSMALLINT PathLength)
+
+
 .. c:function:: void **vsql_module_agent(void)
 
    :c:func:`vsql_module_agent` is not part of the SQL/CLI. The C that "vsql module" makes

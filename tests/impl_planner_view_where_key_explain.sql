@@ -190,7 +190,7 @@ EXPLAIN SELECT * FROM item_view WHERE item_name SIMILAR TO '(a|b)';
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM item_view WHERE item_id IN (2, 3);
--- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 1 DESCRIPTION: Read ITEMS by its primary key where I.ID IN (2, 3)
 -- STEP: 2 DESCRIPTION: Use the rows of step 1 as I
 -- STEP: 3 DESCRIPTION: Keep the rows of step 2 where I.ID IN (2, 3)
 -- STEP: 4 DESCRIPTION: Calculate ITEM_ID, ITEM_NAME, ITEM_NOTE_COUNT from step 3

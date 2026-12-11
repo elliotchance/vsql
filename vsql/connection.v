@@ -167,13 +167,9 @@ mut:
 	// outer_columns are the collected columns that are outer references: a
 	// column of a query that contains the query (see collect_column).
 	outer_columns map[string]bool
-	// collected_subquery is set if vsql plans a subquery with an outer
-	// reference while collect_columns is set. vsql knows all of the columns
-	// that such a subquery uses only when it runs (see Subquery.plan).
-	collected_subquery bool
-	// uncorrelated_columns are the collected columns that only a subquery
-	// without an outer reference uses (see Subquery.plan).
-	uncorrelated_columns map[string]bool
+	// subquery_columns are the collected columns of the tables of a subquery,
+	// which are not columns of a query that contains it (see Subquery.plan).
+	subquery_columns map[string]bool
 	// recursive_queries are the RecursiveQuerys (by their address) whose own
 	// query vsql plans or runs now, see RecursiveQueryState.
 	recursive_queries map[voidptr]RecursiveQueryState

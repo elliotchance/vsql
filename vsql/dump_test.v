@@ -365,3 +365,62 @@ fn test_dump_views() {
 		assert !compat_data.str().contains('VIEW')
 	}
 }
+
+// A character string that is not in NFC is not a literal, since a literal is
+// normalized. Its INSERT must still give the same value.
+fn test_dump_non_nfc() {
+	mut db := open(':memory:')!
+	db.query('CREATE TABLE t (n VARCHAR(100) NOT NULL PRIMARY KEY)')!
+	mut insert := db.prepare('INSERT INTO t (n) VALUES (?)')!
+	punct := '~!#%&*+-./:;<=>?@^_|'
+	e := rune(0xE000).str()
+	values := [
+		'Fejka' + rune(0x301).str(),
+		'Fejk' + rune(0xE1).str(),
+		// The mark composes with the vowel before it, but it is a starter.
+		rune(0xB47).str() + rune(0xB3E).str(),
+		// These are not in NFC on their own.
+		rune(0x212B).str(),
+		'A' + rune(0x212B).str(),
+		'a' + rune(0x340).str(),
+		rune(0xF900).str(),
+		// U+E000 is in the value, so the sentinel must not be a run of it (a
+		// prefix of the value ends with it, see nfc_sentinel).
+		punct + e + rune(0x212B).str() + 'x',
+		punct + e + e + rune(0x212B).str(),
+	]
+	for value in values {
+		insert.query({
+			'?1': new_varchar_value(value)
+		})!
+	}
+
+	mut sb := strings.new_builder(1024)
+	db.dump(mut sb)!
+	dump_sql := sb.str()
+	assert dump_sql.contains('REPLACE(')
+	assert dump_sql.contains('CHR(')
+
+	mut copy := open(':memory:')!
+	for stmt in split_statements(dump_sql) {
+		copy.query(stmt)!
+	}
+	rows := copy.query('SELECT n FROM t')!
+	mut got := rows.rows.map(it.get_string('N')!)
+	mut want := values.clone()
+	got.sort()
+	want.sort()
+	assert got == want
+}
+
+fn test_nfc_sentinel() {
+	// A private use character when every punctuation character is in s.
+	punctuation := '~!#%&*+-./:;<=>?@^_|'
+	e := rune(0xE000).str()
+	assert nfc_sentinel(punctuation) == e
+
+	// The next private use character when it is in s. It is also the next
+	// one at the end of s, because a prefix of s can end with the sentinel.
+	assert nfc_sentinel(punctuation + e + 'x') == rune(0xE001).str()
+	assert nfc_sentinel(punctuation + e) == rune(0xE001).str()
+}

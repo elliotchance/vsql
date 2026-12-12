@@ -97,3 +97,58 @@ VALUES CHAR_LENGTH(U&'\FDCF\FDF0\FFFD\+01FFFD');
 VALUES CAST(? AS VARCHAR(10));
 -- #params VALUES CAST('ok' AS VARCHAR(10))
 -- COL1: ok
+
+-- # A Unicode delimited identifier has the same escapes (F392).
+CREATE TABLE U&"t\00e4ble" (U&"c\006fl" INT);
+INSERT INTO U&"t\00e4ble" (U&"c\006fl") VALUES (1);
+SELECT U&"c\006fl" FROM "täble";
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- col: 1
+
+-- # A doubled quote is one quote, and an escape can be a quote.
+CREATE TABLE U&"a""b\0022" (x INT);
+INSERT INTO "a""b""" (x) VALUES (2);
+SELECT x FROM U&"a""b\0022";
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- X: 2
+
+-- # The body is normalized to NFC, like a delimited identifier.
+CREATE TABLE U&"e\0301" (y INT);
+INSERT INTO "é" (y) VALUES (3);
+SELECT y FROM U&"e\0301";
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- Y: 3
+
+-- # UESCAPE chooses another escape character.
+CREATE TABLE U&"!0041" UESCAPE '!' (z INT);
+INSERT INTO "A" (z) VALUES (4);
+SELECT z FROM "A";
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- Z: 4
+
+-- # A literal non-ASCII character with an escape uses the name, also when the
+-- # text is already in NFC, with and without UESCAPE.
+CREATE TABLE U&"é\0041" (x INT);
+INSERT INTO "éA" (x) VALUES (5);
+SELECT x FROM "éA";
+CREATE TABLE U&"ü!0042" UESCAPE '!' (y INT);
+INSERT INTO "üB" (y) VALUES (6);
+SELECT y FROM "üB";
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- X: 5
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- Y: 6
+
+-- # Invalid escapes and escape characters.
+CREATE TABLE U&"\004" (x INT);
+CREATE TABLE U&"x" UESCAPE 'a' (x INT);
+CREATE TABLE U&"" (x INT);
+-- error 42601: syntax error: invalid Unicode escape: \004
+-- error 42601: syntax error: invalid Unicode escape character: 'a'
+-- error 42601: syntax error: a delimited identifier cannot be empty

@@ -22,13 +22,13 @@
 5.2/SR/12                implemented  vsql/lexer.v tests/std_2_5_2_comments.sql
 5.2/SR/13                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_2_long_identifiers.sql
 5.2/SR/14                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_2_long_identifiers.sql
-5.2/SR/15                n/a          - - Unicode delimited identifiers (F392)
-5.2/SR/16                n/a          - - Unicode delimited identifiers (F392)
+5.2/SR/15                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
+5.2/SR/16                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/SR/17                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/SR/18                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/SR/19                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/SR/20                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
-5.2/SR/21                n/a          - - Unicode delimited identifiers (F392)
+5.2/SR/21                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/SR/22                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/SR/23                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/SR/24                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
@@ -40,15 +40,15 @@
 5.2/SR/28                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_column_qualifier.sql
 5.2/SR/29                implemented  vsql/std_2_5_4_names_and_identifiers.v,vsql/lexer.v tests/std_2_11_3_create_table.sql,tests/std_2_5_2_identifier_normalization.sql
 5.2/SR/30                implemented  vsql/std_2_5_4_names_and_identifiers.v,vsql/lexer.v tests/std_2_11_3_create_table.sql,tests/std_2_5_2_identifier_normalization.sql
-5.2/SR/31                n/a          - - Unicode delimited identifiers (F392)
-5.2/SR/32                n/a          - - Unicode delimited identifiers (F392)
-5.2/SR/33                n/a          - - Unicode delimited identifiers (F392)
+5.2/SR/31                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
+5.2/SR/32                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
+5.2/SR/33                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/SR/34                implemented  vsql/lexer.v tests/std_2_5_2_syntax_tokens.sql
 5.2/SR/35                n/a          - - row pattern recognition (R010)
 5.2/CR/1                 implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
 5.2/CR/2                 implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
 5.2/CR/3                 implemented  vsql/lexer.v tests/std_2_5_2_bracketed_comments.sql
-5.2/CR/4                 n/a          - - Unicode delimited identifiers (F392)
+5.2/CR/4                 implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/CR/5                 n/a          - - a length with T is always longer than the maximum (2147483647)
 5.2/CR/6                 n/a          - - a length with P is always longer than the maximum (2147483647)
 # 5.3, <literal>

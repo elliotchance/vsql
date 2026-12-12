@@ -469,6 +469,12 @@ SELECT 'a'
 -- #flags F271, F393
 -- COL1: ab COL2: A
 
+-- # A Unicode delimited identifier needs F392 (Part 2, 5.2, Conformance Rules).
+/* flags */
+CREATE TABLE U&"t\00e4ble" (x INT);
+-- #flags F392
+-- msg: CREATE TABLE 1
+
 -- # ASYMMETRIC needs T461, even though it's the default (Part 2, 8.3,
 -- # Conformance Rules, 1).
 /* flags */

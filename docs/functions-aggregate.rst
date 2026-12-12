@@ -654,11 +654,8 @@ Returns the middle value. When there's an even number of values it's the
 average of the middle two, so the median of 1 and 2 is 1.5.
 
 ``MEDIAN(x)`` is the same as ``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY
-CAST(x AS DOUBLE PRECISION))``. The values are cast to ``DOUBLE PRECISION``
-first because ``PERCENTILE_CONT`` casts the value between the middle two to the
-type of the sort key, so ``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x)`` of
-the integers 1 and 2 is 1. The result is always a ``DOUBLE PRECISION``, so a
-very large ``BIGINT`` or ``DECIMAL`` can lose precision.
+CAST(x AS DOUBLE PRECISION))``. The result is always a ``DOUBLE PRECISION``, so
+a very large ``BIGINT`` or ``DECIMAL`` can lose precision.
 
 The value must be a number, otherwise it's a ``42883`` error. ``NULL`` values
 are ignored, with a ``01003`` warning, and if there are no values the result is
@@ -817,10 +814,9 @@ ignored, with a ``01003`` warning, and if there are no values the result is
 ``NULL``. A ``FRACTION`` that's less than 0 or more than 1 is a ``22003``
 error.
 
-The value in between is cast to the type of the sort key before it's returned
-as a ``DOUBLE PRECISION``, so the result for integers is truncated to an integer
-(``PERCENTILE_CONT(0.5)`` of 1 and 2 is 1). Sort by ``CAST(x AS DOUBLE
-PRECISION)`` to keep the fraction.
+The result is a ``DOUBLE PRECISION``, also for an exact numeric sort key: the
+value between two values is not rounded to the type of the sort key
+(``PERCENTILE_CONT(0.5)`` of 1 and 2 is 1.5).
 
 **Examples**
 

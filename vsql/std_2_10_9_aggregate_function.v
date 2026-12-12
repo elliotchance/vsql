@@ -665,8 +665,8 @@ fn eval_bitwise(name string, values []Value, typ Type) Value {
 // eval_median returns the median of the (non-null) values of MEDIAN, which is
 // the same as PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY CAST(x AS DOUBLE
 // PRECISION)). vsql casts the values to DOUBLE PRECISION before it sorts them,
-// so that it does not truncate the median of an even number of integers. For
-// example, the median of 1 and 2 is 1.5.
+// like that expression. Thus, the result does not depend on the exact numeric
+// type of the values.
 fn eval_median(mut conn Connection, values []Value) !Value {
 	mut xs := []f64{}
 	for value in values {
@@ -675,7 +675,7 @@ fn eval_median(mut conn Connection, values []Value) !Value {
 	xs.sort()
 
 	result, _ := inverse_distribution_function(mut conn, 'MEDIAN', new_numeric_value('0.5'),
-		xs.map(new_double_precision_value(it)), new_type('DOUBLE PRECISION', 0, 0))!
+		xs.map(new_double_precision_value(it)))!
 
 	return result
 }
@@ -1511,8 +1511,7 @@ fn (e OrderedSetFunction) eval(mut c Compiler, group_row Row, rows []Row) !(Valu
 		return mode_function(c.conn, keys.map(it[0]), compiled[0].typ)!
 	}
 
-	return inverse_distribution_function(mut c.conn, e.name, args[0], keys.map(it[0]),
-		compiled[0].typ)!
+	return inverse_distribution_function(mut c.conn, e.name, args[0], keys.map(it[0]))!
 }
 
 // mode_function returns the most frequent of the sorted values of the sort key
@@ -1599,21 +1598,19 @@ fn hypothetical_set_function(conn &Connection, name string, args []Value, keys [
 }
 
 // inverse_distribution_function is the value at the fraction p of the sorted
-// values of the sort key (with the type typ), after it removes null values.
-// p must be from 0 to 1.
+// values of the sort key, after it removes null values. p must be from 0 to 1.
 //
 // - PERCENTILE_DISC is the first value where the values that are the same or
 //   before it are at least that fraction of the values (its cumulative
 //   distribution).
 // - PERCENTILE_CONT is the value that is p * (N - 1) positions after the
 //   first value. When the position is not a whole number, the function
-//   interpolates between the values before and after it. The function casts
-//   the interpolation to the type of the sort key before it returns it as a
-//   DOUBLE PRECISION. Thus, a percentile of integers is an integer. The
-//   function calculates the position exactly.
+//   interpolates between the values before and after it. It returns the
+//   interpolation as a DOUBLE PRECISION (it is not rounded to the type of the
+//   sort key). The function calculates the position exactly.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 10
-fn inverse_distribution_function(mut conn Connection, name string, p Value, all_values []Value, typ Type) !(Value, bool) {
+fn inverse_distribution_function(mut conn Connection, name string, p Value, all_values []Value) !(Value, bool) {
 	result_type := new_type('DOUBLE PRECISION', 0, 0)
 	null := Value{
 		typ:     result_type
@@ -1673,9 +1670,8 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 	} else {
 		f0 + factor * diff
 	}
-	exact := cast(mut conn, name, new_double_precision_value(interpolated), typ)!
 
-	return cast(mut conn, name, exact, result_type)!, null_eliminated
+	return new_double_precision_value(finite_f64(interpolated)!), null_eliminated
 }
 
 // eval_decfloat_set_function returns SUM, AVG, STDDEV_POP, STDDEV_SAMP,

@@ -1107,10 +1107,8 @@ Returns the middle value of a column, or the average of the two in the middle. O
   -- COL1: 2.25e0
 
 ``MEDIAN`` is a vsql extension. The standard equivalent is
-``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY CAST(X AS DOUBLE PRECISION))``:
-vsql's ``PERCENTILE_CONT`` returns a value between two values with the type of
-the sort key, so without the cast the result would be cut to the 2 decimal
-places of ``price``.
+``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY CAST(X AS DOUBLE PRECISION))``,
+which sorts and interpolates as ``DOUBLE PRECISION``, the same as ``MEDIAN``.
 
 percentile
 ^^^^^^^^^^

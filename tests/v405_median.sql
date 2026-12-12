@@ -18,10 +18,9 @@ SELECT MEDIAN(x), MEDIAN(n), MEDIAN(f) FROM t WHERE g = 1;
 -- warning 01003: null value eliminated in set function
 -- COL1: 3e0 (DOUBLE PRECISION) COL2: 1.5e0 (DOUBLE PRECISION) COL3: 2.5e0 (DOUBLE PRECISION)
 
--- # The average of the middle two values of an even number of values. The
--- # median of integers isn't truncated, unlike PERCENTILE_CONT(0.5).
+-- # The average of the middle two values of an even number of values.
 SELECT MEDIAN(x), PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x), MEDIAN(n), MEDIAN(f) FROM t WHERE g = 2;
--- COL1: 3.5e0 COL2: 3e0 COL3: 2.625e0 COL4: 2e0
+-- COL1: 3.5e0 COL2: 3.5e0 COL3: 2.625e0 COL4: 2e0
 
 VALUES (SELECT MEDIAN(x) FROM (VALUES 1, 2) AS u (x));
 -- COL1: 1.5e0

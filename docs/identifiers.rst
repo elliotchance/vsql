@@ -11,13 +11,17 @@ are in double quotes (such as ``"Products"``).
 Regular Identifiers
 -------------------
 
-A regular identifier starts with a letter or an underscore, followed by any
-number of letters, digits and underscores. Only the ASCII letters ``A`` to ``Z``
-(in either case) can be used, so ``café`` is a syntax error unless it's quoted.
+A regular identifier starts with a letter, followed by any number of letters,
+digits, underscores and a few other characters that the SQL standard allows
+(such as combining marks). The letters can be from any language, such as
+``ü``, so ``café`` is a name. An emoji is not a letter, so ``🐘`` is a syntax
+error unless it's quoted.
 
-A regular identifier is converted to upper case. So ``products``, ``Products``
-and ``PRODUCTS`` are all the same name, which is ``PRODUCTS``, and that's how it
-appears in results, error messages and the :doc:`information-schema`:
+A regular identifier is converted to upper case, with the Unicode case mapping
+of each character. So ``products``, ``Products`` and ``PRODUCTS`` are all the
+same name, which is ``PRODUCTS``, and ``ä`` is the same name as ``Ä``. That's
+how it appears in results, error messages and the
+:doc:`information-schema`:
 
 .. code-block:: sql
 

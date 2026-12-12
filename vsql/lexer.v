@@ -217,12 +217,12 @@ fn count_dynamic_parameters(tokens []Token) int {
 // ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 3
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Conformance Rules, 4, 6 and 9 to 13
 //
-// It reads the bytes of sql_stmt, and does not decode them into runes, because
-// each character that starts or ends a token is ASCII. A non-ASCII character
-// can be only in a string, a delimited identifier, a comment or white space.
-// It does not read the semicolons at the start and the end of sql_stmt. Thus,
-// the tokens are only from first to last, but their positions are still in
-// sql_stmt.
+// It reads the bytes of sql_stmt, and decodes a character into a rune only
+// when it is not ASCII. The operators and the key words are ASCII. A
+// non-ASCII character can be in a regular identifier, a string, a delimited
+// identifier, a comment or white space. It does not read the semicolons at the
+// start and the end of sql_stmt. Thus, the tokens are only from first to last,
+// but their positions are still in sql_stmt.
 fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 	mut tokens := []Token{}
 	mut features := []string{}
@@ -517,10 +517,22 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			}
 		}
 
-		// Keyword or regular identifier
+		// Keyword or regular identifier. ASCII is the common case, and a
+		// byte of a non-ASCII character is never one.
 		word_start := i
-		for i < last && is_identifier_byte(s[i], i > word_start) {
-			i++
+		for i < last {
+			if s[i] < 0x80 {
+				if !is_identifier_byte(s[i], i > word_start) {
+					break
+				}
+				i++
+			} else {
+				c, size := decode_rune_at(s, i)
+				if !is_identifier_char(c, i > word_start) {
+					break
+				}
+				i += size
+			}
 		}
 
 		// A character that does not start a token must be a separator.
@@ -1032,7 +1044,7 @@ fn read_string_literal_parts_at(s string, end int, start int) !([]string, int, [
 fn read_unicode_escape_specifier_at(s string, end int, start int) !(rune, int) {
 	mut i := skip_separators_at(s, end, start)!
 	if i + 7 > end || !equal_upper(s, i, i + 7, 'UESCAPE')
-		|| (i + 7 < end && is_identifier_byte(s[i + 7], true)) {
+		|| is_identifier_at(s, end, i + 7, true) {
 		return `\\`, start
 	}
 
@@ -1130,8 +1142,9 @@ fn read_non_decimal_integer_at(s string, end int, start int, radix u32) !(string
 
 	// A digit or a letter directly after it is an error, not the start of
 	// another token (such as "0b12" or "0xFG").
-	if i < end && is_identifier_byte(s[i], true) && !is_exponent_at(s, end, i) {
-		return sqlstate_42601('invalid ${radix_name(radix)} integer: ${s[start..i + 1]}')
+	if is_identifier_at(s, end, i, true) && !is_exponent_at(s, end, i) {
+		_, size := decode_rune_at(s, i)
+		return sqlstate_42601('invalid ${radix_name(radix)} integer: ${s[start..i + size]}')
 	}
 
 	return s[start + 2..i], i
@@ -1144,12 +1157,24 @@ fn is_exponent_at(s string, end int, i int) bool {
 		&& ((s[i + 1] >= `0` && s[i + 1] <= `9`) || s[i + 1] == `+` || s[i + 1] == `-`)
 }
 
-// is_identifier_byte is is_identifier_char for a byte of the statement. A byte
-// of a non-ASCII character is never part of a regular identifier.
+// is_identifier_byte is the ASCII part of is_identifier_char, for a byte of
+// the statement: a letter, a digit (not first) or an underscore. A byte of a
+// non-ASCII character is not one, so the caller decodes it.
 @[inline]
 fn is_identifier_byte(c u8, is_not_first bool) bool {
 	return (c >= `a` && c <= `z`) || (c >= `A` && c <= `Z`) || c == `_`
 		|| (is_not_first && c >= `0` && c <= `9`)
+}
+
+// is_identifier_at reports whether the character at s[i] can be in a
+// <regular identifier> (see is_identifier_char).
+fn is_identifier_at(s string, end int, i int, is_not_first bool) bool {
+	if i >= end {
+		return false
+	}
+	c, _ := decode_rune_at(s, i)
+
+	return is_identifier_char(c, is_not_first)
 }
 
 fn radix_name(radix u32) string {
@@ -1185,18 +1210,29 @@ fn hexit_value(c rune) int {
 	}
 }
 
-// is_identifier_char is true if c can be in a <regular identifier>. It is
-// only ASCII, not the Unicode letters and digits (ISO/IEC 9075-2:2023, 5.2,
-// <token> and <separator>, Syntax Rules, 1 and 2). This is #761.
+// is_identifier_char is true if c can be in a <regular identifier>: as its
+// first character if is_not_first is false, or after it if is_not_first is
+// true. An <identifier start> is a character in Lu, Ll, Lt, Lm, Lo or Nl. An
+// <identifier extend> is U+00B7 or a character in Mn, Mc, Nd or Pc. vsql also
+// permits an underscore as the first character, as it did before it permitted
+// other scripts (an underscore is an <identifier extend>, not a start). Format
+// characters are not <identifier extend> characters in the 2023 edition.
+//
+// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 1 and 2
 @[inline]
 fn is_identifier_char(c rune, is_not_first bool) bool {
-	yes := (c >= `a` && c <= `z`) || (c >= `A` && c <= `Z`) || c == `_`
-
-	if is_not_first {
-		return yes || (c >= `0` && c <= `9`)
+	if c == `_` {
+		return true
+	}
+	name := unicode_general_categories[unicode_category(c)]
+	if name in ['Lu', 'Ll', 'Lt', 'Lm', 'Lo', 'Nl'] {
+		return true
+	}
+	if !is_not_first {
+		return false
 	}
 
-	return yes
+	return c == rune(0xb7) || name in ['Mn', 'Mc', 'Nd', 'Pc']
 }
 
 fn tail_substitution(tokens []Token) (int, int) {
@@ -1415,7 +1451,7 @@ const reserved_word_names = reserved_words()
 // identifier:
 //
 // - Cc (controls).
-// - Cf (format characters).
+// - `Cf` (format characters).
 // - Cn (unassigned code points).
 // - Cs (surrogates).
 // - Zl and Zp (line and paragraph separators).

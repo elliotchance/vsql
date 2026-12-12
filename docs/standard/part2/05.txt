@@ -7,9 +7,9 @@
 5.1/SR/1                 implemented  vsql/tokens.v tests/std_2_5_2_whitespace.sql
 5.1/GR/1                 implemented  vsql/tokens.v tests/std_2_5_2_identifier_e.sql
 # 5.2, <token> and <separator>
-5.2                      partial      vsql/lexer.v tests/std_2_5_2_syntax_tokens.sql regular identifiers can only be ASCII (#761)
-5.2/SR/1                 partial      vsql/lexer.v tests/std_2_5_2_identifier_e.sql only the ASCII letters and underscore (#761)
-5.2/SR/2                 partial      vsql/lexer.v tests/std_2_5_2_identifier_e.sql only the ASCII digits and underscore (#761)
+5.2                      implemented  vsql/lexer.v tests/std_2_5_2_syntax_tokens.sql
+5.2/SR/1                 implemented  vsql/lexer.v tests/std_2_5_4_identifiers.sql
+5.2/SR/2                 implemented  vsql/lexer.v tests/std_2_5_4_identifiers.sql
 5.2/SR/3                 implemented  vsql/lexer.v tests/std_2_5_2_whitespace.sql
 5.2/SR/4                 impl-defined vsql/std_2_5_2_token_and_separator.v tests/std_2_6_13_cast.sql only the space
 5.2/SR/5                 impl-defined vsql/lexer.v tests/std_2_5_2_comments.sql a line feed (U+000A)
@@ -32,9 +32,9 @@
 5.2/SR/22                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/SR/23                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/SR/24                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
-5.2/SR/25                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_column_qualifier.sql only ASCII letters (#761)
-5.2/SR/25.a              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_column_qualifier.sql only ASCII letters (#761)
-5.2/SR/25.b              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_column_qualifier.sql only ASCII letters (#761)
+5.2/SR/25                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_column_qualifier.sql
+5.2/SR/25.a              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_column_qualifier.sql
+5.2/SR/25.b              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_column_qualifier.sql
 5.2/SR/26                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_11_5_61_tables.sql
 5.2/SR/27                implemented  vsql/lexer.v tests/std_2_5_2_reserved_words.sql
 5.2/SR/28                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_column_qualifier.sql

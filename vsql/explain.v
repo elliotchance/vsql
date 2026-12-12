@@ -313,13 +313,24 @@ fn (p Plan) add_steps(mut steps []PlanStep) int {
 // next is the number of the first step.
 fn operation_steps(operation PlanOperation, input int, named map[string]int, next int) []PlanStep {
 	if operation is JoinOperation {
-		if operation.lookup == none && operation.hash_keys.len > 0 {
+		// A lookup join can read the whole inner table and make a hash table
+		// instead, when the table is small (see JoinOperation.scan_plan). Its
+		// build_stats then have the rows, so it shows what ran rather than the
+		// lookup that did not.
+		hash_keys := if operation.lookup == none {
+			operation.hash_keys
+		} else if operation.build_stats.loops > 0 {
+			operation.scan_hash_keys
+		} else {
+			[]JoinHashKey{}
+		}
+		if hash_keys.len > 0 {
 			outer, inner := if operation.outer_is_right {
 				named['\$2'], named['\$1']
 			} else {
 				named['\$1'], named['\$2']
 			}
-			keys := operation.hash_keys.map(it.inner.pstr(operation.params)).join(', ')
+			keys := hash_keys.map(it.inner.pstr(operation.params)).join(', ')
 			predicate := operation.specification.pstr(map[string]Value{})
 			join_type := operation.join_type.str()
 			return [

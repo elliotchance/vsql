@@ -185,9 +185,9 @@ that matches ``X``. ``X`` is only evaluated once. Each ``Y`` is either:
   equal to anything, so ``CASE NULL WHEN NULL ...`` does not match.
 - The rest of a predicate, with ``X`` as the missing left side: a comparison
   (such as ``> 5``), ``[ NOT ] BETWEEN``, ``[ NOT ] IN``, ``[ NOT ] LIKE``,
-  ``[ NOT ] SIMILAR TO``, ``IS [ NOT ] NULL``, ``IS [ NOT ] DISTINCT FROM``,
-  ``OVERLAPS`` or a quantified comparison (such as ``= ANY (SELECT ...)``). It
-  matches if the predicate is ``TRUE``.
+  ``[ NOT ] SIMILAR TO``, ``[ NOT ] LIKE_REGEX``, ``IS [ NOT ] NULL``,
+  ``IS [ NOT ] DISTINCT FROM``, ``OVERLAPS`` or a quantified comparison (such as
+  ``= ANY (SELECT ...)``). It matches if the predicate is ``TRUE``.
 
 A ``WHEN`` with more than one ``Y`` matches if any of them do. If any ``Y`` is
 an ``OVERLAPS`` (so ``X`` is a period, such as ``(start_date, end_date)``), then
@@ -614,6 +614,52 @@ invalid regular expression (``2201B``), and a ``%`` matches too much.
   '$0.87' SIMILAR TO '$[0-9]+(.[0-9][0-9])?'                       -- TRUE
   'abab' SIMILAR TO '%a%b'                                         -- TRUE
   'A1' SIMILAR TO '[[:UPPER:]][^a-z]'                              -- TRUE
+
+LIKE_REGEX
+----------
+
+.. code-block:: text
+
+  X [ NOT ] LIKE_REGEX Y [ FLAG Z ]
+
+Tests if the XQuery regular expression ``Y`` matches any part of ``X``, the
+same as ``fn:matches`` in XQuery. Unlike ``SIMILAR TO``, it is true when only a
+part of ``X`` matches, so ``'banana' LIKE_REGEX 'an'`` is true, and ``'^an'``
+anchors the match to the start of ``X``. The syntax of the regular expression is
+the one of the regex functions (see
+:ref:`functions-string:OCCURRENCES_REGEX <functions-string:OCCURRENCES_REGEX>`).
+
+``FLAG`` is a string of XQuery option flags:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Flag
+     - Description
+
+   * - ``i``
+     - Case-insensitive matching.
+   * - ``s``
+     - ``.`` also matches a new line character.
+   * - ``m``
+     - ``^`` and ``$`` also match at the start and end of a line.
+   * - ``x``
+     - Ignore white space in the pattern (except in a character class).
+   * - ``q``
+     - The pattern is a literal string, not a regular expression.
+
+A pattern that is not a valid XQuery regular expression is a ``2201S`` error,
+and a flag that is not an XQuery option flag is a ``2201T`` error. A ``NULL``
+value, pattern or flag makes the result ``UNKNOWN``.
+
+*Examples*
+
+.. code-block:: sql
+
+  'banana' LIKE_REGEX 'an'                  -- TRUE
+  'banana' LIKE_REGEX '^an'                 -- FALSE
+  'BANANA' LIKE_REGEX 'an' FLAG 'i'         -- TRUE
+  'abc' NOT LIKE_REGEX '[0-9]'              -- TRUE
 
 UNIQUE
 ------

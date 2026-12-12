@@ -402,6 +402,9 @@ fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]BoundExpr {
 		SimilarPredicate {
 			[[predicate.right.compile(mut c)!]]
 		}
+		RegexLikePredicate {
+			[[predicate.right.compile(mut c)!]]
+		}
 		DistinctPredicate, OverlapsPredicate {
 			[predicate.right.compile_fields(mut c)!]
 		}

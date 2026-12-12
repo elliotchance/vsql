@@ -18,6 +18,7 @@ type Predicate = BetweenPredicate
 	| NullPredicate
 	| OverlapsPredicate
 	| QuantifiedComparisonPredicate
+	| RegexLikePredicate
 	| SimilarPredicate
 	| UniquePredicate
 
@@ -30,7 +31,7 @@ fn (e Predicate) pstr_unfolded(params map[string]Value) string {
 		ComparisonPredicate, BetweenPredicate, InPredicate, CharacterLikePredicate,
 		SimilarPredicate, NullPredicate, QuantifiedComparisonPredicate, ExistsPredicate,
 		UniquePredicate, DistinctPredicate, OverlapsPredicate, MatchPredicate, JsonExistsPredicate,
-		JsonPredicate, NormalizedPredicate {
+		JsonPredicate, NormalizedPredicate, RegexLikePredicate {
 			e.pstr(params)
 		}
 	}
@@ -60,7 +61,8 @@ fn (e Predicate) compile_unfolded(mut c Compiler) !BoundExpr {
 		}
 		InPredicate, CharacterLikePredicate, SimilarPredicate, NullPredicate,
 		QuantifiedComparisonPredicate, ExistsPredicate, UniquePredicate, DistinctPredicate,
-		OverlapsPredicate, MatchPredicate, JsonExistsPredicate, JsonPredicate, NormalizedPredicate {
+		OverlapsPredicate, MatchPredicate, JsonExistsPredicate, JsonPredicate,
+		NormalizedPredicate, RegexLikePredicate {
 			return e.compile(mut c)!
 		}
 	}
@@ -98,6 +100,9 @@ fn (mut p Parser) predicate_part_2(left RowValueConstructorPredicand, check_left
 		token_similar {
 			return Predicate(p.similar_predicate_part_2(left)!)
 		}
+		token_like_regex {
+			return Predicate(p.regex_like_predicate_part_2(left)!)
+		}
 		token_match {
 			return Predicate(p.match_predicate_part_2(left)!)
 		}
@@ -117,6 +122,9 @@ fn (mut p Parser) predicate_part_2(left RowValueConstructorPredicand, check_left
 				}
 				token_similar {
 					return Predicate(p.similar_predicate_part_2(left)!)
+				}
+				token_like_regex {
+					return Predicate(p.regex_like_predicate_part_2(left)!)
 				}
 				else {
 					return unhandled()

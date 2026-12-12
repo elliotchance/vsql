@@ -983,7 +983,7 @@ Optional Features
    * - ✅ **F833**
      - **Updatable ordered cursors**
 
-   * - ❌ **F841**
+   * - ✅ **F841**
      - **LIKE_REGEX predicate**
 
    * - ✅ **F842**

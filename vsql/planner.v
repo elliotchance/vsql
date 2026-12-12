@@ -2673,6 +2673,16 @@ fn pushed_down_factor(factor BooleanTest, exprs []DerivedColumn, table Table, su
 				}
 			}
 		}
+		RegexLikePredicate {
+			if left := pushed_down_column(predicate.left, exprs, table, params, conn) {
+				if is_pushed_down_pattern(predicate.right, predicate.flag, params, mut conn) {
+					return new_boolean_test(&BooleanPrimary(Predicate(RegexLikePredicate{
+						...predicate
+						left: left
+					})), false, none, false)
+				}
+			}
+		}
 		InPredicate {
 			if expr := pushed_down_column(predicate.expr, exprs, table, params, conn) {
 				pushed := if in_subquery := predicate.subquery {

@@ -19,7 +19,7 @@ SELECT step, operator, description, actual_rows AS r, actual_rows_read AS rr FRO
 -- ID: 20
 -- ID: 19
 -- ID: 18
--- STEP: 1 OPERATOR: PK_RANGE DESCRIPTION: Read BIG by its primary key in reverse order where ID >= 10 AND ID <= 20 R: 11 RR: 11
+-- STEP: 1 OPERATOR: PK_RANGE DESCRIPTION: Read BIG by its primary key in reverse order where ID >= 10 AND ID <= 20 R: 3 RR: 3
 -- STEP: 2 OPERATOR: LIMIT DESCRIPTION: Keep FETCH FIRST 3 ROWS ONLY of step 1 R: 3 RR: 0
 -- STEP: 3 OPERATOR: PROJECT DESCRIPTION: Calculate ID from step 2 R: 3 RR: 0
 
@@ -32,13 +32,13 @@ SELECT step, operator, description, actual_rows AS r, actual_rows_read AS rr FRO
 -- NN: 20
 -- NN: 20
 -- NN: 20
--- STEP: 1 OPERATOR: INDEX_RANGE DESCRIPTION: Read BIG by index BIG_NN in reverse order R: 2000 RR: 4000
+-- STEP: 1 OPERATOR: INDEX_RANGE DESCRIPTION: Read BIG by index BIG_NN in reverse order R: 3 RR: 6
 -- STEP: 2 OPERATOR: LIMIT DESCRIPTION: Keep FETCH FIRST 3 ROWS ONLY of step 1 R: 3 RR: 0
 -- STEP: 3 OPERATOR: PROJECT DESCRIPTION: Calculate NN from step 2 R: 3 RR: 0
 -- NN: 20
 -- NN: 20
 -- NN: 20
--- STEP: 1 OPERATOR: INDEX_RANGE DESCRIPTION: Read BIG by index BIG_NN in reverse order R: 2000 RR: 4000
+-- STEP: 1 OPERATOR: INDEX_RANGE DESCRIPTION: Read BIG by index BIG_NN in reverse order R: 3 RR: 6
 -- STEP: 2 OPERATOR: LIMIT DESCRIPTION: Keep FETCH FIRST 3 ROWS ONLY of step 1 R: 3 RR: 0
 -- STEP: 3 OPERATOR: PROJECT DESCRIPTION: Calculate NN from step 2 R: 3 RR: 0
 
@@ -76,7 +76,7 @@ SELECT step, operator, description, actual_rows AS r, actual_rows_read AS rr FRO
 -- C: 1 B: 100
 -- C: 1 B: 98
 -- C: 1 B: 97
--- STEP: 1 OPERATOR: INDEX_RANGE DESCRIPTION: Read BIG by index BIG_C_B in reverse order R: 2000 RR: 4000
+-- STEP: 1 OPERATOR: INDEX_RANGE DESCRIPTION: Read BIG by index BIG_C_B in reverse order R: 3 RR: 6
 -- STEP: 2 OPERATOR: LIMIT DESCRIPTION: Keep FETCH FIRST 3 ROWS ONLY of step 1 R: 3 RR: 0
 -- STEP: 3 OPERATOR: PROJECT DESCRIPTION: Calculate C, B from step 2 R: 3 RR: 0
 -- C: 1 B: 1

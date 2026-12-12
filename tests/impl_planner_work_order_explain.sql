@@ -57,8 +57,7 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- STEP: 3 OPERATOR: LIMIT R: 2 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 2 L: 1 RR: 0
 
--- # An index that is in the order of ORDER BY can stop after FETCH FIRST.
--- # Now, all of the index and all rows are read.
+-- # An index that is in the order of ORDER BY stops after FETCH FIRST.
 SELECT b FROM big ORDER BY b FETCH FIRST 3 ROWS ONLY;
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 SELECT id FROM big WHERE b > 50 ORDER BY b FETCH FIRST 3 ROWS ONLY;
@@ -66,13 +65,13 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- B: 1
 -- B: 1
 -- B: 1
--- STEP: 1 OPERATOR: INDEX_RANGE R: 2000 L: 1 RR: 4000
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 3 L: 1 RR: 6
 -- STEP: 2 OPERATOR: LIMIT R: 3 L: 1 RR: 0
 -- STEP: 3 OPERATOR: PROJECT R: 3 L: 1 RR: 0
 -- ID: 15
 -- ID: 332
 -- ID: 388
--- STEP: 1 OPERATOR: INDEX_RANGE R: 1060 L: 1 RR: 2120
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 3 L: 1 RR: 6
 -- STEP: 2 OPERATOR: LIMIT R: 3 L: 1 RR: 0
 -- STEP: 3 OPERATOR: PROJECT R: 3 L: 1 RR: 0
 
@@ -90,3 +89,105 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- STEP: 4 OPERATOR: SORT R: 3 L: 1 RR: 0
 -- STEP: 5 OPERATOR: LIMIT R: 3 L: 1 RR: 0
 -- STEP: 6 OPERATOR: PROJECT R: 3 L: 1 RR: 0
+
+-- # An index that is in the order of ORDER BY stops after FETCH FIRST, also
+-- # when FETCH FIRST is more than the rows (the last read is empty).
+SELECT a FROM big WHERE a > 1990 ORDER BY a FETCH FIRST 5000 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- A: 1991
+-- A: 1992
+-- A: 1993
+-- A: 1994
+-- A: 1995
+-- A: 1996
+-- A: 1997
+-- A: 1998
+-- A: 1999
+-- A: 2000
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 10 L: 1 RR: 20
+-- STEP: 2 OPERATOR: LIMIT R: 10 L: 1 RR: 0
+-- STEP: 3 OPERATOR: PROJECT R: 10 L: 1 RR: 0
+
+-- # The PRIMARY KEY that is in the order of ORDER BY stops after FETCH FIRST.
+SELECT id FROM big WHERE id > 0 ORDER BY id FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- ID: 1
+-- ID: 2
+-- ID: 3
+-- STEP: 1 OPERATOR: PK_RANGE R: 3 L: 1 RR: 3
+-- STEP: 2 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 3 OPERATOR: PROJECT R: 3 L: 1 RR: 0
+
+-- # An error in the operations that stream the rows of a key is returned.
+SELECT b FROM big WHERE 1 / (b - 1) > 0 ORDER BY b FETCH FIRST 20 ROWS ONLY;
+-- error 22012: division by zero
+
+-- # A key read with no rows still runs the operations after it once.
+SELECT b FROM big WHERE b > 100 ORDER BY b FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 0 L: 1 RR: 0
+-- STEP: 2 OPERATOR: LIMIT R: 0 L: 1 RR: 0
+-- STEP: 3 OPERATOR: PROJECT R: 0 L: 1 RR: 0
+
+-- # An operation between the key and FETCH FIRST stops the key read when it
+-- # has enough rows, and it runs for each batch.
+SELECT b FROM big WHERE b > 10 AND c > 0 ORDER BY b FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- B: 11
+-- B: 11
+-- B: 11
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 3 L: 1 RR: 6
+-- STEP: 2 OPERATOR: FILTER R: 3 L: 1 RR: 0
+-- STEP: 3 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 3 L: 1 RR: 0
+
+-- # A key read with no rows still runs the operation between it and FETCH
+-- # FIRST once.
+SELECT b FROM big WHERE b > 100 AND c > 0 ORDER BY b FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 0 L: 1 RR: 0
+-- STEP: 2 OPERATOR: FILTER R: 0 L: 1 RR: 0
+-- STEP: 3 OPERATOR: LIMIT R: 0 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 0 L: 1 RR: 0
+
+-- # A filter that is not on the key drops rows after the key reads them, so
+-- # the batches grow (3, then 6).
+SELECT b FROM big WHERE c > 5 ORDER BY b FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- B: 1
+-- B: 1
+-- B: 1
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 9 L: 1 RR: 18
+-- STEP: 2 OPERATOR: FILTER R: 4 L: 1 RR: 0
+-- STEP: 3 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 3 L: 1 RR: 0
+
+-- # The filter keeps only rows near the end, so the whole range is read, in
+-- # batches that grow to 1024.
+SELECT b FROM big WHERE CAST(b AS VARCHAR(3)) = '100' ORDER BY b FETCH FIRST 2 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- B: 100
+-- B: 100
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 2000 L: 1 RR: 4000
+-- STEP: 2 OPERATOR: FILTER R: 16 L: 1 RR: 0
+-- STEP: 3 OPERATOR: LIMIT R: 2 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 2 L: 1 RR: 0
+
+-- # There are no rows, but there are operations after the key.
+SELECT b FROM big WHERE b = 999 ORDER BY b FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 0 L: 1 RR: 0
+-- STEP: 2 OPERATOR: LIMIT R: 0 L: 1 RR: 0
+-- STEP: 3 OPERATOR: PROJECT R: 0 L: 1 RR: 0
+
+-- # A reverse key read stops after FETCH FIRST, also when a filter keeps only
+-- # some rows (so it reads more than one batch).
+SELECT b FROM big WHERE b < 90 AND c = 5 ORDER BY b DESC FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- B: 89
+-- B: 88
+-- B: 88
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 45 L: 1 RR: 90
+-- STEP: 2 OPERATOR: FILTER R: 5 L: 1 RR: 0
+-- STEP: 3 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 3 L: 1 RR: 0

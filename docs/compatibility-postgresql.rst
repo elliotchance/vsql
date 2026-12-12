@@ -541,7 +541,7 @@ Returns the natural logarithm of the absolute value of the gamma function.
   VALUES LGAMMA(/*x*/);
   -- lgamma(1000)
   VALUES LGAMMA(1000e0);
-  -- COL1: 5905.220423209182e0
+  -- COL1: 5905.220423209181e0
 
 ln
 ^^^

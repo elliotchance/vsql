@@ -80,7 +80,8 @@ SELECT step, operator, optimizations, actual_rows FROM vsql.last_explain;
 -- STEP: 5 OPERATOR: LIMIT OPTIMIZATIONS: NULL ACTUAL_ROWS: 1
 -- STEP: 6 OPERATOR: PROJECT OPTIMIZATIONS: NULL ACTUAL_ROWS: 1
 
--- # An ORDER BY needs all of the rows, so the join doesn't stop.
+-- # An ORDER BY needs all of the rows, so the join doesn't stop. The sort keeps
+-- # only the rows of FETCH FIRST.
 SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id ORDER BY u.id FETCH FIRST 1 ROW ONLY;
 SELECT step, operator, optimizations, actual_rows FROM vsql.last_explain;
 -- ID: 1 ID: 1
@@ -88,7 +89,7 @@ SELECT step, operator, optimizations, actual_rows FROM vsql.last_explain;
 -- STEP: 2 OPERATOR: SCAN OPTIMIZATIONS: NULL ACTUAL_ROWS: 3
 -- STEP: 3 OPERATOR: HASH_BUILD OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 3
 -- STEP: 4 OPERATOR: HASH_JOIN OPTIMIZATIONS: Q301-01 ACTUAL_ROWS: 3
--- STEP: 5 OPERATOR: SORT OPTIMIZATIONS: NULL ACTUAL_ROWS: 3
+-- STEP: 5 OPERATOR: SORT OPTIMIZATIONS: NULL ACTUAL_ROWS: 1
 -- STEP: 6 OPERATOR: LIMIT OPTIMIZATIONS: NULL ACTUAL_ROWS: 1
 -- STEP: 7 OPERATOR: PROJECT OPTIMIZATIONS: NULL ACTUAL_ROWS: 1
 

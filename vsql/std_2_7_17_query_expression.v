@@ -623,6 +623,11 @@ struct OrderOperation {
 	result_columns map[string][]ValueExpression
 mut:
 	conn &Connection
+	// row_limit is the most rows that the sort needs to keep, or 0 for all of
+	// them. A LIMIT after the sort sets it (see Plan.execute_rows), so that the
+	// sort keeps the first rows in a sorted list instead of sorting all of the
+	// rows (top-N).
+	row_limit int
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 }
@@ -636,7 +641,14 @@ fn (o &OrderOperation) connection() &Connection {
 }
 
 fn new_order_operation(order []SortSpecification, params map[string]Value, conn &Connection, columns Columns, tables map[string]&Table, result_columns map[string][]ValueExpression) &OrderOperation {
-	return &OrderOperation{order, params, columns, tables, result_columns, conn, StepStats{}}
+	return &OrderOperation{
+		order:          order
+		params:         params
+		columns:        columns
+		tables:         tables
+		result_columns: result_columns
+		conn:           conn
+	}
 }
 
 // set_result_columns sets the columns of the result that a name in an ORDER BY
@@ -712,6 +724,43 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 			key << e.eval(mut o.conn, row, o.params)!
 		}
 		keys << key
+	}
+
+	// A LIMIT after the sort needs only the first rows. vsql keeps them in a
+	// sorted list as it reads the rows, and sorts only those (top-N). A row
+	// that is equal to the last row of the list comes after it in the sort,
+	// because the sort is stable and vsql read it later. Thus, the list has the
+	// same rows in the same order as sorting all of the rows and keeping the
+	// first ones (see Plan.execute_rows).
+	if o.row_limit > 0 && o.row_limit < rows.len {
+		mut positions := []int{}
+		mut kept := [][]Value{}
+		for i, key in keys {
+			if positions.len == o.row_limit
+				&& sort_keys_cmp(o.conn, key, kept[kept.len - 1], o.order)! >= 0 {
+				continue
+			}
+			// Find the first kept row that is after this one, so that the rows
+			// that are equal to it stay before it (the sort is stable).
+			mut lo := 0
+			mut hi := kept.len
+			for lo < hi {
+				mid := (lo + hi) / 2
+				if sort_keys_cmp(o.conn, kept[mid], key, o.order)! <= 0 {
+					lo = mid + 1
+				} else {
+					hi = mid
+				}
+			}
+			positions.insert(lo, i)
+			kept.insert(lo, key)
+			if positions.len > o.row_limit {
+				positions.pop()
+				kept.pop()
+			}
+		}
+
+		return positions.map(rows[it])
 	}
 
 	// A merge sort is O(n log n) and stable. Thus, rows that are equal for all

@@ -12,7 +12,7 @@ INSERT INTO t (id, title) VALUES (1, 'one'), (2, 'two'), (3, 'three');
 
 -- # Q306-01 sorts the rows of M by GRP, and reads the rows of X for each of
 -- # them, until it has 3 rows. Without it, vsql joins all of the rows of X,
--- # and then sorts them.
+-- # and then keeps the first 3 rows of the sort.
 /* extensions V017-01 */
 SELECT x.mix_path, x.n, t.title FROM x JOIN t ON t.id = x.track_id LEFT JOIN m ON m.path = x.mix_path ORDER BY m.grp NULLS LAST, x.mix_path, x.n FETCH FIRST 3 ROWS ONLY;
 SELECT step, operator, optimizations, actual_rows FROM vsql.last_explain;
@@ -39,6 +39,6 @@ SELECT step, operator, optimizations, actual_rows FROM vsql.last_explain;
 -- STEP: 3 OPERATOR: INDEX_NL_JOIN OPTIMIZATIONS: Q302-01 ACTUAL_ROWS: 7
 -- STEP: 4 OPERATOR: PK_RANGE OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 6
 -- STEP: 5 OPERATOR: INDEX_NL_JOIN OPTIMIZATIONS: Q302-01 ACTUAL_ROWS: 7
--- STEP: 6 OPERATOR: SORT OPTIMIZATIONS: NULL ACTUAL_ROWS: 7
+-- STEP: 6 OPERATOR: SORT OPTIMIZATIONS: NULL ACTUAL_ROWS: 3
 -- STEP: 7 OPERATOR: LIMIT OPTIMIZATIONS: NULL ACTUAL_ROWS: 3
 -- STEP: 8 OPERATOR: PROJECT OPTIMIZATIONS: NULL ACTUAL_ROWS: 3

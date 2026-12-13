@@ -1612,6 +1612,23 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 		}
 	}
 
+	// A sort before a LIMIT needs only the first rows. The LIMIT has the
+	// number of rows that it keeps (with OFFSET), which can depend on a
+	// parameter, so vsql sets it each time the plan runs (see
+	// OrderOperation.row_limit).
+	if o.operations.len > 1 {
+		for i in 0 .. o.operations.len - 1 {
+			mut operation := &o.operations[i]
+			if mut operation is OrderOperation {
+				mut following := &o.operations[i + 1]
+				if mut following is LimitOperation {
+					limit_rows := following.max_rows() or { max_int }
+					operation.row_limit = if limit_rows < max_int { limit_rows } else { 0 }
+				}
+			}
+		}
+	}
+
 	// The end of a step is the start of the next one, so each step reads the
 	// clock only one time (see StepStats).
 	mut start := time.sys_mono_now()

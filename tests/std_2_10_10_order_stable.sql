@@ -45,6 +45,30 @@ SELECT * FROM t ORDER BY k DESC, id DESC;
 -- K: NULL ID: 7
 -- K: NULL ID: 3
 
+-- # FETCH FIRST keeps only the first rows while it sorts (top-N), but the rows
+-- # are the same as sorting all of them: peers keep their order, also at the
+-- # boundary of the rows that FETCH FIRST keeps.
+SELECT * FROM t ORDER BY k FETCH FIRST 3 ROWS ONLY;
+-- K: NULL ID: 3
+-- K: NULL ID: 7
+-- K: 1 ID: 2
+
+SELECT * FROM t ORDER BY k DESC FETCH FIRST 4 ROWS ONLY;
+-- K: 3 ID: 1
+-- K: 3 ID: 6
+-- K: 3 ID: 10
+-- K: 2 ID: 4
+
+SELECT * FROM t ORDER BY k DESC FETCH FIRST 1 ROW ONLY;
+-- K: 3 ID: 1
+
+-- # OFFSET is kept too, so the sort keeps OFFSET + FETCH FIRST rows.
+SELECT * FROM t ORDER BY k DESC, id DESC OFFSET 3 ROWS FETCH FIRST 4 ROWS ONLY;
+-- K: 2 ID: 11
+-- K: 2 ID: 8
+-- K: 2 ID: 4
+-- K: 1 ID: 9
+
 -- # A sort key can be an expression. id / 4 is an integer division, so the rows
 -- # are in groups of four ids, each ordered by k.
 SELECT * FROM t ORDER BY id / 4, k;

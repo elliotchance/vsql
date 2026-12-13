@@ -37,7 +37,11 @@ fn test_plan_operation_str() ! {
 		]
 		'SELECT * FROM t WHERE x > 3':                   [
 			'INDEX ":memory:".PUBLIC.T_X ON ${t} ${t_columns} RANGE X > 3',
-			'WHERE X > 3',
+			'EXPR (${all_t})',
+		]
+		"SELECT * FROM t WHERE y = 'a'":                 [
+			'TABLE ${t} ${t_columns}',
+			"WHERE Y = 'a'",
 			'EXPR (${all_t})',
 		]
 		'SELECT * FROM t ORDER BY x':                    [

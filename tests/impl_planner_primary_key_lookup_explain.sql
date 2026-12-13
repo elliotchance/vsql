@@ -76,8 +76,7 @@ EXPLAIN SELECT * FROM t WHERE id BETWEEN 1 AND 1;
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id > 1;
 -- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 1
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 1
--- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 1 + 0;

@@ -123,15 +123,17 @@ Q203: Covered Conditions
 1. A condition is one of the parts of the ``WHERE`` clause that are joined by
    ``AND``.
 2. The range of the ``PRIMARY KEY`` (Q201-01) or of an index (Q202-01) covers a
-   condition exactly when the condition is ``=``, ``>=``, ``<=`` or ``BETWEEN``
-   of an integer column (``SMALLINT``, ``INTEGER`` or ``BIGINT``) with an
-   integer value that the column can hold, that uses only literals and
-   parameters, and that the range uses.
+   condition exactly when the condition is ``=``, ``<``, ``<=``, ``>``, ``>=``
+   or ``BETWEEN`` of an integer column (``SMALLINT``, ``INTEGER`` or
+   ``BIGINT``) with an integer value that the column can hold, that uses only
+   literals and parameters, and that the range uses. A ``<`` or ``>`` range
+   doesn't read the keys that are equal to its bound (see Q201-01), so it's
+   covered too.
 3. The ``WHERE`` clause doesn't check a covered condition for each row. When
    each condition is covered, there's no ``FILTER`` step.
-4. Other conditions are still checked. A ``<`` or ``>``, and the values of the
-   other data types (such as approximate numbers), aren't always compared in
-   the same way as their keys.
+4. Other conditions are still checked. The values of the other data types
+   (such as approximate numbers) aren't always compared in the same way as
+   their keys.
 5. The code is on the ``PK_RANGE`` or ``INDEX_RANGE`` step.
 6. When Q203-01 is off, each condition is checked again for each row that the
    range reads. See :doc:`set-optimizations`.
@@ -140,8 +142,7 @@ Q203: Covered Conditions
 
    SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id >= 2 AND id < 3');
    -- STEP: 1 DESCRIPTION: Read T by its primary key where ID >= 2 AND ID < 3 OPTIMIZATIONS: Q201-01, Q203-01
-   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID < 3 OPTIMIZATIONS: NULL
-   -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Calculate X from step 1 OPTIMIZATIONS: NULL
 
 Q204: Early Stop of a Scan
 --------------------------

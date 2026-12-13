@@ -131,9 +131,8 @@ CREATE INDEX t_x ON t (x);
 EXPLAIN SELECT * FROM t WHERE id > 2 ORDER BY x;
 -- msg: CREATE INDEX 1
 -- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 2
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 2
--- STEP: 3 DESCRIPTION: Sort the rows of step 2 by X ASC
--- STEP: 4 DESCRIPTION: Calculate ID, X, Y from step 3
+-- STEP: 2 DESCRIPTION: Sort the rows of step 1 by X ASC
+-- STEP: 3 DESCRIPTION: Calculate ID, X, Y from step 2
 
 /* extensions V001-01 V002-01 */
 CREATE INDEX t_x ON t (x);

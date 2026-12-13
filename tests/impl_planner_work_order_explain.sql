@@ -74,9 +74,8 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- ID: 332
 -- ID: 388
 -- STEP: 1 OPERATOR: INDEX_RANGE R: 1060 L: 1 RR: 2120
--- STEP: 2 OPERATOR: FILTER R: 1060 L: 1 RR: 0
--- STEP: 3 OPERATOR: LIMIT R: 3 L: 1 RR: 0
--- STEP: 4 OPERATOR: PROJECT R: 3 L: 1 RR: 0
+-- STEP: 2 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 3 OPERATOR: PROJECT R: 3 L: 1 RR: 0
 
 -- # A join that reads the left side in the order of ORDER BY is in that order
 -- # too, so it can stop after FETCH FIRST. Now, all rows are joined, and the

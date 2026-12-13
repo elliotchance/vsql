@@ -97,14 +97,14 @@ SELECT step, description, optimizations, actual_rows, actual_evaluations FROM vs
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID >= 2 AND Y = 'c' OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_EVALUATIONS: 2
 -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_EVALUATIONS: 1
 
--- # A < isn't covered, so it's checked again.
+-- # A < is covered too, because the range doesn't read the row that is equal
+-- # to its bound.
 SELECT x FROM t WHERE id < 3;
 SELECT step, description, optimizations, actual_rows, actual_evaluations FROM vsql.last_explain;
 -- X: 10
 -- X: 20
--- STEP: 1 DESCRIPTION: Read T by its primary key where ID < 3 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 2 ACTUAL_EVALUATIONS: 0
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID < 3 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_EVALUATIONS: 2
--- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_EVALUATIONS: 2
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID < 3 OPTIMIZATIONS: Q201-01, Q203-01 ACTUAL_ROWS: 2 ACTUAL_EVALUATIONS: 0
+-- STEP: 2 DESCRIPTION: Calculate X from step 1 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_EVALUATIONS: 2
 
 -- # A key that isn't an integer isn't covered.
 CREATE TABLE s (k VARCHAR(10) PRIMARY KEY, v INT);

@@ -16,15 +16,13 @@ INSERT INTO c (a, b, x) VALUES (1, 'x', 1), (1, 'y', 2), (2, 'x', 3), (2, 'y', 4
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id > 1 AND id <= 3;
 -- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 1 AND ID <= 3
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 1
--- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 -- # The tightest bound is used.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id > 1 AND id > 2 AND id < 5 AND id < 4;
 -- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 1 AND ID > 2 AND ID < 5 AND ID < 4
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 1 AND ID > 2 AND ID < 5 AND ID < 4
--- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 -- # BETWEEN is a lower and upper bound. NOT BETWEEN isn't one range, and
 -- # SYMMETRIC can have its bounds either way around, so they read the whole
@@ -57,7 +55,7 @@ EXPLAIN SELECT * FROM t WHERE id = 2 AND name = 'two';
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id <> 2 AND id < 2;
 -- STEP: 1 DESCRIPTION: Read T by its primary key where ID < 2
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID <> 2 AND ID < 2
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID <> 2
 -- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
 -- # The value can be any expression that doesn't depend on the row, including

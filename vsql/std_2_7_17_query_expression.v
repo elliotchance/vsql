@@ -624,7 +624,7 @@ struct OrderOperation {
 mut:
 	conn &Connection
 	// row_limit is the most rows that the sort needs to keep, or 0 for all of
-	// them. A LIMIT after the sort sets it (see Plan.execute_rows), so that the
+	// them. A LIMIT after the sort sets it (see Plan.execute_rows). Thus, the
 	// sort keeps the first rows in a sorted list instead of sorting all of the
 	// rows (top-N).
 	row_limit int
@@ -728,8 +728,8 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 
 	// A LIMIT after the sort needs only the first rows. vsql keeps them in a
 	// sorted list as it reads the rows, and sorts only those (top-N). A row
-	// that is equal to the last row of the list comes after it in the sort,
-	// because the sort is stable and vsql read it later. Thus, the list has the
+	// that is equal to the last row of the list comes after it in the sort.
+	// The sort is stable, and vsql read the row later. Thus, the list has the
 	// same rows in the same order as sorting all of the rows and keeping the
 	// first ones (see Plan.execute_rows).
 	if o.row_limit > 0 && o.row_limit < rows.len {
@@ -740,7 +740,7 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 				&& sort_keys_cmp(o.conn, key, kept[kept.len - 1], o.order)! >= 0 {
 				continue
 			}
-			// Find the first kept row that is after this one, so that the rows
+			// Find the first kept row that is after this one. Thus, the rows
 			// that are equal to it stay before it (the sort is stable).
 			mut lo := 0
 			mut hi := kept.len

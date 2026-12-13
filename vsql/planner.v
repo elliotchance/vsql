@@ -1614,7 +1614,7 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 
 	// A sort before a LIMIT needs only the first rows. The LIMIT has the
 	// number of rows that it keeps (with OFFSET), which can depend on a
-	// parameter, so vsql sets it each time the plan runs (see
+	// parameter. Thus, vsql sets it each time the plan runs (see
 	// OrderOperation.row_limit).
 	if o.operations.len > 1 {
 		for i in 0 .. o.operations.len - 1 {

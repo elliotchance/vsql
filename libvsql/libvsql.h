@@ -3245,10 +3245,21 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * unload or reload (the library stays loaded while the process runs). The
  * objects stay until the connection closes. The program that ships the code
  * decides what it has, so there are no privileges on it.
+ *
+ * A program that does not link the extension loads it with
+ * VSQLLoadExtension(dbc, path, length). It loads the shared library at path
+ * (which has length octets, or SQL_NTS), and calls its entry points for the
+ * connection. A program that links the extension does not need it.
  */
 typedef int (*VSQL_EXTENSION_INIT)(SQLINTEGER ConnectionHandle);
 
 void VSQLRegisterExtension(VSQL_EXTENSION_INIT Init);
+
+SQLRETURN VSQLLoadExtension(
+    SQLHDBC      ConnectionHandle,
+    SQLCHAR     *Path,
+    SQLSMALLINT  PathLength
+);
 
 #if defined(_MSC_VER)
 #define VSQL_EXTENSION(Name)                                                   \

@@ -229,10 +229,10 @@ jobs:
           touch amalgamation/stamp
           touch bin/*
 
-      # The extension is compiled into a test program, which uses the libvsql
-      # that the amalgamation above built. It proves that the extension works
-      # on each connection without the program calling anything (see
-      # libvsql.h).
+      # The extension is compiled into a test program and loaded from a
+      # shared library by another one. Both use the libvsql that the
+      # amalgamation above built, and prove that the extension works on each
+      # connection without the program calling anything (see libvsql.h).
       - name: Run extension tests
         run: make extension-test
 
@@ -403,10 +403,10 @@ jobs:
           touch amalgamation/stamp
           touch bin/*
 
-      # The extension is compiled into a test program, which uses the libvsql
-      # that the amalgamation above built. It proves that the extension works
-      # on each connection without the program calling anything (see
-      # libvsql.h).
+      # The extension is compiled into a test program and loaded from a
+      # shared library by another one. Both use the libvsql that the
+      # amalgamation above built, and prove that the extension works on each
+      # connection without the program calling anything (see libvsql.h).
       - name: Run extension tests
         run: make extension-test
 
@@ -507,10 +507,10 @@ jobs:
           touch amalgamation/stamp
           touch bin/*
 
-      # The extension is compiled into a test program, which uses the libvsql
-      # that the amalgamation above built. It proves that the extension works
-      # on each connection without the program calling anything (see
-      # libvsql.h).
+      # The extension is compiled into a test program and loaded from a
+      # shared library by another one. Both use the libvsql that the
+      # amalgamation above built, and prove that the extension works on each
+      # connection without the program calling anything (see libvsql.h).
       - name: Run extension tests
         run: make extension-test
 

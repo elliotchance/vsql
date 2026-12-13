@@ -1,7 +1,7 @@
 /*
- * greeting.c is an extension that a program compiles into itself (see
- * language-c.rst in the docs). It adds a function and a virtual table to each
- * connection with the SQL/CLI routines of libvsql.h.
+ * greeting.c is an extension that a program compiles into itself, or links as
+ * a shared library (see language-c.rst in the docs). It adds a function and a
+ * virtual table to each connection with the SQL/CLI routines of libvsql.h.
  */
 #include "libvsql.h"
 

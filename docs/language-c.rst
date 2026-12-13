@@ -101,10 +101,10 @@ A program can add its own SQL functions and virtual tables to its connections,
 which is an extension. They are C functions (or any language that calls C) that
 use the same routines as the rest of the program (see
 :ref:`libvsql.h:Custom functions` and :ref:`libvsql.h:Virtual tables`). An
-extension is compiled into the program, or into the library that the program
-uses, so it is loaded when the program starts. There is nothing to install in
-the database and nothing to call: each connection gets the objects of the
-extension, and they stay until the connection closes.
+extension is compiled into the program, or it is a shared library that the
+program links, so it is loaded when the program starts. There is nothing to
+install in the database and nothing to call: each connection gets the objects
+of the extension, and they stay until the connection closes.
 
 ``libvsql/extension.c`` is a small extension, with a function ``hello()`` and a
 virtual table ``produce``:
@@ -116,8 +116,7 @@ virtual table ``produce``:
 ``greeting_extension_init``, and registers it when the program loads the
 extension (see :ref:`libvsql.h:Extensions`). When a connection is established,
 vsql calls the entry point with the connection handle, and it registers the
-objects with ``VSQL_CREATE_FUNCTION`` and ``VSQL_CREATE_VIRTUAL_TABLE``. The
-program does not call anything.
+objects with ``VSQL_CREATE_FUNCTION`` and ``VSQL_CREATE_VIRTUAL_TABLE``.
 
 Compile the extension with the program, and link it with libvsql like any other
 program of this page:
@@ -126,12 +125,22 @@ program of this page:
 
    cc main.c greeting.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib" -o main
 
-On Windows, compile it with MinGW (``gcc``), which links against
-``libvsql.dll.a``, and leave out the ``-rpath``:
+Or compile it as a shared library, and link that:
 
 .. code-block:: sh
 
-   gcc main.c greeting.c -Iinclude -Lbin -lvsql -o bin/main.exe
+   cc -shared -fPIC greeting.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib" -o libgreeting.so
+   cc main.c -Iinclude -Llib -lvsql -lgreeting -Wl,-rpath,"$PWD/lib" -o main
+
+macOS builds a shared library with ``-dynamiclib`` instead of ``-shared``, and
+``.dylib`` instead of ``.so``. On Windows, compile it with MinGW (``gcc
+-shared``), which links against the import library ``libvsql.dll.a`` like a
+program (see above), and leave out the ``-rpath``. The program finds the DLL of
+the extension in its own folder or on the ``PATH``, like ``libvsql.dll``.
+
+A program that does not link the extension can load it with
+``VSQLLoadExtension``, which loads the shared library and calls its entry
+points on the connection.
 
 There is no unload or cleanup, because the functions live until the connection
 closes, and the code is part of the program. The library or binary that has the

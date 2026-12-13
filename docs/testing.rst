@@ -383,9 +383,9 @@ they're compiled with ``-std=c99 -pedantic-errors -Wall -Wextra -Werror``.
 ``libvsql/example.c`` as C++ (``-std=c++11``).
 
 ``make extension-test`` tests extensions (see :doc:`language-c`): it compiles
-``libvsql/extension.c`` into a test program, which gets the extension on each
-connection when it starts, without calling anything, and runs its function and
-virtual table.
+``libvsql/extension.c`` into a test program, and builds it as a shared library
+for another one. Both programs get the extension on each connection when they
+start, without calling anything, and run its function and virtual table.
 
 module-test
 -----------

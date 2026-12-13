@@ -113,12 +113,18 @@ ifeq ($(OS),Windows_NT)
 LIBVSQL = bin/libvsql.dll
 LIBVSQL_C = gcc
 LIBVSQL_CPP = g++
+EXTENSION_LIB = bin/greeting.dll
+EXTENSION_LDFLAGS = -Wl,--export-all-symbols
 else ifeq ($(shell uname),Darwin)
 LIBVSQL = bin/libvsql.dylib
 LIBVSQL_RPATH = -Wl,-rpath,$(CURDIR)/bin
+EXTENSION_LIB = bin/greeting.dylib
+EXTENSION_PIC = -fPIC
 else
 LIBVSQL = bin/libvsql.so
 LIBVSQL_RPATH = -Wl,-rpath,$(CURDIR)/bin
+EXTENSION_LIB = bin/greeting.so
+EXTENSION_PIC = -fPIC
 endif
 LIBVSQL_C ?= cc
 LIBVSQL_CPP ?= c++
@@ -537,7 +543,7 @@ libvsql-test: libvsql-c-test
 
 # EXTENSION_TESTS are the tests of extensions, which need the extension (see
 # extension-test).
-EXTENSION_TESTS = libvsql/extension_test.c
+EXTENSION_TESTS = libvsql/extension_test.c libvsql/extension_loader_test.c
 LIBVSQL_TESTS = $(filter-out $(EXTENSION_TESTS),$(wildcard libvsql/*_test.c))
 
 libvsql-c-test: $(LIBVSQL)
@@ -548,12 +554,21 @@ libvsql-c-test: $(LIBVSQL)
 	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/libvsql-load-thread
 	bin/libvsql-load-thread $(LIBVSQL)
 
-# extension-test runs the tests of extensions. The program has the extension
-# compiled into it, so it gets the extension on each connection when it starts,
-# without calling anything (see libvsql.h).
-extension-test: $(LIBVSQL)
+# extension-test runs the tests of extensions: one program has the extension
+# compiled into it, and another one links it as a shared library. Both get the
+# extension on each connection when the program starts, without calling
+# anything (see libvsql.h).
+extension-test: $(LIBVSQL) $(EXTENSION_LIB)
 	$(LIBVSQL_CC) libvsql/test.c libvsql/extension.c libvsql/extension_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-extension-test
 	bin/libvsql-extension-test
+	$(LIBVSQL_CC) libvsql/test.c libvsql/extension_loader_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-extension-loader-test
+	EXTENSION_LIBRARY=$(CURDIR)/$(EXTENSION_LIB) bin/libvsql-extension-loader-test
+
+# The extension of the tests is a shared library, so a program loads it like
+# any shared library (see libvsql.h).
+$(EXTENSION_LIB): libvsql/extension.c libvsql/libvsql.h $(LIBVSQL)
+	mkdir -p bin
+	$(LIBVSQL_C) -shared $(EXTENSION_PIC) $(EXTENSION_LDFLAGS) libvsql/extension.c -Ilibvsql -Lbin -lvsql $(LIBVSQL_RPATH) -o $@
 
 examples/%:
 	v $(V3_OPTIONS) run examples/$*.v

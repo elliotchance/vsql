@@ -249,3 +249,59 @@ SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read T by index T_ID OPTIMIZATIONS: Q401-02 ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 6
 -- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 0
+
+-- # A join keeps the order of its outer side, so Q401-01 is on the join step.
+-- # Without it, the joined rows are sorted.
+/* extensions V002-01 V017-01 */
+CREATE INDEX u_t_id ON u (t_id);
+SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id ORDER BY t.id;
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q401-01';
+SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id ORDER BY t.id;
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- msg: CREATE INDEX 1
+-- ID: 1 ID: 1
+-- ID: 1 ID: 2
+-- ID: 3 ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Read U by index U_T_ID where U.T_ID = T.ID OPTIMIZATIONS: Q202-01
+-- STEP: 3 DESCRIPTION: INNER join each row of step 1 to the rows of U found by index U_T_ID where U.T_ID = T.ID OPTIMIZATIONS: Q302-02, Q401-01
+-- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 1 ID: 1
+-- ID: 1 ID: 2
+-- ID: 3 ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Read U by index U_T_ID where U.T_ID = T.ID OPTIMIZATIONS: Q202-01
+-- STEP: 3 DESCRIPTION: INNER join each row of step 1 to the rows of U found by index U_T_ID where U.T_ID = T.ID OPTIMIZATIONS: Q302-02
+-- STEP: 4 DESCRIPTION: Sort the rows of step 3 by T.ID ASC OPTIMIZATIONS: NULL
+-- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4 OPTIMIZATIONS: NULL
+
+-- # A LEFT join keeps the order of its left side, including the rows that have
+-- # no match.
+/* extensions V017-01 */
+SELECT t.id, u.id FROM t LEFT JOIN u ON u.t_id = t.id ORDER BY t.id;
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q401-01';
+SELECT t.id, u.id FROM t LEFT JOIN u ON u.t_id = t.id ORDER BY t.id;
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- ID: 1 ID: 1
+-- ID: 1 ID: 2
+-- ID: 2 ID: NULL
+-- ID: 3 ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: U.T_ID = T.ID OPTIMIZATIONS: Q301-01, Q401-01
+-- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 1 ID: 1
+-- ID: 1 ID: 2
+-- ID: 2 ID: NULL
+-- ID: 3 ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: U.T_ID = T.ID OPTIMIZATIONS: Q301-01
+-- STEP: 5 DESCRIPTION: Sort the rows of step 4 by T.ID ASC OPTIMIZATIONS: NULL
+-- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL

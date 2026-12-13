@@ -43,13 +43,18 @@ struct KeyOrderColumn {
 // ISO/IEC 9075-2:2023, 10.10, <sort specification list>, Syntax Rules, 3
 // ISO/IEC 9075-2:2023, 10.10, <sort specification list>, General Rules, 1.c and 1.i
 fn use_key_order(mut plan Plan, order []SortSpecification, result_columns map[string][]ValueExpression, params map[string]Value, mut conn Connection) bool {
-	// The plan must read the rows of only one table, and the sort must get
-	// the rows of the table (not groups). A query specification always has an
+	// The plan must read the rows of only one table or join them, and the
+	// sort must get the rows (not groups). A query specification always has an
 	// operation that reads its rows, so operations[0] exists.
 	for operation in plan.operations[1..] {
 		if operation !is WhereOperation && operation !is DistinctOperation {
 			return false
 		}
+	}
+
+	first := plan.operations[0]
+	if first is JoinOperation {
+		return use_join_key_order(first, order, result_columns, conn)
 	}
 
 	read := key_order_read(mut plan) or { return false }
@@ -126,6 +131,61 @@ fn set_key_order_reverse(mut plan Plan, reverse bool) {
 	} else if mut operation is TableOperation {
 		operation.reverse = reverse
 	}
+}
+
+// use_join_key_order is true when the rows of join are in the order of the
+// sort keys. A nested loop join and a hash join give all of the joined rows of
+// an outer row before the next outer row (see JoinOperation.execute). Thus, the
+// rows are in the order of the outer side. If the sort keys are columns of the
+// outer side, and the outer side reads them in that order, vsql does not sort
+// the rows. vsql does not read the outer side in reverse order for a join.
+//
+// A FULL join is not in the order of the outer side. The inner rows that did
+// not match are after all of the outer rows. This function also does not use a
+// RIGHT join, which reads the right side first (see
+// JoinOperation.outer_is_right).
+fn use_join_key_order(join JoinOperation, order []SortSpecification, result_columns map[string][]ValueExpression, conn &Connection) bool {
+	if join.outer_is_right || join.join_type == .full {
+		return false
+	}
+
+	// The outer side is the left side.
+	outer := join.plan.subplans['\$1'] or { return false }
+	// The outer side reads its rows first, so operations[0] exists. The
+	// operations after the read must keep its order (see use_key_order).
+	first := outer.operations[0]
+	keeps_order := outer.operations[1..].all(it is WhereOperation)
+	mut table := Table{}
+	mut key := ?KeyOperation(none)
+	if first is TableOperation {
+		if first.table_is_subplan {
+			return false
+		}
+		table = first.table
+	} else if first is KeyOperation {
+		table = first.table
+		key = first
+	} else {
+		return false
+	}
+
+	mut columns := []string{}
+	for spec in order {
+		columns << sort_key_column(spec, table, result_columns, conn) or { return false }
+	}
+
+	// Each kind of key has its own code (see key_order_optimization), which can
+	// be off.
+	if k := key {
+		return keeps_order && conn.optimization_enabled(key_order_optimization(k))
+			&& is_key_order(order, columns, k.order_columns(), k.equal_columns(), false)
+	}
+
+	// Without a key, the table is read in the order of its PRIMARY KEY. vsql
+	// does not change the outer plan to read an index, so an index order does
+	// not help here.
+	return keeps_order && conn.optimization_enabled(optimization_primary_key_order)
+		&& is_key_order(order, columns, table.key_columns().map(KeyOrderColumn{it, false}), []int{}, false)
 }
 
 // sort_key_column is the name of the column of table that is the sort key, if
@@ -250,11 +310,18 @@ fn key_order_read(mut plan Plan) ?KeyOrderRead {
 
 // key_order_optimization is the code of the key order (see use_key_order) of
 // the operation that reads the rows. The operation reads an index, or else
-// the table in the order of its PRIMARY KEY.
+// the table in the order of its PRIMARY KEY. A join has the order of its outer
+// side (see use_join_key_order).
 fn key_order_optimization(operation PlanOperation) string {
 	if operation is KeyOperation {
 		if operation.index != none {
 			return optimization_index_order
+		}
+	} else if operation is JoinOperation {
+		if outer := operation.plan.subplans['\$1'] {
+			if outer.operations.len > 0 {
+				return key_order_optimization(outer.operations[0])
+			}
 		}
 	}
 

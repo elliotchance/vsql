@@ -62,11 +62,11 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
 
--- # MIN and MAX of the primary key need only the first and last rows. Now, all
--- # rows are read.
+-- # MIN and MAX of the primary key need only the first and last rows (see
+-- # Q402-01).
 SELECT MIN(id) AS mn, MAX(id) AS mx FROM big;
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- MN: 1 MX: 2000
--- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 1 OPERATOR: PK_RANGE R: 2 L: 1 RR: 2
 -- STEP: 2 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 3 OPERATOR: PROJECT R: 1 L: 1 RR: 0

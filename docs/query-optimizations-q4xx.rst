@@ -24,6 +24,17 @@ of the examples.
    * - ``Q401-02``
      - An ``ORDER BY`` uses the order of an index, without a sort.
 
+   * - ``Q402``
+     - Ends of a key.
+
+   * - ``Q402-01``
+     - ``MIN`` and ``MAX`` of the first column of the ``PRIMARY KEY`` read only
+       its first and last rows.
+
+   * - ``Q402-02``
+     - ``MIN`` and ``MAX`` of the first column of an index read only its first
+       and last entries that are not ``NULL``.
+
 Q401: Key Order
 ---------------
 
@@ -80,3 +91,58 @@ sort.
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t ORDER BY x');
    -- STEP: 1 DESCRIPTION: Read T by index T_X OPTIMIZATIONS: Q401-02
    -- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: NULL
+
+Q402: Ends of a Key
+-------------------
+
+A key has the values of its first column in order. Thus, the smallest and the
+largest values are at the two ends of the key. ``MIN`` and ``MAX`` need only
+these rows, not all of the rows of the table. Each code of Q402 is for a kind
+of key, so the rules of this section are for each of them:
+
+1. The query reads one table, without a correlation name, ``WHERE``, ``GROUP
+   BY`` or ``HAVING``.
+2. Each aggregate function of the query is ``MIN`` or ``MAX`` (with or without
+   ``DISTINCT``) of the same column, which is the first column of the key. An
+   aggregate function can't have a ``FILTER``, and its argument is only the
+   column. An aggregate function can be in an expression, such as
+   ``MAX(id) + 1``.
+3. The select list can't have a subquery.
+4. vsql reads the first and the last visible rows of the key. The aggregate
+   functions then use only these rows. A key with one row has only one row to
+   read.
+5. The code is on the step that reads the rows. The step reads at most 2 rows
+   (3 for an index, see Q402-02).
+6. When the code of a key is off, vsql reads all of the table.
+
+**Q402-01**: ``MIN`` and ``MAX`` of the first column of the ``PRIMARY KEY`` read
+only its first and last rows.
+
+1. The column is the first column of the ``PRIMARY KEY``.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT MIN(id), MAX(id) FROM t');
+   -- STEP: 1 DESCRIPTION: Read T by its primary key, only the first and last rows OPTIMIZATIONS: Q402-01
+   -- STEP: 2 DESCRIPTION: Calculate MIN(ID), MAX(ID) for all of the rows of step 1 OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Calculate COL1, COL2 from step 2 OPTIMIZATIONS: NULL
+
+**Q402-02**: ``MIN`` and ``MAX`` of the first column of an index read only its
+first and last entries that are not ``NULL``.
+
+1. The column is the first column of an index, and not the first column of the
+   ``PRIMARY KEY`` (then Q402-01 is used). If more than one index has the
+   column first, vsql uses one of them.
+2. The ``NULL`` values are at one end of the index (see Q401). vsql reads the
+   first and the last entries that are not ``NULL``, and their rows.
+3. If the column has a ``NULL`` value, vsql also reads one row with a ``NULL``
+   value. Thus, ``MIN`` and ``MAX`` still raise the warning that a ``NULL``
+   value was eliminated.
+
+.. code-block:: sql
+
+   CREATE INDEX t_x ON t (x);
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT MAX(x) FROM t');
+   -- STEP: 1 DESCRIPTION: Read T by index T_X, only the first and last rows OPTIMIZATIONS: Q402-02
+   -- STEP: 2 DESCRIPTION: Calculate MAX(X) for all of the rows of step 1 OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Calculate COL1 from step 2 OPTIMIZATIONS: NULL

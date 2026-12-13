@@ -82,6 +82,9 @@ mut:
 	// SQL-transaction starts. Thus, a commit fails, and does not report success
 	// when it committed nothing (see EndTran).
 	rolled_back ?CLIError
+	// extensions is the number of extension entry points that ran for the
+	// connection (see extension_loader.v).
+	extensions int
 }
 
 // An allocated SQL-statement.

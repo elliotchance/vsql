@@ -1,4 +1,4 @@
-.PHONY: calibrate-costs all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test libvsql-coverage libvsql-coverage-uncovered module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: calibrate-costs all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test libvsql-coverage libvsql-coverage-uncovered greeting-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used.
 .SUFFIXES:
@@ -157,7 +157,7 @@ endif
 # architecture is merged into amalgamation/, which is what's released.
 amalgamation-test: amalgamation $(VSQL_BIN) $(LIBVSQL)
 	.github/workflows/hello-test.sh $(VSQL_BIN)
-	$(MAKE) cli-test libvsql-c-test libvsql-example module-test embed-test
+	$(MAKE) cli-test libvsql-c-test greeting-test libvsql-example module-test embed-test
 	$(MAKE) -C amalgamation example
 
 # The release is a zip of a folder named after the release (VERSION, such as
@@ -257,7 +257,7 @@ check-vernacular:
 # all-test runs the SQL, unit and B-tree tests (sql-test, unit-test and
 # btree-test) from one build, and examples-test builds all of the examples as
 # one program.
-test: all-test vorm-test big-test examples-test cli-test concurrency-test libvsql-test module-test embed-test
+test: all-test vorm-test big-test examples-test cli-test concurrency-test libvsql-test greeting-test module-test embed-test
 
 # all-test runs all of the V tests in vsql/ (vsql/*_test.v: the SQL, unit and
 # B-tree tests) as one program, vsql/all_test.v (see scripts/all-tests.sh), so
@@ -551,7 +551,7 @@ ifeq ($(LIBVSQL_COVERAGE_SKIP),)
 ifeq ($(shell uname),Darwin)
 	install_name_tool -id @rpath/libvsql.dylib $(LIBVSQL_COVERAGE)
 endif
-	$(LIBVSQL_CC) libvsql/test.c libvsql/*_test.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-test
+	$(LIBVSQL_CC) libvsql/test.c $(LIBVSQL_TESTS) $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-test
 	bin/coverage/libvsql-test
 	$(LIBVSQL_CC) libvsql/first_call.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-first-call
 	bin/coverage/libvsql-first-call
@@ -567,13 +567,25 @@ endif
 libvsql-coverage-uncovered:
 	$(call coverage_uncovered,coverage/libvsql.lcov,libvsql-coverage)
 
+# GREETING_TESTS are the tests of the greeting extension, which need it (see
+# greeting-test).
+GREETING_TESTS = libvsql/greeting_test.c
+LIBVSQL_TESTS = $(filter-out $(GREETING_TESTS),$(wildcard libvsql/*_test.c))
+
 libvsql-c-test: $(LIBVSQL)
-	$(LIBVSQL_CC) libvsql/test.c libvsql/*_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-test
+	$(LIBVSQL_CC) libvsql/test.c $(LIBVSQL_TESTS) $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-test
 	bin/libvsql-test
 	$(LIBVSQL_CC) libvsql/first_call.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-first-call
 	i=0; while [ $$i -lt 20 ]; do bin/libvsql-first-call || exit 1; i=$$((i+1)); done
 	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/libvsql-load-thread
 	bin/libvsql-load-thread $(LIBVSQL)
+
+# greeting-test runs the tests of the greeting extension. The program has the extension
+# compiled into it, so it gets the extension on each connection when it starts,
+# without calling anything (see libvsql.h).
+greeting-test: $(LIBVSQL)
+	$(LIBVSQL_CC) libvsql/test.c libvsql/greeting.c libvsql/greeting_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-greeting-test
+	bin/libvsql-greeting-test
 
 examples/%:
 	v $(V3_OPTIONS) run examples/$*.v

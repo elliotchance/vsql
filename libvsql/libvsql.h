@@ -2564,10 +2564,10 @@ SQLRETURN VSQLSetError(
  *
  * The macros keep a custom function short. VSQL_FUNCTION(Name) declares a
  * function with the name Name, and with the parameters Call, ArgumentCount and
- * UserData. They have the maybe unused attribute, so there are no
- * ``-Wunused-parameter`` warnings for the parameters that the function does not
- * use. It can be static, or not static if a different file registers the
- * function.
+ * UserData. They have the maybe unused attribute, so there are no warnings for
+ * the parameters that a function does not use. Thus, the function does not need
+ * ``(void)`` casts. It can be static, or not static if a different file
+ * registers the function.
  *
  * VSQL_CREATE_FUNCTION(ConnectionHandle, CreateFunction, Function) is
  * VSQLCreateFunction with a CREATE FUNCTION as a null terminated string, and no
@@ -3009,6 +3009,7 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *
  * VSQL_TABLE(Name) declares a function with the name Name, and with the
  * parameters Table, Batch and UserData, which have the maybe unused attribute.
+ * Thus, the function does not need ``(void)`` casts for them.
  *
  * VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle, CreateTable, Function) is
  * VSQLCreateVirtualTable with a CREATE VIRTUAL TABLE as a null terminated
@@ -3212,6 +3213,62 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
     VSQLSetError(Table, (SQLCHAR *)(Sqlstate), (SQLCHAR *)(Message), SQL_NTS); \
     return SQL_ERROR;                                                          \
   } while (0)
+
+/*
+ * Extensions
+ * ~~~~~~~~~~
+ *
+ * An extension is native code that adds functions and virtual tables to the
+ * connections of a program with these routines (see VSQLCreateFunction and
+ * VSQLCreateVirtualTable). It is compiled into the program, or it is a shared
+ * library that the program links. Thus, the program loads the extension when
+ * it starts, and the program does not call anything.
+ *
+ * VSQL_EXTENSION(Name) declares the entry point of an extension and registers
+ * it when the program loads the extension. Name is the name of the entry
+ * point, which is Name_extension_init. For example::
+ *
+ *   VSQL_EXTENSION(greeting) {
+ *     if (VSQL_CREATE_FUNCTION(...) != SQL_SUCCESS) {
+ *       return 1;
+ *     }
+ *
+ *     return 0;
+ *   }
+ *
+ * vsql calls the entry point of each extension for each connection, after it
+ * connects, with the handle of the connection. The entry point registers the
+ * objects of the extension with the routines of this header, and returns 0.
+ * Any other result is an error 08004, and Connect fails.
+ *
+ * An extension is just more stuff that is loaded in: vsql does not know which
+ * extension provided an object. There is no ownership, no isolation, and no
+ * unload or reload (the library stays loaded while the process runs). The
+ * objects stay until the connection closes. The program that ships the code
+ * decides what it has, so there are no privileges on it.
+ */
+typedef int (*VSQL_EXTENSION_INIT)(SQLINTEGER ConnectionHandle);
+
+void VSQLRegisterExtension(VSQL_EXTENSION_INIT Init);
+
+#if defined(_MSC_VER)
+#define VSQL_EXTENSION(Name)                                                   \
+  static int Name##_extension_init(SQLINTEGER ConnectionHandle);               \
+  static void __cdecl Name##_extension_register(void) {                        \
+    VSQLRegisterExtension(Name##_extension_init);                              \
+  }                                                                            \
+  __pragma(section(".CRT$XCU", read))                                           \
+  __declspec(allocate(".CRT$XCU")) static void(__cdecl *                         \
+      Name##_extension_register_)(void) = Name##_extension_register;           \
+  static int Name##_extension_init(SQLINTEGER ConnectionHandle)
+#else
+#define VSQL_EXTENSION(Name)                                                   \
+  static int Name##_extension_init(SQLINTEGER ConnectionHandle);               \
+  static void __attribute__((constructor)) Name##_extension_register(void) {   \
+    VSQLRegisterExtension(Name##_extension_init);                              \
+  }                                                                            \
+  static int Name##_extension_init(SQLINTEGER ConnectionHandle)
+#endif
 
 /*
  * vsql_module_agent is not part of the SQL/CLI. The C that "vsql module" makes

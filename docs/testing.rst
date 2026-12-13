@@ -449,6 +449,11 @@ they compile with ``-std=c99 -pedantic-errors -Wall -Wextra -Werror``.
 ``make examples-test`` runs the example of the :doc:`C/C++ page <language-c>`.
 It also compiles ``libvsql/example.c`` as C++ (``-std=c++11``).
 
+``make greeting-test`` tests extensions (see :doc:`language-c`): it compiles
+``libvsql/greeting.c`` into a test program, which gets the extension on each
+connection when it starts, without calling anything, and runs its function and
+virtual table.
+
 module-test
 -----------
 

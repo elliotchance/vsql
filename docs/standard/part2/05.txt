@@ -62,7 +62,7 @@
 5.3/SR/7                 implemented  vsql/lexer.v tests/std_2_5_3_literal.sql
 5.3/SR/8                 impl-defined vsql/lexer.v tests/std_2_6_1_character_large_object.sql the national character set is UTF8, the same as every other character string
 5.3/SR/9                 implemented  vsql/lexer.v tests/std_2_6_1_character_large_object.sql
-5.3/SR/10                n/a          - - named character sets (F461)
+5.3/SR/10                implemented  vsql/lexer.v tests/std_2_6_1_character_set.sql
 5.3/SR/11                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.3/SR/12                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql the character set is always UTF8
 5.3/SR/13                implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
@@ -72,10 +72,10 @@
 5.3/SR/15.b              definition   - -
 5.3/SR/16                container    - -
 5.3/SR/16.a              implemented  vsql/lexer.v tests/std_2_5_3_unicode.sql the character set is always UTF8
-5.3/SR/16.b              n/a          - - named character sets (F461)
+5.3/SR/16.b              implemented  vsql/lexer.v tests/std_2_6_1_character_set.sql
 5.3/SR/17                implemented  vsql/lexer.v tests/std_2_6_1_character.sql
 5.3/SR/18                container    - -
-5.3/SR/18.a              n/a          - - named character sets (F461)
+5.3/SR/18.a              implemented  vsql/lexer.v tests/std_2_6_1_character_set.sql SQL_TEXT and SQL_IDENTIFIER are the same as UTF8, SQL_CHARACTER is checked
 5.3/SR/18.b              implemented  vsql/lexer.v tests/std_2_5_3_unicode.sql the character set is always UTF8
 5.3/SR/19                implemented  vsql/lexer.v tests/std_2_5_3_unicode.sql
 5.3/SR/20                impl-defined vsql/lexer.v tests/std_2_6_1_binary.sql a binary string literal is a BINARY
@@ -142,9 +142,9 @@
 5.3/CR/13                implemented  vsql/lexer.v tests/std_2_5_3_non_decimal_integers.sql
 # 5.4, Names and identifiers
 5.4                      implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_catalog_qualified_names.sql
-5.4/SR/1                 n/a          - - named character sets (F461)
-5.4/SR/2                 n/a          - - named character sets (F461)
-5.4/SR/3                 n/a          - - named character sets (F461)
+5.4/SR/1                 implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql
+5.4/SR/2                 implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql
+5.4/SR/3                 implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql a reserved word is not an identifier, and no character set name is one
 5.4/SR/4                 implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_19_6_set_schema.sql
 5.4/SR/4.a               implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_19_6_set_schema.sql the default schema of the SQL-session
 5.4/SR/4.b               implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_9_check_qualified_column.sql
@@ -173,14 +173,14 @@
 5.4/SR/9                 n/a          - - user-defined types (S023)
 5.4/SR/10                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_definition_schema.sql
 5.4/SR/11                n/a          - - transcodings (F695)
-5.4/SR/12                n/a          - - named character sets (F461)
-5.4/SR/12.a              n/a          - - named character sets (F461)
-5.4/SR/12.a.i            n/a          - - named character sets (F461)
-5.4/SR/12.a.ii           n/a          - - named character sets (F461)
-5.4/SR/12.b              n/a          - - named character sets (F461)
-5.4/SR/12.b.i            n/a          - - named character sets (F461)
-5.4/SR/12.b.ii           n/a          - - named character sets (F461)
-5.4/SR/12.b.iii          n/a          - - named character sets (F461)
+5.4/SR/12                container    - -
+5.4/SR/12.a              implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql there is no CREATE or DROP CHARACTER SET (F451), so it is always INFORMATION_SCHEMA
+5.4/SR/12.a.i            definition   - -
+5.4/SR/12.a.ii           definition   - -
+5.4/SR/12.b              n/a          - - there is no CREATE or DROP CHARACTER SET (F451)
+5.4/SR/12.b.i            n/a          - - there is no CREATE or DROP CHARACTER SET (F451)
+5.4/SR/12.b.ii           n/a          - - there is no CREATE or DROP CHARACTER SET (F451)
+5.4/SR/12.b.iii          n/a          - - there is no CREATE or DROP CHARACTER SET (F451)
 5.4/SR/13                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_6_constraint_names.sql
 5.4/SR/13.a              n/a          - - collations (F690) and transliterations (F695)
 5.4/SR/13.a.i            n/a          - - collations (F690)
@@ -201,7 +201,7 @@
 5.4/SR/14.e              implemented  vsql/std_2_5_4_names_and_identifiers.v libvsql/module/test.mod
 5.4/SR/15                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_catalog_qualified_names.sql
 5.4/SR/16                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_catalog_qualified_names.sql
-5.4/SR/17                n/a          - - named character sets (F461)
+5.4/SR/17                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql
 5.4/SR/18                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_catalog_qualified_names.sql
 5.4/SR/19                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_7_6_correlation_name.sql
 5.4/SR/20                n/a          - - authorization identifiers (E081)
@@ -232,7 +232,7 @@
 5.4/GR/17                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_catalogs.sql
 5.4/GR/18                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_1_create_schema.sql
 5.4/GR/19                n/a          - - collations (F690)
-5.4/GR/20                n/a          - - named character sets (F461)
+5.4/GR/20                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql
 5.4/GR/21                n/a          - - transliterations (F695)
 5.4/GR/22                n/a          - - transcodings (F695)
 5.4/GR/23                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_18_1_connections.sql
@@ -270,7 +270,7 @@
 5.4/CR/12                n/a          - - local table references (F821)
 5.4/CR/13                n/a          - - domains (F251)
 5.4/CR/14                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_1_9_6_flagging.sql
-5.4/CR/15                n/a          - - named character sets (F461)
+5.4/CR/15                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_1_9_6_flagging.sql
 5.4/CR/16                n/a          - - local cursor references (T601)
 5.4/CR/17                n/a          - - extended statement and cursor names (B032)
 5.4/CR/18                n/a          - - extended dynamic SQL (B032)

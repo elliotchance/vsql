@@ -90,7 +90,7 @@
 6.1/AR/1                 n/a          - - user-defined types (S023)
 6.1/AR/1.a               n/a          - - user-defined types (S023)
 6.1/AR/1.b               n/a          - - user-defined types (S023)
-6.1/GR/1                 impl-defined vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql the only character set is UTF8, which contains every character
+6.1/GR/1                 impl-defined vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql UTF8 contains every character; SQL_CHARACTER is checked by a CAST
 6.1/GR/2                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_5_2_unicode_escapes.sql
 6.1/GR/3                 impl-defined vsql/std_11_5_information_schema.v tests/std_2_6_1_char_length_units.sql a length in octets is the same number of characters
 6.1/GR/4                 implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql

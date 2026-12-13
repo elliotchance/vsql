@@ -234,3 +234,23 @@ SET CATALOG ':memory:';
 CREATE SCHEMA "FOO".foo CREATE TABLE ":memory:".foo.bar (baz INT);
 -- msg: SET CATALOG 1
 -- error 42601: syntax error: ":memory:".FOO.BAR must be in schema FOO
+
+-- # A schema can have a default character set (F461). UTF8 is the character set
+-- # of every value, and it's the default of every schema.
+CREATE SCHEMA cs DEFAULT CHARACTER SET UTF8;
+CREATE SCHEMA cs2 DEFAULT CHARACTER SET UTF8 CREATE TABLE t (x INT);
+INSERT INTO cs2.t (x) VALUES (1);
+SELECT * FROM cs2.t;
+-- msg: CREATE SCHEMA 1
+-- msg: CREATE SCHEMA 1
+-- msg: INSERT 1
+-- X: 1
+
+-- # The name can have its schema, and a delimited identifier is not an <SQL
+-- # language identifier> (5.4).
+CREATE SCHEMA cs3 DEFAULT CHARACTER SET LATIN1;
+CREATE SCHEMA cs4 DEFAULT CHARACTER SET INFORMATION_SCHEMA.SQL_TEXT;
+CREATE SCHEMA cs5 DEFAULT CHARACTER SET "UTF8";
+-- error 2C000: invalid character set name: LATIN1
+-- msg: CREATE SCHEMA 1
+-- error 42601: syntax error: invalid character set name: "UTF8"

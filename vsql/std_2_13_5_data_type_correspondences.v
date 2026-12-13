@@ -33,6 +33,11 @@ struct HostParameterType {
 	typ      SQLType
 	length   int
 	national bool
+	// character_set is the <character set specification> of the declaration,
+	// if it has one (F461). A <national character string type> does not have
+	// one (6.1).
+mut:
+	character_set ?CharacterSetName
 }
 
 // host_parameter_type reads a <host parameter data type>. You cannot use the
@@ -44,6 +49,19 @@ struct HostParameterType {
 //
 // ISO/IEC 9075-2:2023, 13.3, <externally-invoked procedure>, Syntax Rules, 11.b.ii.1
 fn (mut t ModuleTokens) host_parameter_type(name string) !HostParameterType {
+	mut typ := t.host_parameter_type_body(name)!
+	// A <character set specification> is only for a <character string type>,
+	// not a <national character string type> (6.1).
+	if typ.typ in [.is_character, .is_varchar, .is_clob] && !typ.national
+		&& t.accept('CHARACTER') {
+		t.expect('SET')!
+		typ.character_set = t.character_set_specification()!
+	}
+
+	return typ
+}
+
+fn (mut t ModuleTokens) host_parameter_type_body(name string) !HostParameterType {
 	word := t.next_word()
 	match word {
 		'CLOB', 'BLOB' {
@@ -84,26 +102,26 @@ fn (mut t ModuleTokens) host_parameter_type(name string) !HostParameterType {
 				return sqlstate_42601('host parameter :${name}: BINARY VARYING must have a length')
 			}
 
-			return HostParameterType{if varying { .is_varbinary } else { .is_binary }, length, false}
+			return HostParameterType{ typ: if varying { .is_varbinary } else { .is_binary }, length: length }
 		}
 		'SMALLINT' {
-			return HostParameterType{.is_smallint, 0, false}
+			return HostParameterType{ typ: .is_smallint }
 		}
 		'INTEGER', 'INT' {
-			return HostParameterType{.is_integer, 0, false}
+			return HostParameterType{ typ: .is_integer }
 		}
 		'BIGINT' {
-			return HostParameterType{.is_bigint, 0, false}
+			return HostParameterType{ typ: .is_bigint }
 		}
 		'REAL' {
-			return HostParameterType{.is_real, 0, false}
+			return HostParameterType{ typ: .is_real }
 		}
 		'BOOLEAN' {
-			return HostParameterType{.is_boolean, 0, false}
+			return HostParameterType{ typ: .is_boolean }
 		}
 		'DOUBLE' {
 			t.expect('PRECISION')!
-			return HostParameterType{.is_double_precision, 0, false}
+			return HostParameterType{ typ: .is_double_precision }
 		}
 		else {
 			return sqlstate_42601('host parameter :${name}: the data type must be CHARACTER, CHARACTER VARYING, CHARACTER LARGE OBJECT, NATIONAL CHARACTER, NATIONAL CHARACTER VARYING, NATIONAL CHARACTER LARGE OBJECT, BINARY, BINARY VARYING, BINARY LARGE OBJECT, SMALLINT, INTEGER, BIGINT, REAL, DOUBLE PRECISION or BOOLEAN')
@@ -127,7 +145,7 @@ fn (mut t ModuleTokens) character_type(name string, word string) !HostParameterT
 		return sqlstate_42601('host parameter :${name}: CHARACTER VARYING must have a length')
 	}
 
-	return HostParameterType{if varying { .is_varchar } else { .is_character }, length, false}
+	return HostParameterType{ typ: if varying { .is_varchar } else { .is_character }, length: length }
 }
 
 // large_object_type reads the length of a CHARACTER LARGE OBJECT (if is_clob
@@ -141,7 +159,7 @@ fn (mut t ModuleTokens) large_object_type(name string, is_clob bool) !HostParame
 	length := t.length()!
 	t.expect(')')!
 
-	return HostParameterType{typ, length, false}
+	return HostParameterType{ typ: typ, length: length }
 }
 
 // c_declaration returns the C data type of a host parameter, such as "long *x":
@@ -259,15 +277,20 @@ fn (t HostParameterType) c_type() string {
 }
 
 // sql is the SQL data type, such as CHARACTER VARYING(10) or NATIONAL
-// CHARACTER(3).
+// CHARACTER(3), with the <character set specification> if it has one.
 fn (t HostParameterType) sql() string {
-	return if t.national {
+	mut s := if t.national {
 		'NATIONAL ${t.typ}(${t.length})'
 	} else if t.is_string() || t.is_binary() || t.is_large_object() {
 		'${t.typ}(${t.length})'
 	} else {
 		t.typ.str()
 	}
+	if character_set := t.character_set {
+		s += ' CHARACTER SET ${character_set}'
+	}
+
+	return s
 }
 
 // size is the size in bytes of the char array of a CHARACTER(L) or CHARACTER

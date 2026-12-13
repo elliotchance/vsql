@@ -137,6 +137,26 @@ fn (mut p Parser) schema_definition() !Stmt {
 	}
 	schema_name := p.schema_name()!
 	p.flag('F171')
+
+	// <schema character set or path>: only DEFAULT CHARACTER SET (F461), since
+	// there is no <schema path specification> (S071).
+	//
+	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, Syntax Rules, 5
+	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1
+	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 3
+	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, Conformance Rules, 2
+	//
+	// The default is not kept. It is the character set of a column that does
+	// not have one. Every character set of vsql uses UTF-8, so it only changes
+	// a column of SQL_CHARACTER, which does not check its values yet (#2375).
+	//
+	// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 15.b
+	if p.accept(token_default) {
+		p.expect(token_character)!
+		p.expect(token_set)!
+		p.flag('F461')
+		p.character_set_specification()!
+	}
 	mut elements := []SchemaElement{}
 	for p.peek() == token_create {
 		match p.peek_at(1) {

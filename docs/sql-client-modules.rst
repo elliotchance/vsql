@@ -64,7 +64,7 @@ A module starts with:
 
 .. code-block:: text
 
-   MODULE [ <name> ]
+   MODULE [ <name> ] [ NAMES ARE <character set> ]
    LANGUAGE C
    { SCHEMA <schema name> [ AUTHORIZATION <name> ] | AUTHORIZATION <name> }
 
@@ -73,6 +73,11 @@ The schema is the default schema of the statements in the module. Without
 schema must exist when the first SQL-connection is made (it's set with ``SET
 SCHEMA`` at the start of each SQL-connection, see `Multiple Modules`_). For the
 default schema, use ``SCHEMA "PUBLIC"``.
+
+``NAMES ARE`` names the character set of the module (Feature F461 "Named
+character sets"). The name can be ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
+``SQL_IDENTIFIER``, and all of them use UTF-8, so it changes nothing. ``UTF8``
+is the default. Any other name is ``2C000`` (invalid character set name).
 
 Each procedure is:
 
@@ -145,6 +150,12 @@ characters). The length of a large object must be a number, without ``K``,
 (or ``NCHAR VARYING(L)``) and ``NATIONAL CHARACTER LARGE OBJECT(L)`` (or
 ``NCLOB(L)``) are the same as ``CHARACTER(L)``, ``CHARACTER VARYING(L)`` and
 ``CHARACTER LARGE OBJECT(L)``, since the national character set is also UTF-8.
+
+A character parameter can also have a ``CHARACTER SET`` clause after its data
+type (Feature F461 "Named character sets"), such as ``:a CHARACTER(5)
+CHARACTER SET UTF8``. The name can be ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT``
+or ``SQL_IDENTIFIER``, and it doesn't change the C type. Any other name is
+``2C000`` (invalid character set name).
 
 A parameter can be NULL with an indicator parameter (a ``SMALLINT``,
 ``INTEGER`` or ``BIGINT``), which is written after it as ``:name INDICATOR

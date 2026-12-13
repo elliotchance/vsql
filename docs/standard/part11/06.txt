@@ -40,20 +40,20 @@
 6.10/DE/2                implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql UCS
 6.10/DE/3                implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql UCS is the only one
 # 6.11, CHARACTER_SETS base table
-6.11                     implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql only UTF8
+6.11                     implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
 6.11/DE/1                implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
 6.11/DE/2                implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
 6.11/DE/3                implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
 6.11/DE/4                implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql UCS_BASIC, which is PAD SPACE
-6.11/DE/5                n/a          - - named character sets (F461)
-6.11/DE/5.a              n/a          - - named character sets (F461)
-6.11/DE/5.b              n/a          - - named character sets (F461)
-6.11/DE/6                n/a          - - named character sets (F461)
-6.11/DE/6.a              n/a          - - named character sets (F461)
-6.11/DE/6.b              n/a          - - named character sets (F461)
-6.11/DE/7                n/a          - - named character sets (F461)
-6.11/DE/7.a              n/a          - - named character sets (F461)
-6.11/DE/7.b              n/a          - - named character sets (F461)
+6.11/DE/5                implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
+6.11/DE/5.a              implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
+6.11/DE/5.b              implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
+6.11/DE/6                implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
+6.11/DE/6.a              implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
+6.11/DE/6.b              implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
+6.11/DE/7                implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
+6.11/DE/7.a              implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
+6.11/DE/7.b              implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql
 # 6.12, CHECK_COLUMN_USAGE base table
 6.12                     implemented  vsql/std_11_5_22_constraint_column_usage.v tests/std_11_5_22_constraint_column_usage.sql only in CONSTRAINT_COLUMN_USAGE
 6.12/DE/1                implemented  vsql/std_11_5_22_constraint_column_usage.v tests/std_11_5_22_constraint_column_usage.sql

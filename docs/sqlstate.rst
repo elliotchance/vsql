@@ -1144,7 +1144,11 @@ The name of a character set isn't valid.
 ``2C000`` invalid character set name
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``2C000`` is returned by :doc:`set-names` for anything other than ``UTF8``.
+``2C000`` is returned by :doc:`set-names` for anything other than ``UTF8``, and
+by a ``CHARACTER SET`` clause (a data type, the default character set of a
+schema, a module or a host variable) or the introducer of a literal
+(``_UTF8'abc'``) for a name that is not ``UTF8``, ``SQL_CHARACTER``,
+``SQL_TEXT`` or ``SQL_IDENTIFIER``.
 
 Class ``2E``: Invalid Connection Name
 -------------------------------------

@@ -3374,8 +3374,9 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
       	// ... private fields
       }
 
-   :vtype:`SQLState2C000` is SQLSTATE 2C000, invalid character set name: the value of a
-   SET NAMES is not a character set that vsql supports.
+   :vtype:`SQLState2C000` is SQLSTATE 2C000, invalid character set name: a SET NAMES or a
+   <character set specification> (such as in a data type) is not a character set
+   that vsql supports.
 
    See :ref:`2C000 <sqlstate:\`\`2C000\`\` invalid character set name>` for when it's raised.
 

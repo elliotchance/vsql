@@ -475,6 +475,13 @@ CREATE TABLE U&"t\00e4ble" (x INT);
 -- #flags F392
 -- msg: CREATE TABLE 1
 
+-- # A <character set specification> after a character string type needs F461
+-- # (Part 2, 10.5, Conformance Rules, 1).
+/* flags */
+CREATE TABLE w (a CHAR(3) CHARACTER SET UTF8);
+-- #flags F461
+-- msg: CREATE TABLE 1
+
 -- # ASYMMETRIC needs T461, even though it's the default (Part 2, 8.3,
 -- # Conformance Rules, 1).
 /* flags */

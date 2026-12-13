@@ -166,7 +166,9 @@ that must have a length.
 The only character set is UTF-8, so the national character string types (such
 as ``NCHAR``) are the same as the character string types. The length of a
 character string type can also be in octets, such as ``VARCHAR(10 OCTETS)``
-(see :doc:`text`).
+(see :doc:`text`). A character string type can also have a ``CHARACTER SET``
+clause, which can name ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
+``SQL_IDENTIFIER`` (see :doc:`text`).
 
 ``ARRAY``, ``MULTISET``, ``ROW``, reference types and user-defined types aren't
 supported.

@@ -141,7 +141,7 @@ fn parse_sql_client_module(source string) !SQLClientModule {
 	parts := split_module(source)!
 
 	mut t := new_module_tokens(parts[0])!
-	schema := t.module_header()!
+	schema, mut features := t.module_header()!
 
 	mut cursors := []ModuleCursor{}
 	mut declarations := []ModuleTokens{}
@@ -193,7 +193,6 @@ fn parse_sql_client_module(source string) !SQLClientModule {
 	mut names := t.names.clone()
 	mut procedures := []ExternallyInvokedProcedure{}
 	mut opened := []string{}
-	mut features := []string{}
 	mut indicators := []string{}
 	for j, declaration in declarations {
 		t = declaration
@@ -255,9 +254,9 @@ fn parse_sql_client_module(source string) !SQLClientModule {
 }
 
 // module_header reads everything before the first PROCEDURE, and returns the
-// schema of the module.
-fn (mut t ModuleTokens) module_header() !string {
-	t.module_name_clause()!
+// schema of the module and the features of its header.
+fn (mut t ModuleTokens) module_header() !(string, []string) {
+	features := t.module_name_clause()!
 
 	// A <language clause>, which must be C (ISO/IEC 9899), because vsql does not
 	// support the other host languages.
@@ -299,7 +298,7 @@ fn (mut t ModuleTokens) module_header() !string {
 	}
 	t.pos--
 
-	return schema
+	return schema, features
 }
 
 // split_module splits the module at each semicolon that is not in a literal, a

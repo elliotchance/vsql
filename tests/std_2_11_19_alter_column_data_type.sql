@@ -248,3 +248,16 @@ ALTER TABLE t ALTER COLUMN b SET DATA TYPE INTEGER;
 -- msg: CREATE VIEW 1
 -- error 42601: syntax error: cannot change the data type of column A, it is used by view ":memory:".PUBLIC.V
 -- msg: ALTER TABLE 1
+
+-- # The new type of a character string column can name a character set (F461,
+-- # 11.19, Syntax Rule 12.a.i.1). It does not change the values.
+CREATE TABLE t (a VARCHAR(5));
+INSERT INTO t (a) VALUES ('äb');
+ALTER TABLE t ALTER COLUMN a SET DATA TYPE VARCHAR(10) CHARACTER SET SQL_TEXT;
+ALTER TABLE t ALTER COLUMN a SET DATA TYPE VARCHAR(10) CHARACTER SET LATIN1;
+SELECT a FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: ALTER TABLE 1
+-- error 2C000: invalid character set name: LATIN1
+-- A: äb

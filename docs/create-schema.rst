@@ -8,7 +8,9 @@ Syntax
 
 .. code-block:: text
 
-  CREATE SCHEMA [ IF NOT EXISTS ] <schema_name> [ <schema_element> ... ]
+  CREATE SCHEMA [ IF NOT EXISTS ] <schema_name>
+      [ DEFAULT CHARACTER SET <character set> ]
+      [ <schema_element> ... ]
 
   <schema_element> ::=
       <create_table>
@@ -16,6 +18,11 @@ Syntax
     | <create_sequence>
 
 A schema is a container for other objects such as tables.
+
+The default character set of a schema is always ``UTF8``. The name can be
+``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or ``SQL_IDENTIFIER``, and it changes
+nothing (Feature F461 "Named character sets"). Any other name is a ``2C000``
+error (invalid character set name).
 
 Each ``CREATE TABLE`` (see :doc:`create-table`), ``CREATE VIEW`` (see
 :doc:`create-view`) and ``CREATE SEQUENCE`` (see :doc:`create-sequence`) is

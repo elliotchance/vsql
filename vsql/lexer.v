@@ -1415,7 +1415,7 @@ pub fn reserved_words() []string {
 // name needs quotes.
 pub fn extension_keywords() []string {
 	return ['ANALYZE', 'BOOL', 'COMPACT', 'IF', 'ILIKE', 'INDEX', 'INDEXES', 'LIMIT', 'OBJECTS',
-		'PAGES', 'SAMPLE', 'TIMEOUT', 'VACUUM', 'VIRTUAL']
+		'PAGES', 'SAMPLE', 'TIMEOUT', 'TIMESTAMPTZ', 'TIMETZ', 'VACUUM', 'VIRTUAL']
 }
 
 // all_keywords returns all of the key words, sorted by name and without

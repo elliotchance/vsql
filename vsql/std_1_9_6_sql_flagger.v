@@ -30,6 +30,7 @@ import arrays
 //   of the server (see pg.v), by its section of the PostgreSQL docs.
 // - 6 for an object in the database that is not in the standard (such as a
 //   view of the VSQL schema), or a change to an object of the standard.
+// - 7 for a data type (with its aliases).
 
 // The implementation-defined features, which the SQL Flagging docs also list.
 // vsql flags them, which is implementation-defined (ISO/IEC 9075-1:2023, 9.5,
@@ -490,6 +491,10 @@ import arrays
 //
 // V701: BOOLEAN.
 // - V701-01: BOOL as an alias for BOOLEAN.
+//
+// V705: Time zone type aliases.
+// - V705-01: TIMESTAMPTZ (an alias for TIMESTAMP WITH TIME ZONE).
+// - V705-02: TIMETZ (an alias for TIME WITH TIME ZONE).
 const vsql_explain_query = 'V001-01'
 const vsql_explain_delete = 'V001-02'
 const vsql_explain_update = 'V001-03'
@@ -516,6 +521,8 @@ const vsql_optimizations = 'V603-02'
 const vsql_costs_view = 'V604-01'
 const vsql_last_calibration = 'V604-02'
 const vsql_bool_type = 'V701-01'
+const vsql_timestamptz_type = 'V705-01'
+const vsql_timetz_type = 'V705-02'
 const vsql_show_functions = 'V007-01'
 const vsql_show_functions_like = 'V007-02'
 const vsql_show_schemas = 'V008-01'

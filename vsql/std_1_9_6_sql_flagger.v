@@ -30,6 +30,7 @@ import arrays
 //   of the server (see pg.v), by its section of the PostgreSQL docs.
 // - 6 for an object in the database that is not in the standard (such as a
 //   view of the VSQL schema), or a change to an object of the standard.
+// - 7 for a data type.
 
 // The implementation-defined features, which the SQL Flagging docs also list.
 // vsql flags them, which is implementation-defined (ISO/IEC 9075-1:2023, 9.5,
@@ -490,6 +491,11 @@ import arrays
 //
 // V701: BOOLEAN.
 // - V701-01: BOOL as an alias for BOOLEAN.
+//
+// V702: Integer type aliases.
+// - V702-01: INT2 as SMALLINT.
+// - V702-02: INT4 as INTEGER.
+// - V702-03: INT8 as BIGINT.
 const vsql_explain_query = 'V001-01'
 const vsql_explain_delete = 'V001-02'
 const vsql_explain_update = 'V001-03'
@@ -784,6 +790,9 @@ const vsql_pg_indexes_size = 'V508-02'
 const vsql_pg_relation_size = 'V508-03'
 const vsql_pg_table_size = 'V508-04'
 const vsql_pg_total_relation_size = 'V508-05'
+const vsql_int2 = 'V702-01'
+const vsql_int4 = 'V702-02'
+const vsql_int8 = 'V702-03'
 
 // flag_if records a feature if cond is true.
 fn (mut p Parser) flag_if(cond bool, feature string) {

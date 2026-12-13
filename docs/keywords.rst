@@ -717,6 +717,9 @@ Extension Key Words
    * ``ILIKE``
    * ``INDEX``
    * ``INDEXES``
+   * ``INT2``
+   * ``INT4``
+   * ``INT8``
    * ``LIMIT``
    * ``OBJECTS``
    * ``PAGES``

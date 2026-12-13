@@ -301,8 +301,11 @@ fn (mut p Parser) data_type() !Type {
 			p.expect(token_operator_right_paren)!
 			return new_decfloat_type(precision)!
 		}
-		token_boolean {
+		token_boolean, token_bool {
 			p.flag('T031')
+			if token == token_bool {
+				p.flag(vsql_bool_type)
+			}
 			return new_type('BOOLEAN', 0, 0)
 		}
 		token_json {

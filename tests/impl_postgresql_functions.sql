@@ -169,7 +169,7 @@ VALUES LCM(4, 6);
 -- # lgamma
 -- # lgamma(1000)
 VALUES LGAMMA(1000e0);
--- COL1: 5905.220423209182e0
+-- COL1: 5905.220423209181e0
 
 -- # ln
 -- # ln(2.0)

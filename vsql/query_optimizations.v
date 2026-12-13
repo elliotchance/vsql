@@ -57,6 +57,7 @@ const query_optimizations = [
 	QueryOptimization{optimization_index_join, 'A join finds the inner rows of each outer row by an index.'},
 	QueryOptimization{'Q303', 'Filter before a join.'},
 	QueryOptimization{optimization_filter_before_join, 'A condition of the WHERE that uses one table removes its rows before the join.'},
+	QueryOptimization{optimization_where_join_condition, 'A condition of the WHERE that compares a column of each side is added to the join condition.'},
 	QueryOptimization{'Q304', 'Early stop of a join.'},
 	QueryOptimization{optimization_join_stops_early, 'FETCH FIRST stops a join when it has its rows.'},
 	QueryOptimization{'Q305', 'Join order.'},
@@ -93,6 +94,7 @@ const optimization_hash_join = 'Q301-01'
 const optimization_primary_key_join = 'Q302-01'
 const optimization_index_join = 'Q302-02'
 const optimization_filter_before_join = 'Q303-01'
+const optimization_where_join_condition = 'Q303-02'
 const optimization_join_stops_early = 'Q304-01'
 const optimization_join_order = 'Q305-01'
 const optimization_join_order_rows = 'Q305-02'

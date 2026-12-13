@@ -33,6 +33,7 @@ SHOW OPTIMIZATIONS;
 -- CODE: Q302-02 DESCRIPTION: A join finds the inner rows of each outer row by an index. IS_ENABLED: YES
 -- CODE: Q303 DESCRIPTION: Filter before a join. IS_ENABLED: NULL
 -- CODE: Q303-01 DESCRIPTION: A condition of the WHERE that uses one table removes its rows before the join. IS_ENABLED: YES
+-- CODE: Q303-02 DESCRIPTION: A condition of the WHERE that compares a column of each side is added to the join condition. IS_ENABLED: YES
 -- CODE: Q304 DESCRIPTION: Early stop of a join. IS_ENABLED: NULL
 -- CODE: Q304-01 DESCRIPTION: FETCH FIRST stops a join when it has its rows. IS_ENABLED: YES
 -- CODE: Q305 DESCRIPTION: Join order. IS_ENABLED: NULL
@@ -61,6 +62,7 @@ SELECT code, description FROM vsql.optimizations WHERE code LIKE 'Q3%' ORDER BY 
 -- CODE: Q302-02 DESCRIPTION: A join finds the inner rows of each outer row by an index.
 -- CODE: Q303 DESCRIPTION: Filter before a join.
 -- CODE: Q303-01 DESCRIPTION: A condition of the WHERE that uses one table removes its rows before the join.
+-- CODE: Q303-02 DESCRIPTION: A condition of the WHERE that compares a column of each side is added to the join condition.
 -- CODE: Q304 DESCRIPTION: Early stop of a join.
 -- CODE: Q304-01 DESCRIPTION: FETCH FIRST stops a join when it has its rows.
 -- CODE: Q305 DESCRIPTION: Join order.

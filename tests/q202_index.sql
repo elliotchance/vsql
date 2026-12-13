@@ -133,7 +133,7 @@ SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X < 25 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0
 
--- # An OR doesn't make a range of an index.
+-- # An OR of = on the same column reads a range of the index for each value.
 /* extensions V002-01 */
 CREATE INDEX t_x ON t (x);
 SELECT id FROM t WHERE x = 10 OR x = 30;
@@ -141,7 +141,7 @@ SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql
 -- msg: CREATE INDEX 1
 -- ID: 1
 -- ID: 3
--- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
+-- STEP: 1 DESCRIPTION: Read T by index T_X where X = 10 OR X = 30 OPTIMIZATIONS: Q202-01 ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 4
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 OR X = 30 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0
 

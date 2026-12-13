@@ -145,12 +145,12 @@ SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 1 ACTUAL_ROWS_READ: 0
 
--- # An OR can be true for any row, so it doesn't make a range.
+-- # An OR of = on the key reads a range for each value.
 SELECT x FROM t WHERE id = 1 OR id = 3;
 SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
 -- X: 10
 -- X: 30
--- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 1 OR ID = 3 OPTIMIZATIONS: Q201-01 ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 2
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = 1 OR ID = 3 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0
 

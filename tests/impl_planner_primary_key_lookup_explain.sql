@@ -35,12 +35,13 @@ EXPLAIN SELECT * FROM t AS x (name, id) WHERE id = 'one';
 -- STEP: 4 DESCRIPTION: Calculate NAME, ID from step 3
 
 -- # The primary key is only used for a comparison or BETWEEN that's part of an
--- # AND (see impl_planner_primary_key_range.sql). Other conditions read the
--- # whole table: an OR can be true for any row, and IS TRUE, NOT and
--- # parentheses aren't a plain comparison of the column.
+-- # AND (see impl_planner_primary_key_range.sql), or an OR of = on the key
+-- # (see impl_planner_or_key_explain.sql). Other conditions read the whole
+-- # table: IS TRUE, NOT and parentheses aren't a plain comparison of the
+-- # column.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 1 OR id = 2;
--- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 1 OR ID = 2
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = 1 OR ID = 2
 -- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 

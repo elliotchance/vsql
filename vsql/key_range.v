@@ -38,7 +38,13 @@ struct KeyCondition {
 // x (a, b)".
 fn key_operation(body QuerySpecification, base_table Table, table Table, params map[string]Value, mut conn Connection) ?&KeyOperation {
 	where := body.table_expression.where_clause or { return none }
-	factors := and_factors(where)
+	mut factors := and_factors(where)
+	// A WHERE clause that is an OR is one factor (see key_or_condition).
+	if factors.len == 0 {
+		factors = [BooleanTest{
+			expr: new_ref(BooleanPrimary(BooleanPredicand(where)))
+		}]
+	}
 	keys := KeyChoice{
 		primary_key: conn.optimization_enabled(optimization_primary_key_range)
 		indexes:     conn.optimization_enabled(optimization_index_range)
@@ -163,7 +169,8 @@ fn key_score(conditions []KeyCondition) int {
 }
 
 // key_conditions are the conditions of one part of an AND. BETWEEN is the same
-// as two conditions.
+// as two conditions. An OR in parentheses can be one condition (see
+// key_or_condition).
 fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) []KeyCondition {
 	if _ := test.value {
 		return []
@@ -173,10 +180,17 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 	}
 
 	primary := *test.expr
-	predicate := match primary {
-		Predicate { primary }
-		else { return [] }
+	if primary is BooleanPredicand {
+		if primary is BooleanValueExpression {
+			if condition := key_or_condition(primary, base_table, table, key_columns,
+				value_tables, from_names, params, mut conn)
+			{
+				return [condition]
+			}
+		}
+		return []
 	}
+	predicate := primary as Predicate
 
 	mut conditions := []KeyCondition{}
 	match predicate {
@@ -471,6 +485,49 @@ fn key_in_condition(predicate InPredicate, base_table Table, table Table, key_co
 	return KeyCondition{
 		...first
 		text:   predicate.pstr(params)
+		exact:  false
+		values: values
+	}
+}
+
+// key_or_condition is an OR of conditions that each compare the same column of
+// the key with = (or an IN list), such as "id = 5 OR id = 500". It is the same
+// as an IN list of all of the values (see key_in_condition). Thus vsql reads a
+// range for each value. The condition is never exact, so the WHERE clause
+// always checks it again.
+fn key_or_condition(e BooleanValueExpression, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) ?KeyCondition {
+	if e.expr == none {
+		return none
+	}
+
+	// e.term is the last part of the OR, and e.expr has the other parts.
+	mut sides := []KeyCondition{}
+	mut next := e
+	for {
+		if next.term.term != none {
+			return none
+		}
+		conditions := key_conditions(next.term.factor, base_table, table, key_columns,
+			value_tables, from_names, params, mut conn)
+		if conditions.len != 1 || conditions[0].op != .equal {
+			return none
+		}
+		sides.prepend(conditions[0])
+		next = *(next.expr or { break })
+	}
+
+	mut values := []BoundExpr{}
+	for side in sides {
+		if side.column != sides[0].column {
+			return none
+		}
+		values << if side.values.len > 0 { side.values } else { [side.value] }
+	}
+
+	return KeyCondition{
+		...sides[0]
+		value:  values[0]
+		text:   e.pstr(params)
 		exact:  false
 		values: values
 	}

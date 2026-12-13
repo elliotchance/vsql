@@ -77,10 +77,11 @@ EXPLAIN SELECT * FROM t WHERE id >= 5 AND id = 3;
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID >= 5
 -- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 
--- # An OR can be true for any row, so it reads the whole table.
+-- # An OR of = on the key reads a range for each value, but it is never
+-- # covered.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id = 1 OR id = 2;
--- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 1 OR ID = 2
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID = 1 OR ID = 2
 -- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
 

@@ -57,11 +57,11 @@ EXPLAIN SELECT id FROM t WHERE x > 'b' AND y > 1;
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 'b' AND Y > 1
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2
 
--- # An OR can be true for any row, so no index is used.
+-- # An OR of = on the same column reads a range of the index for each value.
 /* extensions V001-01 V002-01 */
 CREATE INDEX t_x ON t (x);
 EXPLAIN SELECT id FROM t WHERE x = 'a' OR x = 'b';
 -- msg: CREATE INDEX 1
--- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 1 DESCRIPTION: Read T by index T_X where X = 'a' OR X = 'b'
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 'a' OR X = 'b'
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2

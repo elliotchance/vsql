@@ -133,7 +133,7 @@ in the ``INFORMATION_SCHEMA``):
       ``-14:00`` to ``+14:00``
 
   * - ``TIMESTAMP(f) WITHOUT TIME ZONE``
-    - ``TIMESTAMP(f)``
+    - ``TIMESTAMP(f)``, ``DATETIME(f)``
     - Fractional seconds precision *f* from 0 to 6 (6 if it's not specified).
     - ``0001-01-01 00:00:00`` to ``9999-12-31 23:59:59.999999``
 

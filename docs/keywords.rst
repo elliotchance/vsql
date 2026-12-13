@@ -713,6 +713,7 @@ Extension Key Words
    * ``ANALYZE``
    * ``BOOL``
    * ``COMPACT``
+   * ``DATETIME``
    * ``IF``
    * ``ILIKE``
    * ``INDEX``

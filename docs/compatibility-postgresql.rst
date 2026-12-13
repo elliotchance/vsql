@@ -44,7 +44,7 @@ statement and example. These are the other differences to watch for:
   ``DATE '2024-01-01'``. A ``NULL`` that has no type to take from the other
   operand needs a ``CAST`` too, such as ``CAST(NULL AS INTEGER)``.
 - ``::`` works for a cast to an SQL type (``'1'::INTEGER``), but not for
-  PostgreSQL's own type names such as ``int4`` or ``text``.
+  PostgreSQL's own type names such as ``text``.
 - Parameters can be numbered (``$1``, ``$2``, ...) as in PostgreSQL, or be the
   standard ``?``, but a statement can't use both (see
   :doc:`prepared-statements`).

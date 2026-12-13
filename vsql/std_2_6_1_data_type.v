@@ -328,11 +328,24 @@ fn (mut p Parser) predefined_type() !Type {
 		token_smallint {
 			return new_type('SMALLINT', 0, 0)
 		}
+		token_int2 {
+			p.flag(vsql_int2)
+			return new_type('SMALLINT', 0, 0)
+		}
 		token_integer, token_int {
+			return new_type('INTEGER', 0, 0)
+		}
+		token_int4 {
+			p.flag(vsql_int4)
 			return new_type('INTEGER', 0, 0)
 		}
 		token_bigint {
 			p.flag('T071')
+			return new_type('BIGINT', 0, 0)
+		}
+		token_int8 {
+			p.flag('T071')
+			p.flag(vsql_int8)
 			return new_type('BIGINT', 0, 0)
 		}
 		token_real {

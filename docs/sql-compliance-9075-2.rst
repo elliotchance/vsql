@@ -731,7 +731,7 @@ Optional Features
    * - ✅ **F263**
      - **Comma-separated predicates in simple CASE expression**
 
-   * - ❌ **F271**
+   * - ✅ **F271**
      - **Compound character literals**
 
    * - ✅ **F281**

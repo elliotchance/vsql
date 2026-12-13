@@ -152,15 +152,18 @@ The result of ``||``, ``UPPER`` and ``LOWER`` is also in NFC if each string
 that they use is in NFC, so ``'e' || U&'\0301'`` is ``U&'\00E9'``. If one of
 the strings is not in NFC, the result is kept as it is.
 
-``x IS [ NOT ] [ NFC | NFD ] NORMALIZED`` is ``TRUE`` when ``x`` is in the
-normalization form, which is NFC if there's no form. It's ``UNKNOWN`` for
-``NULL``. ``NFKC`` and ``NFKD`` are not supported yet (``0A000``):
+``x IS [ NOT ] [ NFC | NFD | NFKC | NFKD ] NORMALIZED`` is ``TRUE`` when ``x``
+is in the normalization form, which is NFC if there's no form. It's ``UNKNOWN``
+for ``NULL``:
 
 .. code-block:: sql
 
   VALUES ('é' IS NORMALIZED, 'é' IS NFD NORMALIZED,
     REPLACE('ex', 'x', U&'\0301') IS NORMALIZED);
   -- COL1: TRUE COL2: FALSE COL3: FALSE
+
+  VALUES ('ﬁ' IS NFKC NORMALIZED, 'fi' IS NFKC NORMALIZED);
+  -- COL1: FALSE COL2: TRUE
 
 See :doc:`functions-string` for the string functions, such as ``UPPER`` and
 ``SUBSTRING``, and ``||`` to concatenate strings. There are also

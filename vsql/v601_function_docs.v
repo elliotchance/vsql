@@ -1998,6 +1998,27 @@ values the result is ``NULL``.
 It isn't a reserved word, so a column or a table can still be called ``mode``."
 	},
 	FunctionDoc{
+		name:              'NORMALIZE'
+		category:          'String'
+		short_description: 'Unicode normalization'
+		long_description:  'Returns ``STRING`` in a Unicode normalization form (Unicode Standard Annex
+#15). ``NFC`` is canonical composition, ``NFD`` is canonical decomposition,
+``NFKC`` is compatibility composition and ``NFKD`` is compatibility
+decomposition. The second argument selects the form, and without it the form
+is ``NFC``.
+
+Normalization makes strings that are the same text equal. For example, ``é`` is
+one character in ``NFC`` and ``e`` followed by a combining acute accent in
+``NFD``. ``NFKC`` and ``NFKD`` also replace compatibility characters, such as
+the ligature ``ﬁ`` with ``fi`` and ``½`` with ``1⁄2``.
+
+The result is a ``CHARACTER VARYING`` of the maximum length, because a
+decomposition can be longer than ``STRING``, or a ``CHARACTER LARGE OBJECT``
+of the maximum length for one. The third argument is the length of the result
+(in characters, or in ``OCTETS``), and a longer result is an error ``22001``.
+A ``NULL`` argument is ``NULL``.'
+	},
+	FunctionDoc{
 		name:              'NOW'
 		category:          'Date and Time'
 		short_description: "Wall clock time when it's called"

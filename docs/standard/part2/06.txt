@@ -1455,20 +1455,20 @@
 6.33/SR/17.a             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_overlay.sql
 6.33/SR/17.b             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_overlay.sql
 6.33/SR/17.c             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_overlay.sql
-6.33/SR/18               n/a          - - NORMALIZE (T061)
-6.33/SR/18.a             n/a          - - NORMALIZE (T061)
+6.33/SR/18               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/SR/18.a             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
 6.33/SR/18.b             container    - -
-6.33/SR/18.b.i           n/a          - - NORMALIZE (T061)
-6.33/SR/18.b.ii          n/a          - - NORMALIZE (T061)
+6.33/SR/18.b.i           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/SR/18.b.ii          implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
 6.33/SR/18.c             container    - -
-6.33/SR/18.c.i           n/a          - - NORMALIZE (T061)
-6.33/SR/18.c.i.1         n/a          - - NORMALIZE (T061)
-6.33/SR/18.c.i.2         n/a          - - NORMALIZE (T061)
-6.33/SR/18.c.i.3         n/a          - - NORMALIZE (T061)
+6.33/SR/18.c.i           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/SR/18.c.i.1         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/SR/18.c.i.2         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/SR/18.c.i.3         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
 6.33/SR/18.c.ii          container    - -
-6.33/SR/18.c.ii.1        n/a          - - NORMALIZE (T061)
-6.33/SR/18.c.ii.2        n/a          - - NORMALIZE (T061)
-6.33/SR/18.c.ii.3        n/a          - - NORMALIZE (T061)
+6.33/SR/18.c.ii.1        implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/SR/18.c.ii.2        implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/SR/18.c.ii.3        implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
 6.33/SR/19               n/a          - - specific type method (S261)
 6.33/SR/20               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_binary_substring.sql,tests/std_2_6_33_binary_trim.sql,tests/std_2_6_33_binary_overlay.sql
 6.33/SR/21               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_binary_substring.sql
@@ -1522,13 +1522,13 @@
 6.33/GR/4.b.vi.1.A       implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/GR/4.b.vi.1.B       implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/GR/4.b.vi.2         implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
-6.33/GR/5                n/a          - - NORMALIZE (T061)
-6.33/GR/5.a              n/a          - - NORMALIZE (T061)
-6.33/GR/5.b              n/a          - - NORMALIZE (T061)
-6.33/GR/5.c              n/a          - - NORMALIZE (T061)
+6.33/GR/5                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/GR/5.a              implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/GR/5.b              implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/GR/5.c              implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
 6.33/GR/5.d              container    - -
-6.33/GR/5.d.i            n/a          - - NORMALIZE (T061)
-6.33/GR/5.d.ii           n/a          - - NORMALIZE (T061)
+6.33/GR/5.d.i            implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
+6.33/GR/5.d.ii           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
 6.33/GR/6                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_regular_expression_substring.sql
 6.33/GR/6.a              definition   - -
 6.33/GR/6.a.i            implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_regular_expression_substring.sql
@@ -1684,9 +1684,9 @@
 6.33/CR/5                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_binary_substring.sql,tests/std_2_6_33_binary_trim.sql,tests/std_2_6_33_binary_overlay.sql
 6.33/CR/6                n/a          - - transliteration (F695)
 6.33/CR/7                n/a          - - transcoding (F695)
-6.33/CR/8                n/a          - - NORMALIZE (T061)
+6.33/CR/8                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
 6.33/CR/9                n/a          - - specific type method (S261)
-6.33/CR/10               n/a          - - NORMALIZE (F394)
+6.33/CR/10               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
 6.33/CR/11               n/a          - - a national character string type is the same as a character string type (6.1), so no value has a national declared type; F421 is flagged on the type instead (6.1, Conformance Rules, 6)
 6.33/CR/12               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/CR/13               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring_regex.sql

@@ -1,6 +1,7 @@
 module vsql
 
 import math
+import strconv
 
 // ISO/IEC 9075-2:2023, 6.33, <string value function>
 //
@@ -12,6 +13,7 @@ import math
 
 type CharacterValueFunction = CharacterSubstringFunction
 	| MultiCharacterTrimFunction
+	| NormalizeFunction
 	| OverlayFunction
 	| PadFunction
 	| RegexFunction
@@ -21,7 +23,7 @@ type CharacterValueFunction = CharacterSubstringFunction
 
 fn (e CharacterValueFunction) pstr(params map[string]Value) string {
 	return match e {
-		RoutineInvocation, CharacterSubstringFunction, OverlayFunction,
+		RoutineInvocation, CharacterSubstringFunction, NormalizeFunction, OverlayFunction,
 		RegularExpressionSubstringFunction, TrimFunction, MultiCharacterTrimFunction, PadFunction,
 		RegexFunction {
 			e.pstr(params)
@@ -31,8 +33,9 @@ fn (e CharacterValueFunction) pstr(params map[string]Value) string {
 
 fn (e CharacterValueFunction) compile(mut c Compiler) !BoundExpr {
 	compiled := match e {
-		CharacterSubstringFunction, OverlayFunction, RegularExpressionSubstringFunction,
-		TrimFunction, RoutineInvocation, MultiCharacterTrimFunction, PadFunction, RegexFunction {
+		CharacterSubstringFunction, NormalizeFunction, OverlayFunction,
+		RegularExpressionSubstringFunction, TrimFunction, RoutineInvocation,
+		MultiCharacterTrimFunction, PadFunction, RegexFunction {
 			e.compile(mut c)!
 		}
 	}
@@ -1116,6 +1119,155 @@ fn eval_pad(mut conn Connection, e &BoundExpr, data Row, params map[string]Value
 	return new_varchar_value(result).with_type(typ)
 }
 
+// NormalizeFunction is NORMALIZE(value [, form [, length ] ]). It returns value
+// in a Unicode normalization form, which is NFC if there is no form.
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, Format
+struct NormalizeFunction {
+	value &CharacterValueExpression
+	// form is none without a <normal form>, which is NFC.
+	form ?NormalForm
+	// length is none without a <normalize function result length>.
+	length ?NormalizeLength
+}
+
+fn new_normalize_function(value &CharacterValueExpression, form ?NormalForm, length ?NormalizeLength) NormalizeFunction {
+	return NormalizeFunction{value, form, length}
+}
+
+// NormalForm is a <normal form> of NORMALIZE.
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, Format
+enum NormalForm {
+	nfc
+	nfd
+	nfkc
+	nfkd
+}
+
+fn (f NormalForm) str() string {
+	return match f {
+		.nfc { 'NFC' }
+		.nfd { 'NFD' }
+		.nfkc { 'NFKC' }
+		.nfkd { 'NFKD' }
+	}
+}
+
+// NormalizeLength is a <normalize function result length>: a length and its
+// units. large_object is true when the length has a multiplier, which is part
+// of a <character large object length> only.
+struct NormalizeLength {
+	size         u64
+	octets       bool
+	large_object bool
+}
+
+fn (l NormalizeLength) pstr() string {
+	return if l.octets { '${l.size} OCTETS' } else { '${l.size}' }
+}
+
+fn (e NormalizeFunction) pstr(params map[string]Value) string {
+	mut s := 'NORMALIZE(${e.value.pstr(params)}'
+	if form := e.form {
+		s += ', ${form.str()}'
+		if length := e.length {
+			s += ', ${length.pstr()}'
+		}
+	}
+
+	return s + ')'
+}
+
+fn (e NormalizeFunction) compile(mut c Compiler) !BoundExpr {
+	compiled_value := e.value.compile(mut c)!
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 18.a
+	if !compiled_value.typ.typ.is_string() {
+		return sqlstate_42883('function does not exist: NORMALIZE(${compiled_value.typ})')
+	}
+
+	// Without a length, the result is a CHARACTER VARYING of the maximum
+	// length, or a CHARACTER LARGE OBJECT of the maximum length. A normal form
+	// can be longer than the operand: a compatibility decomposition of one
+	// code point can be 18 code points.
+	//
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 18.c
+	is_clob := compiled_value.typ.typ == .is_clob
+	mut typ := if is_clob {
+		Type{.is_clob, 0, 0, false, false}
+	} else {
+		new_type('CHARACTER VARYING', max_character_length, 0)
+	}
+	if length := e.length {
+		// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 18.c.i.1 and 18.c.ii.1
+		if !is_clob && length.large_object {
+			return sqlstate_42601('NORMALIZE result length is not a <character length>')
+		}
+		if length.size < 1 {
+			return sqlstate_42601('NORMALIZE result length must be greater than 0')
+		}
+		maximum := if is_clob { u64(max_large_object_length) } else { u64(max_character_length) }
+		if length.size > maximum {
+			return sqlstate_42601('NORMALIZE result length must not be greater than ${maximum}')
+		}
+
+		// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 18.c.i.2 and 18.c.ii.2
+		typ.size = int(length.size)
+		typ.octets = length.octets
+	}
+	c.flag_clob_function(typ)
+
+	// Without a form, the normal form is NFC.
+	//
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 5.c
+	form := e.form or { NormalForm.nfc }
+
+	mut op := 'NORMALIZE ${form.str()}'
+	if length := e.length {
+		op += ' ${length.pstr()}'
+	}
+
+	return bound_expr(op, typ, [compiled_value], NormalizeData{form, typ}, eval_normalize)
+}
+
+// NormalizeData is the BoundData of NORMALIZE. The arg is the value.
+struct NormalizeData {
+	form NormalForm
+	typ  Type
+}
+
+fn eval_normalize(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as NormalizeData)
+	typ := d.typ
+	value := e.args[0].eval(mut conn, data, params)!
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 5.b
+	if value.is_null {
+		return new_null_value(.is_varchar).with_type(typ)
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 5
+	s := value.string_value()
+	result := match d.form {
+		.nfc { normalize_nfc(s) }
+		.nfd { normalize_nfd(s) }
+		.nfkc { normalize_nfkc(s) }
+		.nfkd { normalize_nfkd(s) }
+	}
+
+	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 5.d
+	// A result that is longer than the declared length of the result is an
+	// error. A size of 0 is the maximum length of a large object.
+	limit := if typ.size == 0 { i64(max_large_object_length) } else { i64(typ.size) }
+	actual := if typ.octets { i64(result.len) } else { i64(result.len_utf8()) }
+	if actual > limit {
+		return sqlstate_22001(Type{typ.typ, typ.size, 0, false, typ.octets})
+	}
+
+	return new_varchar_value(result).with_type(typ)
+}
+
 // flag_clob_function flags a <character substring function> or <trim source>
 // of a CHARACTER LARGE OBJECT (T050).
 //
@@ -1145,7 +1297,7 @@ fn register_string_value_funcs(mut conn Connection) ! {
 fn is_string_value_function(token int) bool {
 	return token in [token_substring, token_upper, token_lower, token_overlay, token_trim, token_btrim,
 		token_ltrim, token_rtrim, token_lpad, token_rpad, token_translate, token_substring_regex,
-		token_translate_regex]
+		token_translate_regex, token_normalize]
 }
 
 // substring_arguments are the start position, the optional string length and
@@ -1223,6 +1375,23 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 		}
 		token_trim {
 			return CharacterValueFunction(p.trim_operands()!)
+		}
+		token_normalize {
+			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 18
+			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 8 and 10
+			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			mut form := ?NormalForm(none)
+			mut length := ?NormalizeLength(none)
+			if p.accept(token_operator_comma) {
+				form = p.normal_form()!
+				p.flag('F394')
+				if p.accept(token_operator_comma) {
+					length = p.normalize_result_length()!
+				}
+			}
+			p.expect(token_operator_right_paren)!
+			p.flag('T061')
+			return CharacterValueFunction(new_normalize_function(value, form, length))
 		}
 		token_substring_regex {
 			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 12, 13 and 16
@@ -1308,6 +1477,49 @@ fn (mut p Parser) trim_operands() !TrimFunction {
 	p.expect(token_operator_right_paren)!
 
 	return new_trim_function(specification, e, source)
+}
+
+// normal_form is the <normal form> of NORMALIZE.
+fn (mut p Parser) normal_form() !NormalForm {
+	form := match p.peek() {
+		token_nfc { NormalForm.nfc }
+		token_nfd { NormalForm.nfd }
+		token_nfkc { NormalForm.nfkc }
+		token_nfkd { NormalForm.nfkd }
+		else { return unhandled() }
+	}
+	p.pos++
+
+	return form
+}
+
+// normalize_result_length is a <normalize function result length>: a length, an
+// optional multiplier of a <large object length>, and optional units.
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, Format
+fn (mut p Parser) normalize_result_length() !NormalizeLength {
+	mut length := p.unsigned_integer()!
+	multiplier := match p.peek() {
+		token_k { u64(1024) }
+		token_m { u64(1048576) }
+		token_g { u64(1073741824) }
+		token_t { u64(1099511627776) }
+		token_p { u64(1125899906842624) }
+		else { u64(0) }
+	}
+	large_object := multiplier > 0
+	if large_object {
+		p.pos++
+		length = large_object_length(length, multiplier)
+	}
+	mut octets := false
+	if p.peek() in [token_characters, token_octets] {
+		octets = p.peek() == token_octets
+		p.pos++
+		p.flag('T062')
+	}
+
+	return NormalizeLength{strconv.parse_uint(length.all_before(' '), 10, 64) or { max_u64 }, octets, large_object}
 }
 
 // SUBSTRING_REGEX(pattern IN subject) CHARACTER VARYING is the characters of a

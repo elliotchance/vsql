@@ -806,11 +806,11 @@ Optional Features
    * - ✅ **F393**
      - **Unicode escapes in literals**
 
-   * - ⭕ **F394**
+   * - ✅ **F394**
      - **Optional normal form specification**
 
-       ``IS NFC NORMALIZED`` and ``IS NFD NORMALIZED`` (see :doc:`text`). Not
-       yet ``NFKC``, ``NFKD`` or ``NORMALIZE``.
+       ``IS { NFC | NFD | NFKC | NFKD } NORMALIZED`` and ``NORMALIZE(string,
+       form [, length])`` (see :doc:`text`).
 
    * - ✅ **F401**
      - **Extended joined table**
@@ -1277,11 +1277,10 @@ Optional Features
    * - ⭕ **T061**
      - **UCS support**
 
-       ``IS [ NOT ] [ NFC | NFD ] NORMALIZED`` (see :doc:`text`). These are
-       not done yet: ``NORMALIZE``, ``IS NFKC NORMALIZED`` and
-       ``IS NFKD NORMALIZED``. T061 also implies F690 (⭕), and needs a default
-       collation named ``UNICODE`` (25.2), but the default collation of vsql is
-       ``UCS_BASIC``.
+       ``NORMALIZE``, ``IS [ NOT ] [ NFC | NFD | NFKC | NFKD ] NORMALIZED`` (see
+       :doc:`text`) and the character length units. T061 also implies F690
+       (⭕), and needs a default collation named ``UNICODE`` (25.2), but the
+       default collation of vsql is ``UCS_BASIC``.
 
    * - ⭕ **T062**
      - **Character length units**

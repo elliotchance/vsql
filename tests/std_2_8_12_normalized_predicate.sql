@@ -12,7 +12,7 @@ VALUES ('é' IS NORMALIZED, REPLACE('ex', 'x', CHR(769)) IS NORMALIZED);
 VALUES ('é' IS NOT NORMALIZED, REPLACE('ex', 'x', CHR(769)) IS NOT NORMALIZED);
 -- COL1: FALSE COL2: TRUE
 
--- # A normal form can be NFC or NFD (F394).
+-- # A normal form can be any of the four forms (F394).
 /* flags */
 VALUES ('é' IS NFC NORMALIZED, 'é' IS NFD NORMALIZED, 'abc' IS NFD NORMALIZED,
   'é' IS NOT NFD NORMALIZED);
@@ -44,11 +44,16 @@ SELECT x IS NORMALIZED AS a, y IS NFD NORMALIZED AS b FROM t WHERE x IS NORMALIZ
 VALUES 123 IS NORMALIZED;
 -- error 42804: data type mismatch IS NORMALIZED needs a character string: expected CHARACTER VARYING but got INTEGER
 
--- # NFKC and NFKD are not supported yet.
-VALUES 'a' IS NFKC NORMALIZED;
-VALUES 'a' IS NOT NFKD NORMALIZED;
--- error 0A000: IS NFKC NORMALIZED is not supported
--- error 0A000: IS NFKD NORMALIZED is not supported
+-- # NFKC and NFKD are the compatibility forms (F394).
+VALUES ('ﬁ' IS NFKC NORMALIZED, 'fi' IS NFKC NORMALIZED, 'ﬁ' IS NOT NFKC NORMALIZED);
+-- COL1: FALSE COL2: TRUE COL3: TRUE
+
+VALUES ('½' IS NFKD NORMALIZED, '1⁄2' IS NFKD NORMALIZED, '½' IS NOT NFKD NORMALIZED);
+-- COL1: FALSE COL2: TRUE COL3: TRUE
+
+-- # A Hangul syllable is composed in NFKC and decomposed in NFKD.
+VALUES ('한' IS NFKC NORMALIZED, '한' IS NFKD NORMALIZED);
+-- COL1: TRUE COL2: FALSE
 
 -- # It can be a <when operand> of a simple CASE.
 VALUES CASE 'é' WHEN IS NFD NORMALIZED THEN 'nfd' WHEN IS NORMALIZED THEN 'nfc' END;

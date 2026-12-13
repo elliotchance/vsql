@@ -1136,7 +1136,13 @@ normalize
 
 Converts a string to a Unicode normalization form (NFC by default).
 
-No equivalent.
+.. code-block:: sql
+
+  -- normalize(text, form) → text
+  VALUES NORMALIZE('ﬁ', NFKC);
+  -- COL1: fi
+
+The forms are the keywords ``NFC``, ``NFD``, ``NFKC`` and ``NFKD``. vsql also has ``IS NORMALIZED`` (see :doc:`text`), and an optional length for the result.
 
 octet_length
 ^^^^^^^^^^^^

@@ -90,6 +90,12 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x I
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X IN (SELECT T_ID * 10 FROM U) OPTIMIZATIONS: Q103-01, Q103-03
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
+-- # Q103-04: The primary key is read for each value of the subquery.
+SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id IN (SELECT t_id FROM u)');
+-- STEP: 1 DESCRIPTION: Read T by its primary key where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-04, Q201-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-01, Q103-03
+-- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL
+
 -- # Q201-01 and Q203-01: Only the row with ID 2 is read, and the condition
 -- # isn't checked again.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id = 2');

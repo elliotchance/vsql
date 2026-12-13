@@ -3,17 +3,17 @@
 /* generate mid 500: id serial primary key, big_id range 1 2000 index, v range 1 50 */
 /* generate small 50: id serial primary key, w range 1 10 */
 
--- # An IN subquery can be a hash lookup of its rows (ACTUAL_HASH_PROBES), or a
--- # join. Now, each row is compared with each row of the subquery, which is not
--- # counted. The rows that the subquery reads are in the FILTER step that
--- # evaluates it.
+-- # An IN subquery is a hash lookup of its rows (ACTUAL_HASH_PROBES). An IN
+-- # reads the index of its column for each row of the subquery (Q103-04), so
+-- # the rows that the subquery reads are in the INDEX_RANGE step. NOT IN reads
+-- # all rows, and the rows that the subquery reads are in the FILTER step.
 SELECT COUNT(*) AS c FROM mid WHERE big_id IN (SELECT id FROM big WHERE b = 42);
 SELECT step, operator, actual_rows AS r, actual_rows_read AS rr, actual_hash_probes AS hp FROM vsql.last_explain;
 SELECT COUNT(*) AS c FROM small WHERE id NOT IN (SELECT v FROM mid);
 SELECT step, operator, actual_rows AS r, actual_rows_read AS rr, actual_hash_probes AS hp FROM vsql.last_explain;
 -- C: 6
--- STEP: 1 OPERATOR: SCAN R: 500 RR: 500 HP: 0
--- STEP: 2 OPERATOR: FILTER R: 6 RR: 48 HP: 500
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 6 RR: 60 HP: 0
+-- STEP: 2 OPERATOR: FILTER R: 6 RR: 0 HP: 6
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 RR: 0 HP: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 RR: 0 HP: 0
 -- C: 0
@@ -22,13 +22,12 @@ SELECT step, operator, actual_rows AS r, actual_rows_read AS rr, actual_hash_pro
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 RR: 0 HP: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 RR: 0 HP: 0
 
--- # A primary key can be read for each row of an IN subquery. Now, all rows are
--- # read.
+-- # The primary key is read for each row of an IN subquery (Q103-04).
 SELECT COUNT(*) AS c FROM big WHERE id IN (SELECT big_id FROM mid WHERE id < 10);
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- C: 9
--- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
--- STEP: 2 OPERATOR: FILTER R: 9 L: 1 RR: 9
+-- STEP: 1 OPERATOR: PK_RANGE R: 9 L: 1 RR: 18
+-- STEP: 2 OPERATOR: FILTER R: 9 L: 1 RR: 0
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
 

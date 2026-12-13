@@ -46,6 +46,7 @@ const query_optimizations = [
 	QueryOptimization{optimization_primary_key_range, 'Read only the rows in a range of the PRIMARY KEY.'},
 	QueryOptimization{'Q202', 'Index.'},
 	QueryOptimization{optimization_index_range, 'Read only the rows in a range of an index.'},
+	QueryOptimization{optimization_scan_instead_of_index, 'A scan is used instead of an index when reading the index takes more work.'},
 	QueryOptimization{'Q203', 'Covered conditions.'},
 	QueryOptimization{optimization_covered_conditions, 'A condition that the range of a key covers is not checked again.'},
 	QueryOptimization{'Q204', 'Early stop of a scan.'},
@@ -87,6 +88,7 @@ const optimization_decorrelated_exists = 'Q103-02'
 const optimization_in_hash = 'Q103-03'
 const optimization_primary_key_range = 'Q201-01'
 const optimization_index_range = 'Q202-01'
+const optimization_scan_instead_of_index = 'Q202-02'
 const optimization_covered_conditions = 'Q203-01'
 const optimization_scan_stops_early = 'Q204-01'
 const optimization_hash_join = 'Q301-01'

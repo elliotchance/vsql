@@ -44,6 +44,7 @@ SELECT code FROM vsql.optimizations WHERE is_enabled = 'NO';
 -- CODE: Q101-01
 -- CODE: Q201-01
 -- CODE: Q202-01
+-- CODE: Q202-02
 -- CODE: Q203-01
 -- CODE: Q204-01
 

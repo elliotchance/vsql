@@ -29,6 +29,29 @@ struct KeyCondition {
 	values []BoundExpr
 }
 
+// KeyOperationChoice is the key operation that reads a table (if there is one).
+// It also says whether vsql chose a scan instead of an index because reading
+// the index would be more work (Q202-02).
+struct KeyOperationChoice {
+	operation             ?&KeyOperation
+	scan_instead_of_index bool
+}
+
+// add_scan_choice shows Q202-02 on the read of the table when the choice is a
+// scan instead of an index. vsql reads a table with a correlation name, such
+// as "t AS x", in a subplan (see add_correlation_plan). Then the code is on
+// the step of that subplan, the same as the code of an index read.
+fn (mut p Plan) add_scan_choice(choice KeyOperationChoice, correlation_name Identifier) {
+	if !choice.scan_instead_of_index {
+		return
+	}
+	if mut subplan := p.subplans[correlation_name.id()] {
+		subplan.add_optimization(0, optimization_scan_instead_of_index)
+		return
+	}
+	p.add_optimization(0, optimization_scan_instead_of_index)
+}
+
 // key_operation reads only the rows of a table that the WHERE clause can be
 // true for (see best_key_operation). It knows which parts of the WHERE clause
 // the range covers (see covered_factors).
@@ -36,8 +59,8 @@ struct KeyCondition {
 // base_table is the stored table, and table is the table as the query names
 // it. They are different when the query uses a correlation name, such as "t AS
 // x (a, b)".
-fn key_operation(body QuerySpecification, base_table Table, table Table, params map[string]Value, mut conn Connection) ?&KeyOperation {
-	where := body.table_expression.where_clause or { return none }
+fn key_operation(body QuerySpecification, base_table Table, table Table, params map[string]Value, mut conn Connection) KeyOperationChoice {
+	where := body.table_expression.where_clause or { return KeyOperationChoice{} }
 	mut factors := and_factors(where)
 	// A WHERE clause that is an OR is one factor (see key_or_condition).
 	if factors.len == 0 {
@@ -49,15 +72,15 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 		primary_key: conn.optimization_enabled(optimization_primary_key_range)
 		indexes:     conn.optimization_enabled(optimization_index_range)
 	}
-	mut operation := best_key_operation(factors, base_table, table, map[string]&Table{},
-		from_clause_names(body.table_expression.from_clause), params, keys, mut conn) or {
-		return none
-	}
+	mut choice := best_key_operation(factors, base_table, table, map[string]&Table{},
+		from_clause_names(body.table_expression.from_clause), params, keys, mut conn)
 	if conn.optimization_enabled(optimization_covered_conditions) {
-		operation.covered = operation.covered_factors(factors)
+		if mut operation := choice.operation {
+			operation.covered = operation.covered_factors(factors)
+		}
 	}
 
-	return operation
+	return choice
 }
 
 // KeyChoice is which keys best_key_operation can use. A key that the query
@@ -72,16 +95,18 @@ struct KeyChoice {
 // best key_score: the most leading columns that a condition compares with =
 // (and then a range on the next column). If two scores are equal, it uses the
 // PRIMARY KEY, then the index with the first name in alphabetical order. The
-// result is none when no key has a condition on its first column.
+// result has no operation when no key has a condition on its first column, or
+// when Q202-02 chose a scan instead of an index. In the second case,
+// scan_instead_of_index is true, so the plan can show Q202-02 on the scan.
 //
 // The value that a condition compares a column with can use only the columns
 // of value_tables. These are the other tables of a join (see JoinOperation),
 // and their values come from the row that the join gives to KeyOperation.read.
 // When from_names is not none, the value can also be a column of a query that
 // contains this query (see outer_key_value).
-fn best_key_operation(factors []BooleanTest, base_table Table, table Table, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, keys KeyChoice, mut conn Connection) ?&KeyOperation {
+fn best_key_operation(factors []BooleanTest, base_table Table, table Table, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, keys KeyChoice, mut conn Connection) KeyOperationChoice {
 	if factors.len == 0 {
-		return none
+		return KeyOperationChoice{}
 	}
 
 	mut best := ?&KeyOperation(none)
@@ -96,7 +121,7 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 	}
 
 	if !keys.indexes {
-		return best
+		return KeyOperationChoice{ operation: best }
 	}
 	catalog := conn.catalog_for(base_table.name)
 	// An index that vsql cannot read is not used (the statement then fails
@@ -111,7 +136,18 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 		}
 	}
 
-	return best
+	// An index reads each row two times (its entry and the row), but a scan
+	// reads each row one time. When most of the rows are in the range, the
+	// scan is less work. The rows are then not in the order of the index, but
+	// an ORDER BY can still use the index of a scan (see use_key_order).
+	if operation := best {
+		if conn.optimization_enabled(optimization_scan_instead_of_index)
+			&& key_reads_more_than_scan(operation) {
+			return KeyOperationChoice{ scan_instead_of_index: true }
+		}
+	}
+
+	return KeyOperationChoice{ operation: best }
 }
 
 // and_factors are the parts of a condition, when the condition is one or more

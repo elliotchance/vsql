@@ -96,6 +96,11 @@ fn use_key_order(mut plan Plan, order []SortSpecification, result_columns map[st
 			mut operation := new_index_operation(table, index, [], params, conn)
 			operation.reverse = reverse
 			plan.operations[0] = operation
+			// The index is read for its order, so Q202-02 did not choose a scan
+			// (see best_key_operation). Its code must not show on this step.
+			if codes := plan.optimizations[0] {
+				plan.optimizations[0] = codes.filter(it != optimization_scan_instead_of_index)
+			}
 			return true
 		}
 	}

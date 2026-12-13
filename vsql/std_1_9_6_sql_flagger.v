@@ -30,6 +30,7 @@ import arrays
 //   of the server (see pg.v), by its section of the PostgreSQL docs.
 // - 6 for an object in the database that is not in the standard (such as a
 //   view of the VSQL schema), or a change to an object of the standard.
+// - 7 for a data type, such as an alias of one.
 
 // The implementation-defined features, which the SQL Flagging docs also list.
 // vsql flags them, which is implementation-defined (ISO/IEC 9075-1:2023, 9.5,
@@ -483,6 +484,11 @@ import arrays
 // V604: The views of the costs in the VSQL schema.
 // - V604-01: VSQL.COSTS.
 // - V604-02: VSQL.LAST_CALIBRATION.
+//
+// V703: Data types.
+// - V703-01: FLOAT4 as an alias for REAL.
+// - V703-02: FLOAT8 as an alias for DOUBLE PRECISION.
+// - V703-03: DOUBLE as an alias for DOUBLE PRECISION.
 const vsql_explain_query = 'V001-01'
 const vsql_explain_delete = 'V001-02'
 const vsql_explain_update = 'V001-03'
@@ -773,6 +779,9 @@ const vsql_pg_indexes_size = 'V508-02'
 const vsql_pg_relation_size = 'V508-03'
 const vsql_pg_table_size = 'V508-04'
 const vsql_pg_total_relation_size = 'V508-05'
+const vsql_float4 = 'V703-01'
+const vsql_float8 = 'V703-02'
+const vsql_double = 'V703-03'
 
 // flag_if records a feature if cond is true.
 fn (mut p Parser) flag_if(cond bool, feature string) {

@@ -338,8 +338,18 @@ fn (mut p Parser) predefined_type() !Type {
 		token_real {
 			return new_type('REAL', 0, 0)
 		}
+		token_float4 {
+			p.flag(vsql_float4)
+			return new_type('REAL', 0, 0)
+		}
+		token_float8 {
+			p.flag(vsql_float8)
+			return new_type('DOUBLE PRECISION', 0, 0)
+		}
 		token_double {
-			p.expect(token_precision)!
+			if !p.accept(token_precision) {
+				p.flag(vsql_double)
+			}
 			return new_type('DOUBLE PRECISION', 0, 0)
 		}
 		token_decfloat {

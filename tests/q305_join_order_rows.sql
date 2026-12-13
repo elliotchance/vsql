@@ -1,0 +1,136 @@
+-- # Q305-02: Join order by the estimated rows (see
+-- # docs/query-optimizations-q3xx.rst). With statistics, an INNER JOIN reads
+-- # the right side first when it has fewer estimated rows than the left side.
+/* setup */
+CREATE TABLE t (id INT PRIMARY KEY, x INT);
+CREATE TABLE u (id INT PRIMARY KEY, t_id INT);
+INSERT INTO t WITH RECURSIVE g (n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM g WHERE n < 200) SELECT n, MOD(n, 10) FROM g;
+INSERT INTO u WITH RECURSIVE g (n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM g WHERE n < 20) SELECT n, n * 3 FROM g;
+
+-- # Without statistics, vsql reads the left side first.
+SELECT COUNT(*) AS c FROM t JOIN u ON u.t_id = t.id;
+SELECT step, operator, optimizations, actual_rows AS r, actual_loops AS l FROM vsql.last_explain;
+-- C: 20
+-- STEP: 1 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 200 L: 1
+-- STEP: 2 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 20 L: 1
+-- STEP: 3 OPERATOR: HASH_BUILD OPTIMIZATIONS: Q301-01 R: 20 L: 1
+-- STEP: 4 OPERATOR: HASH_JOIN OPTIMIZATIONS: Q301-01 R: 20 L: 1
+-- STEP: 5 OPERATOR: AGGREGATE OPTIMIZATIONS: NULL R: 1 L: 1
+-- STEP: 6 OPERATOR: PROJECT OPTIMIZATIONS: NULL R: 1 L: 1
+
+-- # U has fewer rows, so vsql reads U first, and finds the row of T for each
+-- # of its rows by its PRIMARY KEY. Without Q305-02, vsql reads all of T.
+/* extensions V004-01 V017-01 */
+VACUUM ANALYZE;
+SELECT COUNT(*) AS c FROM t JOIN u ON u.t_id = t.id;
+SELECT step, operator, optimizations, actual_rows AS r, actual_loops AS l FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q305-02';
+SELECT COUNT(*) AS c FROM t JOIN u ON u.t_id = t.id;
+SELECT step, operator, optimizations, actual_rows AS r, actual_loops AS l FROM vsql.last_explain;
+-- msg: VACUUM ANALYZE 61
+-- C: 20
+-- STEP: 1 OPERATOR: PK_RANGE OPTIMIZATIONS: Q201-01 R: 20 L: 20
+-- STEP: 2 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 20 L: 1
+-- STEP: 3 OPERATOR: INDEX_NL_JOIN OPTIMIZATIONS: Q302-01, Q305-02 R: 20 L: 1
+-- STEP: 4 OPERATOR: AGGREGATE OPTIMIZATIONS: NULL R: 1 L: 1
+-- STEP: 5 OPERATOR: PROJECT OPTIMIZATIONS: NULL R: 1 L: 1
+-- msg: SET OPTIMIZATIONS 1
+-- C: 20
+-- STEP: 1 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 200 L: 1
+-- STEP: 2 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 20 L: 1
+-- STEP: 3 OPERATOR: HASH_BUILD OPTIMIZATIONS: Q301-01 R: 20 L: 1
+-- STEP: 4 OPERATOR: HASH_JOIN OPTIMIZATIONS: Q301-01 R: 20 L: 1
+-- STEP: 5 OPERATOR: AGGREGATE OPTIMIZATIONS: NULL R: 1 L: 1
+-- STEP: 6 OPERATOR: PROJECT OPTIMIZATIONS: NULL R: 1 L: 1
+
+-- # The columns of the joined rows are in the same order. The rows are in the
+-- # order of U.
+/* extensions V004-01 */
+VACUUM ANALYZE;
+SELECT t.id, t.x, u.id FROM t JOIN u ON u.t_id = t.id WHERE u.t_id < 10;
+SELECT step, operator, optimizations FROM vsql.last_explain;
+-- msg: VACUUM ANALYZE 61
+-- ID: 3 X: 3 ID: 1
+-- ID: 6 X: 6 ID: 2
+-- ID: 9 X: 9 ID: 3
+-- STEP: 1 OPERATOR: PK_RANGE OPTIMIZATIONS: Q201-01
+-- STEP: 2 OPERATOR: SCAN OPTIMIZATIONS: NULL
+-- STEP: 3 OPERATOR: FILTER OPTIMIZATIONS: Q303-01
+-- STEP: 4 OPERATOR: INDEX_NL_JOIN OPTIMIZATIONS: Q302-01, Q305-02
+-- STEP: 5 OPERATOR: FILTER OPTIMIZATIONS: NULL
+-- STEP: 6 OPERATOR: PROJECT OPTIMIZATIONS: NULL
+
+-- # The WHERE condition on T leaves 20 estimated rows of T, which is not fewer
+-- # than the rows of U. Thus, vsql reads T first.
+/* extensions V004-01 */
+VACUUM ANALYZE;
+SELECT COUNT(*) AS c FROM t JOIN u ON u.t_id = t.id WHERE t.x = 3;
+SELECT step, operator, optimizations, actual_rows AS r, actual_loops AS l FROM vsql.last_explain;
+-- msg: VACUUM ANALYZE 61
+-- C: 2
+-- STEP: 1 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 200 L: 1
+-- STEP: 2 OPERATOR: FILTER OPTIMIZATIONS: Q303-01 R: 20 L: 1
+-- STEP: 3 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 20 L: 1
+-- STEP: 4 OPERATOR: HASH_BUILD OPTIMIZATIONS: Q301-01 R: 20 L: 1
+-- STEP: 5 OPERATOR: HASH_JOIN OPTIMIZATIONS: Q301-01 R: 2 L: 1
+-- STEP: 6 OPERATOR: FILTER OPTIMIZATIONS: NULL R: 2 L: 1
+-- STEP: 7 OPERATOR: AGGREGATE OPTIMIZATIONS: NULL R: 1 L: 1
+-- STEP: 8 OPERATOR: PROJECT OPTIMIZATIONS: NULL R: 1 L: 1
+
+-- # A LEFT JOIN always reads the left side first.
+/* extensions V004-01 */
+VACUUM ANALYZE;
+SELECT COUNT(*) AS c FROM t LEFT JOIN u ON u.t_id = t.id;
+SELECT step, operator, optimizations, actual_rows AS r, actual_loops AS l FROM vsql.last_explain;
+-- msg: VACUUM ANALYZE 61
+-- C: 200
+-- STEP: 1 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 200 L: 1
+-- STEP: 2 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 20 L: 1
+-- STEP: 3 OPERATOR: HASH_BUILD OPTIMIZATIONS: Q301-01 R: 20 L: 1
+-- STEP: 4 OPERATOR: HASH_JOIN OPTIMIZATIONS: Q301-01 R: 200 L: 1
+-- STEP: 5 OPERATOR: AGGREGATE OPTIMIZATIONS: NULL R: 1 L: 1
+-- STEP: 6 OPERATOR: PROJECT OPTIMIZATIONS: NULL R: 1 L: 1
+
+-- # T has no key for the join condition (T.X), so vsql reads T first.
+/* extensions V004-01 */
+VACUUM ANALYZE;
+SELECT COUNT(*) AS c FROM t JOIN u ON u.t_id = t.x;
+SELECT step, operator, optimizations, actual_rows AS r, actual_loops AS l FROM vsql.last_explain;
+-- msg: VACUUM ANALYZE 61
+-- C: 60
+-- STEP: 1 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 200 L: 1
+-- STEP: 2 OPERATOR: SCAN OPTIMIZATIONS: NULL R: 20 L: 1
+-- STEP: 3 OPERATOR: HASH_BUILD OPTIMIZATIONS: Q301-01 R: 20 L: 1
+-- STEP: 4 OPERATOR: HASH_JOIN OPTIMIZATIONS: Q301-01 R: 60 L: 1
+-- STEP: 5 OPERATOR: AGGREGATE OPTIMIZATIONS: NULL R: 1 L: 1
+-- STEP: 6 OPERATOR: PROJECT OPTIMIZATIONS: NULL R: 1 L: 1
+
+-- # With ORDER BY or FETCH FIRST, vsql reads the left side first, because
+-- # other optimizations can use the order of its rows (such as Q306-01).
+/* extensions V004-01 */
+VACUUM ANALYZE;
+SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id ORDER BY u.id DESC FETCH FIRST 2 ROWS ONLY;
+SELECT step, operator, optimizations FROM vsql.last_explain;
+SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id WHERE u.t_id < 10 ORDER BY t.id;
+SELECT step, operator, optimizations FROM vsql.last_explain;
+-- msg: VACUUM ANALYZE 61
+-- ID: 60 ID: 20
+-- ID: 57 ID: 19
+-- STEP: 1 OPERATOR: SCAN OPTIMIZATIONS: NULL
+-- STEP: 2 OPERATOR: SCAN OPTIMIZATIONS: NULL
+-- STEP: 3 OPERATOR: HASH_BUILD OPTIMIZATIONS: Q301-01
+-- STEP: 4 OPERATOR: HASH_JOIN OPTIMIZATIONS: Q301-01
+-- STEP: 5 OPERATOR: SORT OPTIMIZATIONS: NULL
+-- STEP: 6 OPERATOR: LIMIT OPTIMIZATIONS: NULL
+-- STEP: 7 OPERATOR: PROJECT OPTIMIZATIONS: NULL
+-- ID: 3 ID: 1
+-- ID: 6 ID: 2
+-- ID: 9 ID: 3
+-- STEP: 1 OPERATOR: SCAN OPTIMIZATIONS: NULL
+-- STEP: 2 OPERATOR: SCAN OPTIMIZATIONS: NULL
+-- STEP: 3 OPERATOR: FILTER OPTIMIZATIONS: Q303-01
+-- STEP: 4 OPERATOR: HASH_BUILD OPTIMIZATIONS: Q301-01
+-- STEP: 5 OPERATOR: HASH_JOIN OPTIMIZATIONS: Q301-01
+-- STEP: 6 OPERATOR: FILTER OPTIMIZATIONS: NULL
+-- STEP: 7 OPERATOR: SORT OPTIMIZATIONS: NULL
+-- STEP: 8 OPERATOR: PROJECT OPTIMIZATIONS: NULL

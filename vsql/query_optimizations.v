@@ -61,6 +61,7 @@ const query_optimizations = [
 	QueryOptimization{optimization_join_stops_early, 'FETCH FIRST stops a join when it has its rows.'},
 	QueryOptimization{'Q305', 'Join order.'},
 	QueryOptimization{optimization_join_order, 'An INNER JOIN reads the right side first when only that side has a key for the WHERE clause.'},
+	QueryOptimization{optimization_join_order_rows, 'An INNER JOIN reads the right side first when it has fewer estimated rows.'},
 	QueryOptimization{'Q306', 'Join in the order of the sort keys.'},
 	QueryOptimization{optimization_join_drive, 'A join with ORDER BY and FETCH FIRST reads the rows in the order of the sort keys, and stops when it has the rows.'},
 	QueryOptimization{'Q401', 'Key order.'},
@@ -91,6 +92,7 @@ const optimization_index_join = 'Q302-02'
 const optimization_filter_before_join = 'Q303-01'
 const optimization_join_stops_early = 'Q304-01'
 const optimization_join_order = 'Q305-01'
+const optimization_join_order_rows = 'Q305-02'
 const optimization_join_drive = 'Q306-01'
 const optimization_primary_key_order = 'Q401-01'
 const optimization_index_order = 'Q401-02'
@@ -138,7 +140,11 @@ fn operation_optimizations(operation PlanOperation) []string {
 		}
 		JoinOperation {
 			if operation.outer_is_right && operation.join_type == .inner {
-				codes << optimization_join_order
+				codes << if operation.fewer_rows_first {
+					optimization_join_order_rows
+				} else {
+					optimization_join_order
+				}
 			}
 			if operation.drive != none {
 				codes << optimization_join_drive

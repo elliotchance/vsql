@@ -60,6 +60,9 @@ mut:
 	// drive runs the join in the order of the sort keys after it (see
 	// JoinDrive).
 	drive ?JoinDrive
+	// fewer_rows_first is true when an INNER join reads the right side first
+	// because the estimate of its rows is smaller (see Q305-02).
+	fewer_rows_first bool
 }
 
 // null_row_data has a NULL value for each column.

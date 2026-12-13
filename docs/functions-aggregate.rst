@@ -245,9 +245,10 @@ AVG
 Returns the average value. The average of exact numbers (including integers)
 has the scale of a division (see :doc:`numbers`): at least 16 digits after the
 decimal point, truncated. For example, the average of the ``INTEGER`` values 1,
-2 and 4 is 2.3333333333333333. The average of approximate numbers and
-``DECFLOAT`` has the same type as the values. The average of intervals is
-truncated to the last field of their type.
+2 and 4 is 2.3333333333333333, and ``TYPEOF(AVG(x))`` for an ``INTEGER`` column
+is ``NUMERIC(26, 16)``. The average of approximate numbers and ``DECFLOAT`` has
+the same type as the values. The average of intervals is truncated to the last
+field of their type.
 
 A value that isn't a number or an interval (such as a ``VARCHAR``) is a
 ``42883`` error.

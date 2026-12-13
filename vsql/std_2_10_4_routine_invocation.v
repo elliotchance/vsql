@@ -90,6 +90,11 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	if e.function_name == 'ERROR' && schema_name in ['', vsql_schema_name] {
 		return compile_error(mut c, e)
 	}
+	// TYPEOF (V414-03) accepts an argument of any type, and its result is the
+	// type of that argument. Thus, it also has its own compile.
+	if e.function_name == 'TYPEOF' && schema_name in ['', vsql_schema_name] {
+		return compile_typeof(mut c, e)
+	}
 
 	// The arguments of an aggregate function may use any column of a grouped
 	// query.
@@ -540,6 +545,7 @@ fn register_builtin_funcs(mut conn Connection) ! {
 	register_utility_funcs(mut conn)!
 	register_currval_lastval_funcs(mut conn)!
 	register_error_funcs(mut conn)!
+	register_typeof_funcs(mut conn)!
 	register_file_funcs(mut conn)!
 	register_ip_funcs(mut conn)!
 	register_unit_funcs(mut conn)!

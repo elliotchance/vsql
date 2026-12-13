@@ -1001,7 +1001,7 @@ Optional Features
    * - ✅ **F846**
      - **Octet support in regular expression operators**
 
-   * - ⭕ **F847**
+   * - ✅ **F847**
      - **Nonconstant regular expressions**
 
    * - ✅ **F850**

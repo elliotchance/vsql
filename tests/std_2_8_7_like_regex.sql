@@ -56,3 +56,42 @@ SELECT s FROM t WHERE s LIKE_REGEX '[0-9]';
 -- msg: CREATE TABLE 1
 -- msg: INSERT 3
 -- S: 123
+
+-- # A test with the flags directive, which every feature needs (see
+-- # docs/testing.rst).
+/* flags */
+VALUES 'banana' LIKE_REGEX 'an';
+-- #flags F641, F661, F841
+-- COL1: TRUE
+
+-- # A pattern or a flag that isn't a literal (or a dynamic parameter) is
+-- # Feature F847.
+/* flags */
+CREATE TABLE t2 (s VARCHAR(10), p VARCHAR(10), f VARCHAR(10));
+INSERT INTO t2 VALUES ('banana', 'an', 'i');
+SELECT s FROM t2 WHERE s LIKE_REGEX p FLAG f;
+-- #flags
+-- msg: CREATE TABLE 1
+-- #flags
+-- msg: INSERT 1
+-- #flags F841, F847
+-- S: banana
+
+-- # The predicate is pushed down into the query of the view, and EXPLAIN
+-- # prints it.
+CREATE TABLE tv (s VARCHAR(10));
+INSERT INTO tv VALUES ('abc'), ('123');
+CREATE VIEW v AS SELECT s FROM tv;
+SELECT s FROM v WHERE s LIKE_REGEX '[0-9]';
+/* extensions V001-01 */
+EXPLAIN SELECT s FROM v WHERE s LIKE_REGEX '[0-9]';
+-- msg: CREATE TABLE 1
+-- msg: INSERT 2
+-- msg: CREATE VIEW 1
+-- S: 123
+-- STEP: 1 DESCRIPTION: Read all of TV
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where S LIKE_REGEX '[0-9]'
+-- STEP: 3 DESCRIPTION: Calculate S from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as V
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where S LIKE_REGEX '[0-9]'
+-- STEP: 6 DESCRIPTION: Calculate S from step 5

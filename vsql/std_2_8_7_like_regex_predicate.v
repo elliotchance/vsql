@@ -96,7 +96,8 @@ fn eval_like_regex(mut conn Connection, e &BoundExpr, data Row, params map[strin
 }
 
 // regex_like_predicate_part_2 is the rest of a <regex like predicate>, which is
-// flagged with F841.
+// flagged with F841. A pattern or a flag that is not a literal or a dynamic
+// parameter is Feature F847.
 //
 // ISO/IEC 9075-2:2023, 8.7, <regex like predicate>, Conformance Rules, 1 and 2
 fn (mut p Parser) regex_like_predicate_part_2(left RowValueConstructorPredicand) !RegexLikePredicate {
@@ -107,6 +108,13 @@ fn (mut p Parser) regex_like_predicate_part_2(left RowValueConstructorPredicand)
 	mut flag := ?&CharacterValueExpression(none)
 	if p.accept(token_flag) {
 		flag = new_ref[CharacterValueExpression](p.character_value_expression()!)
+	}
+	mut operands := [pattern]
+	if f := flag {
+		operands << f
+	}
+	if operands.any(!is_character_value_specification(it)) {
+		p.flag('F847')
 	}
 
 	return RegexLikePredicate{left, pattern, flag, not}

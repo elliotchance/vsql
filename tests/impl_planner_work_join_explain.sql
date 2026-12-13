@@ -49,12 +49,13 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- STEP: 6 OPERATOR: PROJECT R: 1 L: 1 RR: 0
 
 -- # When a join changes to a hash join as it runs, its lookup step does not
--- # run. Its counts are NULL.
+-- # run. Its counts are NULL, and the hash build and join are shown.
 SELECT COUNT(*) AS c FROM mid JOIN small ON small.id = mid.v;
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- C: 500
 -- STEP: 1 OPERATOR: SCAN R: 500 L: 1 RR: 500
 -- STEP: 2 OPERATOR: PK_RANGE R: NULL L: NULL RR: NULL
--- STEP: 3 OPERATOR: INDEX_NL_JOIN R: 500 L: 1 RR: 0
--- STEP: 4 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
--- STEP: 5 OPERATOR: PROJECT R: 1 L: 1 RR: 0
+-- STEP: 3 OPERATOR: HASH_BUILD R: 50 L: 1 RR: 0
+-- STEP: 4 OPERATOR: HASH_JOIN R: 500 L: 1 RR: 0
+-- STEP: 5 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
+-- STEP: 6 OPERATOR: PROJECT R: 1 L: 1 RR: 0

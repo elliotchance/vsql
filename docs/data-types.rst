@@ -127,7 +127,7 @@ in the ``INFORMATION_SCHEMA``):
     - ``00:00:00`` to ``23:59:59.999999``
 
   * - ``TIME(f) WITH TIME ZONE``
-    -
+    - ``TIMETZ(f)``
     - The same as ``TIME(f) WITHOUT TIME ZONE``.
     - The same as ``TIME(f) WITHOUT TIME ZONE``, with a time zone from
       ``-14:00`` to ``+14:00``
@@ -138,7 +138,7 @@ in the ``INFORMATION_SCHEMA``):
     - ``0001-01-01 00:00:00`` to ``9999-12-31 23:59:59.999999``
 
   * - ``TIMESTAMP(f) WITH TIME ZONE``
-    -
+    - ``TIMESTAMPTZ(f)``
     - The same as ``TIMESTAMP(f) WITHOUT TIME ZONE``.
     - The same as ``TIMESTAMP(f) WITHOUT TIME ZONE``, with a time zone from
       ``-14:00`` to ``+14:00``

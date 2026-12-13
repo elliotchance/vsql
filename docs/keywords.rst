@@ -721,5 +721,7 @@ Extension Key Words
    * ``OBJECTS``
    * ``PAGES``
    * ``TIMEOUT``
+   * ``TIMESTAMPTZ``
+   * ``TIMETZ``
    * ``VACUUM``
    * ``VIRTUAL``

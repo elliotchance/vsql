@@ -403,6 +403,8 @@ failed, or the other side of a join that found its rows with a key.
 The steps of a subquery aren't in the plan, so the work of a subquery is in
 the step that evaluates it, such as the ``FILTER`` step of a ``WHERE`` with an
 ``EXISTS``. A subquery that is evaluated for each row adds its work each time.
+The plan of an ``UPDATE`` has no step for its ``SET``, so the work of the
+``SET`` (such as of a subquery) is in the last step of the plan.
 
 .. code-block:: sql
 

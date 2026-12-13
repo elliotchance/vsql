@@ -148,6 +148,19 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	// vsql compiles the value of each <set clause> for the first row. Then it
 	// keeps the result (by its position) for the rows after it.
 	mut compiled_set := map[int]BoundExpr{}
+	// The plan has no step for the SET. Thus, the work of the SET (such as
+	// the work of a subquery) is added to the last step of the plan.
+	mut set_step := conn.step
+	if plan.operations.len > 0 {
+		set_step = plan.operations.last().step_stats()
+	}
+	previous_step := conn.enter_step(set_step)
+	mut in_set_step := true
+	defer {
+		if in_set_step {
+			conn.leave_step(previous_step)
+		}
+	}
 	for r, row in rows {
 		base := base_rows[r]
 		conn.begin_row()
@@ -239,6 +252,8 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			changes << [before, after]
 		}
 	}
+	conn.leave_step(previous_step)
+	in_set_step = false
 
 	// Replace each row with its new row.
 	//

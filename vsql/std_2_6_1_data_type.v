@@ -365,7 +365,7 @@ fn (mut p Parser) predefined_type() !Type {
 		token_date {
 			return new_type('DATE', 0, 0)
 		}
-		token_time, token_timestamp {
+		token_time, token_timestamp, token_datetime {
 			// A WITH or WITHOUT after TIME or TIMESTAMP is always the start of
 			// WITH TIME ZONE or WITHOUT TIME ZONE. It is never the WITH DATA of
 			// a CREATE TABLE AS with a query that ends with "::TIME".
@@ -380,6 +380,12 @@ fn (mut p Parser) predefined_type() !Type {
 				]) {
 					p.flag('F555')
 				}
+			}
+			// DATETIME is a vsql extension: an alias for TIMESTAMP WITHOUT TIME
+			// ZONE, as in MySQL and SQLite. It cannot have WITH TIME ZONE.
+			if token == token_datetime {
+				p.flag(vsql_datetime_type)
+				return parse_timestamp_prec_tz_type(precision, false)!
 			}
 			mut with_time_zone := false
 			if p.peek() in [token_with, token_without] {

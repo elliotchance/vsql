@@ -92,3 +92,48 @@ Either way, it outputs:
 
    1.23
    4.56
+
+
+Extensions
+----------
+
+A program can add its own SQL functions and virtual tables to its connections,
+which is an extension. They are C functions (or any language that calls C) that
+use the same routines as the rest of the program (see
+:ref:`libvsql.h:Custom functions` and :ref:`libvsql.h:Virtual tables`). An
+extension is compiled into the program, or into the library that the program
+uses, so it is loaded when the program starts. There is nothing to install in
+the database and nothing to call: each connection gets the objects of the
+extension, and they stay until the connection closes.
+
+``libvsql/extension.c`` is a small extension, with a function ``hello()`` and a
+virtual table ``produce``:
+
+.. literalinclude:: ../libvsql/extension.c
+   :language: c
+
+``VSQL_EXTENSION(greeting)`` declares the entry point of the extension,
+``greeting_extension_init``, and registers it when the program loads the
+extension (see :ref:`libvsql.h:Extensions`). When a connection is established,
+vsql calls the entry point with the connection handle, and it registers the
+objects with ``VSQL_CREATE_FUNCTION`` and ``VSQL_CREATE_VIRTUAL_TABLE``. The
+program does not call anything.
+
+Compile the extension with the program, and link it with libvsql like any other
+program of this page:
+
+.. code-block:: sh
+
+   cc main.c greeting.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib" -o main
+
+On Windows, compile it with MinGW (``gcc``), which links against
+``libvsql.dll.a``, and leave out the ``-rpath``:
+
+.. code-block:: sh
+
+   gcc main.c greeting.c -Iinclude -Lbin -lvsql -o bin/main.exe
+
+There is no unload or cleanup, because the functions live until the connection
+closes, and the code is part of the program. The library or binary that has the
+extension is the one that decides what it can do, so there are no privileges on
+it.

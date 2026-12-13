@@ -345,7 +345,7 @@ macOS or ``bin/libvsql.dll`` on Windows), then runs
 ``scripts/check-libvsql-constants.vsh``, which checks that every ``#define
 SQL_...`` in ``libvsql/libvsql.h`` has a ``const sql_...`` with the same value
 in ``libvsql/*.v``, and the other way around. Then it compiles
-``libvsql/test.c`` and the ``libvsql/*_test.c`` files against the library into
+``libvsql/test.c`` and the other ``libvsql/*_test.c`` files against the library into
 one program, and runs it. ``libvsql/first_call.c`` is its own program, run many
 times, since a process only has one first call. ``libvsql/load_thread.c`` is
 also its own program, since it loads the library (which a process does once)
@@ -381,6 +381,11 @@ The tests, ``libvsql/example.c`` and ``libvsql/libvsql.h`` must be C99, so
 they're compiled with ``-std=c99 -pedantic-errors -Wall -Wextra -Werror``.
 ``make examples-test`` runs the example in the :doc:`C/C++ page <language-c>`, and also compiles
 ``libvsql/example.c`` as C++ (``-std=c++11``).
+
+``make extension-test`` tests extensions (see :doc:`language-c`): it compiles
+``libvsql/extension.c`` into a test program, which gets the extension on each
+connection when it starts, without calling anything, and runs its function and
+virtual table.
 
 module-test
 -----------

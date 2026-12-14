@@ -209,8 +209,9 @@ query does not use.
    ``HAVING`` clause, window functions, the select list, an ``ORDER BY`` and a
    ``FETCH FIRST``. A column that none of them refer to isn't used. The
    ``PARTITION BY`` and ``ORDER BY`` of a window function are used, even when
-   the query doesn't use its result. They can have a subquery only if it has no outer reference,
-   such as ``id IN (SELECT t_id FROM u)``.
+   the query doesn't use its result. A subquery uses the columns that are
+   its outer references, such as ``v.id`` in
+   ``(SELECT COUNT(*) FROM u WHERE u.t_id = v.id)``.
 3. The query of the view ends with a select list, and has no ``DISTINCT``,
    ``GROUP BY`` or aggregate function, because a different column can make
    different rows. A set operation (such as ``UNION``) doesn't end with a

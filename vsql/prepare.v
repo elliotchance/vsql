@@ -54,6 +54,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| StartTransactionStatement
 	| TransliterationDefinition
 	| TableDefinition
+	| TruncateTableStatement
 	| UpdateStatementPositioned
 	| UpdateStatementSearched
 	| VacuumStatement
@@ -345,6 +346,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		StartTransactionStatement { 'START TRANSACTION', 111 }
 		TransliterationDefinition { 'CREATE TRANSLATION', 79 }
 		TableDefinition { 'CREATE TABLE', 77 }
+		TruncateTableStatement { 'TRUNCATE TABLE', 139 }
 		UpdateStatementPositioned { 'UPDATE CURSOR', 81 }
 		UpdateStatementSearched { 'UPDATE WHERE', 82 }
 		VacuumStatement { 'VACUUM', -5 }
@@ -976,6 +978,13 @@ fn (mut p PreparedStmt) execute_statement(all_params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		UpdateStatementSearched {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		TruncateTableStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

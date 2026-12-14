@@ -341,6 +341,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		SequenceGeneratorDefinition { 'CREATE SEQUENCE' }
 		SetCostsStatement { 'SET COSTS' }
 		TableDefinition { 'CREATE TABLE' }
+		TruncateTableStatement { 'TRUNCATE TABLE' }
 		UpdateStatementPositioned, UpdateStatementSearched { 'UPDATE' }
 		VacuumStatement { 'VACUUM' }
 		ViewDefinition { 'CREATE VIEW' }

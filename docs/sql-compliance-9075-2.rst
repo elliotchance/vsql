@@ -713,10 +713,10 @@ Optional Features
    * - ✅ **F191**
      - **Referential delete actions**
 
-   * - ❌ **F200**
+   * - ✅ **F200**
      - **TRUNCATE TABLE statement**
 
-   * - ❌ **F202**
+   * - ✅ **F202**
      - **TRUNCATE TABLE: identity column restart option**
 
    * - ✅ **F222**

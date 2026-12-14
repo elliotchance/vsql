@@ -93,6 +93,22 @@ DELETE FROM t WHERE x = 2;
 -- warning 02000: no data
 -- msg: DELETE 0
 
+-- # TRUNCATE TABLE is F200, and the identity option is F202.
+/* flags */
+TRUNCATE TABLE t;
+-- #flags F200
+-- msg: TRUNCATE TABLE 1
+
+/* flags */
+TRUNCATE TABLE t CONTINUE IDENTITY;
+-- #flags F200
+-- msg: TRUNCATE TABLE 1
+
+/* flags */
+TRUNCATE TABLE t RESTART IDENTITY;
+-- #flags F200, F202
+-- msg: TRUNCATE TABLE 1
+
 /* flags */
 COMMIT;
 -- #flags

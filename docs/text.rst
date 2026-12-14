@@ -260,13 +260,28 @@ The collation of a comparison is chosen like this (see the SQL standard,
 
 1. A ``COLLATE`` after an expression (an explicit collation). Two different
    explicit collations are an error ``42601``.
-2. The collation of a column, or of a ``CAST`` (an implicit collation). The
+2. The collation of the connection, if :doc:`set-collation` set one.
+3. The collation of a column, or of a ``CAST`` (an implicit collation). The
    result of a function (such as ``UPPER``) or of ``||`` has the collation of
    its string. Two different implicit collations, such as two columns, are an
    error ``42601``. A ``CASE`` (or ``UNION``) of two different implicit
    collations has no collation, and comparing it is an error ``42601`` unless
    a ``COLLATE`` chooses one.
-3. Otherwise, the default collation, ``UCS_BASIC``.
+4. Otherwise, the default collation, ``UCS_BASIC``.
+
+``COLLATION FOR (expr)`` is the name of the collation of a character string,
+such as ``INFORMATION_SCHEMA.UCS_BASIC``. It's the collation of the
+expression, so the collation of the connection doesn't change it, and it's
+never ``NULL``:
+
+.. code-block:: sql
+
+  CREATE TABLE t (x VARCHAR(10) COLLATE ucs_basic_ci);
+  INSERT INTO t (x) VALUES ('a');
+  SELECT COLLATION FOR (x) AS c FROM t;
+  -- msg: CREATE TABLE 1
+  -- msg: INSERT 1
+  -- C: INFORMATION_SCHEMA.UCS_BASIC_CI
 
 Each key of a ``PRIMARY KEY``, ``UNIQUE`` constraint or index has the
 collation of its column, so ``'a'`` and ``'A'`` are duplicates for

@@ -69,3 +69,26 @@ SELECT * FROM t WHERE y = CAST('A' AS VARCHAR(10) COLLATE ucs_basic_ci);
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = 'A'
 -- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
 -- X: a Y: a
+
+-- # The SQL-session collation is used for a comparison without a COLLATE, so
+-- # only a key of the same collation can be used.
+/* extensions V001-01 */
+SET COLLATION 'ucs_basic';
+EXPLAIN SELECT * FROM t WHERE x = 'A';
+SET COLLATION 'ucs_basic_ci';
+EXPLAIN SELECT * FROM t WHERE x = 'A';
+-- msg: SET COLLATION
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 'A'
+-- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
+-- msg: SET COLLATION
+-- STEP: 1 DESCRIPTION: Read T by its primary key where X = 'A'
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 'A'
+-- STEP: 3 DESCRIPTION: Calculate X, Y from step 2
+
+-- # EXPLAIN shows COLLATION FOR as it is written.
+/* extensions V001-01 */
+EXPLAIN SELECT * FROM t WHERE COLLATION FOR (y) <> y;
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where COLLATION FOR (Y) <> Y
+-- STEP: 3 DESCRIPTION: Calculate X, Y from step 2

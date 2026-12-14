@@ -86,16 +86,16 @@
 19.9/GR/1.b.ii           n/a          - - transform functions (S241)
 19.9/CR/1                n/a          - - transform functions (S241)
 # 19.10, <set session collation statement>
-19.10                    n/a          - - SET SESSION COLLATION (F693)
-19.10/SR/1               n/a          - - SET SESSION COLLATION (F693)
-19.10/GR/1               n/a          - - SET SESSION COLLATION (F693)
-19.10/GR/1.a             n/a          - - SET SESSION COLLATION (F693)
-19.10/GR/1.b             n/a          - - SET SESSION COLLATION (F693)
-19.10/GR/1.b.i           n/a          - - SET SESSION COLLATION (F693)
-19.10/GR/1.b.i.1         n/a          - - SET SESSION COLLATION (F693)
-19.10/GR/1.b.i.2         n/a          - - SET SESSION COLLATION (F693)
-19.10/GR/1.b.ii          n/a          - - SET SESSION COLLATION (F693)
-19.10/GR/2               n/a          - - SET SESSION COLLATION (F693)
-19.10/GR/2.a             n/a          - - SET SESSION COLLATION (F693)
-19.10/GR/2.b             n/a          - - SET SESSION COLLATION (F693)
-19.10/CR/1               n/a          - - SET SESSION COLLATION (F693)
+19.10                    implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql
+19.10/SR/1               implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql
+19.10/GR/1               implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql
+19.10/GR/1.a             implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql
+19.10/GR/1.b             implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql
+19.10/GR/1.b.i           implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql
+19.10/GR/1.b.i.1         n/a          - - every collation is for UTF8, the only character set
+19.10/GR/1.b.i.2         implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql
+19.10/GR/1.b.ii          impl-defined vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql UTF8, the only character set
+19.10/GR/2               implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql
+19.10/GR/2.a             implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql
+19.10/GR/2.b             implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql
+19.10/CR/1               implemented  vsql/std_2_19_10_set_session_collation_statement.v tests/std_2_19_10_set_session_collation.sql

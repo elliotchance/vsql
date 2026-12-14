@@ -67,6 +67,7 @@ fn new_ref[T](v T) &T {
 // many times while it builds the tree.
 type NonparenthesizedValueExpressionPrimary = &AggregateFunction
 	| &CollateExpression
+	| &CurrentCollationSpecification
 	| &DiagnosticsFunction
 	| &GreatestOrLeastFunction
 	| &Identifier
@@ -96,7 +97,7 @@ fn (e NonparenthesizedValueExpressionPrimary) pstr_unfolded(params map[string]Va
 		CaseOperand, CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, Subquery,
 		&DiagnosticsFunction, &JsonArrayConstructor, &JsonObjectConstructor, &JsonParse, &JsonQuery,
 		&JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction,
-		&CollateExpression {
+		&CollateExpression, &CurrentCollationSpecification {
 			e.pstr(params)
 		}
 	}
@@ -112,7 +113,7 @@ fn (e NonparenthesizedValueExpressionPrimary) compile_unfolded(mut c Compiler) !
 		CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, &RoutineInvocation,
 		Subquery, &DiagnosticsFunction, &JsonArrayConstructor, &JsonObjectConstructor, &JsonParse,
 		&JsonQuery, &JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction,
-		&CollateExpression {
+		&CollateExpression, &CurrentCollationSpecification {
 			return e.compile(mut c)!
 		}
 	}
@@ -285,6 +286,9 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 		}
 		token_cast {
 			return NonparenthesizedValueExpressionPrimary(p.cast_specification()!)
+		}
+		token_collation {
+			return NonparenthesizedValueExpressionPrimary(new_ref(p.current_collation_specification()!))
 		}
 		token_json {
 			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_parse()!))

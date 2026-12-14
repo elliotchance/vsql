@@ -207,7 +207,7 @@
 6.4/SR/2                 implemented  vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_6_4_host_parameter_names.sql a host parameter name is a syntax error outside of an SQL-client module
 6.4/SR/3                 missing      - - USER (#732)
 6.4/SR/4                 impl-defined vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_11_5_column_defaults.sql CURRENT_CATALOG and CURRENT_SCHEMA are CHARACTER VARYING; CURRENT_USER, CURRENT_ROLE, SESSION_USER, SYSTEM_USER and CURRENT_PATH aren't supported (F321, T332, S071)
-6.4/SR/5                 n/a          - - collations (F693)
+6.4/SR/5                 implemented  vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_6_4_collation_for.sql
 6.4/SR/6                 n/a          - - domains (F251)
 6.4/SR/7                 n/a          - - triggers (T211)
 6.4/SR/8                 n/a          - - array element assignment (S097)
@@ -234,7 +234,7 @@
 6.4/GR/10                implemented  vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_5_4_catalogs.sql
 6.4/GR/11                implemented  vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_19_6_set_schema.sql
 6.4/GR/12                n/a          - - SQL paths (S071)
-6.4/GR/13                n/a          - - collations (F693)
+6.4/GR/13                implemented  vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_6_4_collation_for.sql
 6.4/GR/14                untestable   vsql/std_2_6_4_value_specification_and_target_specification.v - a <simple value specification> can only be a <literal>, which is never null
 6.4/GR/15                implemented  vsql/std_2_6_4_value_specification_and_target_specification.v libvsql/module/test.mod
 6.4/GR/16                impl-defined vsql/std_2_6_4_value_specification_and_target_specification.v libvsql/module/test.mod a zero-length string isn't an exception condition
@@ -254,7 +254,7 @@
 6.4/CR/9                 n/a          - - array element assignment (S097)
 6.4/CR/10                n/a          - - transform functions (S241)
 6.4/CR/11                n/a          - - transform functions (S241)
-6.4/CR/12                n/a          - - collations (F693)
+6.4/CR/12                implemented  vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_6_4_collation_for.sql
 # 6.5, <contextually typed value specification>
 6.5                      implemented  vsql/std_2_6_5_contextually_typed_value_specification.v tests/std_2_11_5_column_defaults.sql
 6.5/SR/1                 n/a          - - collection types (S091, S271)

@@ -1493,6 +1493,19 @@ fn sqlstate_2c000(name string) IError {
 	}
 }
 
+// SQLState2H000 is SQLSTATE 2H000, invalid collation name: the value of a SET
+// COLLATION is not the name of a collation.
+pub struct SQLState2H000 {
+	SQLState
+}
+
+fn sqlstate_2h000(name string) IError {
+	return SQLState2H000{
+		code: sqlstate_to_int('2H000')
+		msg:  'invalid collation name: ${name}'.trim_right(' ')
+	}
+}
+
 // SQLState28000 is SQLSTATE 28000, invalid authorization specification.
 pub struct SQLState28000 {
 	SQLState

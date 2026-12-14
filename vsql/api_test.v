@@ -493,9 +493,10 @@ fn test_set_session_names_null() ! {
 		'?1': new_null_value(.is_varchar)
 	}
 	for sql_text, sqlstate in {
-		'SET NAMES ?':   '2C000'
-		'SET SCHEMA ?':  '3F000'
-		'SET CATALOG ?': '3D000'
+		'SET NAMES ?':     '2C000'
+		'SET SCHEMA ?':    '3F000'
+		'SET CATALOG ?':   '3D000'
+		'SET COLLATION ?': '2H000'
 	} {
 		mut stmt := db.prepare(sql_text)!
 		stmt.query(params) or {

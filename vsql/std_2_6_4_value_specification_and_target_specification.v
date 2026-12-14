@@ -166,6 +166,62 @@ fn eval_current_schema(mut conn Connection, e &BoundExpr, data Row, params map[s
 	return new_varchar_value(conn.current_schema)
 }
 
+// CurrentCollationSpecification is COLLATION FOR (expr). Its value is the name
+// of the collation of expr, such as INFORMATION_SCHEMA.UCS_BASIC. It is
+// the collation of the declared type, so it is never NULL, and the SQL-session
+// collation does not change it.
+//
+// ISO/IEC 9075-2:2023, 6.4, <value specification> and <target specification>, Syntax Rules, 5
+// ISO/IEC 9075-2:2023, 6.4, <value specification> and <target specification>, General Rules, 13
+struct CurrentCollationSpecification {
+	expr ValueExpression
+}
+
+fn (e &CurrentCollationSpecification) pstr(params map[string]Value) string {
+	return 'COLLATION FOR (${e.expr.pstr(params)})'
+}
+
+fn (e &CurrentCollationSpecification) compile(mut c Compiler) !BoundExpr {
+	compiled := e.expr.compile(mut c)!
+	if !compiled.typ.typ.is_string() {
+		return sqlstate_42804('COLLATION FOR needs a character string', 'CHARACTER VARYING',
+			compiled.typ.str())
+	}
+	if compiled.typ.collation.same_collation(collation_indeterminate) {
+		return sqlstate_42601('COLLATION FOR of a value with an indeterminate collation, use COLLATE to choose one')
+	}
+
+	schema_name, name := compiled.typ.collation_name()
+	value := new_varchar_value(Identifier{
+		schema_name: schema_name
+		entity_name: name
+	}.str())
+
+	return BoundExpr{
+		eval_fn:      eval_value
+		op:           'VALUE ${value.literal()}'
+		data:         value
+		typ:          value.typ
+		contains_agg: false
+		constant:     true
+	}
+}
+
+// current_collation_specification is a <current collation specification>,
+// which is flagged with F693.
+//
+// ISO/IEC 9075-2:2023, 6.4, <value specification> and <target specification>, Conformance Rules, 12
+fn (mut p Parser) current_collation_specification() !CurrentCollationSpecification {
+	p.expect(token_collation)!
+	p.expect(token_for)!
+	p.flag('F693')
+	p.expect(token_operator_left_paren)!
+	expr := p.value_expression()!
+	p.expect(token_operator_right_paren)!
+
+	return CurrentCollationSpecification{expr}
+}
+
 // unsigned_value_specification is an <unsigned value specification>: an
 // <unsigned literal>, or a <general value specification>.
 fn (mut p Parser) unsigned_value_specification() !ValueSpecification {

@@ -344,10 +344,16 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 	}
 
 	// The key has the collation of the column. A comparison with a different
-	// collation, such as a COLLATE of the value, cannot use the key.
+	// collation, such as a COLLATE of the value or the SQL-session collation,
+	// cannot use the key.
 	//
 	// ISO/IEC 9075-2:2023, 9.15, Collation determination, Syntax Rules, 4
 	if !value.typ.collation.is_default() && !value.typ.collation.same_collation(column_type.collation) {
+		return none
+	}
+	if column_type.typ.is_string() && !value.typ.collation.is_explicit()
+		&& conn.session_collation != 0
+		&& !conn.session_collation.same_collation(column_type.collation) {
 		return none
 	}
 

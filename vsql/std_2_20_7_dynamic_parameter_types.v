@@ -132,6 +132,11 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 		SetNamesStatement {
 			describe_session_name(mut conn, params, stmt.value)!
 		}
+		SetSessionCollationStatement {
+			if value := stmt.value {
+				describe_session_name(mut conn, params, value)!
+			}
+		}
 		SetCostsStatement {
 			mut c := Compiler{
 				conn:   conn

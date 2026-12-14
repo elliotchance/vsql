@@ -1149,8 +1149,20 @@ The name of a character set isn't valid.
 ``2C000`` is returned by :doc:`set-names` for anything other than ``UTF8``, and
 by a ``CHARACTER SET`` clause (a data type, the default character set of a
 schema, a module or a host variable), the introducer of a literal
-(``_UTF8'abc'``) or :doc:`create-collation` for a name that is not ``UTF8``,
+(``_UTF8'abc'``), :doc:`create-collation` or the ``FOR`` of
+:doc:`set-collation` for a name that is not ``UTF8``,
 ``SQL_CHARACTER``, ``SQL_TEXT`` or ``SQL_IDENTIFIER``.
+
+Class ``2H``: Invalid Collation Name
+------------------------------------
+
+The name of a collation isn't valid.
+
+``2H000`` invalid collation name
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``2H000`` is returned by :doc:`set-collation` when the value is not the name
+of a collation.
 
 Class ``2E``: Invalid Connection Name
 -------------------------------------

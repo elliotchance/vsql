@@ -37,10 +37,12 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 8
 	mut set_columns := map[string]bool{}
 	for clause in stmt.set {
-		if clause.column_name in set_columns {
-			return sqlstate_42601('column ${clause.column_name} is set more than once')
+		for column_name in clause.column_names {
+			if column_name in set_columns {
+				return sqlstate_42601('column ${column_name} is set more than once')
+			}
+			set_columns[column_name] = true
 		}
-		set_columns[clause.column_name] = true
 	}
 
 	conn.open_write_connection()!
@@ -70,13 +72,17 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	mut catalog := conn.catalog_for(table_name)
 	table := catalog.storage.table(table_name.storage_id())
 	base_rows := if is_view { conn.base_rows(target, rows)! } else { rows }
-	mut column_names := []string{}
+	mut column_names := [][]string{}
 	for clause in stmt.set {
-		column_names << if is_view {
-			target.base_column(clause.column_name)!
-		} else {
-			clause.column_name
+		mut names := []string{}
+		for column_name in clause.column_names {
+			names << if is_view {
+				target.base_column(column_name)!
+			} else {
+				column_name
+			}
 		}
+		column_names << names
 	}
 
 	// A correlation name is the only name of the table in the set clauses, as
@@ -112,14 +118,10 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	//
 	// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 5
 	for i, clause in stmt.set {
-		if table.column(column_names[i])!.is_generated_always() {
-			is_default := if clause.source is ContextuallyTypedValueSpecification {
-				clause.source is DefaultSpecification
-			} else {
-				false
-			}
-			if !is_default {
-				return sqlstate_428c9(column_names[i])
+		for j, column_name in column_names[i] {
+			is_default := clause.is_default(j)
+			if table.column(column_name)!.is_generated_always() && !is_default {
+				return sqlstate_428c9(column_name)
 			}
 		}
 	}
@@ -147,7 +149,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	mut changes := [][]Row{}
 	// vsql compiles the value of each <set clause> for the first row. Then it
 	// keeps the result (by its position) for the rows after it.
-	mut compiled_set := map[int]BoundExpr{}
+	mut compiled_set := map[int][]BoundExpr{}
 	// The plan has no step for the SET. Thus, the work of the SET (such as
 	// the work of a subquery) is added to the last step of the plan.
 	mut set_step := conn.step
@@ -177,66 +179,42 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		row2.tid = base.tid
 
 		for i, clause in stmt.set {
-			column_name := column_names[i]
-			table_column := table.column(column_name)!
-
 			// vsql sets a generated column when it knows the other columns
 			// (see GeneratedColumns.apply).
-			if table_column.generated != none {
+			if clause.column_names.len == 1 && table.column(column_names[i][0])!.generated != none {
 				continue
 			}
 
 			if !has_correlation {
+				table_column := table.column(column_names[i][0])!
 				c.context = Identifier{
 					catalog_name: table_column.name.catalog_name
 					schema_name:  table_column.name.schema_name
 					entity_name:  table.name.entity_name
 				}
 			}
-			// DEFAULT for an identity column is the next value of its sequence.
-			//
-			// ISO/IEC 9075-2:2023, 15.14, Effect of replacing rows in base tables, General Rules, 7.a
-			c.null_type = table_column.typ
-			c.default_value = table_column.default_value
-			c.identity = identity_of(table, table_column)
-
 			if i !in compiled_set {
-				compiled_set[i] = clause.source.compile(mut c)!
+				compiled_set[i] = clause.compile(mut c, table, column_names[i])!
 			}
-			raw_value := compiled_set[i] or { return error('not compiled') }.eval(mut conn, row,
-				params)!
-
-			if table_column.not_null && raw_value.is_null {
-				return sqlstate_23502(table, column_name)
+			fields := compiled_set[i] or { return error('not compiled') }
+			mut values := []Value{cap: fields.len}
+			for field in fields {
+				values << field.eval(mut conn, row, params)!
 			}
-
-			// Here, NULL is like a known value (but not in most comparisons).
-			// A change from a value that is not NULL to NULL is a change, and a
-			// NULL that stays NULL is not a change.
-			check_store_assignment(raw_value, table_column.typ)!
-			column_id := if is_view {
-				table_column.name.id()
-			} else {
-				'${row_table_id}.${column_name}'
-			}
-			old_value := base.data.value(column_id)
-			if old_value.is_null && raw_value.is_null {
-				continue
-			}
-			// Two JSON values can be equal and still be different, such as 1.5
-			// and 1.50, or two objects with their members in a different
-			// order. Thus, the UPDATE compares the encodings of JSON values, so
-			// that it writes the new value.
-			changed := if table_column.typ.typ == .is_json {
-				old_value.is_null || raw_value.is_null
-					|| old_value.string_value() != raw_value.string_value()
-			} else {
-				compare(conn, old_value, raw_value)! != .is_equal
-			}
-			if changed {
-				did_modify = true
-				row2.data.set(column_id, cast(mut conn, 'for column ${column_name}', raw_value,
-					table_column.typ)!)
+			for j, column_name in column_names[i] {
+				table_column := table.column(column_name)!
+				if table_column.generated != none {
+					continue
+				}
+				column_id := if is_view {
+					table_column.name.id()
+				} else {
+					'${row_table_id}.${column_name}'
+				}
+				if set_row_value(mut conn, table, base, mut row2, column_name, column_id,
+					values[j])! {
+					did_modify = true
+				}
 			}
 		}
 
@@ -313,24 +291,30 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 
 		empty_row := new_empty_row(row_columns, row_table_id)
 		for i, clause in stmt.set {
-			column_name := column_names[i]
-			table_column := table.column(column_name)!
-			if table_column.generated != none {
+			if clause.column_names.len == 1 && table.column(column_names[i][0])!.generated != none {
 				continue
 			}
 			if !has_correlation {
+				table_column := table.column(column_names[i][0])!
 				c.context = Identifier{
 					catalog_name: table_column.name.catalog_name
 					schema_name:  table_column.name.schema_name
 					entity_name:  table.name.entity_name
 				}
 			}
-			c.null_type = table_column.typ
-			c.default_value = table_column.default_value
-			c.identity = identity_of(table, table_column)
-			raw_value := clause.source.compile(mut c)!.eval(mut conn, empty_row, params)!
-			check_store_assignment(raw_value, table_column.typ)!
-			cast(mut conn, 'for column ${column_name}', raw_value, table_column.typ)!
+			fields := clause.compile(mut c, table, column_names[i])!
+			mut values := []Value{cap: fields.len}
+			for field in fields {
+				values << field.eval(mut conn, empty_row, params)!
+			}
+			for j, column_name in column_names[i] {
+				table_column := table.column(column_name)!
+				if table_column.generated != none {
+					continue
+				}
+				check_store_assignment(values[j], table_column.typ)!
+				cast(mut conn, 'for column ${column_name}', values[j], table_column.typ)!
+			}
 		}
 	}
 
@@ -341,6 +325,41 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	//
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.f.iii
 	return new_result_msg('UPDATE ${rows.len}', elapsed_parse, t.elapsed())
+}
+
+// set_row_value sets one column of the new row from the old row. It returns
+// true if the new value is different from the old one.
+fn set_row_value(mut conn Connection, table Table, base Row, mut row2 Row, column_name string, column_id string, raw_value Value) !bool {
+	table_column := table.column(column_name)!
+
+	if table_column.not_null && raw_value.is_null {
+		return sqlstate_23502(table, column_name)
+	}
+
+	// Here, NULL is like a known value (but not in most comparisons). A change
+	// from a value that is not NULL to NULL is a change, and a NULL that stays
+	// NULL is not a change.
+	check_store_assignment(raw_value, table_column.typ)!
+	old_value := base.data.value(column_id)
+	if old_value.is_null && raw_value.is_null {
+		return false
+	}
+	// Two JSON values can be equal and still be different, such as 1.5 and
+	// 1.50, or two objects with their members in a different order. Thus, the
+	// UPDATE compares the encodings of JSON values, so that it writes the new
+	// value.
+	changed := if table_column.typ.typ == .is_json {
+		old_value.is_null || raw_value.is_null
+			|| old_value.string_value() != raw_value.string_value()
+	} else {
+		compare(conn, old_value, raw_value)! != .is_equal
+	}
+	if changed {
+		row2.data.set(column_id, cast(mut conn, 'for column ${column_name}', raw_value,
+			table_column.typ)!)
+	}
+
+	return changed
 }
 
 fn (stmt UpdateStatementSearched) explain(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {

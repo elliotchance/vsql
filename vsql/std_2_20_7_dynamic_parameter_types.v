@@ -269,18 +269,22 @@ fn (stmt UpdateStatementSearched) describe_set_clauses(mut conn Connection, para
 		tables: tables
 	}
 	for clause in stmt.set {
-		table_column := table.column(clause.column_name)!
+		mut columns := []Column{}
+		for column_name in clause.column_names {
+			columns << table.column(column_name)!
+		}
 		if tables.len == 0 {
+			table_column := columns[0]
 			c.context = Identifier{
 				catalog_name: table_column.name.catalog_name
 				schema_name:  table_column.name.schema_name
 				entity_name:  table.name.entity_name
 			}
 		}
-		c.null_type = table_column.typ
-		c.default_value = table_column.default_value
-		c.identity = identity_of(table, table_column)
-		c.with_type(clause.source.compile(mut c)!, table_column.typ)
+		fields := clause.source.compile_fields(mut c, columns, table)!
+		for i, field in fields {
+			c.with_type(field, columns[i].typ)
+		}
 	}
 }
 

@@ -67,8 +67,8 @@ There are a few other differences to watch for:
   functions have no equivalent. ``EXTRACT`` takes a part of a date or time,
   such as its year or day of the week, and ``MAKE_TIME`` builds a time from its
   parts.
-- vsql has no window functions (``OVER``). A subquery for each row gives the
-  same result for many of them (see `Window Functions`_).
+- ``ROW_NUMBER`` is the only window function (``OVER``). A subquery for each
+  row gives the same result for many of the others (see `Window Functions`_).
 
 Example Tables
 --------------
@@ -4919,7 +4919,8 @@ Returns the fraction of the rows that sort before or with the current row.
   -- NAME: Date CD: 0.75e0
   -- NAME: Cherry CD: 1e0
 
-vsql has no window functions, so a subquery counts the rows for each row.
+vsql has no ``CUME_DIST`` window function, so a subquery counts the rows for
+each row.
 ``CUME_DIST(value) WITHIN GROUP (ORDER BY expr)`` gives it for one value.
 
 DENSE_RANK
@@ -5093,18 +5094,16 @@ Numbers the rows in an order, from 1.
 .. code-block:: sql
 
   -- ROW_NUMBER() OVER (ORDER BY expr)
-  SELECT (SELECT COUNT(*) FROM /*table*/ AS t2 WHERE t2./*expr*/ < t./*expr*/) + 1 FROM /*table*/ AS t;
+  SELECT ROW_NUMBER() OVER (ORDER BY /*expr*/) FROM /*table*/;
   -- SELECT name, ROW_NUMBER() OVER (ORDER BY price) AS rn FROM products ORDER BY price
-  SELECT name, (SELECT COUNT(*) FROM products AS p2 WHERE p2.price < p.price) + 1 AS rn
-  FROM products AS p ORDER BY price;
+  SELECT name, ROW_NUMBER() OVER (ORDER BY price) AS rn FROM products ORDER BY price;
   -- NAME: Banana RN: 1
   -- NAME: Apple RN: 2
   -- NAME: Date RN: 3
   -- NAME: Cherry RN: 4
 
-This is the same as `RANK`_, so it only numbers the rows one by one when
-the values are all different. Add more columns to the ``WHERE`` to break the
-ties.
+``PARTITION BY`` can only have columns, and there's no ``WINDOW`` clause, so
+the window can't have a name.
 
 Performance Schema Functions
 ----------------------------

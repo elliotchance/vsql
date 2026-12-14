@@ -59,6 +59,12 @@ pub:
 	// these only for a query of one table that is not grouped. They are the
 	// KEY_TYPE and KEY_MEMBER of a descriptor of the result.
 	key_type int
+	// domain_name is the domain that the column was defined with, if any
+	// (F251). typ is the base type of the domain, with the default and
+	// constraints of the domain added to the column. The file has the domain
+	// name instead of the base type (see Table.bytes), so the column has it
+	// again when vsql reads the table.
+	domain_name Identifier
 }
 
 // is_generated_always is true if a statement cannot set the column to a value
@@ -212,7 +218,12 @@ pub fn (t Table) column(name string) !Column {
 fn (t Table) bytes() []u8 {
 	mut elements := []string{}
 	for i, col in t.columns {
-		mut element := '${delimit_identifier(col.name.sub_entity_name)} ${col.typ}'
+		typ := if col.domain_name.entity_name != '' {
+			col.domain_name.storage_sql()
+		} else {
+			'${col.typ}'
+		}
+		mut element := '${delimit_identifier(col.name.sub_entity_name)} ${typ}'
 		if col.default_value != none {
 			element += ' DEFAULT ${escape_definition_strings(col.default_text)}'
 		}
@@ -611,8 +622,8 @@ fn row_key_prefix(table_id u64) []u8 {
 	return key.bytes()
 }
 
-fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string) !Table {
-	stmt := parse_definition(data)!
+fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string, domains []Domain) !Table {
+	stmt := parse_definition_with_domains(data, domains, '', catalog_name)!
 	if stmt is TableDefinition {
 		mut table := stmt.table(Identifier{
 			catalog_name: catalog_name

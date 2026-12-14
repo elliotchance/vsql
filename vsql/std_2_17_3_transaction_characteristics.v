@@ -319,6 +319,8 @@ fn (p PreparedStmt) changes_database_name() string {
 		AlterTableStatement { 'ALTER TABLE' }
 		CreateIndexStatement { 'CREATE INDEX' }
 		DeleteStatementPositioned, DeleteStatementSearched { 'DELETE' }
+		DomainDefinition { 'CREATE DOMAIN' }
+		DropDomainStatement { 'DROP DOMAIN' }
 		DropIndexStatement { 'DROP INDEX' }
 		DropSchemaStatement { 'DROP SCHEMA' }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE' }

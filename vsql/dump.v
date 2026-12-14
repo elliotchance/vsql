@@ -134,7 +134,10 @@ fn (f DumpFilter) empty_schema_selected(schema string) bool {
 
 // DumpSchema is the objects of a schema, ordered by name.
 struct DumpSchema {
-	schema    Schema
+	schema Schema
+	// domains come before the sequences and tables, because a table can use a
+	// domain.
+	domains   []Domain
 	sequences []Sequence
 	tables    []Table
 	// indexes are the indexes of the tables, by table name and then index name.
@@ -210,7 +213,8 @@ fn (s DumpSchema) matches(pattern DumpPattern) bool {
 
 // names is the name of each object.
 fn (s DumpSchema) names() []string {
-	mut names := s.sequences.map(it.name.entity_name)
+	mut names := s.domains.map(it.name.entity_name)
+	names << s.sequences.map(it.name.entity_name)
 	for table in s.tables {
 		names << table.name.entity_name
 		names << table.foreign_keys.map(it.name)
@@ -261,6 +265,10 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	// of the output.
 	mut objects := []DumpSchema{}
 	for schema in schemas {
+		mut domains := catalog.domains(schema.name)!
+		domains.sort_with_compare(fn (a &Domain, b &Domain) int {
+			return a.name.entity_name.compare(b.name.entity_name)
+		})
 		mut sequences := catalog.sequences(schema.name)!
 		sequences.sort_with_compare(fn (a &Sequence, b &Sequence) int {
 			return a.name.entity_name.compare(b.name.entity_name)
@@ -284,7 +292,14 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		views.sort_with_compare(fn (a &View, b &View) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
-		objects << DumpSchema{schema, sequences, tables, indexes, views}
+		objects << DumpSchema{
+			schema:    schema
+			domains:   domains
+			sequences: sequences
+			tables:    tables
+			indexes:   indexes
+			views:     views
+		}
 	}
 
 	for pattern in options.include {
@@ -343,6 +358,15 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			&& (names.any(selection.selected(schema.name, it))
 				|| (names.len == 0 && selection.empty_schema_selected(schema.name))) {
 			write_line(mut w, '${schema}\n')!
+		}
+
+		for domain in object.domains.filter(selection.selected(schema.name, it.name.entity_name)) {
+			if !options.data_only {
+				write_line(mut w, '${Domain{
+					...domain
+					name: options.output_name(domain.name)
+				}}\n')!
+			}
 		}
 
 		for sequence in object.sequences.filter(selection.selected(schema.name, it.name.entity_name)) {

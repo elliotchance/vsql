@@ -151,7 +151,8 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 		return sqlstate_42p07_table(table_name) // duplicate table
 	}
 
-	definition := stmt.as_table_elements(mut conn)!.with_like_columns(mut conn, table_name)!
+	mut definition := stmt.as_table_elements(mut conn)!.with_like_columns(mut conn, table_name)!
+	definition = definition.resolve_domain_constraints(mut conn)!
 	definition.check_limits(table_name)!
 	mut table := definition.table(table_name, 0)!
 	mut other_names := catalog.storage.schema_constraint_names(table_name)
@@ -275,11 +276,12 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 			for column in like_table.columns {
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iii and 9.b.v
 				mut new_column := Column{
-					name:     Identifier{
+					name:        Identifier{
 						sub_entity_name: column.name.sub_entity_name
 					}
-					typ:      column.typ
-					not_null: column.not_null
+					typ:         column.typ
+					not_null:    column.not_null
+					domain_name: column.domain_name
 				}
 
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.5
@@ -333,6 +335,53 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 		...stmt
 		table_elements: elements
 	}
+}
+
+// resolve_domain_constraints replaces each column that uses a domain (see
+// Column.domain_name) with the base type of the domain, and adds the default,
+// NOT NULL and CHECK constraints of the domain. A column can also have its own
+// default and constraints: its own default is used instead of the default of
+// the domain.
+//
+// ISO/IEC 9075-2:2023, 11.34, <domain definition>, General Rules, 4
+fn (stmt TableDefinition) resolve_domain_constraints(mut conn Connection) !TableDefinition {
+	return TableDefinition{
+		...stmt
+		table_elements: resolve_domain_elements(mut conn, stmt.table_elements)!
+	}
+}
+
+// resolve_domain_elements is resolve_domain_constraints for the table elements
+// of a table definition, or the elements of a new column (see
+// AddColumnDefinition).
+fn resolve_domain_elements(mut conn Connection, elements []TableElement) ![]TableElement {
+	mut new_elements := []TableElement{}
+	for element in elements {
+		if element is Column && element.domain_name.entity_name != '' {
+			domain := conn.domain(element.domain_name)!
+			has_default := element.default_value != none || element.identity != none
+				|| element.generated != none
+			column := Column{
+				...element
+				typ:           domain.typ
+				default_value: if has_default {
+					element.default_value
+				} else {
+					domain.default_value
+				}
+				default_text:  if has_default { element.default_text } else { domain.default_text }
+				not_null:      element.not_null || domain.not_null
+			}
+			new_elements << column
+			for check in domain.check_constraints {
+				new_elements << TableElement(domain.check_for_column(check, column.name.sub_entity_name)!)
+			}
+		} else {
+			new_elements << element
+		}
+	}
+
+	return new_elements
 }
 
 // like_generated_column returns a column with the generation clause of a column

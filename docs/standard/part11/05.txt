@@ -105,7 +105,7 @@
 5.27                     n/a          - - domains (F251)
 5.27/CR/1                n/a          - - domains (F251)
 # 5.28, DOMAINS view
-5.28                     n/a          - - domains (F251)
+5.28                     implemented  vsql/std_11_5_28_domains.v tests/std_2_11_34_domain_definition.sql
 5.28/CR/1                n/a          - - domains (F251)
 5.28/CR/2                n/a          - - domains (F251)
 # 5.29, ELEMENT_TYPES view

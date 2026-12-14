@@ -722,7 +722,7 @@ Optional Features
    * - ✅ **F222**
      - **INSERT statement: DEFAULT VALUES clause**
 
-   * - ❌ **F251**
+   * - ✅ **F251**
      - **Domain support**
 
    * - ✅ **F262**

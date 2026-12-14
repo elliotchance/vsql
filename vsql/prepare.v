@@ -17,6 +17,8 @@ type Stmt = AlterSequenceGeneratorStatement
 	| DeleteStatementPositioned
 	| DeleteStatementSearched
 	| DisconnectStatement
+	| DomainDefinition
+	| DropDomainStatement
 	| DropIndexStatement
 	| DropSchemaStatement
 	| DropSequenceGeneratorStatement
@@ -296,6 +298,10 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DeleteStatementPositioned { 'DELETE CURSOR', 18 }
 		DeleteStatementSearched { 'DELETE WHERE', 19 }
 		DisconnectStatement { 'DISCONNECT', 22 }
+		// The SQL-statement code of CREATE DOMAIN and DROP DOMAIN (Table 39) is
+		// not in the repository, so it is 0 until someone verifies it.
+		DomainDefinition { 'CREATE DOMAIN', 0 }
+		DropDomainStatement { 'DROP DOMAIN', 0 }
 		DropIndexStatement { 'DROP INDEX', -4 }
 		DropSchemaStatement { 'DROP SCHEMA', 31 }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE', 135 }
@@ -606,6 +612,20 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		AlterTableStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DomainDefinition {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropDomainStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

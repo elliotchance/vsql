@@ -52,6 +52,13 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		}
 	}
 
+	mut domains := []Domain{}
+	for domain in catalog.storage.all_domains() {
+		if domain.name.schema_name == schema_name {
+			domains << domain
+		}
+	}
+
 	mut views := []View{}
 	for _, view in catalog.storage.all_views()! {
 		if view.name.schema_name == schema_name {
@@ -60,7 +67,7 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	}
 
 	if stmt.behavior == 'RESTRICT'
-		&& (table_names.len > 0 || sequences.len > 0 || views.len > 0) {
+		&& (table_names.len > 0 || sequences.len > 0 || domains.len > 0 || views.len > 0) {
 		return sqlstate_2bp01(schema_name)
 	}
 
@@ -91,6 +98,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	for sequence in sequences {
 		catalog.storage.delete_sequence(sequence.name, sequence.tid)!
+	}
+
+	for domain in domains {
+		drop_domain(mut catalog, domain.name, stmt.behavior)!
 	}
 
 	catalog.storage.delete_schema(schema_name, catalog.storage.schemas[schema_name].tid)!

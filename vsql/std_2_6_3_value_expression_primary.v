@@ -330,7 +330,7 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 				p.data_type()!))
 		}
 		else {
-			if is_non_reserved_word(token) {
+			if is_non_reserved_word(token) || (token == token_value && p.value_is_identifier) {
 				return p.column_reference_or_routine_invocation()!
 			}
 			return NonparenthesizedValueExpressionPrimary(p.unsigned_value_specification()!)

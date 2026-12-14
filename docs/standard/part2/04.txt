@@ -195,7 +195,7 @@
 # 4.17.9, Referenceable tables, subtables, and supertables
 4.17.9                   n/a          - - subtables (S081)
 # 4.17.10, Operations involving tables
-4.17.10                  implemented  vsql/std_2_14_11_insert_statement.v tests/std_2_14_11_insert.sql no MERGE (F312) or TRUNCATE TABLE (F200)
+4.17.10                  implemented  vsql/std_2_14_11_insert_statement.v tests/std_2_14_11_insert.sql no MERGE (F312)
 # 4.17.11, Range variables
 4.17.11                  implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_6_correlation_name.sql
 # 4.17.12, Identity columns

@@ -125,8 +125,8 @@ pub fn sql_implementation_info(server_name string, catalog &CatalogConnection) [
 		ImplementationInfo{
 			id:              10004
 			name:            'COLLATING SEQUENCE'
-			character_value: ''
-			comments:        'Collations are not supported.'
+			character_value: 'UCS_BASIC'
+			comments:        'The default collation of UTF8 is INFORMATION_SCHEMA.UCS_BASIC, the order of the code points with PAD SPACE.'
 		},
 		ImplementationInfo{
 			id:              11000

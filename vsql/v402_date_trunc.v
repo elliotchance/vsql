@@ -21,11 +21,11 @@ const date_trunc_fields = ['MICROSECONDS', 'MILLISECONDS', 'SECOND', 'MINUTE', '
 const date_trunc_hour = 4
 
 fn register_date_trunc_funcs(mut conn Connection) ! {
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+	varchar := Type{SQLType.is_varchar, 0, 0, false, false, 0}
 	for typ in [SQLType.is_date, .is_time_without_time_zone, .is_time_with_time_zone,
 		.is_timestamp_without_time_zone, .is_timestamp_with_time_zone] {
 		size := if typ == .is_date { 0 } else { 6 }
-		source := Type{typ, size, 0, false, false}
+		source := Type{typ, size, 0, false, false, 0}
 		conn.register_func(Func{'DATE_TRUNC', [varchar, source], false, func_date_trunc, source, false, true, [
 			vsql_date_trunc,
 		], [], false})!

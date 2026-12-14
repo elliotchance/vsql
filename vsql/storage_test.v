@@ -936,11 +936,11 @@ fn test_index_entry_order() {
 			name: Identifier{
 				sub_entity_name: 'A'
 			}
-			typ:  Type{.is_integer, 0, 0, false, false}
+			typ:  Type{.is_integer, 0, 0, false, false, 0}
 		}]
 	}
 	values := [Value{
-		typ:     Type{.is_integer, 0, 0, false, false}
+		typ:     Type{.is_integer, 0, 0, false, false, 0}
 		is_null: true
 	}, new_integer_value(-5), new_integer_value(0), new_integer_value(7)]
 	for desc in [false, true] {

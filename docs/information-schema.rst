@@ -232,6 +232,11 @@ One row for each column of each table in ``TABLES``.
     - For a character string type, the catalog, ``INFORMATION_SCHEMA`` and
       ``UTF8``.
 
+  * - ``COLLATION_CATALOG``, ``COLLATION_SCHEMA``, ``COLLATION_NAME``
+    - For a character string type, the catalog, schema and name of its
+      collation (see :ref:`text:Collations`). A column without one has
+      ``INFORMATION_SCHEMA`` and ``UCS_BASIC``, the default collation.
+
   * - ``DTD_IDENTIFIER``
     - The ordinal position, as text.
 
@@ -264,12 +269,11 @@ One row for each column of each table in ``TABLES``.
     - ``YES``, or ``NO`` for a column of a view that isn't updatable (see
       :doc:`create-view`) and the tables of the ``INFORMATION_SCHEMA``.
 
-  * - ``COLLATION_CATALOG``, ``COLLATION_SCHEMA``, ``COLLATION_NAME``,
-      ``DOMAIN_CATALOG``, ``DOMAIN_SCHEMA``, ``DOMAIN_NAME``, ``UDT_CATALOG``,
+  * - ``DOMAIN_CATALOG``, ``DOMAIN_SCHEMA``, ``DOMAIN_NAME``, ``UDT_CATALOG``,
       ``UDT_SCHEMA``, ``UDT_NAME``, ``SCOPE_CATALOG``, ``SCOPE_SCHEMA``,
       ``SCOPE_NAME``, ``MAXIMUM_CARDINALITY``
-    - Always ``NULL`` (collations, domains, user-defined types, reference types
-      and arrays are not supported).
+    - Always ``NULL`` (domains, user-defined types, reference types and arrays
+      are not supported).
 
 ``CHECK_CONSTRAINTS``
 ---------------------
@@ -699,6 +703,52 @@ One row for each character set. ``UTF8`` is the only one.
       ``PAD SPACE`` characteristic), so ``'a' = 'a  '`` is ``TRUE``, even for
       ``VARCHAR``.
 
+``COLLATIONS``
+--------------
+
+One row for each collation: the collations of ``INFORMATION_SCHEMA`` (see
+:ref:`text:Collations`), then the collations made by
+:doc:`create-collation`, by schema and name.
+
+.. code-block:: sql
+
+  SELECT collation_schema, collation_name, pad_attribute
+  FROM information_schema.collations;
+  -- COLLATION_SCHEMA: INFORMATION_SCHEMA COLLATION_NAME: UCS_BASIC PAD_ATTRIBUTE: PAD SPACE
+  -- COLLATION_SCHEMA: INFORMATION_SCHEMA COLLATION_NAME: UCS_BASIC_NO_PAD PAD_ATTRIBUTE: NO PAD
+  -- COLLATION_SCHEMA: INFORMATION_SCHEMA COLLATION_NAME: UCS_BASIC_CI PAD_ATTRIBUTE: PAD SPACE
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``COLLATION_CATALOG``, ``COLLATION_SCHEMA``, ``COLLATION_NAME``
+    - The catalog, schema and name of the collation.
+
+  * - ``PAD_ATTRIBUTE``
+    - ``PAD SPACE`` or ``NO PAD``.
+
+``COLLATION_CHARACTER_SET_APPLICABILITY``
+-----------------------------------------
+
+One row for each collation, with the character set that it is for. This is
+always ``UTF8``, the only character set.
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``COLLATION_CATALOG``, ``COLLATION_SCHEMA``, ``COLLATION_NAME``
+    - The catalog, schema and name of the collation.
+
+  * - ``CHARACTER_SET_CATALOG``, ``CHARACTER_SET_SCHEMA``,
+      ``CHARACTER_SET_NAME``
+    - The catalog, ``INFORMATION_SCHEMA`` and ``UTF8``.
+
 ``INFORMATION_SCHEMA_CATALOG_NAME``
 -----------------------------------
 
@@ -985,6 +1035,14 @@ used without Feature F391, "Long identifiers"):
     - ``CHARACTER_SETS_S``
     - ``CHAR_SET_CATALOG``, ``CHAR_SET_SCHEMA``, ``CHAR_REPERTOIRE``,
       ``DEF_COLLATE_CAT``, ``DEF_COLLATE_SCHEMA`` and ``DEF_COLLATE_NAME``.
+
+  * - ``COLLATION_CHARACTER_SET_APPLICABILITY``
+    - ``COLLATION_APPLIC_S``
+    - ``CHAR_SET_CATALOG`` and ``CHAR_SET_SCHEMA``.
+
+  * - ``COLLATIONS``
+    - ``COLLATIONS_S``
+    - None.
 
   * - ``COLUMN_COLUMN_USAGE``
     - ``COL_COL_USAGE``

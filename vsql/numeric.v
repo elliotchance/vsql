@@ -50,7 +50,7 @@ fn new_numeric_from_i64(x i64) Numeric {
 	}
 
 	return Numeric{
-		typ:         Type{.is_numeric, digits, 0, false, false}
+		typ:         Type{.is_numeric, digits, 0, false, false, 0}
 		numerator:   big.integer_from_i64(x)
 		denominator: big.integer_from_i64(1)
 	}
@@ -126,7 +126,7 @@ fn new_numeric_from_string(x string) Numeric {
 		numerator = numerator.neg()
 	}
 
-	typ := Type{.is_numeric, size, scale, false, false}
+	typ := Type{.is_numeric, size, scale, false, false, 0}
 	return new_numeric(typ, numerator, denominator)
 }
 

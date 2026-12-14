@@ -18,11 +18,11 @@ module vsql
 // in an IPv4 range.
 
 fn register_ip_funcs(mut conn Connection) ! {
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
-	varbinary := Type{SQLType.is_varbinary, 0, 0, false, false}
-	ip_binary := Type{SQLType.is_varbinary, 16, 0, false, false}
-	ip_text := Type{SQLType.is_varchar, 39, 0, false, false}
-	boolean := Type{SQLType.is_boolean, 0, 0, false, false}
+	varchar := Type{SQLType.is_varchar, 0, 0, false, false, 0}
+	varbinary := Type{SQLType.is_varbinary, 0, 0, false, false, 0}
+	ip_binary := Type{SQLType.is_varbinary, 16, 0, false, false, 0}
+	ip_text := Type{SQLType.is_varchar, 39, 0, false, false, 0}
+	boolean := Type{SQLType.is_boolean, 0, 0, false, false, 0}
 
 	conn.register_func(Func{'IP_TO_BINARY', [varchar], false, fn (_ FunctionContext, args []Value) !Value {
 		octets := ip_parse(args[0].string_value()) or { return sqlstate_22018() }

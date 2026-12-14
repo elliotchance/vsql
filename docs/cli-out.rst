@@ -22,8 +22,9 @@ CSV, TSV or JSON:
    COMMIT;
 
 The output can be loaded into a new database with the ``in`` command, so it can
-be used as a backup. All names are quoted so that their case is kept. Sequences
-are restored to the same next value. The indexes of a table (see
+be used as a backup. All names are quoted so that their case is kept. The
+collations of a schema (see :doc:`create-collation`) come before its sequences
+and tables. Sequences are restored to the same next value. The indexes of a table (see
 :doc:`create-index`) are created after its rows, so that each one is built once.
 The index of a ``UNIQUE`` constraint isn't in the output, because the constraint
 creates it.
@@ -231,6 +232,8 @@ The output always has to load, so anything that the database doesn't have is lef
 out with a ``--`` comment above the statement it would have been in:
 
 - A sequence, in SQLite and MySQL.
+- A collation, and the collation of a column (see :ref:`text:Collations`), in
+  every other database.
 - An identity column becomes ``AUTO_INCREMENT`` in MySQL and ``AUTOINCREMENT`` in
   SQLite, if it's an integer that counts up by 1. In SQLite it also has to be the
   only column of the ``PRIMARY KEY``. Otherwise, it's a normal column that keeps
@@ -267,8 +270,8 @@ them so that they aren't expanded by your shell.
 
    $ vsql out -include 'sales.*' -exclude '*.tmp_*' mydatabase.vsql
 
-They select sequences, tables (with their rows), foreign keys and views, by the
-name of each. Other constraints and identity columns are part of their table. A schema
+They select collations, sequences, tables (with their rows), foreign keys and
+views, by the name of each. Other constraints and identity columns are part of their table. A schema
 is included if any of its objects are, and a schema with nothing in it is
 included unless it's ruled out by the schema of the patterns, such as
 ``-exclude 'foo.*'``.

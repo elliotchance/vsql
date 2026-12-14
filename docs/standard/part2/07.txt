@@ -800,7 +800,7 @@
 7.13/SR/1                implemented  vsql/std_2_7_13_group_by_clause.v tests/std_2_6_6_ambiguous_column.sql
 7.13/SR/2                implemented  vsql/std_2_7_13_group_by_clause.v tests/std_2_7_13_group_by.sql
 7.13/SR/3                implemented  vsql/std_2_7_13_group_by_clause.v tests/std_2_7_13_group_by.sql
-7.13/SR/3.a              n/a          - - COLLATE (F690)
+7.13/SR/3.a              n/a          - - COLLATE in GROUP BY is not supported yet (F690)
 7.13/SR/3.b              implemented  vsql/std_2_7_13_group_by_clause.v tests/std_2_7_13_group_by.sql
 7.13/SR/4                definition   - -
 7.13/SR/5                definition   - -

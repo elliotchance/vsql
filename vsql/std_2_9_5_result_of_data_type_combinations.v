@@ -38,21 +38,26 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 		// The longest character string, which is fixed-length only if all of
 		// them are fixed-length. A size of 0 means there is no maximum length,
 		// but for a fixed-length string, it is the zero-length literal ''.
-		// There is only one character set (UTF8) and collation.
+		// There is only one character set (UTF8). Two different explicit
+		// collations cannot be compared, like two different implicit
+		// collations (see combine_collations).
 		//
 		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.a
 		//
 		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.a.iii
 		t1.typ.is_string() && t2.typ.is_string() {
 			size := combined_string_length(t1, t2)
+			collation := combine_collations(t1.collation, t2.collation) or {
+				collation_indeterminate
+			}
 			if t1.typ == .is_clob || t2.typ == .is_clob {
-				return Type{.is_clob, size, 0, false, false}
+				return Type{.is_clob, size, 0, false, false, collation}
 			}
 			if t1.typ == .is_character && t2.typ == .is_character {
-				return Type{.is_character, size, 0, false, false}
+				return Type{.is_character, size, 0, false, false, collation}
 			}
 
-			return Type{.is_varchar, size, 0, false, false}
+			return Type{.is_varchar, size, 0, false, false, collation}
 		}
 		// The longest binary string, which is a BINARY LARGE OBJECT if any of them
 		// are, and otherwise only fixed-length if all of them are.
@@ -61,13 +66,13 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 		t1.typ.is_binary_string() && t2.typ.is_binary_string() {
 			size := combined_string_length(t1, t2)
 			if t1.typ == .is_blob || t2.typ == .is_blob {
-				return Type{.is_blob, size, 0, false, false}
+				return Type{.is_blob, size, 0, false, false, 0}
 			}
 			if t1.typ == .is_binary && t2.typ == .is_binary {
-				return Type{.is_binary, size, 0, false, false}
+				return Type{.is_binary, size, 0, false, false, 0}
 			}
 
-			return Type{.is_varbinary, size, 0, false, false}
+			return Type{.is_varbinary, size, 0, false, false, 0}
 		}
 		// DECFLOAT if any of them are, with the largest precision.
 		//
@@ -83,10 +88,10 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 		t1.typ.is_number() && t2.typ.is_number() && (t1.typ in approximate_types
 			|| t2.typ in approximate_types) {
 			if t1.typ == .is_real && t2.typ == .is_real {
-				return Type{.is_real, 0, 0, false, false}
+				return Type{.is_real, 0, 0, false, false, 0}
 			}
 
-			return Type{.is_double_precision, 0, 0, false, false}
+			return Type{.is_double_precision, 0, 0, false, false, 0}
 		}
 		// Exact numeric with the largest scale. The precision is
 		// implementation-defined, so it is sufficient for the largest integer
@@ -108,26 +113,26 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 			// A NUMERIC or DECIMAL without a size (such as the result of a function)
 			// has no limit.
 			if (t1.typ in fractional_types && t1.size == 0) || (t2.typ in fractional_types && t2.size == 0) {
-				return Type{typ, 0, 0, false, false}
+				return Type{typ, 0, 0, false, false, 0}
 			}
 
 			scale := math.max(t1.scale, t2.scale)
 			digits := math.max(t1.integer_digits(), t2.integer_digits())
 
-			return Type{typ, math.min(digits + scale, max_numeric_precision), scale, false, false}
+			return Type{typ, math.min(digits + scale, max_numeric_precision), scale, false, false, 0}
 		}
 		// All BOOLEAN.
 		//
 		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.f
 		t1.typ == .is_boolean && t2.typ == .is_boolean {
-			return Type{.is_boolean, 0, 0, false, false}
+			return Type{.is_boolean, 0, 0, false, false, 0}
 		}
 		// The same datetime type (DATE, TIME or TIMESTAMP), with the largest
 		// fractional seconds precision. It has a time zone if any of them do.
 		//
 		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.d
 		t1.typ == .is_date && t2.typ == .is_date {
-			return Type{.is_date, 0, 0, false, false}
+			return Type{.is_date, 0, 0, false, false, 0}
 		}
 		t1.typ in time_types && t2.typ in time_types {
 			typ := if t1.has_time_zone() || t2.has_time_zone() {
@@ -136,7 +141,7 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 				SQLType.is_time_without_time_zone
 			}
 
-			return Type{typ, math.max(t1.size, t2.size), 0, false, false}
+			return Type{typ, math.max(t1.size, t2.size), 0, false, false, 0}
 		}
 		t1.typ in timestamp_types && t2.typ in timestamp_types {
 			typ := if t1.has_time_zone() || t2.has_time_zone() {
@@ -145,7 +150,7 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 				SQLType.is_timestamp_without_time_zone
 			}
 
-			return Type{typ, math.max(t1.size, t2.size), 0, false, false}
+			return Type{typ, math.max(t1.size, t2.size), 0, false, false, 0}
 		}
 		// Intervals of the same class, with every field of any of them.
 		//
@@ -159,7 +164,7 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 		//
 		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.k
 		t1.typ == .is_json && t2.typ == .is_json {
-			return Type{.is_json, 0, 0, false, false}
+			return Type{.is_json, 0, 0, false, false, 0}
 		}
 		else {
 			return none
@@ -171,12 +176,21 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 // NUMERIC or DECIMAL without a precision has no limit. Thus a value keeps its
 // own precision and scale, and vsql does not round it to a scale of 0.
 fn convert_to_combined_type(mut conn Connection, context string, v Value, typ Type) !Value {
-	mut to := Type{typ.typ, typ.size, typ.scale, false, false}
+	mut to := Type{typ.typ, typ.size, typ.scale, false, false, typ.collation}
 	if typ.typ in fractional_types && typ.size == 0 && v.typ.typ in fractional_types {
-		to = Type{typ.typ, v.typ.size, v.typ.scale, false, false}
+		to = Type{typ.typ, v.typ.size, v.typ.scale, false, false, 0}
 	}
 
 	if v.typ.typ == to.typ && v.typ.size == to.size && v.typ.scale == to.scale {
+		if v.typ.collation != to.collation {
+			return Value{
+				...v
+				typ: Type{
+					...v.typ
+					collation: to.collation
+				}
+			}
+		}
 		return v
 	}
 

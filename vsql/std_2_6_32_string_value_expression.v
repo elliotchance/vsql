@@ -86,7 +86,7 @@ fn (e Concatenation) compile(mut c Compiler) !BoundExpr {
 		c.flag_concatenation(compiled.typ)
 	}
 
-	return compiled
+	return operand_collation(compiled)!
 }
 
 // flag_concatenation flags the features of a concatenation with the result
@@ -126,7 +126,7 @@ fn concatenation_type(left Type, right Type) !Type {
 
 	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 3.b.i
 	if left.typ == .is_clob || right.typ == .is_clob {
-		return Type{.is_clob, if size >= max_large_object_length { 0 } else { int(size) }, 0, false, false}
+		return Type{.is_clob, if size >= max_large_object_length { 0 } else { int(size) }, 0, false, false, 0}
 	}
 
 	if left.typ == .is_character && right.typ == .is_character && size > 0 {
@@ -192,7 +192,7 @@ fn limit_concatenation(s string, typ Type) !string {
 	}
 
 	if !runes[limit..].all(is_truncating_whitespace(it)) {
-		return sqlstate_22001(Type{typ.typ, limit, 0, false, false})
+		return sqlstate_22001(Type{typ.typ, limit, 0, false, false, 0})
 	}
 
 	return runes[..limit].string()
@@ -220,12 +220,12 @@ fn binary_concatenation_type(left Type, right Type) !Type {
 
 	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 6.a.i
 	if left.typ == .is_blob || right.typ == .is_blob {
-		return Type{.is_blob, if size >= max_large_object_length { 0 } else { int(size) }, 0, false, false}
+		return Type{.is_blob, if size >= max_large_object_length { 0 } else { int(size) }, 0, false, false, 0}
 	}
 
 	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 6.a.ii
 	if left.typ == .is_varbinary || right.typ == .is_varbinary {
-		return Type{.is_varbinary, int(math.min(size, max_binary_length)), 0, false, false}
+		return Type{.is_varbinary, int(math.min(size, max_binary_length)), 0, false, false, 0}
 	}
 
 	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 6.a.iii
@@ -233,7 +233,7 @@ fn binary_concatenation_type(left Type, right Type) !Type {
 		return sqlstate_42601('BINARY(${size}) is longer than the maximum length of ${max_binary_length}')
 	}
 
-	return Type{.is_binary, int(size), 0, false, false}
+	return Type{.is_binary, int(size), 0, false, false, 0}
 }
 
 // binary_length is the length or maximum length in octets of a binary string

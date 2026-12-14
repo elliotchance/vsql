@@ -12,7 +12,7 @@ import time
 fn register_utility_funcs(mut conn Connection) ! {
 	// vsql casts each number to a DOUBLE PRECISION, so the seconds can have a
 	// fraction.
-	conn.register_func(Func{'SLEEP', [Type{SQLType.is_double_precision, 0, 0, false, false}], false, func_sleep, Type{SQLType.is_integer, 0, 0, false, false}, false, false, [
+	conn.register_func(Func{'SLEEP', [Type{SQLType.is_double_precision, 0, 0, false, false, 0}], false, func_sleep, Type{SQLType.is_integer, 0, 0, false, false, 0}, false, false, [
 		vsql_sleep,
 	], ['SECONDS'], false})!
 }

@@ -134,9 +134,12 @@ fn (f DumpFilter) empty_schema_selected(schema string) bool {
 
 // DumpSchema is the objects of a schema, ordered by name.
 struct DumpSchema {
-	schema    Schema
-	sequences []Sequence
-	tables    []Table
+	schema Schema
+	// collations are by name. They come before the tables, which can use
+	// them.
+	collations []CollationObject
+	sequences  []Sequence
+	tables     []Table
 	// indexes are the indexes of the tables, by table name and then index name.
 	// They do not include the index of a UNIQUE constraint or of a DEFERRABLE
 	// PRIMARY KEY, because the CREATE TABLE makes it (see
@@ -210,7 +213,8 @@ fn (s DumpSchema) matches(pattern DumpPattern) bool {
 
 // names is the name of each object.
 fn (s DumpSchema) names() []string {
-	mut names := s.sequences.map(it.name.entity_name)
+	mut names := s.collations.map(it.name.entity_name)
+	names << s.sequences.map(it.name.entity_name)
 	for table in s.tables {
 		names << table.name.entity_name
 		names << table.foreign_keys.map(it.name)
@@ -220,8 +224,8 @@ fn (s DumpSchema) names() []string {
 	return names
 }
 
-// dump writes the schemas, sequences, tables, rows, indexes, foreign keys and
-// views of the current catalog as SQL. To load the output into a new database,
+// dump writes the schemas, collations, sequences, tables, rows, indexes,
+// foreign keys and views of the current catalog as SQL. To load the output into a new database,
 // run each statement from split_statements. A pattern of include that does not
 // match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
 pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
@@ -261,6 +265,10 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	// of the output.
 	mut objects := []DumpSchema{}
 	for schema in schemas {
+		mut collations := catalog.storage.collations.values().filter(it.name.schema_name == schema.name)
+		collations.sort_with_compare(fn (a &CollationObject, b &CollationObject) int {
+			return a.name.entity_name.compare(b.name.entity_name)
+		})
 		mut sequences := catalog.sequences(schema.name)!
 		sequences.sort_with_compare(fn (a &Sequence, b &Sequence) int {
 			return a.name.entity_name.compare(b.name.entity_name)
@@ -284,7 +292,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		views.sort_with_compare(fn (a &View, b &View) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
-		objects << DumpSchema{schema, sequences, tables, indexes, views}
+		objects << DumpSchema{schema, collations, sequences, tables, indexes, views}
 	}
 
 	for pattern in options.include {
@@ -343,6 +351,12 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			&& (names.any(selection.selected(schema.name, it))
 				|| (names.len == 0 && selection.empty_schema_selected(schema.name))) {
 			write_line(mut w, '${schema}\n')!
+		}
+
+		for collation in object.collations.filter(selection.selected(schema.name, it.name.entity_name)) {
+			if !options.data_only {
+				write_line(mut w, '${collation.bytes().bytestr()};\n')!
+			}
 		}
 
 		for sequence in object.sequences.filter(selection.selected(schema.name, it.name.entity_name)) {

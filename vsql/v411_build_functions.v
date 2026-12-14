@@ -10,7 +10,7 @@ module vsql
 // generated column.
 
 fn register_build_funcs(mut conn Connection) ! {
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+	varchar := Type{SQLType.is_varchar, 0, 0, false, false, 0}
 
 	conn.register_func(Func{'BUILD_VERSION', [], false, func_build_version, varchar, false, false, [
 		vsql_build_version,

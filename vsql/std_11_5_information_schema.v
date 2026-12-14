@@ -336,6 +336,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 
 	catalog.register_information_schema_catalog_name_table()!
 	catalog.register_character_sets_view()!
+	catalog.register_collations_views()!
 	catalog.register_column_column_usage_view()!
 	catalog.register_constraint_column_usage_view()!
 	catalog.register_constraint_table_usage_view()!
@@ -356,6 +357,11 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		'DEFAULT_COLLATE_SCHEMA':  'DEF_COLLATE_SCHEMA'
 		'DEFAULT_COLLATE_NAME':    'DEF_COLLATE_NAME'
 	})!
+	catalog.add_short_name_view('COLLATION_APPLIC_S', 'COLLATION_CHARACTER_SET_APPLICABILITY', {
+		'CHARACTER_SET_CATALOG': 'CHAR_SET_CATALOG'
+		'CHARACTER_SET_SCHEMA':  'CHAR_SET_SCHEMA'
+	})!
+	catalog.add_short_name_view('COLLATIONS_S', 'COLLATIONS', map[string]string{})!
 	catalog.add_short_name_view('COL_COL_USAGE', 'COLUMN_COLUMN_USAGE', map[string]string{})!
 	catalog.add_short_name_view('CONSTR_COL_USAGE', 'CONSTRAINT_COLUMN_USAGE', map[string]string{})!
 	catalog.add_short_name_view('CONSTR_TABLE_USAGE', 'CONSTRAINT_TABLE_USAGE', map[string]string{})!
@@ -898,8 +904,9 @@ fn column_default(column Column) Value {
 // data_type_descriptor is the values of the COLUMNS view, from DATA_TYPE to
 // COLLATION_NAME, that describe a data type (ISO/IEC 9075-11:2006, 6.21,
 // DATA_TYPE_DESCRIPTOR base table). Character strings are UTF-8, which can use
-// up to 4 bytes for each character, and have no collation (Description, 4.a and
-// 5). Description, 6 describes the precision of a numeric type and the
+// up to 4 bytes for each character. A character string without a collation
+// has the default collation of UTF8, UCS_BASIC (Description, 4.a and 5).
+// Description, 6 describes the precision of a numeric type and the
 // fractional seconds precision of a datetime type. There are no arrays, row
 // types, reference types or user-defined types, so the other values are NULL
 // (Description, 4.d, 8, 9, 11 and 13).
@@ -1005,6 +1012,7 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 		}
 	}
 
+	collation_schema, collation_name := t.collation_name()
 	return [
 		new_varchar_value(data_type), // DATA_TYPE
 		optional_integer_value(character_maximum_length), // CHARACTER_MAXIMUM_LENGTH
@@ -1018,9 +1026,9 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 		optional_varchar_value(character_set, catalog_name), // CHARACTER_SET_CATALOG
 		optional_varchar_value(character_set, information_schema_name), // CHARACTER_SET_SCHEMA
 		optional_varchar_value(character_set, 'UTF8'), // CHARACTER_SET_NAME
-		new_null_value(.is_varchar), // COLLATION_CATALOG
-		new_null_value(.is_varchar), // COLLATION_SCHEMA
-		new_null_value(.is_varchar), // COLLATION_NAME
+		optional_varchar_value(character_set, catalog_name), // COLLATION_CATALOG
+		optional_varchar_value(character_set, collation_schema), // COLLATION_SCHEMA
+		optional_varchar_value(character_set, collation_name), // COLLATION_NAME
 	]
 }
 

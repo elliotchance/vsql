@@ -182,8 +182,8 @@
 5.4/SR/12.b.ii           n/a          - - named character sets (F461)
 5.4/SR/12.b.iii          n/a          - - named character sets (F461)
 5.4/SR/13                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_6_constraint_names.sql
-5.4/SR/13.a              n/a          - - collations (F690) and transliterations (F695)
-5.4/SR/13.a.i            n/a          - - collations (F690)
+5.4/SR/13.a              container    - -
+5.4/SR/13.a.i            implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
 5.4/SR/13.a.ii           n/a          - - transliterations (F695)
 5.4/SR/13.b              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_6_constraint_names.sql
 5.4/SR/13.c              n/a          - - domains (F251)
@@ -231,7 +231,7 @@
 5.4/GR/16                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_6_constraint_names.sql no domain constraints (F251) or assertions (F521)
 5.4/GR/17                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_catalogs.sql
 5.4/GR/18                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_1_create_schema.sql
-5.4/GR/19                n/a          - - collations (F690)
+5.4/GR/19                implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
 5.4/GR/20                n/a          - - named character sets (F461)
 5.4/GR/21                n/a          - - transliterations (F695)
 5.4/GR/22                n/a          - - transcodings (F695)
@@ -264,7 +264,7 @@
 5.4/CR/6                 n/a          - - row types (T051)
 5.4/CR/7                 implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_1_9_6_flagging.sql
 5.4/CR/8                 implemented  vsql/parser.v tests/std_2_18_1_connections.sql
-5.4/CR/9                 n/a          - - collations (F690)
+5.4/CR/9                 implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
 5.4/CR/10                n/a          - - transliterations (F695)
 5.4/CR/11                n/a          - - transcodings (F695)
 5.4/CR/12                n/a          - - local table references (F821)

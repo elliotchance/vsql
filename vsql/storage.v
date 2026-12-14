@@ -94,6 +94,9 @@ mut:
 	transaction_keys map[string]bool
 	// The schemas are in memory, like the tables.
 	schemas map[string]Schema
+	// collations are the collations of the schemas, by their storage_id (see
+	// CollationObject).
+	collations map[string]CollationObject
 	// read_only is true when the file has only a shared lock. A read only
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
@@ -199,6 +202,7 @@ mut:
 	tables            map[string]Table
 	lazy              &LazySchema = &LazySchema{}
 	schemas           map[string]Schema
+	collations        map[string]CollationObject
 	transaction_state TransactionState
 	transaction_id    u64
 	transaction_pages map[int]bool
@@ -267,6 +271,7 @@ fn (mut f Storage) save_schema() {
 		f.snapshot.tables = f.tables.clone()
 		f.snapshot.lazy = f.lazy.clone()
 		f.snapshot.schemas = f.schemas.clone()
+		f.snapshot.collations = f.collations.clone()
 		f.snapshot.schema_saved = true
 	}
 }
@@ -536,6 +541,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 		f.tables = f.snapshot.tables.clone()
 		f.lazy = f.snapshot.lazy.clone()
 		f.schemas = f.snapshot.schemas.clone()
+		f.collations = f.snapshot.collations.clone()
 	}
 	f.transaction_state = f.snapshot.transaction_state
 	f.transaction_id = f.snapshot.transaction_id
@@ -705,12 +711,27 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 	}
 
 	f.save_schema()
-	f.tables = map[string]Table{}
-	mut iter := f.btree.new_range_iterator('T'.bytes(), 'U'.bytes())
+	// The types of the columns of a table need the collations.
+	f.collations = map[string]CollationObject{}
+	mut iter := f.btree.new_range_iterator('O'.bytes(), 'P'.bytes())
 	for {
 		object := iter.next() or { break }
 		if f.is_visible(object.tid, object.xid) {
-			table := new_table_from_bytes(object.key, object.value, object.tid, catalog_name)!
+			collation := new_collation_from_bytes(object.value, object.tid)!
+			f.collations[collation.name.storage_id()] = collation
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+
+	f.tables = map[string]Table{}
+	iter = f.btree.new_range_iterator('T'.bytes(), 'U'.bytes())
+	for {
+		object := iter.next() or { break }
+		if f.is_visible(object.tid, object.xid) {
+			table := f.resolve_table_collations(new_table_from_bytes(object.key, object.value,
+				object.tid, catalog_name)!)!
 			f.tables[table.name.storage_id()] = table
 		}
 	}
@@ -944,7 +965,7 @@ fn (mut f Storage) create_table(definition Table) ! {
 
 	f.header.table_id++
 	table := Table{
-		...definition
+		...f.resolve_table_collations(definition)!
 		tid: f.transaction_id
 		id:  f.header.table_id
 	}
@@ -1007,7 +1028,7 @@ fn (mut f Storage) update_table(definition Table) ! {
 	f.check_concurrent_referenced_tables(definition, old.foreign_keys)!
 
 	table := Table{
-		...definition
+		...f.resolve_table_collations(definition)!
 		tid: f.transaction_id
 	}
 	f.use_data_types(table)

@@ -15,11 +15,11 @@ import rand
 // NULL when an argument is NULL.
 
 fn register_math_funcs(mut conn Connection) ! {
-	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
-	numeric := Type{SQLType.is_numeric, 0, 0, false, false}
-	smallint := Type{SQLType.is_smallint, 0, 0, false, false}
-	integer := Type{SQLType.is_integer, 0, 0, false, false}
-	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
+	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false, 0}
+	numeric := Type{SQLType.is_numeric, 0, 0, false, false, 0}
+	smallint := Type{SQLType.is_smallint, 0, 0, false, false, 0}
+	integer := Type{SQLType.is_integer, 0, 0, false, false, 0}
+	bigint := Type{SQLType.is_bigint, 0, 0, false, false, 0}
 
 	// ROUND and TRUNC have an optional number of decimal places. It can be
 	// negative to round to the left of the decimal point. vsql casts each
@@ -118,7 +118,7 @@ fn register_math_funcs(mut conn Connection) ! {
 
 	// The inverse hyperbolic functions have the same overloads as SINH, COSH
 	// and TANH, also a DECFLOAT version (see register_decfloat_funcs).
-	decfloat := Type{.is_decfloat, max_decfloat_precision, 0, false, false}
+	decfloat := Type{.is_decfloat, max_decfloat_precision, 0, false, false, 0}
 	inverse_hyperbolic := {
 		'ASINH': InverseHyperbolic{func_asinh, vsql_asinh}
 		'ACOSH': InverseHyperbolic{func_acosh, vsql_acosh}
@@ -136,7 +136,7 @@ fn register_math_funcs(mut conn Connection) ! {
 	// TRIM_SCALE and MIN_SCALE come from PostgreSQL. vsql casts each exact
 	// number to a NUMERIC with the same precision and scale. The result of
 	// TRIM_SCALE is a DECFLOAT(34) (see func_trim_scale).
-	conn.register_func(Func{'TRIM_SCALE', [numeric], false, func_trim_scale, Type{.is_decfloat, max_decfloat_precision, 0, false, false}, false, true, [
+	conn.register_func(Func{'TRIM_SCALE', [numeric], false, func_trim_scale, Type{.is_decfloat, max_decfloat_precision, 0, false, false, 0}, false, true, [
 		vsql_trim_scale,
 	], [], false})!
 	conn.register_func(Func{'MIN_SCALE', [numeric], false, func_min_scale, integer, false, true, [
@@ -163,7 +163,7 @@ fn min_scale(n Numeric) int {
 // value, so the result is a DECFLOAT(34). vsql rounds a number with more than
 // 34 significant digits, like a CAST (see cast_to_decfloat).
 fn func_trim_scale(_ FunctionContext, args []Value) !Value {
-	d := cast_to_decfloat(args[0], Type{.is_decfloat, max_decfloat_precision, 0, false, false})!
+	d := cast_to_decfloat(args[0], Type{.is_decfloat, max_decfloat_precision, 0, false, false, 0})!
 
 	return new_decfloat_value(d.typ, trim_scale_decfloat(d.decfloat_value()))
 }
@@ -217,7 +217,7 @@ fn round_numeric(n Numeric, places i64, truncate bool) Numeric {
 		return n
 	}
 
-	typ := Type{.is_numeric, 0, if places > 0 { int(places) } else { 0 }, false, false}
+	typ := Type{.is_numeric, 0, if places > 0 { int(places) } else { 0 }, false, false, 0}
 
 	// The integer part of n has a maximum of its precision digits. Thus, the
 	// place that n rounds to is more than one digit to the left of each digit
@@ -273,7 +273,7 @@ fn rounding_function_type(name string, arg Type, places ?i64) Type {
 	}
 
 	if p == 0 {
-		return Type{.is_numeric, 0, scale, false, false}
+		return Type{.is_numeric, 0, scale, false, false, 0}
 	}
 
 	mut size := p - s + scale
@@ -284,7 +284,7 @@ fn rounding_function_type(name string, arg Type, places ?i64) Type {
 		size = 1
 	}
 
-	return Type{.is_numeric, size, scale, false, false}
+	return Type{.is_numeric, size, scale, false, false, 0}
 }
 
 // SIGN(DOUBLE PRECISION) DOUBLE PRECISION
@@ -349,7 +349,7 @@ fn func_factorial(_ FunctionContext, args []Value) !Value {
 		result = result * big.integer_from_i64(i)
 	}
 
-	return new_numeric_value_from_numeric(new_numeric(Type{.is_numeric, 0, 0, false, false},
+	return new_numeric_value_from_numeric(new_numeric(Type{.is_numeric, 0, 0, false, false, 0},
 		result, big.one_int))
 }
 

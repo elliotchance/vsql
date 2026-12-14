@@ -683,8 +683,8 @@ Connection
 
    .. vfunc:: pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) !
 
-      dump writes the schemas, sequences, tables, rows, indexes, foreign keys and
-      views of the current catalog as SQL. To load the output into a new database,
+      dump writes the schemas, collations, sequences, tables, rows, indexes,
+      foreign keys and views of the current catalog as SQL. To load the output into a new database,
       run each statement from :vfunc:`split_statements`. A pattern of include that does not
       match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
 
@@ -2154,6 +2154,7 @@ Type
       	scale i16
       	not_null bool
       	octets bool
+      	collation Collation
       }
 
    :vtype:`Type` is a fully-qualified SQL type, such as the type of a column or a value.
@@ -2180,9 +2181,20 @@ Type
       octets is true when the size of a character string type is in octets
       (such as CHARACTER VARYING(10 OCTETS)) rather than characters.
 
+   .. vfield:: Type.collation Collation
+
+      collation is the collation of a character string type (see Collation).
+      It is 0 for the default collation of the character set.
+
    .. vfunc:: pub fn (t Type) str() string
 
       str is the SQL representation, such as ``TIME(3) WITHOUT TIME ZONE``.
+
+   .. vfunc:: pub fn (t Type) collation_name() (string, string)
+
+      :vfunc:`collation_name <Type.collation_name>` is the schema and the name of the collation of a character
+      string type, such as INFORMATION_SCHEMA and UCS_BASIC. A type without a
+      collation has the default collation of UTF8, which is UCS_BASIC.
 
    .. vfunc:: pub fn (t Type) uses_int() bool
 

@@ -7,7 +7,7 @@ module vsql
 // EMPTY and ON ERROR behaviors that JSON_QUERY uses.
 
 // json_type is the type of a JSON value.
-const json_type = Type{.is_json, 0, 0, false, false}
+const json_type = Type{.is_json, 0, 0, false, false, 0}
 
 // JsonWrapper is a <JSON query wrapper behavior>: WITHOUT ARRAY, WITH
 // CONDITIONAL ARRAY or WITH UNCONDITIONAL ARRAY.

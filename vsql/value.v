@@ -110,7 +110,7 @@ fn box_numeric(n Numeric) voidptr {
 // values need to have a type.
 pub fn new_null_value(typ SQLType) Value {
 	return Value{
-		typ:     Type{typ, 0, 0, false, false}
+		typ:     Type{typ, 0, 0, false, false, 0}
 		is_null: true
 	}
 }
@@ -131,7 +131,7 @@ fn (v Value) with_type(typ Type) Value {
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 47
 pub fn new_boolean_value(b bool) Value {
 	return Value{
-		typ: Type{.is_boolean, 0, 0, false, false}
+		typ: Type{.is_boolean, 0, 0, false, false, 0}
 		v:   InternalValue{
 			bool_value: u8(if b { Boolean.is_true } else { Boolean.is_false })
 		}
@@ -142,7 +142,7 @@ pub fn new_boolean_value(b bool) Value {
 // representation of ``BOOLEAN``.
 pub fn new_unknown_value() Value {
 	return Value{
-		typ:     Type{.is_boolean, 0, 0, false, false}
+		typ:     Type{.is_boolean, 0, 0, false, false, 0}
 		is_null: true
 	}
 }
@@ -150,7 +150,7 @@ pub fn new_unknown_value() Value {
 // new_double_precision_value creates a ``DOUBLE PRECISION`` value.
 pub fn new_double_precision_value(x f64) Value {
 	return Value{
-		typ: Type{.is_double_precision, 0, 0, false, false}
+		typ: Type{.is_double_precision, 0, 0, false, false, 0}
 		v:   InternalValue{
 			f64_value: x
 		}
@@ -160,7 +160,7 @@ pub fn new_double_precision_value(x f64) Value {
 // new_integer_value creates an ``INTEGER`` value.
 pub fn new_integer_value(x int) Value {
 	return Value{
-		typ: Type{.is_integer, 0, 0, false, false}
+		typ: Type{.is_integer, 0, 0, false, false, 0}
 		v:   InternalValue{
 			int_value: x
 		}
@@ -170,7 +170,7 @@ pub fn new_integer_value(x int) Value {
 // new_bigint_value creates a ``BIGINT`` value.
 pub fn new_bigint_value(x i64) Value {
 	return Value{
-		typ: Type{.is_bigint, 0, 0, false, false}
+		typ: Type{.is_bigint, 0, 0, false, false, 0}
 		v:   InternalValue{
 			int_value: x
 		}
@@ -235,7 +235,7 @@ fn approximate_nonzero_value(x f64, typ SQLType) !Value {
 // new_real_value creates a ``REAL`` value.
 pub fn new_real_value(x f32) Value {
 	return Value{
-		typ: Type{.is_real, 0, 0, false, false}
+		typ: Type{.is_real, 0, 0, false, false, 0}
 		v:   InternalValue{
 			f64_value: x
 		}
@@ -245,7 +245,7 @@ pub fn new_real_value(x f32) Value {
 // new_smallint_value creates a ``SMALLINT`` value.
 pub fn new_smallint_value(x i16) Value {
 	return Value{
-		typ: Type{.is_smallint, 0, 0, false, false}
+		typ: Type{.is_smallint, 0, 0, false, false, 0}
 		v:   InternalValue{
 			int_value: x
 		}
@@ -255,7 +255,7 @@ pub fn new_smallint_value(x i16) Value {
 // new_varchar_value creates a ``CHARACTER VARYING`` value.
 pub fn new_varchar_value(x string) Value {
 	return Value{
-		typ: Type{.is_varchar, x.len_utf8(), 0, false, false}
+		typ: Type{.is_varchar, x.len_utf8(), 0, false, false, 0}
 		v:   InternalValue{
 			string_value: x
 		}
@@ -266,7 +266,7 @@ pub fn new_varchar_value(x string) Value {
 // the string, in characters (not bytes).
 pub fn new_character_value(x string) Value {
 	return Value{
-		typ: Type{.is_character, x.len_utf8(), 0, false, false}
+		typ: Type{.is_character, x.len_utf8(), 0, false, false, 0}
 		v:   InternalValue{
 			string_value: x
 		}
@@ -276,7 +276,7 @@ pub fn new_character_value(x string) Value {
 // new_clob_value creates a ``CHARACTER LARGE OBJECT`` value.
 pub fn new_clob_value(x string) Value {
 	return Value{
-		typ: Type{.is_clob, x.len_utf8(), 0, false, false}
+		typ: Type{.is_clob, x.len_utf8(), 0, false, false, 0}
 		v:   InternalValue{
 			string_value: x
 		}
@@ -293,7 +293,7 @@ pub fn new_binary_value(x []u8) Value {
 // of the octets of x.
 fn new_binary_string_value(typ SQLType, x string) Value {
 	return Value{
-		typ: Type{typ, x.len, 0, false, false}
+		typ: Type{typ, x.len, 0, false, false, 0}
 		v:   InternalValue{
 			string_value: x
 		}

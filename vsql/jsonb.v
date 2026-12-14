@@ -91,7 +91,7 @@ const jsonb_datetime_types = [SQLType.is_date, .is_time_without_time_zone, .is_t
 // new_json_value is a JSON value with the encoding s (see jsonb.v).
 fn new_json_value(s string) Value {
 	return Value{
-		typ: Type{.is_json, 0, 0, false, false}
+		typ: Type{.is_json, 0, 0, false, false, 0}
 		v:   InternalValue{
 			string_value: s
 		}

@@ -36,7 +36,7 @@ fn new_decfloat_type(p int) !Type {
 		return sqlstate_42601('DECFLOAT precision must be ${decfloat_small_precision} or ${max_decfloat_precision}')
 	}
 
-	return Type{.is_decfloat, p, 0, false, false}
+	return Type{.is_decfloat, p, 0, false, false, 0}
 }
 
 // DecFloat is a decimal floating-point number: coefficient * 10^exponent. The
@@ -402,8 +402,8 @@ fn (d DecFloat) normalized_str() string {
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 11, 12.a, 13.a, 14.a, 16.a, 17.a, 18.a and 20.c
 fn register_decfloat_funcs(mut conn Connection) ! {
-	decfloat := Type{.is_decfloat, max_decfloat_precision, 0, false, false}
-	bigint := Type{.is_bigint, 0, 0, false, false}
+	decfloat := Type{.is_decfloat, max_decfloat_precision, 0, false, false, 0}
+	bigint := Type{.is_bigint, 0, 0, false, false, 0}
 
 	conn.register_func(Func{'ABS', [decfloat], false, func_abs_decfloat, decfloat, false, true, [], [], false})!
 	conn.register_func(Func{'MOD', [decfloat, decfloat], false, func_mod_decfloat, decfloat, false, true, [], [], false})!
@@ -448,7 +448,7 @@ fn register_decfloat_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'TRIM_SCALE', [decfloat], false, func_trim_scale_decfloat, decfloat, false, true, [
 		vsql_trim_scale,
 	], [], false})!
-	conn.register_func(Func{'MIN_SCALE', [decfloat], false, func_min_scale_decfloat, Type{.is_integer, 0, 0, false, false}, false, true, [
+	conn.register_func(Func{'MIN_SCALE', [decfloat], false, func_min_scale_decfloat, Type{.is_integer, 0, 0, false, false, 0}, false, true, [
 		vsql_min_scale,
 	], [], false})!
 }

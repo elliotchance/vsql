@@ -95,7 +95,7 @@ fn new_interval_type(q IntervalQualifier) Type {
 		SQLType.is_interval_day_time
 	}
 
-	return Type{typ, int(q.start) * 1000 + int(q.end) * 100 + q.leading_precision, i16(q.fractional_precision), false, false}
+	return Type{typ, int(q.start) * 1000 + int(q.end) * 100 + q.leading_precision, i16(q.fractional_precision), false, false, 0}
 }
 
 // interval_qualifier is the qualifier of an interval type, see

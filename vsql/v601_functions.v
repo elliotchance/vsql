@@ -87,7 +87,7 @@ fn (conn &Connection) vsql_functions() []VsqlFunction {
 			// The return type is NULL (see functions_view_row).
 			functions << VsqlFunction{'${doc.name}_1', false, Func{
 				name:        doc.name
-				return_type: Type{SQLType.is_integer, 0, 0, false, false}
+				return_type: Type{SQLType.is_integer, 0, 0, false, false, 0}
 			}, doc}
 		}
 	}

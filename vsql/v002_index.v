@@ -145,7 +145,7 @@ fn (i Index) entry_prefix(t Table, row Row, n int) ![]u8 {
 			part.write_u8(0)
 		} else {
 			part.write_u8(1)
-			write_key_value(mut part, value, t.column(column.name)!.typ.typ)
+			write_key_value(mut part, value, t.column(column.name)!.typ)
 		}
 		for b in part.bytes() {
 			key << if column.desc { ~b } else { b }
@@ -164,7 +164,7 @@ fn (i Index) entry_row_id(t Table, key []u8) ![]u8 {
 		is_null := key[pos] ^ flip == 0
 		pos++
 		if !is_null {
-			pos += key_value_length(key[pos..], t.column(column.name)!.typ.typ, flip)
+			pos += key_value_length(key[pos..], t.column(column.name)!.typ, flip)
 		}
 	}
 
@@ -174,8 +174,8 @@ fn (i Index) entry_row_id(t Table, key []u8) ![]u8 {
 // key_value_length is the number of bytes at the start of key that
 // write_key_value wrote for a value of type typ. key_value_length first does
 // an xor of each byte of key with flip (see Index.entry_key).
-fn key_value_length(key []u8, typ SQLType, flip u8) int {
-	return match typ {
+fn key_value_length(key []u8, typ Type, flip u8) int {
+	return match typ.typ {
 		.is_boolean {
 			1
 		}
@@ -200,6 +200,10 @@ fn key_value_length(key []u8, typ SQLType, flip u8) int {
 			key_json_length(key, flip)
 		}
 		.is_character, .is_varchar, .is_clob {
+			if typ.collation & collation_no_pad != 0 {
+				return key_binary_length(key, flip)
+			}
+
 			// A byte comes after each space. The byte is 1 only at the end (see
 			// write_key_string).
 			mut n := 0

@@ -6,9 +6,9 @@
 6.1                      implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
 6.1/SR/1                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
 6.1/SR/2                 impl-defined vsql/std_2_6_1_data_type.v tests/std_2_6_1_character_large_object.sql the national character set is UTF8, so each national character string type is the character string type
-6.1/SR/3                 impl-defined vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql the only collation is the character set collation of UTF8 (no F690)
-6.1/SR/3.a               n/a          - - collations (F690)
-6.1/SR/3.b               impl-defined vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql the only collation is the character set collation of UTF8 (no F690)
+6.1/SR/3                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_10_7_collate_clause.sql
+6.1/SR/3.a               implemented  vsql/std_2_6_1_data_type.v tests/std_2_10_7_collate_clause.sql only in a column, ALTER COLUMN SET DATA TYPE or CAST for a collation that is not in INFORMATION_SCHEMA
+6.1/SR/3.b               implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
 6.1/SR/4                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_11_3_create_table.sql
 6.1/SR/5                 implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
 6.1/SR/6                 n/a          - - a BINARY VARYING must have a length (T081)
@@ -114,7 +114,7 @@
 6.1/GR/12.a              implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql there are no LOBs (T041)
 6.1/GR/12.b              implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
 6.1/GR/12.c              implemented  vsql/std_2_6_1_data_type.v tests/std_11_5_21_columns.sql
-6.1/GR/12.d              n/a          - - collations (F690)
+6.1/GR/12.d              implemented  vsql/std_2_6_1_data_type.v tests/std_2_10_7_collate_clause.sql
 6.1/GR/13                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
 6.1/GR/13.a              implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
 6.1/GR/13.b              implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_data_types.sql
@@ -312,9 +312,9 @@
 6.6/SR/15                n/a          - - periods (T180, T181)
 6.6/SR/16                n/a          - - SQL parameters (T321)
 6.6/SR/17                implemented  vsql/std_2_6_6_identifier_chain.v tests/std_2_6_6_column_qualifier.sql
-6.6/SR/18                n/a          - - collation derivation (F690)
-6.6/SR/18.a              n/a          - - collation derivation (F690)
-6.6/SR/18.b              n/a          - - collation derivation (F690)
+6.6/SR/18                partial      vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql a column of a derived table keeps an explicit collation
+6.6/SR/18.a              implemented  vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql
+6.6/SR/18.b              definition   - -
 6.6/GR/1                 definition   - -
 6.6/GR/2                 implemented  vsql/std_2_6_6_identifier_chain.v tests/std_2_6_6_column_qualifier.sql
 6.6/GR/3                 n/a          - - periods (T180, T181)
@@ -548,7 +548,7 @@
 6.13                     implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/SR/1                container    - -
 6.13/SR/1.a              n/a          - - domains (F251)
-6.13/SR/1.b              implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql there's no COLLATE (F690)
+6.13/SR/1.b              implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_10_7_collate_clause.sql a COLLATE is also allowed (V303-02)
 6.13/SR/2                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/SR/3                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/SR/4                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_9_52_datetime_templates.sql
@@ -564,7 +564,7 @@
 6.13/SR/8                implemented  vsql/interval.v,vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast_interval.sql
 6.13/SR/9                implemented  vsql/interval.v,vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast_interval.sql
 6.13/SR/10               impl-defined vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql there are no character sets other than UTF8
-6.13/SR/11               impl-defined vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql the only collation is the character set collation of UTF8 (no F690)
+6.13/SR/11               implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_10_7_collate_clause.sql
 6.13/SR/12               n/a          - - user-defined types (S023)
 6.13/SR/12.a             n/a          - - user-defined types (S023)
 6.13/SR/12.b             n/a          - - user-defined types (S023)
@@ -1307,7 +1307,7 @@
 6.32/SR/3.b.ii           implemented  vsql/std_2_6_32_string_value_expression.v tests/std_2_6_32_concatenation.sql
 6.32/SR/3.b.iii          implemented  vsql/std_2_6_32_string_value_expression.v tests/std_2_6_32_concatenation.sql
 6.32/SR/4                implemented  vsql/std_2_6_32_string_value_expression.v tests/std_2_6_32_concatenation.sql
-6.32/SR/4.a              n/a          - - COLLATE (F690)
+6.32/SR/4.a              implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
 6.32/SR/4.b              implemented  vsql/std_2_6_32_string_value_expression.v tests/std_2_6_32_concatenation.sql
 6.32/SR/5                implemented  vsql/std_2_6_32_string_value_expression.v tests/std_2_6_32_binary_concatenation.sql
 6.32/SR/6                container    - -

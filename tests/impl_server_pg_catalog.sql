@@ -160,8 +160,8 @@ SELECT a.attnum, a.attname, a.atttypid, a.attlen, a.atttypmod, a.attnotnull, a.a
 VALUES (format_type(CAST(NULL AS INTEGER), -1), format_type(23, CAST(NULL AS INTEGER)), format_type(0, -1));
 -- COL1: NULL COL2: integer COL3: ???
 
--- # The only user, tablespace, encoding, collation, index access method and
--- # languages.
+-- # The only user, tablespace and encoding, the collations, the index access
+-- # method and the languages.
 /* postgresql */
 SELECT oid, rolname, rolsuper, rolcanlogin FROM pg_roles;
 SELECT oid, spcname, spcowner FROM pg_tablespace;
@@ -173,6 +173,9 @@ SELECT oid, lanname, lanpltrusted FROM pg_language;
 -- OID: 1663 SPCNAME: pg_default SPCOWNER: 10
 -- CONTOENCODING: 6 COL2: UTF8
 -- OID: 100 COLLNAME: default
+-- OID: 12100 COLLNAME: UCS_BASIC
+-- OID: 12101 COLLNAME: UCS_BASIC_NO_PAD
+-- OID: 12102 COLLNAME: UCS_BASIC_CI
 -- OID: 403 AMNAME: btree
 -- OID: 12 LANNAME: internal LANPLTRUSTED: FALSE
 -- OID: 13 LANNAME: c LANPLTRUSTED: FALSE
@@ -198,3 +201,22 @@ SELECT name, setting, reset_val FROM pg_settings;
 /* postgresql */
 SELECT n.nspname, d.description FROM pg_namespace n LEFT JOIN pg_description d ON d.objoid = n.oid AND d.objsubid = 0 AND d.classoid = CAST('pg_namespace' AS VARCHAR(255)) WHERE n.nspname = 'PUBLIC';
 -- NSPNAME: PUBLIC DESCRIPTION: NULL
+
+-- # pg_collation has the default collation, and each collation (by schema and
+-- # name). A column of a character string has its collation.
+/* postgresql */
+CREATE COLLATION ci FOR utf8 FROM ucs_basic_ci;
+CREATE TABLE t (a VARCHAR(10), b VARCHAR(10) COLLATE public.ci, c INT, d VARCHAR(10) COLLATE ucs_basic);
+SELECT oid, collname, collnamespace, collprovider, collencoding FROM pg_collation;
+SELECT a.attname, a.attcollation FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relname = 'T';
+-- msg: CREATE COLLATION 1
+-- msg: CREATE TABLE 1
+-- OID: 100 COLLNAME: default COLLNAMESPACE: 11 COLLPROVIDER: d COLLENCODING: -1
+-- OID: 12100 COLLNAME: UCS_BASIC COLLNAMESPACE: 16384 COLLPROVIDER: c COLLENCODING: 6
+-- OID: 12101 COLLNAME: UCS_BASIC_NO_PAD COLLNAMESPACE: 16384 COLLPROVIDER: c COLLENCODING: 6
+-- OID: 12102 COLLNAME: UCS_BASIC_CI COLLNAMESPACE: 16384 COLLPROVIDER: c COLLENCODING: 6
+-- OID: 12103 COLLNAME: CI COLLNAMESPACE: 16385 COLLPROVIDER: c COLLENCODING: 6
+-- ATTNAME: A ATTCOLLATION: 100
+-- ATTNAME: B ATTCOLLATION: 12103
+-- ATTNAME: C ATTCOLLATION: 0
+-- ATTNAME: D ATTCOLLATION: 12100

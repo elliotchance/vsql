@@ -26,8 +26,8 @@ module vsql
 
 fn register_unit_funcs(mut conn Connection) ! {
 	// vsql casts each number to a DOUBLE PRECISION.
-	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false, 0}
+	varchar := Type{SQLType.is_varchar, 0, 0, false, false, 0}
 	conn.register_func(Func{'CONVERT_UNIT', [double_precision, varchar, varchar], false, func_convert_unit, double_precision, false, true, [
 		vsql_convert_unit,
 	], ['X', 'FROM_UNIT', 'TO_UNIT'], false})!

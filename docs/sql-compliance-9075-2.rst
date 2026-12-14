@@ -917,8 +917,17 @@ Optional Features
    * - ❌ **F673**
      - **Reads SQL-data routine invocations in CHECK constraints**
 
-   * - ❌ **F690**
+   * - ⭕ **F690**
      - **Collation support**
+
+       ``COLLATE``, ``CREATE COLLATION`` and ``DROP COLLATION`` are
+       supported, with the collations ``UCS_BASIC``, ``UCS_BASIC_NO_PAD`` and
+       ``UCS_BASIC_CI`` (see :ref:`text:Collations`). These are not done yet:
+       a ``COLLATE`` in ``GROUP BY``, two different explicit collations in a
+       ``CASE`` or ``UNION`` are only an error when the result is compared, a
+       column of a derived table keeps an explicit collation, and
+       ``DROP COLLATION`` does not find a collation in a ``DEFAULT`` or a
+       generated column.
 
    * - ❌ **F692**
      - **Enhanced collation support**

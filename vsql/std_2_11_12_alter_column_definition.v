@@ -184,7 +184,7 @@ fn (mut p Parser) alter_column_action() !AlterColumnAction {
 				// ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>
 				p.pos += 2
 				p.expect(token_type)!
-				typ := p.data_type()!
+				typ := p.collated_data_type(true)!
 				p.flag('F382')
 				return AlterColumnAction(AlterColumnDataTypeClause{typ})
 			}

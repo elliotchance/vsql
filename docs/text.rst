@@ -137,8 +137,8 @@ error ``22001``, but a ``CAST`` to a shorter type only truncates it (with a
 ``01004`` warning). The conversions between text and the other types are in
 :doc:`type-conversion`.
 
-Comparisons are case-sensitive and compare the Unicode code points of the
-characters. When two strings are compared with ``=`` (or ``<``, and so on), the
+By default, comparisons are case-sensitive and compare the Unicode code points
+of the characters (see `Collations`_). When two strings are compared with ``=`` (or ``<``, and so on), the
 shorter one is padded with spaces, so ``'a' = 'a  '`` is ``TRUE``. ``LIKE``,
 ``STARTS_WITH`` and ``ENDS_WITH`` don't pad, so the spaces at the end (and the
 padding of a ``CHARACTER(n)``) count: ``ENDS_WITH(CAST('ab' AS CHARACTER(5)),
@@ -156,6 +156,84 @@ See :doc:`functions-string` for the string functions, such as ``UPPER`` and
 ``SUBSTRING``, and ``||`` to concatenate strings. There are also
 :doc:`functions-encoding`, :doc:`functions-fuzzy-matching` and
 :doc:`functions-quoting-and-escaping`.
+
+Collations
+----------
+
+A collation is how strings are compared and ordered. It is used by ``=``,
+``<`` (and the other comparisons), ``LIKE``, ``IN``, ``ORDER BY``,
+``GROUP BY``, ``DISTINCT``, ``UNION`` (and the other set operations), ``MIN``,
+``MAX``, a ``PRIMARY KEY``, ``UNIQUE`` and an index. There are three
+collations, in ``INFORMATION_SCHEMA``:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Collation
+    - Description
+
+  * - ``UCS_BASIC``
+    - The order of the Unicode code points, with ``PAD SPACE``: a shorter
+      string is padded with spaces, so ``'a' = 'a '``. This is the default.
+      The name is from the SQL standard.
+
+  * - ``UCS_BASIC_NO_PAD``
+    - The same, but with ``NO PAD``: spaces at the end are characters, so
+      ``'a' < 'a '``.
+
+  * - ``UCS_BASIC_CI``
+    - Case-insensitive, with ``PAD SPACE``. Each character is compared after
+      the simple case folding of Unicode 16.0 (``CaseFolding.txt``), so
+      ``'ÄB' = 'äb'``. Characters with the same folding are in the order of
+      the code points of the folding.
+
+A column can have a collation, after its data type. So can a ``CAST``, which
+is a vsql extension (``V303-02``, see :doc:`sql-flagging`). A ``COLLATE``
+after an expression chooses the collation of a comparison:
+
+.. code-block:: sql
+
+  CREATE TABLE t (x VARCHAR(10) COLLATE ucs_basic_ci);
+  INSERT INTO t (x) VALUES ('a'), ('B'), ('A');
+  SELECT x FROM t WHERE x = 'a';
+  SELECT x FROM t WHERE x COLLATE ucs_basic = 'a';
+  VALUES CAST('a' AS VARCHAR(5) COLLATE ucs_basic_ci) = 'A';
+  -- msg: CREATE TABLE 1
+  -- msg: INSERT 3
+  -- X: a
+  -- X: A
+  -- X: a
+  -- COL1: TRUE
+
+A collation name without a schema is in ``INFORMATION_SCHEMA``. A collation
+that doesn't exist is an error ``42704``. :doc:`create-collation` makes a new
+collation in a schema, which a column or a ``CAST`` (or a ``COLLATE`` after an
+expression) uses with its schema, such as ``COLLATE public.ci``. A
+``COLLATE`` of a value that isn't a string is an error ``42804``.
+
+The collation of a comparison is chosen like this (see the SQL standard,
+9.15, "Collation determination"):
+
+1. A ``COLLATE`` after an expression (an explicit collation). Two different
+   explicit collations are an error ``42601``.
+2. The collation of a column, or of a ``CAST`` (an implicit collation). The
+   result of a function (such as ``UPPER``) or of ``||`` has the collation of
+   its string. Two different implicit collations, such as two columns, are an
+   error ``42601``. A ``CASE`` (or ``UNION``) of two different implicit
+   collations has no collation, and comparing it is an error ``42601`` unless
+   a ``COLLATE`` chooses one.
+3. Otherwise, the default collation, ``UCS_BASIC``.
+
+Each key of a ``PRIMARY KEY``, ``UNIQUE`` constraint or index has the
+collation of its column, so ``'a'`` and ``'A'`` are duplicates for
+``UCS_BASIC_CI``. The row keeps the value as it was inserted. A comparison
+with a different collation (such as a ``COLLATE``) can't use the key, so it
+reads all of the rows (see :doc:`explain`).
+
+A ``COLLATE`` on an expression is not stored in the database file, but the
+collation of a column is. The first collation of a database file (made by
+:doc:`create-collation`) raises its Write Version to 9 (see
+:doc:`file-format`).
 
 Notes
 -----

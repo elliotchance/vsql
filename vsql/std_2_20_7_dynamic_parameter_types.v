@@ -28,14 +28,14 @@ module vsql
 // untyped_parameter_type is the type of a dynamic parameter until vsql knows
 // its type. An expression that cannot give it a type leaves it untyped. Thus,
 // this is never its type.
-const untyped_parameter_type = Type{.is_varchar, 0, 0, false, false}
+const untyped_parameter_type = Type{.is_varchar, 0, 0, false, false, 0}
 
 // position_parameter_type is the type of a dynamic parameter that is the start
 // position or string length of a SUBSTRING or OVERLAY. It is the largest exact
 // numeric with scale 0.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.vi and 5.a.viii.2
-const position_parameter_type = Type{.is_numeric, max_numeric_precision, 0, false, false}
+const position_parameter_type = Type{.is_numeric, max_numeric_precision, 0, false, false, 0}
 
 // describe_parameters returns the data type that the statement gives to each
 // dynamic parameter (by its name, such as "?1"):
@@ -337,7 +337,7 @@ fn (mut c Compiler) set_type(mut r BoundExpr, typ Type) {
 // set_parameter_type gives the dynamic parameter (named name) the type typ,
 // without NOT NULL, and returns that type.
 fn (mut c Compiler) set_parameter_type(name string, typ Type) Type {
-	t := Type{typ.typ, typ.size, typ.scale, false, false}
+	t := Type{typ.typ, typ.size, typ.scale, false, false, 0}
 	c.conn.parameter_types[name] = t
 	return t
 }
@@ -398,7 +398,7 @@ fn (mut c Compiler) set_types(mut results []BoundExpr, derive fn (Type) Type) {
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xii
 fn (mut c Compiler) with_boolean_type(r BoundExpr) BoundExpr {
-	return c.with_type(r, Type{.is_boolean, 0, 0, false, false})
+	return c.with_type(r, Type{.is_boolean, 0, 0, false, false, 0})
 }
 
 // with_pair_types is set_types for two operands, such as the sides of a
@@ -491,7 +491,7 @@ fn (mut c Compiler) with_similar_substring_types(value BoundExpr, pattern BoundE
 
 	typ := character_type(untyped_parameter_type)
 
-	return c.with_type(value, typ), c.with_type(pattern, typ), c.with_type(escape, Type{.is_character, 1, 0, false, false})
+	return c.with_type(value, typ), c.with_type(pattern, typ), c.with_type(escape, Type{.is_character, 1, 0, false, false, 0})
 }
 
 // argument_types returns the type of each argument of a function, after it
@@ -526,7 +526,7 @@ fn (mut c Compiler) argument_types(function_name string, args []BoundExpr) []Typ
 		'LEFT', 'RIGHT' {
 			if args.len == 2 {
 				types[0] = c.parameter_type(&args[0], character_type(untyped_parameter_type))
-				types[1] = c.parameter_type(&args[1], Type{.is_bigint, 0, 0, false, false})
+				types[1] = c.parameter_type(&args[1], Type{.is_bigint, 0, 0, false, false, 0})
 			}
 		}
 		// LEVENSHTEIN (V404-26) also has a CHARACTER LARGE OBJECT form. For a
@@ -537,7 +537,7 @@ fn (mut c Compiler) argument_types(function_name string, args []BoundExpr) []Typ
 				types[i] = c.parameter_type(&args[i], if i < 2 {
 					character_type(untyped_parameter_type)
 				} else {
-					Type{.is_bigint, 0, 0, false, false}
+					Type{.is_bigint, 0, 0, false, false, 0}
 				})
 			}
 		}
@@ -598,7 +598,7 @@ fn same_type(typ Type) Type {
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5
 fn character_type(typ Type) Type {
 	if typ.typ.is_string() {
-		return Type{.is_varchar, max_character_length, 0, false, false}
+		return Type{.is_varchar, max_character_length, 0, false, false, 0}
 	}
 
 	return typ

@@ -74,14 +74,14 @@
 6.15/DE/1                n/a          - - subqueries in check constraints (F671)
 6.15/DE/2                n/a          - - subqueries in check constraints (F671)
 # 6.16, COLLATIONS base table
-6.16                     n/a          - - collations (F690)
-6.16/DE/1                n/a          - - collations (F690)
-6.16/DE/2                n/a          - - collations (F690)
-6.16/DE/3                n/a          - - collations (F690)
+6.16                     implemented  vsql/std_11_5_15_collations.v tests/std_2_11_43_collation_definition.sql the COLLATIONS view, not a base table
+6.16/DE/1                implemented  vsql/std_11_5_15_collations.v tests/std_2_11_43_collation_definition.sql
+6.16/DE/2                implemented  vsql/std_11_5_15_collations.v tests/std_2_11_43_collation_definition.sql
+6.16/DE/3                n/a          - - COLLATIONS (5.15) does not have it, and the only repertoire is UCS
 # 6.17, COLLATION_CHARACTER_SET_APPLICABILITY base table
-6.17                     n/a          - - collations (F690)
-6.17/DE/1                n/a          - - collations (F690)
-6.17/DE/2                n/a          - - collations (F690)
+6.17                     implemented  vsql/std_11_5_15_collations.v tests/std_2_11_43_collation_definition.sql the COLLATION_CHARACTER_SET_APPLICABILITY view, not a base table
+6.17/DE/1                implemented  vsql/std_11_5_15_collations.v tests/std_2_11_43_collation_definition.sql
+6.17/DE/2                implemented  vsql/std_11_5_15_collations.v tests/std_2_11_43_collation_definition.sql
 # 6.18, COLUMN_COLUMN_USAGE base table
 6.18                     implemented  vsql/std_11_5_17_column_column_usage.v tests/std_11_5_17_column_column_usage.sql
 6.18/DE/1                implemented  vsql/std_11_5_17_column_column_usage.v tests/std_11_5_17_column_column_usage.sql
@@ -129,7 +129,7 @@
 6.21/DE/4.b              implemented  vsql/std_11_5_information_schema.v tests/std_2_6_1_data_types.sql
 6.21/DE/4.c              n/a          - - reference types (S041)
 6.21/DE/4.d              implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql
-6.21/DE/5                implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql UTF8 in the INFORMATION_SCHEMA, with no collation (F690)
+6.21/DE/5                implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql,tests/std_2_10_7_collate_clause.sql UTF8 in INFORMATION_SCHEMA, and the collation of the type
 6.21/DE/6                implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql the precision of SMALLINT, INTEGER and BIGINT is in bits
 6.21/DE/7                n/a          - - user-defined and reference types (S023, S041)
 6.21/DE/8                implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql always NULL, there are no interval types

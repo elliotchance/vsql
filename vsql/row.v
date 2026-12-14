@@ -650,30 +650,30 @@ fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, ti
 					iv.int_value = buf.read_i64()
 				}
 				.is_date {
-					typ := Type{.is_date, col.typ.size, col.typ.scale, col.not_null, false}
+					typ := Type{.is_date, col.typ.size, col.typ.scale, col.not_null, false, 0}
 					iv.time_value = box_time(new_time_from_bytes(typ, buf.read_u8s(8)))
 				}
 				.is_time_with_time_zone {
-					typ := Type{.is_time_with_time_zone, col.typ.size, col.typ.scale, col.not_null, false}
+					typ := Type{.is_time_with_time_zone, col.typ.size, col.typ.scale, col.not_null, false, 0}
 					iv.time_value = box_time(new_time_from_bytes(typ, buf.read_u8s(10)))
 				}
 				.is_time_without_time_zone {
 					typ :=
-						Type{.is_time_without_time_zone, col.typ.size, col.typ.scale, col.not_null, false}
+						Type{.is_time_without_time_zone, col.typ.size, col.typ.scale, col.not_null, false, 0}
 					iv.time_value = box_time(new_time_from_bytes(typ, buf.read_u8s(8)))
 				}
 				.is_timestamp_with_time_zone {
 					typ :=
-						Type{.is_timestamp_with_time_zone, col.typ.size, col.typ.scale, col.not_null, false}
+						Type{.is_timestamp_with_time_zone, col.typ.size, col.typ.scale, col.not_null, false, 0}
 					iv.time_value = box_time(new_time_from_bytes(typ, buf.read_u8s(10)))
 				}
 				.is_timestamp_without_time_zone {
 					typ :=
-						Type{.is_timestamp_without_time_zone, col.typ.size, col.typ.scale, col.not_null, false}
+						Type{.is_timestamp_without_time_zone, col.typ.size, col.typ.scale, col.not_null, false, 0}
 					iv.time_value = box_time(new_time_from_bytes(typ, buf.read_u8s(8)))
 				}
 				.is_numeric, .is_decimal {
-					typ := Type{col.typ.typ, col.typ.size, col.typ.scale, col.not_null, false}
+					typ := Type{col.typ.typ, col.typ.size, col.typ.scale, col.not_null, false, 0}
 					len := buf.read_i16()
 					iv.numeric_value = box_numeric(new_numeric_from_bytes(typ, buf.read_u8s(len)))
 				}
@@ -951,10 +951,23 @@ fn write_key_json(mut buf Bytes, node []u8) {
 	}
 }
 
+// write_key_collated writes a character string in a key, as its collation
+// compares it. A case-insensitive collation writes the folded string (see
+// fold_case). A NO PAD collation writes it like a binary string, so trailing
+// spaces are different values.
+fn write_key_collated(mut buf Bytes, value string, collation Collation) {
+	folded := if collation & collation_case_insensitive != 0 { fold_case(value) } else { value }
+	if collation & collation_no_pad != 0 {
+		write_key_binary(mut buf, folded)
+	} else {
+		write_key_string(mut buf, folded)
+	}
+}
+
 // write_key_value writes one value of a PRIMARY KEY column of type typ. See
 // "Primary Key" in the "File Format" docs.
-fn write_key_value(mut buf Bytes, value Value, typ SQLType) {
-	match typ {
+fn write_key_value(mut buf Bytes, value Value, typ Type) {
+	match typ.typ {
 		.is_boolean {
 			buf.write_u8(u8(value.bool_value()))
 		}
@@ -977,7 +990,7 @@ fn write_key_value(mut buf Bytes, value Value, typ SQLType) {
 			write_key_numeric(mut buf, value.numeric_value())
 		}
 		.is_character, .is_varchar, .is_clob {
-			write_key_string(mut buf, value.string_value())
+			write_key_collated(mut buf, value.string_value(), typ.collation)
 		}
 		.is_binary, .is_varbinary, .is_blob {
 			write_key_binary(mut buf, value.string_value())
@@ -1011,7 +1024,7 @@ fn (mut r Row) object_key(t Table) ![]u8 {
 		mut pk := new_empty_bytes()
 
 		for col_name in t.key_columns() {
-			write_key_value(mut pk, r.data.value(col_name), t.column(col_name)!.typ.typ)
+			write_key_value(mut pk, r.data.value(col_name), t.column(col_name)!.typ)
 		}
 
 		r.id = pk.bytes()

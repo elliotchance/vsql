@@ -242,7 +242,7 @@ fn arithmetic_supertype(t1 Type, t2 Type) !Type {
 	}
 
 	if (t1.typ in approximate_types) != (t2.typ in approximate_types) {
-		return Type{.is_double_precision, 0, 0, false, false}
+		return Type{.is_double_precision, 0, 0, false, false, 0}
 	}
 
 	return most_specific_type(t1, t2)
@@ -339,7 +339,7 @@ fn decfloat_supertype(t1 Type, t2 Type) ?Type {
 		return none
 	}
 
-	return Type{.is_decfloat, decfloat_precision([t1, t2]), 0, false, false}
+	return Type{.is_decfloat, decfloat_precision([t1, t2]), 0, false, false, 0}
 }
 
 // decfloat_precision is the largest precision of the DECFLOATs in types. A

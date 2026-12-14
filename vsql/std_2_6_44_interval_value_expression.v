@@ -170,7 +170,7 @@ fn implied_difference_type(a Type, b Type) (Type, string) {
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.x and 5.a.xi
 fn datetime_parameter_type(op string, other Type, is_x bool) Type {
 	if op in ['*', '/'] {
-		return Type{.is_numeric, max_numeric_precision, 0, false, false}
+		return Type{.is_numeric, max_numeric_precision, 0, false, false, 0}
 	}
 
 	if op == '-' && is_x {
@@ -217,7 +217,7 @@ fn datetime_plus_interval_type(datetime Type, interval Type) ?Type {
 	}
 
 	if datetime.typ == .is_date {
-		return Type{.is_date, 0, 0, false, false}
+		return Type{.is_date, 0, 0, false, false, 0}
 	}
 
 	precision := if q.end == .second && q.fractional_precision > datetime.size {
@@ -226,7 +226,7 @@ fn datetime_plus_interval_type(datetime Type, interval Type) ?Type {
 		datetime.size
 	}
 
-	return Type{datetime.typ, precision, 0, false, false}
+	return Type{datetime.typ, precision, 0, false, false, 0}
 }
 
 // combine_interval_types is the interval type with every field of a and b, the

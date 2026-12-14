@@ -12,9 +12,9 @@ import math.big
 // See parse_size_unit for the text of each unit.
 
 fn register_size_funcs(mut conn Connection) ! {
-	numeric := Type{SQLType.is_numeric, 0, 0, false, false}
-	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+	numeric := Type{SQLType.is_numeric, 0, 0, false, false, 0}
+	bigint := Type{SQLType.is_bigint, 0, 0, false, false, 0}
+	varchar := Type{SQLType.is_varchar, 0, 0, false, false, 0}
 
 	// vsql casts each exact number to a NUMERIC (see best_function). Thus,
 	// there is only one function for each number of arguments, and NUMERIC is

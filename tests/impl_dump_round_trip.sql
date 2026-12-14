@@ -812,3 +812,30 @@ SELECT * FROM t;
 -- ID: 1 X: 10 Y: 11
 -- ID: 2 X: 20 Y: 22
 -- ID: 3 X: 30 Y: 33
+
+-- # A collation comes before the tables that use it, and a key of a column
+-- # with a collation is the same after the restore.
+CREATE COLLATION ci FOR utf8 FROM ucs_basic_ci NO PAD;
+CREATE COLLATION basic FOR utf8 FROM ucs_basic;
+CREATE TABLE t (x VARCHAR(10) COLLATE public.ci PRIMARY KEY, y CHAR(3) COLLATE ucs_basic_ci);
+INSERT INTO t (x, y) VALUES ('a', 'b');
+/* out */
+/* in */
+SELECT * FROM t WHERE x = 'A' AND y = 'B';
+INSERT INTO t (x) VALUES ('A');
+INSERT INTO t (x) VALUES ('A ');
+-- msg: CREATE COLLATION 1
+-- msg: CREATE COLLATION 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- #out CREATE COLLATION "PUBLIC"."BASIC" FOR "UTF8" FROM "INFORMATION_SCHEMA"."UCS_BASIC" PAD SPACE;
+-- #out CREATE COLLATION "PUBLIC"."CI" FOR "UTF8" FROM "INFORMATION_SCHEMA"."UCS_BASIC_CI" NO PAD;
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "X" CHARACTER VARYING(10) COLLATE "PUBLIC"."CI" NOT NULL,
+-- #out   "Y" CHARACTER(3) COLLATE "INFORMATION_SCHEMA"."UCS_BASIC_CI",
+-- #out   PRIMARY KEY ("X")
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("X", "Y") VALUES ('a', 'b  ');
+-- X: a Y: b
+-- error 23505: violates unique constraint: PRIMARY KEY on ":memory:".PUBLIC.T
+-- msg: INSERT 1

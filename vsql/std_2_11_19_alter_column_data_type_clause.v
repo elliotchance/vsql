@@ -24,7 +24,7 @@ struct AlterColumnDataTypeClause {
 // A FOREIGN KEY, a PRIMARY KEY, a UNIQUE and an index can use it.
 //
 // All types are predefined types. A character string keeps its character set
-// and collation, because vsql has only UTF8 and its default collation.
+// (vsql has only UTF8) and its collation.
 //
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 6, 9, 10, 12.a, 13 and 14
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, General Rules, 1
@@ -60,10 +60,22 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)} from ${column.typ} to ${c.data_type}')
 	}
 
+	// A character string keeps its collation. A different collation is an
+	// error.
+	//
+	// ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 12.a.ii and 15.a.v
+	mut data_type := conn.catalog_for(table.name).storage.resolve_type(c.data_type)!
+	if data_type.collation.is_default() {
+		data_type.collation = column.typ.collation
+	}
+	if !data_type.collation.same_collation(column.typ.collation) {
+		return sqlstate_42601('cannot change the collation of column ${requote_identifier(name)} from ${column.typ.collation} to ${data_type.collation}')
+	}
+
 	new_column := Column{
 		...column
 		typ: Type{
-			...c.data_type
+			...data_type
 			not_null: column.typ.not_null
 		}
 	}

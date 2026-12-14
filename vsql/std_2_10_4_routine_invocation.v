@@ -189,10 +189,15 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		name := if e.distinct { '${func_name} DISTINCT' } else { func_name }
 		key := aggregate_key(name, args, filter, e.pstr(c.params))
 
-		typ := if func_name in binary_set_functions {
+		mut typ := if func_name in binary_set_functions {
 			binary_set_function_type(func_name, arg_types)
 		} else {
 			set_function_type(func_name, arg_types[0])
+		}
+		// A character string, such as MAX of a column, has the collation of
+		// the argument.
+		if typ.typ.is_string() && arg_types[0].typ.is_string() {
+			typ.collation = arg_types[0].collation
 		}
 		return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate, key)!
 	}
@@ -227,11 +232,11 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	is_text := func_name in ['SPLIT_PART', 'CHR', 'REVERSE', 'MAKE_INTERVAL', 'TRANSLATE', 'LEFT',
 		'RIGHT', 'SOUNDEX']
 	mut return_type := if is_fold || func_name == 'REVERSE' {
-		Type{arg_types[0].typ, arg_types[0].size, 0, false, false}
+		Type{arg_types[0].typ, arg_types[0].size, 0, false, false, 0}
 	} else if func_name in ['SPLIT_PART', 'TRANSLATE'] {
-		Type{.is_varchar, arg_types[0].size, 0, false, false}
+		Type{.is_varchar, arg_types[0].size, 0, false, false, 0}
 	} else if func_name in ['LEFT', 'RIGHT'] {
-		Type{found_func.return_type.typ, arg_types[0].size, 0, false, false}
+		Type{found_func.return_type.typ, arg_types[0].size, 0, false, false, 0}
 	} else if func_name == 'RANDOM' && arg_types.len == 2 {
 		random_range_type(arg_types[0], arg_types[1])
 	} else {
@@ -261,7 +266,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	if func_name == 'RANDOM_BINARY' && compiled_args[0].constant {
 		n := compiled_args[0].eval(mut c.conn, Row{}, c.params)!
 		if !n.is_null && n.int_value() >= 0 && n.int_value() <= max_binary_length {
-			return_type = Type{.is_varbinary, int(n.int_value()), 0, false, false}
+			return_type = Type{.is_varbinary, int(n.int_value()), 0, false, false, 0}
 		}
 	}
 	is_exact := func_name in ['ABS', 'MOD', 'FLOOR', 'CEIL', 'CEILING', 'ROUND', 'TRUNC', 'SIGN']
@@ -276,7 +281,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		''
 	}
 
-	return BoundExpr{
+	return operand_collation(BoundExpr{
 		...bound_expr(op, return_type, compiled_args, RoutineData{
 			func:        &Func{ ...found_func }
 			func_name:   func_name
@@ -289,7 +294,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		}, eval_routine)
 		// UPPER and LOWER can add a warning. fold adds it again for each row.
 		constant: found_func.is_deterministic && compiled_args.all(it.constant)
-	}.fold(mut c)
+	}.fold(mut c))!
 }
 
 // RoutineData is a call of the function func (see RoutineInvocation.compile).

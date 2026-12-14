@@ -42,7 +42,7 @@ fn (e GreatestOrLeastFunction) compile(mut c Compiler) !BoundExpr {
 	mut compiled := compile_all(e.exprs, mut c)!
 	c.set_types(mut compiled, same_type)
 
-	mut typ := Type{compiled[0].typ.typ, compiled[0].typ.size, compiled[0].typ.scale, false, false}
+	mut typ := Type{compiled[0].typ.typ, compiled[0].typ.size, compiled[0].typ.scale, false, false, 0}
 	mut contains_agg := false
 	for i, a in compiled {
 		check_ordering_operand(mut c.conn, a.typ, 'argument ${i + 1} of ${name}')!

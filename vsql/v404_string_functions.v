@@ -16,12 +16,12 @@ import strings
 fn register_string_funcs(mut conn Connection) ! {
 	register_concat_funcs(mut conn)!
 
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
-	integer := Type{SQLType.is_integer, 0, 0, false, false}
-	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
-	varbinary := Type{SQLType.is_varbinary, 0, 0, false, false}
-	blob := Type{SQLType.is_blob, 0, 0, false, false}
-	clob := Type{SQLType.is_clob, 0, 0, false, false}
+	varchar := Type{SQLType.is_varchar, 0, 0, false, false, 0}
+	integer := Type{SQLType.is_integer, 0, 0, false, false, 0}
+	bigint := Type{SQLType.is_bigint, 0, 0, false, false, 0}
+	varbinary := Type{SQLType.is_varbinary, 0, 0, false, false, 0}
+	blob := Type{SQLType.is_blob, 0, 0, false, false, 0}
+	clob := Type{SQLType.is_clob, 0, 0, false, false, 0}
 
 	// The result of REPLACE can be longer than each of its arguments. Thus, it
 	// is a CHARACTER VARYING without a maximum length, not the type of the
@@ -37,7 +37,7 @@ fn register_string_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'INITCAP', [varchar], false, func_initcap, varchar, false, true, [
 		vsql_initcap,
 	], [], false})!
-	conn.register_func(Func{'CHR', [bigint], false, func_chr, Type{SQLType.is_varchar, 1, 0, false, false}, false, true, [
+	conn.register_func(Func{'CHR', [bigint], false, func_chr, Type{SQLType.is_varchar, 1, 0, false, false, 0}, false, true, [
 		vsql_chr,
 	], [], false})!
 	conn.register_func(Func{'UNICODE', [varchar], false, func_unicode, integer, false, true, [
@@ -89,7 +89,7 @@ fn register_string_funcs(mut conn Connection) ! {
 	}
 	// STARTS_WITH and ENDS_WITH (V404-12 and V404-13) compare character strings
 	// or binary strings (see func_starts_with), like POSITION.
-	boolean := Type{SQLType.is_boolean, 0, 0, false, false}
+	boolean := Type{SQLType.is_boolean, 0, 0, false, false, 0}
 	for name, f in {
 		'STARTS_WITH': func_starts_with
 		'ENDS_WITH':   func_ends_with
@@ -118,12 +118,12 @@ fn register_string_funcs(mut conn Connection) ! {
 						// valid.
 						.is_interval_year_month { make_interval_year_month }
 						.is_interval_day_time { make_interval_day_time }
-						else { Type{typ.value, 0, 0, false, false} }
+						else { Type{typ.value, 0, 0, false, false, 0} }
 					},
 				]
 				func:                 func_quote
 				return_type:          if typ.value in [.is_clob, .is_blob] {
-					Type{.is_clob, 0, 0, false, false}
+					Type{.is_clob, 0, 0, false, false, 0}
 				} else {
 					varchar
 				}
@@ -161,7 +161,7 @@ fn register_string_funcs(mut conn Connection) ! {
 		conn.register_func(Func{'LEVENSHTEIN', [t, t, bigint], false, func_levenshtein, integer, false, true, [
 			vsql_levenshtein,
 		], [], false})!
-		conn.register_func(Func{'SOUNDEX', [t], false, func_soundex, Type{SQLType.is_varchar, 4, 0, false, false}, false, true, [
+		conn.register_func(Func{'SOUNDEX', [t], false, func_soundex, Type{SQLType.is_varchar, 4, 0, false, false, 0}, false, true, [
 			vsql_soundex,
 		], [], false})!
 	}
@@ -186,7 +186,7 @@ fn func_quote(_ FunctionContext, args []Value) !Value {
 
 	// The type is a CHARACTER VARYING without a maximum length, like the
 	// declared type, also for NULL.
-	return new_varchar_value(s).with_type(Type{.is_varchar, 0, 0, false, false})
+	return new_varchar_value(s).with_type(Type{.is_varchar, 0, 0, false, false, 0})
 }
 
 // QUOTE_IDENT(CHARACTER VARYING) CHARACTER VARYING

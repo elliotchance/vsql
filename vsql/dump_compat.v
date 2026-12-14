@@ -57,11 +57,13 @@ fn (c DumpCompat) table_sql(name Identifier) string {
 
 // type_sql is the nearest type of the database. The table in docs/cli-out.rst
 // shows the types. A length in OCTETS (T062) becomes a length in characters,
-// because the other databases do not have OCTETS.
+// because the other databases do not have OCTETS. The output has no
+// collations, because the other databases have different collations.
 fn (c DumpCompat) type_sql(typ Type) string {
 	t := Type{
 		...typ
-		octets: false
+		octets:    false
+		collation: 0
 	}
 	return match c {
 		.sqlite3 {

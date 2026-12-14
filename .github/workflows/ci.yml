@@ -194,6 +194,10 @@ jobs:
           git init -q
           $GITHUB_WORKSPACE/.github/workflows/retry.sh git fetch -q --depth 1 https://github.com/elliotchance/vernacular "$VERNACULAR_COMMIT"
           git checkout -q FETCH_HEAD
+          # V master's vlib/toml doesn't compile since vlang/v#34180, and
+          # vernacular imports it. Until vlang/v#34210 fixes it, add the
+          # missing unsafe. The sed changes nothing once V has the fix.
+          sed -i 's|^\t\t\t&value\[value.len - 1\]$|\t\t\tunsafe { \&value[value.len - 1] }|' "$HOME/vlang/vlib/toml/parser/parser.v"
           v -o vernacular .
           cd "$GITHUB_WORKSPACE"
           make check-vernacular VERNACULAR="$RUNNER_TEMP/vernacular/vernacular"

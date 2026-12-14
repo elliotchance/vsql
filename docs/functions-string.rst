@@ -226,6 +226,89 @@ ENDS_WITH
   - Snowflake: ``ENDSWITH``, ClickHouse: ``endsWith``, Spark: ``endswith``.
   - MySQL, SQL Server, Oracle, SQLite and Db2: no equivalent.
 
+FORMAT
+^^^^^^
+
+.. code-block:: sql
+
+   FORMAT(template CHARACTER VARYING, variadic ...) CHARACTER VARYING
+
+Returns ``TEMPLATE`` with each specifier replaced by an argument, like
+``format()`` in PostgreSQL. The arguments can be of any type. Each specifier
+is:
+
+.. code-block:: text
+
+  % [ position $ ] [ - ] [ width | * | * position $ ] type
+
+The ``type`` is one of:
+
+- ``s``: the value as text, the same as vsql shows it. A datetime or interval
+  has no keyword (``2026-12-14``, not ``DATE '2026-12-14'``), a binary string
+  is its hexadecimal digits and a ``JSON`` is JSON text. ``NULL`` is an empty
+  string.
+- ``I``: the text of the value as a delimited identifier, like
+  ``QUOTE_IDENT``. ``NULL`` is a ``22004`` error (null value not allowed), and
+  an empty string is a ``22023`` error.
+- ``L``: the value as a literal, like ``QUOTE``, so ``'it''s'``, ``42`` or
+  ``DATE '2026-12-14'``. ``NULL`` is the word ``NULL``.
+
+``%%`` is one ``%``. Each specifier uses the next argument, which is the one
+after the last argument that was used. A ``position`` (from 1, followed by
+``$``) picks an argument instead, so ``%2$s %1$s`` swaps two arguments, and
+``%1$s %s`` uses the first and then the second. An argument that's never used
+isn't an error.
+
+The ``width`` is the least number of characters. Spaces are added on the left,
+or on the right with ``-``. A longer value isn't cut. ``*`` takes the width from
+the next argument, and ``*n$`` from argument ``n``. A negative width from an
+argument is on the right, and a ``NULL`` width is 0. The width argument must be
+an integer or a character string that's an integer.
+
+If ``TEMPLATE`` is ``NULL``, the result is ``NULL``. These are ``22023``
+errors (invalid parameter value): too few arguments, a type that isn't ``s``,
+``I`` or ``L``, a template that ends in a specifier, position 0, and ``*n``
+without a ``$``. A number in a specifier that's more than 2147483647 is a
+``22003`` error. A result (or width) that's longer than the maximum length of
+a ``CHARACTER VARYING`` is a ``22001`` error.
+
+The result is a ``CHARACTER VARYING``. ``TEMPLATE`` must be a character string.
+
+``FORMAT`` is a vsql extension flagged by ``V404-28`` (see
+:doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES FORMAT('Hello %s, you have %s messages', 'Bob', 3);
+  -- COL1: Hello Bob, you have 3 messages
+
+  VALUES FORMAT('SELECT * FROM %I WHERE x = %L', 'my table', 'it''s');
+  -- COL1: SELECT * FROM "my table" WHERE x = 'it''s'
+
+  VALUES FORMAT('%2$s, %1$s', 'Ada', 'Lovelace');
+  -- COL1: Lovelace, Ada
+
+  VALUES FORMAT('[%5s] [%-5s] [%*s]', 'ab', 'ab', 4, 'c');
+  -- COL1: [   ab] [ab   ] [   c]
+
+  VALUES FORMAT('%s%%', 50);
+  -- COL1: 50%
+
+**Compatibility**
+
+- **SQL standard:** not standard.
+- **Other databases:**
+
+  - PostgreSQL: ``format``, which always uses text for ``%L`` (``'42'``), and
+    quotes an identifier for ``%I`` only when it needs quotes.
+  - SQLite: ``format`` and ``printf`` are C's ``printf``, with ``%d``, ``%f``
+    and ``%q`` instead.
+  - SQL Server: ``FORMATMESSAGE`` is like C's ``printf``.
+  - MySQL: ``FORMAT`` is a different function, for a number with a locale.
+  - Oracle and Db2: no equivalent.
+
 INITCAP
 ^^^^^^^
 

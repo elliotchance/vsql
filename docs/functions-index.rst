@@ -245,6 +245,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`FLOOR <functions-rounding:FLOOR>`
      - Round down to an integer
      - Rounding
+   * - :ref:`FORMAT <functions-string:FORMAT>`
+     - Build a string from a template
+     - String
    * - :ref:`FORMAT_SIZE <functions-utility:FORMAT_SIZE>`
      - Format a number of bytes as a size
      - Utility

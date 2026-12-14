@@ -348,7 +348,7 @@ VALUES CONCAT_WS(',', 'abcde', 'xy');
 
 -- # format
 -- # format('Hello %s!', 'World')
-VALUES 'Hello ' || 'World' || '!';
+VALUES FORMAT('Hello %s!', 'World');
 -- COL1: Hello World!
 
 -- # initcap

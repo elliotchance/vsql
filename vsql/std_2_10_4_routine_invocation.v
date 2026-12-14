@@ -85,6 +85,10 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	if is_concat_function(e.function_name) && schema_name in ['', vsql_schema_name] {
 		return compile_concat(mut c, e)
 	}
+	// FORMAT (V404-28) is also variadic, and its arguments can be of any type.
+	if e.function_name == 'FORMAT' && schema_name in ['', vsql_schema_name] {
+		return compile_format(mut c, e)
+	}
 	// ERROR (V414-01) raises an error only when vsql evaluates it, and it gets
 	// its type from its position. Thus, it also has its own compile.
 	if e.function_name == 'ERROR' && schema_name in ['', vsql_schema_name] {
@@ -433,7 +437,7 @@ struct Func {
 	// function. called_on_null_input is false for most built-in functions. It
 	// is true for:
 	//
-	// - QUOTE, CONCAT, CONCAT_WS, ERROR and the PostgreSQL functions.
+	// - QUOTE, CONCAT, CONCAT_WS, FORMAT, ERROR and the PostgreSQL functions.
 	// - The functions that create_function registers. For RETURNS NULL ON NULL
 	//   INPUT, create_function gives a function that returns NULL itself.
 	//

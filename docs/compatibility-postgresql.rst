@@ -1022,12 +1022,12 @@ Builds a string from a template, putting each argument in place of a %s, %I or %
 .. code-block:: sql
 
   -- format(formatstr text [, formatarg "any" [, ...]]) → text
-  VALUES /*text before %s*/ || /*formatarg*/ || /*text after %s*/;
+  VALUES FORMAT(/*formatstr*/, /*formatarg*/, ...);
   -- format('Hello %s!', 'World')
-  VALUES 'Hello ' || 'World' || '!';
+  VALUES FORMAT('Hello %s!', 'World');
   -- COL1: Hello World!
 
-``%I`` and ``%L`` quote the argument as a name or a literal, see quote_ident and quote_literal. Widths and argument positions have no equivalent.
+``%s``, ``%%``, positions and widths are the same. ``%I`` always adds the quotes, like ``QUOTE_IDENT`` (see quote_ident). ``%L`` is a literal of the type of the value, like ``QUOTE``, so ``format('%L', 42)`` is ``42``, not ``'42'``. A ``VARIADIC`` array of arguments has no equivalent.
 
 initcap
 ^^^^^^^

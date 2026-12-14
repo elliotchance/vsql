@@ -382,7 +382,8 @@ struct CaseWhenOperand {
 // - The rows of an IN list.
 // - The row type of a subquery (as fields that vsql never evaluates).
 //
-// A <null predicate part 2> has no such parts.
+// A <null predicate part 2> (or <normalized predicate part 2>) has no such
+// parts.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xviii.1
 fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]BoundExpr {
@@ -422,7 +423,8 @@ fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]BoundExpr {
 		MatchPredicate {
 			[subquery_row_type(mut c, predicate.subquery)!]
 		}
-		NullPredicate, ExistsPredicate, UniquePredicate, JsonExistsPredicate, JsonPredicate {
+		NullPredicate, ExistsPredicate, UniquePredicate, JsonExistsPredicate, JsonPredicate,
+		NormalizedPredicate {
 			[][]BoundExpr{}
 		}
 	}

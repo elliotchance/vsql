@@ -14,6 +14,7 @@ type Predicate = BetweenPredicate
 	| JsonExistsPredicate
 	| JsonPredicate
 	| MatchPredicate
+	| NormalizedPredicate
 	| NullPredicate
 	| OverlapsPredicate
 	| QuantifiedComparisonPredicate
@@ -29,7 +30,7 @@ fn (e Predicate) pstr_unfolded(params map[string]Value) string {
 		ComparisonPredicate, BetweenPredicate, InPredicate, CharacterLikePredicate,
 		SimilarPredicate, NullPredicate, QuantifiedComparisonPredicate, ExistsPredicate,
 		UniquePredicate, DistinctPredicate, OverlapsPredicate, MatchPredicate, JsonExistsPredicate,
-		JsonPredicate {
+		JsonPredicate, NormalizedPredicate {
 			e.pstr(params)
 		}
 	}
@@ -59,7 +60,7 @@ fn (e Predicate) compile_unfolded(mut c Compiler) !BoundExpr {
 		}
 		InPredicate, CharacterLikePredicate, SimilarPredicate, NullPredicate,
 		QuantifiedComparisonPredicate, ExistsPredicate, UniquePredicate, DistinctPredicate,
-		OverlapsPredicate, MatchPredicate, JsonExistsPredicate, JsonPredicate {
+		OverlapsPredicate, MatchPredicate, JsonExistsPredicate, JsonPredicate, NormalizedPredicate {
 			return e.compile(mut c)!
 		}
 	}
@@ -79,6 +80,9 @@ fn (mut p Parser) predicate_part_2(left RowValueConstructorPredicand, check_left
 			if p.peek_at(1) == token_distinct
 				|| (p.peek_at(1) == token_not && p.peek_at(2) == token_distinct) {
 				return Predicate(p.distinct_predicate_part_2(left)!)
+			}
+			if p.at_normalized_predicate() {
+				return Predicate(p.normalized_predicate_part_2(left)!)
 			}
 			return Predicate(p.null_predicate_part_2(left)!)
 		}

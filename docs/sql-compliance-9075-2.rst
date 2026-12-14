@@ -806,8 +806,11 @@ Optional Features
    * - ✅ **F393**
      - **Unicode escapes in literals**
 
-   * - ❌ **F394**
+   * - ⭕ **F394**
      - **Optional normal form specification**
+
+       ``IS NFC NORMALIZED`` and ``IS NFD NORMALIZED`` (see :doc:`text`). Not
+       yet ``NFKC``, ``NFKD`` or ``NORMALIZE``.
 
    * - ✅ **F401**
      - **Extended joined table**
@@ -1271,15 +1274,21 @@ Optional Features
    * - ✅ **T056**
      - **Multi-character TRIM function**
 
-   * - ❌ **T061**
+   * - ⭕ **T061**
      - **UCS support**
+
+       ``IS [ NOT ] [ NFC | NFD ] NORMALIZED`` (see :doc:`text`). These are
+       not done yet: ``NORMALIZE``, ``IS NFKC NORMALIZED`` and
+       ``IS NFKD NORMALIZED``. T061 also implies F690 (⭕), and needs a default
+       collation named ``UNICODE`` (25.2), but the default collation of vsql is
+       ``UCS_BASIC``.
 
    * - ⭕ **T062**
      - **Character length units**
 
        Character length units are supported, but SQL:2023 (Table 42) says that
-       T062 implies T061 (UCS support, #1182), which implies F690. So T062
-       can't be claimed until T061 is.
+       T062 implies T061 (UCS support), which implies F690. Both are ⭕, so
+       T062 can't be claimed until they are done.
 
    * - ✅ **T071**
      - **BIGINT data type**

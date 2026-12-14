@@ -291,7 +291,7 @@
 11.4/SR/11               implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/12               container    - -
 11.4/SR/12.a             n/a          - - domains (F251)
-11.4/SR/12.b             n/a          - - collations (F690)
+11.4/SR/12.b             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_column_collation.sql
 11.4/SR/13               implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/13.a             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/13.b             n/a          - - domains (F251)
@@ -347,7 +347,7 @@
 11.4/GR/6.c              n/a          - - domains (F251)
 11.4/GR/6.d              n/a          - - domains (F251)
 11.4/GR/6.e              n/a          - - domains (F251)
-11.4/CR/1                n/a          - - collations (F692)
+11.4/CR/1                implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_column_collation.sql
 11.4/CR/2                implemented  vsql/std_2_11_4_column_definition.v tests/std_1_9_6_flagging.sql
 11.4/CR/3                implemented  vsql/std_2_11_4_column_definition.v tests/std_1_9_6_flagging.sql
 11.4/CR/4                n/a          - - system-versioned tables (T180)

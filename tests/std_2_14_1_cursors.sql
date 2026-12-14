@@ -314,6 +314,33 @@ SELECT * FROM t;
 -- X: 1 Y: 3
 -- X: 2 Y: 20
 
+-- # A multiple column assignment sets each column, so FOR UPDATE OF must list
+-- # each one (14.13, Syntax Rules, 14).
+/* extensions V108-01 V109-01 V110-01 V113-01 */
+START TRANSACTION;
+DECLARE c CURSOR FOR SELECT * FROM t FOR UPDATE OF x;
+DECLARE d CURSOR FOR SELECT * FROM t FOR UPDATE OF x, y;
+OPEN c;
+OPEN d;
+FETCH c;
+UPDATE t SET (x, y) = (3, 30) WHERE CURRENT OF c;
+FETCH d;
+UPDATE t SET (x, y) = (4, 40) WHERE CURRENT OF d;
+SELECT * FROM t ORDER BY x;
+ROLLBACK;
+-- msg: START TRANSACTION
+-- msg: DECLARE CURSOR
+-- msg: DECLARE CURSOR
+-- msg: OPEN
+-- msg: OPEN
+-- X: 1 Y: 10
+-- error 42601: syntax error: column Y is not updatable by cursor C
+-- X: 1 Y: 10
+-- msg: UPDATE 1
+-- X: 2 Y: 20
+-- X: 4 Y: 40
+-- msg: ROLLBACK
+
 -- # A positioned UPDATE of a row that another statement deleted is an error,
 -- # rather than the warning of the standard (15.6, General Rules, 9) (#797).
 /* extensions V108-01 V109-01 V110-01 V113-01 */

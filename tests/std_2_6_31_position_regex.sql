@@ -81,7 +81,7 @@ VALUES POSITION_REGEX('a)' IN 'abc');
 -- error 2201S: invalid XQuery regular expression: unexpected ")"
 
 VALUES POSITION_REGEX('a' FLAG 'mg' IN 'abc');
--- error 2201T: invalid XQuery option flag: invalid XQuery option flag "g"
+-- error 2201T: invalid XQuery option flag: "g"
 
 -- # The occurrence and the group are exact numerics with scale 0 (Syntax
 -- # Rules, 4.c).

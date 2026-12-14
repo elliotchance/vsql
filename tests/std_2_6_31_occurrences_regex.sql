@@ -94,7 +94,7 @@ VALUES OCCURRENCES_REGEX('(a' IN 'abc');
 -- error 2201S: invalid XQuery regular expression: expected ")"
 
 VALUES OCCURRENCES_REGEX('a' FLAG 'g' IN 'abc');
--- error 2201T: invalid XQuery option flag: invalid XQuery option flag "g"
+-- error 2201T: invalid XQuery option flag: "g"
 
 VALUES OCCURRENCES_REGEX('a{2,1}' FLAG 'g' IN 'abc');
 -- error 2201S: invalid XQuery regular expression: 2 is more than 1 in a quantifier

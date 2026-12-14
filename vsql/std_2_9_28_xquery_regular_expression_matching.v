@@ -52,12 +52,13 @@ struct XqueryFlags {
 
 // parse_xquery_flags returns the flags of the string, or an error if the
 // string is not an XQuery option flag. Each character must be "s", "m", "i",
-// "x" or "q". A character can be in the string more than one time. The caller
-// decides the SQLSTATE of the error.
+// "x" or "q". A character can be in the string more than one time. The error
+// message is only the wrong character, in quotes. The caller adds the start of
+// the message and decides the SQLSTATE of the error.
 fn parse_xquery_flags(flags string) !XqueryFlags {
 	for c in flags.runes() {
 		if c !in [`s`, `m`, `i`, `x`, `q`] {
-			return error('invalid XQuery option flag "${c}"')
+			return error('"${c}"')
 		}
 	}
 

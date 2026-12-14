@@ -15,6 +15,9 @@ struct PageIterator {
 	// B-tree. Then the iterator reads the pages with peek_page, so the pager
 	// can still change them without a copy (see Pager).
 	peek bool
+	// reverse is true when the iterator returns the objects from max to min
+	// (see prev).
+	reverse bool
 mut:
 	btree Btree
 	// leaf is the leaf page that the iterator reads now, and leaf_end is where
@@ -44,6 +47,12 @@ mut:
 	// stops the iterator. A V iterator cannot return an error, so the caller
 	// must examine err after the loop.
 	err ?IError
+	// offsets are the offsets of the objects of the leaf, when reverse is true.
+	// The objects of a page do not have the same length. Thus, to go back, the
+	// iterator must know where each object starts. For a reverse iterator, the
+	// position of the leaf in depth_iterator is the number of offsets that it
+	// did not return.
+	offsets []int
 }
 
 // parent returns the objects of the page at depth in path, which is not a
@@ -79,6 +88,9 @@ fn (mut iter PageIterator) next() ?PageObject {
 	// The B-tree has no pages.
 	if iter.btree.pager.total_pages() == 0 {
 		return none
+	}
+	if iter.reverse {
+		return iter.prev()
 	}
 
 	// The first call finds the leaf page that has min.
@@ -163,9 +175,100 @@ fn (mut iter PageIterator) next() ?PageObject {
 		return none
 	}
 
+	return iter.found(o)
+}
+
+// found is the object that the iterator returns. A large object is in blob
+// objects, so the iterator reads them.
+fn (mut iter PageIterator) found(o PageObject) ?PageObject {
 	if o.is_blob_ref {
 		return iter.btree.read_blob(o) or { return iter.fail(err) }
 	}
 
 	return o
+}
+
+// prev is next for a reverse iterator. It returns the objects in the reverse
+// order of their keys, from max to min. The versions of a key are next to
+// each other, so they are also in the reverse order. The caller examines
+// each version, the same as for next.
+fn (mut iter PageIterator) prev() ?PageObject {
+	// The first call finds the leaf page that has max. The leaves after it
+	// have only keys after max.
+	if iter.path.len == 0 {
+		iter.path, iter.depth_iterator = iter.btree.search_page(iter.max) or { return iter.fail(err) }
+		iter.pages_read += iter.path.len
+		iter.leaf = iter.read_page(iter.path[iter.path.len - 1]) or { return iter.fail(err) }
+		iter.depth_iterator << iter.leaf_offsets()
+	}
+
+	// Before the first object of the leaf, go up to the first parent that has
+	// a pointer before. Then go down to the last leaf of that pointer. A leaf
+	// can be empty, so this can occur more than one time.
+	for iter.depth_iterator[iter.depth_iterator.len - 1] == 0 {
+		for {
+			// The root has no parent. Then there is no leaf before this one.
+			index := iter.depth_iterator[iter.depth_iterator.len - 2] or { return none }
+			iter.path = iter.path[..iter.path.len - 1]
+			iter.depth_iterator = iter.depth_iterator[..iter.depth_iterator.len - 1]
+			if iter.parents.len > iter.path.len {
+				iter.parents = iter.parents[..iter.path.len]
+			}
+			iter.depth_iterator[iter.depth_iterator.len - 1] = index - 1
+
+			// parent reads the page, so that the loop below has it.
+			iter.parent(iter.path.len - 1) or { return iter.fail(err) }
+			if iter.depth_iterator[iter.depth_iterator.len - 1] >= 0 {
+				break
+			}
+		}
+
+		// Go down to the last leaf. A page in parents is not a leaf, so the
+		// iterator does not read it again.
+		for {
+			depth := iter.path.len - 1
+			if depth >= iter.parents.len {
+				page := iter.read_page(iter.path[depth]) or { return iter.fail(err) }
+				iter.pages_read++
+				if page.kind != kind_not_leaf {
+					iter.leaf = page
+					iter.depth_iterator[depth] = iter.leaf_offsets()
+					break
+				}
+				mut objects := []PageObject{}
+				page.objects_in_place(mut objects)
+				iter.parents << objects
+				iter.depth_iterator[depth] = objects.len - 1
+			}
+
+			mut buf := new_bytes(iter.parents[depth][iter.depth_iterator[depth]].value)
+			iter.path << buf.read_i32()
+			iter.depth_iterator << 0
+		}
+	}
+
+	position := iter.depth_iterator[iter.depth_iterator.len - 1] - 1
+	iter.depth_iterator[iter.depth_iterator.len - 1] = position
+	o := iter.leaf.object_in_place(iter.offsets[position])
+
+	// Stop at the first key that is before min.
+	if compare_bytes(o.key, iter.min) < 0 {
+		return none
+	}
+
+	return iter.found(o)
+}
+
+// leaf_offsets sets offsets to the offsets of the objects of the leaf that
+// are not after max, and returns how many there are.
+fn (mut iter PageIterator) leaf_offsets() int {
+	iter.offsets.clear()
+	end := int(iter.leaf.used) - page_header_size
+	mut offset := 0
+	for offset < end && iter.leaf.compare_key_at(offset, iter.max) <= 0 {
+		iter.offsets << offset
+		offset += iter.leaf.object_len(offset)
+	}
+
+	return iter.offsets.len
 }

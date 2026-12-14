@@ -831,7 +831,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				table = catalog.storage.table(table_name_id)
 				conn.flag_subquery_table(table_name)
 
-				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans, [], StepStats{}})
+				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans, [], StepStats{}, false})
 				mut covered := []bool{}
 				if filter {
 					if key := key_operation(body, table, table, params, mut conn) {
@@ -1098,7 +1098,7 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 		columns: columns
 	}
 
-	plan.operations << TableOperation{table_name, true, table, params, conn, plan.subplans, [], StepStats{}}
+	plan.operations << TableOperation{table_name, true, table, params, conn, plan.subplans, [], StepStats{}, false}
 
 	return table
 }
@@ -2090,7 +2090,7 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int, max_rows int) ![
 	mut start := time.sys_mono_now()
 	mut catalog := table.conn.catalog_for(table.table_name)
 	needed := if table.needed.len > 0 { table.needed } else { o.needed_columns(mut table, end)! }
-	mut scanner := catalog.storage.scan_rows(table.table_name, needed)!
+	mut scanner := catalog.storage.scan_rows(table.table_name, needed, table.reverse)!
 	defer {
 		scanner.finish()
 	}

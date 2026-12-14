@@ -47,16 +47,22 @@ them:
    the read of the table and the ``ORDER BY``.
 2. Each sort key is a column of the table, in the same position as in the key,
    and in the same direction as its column of the key. A ``PRIMARY KEY`` is
-   always ``ASC``.
+   always ``ASC``. If each sort key has the other direction instead, vsql reads
+   the key in reverse order. For example, ``ORDER BY id DESC`` for the
+   ``PRIMARY KEY``, or ``ORDER BY x, y DESC`` for an index on ``(x DESC, y)``.
+   ``EXPLAIN`` then has "in reverse order" on the step that reads the key.
 3. A column of the key that the ``WHERE`` clause compares with ``=`` (and that
    the range uses, see :doc:`query-optimizations-q2xx`) has the same value in
    each row. Thus, the sort keys can leave it out, or it can be a sort key in
    either direction.
 4. A ``NULL`` is first in an ``ASC`` key and last in a ``DESC`` key, the same
-   as an ``ORDER BY`` without ``NULLS FIRST`` or ``NULLS LAST``. A sort key with
-   the other order of ``NULL`` values needs a sort.
+   as an ``ORDER BY`` without ``NULLS FIRST`` or ``NULLS LAST``. In reverse
+   order, a ``NULL`` is at the other end, which is also the default for the
+   other direction. A sort key with the other order of ``NULL`` values (such
+   as ``DESC NULLS FIRST`` for an ``ASC`` key) needs a sort.
 5. Rows that are equal for each sort key are in the order of the other columns
-   of the key. That order is implementation-dependent, so it can be different
+   of the key (or the reverse order, when vsql reads the key in reverse
+   order). That order is implementation-dependent, so it can be different
    from the order of a sort.
 6. There's no ``SORT`` step. The code is on the step that reads the rows.
 7. When the code of a key is off, vsql doesn't use the order of that key. If
@@ -75,6 +81,10 @@ sort.
 
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t ORDER BY id');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: Q401-01
+   -- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: NULL
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t ORDER BY id DESC');
+   -- STEP: 1 DESCRIPTION: Read all of T in reverse order OPTIMIZATIONS: Q401-01
    -- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: NULL
 
 **Q401-02**: An ``ORDER BY`` uses the order of an index, without a sort.

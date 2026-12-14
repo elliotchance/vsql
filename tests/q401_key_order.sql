@@ -153,14 +153,24 @@ SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql
 -- STEP: 2 DESCRIPTION: Sort the rows of step 1 by X DESC OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 0
 
--- # A PRIMARY KEY is always ASC, so a DESC sort key needs a sort.
+-- # A PRIMARY KEY is always ASC, so a DESC sort key reads it in reverse order.
 SELECT id FROM t ORDER BY id DESC;
 SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
 -- ID: 3
 -- ID: 2
 -- ID: 1
+-- STEP: 1 DESCRIPTION: Read all of T in reverse order OPTIMIZATIONS: Q401-01 ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
+-- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 0
+
+-- # DESC NULLS FIRST is not the reverse order of an ASC key, so it needs a
+-- # sort.
+SELECT id FROM t ORDER BY id DESC NULLS FIRST;
+SELECT step, description, optimizations, actual_rows, actual_rows_read FROM vsql.last_explain;
+-- ID: 3
+-- ID: 2
+-- ID: 1
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by ID DESC OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 0
+-- STEP: 2 DESCRIPTION: Sort the rows of step 1 by ID DESC NULLS FIRST OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 0
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 0
 
 -- # A sort key that isn't first in the key needs a sort.

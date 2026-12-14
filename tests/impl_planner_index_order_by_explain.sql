@@ -9,9 +9,8 @@ EXPLAIN SELECT * FROM t ORDER BY id;
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t ORDER BY id DESC;
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by ID DESC
--- STEP: 3 DESCRIPTION: Calculate ID, X, Y from step 2
+-- STEP: 1 DESCRIPTION: Read all of T in reverse order
+-- STEP: 2 DESCRIPTION: Calculate ID, X, Y from step 1
 
 /* extensions V001-01 V002-01 */
 CREATE INDEX t_x ON t (x);
@@ -24,9 +23,8 @@ EXPLAIN SELECT * FROM t ORDER BY x;
 CREATE INDEX t_x ON t (x);
 EXPLAIN SELECT * FROM t ORDER BY x DESC;
 -- msg: CREATE INDEX 1
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by X DESC
--- STEP: 3 DESCRIPTION: Calculate ID, X, Y from step 2
+-- STEP: 1 DESCRIPTION: Read T by index T_X in reverse order
+-- STEP: 2 DESCRIPTION: Calculate ID, X, Y from step 1
 
 /* extensions V001-01 V002-01 */
 CREATE INDEX t_x ON t (x DESC);
@@ -35,9 +33,8 @@ EXPLAIN SELECT * FROM t ORDER BY x;
 -- msg: CREATE INDEX 1
 -- STEP: 1 DESCRIPTION: Read T by index T_X
 -- STEP: 2 DESCRIPTION: Calculate ID, X, Y from step 1
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by X ASC
--- STEP: 3 DESCRIPTION: Calculate ID, X, Y from step 2
+-- STEP: 1 DESCRIPTION: Read T by index T_X in reverse order
+-- STEP: 2 DESCRIPTION: Calculate ID, X, Y from step 1
 
 /* extensions V001-01 V002-01 */
 CREATE INDEX t_xy ON t (x, y);
@@ -72,9 +69,8 @@ EXPLAIN SELECT * FROM t ORDER BY x, y DESC;
 -- msg: CREATE INDEX 1
 -- STEP: 1 DESCRIPTION: Read T by index T_XY
 -- STEP: 2 DESCRIPTION: Calculate ID, X, Y from step 1
--- STEP: 1 DESCRIPTION: Read all of T
--- STEP: 2 DESCRIPTION: Sort the rows of step 1 by X ASC, Y DESC
--- STEP: 3 DESCRIPTION: Calculate ID, X, Y from step 2
+-- STEP: 1 DESCRIPTION: Read T by index T_XY in reverse order
+-- STEP: 2 DESCRIPTION: Calculate ID, X, Y from step 1
 
 /* extensions V001-01 V002-01 */
 CREATE INDEX t_xy ON t (x, y);
@@ -88,10 +84,9 @@ EXPLAIN SELECT * FROM t WHERE x = 'b' ORDER BY y DESC;
 -- STEP: 1 DESCRIPTION: Read T by index T_XY where X = 'b'
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 'b'
 -- STEP: 3 DESCRIPTION: Calculate ID, X, Y from step 2
--- STEP: 1 DESCRIPTION: Read T by index T_XY where X = 'b'
+-- STEP: 1 DESCRIPTION: Read T by index T_XY in reverse order where X = 'b'
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 'b'
--- STEP: 3 DESCRIPTION: Sort the rows of step 2 by Y DESC
--- STEP: 4 DESCRIPTION: Calculate ID, X, Y from step 3
+-- STEP: 3 DESCRIPTION: Calculate ID, X, Y from step 2
 
 /* extensions V001-01 V002-01 */
 CREATE INDEX t_xy ON t (x, y);

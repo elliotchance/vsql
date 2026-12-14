@@ -375,10 +375,11 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 					description: 'Use the rows of step ${from} as ${short_name(operation.table_name)}'
 				}
 			}
+			reverse := if operation.reverse { ' in reverse order' } else { '' }
 			return PlanStep{
 				operator:    'SCAN'
 				object_name: operation.table_name.str()
-				description: 'Read all of ${short_name(operation.table_name)}'
+				description: 'Read all of ${short_name(operation.table_name)}${reverse}'
 			}
 		}
 		VirtualTableOperation {
@@ -401,6 +402,9 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 				step.operator = 'INDEX_RANGE'
 				step.object_name = index.name.str()
 				step.description = 'Read ${short_name(operation.table.name)} by index ${short_name(index.name)}'
+			}
+			if operation.reverse {
+				step.description += ' in reverse order'
 			}
 			if range != '' {
 				step.description += ' where ${range}'

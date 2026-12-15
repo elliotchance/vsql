@@ -107,12 +107,12 @@
 10.6/SR/4                n/a          - - SQL-invoked routines (T321)
 10.6/CR/1                n/a          - - SQL-invoked routines (T321)
 # 10.7, <collateclause>
-10.7                     n/a          - - collations (F690)
-10.7/SR/1                n/a          - - collations (F690)
+10.7                     implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
+10.7/SR/1                implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
 10.7/AR/1                container    - -
-10.7/AR/1.a              n/a          - - collations (F690)
-10.7/AR/1.b              n/a          - - collations (F690)
-10.7/CR/1                n/a          - - collations (F690)
+10.7/AR/1.a              n/a          - - privileges (E081, #732)
+10.7/AR/1.b              n/a          - - privileges (E081, #732)
+10.7/CR/1                implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
 # 10.8, <constraint name definition> and <constraint characteristics>
 10.8                     implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_10_8_constraint_characteristics.sql
 10.8/SR/1                implemented  vsql/std_2_10_8_constraint_name_definition_and_constraint_characteristics.v tests/std_2_10_8_deferrable_constraints.sql

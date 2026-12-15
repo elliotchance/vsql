@@ -86,9 +86,9 @@ fn hash_comparable(a Type, b Type) bool {
 }
 
 // join_hash_value is the hash value of a value of a key. It is false for NULL,
-// which never matches. Numbers use their DOUBLE PRECISION value, and strings
-// ignore the case and trailing spaces, so that values that compare as equal
-// have the same hash value. It is an error when it cannot make the hash value
+// which never matches. Numbers use their DOUBLE PRECISION value. Strings
+// ignore the case (see fold_case) and trailing spaces, so values that are
+// equal with any collation have the same hash value. It is an error when it cannot make the hash value
 // (such as a NUMERIC too large for a DOUBLE PRECISION). The hash join then
 // compares each pair of rows.
 fn join_hash_value(v Value) !(string, bool) {
@@ -101,7 +101,7 @@ fn join_hash_value(v Value) !(string, bool) {
 		return if n == 0 { '0' } else { n.str() }, true
 	}
 	if v.typ.typ in [.is_character, .is_varchar] {
-		return v.string_value().trim_right(' ').to_upper(), true
+		return fold_case(v.string_value().trim_right(' ')), true
 	}
 	return v.str(), true
 }

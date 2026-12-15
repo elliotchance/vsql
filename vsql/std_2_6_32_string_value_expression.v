@@ -86,7 +86,7 @@ fn (e Concatenation) compile(mut c Compiler) !BoundExpr {
 		c.flag_concatenation(compiled.typ)
 	}
 
-	return compiled
+	return operand_collation(compiled)!
 }
 
 // flag_concatenation flags the features of a concatenation with the result

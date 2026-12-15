@@ -109,7 +109,7 @@ here.
    * - ✅ **F651**
      - **Catalog name qualifiers**
 
-   * - ❌ **F690**
+   * - ✅ **F690**
      - **Collation support**
 
    * - ❌ **F695**

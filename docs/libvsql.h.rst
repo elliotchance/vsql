@@ -1491,7 +1491,7 @@ The InfoType of :c:func:`SQLGetInfo`.
 
 .. c:macro:: SQL_COLLATING_SEQUENCE
 
-   ``10004``: ""
+   ``10004``: "UCS_BASIC"
 
 
 .. c:macro:: SQL_MAXIMUM_IDENTIFIER_LENGTH

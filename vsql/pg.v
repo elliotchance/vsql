@@ -743,8 +743,9 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 						new_boolean_value(column.default_value != none),
 						new_varchar_value(if column.identity != none { 'd' } else { '' }),
 						new_varchar_value(''), new_boolean_value(false), new_boolean_value(true),
-						new_integer_value(0), new_integer_value(0), new_null_value(.is_varchar),
-						new_null_value(.is_varchar), new_null_value(.is_varchar)])
+						new_integer_value(0), new_integer_value(pg_collation_of(c, column.typ)),
+						new_null_value(.is_varchar), new_null_value(.is_varchar),
+						new_null_value(.is_varchar)])
 				}
 			}
 			t.done()
@@ -833,7 +834,7 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 		'CREATE VIRTUAL TABLE pg_shdescription (objoid INTEGER, classoid VARCHAR(255), description VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                pg_empty_table
 		'CREATE VIRTUAL TABLE pg_depend (classid INTEGER, objid INTEGER, objsubid INTEGER, refclassid INTEGER, refobjid INTEGER, refobjsubid INTEGER, deptype VARCHAR(1))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       pg_empty_table
 		'CREATE VIRTUAL TABLE pg_enum (enumtypid INTEGER, enumlabel VARCHAR(255), enumsortorder DOUBLE PRECISION)':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               pg_empty_table
-		// The only encoding (UTF8), collation (the default), index access
+		// The only encoding (UTF8), the collations, the index access
 		// method (btree) and the built-in languages.
 		'CREATE VIRTUAL TABLE pg_conversion (oid INTEGER, conname VARCHAR(255), connamespace INTEGER, conowner INTEGER, conforencoding INTEGER, contoencoding INTEGER, conproc VARCHAR(255), condefault BOOLEAN)':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                fn (mut t VirtualTable) ! {
 			t.next_values([new_integer_value(12000), new_varchar_value('utf8'),
@@ -842,11 +843,22 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 				new_varchar_value('-'), new_boolean_value(true)])
 			t.done()
 		}
-		'CREATE VIRTUAL TABLE pg_collation (oid INTEGER, collname VARCHAR(255), collnamespace INTEGER, collowner INTEGER, collprovider VARCHAR(1), collencoding INTEGER, collcollate VARCHAR(255), collctype VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      fn (mut t VirtualTable) ! {
+		'CREATE VIRTUAL TABLE pg_collation (oid INTEGER, collname VARCHAR(255), collnamespace INTEGER, collowner INTEGER, collprovider VARCHAR(1), collencoding INTEGER, collcollate VARCHAR(255), collctype VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      fn [c] (mut t VirtualTable) ! {
 			t.next_values([new_integer_value(100), new_varchar_value('default'),
 				new_integer_value(pg_catalog_namespace_oid), new_integer_value(pg_user_oid),
 				new_varchar_value('d'), new_integer_value(-1), new_varchar_value(''),
 				new_varchar_value('')])
+			// Each collation of the catalog (see all_collations) is in the
+			// namespace of its schema.
+			namespaces, _ := pg_oids(c, mut t.conn)!
+			for i, collation in c.all_collations() {
+				t.next_values([new_integer_value(pg_collation_oid + i),
+					new_varchar_value(collation.name.entity_name),
+					new_integer_value(namespaces[collation.name.schema_name]),
+					new_integer_value(pg_user_oid), new_varchar_value('c'),
+					new_integer_value(pg_utf8_encoding), new_varchar_value('C'),
+					new_varchar_value('C')])
+			}
 			t.done()
 		}
 		'CREATE VIRTUAL TABLE pg_am (oid INTEGER, amname VARCHAR(255), amhandler VARCHAR(255), amtype VARCHAR(1))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               fn (mut t VirtualTable) ! {
@@ -1044,6 +1056,25 @@ const pg_table_features = {
 
 // pg_user_oid is the oid of the only user, see pg_get_userbyid.
 const pg_user_oid = 10
+
+// pg_collation_of is the oid of the collation (in pg_collation) of a column of
+// the type typ. It is 0 for a type that is not a character string, and 100
+// (the "default" collation) for the default collation.
+fn pg_collation_of(c &CatalogConnection, typ Type) int {
+	if !typ.typ.is_string() {
+		return 0
+	}
+	if typ.collation.is_default() {
+		return 100
+	}
+
+	numbers := c.all_collations().map(it.collation.number())
+	return pg_collation_oid + numbers.index(typ.collation.number())
+}
+
+// pg_collation_oid is the oid of the first collation of pg_collation. The
+// oids of the other collations come after it, in the order of all_collations.
+const pg_collation_oid = 12100
 
 // pg_oids returns the oids of the schemas (by name) and of the tables (by
 // storage_id) for the PostgreSQL system catalog. The oids start at 16384, like

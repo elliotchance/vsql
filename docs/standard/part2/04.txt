@@ -41,7 +41,7 @@
 # 4.3.5, Character encoding forms
 4.3.5                    partial      vsql/std_2_6_1_data_type.v tests/std_2_5_3_unicode.sql only UTF8
 # 4.3.6, Collations
-4.3.6                    partial      vsql/std_2_6_1_data_type.v tests/std_2_5_3_unicode.sql only the default collation
+4.3.6                    partial      vsql/std_2_6_1_data_type.v tests/std_2_5_3_unicode.sql,tests/std_2_10_7_collate_clause.sql only UCS_BASIC, UCS_BASIC_NO_PAD, UCS_BASIC_CI and copies of them
 # 4.3.7, Character sets
 4.3.7                    partial      vsql/std_2_6_1_data_type.v tests/std_2_5_3_unicode.sql UTF8, SQL_TEXT and SQL_IDENTIFIER are UCS; SQL_CHARACTER is only checked by a CAST and an introducer (#2375)
 # 4.3.8, Universal character sets

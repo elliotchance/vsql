@@ -282,12 +282,12 @@
 9.5/SR/3                 container    - -
 9.5/SR/3.a               implemented  vsql/std_2_9_5_result_of_data_type_combinations.v tests/std_2_9_5_values_combined_type.sql,tests/std_2_6_12_coalesce.sql
 9.5/SR/3.a.i             implemented  vsql/std_2_9_5_result_of_data_type_combinations.v tests/std_2_9_5_values_combined_type.sql,tests/std_2_6_12_coalesce.sql there are no character sets other than UTF8
-9.5/SR/3.a.ii            n/a          - - there are no collations other than the default (F690)
-9.5/SR/3.a.ii.1          n/a          - - there are no collations other than the default (F690)
-9.5/SR/3.a.ii.2          n/a          - - there are no collations other than the default (F690)
-9.5/SR/3.a.ii.2.A        n/a          - - there are no collations other than the default (F690)
-9.5/SR/3.a.ii.2.B        n/a          - - there are no collations other than the default (F690)
-9.5/SR/3.a.ii.3          n/a          - - there are no collations other than the default (F690)
+9.5/SR/3.a.ii            partial      vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql two different explicit collations are an error only when the result is compared
+9.5/SR/3.a.ii.1          partial      vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql two different explicit collations are an error only when the result is compared
+9.5/SR/3.a.ii.2          container    - -
+9.5/SR/3.a.ii.2.A        implemented  vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql
+9.5/SR/3.a.ii.2.B        implemented  vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql
+9.5/SR/3.a.ii.3          implemented  vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql
 9.5/SR/3.a.iii           container    - -
 9.5/SR/3.a.iii.1         implemented  vsql/std_2_9_5_result_of_data_type_combinations.v tests/std_2_9_5_values_combined_type.sql
 9.5/SR/3.a.iii.2         implemented  vsql/std_2_9_5_result_of_data_type_combinations.v tests/std_2_9_5_values_combined_type.sql,tests/std_2_6_12_coalesce.sql
@@ -480,7 +480,7 @@
 9.11/SR/2.l              definition   - -
 9.11/SR/2.m              definition   - -
 9.11/SR/3                n/a          - - user-defined types (S023)
-9.11/SR/4                impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_8_2_comparison_predicate.sql only the default collation
+9.11/SR/4                implemented  vsql/std_2_8_2_comparison_predicate.v tests/std_2_10_7_collate_clause.sql
 9.11/SR/5                n/a          - - multisets (S271)
 9.11/CR/1                n/a          - - structured types (S024)
 9.11/CR/2                implemented  vsql/compiler.v tests/std_2_8_2_lob_comparison.sql
@@ -515,7 +515,7 @@
 9.12/SR/2.k              definition   - -
 9.12/SR/2.l              definition   - -
 9.12/SR/3                implemented  vsql/std_2_9_12_grouping_operations.v,vsql/std_2_11_3_table_definition.v tests/std_2_9_12_grouping_operations.sql,tests/std_2_6_1_character_large_object.sql there are no arrays, multisets, user-defined types or window functions
-9.12/SR/4                impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_7_16_select_distinct.sql only the default collation
+9.12/SR/4                implemented  vsql/std_2_8_2_comparison_predicate.v tests/std_2_10_7_collate_clause.sql
 9.12/CR/1                n/a          - - structured types (S024)
 9.12/CR/2                implemented  vsql/std_2_9_12_grouping_operations.v,vsql/std_1_9_6_sql_flagger.v tests/std_2_9_12_json_grouping.sql
 # 9.13, Multiset element grouping operations
@@ -565,20 +565,20 @@
 9.14/SR/2.h              definition   - -
 9.14/SR/2.i              implemented  vsql/std_2_6_15_greatest_or_least_function.v tests/std_2_6_15_greatest_or_least.sql
 9.14/SR/3                implemented  vsql/std_2_9_12_grouping_operations.v,vsql/v002_index.v tests/std_2_9_14_ordering_operations.sql,tests/std_2_6_1_character_large_object.sql there are no arrays, multisets, reference types or user-defined types
-9.14/SR/4                impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_8_2_comparison_predicate.sql only the default collation
+9.14/SR/4                implemented  vsql/std_2_8_2_comparison_predicate.v tests/std_2_10_7_collate_clause.sql
 9.14/CR/1                n/a          - - structured types (S024)
 9.14/CR/2                implemented  vsql/std_2_9_12_grouping_operations.v tests/std_2_9_14_json_ordering.sql
 # 9.15, Collation determination
-9.15                     impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_8_2_comparison_predicate.sql only the default collation, which is PAD SPACE
+9.15                     implemented  vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql
 9.15/SR/1                definition   - -
-9.15/SR/2                impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_8_2_comparison_predicate.sql every character string has the default collation
-9.15/SR/3                impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_8_2_comparison_predicate.sql the character set is always UTF8
+9.15/SR/2                implemented  vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql every character string has a collation, UCS_BASIC by default
+9.15/SR/3                impl-defined vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql the character set is always UTF8
 9.15/SR/4                container    - -
-9.15/SR/4.a              impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_8_2_comparison_predicate.sql only the default collation
-9.15/SR/4.b              n/a          - - there is no COLLATE (F690)
+9.15/SR/4.a              implemented  vsql/std_2_11_8_referential_constraint_definition.v tests/std_2_10_7_collate_clause.sql
+9.15/SR/4.b              implemented  vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql
 9.15/SR/4.c              n/a          - - SQL-session collations (F693)
 9.15/SR/4.d              n/a          - - SQL-client module collations (F693)
-9.15/SR/4.e              impl-defined vsql/std_2_8_2_comparison_predicate.v tests/std_2_8_2_comparison_predicate.sql only the default collation
+9.15/SR/4.e              implemented  vsql/std_2_9_15_collation_determination.v tests/std_2_10_7_collate_clause.sql
 9.15/SR/5                definition   - -
 9.15/SR/6                definition   - -
 # 9.16, Potential sources of non-determinism

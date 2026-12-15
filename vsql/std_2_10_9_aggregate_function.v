@@ -353,7 +353,7 @@ fn distinct_values(mut conn Connection, values []Value, typ Type) ![]Value {
 	mut result := []Value{}
 	for value in non_null_values(values) {
 		mut key := new_empty_bytes()
-		write_key_value(mut key, cast(mut conn, '', value, typ)!, typ.typ)
+		write_key_value(mut key, cast(mut conn, '', value, typ)!, typ)
 		k := key.bytes().bytestr()
 		if k !in seen {
 			seen[k] = true
@@ -442,7 +442,7 @@ fn set_function_type(name string, t Type) Type {
 	// ANY and SOME are a BOOLEAN, like their argument (SR 7.e). AVG of an
 	// approximate numeric also has the type of its argument, because it needs
 	// only at least the same precision (SR 7.g.iv).
-	return Type{ typ: t.typ, size: t.size, scale: t.scale }
+	return Type{ typ: t.typ, size: t.size, scale: t.scale, collation: t.collation }
 }
 
 // eval_set_function returns the result of the general set function (such as
@@ -1525,7 +1525,7 @@ fn mode_function(conn &Connection, all_values []Value, typ Type) !(Value, bool) 
 	null_eliminated := values.len < all_values.len
 	if values.len == 0 {
 		return Value{
-			typ:     Type{ typ: typ.typ, size: typ.size, scale: typ.scale, octets: typ.octets }
+			typ:     Type{ typ: typ.typ, size: typ.size, scale: typ.scale, octets: typ.octets, collation: typ.collation }
 			is_null: true
 		}, null_eliminated
 	}

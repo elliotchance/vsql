@@ -2184,8 +2184,9 @@ Type
 
    .. vfield:: Type.collation Collation
 
-      collation is the collation of a character string type (see Collation).
-      It is 0 for the default collation of the character set.
+      collation is the collation of a character string type, and its collation
+      derivation (see Collation). It is 0 for the default collation of the
+      character set.
 
    .. vfield:: Type.character_set string
 
@@ -2196,6 +2197,13 @@ Type
    .. vfunc:: pub fn (t Type) str() string
 
       str is the SQL representation, such as ``TIME(3) WITHOUT TIME ZONE``.
+
+   .. vfunc:: pub fn (t Type) collation_name() (string, string)
+
+      :vfunc:`collation_name <Type.collation_name>` is the schema and the name of the collation of a character
+      string type, such as INFORMATION_SCHEMA and UCS_BASIC. A type without a
+      collation has the default collation of its character set, which is
+      UCS_BASIC.
 
    .. vfunc:: pub fn (t Type) uses_int() bool
 

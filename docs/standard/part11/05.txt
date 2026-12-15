@@ -55,13 +55,13 @@
 # 5.14, CHECK_CONSTRAINTS view
 5.14                     implemented  vsql/std_11_5_information_schema.v tests/std_11_5_14_check_constraints.sql every schema, since there are no schema owners (#732)
 # 5.15, COLLATIONS view
-5.15                     n/a          - - collations (F690)
-5.15/CR/1                n/a          - - collations (F690)
-5.15/CR/2                n/a          - - collations (F690)
+5.15                     implemented  vsql/std_11_5_15_collations.v tests/std_2_10_7_collate_clause.sql
+5.15/CR/1                implemented  vsql/std_11_5_15_collations.v tests/std_11_5_1_information_schema.sql
+5.15/CR/2                implemented  vsql/std_11_5_15_collations.v tests/std_11_5_1_information_schema.sql
 # 5.16, COLLATION_CHARACTER_SET_APPLICABILITY view
-5.16                     n/a          - - collations (F690)
-5.16/CR/1                n/a          - - collations (F690)
-5.16/CR/2                n/a          - - collations (F690)
+5.16                     implemented  vsql/std_11_5_15_collations.v tests/std_2_10_7_collate_clause.sql
+5.16/CR/1                implemented  vsql/std_11_5_15_collations.v tests/std_11_5_1_information_schema.sql
+5.16/CR/2                implemented  vsql/std_11_5_15_collations.v tests/std_11_5_1_information_schema.sql
 # 5.17, COLUMN_COLUMN_USAGE view
 5.17                     implemented  vsql/std_11_5_17_column_column_usage.v tests/std_11_5_17_column_column_usage.sql every table, since every schema is owned by _SYSTEM
 5.17/CR/1                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
@@ -311,7 +311,7 @@
 5.77/CR/18               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 5.77/CR/19               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 5.77/CR/20               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
-5.77/CR/21               n/a          - - COLLATIONS_S: collations (F690)
+5.77/CR/21               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_1_information_schema.sql
 5.77/CR/22               n/a          - - TRANSLATIONS_S: translations (F695)
 5.77/CR/23               n/a          - - TRANSLATIONS_S: translations (F695)
 5.77/CR/24               n/a          - - ATTRIBUTES_S: user-defined types (S023)

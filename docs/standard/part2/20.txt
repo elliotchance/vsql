@@ -456,7 +456,7 @@
 20.10/GR/7.d.i.1         implemented  vsql/std_2_20_7_prepare_statement.c libvsql/module/test_main.c
 20.10/GR/7.d.i.2         implemented  vsql/std_2_20_7_prepare_statement.c libvsql/module/test_main.c
 20.10/GR/7.d.i.3         implemented  vsql/std_2_20_7_prepare_statement.c libvsql/module/test_main.c
-20.10/GR/7.d.i.4         implemented  vsql/std_2_20_7_prepare_statement.c libvsql/module/test_main.c the zero-length string, since there are no collations (F690)
+20.10/GR/7.d.i.4         implemented  vsql/std_2_20_7_prepare_statement.c libvsql/module/test_main.c the collation of a character string from the IRD, otherwise the zero-length string
 20.10/GR/7.d.ii          implemented  vsql/std_2_20_7_prepare_statement.c libvsql/module/test_binary_main.c,libvsql/module/test_lob_main.c
 20.10/GR/7.d.iii         implemented  vsql/std_2_20_7_prepare_statement.c libvsql/module/test_main.c
 20.10/GR/7.d.iv          implemented  vsql/std_2_20_7_prepare_statement.c libvsql/module/test_main.c

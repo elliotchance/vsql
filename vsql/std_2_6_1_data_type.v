@@ -198,14 +198,28 @@ fn (mut p Parser) char_length_units() !string {
 	return units
 }
 
-// data_type is a <data type> (a <predefined type>), with an optional
-// <character set specification> after a character string type (F461). The type
-// has the character set (see Type.character_set). A <national character string
-// type> is not a <character string type>: it has only an optional <collate
-// clause> (6.1).
+// data_type is a <data type> (a <predefined type>). A character string type
+// can have a <character set specification> (F461), which the type has (see
+// Type.character_set), and a <collate clause>. The collation of a <collate
+// clause> is implicit (the type is not an explicit COLLATE of a value).
+//
+// ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 3
 fn (mut p Parser) data_type() !Type {
+	mut typ := p.predefined_type_and_character_set()!
+	if typ.typ.is_string() && p.peek() == token_collate {
+		typ.collation = p.collate_clause()!.implicit()
+	}
+
+	return typ
+}
+
+// predefined_type_and_character_set is a <predefined type>, with its
+// <character set specification> if it has one. It does not read a <collate
+// clause>. A <national character string type> is not a <character string
+// type>: it has only an optional <collate clause> (6.1).
+fn (mut p Parser) predefined_type_and_character_set() !Type {
 	start := p.pos
-	typ := p.data_type_body()!
+	typ := p.predefined_type()!
 	if p.tokens[start].token in [token_national, token_nchar, token_nclob]
 		|| typ.typ !in [.is_character, .is_varchar, .is_clob] {
 		return typ
@@ -221,7 +235,9 @@ fn (mut p Parser) data_type() !Type {
 	}
 }
 
-fn (mut p Parser) data_type_body() !Type {
+// predefined_type is a <predefined type>, without a <character set
+// specification> or a <collate clause>.
+fn (mut p Parser) predefined_type() !Type {
 	token := p.peek()
 	p.pos++
 	match token {

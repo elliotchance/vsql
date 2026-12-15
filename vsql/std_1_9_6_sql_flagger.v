@@ -203,6 +203,7 @@ import arrays
 //
 // V303: CAST.
 // - V303-01: x::type instead of CAST(x AS type).
+// - V303-02: a COLLATE in the data type of a CAST.
 //
 // V304: Dynamic parameters.
 // - V304-01: $1, $2 and the other numbered parameters instead of ?.
@@ -564,6 +565,7 @@ const vsql_asterisk_with_other_items = 'V204-01'
 const vsql_bang_equals = 'V301-01'
 const vsql_ilike = 'V302-01'
 const vsql_double_colon_cast = 'V303-01'
+const vsql_cast_collate = 'V303-02'
 const vsql_numbered_parameter = 'V304-01'
 const vsql_date_subtraction = 'V305-01'
 const vsql_time_subtraction = 'V305-02'
@@ -1684,6 +1686,8 @@ fn (mut conn Connection) flag_subquery_table(table_name Identifier) {
 //
 // ISO/IEC 9075-11:2006, 5.2, INFORMATION_SCHEMA_CATALOG_NAME base table, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.12, CHARACTER_SETS view, Conformance Rules, 1
+// ISO/IEC 9075-11:2006, 5.15, COLLATIONS view, Conformance Rules, 1 and 2
+// ISO/IEC 9075-11:2006, 5.16, COLLATION_CHARACTER_SET_APPLICABILITY view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.17, COLUMN_COLUMN_USAGE view, Conformance Rules, 1, 2 and 3
 // ISO/IEC 9075-11:2006, 5.21, COLUMNS view, Conformance Rules, 1, 2, 3 and 4
 // ISO/IEC 9075-11:2006, 5.22, CONSTRAINT_COLUMN_USAGE view, Conformance Rules, 1 and 2
@@ -1702,47 +1706,50 @@ fn (mut conn Connection) flag_subquery_table(table_name Identifier) {
 // ISO/IEC 9075-11:2006, 5.73, VIEW_COLUMN_USAGE view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.74, VIEW_ROUTINE_USAGE view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.75, VIEW_TABLE_USAGE view, Conformance Rules, 1
-// ISO/IEC 9075-11:2006, 5.77, Short name views, Conformance Rules, 7, 8, 9, 18, 19, 20, 33, 34, 37, 38, 39, 40, 42 and 50
+// ISO/IEC 9075-11:2006, 5.77, Short name views, Conformance Rules, 7, 8, 9, 18, 19, 20, 21, 33, 34, 37, 38, 39, 40, 42 and 50
 const information_schema_features = {
-	'CHARACTER_SETS':                  ['F391']
-	'COL_COL_USAGE':                   ['F341', 'T175']
-	'COLUMN_COLUMN_USAGE':             ['F341', 'F391', 'T175']
-	'COLUMNS':                         ['F391']
-	'COLUMNS.IS_GENERATED':            ['T175']
-	'COLUMNS.GENERATION_EXPRESSION':   ['T175']
-	'COLUMNS.IS_UPDATABLE':            ['T111']
-	'COLUMNS_S.IS_GENERATED':          ['T175']
-	'COLUMNS_S.GENERATION_EXPR':       ['T175']
-	'COLUMNS_S.IS_UPDATABLE':          ['T111']
-	'CONSTR_COL_USAGE':                ['F341']
-	'CONSTR_TABLE_USAGE':              ['F341']
-	'CONSTRAINT_COLUMN_USAGE':         ['F341', 'F391']
-	'CONSTRAINT_TABLE_USAGE':          ['F341', 'F391']
-	'INFORMATION_SCHEMA_CATALOG_NAME': ['F391', 'F651']
-	'KEY_COLUMN_USAGE':                ['F341', 'F391']
-	'KEY_COLUMN_USAGE_S':              ['F341']
-	'PARAMETERS':                      ['F391']
-	'REFERENTIAL_CONSTRAINTS':         ['F391']
-	'ROUTINES':                        ['F391']
-	'ROUTINES.CREATED':                ['T011']
-	'ROUTINES.LAST_ALTERED':           ['T011']
-	'ROUTINES.NEW_SAVEPOINT_LEVEL':    ['T272']
-	'ROUTINES_S.CREATED':              ['T011']
-	'ROUTINES_S.LAST_ALTERED':         ['T011']
-	'ROUTINES_S.NEW_SAVEPOINT_LVL':    ['T272']
-	'SCHEMATA':                        ['F391']
-	'SEQUENCES':                       ['F391', 'T176']
-	'SEQUENCES_S':                     ['T176']
-	'SQL_IMPLEMENTATION_INFO':         ['F391', 'F502']
-	'SQL_IMPL_INFO':                   ['F502']
-	'SQL_PACKAGES':                    ['F502']
-	'SQL_PARTS':                       ['F502']
-	'SQL_SIZING_PROFILES':             ['F391', 'F502']
-	'SQL_SIZING_PROFS':                ['F502']
-	'TABLES':                          ['F391']
-	'VIEW_COLUMN_USAGE':               ['F341']
-	'VIEW_ROUTINE_USAGE':              ['F341']
-	'VIEW_TABLE_USAGE':                ['F341']
+	'CHARACTER_SETS':                        ['F391']
+	'COLLATION_CHARACTER_SET_APPLICABILITY': ['F391', 'F690']
+	'COLLATIONS':                            ['F391', 'F690']
+	'COLLATIONS_S':                          ['F690']
+	'COL_COL_USAGE':                         ['F341', 'T175']
+	'COLUMN_COLUMN_USAGE':                   ['F341', 'F391', 'T175']
+	'COLUMNS':                               ['F391']
+	'COLUMNS.IS_GENERATED':                  ['T175']
+	'COLUMNS.GENERATION_EXPRESSION':         ['T175']
+	'COLUMNS.IS_UPDATABLE':                  ['T111']
+	'COLUMNS_S.IS_GENERATED':                ['T175']
+	'COLUMNS_S.GENERATION_EXPR':             ['T175']
+	'COLUMNS_S.IS_UPDATABLE':                ['T111']
+	'CONSTR_COL_USAGE':                      ['F341']
+	'CONSTR_TABLE_USAGE':                    ['F341']
+	'CONSTRAINT_COLUMN_USAGE':               ['F341', 'F391']
+	'CONSTRAINT_TABLE_USAGE':                ['F341', 'F391']
+	'INFORMATION_SCHEMA_CATALOG_NAME':       ['F391', 'F651']
+	'KEY_COLUMN_USAGE':                      ['F341', 'F391']
+	'KEY_COLUMN_USAGE_S':                    ['F341']
+	'PARAMETERS':                            ['F391']
+	'REFERENTIAL_CONSTRAINTS':               ['F391']
+	'ROUTINES':                              ['F391']
+	'ROUTINES.CREATED':                      ['T011']
+	'ROUTINES.LAST_ALTERED':                 ['T011']
+	'ROUTINES.NEW_SAVEPOINT_LEVEL':          ['T272']
+	'ROUTINES_S.CREATED':                    ['T011']
+	'ROUTINES_S.LAST_ALTERED':               ['T011']
+	'ROUTINES_S.NEW_SAVEPOINT_LVL':          ['T272']
+	'SCHEMATA':                              ['F391']
+	'SEQUENCES':                             ['F391', 'T176']
+	'SEQUENCES_S':                           ['T176']
+	'SQL_IMPLEMENTATION_INFO':               ['F391', 'F502']
+	'SQL_IMPL_INFO':                         ['F502']
+	'SQL_PACKAGES':                          ['F502']
+	'SQL_PARTS':                             ['F502']
+	'SQL_SIZING_PROFILES':                   ['F391', 'F502']
+	'SQL_SIZING_PROFS':                      ['F502']
+	'TABLES':                                ['F391']
+	'VIEW_COLUMN_USAGE':                     ['F341']
+	'VIEW_ROUTINE_USAGE':                    ['F341']
+	'VIEW_TABLE_USAGE':                      ['F341']
 }
 
 // information_schema_column_features are the features that a reference to a

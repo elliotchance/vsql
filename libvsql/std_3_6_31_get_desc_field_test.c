@@ -41,7 +41,10 @@ UTEST_F(row, 6_31_get_desc_field_ird) {
                "INFORMATION_SCHEMA");
   EXPECT_STREQ(desc_string(ird, COL_VARCHAR, SQL_DESC_CHARACTER_SET_NAME),
                "UTF8");
-  EXPECT_STREQ(desc_string(ird, COL_VARCHAR, SQL_DESC_COLLATION_NAME), "");
+  EXPECT_STREQ(desc_string(ird, COL_VARCHAR, SQL_DESC_COLLATION_SCHEMA),
+               "INFORMATION_SCHEMA");
+  EXPECT_STREQ(desc_string(ird, COL_VARCHAR, SQL_DESC_COLLATION_NAME),
+               "UCS_BASIC");
 
   EXPECT_EQ(desc_short(ird, COL_NUMERIC, SQL_DESC_TYPE), SQL_NUMERIC);
   EXPECT_EQ(desc_short(ird, COL_NUMERIC, SQL_DESC_PRECISION), 5);

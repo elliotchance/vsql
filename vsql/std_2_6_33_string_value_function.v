@@ -50,7 +50,7 @@ fn (e CharacterValueFunction) compile(mut c Compiler) !BoundExpr {
 			constant: true
 		}.fold(mut c)
 	}
-	return compiled
+	return operand_collation(compiled)!
 }
 
 // value is a reference because it can contain another CharacterSubstringFunction,

@@ -66,6 +66,7 @@ fn new_ref[T](v T) &T {
 // that contains it) is small. The parser copies each node of the syntax tree
 // many times while it builds the tree.
 type NonparenthesizedValueExpressionPrimary = &AggregateFunction
+	| &CollateExpression
 	| &DiagnosticsFunction
 	| &GreatestOrLeastFunction
 	| &Identifier
@@ -94,7 +95,8 @@ fn (e NonparenthesizedValueExpressionPrimary) pstr_unfolded(params map[string]Va
 		ValueSpecification, &Identifier, &AggregateFunction, &RoutineInvocation, CaseExpression,
 		CaseOperand, CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, Subquery,
 		&DiagnosticsFunction, &JsonArrayConstructor, &JsonObjectConstructor, &JsonParse, &JsonQuery,
-		&JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction {
+		&JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction,
+		&CollateExpression {
 			e.pstr(params)
 		}
 	}
@@ -109,7 +111,8 @@ fn (e NonparenthesizedValueExpressionPrimary) compile_unfolded(mut c Compiler) !
 		ValueSpecification, &Identifier, &AggregateFunction, CaseExpression, CaseOperand,
 		CastSpecification, &GreatestOrLeastFunction, &NextValueExpression, &RoutineInvocation,
 		Subquery, &DiagnosticsFunction, &JsonArrayConstructor, &JsonObjectConstructor, &JsonParse,
-		&JsonQuery, &JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction {
+		&JsonQuery, &JsonScalar, &JsonSerialize, &JsonSimplifiedAccessor, &JsonValueFunction,
+		&CollateExpression {
 			return e.compile(mut c)!
 		}
 	}
@@ -224,9 +227,10 @@ fn (mut p Parser) at_subquery(n int) bool {
 	return p.peek_at(i) in [token_select, token_values, token_table, token_with]
 }
 
-// cast_suffixes is the primary e, followed by any number of PostgreSQL casts
-// (V303-01), such as "x::INT::VARCHAR", and JSON simplified accessors (see
-// json_simplified_accessor), such as "x[0]".
+// cast_suffixes is the primary e, followed by any number of suffixes. A suffix
+// is a PostgreSQL cast (V303-01) such as "x::INT", a JSON simplified accessor
+// (see json_simplified_accessor) such as "x[0]", or a <collate clause> (see
+// CollateExpression).
 fn (mut p Parser) cast_suffixes(e ValueExpressionPrimary) !ValueExpressionPrimary {
 	mut primary := e
 	for {
@@ -234,12 +238,19 @@ fn (mut p Parser) cast_suffixes(e ValueExpressionPrimary) !ValueExpressionPrimar
 			primary = p.json_simplified_accessor(primary)!
 			continue
 		}
+		if p.peek() == token_collate {
+			primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(CollateExpression{
+				expr:      new_ref(primary)
+				collation: p.collate_clause()!
+			})))
+			continue
+		}
 		if !p.accept(token_operator_double_colon) {
 			break
 		}
 		p.flag(vsql_double_colon_cast)
 		operand := new_ref[CastOperand](CastOperand(ValueExpression(CommonValueExpression(DatetimePrimary(primary)))))
-		primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_cast_specification(operand, p.data_type()!)))
+		primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_cast_specification(operand, p.predefined_type_and_character_set()!)))
 	}
 
 	return primary
@@ -325,7 +336,7 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 			p.expect(token_operator_double_colon)!
 			p.flag(vsql_double_colon_cast)
 			operand := new_ref[CastOperand](CastOperand(NullSpecification{}))
-			return NonparenthesizedValueExpressionPrimary(new_cast_specification(operand, p.data_type()!))
+			return NonparenthesizedValueExpressionPrimary(new_cast_specification(operand, p.predefined_type_and_character_set()!))
 		}
 		else {
 			if is_non_reserved_word(token) {

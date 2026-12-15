@@ -231,6 +231,8 @@ The output always has to load, so anything that the database doesn't have is lef
 out with a ``--`` comment above the statement it would have been in:
 
 - A sequence, in SQLite and MySQL.
+- A collation, and the collation of a column (see :ref:`text:Collations`), in
+  every other database.
 - An identity column becomes ``AUTO_INCREMENT`` in MySQL and ``AUTOINCREMENT`` in
   SQLite, if it's an integer that counts up by 1. In SQLite it also has to be the
   only column of the ``PRIMARY KEY``. Otherwise, it's a normal column that keeps

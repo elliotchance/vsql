@@ -540,7 +540,14 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 		new_ref[CastOperand](CastOperand(p.value_expression()!))
 	}
 	p.expect(token_as)!
+	// A <data type> of a CAST cannot have a <collate clause> in the standard,
+	// so vsql flags it as V303-02.
+	//
+	// ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 1.b
 	target := p.data_type()!
+	if !target.collation.is_default() {
+		p.flag(vsql_cast_collate)
+	}
 	if p.accept(token_operator_right_paren) {
 		return new_cast_specification(operand, target)
 	}

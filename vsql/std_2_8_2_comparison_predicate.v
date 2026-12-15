@@ -1,7 +1,5 @@
 module vsql
 
-import strings
-
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>
 //
 // This file contains the comparison operators, such as = and <.
@@ -507,48 +505,16 @@ fn compare_numbers(xv Value, yv Value) !CompareResult {
 	return .is_equal
 }
 
+// compare_strings compares two character strings with their collation (see
+// runtime_collation).
+//
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3
+// ISO/IEC 9075-2:2023, 9.11, Equality operations, Syntax Rules, 4
+// ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 4
+// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 4
 fn compare_strings(xv Value, yv Value) CompareResult {
-	// compare_strings is only invoked when both sides are known to use
-	// string_value.
-	mut x := xv.string_value()
-	mut y := yv.string_value()
-
-	// 9.15 decides the collation of an operation that compares, groups or
-	// orders values. vsql supports only the default collation, which has the
-	// PAD SPACE characteristic.
-	//
-	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3.a
-	// ISO/IEC 9075-2:2023, 9.11, Equality operations, Syntax Rules, 4
-	// ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 4
-	// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 4
-	// ISO/IEC 9075-2:2023, 9.15, Collation determination, Syntax Rules, 2-4
-
-	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3.b:
-	// the shorter string is padded on the right with spaces (for a PAD SPACE
-	// collation) to the length of the longer one.
-	len_x := x.len
-	len_y := y.len
-
-	if len_x < len_y {
-		x += strings.repeat(` `, len_y - len_x)
-	} else if len_y < len_x {
-		y += strings.repeat(` `, len_x - len_y)
-	}
-
-	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3.c:
-	// the collation gives the result. When strings are equal, the string that
-	// MAX, MIN, DISTINCT, UNION and the other operations keep is
-	// implementation-dependent (General Rules, 3.d).
-	if x < y {
-		return .is_less
-	}
-
-	if x > y {
-		return .is_greater
-	}
-
-	return .is_equal
+	return compare_collated(xv.string_value(), yv.string_value(), runtime_collation(xv.typ.collation,
+		yv.typ.collation))
 }
 
 // compare_binary_strings compares two binary strings octet by octet. When one

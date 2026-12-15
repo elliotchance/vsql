@@ -46,6 +46,7 @@ The functions are in these categories:
    functions-encoding.rst
    functions-file.rst
    functions-fuzzy-matching.rst
+   functions-hash.rst
    functions-ip.rst
    functions-json.rst
    functions-number-base.rst

@@ -1181,6 +1181,52 @@ Strings that are only different in their trailing spaces are equal, such as
 See also `LEAST`_."
 	},
 	FunctionDoc{
+		name:              'HASH'
+		category:          'Hash'
+		short_description: 'Digest of a value with a hash method'
+		long_description:  "The digest of the first argument with the method in the second argument (in
+upper or lower case). A method that isn't one of these is a ``22023`` error:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Method
+     - Digest length (octets)
+
+   * - ``MD5``
+     - 16
+   * - ``SHA1``
+     - 20
+   * - ``SHA224``
+     - 28
+   * - ``SHA256``
+     - 32
+   * - ``SHA384``
+     - 48
+   * - ``SHA512``
+     - 64
+   * - ``SHA3_224``
+     - 28
+   * - ``SHA3_256``
+     - 32
+   * - ``SHA3_384``
+     - 48
+   * - ``SHA3_512``
+     - 64
+   * - ``BLAKE2B_256``
+     - 32
+   * - ``BLAKE2B_512``
+     - 64
+   * - ``BLAKE2S_256``
+     - 32
+   * - ``BLAKE3``
+     - 32
+   * - ``RIPEMD160``
+     - 20
+
+``HASH`` is a vsql extension flagged by ``V408-01`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'HEX_TO_BINARY'
 		category:          'Encoding'
 		short_description: 'Convert hexadecimal digits to a binary string'
@@ -1859,6 +1905,14 @@ type, including a ``BOOLEAN`` (``TRUE`` is greater than ``FALSE``), a date or
 time, or a string. The result has the same type as the values.
 
 ``DISTINCT`` doesn't change the result."
+	},
+	FunctionDoc{
+		name:              'MD5'
+		category:          'Hash'
+		short_description: 'MD5 digest in hexadecimal'
+		long_description:  'The MD5 digest, as 32 lower case hexadecimal digits.
+
+``MD5`` is a vsql extension flagged by ``V408-02`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'MEDIAN'
@@ -2664,6 +2718,30 @@ already longer is still cut by removing characters from the end.'
 		short_description: 'Remove characters from the end of a string'
 		long_description:  'Works like `BTRIM`_, but only removes the ``CHARACTERS`` from the end of
 ``STRING``.'
+	},
+	FunctionDoc{
+		name:              'SHA1'
+		category:          'Hash'
+		short_description: 'SHA-1 digest in hexadecimal'
+		long_description:  'The SHA-1 digest, as 40 lower case hexadecimal digits.
+
+``SHA1`` is a vsql extension flagged by ``V408-03`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'SHA256'
+		category:          'Hash'
+		short_description: 'SHA-256 digest in hexadecimal'
+		long_description:  'The SHA-256 digest, as 64 lower case hexadecimal digits.
+
+``SHA256`` is a vsql extension flagged by ``V408-04`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'SHA512'
+		category:          'Hash'
+		short_description: 'SHA-512 digest in hexadecimal'
+		long_description:  'The SHA-512 digest, as 128 lower case hexadecimal digits.
+
+``SHA512`` is a vsql extension flagged by ``V408-05`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'SIGN'

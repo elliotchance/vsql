@@ -96,11 +96,10 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id =
 -- STEP: 1 DESCRIPTION: Read T by its primary key where ID = 2 OPTIMIZATIONS: Q201-01, Q203-01
 -- STEP: 2 DESCRIPTION: Calculate X from step 1 OPTIMIZATIONS: NULL
 
--- # Q203-01: ID >= 2 is not checked again, but ID < 3 is.
+-- # Q203-01: ID >= 2 and ID < 3 are not checked again.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id >= 2 AND id < 3');
 -- STEP: 1 DESCRIPTION: Read T by its primary key where ID >= 2 AND ID < 3 OPTIMIZATIONS: Q201-01, Q203-01
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID < 3 OPTIMIZATIONS: NULL
--- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Calculate X from step 1 OPTIMIZATIONS: NULL
 
 -- # Q202-01: Only the rows of the index with X = 20 are read.
 /* extensions V002-01 */
@@ -166,11 +165,10 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t J
 -- # reads U first, and finds the row of T for each of its rows.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id WHERE u.id > 1');
 -- STEP: 1 DESCRIPTION: Read T by its primary key where T.ID = U.T_ID OPTIMIZATIONS: Q201-01
--- STEP: 2 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01
--- STEP: 3 DESCRIPTION: Keep the rows of step 2 where U.ID > 1 OPTIMIZATIONS: Q303-01
--- STEP: 4 DESCRIPTION: INNER join each row of step 3 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-01
--- STEP: 5 DESCRIPTION: Keep the rows of step 4 where U.ID > 1 OPTIMIZATIONS: NULL
--- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01, Q203-01
+-- STEP: 3 DESCRIPTION: INNER join each row of step 2 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-01
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where U.ID > 1 OPTIMIZATIONS: NULL
+-- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4 OPTIMIZATIONS: NULL
 
 -- # Q306-01: The join reads T in the order of Y, and finds the rows of U for
 -- # each row of T, until it has 2 rows.

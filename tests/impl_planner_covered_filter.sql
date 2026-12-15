@@ -1,6 +1,6 @@
 -- # The parts of the WHERE clause (joined by AND) that the range of a PRIMARY
 -- # KEY or index covers exactly aren't checked again for each row. That's only
--- # an integer column compared with =, >= or <= (or BETWEEN) to a constant
+-- # an integer column compared with =, <, <=, > or >= (or BETWEEN) to a constant
 -- # integer that the column can hold, when the range is made from it. Anything
 -- # else is still checked by the WHERE clause.
 

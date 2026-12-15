@@ -29,12 +29,11 @@ EXPLAIN SELECT a.id, b.id, c.id FROM a LEFT JOIN b ON b.x = a.id JOIN c ON c.x =
 -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where A.ID = 1 AND B.ID = 10
 -- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5
 -- STEP: 1 DESCRIPTION: Read A by its primary key where A.ID < 3
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where A.ID < 3
--- STEP: 3 DESCRIPTION: Read all of B
--- STEP: 4 DESCRIPTION: Build a hash table of step 3 by B.X
--- STEP: 5 DESCRIPTION: LEFT join step 2 to the hash table of step 4: B.X = A.ID
--- STEP: 6 DESCRIPTION: Read C by its primary key where C.ID = 1
--- STEP: 7 DESCRIPTION: Build a hash table of step 6 by C.X
--- STEP: 8 DESCRIPTION: INNER join step 5 to the hash table of step 7: C.X = A.X
--- STEP: 9 DESCRIPTION: Keep the rows of step 8 where A.ID < 3 AND B.ID > 5 AND C.ID = 1
--- STEP: 10 DESCRIPTION: Calculate ID, ID, ID from step 9
+-- STEP: 2 DESCRIPTION: Read all of B
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by B.X
+-- STEP: 4 DESCRIPTION: LEFT join step 1 to the hash table of step 3: B.X = A.ID
+-- STEP: 5 DESCRIPTION: Read C by its primary key where C.ID = 1
+-- STEP: 6 DESCRIPTION: Build a hash table of step 5 by C.X
+-- STEP: 7 DESCRIPTION: INNER join step 4 to the hash table of step 6: C.X = A.X
+-- STEP: 8 DESCRIPTION: Keep the rows of step 7 where A.ID < 3 AND B.ID > 5 AND C.ID = 1
+-- STEP: 9 DESCRIPTION: Calculate ID, ID, ID from step 8

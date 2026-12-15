@@ -56,12 +56,11 @@ EXPLAIN SELECT * FROM t WHERE id >= 1 AND id >= 2 AND id <= 5 AND id <= 3;
 -- STEP: 1 DESCRIPTION: Read T by its primary key where ID >= 1 AND ID >= 2 AND ID <= 5 AND ID <= 3
 -- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
--- # > and < include the bound in the range, so they're still checked.
+-- # > and < leave the bound out of the range, so they're covered too.
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM t WHERE id > 1 AND id <= 5;
 -- STEP: 1 DESCRIPTION: Read T by its primary key where ID > 1 AND ID <= 5
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID > 1
--- STEP: 3 DESCRIPTION: Calculate ID, NAME from step 2
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 
 -- # Only the last = of a column is used for the range, the others (and any
 -- # bounds of the same column) are still checked.

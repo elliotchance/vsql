@@ -703,11 +703,11 @@ fn (o &KeyOperation) str() string {
 //
 // - A condition compares each column before its column in the key with =.
 //   key_range uses the last = of each column.
-// - The condition is the last = of its column, or a >= or <= of the first
-//   column that no condition compares with =.
+// - The condition is the last = of its column, or a bound (>, >=, < or <=) of
+//   the first column that no condition compares with =.
 //
-// A condition with > or < is never covered, because the range includes the
-// bound.
+// A bound of > or < is covered too, because key_range leaves out the keys that
+// are equal to it.
 fn (o &KeyOperation) covered_factors(factors []BooleanTest) []bool {
 	key_len := if index := o.index { index.columns.len } else { o.table.primary_key.len }
 	mut used := []bool{len: o.conditions.len}
@@ -729,7 +729,8 @@ fn (o &KeyOperation) covered_factors(factors []BooleanTest) []bool {
 
 		for i, condition in o.conditions {
 			used[i] = used[i] || (condition.column == column && condition.exact
-				&& condition.op in [.greater_than_or_equal, .less_than_or_equal])
+				&& condition.op in [.greater_than, .greater_than_or_equal, .less_than,
+					.less_than_or_equal])
 		}
 		break
 	}

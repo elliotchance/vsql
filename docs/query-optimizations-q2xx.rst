@@ -46,10 +46,10 @@ Q201: Primary Key
 1. The ``WHERE`` clause compares a column of the ``PRIMARY KEY`` with a value
    that's the same for each row, with ``=``, ``<``, ``<=``, ``>``, ``>=`` or
    ``BETWEEN``. The value can be on either side. The comparisons are joined by
-   ``AND``. An ``OR`` can be true for any row, so it doesn't make a range. The
-   column can also have an integer constant added or subtracted, such as
-   ``5 + b = 1005`` (which is ``b = 1000``), when the column and the value are
-   also integers. That comparison is always applied again (see 8).
+   ``AND``. An ``OR`` makes a range only as in 3. The column can also have an
+   integer constant added or subtracted, such as ``5 + b = 1005`` (which is
+   ``b = 1000``), when the column and the value are also integers. That
+   comparison is always applied again (see 8).
 2. ``NOT BETWEEN`` isn't one range, and ``BETWEEN SYMMETRIC`` can have its
    bounds either way around, so neither makes a range.
 3. An ``IN`` list, such as ``id IN (1, 2)``, reads a range for each of its
@@ -57,7 +57,10 @@ Q201: Primary Key
    time is read one time, and a ``NULL`` is not read. A column compared with
    ``=`` uses the ``=``, and only the first ``IN`` list of the key is used. If
    a value can't be used (see 6), the other conditions make the range.
-   ``NOT IN`` and an ``IN`` subquery don't make a range.
+   ``NOT IN`` and an ``IN`` subquery don't make a range. An ``OR`` of ``=`` (or
+   ``IN`` lists) on the same column, such as ``id = 1 OR id = 2``, is the same
+   as an ``IN`` list. An ``OR`` with a different column, or with another
+   comparison, doesn't make a range.
 4. With a ``PRIMARY KEY`` of more than one column, the columns compared with
    ``=`` must be the first ones. Then the next column can have a range.
 5. The value can use literals, parameters, and the columns of a query that
@@ -71,8 +74,8 @@ Q201: Primary Key
    one is used.
 7. A bound of ``>`` or ``<`` doesn't read the rows that are equal to it.
 8. The ``WHERE`` clause is still applied to each row that's read, except for
-   the comparisons that the range covers (see Q203-01). An ``IN`` list is
-   always applied again.
+   the comparisons that the range covers (see Q203-01). An ``IN`` list (or an
+   ``OR``) is always applied again.
 9. In a join, the ``WHERE`` clause also makes a range of a table that's never
    ``NULL``-extended: either side of an ``INNER JOIN``, the left side of a
    ``LEFT JOIN`` and the right side of a ``RIGHT JOIN``. The condition of a join
@@ -95,8 +98,8 @@ Q202: Index
 **Q202-01**: Read only the rows in a range of an index.
 
 1. An index (see :doc:`create-index`) makes a range in the same way as the
-   ``PRIMARY KEY`` (see Q201-01), for its columns, also for an ``IN`` list.
-   The rows are read in the order of the index.
+   ``PRIMARY KEY`` (see Q201-01), for its columns, also for an ``IN`` list or
+   an ``OR``. The rows are read in the order of the index.
 2. When the ``PRIMARY KEY`` or more than one index can make a range, the one
    with the most leading columns compared with ``=`` (and then a range of the
    next column) is used. The ``PRIMARY KEY`` is used when they're the same,

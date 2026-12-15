@@ -1,12 +1,14 @@
 module vsql
 
 import strings
+import sync
 
 // ISO/IEC 9075-2:2023, 9.15, Collation determination
 //
 // This file has the collations, and the rules that find the collation of a
 // comparison. vsql has three collations (see builtin_collations), and each one
-// is a collation of every character set (see character_set_names).
+// is a collation of every character set (see character_set_names). CREATE
+// COLLATION makes a copy of one of them.
 
 // A Collation is the collation of a character string type, and its collation
 // derivation. Each bit of collation_flags is a property of the collation. The
@@ -24,6 +26,9 @@ const collation_case_insensitive = Collation(2)
 // collation_explicit is the explicit collation derivation of a COLLATE clause.
 // Without it, the derivation is implicit.
 const collation_explicit = Collation(4)
+// collation_unresolved is a name that vsql has not found in the catalog yet
+// (see resolve_collation). Its other flags are not known.
+const collation_unresolved = Collation(8)
 const collation_flags = Collation(15)
 const collation_behavior = collation_no_pad | collation_case_insensitive
 
@@ -45,15 +50,44 @@ struct BuiltinCollation {
 	collation Collation
 }
 
-// A CollationObject is a collation of the catalog, with its name.
-struct CollationObject {
-	name      Identifier
-	collation Collation
+// CollationNames has the name of each Collation number. The numbers are only
+// for this process: a file has the names (see Type.str).
+struct CollationNames {
+mut:
+	mutex   &sync.Mutex = sync.new_mutex()
+	names   []string    = ['', 'INFORMATION_SCHEMA.UCS_BASIC', 'INFORMATION_SCHEMA.UCS_BASIC_NO_PAD',
+		'INFORMATION_SCHEMA.UCS_BASIC_CI']
+	numbers map[string]u32 = {
+		'INFORMATION_SCHEMA.UCS_BASIC':        u32(1)
+		'INFORMATION_SCHEMA.UCS_BASIC_NO_PAD': 2
+		'INFORMATION_SCHEMA.UCS_BASIC_CI':     3
+	}
 }
 
-// collation_names has the name of each Collation number.
-const collation_names = ['', 'INFORMATION_SCHEMA.UCS_BASIC', 'INFORMATION_SCHEMA.UCS_BASIC_NO_PAD',
-	'INFORMATION_SCHEMA.UCS_BASIC_CI']
+const collation_names = &CollationNames{}
+
+// collation_number is the number for the name of a collation (its storage_id),
+// which is the same each time.
+fn collation_number(name string) u32 {
+	mut names := unsafe { &CollationNames(collation_names) }
+	names.mutex.lock()
+	defer {
+		names.mutex.unlock()
+	}
+	if number := names.numbers[name] {
+		return number
+	}
+	number := u32(names.names.len)
+	names.names << name
+	names.numbers[name] = number
+
+	return number
+}
+
+// new_collation is a Collation with the name and the flags.
+fn new_collation(name Identifier, flags Collation) Collation {
+	return Collation(collation_number(name.storage_id()) << 4) | flags
+}
 
 // number is the number of the name of the collation.
 fn (c Collation) number() u32 {
@@ -88,9 +122,14 @@ fn (c Collation) implicit() Collation {
 // name is the name of the collation, such as INFORMATION_SCHEMA.UCS_BASIC.
 // The default collation has the name of UCS_BASIC.
 fn (c Collation) name() Identifier {
+	mut names := unsafe { &CollationNames(collation_names) }
+	names.mutex.lock()
+	defer {
+		names.mutex.unlock()
+	}
 	number := if c.is_default() { u32(1) } else { c.number() }
 
-	return new_table_identifier(collation_names[number]) or { panic(err) }
+	return new_table_identifier(names.names[number]) or { panic(err) }
 }
 
 // str is the collation as SQL, such as "INFORMATION_SCHEMA"."UCS_BASIC".

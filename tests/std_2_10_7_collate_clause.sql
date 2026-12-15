@@ -84,6 +84,19 @@ VALUES CAST('a' AS VARCHAR(10) COLLATE ucs_basic_ci) = 'A' COLLATE ucs_basic;
 -- COL1: TRUE
 -- COL1: FALSE
 
+-- # In a data type, a user collation is only for a column or a CAST.
+/* extensions V303-02 */
+CREATE COLLATION ci FOR utf8 FROM ucs_basic_ci;
+VALUES 'a' COLLATE public.ci = 'A';
+VALUES CAST('a' AS VARCHAR(10) COLLATE public.ci) = 'A';
+VALUES CAST('a' AS VARCHAR(10) COLLATE public.foo) = 'A';
+CREATE FUNCTION f (x VARCHAR(10) COLLATE public.ci) RETURNS INT RETURN 1;
+-- msg: CREATE COLLATION 1
+-- COL1: TRUE
+-- COL1: TRUE
+-- error 42704: no such collation: PUBLIC.FOO
+-- error 0A000: the collation PUBLIC.CI is not supported here
+
 -- # The result of a function or a concatenation has the collation of its
 -- # operand.
 CREATE TABLE t (x VARCHAR(10) COLLATE ucs_basic_ci);
@@ -200,11 +213,25 @@ SELECT x FROM t WHERE COALESCE(x, 'z') = 'A';
 -- msg: INSERT 1
 -- X: a
 
--- # COLLATE is Feature F690.
+-- # COLLATE, CREATE COLLATION and DROP COLLATION are Feature F690.
 /* flags */
 VALUES 'a' COLLATE ucs_basic = 'a';
 -- #flags F641, F661, F690
 -- COL1: TRUE
+
+/* flags */
+CREATE COLLATION ci FOR utf8 FROM ucs_basic_ci;
+DROP COLLATION ci RESTRICT;
+CREATE COLLATION ci FOR utf8 FROM ucs_basic_ci;
+DROP COLLATION ci CASCADE;
+-- #flags F690
+-- msg: CREATE COLLATION 1
+-- #flags F690
+-- msg: DROP COLLATION 1
+-- #flags F690
+-- msg: CREATE COLLATION 1
+-- #flags F032, F690
+-- msg: DROP COLLATION 1
 
 -- # A COLLATE in the data type of a CAST is a vsql extension (V303-02). After
 -- # x::type, COLLATE is the explicit collation of the CAST.

@@ -241,7 +241,7 @@ fn (mut p Parser) cast_suffixes(e ValueExpressionPrimary) !ValueExpressionPrimar
 		if p.peek() == token_collate {
 			primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(CollateExpression{
 				expr:      new_ref(primary)
-				collation: p.collate_clause()!
+				collation: p.collate_clause(true)!
 			})))
 			continue
 		}

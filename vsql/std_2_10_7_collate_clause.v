@@ -6,13 +6,21 @@ module vsql
 // UCS_BASIC_CI", and the names of collations.
 
 // collate_clause is a <collate clause>, which is flagged with F690. The
-// collation has the explicit collation derivation. Only the collations of
-// INFORMATION_SCHEMA are supported (see builtin_collations).
-fn (mut p Parser) collate_clause() !Collation {
+// collation has the explicit collation derivation. A collation of
+// INFORMATION_SCHEMA is known now. A different collation needs the catalog, so
+// it is permitted only if user_collations is true (see resolve_collation).
+fn (mut p Parser) collate_clause(user_collations bool) !Collation {
 	p.expect(token_collate)!
 	p.flag('F690')
+	name := p.collation_name()!
+	if name.schema_name == 'INFORMATION_SCHEMA' {
+		return builtin_collation(name)! | collation_explicit
+	}
+	if !user_collations {
+		return sqlstate_0a000('the collation ${name} is not supported here')
+	}
 
-	return builtin_collation(p.collation_name()!)! | collation_explicit
+	return new_collation(name, collation_unresolved | collation_explicit)
 }
 
 // collation_name is a <collation name>. A name without a schema is in
@@ -40,6 +48,30 @@ fn builtin_collation(name Identifier) !Collation {
 	return sqlstate_42704('collation', name.str())
 }
 
+// resolve_collation finds the collation of a name (see collation_unresolved)
+// in the catalog. Other collations do not change.
+fn (f &Storage) resolve_collation(c Collation) !Collation {
+	if c & collation_unresolved == 0 {
+		return c
+	}
+
+	name := c.name()
+	collation := f.collations[name.storage_id()] or {
+		return sqlstate_42704('collation', name.str())
+	}
+
+	return Collation(c.number() << 4) | (collation.collation & collation_behavior) | (c & collation_explicit)
+}
+
+// resolve_type is the type with its collation found in the catalog (see
+// resolve_collation).
+fn (f &Storage) resolve_type(t Type) !Type {
+	return Type{
+		...t
+		collation: f.resolve_collation(t.collation)!
+	}
+}
+
 // A CollateExpression is a value with a <collate clause>, such as "name
 // COLLATE UCS_BASIC_CI". The value must be a character string. Its collation
 // derivation is explicit.
@@ -61,7 +93,7 @@ fn (e &CollateExpression) compile(mut c Compiler) !BoundExpr {
 			compiled.typ.str())
 	}
 
-	return with_collation(compiled, e.collation)
+	return with_collation(compiled, c.conn.catalog().storage.resolve_collation(e.collation)!)
 }
 
 // with_collation is the expression e with a different collation (and collation
@@ -94,5 +126,22 @@ fn eval_collate(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 			...value.typ
 			collation: e.typ.collation
 		}
+	}
+}
+
+// resolve_table_collations is the table with the collations of its columns
+// found in the catalog (see resolve_collation).
+fn (f &Storage) resolve_table_collations(table Table) !Table {
+	mut columns := []Column{cap: table.columns.len}
+	for column in table.columns {
+		columns << Column{
+			...column
+			typ: f.resolve_type(column.typ)!
+		}
+	}
+
+	return Table{
+		...table
+		columns: columns
 	}
 }

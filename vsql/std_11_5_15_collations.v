@@ -5,11 +5,12 @@ module vsql
 //
 // The COLLATIONS view describes the collations of the catalog (ISO/IEC
 // 9075-11:2006, 6.16, COLLATIONS base table). They are the collations of
-// INFORMATION_SCHEMA (see builtin_collations). Each one compares the code
-// points of a string, so it is a collation of each character set of vsql (see
-// character_set_names). Thus, the COLLATION_CHARACTER_SET_APPLICABILITY view
-// has one row for each collation and character set (ISO/IEC 9075-11:2006,
-// 6.17, COLLATION_CHARACTER_SET_APPLICABILITY base table).
+// INFORMATION_SCHEMA (see builtin_collations), and the collations that CREATE
+// COLLATION made. Each one compares the code points of a string, so it is a
+// collation of each character set of vsql (see character_set_names). Thus, the
+// COLLATION_CHARACTER_SET_APPLICABILITY view has one row for each collation
+// and character set (ISO/IEC 9075-11:2006, 6.17,
+// COLLATION_CHARACTER_SET_APPLICABILITY base table).
 //
 // The views only have the collations that the current user has the USAGE
 // privilege on. There are no privileges (#732), so they have every one.
@@ -66,13 +67,21 @@ fn (mut catalog CatalogConnection) register_collations_views() ! {
 		})!
 }
 
-// all_collations is the collations of INFORMATION_SCHEMA.
+// all_collations is the collations of INFORMATION_SCHEMA, and then the other
+// collations of the catalog, sorted by their schema and name.
 fn (c &CatalogConnection) all_collations() []CollationObject {
-	return builtin_collations.map(CollationObject{
+	mut collations := builtin_collations.map(CollationObject{
 		name:      Identifier{
 			schema_name: information_schema_name
 			entity_name: it.name
 		}
 		collation: it.collation
 	})
+	mut created := c.storage.collations.values()
+	created.sort_with_compare(fn (a &CollationObject, b &CollationObject) int {
+		return a.name.storage_id().compare(b.name.storage_id())
+	})
+	collations << created
+
+	return collations
 }

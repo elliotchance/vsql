@@ -250,8 +250,10 @@ after an expression chooses the collation of a comparison:
   -- COL1: TRUE
 
 A collation name without a schema is in ``INFORMATION_SCHEMA``. A collation
-that doesn't exist is an error ``42704``. A ``COLLATE`` of a value that isn't
-a string is an error ``42804``.
+that doesn't exist is an error ``42704``. :doc:`create-collation` makes a new
+collation in a schema, which a column or a ``CAST`` (or a ``COLLATE`` after an
+expression) uses with its schema, such as ``COLLATE public.ci``. A
+``COLLATE`` of a value that isn't a string is an error ``42804``.
 
 The collation of a comparison is chosen like this (see the SQL standard,
 9.15, "Collation determination"):
@@ -273,7 +275,9 @@ with a different collation (such as a ``COLLATE``) can't use the key, so it
 reads all of the rows (see :doc:`explain`).
 
 A ``COLLATE`` on an expression is not stored in the database file, but the
-collation of a column is.
+collation of a column is. The first collation of a database file (made by
+:doc:`create-collation`) raises its Write Version to 9 (see
+:doc:`file-format`).
 
 Notes
 -----

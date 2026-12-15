@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 7. Every version
+The version of the file format that vsql reads and writes is 9. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -238,6 +238,13 @@ the feature is no longer used.
       first row with a ``JSON`` value that has a datetime raises the
       *Read Version* and the *Write Version* to 8, because an older version
       can't read the value.
+
+  * - 9
+    - Collations (see `Collation Object`_). The first ``CREATE COLLATION``
+      raises the *Write Version* to 9, because an older version would not
+      drop the collation with its schema. The *Read Version* isn't changed,
+      because an older version ignores the new objects. A column with a
+      collation is new syntax, so an older version refuses its table.
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it
@@ -529,6 +536,9 @@ are ignored, so that new types of objects can be added (see
 
   * - ``N``
     - `Index Object`_
+
+  * - ``O``
+    - `Collation Object`_
 
   * - ``P``
     - `Snapshot Object`_
@@ -1020,6 +1030,22 @@ A Schema Object (has the ``S`` prefix) contains a schema definition, as a
 .. code-block:: sql
 
   CREATE SCHEMA "PUBLIC"
+
+Collation Object
+----------------
+
+A Collation Object (has the ``O`` prefix, followed by the name of the
+collation, as it's written in a key, such as ``PUBLIC.CI``) contains a
+collation, as a ``CREATE COLLATION`` statement:
+
+.. code-block:: sql
+
+  CREATE COLLATION "PUBLIC"."CI" FOR "UTF8" FROM "INFORMATION_SCHEMA"."UCS_BASIC_CI" NO PAD
+
+The ``FROM`` is always ``UCS_BASIC`` or ``UCS_BASIC_CI``, and the pad
+characteristic is always written, so a collation does not depend on a
+different collation. The collations are read before the tables, which can use
+them (as ``COLLATE "PUBLIC"."CI"`` after the data type of a column).
 
 Sequence Object
 ---------------

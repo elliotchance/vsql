@@ -198,16 +198,28 @@ fn (mut p Parser) char_length_units() !string {
 	return units
 }
 
-// data_type is a <data type> (a <predefined type>). A character string type
-// can have a <character set specification> (F461), which the type has (see
-// Type.character_set), and a <collate clause>. The collation of a <collate
-// clause> is implicit (the type is not an explicit COLLATE of a value).
+// data_type is a <data type>. A character string type can have a
+// <character set specification> (F461), which the type has (see
+// Type.character_set), and a <collate clause>, but only of a collation of
+// INFORMATION_SCHEMA (see collated_data_type).
+fn (mut p Parser) data_type() !Type {
+	return p.collated_data_type(false)!
+}
+
+// collated_data_type is a <data type>, which can have a <character set
+// specification> and a <collate clause> if it is a character string type. The
+// collation is implicit (the type is not an explicit COLLATE of a value). A
+// collation that is not in INFORMATION_SCHEMA is permitted only if
+// user_collations is true, because it needs the catalog (see
+// resolve_collation). Thus a routine cannot use a collation that DROP
+// COLLATION can drop.
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 3
-fn (mut p Parser) data_type() !Type {
+// ISO/IEC 9075-2:2023, 11.44, <drop collation statement>, Syntax Rules, 4.e
+fn (mut p Parser) collated_data_type(user_collations bool) !Type {
 	mut typ := p.predefined_type_and_character_set()!
 	if typ.typ.is_string() && p.peek() == token_collate {
-		typ.collation = p.collate_clause()!.implicit()
+		typ.collation = p.collate_clause(user_collations)!.implicit()
 	}
 
 	return typ

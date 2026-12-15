@@ -372,7 +372,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			})
 		})
 	} else {
-		typ := p.data_type()!
+		typ := p.collated_data_type(true)!
 		if p.peek() == token_default {
 			clause := p.default_clause()!
 			elements << TableElement(Column{

@@ -10,6 +10,7 @@ import time
 type Stmt = AlterSequenceGeneratorStatement
 	| AlterTableStatement
 	| CloseStatement
+	| CollationDefinition
 	| CommitStatement
 	| ConnectStatement
 	| CreateIndexStatement
@@ -17,6 +18,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| DeleteStatementPositioned
 	| DeleteStatementSearched
 	| DisconnectStatement
+	| DropCollationStatement
 	| DropIndexStatement
 	| DropSchemaStatement
 	| DropSequenceGeneratorStatement
@@ -289,6 +291,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE', 134 }
 		AlterTableStatement { 'ALTER TABLE', 4 }
 		CloseStatement { 'CLOSE CURSOR', 9 }
+		CollationDefinition { 'CREATE COLLATION', 10 }
 		CommitStatement { 'COMMIT WORK', 11 }
 		ConnectStatement { 'CONNECT', 13 }
 		CreateIndexStatement { 'CREATE INDEX', -3 }
@@ -296,6 +299,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DeleteStatementPositioned { 'DELETE CURSOR', 18 }
 		DeleteStatementSearched { 'DELETE WHERE', 19 }
 		DisconnectStatement { 'DISCONNECT', 22 }
+		DropCollationStatement { 'DROP COLLATION', 26 }
 		DropIndexStatement { 'DROP INDEX', -4 }
 		DropSchemaStatement { 'DROP SCHEMA', 31 }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE', 135 }
@@ -760,6 +764,20 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		DropSequenceGeneratorStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		CollationDefinition {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropCollationStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

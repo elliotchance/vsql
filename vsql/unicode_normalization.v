@@ -32,6 +32,23 @@ fn normalize_nfc(s string) string {
 	return compose_canonical(runes).string()
 }
 
+// normalize_nfd returns the NFD form of a string: the full canonical
+// decomposition, with the combining marks in the canonical order. Only ASCII
+// is always NFD, because a letter such as U+00E9 has a decomposition.
+fn normalize_nfd(s string) string {
+	if s.bytes().all(it < 0x80) {
+		return s
+	}
+
+	mut runes := []rune{cap: s.len}
+	for r in s.runes() {
+		decompose_canonical(r, mut runes)
+	}
+	reorder_canonical(mut runes)
+
+	return runes.string()
+}
+
 // is_normalized_nfc returns true if a string is in NFC.
 fn is_normalized_nfc(s string) bool {
 	return normalize_nfc(s) == s

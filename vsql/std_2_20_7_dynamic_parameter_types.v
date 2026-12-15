@@ -452,11 +452,11 @@ fn (mut c Compiler) set_field_types(mut fields []BoundExpr, types []Type) {
 	}
 }
 
-// with_pattern_types gives a type to the dynamic parameters of a LIKE or
-// SIMILAR TO (the value, the pattern and the escape character, if there is
-// one). The type is the combined type of the other operands, as a character
-// string. If all of the operands are dynamic parameters, they are all
-// character strings.
+// with_pattern_types gives a type to the dynamic parameters of a LIKE, SIMILAR
+// TO or LIKE_REGEX (the value, the pattern, and the escape or flag character,
+// if there is one). The type is the combined type of the other operands, as a
+// character string. If all of the operands are dynamic parameters, they are
+// all character strings.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxv
 fn (mut c Compiler) with_pattern_types(value BoundExpr, pattern BoundExpr, escape BoundExpr, has_escape bool) (BoundExpr, BoundExpr, BoundExpr) {

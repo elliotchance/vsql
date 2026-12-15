@@ -47,7 +47,7 @@ VALUES 1 LIKE_REGEX 'a';
 VALUES 'a' LIKE_REGEX '(';
 VALUES 'a' LIKE_REGEX 'a' FLAG 'z';
 -- error 2201S: invalid XQuery regular expression: expected ")"
--- error 2201T: invalid XQuery option flag: invalid XQuery option flag "z"
+-- error 2201T: invalid XQuery option flag: "z"
 
 -- # The predicate in a WHERE clause, with NULL rows.
 CREATE TABLE t (s VARCHAR(10));
@@ -95,3 +95,11 @@ EXPLAIN SELECT s FROM v WHERE s LIKE_REGEX '[0-9]';
 -- STEP: 4 DESCRIPTION: Use the rows of step 3 as V
 -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where S LIKE_REGEX '[0-9]'
 -- STEP: 6 DESCRIPTION: Calculate S from step 5
+
+-- # A dynamic parameter is a CHARACTER VARYING in the value, pattern and flag
+-- # positions, even when all three are parameters (20.7, General Rules,
+-- # 5.a.xxv and 5.a.xxxvi).
+/* params 'BANANA' 'an' 'i' */
+VALUES ? LIKE_REGEX ? FLAG ?;
+-- #params VALUES 'BANANA' LIKE_REGEX 'an' FLAG 'i'
+-- COL1: TRUE

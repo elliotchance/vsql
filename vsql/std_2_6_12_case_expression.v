@@ -377,8 +377,8 @@ struct CaseWhenOperand {
 // type of a dynamic parameter. The parts are:
 //
 // - A value.
-// - The <row value predicand>s of a predicate (and the pattern of a LIKE or
-//   SIMILAR).
+// - The <row value predicand>s of a predicate (and the pattern of a LIKE,
+//   SIMILAR TO or LIKE_REGEX).
 // - The rows of an IN list.
 // - The row type of a subquery (as fields that vsql never evaluates).
 //

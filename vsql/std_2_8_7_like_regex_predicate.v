@@ -1,5 +1,6 @@
 module vsql
 
+// ISO/IEC 9075-2:2023, 4.3.3.1, Regular expression syntaxes
 // ISO/IEC 9075-2:2023, 8.7, <regex like predicate>
 //
 // This file contains LIKE_REGEX, which is true when an XQuery regular
@@ -37,9 +38,11 @@ fn (e RegexLikePredicate) pstr(params map[string]Value) string {
 	return s
 }
 
-// The value, the pattern and the flag must be character strings.
+// The value, the pattern and the flag must be character strings, and a
+// dynamic parameter in any of those positions is a CHARACTER VARYING.
 //
 // ISO/IEC 9075-2:2023, 8.7, <regex like predicate>, Syntax Rules, 1 to 3
+// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxxvi
 fn (e RegexLikePredicate) compile(mut c Compiler) !BoundExpr {
 	mut compiled_l := e.left.compile(mut c)!
 	mut compiled_right := e.right.compile(mut c)!

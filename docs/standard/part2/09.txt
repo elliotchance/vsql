@@ -95,7 +95,7 @@
 9.2/SR/6.c               n/a          - - arrays (S091) and multisets (S271)
 9.2/SR/7                 definition   - -
 9.2/GR/1                 definition   - -
-9.2/GR/2                 n/a          - - user-defined cast functions (S211)
+9.2/GR/2                 partial      vsql/std_2_9_2_store_assignment.v tests/std_2_11_63_cast_definition.sql a user-defined cast is not used by INSERT ... SELECT or a DEFAULT
 9.2/GR/3                 container    - -
 9.2/GR/3.a               implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_8_8_null.sql
 9.2/GR/3.a.i             implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_8_8_null.sql

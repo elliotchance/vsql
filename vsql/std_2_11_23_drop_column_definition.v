@@ -61,7 +61,7 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 		entity_name:     table.name.entity_name
 		sub_entity_name: name
 	}.storage_id()
-	dependents := conn.dependent_views(catalog, [], [column_id])!
+	dependents := conn.dependent_views(catalog, [], [column_id], [])!
 	if dependents.len > 0 && d.behavior == 'RESTRICT' {
 		return sqlstate_2bp01('view ${Identifier{
 			...dependents[0].name

@@ -52,6 +52,10 @@ their names). With ``-no-schema``, the names in the query don't change, so they
 need to be found in the schema that the output is loaded into. ``-data-only``
 leaves them out.
 
+User-defined casts (see :doc:`create-cast`) are not in a schema, so they come
+before everything else (after ``START TRANSACTION``, if there is one).
+``-data-only`` leaves them out.
+
 These options can be used with each ``-format``:
 
 .. list-table::

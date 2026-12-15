@@ -347,7 +347,7 @@ fn (g GeneratedColumns) apply(mut conn Connection, mut row Row) ! {
 	for i, column in g.columns {
 		column_name := column.name.sub_entity_name
 		raw_value := g.exprs[i].eval(mut conn, full_row, map[string]Value{})!
-		value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
+		value := assignment_cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
 		if value.is_null && column.not_null {
 			return sqlstate_23502(g.table, column_name)
 		}

@@ -87,7 +87,7 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a and 2.b
 	mut used := table_names.clone()
 	used << views.map(it.name.storage_id())
-	for dependent in conn.dependent_views(catalog, used, [])! {
+	for dependent in conn.dependent_views(catalog, used, [], [])! {
 		catalog.storage.delete_view(dependent)!
 	}
 

@@ -88,7 +88,7 @@ fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, 
 			catalog.storage.delete_row(table.name.storage_id(), mut r)!
 		}
 		for name, typ in changed_types {
-			r.data.set(name, cast(mut conn, 'for column ${name}', r.data.value(name), typ)!)
+			r.data.set(name, assignment_cast(mut conn, 'for column ${name}', r.data.value(name), typ)!)
 		}
 		for column in new_table.columns {
 			if column.not_null && r.data.value(column.name.sub_entity_name).is_null {

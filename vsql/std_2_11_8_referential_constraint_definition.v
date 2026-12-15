@@ -1313,7 +1313,7 @@ fn foreign_key_types(referencing Table, columns []string, referenced Table, refe
 // CASCADE. This is the new value of the referenced column, cast to the type of
 // the referencing column. A NULL in a NOT NULL column is an error.
 fn cascaded_value(mut conn Connection, referencing Table, column Column, value Value) !Value {
-	v := cast(mut conn, 'for column ${column.name.sub_entity_name}', value, column.typ)!
+	v := assignment_cast(mut conn, 'for column ${column.name.sub_entity_name}', value, column.typ)!
 	if column.not_null && v.is_null {
 		return sqlstate_23502(referencing, column.name.sub_entity_name)
 	}

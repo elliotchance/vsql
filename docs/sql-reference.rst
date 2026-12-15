@@ -22,6 +22,7 @@ The statements that are only used in an SQL-client module, such as
    commit.rst
    connect.rst
    create-character-set.rst
+   create-cast.rst
    create-collation.rst
    create-index.rst
    create-schema.rst

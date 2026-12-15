@@ -713,6 +713,7 @@ const token_is_not_unknown = 701
 const token_operator_left_bracket = 702
 const token_operator_right_bracket = 703
 const token_occurrence = 704
+const token_implicit = 705
 
 // token_labels are the names of the tokens, by their number. A key word is its
 // own name, in upper case (see keyword_token).
@@ -1422,6 +1423,7 @@ const token_labels = [
 	'OPERATOR_LEFT_BRACKET',
 	'OPERATOR_RIGHT_BRACKET',
 	'OCCURRENCE',
+	'IMPLICIT',
 ]
 
 // non_reserved_word_names are the key words that are a <non-reserved word>, so
@@ -1547,6 +1549,7 @@ const non_reserved_word_names = [
 	'IMMEDIATE',
 	'IMMEDIATELY',
 	'IMPLEMENTATION',
+	'IMPLICIT',
 	'INCLUDING',
 	'INCREMENT',
 	'INDEX',

@@ -83,7 +83,7 @@ fn drop_collation(mut conn Connection, mut catalog CatalogConnection, collation 
 	}
 
 	used := views.map(it.name.storage_id())
-	for view in conn.dependent_views(catalog, used, [])! {
+	for view in conn.dependent_views(catalog, used, [], [])! {
 		catalog.storage.delete_view(view)!
 	}
 	for view in views {

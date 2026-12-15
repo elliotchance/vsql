@@ -96,7 +96,7 @@ VALUES TRANSLATE_REGEX('[a' IN 'abc');
 -- error 2201S: invalid XQuery regular expression: expected "]"
 
 VALUES TRANSLATE_REGEX('a' FLAG 'z' IN 'abc');
--- error 2201T: invalid XQuery option flag: invalid XQuery option flag "z"
+-- error 2201T: invalid XQuery option flag: "z"
 
 VALUES TRANSLATE_REGEX('a' IN 'abc' OCCURRENCE 1.5);
 -- error 42601: syntax error: TRANSLATE_REGEX regex occurrence must be an exact numeric with scale 0, got NUMERIC(2, 1)

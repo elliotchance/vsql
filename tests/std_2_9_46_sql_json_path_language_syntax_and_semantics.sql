@@ -394,7 +394,7 @@ VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex "a" flags "i")');
 -- error 42601: syntax error: unexpected "flags" at position 27 of SQL/JSON path
 
 VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex "a" flag "iz")');
--- error 42601: syntax error: invalid XQuery option flag "z" at position 32 of SQL/JSON path
+-- error 42601: syntax error: invalid XQuery option flag: "z" at position 32 of SQL/JSON path
 
 VALUES JSON_EXISTS(JSON('"abc"'), 'lax $ ? (@ like_regex "a)")');
 -- error 42601: syntax error: invalid XQuery regular expression: unexpected ")" at position 23 of SQL/JSON path

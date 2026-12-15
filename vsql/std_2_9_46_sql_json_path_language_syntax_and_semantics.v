@@ -787,7 +787,7 @@ fn (mut p JsonPathParser) like_regex() !XqueryRegex {
 		}
 		p.pos++
 		flags = parse_xquery_flags(token.text) or {
-			return json_path_error(err.msg(), token.pos)
+			return json_path_error('invalid XQuery option flag: ${err.msg()}', token.pos)
 		}
 	}
 

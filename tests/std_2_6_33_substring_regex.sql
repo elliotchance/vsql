@@ -66,7 +66,7 @@ VALUES SUBSTRING_REGEX('[a' IN 'abc');
 -- error 2201S: invalid XQuery regular expression: expected "]"
 
 VALUES SUBSTRING_REGEX('a' FLAG 'z' IN 'abc');
--- error 2201T: invalid XQuery option flag: invalid XQuery option flag "z"
+-- error 2201T: invalid XQuery option flag: "z"
 
 VALUES SUBSTRING_REGEX('a' IN 'abc' GROUP 1.5);
 -- error 42601: syntax error: SUBSTRING_REGEX regex capture group must be an exact numeric with scale 0, got NUMERIC(2, 1)

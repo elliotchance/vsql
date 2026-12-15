@@ -1014,6 +1014,8 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 	}
 
 	collation_schema, collation_name := t.collation_name()
+	character_set_name := type_character_set(t.character_set)
+
 	return [
 		new_varchar_value(data_type), // DATA_TYPE
 		optional_integer_value(character_maximum_length), // CHARACTER_MAXIMUM_LENGTH
@@ -1025,12 +1027,8 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 		optional_varchar_value(interval_type != '', interval_type), // INTERVAL_TYPE
 		optional_integer_value(interval_precision), // INTERVAL_PRECISION
 		optional_varchar_value(character_set, catalog_name), // CHARACTER_SET_CATALOG
-		optional_varchar_value(character_set, information_schema_name), // CHARACTER_SET_SCHEMA
-		optional_varchar_value(character_set, if t.character_set == '' {
-			utf8_character_set_name
-		} else {
-			t.character_set
-		}), // CHARACTER_SET_NAME
+		optional_varchar_value(character_set, character_set_name.schema), // CHARACTER_SET_SCHEMA
+		optional_varchar_value(character_set, character_set_name.name), // CHARACTER_SET_NAME
 		optional_varchar_value(character_set, catalog_name), // COLLATION_CATALOG
 		optional_varchar_value(character_set, collation_schema), // COLLATION_SCHEMA
 		optional_varchar_value(character_set, collation_name), // COLLATION_NAME

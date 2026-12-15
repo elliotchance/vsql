@@ -21,6 +21,7 @@ The statements that are only used in an SQL-client module, such as
    close.rst
    commit.rst
    connect.rst
+   create-character-set.rst
    create-collation.rst
    create-index.rst
    create-schema.rst
@@ -30,6 +31,7 @@ The statements that are only used in an SQL-client module, such as
    declare-cursor.rst
    delete.rst
    disconnect.rst
+   drop-character-set.rst
    drop-collation.rst
    drop-index.rst
    drop-schema.rst

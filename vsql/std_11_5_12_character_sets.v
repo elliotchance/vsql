@@ -31,7 +31,7 @@ module vsql
 // The view only has the character sets that the current user has the USAGE
 // privilege on. There are no privileges (#732), so it has every one.
 fn (mut catalog CatalogConnection) register_character_sets_view() ! {
-	c := &catalog
+	mut c := &catalog
 	id := information_schema_sql_identifier
 	catalog.add_information_schema_table('CREATE TABLE CHARACTER_SETS (
 		CHARACTER_SET_CATALOG ${id} NOT NULL,
@@ -43,7 +43,7 @@ fn (mut catalog CatalogConnection) register_character_sets_view() ! {
 		DEFAULT_COLLATE_SCHEMA ${id} NOT NULL,
 		DEFAULT_COLLATE_NAME ${id} NOT NULL
 	)',
-		fn [c] (mut t VirtualTable) ! {
+		fn [mut c] (mut t VirtualTable) ! {
 			// The name and the repertoire of each character set. SQL_CHARACTER
 			// is the characters of the SQL language, and the others are UCS in
 			// vsql. The order is the order of character_set_names.
@@ -54,6 +54,22 @@ fn (mut catalog CatalogConnection) register_character_sets_view() ! {
 					new_varchar_value(information_schema_name), // CHARACTER_SET_SCHEMA
 					new_varchar_value(name), // CHARACTER_SET_NAME
 					new_varchar_value(repertoire), // CHARACTER_REPERTOIRE
+					new_varchar_value('UTF8'), // FORM_OF_USE
+					new_varchar_value(c.catalog_name), // DEFAULT_COLLATE_CATALOG
+					new_varchar_value(information_schema_name), // DEFAULT_COLLATE_SCHEMA
+					new_varchar_value('UCS_BASIC'), // DEFAULT_COLLATE_NAME
+				])
+			}
+
+			// Then the character sets that CREATE CHARACTER SET created,
+			// ordered by their schema and name. Each one is a copy of UTF8,
+			// SQL_TEXT or SQL_IDENTIFIER, so its repertoire is UCS.
+			for character_set in c.storage.character_sets()! {
+				t.next_values([
+					new_varchar_value(c.catalog_name), // CHARACTER_SET_CATALOG
+					new_varchar_value(character_set.name.schema_name), // CHARACTER_SET_SCHEMA
+					new_varchar_value(character_set.name.entity_name), // CHARACTER_SET_NAME
+					new_varchar_value('UCS'), // CHARACTER_REPERTOIRE
 					new_varchar_value('UTF8'), // FORM_OF_USE
 					new_varchar_value(c.catalog_name), // DEFAULT_COLLATE_CATALOG
 					new_varchar_value(information_schema_name), // DEFAULT_COLLATE_SCHEMA

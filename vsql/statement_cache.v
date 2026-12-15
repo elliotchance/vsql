@@ -28,6 +28,7 @@ struct ParsedStmt {
 	writes             bool
 	dynamic_parameters int
 	features           []string
+	character_sets     []CharacterSetName
 }
 
 // A StatementSlot is one entry of a StatementCache. find sets used each time

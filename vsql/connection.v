@@ -99,6 +99,10 @@ mut:
 	// session_collation is the SQL-session collation (see SET COLLATION), or 0
 	// if there is none.
 	session_collation Collation
+	// names is the character set of the last SET NAMES, if CREATE CHARACTER SET
+	// created it (see drop_character_set). It is none for a predefined
+	// character set, such as UTF8 (the default).
+	names ?Identifier
 	// row_sequence_values are the values that NEXT VALUE FOR returned for the
 	// row that vsql calculates now. All of the NEXT VALUE FOR expressions of
 	// the same sequence must return the same value in a row. See begin_row().
@@ -1238,6 +1242,7 @@ fn (mut conn Connection) parse_statement(sql_stmt string) !PreparedStmt {
 		dynamic_parameters: parsed.dynamic_parameters
 		parameter_types:    parameter_types
 		features:           parsed.features.clone()
+		character_sets:     parsed.character_sets
 		c:                  &conn
 		elapsed_parse:      elapsed_parse
 	}
@@ -1251,7 +1256,7 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		return parsed
 	}
 
-	stmt, explain, tokens, features := parse_sql(sql_stmt)!
+	stmt, explain, tokens, features, character_sets := parse_sql_all(sql_stmt)!
 	if sql_stmt.len <= statement_cache_max_length {
 		conn.plan_cache.next_id++
 	}
@@ -1266,6 +1271,7 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		writes:             has_next_value(tokens)
 		dynamic_parameters: count_dynamic_parameters(tokens)
 		features:           features
+		character_sets:     character_sets
 	}
 	conn.statement_cache.add(sql_stmt, parsed)
 
@@ -1275,7 +1281,16 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 // parse_sql parses a statement. It returns the statement, if it has EXPLAIN,
 // its tokens (without the EXPLAIN) and the features that it uses.
 fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
-	mut tokens, lexical_features := tokenize_with_features(sql_stmt)!
+	stmt, explain, tokens, features, _ := parse_sql_all(sql_stmt)!
+
+	return stmt, explain, tokens, features
+}
+
+// parse_sql_all is parse_sql, and also returns the names of the character sets
+// that are not in the INFORMATION_SCHEMA (see
+// Connection.check_character_sets).
+fn parse_sql_all(sql_stmt string) !(Stmt, bool, []Token, []string, []CharacterSetName) {
+	mut tokens, lexical_features, mut character_sets := tokenize_all(sql_stmt)!
 
 	// EXPLAIN is not part of the SQL standard. Thus, the parser does not read
 	// it: vsql removes it from the front of the tokens. A statement that has
@@ -1286,8 +1301,10 @@ fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
 		tokens = tokens[1..].clone()
 	}
 
-	stmt, mut features := parse_statement(tokens, sql_stmt, sql_stmt)!
+	stmt, mut features, parsed_character_sets := parse_statement_all(tokens, sql_stmt,
+		sql_stmt)!
 	features << lexical_features
+	character_sets << parsed_character_sets
 	// EXPLAIN is possible only for a query, searched DELETE or searched
 	// UPDATE. EXPLAIN of all other statements is an error when it executes, so
 	// vsql does not flag it.
@@ -1300,7 +1317,7 @@ fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
 		}
 	}
 
-	return stmt, explain, tokens, features
+	return stmt, explain, tokens, features, character_sets
 }
 
 // parse_tokens parses the tokens of text. A syntax error does not say where
@@ -1316,6 +1333,15 @@ fn parse_tokens(tokens []Token, text string) !Stmt {
 // is also the text if a syntax error must say where it is (see
 // describe_syntax_error).
 fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string) {
+	stmt, features, _ := parse_statement_all(tokens, text, source)!
+
+	return stmt, features
+}
+
+// parse_statement_all is parse_statement, and also returns the names of the
+// character sets that are not in the INFORMATION_SCHEMA (see
+// Connection.check_character_sets).
+fn parse_statement_all(tokens []Token, text string, source string) !(Stmt, []string, []CharacterSetName) {
 	mut p := Parser{
 		tokens: tokens
 		text:   text
@@ -1329,7 +1355,7 @@ fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string)
 	mut features := p.features.clone()
 	features << token_features(tokens)
 
-	return stmt, features
+	return stmt, features, p.character_sets
 }
 
 // query executes a statement, and returns its result set if it has one.

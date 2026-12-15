@@ -225,8 +225,18 @@ fn count_dynamic_parameters(tokens []Token) int {
 // start and the end of sql_stmt. Thus, the tokens are only from first to last,
 // but their positions are still in sql_stmt.
 fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
+	tokens, features, _ := tokenize_all(sql_stmt)!
+
+	return tokens, features
+}
+
+// tokenize_all is tokenize_with_features, and also returns the names of the
+// character sets that are not in the INFORMATION_SCHEMA in the introducers
+// (see Connection.check_character_sets).
+fn tokenize_all(sql_stmt string) !([]Token, []string, []CharacterSetName) {
 	mut tokens := []Token{}
 	mut features := []string{}
+	mut character_sets := []CharacterSetName{}
 	s := sql_stmt
 	mut first := 0
 	for first < s.len && s[first] == `;` {
@@ -256,7 +266,11 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		// literal is read as usual below.
 		if s[i] == `_` {
 			if name, literal := introducer_at(s, last, i) {
-				introducer_character_set = character_set_from_text(name)!
+				character_set := character_set_from_text(name)!
+				if !character_set.is_predefined() {
+					character_sets << character_set
+				}
+				introducer_character_set = character_set
 				features << 'F461'
 				i = literal
 				continue
@@ -416,7 +430,7 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			}
 			check_noncharacters(word)!
 			if character_set := introducer_character_set {
-				check_character_set_characters(character_set.name, word)!
+				check_character_set_characters(character_set.type_name(), word)!
 				introducer_character_set = none
 			}
 			// The character repertoire is always UCS, so the value is normalized
@@ -593,7 +607,7 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		}
 	}
 
-	return tokens, features
+	return tokens, features, character_sets
 }
 
 // word_token returns the token of the keyword or regular identifier

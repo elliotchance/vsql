@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 9. Every version
+The version of the file format that vsql reads and writes is 10. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -245,6 +245,15 @@ the feature is no longer used.
       drop the collation with its schema. The *Read Version* isn't changed,
       because an older version ignores the new objects. A column with a
       collation is new syntax, so an older version refuses its table.
+
+  * - 10
+    - Character sets (see `Character Set Object`_). The first ``CREATE
+      CHARACTER SET`` raises the *Write Version* to 10, because an older
+      version would ignore the character set, and a ``DROP SCHEMA`` would
+      leave it behind. An older version can still read a file that only has
+      character sets. The first table or view that uses one (in a column
+      type, a ``CHECK``, a ``DEFAULT`` or a query) also raises the *Read
+      Version* to 10, because an older version can't parse its definition.
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it
@@ -527,6 +536,9 @@ are ignored, so that new types of objects can be added (see
 
   * - ``G``
     - `Retained Version Object`_
+
+  * - ``H``
+    - `Character Set Object`_
 
   * - ``I``
     - `Identity Value Object`_
@@ -1000,7 +1012,8 @@ than one column can be put one after another and still be in order.
 Schema Objects
 --------------
 
-The definition of each schema, sequence, table and view is stored as the SQL
+The definition of each schema, sequence, table, view and character set is
+stored as the SQL
 statement that would create it, like SQLite does. When the file is opened, the
 statements are parsed to rebuild the schema in memory.
 
@@ -1046,6 +1059,22 @@ The ``FROM`` is always ``UCS_BASIC`` or ``UCS_BASIC_CI``, and the pad
 characteristic is always written, so a collation does not depend on a
 different collation. The collations are read before the tables, which can use
 them (as ``COLLATE "PUBLIC"."CI"`` after the data type of a column).
+
+Character Set Object
+--------------------
+
+A Character Set Object (has the ``H`` prefix) contains the definition of a
+character set, as a ``CREATE CHARACTER SET`` statement. The character set after
+``GET`` is always a predefined one, because a copy of a copy is a copy of the
+predefined character set:
+
+.. code-block:: sql
+
+  CREATE CHARACTER SET "PUBLIC".LATIN GET INFORMATION_SCHEMA.UTF8
+
+A character string type in a table has the character set that it was created
+with, if it has one. A character set that was created has its schema, such as
+``VARCHAR(10) CHARACTER SET "PUBLIC".LATIN``.
 
 Sequence Object
 ---------------

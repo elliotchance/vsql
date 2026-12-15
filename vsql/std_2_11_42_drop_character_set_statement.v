@@ -1,0 +1,97 @@
+module vsql
+
+import time
+
+// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>
+//
+// This file contains DROP CHARACTER SET.
+
+struct DropCharacterSetStatement {
+	name Identifier
+}
+
+fn (stmt DropCharacterSetStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
+	t := start_timer()
+
+	conn.open_write_connection()!
+	defer {
+		conn.release_write_connection()
+	}
+
+	// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, Syntax Rules, 1, 2 and 3
+	name := conn.resolve_schema_identifier(stmt.name)!
+	check_writable_schema(name)!
+	mut catalog := conn.catalog_for(name)
+	character_set := catalog.storage.character_set(name)!
+	conn.drop_character_set(mut catalog, character_set)!
+
+	return new_result_msg('DROP CHARACTER SET 1', elapsed_parse, t.elapsed())
+}
+
+// drop_character_set drops a character set that nothing uses. There are no
+// privileges (#732), so there is no USAGE to revoke (General Rule 2).
+//
+// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, General Rules, 2 and 3
+fn (mut conn Connection) drop_character_set(mut catalog CatalogConnection, character_set CharacterSet) ! {
+	name := Identifier{
+		catalog_name: catalog.catalog_name
+		schema_name:  character_set.name.schema_name
+		entity_name:  character_set.name.entity_name
+	}
+
+	// The only SQL-session that vsql knows is this one.
+	//
+	// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, General Rules, 1
+	if names := conn.names {
+		if names == name {
+			return sqlstate_2c000('${name} is the character set of SET NAMES')
+		}
+	}
+
+	// A column, a CHECK constraint (or a DEFAULT) of a table, and the query of
+	// a view, have the name of the character set in their SQL. There are no
+	// domains, user-defined types, fields, collations or SQL routines in the
+	// file.
+	//
+	// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, Syntax Rules, 4, 4.a, 4.e and 4.f
+	for _, table in catalog.storage.tables {
+		if references_character_set(table.bytes().bytestr(), name)! {
+			return sqlstate_2bp01('character set ${name}: table ${table.name}')
+		}
+	}
+	for _, view in catalog.storage.all_views()! {
+		if references_character_set(view.query, name)! {
+			return sqlstate_2bp01('character set ${name}: view ${view.name}')
+		}
+	}
+
+	catalog.storage.delete_character_set(character_set)!
+}
+
+// references_character_set is true if the SQL of a definition names the
+// character set (see character_sets_in). Its names of character sets do not
+// have a catalog.
+fn references_character_set(text string, name Identifier) !bool {
+	return character_sets_in(text)!.any(it.schema == name.schema_name
+		&& it.name == name.entity_name)
+}
+
+fn (stmt DropCharacterSetStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
+	return sqlstate_42601('Cannot EXPLAIN DROP CHARACTER SET')
+}
+
+// drop_character_set_statement is a <drop character set statement>, which is
+// flagged with F451.
+//
+// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, Conformance Rules, 1
+fn (mut p Parser) drop_character_set_statement() !Stmt {
+	p.expect(token_drop)!
+	p.expect(token_character)!
+	p.expect(token_set)!
+	name := p.schema_character_set_name()!
+	p.flag('F451')
+
+	return Stmt(DropCharacterSetStatement{
+		name: name
+	})
+}

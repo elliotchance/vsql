@@ -17,6 +17,9 @@ module vsql
 //   name>s of character string literals and of identifiers. vsql implements
 //   both with the same repertoire and form of use as UTF8.
 //
+// CREATE CHARACTER SET makes a copy of one of them with a new name in a
+// different schema (see CharacterSet).
+//
 // ISO/IEC 9075-2:2023, 10.5, <character set specification>, Syntax Rules, 1-6
 // ISO/IEC 9075-2:2023, 10.5, <character set specification>, General Rules, 1-5
 // ISO/IEC 9075-2:2023, 10.5, <character set specification>, Conformance Rules, 1
@@ -41,7 +44,7 @@ const character_set_names = [utf8_character_set_name, sql_character_set_name,
 // CharacterSetName is a <character set name>: the name of a character set, and
 // the schema of that name. The schema is INFORMATION_SCHEMA if the name does
 // not have one (5.4, Syntax Rule 12.a). An empty name is no character set
-// specification at all (see character_set_definition).
+// specification at all (see character_set_clause).
 struct CharacterSetName {
 	schema string
 	name   string
@@ -53,12 +56,82 @@ fn (c CharacterSetName) str() string {
 	return '${c.schema}.${c.name}'
 }
 
-// check_character_set_name returns the standard error for a name that is not a
-// character set of vsql. The schema of a name without one is
-// INFORMATION_SCHEMA (5.4, Syntax Rule 12.a).
+// is_predefined is true for a character set in the INFORMATION_SCHEMA, which
+// is one of character_set_names. A character set in a different schema is a
+// copy that CREATE CHARACTER SET created (see CharacterSet).
+fn (c CharacterSetName) is_predefined() bool {
+	return c.schema == information_schema_name
+}
+
+// type_name is the name as Type.character_set has it. A predefined character
+// set has only its name, such as UTF8. A different one has its delimited
+// schema, such as "PUBLIC".LATIN. The parser reads it as the same name.
+fn (c CharacterSetName) type_name() string {
+	if c.is_predefined() {
+		return c.name
+	}
+
+	return '${delimit_identifier(c.schema)}.${c.name}'
+}
+
+// type_character_set is the name of the character set of Type.character_set
+// (see type_name). An empty name is UTF8.
+fn type_character_set(name string) CharacterSetName {
+	if !name.starts_with('"') {
+		return CharacterSetName{
+			schema: information_schema_name
+			name:   if name == '' { utf8_character_set_name } else { name }
+		}
+	}
+
+	// The name is an <SQL language identifier>, so the last period is the one
+	// after the schema.
+	period := name.last_index_u8(`.`)
+
+	return CharacterSetName{
+		schema: name[1..period - 1].replace('""', '"')
+		name:   name[period + 1..]
+	}
+}
+
+// check_character_set_name returns the standard error for a name in the
+// INFORMATION_SCHEMA that is not a character set of vsql. The schema of a name
+// without one is INFORMATION_SCHEMA (5.4, Syntax Rule 12.a). A name in a
+// different schema is checked when the statement executes (see
+// Connection.check_character_sets).
 fn check_character_set_name(schema string, name string) ! {
-	if name !in character_set_names || (schema != '' && schema != information_schema_name) {
+	if (schema == '' || schema == information_schema_name) && name !in character_set_names {
 		return sqlstate_2c000(if schema == '' { name } else { '${schema}.${name}' })
+	}
+}
+
+// character_set returns the character set that CREATE CHARACTER SET created
+// in the current catalog, or an error if there is no such character set
+// (2C000). name is not in the INFORMATION_SCHEMA.
+fn (mut conn Connection) character_set(name CharacterSetName) !CharacterSet {
+	// vsql reads the file only in a read connection. It can be in a different
+	// read or write connection (see open_read_connection).
+	conn.open_read_connection()!
+	defer {
+		conn.release_read_connection()
+	}
+
+	return conn.catalog().storage.character_set(Identifier{
+		catalog_name: conn.current_catalog
+		schema_name:  name.schema
+		entity_name:  name.name
+	})!
+}
+
+// check_character_sets returns an error (2C000) if a character set that a
+// statement names, and that is not in the INFORMATION_SCHEMA, does not exist.
+// The parser does not know which character sets exist, so this is when the
+// statement executes.
+//
+// ISO/IEC 9075-2:2023, 10.5, <character set specification>, Syntax Rules, 1
+fn (mut conn Connection) check_character_sets(names []CharacterSetName) ! {
+	for name in names {
+		conn.character_set(name)!
 	}
 }
 
@@ -102,12 +175,24 @@ fn (mut p Parser) character_set_specification() !CharacterSetName {
 		}
 	}
 
-	return character_set_name_from_parts(parts)!
+	name := character_set_name_from_parts(parts)!
+	if !name.is_predefined() {
+		p.character_sets << name
+	}
+
+	return name
 }
 
 // character_set_name_from_parts returns the <character set name> of parts, which
 // are each written as in SQL (a delimited identifier has its quotes).
 fn character_set_name_from_parts(parts []string) !CharacterSetName {
+	return new_character_set_name(character_set_name_parts(parts)!)!
+}
+
+// character_set_name_parts are the names of the parts of a <character set
+// name>, which are each written as in SQL (a delimited identifier has its
+// quotes). The last part must be an <SQL language identifier>.
+fn character_set_name_parts(parts []string) ![]string {
 	check_sql_language_identifier(parts.last())!
 	mut names := []string{}
 	for part in parts {
@@ -118,7 +203,7 @@ fn character_set_name_from_parts(parts []string) !CharacterSetName {
 		names << normal[0]
 	}
 
-	return new_character_set_name(names)!
+	return names
 }
 
 // check_sql_language_identifier returns a syntax error if name, as it is
@@ -163,10 +248,10 @@ fn new_character_set_name(parts []string) !CharacterSetName {
 	}
 }
 
-// character_set_definition is the <character set specification> after
-// CHARACTER SET, if there is one (an empty name if not). It is flagged with
-// F461.
-fn (mut p Parser) character_set_definition() !CharacterSetName {
+// character_set_clause is the <character set specification> after CHARACTER
+// SET in a data type, if there is one (an empty name if not). It is flagged
+// with F461.
+fn (mut p Parser) character_set_clause() !CharacterSetName {
 	if p.peek() != token_character || p.peek_at(1) != token_set {
 		return CharacterSetName{}
 	}
@@ -177,7 +262,8 @@ fn (mut p Parser) character_set_definition() !CharacterSetName {
 }
 
 // character_set_specification reads a <character set specification> in a
-// module, which is the same as in SQL.
+// module, which is the same as in SQL. It must be a predefined character set
+// (see check_predefined_character_set).
 fn (mut t ModuleTokens) character_set_specification() !CharacterSetName {
 	mut parts := []string{}
 	for {
@@ -193,7 +279,19 @@ fn (mut t ModuleTokens) character_set_specification() !CharacterSetName {
 		}
 	}
 
-	return character_set_name_from_parts(parts)!
+	return check_predefined_character_set(character_set_name_from_parts(parts)!)!
+}
+
+// check_predefined_character_set returns an error (2C000) for a character set
+// that is not in the INFORMATION_SCHEMA. A module and the declarations of
+// embedded SQL are compiled without a database, so they cannot use a character
+// set that CREATE CHARACTER SET created.
+fn check_predefined_character_set(name CharacterSetName) !CharacterSetName {
+	if !name.is_predefined() {
+		return sqlstate_2c000(name.str())
+	}
+
+	return name
 }
 
 // character_set_from_text returns the <character set name> in text, such as

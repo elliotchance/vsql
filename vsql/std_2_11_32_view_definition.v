@@ -454,6 +454,7 @@ fn (mut f Storage) create_view(name Identifier, view View) ! {
 	if f.header.write_version < view_file_format_version {
 		f.header.write_version = view_file_format_version
 	}
+	f.use_character_sets(view.query)!
 
 	stored := View{
 		...view

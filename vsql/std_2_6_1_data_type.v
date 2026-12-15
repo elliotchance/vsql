@@ -236,14 +236,14 @@ fn (mut p Parser) predefined_type_and_character_set() !Type {
 		|| typ.typ !in [.is_character, .is_varchar, .is_clob] {
 		return typ
 	}
-	character_set := p.character_set_definition()!
+	character_set := p.character_set_clause()!
 	if character_set.name == '' {
 		return typ
 	}
 
 	return Type{
 		...typ
-		character_set: character_set.name
+		character_set: character_set.type_name()
 	}
 }
 

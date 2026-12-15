@@ -9,6 +9,7 @@ import time
 // Stmt is one of the statements that vsql can prepare and execute.
 type Stmt = AlterSequenceGeneratorStatement
 	| AlterTableStatement
+	| CharacterSetDefinition
 	| CloseStatement
 	| CollationDefinition
 	| CommitStatement
@@ -18,6 +19,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| DeleteStatementPositioned
 	| DeleteStatementSearched
 	| DisconnectStatement
+	| DropCharacterSetStatement
 	| DropCollationStatement
 	| DropIndexStatement
 	| DropSchemaStatement
@@ -87,6 +89,10 @@ pub struct PreparedStmt {
 	// features are the features outside of Core SQL that the statement uses,
 	// see features.
 	features []string
+	// character_sets are the names of the character sets that are not in the
+	// INFORMATION_SCHEMA in the statement (see
+	// Connection.check_character_sets).
+	character_sets []CharacterSetName
 mut:
 	c             &Connection
 	elapsed_parse time.Duration
@@ -291,6 +297,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 	return match p.stmt {
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE', 134 }
 		AlterTableStatement { 'ALTER TABLE', 4 }
+		CharacterSetDefinition { 'CREATE CHARACTER SET', 8 }
 		CloseStatement { 'CLOSE CURSOR', 9 }
 		CollationDefinition { 'CREATE COLLATION', 10 }
 		CommitStatement { 'COMMIT WORK', 11 }
@@ -300,6 +307,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DeleteStatementPositioned { 'DELETE CURSOR', 18 }
 		DeleteStatementSearched { 'DELETE WHERE', 19 }
 		DisconnectStatement { 'DISCONNECT', 22 }
+		DropCharacterSetStatement { 'DROP CHARACTER SET', 25 }
 		DropCollationStatement { 'DROP COLLATION', 26 }
 		DropIndexStatement { 'DROP INDEX', -4 }
 		DropSchemaStatement { 'DROP SCHEMA', 31 }
@@ -599,6 +607,12 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 		return sqlstate_25006('cannot execute ${p.changes_database_name()}')
 	}
 
+	// A CREATE SCHEMA checks the character sets after it creates its own (see
+	// SchemaDefinition.create_elements).
+	if p.character_sets.len > 0 && p.stmt !is SchemaDefinition {
+		p.c.check_character_sets(p.character_sets)!
+	}
+
 	stmt := p.stmt
 	match stmt {
 		ConnectStatement, SetConnectionStatement, DisconnectStatement {
@@ -696,6 +710,20 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		SequenceGeneratorDefinition {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		CharacterSetDefinition {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropCharacterSetStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

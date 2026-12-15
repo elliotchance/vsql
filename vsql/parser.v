@@ -34,6 +34,10 @@ mut:
 	// features are the features outside of Core SQL that the parsed statement
 	// uses (see flag).
 	features []string
+	// character_sets are the names of the character sets that are not in the
+	// INFORMATION_SCHEMA in the statement (see
+	// Connection.check_character_sets).
+	character_sets []CharacterSetName
 	// sort_key_parts and sort_key_starts find what each <sort key> contains (see
 	// flag_sort_key).
 	sort_key_parts  []SortKeyPart
@@ -377,6 +381,7 @@ fn (mut p Parser) at_identifier() bool {
 struct ParserMark {
 	pos             int
 	features        int
+	character_sets  int
 	sort_key_parts  int
 	sort_key_starts int
 	with_scopes     int
@@ -386,7 +391,7 @@ struct ParserMark {
 
 // mark is where the parser is (see reset).
 fn (mut p Parser) mark() ParserMark {
-	return ParserMark{p.pos, p.features.len, p.sort_key_parts.len, p.sort_key_starts.len, p.with_scopes.len, p.parsing_recursive_query}
+	return ParserMark{p.pos, p.features.len, p.character_sets.len, p.sort_key_parts.len, p.sort_key_starts.len, p.with_scopes.len, p.parsing_recursive_query}
 }
 
 // reset goes back to where the parser was at the mark. The parser forgets what
@@ -394,6 +399,7 @@ fn (mut p Parser) mark() ParserMark {
 fn (mut p Parser) reset(mark ParserMark) {
 	p.pos = mark.pos
 	p.features.trim(mark.features)
+	p.character_sets.trim(mark.character_sets)
 	p.sort_key_parts.trim(mark.sort_key_parts)
 	p.sort_key_starts.trim(mark.sort_key_starts)
 	p.with_scopes.trim(mark.with_scopes)
@@ -464,6 +470,9 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_sequence {
 			return Stmt(p.sequence_generator_definition()!)
 		}
+		token_character {
+			return Stmt(p.character_set_definition()!)
+		}
 		token_collation {
 			return Stmt(p.collation_definition()!)
 		}
@@ -499,6 +508,9 @@ fn (mut p Parser) drop_statement() !Stmt {
 		}
 		token_sequence {
 			return p.drop_sequence_generator_statement()!
+		}
+		token_character {
+			return p.drop_character_set_statement()!
 		}
 		token_collation {
 			return p.drop_collation_statement()!

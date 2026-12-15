@@ -1325,6 +1325,53 @@ fn test_data_types_raise_file_format_version() ! {
 	}
 }
 
+// CREATE CHARACTER SET raises only the Write Version. An older version cannot
+// parse a table or view that uses the character set, so that raises the Read
+// Version too. The character set can be in a column type, a CHECK, a DEFAULT
+// or a view query.
+fn test_character_set_raises_file_format_version() ! {
+	for i, statements in [
+		['CREATE TABLE t (a INT)', 'ALTER TABLE t ADD COLUMN b VARCHAR(3) CHARACTER SET public.latin'],
+		["CREATE TABLE t (a VARCHAR(3) DEFAULT _public.latin'a')"],
+		["CREATE VIEW v AS SELECT _public.latin'a' AS x FROM (VALUES 1) AS t (y)"],
+	] {
+		path := os.join_path(os.temp_dir(), 'vsql-sql-test-character-set-${i}-${os.getpid()}.vsql')
+		defer {
+			os.rm(path) or {}
+			os.rm(session_path(path)) or {}
+			os.rm(path + '.wal') or {}
+		}
+
+		mut db := open(path)!
+		db.query('CREATE CHARACTER SET latin GET utf8')!
+		db.query('CREATE TABLE u (a VARCHAR(3) CHARACTER SET sql_text)')!
+		db.close()
+		mut file := os.open(path)!
+		mut header := read_header(mut file)!
+		file.close()
+		assert header.read_version == 1
+			&& header.write_version == character_set_file_format_version
+
+		// The first statement after the file opens uses the character set
+		// (also when SET NAMES names it).
+		db = open(path)!
+		db.query("SET NAMES 'public.latin'")!
+		db.close()
+		db = open(path)!
+		for statement in statements {
+			db.query(statement)!
+		}
+		// The Read Version is already raised.
+		db.query('CREATE TABLE w (a VARCHAR(3) CHARACTER SET public.latin)')!
+		db.close()
+		file = os.open(path)!
+		header = read_header(mut file)!
+		file.close()
+		assert header.read_version == character_set_file_format_version
+			&& header.write_version == character_set_file_format_version
+	}
+}
+
 // The first view raises the Write Version, because an older version ignores
 // the view (and can create a table with the same name). An older version can
 // still read the file. The test reads the view from the file again.

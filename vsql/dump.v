@@ -316,6 +316,24 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		write_line(mut w, 'START TRANSACTION;\n')!
 	}
 
+	// A cast is not in a schema (see UserDefinedCast), so a filter cannot
+	// select it. It is in every schema dump (also with a filter), because a
+	// dump without it would not restore the database.
+	if !options.data_only {
+		mut casts := catalog.user_defined_casts()!
+		casts.sort_with_compare(fn (a &UserDefinedCast, b &UserDefinedCast) int {
+			order := a.source.str().compare(b.source.str())
+			if order != 0 {
+				return order
+			}
+
+			return a.target.str().compare(b.target.str())
+		})
+		for cast in casts {
+			write_line(mut w, '${cast}\n')!
+		}
+	}
+
 	// A FOREIGN KEY is part of the CREATE TABLE when it can be (see
 	// is_inline_foreign_key), so the tables come after the tables that they
 	// reference (see dump_order). The output adds the other FOREIGN KEYs after

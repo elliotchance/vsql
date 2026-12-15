@@ -1351,6 +1351,73 @@ fn (mut f Storage) delete_sequence(name Identifier, tid u64) ! {
 	f.btree.expire(value_obj.key, value_obj.tid, f.transaction_id)!
 }
 
+// cast_key is the key of the definition of a user-defined cast in the B-tree.
+// The casts have their own range (Y), after the views (W).
+fn cast_key(source Type, target Type) []u8 {
+	return 'Y${source} AS ${target}'.bytes()
+}
+
+fn (mut f Storage) create_user_defined_cast(cast UserDefinedCast) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	// A cast that a different active transaction created or dropped is not
+	// visible (see has_concurrent_objects).
+	key := cast_key(cast.source, cast.target)
+	if f.has_concurrent_objects(key, key)! {
+		return sqlstate_40001('avoiding concurrent write on cast ${cast.source} AS ${cast.target}')
+	}
+
+	obj := new_page_object(key, f.transaction_id, 0, cast.definition_bytes())
+	f.btree.add(obj)!
+	f.schema_changed()!
+}
+
+// user_defined_cast returns the cast from source to target, and true if there
+// is one.
+fn (mut f Storage) user_defined_cast(source Type, target Type) !(UserDefinedCast, bool) {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	key := cast_key(source, target)
+	objects := f.read_objects(key, key)!
+	if objects.len == 0 {
+		return UserDefinedCast{}, false
+	}
+
+	return new_user_defined_cast_from_bytes(objects[0].value, objects[0].tid)!, true
+}
+
+// user_defined_casts returns all of the user-defined casts, in the order of
+// their source and target data types.
+fn (mut f Storage) user_defined_casts() ![]UserDefinedCast {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	mut casts := []UserDefinedCast{}
+	for object in f.read_objects('Y'.bytes(), 'Z'.bytes())! {
+		casts << new_user_defined_cast_from_bytes(object.value, object.tid)!
+	}
+
+	return casts
+}
+
+fn (mut f Storage) delete_user_defined_cast(cast UserDefinedCast) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	f.btree.expire(cast_key(cast.source, cast.target), cast.tid, f.transaction_id)!
+	f.schema_changed()!
+}
+
 fn (mut f Storage) delete_row(table_name string, mut row Row) ! {
 	f.isolation_start()!
 	defer {

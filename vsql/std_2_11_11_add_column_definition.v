@@ -81,7 +81,7 @@ fn (d AddColumnDefinition) execute(mut conn Connection, mut catalog CatalogConne
 		for row in catalog.storage.read_rows(table.name)! {
 			if sequence := identity_sequence {
 				next_sequence := sequence.next()!
-				value = cast(mut conn, 'for column ${column.name.sub_entity_name}', new_bigint_value(next_sequence.current_value),
+				value = assignment_cast(mut conn, 'for column ${column.name.sub_entity_name}', new_bigint_value(next_sequence.current_value),
 					column.typ)!
 				identity_sequence = next_sequence
 			}

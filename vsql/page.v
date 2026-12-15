@@ -287,7 +287,7 @@ fn (p Page) has_object_of(transaction_id u64) bool {
 }
 
 // has_schema_object_of is true if the page has an object of the schema (a
-// table, view, index, name, collation, function or the statistics of a table, see
+// table, view, index, name, collation, function, cast or the statistics of a table, see
 // Storage.load_schema) that was created or expired by the transaction.
 fn (p Page) has_schema_object_of(transaction_id u64) bool {
 	end := int(p.used) - page_header_size
@@ -295,7 +295,7 @@ fn (p Page) has_schema_object_of(transaction_id u64) bool {
 	for offset < end {
 		if (p.object_tid(offset) == transaction_id || p.object_xid(offset) == transaction_id)
 			&& p.data[offset + page_object_prefix_length - 1] in [`T`, `S`, `N`, `W`, `A`, `O`,
-				`K`] {
+				`K`, `Y`] {
 			return true
 		}
 		offset += p.object_len(offset)

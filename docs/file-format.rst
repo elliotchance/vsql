@@ -634,6 +634,9 @@ objects (see `Compatibility`_):
   * - ``X``
     - `Index Entry Object`_
 
+  * - ``Y``
+    - `Cast Object`_
+
 All objects have this layout. All parts other than the *Key* and the *Value*
 are metadata, which is 23 bytes in total:
 
@@ -1107,11 +1110,18 @@ values of the columns can be one after the other and still be in order.
 Schema Objects
 --------------
 
+<<<<<<< HEAD
 vsql keeps the definition of each schema object as the SQL statement that
 creates it, the same as SQLite. The schema objects are schemas, collations,
 character sets, translations, sequences, tables, views, functions and
 indexes. When vsql opens the file, it parses the
 statements to make the schema in memory again.
+=======
+The definition of each schema, sequence, table, view, character set,
+translation and cast is stored as the SQL
+statement that would create it, like SQLite does. When the file is opened, the
+statements are parsed to rebuild the schema in memory.
+>>>>>>> db24ad13 (statements: Add user-defined casts (S211))
 
 vsql writes the SQL so that it has the same meaning in all versions of vsql:
 
@@ -1394,6 +1404,21 @@ result. It has ``RETURNS NULL ON NULL INPUT`` (after ``CONTAINS SQL``) when the
 function has it. vsql keeps the ``RETURN`` as it was written, the same as the
 query of a `View Object`_. Thus, vsql finds its names again each time that it
 reads the function, in the schema of the function.
+
+Cast Object
+-----------
+
+A Cast Object (has the ``Y`` prefix, followed by the source and target data
+types) contains a user-defined cast (see :doc:`create-cast`), as a ``CREATE
+CAST`` statement:
+
+.. code-block:: sql
+
+  CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH"
+
+The data types are written without a length or precision, because a cast uses
+every value of its type (``CHARACTER VARYING`` for ``CHARACTER VARYING(10)``).
+An interval keeps its qualifier.
 
 Index Object
 ------------

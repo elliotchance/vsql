@@ -64,6 +64,12 @@ With ``-no-schema``, the names in the query do not change. Thus, the schema that
 load the output into must have the objects of these names. ``-data-only``
 removes the functions and views.
 
+User-defined casts (see :doc:`create-cast`) are not in a schema, so they come
+before everything else (after ``START TRANSACTION``, if there is one).
+``-data-only`` leaves them out.
+
+These options can be used with each ``-format``:
+
 Options
 -------
 

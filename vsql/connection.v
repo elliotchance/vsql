@@ -89,6 +89,11 @@ mut:
 	external_functions []ExternalFunction
 	// cast_rules are for CAST() (see cast.v).
 	cast_rules map[string]CastFunc
+	// user_defined_casts are the casts of the catalog (S211), by cast_key, for
+	// find_user_defined_cast. They are read again when the schema changes (see
+	// user_defined_casts_versions).
+	user_defined_casts          map[string]UserDefinedCast
+	user_defined_casts_versions string
 	// current_schema is the schema of a table name that has no schema (the
 	// CURRENT_SCHEMA). Its first value is 'PUBLIC'.
 	current_schema string
@@ -1902,6 +1907,51 @@ pub fn (mut conn CatalogConnection) sequences(schema string) ![]Sequence {
 	conn.storage.take_isolation_error()!
 
 	return sequences
+}
+
+// user_defined_casts returns the user-defined casts (CREATE CAST) in this
+// catalog. A cast is not in a schema (see UserDefinedCast).
+pub fn (mut conn CatalogConnection) user_defined_casts() ![]UserDefinedCast {
+	conn.open_read_connection()!
+	defer {
+		conn.release_read_connection()
+	}
+
+	casts := conn.storage.user_defined_casts()!
+	conn.storage.take_isolation_error()!
+
+	return casts
+}
+
+// find_user_defined_cast returns the user-defined cast from source to target
+// that vsql can use in context, and true if there is one. context is .explicit
+// for an explicit CAST, which can use each cast. It is .assignment for a store
+// assignment, which can use AS ASSIGNMENT and AS IMPLICIT. It is .implicit for
+// an implicit cast, which can use only AS IMPLICIT.
+fn (mut conn Connection) find_user_defined_cast(source Type, target Type, context CastOption) !(UserDefinedCast, bool) {
+	// The casts are read one time, so that a cast does not read the catalog
+	// for each row. The schema version changes when a cast is created or
+	// dropped, also by another connection, and when a transaction is committed
+	// or rolled back (see schema_changed).
+	versions := conn.schema_versions()
+	if conn.user_defined_casts_versions != versions {
+		conn.user_defined_casts.clear()
+		for cast in conn.catalog().storage.user_defined_casts()! {
+			conn.user_defined_casts[cast_key(cast.source, cast.target).bytestr()] = cast
+		}
+		conn.user_defined_casts_versions = versions
+	}
+
+	cast := conn.user_defined_casts[cast_key(cast_type(source), cast_type(target)).bytestr()] or {
+		return UserDefinedCast{}, false
+	}
+	// An AS IMPLICIT cast can be used where an AS ASSIGNMENT one can, and
+	// both can be used in an explicit CAST (see CastOption).
+	if int(cast.option) < int(context) {
+		return UserDefinedCast{}, false
+	}
+
+	return cast, true
 }
 
 // indexes returns the indexes (see CREATE INDEX) of the tables in the provided

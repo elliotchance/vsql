@@ -40,6 +40,7 @@ the page of a related statement:
    commit.rst
    connect.rst
    create-character-set.rst
+   create-cast.rst
    create-collation.rst
    create-function.rst
    create-index.rst

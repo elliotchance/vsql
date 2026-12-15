@@ -66,11 +66,11 @@ fn (d Domain) definition_bytes() []u8 {
 	return d.definition_sql().bytes()
 }
 
-// constraint_names are the names of the constraints of the domain, which must
-// be unique in its schema (see Table.name_constraints).
+// constraint_names are the names of the constraints of the domain that have
+// one: the NOT NULL (if it is named), and each CHECK.
 fn (d Domain) constraint_names() []string {
 	mut names := []string{}
-	if d.not_null {
+	if d.not_null && d.not_null_name != '' {
 		names << d.not_null_name
 	}
 	for constraint in d.check_constraints {
@@ -78,6 +78,28 @@ fn (d Domain) constraint_names() []string {
 	}
 
 	return names
+}
+
+// DomainConstraintKind is the kind of a constraint of a domain.
+enum DomainConstraintKind {
+	check
+	not_null
+}
+
+// find_constraint returns the kind of the constraint of the domain that has
+// the name, and its position (the index of a CHECK). If the domain does not
+// have the constraint, it returns an error.
+fn (d Domain) find_constraint(name string) !(DomainConstraintKind, int) {
+	if d.not_null && d.not_null_name == name {
+		return .not_null, 0
+	}
+	for i, constraint in d.check_constraints {
+		if constraint.name.entity_name == name {
+			return .check, i
+		}
+	}
+
+	return sqlstate_42704('constraint', '${name} on ${d.name}')
 }
 
 // check_for_column returns the CHECK constraint of the domain for a column of a

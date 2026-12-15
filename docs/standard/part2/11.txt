@@ -1318,42 +1318,42 @@
 11.34/CR/1               implemented  vsql/std_2_11_34_domain_definition.v tests/std_1_9_6_flagging.sql
 11.34/CR/2               n/a          - - domains (F251)
 # 11.35, <alter domain statement>
-11.35                    n/a          - - ALTER DOMAIN (F711)
-11.35/SR/1               n/a          - - ALTER DOMAIN (F711)
-11.35/AR/1               n/a          - - ALTER DOMAIN (F711)
-11.35/GR/1               n/a          - - ALTER DOMAIN (F711)
-11.35/CR/1               n/a          - - ALTER DOMAIN (F711)
+11.35                    implemented  vsql/std_2_11_35_alter_domain_statement.v tests/std_2_11_35_alter_domain.sql
+11.35/SR/1               todo         - -
+11.35/AR/1               n/a          - - privileges (E081, #732)
+11.35/GR/1               todo         - -
+11.35/CR/1               todo         - -
 # 11.36, <set domain default clause>
-11.36                    n/a          - - ALTER DOMAIN (F711)
-11.36/GR/1               n/a          - - ALTER DOMAIN (F711)
-11.36/GR/2               n/a          - - ALTER DOMAIN (F711)
-11.36/CR/1               n/a          - - ALTER DOMAIN (F711)
+11.36                    implemented  vsql/std_2_11_36_set_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
+11.36/GR/1               todo         - -
+11.36/GR/2               todo         - -
+11.36/CR/1               todo         - -
 # 11.37, <drop domain default clause>
-11.37                    n/a          - - ALTER DOMAIN (F711)
-11.37/SR/1               n/a          - - ALTER DOMAIN (F711)
-11.37/SR/2               n/a          - - ALTER DOMAIN (F711)
-11.37/GR/1               n/a          - - ALTER DOMAIN (F711)
-11.37/GR/2               n/a          - - ALTER DOMAIN (F711)
-11.37/GR/3               n/a          - - ALTER DOMAIN (F711)
-11.37/CR/1               n/a          - - ALTER DOMAIN (F711)
+11.37                    implemented  vsql/std_2_11_37_drop_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
+11.37/SR/1               todo         - -
+11.37/SR/2               todo         - -
+11.37/GR/1               todo         - -
+11.37/GR/2               todo         - -
+11.37/GR/3               todo         - -
+11.37/CR/1               todo         - -
 # 11.38, <add domain constraint definition>
-11.38                    n/a          - - ALTER DOMAIN (F711)
-11.38/SR/1               n/a          - - ALTER DOMAIN (F711)
-11.38/SR/2               n/a          - - ALTER DOMAIN (F711)
-11.38/SR/3               n/a          - - ALTER DOMAIN (F711)
-11.38/GR/1               n/a          - - ALTER DOMAIN (F711)
-11.38/GR/2               n/a          - - ALTER DOMAIN (F711)
-11.38/CR/1               n/a          - - ALTER DOMAIN (F711)
+11.38                    implemented  vsql/std_2_11_38_add_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
+11.38/SR/1               todo         - -
+11.38/SR/2               todo         - -
+11.38/SR/3               todo         - -
+11.38/GR/1               todo         - -
+11.38/GR/2               todo         - -
+11.38/CR/1               todo         - -
 # 11.39, <drop domain constraint definition>
-11.39                    n/a          - - ALTER DOMAIN (F711)
-11.39/SR/1               n/a          - - ALTER DOMAIN (F711)
-11.39/SR/2               n/a          - - ALTER DOMAIN (F711)
-11.39/SR/3               n/a          - - ALTER DOMAIN (F711)
-11.39/GR/1               n/a          - - ALTER DOMAIN (F711)
-11.39/GR/2               n/a          - - ALTER DOMAIN (F711)
-11.39/GR/3               n/a          - - ALTER DOMAIN (F711)
-11.39/CR/1               n/a          - - ALTER DOMAIN (F711)
-11.39/CR/2               n/a          - - ALTER DOMAIN (F711)
+11.39                    implemented  vsql/std_2_11_39_drop_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
+11.39/SR/1               todo         - -
+11.39/SR/2               todo         - -
+11.39/SR/3               todo         - -
+11.39/GR/1               todo         - -
+11.39/GR/2               todo         - -
+11.39/GR/3               todo         - -
+11.39/CR/1               todo         - -
+11.39/CR/2               todo         - -
 # 11.40, <drop domain statement>
 11.40                    implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
 11.40/SR/1               n/a          - - domains (F251)

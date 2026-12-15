@@ -1173,6 +1173,30 @@ fn (mut f Storage) create_domain(domain Domain) ! {
 	f.schema_changed()!
 }
 
+// update_domain replaces the definition of a domain with a new version that
+// has the same name (such as from an ALTER DOMAIN).
+fn (mut f Storage) update_domain(domain Domain) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	// A domain that a different active transaction changed or dropped is not
+	// visible (see check_concurrent_name).
+	key := 'D${domain.name.storage_id()}'.bytes()
+	if f.has_concurrent_objects(key, key)! {
+		return sqlstate_40001('avoiding concurrent write on domain ${domain.name}')
+	}
+
+	f.btree.update(new_page_object(key, f.transaction_id, 0, domain.definition_bytes()))!
+	f.save_schema()
+	f.domains[domain.name.storage_id()] = Domain{
+		...domain
+		tid: f.transaction_id
+	}
+	f.schema_changed()!
+}
+
 // domain returns the domain with the name (which has the schema), or an error
 // if it does not exist.
 fn (f Storage) domain(name Identifier) !Domain {

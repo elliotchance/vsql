@@ -7,7 +7,8 @@ import builtin.closure
 import time
 
 // Stmt is one of the statements that vsql can prepare and execute.
-type Stmt = AlterSequenceGeneratorStatement
+type Stmt = AlterDomainStatement
+	| AlterSequenceGeneratorStatement
 	| AlterTableStatement
 	| CloseStatement
 	| CommitStatement
@@ -288,6 +289,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 	}
 
 	return match p.stmt {
+		AlterDomainStatement { 'ALTER DOMAIN', 0 }
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE', 134 }
 		AlterTableStatement { 'ALTER TABLE', 4 }
 		CloseStatement { 'CLOSE CURSOR', 9 }
@@ -610,6 +612,13 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		AlterTableStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		AlterDomainStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

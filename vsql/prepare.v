@@ -299,7 +299,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DeleteStatementSearched { 'DELETE WHERE', 19 }
 		DisconnectStatement { 'DISCONNECT', 22 }
 		// The SQL-statement code of CREATE DOMAIN and DROP DOMAIN (Table 39) is
-		// not in the repository, so it is 0 until someone verifies it.
+		// not in the repository, so it is 0 until someone makes sure.
 		DomainDefinition { 'CREATE DOMAIN', 0 }
 		DropDomainStatement { 'DROP DOMAIN', 0 }
 		DropIndexStatement { 'DROP INDEX', -4 }

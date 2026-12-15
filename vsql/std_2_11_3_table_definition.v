@@ -338,7 +338,7 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 }
 
 // resolve_domain_constraints replaces each column that uses a domain (see
-// Column.domain_name) with the base type of the domain, and adds the default,
+// Column.domain_name) with the base type of the domain. It adds the default,
 // NOT NULL and CHECK constraints of the domain. A column can also have its own
 // default and constraints: its own default is used instead of the default of
 // the domain.

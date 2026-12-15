@@ -596,8 +596,8 @@ fn is_known_not_nullable(table Table, column Column) bool {
 // - The columns of the query of a view describe the columns of the view
 //   (Description, 1.b, see view_table). The views of the INFORMATION_SCHEMA
 //   describe themselves.
-// - The domain is the domain that the column was defined with, if any (F251),
-//   and there are no typed tables (S081), so IS_SELF_REFERENCING is NO
+// - The domain is the domain that the column was defined with, if any (F251).
+//   There are no typed tables (S081), so IS_SELF_REFERENCING is NO
 //   (Description, 5 and 9).
 // - A column is known not nullable if it is NOT NULL, a part of the PRIMARY
 //   KEY, or has a CHECK that is exactly "c IS NOT NULL" (Description, 8, see

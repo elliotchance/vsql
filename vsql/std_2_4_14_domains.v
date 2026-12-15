@@ -4,9 +4,9 @@ module vsql
 //
 // A domain is a data type with a name. It has a base data type, and can have a
 // default value and constraints (NOT NULL and CHECK). A column can use a domain
-// as its data type (see Parser.data_type), and then the type of the column is
-// the base type of the domain, with the default and constraints of the domain
-// (see TableDefinition.resolve_domain_constraints).
+// as its data type (see Parser.data_type). The type of the column is then the
+// base type of the domain, with the default and constraints of the domain (see
+// TableDefinition.resolve_domain_constraints).
 //
 // ISO/IEC 9075-1:2023, 4.8.4, User-defined types
 // ISO/IEC 9075-2:2023, 11.34, <domain definition>

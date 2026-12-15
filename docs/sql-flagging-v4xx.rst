@@ -262,6 +262,9 @@ the language is flagged.
    * - ``V404-27``
      - ``SOUNDEX``.
 
+   * - ``V404-28``
+     - ``FORMAT``.
+
    * - ``V405``
      - Aggregate functions (see :doc:`functions-aggregate`).
 
@@ -1185,6 +1188,16 @@ flagged.
     .. code-block:: sql
 
        VALUES SOUNDEX('Robert');
+
+28. Without Feature V404-28, "``FORMAT``", conforming SQL language shall not
+    contain a ``<routine invocation>`` of ``FORMAT``, without a schema name or
+    with the schema ``VSQL``.
+
+    .. code-block:: sql
+
+       VALUES FORMAT('%s and %s', 'a', 'b');
+
+    ``'a' || ' and ' || 'b'`` is the same in standard SQL.
 
 V405: Aggregate Functions
 -------------------------

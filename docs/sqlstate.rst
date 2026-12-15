@@ -267,7 +267,8 @@ A ``CAST`` to a shorter type is a ``01004`` warning instead.
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A value that can't be ``NULL`` is ``NULL``, such as the key of a member in
-``JSON_OBJECT`` (see :doc:`json`).
+``JSON_OBJECT`` (see :doc:`json`), or the argument of a ``%I`` of ``FORMAT``
+(see :doc:`functions-string`).
 
 **Examples**
 
@@ -613,7 +614,9 @@ The row count of an ``OFFSET`` must not be negative.
 An argument of a function isn't one that it accepts, such as ``CHR`` of a number
 that isn't a Unicode code point (see :doc:`functions-encoding`), field 0 of
 ``SPLIT_PART`` (see :doc:`functions-string`) or ``QUOTE_IDENT`` of an empty
-string (see :doc:`functions-quoting-and-escaping`). It's also a path of a file
+string (see :doc:`functions-quoting-and-escaping`). It's also a template of
+``FORMAT`` that has a specifier it doesn't know, or that needs more arguments
+than it has (see :doc:`functions-string`). It's also a path of a file
 function that contains ``..``, or that is a directory when it must be a file
 (or the other way around, see :doc:`functions-file`). Or it's a unit of
 ``CONVERT_UNIT`` that isn't known, or two units of different quantities (see

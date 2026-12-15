@@ -15,6 +15,7 @@ import strings
 
 fn register_string_funcs(mut conn Connection) ! {
 	register_concat_funcs(mut conn)!
+	register_format_func(mut conn)!
 
 	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
 	integer := Type{SQLType.is_integer, 0, 0, false, false}
@@ -196,12 +197,17 @@ fn func_quote(_ FunctionContext, args []Value) !Value {
 // An empty name is a 22023 error, because a <delimited identifier> cannot be
 // empty.
 fn func_quote_ident(_ FunctionContext, args []Value) !Value {
-	name := args[0].string_value()
+	return new_varchar_value(quote_identifier_text('QUOTE_IDENT', args[0].string_value())!)
+}
+
+// quote_identifier_text is QUOTE_IDENT for a name. It is also %I of FORMAT.
+// function_name is the function for the error.
+fn quote_identifier_text(function_name string, name string) !string {
 	if name == '' {
-		return sqlstate_22023("QUOTE_IDENT: an identifier can't be empty")
+		return sqlstate_22023("${function_name}: an identifier can't be empty")
 	}
 
-	return new_varchar_value('"${name.replace('"', '""')}"')
+	return '"${name.replace('"', '""')}"'
 }
 
 // STARTS_WITH(CHARACTER VARYING, CHARACTER VARYING) BOOLEAN, and for binary

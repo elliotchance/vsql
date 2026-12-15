@@ -173,13 +173,15 @@ Builds a text from a format string and values, in the way of the C printf functi
 .. code-block:: sql
 
   -- format(FORMAT, ...)
-  VALUES /*text before*/ || CAST(/*value*/ AS VARCHAR(/*length*/)) || /*text after*/;
+  VALUES FORMAT(/*FORMAT*/, /*value*/, ...);
   -- SELECT format('%s costs %.2f', 'Cherry', 4);
-  VALUES 'Cherry' || ' costs ' || CAST(4.00 AS VARCHAR(12));
+  VALUES FORMAT('%s costs %s', 'Cherry', CAST(4 AS DECIMAL(10, 2)));
   -- COL1: Cherry costs 4.00
 
-Each conversion becomes a ``CAST`` to text. Round the number first (with
-``ROUND``) for a number of decimal places, and use ``LPAD`` for a width.
+vsql's ``FORMAT`` is PostgreSQL's, so each conversion is ``%s``, ``%I`` or
+``%L``. Cast a number to a ``DECIMAL`` first for a number of decimal places.
+Widths (``%5s`` and ``%-5s``) and positions (``%2$s``) are the same, and
+``%L`` is like ``%Q``.
 
 glob
 ^^^^
@@ -473,9 +475,9 @@ Builds a text from a format string and values, the same as format.
 .. code-block:: sql
 
   -- printf(FORMAT, ...)
-  VALUES /*text before*/ || CAST(/*value*/ AS VARCHAR(/*length*/)) || /*text after*/;
+  VALUES FORMAT(/*FORMAT*/, /*value*/, ...);
   -- SELECT printf('%d left', 10);
-  VALUES CAST(10 AS VARCHAR(11)) || ' left';
+  VALUES FORMAT('%s left', 10);
   -- COL1: 10 left
 
 See `format`_.

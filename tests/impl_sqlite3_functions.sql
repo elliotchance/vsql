@@ -39,7 +39,7 @@ VALUES CONCAT_WS('-', 'A1', 'Apple');
 
 -- # format
 -- # SELECT format('%s costs %.2f', 'Cherry', 4);
-VALUES 'Cherry' || ' costs ' || CAST(4.00 AS VARCHAR(12));
+VALUES FORMAT('%s costs %s', 'Cherry', CAST(4 AS DECIMAL(10, 2)));
 -- COL1: Cherry costs 4.00
 
 -- # glob
@@ -140,7 +140,7 @@ VALUES OCTET_LENGTH('café');
 
 -- # printf
 -- # SELECT printf('%d left', 10);
-VALUES CAST(10 AS VARCHAR(11)) || ' left';
+VALUES FORMAT('%s left', 10);
 -- COL1: 10 left
 
 -- # quote

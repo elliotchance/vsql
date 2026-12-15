@@ -298,6 +298,8 @@ fn (mut p Parser) start() !Stmt {
 		token_alter {
 			if p.peek_at(1) == token_sequence {
 				p.alter_sequence_generator_statement()!
+			} else if p.peek_at(1) == token_domain {
+				p.alter_domain_statement()!
 			} else {
 				p.alter_table_statement()!
 			}

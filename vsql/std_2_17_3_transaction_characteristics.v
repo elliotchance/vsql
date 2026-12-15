@@ -315,6 +315,7 @@ fn (p PreparedStmt) changes_database() bool {
 // SQL-transaction.
 fn (p PreparedStmt) changes_database_name() string {
 	return match p.stmt {
+		AlterDomainStatement { 'ALTER DOMAIN' }
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE' }
 		AlterTableStatement { 'ALTER TABLE' }
 		CharacterSetDefinition { 'CREATE CHARACTER SET' }

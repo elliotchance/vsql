@@ -411,7 +411,12 @@ fn resolve_domain_elements(mut conn Connection, elements []TableElement) ![]Tabl
 			}
 			new_elements << column
 			for check in domain.check_constraints {
-				new_elements << TableElement(domain.check_for_column(check, column.name.sub_entity_name)!)
+				column_check := domain.check_for_column(check, column.name.sub_entity_name)!
+				// A table from the file (or a dump) already has the CHECK of
+				// the domain, so do not add it again.
+				if !has_check_constraint(new_elements, column_check) {
+					new_elements << TableElement(column_check)
+				}
 			}
 		} else {
 			new_elements << element
@@ -419,6 +424,21 @@ fn resolve_domain_elements(mut conn Connection, elements []TableElement) ![]Tabl
 	}
 
 	return new_elements
+}
+
+// has_check_constraint is true if elements has a CHECK constraint that is the
+// same search condition as check (such as the CHECK that a domain added to a
+// column).
+fn has_check_constraint(elements []TableElement, check CheckConstraintDefinition) bool {
+	text := check.search_condition.pstr(map[string]Value{})
+	for element in elements {
+		if element is CheckConstraintDefinition
+			&& element.search_condition.pstr(map[string]Value{}) == text {
+			return true
+		}
+	}
+
+	return false
 }
 
 // like_generated_column returns a column with the generation clause of a column

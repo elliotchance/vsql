@@ -1315,7 +1315,7 @@
 11.34/GR/5.c             n/a          - - domains (F251)
 11.34/GR/5.d             n/a          - - domains (F251)
 11.34/GR/5.e             n/a          - - domains (F251)
-11.34/CR/1               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
+11.34/CR/1               implemented  vsql/std_2_11_34_domain_definition.v tests/std_1_9_6_flagging.sql
 11.34/CR/2               n/a          - - domains (F251)
 # 11.35, <alter domain statement>
 11.35                    n/a          - - ALTER DOMAIN (F711)
@@ -1375,7 +1375,7 @@
 11.40/GR/1.b.iii.3       n/a          - - domains (F251)
 11.40/GR/2               n/a          - - domains (F251)
 11.40/GR/3               n/a          - - domains (F251)
-11.40/CR/1               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
+11.40/CR/1               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_1_9_6_flagging.sql
 # 11.41, <character set definition>
 11.41                    n/a          - - character set definition (F451)
 11.41/SR/1               n/a          - - character set definition (F451)

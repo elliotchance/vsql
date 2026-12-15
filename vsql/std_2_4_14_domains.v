@@ -8,7 +8,7 @@ module vsql
 // the base type of the domain, with the default and constraints of the domain
 // (see TableDefinition.resolve_domain_constraints).
 //
-// ISO/IEC 9075-1:2023, 4.8.4, SQL-schema objects
+// ISO/IEC 9075-1:2023, 4.8.4, User-defined types
 // ISO/IEC 9075-2:2023, 11.34, <domain definition>
 
 // A DOMAIN definition, which is the domain descriptor.

@@ -663,6 +663,9 @@ mut:
 	ids []string
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
+	// ends is true when vsql reads only the first and the last rows of the
+	// key, for MIN and MAX (see use_min_max_key).
+	ends bool
 }
 
 fn (o &KeyOperation) step_stats() &StepStats {
@@ -674,11 +677,11 @@ fn (o &KeyOperation) connection() &Connection {
 }
 
 fn new_primary_key_operation(table Table, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}}
+	return &KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false}
 }
 
 fn new_index_operation(table Table, index Index, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}}
+	return &KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false}
 }
 
 fn (o &KeyOperation) str() string {
@@ -795,6 +798,9 @@ fn (mut o KeyOperation) read(row Row) ![]Row {
 		}
 	}
 	mut catalog := o.conn.catalog_for(o.table.name)
+	if o.ends {
+		return o.read_ends(mut catalog, prefix, key_columns)
+	}
 	mut rows := []Row{}
 	for range in o.ranges(row, prefix, key_columns) {
 		index := o.index or {

@@ -197,6 +197,23 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t ORDER BY 
 -- STEP: 1 DESCRIPTION: Read T by index T_X OPTIMIZATIONS: Q401-02
 -- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: NULL
 
+-- # Q402-01: MIN and MAX of the first column of the PRIMARY KEY read only its
+-- # first and last rows.
+SELECT step, description, optimizations FROM EXPLAIN('SELECT MIN(id), MAX(id) FROM t');
+-- STEP: 1 DESCRIPTION: Read T by its primary key, only the first and last rows OPTIMIZATIONS: Q402-01
+-- STEP: 2 DESCRIPTION: Calculate MIN(ID), MAX(ID) for all of the rows of step 1 OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate COL1, COL2 from step 2 OPTIMIZATIONS: NULL
+
+-- # Q402-02: MIN and MAX of the first column of an index read only its first
+-- # and last entries that are not NULL.
+/* extensions V002-01 */
+CREATE INDEX t_x ON t (x);
+SELECT step, description, optimizations FROM EXPLAIN('SELECT MAX(x) FROM t');
+-- msg: CREATE INDEX 1
+-- STEP: 1 DESCRIPTION: Read T by index T_X, only the first and last rows OPTIMIZATIONS: Q402-02
+-- STEP: 2 DESCRIPTION: Calculate MAX(X) for all of the rows of step 1 OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate COL1 from step 2 OPTIMIZATIONS: NULL
+
 -- # Q501-01: The query runs again with the plan that vsql kept.
 SELECT x FROM t WHERE id = 2;
 SELECT x FROM t WHERE id = 2;

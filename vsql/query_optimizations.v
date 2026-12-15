@@ -66,6 +66,9 @@ const query_optimizations = [
 	QueryOptimization{'Q401', 'Key order.'},
 	QueryOptimization{optimization_primary_key_order, 'An ORDER BY uses the order of the PRIMARY KEY, without a sort.'},
 	QueryOptimization{optimization_index_order, 'An ORDER BY uses the order of an index, without a sort.'},
+	QueryOptimization{'Q402', 'Ends of a key.'},
+	QueryOptimization{optimization_primary_key_ends, 'MIN and MAX of the first column of the PRIMARY KEY read only its first and last rows.'},
+	QueryOptimization{optimization_index_ends, 'MIN and MAX of the first column of an index read only its first and last entries that are not NULL.'},
 	QueryOptimization{'Q501', 'Kept plans.'},
 	QueryOptimization{optimization_kept_plan, 'A query that runs again uses the plan that vsql kept.'},
 ]
@@ -94,6 +97,8 @@ const optimization_join_order = 'Q305-01'
 const optimization_join_drive = 'Q306-01'
 const optimization_primary_key_order = 'Q401-01'
 const optimization_index_order = 'Q401-02'
+const optimization_primary_key_ends = 'Q402-01'
+const optimization_index_ends = 'Q402-02'
 const optimization_kept_plan = 'Q501-01'
 
 // add_optimization adds the code of an optimization to operation i of the
@@ -124,6 +129,13 @@ fn operation_optimizations(operation PlanOperation) []string {
 			}
 			if true in operation.covered {
 				codes << optimization_covered_conditions
+			}
+			if operation.ends {
+				codes << if operation.index != none {
+					optimization_index_ends
+				} else {
+					optimization_primary_key_ends
+				}
 			}
 		}
 		WhereOperation {

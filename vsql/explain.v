@@ -405,6 +405,9 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			if range != '' {
 				step.description += ' where ${range}'
 			}
+			if operation.ends {
+				step.description += ', only the first and last rows'
+			}
 			return step
 		}
 		WhereOperation {

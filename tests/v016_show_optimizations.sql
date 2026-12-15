@@ -42,6 +42,9 @@ SHOW OPTIMIZATIONS;
 -- CODE: Q401 DESCRIPTION: Key order. IS_ENABLED: NULL
 -- CODE: Q401-01 DESCRIPTION: An ORDER BY uses the order of the PRIMARY KEY, without a sort. IS_ENABLED: YES
 -- CODE: Q401-02 DESCRIPTION: An ORDER BY uses the order of an index, without a sort. IS_ENABLED: YES
+-- CODE: Q402 DESCRIPTION: Ends of a key. IS_ENABLED: NULL
+-- CODE: Q402-01 DESCRIPTION: MIN and MAX of the first column of the PRIMARY KEY read only its first and last rows. IS_ENABLED: YES
+-- CODE: Q402-02 DESCRIPTION: MIN and MAX of the first column of an index read only its first and last entries that are not NULL. IS_ENABLED: YES
 -- CODE: Q501 DESCRIPTION: Kept plans. IS_ENABLED: NULL
 -- CODE: Q501-01 DESCRIPTION: A query that runs again uses the plan that vsql kept. IS_ENABLED: YES
 

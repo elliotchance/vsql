@@ -87,7 +87,18 @@ fn estimate_step(operation PlanOperation, step PlanStep, steps []PlanStep) StepE
 		}
 		'PK_RANGE', 'INDEX_RANGE' {
 			if operation is KeyOperation {
-				return e.key_estimate(operation, names)
+				estimate := e.key_estimate(operation, names)
+				// For MIN and MAX, vsql reads at most two rows (see
+				// use_min_max_key).
+				if operation.ends {
+					if rows := estimate.rows {
+						return StepEstimate{
+							...estimate
+							rows: if rows < 2 { rows } else { 2 }
+						}
+					}
+				}
+				return estimate
 			}
 		}
 		'SUBPLAN' {

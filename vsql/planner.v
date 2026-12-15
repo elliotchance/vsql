@@ -212,6 +212,10 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 		return sqlstate_42601('a query that reads a WITH RECURSIVE query in its own query cannot use an aggregate function')
 	}
 
+	if has_aggregate && from_clause is TablePrimary {
+		use_min_max_key(mut plan, body, select_exprs, params, mut conn, tables)!
+	}
+
 	if body.distinct {
 		// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.ab
 		for column in plan.columns() {

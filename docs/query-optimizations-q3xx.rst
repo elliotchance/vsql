@@ -54,6 +54,10 @@ side) that can match it.
      - An ``INNER JOIN`` reads the right side first when only that side has a
        key for the ``WHERE`` clause.
 
+   * - ``Q305-02``
+     - An ``INNER JOIN`` reads the right side first when it has fewer estimated
+       rows.
+
    * - ``Q306``
      - Join in the order of the sort keys.
 
@@ -240,6 +244,37 @@ has a key for the ``WHERE`` clause.
    -- STEP: 3 DESCRIPTION: INNER join each row of step 2 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-01
    -- STEP: 4 DESCRIPTION: Keep the rows of step 3 where U.ID > 1 OPTIMIZATIONS: NULL
    -- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4 OPTIMIZATIONS: NULL
+
+**Q305-02**: An ``INNER JOIN`` reads the right side first when it has fewer
+estimated rows.
+
+1. The join is an ``INNER JOIN`` of two tables, and Q305-01 doesn't apply.
+2. ``VACUUM ANALYZE`` collected the statistics of each table (see
+   :doc:`vacuum`). The estimate of the rows of the right side, after the
+   conditions of the ``WHERE`` clause that use only that side, is smaller than
+   the estimate for the left side. Without statistics, vsql reads the left
+   side first.
+3. The join condition makes a range of a key of the left side, with the
+   columns of the right side (see Q302).
+4. The query has no ``ORDER BY``, ``OFFSET`` or ``FETCH FIRST``, and it isn't
+   in a query that has one. Other optimizations can use the order of the rows
+   of the left side for them (such as Q306-01).
+5. Then vsql reads the right side first. For each of its rows, it finds the
+   rows of the left side by its key. Thus, the join does fewer lookups.
+6. The columns of the joined rows are in the same order. The rows are in the
+   order of the right side.
+7. The code is on the join step.
+8. When Q305-02 is off, vsql reads the left side first. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   -- After VACUUM ANALYZE, T has 3 rows and U has 1 row.
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id');
+   -- STEP: 1 DESCRIPTION: Read T by its primary key where T.ID = U.T_ID OPTIMIZATIONS: Q201-01
+   -- STEP: 2 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: INNER join each row of step 2 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-02
+   -- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3 OPTIMIZATIONS: NULL
 
 Q306: Join in the Order of the Sort Keys
 ----------------------------------------

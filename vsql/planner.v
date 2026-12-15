@@ -346,8 +346,15 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	// "FROM t1 JOIN t2 ON t1.x = t2.y WHERE t2.z = 1", with a PRIMARY KEY on x
 	// and an index on z (see Q305-01). When the left side has no lookup, vsql
 	// reads the left side first.
-	swap := join.join_type == .inner && !lateral && reads_by_key(right) && !reads_by_key(left)
-		&& conn.optimization_enabled(optimization_join_order)
+	swap_by_key := join.join_type == .inner && !lateral && reads_by_key(right)
+		&& !reads_by_key(left) && conn.optimization_enabled(optimization_join_order)
+	// With statistics, an INNER join also reads the right side first when it
+	// has fewer estimated rows than the left side (see Q305-02). Thus, the
+	// join finds the rows of the larger side with fewer lookups.
+	swap_by_rows := !swap_by_key && join.join_type == .inner && !lateral
+		&& !conn.keep_join_order && conn.optimization_enabled(optimization_join_order_rows)
+		&& has_fewer_rows(right, left)
+	swap := swap_by_key || swap_by_rows
 	left_lookup := if join.join_type == .right || swap {
 		join_lookup(join.left_table, left_names, right_names, specification, tables,
 			params, mut conn, allow_virtual)
@@ -433,6 +440,7 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 		specification, common_columns, params, conn, plan, join_tables, lookup, lateral,
 		outer_is_right)
 	join_operation.scan_plan = scan_plan
+	join_operation.fewer_rows_first = swap_by_rows && outer_is_right
 	plan.operations << join_operation
 
 	if common_columns.len > 0 {
@@ -565,6 +573,24 @@ fn reads_by_key(plan Plan) bool {
 	}
 
 	return false
+}
+
+// has_fewer_rows is true when the estimate of the rows of a is smaller than
+// the estimate of the rows of b (see estimate_step). It is false when vsql
+// does not know an estimate, such as for a table without statistics.
+fn has_fewer_rows(a Plan, b Plan) bool {
+	a_rows := estimated_rows(a) or { return false }
+	b_rows := estimated_rows(b) or { return false }
+
+	return a_rows < b_rows
+}
+
+// estimated_rows is the estimate of the rows of the last step of plan.
+fn estimated_rows(plan Plan) ?f64 {
+	steps := plan.plan_steps()
+	last := steps[steps.len - 1] or { return none }
+
+	return last.estimate.rows
 }
 
 fn reads_stored_table(op PlanOperation) bool {
@@ -1330,6 +1356,14 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 				conn.with_results.delete(key)
 			}
 		}
+	}
+
+	// See Connection.keep_join_order.
+	keep_join_order := conn.keep_join_order
+	conn.keep_join_order = keep_join_order || stmt.order.len > 0 || stmt.fetch != none
+		|| stmt.offset != none
+	defer {
+		conn.keep_join_order = keep_join_order
 	}
 
 	recursive_reads := conn.recursive_reads

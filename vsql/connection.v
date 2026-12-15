@@ -195,6 +195,11 @@ mut:
 	// recursive_reads is the number of the reads of a RecursiveQuery (in its
 	// own query) that vsql planned, see check_recursive_reads.
 	recursive_reads int
+	// keep_join_order is true while vsql plans a query expression with ORDER
+	// BY, OFFSET or FETCH FIRST (or a query in it). Then Q305-02 does not
+	// change the order of the sides of a join, because other optimizations
+	// can use the order of the left side (such as Q306-01).
+	keep_join_order bool
 	// without_view_where is set while vsql checks a view with LOCAL CHECK
 	// OPTION. vsql then does not use the WHERE of each view that it reads, see
 	// check_view_option.

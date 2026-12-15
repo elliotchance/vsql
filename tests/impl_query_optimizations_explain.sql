@@ -170,6 +170,19 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t J
 -- STEP: 4 DESCRIPTION: Keep the rows of step 3 where U.ID > 1 OPTIMIZATIONS: NULL
 -- STEP: 5 DESCRIPTION: Calculate ID, ID from step 4 OPTIMIZATIONS: NULL
 
+-- # Q305-02: After VACUUM ANALYZE, U has fewer estimated rows than T, so the
+-- # join reads U first, and finds the row of T for each of its rows.
+/* extensions V004-01 */
+DELETE FROM u WHERE id > 1;
+VACUUM ANALYZE;
+SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id');
+-- msg: DELETE 2
+-- msg: VACUUM ANALYZE 7
+-- STEP: 1 DESCRIPTION: Read T by its primary key where T.ID = U.T_ID OPTIMIZATIONS: Q201-01
+-- STEP: 2 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: INNER join each row of step 2 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-02
+-- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3 OPTIMIZATIONS: NULL
+
 -- # Q306-01: The join reads T in the order of Y, and finds the rows of U for
 -- # each row of T, until it has 2 rows.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT u.id, t.y FROM u JOIN t ON t.id = u.id ORDER BY t.y, u.id FETCH FIRST 2 ROWS ONLY');

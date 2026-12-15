@@ -247,9 +247,9 @@ fn (f ResolvedFile) parent_must_exist() ! {
 }
 
 fn register_file_funcs(mut conn Connection) ! {
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
-	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
-	boolean := Type{SQLType.is_boolean, 0, 0, false, false}
+	varchar := Type{ typ: SQLType.is_varchar }
+	bigint := Type{ typ: SQLType.is_bigint }
+	boolean := Type{ typ: SQLType.is_boolean }
 
 	// They do more than return a value, so they are NOT DETERMINISTIC.
 	conn.register_func(Func{'READ_FILE', [varchar], false, file_func_read_file, varchar, false, false, [
@@ -348,7 +348,7 @@ fn read_text(f ResolvedFile) !string {
 fn func_read_file(ctx FunctionContext, args []Value) !Value {
 	f := resolve_file(ctx.conn, args[0].string_value())!
 	f.file_must_exist()!
-	too_long := sqlstate_22001(Type{.is_varchar, max_character_length, 0, false, false})
+	too_long := sqlstate_22001(Type{ typ: .is_varchar, size: max_character_length })
 	if os.file_size(f.path) > u64(max_character_length) * 4 {
 		return too_long
 	}
@@ -533,11 +533,11 @@ fn (o &ReadDirOperation) str() string {
 
 fn (o &ReadDirOperation) columns() Columns {
 	types := [
-		Type{SQLType.is_varchar, 0, 0, false, false},
-		Type{SQLType.is_varchar, 0, 0, false, false},
-		Type{SQLType.is_varchar, 0, 0, false, false},
-		Type{SQLType.is_bigint, 0, 0, false, false},
-		Type{SQLType.is_timestamp_with_time_zone, 0, 0, false, false},
+		Type{ typ: SQLType.is_varchar },
+		Type{ typ: SQLType.is_varchar },
+		Type{ typ: SQLType.is_varchar },
+		Type{ typ: SQLType.is_bigint },
+		Type{ typ: SQLType.is_timestamp_with_time_zone },
 	]
 	mut columns := Columns([]Column{})
 	for i, name in read_dir_columns {

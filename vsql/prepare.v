@@ -430,7 +430,7 @@ pub fn (mut p PreparedStmt) resolve_names() ! {
 		// is in its size.
 		typ := p.dynamic_parameter_type(i) or { untyped_parameter_type }
 		params['?${i}'] = Value{
-			typ:     Type{typ.typ, typ.size, typ.scale, false, false}
+			typ:     Type{ typ: typ.typ, size: typ.size, scale: typ.scale }
 			is_null: true
 		}
 	}

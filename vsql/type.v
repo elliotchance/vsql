@@ -27,7 +27,14 @@ pub mut:
 	// octets is true when the size of a character string type is in octets
 	// (such as CHARACTER VARYING(10 OCTETS)) rather than characters.
 	octets bool
+	// collation is the collation of a character string type (see Collation).
+	// It is 0 for the default collation of the character set.
+	collation Collation
 }
+
+// A Collation is the collation of a character string type. vsql has only the
+// default collation of the character set (0), which compares the code points.
+type Collation = u32
 
 // SQLType is the fundamental SQL type, without its size or precision.
 pub enum SQLType {
@@ -226,7 +233,7 @@ fn exact_arithmetic_type(t1 Type, t2 Type, op string) Type {
 
 	if op == '*' {
 		size := if p1 == 0 || p2 == 0 { 0 } else { p1 + p2 }
-		return Type{typ, math.min(size, max_numeric_precision), s1 + s2, false, false}
+		return Type{ typ: typ, size: math.min(size, max_numeric_precision), scale: s1 + s2 }
 	}
 
 	if op == '/' {
@@ -234,14 +241,14 @@ fn exact_arithmetic_type(t1 Type, t2 Type, op string) Type {
 		// the divisor is the smallest it can be (10^-S2).
 		scale := division_scale(s1, s2)
 		size := if p1 == 0 || p2 == 0 { 0 } else { p1 - s1 + s2 + scale }
-		return Type{typ, math.min(size, max_numeric_precision), scale, false, false}
+		return Type{ typ: typ, size: math.min(size, max_numeric_precision), scale: scale }
 	}
 
 	scale := if s1 > s2 { s1 } else { s2 }
 	integer_digits := if p1 - s1 > p2 - s2 { p1 - s1 } else { p2 - s2 }
 	size := if p1 == 0 || p2 == 0 { 0 } else { integer_digits + scale + 1 }
 
-	return Type{typ, math.min(size, max_numeric_precision), scale, false, false}
+	return Type{ typ: typ, size: math.min(size, max_numeric_precision), scale: scale }
 }
 
 // min_division_scale is the fewest digits that the result of an exact division
@@ -303,20 +310,20 @@ fn (t Type) numeric_precision() int {
 fn implicit_cast_type(v Value, t Type) Type {
 	if t.typ == .is_numeric || t.typ == .is_decimal {
 		if v.typ.typ == .is_numeric || v.typ.typ == .is_decimal {
-			return Type{t.typ, v.typ.size, v.typ.scale, false, false}
+			return Type{ typ: t.typ, size: v.typ.size, scale: v.typ.scale }
 		}
 
 		if v.typ.typ in [.is_smallint, .is_integer, .is_bigint] && !v.is_null {
-			return Type{t.typ, v.str().trim_left('-').len, 0, false, false}
+			return Type{ typ: t.typ, size: v.str().trim_left('-').len }
 		}
 	}
 
 	// A DECFLOAT keeps its precision, which is part of what it is.
 	if t.typ == .is_decfloat {
-		return Type{t.typ, t.size, 0, false, false}
+		return Type{ typ: t.typ, size: t.size }
 	}
 
-	return Type{t.typ, 0, 0, false, false}
+	return Type{ typ: t.typ }
 }
 
 fn most_specific_type(t1 Type, t2 Type) !Type {
@@ -328,10 +335,10 @@ fn most_specific_type(t1 Type, t2 Type) !Type {
 		// integer) gets the correct size.
 
 		if t1_supertype > t2_supertype {
-			return Type{t1.typ, 0, 0, false, false}
+			return Type{ typ: t1.typ }
 		}
 
-		return Type{t2.typ, 0, 0, false, false}
+		return Type{ typ: t2.typ }
 	}
 
 	return sqlstate_42601('no supertype of both ${t1} and ${t2}')
@@ -356,67 +363,67 @@ fn type_from_name(name string, size int, scale i16) !Type {
 
 	return match name_without_size {
 		'BIGINT' {
-			Type{.is_bigint, size, scale, false, false}
+			Type{ typ: .is_bigint, size: size, scale: scale }
 		}
 		'BOOLEAN' {
-			Type{.is_boolean, size, scale, false, false}
+			Type{ typ: .is_boolean, size: size, scale: scale }
 		}
 		'CHARACTER VARYING', 'CHAR VARYING', 'VARCHAR' {
-			Type{.is_varchar, size, scale, false, false}
+			Type{ typ: .is_varchar, size: size, scale: scale }
 		}
 		'CHARACTER', 'CHAR' {
-			Type{.is_character, size, scale, false, false}
+			Type{ typ: .is_character, size: size, scale: scale }
 		}
 		'DOUBLE PRECISION', 'FLOAT' {
-			Type{.is_double_precision, size, scale, false, false}
+			Type{ typ: .is_double_precision, size: size, scale: scale }
 		}
 		'REAL' {
-			Type{.is_real, size, scale, false, false}
+			Type{ typ: .is_real, size: size, scale: scale }
 		}
 		'INT', 'INTEGER' {
-			Type{.is_integer, size, scale, false, false}
+			Type{ typ: .is_integer, size: size, scale: scale }
 		}
 		'SMALLINT' {
-			Type{.is_smallint, size, scale, false, false}
+			Type{ typ: .is_smallint, size: size, scale: scale }
 		}
 		'DATE' {
-			Type{.is_date, size, scale, false, false}
+			Type{ typ: .is_date, size: size, scale: scale }
 		}
 		'TIME', 'TIME WITHOUT TIME ZONE' {
-			Type{.is_time_without_time_zone, size, scale, false, false}
+			Type{ typ: .is_time_without_time_zone, size: size, scale: scale }
 		}
 		'TIME WITH TIME ZONE' {
-			Type{.is_time_with_time_zone, size, scale, false, false}
+			Type{ typ: .is_time_with_time_zone, size: size, scale: scale }
 		}
 		'TIMESTAMP', 'TIMESTAMP WITHOUT TIME ZONE' {
-			Type{.is_timestamp_without_time_zone, size, scale, false, false}
+			Type{ typ: .is_timestamp_without_time_zone, size: size, scale: scale }
 		}
 		'TIMESTAMP WITH TIME ZONE' {
-			Type{.is_timestamp_with_time_zone, size, scale, false, false}
+			Type{ typ: .is_timestamp_with_time_zone, size: size, scale: scale }
 		}
 		'DECIMAL' {
-			Type{.is_decimal, size, scale, false, false}
+			Type{ typ: .is_decimal, size: size, scale: scale }
 		}
 		'NUMERIC' {
-			Type{.is_numeric, size, scale, false, false}
+			Type{ typ: .is_numeric, size: size, scale: scale }
 		}
 		'CHARACTER LARGE OBJECT', 'CHAR LARGE OBJECT', 'CLOB' {
-			Type{.is_clob, size, scale, false, false}
+			Type{ typ: .is_clob, size: size, scale: scale }
 		}
 		'BINARY' {
-			Type{.is_binary, size, scale, false, false}
+			Type{ typ: .is_binary, size: size, scale: scale }
 		}
 		'BINARY VARYING', 'VARBINARY' {
-			Type{.is_varbinary, size, scale, false, false}
+			Type{ typ: .is_varbinary, size: size, scale: scale }
 		}
 		'BINARY LARGE OBJECT', 'BLOB' {
-			Type{.is_blob, size, scale, false, false}
+			Type{ typ: .is_blob, size: size, scale: scale }
 		}
 		'DECFLOAT' {
-			Type{.is_decfloat, size, scale, false, false}
+			Type{ typ: .is_decfloat, size: size, scale: scale }
 		}
 		'JSON' {
-			Type{.is_json, size, scale, false, false}
+			Type{ typ: .is_json, size: size, scale: scale }
 		}
 		else {
 			return sqlstate_42601('unknown type: ${name_without_size}')

@@ -17,7 +17,7 @@ module vsql
 // CONCAT_WS(SEPARATOR, VARIADIC). vsql calls them also with a NULL argument,
 // which they do not use.
 fn register_concat_funcs(mut conn Connection) ! {
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+	varchar := Type{ typ: SQLType.is_varchar }
 	for name, features in {
 		'CONCAT':    [vsql_concat]
 		'CONCAT_WS': [vsql_concat_ws]
@@ -52,7 +52,7 @@ fn compile_concat(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	}
 
 	// A dynamic parameter argument is a CHARACTER VARYING.
-	varchar := Type{.is_varchar, max_character_length, 0, false, false}
+	varchar := Type{ typ: .is_varchar, size: max_character_length }
 	mut args := []BoundExpr{}
 	for arg in e.args {
 		args << c.with_type(arg.compile(mut c)!, varchar)
@@ -104,7 +104,7 @@ fn eval_concat_function(mut conn Connection, e &BoundExpr, data Row, params map[
 // the maximum length.
 fn concat_type(args []BoundExpr, is_ws bool) Type {
 	if args.any(it.typ.typ == .is_clob) {
-		return Type{.is_clob, 0, 0, false, false}
+		return Type{ typ: .is_clob }
 	}
 
 	// With a separator, the values are the args after the first.
@@ -112,22 +112,21 @@ fn concat_type(args []BoundExpr, is_ws bool) Type {
 	mut size := 0
 	for i in first .. args.len {
 		if args[i].typ.size == 0 {
-			return Type{.is_varchar, 0, 0, false, false}
+			return Type{ typ: .is_varchar }
 		}
 		size += args[i].typ.size
 	}
 	if is_ws {
 		if args[0].typ.size == 0 {
-			return Type{.is_varchar, 0, 0, false, false}
+			return Type{ typ: .is_varchar }
 		}
 		size += args[0].typ.size * (args.len - 2)
 	}
 
-	return Type{.is_varchar, if size > max_character_length {
-		max_character_length
-	} else {
-		size
-	}, 0, false, false}
+	return Type{
+		typ:  .is_varchar
+		size: if size > max_character_length { max_character_length } else { size }
+	}
 }
 
 // func_concat joins the arguments that are not NULL.

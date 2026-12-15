@@ -13,16 +13,16 @@ import encoding.base64
 // CHARACTER VARYING or BINARY VARYING.
 
 fn register_binary_funcs(mut conn Connection) ! {
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
-	varbinary := Type{SQLType.is_varbinary, 0, 0, false, false}
-	longest_varbinary := Type{SQLType.is_varbinary, max_binary_length, 0, false, false}
-	blob := Type{SQLType.is_blob, 0, 0, false, false}
-	clob := Type{SQLType.is_clob, 0, 0, false, false}
+	varchar := Type{ typ: SQLType.is_varchar }
+	varbinary := Type{ typ: SQLType.is_varbinary }
+	longest_varbinary := Type{ typ: SQLType.is_varbinary, size: max_binary_length }
+	blob := Type{ typ: SQLType.is_blob }
+	clob := Type{ typ: SQLType.is_clob }
 
 	conn.register_func(Func{'BINARY_TO_HEX', [varbinary], false, fn (_ FunctionContext, args []Value) !Value {
 		digits := hex_digits(args[0].string_value())
 		if digits.len > max_character_length {
-			return sqlstate_22001(Type{.is_varchar, max_character_length, 0, false, false})
+			return sqlstate_22001(Type{ typ: .is_varchar, size: max_character_length })
 		}
 
 		return new_varchar_value(digits)
@@ -40,7 +40,7 @@ fn register_binary_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'BINARY_TO_BASE64', [varbinary], false, fn (_ FunctionContext, args []Value) !Value {
 		text := base64.encode(args[0].string_value().bytes())
 		if text.len > max_character_length {
-			return sqlstate_22001(Type{.is_varchar, max_character_length, 0, false, false})
+			return sqlstate_22001(Type{ typ: .is_varchar, size: max_character_length })
 		}
 
 		return new_varchar_value(text)

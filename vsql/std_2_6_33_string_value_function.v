@@ -258,10 +258,10 @@ fn eval_binary_substring(mut conn Connection, e &BoundExpr, data Row, params map
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 21 and 22.b
 fn binary_value_function_type(source Type) Type {
 	if source.typ == .is_blob {
-		return Type{.is_blob, source.size, 0, false, false}
+		return Type{ typ: .is_blob, size: source.size }
 	}
 
-	return Type{.is_varbinary, source.size, 0, false, false}
+	return Type{ typ: .is_varbinary, size: source.size }
 }
 
 // flag_binary_value_function flags a <binary value function> (T022), and one
@@ -867,7 +867,7 @@ fn varying_string_type(function_name string, source Type) !Type {
 	}
 
 	if source.typ == .is_clob {
-		return Type{.is_clob, source.size, 0, false, false}
+		return Type{ typ: .is_clob, size: source.size }
 	}
 
 	return new_type('CHARACTER VARYING', source.size, 0)
@@ -1131,8 +1131,8 @@ fn (mut c Compiler) flag_clob_function(typ Type) {
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 17
 fn register_string_value_funcs(mut conn Connection) ! {
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
-	clob := Type{SQLType.is_clob, 0, 0, false, false}
+	varchar := Type{ typ: SQLType.is_varchar }
+	clob := Type{ typ: SQLType.is_clob }
 
 	conn.register_func(Func{'LOWER', [clob], false, func_lower, clob, false, true, ['T050'], [], false})!
 	conn.register_func(Func{'UPPER', [clob], false, func_upper, clob, false, true, ['T050'], [], false})!

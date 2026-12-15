@@ -7,7 +7,7 @@ fn row_test_table(column_names ...string) Table {
 			name:     Identifier{
 				sub_entity_name: name
 			}
-			typ:      Type{.is_integer, 0, 0, false, false}
+			typ:      Type{ typ: .is_integer }
 			not_null: false
 		}
 	}

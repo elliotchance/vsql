@@ -147,8 +147,8 @@ const diagnostics_arg_names = {
 }
 
 fn register_diagnostics_funcs(mut conn Connection) ! {
-	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+	bigint := Type{ typ: SQLType.is_bigint }
+	varchar := Type{ typ: SQLType.is_varchar }
 
 	conn.register_func(Func{'ROW_COUNT', [], false, func_row_count, bigint, false, false, [
 		vsql_row_count,
@@ -237,7 +237,7 @@ fn (e DiagnosticsFunction) compile(mut c Compiler) !BoundExpr {
 
 	mut number := BoundExpr{
 		eval_fn:      eval_diagnostics_no_number
-		typ:          Type{.is_bigint, 0, 0, false, false}
+		typ:          Type{ typ: .is_bigint }
 		contains_agg: false
 	}
 	if n := e.number {
@@ -251,9 +251,9 @@ fn (e DiagnosticsFunction) compile(mut c Compiler) !BoundExpr {
 
 	item := e.item
 	typ := if item in exact_numeric_diagnostics_items {
-		Type{.is_bigint, 0, 0, false, false}
+		Type{ typ: .is_bigint }
 	} else {
-		Type{.is_varchar, 0, 0, false, false}
+		Type{ typ: .is_varchar }
 	}
 
 	return BoundExpr{

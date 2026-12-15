@@ -231,11 +231,11 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	is_text := func_name in ['SPLIT_PART', 'CHR', 'REVERSE', 'MAKE_INTERVAL', 'TRANSLATE', 'LEFT',
 		'RIGHT', 'SOUNDEX']
 	mut return_type := if is_fold || func_name == 'REVERSE' {
-		Type{arg_types[0].typ, arg_types[0].size, 0, false, false}
+		Type{ typ: arg_types[0].typ, size: arg_types[0].size }
 	} else if func_name in ['SPLIT_PART', 'TRANSLATE'] {
-		Type{.is_varchar, arg_types[0].size, 0, false, false}
+		Type{ typ: .is_varchar, size: arg_types[0].size }
 	} else if func_name in ['LEFT', 'RIGHT'] {
-		Type{found_func.return_type.typ, arg_types[0].size, 0, false, false}
+		Type{ typ: found_func.return_type.typ, size: arg_types[0].size }
 	} else if func_name == 'RANDOM' && arg_types.len == 2 {
 		random_range_type(arg_types[0], arg_types[1])
 	} else {
@@ -265,7 +265,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	if func_name == 'RANDOM_BINARY' && compiled_args[0].constant {
 		n := compiled_args[0].eval(mut c.conn, Row{}, c.params)!
 		if !n.is_null && n.int_value() >= 0 && n.int_value() <= max_binary_length {
-			return_type = Type{.is_varbinary, int(n.int_value()), 0, false, false}
+			return_type = Type{ typ: .is_varbinary, size: int(n.int_value()) }
 		}
 	}
 	is_exact := func_name in ['ABS', 'MOD', 'FLOOR', 'CEIL', 'CEILING', 'ROUND', 'TRUNC', 'SIGN']

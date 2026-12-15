@@ -15,17 +15,17 @@ import rand
 // NOT DETERMINISTIC. The result is NULL when an argument is NULL.
 
 fn register_random_funcs(mut conn Connection) ! {
-	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
+	double_precision := Type{ typ: SQLType.is_double_precision }
 
 	// RANDOM(min, max) has the declared type of min and max combined (see
 	// random_range_type). vsql casts the two arguments to it before it calls
 	// the function. These types are only the types that find_function uses to
 	// find the function.
 	for typ in [
-		Type{SQLType.is_bigint, 0, 0, false, false},
-		Type{SQLType.is_numeric, 0, 0, false, false},
+		Type{ typ: SQLType.is_bigint },
+		Type{ typ: SQLType.is_numeric },
 		double_precision,
-		Type{SQLType.is_decfloat, max_decfloat_precision, 0, false, false},
+		Type{ typ: SQLType.is_decfloat, size: max_decfloat_precision },
 	] {
 		conn.register_func(Func{'RANDOM', [typ, typ], false, func_random_range, typ, false, false, [
 			vsql_random_range,
@@ -44,7 +44,7 @@ fn register_random_funcs(mut conn Connection) ! {
 	], [], false})!
 
 	// vsql casts each integer to a BIGINT.
-	conn.register_func(Func{'RANDOM_BINARY', [Type{SQLType.is_bigint, 0, 0, false, false}], false, func_random_binary, Type{SQLType.is_varbinary, max_binary_length, 0, false, false}, false, false, [
+	conn.register_func(Func{'RANDOM_BINARY', [Type{ typ: SQLType.is_bigint }], false, func_random_binary, Type{ typ: SQLType.is_varbinary, size: max_binary_length }, false, false, [
 		vsql_random_binary,
 	], [], false})!
 }
@@ -56,7 +56,7 @@ fn register_random_funcs(mut conn Connection) ! {
 fn random_range_type(min Type, max Type) Type {
 	// The two are numbers (see register_random_funcs), so vsql can always
 	// combine them.
-	return combine_types(min, max) or { Type{SQLType.is_double_precision, 0, 0, false, false} }
+	return combine_types(min, max) or { Type{ typ: SQLType.is_double_precision } }
 }
 
 // random_big_integer is a random integer from 0 to n (inclusive), where each
@@ -118,7 +118,7 @@ fn func_random_range(_ FunctionContext, args []Value) !Value {
 		denominator := pow10(scale)
 		min := scaled_integer(a, denominator)
 		n := random_big_integer(scaled_integer(b, denominator) - min)
-		result := new_numeric(Type{typ.typ, typ.size, i16(scale), false, false}, min + n,
+		result := new_numeric(Type{ typ: typ.typ, size: typ.size, scale: i16(scale) }, min + n,
 			denominator)
 		if typ.typ == .is_decimal {
 			return new_decimal_value_from_numeric(result)

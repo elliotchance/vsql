@@ -177,7 +177,7 @@ fn operand_type(left Type, _ Type, _ string) !Type {
 }
 
 fn boolean_type(_ Type, _ Type, _ string) !Type {
-	return Type{.is_boolean, 0, 0, false, false}
+	return Type{ typ: .is_boolean }
 }
 
 fn concatenation_result_type(left Type, right Type, _ string) !Type {

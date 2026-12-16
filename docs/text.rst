@@ -92,14 +92,26 @@ Literals
 --------
 
 A string is written in single quotes, such as ``'hello'``. A single quote in
-the string is written twice: ``'it''s'``. Strings that are only separated by
-spaces that include a new line are one string:
+the string is written twice: ``'it''s'``.
+
+A string can be written in more than one part (a compound literal). Parts that
+only have white space and comments between them are one string, if the space
+between them has a new line or a comment:
 
 .. code-block:: sql
 
   VALUES 'Hello, '
     'World';
   -- COL1: Hello, World
+
+  VALUES 'Hello, ' -- a comment
+    'World';
+  -- COL1: Hello, World
+
+Two parts on the same line without a comment between them are a syntax error,
+such as ``'Hello, ' 'World'``. A national (``N'...'``) or Unicode (``U&'...'``)
+string can also have more than one part, but only the first part has the
+``N`` or ``U&``. The value is normalized (NFC) after the parts are joined.
 
 A Unicode string starts with ``U&`` and can contain escapes for any character:
 a backslash followed by 4 hex digits, or a backslash, a plus and 6 hex digits.

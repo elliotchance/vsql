@@ -204,6 +204,7 @@ fn count_dynamic_parameters(tokens []Token) int {
 // see:
 //
 // - F271 for a compound character literal.
+// - F392 for a Unicode delimited identifier.
 // - F393 for a Unicode character string literal.
 // - F421 for a national character string literal.
 // - T023 for a compound binary string literal.
@@ -414,7 +415,20 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		// split_identifier_parts can find the end of each part of the chain.
 		// The name is the text of the token, with its quotes (see
 		// Token.identifier).
-		if s[i] == `"` {
+		//
+		// A Unicode delimited identifier, such as U&"d\0061t\+000061", has
+		// escapes like a Unicode character string literal (see
+		// unescape_unicode).
+		//
+		// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 15,
+		// 16, 21 and 31 to 33
+		// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 4
+		is_unicode_identifier := i + 2 < last && (s[i] == `U` || s[i] == `u`)
+			&& s[i + 1] == `&` && s[i + 2] == `"`
+		if s[i] == `"` || is_unicode_identifier {
+			if is_unicode_identifier {
+				i += 2
+			}
 			start := i
 			mut ascii := true
 			i++
@@ -440,18 +454,41 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 				return sqlstate_42601('a delimited identifier cannot be empty')
 			}
 			i++
+			mut text := s[start..i]
+			if is_unicode_identifier {
+				escape, escape_end := read_unicode_escape_specifier_at(s, last, i)!
+				i = escape_end
+				// A doubled quote is one quote character, and an escape can
+				// make another one. They are doubled again for
+				// split_identifier_parts.
+				body := unescape_unicode(text[1..text.len - 1].replace('""', '"'), escape)!
+				for c in body.runes() {
+					if !is_source_language_character(c) {
+						return sqlstate_42601('invalid character in delimited identifier: U+${u32(c):04X}')
+					}
+				}
+				text = '"${body.replace('"', '""')}"'
+				features << 'F392'
+			}
 			// A byte that is not a part of a valid UTF-8 character is U+FFFD,
 			// the same as in all other parts of the statement. The body is
 			// compared as a character string literal (Syntax Rules, 30), thus
 			// it is normalized to NFC (5.3, General Rules, 2). If one of these
 			// changes the name, the name is not the text of the token. A quote
-			// does not combine with a mark, thus the quotes stay the same.
+			// does not combine with a mark, thus the quotes stay the same. A
+			// Unicode identifier always sets the name, because the text of its
+			// token also has U& and UESCAPE.
 			mut name := ''
 			if !ascii {
-				fixed := normalize_nfc(replace_invalid_utf8(s[start..i]))
-				if fixed != s[start..i] {
+				fixed := normalize_nfc(replace_invalid_utf8(text))
+				// A Unicode identifier sets the name even when NFC does not
+				// change it, because the text of its token also has U& and
+				// UESCAPE.
+				if fixed != text || is_unicode_identifier {
 					name = fixed
 				}
+			} else if is_unicode_identifier {
+				name = normalize_nfc(text)
 			}
 			tokens << Token{token_literal_identifier, 0, 0, name}
 			unsafe {

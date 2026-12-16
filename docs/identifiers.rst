@@ -82,9 +82,10 @@ as ``products``, but ``"products"`` is not:
 Names that aren't upper case are shown in double quotes in error messages, such
 as ``"name"`` above.
 
-The SQL standard also has Unicode delimited identifiers (such as
-``U&"caf\00e9"``), but vsql doesn't support them yet. Use the character itself
-in a delimited identifier instead, such as ``"café"``.
+The SQL standard also has Unicode delimited identifiers, which have Unicode
+escapes like a Unicode character string literal: ``U&"caf\00e9"`` is the same
+as ``"café"``. ``UESCAPE`` chooses another escape character, such as
+``U&"caf!00e9" UESCAPE '!'``.
 
 Length
 ------

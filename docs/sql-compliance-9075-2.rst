@@ -800,7 +800,7 @@ Optional Features
    * - ✅ **F391**
      - **Long identifiers**
 
-   * - ❌ **F392**
+   * - ✅ **F392**
      - **Unicode escapes in identifiers**
 
    * - ✅ **F393**

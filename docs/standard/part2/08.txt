@@ -236,17 +236,17 @@
 8.6/CR/1                 implemented  vsql/std_2_6_12_case_expression.v,vsql/std_2_8_6_similar_predicate.v tests/std_2_6_12_case_expression_when_operands.sql,tests/std_1_9_6_flagging.sql
 8.6/CR/2                 implemented  vsql/std_2_8_5_like_predicate.v tests/std_2_8_5_like_clob.sql
 # 8.7, <regex like predicate>
-8.7                      n/a          - - LIKE_REGEX (F841)
-8.7/SR/1                 n/a          - - LIKE_REGEX (F841)
-8.7/SR/2                 n/a          - - LIKE_REGEX (F841)
-8.7/SR/3                 n/a          - - LIKE_REGEX (F841)
-8.7/GR/1                 n/a          - - LIKE_REGEX (F841)
-8.7/GR/1.a               n/a          - - LIKE_REGEX (F841)
-8.7/GR/1.b               n/a          - - LIKE_REGEX (F841)
-8.7/GR/1.b.i             n/a          - - LIKE_REGEX (F841)
-8.7/GR/1.b.ii            n/a          - - LIKE_REGEX (F841)
-8.7/CR/1                 n/a          - - LIKE_REGEX (F841)
-8.7/CR/2                 n/a          - - LIKE_REGEX (F841)
+8.7                      implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
+8.7/SR/1                 implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
+8.7/SR/2                 implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
+8.7/SR/3                 implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
+8.7/GR/1                 implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
+8.7/GR/1.a               implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
+8.7/GR/1.b               implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
+8.7/GR/1.b.i             implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
+8.7/GR/1.b.ii            implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
+8.7/CR/1                 implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
+8.7/CR/2                 implemented  vsql/std_2_8_7_like_regex_predicate.v tests/std_2_8_7_like_regex.sql
 # 8.8, <null predicate>
 8.8                      implemented  vsql/std_2_8_8_null_predicate.v tests/std_2_8_8_null.sql,tests/std_2_8_8_null_predicate_row.sql
 8.8/GR/1                 definition   - -

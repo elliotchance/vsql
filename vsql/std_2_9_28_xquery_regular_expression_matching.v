@@ -1,5 +1,6 @@
 module vsql
 
+// ISO/IEC 9075-2:2023, 4.3.3.1, Regular expression syntaxes
 // ISO/IEC 9075-2:2023, 9.28, XQuery regular expression matching
 //
 // This file contains the XQuery regular expressions. The like_regex predicate

@@ -983,7 +983,7 @@ Optional Features
    * - ✅ **F833**
      - **Updatable ordered cursors**
 
-   * - ❌ **F841**
+   * - ✅ **F841**
      - **LIKE_REGEX predicate**
 
    * - ✅ **F842**
@@ -1001,7 +1001,7 @@ Optional Features
    * - ✅ **F846**
      - **Octet support in regular expression operators**
 
-   * - ⭕ **F847**
+   * - ✅ **F847**
      - **Nonconstant regular expressions**
 
    * - ✅ **F850**

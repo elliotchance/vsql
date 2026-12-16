@@ -29,7 +29,7 @@
 # 4.3.3, Operations involving character strings
 4.3.3                    implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring.sql
 # 4.3.3.1, Regular expression syntaxes
-4.3.3.1                  implemented  vsql/std_2_8_6_similar_predicate.v tests/std_2_8_6_similar.sql no XQuery regular expressions (F841)
+4.3.3.1                  implemented  vsql/std_2_8_6_similar_predicate.v,vsql/std_2_8_7_like_regex_predicate.v,vsql/std_2_9_28_xquery_regular_expression_matching.v tests/std_2_8_6_similar.sql,tests/std_2_8_7_like_regex.sql
 # 4.3.3.2, Operators that operate on character strings and return character strings
 4.3.3.2                  implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql no NORMALIZE (T061) or transliterations (F695)
 # 4.3.3.3, Other operators involving character strings

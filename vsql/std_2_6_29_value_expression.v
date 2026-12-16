@@ -141,11 +141,12 @@ fn (mut p Parser) at_predicate() bool {
 		token_operator_equals, token_operator_not_equals, token_operator_bang_equals,
 		token_operator_less_than, token_operator_greater_than, token_operator_less_equals,
 		token_operator_greater_equals, token_is, token_between, token_in, token_like,
-		token_operator_ilike, token_similar, token_match, token_overlaps {
+		token_operator_ilike, token_similar, token_like_regex, token_match, token_overlaps {
 			true
 		}
 		token_not {
-			p.peek_at(1) in [token_between, token_in, token_like, token_operator_ilike, token_similar]
+			p.peek_at(1) in [token_between, token_in, token_like, token_operator_ilike, token_similar,
+				token_like_regex]
 		}
 		token_format {
 			p.at_json_predicate()

@@ -1759,7 +1759,9 @@ expressions, and the SQL standard regex functions of vsql (such as
 ``OCCURRENCES_REGEX``) use XQuery regular expressions. They're mostly the same
 for simple patterns, but XQuery has no POSIX classes (such as
 ``[[:alpha:]]``), word boundaries (``\y``) or lookahead, and its flags are
-``i``, ``s``, ``m``, ``x`` and ``q``. The ``~`` operators have no equivalent.
+``i``, ``s``, ``m``, ``x`` and ``q``. The ``~`` operators use ``LIKE_REGEX``:
+``~`` is ``LIKE_REGEX``, ``~*`` is ``LIKE_REGEX ... FLAG 'i'``, ``!~`` is
+``NOT LIKE_REGEX`` and ``!~*`` is ``NOT LIKE_REGEX ... FLAG 'i'``.
 
 regexp_count
 ^^^^^^^^^^^^
@@ -1794,17 +1796,20 @@ An ``endoption`` of 0 is ``START`` and 1 is ``AFTER``.
 regexp_like
 ^^^^^^^^^^^
 
-Tests if a POSIX regular expression matches anywhere in a string.
+Tests if a regular expression matches anywhere in a string.
 
 .. code-block:: sql
 
   -- regexp_like(string text, pattern text [, flags text]) → boolean
-  VALUES /*string*/ SIMILAR TO '%' || /*pattern*/ || '%';
+  VALUES /*string*/ LIKE_REGEX /*pattern*/ FLAG /*flags*/;
   -- regexp_like('Hello World', 'o W')
-  VALUES 'Hello World' SIMILAR TO '%' || 'o W' || '%';
+  VALUES 'Hello World' LIKE_REGEX 'o W';
   -- COL1: TRUE
 
-``SIMILAR TO`` must match the whole string, hence the ``%`` on each side, and its patterns use ``%`` and ``_`` rather than ``.*`` and ``.``. Flags such as ``i`` have no equivalent, but ``LOWER`` on both sides makes the match case insensitive.
+``FLAG`` is optional; it takes the XQuery option flags (``i``, ``s``, ``m``,
+``x`` and ``q``), such as ``i`` for a case-insensitive match. With no flags,
+``regexp_like(s, p)`` is ``s LIKE_REGEX p``, and with flags
+``regexp_like(s, p, f)`` is ``s LIKE_REGEX p FLAG f``.
 
 regexp_match
 ^^^^^^^^^^^^

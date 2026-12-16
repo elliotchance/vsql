@@ -2673,6 +2673,16 @@ fn pushed_down_factor(factor BooleanTest, exprs []DerivedColumn, table Table, su
 				}
 			}
 		}
+		RegexLikePredicate {
+			if left := pushed_down_column(predicate.left, exprs, table, params, conn) {
+				if is_pushed_down_pattern(predicate.right, predicate.flag, params, mut conn) {
+					return new_boolean_test(&BooleanPrimary(Predicate(RegexLikePredicate{
+						...predicate
+						left: left
+					})), false, none, false)
+				}
+			}
+		}
 		InPredicate {
 			if expr := pushed_down_column(predicate.expr, exprs, table, params, conn) {
 				pushed := if in_subquery := predicate.subquery {
@@ -2805,9 +2815,9 @@ fn is_pushed_down_subquery(subquery Subquery, params map[string]Value, mut conn 
 	return plan.query != unsafe { nil } && !plan.contains_agg
 }
 
-// is_pushed_down_pattern is true when the pattern of a LIKE or SIMILAR TO, and
-// its escape character, have the same value for each row (see
-// is_pushed_down_value).
+// is_pushed_down_pattern is true when the pattern of a LIKE, SIMILAR TO or
+// LIKE_REGEX is the same for each row. It is also true when its escape or flag
+// character is (see is_pushed_down_value).
 fn is_pushed_down_pattern(pattern CharacterValueExpression, escape ?&CharacterValueExpression, params map[string]Value, mut conn Connection) bool {
 	if !is_pushed_down_value(CommonValueExpression(pattern), params, mut conn) {
 		return false

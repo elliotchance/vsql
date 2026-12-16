@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""generate-unicode-tables.py writes the data behind normalize_nfc (in
-vsql/unicode_normalization.v), is_source_language_character (in vsql/lexer.v)
-and the category and block escapes of XQuery regular expressions (in
-vsql/std_2_9_28_xquery_regular_expression_matching.v) to stdout from Python's
-unicodedata and Blocks.txt. Python's unicodedata doesn't have the blocks, so
-Blocks.txt (from https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt) must
-be the same version of Unicode. To move to a newer version of Unicode:
+"""generate-unicode-tables.py writes the data behind the Unicode normalization
+forms (in vsql/unicode_normalization.v), is_source_language_character (in
+vsql/lexer.v) and the category and block escapes of XQuery regular expressions
+(in vsql/std_2_9_28_xquery_regular_expression_matching.v) to stdout from
+Python's unicodedata and Blocks.txt. Python's unicodedata doesn't have the
+blocks, so Blocks.txt (from
+https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt) must be the same
+version of Unicode. To move to a newer version of Unicode:
 
   scripts/generate-unicode-tables.py Blocks.txt > vsql/unicode_tables.v
   v fmt -w vsql/unicode_tables.v
@@ -44,6 +45,8 @@ categories = []
 classes = []
 decompositions = []
 compositions = []
+compatibility_decompositions = []
+compatibility_sequence = []
 excluded = []
 for code_point in range(0x110000):
     char = chr(code_point)
@@ -63,9 +66,15 @@ for code_point in range(0x110000):
     if unicodedata.combining(char):
         classes.append(code_point << 8 | unicodedata.combining(char))
 
-    # A tag (such as "<compat>") makes it a compatibility mapping, not canonical.
+    # A tag (such as "<compat>") makes it a compatibility mapping, not
+    # canonical. A compatibility mapping can be longer than two code points,
+    # so it is stored in compatibility_sequence.
     mapping = unicodedata.decomposition(char).split()
-    if not mapping or mapping[0].startswith('<'):
+    if not mapping:
+        continue
+    if mapping[0].startswith('<'):
+        compatibility_decompositions.append(code_point << 32 | len(compatibility_sequence) << 8 | (len(mapping) - 2))
+        compatibility_sequence.extend(int(part, 16) for part in mapping[1:])
         continue
 
     first = int(mapping[0], 16)
@@ -88,6 +97,15 @@ print(table('unicode_decompositions', [
     'unicode_decompositions has every canonical mapping, sorted as:',
     'code point << 42 | first << 21 | second (zero for a single code point)',
 ], decompositions))
+print()
+print(table('unicode_compatibility_decompositions', [
+    'unicode_compatibility_decompositions has every compatibility mapping,',
+    'sorted as: code point << 32 | start << 8 | (length - 1), where start is',
+    'the index in unicode_compatibility_sequence',
+], compatibility_decompositions))
+print()
+print('// unicode_compatibility_sequence has the compatibility mappings.')
+print('const unicode_compatibility_sequence = [' + ', '.join(f'{r:#x}' for r in compatibility_sequence) + ']')
 print()
 print(table('unicode_compositions', [
     'unicode_compositions has every pair that composes, sorted as:',

@@ -535,6 +535,59 @@ Works like `BTRIM`_, but only removes the ``CHARACTERS`` from the start of
 - **Other databases:** ``LTRIM`` in PostgreSQL, SQLite and Oracle. MySQL and
   SQL Server only remove spaces.
 
+NORMALIZE
+^^^^^^^^^
+
+.. code-block:: text
+
+  NORMALIZE(
+    STRING
+    [ , { NFC | NFD | NFKC | NFKD } [ , LENGTH [ OCTETS ] ] ]
+  )
+
+.. code-block:: sql
+
+   NORMALIZE(CHARACTER VARYING(n)) CHARACTER VARYING
+   NORMALIZE(CHARACTER LARGE OBJECT) CHARACTER LARGE OBJECT
+
+Returns ``STRING`` in a Unicode normalization form (Unicode Standard Annex
+#15). ``NFC`` is canonical composition, ``NFD`` is canonical decomposition,
+``NFKC`` is compatibility composition and ``NFKD`` is compatibility
+decomposition. The second argument selects the form, and without it the form
+is ``NFC``.
+
+Normalization makes strings that are the same text equal. For example, ``é`` is
+one character in ``NFC`` and ``e`` followed by a combining acute accent in
+``NFD``. ``NFKC`` and ``NFKD`` also replace compatibility characters, such as
+the ligature ``ﬁ`` with ``fi`` and ``½`` with ``1⁄2``.
+
+The result is a ``CHARACTER VARYING`` of the maximum length, because a
+decomposition can be longer than ``STRING``, or a ``CHARACTER LARGE OBJECT``
+of the maximum length for one. The third argument is the length of the result
+(in characters, or in ``OCTETS``), and a longer result is an error ``22001``.
+A ``NULL`` argument is ``NULL``.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES NORMALIZE(U&'\FB01', NFKC);
+  -- COL1: fi
+
+  VALUES CHAR_LENGTH(NORMALIZE(U&'\00E9', NFD));
+  -- COL1: 2
+
+**Compatibility**
+
+- **SQL standard:** NORMALIZE is T061 (UCS support), and the normal form is
+  F394 (optional normal form specification).
+- **Other databases:**
+
+  - PostgreSQL: ``NORMALIZE(string, form)`` and ``IS NORMALIZED``, with the
+    forms as keywords (``NFC``, ``NFD``, ``NFKC`` or ``NFKD``), not strings.
+  - Db2: ``NORMALIZE(string, form)``.
+  - Oracle, MySQL, SQLite and SQL Server: no equivalent.
+
 OCCURRENCES_REGEX
 ^^^^^^^^^^^^^^^^^
 

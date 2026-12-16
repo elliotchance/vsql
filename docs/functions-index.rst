@@ -425,6 +425,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`MODE <functions-aggregate:MODE>`
      - Most frequent value
      - Aggregate
+   * - :ref:`NORMALIZE <functions-string:NORMALIZE>`
+     - Unicode normalization
+     - String
    * - :ref:`NOW <functions-date-and-time:NOW>`
      - Wall clock time when it's called
      - Date and Time

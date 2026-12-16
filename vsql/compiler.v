@@ -529,6 +529,7 @@ type BoundData = AtTimeZoneData
 	| NamedStringData
 	| NextValueData
 	| NoData
+	| NormalizeData
 	| NormalizedData
 	| NullData
 	| Operator

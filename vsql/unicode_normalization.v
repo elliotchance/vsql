@@ -1,8 +1,9 @@
 module vsql
 
-// The algorithm for Normalization Form C (NFC), from Unicode Standard
-// Annex #15. The tables are in unicode_tables.v. A syllable of Hangul has no
-// table. vsql calculates its mappings (Unicode Standard, 3.12).
+// The algorithms for the Unicode normalization forms (NFC, NFD, NFKC and
+// NFKD), from Unicode Standard Annex #15. The tables are in unicode_tables.v.
+// A syllable of Hangul has no table. vsql calculates its mappings (Unicode
+// Standard, 3.12).
 
 const hangul_s_base = rune(0xAC00)
 const hangul_l_base = rune(0x1100)
@@ -23,30 +24,34 @@ fn normalize_nfc(s string) string {
 		return s
 	}
 
-	mut runes := []rune{cap: s.len}
-	for r in s.runes() {
-		decompose_canonical(r, mut runes)
-	}
-	reorder_canonical(mut runes)
-
-	return compose_canonical(runes).string()
+	return compose_canonical(decomposed_runes(s, false)).string()
 }
 
-// normalize_nfd returns the NFD form of a string: the full canonical
-// decomposition, with the combining marks in the canonical order. Only ASCII
-// is always NFD, because a letter such as U+00E9 has a decomposition.
+// normalize_nfd returns the NFD form of a string.
 fn normalize_nfd(s string) string {
-	if s.bytes().all(it < 0x80) {
+	if is_ascii(s) {
 		return s
 	}
 
-	mut runes := []rune{cap: s.len}
-	for r in s.runes() {
-		decompose_canonical(r, mut runes)
-	}
-	reorder_canonical(mut runes)
+	return decomposed_runes(s, false).string()
+}
 
-	return runes.string()
+// normalize_nfkc returns the NFKC form of a string.
+fn normalize_nfkc(s string) string {
+	if is_ascii(s) {
+		return s
+	}
+
+	return compose_canonical(decomposed_runes(s, true)).string()
+}
+
+// normalize_nfkd returns the NFKD form of a string.
+fn normalize_nfkd(s string) string {
+	if is_ascii(s) {
+		return s
+	}
+
+	return decomposed_runes(s, true).string()
 }
 
 // is_normalized_nfc returns true if a string is in NFC.
@@ -54,15 +59,33 @@ fn is_normalized_nfc(s string) bool {
 	return normalize_nfc(s) == s
 }
 
+// is_ascii is true if every character of s is ASCII, which is in every normal
+// form.
+fn is_ascii(s string) bool {
+	return s.bytes().all(it < 0x80)
+}
+
+// decomposed_runes returns the code points of s in decomposed form, in
+// canonical order. With compatibility, it uses the compatibility mappings too
+// (NFKD), otherwise only the canonical ones (NFD).
+fn decomposed_runes(s string, compatibility bool) []rune {
+	mut runes := []rune{cap: s.len}
+	for r in s.runes() {
+		if compatibility {
+			decompose_compatibility(r, mut runes)
+		} else {
+			decompose_canonical(r, mut runes)
+		}
+	}
+	reorder_canonical(mut runes)
+
+	return runes
+}
+
 // decompose_canonical appends the full canonical decomposition of a code point.
 fn decompose_canonical(r rune, mut out []rune) {
 	if r >= hangul_s_base && r < hangul_s_base + hangul_s_count {
-		index := r - hangul_s_base
-		out << hangul_l_base + index / hangul_n_count
-		out << hangul_v_base + (index % hangul_n_count) / hangul_t_count
-		if index % hangul_t_count != 0 {
-			out << hangul_t_base + index % hangul_t_count
-		}
+		decompose_hangul(r, mut out)
 		return
 	}
 
@@ -73,6 +96,46 @@ fn decompose_canonical(r rune, mut out []rune) {
 	decompose_canonical(rune(entry >> 21), mut out)
 	if entry & 0x1FFFFF != 0 {
 		decompose_canonical(rune(entry & 0x1FFFFF), mut out)
+	}
+}
+
+// decompose_compatibility appends the full compatibility decomposition of a
+// code point, which is the same as the canonical one for most code points.
+fn decompose_compatibility(r rune, mut out []rune) {
+	if r >= hangul_s_base && r < hangul_s_base + hangul_s_count {
+		decompose_hangul(r, mut out)
+		return
+	}
+
+	if entry := unicode_table_lookup(unicode_compatibility_decompositions, u64(r), 32) {
+		start := int(entry >> 8)
+		length := int(entry & 0xFF) + 1
+		for i in 0 .. length {
+			decompose_compatibility(rune(unicode_compatibility_sequence[start + i]), mut out)
+		}
+		return
+	}
+
+	// A code point without a compatibility mapping can still have a canonical
+	// one, whose parts may have compatibility mappings (such as U+1E9B, which
+	// is U+017F and U+0307, and U+017F is "s").
+	entry := unicode_table_lookup(unicode_decompositions, u64(r), 42) or {
+		out << r
+		return
+	}
+	decompose_compatibility(rune(entry >> 21), mut out)
+	if entry & 0x1FFFFF != 0 {
+		decompose_compatibility(rune(entry & 0x1FFFFF), mut out)
+	}
+}
+
+// decompose_hangul appends the decomposition of a Hangul syllable.
+fn decompose_hangul(r rune, mut out []rune) {
+	index := r - hangul_s_base
+	out << hangul_l_base + index / hangul_n_count
+	out << hangul_v_base + (index % hangul_n_count) / hangul_t_count
+	if index % hangul_t_count != 0 {
+		out << hangul_t_base + index % hangul_t_count
 	}
 }
 

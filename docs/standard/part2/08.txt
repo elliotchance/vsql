@@ -296,7 +296,7 @@
 8.12/SR/3                implemented  vsql/std_2_8_12_normalized_predicate.v tests/std_2_8_12_normalized_predicate.sql
 8.12/GR/1                implemented  vsql/std_2_8_12_normalized_predicate.v tests/std_2_8_12_normalized_predicate.sql
 8.12/GR/1.a              implemented  vsql/std_2_8_12_normalized_predicate.v tests/std_2_8_12_normalized_predicate.sql
-8.12/GR/1.b              partial      vsql/std_2_8_12_normalized_predicate.v tests/std_2_8_12_normalized_predicate.sql NFC and NFD, not NFKC or NFKD yet
+8.12/GR/1.b              implemented  vsql/std_2_8_12_normalized_predicate.v tests/std_2_8_12_normalized_predicate.sql
 8.12/GR/1.c              implemented  vsql/std_2_8_12_normalized_predicate.v tests/std_2_8_12_normalized_predicate.sql
 8.12/CR/1                implemented  vsql/std_2_8_12_normalized_predicate.v tests/std_2_8_12_normalized_predicate.sql
 8.12/CR/2                implemented  vsql/std_2_8_12_normalized_predicate.v tests/std_2_8_12_normalized_predicate.sql

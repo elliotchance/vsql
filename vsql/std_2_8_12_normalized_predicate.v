@@ -12,17 +12,16 @@ module vsql
 struct NormalizedPredicate {
 	expr RowValueConstructorPredicand
 	not  bool
-	form string
+	form NormalForm
 }
 
 fn (e NormalizedPredicate) pstr(params map[string]Value) string {
 	not := if e.not { 'NOT ' } else { '' }
 
-	return '${e.expr.pstr(params)} IS ${not}${e.form} NORMALIZED'
+	return '${e.expr.pstr(params)} IS ${not}${e.form.str()} NORMALIZED'
 }
 
-// The value must be a character string. vsql has only UTF8. NFKC and NFKD need
-// the compatibility mappings of Unicode, which vsql does not have yet.
+// The value must be a character string. vsql has only UTF8.
 //
 // ISO/IEC 9075-2:2023, 8.12, <normalized predicate>, Syntax Rules, 1
 fn (e NormalizedPredicate) compile(mut c Compiler) !BoundExpr {
@@ -31,21 +30,18 @@ fn (e NormalizedPredicate) compile(mut c Compiler) !BoundExpr {
 		return sqlstate_42804('IS NORMALIZED needs a character string', 'CHARACTER VARYING',
 			compiled.typ.str())
 	}
-	if e.form in ['NFKC', 'NFKD'] {
-		return sqlstate_0a000('IS ${e.form} NORMALIZED is not supported')
-	}
 
 	not := if e.not { 'NOT ' } else { '' }
-	return bound_expr('IS ${not}${e.form} NORMALIZED', new_type('BOOLEAN', 0, 0), [
+	return bound_expr('IS ${not}${e.form.str()} NORMALIZED', new_type('BOOLEAN', 0, 0), [
 		compiled,
-	], NormalizedData{e.not, e.form == 'NFD'}, eval_normalized_predicate)
+	], NormalizedData{e.not, e.form}, eval_normalized_predicate)
 }
 
-// NormalizedData is the BoundData of IS NORMALIZED. nfd is true for NFD, and
-// false for NFC.
+// NormalizedData is the BoundData of IS NORMALIZED. form is the normal form,
+// which is NFC if the predicate does not have one.
 struct NormalizedData {
-	not bool
-	nfd bool
+	not  bool
+	form NormalForm
 }
 
 // eval_normalized_predicate is UNKNOWN for NULL. IS NOT is the same as NOT of
@@ -61,7 +57,12 @@ fn eval_normalized_predicate(mut conn Connection, e &BoundExpr, data Row, params
 
 	normalized := e.data as NormalizedData
 	s := value.string_value()
-	result := if normalized.nfd { normalize_nfd(s) == s } else { is_normalized_nfc(s) }
+	result := match normalized.form {
+		.nfc { is_normalized_nfc(s) }
+		.nfd { normalize_nfd(s) == s }
+		.nfkc { normalize_nfkc(s) == s }
+		.nfkd { normalize_nfkd(s) == s }
+	}
 
 	return new_boolean_value(result != normalized.not)
 }
@@ -88,10 +89,10 @@ fn (mut p Parser) normalized_predicate_part_2(left RowValueConstructorPredicand)
 	p.expect(token_is)!
 	not := p.accept(token_not)
 	form := match p.peek() {
-		token_nfd { 'NFD' }
-		token_nfkc { 'NFKC' }
-		token_nfkd { 'NFKD' }
-		else { 'NFC' }
+		token_nfd { NormalForm.nfd }
+		token_nfkc { NormalForm.nfkc }
+		token_nfkd { NormalForm.nfkd }
+		else { NormalForm.nfc }
 	}
 	if p.peek() in [token_nfc, token_nfd, token_nfkc, token_nfkd] {
 		p.pos++

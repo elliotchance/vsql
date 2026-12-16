@@ -656,6 +656,9 @@ mut:
 	needed []bool
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
+	// reverse is true when vsql reads the rows in the reverse order of the
+	// PRIMARY KEY (see use_key_order).
+	reverse bool
 }
 
 fn (o &TableOperation) step_stats() &StepStats {
@@ -766,7 +769,7 @@ fn (mut o TableOperation) execute(_ []Row) ![]Row {
 		mut catalog := o.conn.catalogs[o.table_name.catalog_name] or {
 			return sqlstate_3d000(o.table_name.catalog_name)
 		}
-		rows = catalog.storage.read_rows_needed(o.table_name, o.needed)!
+		rows = catalog.storage.read_rows_needed(o.table_name, o.needed, o.reverse)!
 	}
 
 	return rows

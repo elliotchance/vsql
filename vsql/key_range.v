@@ -666,6 +666,9 @@ mut:
 	// ends is true when vsql reads only the first and the last rows of the
 	// key, for MIN and MAX (see use_min_max_key).
 	ends bool
+	// reverse is true when vsql reads the key in reverse order (see
+	// use_key_order).
+	reverse bool
 }
 
 fn (o &KeyOperation) step_stats() &StepStats {
@@ -677,11 +680,11 @@ fn (o &KeyOperation) connection() &Connection {
 }
 
 fn new_primary_key_operation(table Table, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false}
+	return &KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false}
 }
 
 fn new_index_operation(table Table, index Index, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false}
+	return &KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false}
 }
 
 fn (o &KeyOperation) str() string {
@@ -803,13 +806,18 @@ fn (mut o KeyOperation) read(row Row) ![]Row {
 		return o.read_ends(mut catalog, prefix, key_columns)
 	}
 	mut rows := []Row{}
-	for range in o.ranges(row, prefix, key_columns) {
+	mut ranges := o.ranges(row, prefix, key_columns)
+	if o.reverse {
+		ranges.reverse_in_place()
+	}
+	for range in ranges {
 		index := o.index or {
-			rows << o.read_rows(mut catalog, range.min, range.max, false)!
+			rows << o.read_rows(mut catalog, range.min, range.max, false, o.reverse)!
 			continue
 		}
 
-		mut entries := catalog.storage.btree.new_range_iterator(range.min, range.max)
+		mut entries := catalog.storage.btree.new_scan_iterator(range.min, range.max,
+			o.reverse)
 		for {
 			entry := entries.next() or { break }
 			catalog.storage.rows_read++
@@ -819,7 +827,7 @@ fn (mut o KeyOperation) read(row Row) ![]Row {
 
 			mut key := row_key_prefix(o.table.id)
 			key << index.entry_row_id(o.table, entry.key)!
-			rows << o.read_rows(mut catalog, key, key, true)!
+			rows << o.read_rows(mut catalog, key, key, true, false)!
 		}
 		if err := entries.err {
 			return err
@@ -915,13 +923,17 @@ fn (mut o KeyOperation) single_range(row Row, prefix []u8, key_columns []KeyColu
 }
 
 // read_rows are the visible rows from min to max. They include max only when
-// include_max is true.
-fn (o &KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max []u8, include_max bool) ![]Row {
+// include_max is true. If reverse is true, they are from max to min.
+fn (o &KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max []u8, include_max bool, reverse bool) ![]Row {
 	mut rows := []Row{}
-	mut iter := catalog.storage.btree.new_range_iterator(min, max)
+	mut iter := catalog.storage.btree.new_scan_iterator(min, max, reverse)
 	for {
 		object := iter.next() or { break }
 		if !include_max && object.key == max {
+			// A reverse iterator returns max first.
+			if reverse {
+				continue
+			}
 			break
 		}
 		catalog.storage.rows_read++

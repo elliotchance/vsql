@@ -56,14 +56,18 @@ SELECT id, x FROM t ORDER BY public.t.x;
 -- ID: 7 X: b
 -- ID: 3 X: c
 
+-- # An ASC index is read in reverse order for DESC. Then the rows with the same
+-- # value are also in reverse order (the order of peers is
+-- # implementation-dependent).
+
 /* extensions V002-01 */
 CREATE INDEX t_x ON t (x);
 SELECT id, x FROM t ORDER BY x DESC;
 -- msg: CREATE INDEX 1
 -- ID: 3 X: c
--- ID: 1 X: b
--- ID: 4 X: b
 -- ID: 7 X: b
+-- ID: 4 X: b
+-- ID: 1 X: b
 -- ID: 6 X: a b
 -- ID: 2 X: a
 -- ID: 5 X: NULL

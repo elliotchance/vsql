@@ -130,7 +130,7 @@ fn (mut o KeyOperation) read_ends(mut catalog CatalogConnection, prefix []u8, ke
 		if index := o.index {
 			mut key := row_key_prefix(o.table.id)
 			key << index.entry_row_id(o.table, object.key)!
-			rows << o.read_rows(mut catalog, key, key, true)!
+			rows << o.read_rows(mut catalog, key, key, true, false)!
 		} else {
 			mut row := new_row_from_bytes_needed(o.table, o.ids, o.needed, object.value,
 				object.tid)

@@ -22,6 +22,10 @@ struct KeyOrderColumn {
 // - Has the same direction as its column in the key (a PRIMARY KEY is always
 //   ASC).
 //
+// The rows can also be in the reverse order of the key, when each sort key
+// has the other direction. Then vsql reads the key in reverse order (see
+// PageIterator.prev).
+//
 // A column of the key that the WHERE clause compares with = has the same value
 // in each row. Thus the sort keys can skip it, or it can be a sort key in
 // either direction.
@@ -29,9 +33,12 @@ struct KeyOrderColumn {
 // The default <null ordering> is implementation-defined. In vsql, a NULL is
 // before all other values, as in an index: NULLS FIRST for ASC and NULLS LAST
 // for DESC. Thus a sort key with the other <null ordering> is not in the order
-// of the key. The order of peers (rows that are equal for each sort key) is
-// implementation-dependent. Here it is the order of the remaining columns of
-// the key (and then the row).
+// of the key. In the reverse order of the key, the NULLs are at the other end.
+// That is the default <null ordering> of the other direction.
+//
+// The order of peers (rows that are equal for each sort key) is
+// implementation-dependent. Here it is the order (or the reverse order) of the
+// remaining columns of the key (and then the row).
 //
 // ISO/IEC 9075-2:2023, 10.10, <sort specification list>, Syntax Rules, 3
 // ISO/IEC 9075-2:2023, 10.10, <sort specification list>, General Rules, 1.c and 1.i
@@ -57,13 +64,23 @@ fn use_key_order(mut plan Plan, order []SortSpecification, result_columns map[st
 	// Each kind of key has its own code (see key_order_optimization), which can
 	// be off.
 	if k := key {
-		return conn.optimization_enabled(key_order_optimization(k))
-			&& is_key_order(order, columns, k.order_columns(), k.equal_columns())
+		if !conn.optimization_enabled(key_order_optimization(k)) {
+			return false
+		}
+		reverse := key_order_direction(order, columns, k.order_columns(), k.equal_columns()) or {
+			return false
+		}
+		set_key_order_reverse(mut plan, reverse)
+		return true
 	}
 
-	if conn.optimization_enabled(optimization_primary_key_order)
-		&& is_key_order(order, columns, table.key_columns().map(KeyOrderColumn{it, false}), []int{}) {
-		return true
+	if conn.optimization_enabled(optimization_primary_key_order) {
+		if reverse := key_order_direction(order, columns, table.key_columns().map(KeyOrderColumn{it, false}),
+			[]int{})
+		{
+			set_key_order_reverse(mut plan, reverse)
+			return true
+		}
 	}
 	if !conn.optimization_enabled(optimization_index_order) {
 		return false
@@ -73,15 +90,42 @@ fn use_key_order(mut plan Plan, order []SortSpecification, result_columns map[st
 	// An index that vsql cannot read is not used (the statement then fails
 	// when it reads the table).
 	for index in catalog.storage.table_indexes(table.id) or { []Index{} } {
-		if is_key_order(order, columns, index.columns.map(KeyOrderColumn{it.name, it.desc}),
+		if reverse := key_order_direction(order, columns, index.columns.map(KeyOrderColumn{it.name, it.desc}),
 			[]int{})
 		{
-			plan.operations[0] = new_index_operation(table, index, [], params, conn)
+			mut operation := new_index_operation(table, index, [], params, conn)
+			operation.reverse = reverse
+			plan.operations[0] = operation
 			return true
 		}
 	}
 
 	return false
+}
+
+// key_order_direction is false when the order of key_columns is the order of
+// the sort keys (see is_key_order). It is true when the reverse order of
+// key_columns is the order of the sort keys. It is none for neither.
+fn key_order_direction(order []SortSpecification, columns []string, key_columns []KeyOrderColumn, equal_columns []int) ?bool {
+	if is_key_order(order, columns, key_columns, equal_columns, false) {
+		return false
+	}
+	if is_key_order(order, columns, key_columns, equal_columns, true) {
+		return true
+	}
+
+	return none
+}
+
+// set_key_order_reverse sets the operation that reads the rows (see
+// key_order_read) to read them in the reverse order of its key, or not.
+fn set_key_order_reverse(mut plan Plan, reverse bool) {
+	mut operation := &plan.operations[0]
+	if mut operation is KeyOperation {
+		operation.reverse = reverse
+	} else if mut operation is TableOperation {
+		operation.reverse = reverse
+	}
 }
 
 // sort_key_column is the name of the column of table that is the sort key, if
@@ -115,8 +159,10 @@ fn value_column_reference(expr ValueExpression) ?Identifier {
 // is_key_order is true when the rows in the order of key_columns are also in
 // the order of the sort keys. columns are the columns of the sort keys.
 // equal_columns are the positions of the key_columns that have the same value
-// in each row.
-fn is_key_order(order []SortSpecification, columns []string, key_columns []KeyOrderColumn, equal_columns []int) bool {
+// in each row. If reverse is true, the rows are in the reverse order of
+// key_columns. Then each column has the other direction, and its NULLs are at
+// the other end.
+fn is_key_order(order []SortSpecification, columns []string, key_columns []KeyOrderColumn, equal_columns []int, reverse bool) bool {
 	if key_columns.len == 0 {
 		return false
 	}
@@ -137,7 +183,7 @@ fn is_key_order(order []SortSpecification, columns []string, key_columns []KeyOr
 			next++
 		}
 		if next >= key_columns.len || key_columns[next].name != columns[i]
-			|| key_columns[next].desc == spec.is_asc
+			|| (key_columns[next].desc != reverse) == spec.is_asc
 			|| spec.nulls_first != spec.is_asc {
 			return false
 		}

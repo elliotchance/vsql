@@ -3,17 +3,16 @@
 /* generate mid 500: id serial primary key, big_id range 1 2000 index, v range 1 50 */
 /* generate small 50: id serial primary key, w range 1 10 */
 
--- # The primary key can be read in reverse order, but the plan sorts the rows.
--- # The sort keeps only the first rows for FETCH FIRST (top-N).
+-- # The primary key is read in reverse order, so there is no sort. The scan
+-- # stops after the first batch of rows for FETCH FIRST.
 SELECT id FROM big ORDER BY id DESC FETCH FIRST 3 ROWS ONLY;
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- ID: 2000
 -- ID: 1999
 -- ID: 1998
--- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
--- STEP: 2 OPERATOR: SORT R: 3 L: 1 RR: 0
--- STEP: 3 OPERATOR: LIMIT R: 3 L: 1 RR: 0
--- STEP: 4 OPERATOR: PROJECT R: 3 L: 1 RR: 0
+-- STEP: 1 OPERATOR: SCAN R: 1024 L: 1 RR: 1024
+-- STEP: 2 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 3 OPERATOR: PROJECT R: 3 L: 1 RR: 0
 
 -- # A sort for FETCH FIRST keeps only the first rows (top-N).
 SELECT id FROM big ORDER BY c, id FETCH FIRST 3 ROWS ONLY;

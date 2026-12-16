@@ -2154,6 +2154,7 @@ Type
       	scale i16
       	not_null bool
       	octets bool
+      	collation Collation
       }
 
    :vtype:`Type` is a fully-qualified SQL type, such as the type of a column or a value.
@@ -2179,6 +2180,11 @@ Type
 
       octets is true when the size of a character string type is in octets
       (such as CHARACTER VARYING(10 OCTETS)) rather than characters.
+
+   .. vfield:: Type.collation Collation
+
+      collation is the collation of a character string type (see Collation).
+      It is 0 for the default collation of the character set.
 
    .. vfunc:: pub fn (t Type) str() string
 

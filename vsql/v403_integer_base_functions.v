@@ -9,8 +9,8 @@ module vsql
 const base_digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 fn register_base_funcs(mut conn Connection) ! {
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
-	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
+	varchar := Type{ typ: SQLType.is_varchar }
+	bigint := Type{ typ: SQLType.is_bigint }
 
 	conn.register_func(Func{'INTEGER_TO_BASE', [bigint, bigint], false, fn (_ FunctionContext, args []Value) !Value {
 		return new_varchar_value(integer_to_base(args[0].int_value(), args[1].int_value())!)

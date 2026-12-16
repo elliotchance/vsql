@@ -18,7 +18,7 @@ module vsql
 // positive.
 
 fn register_error_funcs(mut conn Connection) ! {
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+	varchar := Type{ typ: SQLType.is_varchar }
 	conn.register_func(Func{
 		name:                 'ERROR'
 		arg_types:            [varchar]
@@ -39,7 +39,7 @@ fn compile_error(mut c Compiler, e RoutineInvocation) !BoundExpr {
 		return sqlstate_42601('ERROR is not an aggregate function')
 	}
 
-	message := c.with_type(e.args[0].compile(mut c)!, Type{.is_varchar, max_character_length, 0, false, false})
+	message := c.with_type(e.args[0].compile(mut c)!, Type{ typ: .is_varchar, size: max_character_length })
 	if !message.typ.typ.is_string() {
 		return sqlstate_42883('function does not exist: ERROR(${message.typ})')
 	}
@@ -48,8 +48,8 @@ fn compile_error(mut c Compiler, e RoutineInvocation) !BoundExpr {
 		c.conn.flag(vsql_error)
 	}
 
-	null_type := c.null_type or { Type{.is_varchar, 0, 0, false, false} }
-	typ := Type{null_type.typ, null_type.size, null_type.scale, false, false}
+	null_type := c.null_type or { Type{ typ: .is_varchar } }
+	typ := Type{ typ: null_type.typ, size: null_type.size, scale: null_type.scale }
 
 	return BoundExpr{
 		eval_fn:      eval_error

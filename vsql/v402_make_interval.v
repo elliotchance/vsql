@@ -34,9 +34,9 @@ const make_interval_year_month = new_interval_type(IntervalQualifier{.year, .mon
 const make_interval_day_time = new_interval_type(IntervalQualifier{.day, .second, max_interval_leading_precision, default_interval_fractional_precision})
 
 fn register_make_interval_funcs(mut conn Connection) ! {
-	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
-	numeric := Type{SQLType.is_numeric, 0, 0, false, false}
-	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
+	bigint := Type{ typ: SQLType.is_bigint }
+	numeric := Type{ typ: SQLType.is_numeric }
+	double_precision := Type{ typ: SQLType.is_double_precision }
 	for n in 0 .. make_interval_names.len {
 		conn.register_func(Func{'MAKE_INTERVAL', []Type{len: n, init: bigint}, false, func_make_interval, make_interval_day_time, false, true, [
 			vsql_make_interval,

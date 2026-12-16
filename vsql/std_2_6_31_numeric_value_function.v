@@ -529,7 +529,7 @@ fn numeric_function_type(name string, return_type Type, arg_types []Type) Type {
 	// A DECFLOAT has the largest precision of the DECFLOAT arguments (see
 	// register_decfloat_funcs).
 	if return_type.typ == .is_decfloat {
-		return Type{.is_decfloat, decfloat_precision(arg_types), 0, false, false}
+		return Type{ typ: .is_decfloat, size: decfloat_precision(arg_types) }
 	}
 
 	// A custom function can have no arguments. Then there is no first
@@ -544,7 +544,7 @@ fn numeric_function_type(name string, return_type Type, arg_types []Type) Type {
 	match name {
 		'ABS' {
 			// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 11
-			return Type{return_type.typ, p1, s1, false, false}
+			return Type{ typ: return_type.typ, size: p1, scale: s1 }
 		}
 		'MOD' {
 			// The declared type is the type of the divisor, which must have a
@@ -557,7 +557,7 @@ fn numeric_function_type(name string, return_type Type, arg_types []Type) Type {
 			p2, s2 := arg_types[1].exact_precision(), arg_types[1].scale
 			scale := if s1 > s2 { s1 } else { s2 }
 			size := if p2 == 0 { 0 } else { p2 - s2 + scale }
-			return Type{return_type.typ, math.min(size, max_numeric_precision), scale, false, false}
+			return Type{ typ: return_type.typ, size: math.min(size, max_numeric_precision), scale: scale }
 		}
 		'FLOOR', 'CEIL', 'CEILING' {
 			// The precision is implementation-defined and the scale is 0. A fractional
@@ -565,11 +565,11 @@ fn numeric_function_type(name string, return_type Type, arg_types []Type) Type {
 			//
 			// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 20.a
 			size := if p1 == 0 || s1 == 0 { p1 } else { p1 - s1 + 1 }
-			return Type{return_type.typ, size, 0, false, false}
+			return Type{ typ: return_type.typ, size: size }
 		}
 		'SIGN' {
 			// A vsql extension (V403-04), see func_sign_numeric.
-			return Type{return_type.typ, 1, 0, false, false}
+			return Type{ typ: return_type.typ, size: 1 }
 		}
 		'ROUND', 'TRUNC' {
 			// A vsql extension (V403-02 and V403-03), see rounding_function_type.
@@ -584,7 +584,7 @@ fn numeric_function_type(name string, return_type Type, arg_types []Type) Type {
 			//
 			// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 21
 			count := arg_types[3]
-			return Type{count.typ, count.exact_precision(), 0, false, false}
+			return Type{ typ: count.typ, size: count.exact_precision() }
 		}
 		else {
 			return return_type
@@ -600,7 +600,7 @@ fn with_numeric_type(v Value, typ Type) Value {
 	}
 
 	n := v.numeric_value()
-	t := Type{v.typ.typ, typ.size, typ.scale, false, false}
+	t := Type{ typ: v.typ.typ, size: typ.size, scale: typ.scale }
 	if t.typ == .is_numeric {
 		return new_numeric_value_from_numeric(new_numeric(t, n.numerator, n.denominator))
 	}
@@ -959,17 +959,17 @@ fn extract_interval(x i64, q IntervalQualifier, field IntervalField, return_type
 // register_numeric_value_funcs registers the <numeric value function>s that
 // are called like functions.
 fn register_numeric_value_funcs(mut conn Connection) ! {
-	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
-	integer := Type{SQLType.is_integer, 0, 0, false, false}
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
-	numeric := Type{SQLType.is_numeric, 0, 0, false, false}
-	smallint := Type{SQLType.is_smallint, 0, 0, false, false}
-	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
-	real := Type{SQLType.is_real, 0, 0, false, false}
-	decimal := Type{SQLType.is_decimal, 0, 0, false, false}
-	varbinary := Type{SQLType.is_varbinary, 0, 0, false, false}
-	blob := Type{SQLType.is_blob, 0, 0, false, false}
-	clob := Type{SQLType.is_clob, 0, 0, false, false}
+	double_precision := Type{ typ: SQLType.is_double_precision }
+	integer := Type{ typ: SQLType.is_integer }
+	varchar := Type{ typ: SQLType.is_varchar }
+	numeric := Type{ typ: SQLType.is_numeric }
+	smallint := Type{ typ: SQLType.is_smallint }
+	bigint := Type{ typ: SQLType.is_bigint }
+	real := Type{ typ: SQLType.is_real }
+	decimal := Type{ typ: SQLType.is_decimal }
+	varbinary := Type{ typ: SQLType.is_varbinary }
+	blob := Type{ typ: SQLType.is_blob }
+	clob := Type{ typ: SQLType.is_clob }
 
 	// Scalar functions. The trigonometric functions, LOG, LN, EXP, POWER and SQRT
 	// return a DOUBLE PRECISION (the approximate numeric type is
@@ -1383,7 +1383,7 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 12.a to 12.e
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxxvi and 5.a.xxxvii
 fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
-	varchar := Type{.is_varchar, 0, 0, false, false}
+	varchar := Type{ typ: .is_varchar }
 	pattern := c.with_type(e.pattern.compile(mut c)!, varchar)
 	mut flag := ValueSpecification(new_varchar_value('')).compile(mut c)!
 	mut signature := '${e.name}(${pattern.typ}'
@@ -1413,7 +1413,7 @@ fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 	}
 	strings << from
 	if e.name == 'OCCURRENCES_REGEX' {
-		return bound_expr(e.op(), Type{.is_integer, 0, 0, false, false}, strings, RegexData{
+		return bound_expr(e.op(), Type{ typ: .is_integer }, strings, RegexData{
 			name:   e.name
 			octets: e.using == 'OCTETS'
 		}, eval_occurrences_regex)
@@ -1443,7 +1443,7 @@ fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 		}, eval_substring_regex)
 	}
 
-	return bound_expr(e.op(), Type{.is_integer, 0, 0, false, false}, strings, RegexData{
+	return bound_expr(e.op(), Type{ typ: .is_integer }, strings, RegexData{
 		name:   e.name
 		octets: e.using == 'OCTETS'
 		after:  e.position == 'AFTER'
@@ -1476,7 +1476,7 @@ fn (e RegexFunction) translate_regex_type(subject Type) !Type {
 	typ := varying_string_type(e.name, subject)!
 	if r := e.replacement {
 		if !is_zero_length_literal(r) {
-			return Type{typ.typ, 0, 0, false, false}
+			return Type{ typ: typ.typ }
 		}
 	}
 

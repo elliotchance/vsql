@@ -379,7 +379,7 @@ fn set_function_type(name string, t Type) Type {
 	// same precision (SR 7.g.v and 7.h.i).
 	if t.typ == .is_decfloat && name in ['SUM', 'AVG', 'STDDEV_POP', 'STDDEV_SAMP', 'VAR_POP',
 		'VAR_SAMP'] {
-		return Type{.is_decfloat, decfloat_precision([t]), 0, false, false}
+		return Type{ typ: .is_decfloat, size: decfloat_precision([t]) }
 	}
 
 	// The standard lets each implementation decide the approximate numeric type
@@ -410,7 +410,7 @@ fn set_function_type(name string, t Type) Type {
 	if name == 'SUM' {
 		return match t.typ {
 			.is_smallint, .is_integer, .is_bigint { new_type('BIGINT', 0, 0) }
-			.is_numeric, .is_decimal { Type{t.typ, 0, t.scale, false, false} }
+			.is_numeric, .is_decimal { Type{ typ: t.typ, scale: t.scale } }
 			// The sum of intervals has the same fields, and the leading field
 			// precision is the maximum (SR 7.g.vi). vsql uses an interval type
 			// with a size of 0 only to register the function.
@@ -421,7 +421,7 @@ fn set_function_type(name string, t Type) Type {
 					with_leading_precision(t, max_interval_leading_precision)
 				}
 			}
-			else { Type{t.typ, 0, 0, false, false} }
+			else { Type{ typ: t.typ } }
 		}
 	}
 
@@ -435,14 +435,14 @@ fn set_function_type(name string, t Type) Type {
 		scale := division_scale(t.scale, 0)
 		size := if p == 0 { 0 } else { math.min(p - t.scale + scale, max_numeric_precision) }
 		typ := if t.typ == .is_decimal { SQLType.is_decimal } else { SQLType.is_numeric }
-		return Type{typ, size, scale, false, false}
+		return Type{ typ: typ, size: size, scale: scale }
 	}
 
 	// MAX, MIN and ANY_VALUE have the type of their argument (SR 7.f). EVERY,
 	// ANY and SOME are a BOOLEAN, like their argument (SR 7.e). AVG of an
 	// approximate numeric also has the type of its argument, because it needs
 	// only at least the same precision (SR 7.g.iv).
-	return Type{t.typ, t.size, t.scale, false, false}
+	return Type{ typ: t.typ, size: t.size, scale: t.scale }
 }
 
 // eval_set_function returns the result of the general set function (such as
@@ -886,7 +886,7 @@ fn eval_variance(name string, values []Value) !Value {
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 9.c
 fn binary_set_function_type(name string, types []Type) Type {
 	if name != 'REGR_COUNT' && types.any(it.typ == .is_decfloat) {
-		return Type{.is_decfloat, decfloat_precision(types), 0, false, false}
+		return Type{ typ: .is_decfloat, size: decfloat_precision(types) }
 	}
 
 	return set_function_type(name, types[0])
@@ -1068,7 +1068,7 @@ fn eval_decfloat_binary_set_function(mut conn Connection, name string, ys []Valu
 // decfloat_coefficients is the values cast to DECFLOAT, as coefficients that
 // all have the same exponent (the smallest one), which is also returned.
 fn decfloat_coefficients(mut conn Connection, name string, values []Value) !([]big.Integer, int) {
-	decfloat := Type{.is_decfloat, max_decfloat_precision, 0, false, false}
+	decfloat := Type{ typ: .is_decfloat, size: max_decfloat_precision }
 	mut ds := []DecFloat{}
 	for value in values {
 		ds << cast(mut conn, name, value, decfloat)!.decfloat_value()
@@ -1460,7 +1460,7 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 			if arg_types.len != 0 {
 				return not_found
 			}
-			typ = Type{key_types[0].typ, key_types[0].size, key_types[0].scale, false, key_types[0].octets}
+			typ = Type{ typ: key_types[0].typ, size: key_types[0].size, scale: key_types[0].scale, octets: key_types[0].octets }
 		} else if arg_types.len != 1 || !arg_types[0].typ.is_number()
 			|| !key_types[0].typ.is_number() {
 			return not_found
@@ -1525,7 +1525,7 @@ fn mode_function(conn &Connection, all_values []Value, typ Type) !(Value, bool) 
 	null_eliminated := values.len < all_values.len
 	if values.len == 0 {
 		return Value{
-			typ:     Type{typ.typ, typ.size, typ.scale, false, typ.octets}
+			typ:     Type{ typ: typ.typ, size: typ.size, scale: typ.scale, octets: typ.octets }
 			is_null: true
 		}, null_eliminated
 	}
@@ -1736,7 +1736,7 @@ fn eval_decfloat_set_function(name string, values []Value, typ Type) !Value {
 // vsql extensions PRODUCT, MEDIAN, BIT_AND, BIT_OR, BIT_XOR, ARG_MIN and
 // ARG_MAX (V405).
 fn register_aggregate_funcs(mut conn Connection) ! {
-	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
+	double_precision := Type{ typ: SQLType.is_double_precision }
 
 	// The general set functions, for each SQLType, so that vsql supports a new
 	// type automatically. CHARACTER uses the CHARACTER VARYING functions, and
@@ -1762,7 +1762,7 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.d.i
 	$for typ in SQLType.values {
 		if typ.value !in [SQLType.is_character, .is_binary] {
-			arg := Type{typ.value, 0, 0, false, false}
+			arg := Type{ typ: typ.value }
 			mut names := ['ANY_VALUE', 'COUNT']
 			if typ.value !in [SQLType.is_clob, .is_blob] {
 				names << ['MAX', 'MIN']

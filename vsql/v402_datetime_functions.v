@@ -20,14 +20,14 @@ fn register_datetime_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'NOW', [], false, func_now, new_type('TIMESTAMP WITH TIME ZONE',
 		6, 0), false, false, [vsql_now], [], false})!
 
-	double_precision := Type{SQLType.is_double_precision, 0, 0, false, false}
-	numeric := Type{SQLType.is_numeric, 0, 0, false, false}
-	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
-	date := Type{SQLType.is_date, 0, 0, false, false}
-	time6 := Type{SQLType.is_time_without_time_zone, 6, 0, false, false}
-	timestamp6 := Type{SQLType.is_timestamp_without_time_zone, 6, 0, false, false}
-	timestamptz6 := Type{SQLType.is_timestamp_with_time_zone, 6, 0, false, false}
+	double_precision := Type{ typ: SQLType.is_double_precision }
+	numeric := Type{ typ: SQLType.is_numeric }
+	bigint := Type{ typ: SQLType.is_bigint }
+	varchar := Type{ typ: SQLType.is_varchar }
+	date := Type{ typ: SQLType.is_date }
+	time6 := Type{ typ: SQLType.is_time_without_time_zone, size: 6 }
+	timestamp6 := Type{ typ: SQLType.is_timestamp_without_time_zone, size: 6 }
+	timestamptz6 := Type{ typ: SQLType.is_timestamp_with_time_zone, size: 6 }
 
 	// vsql casts each integer to a BIGINT. The seconds can have a fraction, so
 	// they are a NUMERIC (an exact number) or a DOUBLE PRECISION.
@@ -124,7 +124,7 @@ fn func_to_timestamp(_ FunctionContext, args []Value) !Value {
 		return sqlstate_22008()
 	}
 
-	typ := Type{SQLType.is_timestamp_with_time_zone, 6, 0, false, false}
+	typ := Type{ typ: SQLType.is_timestamp_with_time_zone, size: 6 }
 	return Value{
 		typ: typ
 		v:   InternalValue{
@@ -186,7 +186,7 @@ fn age_months(a time.Time, b time.Time) i64 {
 // to DATE.
 fn func_last_day(_ FunctionContext, args []Value) !Value {
 	t := args[0].time_value().t
-	date := Type{SQLType.is_date, 0, 0, false, false}
+	date := Type{ typ: SQLType.is_date }
 	return Value{
 		typ: date
 		v:   InternalValue{
@@ -197,17 +197,17 @@ fn func_last_day(_ FunctionContext, args []Value) !Value {
 }
 
 fn func_make_date(_ FunctionContext, args []Value) !Value {
-	return make_datetime(Type{SQLType.is_date, 0, 0, false, false}, args[0], args[1], args[2],
+	return make_datetime(Type{ typ: SQLType.is_date }, args[0], args[1], args[2],
 		none, 0)
 }
 
 fn func_make_time(_ FunctionContext, args []Value) !Value {
-	return make_datetime(Type{SQLType.is_time_without_time_zone, 6, 0, false, false}, new_bigint_value(1970),
+	return make_datetime(Type{ typ: SQLType.is_time_without_time_zone, size: 6 }, new_bigint_value(1970),
 		new_bigint_value(1), new_bigint_value(1), [args[0], args[1], args[2]], 0)
 }
 
 fn func_make_timestamp(_ FunctionContext, args []Value) !Value {
-	return make_datetime(Type{SQLType.is_timestamp_without_time_zone, 6, 0, false, false}, args[0],
+	return make_datetime(Type{ typ: SQLType.is_timestamp_without_time_zone, size: 6 }, args[0],
 		args[1], args[2], [args[3], args[4], args[5]], 0)
 }
 
@@ -224,7 +224,7 @@ fn func_make_timestamptz(ctx FunctionContext, args []Value) !Value {
 		_, time_zone = ctx.conn.now()
 	}
 
-	return make_datetime(Type{SQLType.is_timestamp_with_time_zone, 6, 0, false, false}, args[0],
+	return make_datetime(Type{ typ: SQLType.is_timestamp_with_time_zone, size: 6 }, args[0],
 		args[1], args[2], [args[3], args[4], args[5]], time_zone)
 }
 

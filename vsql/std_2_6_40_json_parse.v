@@ -86,7 +86,7 @@ fn (e JsonParse) compile(mut c Compiler) !BoundExpr {
 
 	// JSON is possibly not deterministic, so op is empty.
 	return BoundExpr{
-		...bound_expr('', Type{.is_json, 0, 0, false, false}, [compiled],
+		...bound_expr('', Type{ typ: .is_json }, [compiled],
 			JsonParseData{encoding, unique},
 			eval_json_parse)
 		constant: compiled.constant

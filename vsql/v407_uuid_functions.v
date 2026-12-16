@@ -13,10 +13,10 @@ import time
 // cannot predict a UUID from the UUIDs before it (see docs/functions.rst).
 
 fn register_uuid_funcs(mut conn Connection) ! {
-	uuid_text := Type{SQLType.is_varchar, 36, 0, false, false}
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
-	varbinary := Type{SQLType.is_varbinary, 0, 0, false, false}
-	uuid_binary := Type{SQLType.is_binary, 16, 0, false, false}
+	uuid_text := Type{ typ: SQLType.is_varchar, size: 36 }
+	varchar := Type{ typ: SQLType.is_varchar }
+	varbinary := Type{ typ: SQLType.is_varbinary }
+	uuid_binary := Type{ typ: SQLType.is_binary, size: 16 }
 
 	// The generators return a different value each time that vsql calls them,
 	// so they are NOT DETERMINISTIC, like RANDOM().

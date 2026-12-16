@@ -144,7 +144,7 @@ fn new_generate_series_operation(args []ValueExpression, params map[string]Value
 		return not_exist
 	}
 
-	return &GenerateSeriesOperation{args, params, Type{typ.typ, typ.size, typ.scale, false, false}, step_typ, conn, StepStats{}}
+	return &GenerateSeriesOperation{args, params, Type{ typ: typ.typ, size: typ.size, scale: typ.scale }, step_typ, conn, StepStats{}}
 }
 
 fn (o &GenerateSeriesOperation) str() string {

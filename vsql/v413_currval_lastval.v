@@ -10,8 +10,8 @@ module vsql
 // NOT DETERMINISTIC.
 
 fn register_currval_lastval_funcs(mut conn Connection) ! {
-	bigint := Type{SQLType.is_bigint, 0, 0, false, false}
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+	bigint := Type{ typ: SQLType.is_bigint }
+	varchar := Type{ typ: SQLType.is_varchar }
 
 	conn.register_func(Func{'CURRVAL', [varchar], false, func_currval, bigint, false, false, [
 		vsql_currval,

@@ -19,7 +19,7 @@ import strings
 // register_format_func registers FORMAT(TEMPLATE, VARIADIC). vsql calls it
 // also with a NULL argument, because %s and %L use a NULL.
 fn register_format_func(mut conn Connection) ! {
-	varchar := Type{SQLType.is_varchar, 0, 0, false, false}
+	varchar := Type{ typ: SQLType.is_varchar }
 	conn.register_func(Func{
 		name:                 'FORMAT'
 		arg_types:            [varchar]
@@ -42,7 +42,7 @@ fn compile_format(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	}
 
 	// A dynamic parameter argument is a CHARACTER VARYING.
-	varchar := Type{.is_varchar, max_character_length, 0, false, false}
+	varchar := Type{ typ: .is_varchar, size: max_character_length }
 	mut args := []BoundExpr{}
 	for arg in e.args {
 		args << c.with_type(arg.compile(mut c)!, varchar)
@@ -56,7 +56,7 @@ fn compile_format(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	}
 
 	// The length of the result is not known, like REPLACE.
-	return bound_expr('FORMAT', Type{.is_varchar, 0, 0, false, false}, args, NoData{},
+	return bound_expr('FORMAT', Type{ typ: .is_varchar }, args, NoData{},
 		eval_format_function)
 }
 
@@ -254,7 +254,7 @@ fn format_width(mut conn Connection, v Value) !i64 {
 		return v.int_value()
 	}
 	if v.typ.typ.is_string() {
-		return cast_specification(mut conn, v, Type{.is_bigint, 0, 0, false, false})!.int_value()
+		return cast_specification(mut conn, v, Type{ typ: .is_bigint })!.int_value()
 	}
 
 	return sqlstate_22023('FORMAT: a width must be an integer, not ${v.typ}')

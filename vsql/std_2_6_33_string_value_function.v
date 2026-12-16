@@ -1195,7 +1195,9 @@ fn (e NormalizeFunction) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 18.c
 	is_clob := compiled_value.typ.typ == .is_clob
 	mut typ := if is_clob {
-		Type{.is_clob, 0, 0, false, false}
+		Type{
+			typ: .is_clob
+		}
 	} else {
 		new_type('CHARACTER VARYING', max_character_length, 0)
 	}
@@ -1262,7 +1264,11 @@ fn eval_normalize(mut conn Connection, e &BoundExpr, data Row, params map[string
 	limit := if typ.size == 0 { i64(max_large_object_length) } else { i64(typ.size) }
 	actual := if typ.octets { i64(result.len) } else { i64(result.len_utf8()) }
 	if actual > limit {
-		return sqlstate_22001(Type{typ.typ, typ.size, 0, false, typ.octets})
+		return sqlstate_22001(Type{
+			typ:    typ.typ
+			size:   typ.size
+			octets: typ.octets
+		})
 	}
 
 	return new_varchar_value(result).with_type(typ)

@@ -6,6 +6,7 @@
 module vsql
 
 import time
+import math
 
 interface PlanOperation {
 	str() string
@@ -1718,6 +1719,11 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 				first.step_stats().add(rows.len, start)
 				next = end
 			}
+		} else if mut first is KeyOperation {
+			if max_rows < max_int {
+				rows = o.execute_key(mut first, end, max_rows)!
+				next = end
+			}
 		}
 	}
 
@@ -2180,6 +2186,55 @@ fn (mut o Plan) read_only_scan_columns(needed []bool) {
 			}
 		}
 	}
+}
+
+// execute_key reads the rows of key some at a time, and sends each batch
+// through the operations before end, until it has max_rows rows.
+fn (mut o Plan) execute_key(mut key KeyOperation, end int, max_rows int) ![]Row {
+	// Each step runs one time, but its stats have the rows and time of all of
+	// the batches (see execute_scan).
+	o.operations[0].step_stats().loops++
+	mut batches := 0
+
+	mut start := time.sys_mono_now()
+	mut rows := []Row{}
+	mut after := []u8{}
+	// The batch grows after each one: an operation after the key can drop rows
+	// (such as a FILTER that the key does not cover), and each batch starts the
+	// range again. It is at most scan_batch_size, like the batch of a scan.
+	mut batch_size := math.min(max_rows - rows.len, scan_batch_size)
+	for rows.len < max_rows {
+		key.conn.check_canceled()!
+		mut batch := key.read_batch(after, batch_size)!
+		start = key.step_stats().add_batch(batch.len, start)
+		if batch.len == 0 {
+			break
+		}
+		after = key.last_key
+		batches++
+		for i in 1 .. end {
+			if batches == 1 {
+				o.operations[i].step_stats().loops++
+			}
+			previous_step := key.conn.enter_step(o.operations[i].step_stats())
+			batch = o.operations[i].execute(batch) or {
+				key.conn.leave_step(previous_step)
+				o.operations[i].step_stats().add_batch(0, start)
+				return err
+			}
+			key.conn.leave_step(previous_step)
+			start = o.operations[i].step_stats().add_batch(batch.len, start)
+		}
+		rows << batch
+		batch_size = math.min(batch_size * 2, scan_batch_size)
+	}
+	if batches == 0 {
+		for i in 1 .. end {
+			o.operations[i].step_stats().loops++
+		}
+	}
+
+	return rows
 }
 
 // execute_scan reads the rows of table some at a time, and sends each batch

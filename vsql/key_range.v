@@ -669,6 +669,9 @@ mut:
 	// reverse is true when vsql reads the key in reverse order (see
 	// use_key_order).
 	reverse bool
+	// last_key is the key of the last object that read_from read (see
+	// read_from).
+	last_key []u8
 }
 
 fn (o &KeyOperation) step_stats() &StepStats {
@@ -680,11 +683,11 @@ fn (o &KeyOperation) connection() &Connection {
 }
 
 fn new_primary_key_operation(table Table, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false}
+	return &KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []}
 }
 
 fn new_index_operation(table Table, index Index, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false}
+	return &KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []}
 }
 
 fn (o &KeyOperation) str() string {
@@ -783,6 +786,15 @@ fn (mut o KeyOperation) execute(_ []Row) ![]Row {
 // visible version. read skips the entries that are not visible, because the
 // visible version of the row has a different entry (or no entry).
 fn (mut o KeyOperation) read(row Row) ![]Row {
+	return o.read_from(row, []u8{}, 0)!
+}
+
+// read_from is read, but it starts after the key after_key (if it is not
+// empty) and reads at most max_rows rows (all of them if it is 0). It sets
+// last_key to the key of the last object that it read, which is the after_key
+// of the next call. Thus, a caller that stops before it has read every row can
+// continue from there, such as for a FETCH FIRST (see Plan.execute_key).
+fn (mut o KeyOperation) read_from(row Row, after_key []u8, max_rows int) ![]Row {
 	mut key_columns := []KeyColumn{}
 	mut prefix := row_key_prefix(o.table.id)
 	if index := o.index {
@@ -801,25 +813,56 @@ fn (mut o KeyOperation) read(row Row) ![]Row {
 			}
 		}
 	}
+	// The first key after after_key is after_key with a zero byte after it,
+	// since no key is after_key itself. In reverse order, the keys before
+	// after_key are next, so there the bound is after_key itself (exclusive).
+	mut after := []u8{}
+	if after_key.len > 0 {
+		after = after_key.clone()
+		if !o.reverse {
+			after << u8(0)
+		}
+	}
 	mut catalog := o.conn.catalog_for(o.table.name)
 	if o.ends {
 		return o.read_ends(mut catalog, prefix, key_columns)
 	}
 	mut rows := []Row{}
+	o.last_key = []u8{}
 	mut ranges := o.ranges(row, prefix, key_columns)
 	if o.reverse {
 		ranges.reverse_in_place()
 	}
 	for range in ranges {
+		// The ranges are in order, so the ones before after_key have no rows.
+		// In reverse order, the ones after it have no rows.
+		mut min := range.min.clone()
+		mut max := range.max.clone()
+		if after.len > 0 {
+			if o.reverse {
+				if compare_bytes(range.max, after) > 0 {
+					max = after.clone()
+				}
+			} else if compare_bytes(range.min, after) < 0 {
+				min = after.clone()
+			}
+		}
 		index := o.index or {
-			rows << o.read_rows(mut catalog, range.min, range.max, false, o.reverse)!
+			rows << o.read_rows(mut catalog, min, max, false, o.reverse, max_rows - rows.len)!
+			if max_rows > 0 && rows.len >= max_rows {
+				return rows
+			}
 			continue
 		}
 
-		mut entries := catalog.storage.btree.new_scan_iterator(range.min, range.max,
-			o.reverse)
+		mut entries := catalog.storage.btree.new_scan_iterator(min, max, o.reverse)
 		for {
 			entry := entries.next() or { break }
+			// In reverse order, the first object can be the one after_key is
+			// after (see after).
+			if o.reverse && after.len > 0 && entry.key == after {
+				continue
+			}
 			catalog.storage.rows_read++
 			if !catalog.storage.is_visible(entry.tid, entry.xid) {
 				continue
@@ -827,7 +870,11 @@ fn (mut o KeyOperation) read(row Row) ![]Row {
 
 			mut key := row_key_prefix(o.table.id)
 			key << index.entry_row_id(o.table, entry.key)!
-			rows << o.read_rows(mut catalog, key, key, true, false)!
+			rows << o.read_rows(mut catalog, key, key, true, false, 0)!
+			o.last_key = entry.key
+			if max_rows > 0 && rows.len >= max_rows {
+				return rows
+			}
 		}
 		if err := entries.err {
 			return err
@@ -922,9 +969,22 @@ fn (mut o KeyOperation) single_range(row Row, prefix []u8, key_columns []KeyColu
 	return [KeyRange{min, max}]
 }
 
+// read_batch is one batch of the rows after the key after (see read_from). It
+// leaves the step of the key also when the read fails.
+fn (mut o KeyOperation) read_batch(after []u8, max_rows int) ![]Row {
+	previous := o.conn.enter_step(o.step_stats())
+	defer {
+		o.conn.leave_step(previous)
+	}
+
+	return o.read_from(Row{}, after, max_rows)
+}
+
 // read_rows are the visible rows from min to max. They include max only when
-// include_max is true. If reverse is true, they are from max to min.
-fn (o &KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max []u8, include_max bool, reverse bool) ![]Row {
+// include_max is true. If reverse is true, they are from max to min. It reads
+// at most max_rows rows (all of them if it is 0), and sets last_key to the last
+// object that it read.
+fn (mut o KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max []u8, include_max bool, reverse bool, max_rows int) ![]Row {
 	mut rows := []Row{}
 	mut iter := catalog.storage.btree.new_scan_iterator(min, max, reverse)
 	for {
@@ -936,11 +996,15 @@ fn (o &KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max []u8
 			}
 			break
 		}
+		o.last_key = object.key
 		catalog.storage.rows_read++
 		if catalog.storage.is_visible(object.tid, object.xid) {
 			mut row := new_row_from_bytes_needed(o.table, o.ids, o.needed, object.value,
 				object.tid)
 			rows << catalog.storage.resolve_row(mut row)!
+			if max_rows > 0 && rows.len >= max_rows {
+				break
+			}
 		}
 	}
 	if err := iter.err {

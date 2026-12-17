@@ -44,7 +44,8 @@ them:
 
 1. The query reads one table, without a correlation name, ``GROUP BY`` or
    aggregate function. Only a ``WHERE`` clause or ``DISTINCT`` can be between
-   the read of the table and the ``ORDER BY``.
+   the read of the table and the ``ORDER BY``. For a join, see the paragraph
+   after the rules.
 2. Each sort key is a column of the table, in the same position as in the key,
    and in the same direction as its column of the key. A ``PRIMARY KEY`` is
    always ``ASC``. If each sort key has the other direction instead, vsql reads
@@ -64,11 +65,22 @@ them:
    of the key (or the reverse order, when vsql reads the key in reverse
    order). That order is implementation-dependent, so it can be different
    from the order of a sort.
-6. There's no ``SORT`` step. The code is on the step that reads the rows.
+6. There's no ``SORT`` step. The code is on the step that reads the rows, or
+   on the join step of a join. For a hash join, that is the ``HASH_JOIN``
+   step, not the ``HASH_BUILD`` step.
 7. When the code of a key is off, vsql doesn't use the order of that key. If
    no other key has the order, the rows are sorted. Rows that have the same
    values in the ``ORDER BY`` can then be in a different order. See
    :doc:`set-optimizations`.
+
+A query can also be a join. Then the rows are in the order of the outer side of
+the join, which is the left side of an ``INNER`` or ``LEFT`` join (see Q305-01).
+Rules 1 to 5 are for the left side: it is one table, without a correlation
+name, and only a ``WHERE`` clause is after it. Each sort key is a column of that
+table. vsql doesn't read the left side in reverse order, so each sort key has
+the same direction as its column of the key. The code is on the join step, and
+a ``LEFT`` join keeps the rows of the left side that have no match in that
+order too.
 
 **Q401-01**: An ``ORDER BY`` uses the order of the ``PRIMARY KEY``, without a
 sort.

@@ -76,13 +76,25 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- STEP: 3 OPERATOR: PROJECT R: 3 L: 1 RR: 0
 
 -- # A join that reads the left side in the order of ORDER BY is in that order
--- # too, so it can stop after FETCH FIRST. Now, all rows are joined, and the
--- # sort keeps only the first rows.
+-- # too, so it stops after FETCH FIRST.
 SELECT mid.id FROM mid JOIN big ON big.id = mid.big_id ORDER BY mid.id FETCH FIRST 3 ROWS ONLY;
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- ID: 1
 -- ID: 2
 -- ID: 3
+-- STEP: 1 OPERATOR: SCAN R: 500 L: 1 RR: 500
+-- STEP: 2 OPERATOR: PK_RANGE R: 3 L: 3 RR: 3
+-- STEP: 3 OPERATOR: INDEX_NL_JOIN R: 3 L: 1 RR: 0
+-- STEP: 4 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 5 OPERATOR: PROJECT R: 3 L: 1 RR: 0
+
+-- # The first sort key is a column of the inner side, so the join is not in
+-- # the order of the sort keys, and it sorts all of the joined rows.
+SELECT mid.id FROM mid JOIN big ON big.id = mid.big_id ORDER BY big.id, mid.v FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- ID: 441
+-- ID: 491
+-- ID: 94
 -- STEP: 1 OPERATOR: SCAN R: 500 L: 1 RR: 500
 -- STEP: 2 OPERATOR: PK_RANGE R: 500 L: 500 RR: 500
 -- STEP: 3 OPERATOR: INDEX_NL_JOIN R: 500 L: 1 RR: 0
@@ -191,3 +203,51 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- STEP: 2 OPERATOR: FILTER R: 5 L: 1 RR: 0
 -- STEP: 3 OPERATOR: LIMIT R: 3 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 3 L: 1 RR: 0
+
+-- # The outer side of the join can read a key, and the join keeps its order.
+SELECT mid.id FROM mid JOIN big ON big.id = mid.big_id WHERE mid.id > 1 ORDER BY mid.id FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- ID: 2
+-- ID: 3
+-- ID: 4
+-- STEP: 1 OPERATOR: PK_RANGE R: 499 L: 1 RR: 499
+-- STEP: 2 OPERATOR: PK_RANGE R: 3 L: 3 RR: 3
+-- STEP: 3 OPERATOR: INDEX_NL_JOIN R: 3 L: 1 RR: 0
+-- STEP: 4 OPERATOR: FILTER R: 3 L: 1 RR: 0
+-- STEP: 5 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 6 OPERATOR: PROJECT R: 3 L: 1 RR: 0
+
+-- # A join with a derived table on the outer side, which has more than a read
+-- # and a filter, is sorted.
+/* extensions V203-01 */
+SELECT m.id FROM (SELECT id, v FROM mid ORDER BY v LIMIT 5) AS m JOIN big ON big.id = m.id ORDER BY m.id FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- ID: 15
+-- ID: 74
+-- ID: 131
+-- STEP: 1 OPERATOR: SCAN R: 500 L: 1 RR: 500
+-- STEP: 2 OPERATOR: SORT R: 5 L: 1 RR: 0
+-- STEP: 3 OPERATOR: LIMIT R: 5 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 5 L: 1 RR: 0
+-- STEP: 5 OPERATOR: SUBPLAN R: 5 L: 1 RR: 0
+-- STEP: 6 OPERATOR: PK_RANGE R: 5 L: 5 RR: 5
+-- STEP: 7 OPERATOR: INDEX_NL_JOIN R: 5 L: 1 RR: 0
+-- STEP: 8 OPERATOR: SORT R: 3 L: 1 RR: 0
+-- STEP: 9 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 10 OPERATOR: PROJECT R: 3 L: 1 RR: 0
+
+-- # A join on the outer side of another join has more than a read and a
+-- # filter, so the rows are sorted.
+SELECT small.id FROM small JOIN mid ON mid.id = small.id JOIN big ON big.id = mid.big_id ORDER BY small.id FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- ID: 1
+-- ID: 2
+-- ID: 3
+-- STEP: 1 OPERATOR: SCAN R: 50 L: 1 RR: 50
+-- STEP: 2 OPERATOR: PK_RANGE R: 50 L: 50 RR: 50
+-- STEP: 3 OPERATOR: INDEX_NL_JOIN R: 50 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PK_RANGE R: 50 L: 50 RR: 50
+-- STEP: 5 OPERATOR: INDEX_NL_JOIN R: 50 L: 1 RR: 0
+-- STEP: 6 OPERATOR: SORT R: 3 L: 1 RR: 0
+-- STEP: 7 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 8 OPERATOR: PROJECT R: 3 L: 1 RR: 0

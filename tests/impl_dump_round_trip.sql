@@ -812,3 +812,36 @@ SELECT * FROM t;
 -- ID: 1 X: 10 Y: 11
 -- ID: 2 X: 20 Y: 22
 -- ID: 3 X: 30 Y: 33
+
+-- # A name that is not ASCII is written as a delimited identifier, and the
+-- # dump loads it again. A regular identifier is written as its case-normal
+-- # form (straße is "STRASSE").
+CREATE TABLE "straße" (x INT);
+CREATE TABLE "Ä" ("a·b" INT);
+CREATE TABLE straße (a·b INT);
+INSERT INTO "straße" (x) VALUES (1);
+INSERT INTO straße (a·b) VALUES (2);
+/* out */
+/* in */
+SELECT * FROM "straße";
+SELECT * FROM "Ä";
+SELECT * FROM straße;
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: INSERT 1
+-- #out CREATE TABLE "PUBLIC"."STRASSE" (
+-- #out   "A·B" INTEGER
+-- #out );
+-- #out INSERT INTO "PUBLIC"."STRASSE" ("A·B") VALUES (2);
+-- #out CREATE TABLE "PUBLIC"."straße" (
+-- #out   "X" INTEGER
+-- #out );
+-- #out INSERT INTO "PUBLIC"."straße" ("X") VALUES (1);
+-- #out CREATE TABLE "PUBLIC"."Ä" (
+-- #out   "a·b" INTEGER
+-- #out );
+-- X: 1
+-- A·B: 2
+

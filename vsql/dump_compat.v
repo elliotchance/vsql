@@ -26,7 +26,7 @@ const dump_compat_keywords = ['AND', 'BETWEEN', 'FALSE', 'IN', 'IS', 'LIKE', 'NO
 // in the other database. MySQL reads the double quotes because of ANSI_QUOTES
 // (see dump_compat).
 fn compat_name(name string) string {
-	return delimit_identifier(if name == name.to_upper() && is_regular_identifier(name) {
+	return delimit_identifier(if name == upper_case_identifier(name) && is_regular_identifier(name) {
 		name.to_lower()
 	} else {
 		name

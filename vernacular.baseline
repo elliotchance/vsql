@@ -33,7 +33,6 @@ libvsql/libvsql.h: STE 1.1: "MODIFIES" is not approved (use "CHANGES")
 
 # The Unicode General Category "Cf" (format characters) is read as the Latin
 # abbreviation "cf.".
-vsql/lexer.v: STE GR-6: "Cf" is a Latin abbreviation (write "refer to")
 vsql/unicode_tables.v: STE GR-6: "Cf" is a Latin abbreviation (write "refer to")
 
 # The name of the PostgreSQL message "Terminate" is read as a word.

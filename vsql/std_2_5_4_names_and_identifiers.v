@@ -183,6 +183,20 @@ fn check_schema_name(name string) ! {
 	}
 }
 
+// upper_case_identifier returns the case-normal form of an identifier, which
+// is its upper case form (ISO/IEC 9075-2:2023, 5.2, <token> and <separator>,
+// Syntax Rules, 25). Unlike to_upper(), it uses the Unicode case mappings of
+// the whole character, which can make the string longer (such as ß to SS). The
+// result is in NFC like the body of a delimited identifier (Syntax Rules, 28
+// and 29).
+fn upper_case_identifier(s string) string {
+	if s.is_pure_ascii() {
+		return s.to_upper_ascii()
+	}
+
+	return normalize_nfc(replace_case_mappings(s, upper_case_mappings))
+}
+
 fn split_identifier_parts(s string) ![]string {
 	if s == '' {
 		return sqlstate_42602('cannot use empty string for identifier')
@@ -210,36 +224,48 @@ fn split_identifier_parts(s string) ![]string {
 				part << s2[i]
 				i++
 			}
-			parts << part.bytestr()
+			delimited := part.bytestr()
+			check_identifier_part(delimited)!
+			parts << delimited
 			s2 = s2[i + 1..]
 		} else {
 			// A regular identifier is its case-normal form, which is the same as
 			// a delimited identifier in upper case (ISO/IEC 9075-2:2023, 5.2,
 			// <token> and <separator>, Syntax Rules, 25 to 29).
-			mut index := s2.index('.') or { -1 }
-			if index < 0 {
-				parts << s2.to_upper()
-				break
+			index := s2.index('.') or { -1 }
+			written := if index < 0 { s2 } else { s2[..index] }
+			if written != '' {
+				// The case mapping can make the name longer (such as ß to SS). The
+				// regular identifier and the delimited identifier that is its
+				// case-normal form must both have 128 or fewer characters
+				// (Syntax Rules, 13 and 25). The error shows the name as written.
+				check_identifier_part(written)!
+				upper := upper_case_identifier(written)
+				if upper.runes().len > max_identifier_length {
+					return sqlstate_42601('identifier is longer than ${max_identifier_length} characters: ${written}')
+				}
+				parts << upper
 			}
-			if index > 0 {
-				parts << s2[..index].to_upper()
+			if index < 0 {
+				break
 			}
 			s2 = s2[index + 1..]
 		}
 	}
 
-	// An identifier can have 128 or fewer characters (ISO/IEC 9075-2:2023,
-	// 5.2, <token> and <separator>, Syntax Rules, 13 and 14). Without F391, it
-	// can have 18 or fewer characters (see is_long_identifier). Some names
-	// (such as of a schema or sequence) are in the keys of objects in the
-	// file, which must fit in a page.
-	for part in parts {
-		if part.runes().len > max_identifier_length {
-			return sqlstate_42601('identifier is longer than ${max_identifier_length} characters: ${part}')
-		}
-	}
-
 	return parts
+}
+
+// check_identifier_part checks the length of a part of an identifier as it is
+// written. An identifier can have 128 or fewer characters (ISO/IEC 9075-2:2023,
+// 5.2, <token> and <separator>, Syntax Rules, 13 and 14). Without F391, it can
+// have 18 or fewer characters (see is_long_identifier). Some names (such as of
+// a schema or sequence) are in the keys of objects in the file, which must fit
+// in a page.
+fn check_identifier_part(part string) ! {
+	if part.runes().len > max_identifier_length {
+		return sqlstate_42601('identifier is longer than ${max_identifier_length} characters: ${part}')
+	}
 }
 
 const max_identifier_length = 128
@@ -258,7 +284,7 @@ fn delimit_identifier(s string) string {
 fn requote_identifier(s string) string {
 	// vsql does not parse the names of subqueries (such as $1), so it does not
 	// quote them.
-	if s.starts_with('$') || (s.to_upper() == s && is_regular_identifier(s)) {
+	if s.starts_with('$') || (upper_case_identifier(s) == s && is_regular_identifier(s)) {
 		return s
 	}
 
@@ -324,7 +350,7 @@ fn name_part(text string, t Token) ?string {
 				return identifier#[1..-1].replace('""', '"')
 			}
 
-			return identifier.to_upper()
+			return upper_case_identifier(identifier)
 		}
 		token_literal_string, token_literal_binary {}
 		else {
@@ -349,7 +375,7 @@ fn is_regular_identifier(s string) bool {
 		}
 	}
 
-	upper := s.to_upper()
+	upper := upper_case_identifier(s)
 	if upper == 'E' || upper == 'LIMIT' {
 		return true
 	}

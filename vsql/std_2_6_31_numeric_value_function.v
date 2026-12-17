@@ -1202,7 +1202,7 @@ fn (mut p Parser) extract_field() !string {
 		token_literal_identifier {
 			name := p.tokens[p.pos].identifier(p.text)
 			p.pos++
-			return if name.starts_with('"') { name } else { name.to_upper() }
+			return if name.starts_with('"') { name } else { upper_case_identifier(name) }
 		}
 		else {
 			return unhandled()

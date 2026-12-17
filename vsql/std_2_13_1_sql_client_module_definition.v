@@ -571,7 +571,7 @@ fn (mut t ModuleTokens) identifier(what string) !string {
 	name := t.c_name(what)!
 	t.names << name
 
-	return name.to_upper()
+	return upper_case_identifier(name)
 }
 
 // c_name reads an <identifier> that is also a C name, so it must be a regular

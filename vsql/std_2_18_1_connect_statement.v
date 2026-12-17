@@ -114,7 +114,7 @@ fn normalize_identifier(s string) !string {
 			return identifier[1..identifier.len - 1].replace('""', '"')
 		}
 
-		return identifier.to_upper()
+		return upper_case_identifier(identifier)
 	}
 
 	// A non-reserved word is a regular identifier, but a reserved word is not

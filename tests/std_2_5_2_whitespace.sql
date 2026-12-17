@@ -128,10 +128,10 @@ VALUES 1 ~;
 -- error 42601: syntax error: invalid character: @
 -- error 42601: syntax error: invalid character: ~
 
--- # vsql only allows ASCII letters in a regular identifier (#761), although é
--- # is a letter that can start one (Syntax Rules, 1).
+-- # é is a letter, so it can be in a regular identifier (Syntax Rules, 1 and
+-- # 2), and the name is upper case (Syntax Rules, 25).
 CREATE TABLE café (x INT);
--- error 42601: syntax error: invalid character: é
+-- msg: CREATE TABLE 1
 
 -- # U+200B (Zero Width Space) is a format character, not white space.
 VALUES<U+200B>123;

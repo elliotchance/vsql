@@ -131,3 +131,16 @@ VALUES CURRENT_CATALOG;
 -- error 3D000: invalid catalog name: "foo"
 -- error 3D000: invalid catalog name: foo bar
 -- COL1: FOO
+
+-- # SET NAMES can name any of the character sets, also with its schema. A
+-- # literal without an introducer is still UTF8 (#2375).
+SET NAMES 'sql_text';
+SET NAMES 'information_schema.sql_identifier';
+SET NAMES 'SQL_CHARACTER';
+SET NAMES 'public.utf8';
+VALUES 'é';
+-- msg: SET NAMES
+-- msg: SET NAMES
+-- msg: SET NAMES
+-- error 2C000: invalid character set name: public.utf8
+-- COL1: é

@@ -416,7 +416,7 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			}
 			check_noncharacters(word)!
 			if character_set := introducer_character_set {
-				check_character_set_characters(character_set, word)!
+				check_character_set_characters(character_set.name, word)!
 				introducer_character_set = none
 			}
 			// The character repertoire is always UCS, so the value is normalized

@@ -2155,6 +2155,7 @@ Type
       	not_null bool
       	octets bool
       	collation Collation
+      	character_set string
       }
 
    :vtype:`Type` is a fully-qualified SQL type, such as the type of a column or a value.
@@ -2185,6 +2186,12 @@ Type
 
       collation is the collation of a character string type (see Collation).
       It is 0 for the default collation of the character set.
+
+   .. vfield:: Type.character_set string
+
+      :vfield:`character_set <Type.character_set>` is the name of the character set of a character string
+      type, in the INFORMATION_SCHEMA (see character_set_names). It is empty
+      if the type has no CHARACTER SET, which is UTF8.
 
    .. vfunc:: pub fn (t Type) str() string
 

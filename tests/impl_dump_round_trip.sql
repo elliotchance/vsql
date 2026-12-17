@@ -845,3 +845,21 @@ SELECT * FROM straße;
 -- X: 1
 -- A·B: 2
 
+
+-- # A column keeps its character set after the restore.
+CREATE TABLE t (x VARCHAR(10) CHARACTER SET sql_text, y CHAR(3) CHARACTER SET sql_character);
+INSERT INTO t (x, y) VALUES ('ä', 'b');
+/* out */
+/* in */
+SELECT character_set_name FROM information_schema.columns WHERE table_name = 'T' ORDER BY ordinal_position;
+INSERT INTO t (y) VALUES ('ä');
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "X" CHARACTER VARYING(10) CHARACTER SET SQL_TEXT,
+-- #out   "Y" CHARACTER(3) CHARACTER SET SQL_CHARACTER
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("X", "Y") VALUES ('ä', 'b  ');
+-- CHARACTER_SET_NAME: SQL_TEXT
+-- CHARACTER_SET_NAME: SQL_CHARACTER
+-- error 22021: character not in repertoire: U+00E4 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER

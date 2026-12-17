@@ -54,7 +54,8 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- # table is less work. The index reads each row two times (the index entry,
 -- # then the row), but a scan reads each row one time. An equality reads few
 -- # rows, so it still uses the index. An ORDER BY still uses the index,
--- # because the rows of a scan are not in order.
+-- # because the rows of a scan are not in order, and the FETCH FIRST stops
+-- # the index after its rows (Q204-01).
 /* extensions V004-01 */
 VACUUM ANALYZE;
 SELECT COUNT(*) AS c FROM big WHERE b < 99;
@@ -83,8 +84,8 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- B: 1
 -- B: 1
 -- B: 1
--- STEP: 1 OPERATOR: INDEX_RANGE R: 2000 L: 1 RR: 4000
--- STEP: 2 OPERATOR: FILTER R: 2000 L: 1 RR: 0
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 3 L: 1 RR: 6
+-- STEP: 2 OPERATOR: FILTER R: 3 L: 1 RR: 0
 -- STEP: 3 OPERATOR: LIMIT R: 3 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 3 L: 1 RR: 0
 

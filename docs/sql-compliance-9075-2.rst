@@ -877,9 +877,11 @@ Optional Features
 
        A ``<character set specification>`` can name ``UTF8``,
        ``SQL_CHARACTER``, ``SQL_TEXT`` and ``SQL_IDENTIFIER``, in a data type,
-       a schema, a module, embedded SQL and the introducer of a literal. A
-       ``CAST`` and an introducer check the characters of ``SQL_CHARACTER``,
-       but a column or a schema default of ``SQL_CHARACTER`` does not (#2375).
+       a schema, a module, embedded SQL, ``SET NAMES`` and the introducer of a
+       literal. A column keeps its character set. A ``CAST``, an introducer
+       and a column check the characters of ``SQL_CHARACTER``, but a schema
+       default of ``SQL_CHARACTER`` does not, and ``SET NAMES`` does not change
+       the character set of a literal (#2375).
 
    * - ✅ **F491**
      - **Constraint management**

@@ -47,11 +47,9 @@ struct CharacterSetName {
 	name   string
 }
 
+// str is the name with its schema, such as INFORMATION_SCHEMA.UTF8. It is not
+// for an empty name.
 fn (c CharacterSetName) str() string {
-	if c.schema == '' || c.name == '' {
-		return c.name
-	}
-
 	return '${c.schema}.${c.name}'
 }
 
@@ -75,17 +73,18 @@ fn is_sql_character(c rune) bool {
 }
 
 // check_character_set_characters returns an error (22021) if s has a character
-// that is not in the repertoire of the character set. SQL_CHARACTER is the only
-// character set of vsql with a repertoire that is not UCS.
+// that is not in the repertoire of the character set name (in the
+// INFORMATION_SCHEMA). SQL_CHARACTER is the only character set of vsql with a
+// repertoire that is not UCS.
 //
 // ISO/IEC 9075-2:2023, 10.5, <character set specification>, General Rules, 3
-fn check_character_set_characters(character_set CharacterSetName, s string) ! {
-	if character_set.name != sql_character_set_name {
+fn check_character_set_characters(name string, s string) ! {
+	if name != sql_character_set_name {
 		return
 	}
 	for c in s.runes() {
 		if !is_sql_character(c) {
-			return sqlstate_22021('U+${u32(c):04X} is not a character of ${character_set}')
+			return sqlstate_22021('U+${u32(c):04X} is not a character of ${information_schema_name}.${name}')
 		}
 	}
 }

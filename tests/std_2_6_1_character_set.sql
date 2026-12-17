@@ -134,3 +134,49 @@ SELECT _utf8 FROM t;
 VALUES _UTF8'abc';
 -- #flags F461, F641, F661
 -- COL1: abc
+
+-- # A column keeps its character set, which the COLUMNS view shows. A column
+-- # without a CHARACTER SET is UTF8 (10.5, General Rule 5).
+CREATE TABLE t (a VARCHAR(5) CHARACTER SET sql_text, b CLOB CHARACTER SET information_schema.sql_identifier, c CHAR(2) CHARACTER SET utf8, d VARCHAR(5));
+ALTER TABLE t ADD COLUMN e CHAR(1) CHARACTER SET sql_character;
+SELECT column_name, character_set_catalog, character_set_schema, character_set_name FROM information_schema.columns WHERE table_name = 'T' ORDER BY ordinal_position;
+-- msg: CREATE TABLE 1
+-- msg: ALTER TABLE 1
+-- COLUMN_NAME: A CHARACTER_SET_CATALOG: :memory: CHARACTER_SET_SCHEMA: INFORMATION_SCHEMA CHARACTER_SET_NAME: SQL_TEXT
+-- COLUMN_NAME: B CHARACTER_SET_CATALOG: :memory: CHARACTER_SET_SCHEMA: INFORMATION_SCHEMA CHARACTER_SET_NAME: SQL_IDENTIFIER
+-- COLUMN_NAME: C CHARACTER_SET_CATALOG: :memory: CHARACTER_SET_SCHEMA: INFORMATION_SCHEMA CHARACTER_SET_NAME: UTF8
+-- COLUMN_NAME: D CHARACTER_SET_CATALOG: :memory: CHARACTER_SET_SCHEMA: INFORMATION_SCHEMA CHARACTER_SET_NAME: UTF8
+-- COLUMN_NAME: E CHARACTER_SET_CATALOG: :memory: CHARACTER_SET_SCHEMA: INFORMATION_SCHEMA CHARACTER_SET_NAME: SQL_CHARACTER
+
+-- # A column of SQL_CHARACTER can only store the characters of SQL_CHARACTER
+-- # (10.5, General Rule 3), and NULL has none.
+CREATE TABLE t (x VARCHAR(10) CHARACTER SET SQL_CHARACTER);
+INSERT INTO t (x) VALUES ('abc');
+INSERT INTO t (x) VALUES ('café');
+INSERT INTO t (x) VALUES (NULL);
+UPDATE t SET x = 'ä' WHERE x = 'abc';
+SELECT * FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- error 22021: character not in repertoire: U+00E9 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER
+-- msg: INSERT 1
+-- error 22021: character not in repertoire: U+00E4 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER
+-- X: abc
+-- X: NULL
+
+-- # SET DATA TYPE keeps the character set of the column when the new type does
+-- # not have one (11.19, Syntax Rule 12.a.i.2). A column can change to a
+-- # character set that has all of its characters, but not to SQL_CHARACTER from
+-- # another character set.
+CREATE TABLE t (a VARCHAR(5) CHARACTER SET SQL_TEXT, b VARCHAR(5) CHARACTER SET SQL_CHARACTER, c VARCHAR(5));
+ALTER TABLE t ALTER COLUMN a SET DATA TYPE VARCHAR(10);
+ALTER TABLE t ALTER COLUMN b SET DATA TYPE VARCHAR(10) CHARACTER SET UTF8;
+ALTER TABLE t ALTER COLUMN c SET DATA TYPE VARCHAR(10) CHARACTER SET SQL_CHARACTER;
+SELECT column_name, character_maximum_length, character_set_name FROM information_schema.columns WHERE table_name = 'T' ORDER BY ordinal_position;
+-- msg: CREATE TABLE 1
+-- msg: ALTER TABLE 1
+-- msg: ALTER TABLE 1
+-- error 42601: syntax error: cannot change the data type of column C from CHARACTER VARYING(5) to CHARACTER VARYING(10) CHARACTER SET SQL_CHARACTER
+-- COLUMN_NAME: A CHARACTER_MAXIMUM_LENGTH: 10 CHARACTER_SET_NAME: SQL_TEXT
+-- COLUMN_NAME: B CHARACTER_MAXIMUM_LENGTH: 10 CHARACTER_SET_NAME: UTF8
+-- COLUMN_NAME: C CHARACTER_MAXIMUM_LENGTH: 5 CHARACTER_SET_NAME: UTF8

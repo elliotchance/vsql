@@ -68,6 +68,18 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 		return v
 	}
 
+	// A column of SQL_CHARACTER can store only its characters.
+	//
+	// ISO/IEC 9075-2:2023, 10.5, <character set specification>, General Rules, 3
+	if t.character_set == sql_character_set_name && !v.is_null {
+		result := cast(mut conn, msg, v, Type{ ...t, character_set: '' })!
+		check_character_set_characters(t.character_set, result.str())!
+		return Value{
+			...result
+			typ: t
+		}
+	}
+
 	// - GR 3.b. Otherwise, by the type of T:
 	match t.typ {
 		.is_character {

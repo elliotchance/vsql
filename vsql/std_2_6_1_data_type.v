@@ -199,26 +199,26 @@ fn (mut p Parser) char_length_units() !string {
 }
 
 // data_type is a <data type> (a <predefined type>), with an optional
-// <character set specification> after a character string type (F461).
+// <character set specification> after a character string type (F461). The type
+// has the character set (see Type.character_set). A <national character string
+// type> is not a <character string type>: it has only an optional <collate
+// clause> (6.1).
 fn (mut p Parser) data_type() !Type {
-	typ, _ := p.data_type_and_character_set()!
-
-	return typ
-}
-
-// data_type_and_character_set is data_type, and the <character set
-// specification> if it has one (an empty name if not). A <national character
-// string type> is not a <character string type>: it has only an optional
-// <collate clause> (6.1).
-fn (mut p Parser) data_type_and_character_set() !(Type, CharacterSetName) {
 	start := p.pos
 	typ := p.data_type_body()!
 	if p.tokens[start].token in [token_national, token_nchar, token_nclob]
 		|| typ.typ !in [.is_character, .is_varchar, .is_clob] {
-		return typ, CharacterSetName{}
+		return typ
+	}
+	character_set := p.character_set_definition()!
+	if character_set.name == '' {
+		return typ
 	}
 
-	return typ, p.character_set_definition()!
+	return Type{
+		...typ
+		character_set: character_set.name
+	}
 }
 
 fn (mut p Parser) data_type_body() !Type {

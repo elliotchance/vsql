@@ -41,6 +41,10 @@ side) that can match it.
      - A condition of the ``WHERE`` that uses one table removes its rows before
        the join.
 
+   * - ``Q303-02``
+     - A condition of the ``WHERE`` that compares a column of each side is added
+       to the join condition.
+
    * - ``Q304``
      - Early stop of a join.
 
@@ -72,7 +76,8 @@ Q301: Hash Join
 
 1. The join condition compares a column of each side with ``=``, joined by
    ``AND`` to the rest of the condition. A test with ``IS`` or ``NOT`` isn't
-   used.
+   used. A ``WHERE`` equality can be part of the join condition too (see
+   Q303-02).
 2. The inner side can't find its rows with a key (see Q302).
 3. vsql makes a hash table of the rows of the inner side, by the values of
    those columns. Each row of the outer side is then compared only with the
@@ -107,7 +112,8 @@ KEY``.
 1. The inner side is a table, and the join condition makes a range of its
    ``PRIMARY KEY`` in the same way as a ``WHERE`` clause (see
    :doc:`query-optimizations-q2xx`). The values that the columns of the key
-   are compared with can also use the columns of the outer side.
+   are compared with can also use the columns of the outer side. A ``WHERE``
+   equality can be part of the join condition too (see Q303-02).
 2. An ``OR`` in the join condition can be true for any row, so it can't make a
    range.
 3. For each row of the outer side, vsql reads only the rows of the range. A
@@ -137,6 +143,7 @@ KEY``.
 
 1. The same as Q302-01, for an index of the inner table. The ``PRIMARY KEY``
    or index is chosen in the same way as for a ``WHERE`` clause (see Q202-01).
+   A ``WHERE`` equality can be part of the join condition too (see Q303-02).
 2. The join with a hash table when the join runs (rule 5 of Q302-01) is only
    for the ``PRIMARY KEY``.
 3. The code is on the ``INDEX_NL_JOIN`` step. The step that reads the range has
@@ -186,6 +193,35 @@ before the join.
    -- STEP: 5 DESCRIPTION: INNER join step 2 to the hash table of step 4: U.T_ID = T.ID OPTIMIZATIONS: Q301-01
    -- STEP: 6 DESCRIPTION: Keep the rows of step 5 where T.Y = 'a' OPTIMIZATIONS: NULL
    -- STEP: 7 DESCRIPTION: Calculate ID, ID from step 6 OPTIMIZATIONS: NULL
+
+**Q303-02**: A condition of the ``WHERE`` that compares a column of each side
+is also a condition of the join.
+
+1. A condition is one of the parts of the ``WHERE`` clause that are joined by
+   ``AND``.
+2. The join is a comma join or a ``CROSS JOIN``, which is an ``INNER`` join, so
+   no side is ``NULL``-extended. A row that the condition isn't true for can't
+   then be in the result.
+3. The condition is an equality (``=``) of a column of one side with a column
+   of the other side.
+4. The condition is added to the join condition, so the join can use a key or
+   a hash table for it (see Q301-01 and Q302-01) instead of making every pair
+   of rows.
+5. The whole ``WHERE`` clause is still applied to the joined rows.
+6. The code is on the join step. For a hash join, that is the ``HASH_JOIN``
+   step, not the ``HASH_BUILD`` step.
+7. When Q303-02 is off, the condition is only in the ``WHERE`` clause, after
+   the join. See :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t, u WHERE u.t_id = t.id');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01
+   -- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: U.T_ID = T.ID OPTIMIZATIONS: Q301-01, Q303-02
+   -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where U.T_ID = T.ID OPTIMIZATIONS: NULL
+   -- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL
 
 Q304: Early Stop of a Join
 --------------------------

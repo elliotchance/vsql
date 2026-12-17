@@ -157,9 +157,9 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 				tables, true)!
 
 			// The WHERE clause applies to the joined rows, so vsql applies it
-			// after the join. Before the join, vsql uses it only to read fewer
-			// rows of the tables that are never NULL-extended (see
-			// create_join_plan).
+			// after the join. vsql also uses it to read fewer rows of the
+			// tables that are never NULL-extended. It is also part of the
+			// condition of a comma join (see create_join_plan).
 			add_where_plan(mut &plan, body, params, conn, tables, [])!
 		}
 	}
@@ -293,7 +293,7 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 
 	range_variable := '\$USING${tables.len}'
 	mut common_columns := []CommonColumn{}
-	specification := match join.specification {
+	mut specification := match join.specification {
 		BooleanValueExpression {
 			join.specification
 		}
@@ -312,6 +312,16 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	mut join_tables := tables.clone()
 	for name in outside_join {
 		join_tables.delete(name)
+	}
+
+	// A WHERE condition that compares a column of each side can also be a
+	// condition of a comma join (or CROSS JOIN), which is an INNER join. Then
+	// the join can use a key or a hash table for it, instead of making every
+	// pair of rows (see add_where_join_condition).
+	mut where_join_condition := false
+	if join.cross && preserved && conn.optimization_enabled(optimization_where_join_condition) {
+		specification, where_join_condition = add_where_join_condition(specification, body,
+			params, left_columns, right_columns)
 	}
 
 	// Like WHERE, vsql compiles the condition to find errors when there are no
@@ -442,6 +452,9 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	join_operation.scan_plan = scan_plan
 	join_operation.fewer_rows_first = swap_by_rows && outer_is_right
 	plan.operations << join_operation
+	if where_join_condition {
+		plan.add_optimization(plan.operations.len - 1, optimization_where_join_condition)
+	}
 
 	if common_columns.len > 0 {
 		tables = add_common_columns_range_variable(tables, first_table, range_variable,
@@ -449,6 +462,64 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	}
 
 	return plan
+}
+
+// add_where_join_condition adds the WHERE conditions to the join condition. A
+// condition is added when it compares a column of one side of a join with a
+// column of the other side. It returns the condition and true if it added one.
+//
+// They are conditions of the join too, so the join can use a key or a hash
+// table for them (see join_lookup and join_hash_keys). Thus, it does not make
+// every pair of rows. It is only for an INNER join, which does not make
+// NULL-extended rows (see create_join_plan). The condition of an INNER join is
+// the same as a WHERE condition. vsql still applies the WHERE clause after the
+// join.
+fn add_where_join_condition(specification BooleanValueExpression, body QuerySpecification, params map[string]Value, left_columns Columns, right_columns Columns) (BooleanValueExpression, bool) {
+	// The specification of a comma join is always TRUE (see new_cross_join), so
+	// the equalities are the whole condition.
+	where := body.table_expression.where_clause or { return specification, false }
+
+	mut term := ?BooleanTerm(none)
+	for factor in and_factors(where) {
+		if !is_join_equality(factor, left_columns, right_columns, params) {
+			continue
+		}
+		term = if t := term {
+			new_boolean_and(new_ref(t), factor)
+		} else {
+			BooleanTerm{
+				factor: factor
+			}
+		}
+	}
+
+	t := term or { return specification, false }
+	return BooleanValueExpression{
+		term: t
+	}, true
+}
+
+// is_join_equality is true when test is "column = column". One column is on the
+// left side of the join and the other is on the right side.
+fn is_join_equality(test BooleanTest, left_columns Columns, right_columns Columns, params map[string]Value) bool {
+	if _ := test.value {
+		return false
+	}
+	if test.inverse {
+		return false
+	}
+	primary := *test.expr
+	if primary !is ComparisonPredicate {
+		return false
+	}
+	comparison := primary as ComparisonPredicate
+	if comparison.op != .equal {
+		return false
+	}
+	left_side, _ := join_side(comparison.left, left_columns, right_columns, params)
+	right_side, _ := join_side(comparison.right, left_columns, right_columns, params)
+
+	return (left_side == 1 && right_side == 2) || (left_side == 2 && right_side == 1)
 }
 
 // join_lookup finds the rows of the inner side of a join (inner_reference) for

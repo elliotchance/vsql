@@ -291,12 +291,14 @@ fn (p Plan) add_steps(mut steps []PlanStep) int {
 				optimization_scan_stops_early
 			}
 		}
-		for mut step in operation_steps {
-			for code in codes {
-				if code !in step.optimizations {
-					step.optimizations << code
-				}
+		// The codes of the plan are for the operation, so they are on its last
+		// step. For a hash join, that is the HASH_JOIN step, not the HASH_BUILD.
+		for code in codes {
+			if code !in operation_steps[operation_steps.len - 1].optimizations {
+				operation_steps[operation_steps.len - 1].optimizations << code
 			}
+		}
+		for mut step in operation_steps {
 			step.step = steps.len + 1
 			step.estimate = estimate_step(operation, step, steps)
 			steps << step

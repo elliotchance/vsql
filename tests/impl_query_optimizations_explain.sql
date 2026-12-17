@@ -152,6 +152,16 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t J
 -- STEP: 6 DESCRIPTION: Keep the rows of step 5 where T.Y = 'a' OPTIMIZATIONS: NULL
 -- STEP: 7 DESCRIPTION: Calculate ID, ID from step 6 OPTIMIZATIONS: NULL
 
+-- # Q303-02: U.T_ID = T.ID is a condition of the comma join, so the join uses a
+-- # hash table for it.
+SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t, u WHERE u.t_id = t.id');
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Build a hash table of step 2 by U.T_ID OPTIMIZATIONS: Q301-01
+-- STEP: 4 DESCRIPTION: INNER join step 1 to the hash table of step 3: U.T_ID = T.ID OPTIMIZATIONS: Q301-01, Q303-02
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where U.T_ID = T.ID OPTIMIZATIONS: NULL
+-- STEP: 6 DESCRIPTION: Calculate ID, ID from step 5 OPTIMIZATIONS: NULL
+
 -- # Q304-01: The join stops when it has 1 row.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.x FETCH FIRST 1 ROW ONLY');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL

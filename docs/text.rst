@@ -88,6 +88,19 @@ VARYING(n)`` and ``NCHAR VARYING(n)`` are ``CHARACTER VARYING(n)``, and
 ``NCLOB(n)`` are ``CHARACTER LARGE OBJECT(n)``. A national character string
 literal (such as ``N'hello'``) is the same as a character string literal.
 
+A character string type can also have a ``CHARACTER SET`` clause (Feature F461
+"Named character sets"), such as ``VARCHAR(10) CHARACTER SET UTF8``, and so can
+a literal, such as ``_UTF8'abc'``. It can name UTF8, SQL_TEXT, SQL_IDENTIFIER or
+SQL_CHARACTER, which can have its schema, ``INFORMATION_SCHEMA``. Every one of
+them uses UTF-8, so the clause does not change a value. SQL_CHARACTER only has
+the letters ``a`` to ``z`` and ``A`` to ``Z``, the digits, and the special
+characters of SQL, so a ``CAST`` to it or a literal of it with any other
+character is a ``22021`` error. A column of SQL_CHARACTER does not check its
+values yet.
+
+The name is not case sensitive (``CHARACTER SET utf8`` is UTF8), and it cannot
+be a delimited identifier (``42601``). Any other name is a ``2C000`` error.
+
 Literals
 --------
 

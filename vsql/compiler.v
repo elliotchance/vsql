@@ -495,6 +495,7 @@ type EvalFn = fn (mut conn Connection, e &BoundExpr, data Row, params map[string
 type BoundData = AtTimeZoneData
 	| BooleanTestData
 	| BoxedParameter
+	| CastData
 	| CastTemplateData
 	| ColumnRef
 	| ComparisonData

@@ -33,6 +33,9 @@ fn (e CastOperand) compile(mut c Compiler) !BoundExpr {
 struct CastSpecification {
 	expr   &CastOperand
 	target Type
+	// character_set is the <character set specification> of the target, if it
+	// has one (F461).
+	character_set ?CharacterSetName
 	// template is the <cast template> (FORMAT) of a cast between a datetime and
 	// a character string (T839).
 	template ?DatetimeTemplate
@@ -66,7 +69,7 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 		return BoundExpr{
 			eval_fn:      eval_cast_null
 			op:           'CAST NULL'
-			data:         e.target
+			data:         CastData{e.target, e.character_set}
 			typ:          e.target
 			contains_agg: false
 		}
@@ -99,14 +102,18 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 		c.check_deterministic('CAST from ${from} to ${e.target}')!
 	}
 
-	// A CAST to a string can add a warning, so it has no op.
-	op := if e.target.typ.is_string() { '' } else { 'CAST AS ${e.target}' }
+	// A CAST to a string can add a warning, so it has no op. A character set
+	// can make the cast an error, so it is in the op (see same_expr).
+	mut op := if e.target.typ.is_string() { '' } else { 'CAST AS ${e.target}' }
+	if character_set := e.character_set {
+		op = 'CAST AS ${e.target} CHARACTER SET ${character_set}'
+	}
 
 	return BoundExpr{
 		eval_fn:      eval_cast
 		op:           op
 		args:         [compiled_expr]
-		data:         e.target
+		data:         CastData{e.target, e.character_set}
 		typ:          e.target
 		contains_agg: compiled_expr.contains_agg
 		reads_box:    compiled_expr.reads_box
@@ -116,17 +123,33 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	}.fold(mut c)
 }
 
+// CastData is the BoundData of a CAST: its target type and the
+// <character set specification> of that type, if it has one.
+struct CastData {
+	target        Type
+	character_set ?CharacterSetName
+}
+
 fn eval_cast_null(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as CastData
+
 	return Value{
-		typ:     e.data as Type
+		typ:     d.target
 		is_null: true
 	}
 }
 
 fn eval_cast(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := e.data as CastData
 	value := e.args[0].eval(mut conn, data, params)!
+	result := cast_specification(mut conn, value, d.target)!
+	if character_set := d.character_set {
+		if !result.is_null {
+			check_character_set_characters(character_set, result.str())!
+		}
+	}
 
-	return cast_specification(mut conn, value, e.data as Type)
+	return result
 }
 
 // compile_template compiles a CAST with a <cast template> (FORMAT). It can cast
@@ -522,9 +545,13 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 		new_ref[CastOperand](CastOperand(p.value_expression()!))
 	}
 	p.expect(token_as)!
-	target := p.data_type()!
+	target, character_set := p.data_type_and_character_set()!
 	if p.accept(token_operator_right_paren) {
-		return new_cast_specification(operand, target)
+		return CastSpecification{
+			expr:          operand
+			target:        target
+			character_set: character_set
+		}
 	}
 
 	p.expect(token_format)!
@@ -538,7 +565,8 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 
 	return CastSpecification{
 		...new_cast_specification(operand, target)
-		template: template
+		character_set: character_set
+		template:      template
 	}
 }
 

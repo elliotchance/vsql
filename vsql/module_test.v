@@ -839,6 +839,56 @@ fn test_module_national() ! {
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a NCLOB); COMMIT;') == 'syntax error: host parameter :a: CHARACTER LARGE OBJECT must have a length'
 }
 
+// A <character set specification> (F461) can be in the <module name clause>
+// (NAMES ARE) and in a <host parameter data type>. The name is UTF8,
+// SQL_CHARACTER, SQL_TEXT or SQL_IDENTIFIER.
+fn test_module_character_set() ! {
+	m := compile_module('MODULE NAMES ARE UTF8 LANGUAGE C SCHEMA s
+PROCEDURE p (SQLSTATE, :a CHAR(3) CHARACTER SET UTF8);
+  INSERT INTO t (a) VALUES (:a);', 'm')!
+	assert m.features == ['B112', 'F461']
+
+	// A module can be named NAMES.
+	m2 := compile_module('MODULE NAMES LANGUAGE C SCHEMA s PROCEDURE p (SQLSTATE); COMMIT;',
+		'm')!
+	assert m2.features == ['B112']
+
+	assert module_error('MODULE NAMES ARE LATIN1 LANGUAGE C SCHEMA s PROCEDURE p (SQLSTATE); COMMIT;') == 'invalid character set name: LATIN1'
+	// The name can have the schema INFORMATION_SCHEMA, but it cannot be a
+	// delimited identifier (an <SQL language identifier>).
+	m3 := compile_module('MODULE NAMES ARE information_schema.sql_text LANGUAGE C SCHEMA s
+PROCEDURE p (SQLSTATE, :a CHAR(3) CHARACTER SET "INFORMATION_SCHEMA".UTF8);
+  INSERT INTO t (a) VALUES (:a);', 'm')!
+	assert m3.features == ['B112', 'F461']
+	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a CHAR(3) CHARACTER SET "UTF8"); COMMIT;') == 'syntax error: invalid character set name: "UTF8"'
+	assert module_error('MODULE NAMES ARE PUBLIC.UTF8 LANGUAGE C SCHEMA s PROCEDURE p (SQLSTATE); COMMIT;') == 'invalid character set name: PUBLIC.UTF8'
+}
+
+// The <embedded character set declaration> (F461) names a character set of
+// vsql, and it is not in the program.
+fn test_embed_character_set() ! {
+	p := precompile_c('EXEC SQL BEGIN DECLARE SECTION;
+char SQLSTATE[6];
+EXEC SQL END DECLARE SECTION;
+EXEC SQL CHARACTER SET UTF8;
+EXEC SQL COMMIT;
+', 'x.sqc')!
+	assert !p.source.contains('CHARACTER SET')
+	assert p.features == ['B012', 'F461']
+
+	// The declaration can also be in a declare section.
+	p2 := precompile_c('EXEC SQL BEGIN DECLARE SECTION;
+char SQLSTATE[6];
+CHARACTER SET UTF8;
+EXEC SQL END DECLARE SECTION;
+EXEC SQL COMMIT;
+', 'x.sqc')!
+	assert !p2.source.contains('CHARACTER SET')
+	assert p2.features == ['B012', 'F461']
+
+	assert embed_error('EXEC SQL BEGIN DECLARE SECTION; char SQLSTATE[6]; EXEC SQL END DECLARE SECTION; EXEC SQL CHARACTER SET LATIN1; EXEC SQL COMMIT;') == 'invalid character set name: LATIN1'
+}
+
 // <C NCHAR variable>s, <C NCHAR VARYING variable>s and <C NCLOB variable>s
 // (21.4, Syntax Rules 4.b.ii, 5.e and 5.f).
 fn test_embed_national() ! {
@@ -860,12 +910,50 @@ EXEC SQL INSERT INTO t VALUES (:a, :a2, :b, :c);
 	for definition, expected in {
 		'NCHAR a;':                        'host variable a must be an array of at least 2 characters'
 		'NCHAR VARYING a[1];':             'host variable a must be an array of at least 2 characters'
-		'NCHAR CHARACTER SET UTF8 a[3];':  'unsupported host variable definition: NCHAR CHARACTER SET UTF8 a[3]'
 		'SQL TYPE IS NCLOB(3K) c;':        'unsupported host variable definition: SQL TYPE IS NCLOB(3K) c'
 		'SQL TYPE IS NCLOB AS LOCATOR c;': 'unsupported host variable definition: SQL TYPE IS NCLOB AS LOCATOR c'
 	} {
 		assert embed_error(h + definition + ' EXEC SQL END DECLARE SECTION;') == 'syntax error: line 1: ${expected}', definition
 	}
+	assert embed_error(h + 'NCHAR CHARACTER SET LATIN1 a[3]; EXEC SQL END DECLARE SECTION;') == 'invalid character set name: LATIN1'
+
+	// A <character set specification> names a character set of vsql (F461),
+	// and it is not in the C.
+	p2 := precompile_c('EXEC SQL BEGIN DECLARE SECTION;
+char SQLSTATE[6];
+NCHAR CHARACTER SET UTF8 a[3];
+EXEC SQL END DECLARE SECTION;
+EXEC SQL INSERT INTO t VALUES (:a);
+', 'x.sqc')!
+	assert p2.source.contains('static void vsql_e1(char SQLSTATE[6], char a[12])')
+	assert p2.implied_module.contains('PROCEDURE vsql_e1 (SQLSTATE, :a NATIONAL CHARACTER(2));')
+	assert p2.features == ['B012', 'F421', 'F461']
+
+	// The schema of the name can be a delimited identifier, but the name
+	// cannot.
+	p3 := precompile_c('EXEC SQL BEGIN DECLARE SECTION;
+char SQLSTATE[6];
+NCHAR CHARACTER SET "INFORMATION_SCHEMA".UTF8 b[3];
+EXEC SQL END DECLARE SECTION;
+EXEC SQL INSERT INTO t VALUES (:b);
+', 'x.sqc')!
+	assert p3.source.contains('char b[12]')
+	assert embed_error(h + 'NCHAR CHARACTER SET "UTF8" b[3]; EXEC SQL END DECLARE SECTION;') == 'syntax error: line 1: invalid character set name: "UTF8"'
+
+	// A delimited identifier is not the SET key word, so it is not a
+	// character set specification.
+	assert embed_error(h + 'NCHAR CHARACTER "SET" UTF8 b[3]; EXEC SQL END DECLARE SECTION;') == 'syntax error: line 1: unsupported host variable definition: NCHAR CHARACTER "SET" UTF8 b[3]'
+
+	// A C variable can be named character, which is not a character set
+	// specification.
+	p4 := precompile_c('EXEC SQL BEGIN DECLARE SECTION;
+char SQLSTATE[6];
+char character[3];
+EXEC SQL END DECLARE SECTION;
+EXEC SQL INSERT INTO t VALUES (:character);
+', 'x.sqc')!
+	assert p4.source.contains('char character[12];')
+	assert p4.source.contains('vsql_e1(SQLSTATE, character);')
 }
 
 // CHARACTER LARGE OBJECT(L) and BINARY LARGE OBJECT(L) host parameters (13.5,
@@ -914,10 +1002,22 @@ EXEC SQL INSERT INTO t VALUES (:c, :c2, :b);
 
 	h := 'EXEC SQL BEGIN DECLARE SECTION; char SQLSTATE[6]; '
 	for definition, expected in {
-		'SQL TYPE IS CLOB(3K) c;':                   'unsupported host variable definition: SQL TYPE IS CLOB(3K) c'
-		'SQL TYPE IS CLOB(3) CHARACTER SET UTF8 c;': 'unsupported host variable definition: SQL TYPE IS CLOB(3) CHARACTER SET UTF8 c'
-		'SQL TYPE IS CLOB AS LOCATOR c;':            'unsupported host variable definition: SQL TYPE IS CLOB AS LOCATOR c'
+		'SQL TYPE IS CLOB(3K) c;':        'unsupported host variable definition: SQL TYPE IS CLOB(3K) c'
+		'SQL TYPE IS CLOB AS LOCATOR c;': 'unsupported host variable definition: SQL TYPE IS CLOB AS LOCATOR c'
 	} {
 		assert embed_error(h + definition + ' EXEC SQL END DECLARE SECTION;') == 'syntax error: line 1: ${expected}', definition
 	}
+	assert embed_error(h + 'SQL TYPE IS CLOB(3) CHARACTER SET LATIN1 c; EXEC SQL END DECLARE SECTION;') == 'invalid character set name: LATIN1'
+
+	// A <character set specification> names a character set of vsql (F461),
+	// and it is not in the C.
+	p2 := precompile_c('EXEC SQL BEGIN DECLARE SECTION;
+char SQLSTATE[6];
+SQL TYPE IS CLOB(3) CHARACTER SET UTF8 c;
+EXEC SQL END DECLARE SECTION;
+EXEC SQL INSERT INTO t VALUES (:c);
+', 'x.sqc')!
+	assert p2.source.contains('struct { long c_reserved; unsigned long c_length; char c_data[12]; } c;')
+	assert p2.implied_module.contains('PROCEDURE vsql_e1 (SQLSTATE, :c CHARACTER LARGE OBJECT(3));')
+	assert p2.features == ['B012', 'F461', 'T046']
 }

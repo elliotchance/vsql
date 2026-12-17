@@ -52,7 +52,7 @@
 13.2/SR/3                n/a          - - Ada (B111)
 13.2/SR/4                impl-defined vsql/std_2_13_2_module_name_clause.v vsql/module_test.v Unicode (UTF-8)
 13.2/GR/1                untestable   vsql/std_2_13_2_module_name_clause.v - the name isn't used
-13.2/CR/1                n/a          - - <module character set specification> (F461)
+13.2/CR/1                implemented  vsql/std_2_13_2_module_name_clause.v vsql/module_test.v
 # 13.3, <externally-invoked procedure>
 13.3                     implemented  vsql/std_2_13_3_externally_invoked_procedure.v vsql/module_test.v
 13.3/SR/1                implemented  vsql/std_2_13_1_sql_client_module_definition.v vsql/module_test.v

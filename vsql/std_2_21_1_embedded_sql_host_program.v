@@ -125,9 +125,13 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 
 		// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 23.b
 		if in_declare {
-			program += c_declare_section(cs[start..i].string(), mut variables) or {
+			declare_c, character_set := c_declare_section(cs[start..i].string(), mut variables) or {
 				return embedded_error(line, err)
 			}
+			if character_set {
+				features << 'F461'
+			}
+			program += declare_c
 		} else {
 			program += cs[start..i].string()
 		}
@@ -154,6 +158,24 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 		}
 		if in_declare {
 			return embedded_error(line, sqlstate_42601('a declare section can only contain host variable definitions'))
+		}
+
+		// The <embedded character set declaration> (F461) is not in the
+		// program, because the character set is always UTF8.
+		//
+		// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 12
+		// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Conformance Rules, 2
+		if first == 'CHARACTER' {
+			if !t.accept('SET') {
+				return embedded_error(line, sqlstate_42601('expected SET after CHARACTER'))
+			}
+			t.character_set_specification() or { return embedded_error(line, err) }
+			if t.peek() != none {
+				return embedded_error(line, sqlstate_42601('unexpected${t.near()}'))
+			}
+			features << 'F461'
+			program += new_lines
+			continue
 		}
 
 		// A declare section must define SQLSTATE before the first

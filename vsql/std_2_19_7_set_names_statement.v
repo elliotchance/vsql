@@ -7,8 +7,8 @@ import time
 // This file contains SET NAMES, which sets the default character set of the
 // SQL-session for a <character string literal>.
 //
-// vsql has only UTF-8, which is the character set UTF8. vsql does not support
-// F461, so nothing else can use the name. Thus there is nothing to change.
+// vsql has four character sets, and all of them use UTF-8. The character set
+// of the SQL-session is UTF8, so SET NAMES has nothing to change.
 
 struct SetNamesStatement {
 	value ValueSpecification

@@ -1479,8 +1479,9 @@ fn sqlstate_08003(msg string) IError {
 	}
 }
 
-// SQLState2C000 is SQLSTATE 2C000, invalid character set name: the value of a
-// SET NAMES is not a character set that vsql supports.
+// SQLState2C000 is SQLSTATE 2C000, invalid character set name: a SET NAMES or a
+// <character set specification> (such as in a data type) is not a character set
+// that vsql supports.
 pub struct SQLState2C000 {
 	SQLState
 }

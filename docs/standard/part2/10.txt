@@ -62,22 +62,22 @@
 10.4/CR/14               n/a          - - SQL-invoked routines (T321)
 10.4/CR/15               n/a          - - SQL-invoked routines (T321)
 # 10.5, <character set specification>
-10.5                     n/a          - - named character sets (F461)
-10.5/SR/1                n/a          - - named character sets (F461)
-10.5/SR/2                n/a          - - named character sets (F461)
-10.5/SR/3                n/a          - - named character sets (F461)
-10.5/SR/4                n/a          - - named character sets (F461)
-10.5/SR/5                n/a          - - named character sets (F461)
-10.5/SR/6                n/a          - - named character sets (F461)
-10.5/AR/1                n/a          - - named character sets (F461)
-10.5/AR/1.a              n/a          - - named character sets (F461)
-10.5/AR/1.b              n/a          - - named character sets (F461)
-10.5/GR/1                n/a          - - named character sets (F461)
-10.5/GR/2                n/a          - - named character sets (F461)
-10.5/GR/3                n/a          - - named character sets (F461)
-10.5/GR/4                n/a          - - named character sets (F461)
-10.5/GR/5                n/a          - - named character sets (F461)
-10.5/CR/1                n/a          - - named character sets (F461)
+10.5                     implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/SR/1                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/SR/2                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/SR/3                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/SR/4                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/SR/5                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/SR/6                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/AR/1                n/a          - - there are no privileges (#732)
+10.5/AR/1.a              n/a          - - there are no privileges (#732)
+10.5/AR/1.b              n/a          - - there are no privileges (#732)
+10.5/GR/1                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/GR/2                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/GR/3                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/GR/4                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/GR/5                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
+10.5/CR/1                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
 # 10.6, <specific routine designator>
 10.6                     n/a          - - SQL-invoked routines (T321)
 10.6/SR/1                n/a          - - SQL-invoked routines (T321)

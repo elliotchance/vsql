@@ -10,7 +10,7 @@
 11.1/SR/2.b              missing      - - AUTHORIZATION isn't supported, a schema has no owner (#289)
 11.1/SR/3                implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql
 11.1/SR/4                missing      - - AUTHORIZATION isn't supported, a schema has no owner (#289)
-11.1/SR/5                n/a          - - named character sets (F461)
+11.1/SR/5                implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql
 11.1/SR/6                n/a          - - SQL paths (S071)
 11.1/SR/7                n/a          - - SQL paths (S071)
 11.1/SR/8                n/a          - - SQL paths (S071)
@@ -18,13 +18,13 @@
 11.1/GR/1                implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql
 11.1/GR/1.a              implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql
 11.1/GR/1.b              missing      - - AUTHORIZATION isn't supported, a schema has no owner (#289)
-11.1/GR/1.c              n/a          - - named character sets (F461)
+11.1/GR/1.c              implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql
 11.1/GR/1.d              n/a          - - SQL paths (S071)
 11.1/GR/1.e              implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql
 11.1/GR/2                missing      - - AUTHORIZATION isn't supported, a schema has no owner (#289)
-11.1/GR/3                n/a          - - named character sets (F461)
+11.1/GR/3                implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql
 11.1/CR/1                n/a          - - SQL paths (S071)
-11.1/CR/2                n/a          - - named character sets (F461)
+11.1/CR/2                implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql
 11.1/CR/3                implemented  vsql/std_2_11_1_schema_definition.v tests/std_1_9_6_flagging.sql every <schema name clause> contains a <schema name>
 11.1/CR/4                n/a          - - roles (T332)
 # 11.2, <drop schema statement>
@@ -299,7 +299,7 @@
 11.4/SR/14               n/a          - - system-versioned tables (T180)
 11.4/SR/15               container    - -
 11.4/SR/15.a             definition   - -
-11.4/SR/15.b             n/a          - - named character sets (F461)
+11.4/SR/15.b             partial      vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql the default of the schema is not kept, so a column is not checked for SQL_CHARACTER (#2375)
 11.4/SR/16               implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_identity_column.sql
 11.4/SR/16.a             container    - -
 11.4/SR/16.a.i           n/a          - - distinct types (S011)
@@ -664,7 +664,7 @@
 11.19/SR/12              container    - -
 11.19/SR/12.a            implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/12.a.i          container    - -
-11.19/SR/12.a.i.1        n/a          - - named character sets (F461)
+11.19/SR/12.a.i.1        implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/12.a.i.2        implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/12.a.ii         container    - -
 11.19/SR/12.a.ii.1       n/a          - - collations (F690)

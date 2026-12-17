@@ -206,6 +206,7 @@ fn count_dynamic_parameters(tokens []Token) int {
 // - F271 for a compound character literal.
 // - F392 for a Unicode delimited identifier.
 // - F393 for a Unicode character string literal.
+// - F461 for the introducer of a character string literal (_UTF8'abc').
 // - F421 for a national character string literal.
 // - T023 for a compound binary string literal.
 // - T024 for a space in a binary string literal.
@@ -238,6 +239,7 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 	mut i := first
 	mut dynamic_parameters := 0
 	mut numbered_parameters := false
+	mut introducer_character_set := ?CharacterSetName(none)
 	for i < last {
 		// A comment is a separator, the same as a space.
 		if is_comment_at(s, last, i) {
@@ -246,6 +248,19 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			}
 			i = skip_comment_at(s, last, i)!
 			continue
+		}
+
+		// The introducer of a character string literal, such as _UTF8'abc'
+		// (5.3, Syntax Rule 10). It names the character set of the literal,
+		// which in vsql only limits its characters if it is SQL_CHARACTER. The
+		// literal is read as usual below.
+		if s[i] == `_` {
+			if name, literal := introducer_at(s, last, i) {
+				introducer_character_set = character_set_from_text(name)!
+				features << 'F461'
+				i = literal
+				continue
+			}
 		}
 
 		// Each token that the code below finds (there can be more than one,
@@ -400,6 +415,10 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 				word = unescape_unicode(word, escape)!
 			}
 			check_noncharacters(word)!
+			if character_set := introducer_character_set {
+				check_character_set_characters(character_set, word)!
+				introducer_character_set = none
+			}
 			// The character repertoire is always UCS, so the value is normalized
 			// (5.3 General Rule 2), after a compound literal is put together.
 			tokens << Token{token_literal_string, 0, 0, normalize_nfc(word)}
@@ -588,6 +607,83 @@ fn word_token(s string, start int, end int) int {
 	}
 
 	return token_literal_identifier
+}
+
+// introducer_at returns the <character set name> of the <introducer> at s[i],
+// and the position of the character string literal after it (its quote, or
+// the U of U&'...'). An introducer is an underscore, a <character set
+// specification> and a <character string literal>, such as _UTF8'abc' or
+// _INFORMATION_SCHEMA.SQL_TEXT U&'\0041'. s[i] is the underscore. It returns
+// none if there is no introducer at s[i].
+//
+// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 10
+fn introducer_at(s string, last int, i int) ?(string, int) {
+	mut j := i + 1
+	mut parts := []string{}
+	for parts.len < 3 {
+		// There is no separator between the underscore and the name, but there
+		// can be one around a period (5.3, Syntax Rules, 10 and 16.b).
+		if parts.len > 0 {
+			j = skip_separator_bytes(s, last, j)
+		}
+		start := j
+		if j < last && s[j] == `"` {
+			// A <delimited identifier> can only be a schema name.
+			j++
+			for {
+				if j >= last {
+					return none
+				}
+				if s[j] == `"` {
+					if j + 1 < last && s[j + 1] == `"` {
+						j += 2
+						continue
+					}
+					j++
+					break
+				}
+				j++
+			}
+		} else {
+			for j < last && is_identifier_byte(s[j], j > start) {
+				j++
+			}
+		}
+		if j == start {
+			return none
+		}
+		parts << s[start..j]
+		after := skip_separator_bytes(s, last, j)
+		if after < last && s[after] == `.` && parts.len < 3 {
+			j = after + 1
+			continue
+		}
+		j = after
+		break
+	}
+
+	// The literal can be a Unicode string literal, U&'...', which the lexer
+	// reads from its U.
+	literal := j
+	if j + 1 < last && (s[j] == `U` || s[j] == `u`) && s[j + 1] == `&` {
+		j += 2
+	}
+	if j < last && s[j] == `'` {
+		return parts.join('.'), literal
+	}
+
+	return none
+}
+
+// skip_separator_bytes returns the position of the first character from s[i]
+// that is not a <separator> that is white space.
+fn skip_separator_bytes(s string, last int, i int) int {
+	mut j := i
+	for j < last && is_white_space(rune(s[j])) {
+		j++
+	}
+
+	return j
 }
 
 // decode_rune_at returns the character that starts at s[i], and its length in

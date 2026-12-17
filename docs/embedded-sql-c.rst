@@ -66,6 +66,13 @@ of up to 4 bytes each, see :ref:`sql-client-modules:Modules`). One of the
 host variables must be ``char SQLSTATE[6]``, which is set to the SQLSTATE of
 each statement.
 
+A character definition can have a ``CHARACTER SET`` clause after its type
+(Feature F461 "Named character sets"), such as ``NCHAR CHARACTER SET UTF8
+name[L + 1]`` or ``SQL TYPE IS CLOB(L) CHARACTER SET UTF8 name``. The name is
+``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or ``SQL_IDENTIFIER`` (see
+:ref:`sql-client-modules:Modules`), and it doesn't change the C or the implied
+module. Any other name is ``2C000`` (invalid character set name).
+
 A statement can be anything that a procedure of a module can be, and a cursor
 is declared with ``EXEC SQL DECLARE <cursor name> CURSOR FOR ...;`` before the
 statements that use it. The host variables of the cursor's query are used each

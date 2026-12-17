@@ -30,14 +30,24 @@ struct CHostVariable {
 // and returns the C that replaces it. In this C, VARCHAR, NCHAR and NCHAR
 // VARYING are char. The length of a char array (but not SQLSTATE, which is
 // always char SQLSTATE[6]) becomes the length times k, the maximum octets in a
-// UTF-8 character.
+// UTF-8 character. character_set is true if a definition has a <character set
+// specification> (F461).
 //
 // ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 5.a, 5.c, 5.d and 5.e
-fn c_declare_section(text string, mut variables map[string]CHostVariable) !string {
+fn c_declare_section(text string, mut variables map[string]CHostVariable) !(string, bool) {
+	mut character_set := false
 	for definition in remove_c_comments(text).split(';') {
-		if definition.trim_space() != '' {
-			c_variable_definition(definition, mut variables)!
+		if definition.trim_space() == '' {
+			continue
 		}
+		// The <embedded character set declaration> is not a host variable.
+		words := definition.fields()
+		if words.len >= 2 && words[0].to_upper() == 'CHARACTER' && words[1].to_upper() == 'SET' {
+			character_set_words(words, 2)!
+			character_set = true
+			continue
+		}
+		character_set = c_variable_definition(definition, mut variables)! || character_set
 	}
 
 	// The length is the first brackets of a declarator, which are not in a
@@ -68,6 +78,17 @@ fn c_declare_section(text string, mut variables map[string]CHostVariable) !strin
 				continue
 			}
 
+			// Remove the <character set specification> of a host variable
+			// definition, which is not in the C. Keep the same number of lines.
+			if word.to_upper() == 'CHARACTER' && depth == 0 && !initial {
+				end := c_character_set_end(cs, i)
+				if end > 0 {
+					c += '\n'.repeat(cs[i..end].string().count('\n'))
+					i = end
+					continue
+				}
+			}
+
 			// Remove the VARYING of an NCHAR VARYING (see c_nchar_varying).
 			if word.to_upper() == 'NCHAR' && depth == 0 && !initial {
 				j = c_nchar_varying(cs, j)
@@ -94,7 +115,97 @@ fn c_declare_section(text string, mut variables map[string]CHostVariable) !strin
 		i = j
 	}
 
-	return c
+	return c, character_set
+}
+
+// character_set_words reads a <character set name> from words[i..], which are
+// the words of a C declaration, and returns the position after it. The name is
+// [ schema <period> ] <SQL language identifier>.
+fn character_set_words(words []string, i int) !int {
+	mut parts := []string{}
+	mut j := i
+	for {
+		if j >= words.len {
+			return sqlstate_42601('expected character set name')
+		}
+		parts << words[j]
+		j++
+		if parts.len == 3 || j >= words.len || words[j] != '.' {
+			break
+		}
+	}
+	character_set_from_text(parts.join(''))!
+
+	return j
+}
+
+// c_character_set removes the <character set specification> at the start of
+// text, which is the words of a C declaration after its data type, if there is
+// one. It returns the rest of the text, and true if there was one. The
+// character set is not in the C, so it is only checked.
+fn c_character_set(text string) !(string, bool) {
+	words := text.fields()
+	if words.len < 2 || words[0].to_upper() != 'CHARACTER' || words[1].to_upper() != 'SET' {
+		return text, false
+	}
+	n := character_set_words(words, 2)!
+
+	// Remove the first n words, which are CHARACTER, SET and the name.
+	mut i := 0
+	for _ in 0 .. n {
+		for i < text.len && text[i] in [` `, `\t`, `\n`, `\r`, `\f`, `\v`] {
+			i++
+		}
+		for i < text.len && text[i] !in [` `, `\t`, `\n`, `\r`, `\f`, `\v`] {
+			i++
+		}
+	}
+
+	return text[i..], true
+}
+
+// c_character_set_end returns the position after the <character set
+// specification> "CHARACTER SET <name>" at cs[i] (which is the CHARACTER).
+// If SET is not after the CHARACTER, it returns 0. An example is a C variable
+// named character. c_variable_definition has already checked the name.
+fn c_character_set_end(cs []rune, i int) int {
+	mut j := i
+	for j < cs.len && is_identifier_char(cs[j], true) {
+		j++
+	}
+	j = skip_c_space(cs, j)
+	mut k := j
+	for k < cs.len && is_identifier_char(cs[k], true) {
+		k++
+	}
+	if cs[j..k].string().to_upper() != 'SET' {
+		return 0
+	}
+	j = skip_c_space(cs, k)
+	mut parts := 1
+	for {
+		if j < cs.len && cs[j] == `"` {
+			j++
+			for j < cs.len && cs[j] != `"` {
+				j++
+			}
+			if j < cs.len {
+				j++
+			}
+		} else {
+			for j < cs.len && is_identifier_char(cs[j], true) {
+				j++
+			}
+		}
+		k = skip_c_space(cs, j)
+		if parts == 3 || k >= cs.len || cs[k] != `.` {
+			break
+		}
+		parts++
+		j = skip_c_space(cs, k + 1)
+	}
+
+	return j
 }
 
 // c_nchar_varying returns the position after the VARYING of an NCHAR VARYING,
@@ -153,7 +264,7 @@ fn c_definition_end(cs []rune, i int) int {
 //
 // ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 5.f, 5.g, 5.h and 5.i
 fn c_binary_definition(definition string) !string {
-	typ, length, declarators := c_binary_type(definition)!
+	typ, length, declarators, _ := c_binary_type(definition)!
 	octets := if typ in ['CLOB', 'NCLOB'] { length * max_utf8_octets } else { length }
 	mut c := []string{}
 	for declarator in declarators {
@@ -174,17 +285,18 @@ fn c_binary_definition(definition string) !string {
 // <C CLOB variable>, <C NCLOB variable> or <C BLOB variable>. The definition
 // is "SQL TYPE IS BINARY ( L )" (or a different type), then one or more
 // <C host identifier>s, each with an optional <C initial value>. The length of
-// a CLOB, NCLOB or BLOB is a number, without K, M or G.
+// a CLOB, NCLOB or BLOB is a number, without K, M or G. character_set is true
+// if there is a <character set specification> after the type.
 //
 // ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 4.c.i and 4.c.ii
-fn c_binary_type(definition string) !(string, int, []string) {
+fn c_binary_type(definition string) !(string, int, []string, bool) {
 	words := definition.replace('(', ' ( ').replace(')', ' ) ').fields()
 	if words.len < 8 || words[..3].map(it.to_upper()) != ['SQL', 'TYPE', 'IS']
 		|| words[3].to_upper() !in ['BINARY', 'VARBINARY', 'CLOB', 'NCLOB', 'BLOB'] || words[4] != '(' || words[6] != ')'
 		|| words[5].int() < 1 || words[5].int().str() != words[5] {
 		return sqlstate_42601('unsupported host variable definition: ${definition.trim_space()}')
 	}
-	rest := definition.all_after(')')
+	rest, character_set := c_character_set(definition.all_after(')'))!
 	declarators := split_c_declarators(rest)
 	for declarator in declarators {
 		name := declarator.all_before('=').trim_space()
@@ -194,7 +306,7 @@ fn c_binary_type(definition string) !(string, int, []string) {
 		}
 	}
 
-	return words[3].to_upper(), words[5].int(), declarators
+	return words[3].to_upper(), words[5].int(), declarators, character_set
 }
 
 // skip_c_token returns the position after the C comment, string literal or
@@ -226,10 +338,10 @@ fn skip_c_token(cs []rune, i int) int {
 
 // c_variable_definition reads a <C variable definition> (without the
 // semicolon). A <C initial value> is the C after the "=", which the C compiler
-// checks.
+// checks. It returns true if there is a <character set specification> (F461).
 //
 // ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 6
-fn c_variable_definition(definition string, mut variables map[string]CHostVariable) ! {
+fn c_variable_definition(definition string, mut variables map[string]CHostVariable) !bool {
 	mut words := definition.fields()
 	for words.len > 0 && words[0] in ['auto', 'extern', 'static', 'const', 'volatile'] {
 		words.delete(0)
@@ -242,7 +354,7 @@ fn c_variable_definition(definition string, mut variables map[string]CHostVariab
 	// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 4.b.i, 4.b.ii, 4.b.v, 4.c.i, 4.c.ii and 4.c.iii
 	// ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Conformance Rules, 7, 8, 12 and 13
 	if words.len > 0 && words[0].to_upper() == 'SQL' {
-		typ, length, declarators := c_binary_type(words.join(' '))!
+		typ, length, declarators, character_set := c_binary_type(words.join(' '))!
 		for declarator in declarators {
 			name := declarator.all_before('=').trim_space()
 			check_new_c_host_variable(variables, name)!
@@ -257,7 +369,7 @@ fn c_variable_definition(definition string, mut variables map[string]CHostVariab
 				arg: if typ == 'BINARY' { '(char *)${name}' } else { '&${name}' }
 			}
 		}
-		return
+		return character_set
 	}
 	mut c_type := if words.len > 0 { words[0] } else { '' }
 	mut type_words := 1
@@ -296,7 +408,7 @@ fn c_variable_definition(definition string, mut variables map[string]CHostVariab
 		}
 	}
 	is_array := c_type in ['char', 'VARCHAR', 'NCHAR', 'NCHAR VARYING']
-	declarators := words[type_words..].join(' ')
+	declarators, character_set := c_character_set(words[type_words..].join(' '))!
 
 	for declarator in split_c_declarators(declarators) {
 		name_and_length := declarator.all_before('=').trim_space()
@@ -329,6 +441,8 @@ fn c_variable_definition(definition string, mut variables map[string]CHostVariab
 			arg: if is_array { name } else { '&${name}' }
 		}
 	}
+
+	return character_set
 }
 
 // check_new_c_host_variable returns an error if the program already defines a

@@ -46,7 +46,7 @@
 5.11/CR/1                n/a          - - user-defined types (S023)
 5.11/CR/2                n/a          - - user-defined types (S023)
 # 5.12, CHARACTER_SETS view
-5.12                     implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql UTF8 is the only character set; every one, since there are no privileges (#732)
+5.12                     implemented  vsql/std_11_5_12_character_sets.v tests/std_11_5_12_character_sets.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER; every one, since there are no privileges (#732)
 5.12/CR/1                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 # 5.13, CHECK_CONSTRAINT_ROUTINE_USAGE view
 5.13                     missing      - - SQL-invoked routines (#733)

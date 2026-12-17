@@ -51,14 +51,42 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
 
 -- # When almost all rows are in the range of an index, reading all of the
--- # table is less work. Now, the index is used, and each row is read two times
--- # (the index entry, then the row).
+-- # table is less work. The index reads each row two times (the index entry,
+-- # then the row), but a scan reads each row one time. An equality reads few
+-- # rows, so it still uses the index. An ORDER BY still uses the index,
+-- # because the rows of a scan are not in order.
+/* extensions V004-01 */
+VACUUM ANALYZE;
 SELECT COUNT(*) AS c FROM big WHERE b < 99;
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+SELECT COUNT(*) AS c FROM big WHERE b < 199;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+SELECT COUNT(*) AS c FROM big WHERE b = 42;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+SELECT b FROM big WHERE b < 199 ORDER BY b FETCH FIRST 3 ROWS ONLY;
+SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
+-- msg: VACUUM ANALYZE 2579
 -- C: 1961
--- STEP: 1 OPERATOR: INDEX_RANGE R: 1961 L: 1 RR: 3922
+-- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 2 OPERATOR: FILTER R: 1961 L: 1 RR: 0
+-- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
+-- C: 2000
+-- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 2 OPERATOR: FILTER R: 2000 L: 1 RR: 0
+-- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
+-- C: 24
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 24 L: 1 RR: 48
 -- STEP: 2 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 3 OPERATOR: PROJECT R: 1 L: 1 RR: 0
+-- B: 1
+-- B: 1
+-- B: 1
+-- STEP: 1 OPERATOR: INDEX_RANGE R: 2000 L: 1 RR: 4000
+-- STEP: 2 OPERATOR: FILTER R: 2000 L: 1 RR: 0
+-- STEP: 3 OPERATOR: LIMIT R: 3 L: 1 RR: 0
+-- STEP: 4 OPERATOR: PROJECT R: 3 L: 1 RR: 0
 
 -- # MIN and MAX of the primary key need only the first and last rows (see
 -- # Q402-01).

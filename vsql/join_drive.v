@@ -224,10 +224,9 @@ fn join_drive(join JoinOperation, order OrderOperation, limit LimitOperation, mu
 
 	mut value_tables := map[string]&Table{}
 	value_tables[inner.name.id()] = inner
-	driven_lookup := best_key_operation(and_factors(join.specification), base, driven.table,
-		value_tables, none, join.params, KeyChoice{ primary_key: true }, mut conn) or {
-		return none
-	}
+	choice := best_key_operation(and_factors(join.specification), base, driven.table,
+		value_tables, none, join.params, KeyChoice{ primary_key: true }, mut conn)
+	driven_lookup := choice.operation or { return none }
 	if prefix == 0 || driven_lookup.index != none || !driven_lookup.conditions.any(it.column == 0
 		&& it.op == .equal && it.value.column_id() == inner_key) {
 		return none

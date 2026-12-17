@@ -26,6 +26,10 @@ The optimizations of how vsql reads the rows of a table. See
    * - ``Q202-01``
      - Read only the rows in a range of an index.
 
+   * - ``Q202-02``
+     - A scan is used instead of an index when reading the index takes more
+       work.
+
    * - ``Q203``
      - Covered conditions.
 
@@ -100,7 +104,8 @@ Q202: Index
 
 1. An index (see :doc:`create-index`) makes a range in the same way as the
    ``PRIMARY KEY`` (see Q201-01), for its columns, also for an ``IN`` list or
-   an ``OR``. The rows are read in the order of the index.
+   an ``OR``. The rows are read in the order of the index. A range that reads
+   more rows than a scan is not read (see Q202-02).
 2. When the ``PRIMARY KEY`` or more than one index can make a range, the one
    with the most leading columns compared with ``=`` (and then a range of the
    next column) is used. The ``PRIMARY KEY`` is used when they're the same,
@@ -118,6 +123,36 @@ Q202: Index
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 20');
    -- STEP: 1 DESCRIPTION: Read T by index T_X where X = 20 OPTIMIZATIONS: Q202-01, Q203-01
    -- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: NULL
+
+**Q202-02**: A scan is used instead of an index when reading the index takes
+more work.
+
+1. The ``WHERE`` clause makes a range of an index (see Q202-01) of a table.
+   The ``PRIMARY KEY`` is not used, because a read of it reads each row one
+   time (see Q201-01).
+2. Reading a row by an index is twice the work of reading it in a scan: vsql
+   reads the index entry and then the row.
+3. vsql estimates the rows of the range with the statistics of the table (see
+   :doc:`vacuum`). When the estimate is more than half of the rows of the
+   table, vsql reads all of the rows of the table instead.
+4. The conditions are then applied to each row, as when Q202-01 is off. The
+   rows are not in the order of the index, but an ``ORDER BY`` can still use
+   the order of the index (see Q401-02), and then the code is not shown.
+5. In a join, the same choice is made for the index of the inner side (see
+   Q302-02), and then the join does not use the index. The code is not shown
+   for a join.
+6. The code is on the ``SCAN`` step.
+7. When Q202-02 is off, vsql reads the range of the index. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   CREATE INDEX t_x ON t (x);
+   VACUUM ANALYZE;
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x > 5');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: Q202-02
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 5 OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 Q203: Covered Conditions
 ------------------------

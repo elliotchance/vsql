@@ -380,7 +380,14 @@ fn (e Estimator) column(name string) ?ColumnEstimate {
 // conditions have AND between them. names are the ids of the columns of the
 // step.
 fn (mut e Estimator) key_estimate(operation KeyOperation, names []string) StepEstimate {
-	s := e.table_statistics(operation.table) or { return StepEstimate{} }
+	estimate, _ := e.key_estimate_with_table_rows(operation, names)
+	return estimate
+}
+
+// key_estimate_with_table_rows is key_estimate, and the rows of the table (0
+// if it has no statistics). The estimate has rows when the table has them.
+fn (mut e Estimator) key_estimate_with_table_rows(operation KeyOperation, names []string) (StepEstimate, i64) {
+	s := e.table_statistics(operation.table) or { return StepEstimate{}, 0 }
 	columns := table_column_estimates(s, operation.table, names)
 	key_columns := if index := operation.index {
 		index.columns.map(it.name)
@@ -424,7 +431,34 @@ fn (mut e Estimator) key_estimate(operation KeyOperation, names []string) StepEs
 		columns:       columns
 		range_columns: range_columns
 		applied:       operation.conditions.map(it.text)
+	}, s.rows
+}
+
+// key_read_cost is the work of reading one row with an index: its index entry
+// and then the row itself. A scan reads each row one time (scan_read_cost).
+const key_read_cost = 2
+const scan_read_cost = 1
+
+// key_reads_more_than_scan is true when reading the rows of a KeyOperation is
+// more work than scanning all of the rows of its table. Then the planner reads
+// the table instead of the key (see best_key_operation). It is false when vsql
+// does not know the rows, such as for a table without statistics.
+fn key_reads_more_than_scan(operation &KeyOperation) bool {
+	// The PRIMARY KEY is the row, so a read of it reads each row one time,
+	// like a scan. Only an index reads a row two times.
+	if operation.index == none {
+		return false
 	}
+
+	mut e := Estimator{
+		conn: operation.conn
+	}
+	estimate, table_rows := e.key_estimate_with_table_rows(*operation, operation.table.column_ids())
+	// The estimate has no rows only when the table has no statistics (see
+	// key_estimate_with_table_rows), so there is nothing to compare.
+	rows := estimate.rows or { return false }
+
+	return key_read_cost * rows > scan_read_cost * f64(table_rows)
 }
 
 // A ColumnCondition is "column op value". value is none when it is not a
@@ -454,6 +488,15 @@ fn conditions_selectivity(c ColumnStatistics, total i64, conditions []ColumnCond
 	for condition in conditions {
 		match condition.op {
 			.equal {
+				// When the value is known and is outside the range of the
+				// column, no row can be equal to it. distinct is only an
+				// estimate, so this also avoids a full index read for a value
+				// that is not in the column (Q202-02).
+				if value := condition.value {
+					if c.has_range && (value < c.min || value > c.max) {
+						return 0
+					}
+				}
 				return not_null / distinct
 			}
 			.not_equal {

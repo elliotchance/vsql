@@ -566,8 +566,9 @@ fn join_lookup(inner_reference TableReference, inner_names []string, outer_names
 		indexes:     conn.optimization_enabled(optimization_index_join)
 			&& conn.optimization_enabled(optimization_index_range)
 	}
-	operation := best_key_operation(and_factors(specification), base_table, table,
-		value_tables, none, params, keys, mut conn)?
+	choice := best_key_operation(and_factors(specification), base_table, table,
+		value_tables, none, params, keys, mut conn)
+	operation := choice.operation or { return none }
 
 	return JoinLookup{base_table, table, operation}
 }
@@ -697,22 +698,26 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 			if preserved && plan.operations.len == 1 {
 				first := plan.operations[0]
 				if reads_stored_table(first) && table_reference.correlation.name.sub_entity_name == '' {
-					if key := key_operation(body, table, table, params, mut conn) {
+					choice := key_operation(body, table, table, params, mut conn)
+					if key := choice.operation {
 						plan.operations = [PlanOperation(key)]
 					}
+					plan.add_scan_choice(choice, table_reference.correlation.name)
 				} else if base_table := correlated_stored_table(table_reference, plan, table, mut
 					conn)
 				{
 					// A table with a correlation name, such as "t AS x", reads
 					// the table in a subplan, so that its rows use the new
 					// names (see create_select_plan_without_join).
-					if key := key_operation(body, base_table, table, params, mut conn) {
+					choice := key_operation(body, base_table, table, params, mut conn)
+					if key := choice.operation {
 						plan = Plan{}
 						add_correlation_plan(mut &plan, table_reference.correlation.name,
 							Plan{
 								operations: [PlanOperation(key)]
 							}, table_reference.correlation, params, mut conn)!
 					}
+					plan.add_scan_choice(choice, table_reference.correlation.name)
 				}
 			}
 
@@ -874,7 +879,8 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				// lookup.
 				if filter {
 					mut covered := []bool{}
-					if operation := key_operation(body, base_table, table, params, mut conn) {
+					choice := key_operation(body, base_table, table, params, mut conn)
+					if operation := choice.operation {
 						plan = Plan{}
 						table = add_correlation_plan(mut &plan, from_clause.correlation.name,
 							Plan{
@@ -882,6 +888,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 							}, from_clause.correlation, params, mut conn)!
 						covered = operation.covered
 					}
+					plan.add_scan_choice(choice, from_clause.correlation.name)
 
 					add_where_plan(mut &plan, body, params, conn, {
 						table.name.id(): &Table{
@@ -931,13 +938,20 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 
 				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans, [], StepStats{}, false})
 				mut covered := []bool{}
+				mut scan_instead_of_index := false
 				if filter {
-					if key := key_operation(body, table, table, params, mut conn) {
+					choice := key_operation(body, table, table, params, mut conn)
+					if key := choice.operation {
 						operation = key
 						covered = key.covered
+					} else {
+						scan_instead_of_index = choice.scan_instead_of_index
 					}
 				}
 				plan.operations << operation
+				if scan_instead_of_index {
+					plan.add_optimization(plan.operations.len - 1, optimization_scan_instead_of_index)
+				}
 
 				if filter {
 					add_where_plan(mut &plan, body, params, conn, {

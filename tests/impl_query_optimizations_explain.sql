@@ -115,6 +115,18 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x =
 -- STEP: 1 DESCRIPTION: Read T by index T_X where X = 20 OPTIMIZATIONS: Q202-01, Q203-01
 -- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: NULL
 
+-- # Q202-02: After VACUUM ANALYZE, X > 5 has all of the rows of T, so reading
+-- # all of T is less work than reading the index T_X.
+/* extensions V002-01 V004-01 */
+CREATE INDEX t_x ON t (x);
+VACUUM ANALYZE;
+SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x > 5');
+-- msg: CREATE INDEX 1
+-- msg: VACUUM ANALYZE 10
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: Q202-02
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 5 OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
 -- # Q204-01: The read of T stops when it has 2 rows.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE y <> ''a'' FETCH FIRST 2 ROWS ONLY');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: Q204-01

@@ -163,7 +163,9 @@ Statistics
 
 While it reads the rows of a table, ``VACUUM ANALYZE`` also collects the
 statistics of the table, which the query planner uses to estimate the number
-of rows of each step of a plan (see :ref:`explain:Estimated Rows`):
+of rows of each step of a plan (see :ref:`explain:Estimated Rows`), and to
+choose between an index and a scan (see Q202-02 in
+:doc:`query-optimizations-q2xx`):
 
 - The number of rows.
 - For each column, the number of ``NULL`` values and of distinct values (an

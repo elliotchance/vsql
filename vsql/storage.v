@@ -1022,6 +1022,12 @@ fn (f Storage) schema_constraint_names(table_name Identifier) []string {
 			names << table.constraint_names()
 		}
 	}
+	for _, domain in f.domains {
+		if domain.name.schema_name == table_name.schema_name
+			&& domain.name.storage_id() != table_name.storage_id() {
+			names << domain.constraint_names()
+		}
+	}
 
 	return names
 }
@@ -1148,6 +1154,14 @@ fn (mut f Storage) create_domain(domain Domain) ! {
 	key := 'D${domain.name.storage_id()}'.bytes()
 	if f.has_concurrent_objects(key, key)! {
 		return sqlstate_40001('avoiding concurrent write on domain ${domain.name}')
+	}
+
+	// An older version of vsql cannot read a table that uses a domain.
+	if f.header.read_version < domains_file_format_version {
+		f.header.read_version = domains_file_format_version
+	}
+	if f.header.write_version < domains_file_format_version {
+		f.header.write_version = domains_file_format_version
 	}
 
 	f.save_schema()

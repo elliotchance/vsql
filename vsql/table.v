@@ -377,9 +377,9 @@ fn (t Table) constraint_names() []string {
 // table that does not have a name. A constraint name must be unique in the
 // schema. Thus it is an error if more than one constraint of the table has the
 // same name. It is also an error if a name is one of other_names (the names of
-// the constraints of the other tables in the schema). This is also the
-// assertion of ISO/IEC 9075-11:2006, 6.4, UNIQUE_CONSTRAINT_NAME assertion
-// (vsql has no domains or assertions).
+// the constraints of the other tables and domains in the schema). This is also
+// the assertion of ISO/IEC 9075-11:2006, 6.4, UNIQUE_CONSTRAINT_NAME assertion
+// (vsql has no assertions).
 //
 // A constraint without a name gets an implementation-dependent name, like its
 // default name (see constraint_name). The name has the first number that no

@@ -19,8 +19,7 @@ mut:
 pub mut:
 	// name is the name of the domain, with the schema.
 	name Identifier
-	// typ is the base data type of the domain. It is never a domain: vsql
-	// keeps the base type of a domain that is based on another domain.
+	// typ is the base data type of the domain.
 	typ Type
 	// default_value is the DEFAULT of the domain, if there is one, and
 	// default_text is its text as the SQL has it.
@@ -65,6 +64,20 @@ fn (d Domain) definition_sql() string {
 // statement (without the semicolon).
 fn (d Domain) definition_bytes() []u8 {
 	return d.definition_sql().bytes()
+}
+
+// constraint_names are the names of the constraints of the domain, which must
+// be unique in its schema (see Table.name_constraints).
+fn (d Domain) constraint_names() []string {
+	mut names := []string{}
+	if d.not_null {
+		names << d.not_null_name
+	}
+	for constraint in d.check_constraints {
+		names << constraint.name.entity_name
+	}
+
+	return names
 }
 
 // check_for_column returns the CHECK constraint of the domain for a column of a

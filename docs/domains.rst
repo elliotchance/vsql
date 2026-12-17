@@ -31,14 +31,14 @@ CREATE DOMAIN
     [ DEFAULT <default option> ]
     [ <domain constraint> ... ]
 
-The data type is any predefined type (see :doc:`data-types`), or another
-domain. If it is another domain, the new domain has its base type and its
-constraints too.
+The data type is any predefined type (see :doc:`data-types`).
 
 A domain constraint is ``CHECK (<search condition>)`` or ``NOT NULL``, with an
 optional ``CONSTRAINT <name>`` before it (see :doc:`create-table`). The
 ``<search condition>`` of a domain CHECK uses ``VALUE`` for the value of the
-domain. The default value must be valid for the data type.
+domain. The default value must be valid for the data type. In the standard, a
+domain constraint is only a CHECK, so ``NOT NULL`` is an extension, flagged
+with ``V605-01`` (see :doc:`sql-flagging-v6xx`).
 
 Each domain has a name in a schema, like a table. A domain in a schema that
 does not exist is an error (``3F000``), and a domain with the name of another
@@ -101,11 +101,10 @@ Limitations
 -----------
 
 ``ALTER DOMAIN`` is not supported (feature ``F711``). A domain is not a distinct
-type: a value of its base type can be used where a domain is expected, and a
-column that uses a domain does not check the constraints of the domain when a
-value is assigned to it outside of its column constraints (such as a ``CAST``
-to the base type). ``DROP DOMAIN`` tracks the columns that use a domain, not the
-views whose query text uses one.
+type: a value of its base type can be used where a domain is expected, and
+``CAST`` to a domain does not check its constraints (6.13, General Rules, 23).
+``DROP DOMAIN`` tracks the columns that use a domain, not the views whose query
+text uses one.
 
 See Also
 --------

@@ -343,7 +343,7 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 // default and constraints: its own default is used instead of the default of
 // the domain.
 //
-// ISO/IEC 9075-2:2023, 11.34, <domain definition>, General Rules, 4
+// ISO/IEC 9075-2:2023, 4.14, Domains
 fn (stmt TableDefinition) resolve_domain_constraints(mut conn Connection) !TableDefinition {
 	return TableDefinition{
 		...stmt

@@ -69,7 +69,9 @@ DROP DOMAIN d CASCADE;
 -- msg: DROP DOMAIN 1
 
 -- # The dump has the domains, before the tables that use them, and loading it
--- # keeps them.
+-- # keeps them. The constraints of the domain are not in the table of the dump,
+-- # because the domain adds them again when the dump is read.
+/* extensions V605-01 */
 CREATE DOMAIN pos AS INTEGER DEFAULT 1 NOT NULL CHECK (VALUE > 0);
 CREATE DOMAIN pos2 AS SMALLINT;
 CREATE TABLE p (x pos);
@@ -84,13 +86,15 @@ SELECT * FROM p;
 -- #out CREATE DOMAIN "PUBLIC"."POS" AS INTEGER DEFAULT 1 NOT NULL CHECK ("VALUE" > 0);
 -- #out CREATE DOMAIN "PUBLIC"."POS2" AS SMALLINT;
 -- #out CREATE TABLE "PUBLIC"."P" (
--- #out   "X" "PUBLIC"."POS" DEFAULT 1 NOT NULL,
--- #out   CHECK (X > 0)
+-- #out   "X" "PUBLIC"."POS" DEFAULT 1 NOT NULL
 -- #out );
 -- #out INSERT INTO "PUBLIC"."P" ("X") VALUES (1);
 -- X: 1
+SELECT check_clause FROM information_schema.check_constraints WHERE check_clause <> 'X IS NOT NULL';
+-- CHECK_CLAUSE: X > 0
 
 -- # A domain constraint can have constraint characteristics.
+/* extensions V605-01 */
 CREATE DOMAIN dc AS INTEGER NOT NULL DEFERRABLE INITIALLY DEFERRED;
 CREATE DOMAIN dc2 AS INTEGER CHECK (VALUE > 0) NOT DEFERRABLE;
 -- msg: CREATE DOMAIN 1
@@ -101,3 +105,22 @@ CREATE DOMAIN d1 AS INTEGER;
 CREATE TABLE t (x nope);
 -- msg: CREATE DOMAIN 1
 -- error 42601: syntax error: unexpected ")" at line 1, column 23 near "(x nope)", expecting "."
+
+-- # A domain constraint cannot be NOT ENFORCED.
+CREATE DOMAIN de AS INTEGER CHECK (VALUE > 0) NOT ENFORCED;
+-- error 42601: syntax error: a domain constraint cannot be NOT ENFORCED
+
+
+-- # A subquery is not allowed in a domain CHECK, like a table CHECK.
+CREATE TABLE ts (x INT);
+CREATE DOMAIN bad AS INTEGER CHECK (VALUE > (SELECT 1 FROM ts));
+-- msg: CREATE TABLE 1
+-- error 42601: syntax error: a subquery cannot be used in a CHECK constraint
+
+-- # A constraint name is unique in the schema.
+CREATE DOMAIN c1 AS INTEGER CONSTRAINT c1 CHECK (VALUE > 0);
+CREATE DOMAIN c2 AS INTEGER CONSTRAINT c1 CHECK (VALUE > 0);
+CREATE TABLE tc (x INT CONSTRAINT c1 CHECK (x > 0));
+-- msg: CREATE DOMAIN 1
+-- error 42710: duplicate constraint: C1
+-- error 42710: duplicate constraint: C1

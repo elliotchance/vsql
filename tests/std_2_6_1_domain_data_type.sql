@@ -1,14 +1,13 @@
 -- # A domain is a data type. A column that uses one has the base type of the
 -- # domain, and the DEFAULT and NOT NULL of the domain apply to it. The column
 -- # can have its own DEFAULT.
-
+/* extensions V605-01 */
 CREATE DOMAIN pos AS INTEGER DEFAULT 1 NOT NULL;
 CREATE TABLE t (x pos, y pos DEFAULT 5, z pos);
 INSERT INTO t (z) VALUES (2);
 SELECT * FROM t;
 INSERT INTO t (x) VALUES (NULL);
 SELECT CAST(7 AS pos);
-SELECT CAST(NULL AS pos);
 SELECT column_name, domain_schema, domain_name
 FROM information_schema.columns WHERE table_name = 'T' ORDER BY ordinal_position;
 -- msg: CREATE DOMAIN 1
@@ -17,12 +16,12 @@ FROM information_schema.columns WHERE table_name = 'T' ORDER BY ordinal_position
 -- X: 1 Y: 5 Z: 2
 -- error 23502: violates non-null constraint: column X
 -- COL1: 7
--- COL1: NULL
 -- COLUMN_NAME: X DOMAIN_SCHEMA: PUBLIC DOMAIN_NAME: POS
 -- COLUMN_NAME: Y DOMAIN_SCHEMA: PUBLIC DOMAIN_NAME: POS
 -- COLUMN_NAME: Z DOMAIN_SCHEMA: PUBLIC DOMAIN_NAME: POS
 
 -- # A column that ALTER TABLE adds can use a domain too.
+/* extensions V605-01 */
 CREATE DOMAIN pos AS INTEGER DEFAULT 1 NOT NULL;
 CREATE TABLE a (x INT);
 ALTER TABLE a ADD COLUMN y pos;
@@ -55,13 +54,8 @@ INSERT INTO n (x, y) VALUES (0, 1);
 -- msg: CREATE TABLE 1
 -- error 23514: violates check constraint: CHECK (X > 0) on ":memory:".PUBLIC.N
 
--- # A domain can be based on a different domain: it has its base type and its
--- # constraints.
+-- # The data type of a domain is a predefined type, not another domain.
 CREATE DOMAIN small AS INTEGER CONSTRAINT small_positive CHECK (VALUE > 0);
 CREATE DOMAIN tiny AS small;
-CREATE TABLE b (x tiny);
-INSERT INTO b (x) VALUES (-1);
 -- msg: CREATE DOMAIN 1
--- msg: CREATE DOMAIN 1
--- msg: CREATE TABLE 1
--- error 23514: violates check constraint: CHECK (X > 0) on ":memory:".PUBLIC.B
+-- error 42601: syntax error: the data type of a domain must be a predefined type

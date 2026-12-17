@@ -211,6 +211,41 @@ fn (s DumpSchema) matches(pattern DumpPattern) bool {
 		|| (names.len == 0 && pattern.schema_matches(s.schema.name))
 }
 
+// without_domain_constraints returns the table without the CHECK constraints
+// that its columns got from their domains (see
+// TableDefinition.resolve_domain_constraints). The dump writes the domain as
+// the data type of the column, so the domain adds its constraints again when
+// the dump is read.
+fn (t Table) without_domain_constraints(domains []Domain) Table {
+	mut check_constraints := t.check_constraints.clone()
+	for column in t.columns {
+		if column.domain_name.entity_name == '' {
+			continue
+		}
+		matches := domains.filter(it.name.storage_id() == column.domain_name.storage_id())
+		if matches.len == 0 {
+			continue
+		}
+		for check in matches[0].check_constraints {
+			from_domain := matches[0].check_for_column(check, column.name.sub_entity_name) or {
+				continue
+			}
+			text := from_domain.search_condition.pstr(map[string]Value{})
+			for i, table_check in check_constraints {
+				if table_check.search_condition.pstr(map[string]Value{}) == text {
+					check_constraints.delete(i)
+					break
+				}
+			}
+		}
+	}
+
+	return Table{
+		...t
+		check_constraints: check_constraints
+	}
+}
+
 // names is the name of each object.
 fn (s DumpSchema) names() []string {
 	mut names := s.domains.map(it.name.entity_name)
@@ -421,8 +456,14 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 					delimited := '"' + table.name.schema_name.replace('"', '""') + '"'
 					write_line(mut w, 'SET SCHEMA ${new_varchar_value(delimited).literal()};')!
 				}
+				// The domain of a column adds its constraints to the table
+				// (see TableDefinition.resolve_domain_constraints), and the
+				// dump writes the domain as the type of the column. Thus the
+				// dump must not have the constraints too, or reading it adds
+				// them again.
+				definition := table.without_domain_constraints(object.domains)
 				write_line(mut w, options.output_definition(without_catalog_qualifiers(Table{
-					...table
+					...definition
 					name:         options.output_name(table.name)
 					foreign_keys: dump_table.foreign_keys.map(options.output_foreign_key(it))
 				}.str())!, table.name)! + '\n')!

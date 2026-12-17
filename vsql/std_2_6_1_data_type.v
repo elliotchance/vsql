@@ -355,6 +355,7 @@ fn (mut p Parser) data_type() !Type {
 			// after it).
 			if p.domains.len > 0
 				&& (token == token_literal_identifier || is_non_reserved_word(token)) {
+				start := p.pos
 				p.pos--
 				name := p.local_or_schema_qualified_name()!
 				parsed := new_table_identifier(name.identifier)!
@@ -377,6 +378,9 @@ fn (mut p Parser) data_type() !Type {
 					p.last_domain = ident
 					return domain.typ
 				}
+				// The name is not a domain, so it is not a data type: the
+				// error is at the name.
+				p.pos = start
 			}
 
 			return unhandled()

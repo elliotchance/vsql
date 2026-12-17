@@ -444,7 +444,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 
 				mut data := []string{}
 				for col in column_names {
-					data << (row.get(col)!).literal()
+					data << (row.get(col)!).dump_literal()
 				}
 
 				write_line(mut w, 'INSERT INTO ${name} (${columns})${overriding} VALUES (${data.join(', ')});')!
@@ -570,6 +570,105 @@ fn write_indexes(mut w io.Writer, indexes []Index, options DumpOptions) !bool {
 
 fn write_line(mut w io.Writer, line string) ! {
 	w.write('${line}\n'.bytes())!
+}
+
+// dump_literal returns v as an SQL literal that gives the same value when the
+// dump is loaded. A character string that is not in NFC cannot be a literal,
+// because the value of a literal is normalized (ISO/IEC 9075-2:2023, 5.3,
+// General Rules, 2). It is an expression of literals that are each in NFC
+// instead, and REPLACE, which does not normalize its result (see
+// concatenate_strings).
+fn (v Value) dump_literal() string {
+	if v.is_null || v.typ.typ !in [.is_varchar, .is_character, .is_clob] {
+		return v.literal()
+	}
+	s := v.string_value()
+	if is_normalized_nfc(s) {
+		return v.literal()
+	}
+
+	return exact_string_expression(s)
+}
+
+// exact_string_expression returns an SQL expression that evaluates to s, which
+// is not in NFC. Each part of s replaces a sentinel that follows the expression
+// of the parts before it. REPLACE does not normalize its result, so the
+// expression is exactly s.
+fn exact_string_expression(s string) string {
+	parts := exact_parts(s)
+	sentinel_literal := sql_string_literal(nfc_sentinel(s))
+
+	mut expr := parts[0]
+	for part in parts[1..] {
+		expr = 'REPLACE(${expr} || ${sentinel_literal}, ${sentinel_literal}, ${part})'
+	}
+
+	return expr
+}
+
+// exact_parts are the SQL expressions of the parts of s, which are each exactly
+// the value that they evaluate to. A part is a literal when it is in NFC, since
+// a literal is normalized when it is read (see dump_literal). A character that
+// is not in NFC on its own is CHR of its code point instead, because a function
+// does not normalize its result.
+fn exact_parts(s string) []string {
+	mut parts := []string{}
+	for group in nfc_groups(s) {
+		if is_normalized_nfc(group) {
+			parts << sql_string_literal(group)
+			continue
+		}
+		for r in group.runes() {
+			parts << if is_normalized_nfc(r.str()) {
+				sql_string_literal(r.str())
+			} else {
+				'CHR(${int(r)})'
+			}
+		}
+	}
+
+	return parts
+}
+
+// nfc_groups splits s into the longest parts that are each in NFC, where it can.
+// A part can be not in NFC when its first character is not. Each part has at
+// least one character.
+fn nfc_groups(s string) []string {
+	mut groups := []string{}
+	mut group := ''
+	for r in s.runes() {
+		if group != '' && !is_normalized_nfc(group + r.str()) {
+			groups << group
+			group = ''
+		}
+		group += r.str()
+	}
+	groups << group
+
+	return groups
+}
+
+// nfc_sentinel returns a string that is not in s for the REPLACE of
+// exact_string_expression. It is a printable ASCII character when it can be, so
+// that the dump is readable, and a private use character otherwise. The
+// character must not be in s at all, because the sentinel follows a prefix of
+// s, and that prefix can end with it. None of them compose with anything or are
+// reordered, so a concatenation with it does not change it.
+fn nfc_sentinel(s string) string {
+	for c in '~!#%&*+-./:;<=>?@^_|'.bytes() {
+		candidate := c.ascii_str()
+		if !s.contains(candidate) {
+			return candidate
+		}
+	}
+	// One character that is not in s is not in any prefix of s either, so no
+	// occurrence of it starts in s.
+	mut c := rune(0xE000)
+	for s.contains(c.str()) {
+		c = rune(c + 1)
+	}
+
+	return c.str()
 }
 
 // split_statements splits a SQL script into its statements, which semicolons

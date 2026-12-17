@@ -27,6 +27,9 @@ struct KeyCondition {
 	// equal, and value is the first value. vsql reads a range for each value
 	// (see KeyOperation.ranges).
 	values []BoundExpr
+	// subquery is true for "id IN (SELECT ...)". values then has only the
+	// subquery, and vsql reads a range for each of its values (Q103-04).
+	subquery bool
 }
 
 // key_operation reads only the rows of a table that the WHERE clause can be
@@ -464,16 +467,39 @@ fn parenthesized_term(e CommonValueExpression) Term {
 }
 
 // key_in_condition is "column IN (value, ...)" when each value makes a key
-// condition with = (see key_condition). It is not for NOT IN, or for a
-// subquery. The range of each value is read (see KeyOperation.ranges). The
-// condition is never exact, so the WHERE clause always checks it again (see
-// covered_factors).
+// condition with = (see key_condition). It is not for NOT IN. The range of each
+// value is read (see KeyOperation.ranges). The condition is never exact, so the
+// WHERE clause always checks it again (see covered_factors).
+//
+// It is also "column IN (SELECT ...)" when the subquery has no outer reference
+// (Q103-04). Then the subquery is the value, and it is evaluated one time for
+// each statement (see run_subquery).
 fn key_in_condition(predicate InPredicate, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) ?KeyCondition {
-	if predicate.not || predicate.subquery != none || predicate.values.len == 0 {
+	if predicate.not {
 		return none
 	}
+	if subquery := predicate.subquery {
+		if !conn.optimization_enabled(optimization_in_key_range) {
+			return none
+		}
+		value := RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(subquery)))
+		condition := key_condition(predicate.expr, .equal, value, base_table, table,
+			key_columns, value_tables, none, params, mut conn)?
+		data := condition.value.data
+		if data !is ScalarSubqueryData || (data as ScalarSubqueryData).plan.query == unsafe { nil } {
+			return none
+		}
 
-	first := key_condition(predicate.expr, .equal, predicate.values[0], base_table,
+		return KeyCondition{
+			...condition
+			text:     predicate.pstr(params)
+			exact:    false
+			values:   [condition.value]
+			subquery: true
+		}
+	}
+	first_value := predicate.values[0] or { return none }
+	first := key_condition(predicate.expr, .equal, first_value, base_table,
 		table, key_columns, value_tables, from_names, params, mut conn)?
 	mut values := [first.value]
 	for value in predicate.values[1..] {
@@ -925,9 +951,12 @@ fn (mut o KeyOperation) ranges(row Row, prefix []u8, key_columns []KeyColumn) []
 		return [KeyRange{min, max}]
 	}
 
+	values := o.in_values(in_list, row) or {
+		return o.single_range(row, prefix, key_columns, conditions)
+	}
 	mut seen := map[string]bool{}
 	mut ranges := []KeyRange{}
-	for value in in_list.values {
+	for value in values {
 		v := value.eval(mut o.conn, row, o.params) or {
 			return o.single_range(row, prefix, key_columns, conditions)
 		}
@@ -957,6 +986,25 @@ fn (mut o KeyOperation) ranges(row Row, prefix []u8, key_columns []KeyColumn) []
 	})
 
 	return ranges
+}
+
+// in_values are the values of an IN list. For an IN subquery (Q103-04), they
+// are the values of its rows. It is none when the subquery fails.
+fn (mut o KeyOperation) in_values(in_list KeyCondition, row Row) ?[]BoundExpr {
+	if !in_list.subquery {
+		return in_list.values
+	}
+
+	plan := (in_list.value.data as ScalarSubqueryData).plan
+	rows := subquery_values(mut o.conn, plan, row) or { return none }
+
+	return rows.map(BoundExpr{
+		eval_fn:      eval_value
+		data:         it
+		typ:          it.typ
+		contains_agg: false
+		constant:     true
+	})
 }
 
 // single_range is the one range of conditions (without the IN lists), see

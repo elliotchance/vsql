@@ -60,6 +60,10 @@ The optimizations of expressions and subqueries. See
      - An ``IN`` subquery without an outer reference finds the value in a hash
        table of its rows.
 
+   * - ``Q103-04``
+     - An ``IN`` subquery without an outer reference reads a range of a key for
+       each of its values.
+
 Q101: Constant Expressions
 --------------------------
 
@@ -315,3 +319,33 @@ hash table of its rows.
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
    -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X IN (SELECT T_ID * 10 FROM U) OPTIMIZATIONS: Q103-01, Q103-03
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q103-04**: An ``IN`` subquery without an outer reference reads a range of a
+key for each of its values.
+
+1. The ``WHERE`` clause has ``column IN (SELECT ...)``, where the column is a
+   column of the ``PRIMARY KEY`` or of an index. It makes a range in the same
+   way as an ``IN`` list (see :doc:`query-optimizations-q2xx`). The subquery
+   must be evaluated one time for each statement (see Q103-01).
+2. vsql evaluates the subquery before it reads the table. Then it reads the
+   range of each value of the subquery, in the order of the key, the same as
+   for an ``IN`` list (see Q201-01). A value that's in the subquery more than
+   one time is read one time, and a ``NULL`` is not read.
+3. A row that isn't read has a value that isn't equal to a value of the
+   subquery, so ``IN`` is ``FALSE`` or ``UNKNOWN`` for it. The ``WHERE`` clause
+   keeps only the rows where it's ``TRUE``, so the result is the same.
+4. If the key can't use a value exactly, or the subquery fails, vsql reads the
+   one range of the other conditions. The ``WHERE`` clause always checks the
+   ``IN`` again, so it raises the error of the subquery.
+5. ``NOT IN`` doesn't make a range.
+6. The rows that the subquery reads are in the ``PK_RANGE`` or ``INDEX_RANGE``
+   step. The code is on that step.
+7. When Q103-04 is off, an ``IN`` subquery doesn't make a range. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id IN (SELECT t_id FROM u)');
+   -- STEP: 1 DESCRIPTION: Read T by its primary key where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-04, Q201-01
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-01, Q103-03
+   -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL

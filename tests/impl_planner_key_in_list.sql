@@ -50,7 +50,7 @@ SELECT step, operator, actual_rows, actual_rows_read FROM vsql.last_explain;
 SELECT id FROM t WHERE id IN (2, 1 / 0);
 -- error 22012: division by zero
 
--- # NOT IN and an IN subquery do not make a range.
+-- # NOT IN does not make a range. An IN subquery makes a range (Q103-04).
 SELECT id FROM t WHERE id NOT IN (1, 2, 3);
 SELECT step, operator, actual_rows, actual_rows_read FROM vsql.last_explain;
 -- ID: 4
@@ -63,8 +63,8 @@ SELECT id FROM t WHERE id IN (SELECT a FROM ab WHERE v > 20);
 SELECT step, operator, actual_rows, actual_rows_read FROM vsql.last_explain;
 -- ID: 2
 -- ID: 3
--- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS: 5 ACTUAL_ROWS_READ: 5
--- STEP: 2 OPERATOR: FILTER ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 6
+-- STEP: 1 OPERATOR: PK_RANGE ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 8
+-- STEP: 2 OPERATOR: FILTER ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0
 -- STEP: 3 OPERATOR: PROJECT ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0
 
 -- # A key of two columns: = then IN, IN then =, and IN then a range.

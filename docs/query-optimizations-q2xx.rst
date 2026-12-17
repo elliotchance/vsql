@@ -57,10 +57,11 @@ Q201: Primary Key
    time is read one time, and a ``NULL`` is not read. A column compared with
    ``=`` uses the ``=``, and only the first ``IN`` list of the key is used. If
    a value can't be used (see 6), the other conditions make the range.
-   ``NOT IN`` and an ``IN`` subquery don't make a range. An ``OR`` of ``=`` (or
-   ``IN`` lists) on the same column, such as ``id = 1 OR id = 2``, is the same
-   as an ``IN`` list. An ``OR`` with a different column, or with another
-   comparison, doesn't make a range.
+   ``NOT IN`` doesn't make a range. An ``IN`` subquery makes a range only with
+   Q103-04 (see :doc:`query-optimizations-q1xx`). An ``OR`` of ``=`` (or ``IN``
+   lists) on the same column, such as ``id = 1 OR id = 2``, is the same as an
+   ``IN`` list. An ``OR`` with a different column, or with another comparison,
+   doesn't make a range.
 4. With a ``PRIMARY KEY`` of more than one column, the columns compared with
    ``=`` must be the first ones. Then the next column can have a range.
 5. The value can use literals, parameters, and the columns of a query that

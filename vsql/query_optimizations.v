@@ -42,6 +42,7 @@ const query_optimizations = [
 	QueryOptimization{optimization_subquery_once, 'A subquery without an outer reference is evaluated one time for each statement.'},
 	QueryOptimization{optimization_decorrelated_exists, 'A correlated EXISTS reads its rows one time for each statement, into a hash table.'},
 	QueryOptimization{optimization_in_hash, 'An IN subquery without an outer reference finds the value in a hash table of its rows.'},
+	QueryOptimization{optimization_in_key_range, 'An IN subquery without an outer reference reads a range of a key for each of its values.'},
 	QueryOptimization{'Q201', 'Primary key.'},
 	QueryOptimization{optimization_primary_key_range, 'Read only the rows in a range of the PRIMARY KEY.'},
 	QueryOptimization{'Q202', 'Index.'},
@@ -86,6 +87,7 @@ const optimization_unused_columns = 'Q102-01'
 const optimization_subquery_once = 'Q103-01'
 const optimization_decorrelated_exists = 'Q103-02'
 const optimization_in_hash = 'Q103-03'
+const optimization_in_key_range = 'Q103-04'
 const optimization_primary_key_range = 'Q201-01'
 const optimization_index_range = 'Q202-01'
 const optimization_covered_conditions = 'Q203-01'
@@ -140,6 +142,9 @@ fn operation_optimizations(operation PlanOperation) []string {
 				} else {
 					optimization_primary_key_ends
 				}
+			}
+			if operation.conditions.any(it.subquery) {
+				codes << optimization_in_key_range
 			}
 		}
 		WhereOperation {

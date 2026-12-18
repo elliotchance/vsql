@@ -205,6 +205,8 @@ mut:
 	columns []Identifier
 	// routines are the specific names of the routines of the VSQL schema.
 	routines []string
+	// casts are the user-defined casts that the query uses (see cast_name).
+	casts []string
 	// correlations are the tables that a table with a correlation name (such
 	// as "t AS x (a, b)") reads, by the id of the correlation name. Thus, the
 	// columns of the correlation name are the columns of the table.
@@ -266,6 +268,14 @@ fn (mut u ViewUsage) add_routine(specific_name string) {
 	if specific_name !in u.routines {
 		u.routines << specific_name
 		u.routines.sort()
+	}
+}
+
+// add_cast adds a user-defined cast that the query uses (see cast_name).
+fn (mut u ViewUsage) add_cast(name string) {
+	if name !in u.casts {
+		u.casts << name
+		u.casts.sort()
 	}
 }
 

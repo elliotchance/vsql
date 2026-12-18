@@ -36,18 +36,47 @@ pub fn (mut conn Connection) store_assignment(v Value, to Type) !Value {
 	// (for the date of a TIME that vsql converts to a TIMESTAMP).
 	conn.set_statement_timestamp()
 
-	return cast(mut conn, 'for store assignment', v, to)
+	return assignment_cast(mut conn, 'for store assignment', v, to)
+}
+
+// assignment_cast is cast for a store assignment: a user-defined cast with AS
+// ASSIGNMENT or AS IMPLICIT replaces v (S211).
+//
+// ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 2
+fn assignment_cast(mut conn Connection, msg string, v Value, t Type) !Value {
+	// A null value stays null, with the target type (see cast_builtin).
+	if !v.is_null {
+		user_cast, found := conn.find_user_defined_cast(v.typ, t, .assignment)!
+		if found {
+			return apply_user_defined_cast(mut conn, user_cast, t, v)!
+		}
+	}
+
+	return cast_builtin(mut conn, msg, v, t)
 }
 
 // cast converts v to the type t with the rules of a store assignment. A CAST
-// also uses these rules for most types.
+// also uses these rules for most types. A user-defined cast with AS IMPLICIT
+// replaces v (S211).
 //
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 1-3
 fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
+	// A null value stays null, with the target type (see cast_builtin).
+	if !v.is_null {
+		user_cast, found := conn.find_user_defined_cast(v.typ, t, .implicit)!
+		if found {
+			return apply_user_defined_cast(mut conn, user_cast, t, v)!
+		}
+	}
+
+	return cast_builtin(mut conn, msg, v, t)
+}
+
+// cast_builtin is cast without a user-defined cast.
+fn cast_builtin(mut conn Connection, msg string, v Value, t Type) !Value {
 	// - GR 1. T is t and V is v.
 
-	// - GR 2. There are no user-defined cast functions (S211), so V is never
-	// replaced by UDCF(V).
+	// - GR 2. A user-defined cast function (S211), if there is one, is in cast.
 
 	// - GR 3.a. V is the null value.
 	if v.is_null {
@@ -434,14 +463,19 @@ fn cast_datetime(conn Connection, v Value, t Type) !Value {
 
 // check_store_assignment returns an error if vsql cannot assign a value to a
 // column. This is different from CAST: vsql does not assign a character string
-// to a number, or a number to a character string.
+// to a number, or a number to a character string. A user-defined cast with AS
+// ASSIGNMENT or AS IMPLICIT can assign them (S211).
 //
 // vsql assigns a datetime only to the same kind of datetime (4.6.2): both DATE,
 // both TIME or both TIMESTAMP (with or without a time zone).
 //
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, Syntax Rules, 3
-fn check_store_assignment(v Value, t Type) ! {
+fn check_store_assignment(mut conn Connection, v Value, t Type) ! {
 	if v.is_null {
+		return
+	}
+	_, found := conn.find_user_defined_cast(v.typ, t, .assignment)!
+	if found {
 		return
 	}
 

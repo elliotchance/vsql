@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 10. Every version
+The version of the file format that vsql reads and writes is 11. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -254,6 +254,12 @@ the feature is no longer used.
       character sets. The first table or view that uses one (in a column
       type, a ``CHECK``, a ``DEFAULT`` or a query) also raises the *Read
       Version* to 10, because an older version can't parse its definition.
+
+  * - 11
+    - User-defined casts (see `Cast Object`_). The first ``CREATE CAST``
+      raises the *Write Version* to 11, because an older version would
+      ignore the cast, and would keep a table whose ``CHECK`` uses it with
+      the built-in ``CAST``.
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it
@@ -575,6 +581,9 @@ are ignored, so that new types of objects can be added (see
 
   * - ``X``
     - `Index Entry Object`_
+
+  * - ``Y``
+    - `Cast Object`_
 
 Every object has this layout. Everything except the *Key* and *Value* is
 metadata, which is 23 bytes in total:
@@ -1012,10 +1021,9 @@ than one column can be put one after another and still be in order.
 Schema Objects
 --------------
 
-The definition of each schema, sequence, table, view and character set is
-stored as the SQL
-statement that would create it, like SQLite does. When the file is opened, the
-statements are parsed to rebuild the schema in memory.
+The definition of each schema, sequence, table, view, character set and cast
+is stored as the SQL statement that would create it, like SQLite does. When the
+file is opened, the statements are parsed to rebuild the schema in memory.
 
 The SQL is written so that it means the same thing in any version of vsql:
 
@@ -1240,6 +1248,21 @@ is the same string, so any version of vsql can read it.
 
 A view with a CHECK OPTION ends with ``WITH CHECK OPTION`` (when it's
 ``CASCADED``) or ``WITH LOCAL CHECK OPTION``, after the query.
+
+Cast Object
+-----------
+
+A Cast Object (has the ``Y`` prefix, followed by the source and target data
+types) contains a user-defined cast (see :doc:`create-cast`), as a ``CREATE
+CAST`` statement:
+
+.. code-block:: sql
+
+  CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH"
+
+The data types are written without a length or precision, because a cast uses
+every value of its type (``CHARACTER VARYING`` for ``CHARACTER VARYING(10)``).
+An interval keeps its qualifier.
 
 Index Object
 ------------

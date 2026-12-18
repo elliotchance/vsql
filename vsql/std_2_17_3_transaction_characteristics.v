@@ -327,6 +327,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		DropSchemaStatement { 'DROP SCHEMA' }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE' }
 		DropTableStatement { 'DROP TABLE' }
+		DropUserDefinedCastStatement { 'DROP CAST' }
 		DropViewStatement { 'DROP VIEW' }
 		InsertStatement { 'INSERT' }
 		SchemaDefinition { 'CREATE SCHEMA' }
@@ -334,6 +335,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		SetCostsStatement { 'SET COSTS' }
 		TableDefinition { 'CREATE TABLE' }
 		UpdateStatementPositioned, UpdateStatementSearched { 'UPDATE' }
+		UserDefinedCastDefinition { 'CREATE CAST' }
 		VacuumStatement { 'VACUUM' }
 		ViewDefinition { 'CREATE VIEW' }
 		else { '' }

@@ -492,6 +492,11 @@ CatalogConnection
       sequences returns the sequences in the provided schema. If the schema does
       not exist, it returns an empty list.
 
+   .. vfunc:: pub fn (mut conn CatalogConnection) user_defined_casts() ![]UserDefinedCast
+
+      :vfunc:`user_defined_casts <CatalogConnection.user_defined_casts>` returns the user-defined casts (CREATE CAST) in this
+      catalog. A cast is not in a schema (see UserDefinedCast).
+
    .. vfunc:: pub fn (mut conn CatalogConnection) indexes(schema string) ![]Index
 
       indexes returns the indexes (see CREATE INDEX) of the tables in the provided

@@ -140,9 +140,11 @@ struct DumpSchema {
 	collations []CollationObject
 	// domains come before the sequences and tables, because a table can use a
 	// domain.
-	domains   []Domain
-	sequences []Sequence
-	tables    []Table
+	domains []Domain
+	// distinct types come before the tables too, because a table can use one.
+	distinct_types []DistinctType
+	sequences      []Sequence
+	tables         []Table
 	// indexes are the indexes of the tables, by table name and then index name.
 	// They do not include the index of a UNIQUE constraint or of a DEFERRABLE
 	// PRIMARY KEY, because the CREATE TABLE makes it (see
@@ -253,6 +255,7 @@ fn (t Table) without_domain_constraints(domains []Domain) !Table {
 fn (s DumpSchema) names() []string {
 	mut names := s.collations.map(it.name.entity_name)
 	names << s.domains.map(it.name.entity_name)
+	names << s.distinct_types.map(it.name.entity_name)
 	names << s.sequences.map(it.name.entity_name)
 	for table in s.tables {
 		names << table.name.entity_name
@@ -313,6 +316,10 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		domains.sort_with_compare(fn (a &Domain, b &Domain) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
+		mut distinct_types := catalog.distinct_types(schema.name)!
+		distinct_types.sort_with_compare(fn (a &DistinctType, b &DistinctType) int {
+			return a.name.entity_name.compare(b.name.entity_name)
+		})
 		mut sequences := catalog.sequences(schema.name)!
 		sequences.sort_with_compare(fn (a &Sequence, b &Sequence) int {
 			return a.name.entity_name.compare(b.name.entity_name)
@@ -338,14 +345,15 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		})
 		functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema.name)
 		objects << DumpSchema{
-			schema:     schema
-			collations: collations
-			domains:    domains
-			sequences:  sequences
-			tables:     tables
-			indexes:    indexes
-			views:      views
-			functions:  functions
+			schema:         schema
+			collations:     collations
+			domains:        domains
+			distinct_types: distinct_types
+			sequences:      sequences
+			tables:         tables
+			indexes:        indexes
+			views:          views
+			functions:      functions
 		}
 	}
 
@@ -427,6 +435,15 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 				write_line(mut w, '${Domain{
 					...domain
 					name: options.output_name(domain.name)
+				}}\n')!
+			}
+		}
+
+		for typ in object.distinct_types.filter(selection.selected(schema.name, it.name.entity_name)) {
+			if !options.data_only {
+				write_line(mut w, '${DistinctType{
+					...typ
+					name: options.output_name(typ.name)
 				}}\n')!
 			}
 		}

@@ -34,7 +34,8 @@ const header_magic = 'vsql\r\n\x1a\n'.bytes()
 //   schema_character_set_file_format_version).
 // - Version 13 added SQL functions (see sql_function_file_format_version).
 // - Version 14 added domains (see domains_file_format_version).
-const file_format_version = u16(14)
+// - Version 15 added distinct types (see distinct_types_file_format_version).
+const file_format_version = u16(15)
 
 // oldest_file_format_version is the oldest version of the file format that
 // vsql can open. A new file starts with this version (see new_header).

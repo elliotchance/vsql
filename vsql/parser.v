@@ -32,6 +32,10 @@ struct Parser {
 	// type can be a domain (see data_type). It is empty when the parser does
 	// not know the catalog, such as when it reads a definition from the file.
 	domains []Domain
+	// distinct_types are the distinct types of the catalog (see DistinctType),
+	// so that a data type can be a distinct type (see data_type). It is empty
+	// when the parser does not know the catalog.
+	distinct_types []DistinctType
 	// current_schema and current_catalog are the schema and catalog of a name
 	// that does not have them, like the CONNECTION current_schema.
 	current_schema  string
@@ -376,6 +380,18 @@ fn (p &Parser) domain(name Identifier) ?Domain {
 	return none
 }
 
+// distinct_type returns the distinct type with the name, if the parser knows
+// the distinct types of the catalog (see Parser.distinct_types).
+fn (p &Parser) distinct_type(name Identifier) ?DistinctType {
+	for typ in p.distinct_types {
+		if typ.name.storage_id() == name.storage_id() {
+			return typ
+		}
+	}
+
+	return none
+}
+
 // non_reserved_words is true for the token of each <non-reserved word>, by its
 // position in token_labels.
 const non_reserved_words = new_non_reserved_words()
@@ -517,6 +533,9 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_domain {
 			return Stmt(p.domain_definition()!)
 		}
+		token_type {
+			return Stmt(p.user_defined_type_definition()!)
+		}
 		token_index, token_unique {
 			return p.create_index_statement()!
 		}
@@ -570,6 +589,9 @@ fn (mut p Parser) drop_statement() !Stmt {
 		}
 		token_domain {
 			return p.drop_domain_statement()!
+		}
+		token_type {
+			return p.drop_user_defined_type_statement()!
 		}
 		token_index {
 			return p.drop_index_statement()!

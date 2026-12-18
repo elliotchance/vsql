@@ -140,6 +140,11 @@ fn exact_numeric_range(t Type) (i64, i64) {
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, General Rules, 4
 // ISO/IEC 9075-2:2023, 9.36, Creation of a sequence generator, Syntax Rules, 7 and 8
 fn new_identity_sequence(column Column, options []SequenceGeneratorOption) !Sequence {
+	// A distinct type is not an exact numeric type, although its source type
+	// can be one (S011).
+	if column.typ.is_distinct() {
+		return sqlstate_42601('identity column ${column.name.sub_entity_name} must be a predefined exact numeric type, not ${column.typ}')
+	}
 	if column.typ.typ !in [.is_smallint, .is_integer, .is_bigint, .is_decimal, .is_numeric]
 		|| column.typ.scale != 0 {
 		return sqlstate_42601('identity column ${column.name.sub_entity_name} must be an exact numeric with a scale of 0, not ${column.typ}')

@@ -21,8 +21,9 @@ Any type can be the type of a column (see :doc:`create-table`) or the target of
 a ``CAST``. Any column can be ``NULL`` unless it is declared ``NOT NULL``.
 
 You can also define your own type with ``CREATE DOMAIN``, which is a named
-predefined type with optional constraints (see :doc:`domains`). A domain is a
-type wherever a data type is used.
+predefined type with optional constraints (see :doc:`domains`), or with ``CREATE
+TYPE``, which is a distinct type (see :doc:`distinct-types`). They are a type
+wherever a data type is used.
 
 Predefined Types
 ----------------
@@ -174,7 +175,8 @@ clause, which can name ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
 ``SQL_IDENTIFIER`` (see :doc:`text`).
 
 ``ARRAY``, ``MULTISET``, ``ROW``, reference types and user-defined types (other
-than domains, see :doc:`domains`) are not supported.
+than domains and distinct types, see :doc:`domains` and :doc:`distinct-types`)
+are not supported.
 
 Example
 -------

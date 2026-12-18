@@ -60,6 +60,13 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		}
 	}
 
+	mut distinct_types := []DistinctType{}
+	for typ in catalog.storage.all_distinct_types() {
+		if typ.name.schema_name == schema_name {
+			distinct_types << typ
+		}
+	}
+
 	mut views := []View{}
 	for _, view in catalog.storage.all_views()! {
 		if view.name.schema_name == schema_name {
@@ -81,7 +88,7 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	if stmt.behavior == 'RESTRICT' && (table_names.len > 0 || sequences.len > 0
 		|| domains.len > 0 || views.len > 0 || collations.len > 0 || character_sets.len > 0
-		|| translations.len > 0 || functions.len > 0) {
+		|| translations.len > 0 || functions.len > 0 || distinct_types.len > 0) {
 		return sqlstate_2bp01(schema_name)
 	}
 
@@ -156,6 +163,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	for domain in domains {
 		drop_domain(mut catalog, domain.name, stmt.behavior)!
+	}
+
+	for typ in distinct_types {
+		drop_distinct_type(mut conn, mut catalog, typ.name, stmt.behavior)!
 	}
 
 	catalog.storage.delete_schema(schema_name, catalog.storage.schemas[schema_name].tid)!

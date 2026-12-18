@@ -179,7 +179,7 @@ all of this space. The remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-vsql reads and writes version 13 of the file format. All versions of vsql can
+vsql reads and writes version 15 of the file format. All versions of vsql can
 open a file that an older version created. Most features do not change the
 file format. The *Read Version* and *Write Version* in the `Header`_ work the
 same as the read and write versions of SQLite:
@@ -298,6 +298,11 @@ decreases the two versions, also if the file does not use the feature now.
     - Domains. The first ``CREATE DOMAIN`` raises the *Read Version* and the
       *Write Version* to 14. An older version cannot read a table that uses a
       domain as the type of a column.
+
+  * - 15
+    - Distinct types. The first ``CREATE TYPE`` raises the *Read Version* and
+      the *Write Version* to 15, because an older version can't read a table
+      that uses a distinct type as the type of a column.
 
 A `Free Page`_ does not need a newer version:
 
@@ -605,6 +610,9 @@ objects (see `Compatibility`_):
 
   * - ``L``
     - `Large Value Object`_
+
+  * - ``M``
+    - `Distinct Type Object`_
 
   * - ``N``
     - `Index Object`_
@@ -1399,6 +1407,19 @@ result. It has ``RETURNS NULL ON NULL INPUT`` (after ``CONTAINS SQL``) when the
 function has it. vsql keeps the ``RETURN`` as it was written, the same as the
 query of a `View Object`_. Thus, vsql finds its names again each time that it
 reads the function, in the schema of the function.
+
+Distinct Type Object
+--------------------
+
+A Distinct Type Object (has the ``M`` prefix, followed by the name of the type)
+contains a distinct type (see :doc:`distinct-types`), as a ``CREATE TYPE``
+statement:
+
+.. code-block:: sql
+
+  CREATE TYPE "PUBLIC"."EUROS" AS NUMERIC(10, 2)
+
+The source type is a predefined type, with its size or precision.
 
 Index Object
 ------------

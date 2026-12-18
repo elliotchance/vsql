@@ -622,8 +622,8 @@ fn row_key_prefix(table_id u64) []u8 {
 	return key.bytes()
 }
 
-fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string, domains []Domain) !Table {
-	stmt := parse_definition_with_domains(data, domains, '', catalog_name)!
+fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string, domains []Domain, distinct_types []DistinctType) !Table {
+	stmt := parse_definition_with_types(data, domains, distinct_types, '', catalog_name)!
 	if stmt is TableDefinition {
 		mut table := stmt.table(Identifier{
 			catalog_name: catalog_name

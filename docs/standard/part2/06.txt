@@ -565,10 +565,10 @@
 6.13/SR/9                implemented  vsql/interval.v,vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast_interval.sql
 6.13/SR/10               impl-defined vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql there are no character sets other than UTF8
 6.13/SR/11               implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_10_7_collate_clause.sql
-6.13/SR/12               n/a          - - user-defined types (S023)
-6.13/SR/12.a             n/a          - - user-defined types (S023)
-6.13/SR/12.b             n/a          - - user-defined types (S023)
-6.13/SR/12.c             n/a          - - user-defined types (S023)
+6.13/SR/12               partial      vsql/std_2_6_13_cast_specification.v tests/std_2_11_51_distinct_type.sql only a distinct type, and there is no supertype (S023)
+6.13/SR/12.a             implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_11_51_distinct_type.sql
+6.13/SR/12.b             partial      vsql/std_2_6_13_cast_specification.v tests/std_2_11_51_distinct_type.sql the casts of a distinct type are built in, with no user-defined cast descriptor
+6.13/SR/12.c             implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_11_51_distinct_type.sql
 6.13/SR/13               n/a          - - reference types (S041)
 6.13/SR/13.a             n/a          - - reference types (S041)
 6.13/SR/13.b             n/a          - - reference types (S041)
@@ -597,14 +597,14 @@
 6.13/GR/2.a              implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast_null.sql
 6.13/GR/2.b              n/a          - - collection types (S091, S271)
 6.13/GR/2.c              implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
-6.13/GR/3                n/a          - - user-defined types (S023)
-6.13/GR/3.a              n/a          - - user-defined types (S023)
+6.13/GR/3                partial      vsql/std_2_6_13_cast_specification.v tests/std_2_11_51_distinct_type.sql the casts are built in, not SQL-invoked routines, and there is no supertype (S023)
+6.13/GR/3.a              n/a          - - structured types (S023)
 6.13/GR/3.b              container    - -
-6.13/GR/3.b.i            n/a          - - user-defined types (S023)
-6.13/GR/3.b.ii           n/a          - - user-defined types (S023)
+6.13/GR/3.b.i            partial      vsql/std_2_6_13_cast_specification.v tests/std_2_11_51_distinct_type.sql the cast is built in, not an SQL-invoked routine
+6.13/GR/3.b.ii           partial      vsql/std_2_6_13_cast_specification.v tests/std_2_11_51_distinct_type.sql the cast is built in, not an SQL-invoked routine
 6.13/GR/3.b.iii          container    - -
-6.13/GR/3.b.iii.1        n/a          - - user-defined types (S023)
-6.13/GR/3.b.iii.2        n/a          - - user-defined types (S023)
+6.13/GR/3.b.iii.1        implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_11_51_distinct_type.sql
+6.13/GR/3.b.iii.2        implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_11_51_distinct_type.sql
 6.13/GR/4                n/a          - - reference types (S041)
 6.13/GR/4.a              n/a          - - reference types (S041)
 6.13/GR/4.a.i            n/a          - - reference types (S041)

@@ -143,6 +143,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`COALESCE <functions-conditional:COALESCE>`
      - First value that isn't ``NULL``
      - Conditional
+   * - :ref:`COMPRESS <functions-compression:COMPRESS>`
+     - Compress a binary string with gzip
+     - Compression
    * - :ref:`CONCAT <functions-string:CONCAT>`
      - Join strings, skipping ``NULL``
      - String
@@ -194,6 +197,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`DATE_TRUNC <functions-date-and-time:DATE_TRUNC>`
      - Round a datetime down to the start of a unit
      - Date and Time
+   * - :ref:`DECOMPRESS <functions-compression:DECOMPRESS>`
+     - Decompress a gzip binary string
+     - Compression
    * - :ref:`DEGREES <functions-trigonometric:DEGREES>`
      - Radians to degrees
      - Trigonometric

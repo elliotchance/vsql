@@ -1,11 +1,16 @@
 module vsql
 
+import compress.gzip
 import encoding.base64
 
 // The functions that convert between a binary string and its hexadecimal
 // digits (V406-01 and V406-02) or base64 (V406-03 and V406-04). The SQL
 // standard has only binary string literals (X'CAFE'), and does not permit a
 // CAST between a binary string and a character string.
+//
+// COMPRESS and DECOMPRESS (V406-05 and V406-06) compress a binary string with
+// gzip (RFC 1952), and decompress it. The result has the same type as the
+// argument: a BINARY VARYING or a BINARY LARGE OBJECT.
 //
 // A BINARY argument is a BINARY VARYING (see find_function). The functions
 // convert a BINARY LARGE OBJECT to a CHARACTER LARGE OBJECT, and back. A
@@ -54,6 +59,27 @@ fn register_binary_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'BASE64_TO_BINARY', [clob], false, fn (_ FunctionContext, args []Value) !Value {
 		return new_binary_string_value(.is_blob, base64_octets(args[0].string_value())!)
 	}, blob, false, true, [vsql_base64_to_binary], [], false})!
+
+	conn.register_func(Func{'COMPRESS', [varbinary], false, fn [longest_varbinary] (_ FunctionContext, args []Value) !Value {
+		return new_binary_string_value(.is_varbinary, gzip_octets(args[0].string_value(),
+			longest_varbinary)!)
+	}, longest_varbinary, false, true, [vsql_compress], [], false})!
+	conn.register_func(Func{'COMPRESS', [blob], false, fn (_ FunctionContext, args []Value) !Value {
+		return new_binary_string_value(.is_blob, gzip_octets(args[0].string_value(), Type{
+			typ:  .is_blob
+			size: max_large_object_length
+		})!)
+	}, blob, false, true, [vsql_compress], [], false})!
+	conn.register_func(Func{'DECOMPRESS', [varbinary], false, fn [longest_varbinary] (_ FunctionContext, args []Value) !Value {
+		return new_binary_string_value(.is_varbinary, gunzip_octets(args[0].string_value(),
+			longest_varbinary)!)
+	}, longest_varbinary, false, true, [vsql_decompress], [], false})!
+	conn.register_func(Func{'DECOMPRESS', [blob], false, fn (_ FunctionContext, args []Value) !Value {
+		return new_binary_string_value(.is_blob, gunzip_octets(args[0].string_value(), Type{
+			typ:  .is_blob
+			size: max_large_object_length
+		})!)
+	}, blob, false, true, [vsql_decompress], [], false})!
 }
 
 // hex_digits is two upper case hexadecimal digits for each octet, in the same
@@ -139,11 +165,64 @@ fn base64_sextet(c u8) !u8 {
 	}
 }
 
+// gzip_octets compresses octets with gzip. The result is only a little longer
+// than the octets when they do not compress.
+fn gzip_octets(octets string, to Type) !string {
+	return fit_octets(gzip.compress(octets.bytes())!, to)
+}
+
+// gunzip_octets decompresses gzip, with one or more members. Octets that are
+// not gzip are a 22023 error. gunzip_octets stops as soon as the result is too
+// long for to. Thus a short argument with a very long result cannot use all of
+// the memory first.
+fn gunzip_octets(octets string, to Type) !string {
+	mut out := GunzipOutput{
+		limit: to.size
+	}
+	gzip.decompress_with_callback(octets.bytes(), gunzip_chunk, &out) or {
+		return sqlstate_22023('DECOMPRESS of octets that are not gzip')
+	}
+
+	return fit_octets(out.octets, to)
+}
+
+// GunzipOutput is the result of gunzip_octets, which gunzip_chunk adds to.
+struct GunzipOutput {
+	limit int
+mut:
+	octets []u8
+}
+
+// gunzip_chunk adds a chunk of decompressed octets to a GunzipOutput. When the
+// result is longer than the limit, it returns 0 to stop the decompression.
+// Otherwise it returns the length of the chunk.
+fn gunzip_chunk(chunk []u8, userdata voidptr) int {
+	mut out := unsafe { &GunzipOutput(userdata) }
+	out.octets << chunk
+	if out.octets.len > out.limit {
+		return 0
+	}
+
+	return chunk.len
+}
+
+// fit_octets is the octets as a string, if there are no more of them than the
+// size of to. Otherwise it is a 22001 error.
+fn fit_octets(octets []u8, to Type) !string {
+	if octets.len > to.size {
+		return sqlstate_22001(to)
+	}
+
+	return octets.bytestr()
+}
+
 // binary_arg_names are the names of the parameters of the functions in this
 // file (see builtin_arg_names).
 const binary_arg_names = {
 	'BASE64_TO_BINARY': ['STRING']
 	'BINARY_TO_BASE64': ['OCTETS']
 	'BINARY_TO_HEX':    ['OCTETS']
+	'COMPRESS':         ['OCTETS']
+	'DECOMPRESS':       ['OCTETS']
 	'HEX_TO_BINARY':    ['STRING']
 }

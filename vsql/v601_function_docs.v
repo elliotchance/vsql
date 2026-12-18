@@ -498,6 +498,26 @@ The values are checked in order, and the values after the first one that is not
   CASE WHEN x IS NOT NULL THEN x ELSE y END"
 	},
 	FunctionDoc{
+		name:              'COMPRESS'
+		category:          'Compression'
+		short_description: 'Compress a binary string with gzip'
+		long_description:  "Compresses a binary string (see :doc:`binary`) with gzip (RFC 1952), so it
+can be decompressed by ``DECOMPRESS`` or by other programs, such as ``gzip``.
+The result is a ``BINARY VARYING``, or a ``BINARY LARGE OBJECT`` for a
+``BINARY LARGE OBJECT``. A ``BINARY(n)`` includes its padding ``X'00'``
+octets.
+
+Octets that don't compress (such as random octets) make a result that is a
+little longer than the argument. A ``BINARY VARYING`` result that's longer than
+10485760 octets (the longest ``BINARY VARYING``) is a ``22001`` error.
+
+The compressed octets can be different in another version of vsql, but
+``DECOMPRESS`` always returns the same octets.
+
+``COMPRESS`` is a vsql extension flagged by ``V406-05`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'CONCAT'
 		category:          'String'
 		short_description: 'Join strings, skipping ``NULL``'
@@ -730,6 +750,25 @@ source doesn't have (such as ``'hour'`` of a ``DATE``) is a ``42804`` error, and
 a field that isn't one of these is a ``42601`` error. A field smaller than the
 precision of the source returns it unchanged. A NULL source is NULL, and a NULL
 field is an error."
+	},
+	FunctionDoc{
+		name:              'DECOMPRESS'
+		category:          'Compression'
+		short_description: 'Decompress a gzip binary string'
+		long_description:  "Decompresses a binary string that is gzip (RFC 1952), such as the result of
+``COMPRESS`` or a file that ``gzip`` made. ``DECOMPRESS(COMPRESS(x))`` is
+always ``x``. Octets that aren't gzip (including gzip that is cut short, or
+that has a wrong CRC) are a ``22023`` error. gzip with more than one member
+(such as two gzip files after each other) decompresses to all of their octets.
+
+The result is a ``BINARY VARYING``, or a ``BINARY LARGE OBJECT`` for a
+``BINARY LARGE OBJECT``. A ``BINARY VARYING`` result that's longer than
+10485760 octets (the longest ``BINARY VARYING``) is a ``22001`` error. It's
+an error as soon as the result is too long, so a short argument can't use a lot
+of memory first.
+
+``DECOMPRESS`` is a vsql extension flagged by ``V406-06`` (see
+:doc:`sql-flagging`)."
 	},
 	FunctionDoc{
 		name:              'DEGREES'

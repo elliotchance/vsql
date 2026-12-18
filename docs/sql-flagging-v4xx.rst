@@ -293,7 +293,8 @@ the language is flagged.
      - ``ARG_MAX``.
 
    * - ``V406``
-     - Binary string functions (see :doc:`functions-encoding`).
+     - Binary string functions (see :doc:`functions-encoding` and
+       :doc:`functions-compression`).
 
    * - ``V406-01``
      - ``BINARY_TO_HEX``.
@@ -306,6 +307,12 @@ the language is flagged.
 
    * - ``V406-04``
      - ``BASE64_TO_BINARY``.
+
+   * - ``V406-05``
+     - ``COMPRESS``.
+
+   * - ``V406-06``
+     - ``DECOMPRESS``.
 
    * - ``V407``
      - UUID functions (see :doc:`functions-uuid`).
@@ -1272,7 +1279,8 @@ V406: Binary String Functions
 -----------------------------
 
 The functions that change a binary string to text and back (see
-:doc:`functions-encoding`).
+:doc:`functions-encoding`), and compress it and back (see
+:doc:`functions-compression`).
 
 **Conformance Rules**
 
@@ -1305,6 +1313,20 @@ The functions that change a binary string to text and back (see
    .. code-block:: sql
 
       VALUES BASE64_TO_BINARY('yv4=');
+
+5. Without Feature V406-05, "``COMPRESS``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``COMPRESS``.
+
+   .. code-block:: sql
+
+      VALUES COMPRESS(X'CAFE');
+
+6. Without Feature V406-06, "``DECOMPRESS``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``DECOMPRESS``.
+
+   .. code-block:: sql
+
+      VALUES DECOMPRESS(X'1F8B0800000000000003CB48CDC9C9070086A6103605000000');
 
 V407: UUID Functions
 --------------------

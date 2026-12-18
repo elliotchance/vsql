@@ -11,6 +11,12 @@ import time
 // the same). The casts of a catalog are stored in the file, after the
 // sequences (see Storage.user_defined_casts).
 
+// casts_file_format_version is the Write Version of a file with a cast. An
+// older version of vsql ignores the cast. It would keep a table whose CHECK
+// uses the cast with the built-in CAST (see "Compatibility" in the "File
+// Format" docs).
+const casts_file_format_version = u16(11)
+
 // CastOption is the <cast option> of a <user-defined cast definition>, which
 // is how vsql can use the cast.
 enum CastOption {

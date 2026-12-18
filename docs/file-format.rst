@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 10. Every version
+The version of the file format that vsql reads and writes is 11. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -254,6 +254,12 @@ the feature is no longer used.
       character sets. The first table or view that uses one (in a column
       type, a ``CHECK``, a ``DEFAULT`` or a query) also raises the *Read
       Version* to 10, because an older version can't parse its definition.
+
+  * - 11
+    - User-defined casts (see `Cast Object`_). The first ``CREATE CAST``
+      raises the *Write Version* to 11, because an older version would
+      ignore the cast, and would keep a table whose ``CHECK`` uses it with
+      the built-in ``CAST``.
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it

@@ -79,7 +79,8 @@ fn (e CharacterLikePredicate) compile(mut c Compiler) !BoundExpr {
 	c.flag_lob_pattern(compiled_l, compiled_right)
 
 	// A case-insensitive collation matches the characters like ILIKE.
-	collation := comparison_collation(compiled_l.typ.collation, compiled_right.typ.collation)!
+	collation := session_compare_collation(comparison_collation(compiled_l.typ.collation,
+		compiled_right.typ.collation)!, c.conn.session_collation)
 	insensitive := e.insensitive || collation & collation_case_insensitive != 0
 
 	return bound_expr(e.like_op(''), new_type('BOOLEAN', 0, 0), like_args(compiled_l,

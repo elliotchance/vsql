@@ -943,8 +943,14 @@ Optional Features
    * - ❌ **F692**
      - **Enhanced collation support**
 
-   * - ❌ **F693**
+   * - ⭕ **F693**
      - **SQL-session and client module collations**
+
+       ``SET COLLATION``, ``SET NO COLLATION`` (see :doc:`set-collation`) and
+       ``COLLATION FOR``. These are not done yet: the ``COLLATION`` of a
+       module (see :doc:`sql-client-modules`), and the collation of the
+       connection is also used by a ``CHECK`` constraint, a view and a
+       generated column.
 
    * - ❌ **F695**
      - **Translation support**

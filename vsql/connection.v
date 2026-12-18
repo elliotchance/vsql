@@ -96,6 +96,9 @@ mut:
 	// first value is the catalog of the first database that the connection
 	// opens.
 	current_catalog string
+	// session_collation is the SQL-session collation (see SET COLLATION), or 0
+	// if there is none.
+	session_collation Collation
 	// row_sequence_values are the values that NEXT VALUE FOR returned for the
 	// row that vsql calculates now. All of the NEXT VALUE FOR expressions of
 	// the same sequence must return the same value in a row. See begin_row().

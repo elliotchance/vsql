@@ -3407,6 +3407,19 @@ each SQLSTATE means is explained in :doc:`sqlstate`.
 
    See :ref:`2E000 <sqlstate:\`\`2E000\`\` invalid connection name>` for when it's raised.
 
+.. vtype:: pub struct SQLState2H000
+
+   .. code-block:: v
+
+      pub struct SQLState2H000 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState2H000` is SQLSTATE 2H000, invalid collation name: the value of a SET
+   COLLATION is not the name of a collation.
+
+   See :ref:`2H000 <sqlstate:\`\`2H000\`\` invalid collation name>` for when it's raised.
+
 .. vtype:: pub struct SQLState34000
 
    .. code-block:: v

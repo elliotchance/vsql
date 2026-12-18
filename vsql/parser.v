@@ -429,6 +429,9 @@ fn (mut p Parser) set_statement() !Stmt {
 		token_names {
 			return p.set_names_statement()!
 		}
+		token_collation, token_no {
+			return p.set_session_collation_statement()!
+		}
 		else {
 			// COSTS is not a key word.
 			if p.pos + 1 < p.tokens.len && p.tokens[p.pos + 1].is_word(p.text, 'COSTS') {

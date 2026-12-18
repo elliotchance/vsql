@@ -39,6 +39,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| SavepointStatement
 	| ReleaseSavepointStatement
 	| SetNamesStatement
+	| SetSessionCollationStatement
 	| SetCostsStatement
 	| SetOptimizationsStatement
 	| SetLocalTimeZoneStatement
@@ -320,6 +321,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		SavepointStatement { 'SAVEPOINT', 63 }
 		ReleaseSavepointStatement { 'RELEASE SAVEPOINT', 57 }
 		SetNamesStatement { 'SET NAMES', 72 }
+		SetSessionCollationStatement { 'SET COLLATION', 136 }
 		SetCostsStatement { 'SET COSTS', -9 }
 		SetOptimizationsStatement { 'SET OPTIMIZATIONS', -8 }
 		SetLocalTimeZoneStatement { 'SET TIME ZONE', 71 }
@@ -858,6 +860,13 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		SetNamesStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		SetSessionCollationStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

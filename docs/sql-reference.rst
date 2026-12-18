@@ -44,6 +44,7 @@ The statements that are only used in an SQL-client module, such as
    savepoint.rst
    select.rst
    set-catalog.rst
+   set-collation.rst
    set-connection.rst
    set-constraints.rst
    set-costs.rst

@@ -348,7 +348,7 @@ fn compare(conn &Connection, xv Value, yv Value) !CompareResult {
 
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3
 	if xv.typ.typ.is_string() && yv.typ.typ.is_string() {
-		return compare_strings(xv, yv)
+		return compare_strings(xv, yv, conn.session_collation)
 	}
 
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 4 and 5
@@ -506,15 +506,16 @@ fn compare_numbers(xv Value, yv Value) !CompareResult {
 }
 
 // compare_strings compares two character strings with their collation (see
-// runtime_collation).
+// runtime_collation), or the SQL-session collation (see
+// session_compare_collation).
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3
 // ISO/IEC 9075-2:2023, 9.11, Equality operations, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 4
-fn compare_strings(xv Value, yv Value) CompareResult {
-	return compare_collated(xv.string_value(), yv.string_value(), runtime_collation(xv.typ.collation,
-		yv.typ.collation))
+fn compare_strings(xv Value, yv Value, session Collation) CompareResult {
+	return compare_collated(xv.string_value(), yv.string_value(), session_compare_collation(runtime_collation(xv.typ.collation,
+		yv.typ.collation), session))
 }
 
 // compare_binary_strings compares two binary strings octet by octet. When one

@@ -127,6 +127,44 @@ converts it back.
   - SQL Server: ``CONVERT(VARCHAR(MAX), value, 2)``.
   - Oracle: ``RAWTOHEX``.
 
+BINARY_TO_TEXT
+^^^^^^^^^^^^^^
+
+.. code-block:: sql
+
+   BINARY_TO_TEXT(octets BINARY VARYING) CHARACTER VARYING
+   BINARY_TO_TEXT(octets BINARY LARGE OBJECT) CHARACTER LARGE OBJECT
+
+Converts a binary string (see :doc:`binary`) of UTF-8 octets to text. Octets
+that aren't UTF-8 are a ``22021`` error. A ``BINARY(n)`` includes its padding
+``X'00'`` octets. It's the opposite of ``TEXT_TO_BINARY``, so it can read the
+text back from a function of binary strings, such as ``DECOMPRESS``.
+
+``BINARY_TO_TEXT`` is a vsql extension flagged by ``V406-08`` (see
+:doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES BINARY_TO_TEXT(X'68C3A9');
+  -- COL1: hé
+
+  VALUES BINARY_TO_TEXT(X'FF');
+  -- error 22021: character not in repertoire: BINARY_TO_TEXT of octets that are not UTF-8
+
+**Compatibility**
+
+- **SQL standard:** not standard. There's no ``CAST`` between a binary string
+  and a character string.
+- **Other databases:**
+
+  - PostgreSQL: ``CONVERT_FROM(value, 'UTF8')``.
+  - MySQL: ``CAST(value AS CHAR)``, in the character set of the connection.
+  - SQLite: ``CAST(value AS TEXT)``.
+  - SQL Server: ``CAST(value AS VARCHAR(MAX))``, in the code page of the
+    collation (UTF-8 for a ``_UTF8`` collation).
+
 CHR
 ^^^
 
@@ -205,6 +243,45 @@ an odd number of digits or spaces, is a ``22018`` error. It's the opposite of
   - PostgreSQL: ``DECODE(value, 'hex')``.
   - SQL Server: ``CONVERT(VARBINARY(MAX), value, 2)``.
   - Oracle: ``HEXTORAW``.
+
+TEXT_TO_BINARY
+^^^^^^^^^^^^^^
+
+.. code-block:: sql
+
+   TEXT_TO_BINARY(string CHARACTER VARYING) BINARY VARYING
+   TEXT_TO_BINARY(string CHARACTER LARGE OBJECT) BINARY LARGE OBJECT
+
+Converts text to its UTF-8 octets, as a binary string (see :doc:`binary`).
+Thus text can be passed to a function of binary strings, such as ``COMPRESS``
+or ``BINARY_TO_BASE64``. A ``CHARACTER(n)`` includes its padding spaces. A
+result that's longer than 10485760 octets (the longest ``BINARY VARYING``) is a
+``22001`` error. ``BINARY_TO_TEXT`` converts it back.
+
+``TEXT_TO_BINARY`` is a vsql extension flagged by ``V406-07`` (see
+:doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES TEXT_TO_BINARY('hé');
+  -- COL1: 68C3A9
+
+  VALUES BINARY_TO_BASE64(TEXT_TO_BINARY('hello'));
+  -- COL1: aGVsbG8=
+
+**Compatibility**
+
+- **SQL standard:** not standard. There's no ``CAST`` between a binary string
+  and a character string.
+- **Other databases:**
+
+  - PostgreSQL: ``CONVERT_TO(value, 'UTF8')``.
+  - MySQL: ``CAST(value AS BINARY)``, in the character set of the value.
+  - SQLite: ``CAST(value AS BLOB)``.
+  - SQL Server: ``CAST(value AS VARBINARY(MAX))``, in the code page of the
+    collation (UTF-8 for a ``_UTF8`` collation).
 
 UNICODE
 ^^^^^^^

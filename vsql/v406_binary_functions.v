@@ -2,11 +2,14 @@ module vsql
 
 import compress.gzip
 import encoding.base64
+import encoding.utf8
 
 // The functions that convert between a binary string and its hexadecimal
 // digits (V406-01 and V406-02) or base64 (V406-03 and V406-04). The SQL
 // standard has only binary string literals (X'CAFE'), and does not permit a
-// CAST between a binary string and a character string.
+// CAST between a binary string and a character string. TEXT_TO_BINARY and
+// BINARY_TO_TEXT (V406-07 and V406-08) convert between text and its UTF-8
+// octets.
 //
 // COMPRESS and DECOMPRESS (V406-05 and V406-06) compress a binary string with
 // gzip (RFC 1952), and decompress it. The result has the same type as the
@@ -41,6 +44,24 @@ fn register_binary_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'HEX_TO_BINARY', [clob], false, fn (_ FunctionContext, args []Value) !Value {
 		return new_binary_string_value(.is_blob, unhex_digits(args[0].string_value())!)
 	}, blob, false, true, [vsql_hex_to_binary], [], false})!
+
+	conn.register_func(Func{'TEXT_TO_BINARY', [varchar], false, fn [longest_varbinary] (_ FunctionContext, args []Value) !Value {
+		octets := args[0].string_value()
+		if octets.len > max_binary_length {
+			return sqlstate_22001(longest_varbinary)
+		}
+
+		return new_binary_string_value(.is_varbinary, octets)
+	}, longest_varbinary, false, true, [vsql_text_to_binary], [], false})!
+	conn.register_func(Func{'TEXT_TO_BINARY', [clob], false, fn (_ FunctionContext, args []Value) !Value {
+		return new_binary_string_value(.is_blob, args[0].string_value())
+	}, blob, false, true, [vsql_text_to_binary], [], false})!
+	conn.register_func(Func{'BINARY_TO_TEXT', [varbinary], false, fn (_ FunctionContext, args []Value) !Value {
+		return new_varchar_value(utf8_text(args[0].string_value())!)
+	}, varchar, false, true, [vsql_binary_to_text], [], false})!
+	conn.register_func(Func{'BINARY_TO_TEXT', [blob], false, fn (_ FunctionContext, args []Value) !Value {
+		return new_clob_value(utf8_text(args[0].string_value())!)
+	}, clob, false, true, [vsql_binary_to_text], [], false})!
 
 	conn.register_func(Func{'BINARY_TO_BASE64', [varbinary], false, fn (_ FunctionContext, args []Value) !Value {
 		text := base64.encode(args[0].string_value().bytes())
@@ -80,6 +101,17 @@ fn register_binary_funcs(mut conn Connection) ! {
 			size: max_large_object_length
 		})!)
 	}, blob, false, true, [vsql_decompress], [], false})!
+}
+
+// utf8_text is the text of octets that are UTF-8. Other octets are a 22021
+// error. The text has no more characters than octets, so it is never too long
+// for a CHARACTER VARYING.
+fn utf8_text(octets string) !string {
+	if !utf8.validate_str(octets) {
+		return sqlstate_22021('BINARY_TO_TEXT of octets that are not UTF-8')
+	}
+
+	return octets
 }
 
 // hex_digits is two upper case hexadecimal digits for each octet, in the same
@@ -222,7 +254,9 @@ const binary_arg_names = {
 	'BASE64_TO_BINARY': ['STRING']
 	'BINARY_TO_BASE64': ['OCTETS']
 	'BINARY_TO_HEX':    ['OCTETS']
+	'BINARY_TO_TEXT':   ['OCTETS']
 	'COMPRESS':         ['OCTETS']
 	'DECOMPRESS':       ['OCTETS']
 	'HEX_TO_BINARY':    ['STRING']
+	'TEXT_TO_BINARY':   ['STRING']
 }

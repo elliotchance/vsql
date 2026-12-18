@@ -266,6 +266,18 @@ binary string of any other length is a ``22018`` error. It's the opposite of
 :doc:`sql-flagging`)."
 	},
 	FunctionDoc{
+		name:              'BINARY_TO_TEXT'
+		category:          'Encoding'
+		short_description: 'Convert UTF-8 octets to text'
+		long_description:  "Converts a binary string (see :doc:`binary`) of UTF-8 octets to text. Octets
+that aren't UTF-8 are a ``22021`` error. A ``BINARY(n)`` includes its padding
+``X'00'`` octets. It's the opposite of ``TEXT_TO_BINARY``, so it can read the
+text back from a function of binary strings, such as ``DECOMPRESS``.
+
+``BINARY_TO_TEXT`` is a vsql extension flagged by ``V406-08`` (see
+:doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'BINARY_TO_UUID'
 		category:          'UUID'
 		short_description: 'Convert 16 octets to a UUID string'
@@ -3033,6 +3045,19 @@ A value that isn't a number or an interval (such as a ``VARCHAR``) is a
 		category:          'Trigonometric'
 		short_description: 'Hyperbolic tangent'
 		long_description:  'Hyperbolic tangent. The result is between -1 and 1.'
+	},
+	FunctionDoc{
+		name:              'TEXT_TO_BINARY'
+		category:          'Encoding'
+		short_description: 'Convert text to its UTF-8 octets'
+		long_description:  "Converts text to its UTF-8 octets, as a binary string (see :doc:`binary`).
+Thus text can be passed to a function of binary strings, such as ``COMPRESS``
+or ``BINARY_TO_BASE64``. A ``CHARACTER(n)`` includes its padding spaces. A
+result that's longer than 10485760 octets (the longest ``BINARY VARYING``) is a
+``22001`` error. ``BINARY_TO_TEXT`` converts it back.
+
+``TEXT_TO_BINARY`` is a vsql extension flagged by ``V406-07`` (see
+:doc:`sql-flagging`)."
 	},
 	FunctionDoc{
 		name:              'TO_TIMESTAMP'

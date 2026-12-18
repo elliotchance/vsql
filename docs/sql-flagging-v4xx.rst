@@ -314,6 +314,12 @@ the language is flagged.
    * - ``V406-06``
      - ``DECOMPRESS``.
 
+   * - ``V406-07``
+     - ``TEXT_TO_BINARY``.
+
+   * - ``V406-08``
+     - ``BINARY_TO_TEXT``.
+
    * - ``V407``
      - UUID functions (see :doc:`functions-uuid`).
 
@@ -1327,6 +1333,20 @@ The functions that change a binary string to text and back (see
    .. code-block:: sql
 
       VALUES DECOMPRESS(X'1F8B0800000000000003CB48CDC9C9070086A6103605000000');
+
+7. Without Feature V406-07, "``TEXT_TO_BINARY``", conforming SQL language
+   shall not contain a ``<routine invocation>`` of ``TEXT_TO_BINARY``.
+
+   .. code-block:: sql
+
+      VALUES TEXT_TO_BINARY('hello');
+
+8. Without Feature V406-08, "``BINARY_TO_TEXT``", conforming SQL language
+   shall not contain a ``<routine invocation>`` of ``BINARY_TO_TEXT``.
+
+   .. code-block:: sql
+
+      VALUES BINARY_TO_TEXT(X'68656C6C6F');
 
 V407: UUID Functions
 --------------------

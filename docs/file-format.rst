@@ -294,6 +294,11 @@ decreases the two versions, also if the file does not use the feature now.
       function uses. The *Read Version* does not change, because older
       versions ignore the new objects.
 
+  * - 14
+    - Domains. The first ``CREATE DOMAIN`` raises the *Read Version* and the
+      *Write Version* to 14, because an older version can't read a table that
+      uses a domain as the type of a column.
+
 A `Free Page`_ does not need a newer version:
 
 - An older version of vsql never gets to a free page from the B-tree.

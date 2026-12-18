@@ -21,6 +21,8 @@ type Stmt = AlterSequenceGeneratorStatement
 	| DisconnectStatement
 	| DropCharacterSetStatement
 	| DropCollationStatement
+	| DomainDefinition
+	| DropDomainStatement
 	| DropIndexStatement
 	| DropRoutineStatement
 	| DropSchemaStatement
@@ -312,6 +314,8 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DisconnectStatement { 'DISCONNECT', 22 }
 		DropCharacterSetStatement { 'DROP CHARACTER SET', 25 }
 		DropCollationStatement { 'DROP COLLATION', 26 }
+		DomainDefinition { 'CREATE DOMAIN', 23 }
+		DropDomainStatement { 'DROP DOMAIN', 27 }
 		DropIndexStatement { 'DROP INDEX', -4 }
 		DropRoutineStatement { 'DROP ROUTINE', 30 }
 		DropSchemaStatement { 'DROP SCHEMA', 31 }
@@ -668,6 +672,20 @@ fn (mut p PreparedStmt) execute_statement(all_params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		AlterTableStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DomainDefinition {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropDomainStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

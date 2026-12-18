@@ -37,9 +37,9 @@ struct AddColumnDefinition {
 // ISO/IEC 9075-2:2023, 11.11, <add column definition>, General Rules, 1, 2 and 4
 fn (d AddColumnDefinition) execute(mut conn Connection, mut catalog CatalogConnection, table Table, params map[string]Value) ! {
 	mut elements := table.elements()
-	elements << TableDefinition{
+	elements << resolve_domain_elements(mut conn, TableDefinition{
 		table_elements: d.column_definition
-	}.with_schema_character_set(catalog.storage.schemas[table.name.schema_name].character_set).table_elements
+	}.with_schema_character_set(catalog.storage.schemas[table.name.schema_name].character_set).table_elements)!
 
 	definition := TableDefinition{
 		table_name:     table.name

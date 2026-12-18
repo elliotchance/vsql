@@ -323,10 +323,13 @@ fn (p PreparedStmt) changes_database_name() string {
 		DeleteStatementPositioned, DeleteStatementSearched { 'DELETE' }
 		DropCharacterSetStatement { 'DROP CHARACTER SET' }
 		DropCollationStatement { 'DROP COLLATION' }
+		DomainDefinition { 'CREATE DOMAIN' }
+		DropDomainStatement { 'DROP DOMAIN' }
 		DropIndexStatement { 'DROP INDEX' }
 		DropSchemaStatement { 'DROP SCHEMA' }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE' }
 		DropTableStatement { 'DROP TABLE' }
+		DropUserDefinedTypeStatement { 'DROP TYPE' }
 		DropViewStatement { 'DROP VIEW' }
 		InsertStatement { 'INSERT' }
 		SchemaDefinition { 'CREATE SCHEMA' }
@@ -334,6 +337,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		SetCostsStatement { 'SET COSTS' }
 		TableDefinition { 'CREATE TABLE' }
 		UpdateStatementPositioned, UpdateStatementSearched { 'UPDATE' }
+		UserDefinedTypeDefinition { 'CREATE TYPE' }
 		VacuumStatement { 'VACUUM' }
 		ViewDefinition { 'CREATE VIEW' }
 		else { '' }

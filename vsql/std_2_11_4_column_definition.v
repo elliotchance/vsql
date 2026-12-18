@@ -140,6 +140,11 @@ fn exact_numeric_range(t Type) (i64, i64) {
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, General Rules, 4
 // ISO/IEC 9075-2:2023, 9.36, Creation of a sequence generator, Syntax Rules, 7 and 8
 fn new_identity_sequence(column Column, options []SequenceGeneratorOption) !Sequence {
+	// A distinct type is not an exact numeric type, although its source type
+	// can be one (S011).
+	if column.typ.is_distinct() {
+		return sqlstate_42601('identity column ${column.name.sub_entity_name} must be a predefined exact numeric type, not ${column.typ}')
+	}
 	if column.typ.typ !in [.is_smallint, .is_integer, .is_bigint, .is_decimal, .is_numeric]
 		|| column.typ.scale != 0 {
 		return sqlstate_42601('identity column ${column.name.sub_entity_name} must be an exact numeric with a scale of 0, not ${column.typ}')
@@ -373,11 +378,13 @@ fn (mut p Parser) column_definition() ![]TableElement {
 		})
 	} else {
 		typ := p.collated_data_type(true)!
+		domain_name := p.last_domain
 		if p.peek() == token_default {
 			clause := p.default_clause()!
 			elements << TableElement(Column{
 				name:          name
 				typ:           typ
+				domain_name:   domain_name
 				default_value: new_ref(clause.option)
 				default_text:  clause.text
 			})
@@ -386,22 +393,25 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			generated := p.generation_clause()!
 			p.flag('T175')
 			elements << TableElement(Column{
-				name:      name
-				typ:       typ
-				generated: new_ref(generated)
+				name:        name
+				typ:         typ
+				domain_name: domain_name
+				generated:   new_ref(generated)
 			})
 		} else if p.peek() == token_generated {
 			identity := p.identity_column_specification()!
 			p.flag('T174')
 			elements << TableElement(Column{
-				name:     name
-				typ:      typ
-				identity: new_ref(identity)
+				name:        name
+				typ:         typ
+				domain_name: domain_name
+				identity:    new_ref(identity)
 			})
 		} else {
 			elements << TableElement(Column{
-				name: name
-				typ:  typ
+				name:        name
+				typ:         typ
+				domain_name: domain_name
 			})
 		}
 	}

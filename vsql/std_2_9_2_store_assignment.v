@@ -44,6 +44,24 @@ pub fn (mut conn Connection) store_assignment(v Value, to Type) !Value {
 //
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 1-3
 fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
+	result := cast_inner(mut conn, msg, v, t)!
+	// The value has the name of the distinct type that it is cast to (S011).
+	// A cast to the source type has no name, so it removes it.
+	if result.typ.distinct_name == t.distinct_name {
+		return result
+	}
+
+	return Value{
+		...result
+		typ: Type{
+			...result.typ
+			distinct_name: t.distinct_name
+		}
+	}
+}
+
+// cast_inner is cast without the name of a distinct type.
+fn cast_inner(mut conn Connection, msg string, v Value, t Type) !Value {
 	// - GR 1. T is t and V is v.
 
 	// - GR 2. There are no user-defined cast functions (S211), so V is never
@@ -451,6 +469,15 @@ fn check_store_assignment(v Value, t Type) ! {
 // check_assignable returns an error if vsql cannot assign a value of type from
 // to t, for all values.
 fn check_assignable(from Type, t Type) ! {
+	// A distinct type is not its source type (S011): a value of one is
+	// assignable only to the same distinct type.
+	if from.distinct_name != t.distinct_name {
+		return sqlstate_42846(from, t)
+	}
+	if from.distinct_name != '' {
+		return
+	}
+
 	if (from.typ.is_string() && t.typ.is_number()) || (from.typ.is_number() && t.typ.is_string()) {
 		return sqlstate_42846(from, t)
 	}

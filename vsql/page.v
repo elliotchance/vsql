@@ -294,7 +294,8 @@ fn (p Page) has_schema_object_of(transaction_id u64) bool {
 	mut offset := 0
 	for offset < end {
 		if (p.object_tid(offset) == transaction_id || p.object_xid(offset) == transaction_id)
-			&& p.data[offset + page_object_prefix_length - 1] in [`T`, `S`, `N`, `W`, `A`, `O`] {
+			&& p.data[offset + page_object_prefix_length - 1] in [`T`, `S`, `N`, `W`, `A`, `O`,
+				`D`, `M`] {
 			return true
 		}
 		offset += p.object_len(offset)

@@ -21,10 +21,13 @@ type Stmt = AlterSequenceGeneratorStatement
 	| DisconnectStatement
 	| DropCharacterSetStatement
 	| DropCollationStatement
+	| DomainDefinition
+	| DropDomainStatement
 	| DropIndexStatement
 	| DropSchemaStatement
 	| DropSequenceGeneratorStatement
 	| DropTableStatement
+	| DropUserDefinedTypeStatement
 	| DropViewStatement
 	| FetchStatement
 	| InsertStatement
@@ -53,6 +56,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| TableDefinition
 	| UpdateStatementPositioned
 	| UpdateStatementSearched
+	| UserDefinedTypeDefinition
 	| VacuumStatement
 	| ViewDefinition
 
@@ -309,10 +313,13 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DisconnectStatement { 'DISCONNECT', 22 }
 		DropCharacterSetStatement { 'DROP CHARACTER SET', 25 }
 		DropCollationStatement { 'DROP COLLATION', 26 }
+		DomainDefinition { 'CREATE DOMAIN', 23 }
+		DropDomainStatement { 'DROP DOMAIN', 27 }
 		DropIndexStatement { 'DROP INDEX', -4 }
 		DropSchemaStatement { 'DROP SCHEMA', 31 }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE', 135 }
 		DropTableStatement { 'DROP TABLE', 32 }
+		DropUserDefinedTypeStatement { 'DROP TYPE', 35 }
 		DropViewStatement { 'DROP VIEW', 36 }
 		FetchStatement { 'FETCH', 45 }
 		InsertStatement { 'INSERT', 50 }
@@ -341,6 +348,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		TableDefinition { 'CREATE TABLE', 77 }
 		UpdateStatementPositioned { 'UPDATE CURSOR', 81 }
 		UpdateStatementSearched { 'UPDATE WHERE', 82 }
+		UserDefinedTypeDefinition { 'CREATE TYPE', 83 }
 		VacuumStatement { 'VACUUM', -5 }
 		ViewDefinition { 'CREATE VIEW', 84 }
 	}
@@ -626,6 +634,34 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		AlterTableStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DomainDefinition {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropDomainStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropUserDefinedTypeStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		UserDefinedTypeDefinition {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

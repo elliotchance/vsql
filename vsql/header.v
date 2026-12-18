@@ -29,7 +29,9 @@ const header_magic = 'vsql\r\n\x1a\n'.bytes()
 //   json_datetime_file_format_version).
 // - Version 9 added collations (see collation_file_format_version).
 // - Version 10 added character sets (see character_set_file_format_version).
-const file_format_version = u16(10)
+// - Version 11 added domains (see domains_file_format_version).
+// - Version 12 added distinct types (see distinct_types_file_format_version).
+const file_format_version = u16(12)
 
 // oldest_file_format_version is the oldest version of the file format that
 // vsql can open. A new file starts with this version (see new_header).

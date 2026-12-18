@@ -1291,31 +1291,31 @@
 11.33/GR/5               implemented  vsql/std_2_11_33_drop_view_statement.v tests/std_2_11_33_drop_view_statement.sql
 11.33/CR/1               implemented  vsql/std_2_11_33_drop_view_statement.v tests/v119_01_drop_view_behavior.sql
 # 11.34, <domain definition>
-11.34                    n/a          - - domains (F251)
-11.34/SR/1               n/a          - - domains (F251)
-11.34/SR/2               n/a          - - domains (F251)
-11.34/SR/3               n/a          - - domains (F251)
+11.34                    implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/SR/1               implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql
+11.34/SR/2               n/a          - - a constraint name has no schema in vsql
+11.34/SR/3               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 11.34/SR/4               n/a          - - domains (F251)
 11.34/SR/5               n/a          - - domains (F251)
 11.34/SR/6               n/a          - - domains (F251)
 11.34/SR/7               n/a          - - domains (F251)
 11.34/SR/8               n/a          - - domains (F251)
-11.34/SR/8.a             n/a          - - domains (F251)
-11.34/SR/8.b             n/a          - - domains (F251)
-11.34/SR/8.c             n/a          - - domains (F251)
-11.34/SR/8.d             n/a          - - domains (F251)
+11.34/SR/8.a             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/SR/8.b             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/SR/8.c             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/SR/8.d             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 11.34/AR/1               n/a          - - domains (F251)
-11.34/GR/1               n/a          - - domains (F251)
-11.34/GR/2               n/a          - - domains (F251)
-11.34/GR/3               n/a          - - domains (F251)
+11.34/GR/1               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/GR/2               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/GR/3               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 11.34/GR/4               n/a          - - domains (F251)
-11.34/GR/5               n/a          - - domains (F251)
+11.34/GR/5               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 11.34/GR/5.a             n/a          - - domains (F251)
 11.34/GR/5.b             n/a          - - domains (F251)
 11.34/GR/5.c             n/a          - - domains (F251)
 11.34/GR/5.d             n/a          - - domains (F251)
 11.34/GR/5.e             n/a          - - domains (F251)
-11.34/CR/1               n/a          - - domains (F251)
+11.34/CR/1               implemented  vsql/std_2_11_34_domain_definition.v tests/std_1_9_6_flagging.sql
 11.34/CR/2               n/a          - - domains (F251)
 # 11.35, <alter domain statement>
 11.35                    n/a          - - ALTER DOMAIN (F711)
@@ -1355,18 +1355,18 @@
 11.39/CR/1               n/a          - - ALTER DOMAIN (F711)
 11.39/CR/2               n/a          - - ALTER DOMAIN (F711)
 # 11.40, <drop domain statement>
-11.40                    n/a          - - domains (F251)
+11.40                    implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
 11.40/SR/1               n/a          - - domains (F251)
-11.40/SR/2               n/a          - - domains (F251)
+11.40/SR/2               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
 11.40/SR/2.a             n/a          - - domains (F251)
 11.40/SR/2.b             n/a          - - domains (F251)
 11.40/SR/2.c             n/a          - - domains (F251)
 11.40/SR/2.d             n/a          - - domains (F251)
 11.40/SR/3               n/a          - - domains (F251)
 11.40/AR/1               n/a          - - domains (F251)
-11.40/GR/1               n/a          - - domains (F251)
+11.40/GR/1               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
 11.40/GR/1.a             n/a          - - domains (F251)
-11.40/GR/1.b             n/a          - - domains (F251)
+11.40/GR/1.b             implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
 11.40/GR/1.b.i           n/a          - - domains (F251)
 11.40/GR/1.b.ii          n/a          - - domains (F251)
 11.40/GR/1.b.iii         n/a          - - domains (F251)
@@ -1375,7 +1375,7 @@
 11.40/GR/1.b.iii.3       n/a          - - domains (F251)
 11.40/GR/2               n/a          - - domains (F251)
 11.40/GR/3               n/a          - - domains (F251)
-11.40/CR/1               n/a          - - domains (F251)
+11.40/CR/1               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_1_9_6_flagging.sql
 # 11.41, <character set definition>
 11.41                    partial      vsql/std_2_11_41_character_set_definition.v tests/std_2_11_41_character_set_definition.sql no <collate clause> (F690)
 11.41/SR/1               implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_41_character_set_definition.sql
@@ -1676,27 +1676,27 @@
 11.50/GR/3               n/a          - - triggers (T211)
 11.50/CR/1               n/a          - - triggers (T211)
 # 11.51, <user-defined type definition>
-11.51                    n/a          - - user-defined types (S023)
-11.51/SR/1               n/a          - - user-defined types (S023)
-11.51/SR/2               n/a          - - user-defined types (S023)
-11.51/SR/3               n/a          - - user-defined types (S023)
+11.51                    partial      vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql only a distinct type (S011), not a structured type (S023)
+11.51/SR/1               implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_51_distinct_type.sql
+11.51/SR/2               implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_51_distinct_type.sql
+11.51/SR/3               implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql
 11.51/SR/4               n/a          - - user-defined types (S023)
 11.51/SR/5               container    - -
-11.51/SR/5.a             n/a          - - user-defined types (S023)
+11.51/SR/5.a             implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql
 11.51/SR/5.b             n/a          - - user-defined types (S023)
 11.51/SR/6               n/a          - - user-defined types (S023)
-11.51/SR/7               n/a          - - user-defined types (S023)
-11.51/SR/7.a             n/a          - - user-defined types (S023)
-11.51/SR/7.a.i           n/a          - - user-defined types (S023)
-11.51/SR/7.a.ii          n/a          - - user-defined types (S023)
-11.51/SR/7.a.iii         n/a          - - user-defined types (S023)
+11.51/SR/7               container    - -
+11.51/SR/7.a             container    - -
+11.51/SR/7.a.i           impl-defined vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql SDT is PSDT
+11.51/SR/7.a.ii          impl-defined vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql SDT is PSDT
+11.51/SR/7.a.iii         implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql
 11.51/SR/7.b             n/a          - - user-defined types (S023)
-11.51/SR/7.c             n/a          - - user-defined types (S023)
+11.51/SR/7.c             implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql
 11.51/SR/7.d             n/a          - - user-defined types (S023)
 11.51/SR/7.e             n/a          - - user-defined types (S023)
 11.51/SR/7.f             n/a          - - user-defined types (S023)
-11.51/SR/7.g             n/a          - - user-defined types (S023)
-11.51/SR/7.h             n/a          - - user-defined types (S023)
+11.51/SR/7.g             n/a          - - user-defined casts (S211)
+11.51/SR/7.h             n/a          - - user-defined casts (S211)
 11.51/SR/8               n/a          - - user-defined types (S023)
 11.51/SR/8.a             n/a          - - user-defined types (S023)
 11.51/SR/8.b             n/a          - - user-defined types (S023)
@@ -1845,12 +1845,12 @@
 11.51/SR/9.b.xv.9.E      n/a          - - user-defined types (S023)
 11.51/AR/1               n/a          - - user-defined types (S023)
 11.51/AR/2               n/a          - - user-defined types (S023)
-11.51/GR/1               n/a          - - user-defined types (S023)
-11.51/GR/1.a             n/a          - - user-defined types (S023)
-11.51/GR/1.b             n/a          - - user-defined types (S023)
-11.51/GR/1.c             n/a          - - user-defined types (S023)
-11.51/GR/1.d             n/a          - - user-defined types (S023)
-11.51/GR/1.e             n/a          - - user-defined types (S023)
+11.51/GR/1               partial      vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql the descriptor has the name, the source type and the distinct kind, but no methods or attributes (S023)
+11.51/GR/1.a             implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql
+11.51/GR/1.b             implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql a distinct type is always instantiable
+11.51/GR/1.c             implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql a distinct type is always final
+11.51/GR/1.d             implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql
+11.51/GR/1.e             implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql
 11.51/GR/1.f             n/a          - - user-defined types (S023)
 11.51/GR/1.f.i           n/a          - - user-defined types (S023)
 11.51/GR/1.f.ii          n/a          - - user-defined types (S023)
@@ -1899,12 +1899,12 @@
 11.51/GR/1.h.xiii        n/a          - - user-defined types (S023)
 11.51/GR/1.h.xiv         n/a          - - user-defined types (S023)
 11.51/GR/1.h.xv          n/a          - - user-defined types (S023)
-11.51/GR/2               n/a          - - user-defined types (S023)
-11.51/GR/2.a             n/a          - - user-defined types (S023)
-11.51/GR/2.b             n/a          - - user-defined types (S023)
+11.51/GR/2               container    - -
+11.51/GR/2.a             implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql a distinct type has no attributes
+11.51/GR/2.b             partial      vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql the casts are built in, not SQL-invoked functions, and there is no transform
 11.51/GR/2.c             container    - -
-11.51/GR/2.c.i           n/a          - - user-defined types (S023)
-11.51/GR/2.c.ii          n/a          - - user-defined types (S023)
+11.51/GR/2.c.i           implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql
+11.51/GR/2.c.ii          implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql
 11.51/GR/3               n/a          - - user-defined types (S023)
 11.51/GR/3.a             container    - -
 11.51/GR/3.a.i           n/a          - - user-defined types (S023)
@@ -1912,7 +1912,7 @@
 11.51/GR/3.b             n/a          - - user-defined types (S023)
 11.51/GR/3.c             n/a          - - user-defined types (S023)
 11.51/GR/3.d             n/a          - - user-defined types (S023)
-11.51/GR/4               n/a          - - user-defined types (S023)
+11.51/GR/4               n/a          - - privileges (E081, #732)
 11.51/GR/5               n/a          - - user-defined types (S023)
 11.51/CR/1               n/a          - - user-defined types (S023)
 11.51/CR/2               n/a          - - user-defined types (S023)
@@ -2265,44 +2265,44 @@
 11.58/GR/2               n/a          - - basic SQL-invoked routines on user-defined types (S024)
 11.58/GR/3               n/a          - - basic SQL-invoked routines on user-defined types (S024)
 # 11.59, <drop data type statement>
-11.59                    n/a          - - user-defined types (S023)
-11.59/SR/1               n/a          - - user-defined types (S023)
-11.59/SR/2               n/a          - - user-defined types (S023)
-11.59/SR/3               n/a          - - user-defined types (S023)
-11.59/SR/4               n/a          - - user-defined types (S023)
-11.59/SR/4.a             n/a          - - user-defined types (S023)
-11.59/SR/4.b             n/a          - - user-defined types (S023)
-11.59/SR/4.c             n/a          - - user-defined types (S023)
-11.59/SR/4.d             n/a          - - user-defined types (S023)
-11.59/SR/4.e             n/a          - - user-defined types (S023)
-11.59/SR/4.f             n/a          - - user-defined types (S023)
-11.59/SR/4.f.i           n/a          - - user-defined types (S023)
-11.59/SR/4.f.ii          n/a          - - user-defined types (S023)
-11.59/SR/4.f.iii         n/a          - - user-defined types (S023)
-11.59/SR/4.f.iv          n/a          - - user-defined types (S023)
-11.59/SR/4.f.v           n/a          - - user-defined types (S023)
-11.59/SR/4.g             n/a          - - user-defined types (S023)
-11.59/SR/4.h             n/a          - - user-defined types (S023)
-11.59/SR/4.h.i           n/a          - - user-defined types (S023)
-11.59/SR/4.h.i.1         n/a          - - user-defined types (S023)
-11.59/SR/4.h.i.2         n/a          - - user-defined types (S023)
-11.59/SR/4.h.i.3         n/a          - - user-defined types (S023)
-11.59/SR/4.h.i.4         n/a          - - user-defined types (S023)
-11.59/SR/4.h.ii          n/a          - - user-defined types (S023)
-11.59/SR/4.h.iii         n/a          - - user-defined types (S023)
-11.59/AR/1               n/a          - - user-defined types (S023)
-11.59/GR/1               n/a          - - user-defined types (S023)
-11.59/GR/1.a             n/a          - - user-defined types (S023)
-11.59/GR/1.b             n/a          - - user-defined types (S023)
-11.59/GR/2               n/a          - - user-defined types (S023)
-11.59/GR/3               n/a          - - user-defined types (S023)
-11.59/GR/4               n/a          - - user-defined types (S023)
-11.59/GR/5               n/a          - - user-defined types (S023)
-11.59/GR/6               n/a          - - user-defined types (S023)
-11.59/GR/7               n/a          - - user-defined types (S023)
-11.59/GR/8               n/a          - - user-defined types (S023)
-11.59/GR/9               n/a          - - user-defined types (S023)
-11.59/CR/1               n/a          - - user-defined types (S023)
+11.59                    partial      vsql/std_2_11_59_drop_data_type_statement.v tests/std_2_11_51_distinct_type.sql only a distinct type (S011), not a structured type (S023)
+11.59/SR/1               implemented  vsql/std_2_11_59_drop_data_type_statement.v tests/std_2_11_51_distinct_type.sql
+11.59/SR/2               n/a          - - reference types and arrays (S043, S091)
+11.59/SR/3               implemented  vsql/std_2_11_59_drop_data_type_statement.v tests/std_2_11_51_distinct_type.sql
+11.59/SR/4               container    - -
+11.59/SR/4.a             n/a          - - reference types and arrays (S043, S091)
+11.59/SR/4.b             implemented  vsql/std_2_11_59_drop_data_type_statement.v tests/std_2_11_51_distinct_type.sql
+11.59/SR/4.c             n/a          - - structured types (S023)
+11.59/SR/4.d             n/a          - - structured types (S023)
+11.59/SR/4.e             n/a          - - transform functions (S241)
+11.59/SR/4.f             container    - -
+11.59/SR/4.f.i           partial      vsql/std_2_11_59_drop_data_type_statement.v tests/std_2_11_51_distinct_type.sql only columns are checked
+11.59/SR/4.f.ii          partial      vsql/std_2_11_59_drop_data_type_statement.v tests/std_2_11_51_distinct_type.sql only columns are checked
+11.59/SR/4.f.iii         n/a          - - triggers (T211)
+11.59/SR/4.f.iv          n/a          - - user-defined casts (S211)
+11.59/SR/4.f.v           n/a          - - structured types (S023)
+11.59/SR/4.g             n/a          - - SQL-invoked routines (T321)
+11.59/SR/4.h             n/a          - - structured types (S023)
+11.59/SR/4.h.i           n/a          - - structured types (S023)
+11.59/SR/4.h.i.1         n/a          - - structured types (S023)
+11.59/SR/4.h.i.2         n/a          - - structured types (S023)
+11.59/SR/4.h.i.3         n/a          - - structured types (S023)
+11.59/SR/4.h.i.4         n/a          - - structured types (S023)
+11.59/SR/4.h.ii          n/a          - - structured types (S023)
+11.59/SR/4.h.iii         n/a          - - structured types (S023)
+11.59/AR/1               n/a          - - privileges (E081, #732)
+11.59/GR/1               n/a          - - SQL-invoked routines (T321)
+11.59/GR/1.a             n/a          - - SQL-invoked routines (T321)
+11.59/GR/1.b             n/a          - - SQL-invoked routines (T321)
+11.59/GR/2               n/a          - - transform functions (S241)
+11.59/GR/3               n/a          - - user-defined casts (S211)
+11.59/GR/4               n/a          - - user-defined casts (S211)
+11.59/GR/5               n/a          - - reference types (S043)
+11.59/GR/6               n/a          - - reference types (S043)
+11.59/GR/7               n/a          - - privileges (E081, #732)
+11.59/GR/8               n/a          - - SQL-invoked routines (T321)
+11.59/GR/9               implemented  vsql/std_2_11_59_drop_data_type_statement.v tests/std_2_11_51_distinct_type.sql
+11.59/CR/1               implemented  vsql/std_2_11_59_drop_data_type_statement.v tests/std_2_11_51_distinct_type.sql
 # 11.60, <SQL-invoked routine>
 11.60                    n/a          - - SQL-invoked routines (T321)
 11.60/SR/1               n/a          - - SQL-invoked routines (T321)

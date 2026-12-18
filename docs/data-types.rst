@@ -18,6 +18,11 @@ they're stored, written as literals, compared and cast:
 Any type can be the type of a column (see :doc:`create-table`) or the target of
 a ``CAST``, and any column allows ``NULL`` unless it's declared ``NOT NULL``.
 
+You can also define your own type with ``CREATE DOMAIN``, which is a named
+predefined type with optional constraints (see :doc:`domains`), or with ``CREATE
+TYPE``, which is a distinct type (see :doc:`distinct-types`). They are a type
+wherever a data type is used.
+
 Predefined Types
 ----------------
 
@@ -170,8 +175,9 @@ character string type can also be in octets, such as ``VARCHAR(10 OCTETS)``
 clause, which can name ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
 ``SQL_IDENTIFIER`` (see :doc:`text`).
 
-``ARRAY``, ``MULTISET``, ``ROW``, reference types and user-defined types aren't
-supported.
+``ARRAY``, ``MULTISET``, ``ROW``, reference types and user-defined types (other
+than domains and distinct types, see :doc:`domains` and :doc:`distinct-types`)
+aren't supported.
 
 Example
 -------

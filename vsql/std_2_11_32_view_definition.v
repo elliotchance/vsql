@@ -365,7 +365,7 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 	if filter {
 		same_names := name.catalog_name == conn.current_catalog
 			&& name.schema_name == conn.current_schema
-		if pushed, all_pushed := pushed_down_query(query, subplan, body, table, same_names,
+		if pushed, all_pushed, pushed_factors := pushed_down_query(query, subplan, body, table, same_names,
 			params, mut conn)
 		{
 			warnings := conn.warnings.clone()
@@ -378,7 +378,8 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 			conn.recursive_reads = recursive_reads
 
 			plan = Plan{
-				where_pushed: all_pushed
+				where_pushed:   all_pushed
+				pushed_factors: pushed_factors
 			}
 			table = add_correlation_plan(mut &plan, correlation.name, pushed_subplan,
 				correlation, params, mut conn)!

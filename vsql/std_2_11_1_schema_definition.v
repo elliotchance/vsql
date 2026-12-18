@@ -12,7 +12,10 @@ struct SchemaDefinition {
 	if_not_exists bool // V101-01, a schema that already exists is not an error
 }
 
-type SchemaElement = SequenceGeneratorDefinition | TableDefinition | ViewDefinition
+type SchemaElement = DomainDefinition
+	| SequenceGeneratorDefinition
+	| TableDefinition
+	| ViewDefinition
 
 fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
@@ -77,6 +80,11 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 	mut tables := []Table{}
 	for element in stmt.elements {
 		match element {
+			DomainDefinition {
+				// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 1
+				check_schema_element_name(conn, element.name)!
+				element.create(mut conn)!
+			}
 			SequenceGeneratorDefinition {
 				// ISO/IEC 9075-2:2023, 11.72, <sequence generator definition>, Syntax Rules, 2
 				check_schema_element_name(conn, element.name)!
@@ -168,6 +176,9 @@ fn (mut p Parser) schema_definition() !Stmt {
 			}
 			token_sequence {
 				elements << SchemaElement(p.sequence_generator_definition()!)
+			}
+			token_domain {
+				elements << SchemaElement(p.domain_definition()!)
 			}
 			else {
 				return unhandled()

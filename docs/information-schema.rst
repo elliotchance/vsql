@@ -265,12 +265,15 @@ One row for each column of each table in ``TABLES``.
     - ``YES``, or ``NO`` for a column of a view that isn't updatable (see
       :doc:`create-view`) and the tables of the ``INFORMATION_SCHEMA``.
 
+  * - ``DOMAIN_CATALOG``, ``DOMAIN_SCHEMA``, ``DOMAIN_NAME``
+    - The domain that the column is defined with (see :doc:`domains`),
+      otherwise ``NULL``.
+
   * - ``COLLATION_CATALOG``, ``COLLATION_SCHEMA``, ``COLLATION_NAME``,
-      ``DOMAIN_CATALOG``, ``DOMAIN_SCHEMA``, ``DOMAIN_NAME``, ``UDT_CATALOG``,
-      ``UDT_SCHEMA``, ``UDT_NAME``, ``SCOPE_CATALOG``, ``SCOPE_SCHEMA``,
-      ``SCOPE_NAME``, ``MAXIMUM_CARDINALITY``
-    - Always ``NULL`` (collations, domains, user-defined types, reference types
-      and arrays are not supported).
+      ``UDT_CATALOG``, ``UDT_SCHEMA``, ``UDT_NAME``, ``SCOPE_CATALOG``,
+      ``SCOPE_SCHEMA``, ``SCOPE_NAME``, ``MAXIMUM_CARDINALITY``
+    - Always ``NULL`` (collations, user-defined types, reference types and
+      arrays are not supported).
 
 ``CHECK_CONSTRAINTS``
 ---------------------
@@ -561,6 +564,33 @@ The sequence of an identity column is in ``COLUMNS`` instead.
 
   * - ``CYCLE_OPTION``
     - ``YES`` for a ``CYCLE``, otherwise ``NO``.
+
+``DOMAINS``
+-----------
+
+One row for each domain (see :doc:`domains`), ordered by schema and name.
+
+.. code-block:: sql
+
+  CREATE DOMAIN positive AS INTEGER DEFAULT 1 CHECK (VALUE > 0);
+
+  SELECT domain_name, data_type, domain_default FROM information_schema.domains;
+  -- DOMAIN_NAME: POSITIVE DATA_TYPE: INTEGER DOMAIN_DEFAULT: 1
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``DOMAIN_CATALOG``, ``DOMAIN_SCHEMA``, ``DOMAIN_NAME``
+    - The fully qualified name of the domain.
+
+  * - ``DATA_TYPE`` to ``COLLATION_NAME``
+    - The data type, the same as in ``COLUMNS``.
+
+  * - ``DOMAIN_DEFAULT``
+    - The text of the ``DEFAULT``, otherwise ``NULL``.
 
 ``ROUTINES``
 ------------

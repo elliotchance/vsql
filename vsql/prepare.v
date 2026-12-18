@@ -7,7 +7,8 @@ import builtin.closure
 import time
 
 // Stmt is one of the statements that vsql can prepare and execute.
-type Stmt = AlterSequenceGeneratorStatement
+type Stmt = AlterDomainStatement
+	| AlterSequenceGeneratorStatement
 	| AlterTableStatement
 	| CloseStatement
 	| CommitStatement
@@ -17,6 +18,8 @@ type Stmt = AlterSequenceGeneratorStatement
 	| DeleteStatementPositioned
 	| DeleteStatementSearched
 	| DisconnectStatement
+	| DomainDefinition
+	| DropDomainStatement
 	| DropIndexStatement
 	| DropSchemaStatement
 	| DropSequenceGeneratorStatement
@@ -286,6 +289,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 	}
 
 	return match p.stmt {
+		AlterDomainStatement { 'ALTER DOMAIN', 0 }
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE', 134 }
 		AlterTableStatement { 'ALTER TABLE', 4 }
 		CloseStatement { 'CLOSE CURSOR', 9 }
@@ -296,6 +300,8 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DeleteStatementPositioned { 'DELETE CURSOR', 18 }
 		DeleteStatementSearched { 'DELETE WHERE', 19 }
 		DisconnectStatement { 'DISCONNECT', 22 }
+		DomainDefinition { 'CREATE DOMAIN', 23 }
+		DropDomainStatement { 'DROP DOMAIN', 27 }
 		DropIndexStatement { 'DROP INDEX', -4 }
 		DropSchemaStatement { 'DROP SCHEMA', 31 }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE', 135 }
@@ -606,6 +612,27 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		AlterTableStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		AlterDomainStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DomainDefinition {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropDomainStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

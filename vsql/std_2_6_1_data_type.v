@@ -224,6 +224,7 @@ fn (mut p Parser) data_type() !Type {
 fn (mut p Parser) data_type_body() !Type {
 	token := p.peek()
 	p.pos++
+	p.last_domain = Identifier{}
 	match token {
 		token_character, token_char {
 			if p.accept(token_varying) {
@@ -369,6 +370,41 @@ fn (mut p Parser) data_type_body() !Type {
 			return new_interval_type(qualifier)
 		}
 		else {
+			// A name that is not a key word can be a domain (F251). It has the
+			// base type of the domain, and Column gets the domain itself (see
+			// Column.domain_name). If the parser does not know any domains,
+			// then the name is not a domain, and the error is at the name (not
+			// after it).
+			if p.domains.len > 0
+				&& (token == token_literal_identifier || is_non_reserved_word(token)) {
+				start := p.pos
+				p.pos--
+				name := p.local_or_schema_qualified_name()!
+				parsed := new_table_identifier(name.identifier)!
+				ident := Identifier{
+					catalog_name:    if parsed.catalog_name == '' {
+						p.current_catalog
+					} else {
+						parsed.catalog_name
+					}
+					schema_name:     if parsed.schema_name == '' {
+						p.current_schema
+					} else {
+						parsed.schema_name
+					}
+					entity_name:     parsed.entity_name
+					sub_entity_name: parsed.sub_entity_name
+				}
+				if domain := p.domain(ident) {
+					p.flag('F251')
+					p.last_domain = ident
+					return domain.typ
+				}
+				// The name is not a domain, so it is not a data type: the
+				// error is at the name.
+				p.pos = start
+			}
+
 			return unhandled()
 		}
 	}

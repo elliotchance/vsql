@@ -1248,7 +1248,9 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		return parsed
 	}
 
-	stmt, explain, tokens, features := parse_sql(sql_stmt)!
+	catalog := conn.catalog()
+	stmt, explain, tokens, features := parse_sql_with_domains(sql_stmt, catalog.storage.domains.values(),
+		conn.current_schema, conn.current_catalog)!
 	if sql_stmt.len <= statement_cache_max_length {
 		conn.plan_cache.next_id++
 	}
@@ -1272,6 +1274,13 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 // parse_sql parses a statement. It returns the statement, if it has EXPLAIN,
 // its tokens (without the EXPLAIN) and the features that it uses.
 fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
+	return parse_sql_with_domains(sql_stmt, []Domain{}, '', '')
+}
+
+// parse_sql_with_domains is parse_sql with the domains of the catalog, so that
+// a data type can be a domain (see Parser.domains). current_schema and
+// current_catalog are the schema and catalog of a name that does not have them.
+fn parse_sql_with_domains(sql_stmt string, domains []Domain, current_schema string, current_catalog string) !(Stmt, bool, []Token, []string) {
 	mut tokens, lexical_features := tokenize_with_features(sql_stmt)!
 
 	// EXPLAIN is not part of the SQL standard. Thus, the parser does not read
@@ -1283,7 +1292,8 @@ fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
 		tokens = tokens[1..].clone()
 	}
 
-	stmt, mut features := parse_statement(tokens, sql_stmt, sql_stmt)!
+	stmt, mut features := parse_statement_with_domains(tokens, sql_stmt, sql_stmt, domains,
+		current_schema, current_catalog)!
 	features << lexical_features
 	// EXPLAIN is possible only for a query, searched DELETE or searched
 	// UPDATE. EXPLAIN of all other statements is an error when it executes, so
@@ -1308,14 +1318,32 @@ fn parse_tokens(tokens []Token, text string) !Stmt {
 	return stmt
 }
 
+// parse_tokens_with_domains is parse_tokens with the domains of the catalog
+// (see Parser.domains).
+fn parse_tokens_with_domains(tokens []Token, text string, domains []Domain, current_schema string, current_catalog string) !Stmt {
+	stmt, _ := parse_statement_with_domains(tokens, text, '', domains, current_schema,
+		current_catalog)!
+
+	return stmt
+}
+
 // parse_statement parses a statement, and also returns the features outside
 // of Core SQL that it uses (see flag). text is the text of the tokens. source
 // is also the text if a syntax error must say where it is (see
 // describe_syntax_error).
 fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string) {
+	return parse_statement_with_domains(tokens, text, source, []Domain{}, '', '')
+}
+
+// parse_statement_with_domains is parse_statement with the domains of the
+// catalog (see Parser.domains).
+fn parse_statement_with_domains(tokens []Token, text string, source string, domains []Domain, current_schema string, current_catalog string) !(Stmt, []string) {
 	mut p := Parser{
-		tokens: tokens
-		text:   text
+		tokens:          tokens
+		text:            text
+		domains:         domains
+		current_schema:  current_schema
+		current_catalog: current_catalog
 	}
 	stmt := p.start() or {
 		if err is ParseUnhandled {
@@ -1465,6 +1493,14 @@ fn (mut conn Connection) catalog_for(ident Identifier) &CatalogConnection {
 	return conn.catalogs[ident.catalog_name] or {
 		panic('unknown catalog: ${ident.catalog_name}')
 	}
+}
+
+// domain returns the domain with a name, which can be unqualified.
+fn (mut conn Connection) domain(name Identifier) !Domain {
+	ident := conn.resolve_schema_identifier(name)!
+	catalog := conn.catalog_for(ident)
+
+	return catalog.storage.domain(ident)
 }
 
 fn (conn Connection) find_function(func_name string, arg_types []Type) !Func {
@@ -1833,6 +1869,19 @@ pub fn (mut conn CatalogConnection) sequences(schema string) ![]Sequence {
 	conn.storage.take_isolation_error()!
 
 	return sequences
+}
+
+// domains returns the domains in the provided schema. If the schema does not
+// exist, it returns an empty list.
+pub fn (mut conn CatalogConnection) domains(schema string) ![]Domain {
+	mut domains := []Domain{}
+	for _, domain in conn.storage.domains {
+		if domain.name.schema_name == schema {
+			domains << domain
+		}
+	}
+
+	return domains
 }
 
 // indexes returns the indexes (see CREATE INDEX) of the tables in the provided

@@ -239,6 +239,11 @@ the feature is no longer used.
       *Read Version* and the *Write Version* to 8, because an older version
       can't read the value.
 
+  * - 9
+    - Domains. The first ``CREATE DOMAIN`` raises the *Read Version* and the
+      *Write Version* to 9, because an older version can't read a table that
+      uses a domain as the type of a column.
+
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it
 was (it's in what was the *Reserved* space), so the list is still right when a

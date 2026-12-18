@@ -10,6 +10,7 @@ The SQL Language
    cursors.rst
    data-types.rst
    dates-times.rst
+   domains.rst
    errors-and-warnings.rst
    expressions.rst
    functions-index.rst

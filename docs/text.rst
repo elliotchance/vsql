@@ -107,6 +107,11 @@ one. A column can't change to SQL_CHARACTER from another character set
 The name is not case sensitive (``CHARACTER SET utf8`` is UTF8), and it cannot
 be a delimited identifier (``42601``). Any other name is a ``2C000`` error.
 
+:doc:`create-character-set` creates a copy of UTF8, SQL_TEXT or SQL_IDENTIFIER
+with a new name in a schema. Its name needs the schema where it's used, such as
+``VARCHAR(10) CHARACTER SET public.latin`` or ``_public.latin'abc'``, because a
+name without a schema is in the ``INFORMATION_SCHEMA``.
+
 Literals
 --------
 

@@ -7,9 +7,11 @@ import time
 // This file contains SET NAMES, which sets the default character set of the
 // SQL-session for a <character string literal>.
 //
-// vsql has four character sets, and all of them use UTF-8. SET NAMES can name
-// any of them. A <character string literal> without an introducer is still
-// UTF8 (#2375).
+// SET NAMES can name any character set: one of the four predefined ones, or
+// one that CREATE CHARACTER SET created. All of them use UTF-8. vsql keeps the
+// name of a created one, so that DROP CHARACTER SET cannot drop it (see
+// drop_character_set). A <character string literal> without an introducer is
+// still UTF8 (#2375).
 
 struct SetNamesStatement {
 	value ValueSpecification
@@ -33,9 +35,23 @@ fn (stmt SetNamesStatement) execute(mut conn Connection, params map[string]Value
 	//
 	// ISO/IEC 9075-2:2023, 19.7, <set names statement>, General Rules, 2
 	name := normalize_identifier(value) or { '' }
+	mut names := ?Identifier(none)
 	if name !in character_set_names {
-		character_set_from_text(value.trim_space()) or { return sqlstate_2c000(value) }
+		character_set := character_set_from_text(value.trim_space()) or {
+			return sqlstate_2c000(value)
+		}
+		if !character_set.is_predefined() {
+			conn.character_set(character_set) or { return sqlstate_2c000(value) }
+
+			// ISO/IEC 9075-2:2023, 19.7, <set names statement>, General Rules, 3
+			names = Identifier{
+				catalog_name: conn.current_catalog
+				schema_name:  character_set.schema
+				entity_name:  character_set.name
+			}
+		}
 	}
+	conn.names = names
 
 	return new_result_msg('SET NAMES', elapsed_parse, t.elapsed())
 }

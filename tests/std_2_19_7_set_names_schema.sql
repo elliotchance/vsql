@@ -50,6 +50,23 @@ ROLLBACK;
 CREATE TABLE names (names INT);
 -- msg: CREATE TABLE 1
 
+-- # It can also be another character set (General Rule 3). A name without a
+-- # schema is in the INFORMATION_SCHEMA (5.4, Syntax Rule 12.a).
+CREATE CHARACTER SET latin GET utf8;
+SET NAMES 'sql_text';
+SET NAMES 'public.latin';
+SET NAMES 'latin';
+SET NAMES 'nosuch.latin';
+SET NAMES 'a.b.c.d';
+SET NAMES 'public.';
+-- msg: CREATE CHARACTER SET 1
+-- msg: SET NAMES
+-- msg: SET NAMES
+-- error 2C000: invalid character set name: latin
+-- error 2C000: invalid character set name: nosuch.latin
+-- error 2C000: invalid character set name: a.b.c.d
+-- error 2C000: invalid character set name: public.
+
 /* flags */
 SET NAMES 'UTF8';
 -- #flags F461, F761

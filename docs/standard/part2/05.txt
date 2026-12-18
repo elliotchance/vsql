@@ -177,10 +177,10 @@
 5.4/SR/12.a              implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql there is no CREATE or DROP CHARACTER SET (F451), so it is always INFORMATION_SCHEMA
 5.4/SR/12.a.i            definition   - -
 5.4/SR/12.a.ii           definition   - -
-5.4/SR/12.b              n/a          - - there is no CREATE or DROP CHARACTER SET (F451)
-5.4/SR/12.b.i            n/a          - - there is no CREATE or DROP CHARACTER SET (F451)
-5.4/SR/12.b.ii           n/a          - - there is no CREATE or DROP CHARACTER SET (F451)
-5.4/SR/12.b.iii          n/a          - - there is no CREATE or DROP CHARACTER SET (F451)
+5.4/SR/12.b              container    - -
+5.4/SR/12.b.i            implemented  vsql/std_2_11_41_character_set_definition.v tests/std_2_11_41_character_set_definition.sql
+5.4/SR/12.b.ii           implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_41_character_set_definition.sql
+5.4/SR/12.b.iii          n/a          - - SQL-client modules have no schema statements
 5.4/SR/13                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_6_constraint_names.sql
 5.4/SR/13.a              container    - -
 5.4/SR/13.a.i            implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql

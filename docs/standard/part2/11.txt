@@ -3,7 +3,7 @@
 # 11, Schema definition and manipulation
 11                       container    - -
 # 11.1, <schema definition>
-11.1                     partial      vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql the only <schema element>s are tables, views and sequences, and there's no AUTHORIZATION (#289) or <schema character set or path>
+11.1                     partial      vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql the only <schema element>s are tables, views, sequences and character sets, and there's no AUTHORIZATION (#289) or <schema character set or path>
 11.1/SR/1                missing      - - AUTHORIZATION isn't supported, a schema has no owner (#289)
 11.1/SR/2                missing      - - AUTHORIZATION isn't supported, a schema has no owner (#289)
 11.1/SR/2.a              missing      - - AUTHORIZATION isn't supported, a schema has no owner (#289)
@@ -39,7 +39,7 @@
 11.2/SR/4.d              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_33_drop_view_statement.sql
 11.2/SR/4.e              n/a          - - domains (F251)
 11.2/SR/4.f              n/a          - - assertions (F521)
-11.2/SR/4.g              n/a          - - character set definition (F451)
+11.2/SR/4.g              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_42_drop_character_set_statement.sql
 11.2/SR/4.h              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.2/SR/4.i              n/a          - - transliterations (F695)
 11.2/SR/4.j              n/a          - - triggers (T211)
@@ -66,9 +66,9 @@
 11.2/GR/6                n/a          - - transliterations (F695)
 11.2/GR/6.a              n/a          - - transliterations (F695)
 11.2/GR/6.b              n/a          - - transliterations (F695)
-11.2/GR/7                n/a          - - character set definition (F451)
-11.2/GR/7.a              n/a          - - character set definition (F451)
-11.2/GR/7.b              n/a          - - named character sets (F461)
+11.2/GR/7                implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_42_drop_character_set_statement.sql
+11.2/GR/7.a              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_42_drop_character_set_statement.sql
+11.2/GR/7.b              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_42_drop_character_set_statement.sql
 11.2/GR/8                n/a          - - user-defined types (S023)
 11.2/GR/8.a              n/a          - - user-defined types (S023)
 11.2/GR/8.b              n/a          - - user-defined types (S023)
@@ -1377,41 +1377,41 @@
 11.40/GR/3               n/a          - - domains (F251)
 11.40/CR/1               n/a          - - domains (F251)
 # 11.41, <character set definition>
-11.41                    n/a          - - character set definition (F451)
-11.41/SR/1               n/a          - - character set definition (F451)
-11.41/SR/2               n/a          - - character set definition (F451)
-11.41/SR/3               n/a          - - character set definition (F451)
-11.41/SR/4               n/a          - - character set definition (F451)
-11.41/SR/5               n/a          - - character set definition (F451)
-11.41/AR/1               n/a          - - character set definition (F451)
-11.41/AR/2               n/a          - - character set definition (F451)
-11.41/GR/1               n/a          - - character set definition (F451)
-11.41/GR/2               n/a          - - character set definition (F451)
-11.41/GR/3               n/a          - - character set definition (F451)
-11.41/GR/4               n/a          - - character set definition (F451)
-11.41/CR/1               n/a          - - character set definition (F451)
+11.41                    partial      vsql/std_2_11_41_character_set_definition.v tests/std_2_11_41_character_set_definition.sql no <collate clause> (F690)
+11.41/SR/1               implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_41_character_set_definition.sql
+11.41/SR/2               implemented  vsql/std_2_11_41_character_set_definition.v tests/std_2_11_41_character_set_definition.sql
+11.41/SR/3               n/a          - - privileges (E081, #732)
+11.41/SR/4               n/a          - - collations (F690)
+11.41/SR/5               n/a          - - privileges (E081, #732)
+11.41/AR/1               n/a          - - privileges (E081, #732)
+11.41/AR/2               n/a          - - privileges (E081, #732)
+11.41/GR/1               implemented  vsql/std_2_11_41_character_set_definition.v tests/std_2_11_41_character_set_definition.sql
+11.41/GR/2               implemented  vsql/std_2_11_41_character_set_definition.v tests/std_2_11_41_character_set_definition.sql
+11.41/GR/3               implemented  vsql/std_2_11_41_character_set_definition.v tests/std_2_11_41_character_set_definition.sql without a <collate clause> (F690)
+11.41/GR/4               n/a          - - privileges (E081, #732)
+11.41/CR/1               implemented  vsql/std_2_11_41_character_set_definition.v tests/std_2_11_41_character_set_definition.sql
 # 11.42, <drop character set statement>
-11.42                    n/a          - - character set definition (F451)
-11.42/SR/1               n/a          - - character set definition (F451)
-11.42/SR/2               n/a          - - character set definition (F451)
-11.42/SR/3               n/a          - - character set definition (F451)
-11.42/SR/4               n/a          - - character set definition (F451)
-11.42/SR/4.a             n/a          - - character set definition (F451)
-11.42/SR/4.b             n/a          - - character set definition (F451)
-11.42/SR/4.c             n/a          - - character set definition (F451)
-11.42/SR/4.d             n/a          - - character set definition (F451)
-11.42/SR/4.e             n/a          - - character set definition (F451)
-11.42/SR/4.f             n/a          - - character set definition (F451)
-11.42/SR/4.g             n/a          - - character set definition (F451)
-11.42/SR/4.h             n/a          - - character set definition (F451)
-11.42/SR/4.i             n/a          - - character set definition (F451)
-11.42/SR/4.j             n/a          - - character set definition (F451)
-11.42/SR/5               n/a          - - character set definition (F451)
-11.42/AR/1               n/a          - - character set definition (F451)
-11.42/GR/1               n/a          - - character set definition (F451)
-11.42/GR/2               n/a          - - character set definition (F451)
-11.42/GR/3               n/a          - - character set definition (F451)
-11.42/CR/1               n/a          - - character set definition (F451)
+11.42                    implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
+11.42/SR/1               definition   - -
+11.42/SR/2               implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
+11.42/SR/3               implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
+11.42/SR/4               container    - -
+11.42/SR/4.a             implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
+11.42/SR/4.b             n/a          - - domains (F251)
+11.42/SR/4.c             n/a          - - user-defined types (S023)
+11.42/SR/4.d             n/a          - - a field of a row type has no CHARACTER SET in vsql
+11.42/SR/4.e             implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
+11.42/SR/4.f             implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
+11.42/SR/4.g             n/a          - - collations (F690)
+11.42/SR/4.h             n/a          - - transliterations (F695)
+11.42/SR/4.i             n/a          - - SQL-invoked routines (T321)
+11.42/SR/4.j             n/a          - - user-defined types (S023)
+11.42/SR/5               definition   - -
+11.42/AR/1               n/a          - - privileges (E081, #732)
+11.42/GR/1               partial      vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql only the SQL-session that runs it is checked
+11.42/GR/2               n/a          - - privileges (E081, #732)
+11.42/GR/3               implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
+11.42/CR/1               implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
 # 11.43, <collation definition>
 11.43                    implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_11_43_collation_definition.sql
 11.43/SR/1               definition   - -
@@ -1435,7 +1435,7 @@
 11.44/SR/2               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.44/SR/3               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.44/SR/4               n/a          - - collations (F690)
-11.44/SR/4.a             n/a          - - there are no character set definitions (F451)
+11.44/SR/4.a             n/a          - - a <character set definition> has no <collate clause> (F690)
 11.44/SR/4.b             n/a          - - triggers (T211)
 11.44/SR/4.c             implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.44/SR/4.d             implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
@@ -1444,7 +1444,7 @@
 11.44/SR/5               definition   - -
 11.44/SR/6               definition   - -
 11.44/AR/1               n/a          - - privileges (E081, #732)
-11.44/GR/1               n/a          - - there are no character set definitions (F451)
+11.44/GR/1               n/a          - - a <character set definition> has no <collate clause> (F690)
 11.44/GR/2               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.44/GR/3               n/a          - - privileges (E081, #732)
 11.44/GR/4               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql

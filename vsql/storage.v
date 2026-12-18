@@ -971,6 +971,7 @@ fn (mut f Storage) create_table(definition Table) ! {
 	}
 
 	f.use_data_types(table)
+	f.use_character_sets(table.bytes().bytestr())!
 	obj := new_page_object(table_object_key(table.id), f.transaction_id, 0, table.bytes())
 	f.btree.add(obj)!
 
@@ -1032,6 +1033,7 @@ fn (mut f Storage) update_table(definition Table) ! {
 		tid: f.transaction_id
 	}
 	f.use_data_types(table)
+	f.use_character_sets(table.bytes().bytestr())!
 	f.btree.update(new_page_object(table_object_key(table.id), f.transaction_id, 0,
 		table.bytes()))!
 

@@ -317,9 +317,11 @@ fn (p PreparedStmt) changes_database_name() string {
 	return match p.stmt {
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE' }
 		AlterTableStatement { 'ALTER TABLE' }
+		CharacterSetDefinition { 'CREATE CHARACTER SET' }
 		CollationDefinition { 'CREATE COLLATION' }
 		CreateIndexStatement { 'CREATE INDEX' }
 		DeleteStatementPositioned, DeleteStatementSearched { 'DELETE' }
+		DropCharacterSetStatement { 'DROP CHARACTER SET' }
 		DropCollationStatement { 'DROP COLLATION' }
 		DropIndexStatement { 'DROP INDEX' }
 		DropSchemaStatement { 'DROP SCHEMA' }

@@ -869,7 +869,7 @@ Optional Features
    * - ❌ **F442**
      - **Mixed column references in set functions**
 
-   * - ❌ **F451**
+   * - ⭕ **F451**
      - **Character set definition**
 
    * - ⭕ **F461**

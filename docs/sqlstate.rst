@@ -1134,9 +1134,10 @@ uses the PostgreSQL code ``2BP01`` for this.
 
 ``2BP01`` occurs if trying to drop a schema with ``RESTRICT`` and there are
 still objects that exist in the schema, a table or constraint that's
-referenced by a ``FOREIGN KEY``, or a column that's in an index. It also
-occurs when :doc:`drop-collation` with ``RESTRICT`` drops a collation that a
-view or a ``CHECK`` constraint uses.
+referenced by a ``FOREIGN KEY``, a column that's in an index, or a character
+set that's used (see :doc:`drop-character-set`). It also occurs when
+:doc:`drop-collation` with ``RESTRICT`` drops a collation that a view or a
+``CHECK`` constraint uses.
 
 Class ``2C``: Invalid Character Set Name
 ----------------------------------------
@@ -1148,10 +1149,13 @@ The name of a character set isn't valid.
 
 ``2C000`` is returned by :doc:`set-names` for anything other than ``UTF8``, and
 by a ``CHARACTER SET`` clause (a data type, the default character set of a
-schema, a module or a host variable), the introducer of a literal
-(``_UTF8'abc'``), :doc:`create-collation` or the ``FOR`` of
-:doc:`set-collation` for a name that is not ``UTF8``,
-``SQL_CHARACTER``, ``SQL_TEXT`` or ``SQL_IDENTIFIER``.
+schema, a module or a host variable) or the introducer of a literal
+(``_UTF8'abc'``) for a name that is not ``UTF8``, ``SQL_CHARACTER``,
+``SQL_TEXT``, ``SQL_IDENTIFIER`` or a character set that ``CREATE CHARACTER
+SET`` created. :doc:`create-collation` and the ``FOR`` of :doc:`set-collation`
+return it for a name that is not ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
+``SQL_IDENTIFIER``. :doc:`drop-character-set` returns it for the character set
+of ``SET NAMES``.
 
 Class ``2H``: Invalid Collation Name
 ------------------------------------

@@ -35,9 +35,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	}
 
 	// Find all dependencies. A schema can only contain tables, views,
-	// sequences and collations. RESTRICT checks only for these objects.
+	// sequences, collations and character sets. RESTRICT checks only for these
+	// objects.
 	//
-	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 4.d and 4.n
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 4.d, 4.g and 4.n
 	mut table_names := []string{}
 	for table_name, table in catalog.storage.tables {
 		if table.name.schema_name == schema_name {
@@ -66,8 +67,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		}
 	}
 
-	if stmt.behavior == 'RESTRICT'
-		&& (table_names.len > 0 || sequences.len > 0 || views.len > 0 || collations.len > 0) {
+	character_sets := catalog.storage.character_sets()!.filter(it.name.schema_name == schema_name)
+
+	if stmt.behavior == 'RESTRICT' && (table_names.len > 0 || sequences.len > 0
+		|| views.len > 0 || collations.len > 0 || character_sets.len > 0) {
 		return sqlstate_2bp01(schema_name)
 	}
 
@@ -106,6 +109,14 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 5
 	for collation in collations {
 		drop_collation(mut conn, mut catalog, collation, 'CASCADE')!
+	}
+
+	// Each character set is dropped like a DROP CHARACTER SET, which fails if
+	// an object in another schema uses it.
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 7, 7.a and 7.b
+	for character_set in character_sets {
+		conn.drop_character_set(mut catalog, character_set)!
 	}
 
 	catalog.storage.delete_schema(schema_name, catalog.storage.schemas[schema_name].tid)!

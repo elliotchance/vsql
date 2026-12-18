@@ -673,7 +673,9 @@ function that can be called, with the same columns (see :doc:`vsql-schema`).
 ------------------
 
 One row for each character set: ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` and
-``SQL_IDENTIFIER``.
+``SQL_IDENTIFIER``, then the ones that ``CREATE CHARACTER SET`` created (see
+:doc:`create-character-set`), ordered by schema and name. A created one has the
+repertoire ``UCS``.
 
 .. code-block:: sql
 

@@ -146,9 +146,10 @@ fn (mut p Parser) collation_definition() !CollationDefinition {
 
 // collation_character_set is the <character set specification> of a
 // collation. It is a character set of vsql (see character_set_names), which
-// can have the schema INFORMATION_SCHEMA. A different character set is a 2C000
-// error. Each collation is a collation of every character set of vsql, so the
-// new collation is too, and it is stored as FOR "UTF8".
+// can have the schema INFORMATION_SCHEMA. A different character set, including
+// one that CREATE CHARACTER SET created, is a 2C000 error. Each collation is a
+// collation of every character set of vsql, so the new collation is too, and it
+// is stored as FOR "UTF8".
 //
 // ISO/IEC 9075-2:2023, 11.43, <collation definition>, Syntax Rules, 5
 fn (mut p Parser) collation_character_set() ! {
@@ -157,6 +158,12 @@ fn (mut p Parser) collation_character_set() ! {
 	parts << new_column_identifier(p.identifier()!.identifier)!.sub_entity_name
 	for parts.len < 2 && p.accept(token_operator_period) {
 		parts << new_column_identifier(p.identifier()!.identifier)!.sub_entity_name
+	}
+	// A character set that CREATE CHARACTER SET created is in a different
+	// schema. It cannot be used here, so its name is an error, as is a name
+	// that is not a character set of vsql.
+	if parts.len == 2 && parts[0] != information_schema_name {
+		return sqlstate_2c000('${parts[0]}.${parts[1]}')
 	}
 	if parts.len == 1 {
 		check_character_set_name('', parts[0])!

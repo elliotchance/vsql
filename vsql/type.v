@@ -32,8 +32,10 @@ pub mut:
 	// character set.
 	collation Collation
 	// character_set is the name of the character set of a character string
-	// type, in the INFORMATION_SCHEMA (see character_set_names). It is empty
-	// if the type has no CHARACTER SET, which is UTF8.
+	// type (see CharacterSetName.type_name). It is a name in the
+	// INFORMATION_SCHEMA (see character_set_names), or the name and schema of
+	// a character set that CREATE CHARACTER SET created. It is empty if the
+	// type has no CHARACTER SET, which is UTF8.
 	character_set string
 }
 

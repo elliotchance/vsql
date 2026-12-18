@@ -134,7 +134,7 @@ fn character_set_words(words []string, i int) !int {
 			break
 		}
 	}
-	character_set_from_text(parts.join(''))!
+	check_predefined_character_set(character_set_from_text(parts.join(''))!)!
 
 	return j
 }

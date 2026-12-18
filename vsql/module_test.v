@@ -916,6 +916,7 @@ EXEC SQL INSERT INTO t VALUES (:a, :a2, :b, :c);
 		assert embed_error(h + definition + ' EXEC SQL END DECLARE SECTION;') == 'syntax error: line 1: ${expected}', definition
 	}
 	assert embed_error(h + 'NCHAR CHARACTER SET LATIN1 a[3]; EXEC SQL END DECLARE SECTION;') == 'invalid character set name: LATIN1'
+	assert embed_error(h + 'NCHAR CHARACTER SET public.latin a[3]; EXEC SQL END DECLARE SECTION;') == 'invalid character set name: PUBLIC.LATIN'
 
 	// A <character set specification> names a character set of vsql (F461),
 	// and it is not in the C.

@@ -43,7 +43,7 @@ concurrency:
 # there's no zip command. On Windows, libvsql.dll is in bin/ instead of lib/,
 # next to vsql.exe, since Windows finds a DLL in the program's folder or on the
 # PATH. Each job uploads its zip as an artifact, and the release job publishes
-# them all once every job has passed, so a release is never missing a zip.
+# the zips of the jobs that passed (see the release job).
 #
 # Steps that use the network are retried (see retry.sh), since they sometimes
 # fail for reasons that have nothing to do with vsql.
@@ -557,8 +557,16 @@ jobs:
 
   # The release job makes the amalgamation and runs the amalgamation test suite
   # on it ("make amalgamation-test"), then publishes it with the other zips on
-  # a tag, once every job has passed. Uploading replaces a zip that's already
-  # there, so the job can be run again.
+  # a tag.
+  #
+  # A job can fail for a reason that has nothing to do with vsql (such as a
+  # timeout), so one failed job doesn't stop the release. The zips of the jobs
+  # that passed are published, and the one that failed has no zip ("vsql up"
+  # ignores a release with no zip for its OS and architecture). The
+  # amalgamation is only made when every job has passed, since it has the C
+  # from all of them. When the failed jobs are run again, this job runs again
+  # too, and adds the zips that are missing (uploading replaces a zip that's
+  # already there).
   #
   # The amalgamation is the C for vsql and libvsql, so that they can be built
   # without V (see scripts/amalgamation.sh). vsql.c and libvsql.c have the C
@@ -569,8 +577,9 @@ jobs:
   release:
     name: Release
     needs: [linux, macos, windows]
-    # Only the jobs it needs decide whether it runs, not V master.
-    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success' }}
+    # Only the jobs it needs decide whether it runs, not V master. They're
+    # either all skipped or none of them are, since they have the same "if".
+    if: ${{ !cancelled() && !contains(needs.*.result, 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -588,6 +597,7 @@ jobs:
       # V here, so AMALGAMATION_SOURCES is empty, so that make takes
       # amalgamation/ as it is, rather than generating it again.
       - name: Amalgamation tests
+        if: needs.linux.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success'
         run: |
           scripts/amalgamation.sh assemble amalgamation amalgamation-*/
           touch amalgamation/stamp
@@ -600,7 +610,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+        # With no zips (every job failed), there's no release, so that the next
+        # pull request is stopped until it's fixed (see the v job).
         run: |
-          ls -l vsql-*-amalgamation.zip release-*/vsql-*.zip
+          shopt -s nullglob
+          zips=(vsql-*-amalgamation.zip release-*/vsql-*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "::error::No job passed, so there's nothing to release"
+            exit 1
+          fi
+          ls -l "${zips[@]}"
           .github/workflows/retry.sh sh -c 'gh release view "$TAG" > /dev/null || gh release create "$TAG" --verify-tag --title "$TAG" --notes ""'
-          .github/workflows/retry.sh gh release upload "$TAG" vsql-*-amalgamation.zip release-*/vsql-*.zip --clobber
+          .github/workflows/retry.sh gh release upload "$TAG" "${zips[@]}" --clobber

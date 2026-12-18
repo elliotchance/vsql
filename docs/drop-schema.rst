@@ -22,8 +22,9 @@ tables or views, are also dropped (see :doc:`drop-table` and
 :doc:`drop-view`). Each collation of the schema is dropped like
 :doc:`drop-collation` with ``CASCADE``, so a column in another schema that
 uses it gets the default collation.
-Each character set of the schema is dropped like a ``DROP CHARACTER SET``, so
-it's an error if an object in another schema uses it (see
+Each translation, and then each character set, of the schema is dropped like a
+``DROP TRANSLATION`` and a ``DROP CHARACTER SET``, so it's an error if an object
+in another schema uses it (see :doc:`drop-translation` and
 :doc:`drop-character-set`).
 
 One of ``CASCADE`` or ``RESTRICT`` must be provided.

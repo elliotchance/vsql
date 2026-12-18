@@ -155,6 +155,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`CONCAT_WS <functions-string:CONCAT_WS>`
      - Join strings with a separator, skipping ``NULL``
      - String
+   * - :ref:`CONVERT <functions-string:CONVERT>`
+     - Convert the encoding of a string
+     - String
    * - :ref:`CONVERT_UNIT <functions-units:CONVERT_UNIT>`
      - Convert a value between units of measure
      - Unit

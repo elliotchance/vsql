@@ -753,6 +753,46 @@ always ``UTF8``, the only character set.
       ``CHARACTER_SET_NAME``
     - The catalog, ``INFORMATION_SCHEMA`` and ``UTF8``.
 
+``TRANSLATIONS``
+----------------
+
+One row for each translation (see :doc:`create-translation`). The translations
+of the ``INFORMATION_SCHEMA`` (``LOWERCASE``, ``NFC`` and ``UPPERCASE``) come
+first, then the ones that were created, ordered by schema and name.
+
+.. code-block:: sql
+
+  SELECT translation_name, translation_source_name
+  FROM information_schema.translations;
+  -- TRANSLATION_NAME: LOWERCASE TRANSLATION_SOURCE_NAME: LOWERCASE
+  -- TRANSLATION_NAME: NFC TRANSLATION_SOURCE_NAME: NFC
+  -- TRANSLATION_NAME: UPPERCASE TRANSLATION_SOURCE_NAME: UPPERCASE
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``TRANSLATION_CATALOG``, ``TRANSLATION_SCHEMA``, ``TRANSLATION_NAME``
+    - The name of the translation.
+
+  * - ``SOURCE_CHARACTER_SET_CATALOG``, ``SOURCE_CHARACTER_SET_SCHEMA``,
+      ``SOURCE_CHARACTER_SET_NAME``
+    - The character set that it translates from (see ``CHARACTER_SETS``).
+
+  * - ``TARGET_CHARACTER_SET_CATALOG``, ``TARGET_CHARACTER_SET_SCHEMA``,
+      ``TARGET_CHARACTER_SET_NAME``
+    - The character set that it translates to.
+
+  * - ``TRANSLATION_SOURCE_CATALOG``, ``TRANSLATION_SOURCE_SCHEMA``,
+      ``TRANSLATION_SOURCE_NAME``
+    - The function of the translation. A function that's registered with
+      ``create_function`` is in the ``VSQL`` schema, with its specific name
+      (see ``ROUTINES``), or its name if this connection didn't register it.
+      A translation of the ``INFORMATION_SCHEMA`` is its own function, with
+      the same name.
+
 ``INFORMATION_SCHEMA_CATALOG_NAME``
 -----------------------------------
 
@@ -1116,6 +1156,13 @@ used without Feature F391, "Long identifiers"):
     - ``TABLES_S``
     - ``SELF_REF_COL_NAME``, ``REF_GENERATION``, ``UDT_CATALOG``,
       ``UDT_SCHEMA`` and ``UDT_NAME``.
+
+  * - ``TRANSLATIONS``
+    - ``TRANSLATIONS_S``
+    - ``TRANS_CATALOG``, ``SRC_CHAR_SET_CAT``, ``SRC_CHAR_SET_SCH``,
+      ``SRC_CHAR_SET_NAME``, ``TGT_CHAR_SET_CAT``, ``TGT_CHAR_SET_SCH``,
+      ``TGT_CHAR_SET_NAME``, ``TRANS_SRC_CATALOG``, ``TRANS_SRC_SCHEMA`` and
+      ``TRANS_SRC_NAME``.
 
 .. code-block:: sql
 

@@ -41,7 +41,7 @@
 11.2/SR/4.f              n/a          - - assertions (F521)
 11.2/SR/4.g              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_42_drop_character_set_statement.sql
 11.2/SR/4.h              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_44_drop_collation_statement.sql
-11.2/SR/4.i              n/a          - - transliterations (F695)
+11.2/SR/4.i              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
 11.2/SR/4.j              n/a          - - triggers (T211)
 11.2/SR/4.k              n/a          - - user-defined types (S023)
 11.2/SR/4.l              n/a          - - SQL-invoked routines (T321)
@@ -63,9 +63,9 @@
 11.2/GR/5                implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.2/GR/5.a              definition   - -
 11.2/GR/5.b              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_44_drop_collation_statement.sql
-11.2/GR/6                n/a          - - transliterations (F695)
-11.2/GR/6.a              n/a          - - transliterations (F695)
-11.2/GR/6.b              n/a          - - transliterations (F695)
+11.2/GR/6                implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
+11.2/GR/6.a              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
+11.2/GR/6.b              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
 11.2/GR/7                implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_42_drop_character_set_statement.sql
 11.2/GR/7.a              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_42_drop_character_set_statement.sql
 11.2/GR/7.b              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_42_drop_character_set_statement.sql
@@ -1403,7 +1403,7 @@
 11.42/SR/4.e             implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
 11.42/SR/4.f             implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
 11.42/SR/4.g             n/a          - - collations (F690)
-11.42/SR/4.h             n/a          - - transliterations (F695)
+11.42/SR/4.h             implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
 11.42/SR/4.i             n/a          - - SQL-invoked routines (T321)
 11.42/SR/4.j             n/a          - - user-defined types (S023)
 11.42/SR/5               definition   - -
@@ -1450,47 +1450,47 @@
 11.44/GR/4               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.44/CR/1               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_10_7_collate_clause.sql
 # 11.45, <transliteration definition>
-11.45                    n/a          - - transliterations (F695)
-11.45/SR/1               n/a          - - transliterations (F695)
-11.45/SR/2               n/a          - - transliterations (F695)
-11.45/SR/3               n/a          - - transliterations (F695)
-11.45/SR/4               n/a          - - transliterations (F695)
-11.45/SR/5               n/a          - - transliterations (F695)
-11.45/SR/5.a             n/a          - - transliterations (F695)
-11.45/SR/5.b             n/a          - - transliterations (F695)
-11.45/SR/5.c             n/a          - - transliterations (F695)
-11.45/SR/6               n/a          - - transliterations (F695)
-11.45/SR/6.a             n/a          - - transliterations (F695)
-11.45/SR/6.b             n/a          - - transliterations (F695)
-11.45/AR/1               n/a          - - transliterations (F695)
-11.45/AR/2               n/a          - - transliterations (F695)
-11.45/AR/3               n/a          - - transliterations (F695)
-11.45/GR/1               n/a          - - transliterations (F695)
-11.45/GR/2               n/a          - - transliterations (F695)
-11.45/GR/3               n/a          - - transliterations (F695)
-11.45/GR/3.a             n/a          - - transliterations (F695)
-11.45/GR/3.b             n/a          - - transliterations (F695)
-11.45/GR/3.c             n/a          - - transliterations (F695)
-11.45/GR/3.d             n/a          - - transliterations (F695)
-11.45/GR/4               n/a          - - transliterations (F695)
-11.45/GR/5               n/a          - - transliterations (F695)
-11.45/CR/1               n/a          - - transliterations (F695)
+11.45                    implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/SR/1               implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/SR/2               implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/SR/3               implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/SR/4               implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/SR/5               implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/SR/5.a             implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/SR/5.b             implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql every character set has the same repertoire
+11.45/SR/5.c             implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql every character set has the same repertoire
+11.45/SR/6               implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/SR/6.a             implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql a function of the VSQL schema that create_function registered
+11.45/SR/6.b             implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/AR/1               n/a          - - privileges (E081, #732)
+11.45/AR/2               n/a          - - privileges (E081, #732)
+11.45/AR/3               n/a          - - privileges (E081, #732)
+11.45/GR/1               implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/GR/2               implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/GR/3               implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/GR/3.a             implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/GR/3.b             implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/GR/3.c             implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/GR/3.d             implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
+11.45/GR/4               n/a          - - privileges (E081, #732)
+11.45/GR/5               n/a          - - privileges (E081, #732)
+11.45/CR/1               implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql
 # 11.46, <drop transliteration statement>
-11.46                    n/a          - - transliterations (F695)
-11.46/SR/1               n/a          - - transliterations (F695)
-11.46/SR/2               n/a          - - transliterations (F695)
-11.46/SR/3               n/a          - - transliterations (F695)
-11.46/SR/4               n/a          - - transliterations (F695)
-11.46/SR/4.a             n/a          - - transliterations (F695)
-11.46/SR/4.b             n/a          - - transliterations (F695)
-11.46/SR/4.c             n/a          - - transliterations (F695)
-11.46/SR/4.d             n/a          - - transliterations (F695)
-11.46/SR/4.e             n/a          - - transliterations (F695)
-11.46/SR/4.f             n/a          - - transliterations (F695)
-11.46/AR/1               n/a          - - transliterations (F695)
-11.46/GR/1               n/a          - - transliterations (F695)
-11.46/GR/2               n/a          - - transliterations (F695)
-11.46/CR/1               n/a          - - transliterations (F695)
+11.46                    implemented  vsql/std_2_11_46_drop_transliteration_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
+11.46/SR/1               implemented  vsql/std_2_11_46_drop_transliteration_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
+11.46/SR/2               n/a          - - privileges (E081, #732)
+11.46/SR/3               implemented  vsql/std_2_11_46_drop_transliteration_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
+11.46/SR/4               implemented  vsql/std_2_11_46_drop_transliteration_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
+11.46/SR/4.a             n/a          - - triggers (T211)
+11.46/SR/4.b             implemented  vsql/std_2_11_46_drop_transliteration_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
+11.46/SR/4.c             implemented  vsql/std_2_11_46_drop_transliteration_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
+11.46/SR/4.d             n/a          - - collations (F690)
+11.46/SR/4.e             implemented  vsql/std_2_11_46_drop_transliteration_statement.v tests/std_2_11_46_drop_transliteration_statement.sql a translation from another one has the routine of the other one
+11.46/SR/4.f             n/a          - - SQL-invoked routines (T321)
+11.46/AR/1               n/a          - - privileges (E081, #732)
+11.46/GR/1               n/a          - - privileges (E081, #732)
+11.46/GR/2               implemented  vsql/std_2_11_46_drop_transliteration_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
+11.46/CR/1               implemented  vsql/std_2_11_46_drop_transliteration_statement.v tests/std_2_11_46_drop_transliteration_statement.sql
 # 11.47, <assertion definition>
 11.47                    n/a          - - assertions (F521)
 11.47/SR/1               n/a          - - assertions (F521)

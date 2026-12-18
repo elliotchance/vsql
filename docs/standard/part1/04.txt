@@ -101,7 +101,7 @@
 # 4.8.2.2, Collations
 4.8.2.2                  partial      vsql/std_2_6_1_data_type.v tests/std_2_5_3_unicode.sql only UCS_BASIC, UCS_BASIC_NO_PAD, UCS_BASIC_CI and copies of them
 # 4.8.2.3, Transliterations
-4.8.2.3                  n/a          - - transliterations (F695)
+4.8.2.3                  implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql UPPERCASE, LOWERCASE and NFC are in the INFORMATION_SCHEMA
 # 4.8.3, Domains and their components
 4.8.3                    n/a          - - domains (F251)
 # 4.8.3.1, Domains

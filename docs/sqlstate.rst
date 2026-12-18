@@ -1135,9 +1135,9 @@ uses the PostgreSQL code ``2BP01`` for this.
 ``2BP01`` occurs if trying to drop a schema with ``RESTRICT`` and there are
 still objects that exist in the schema, a table or constraint that's
 referenced by a ``FOREIGN KEY``, a column that's in an index, or a character
-set that's used (see :doc:`drop-character-set`). It also occurs when
-:doc:`drop-collation` with ``RESTRICT`` drops a collation that a view or a
-``CHECK`` constraint uses.
+set or translation that's used (see :doc:`drop-character-set` and
+:doc:`drop-translation`). It also occurs when :doc:`drop-collation` with
+``RESTRICT`` drops a collation that a view or a ``CHECK`` constraint uses.
 
 Class ``2C``: Invalid Character Set Name
 ----------------------------------------

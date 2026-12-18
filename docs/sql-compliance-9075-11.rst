@@ -112,7 +112,7 @@ here.
    * - ✅ **F690**
      - **Collation support**
 
-   * - ❌ **F695**
+   * - ✅ **F695**
      - **Translation support**
 
    * - ❌ **F696**

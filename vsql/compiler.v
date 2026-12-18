@@ -551,6 +551,7 @@ type BoundData = AtTimeZoneData
 	| RowSubqueryField
 	| ScalarSubqueryData
 	| SubstringData
+	| TransliterationData
 	| TrimData
 	| Type
 	| UniqueData

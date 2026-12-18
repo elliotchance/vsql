@@ -27,6 +27,7 @@ The statements that are only used in an SQL-client module, such as
    create-schema.rst
    create-sequence.rst
    create-table.rst
+   create-translation.rst
    create-view.rst
    declare-cursor.rst
    delete.rst
@@ -37,6 +38,7 @@ The statements that are only used in an SQL-client module, such as
    drop-schema.rst
    drop-sequence.rst
    drop-table.rst
+   drop-translation.rst
    drop-view.rst
    explain.rst
    fetch.rst

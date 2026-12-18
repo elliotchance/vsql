@@ -476,6 +476,9 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_collation {
 			return Stmt(p.collation_definition()!)
 		}
+		token_translation {
+			return Stmt(p.transliteration_definition()!)
+		}
 		token_index, token_unique {
 			return p.create_index_statement()!
 		}
@@ -514,6 +517,9 @@ fn (mut p Parser) drop_statement() !Stmt {
 		}
 		token_collation {
 			return p.drop_collation_statement()!
+		}
+		token_translation {
+			return p.drop_transliteration_statement()!
 		}
 		token_index {
 			return p.drop_index_statement()!

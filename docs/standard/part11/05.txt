@@ -235,10 +235,10 @@
 5.62                     n/a          - - transforms (S241)
 5.62/CR/1                n/a          - - transforms (S241)
 # 5.63, TRANSLATIONS view
-5.63                     n/a          - - translations (F695)
-5.63/CR/1                n/a          - - translations (F695)
-5.63/CR/2                n/a          - - translations (F695)
-5.63/CR/3                n/a          - - translations (F695)
+5.63                     implemented  vsql/std_11_5_63_translations.v tests/std_11_5_63_translations.sql
+5.63/CR/1                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_63_translations.sql
+5.63/CR/2                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_63_translations.sql
+5.63/CR/3                n/a          - - additional translation documentation (F696)
 # 5.64, TRIGGERED_UPDATE_COLUMNS view
 5.64                     n/a          - - triggers (T211)
 5.64/CR/1                n/a          - - triggers (T211)
@@ -312,8 +312,8 @@
 5.77/CR/19               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 5.77/CR/20               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 5.77/CR/21               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_1_information_schema.sql
-5.77/CR/22               n/a          - - TRANSLATIONS_S: translations (F695)
-5.77/CR/23               n/a          - - TRANSLATIONS_S: translations (F695)
+5.77/CR/22               implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_63_translations.sql
+5.77/CR/23               n/a          - - additional translation documentation (F696)
 5.77/CR/24               n/a          - - ATTRIBUTES_S: user-defined types (S023)
 5.77/CR/25               n/a          - - METHOD_SPECS: user-defined types (S023)
 5.77/CR/26               n/a          - - METHOD_SPEC_PARAMS: user-defined types (S023)

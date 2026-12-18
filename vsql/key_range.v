@@ -38,6 +38,32 @@ struct KeyCondition {
 struct KeyOperationChoice {
 	operation             ?&KeyOperation
 	scan_instead_of_index bool
+	// key_union reads the rows of an OR with a key for each side, when there
+	// is no operation (see key_union_operation).
+	key_union ?&KeyUnionOperation
+}
+
+// read_operation is the operation that reads the table: the key operation, or
+// else the key union. It is none when vsql reads all of the table.
+fn (c KeyOperationChoice) read_operation() ?PlanOperation {
+	if operation := c.operation {
+		return operation
+	}
+	if operation := c.key_union {
+		return operation
+	}
+
+	return none
+}
+
+// covered are the factors of the WHERE clause that the operation covers (see
+// covered_factors). A key union covers none.
+fn (c KeyOperationChoice) covered() []bool {
+	if operation := c.operation {
+		return operation.covered
+	}
+
+	return []
 }
 
 // add_scan_choice shows Q202-02 on the read of the table when the choice is a
@@ -80,6 +106,16 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 	if conn.optimization_enabled(optimization_covered_conditions) {
 		if mut operation := choice.operation {
 			operation.covered = operation.covered_factors(factors)
+		}
+	}
+
+	// An OR can use a different key for each of its sides (Q202-03), when
+	// there is no key for all of the WHERE clause. A scan_instead_of_index
+	// choice already has a key that reads more rows than a scan.
+	if choice.operation == none && !choice.scan_instead_of_index {
+		return KeyOperationChoice{
+			key_union: key_union_operation(factors, base_table, table, from_clause_names(body.table_expression.from_clause),
+				params, keys, mut conn)
 		}
 	}
 

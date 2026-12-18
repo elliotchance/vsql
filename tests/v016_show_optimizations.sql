@@ -24,6 +24,7 @@ SHOW OPTIMIZATIONS;
 -- CODE: Q202 DESCRIPTION: Index. IS_ENABLED: NULL
 -- CODE: Q202-01 DESCRIPTION: Read only the rows in a range of an index. IS_ENABLED: YES
 -- CODE: Q202-02 DESCRIPTION: A scan is used instead of an index when reading the index takes more work. IS_ENABLED: YES
+-- CODE: Q202-03 DESCRIPTION: An OR reads the rows of a key for each of its sides, without duplicate rows. IS_ENABLED: YES
 -- CODE: Q203 DESCRIPTION: Covered conditions. IS_ENABLED: NULL
 -- CODE: Q203-01 DESCRIPTION: A condition that the range of a key covers is not checked again. IS_ENABLED: YES
 -- CODE: Q204 DESCRIPTION: Early stop of a scan. IS_ENABLED: NULL

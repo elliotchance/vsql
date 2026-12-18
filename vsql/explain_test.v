@@ -39,6 +39,11 @@ fn test_plan_operation_str() ! {
 			'INDEX ":memory:".PUBLIC.T_X ON ${t} ${t_columns} RANGE X > 3',
 			'EXPR (${all_t})',
 		]
+		'SELECT * FROM t WHERE x > 3 OR id = 3':         [
+			'INDEX ":memory:".PUBLIC.T_X ON ${t} ${t_columns} RANGE X > 3 UNION PRIMARY KEY ${t} ${t_columns} RANGE ID = 3',
+			'WHERE X > 3 OR ID = 3',
+			'EXPR (${all_t})',
+		]
 		"SELECT * FROM t WHERE y = 'a'":                 [
 			'TABLE ${t} ${t_columns}',
 			"WHERE Y = 'a'",

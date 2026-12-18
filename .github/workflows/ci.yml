@@ -536,9 +536,14 @@ jobs:
       # The V tests aren't optimized (TEST_OPTIMIZE=, see the Makefile): on
       # Windows the SQL tests take about as long with -O2, so it would only
       # make them slower to build.
+      #
+      # V master's os.File.set_line_buffered uses BUFSIZ on Windows, but its C
+      # for clang doesn't declare it, so -no-skip-unused builds (the coverage
+      # of vorm-test) fail on ARM64. 512 is the value of <stdio.h> in the
+      # Microsoft C runtime. Remove it when vlang/v#35036 is merged.
       - name: Run tests
         env:
-          VFLAGS: ${{ matrix.arch == 'arm64' && '-cc clang' || '' }}
+          VFLAGS: ${{ matrix.arch == 'arm64' && '-cc clang -cflags -DBUFSIZ=512' || '' }}
         run: |
           export PATH="$(cygpath -u "$PGBIN"):$PATH"
           make -k test TEST_OPTIMIZE=

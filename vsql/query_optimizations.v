@@ -48,6 +48,7 @@ const query_optimizations = [
 	QueryOptimization{'Q202', 'Index.'},
 	QueryOptimization{optimization_index_range, 'Read only the rows in a range of an index.'},
 	QueryOptimization{optimization_scan_instead_of_index, 'A scan is used instead of an index when reading the index takes more work.'},
+	QueryOptimization{optimization_key_union, 'An OR reads the rows of a key for each of its sides, without duplicate rows.'},
 	QueryOptimization{'Q203', 'Covered conditions.'},
 	QueryOptimization{optimization_covered_conditions, 'A condition that the range of a key covers is not checked again.'},
 	QueryOptimization{'Q204', 'Early stop of a scan.'},
@@ -92,6 +93,7 @@ const optimization_in_key_range = 'Q103-04'
 const optimization_primary_key_range = 'Q201-01'
 const optimization_index_range = 'Q202-01'
 const optimization_scan_instead_of_index = 'Q202-02'
+const optimization_key_union = 'Q202-03'
 const optimization_covered_conditions = 'Q203-01'
 const optimization_scan_stops_early = 'Q204-01'
 const optimization_hash_join = 'Q301-01'
@@ -127,6 +129,20 @@ fn (mut p Plan) add_optimization(i int, code string) {
 fn operation_optimizations(operation PlanOperation) []string {
 	mut codes := []string{}
 	match operation {
+		KeyUnionOperation {
+			codes << optimization_key_union
+			// Each key has the code of its range, one time.
+			for key in operation.keys {
+				code := if key.index != none {
+					optimization_index_range
+				} else {
+					optimization_primary_key_range
+				}
+				if code !in codes {
+					codes << code
+				}
+			}
+		}
 		KeyOperation {
 			if operation.conditions.len > 0 {
 				codes << if operation.index != none {

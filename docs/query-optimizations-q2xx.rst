@@ -30,6 +30,10 @@ The optimizations of how vsql reads the rows of a table. See
      - A scan is used instead of an index when reading the index takes more
        work.
 
+   * - ``Q202-03``
+     - An ``OR`` reads the rows of a key for each of its sides, without
+       duplicate rows.
+
    * - ``Q203``
      - Covered conditions.
 
@@ -65,7 +69,8 @@ Q201: Primary Key
    Q103-04 (see :doc:`query-optimizations-q1xx`). An ``OR`` of ``=`` (or ``IN``
    lists) on the same column, such as ``id = 1 OR id = 2``, is the same as an
    ``IN`` list. An ``OR`` with a different column, or with another comparison,
-   doesn't make a range.
+   doesn't make a range, but each of its sides can have a key (see Q202-03 in
+   :doc:`query-optimizations-q2xx`).
 4. With a ``PRIMARY KEY`` of more than one column, the columns compared with
    ``=`` must be the first ones. Then the next column can have a range.
 5. The value can use literals, parameters, and the columns of a query that
@@ -152,6 +157,38 @@ more work.
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x > 5');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: Q202-02
    -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 5 OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q202-03**: An ``OR`` reads the rows of a key for each of its sides, without
+duplicate rows.
+
+1. A part of the ``WHERE`` clause (see Q203-01) is an ``OR``, such as ``x = 20
+   OR y = 'c'`` or ``id > 1 AND (x = 20 OR y = 'c')``, and no key makes a range for
+   all of the ``WHERE`` clause (see Q201-01 and Q202-01). An ``OR`` of ``=`` on
+   the same column of a key is one range of that key, so it doesn't need this.
+2. Each side of the ``OR`` must make a range of the ``PRIMARY KEY`` or of an
+   index, in the same way as a ``WHERE`` clause. A side with ``AND`` uses the
+   key of its parts. When a side has no key, vsql reads all of the rows. The
+   first such ``OR`` is used.
+3. vsql reads the range of each side, one after the other. A row that a side
+   before it already read is left out, so each row is there one time. The rows
+   are not in the order of a key, so an ``ORDER BY`` sorts them.
+4. The ``WHERE`` clause checks each row again.
+5. When the ranges of the sides read more rows than a scan, after
+   ``VACUUM ANALYZE`` (see Q202-02), vsql reads all of the rows instead.
+6. The code is on the ``KEY_UNION`` step, with the code of the range of each
+   side (Q201-01 or Q202-01). A join doesn't use it for the inner side.
+7. When Q202-03 is off, vsql reads all of the rows of the table. Turning off
+   Q201-01 or Q202-01 also turns off that key for each side. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   CREATE INDEX t_x ON t (x);
+   CREATE INDEX t_y ON t (y);
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 20 OR y = ''c''');
+   -- STEP: 1 DESCRIPTION: Read T by index T_X where X = 20, then by index T_Y where Y = 'c', without a row that was already read OPTIMIZATIONS: Q202-01, Q202-03
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OR Y = 'c' OPTIMIZATIONS: NULL
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 Q203: Covered Conditions

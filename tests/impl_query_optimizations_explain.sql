@@ -127,6 +127,17 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x >
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 5 OPTIMIZATIONS: NULL
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
+-- # Q202-03: Each side of the OR reads the rows of its own index.
+/* extensions V002-01 */
+CREATE INDEX t_x ON t (x);
+CREATE INDEX t_y ON t (y);
+SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = 20 OR y = ''c''');
+-- msg: CREATE INDEX 1
+-- msg: CREATE INDEX 1
+-- STEP: 1 DESCRIPTION: Read T by index T_X where X = 20, then by index T_Y where Y = 'c', without a row that was already read OPTIMIZATIONS: Q202-01, Q202-03
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OR Y = 'c' OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
 -- # Q204-01: The read of T stops when it has 2 rows.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE y <> ''a'' FETCH FIRST 2 ROWS ONLY');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: Q204-01

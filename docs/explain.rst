@@ -43,7 +43,8 @@ meaning, so programs can read them:
 
 - ``STEP INTEGER``: the number of the step, in the order that they run.
 - ``OPERATOR VARCHAR``: what the step does, such as ``SCAN`` (every row of a
-  table), ``PK_RANGE``, ``INDEX_RANGE``, ``FILTER``, ``PROJECT``, ``SORT``,
+  table), ``PK_RANGE``, ``INDEX_RANGE``, ``KEY_UNION`` (the keys of the
+  sides of an ``OR``), ``FILTER``, ``PROJECT``, ``SORT``,
   ``LIMIT``, ``AGGREGATE``, ``HASH_AGGREGATE``, ``DISTINCT``, ``NL_JOIN``,
   ``INDEX_NL_JOIN``, ``HASH_BUILD`` or ``HASH_JOIN``.
 - ``INPUT_1 INTEGER`` and ``INPUT_2 INTEGER``: the steps whose rows it uses, or

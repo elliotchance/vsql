@@ -699,8 +699,8 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 				first := plan.operations[0]
 				if reads_stored_table(first) && table_reference.correlation.name.sub_entity_name == '' {
 					choice := key_operation(body, table, table, params, mut conn)
-					if key := choice.operation {
-						plan.operations = [PlanOperation(key)]
+					if operation := choice.read_operation() {
+						plan.operations = [operation]
 					}
 					plan.add_scan_choice(choice, table_reference.correlation.name)
 				} else if base_table := correlated_stored_table(table_reference, plan, table, mut
@@ -710,11 +710,11 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 					// the table in a subplan, so that its rows use the new
 					// names (see create_select_plan_without_join).
 					choice := key_operation(body, base_table, table, params, mut conn)
-					if key := choice.operation {
+					if operation := choice.read_operation() {
 						plan = Plan{}
 						add_correlation_plan(mut &plan, table_reference.correlation.name,
 							Plan{
-								operations: [PlanOperation(key)]
+								operations: [operation]
 							}, table_reference.correlation, params, mut conn)!
 					}
 					plan.add_scan_choice(choice, table_reference.correlation.name)
@@ -880,13 +880,13 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				if filter {
 					mut covered := []bool{}
 					choice := key_operation(body, base_table, table, params, mut conn)
-					if operation := choice.operation {
+					if operation := choice.read_operation() {
 						plan = Plan{}
 						table = add_correlation_plan(mut &plan, from_clause.correlation.name,
 							Plan{
 								operations: [operation]
 							}, from_clause.correlation, params, mut conn)!
-						covered = operation.covered
+						covered = choice.covered()
 					}
 					plan.add_scan_choice(choice, from_clause.correlation.name)
 
@@ -941,9 +941,9 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				mut scan_instead_of_index := false
 				if filter {
 					choice := key_operation(body, table, table, params, mut conn)
-					if key := choice.operation {
+					if key := choice.read_operation() {
 						operation = key
-						covered = key.covered
+						covered = choice.covered()
 					} else {
 						scan_instead_of_index = choice.scan_instead_of_index
 					}

@@ -101,6 +101,22 @@ fn estimate_step(operation PlanOperation, step PlanStep, steps []PlanStep) StepE
 				return estimate
 			}
 		}
+		'KEY_UNION' {
+			// The rows of each key, but never more than the table.
+			if operation is KeyUnionOperation {
+				mut rows := f64(0)
+				mut table_rows := i64(0)
+				mut estimate := StepEstimate{}
+				for key in operation.keys {
+					estimate, table_rows = e.key_estimate_with_table_rows(*key, names)
+					rows += estimate.rows or { return StepEstimate{} }
+				}
+				return StepEstimate{
+					rows:    if rows < f64(table_rows) { rows } else { f64(table_rows) }
+					columns: estimate.columns
+				}
+			}
+		}
 		'SUBPLAN' {
 			// The columns are the columns of the subplan, with new names.
 			mut columns := []ColumnEstimate{}

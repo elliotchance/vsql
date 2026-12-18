@@ -416,6 +416,23 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			}
 			return step
 		}
+		KeyUnionOperation {
+			mut reads := []string{}
+			for key in operation.keys {
+				range := key.conditions.map(it.text).join(' AND ')
+				reads << if index := key.index {
+					'by index ${short_name(index.name)} where ${range}'
+				} else {
+					'by its primary key where ${range}'
+				}
+			}
+			return PlanStep{
+				operator:    'KEY_UNION'
+				object_name: operation.table.name.str()
+				predicate:   operation.text
+				description: 'Read ${short_name(operation.table.name)} ${reads.join(', then ')}, without a row that was already read'
+			}
+		}
 		WhereOperation {
 			predicate := operation.condition.pstr(with_folds(operation.params, operation.folds))
 			return PlanStep{

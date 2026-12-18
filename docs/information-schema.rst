@@ -230,6 +230,7 @@ One row for each column of each table in ``TABLES``.
   * - ``CHARACTER_SET_CATALOG``, ``CHARACTER_SET_SCHEMA``,
       ``CHARACTER_SET_NAME``
     - For a character string type, the catalog, ``INFORMATION_SCHEMA`` and
+      the name of its character set. A type without a ``CHARACTER SET`` is
       ``UTF8``.
 
   * - ``DTD_IDENTIFIER``
@@ -667,7 +668,8 @@ function that can be called, with the same columns (see :doc:`vsql-schema`).
 ``CHARACTER_SETS``
 ------------------
 
-One row for each character set. ``UTF8`` is the only one.
+One row for each character set: ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` and
+``SQL_IDENTIFIER``.
 
 .. code-block:: sql
 
@@ -683,7 +685,7 @@ One row for each character set. ``UTF8`` is the only one.
 
   * - ``CHARACTER_SET_CATALOG``, ``CHARACTER_SET_SCHEMA``,
       ``CHARACTER_SET_NAME``
-    - The catalog, ``INFORMATION_SCHEMA`` and ``UTF8`` (the same as the
+    - The catalog, ``INFORMATION_SCHEMA`` and the name (the same as the
       character set of a column in ``COLUMNS``).
 
   * - ``CHARACTER_REPERTOIRE``

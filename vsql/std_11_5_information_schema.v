@@ -1017,7 +1017,11 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 		optional_integer_value(interval_precision), // INTERVAL_PRECISION
 		optional_varchar_value(character_set, catalog_name), // CHARACTER_SET_CATALOG
 		optional_varchar_value(character_set, information_schema_name), // CHARACTER_SET_SCHEMA
-		optional_varchar_value(character_set, 'UTF8'), // CHARACTER_SET_NAME
+		optional_varchar_value(character_set, if t.character_set == '' {
+			utf8_character_set_name
+		} else {
+			t.character_set
+		}), // CHARACTER_SET_NAME
 		new_null_value(.is_varchar), // COLLATION_CATALOG
 		new_null_value(.is_varchar), // COLLATION_SCHEMA
 		new_null_value(.is_varchar), // COLLATION_NAME

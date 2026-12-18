@@ -555,7 +555,7 @@ fn storage_of(db &Connection) &Storage {
 		return &catalog.storage
 	}
 
-	return unsafe { nil }
+	panic('the connection has no catalog')
 }
 
 fn test_lazy_views_and_indexes() ! {

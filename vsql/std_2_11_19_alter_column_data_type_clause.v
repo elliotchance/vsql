@@ -24,7 +24,8 @@ struct AlterColumnDataTypeClause {
 // A FOREIGN KEY, a PRIMARY KEY, a UNIQUE and an index can use it.
 //
 // All types are predefined types. A character string keeps its character set
-// and collation, because vsql has only UTF8 and its default collation.
+// if the new type does not have one. It keeps its collation, because vsql has
+// only the default collation.
 //
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 6, 9, 10, 12.a, 13 and 14
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, General Rules, 1
@@ -56,14 +57,24 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 		}}')
 	}
 
-	if !column.typ.can_widen_to(c.data_type) {
-		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)} from ${column.typ} to ${c.data_type}')
+	// A character string type without a CHARACTER SET keeps the character set
+	// of the column (Syntax Rule 12.a.i.2).
+	data_type := if c.data_type.typ.is_string() && c.data_type.character_set == '' {
+		Type{
+			...c.data_type
+			character_set: column.typ.character_set
+		}
+	} else {
+		c.data_type
+	}
+	if !column.typ.can_widen_to(data_type) {
+		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)} from ${column.typ} to ${data_type}')
 	}
 
 	new_column := Column{
 		...column
 		typ: Type{
-			...c.data_type
+			...data_type
 			not_null: column.typ.not_null
 		}
 	}
@@ -96,8 +107,12 @@ fn (t Type) can_widen_to(to Type) bool {
 	datetimes := [SQLType.is_time_with_time_zone, .is_time_without_time_zone,
 		.is_timestamp_with_time_zone, .is_timestamp_without_time_zone]
 
+	// Every character of SQL_CHARACTER is in the other character sets, but not
+	// the other way.
 	if t.typ in characters && to.typ in characters {
 		return to.size >= t.size && to.max_octets() >= t.max_octets()
+			&& (to.character_set != sql_character_set_name
+				|| t.character_set == sql_character_set_name)
 	}
 	if t.typ in binaries && to.typ in binaries {
 		return to.size >= t.size

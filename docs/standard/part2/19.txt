@@ -64,7 +64,7 @@
 19.7                     implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql
 19.7/SR/1                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql
 19.7/GR/1                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql
-19.7/GR/2                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql UTF8 is the character set of every SQL-session
+19.7/GR/2                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql any of the four character sets
 19.7/GR/3                n/a          - - the SQL-session is always UTF8, so there is nothing to convert
 19.7/CR/1                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql
 19.7/CR/2                implemented  vsql/std_2_19_7_set_names_statement.v tests/std_2_19_7_set_names_schema.sql

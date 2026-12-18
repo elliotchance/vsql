@@ -30,6 +30,10 @@ pub mut:
 	// collation is the collation of a character string type (see Collation).
 	// It is 0 for the default collation of the character set.
 	collation Collation
+	// character_set is the name of the character set of a character string
+	// type, in the INFORMATION_SCHEMA (see character_set_names). It is empty
+	// if the type has no CHARACTER SET, which is UTF8.
+	character_set string
 }
 
 // A Collation is the collation of a character string type. vsql has only the
@@ -518,6 +522,10 @@ pub fn (t Type) str() string {
 		.is_json {
 			'JSON'
 		}
+	}
+
+	if t.character_set != '' {
+		s += ' CHARACTER SET ${t.character_set}'
 	}
 
 	if t.not_null {

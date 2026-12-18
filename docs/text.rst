@@ -95,8 +95,14 @@ SQL_CHARACTER, which can have its schema, ``INFORMATION_SCHEMA``. Every one of
 them uses UTF-8, so the clause does not change a value. SQL_CHARACTER only has
 the letters ``a`` to ``z`` and ``A`` to ``Z``, the digits, and the special
 characters of SQL, so a ``CAST`` to it or a literal of it with any other
-character is a ``22021`` error. A column of SQL_CHARACTER does not check its
-values yet.
+character is a ``22021`` error, and so is a value with any other character
+that is stored in a column of SQL_CHARACTER.
+
+A column has the character set of its type (``UTF8`` if it doesn't have a
+``CHARACTER SET``), which the ``COLUMNS`` view shows. ``ALTER COLUMN ... SET
+DATA TYPE`` keeps the character set of the column if the new type doesn't have
+one. A column can't change to SQL_CHARACTER from another character set
+(``42601``), because its values can have other characters.
 
 The name is not case sensitive (``CHARACTER SET utf8`` is UTF8), and it cannot
 be a delimited identifier (``42601``). Any other name is a ``2C000`` error.

@@ -34,6 +34,21 @@ fn combined_string_length(t1 Type, t2 Type) int {
 //
 // ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 2 and 3
 fn combine_types(t1 Type, t2 Type) ?Type {
+	// A distinct type combines only with itself (S011). Its values are not
+	// values of the source type.
+	if t1.distinct_name != '' || t2.distinct_name != '' {
+		if t1.distinct_name == t2.distinct_name {
+			return Type{
+				typ:           t1.typ
+				size:          t1.size
+				scale:         t1.scale
+				distinct_name: t1.distinct_name
+			}
+		}
+
+		return none
+	}
+
 	match true {
 		// The longest character string, which is fixed-length only if all of
 		// them are fixed-length. A size of 0 means there is no maximum length,

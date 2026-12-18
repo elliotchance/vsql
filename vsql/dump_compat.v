@@ -451,6 +451,14 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 	c := options.compat
 	mut catalog := conn.catalog()
 	mut foreign_keys := []string{}
+	// A distinct type has no equivalent in the other databases, and a table
+	// that uses one would not load. (A domain is the same, but it was already
+	// not written.)
+	for object in objects {
+		if object.distinct_types.len > 0 {
+			return error('distinct types cannot be dumped for ${c}')
+		}
+	}
 
 	if c == .sqlite3 {
 		// The rows of a table can come before the table that they reference.

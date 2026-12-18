@@ -449,6 +449,10 @@ fn (mut c Compiler) check_comparison(left Type, right Type, null_parameter bool,
 // comparable is true when vsql can compare values of the declared types left
 // and right (see check_comparison).
 fn comparable(left Type, right Type) bool {
+	// A distinct type is comparable only with itself (S011).
+	if left.distinct_name != right.distinct_name {
+		return false
+	}
 	return comparable_types(left.typ, right.typ) && (!left.typ.is_datetime()
 		|| !right.typ.is_datetime() || datetime_fields(left.typ) == datetime_fields(right.typ))
 }

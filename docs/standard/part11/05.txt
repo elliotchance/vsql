@@ -276,7 +276,7 @@
 5.71                     missing      - - authorization identifiers and privileges (#732)
 5.71/CR/1                missing      - - authorization identifiers and privileges (#732)
 # 5.72, USER_DEFINED_TYPES view
-5.72                     n/a          - - user-defined types (S023)
+5.72                     partial      vsql/std_11_5_72_user_defined_types.v tests/std_2_11_51_distinct_type.sql only distinct types (S011), not structured types (S023)
 5.72/CR/1                n/a          - - user-defined types (S023)
 # 5.73, VIEW_COLUMN_USAGE view
 5.73                     implemented  vsql/std_11_5_76_views.v tests/std_11_5_76_views.sql every view, there are no owners (#732)

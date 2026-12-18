@@ -101,6 +101,9 @@ mut:
 	// here because a table definition can use one, also when vsql reads it
 	// from the file.
 	domains map[string]Domain
+	// The distinct types are in memory, by their storage ID (see
+	// DistinctType). They are here for the same reason as the domains.
+	distinct_types map[string]DistinctType
 	// read_only is true when the file has only a shared lock. A read only
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
@@ -208,6 +211,7 @@ mut:
 	schemas           map[string]Schema
 	collations        map[string]CollationObject
 	domains           map[string]Domain
+	distinct_types    map[string]DistinctType
 	transaction_state TransactionState
 	transaction_id    u64
 	transaction_pages map[int]bool
@@ -278,6 +282,7 @@ fn (mut f Storage) save_schema() {
 		f.snapshot.schemas = f.schemas.clone()
 		f.snapshot.collations = f.collations.clone()
 		f.snapshot.domains = f.domains.clone()
+		f.snapshot.distinct_types = f.distinct_types.clone()
 		f.snapshot.schema_saved = true
 	}
 }
@@ -549,6 +554,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 		f.schemas = f.snapshot.schemas.clone()
 		f.collations = f.snapshot.collations.clone()
 		f.domains = f.snapshot.domains.clone()
+		f.distinct_types = f.snapshot.distinct_types.clone()
 	}
 	f.transaction_state = f.snapshot.transaction_state
 	f.transaction_id = f.snapshot.transaction_id
@@ -746,13 +752,28 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		return err
 	}
 
+	// The distinct types are read before the tables too, because a table
+	// definition can use one.
+	f.distinct_types = map[string]DistinctType{}
+	iter = f.btree.new_range_iterator('M'.bytes(), 'N'.bytes())
+	for {
+		object := iter.next() or { break }
+		if f.is_visible(object.tid, object.xid) {
+			typ := new_distinct_type_from_bytes(object.value, object.tid)!
+			f.distinct_types[typ.name.storage_id()] = typ
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+
 	f.tables = map[string]Table{}
 	iter = f.btree.new_range_iterator('T'.bytes(), 'U'.bytes())
 	for {
 		object := iter.next() or { break }
 		if f.is_visible(object.tid, object.xid) {
 			table := f.resolve_table_collations(new_table_from_bytes(object.key, object.value,
-				object.tid, catalog_name, f.domains.values())!)!
+				object.tid, catalog_name, f.domains.values(), f.distinct_types.values())!)!
 			f.tables[table.name.storage_id()] = table
 		}
 	}
@@ -787,14 +808,15 @@ fn parse_definition(data []u8) !Stmt {
 	return parse_tokens(tokenize(text)!, text)
 }
 
-// parse_definition_with_domains is parse_definition for a definition that can
-// use a domain in a data type (such as CREATE TABLE), when vsql reads it from
-// the file. See Parser.domains.
-fn parse_definition_with_domains(data []u8, domains []Domain, current_schema string, current_catalog string) !Stmt {
+// parse_definition_with_types is parse_definition for a definition that can
+// use a domain or a distinct type in a data type, such as CREATE TABLE. vsql
+// uses it when it reads the definition from the file. See Parser.domains and
+// Parser.distinct_types.
+fn parse_definition_with_types(data []u8, domains []Domain, distinct_types []DistinctType, current_schema string, current_catalog string) !Stmt {
 	text := data.bytestr()
 
-	return parse_tokens_with_domains(tokenize(text)!, text, domains, current_schema,
-		current_catalog)
+	return parse_tokens_with_types(tokenize(text)!, text, domains, distinct_types,
+		current_schema, current_catalog)
 }
 
 // other_transaction_ids returns the active transaction IDs that do not belong
@@ -1222,6 +1244,63 @@ fn (mut f Storage) delete_domain(name Identifier, tid u64) ! {
 	f.schema_changed()!
 }
 
+fn (mut f Storage) create_distinct_type(typ DistinctType) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	// A distinct type that a different active transaction created or dropped
+	// is not visible (see check_concurrent_name).
+	key := 'M${typ.name.storage_id()}'.bytes()
+	if f.has_concurrent_objects(key, key)! {
+		return sqlstate_40001('avoiding concurrent write on type ${typ.name}')
+	}
+
+	// An older version of vsql cannot read a table that uses a distinct type.
+	if f.header.read_version < distinct_types_file_format_version {
+		f.header.read_version = distinct_types_file_format_version
+	}
+	if f.header.write_version < distinct_types_file_format_version {
+		f.header.write_version = distinct_types_file_format_version
+	}
+
+	f.save_schema()
+	f.btree.add(new_page_object(key, f.transaction_id, 0, typ.definition_bytes()))!
+	f.distinct_types[typ.name.storage_id()] = DistinctType{
+		...typ
+		tid: f.transaction_id
+	}
+	f.schema_changed()!
+}
+
+// distinct_type returns the distinct type with the name (which has the
+// schema), or an error if it does not exist.
+fn (f Storage) distinct_type(name Identifier) !DistinctType {
+	if typ := f.distinct_types[name.storage_id()] {
+		return typ
+	}
+
+	return sqlstate_42p01('type', name.str()) // type does not exist
+}
+
+// all_distinct_types returns all of the distinct types of the catalog.
+fn (f Storage) all_distinct_types() []DistinctType {
+	return f.distinct_types.values()
+}
+
+fn (mut f Storage) delete_distinct_type(name Identifier, tid u64) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	f.save_schema()
+	f.btree.expire('M${name.storage_id()}'.bytes(), tid, f.transaction_id)!
+	f.distinct_types.delete(name.storage_id())
+	f.schema_changed()!
+}
+
 fn (mut f Storage) sequence_next_value(name Identifier) !i64 {
 	// This is a bug (see PreparedStmt.writes).
 	if f.read_only {
@@ -1565,7 +1644,7 @@ fn (mut f Storage) check_concurrent_references(t Table) ! {
 		}
 
 		referencing := new_table_from_bytes(object.key, object.value, object.tid, t.name.catalog_name,
-			f.domains.values())!
+			f.domains.values(), f.distinct_types.values())!
 		for key in referencing.foreign_keys {
 			if key.referenced_table.storage_id() == t.name.storage_id() {
 				return sqlstate_40001('avoiding concurrent write on referencing table definition')

@@ -113,7 +113,7 @@
 # 4.8.4.1, Introduction to user-defined types
 4.8.4.1                  n/a          - - user-defined types (S023)
 # 4.8.4.2, Distinct types
-4.8.4.2                  n/a          - - distinct types (S011)
+4.8.4.2                  implemented  vsql/std_2_11_51_user_defined_type_definition.v tests/std_2_11_51_distinct_type.sql
 # 4.8.4.3, Structured types
 4.8.4.3                  n/a          - - structured types (S023)
 # 4.8.5, Base tables and their components

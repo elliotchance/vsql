@@ -55,6 +55,11 @@ fn (o DefaultOption) compile(mut c Compiler) !BoundExpr {
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, Syntax Rules, 4.b and 4.d
 fn check_default_clause(mut conn Connection, column Column) ! {
 	default_value := column.default_value or { return }
+	// A distinct type has no default option other than NULL (S011). It has no
+	// literals, and a value of its source type is not assignable to it.
+	if column.typ.is_distinct() && default_value !is NullSpecification {
+		return sqlstate_42601('DEFAULT ${*default_value} is not valid for column ${column.name.sub_entity_name} ${column.typ}')
+	}
 	mut c := Compiler{
 		conn:      conn
 		params:    map[string]Value{}

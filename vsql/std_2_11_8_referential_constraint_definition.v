@@ -255,6 +255,10 @@ fn key_type(typ SQLType) SQLType {
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 11
 fn is_comparable_key_type(a Type, b Type) bool {
+	if a.distinct_name != b.distinct_name {
+		return false
+	}
+
 	return key_type(a.typ) == key_type(b.typ) || (a.typ.is_number() && b.typ.is_number())
 }
 

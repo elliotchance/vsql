@@ -485,7 +485,7 @@ As of the latest version (or at least the version of this documentation)
    * - ✅ **F481**
      - **Expanded NULL predicate**
 
-   * - ❌ **S011**
+   * - ✅ **S011**
      - **Distinct data types**
 
    * - ❌ **T321**

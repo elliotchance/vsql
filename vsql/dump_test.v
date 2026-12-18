@@ -67,6 +67,14 @@ fn test_dump_compat() {
 	db.dump(mut schema, compat: .postgresql, include: ['nothing.*'])!
 	assert schema.str() == 'CREATE SCHEMA "nothing";\n\n'
 
+	// A distinct type has no equivalent in the other databases.
+	db.query('CREATE TYPE dollars AS INTEGER')!
+	mut distinct := strings.new_builder(1024)
+	mut error_message := ''
+	db.dump(mut distinct, compat: .postgresql) or { error_message = err.msg() }
+	assert error_message.contains('distinct types cannot be dumped')
+	db.query('DROP TYPE dollars')!
+
 	// The output leaves out each expression that is possibly not the same.
 	columns := ['X', 'y z']
 	assert DumpCompat.postgresql.expression_sql('X > 1.5e-3 AND "y z" = \'a\\b\'', columns)? == '"x" > 1.5e-3 AND "y z" = \'a\\b\''

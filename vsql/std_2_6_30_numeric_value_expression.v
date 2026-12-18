@@ -214,6 +214,12 @@ fn parse_factor_2(sign string, expr &NumericPrimary) !NumericPrimary {
 //
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, Syntax Rules, 1
 fn arithmetic_type(t1 Type, t2 Type, op string) !Type {
+	// A distinct type has no operators (S011). It needs a CAST to its source
+	// type first.
+	if t1.is_distinct() || t2.is_distinct() {
+		return sqlstate_42883('no operator for ${t1} and ${t2}')
+	}
+
 	// ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, Syntax Rules, 1.a
 	if t := decfloat_supertype(t1, t2) {
 		return t

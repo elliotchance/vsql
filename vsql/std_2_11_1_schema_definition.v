@@ -21,6 +21,7 @@ type SchemaElement = CharacterSetDefinition
 	| DomainDefinition
 	| SequenceGeneratorDefinition
 	| TableDefinition
+	| UserDefinedTypeDefinition
 	| ViewDefinition
 
 fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -107,6 +108,11 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 				check_schema_element_name(conn, element.name)!
 				element.create(mut conn)!
 			}
+			UserDefinedTypeDefinition {
+				// ISO/IEC 9075-2:2023, 11.51, <user-defined type definition>, Syntax Rules, 1
+				check_schema_element_name(conn, element.name)!
+				element.create(mut conn)!
+			}
 			SequenceGeneratorDefinition {
 				// ISO/IEC 9075-2:2023, 11.72, <sequence generator definition>, Syntax Rules, 2
 				check_schema_element_name(conn, element.name)!
@@ -144,6 +150,7 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 // schema element is not the new schema. The new schema is the current schema
 // of the connection (see create_elements).
 fn check_schema_element_name(conn Connection, name Identifier) ! {
+	// ISO/IEC 9075-2:2023, 11.51, <user-defined type definition>, Syntax Rules, 2
 	resolved := conn.resolve_identifier(name)
 	if resolved.catalog_name != conn.current_catalog
 		|| resolved.schema_name != conn.current_schema {
@@ -207,6 +214,9 @@ fn (mut p Parser) schema_definition() !Stmt {
 			}
 			token_domain {
 				elements << SchemaElement(p.domain_definition()!)
+			}
+			token_type {
+				elements << SchemaElement(p.user_defined_type_definition()!)
 			}
 			else {
 				return unhandled()

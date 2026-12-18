@@ -48,6 +48,10 @@ fn (stmt DomainDefinition) create(mut conn Connection) ! {
 	if _ := catalog.storage.domain(domain_name) {
 		return sqlstate_42p07('domain', domain_name.str()) // duplicate domain
 	}
+	// A distinct type is also a data type, so it has the same namespace.
+	if _ := catalog.storage.distinct_type(domain_name) {
+		return sqlstate_42p07('type', domain_name.str())
+	}
 
 	domain := stmt.domain(domain_name)!
 
@@ -134,8 +138,8 @@ fn (mut p Parser) domain_definition() !DomainDefinition {
 	name := p.domain_name()!
 	p.accept(token_as)
 	typ := p.data_type()!
-	// The data type is a <predefined type>, not a domain.
-	if p.last_domain.entity_name != '' {
+	// The data type is a <predefined type>, not a domain or a distinct type.
+	if p.last_domain.entity_name != '' || typ.is_distinct() {
 		return sqlstate_42601('the data type of a domain must be a predefined type')
 	}
 

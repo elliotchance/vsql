@@ -4,8 +4,8 @@ Information Schema
 .. contents::
 
 Every catalog has an ``INFORMATION_SCHEMA`` schema with tables that describe the
-schemas, tables, columns, constraints, sequences and routines in the catalog.
-They can be queried like any other table:
+schemas, tables, columns, constraints, sequences, types and routines in the
+catalog. They can be queried like any other table:
 
 .. code-block:: sql
 
@@ -205,6 +205,8 @@ One row for each column of each table in ``TABLES``.
     - The name of the data type, without its size, such as
       ``CHARACTER VARYING``, ``NUMERIC``, ``TIMESTAMP`` or
       ``TIME WITH TIME ZONE``. A ``FLOAT`` is a ``DOUBLE PRECISION``.
+      ``USER-DEFINED`` for a distinct type (see :doc:`distinct-types`), and then
+      the length and precision columns are ``NULL``.
 
   * - ``CHARACTER_MAXIMUM_LENGTH``, ``CHARACTER_OCTET_LENGTH``
     - For a character string type, the length in characters, and the most
@@ -274,10 +276,12 @@ One row for each column of each table in ``TABLES``.
     - The domain that the column is defined with (see :doc:`domains`),
       otherwise ``NULL``.
 
-  * - ``UDT_CATALOG``, ``UDT_SCHEMA``, ``UDT_NAME``, ``SCOPE_CATALOG``,
-      ``SCOPE_SCHEMA``, ``SCOPE_NAME``, ``MAXIMUM_CARDINALITY``
-    - Always ``NULL`` (user-defined types, reference types and arrays are not
-      supported).
+  * - ``UDT_CATALOG``, ``UDT_SCHEMA``, ``UDT_NAME``
+    - The distinct type of the column (see :doc:`distinct-types`), otherwise
+      ``NULL``.
+
+  * - ``SCOPE_CATALOG``, ``SCOPE_SCHEMA``, ``SCOPE_NAME``, ``MAXIMUM_CARDINALITY``
+    - Always ``NULL`` (reference types and arrays are not supported).
 
 ``CHECK_CONSTRAINTS``
 ---------------------
@@ -595,6 +599,47 @@ One row for each domain (see :doc:`domains`), ordered by schema and name.
 
   * - ``DOMAIN_DEFAULT``
     - The text of the ``DEFAULT``, otherwise ``NULL``.
+
+``USER_DEFINED_TYPES``
+----------------------
+
+One row for each distinct type (see :doc:`distinct-types`), ordered by schema
+and name. ``USER_DEFINED_TYPE_CATEGORY`` is ``DISTINCT``, and ``IS_INSTANTIABLE``
+and ``IS_FINAL`` are ``YES``. The columns from ``DATA_TYPE`` describe the source
+type of the distinct type, like the type of a column. There are no reference
+types, and vsql does not define an ordering, so ``REFERENCE_TYPE`` and the
+``ORDERING_*`` columns are ``NULL``.
+
+.. code-block:: sql
+
+  CREATE TYPE euros AS NUMERIC(10, 2);
+
+  SELECT user_defined_type_name, user_defined_type_category, data_type
+  FROM information_schema.user_defined_types;
+  -- USER_DEFINED_TYPE_NAME: EUROS USER_DEFINED_TYPE_CATEGORY: DISTINCT DATA_TYPE: NUMERIC
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``USER_DEFINED_TYPE_CATALOG``, ``USER_DEFINED_TYPE_SCHEMA``,
+      ``USER_DEFINED_TYPE_NAME``
+    - The fully qualified name of the type.
+
+  * - ``USER_DEFINED_TYPE_CATEGORY``
+    - ``DISTINCT``.
+
+  * - ``IS_INSTANTIABLE``, ``IS_FINAL``
+    - ``YES``.
+
+  * - ``ORDERING_FORM``, ``ORDERING_CATEGORY``, ``ORDERING_ROUTINE_CATALOG``,
+      ``ORDERING_ROUTINE_SCHEMA``, ``ORDERING_ROUTINE_NAME``, ``REFERENCE_TYPE``
+    - Always ``NULL`` (there is no ordering and no reference type).
+
+  * - ``DATA_TYPE`` to ``INTERVAL_PRECISION``
+    - The source type, the same as in ``COLUMNS``.
 
 ``ROUTINES``
 ------------

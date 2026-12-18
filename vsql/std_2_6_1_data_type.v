@@ -398,12 +398,12 @@ fn (mut p Parser) predefined_type() !Type {
 			return new_interval_type(qualifier)
 		}
 		else {
-			// A name that is not a key word can be a domain (F251). It has the
-			// base type of the domain, and Column gets the domain itself (see
-			// Column.domain_name). If the parser does not know any domains,
-			// then the name is not a domain, and the error is at the name (not
-			// after it).
-			if p.domains.len > 0
+			// A name that is not a key word can be a distinct type (S011) or a
+			// domain (F251). A distinct type is itself. A domain has its base
+			// type, and Column gets the domain itself (see Column.domain_name).
+			// If the parser does not know any of them, then the name is not a
+			// data type, and the error is at the name (not after it).
+			if (p.domains.len > 0 || p.distinct_types.len > 0)
 				&& (token == token_literal_identifier || is_non_reserved_word(token)) {
 				start := p.pos
 				p.pos--
@@ -423,13 +423,16 @@ fn (mut p Parser) predefined_type() !Type {
 					entity_name:     parsed.entity_name
 					sub_entity_name: parsed.sub_entity_name
 				}
+				if typ := p.distinct_type(ident) {
+					p.flag('S011')
+					return typ.typ.named(ident)
+				}
 				if domain := p.domain(ident) {
 					p.flag('F251')
 					p.last_domain = ident
 					return domain.typ
 				}
-				// The name is not a domain, so it is not a data type: the
-				// error is at the name.
+				// The name is not a data type: the error is at the name.
 				p.pos = start
 			}
 

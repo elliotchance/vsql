@@ -497,6 +497,11 @@ CatalogConnection
       domains returns the domains in the provided schema. If the schema does not
       exist, it returns an empty list.
 
+   .. vfunc:: pub fn (mut conn CatalogConnection) distinct_types(schema string) ![]DistinctType
+
+      :vfunc:`distinct_types <CatalogConnection.distinct_types>` returns the distinct types in the provided schema. If the
+      schema does not exist, it returns an empty list.
+
    .. vfunc:: pub fn (mut conn CatalogConnection) indexes(schema string) ![]Index
 
       indexes returns the indexes (see CREATE INDEX) of the tables in the provided
@@ -953,6 +958,41 @@ DirectOptions
       transaction of its own, which is committed when the statement finishes,
       like query. The standard does not have autocommit, which is the same as
       false.
+
+DistinctType
+~~~~~~~~~~~~
+
+.. vtype:: pub struct DistinctType
+
+   .. code-block:: v
+
+      pub struct DistinctType {
+      pub mut:
+      	name Identifier
+      	typ Type
+      	// ... private fields
+      }
+
+   A DISTINCT TYPE, which is a user-defined type. A distinct type is always
+   instantiable and final, so its descriptor has only the name and the source
+   type.
+
+   ISO/IEC 9075-2:2023, 11.51, <user-defined type definition>, General Rules, 1.a to 1.e
+
+   .. vfield:: DistinctType.name Identifier
+
+      name is the name of the type, with the schema.
+
+   .. vfield:: DistinctType.typ Type
+
+      typ is the source type, which is a predefined type.
+
+   .. vfunc:: pub fn (t DistinctType) str() string
+
+      str returns the CREATE TYPE definition (with the semicolon at the end)
+      like::
+
+        CREATE TYPE "PUBLIC"."EUROS" AS NUMERIC(10, 2);
 
 Domain
 ~~~~~~
@@ -2219,6 +2259,7 @@ Type
       	octets bool
       	collation Collation
       	character_set string
+      	distinct_name string
       }
 
    :vtype:`Type` is a fully-qualified SQL type, such as the type of a column or a value.
@@ -2258,6 +2299,13 @@ Type
       INFORMATION_SCHEMA (see character_set_names), or the name and schema of
       a character set that CREATE CHARACTER SET created. It is empty if the
       type has no CHARACTER SET, which is UTF8.
+
+   .. vfield:: Type.distinct_name string
+
+      :vfield:`distinct_name <Type.distinct_name>` is the name of the distinct type (S011) as SQL, such as
+      "PUBLIC"."EUROS", and empty for a predefined type. typ, size and scale
+      are then the source type, which is how the value is stored. It is a
+      string, not an :vtype:`Identifier`, because a :vtype:`Type` is copied with each value.
 
    .. vfunc:: pub fn (t Type) str() string
 

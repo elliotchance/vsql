@@ -152,6 +152,9 @@ fn check_sequence_options(options []SequenceGeneratorOption) ! {
 //
 // ISO/IEC 9075-2:2023, 11.72, <sequence generator definition>, Syntax Rules, 6
 fn check_sequence_data_type(t Type) ! {
+	if t.distinct_name != '' {
+		return sqlstate_42601('sequence data type must be a predefined exact numeric type with a scale of 0, not ${t}')
+	}
 	if t.typ !in [.is_smallint, .is_integer, .is_bigint, .is_decimal, .is_numeric] || t.scale != 0 {
 		return sqlstate_42601('sequence data type must be an exact numeric with a scale of 0, not ${t}')
 	}

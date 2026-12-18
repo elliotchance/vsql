@@ -345,6 +345,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	catalog.register_schemata_view()!
 	catalog.register_sequences_view()!
 	catalog.register_translations_view()!
+	catalog.register_domains_view()!
 	catalog.register_views_view()!
 	catalog.register_view_usage_views()!
 
@@ -614,8 +615,9 @@ fn is_known_not_nullable(table Table, column Column) bool {
 // - The columns of the query of a view describe the columns of the view
 //   (Description, 1.b, see view_table). The views of the INFORMATION_SCHEMA
 //   describe themselves.
-// - There are no domains (F251) or typed tables (S081), so the domain is NULL
-//   and IS_SELF_REFERENCING is NO (Description, 5 and 9).
+// - The domain is the domain that the column was defined with, if any (F251).
+//   There are no typed tables (S081), so IS_SELF_REFERENCING is NO
+//   (Description, 5 and 9).
 // - A column is known not nullable if it is NOT NULL, a part of the PRIMARY
 //   KEY, or has a CHECK that is exactly "c IS NOT NULL" (Description, 8, see
 //   is_known_not_nullable).
@@ -640,10 +642,16 @@ fn columns_view_row(catalog_name string, table Table, i int, column Column) []Va
 		yes_or_no(!is_known_not_nullable(table, column)), // IS_NULLABLE
 	]
 	row << data_type_descriptor(catalog_name, column.typ)
+	domain := column.domain_name
+	has_domain := domain.entity_name != ''
 	row << [
-		new_null_value(.is_varchar), // DOMAIN_CATALOG
-		new_null_value(.is_varchar), // DOMAIN_SCHEMA
-		new_null_value(.is_varchar), // DOMAIN_NAME
+		optional_varchar_value(has_domain, if domain.catalog_name != '' {
+			domain.catalog_name
+		} else {
+			catalog_name
+		}), // DOMAIN_CATALOG
+		optional_varchar_value(has_domain, domain.schema_name), // DOMAIN_SCHEMA
+		optional_varchar_value(has_domain, domain.entity_name), // DOMAIN_NAME
 		new_null_value(.is_varchar), // UDT_CATALOG
 		new_null_value(.is_varchar), // UDT_SCHEMA
 		new_null_value(.is_varchar), // UDT_NAME

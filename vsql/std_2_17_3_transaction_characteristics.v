@@ -325,6 +325,8 @@ fn (p PreparedStmt) changes_database_name() string {
 		DropCollationStatement { 'DROP COLLATION' }
 		DropTransliterationStatement { 'DROP TRANSLATION' }
 		TransliterationDefinition { 'CREATE TRANSLATION' }
+		DomainDefinition { 'CREATE DOMAIN' }
+		DropDomainStatement { 'DROP DOMAIN' }
 		DropIndexStatement { 'DROP INDEX' }
 		DropSchemaStatement { 'DROP SCHEMA' }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE' }

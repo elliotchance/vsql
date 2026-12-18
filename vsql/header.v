@@ -32,7 +32,8 @@ const header_magic = 'vsql\r\n\x1a\n'.bytes()
 // - Version 11 added translations (see translation_file_format_version).
 // - Version 12 added the default character set of a schema (see
 //   schema_character_set_file_format_version).
-const file_format_version = u16(12)
+// - Version 13 added domains (see domains_file_format_version).
+const file_format_version = u16(13)
 
 // oldest_file_format_version is the oldest version of the file format that
 // vsql can open. A new file starts with this version (see new_header).

@@ -304,6 +304,8 @@ import arrays
 // - V406-04: BASE64_TO_BINARY.
 // - V406-05: COMPRESS.
 // - V406-06: DECOMPRESS.
+// - V406-07: TEXT_TO_BINARY.
+// - V406-08: BINARY_TO_TEXT.
 //
 // V407: UUID functions.
 // - V407-01: GENERATE_UUID_V4.
@@ -670,6 +672,8 @@ const vsql_binary_to_base64 = 'V406-03'
 const vsql_base64_to_binary = 'V406-04'
 const vsql_compress = 'V406-05'
 const vsql_decompress = 'V406-06'
+const vsql_text_to_binary = 'V406-07'
+const vsql_binary_to_text = 'V406-08'
 const vsql_generate_uuid_v4 = 'V407-01'
 const vsql_generate_uuid_v7 = 'V407-02'
 const vsql_uuid_to_binary = 'V407-03'

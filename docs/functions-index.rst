@@ -89,6 +89,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`BINARY_TO_IP <functions-ip:BINARY_TO_IP>`
      - Convert 4 or 16 octets to an IP address string
      - IP Address
+   * - :ref:`BINARY_TO_TEXT <functions-encoding:BINARY_TO_TEXT>`
+     - Convert UTF-8 octets to text
+     - Encoding
    * - :ref:`BINARY_TO_UUID <functions-uuid:BINARY_TO_UUID>`
      - Convert 16 octets to a UUID string
      - UUID
@@ -611,6 +614,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`TANH <functions-trigonometric:TANH>`
      - Hyperbolic tangent
      - Trigonometric
+   * - :ref:`TEXT_TO_BINARY <functions-encoding:TEXT_TO_BINARY>`
+     - Convert text to its UTF-8 octets
+     - Encoding
    * - :ref:`TO_TIMESTAMP <functions-date-and-time:TO_TIMESTAMP>`
      - Timestamp from a Unix epoch
      - Date and Time

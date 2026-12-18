@@ -97,6 +97,10 @@ mut:
 	// collations are the collations of the schemas, by their storage_id (see
 	// CollationObject).
 	collations map[string]CollationObject
+	// The domains are in memory, by their storage ID (see Domain). They are
+	// here because a table definition can use one, also when vsql reads it
+	// from the file.
+	domains map[string]Domain
 	// read_only is true when the file has only a shared lock. A read only
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
@@ -203,6 +207,7 @@ mut:
 	lazy              &LazySchema = &LazySchema{}
 	schemas           map[string]Schema
 	collations        map[string]CollationObject
+	domains           map[string]Domain
 	transaction_state TransactionState
 	transaction_id    u64
 	transaction_pages map[int]bool
@@ -272,6 +277,7 @@ fn (mut f Storage) save_schema() {
 		f.snapshot.lazy = f.lazy.clone()
 		f.snapshot.schemas = f.schemas.clone()
 		f.snapshot.collations = f.collations.clone()
+		f.snapshot.domains = f.domains.clone()
 		f.snapshot.schema_saved = true
 	}
 }
@@ -542,6 +548,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 		f.lazy = f.snapshot.lazy.clone()
 		f.schemas = f.snapshot.schemas.clone()
 		f.collations = f.snapshot.collations.clone()
+		f.domains = f.snapshot.domains.clone()
 	}
 	f.transaction_state = f.snapshot.transaction_state
 	f.transaction_id = f.snapshot.transaction_id
@@ -725,13 +732,27 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		return err
 	}
 
+	// The domains are read first, because a table definition can use one.
+	f.domains = map[string]Domain{}
+	iter = f.btree.new_range_iterator('D'.bytes(), 'E'.bytes())
+	for {
+		object := iter.next() or { break }
+		if f.is_visible(object.tid, object.xid) {
+			domain := new_domain_from_bytes(object.value, object.tid)!
+			f.domains[domain.name.storage_id()] = domain
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+
 	f.tables = map[string]Table{}
 	iter = f.btree.new_range_iterator('T'.bytes(), 'U'.bytes())
 	for {
 		object := iter.next() or { break }
 		if f.is_visible(object.tid, object.xid) {
 			table := f.resolve_table_collations(new_table_from_bytes(object.key, object.value,
-				object.tid, catalog_name)!)!
+				object.tid, catalog_name, f.domains.values())!)!
 			f.tables[table.name.storage_id()] = table
 		}
 	}
@@ -764,6 +785,16 @@ fn parse_definition(data []u8) !Stmt {
 	text := data.bytestr()
 
 	return parse_tokens(tokenize(text)!, text)
+}
+
+// parse_definition_with_domains is parse_definition for a definition that can
+// use a domain in a data type (such as CREATE TABLE), when vsql reads it from
+// the file. See Parser.domains.
+fn parse_definition_with_domains(data []u8, domains []Domain, current_schema string, current_catalog string) !Stmt {
+	text := data.bytestr()
+
+	return parse_tokens_with_domains(tokenize(text)!, text, domains, current_schema,
+		current_catalog)
 }
 
 // other_transaction_ids returns the active transaction IDs that do not belong
@@ -1012,6 +1043,12 @@ fn (f Storage) schema_constraint_names(table_name Identifier) []string {
 			names << table.constraint_names()
 		}
 	}
+	for _, domain in f.domains {
+		if domain.name.schema_name == table_name.schema_name
+			&& domain.name.storage_id() != table_name.storage_id() {
+			names << domain.constraint_names()
+		}
+	}
 
 	return names
 }
@@ -1126,6 +1163,63 @@ fn (mut f Storage) sequences() ![]Sequence {
 	}
 
 	return sequences
+}
+
+fn (mut f Storage) create_domain(domain Domain) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	// A domain that a different active transaction created or dropped is not
+	// visible (see check_concurrent_name).
+	key := 'D${domain.name.storage_id()}'.bytes()
+	if f.has_concurrent_objects(key, key)! {
+		return sqlstate_40001('avoiding concurrent write on domain ${domain.name}')
+	}
+
+	// An older version of vsql cannot read a table that uses a domain.
+	if f.header.read_version < domains_file_format_version {
+		f.header.read_version = domains_file_format_version
+	}
+	if f.header.write_version < domains_file_format_version {
+		f.header.write_version = domains_file_format_version
+	}
+
+	f.save_schema()
+	f.btree.add(new_page_object(key, f.transaction_id, 0, domain.definition_bytes()))!
+	f.domains[domain.name.storage_id()] = Domain{
+		...domain
+		tid: f.transaction_id
+	}
+	f.schema_changed()!
+}
+
+// domain returns the domain with the name (which has the schema), or an error
+// if it does not exist.
+fn (f Storage) domain(name Identifier) !Domain {
+	if domain := f.domains[name.storage_id()] {
+		return domain
+	}
+
+	return sqlstate_42p01('domain', name.str()) // domain does not exist
+}
+
+// all_domains returns all of the domains of the catalog.
+fn (f Storage) all_domains() []Domain {
+	return f.domains.values()
+}
+
+fn (mut f Storage) delete_domain(name Identifier, tid u64) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	f.save_schema()
+	f.btree.expire('D${name.storage_id()}'.bytes(), tid, f.transaction_id)!
+	f.domains.delete(name.storage_id())
+	f.schema_changed()!
 }
 
 fn (mut f Storage) sequence_next_value(name Identifier) !i64 {
@@ -1470,7 +1564,8 @@ fn (mut f Storage) check_concurrent_references(t Table) ! {
 			continue
 		}
 
-		referencing := new_table_from_bytes(object.key, object.value, object.tid, t.name.catalog_name)!
+		referencing := new_table_from_bytes(object.key, object.value, object.tid, t.name.catalog_name,
+			f.domains.values())!
 		for key in referencing.foreign_keys {
 			if key.referenced_table.storage_id() == t.name.storage_id() {
 				return sqlstate_40001('avoiding concurrent write on referencing table definition')

@@ -18,6 +18,7 @@ struct SchemaDefinition {
 
 type SchemaElement = CharacterSetDefinition
 	| CollationDefinition
+	| DomainDefinition
 	| SequenceGeneratorDefinition
 	| TableDefinition
 	| ViewDefinition
@@ -98,6 +99,11 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 			CharacterSetDefinition {}
 			CollationDefinition {
 				// ISO/IEC 9075-2:2023, 11.43, <collation definition>, Syntax Rules, 2
+				check_schema_element_name(conn, element.name)!
+				element.create(mut conn)!
+			}
+			DomainDefinition {
+				// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 3
 				check_schema_element_name(conn, element.name)!
 				element.create(mut conn)!
 			}
@@ -198,6 +204,9 @@ fn (mut p Parser) schema_definition() !Stmt {
 			}
 			token_collation {
 				elements << SchemaElement(p.collation_definition()!)
+			}
+			token_domain {
+				elements << SchemaElement(p.domain_definition()!)
 			}
 			else {
 				return unhandled()

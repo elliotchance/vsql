@@ -28,7 +28,22 @@ module vsql
 struct Parser {
 	tokens []Token
 	text   string
+	// domains are the domains of the catalog (see Domain), so that a data
+	// type can be a domain (see data_type). It is empty when the parser does
+	// not know the catalog, such as when it reads a definition from the file.
+	domains []Domain
+	// current_schema and current_catalog are the schema and catalog of a name
+	// that does not have them, like the CONNECTION current_schema.
+	current_schema  string
+	current_catalog string
 mut:
+	// last_domain is the fully qualified name of the domain that the last
+	// data_type read, or empty if it was not a domain. column_definition reads
+	// it right after data_type to set Column.domain_name.
+	last_domain Identifier
+	// value_is_identifier is true while the parser reads the CHECK of a domain
+	// definition, where VALUE is the value of the domain (not a key word).
+	value_is_identifier bool
 	// pos is the position of the token that the parser reads next.
 	pos int
 	// features are the features outside of Core SQL that the parsed statement
@@ -338,8 +353,27 @@ fn (mut p Parser) identifier() !IdentifierChain {
 		p.pos++
 		return IdentifierChain{token_labels[token]}
 	}
+	// VALUE is a key word, but it is the value of a domain in the CHECK of a
+	// domain definition.
+	if token == token_value && p.value_is_identifier {
+		p.pos++
+		return IdentifierChain{'VALUE'}
+	}
 
 	return unhandled()
+}
+
+// domain returns the domain with the name, if the parser knows the domains of
+// the catalog (see Parser.domains). The name has its schema, because data_type
+// fills it from current_schema (a definition in the file has the full name).
+fn (p &Parser) domain(name Identifier) ?Domain {
+	for domain in p.domains {
+		if domain.name.storage_id() == name.storage_id() {
+			return domain
+		}
+	}
+
+	return none
 }
 
 // non_reserved_words is true for the token of each <non-reserved word>, by its
@@ -374,6 +408,7 @@ fn (mut p Parser) keyword() string {
 @[inline]
 fn (mut p Parser) at_identifier() bool {
 	return p.peek() == token_literal_identifier || is_non_reserved_word(p.peek())
+		|| (p.peek() == token_value && p.value_is_identifier)
 }
 
 // A ParserMark is where the parser was (see Parser.mark), so that it can go
@@ -476,6 +511,9 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_collation {
 			return Stmt(p.collation_definition()!)
 		}
+		token_domain {
+			return Stmt(p.domain_definition()!)
+		}
 		token_index, token_unique {
 			return p.create_index_statement()!
 		}
@@ -514,6 +552,9 @@ fn (mut p Parser) drop_statement() !Stmt {
 		}
 		token_collation {
 			return p.drop_collation_statement()!
+		}
+		token_domain {
+			return p.drop_domain_statement()!
 		}
 		token_index {
 			return p.drop_index_statement()!

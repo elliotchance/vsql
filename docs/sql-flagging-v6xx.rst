@@ -166,3 +166,19 @@ calibration (see :doc:`set-costs`). ``SET COSTS`` is flagged with V018, and
    .. code-block:: sql
 
       SELECT * FROM vsql.last_calibration;
+
+V605: NOT NULL as a domain constraint
+-------------------------------------
+
+A ``<domain constraint>`` is a ``<check constraint definition>`` in the
+standard, so a domain uses ``CHECK (VALUE IS NOT NULL)`` rather than
+``NOT NULL`` (see :doc:`domains`).
+
+**Conformance Rules**
+
+1. Without Feature V605-01, "``NOT NULL`` as a constraint of a domain",
+   conforming SQL language shall not contain a ``NOT NULL`` domain constraint.
+
+   .. code-block:: sql
+
+      CREATE DOMAIN d AS INTEGER NOT NULL;

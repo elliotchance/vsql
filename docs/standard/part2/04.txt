@@ -157,7 +157,7 @@
 # 4.13, Data conversions
 4.13                     implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 # 4.14, Domains
-4.14                     n/a          - - domains (F251)
+4.14                     implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_definition.sql
 # 4.15, Columns, fields, and attributes
 4.15                     implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql no fields (T051) or attributes (S023)
 # 4.16, Periods

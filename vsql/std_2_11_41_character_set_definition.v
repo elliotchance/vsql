@@ -22,7 +22,7 @@ const character_set_file_format_version = u16(10)
 // definition of an object in the file, so it can be parsed.
 fn character_sets_in(text string) ![]CharacterSetName {
 	tokens, _, mut names := tokenize_all(text)!
-	_, _, parsed := parse_statement_all(tokens, text, '')!
+	_, _, parsed := parse_statement_all(tokens, text, '', []Domain{}, '', '')!
 	names << parsed
 
 	return names

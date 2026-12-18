@@ -492,6 +492,11 @@ CatalogConnection
       sequences returns the sequences in the provided schema. If the schema does
       not exist, it returns an empty list.
 
+   .. vfunc:: pub fn (mut conn CatalogConnection) domains(schema string) ![]Domain
+
+      domains returns the domains in the provided schema. If the schema does not
+      exist, it returns an empty list.
+
    .. vfunc:: pub fn (mut conn CatalogConnection) indexes(schema string) ![]Index
 
       indexes returns the indexes (see CREATE INDEX) of the tables in the provided
@@ -948,6 +953,64 @@ DirectOptions
       transaction of its own, which is committed when the statement finishes,
       like query. The standard does not have autocommit, which is the same as
       false.
+
+Domain
+~~~~~~
+
+.. vtype:: pub struct Domain
+
+   .. code-block:: v
+
+      pub struct Domain {
+      pub mut:
+      	name Identifier
+      	typ Type
+      	default_value ?&DefaultOption
+      	default_text  string
+      	not_null                 bool
+      	not_null_name            string
+      	not_null_characteristics ConstraintCharacteristics
+      	check_constraints []CheckConstraintDefinition
+      	// ... private fields
+      }
+
+   A DOMAIN definition, which is the domain descriptor.
+
+   .. vfield:: Domain.name Identifier
+
+      name is the name of the domain, with the schema.
+
+   .. vfield:: Domain.typ Type
+
+      typ is the base data type of the domain.
+
+   .. vfield:: Domain.default_value ?&DefaultOption
+
+      :vfield:`default_value <Domain.default_value>` is the DEFAULT of the domain, if there is one, and
+      :vfield:`default_text <Domain.default_text>` is its text as the SQL has it.
+
+   .. vfield:: Domain.default_text string
+
+   .. vfield:: Domain.not_null bool
+
+      :vfield:`not_null <Domain.not_null>` is true when the domain has a NOT NULL constraint, which has
+      the name :vfield:`not_null_name <Domain.not_null_name>` (which is empty when it is unnamed).
+
+   .. vfield:: Domain.not_null_name string
+
+   .. vfield:: Domain.not_null_characteristics ConstraintCharacteristics
+
+   .. vfield:: Domain.check_constraints []CheckConstraintDefinition
+
+      :vfield:`check_constraints <Domain.check_constraints>` are the CHECK constraints of the domain, in the order
+      they were defined.
+
+   .. vfunc:: pub fn (d Domain) str() string
+
+      str returns the CREATE DOMAIN definition (with the semicolon at the end)
+      like::
+
+        CREATE DOMAIN "PUBLIC"."POSITIVE" AS INTEGER DEFAULT 1 NOT NULL CHECK (VALUE > 0);
 
 DumpCompat
 ~~~~~~~~~~

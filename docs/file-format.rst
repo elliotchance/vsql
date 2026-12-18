@@ -179,7 +179,7 @@ all of this space. The remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-vsql reads and writes version 13 of the file format. All versions of vsql can
+vsql reads and writes version 14 of the file format. All versions of vsql can
 open a file that an older version created. Most features do not change the
 file format. The *Read Version* and *Write Version* in the `Header`_ work the
 same as the read and write versions of SQLite:
@@ -294,6 +294,7 @@ decreases the two versions, also if the file does not use the feature now.
       function uses. The *Read Version* does not change, because older
       versions ignore the new objects.
 
+<<<<<<< HEAD
 A `Free Page`_ does not need a newer version:
 
 - An older version of vsql never gets to a free page from the B-tree.
@@ -301,6 +302,19 @@ A `Free Page`_ does not need a newer version:
   the old *Reserved* space). Thus, the list is still correct when a newer
   version uses it again.
 - An older version adds pages only to the end of the file.
+=======
+  * - 14
+    - User-defined casts (see `Cast Object`_). The first ``CREATE CAST``
+      raises the *Write Version* to 14, because an older version would
+      ignore the cast, and would keep a table whose ``CHECK`` uses it with
+      the built-in ``CAST``.
+
+`Free Page`_\ s don't need a newer version. An older version of vsql never
+reaches them from the B-tree, and it writes the *First Free Page* back as it
+was (it's in what was the *Reserved* space), so the list is still right when a
+newer version uses it again. An older version only adds pages to the end of the
+file.
+>>>>>>> 6cd05cd1 (statements: Address the review of user-defined casts)
 
 These rules keep changes compatible:
 

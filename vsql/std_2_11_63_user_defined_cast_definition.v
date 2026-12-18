@@ -11,6 +11,12 @@ import time
 // the same). The casts of a catalog are stored in the file, after the
 // sequences (see Storage.user_defined_casts).
 
+// casts_file_format_version is the Write Version of a file with a cast. An
+// older version of vsql ignores the cast. It would keep a table whose CHECK
+// uses the cast with the built-in CAST (see "Compatibility" in the "File
+// Format" docs).
+const casts_file_format_version = u16(14)
+
 // CastOption is the <cast option> of a <user-defined cast definition>, which
 // is how vsql can use the cast.
 enum CastOption {
@@ -198,7 +204,7 @@ fn (conn Connection) find_specific_function(specific_name string, source Type) !
 // ISO/IEC 9075-2:2023, 11.63, <user-defined cast definition>, Syntax Rules, 10
 fn cast_function(mut conn Connection, cast UserDefinedCast) !Func {
 	name := cast.function_name
-	f := conn.find_function_in(name.schema_name, name.entity_name, [cast.source])!
+	f, _, _ := conn.find_function_in(name.schema_name, name.entity_name, [cast.source])!
 	if f.arg_types.len != 1
 		|| function_arg_type(f.arg_types[0]) != function_arg_type(cast.source) {
 		mut actual := 'no parameter'

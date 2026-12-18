@@ -93,7 +93,8 @@ DROP CAST
 is ``RESTRICT``, which is a vsql extension (``V120-01``, see
 :doc:`sql-flagging`). A view that uses the cast is an error with ``RESTRICT``
 (``2BP01``), and ``CASCADE`` drops it. A ``CHECK`` constraint that uses the cast
-is an error with both behaviors, because ``CASCADE`` does not drop it.
+is an error with both behaviors, because vsql does not implement the ``CASCADE``
+of 11.64 GR 3, which drops the table.
 
 .. code-block:: sql
 

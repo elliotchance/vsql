@@ -1370,6 +1370,12 @@ fn (mut f Storage) create_user_defined_cast(cast UserDefinedCast) ! {
 		return sqlstate_40001('avoiding concurrent write on cast ${cast.source} AS ${cast.target}')
 	}
 
+	// An older version of vsql would ignore the cast, so it must not change
+	// this file.
+	if f.header.write_version < casts_file_format_version {
+		f.header.write_version = casts_file_format_version
+	}
+
 	obj := new_page_object(key, f.transaction_id, 0, cast.definition_bytes())
 	f.btree.add(obj)!
 	f.schema_changed()!

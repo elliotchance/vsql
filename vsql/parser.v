@@ -482,7 +482,6 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_cast {
 			return p.user_defined_cast_definition()!
 		}
-		}
 		token_index, token_unique {
 			return p.create_index_statement()!
 		}

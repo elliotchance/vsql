@@ -203,3 +203,9 @@ SELECT CAST(x AS INTEGER) FROM t;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
 -- COL1: NULL
+
+-- # The parameter of the function must be the source type, not a type that
+-- # it can convert to.
+/* extensions V121-01 V121-03 */
+CREATE CAST (SMALLINT AS VARCHAR(5)) WITH FUNCTION "CHR";
+-- error 42804: data type mismatch for the parameter of cast function CHR: expected SMALLINT but got BIGINT

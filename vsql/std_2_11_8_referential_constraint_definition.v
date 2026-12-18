@@ -102,7 +102,7 @@ fn (k ForeignKey) has_null(row Row) bool {
 // values (see key_value).
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 6.b.i
-fn (k ForeignKey) is_partial_match(row Row, referenced Row, types []SQLType, time_zone i16) bool {
+fn (k ForeignKey) is_partial_match(row Row, referenced Row, types []Type, time_zone i16) bool {
 	for i, column in k.columns {
 		if !row.data.value(column).is_null && key_value(row, [column], [types[i]], time_zone) != key_value(referenced,
 			[k.referenced_columns[i]], [types[i]], time_zone) {
@@ -186,6 +186,14 @@ fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 			referencing_typ := table.column(key.columns[j])!.typ
 			if !is_comparable_key_type(typ, referencing_typ) {
 				return sqlstate_42804('in FOREIGN KEY', typ.str(), referencing_typ.str())
+			}
+
+			// A referencing column has the collation of its referenced
+			// column, so that both find the same key.
+			//
+			// ISO/IEC 9075-2:2023, 9.15, Collation determination, Syntax Rules, 4.a
+			if typ.typ.is_string() && !typ.collation.same_collation(referencing_typ.collation) {
+				return sqlstate_42601('FOREIGN KEY column ${key.columns[j]} has the collation ${referencing_typ.collation.str()} but ${column} has ${typ.collation.str()}')
 			}
 		}
 
@@ -474,7 +482,7 @@ fn (mut f Storage) referencing_prefix(mut conn Connection, key ForeignKey, refer
 // writes or deletes a row that references one of the keys (in one of the two
 // versions). Thus, the row can reference the key or not when that transaction
 // ends. Call it only inside an isolation block.
-fn (mut f Storage) scan_referencing_rows(key ForeignKey, referencing Table, types []SQLType, keys map[string]Row, time_zone i16) !([]Row, bool) {
+fn (mut f Storage) scan_referencing_rows(key ForeignKey, referencing Table, types []Type, keys map[string]Row, time_zone i16) !([]Row, bool) {
 	// vsql reads all of the objects before it puts a row together again (see
 	// resolve_row), because resolve_row also reads the B-tree.
 	mut objects := []PageObject{}
@@ -615,7 +623,7 @@ fn (mut f Storage) check_referencing_rows(mut conn Connection, t Table, old_rows
 // the rows of the two tables.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 18.b.ii
-fn (mut f Storage) check_partial_references(key ForeignKey, referencing Table, t Table, types []SQLType, old_rows []Row, time_zone i16) ! {
+fn (mut f Storage) check_partial_references(key ForeignKey, referencing Table, t Table, types []Type, old_rows []Row, time_zone i16) ! {
 	referenced := f.read_existing_rows(t)!
 	for row in f.read_existing_rows(referencing)! {
 		if key.is_referencing(row) && old_rows.any(key.is_partial_match(row, it, types, time_zone))
@@ -1008,7 +1016,7 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 // is_restricted_partial).
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 9.a.iv, 9.b.iv, 10.a.iv and 10.b.iv
-fn (mut f Storage) check_restrict(mut conn Connection, key ForeignKey, referencing Table, referenced Table, types []SQLType, restricted []RowChange, old []Row, time_zone i16) ! {
+fn (mut f Storage) check_restrict(mut conn Connection, key ForeignKey, referencing Table, referenced Table, types []Type, restricted []RowChange, old []Row, time_zone i16) ! {
 	mut is_matched := false
 	if key.match_type == 'PARTIAL' {
 		mut rows := old.clone()
@@ -1047,7 +1055,7 @@ fn (mut f Storage) check_restrict(mut conn Connection, key ForeignKey, referenci
 // row.
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 7, 9.b.iv and 10.b.iv
-fn (k ForeignKey) is_restricted_partial(rows []Row, referenced Table, referenced_rows []Row, restricted []RowChange, types []SQLType, time_zone i16) !bool {
+fn (k ForeignKey) is_restricted_partial(rows []Row, referenced Table, referenced_rows []Row, restricted []RowChange, types []Type, time_zone i16) !bool {
 	for change in restricted {
 		mut same := []u8{}
 		if !change.is_delete {
@@ -1083,7 +1091,7 @@ struct ReferentialMatch {
 
 // is_updated is true if change updates a referenced column of the FOREIGN KEY
 // (see is_updated_column).
-fn is_updated(key ForeignKey, change RowChange, types []SQLType, time_zone i16) bool {
+fn is_updated(key ForeignKey, change RowChange, types []Type, time_zone i16) bool {
 	for i, column in key.referenced_columns {
 		if is_updated_column(change, column, types[i], time_zone) {
 			return true
@@ -1097,7 +1105,7 @@ fn is_updated(key ForeignKey, change RowChange, types []SQLType, time_zone i16) 
 // NULL to a different value (also NULL).
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 10
-fn is_updated_column(change RowChange, column string, typ SQLType, time_zone i16) bool {
+fn is_updated_column(change RowChange, column string, typ Type, time_zone i16) bool {
 	old := key_value(change.old, [column], [typ], time_zone)
 
 	return old.len > 0 && old != key_value(change.new, [column], [typ], time_zone)
@@ -1120,7 +1128,7 @@ fn is_updated_column(change RowChange, column string, typ SQLType, time_zone i16
 // row. But its columns do not change in any case (see changed_columns).
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 6 and 7
-fn (k ForeignKey) referential_matches(rows []Row, referenced []Row, actions []RowChange, changes_by_key map[string]RowChange, types []SQLType, time_zone i16) []ReferentialMatch {
+fn (k ForeignKey) referential_matches(rows []Row, referenced []Row, actions []RowChange, changes_by_key map[string]RowChange, types []Type, time_zone i16) []ReferentialMatch {
 	mut matches := []ReferentialMatch{}
 	for row in rows {
 		if k.match_type != 'PARTIAL' {
@@ -1157,7 +1165,7 @@ fn (k ForeignKey) referential_matches(rows []Row, referenced []Row, actions []Ro
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 9.a.ii.1, 9.a.iii.1, 9.b.ii.1 and 9.b.iii.1
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 10.a.i.1, 10.a.ii.1.A, 10.a.ii.2.A and 10.a.iii.1
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 10.b.i.1, 10.b.ii.1 and 10.b.iii.1
-fn (k ForeignKey) changed_columns(m ReferentialMatch, types []SQLType, time_zone i16) []int {
+fn (k ForeignKey) changed_columns(m ReferentialMatch, types []Type, time_zone i16) []int {
 	is_every_column := m.referenced.is_delete
 		|| (k.match_type == 'FULL' && k.update_rule == 'SET NULL')
 	mut columns := []int{}
@@ -1180,7 +1188,7 @@ fn (k ForeignKey) changed_columns(m ReferentialMatch, types []SQLType, time_zone
 // so it is an error if a different transaction writes one of them.
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 6
-fn (mut f Storage) matching_rows(mut conn Connection, key ForeignKey, referencing Table, types []SQLType, keys map[string]Row, time_zone i16) ![]Row {
+fn (mut f Storage) matching_rows(mut conn Connection, key ForeignKey, referencing Table, types []Type, keys map[string]Row, time_zone i16) ![]Row {
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -1288,10 +1296,14 @@ fn (mut f Storage) drop_foreign_keys_referencing(table_names []string) ! {
 // foreign_key_types returns the types that compare the columns of a FOREIGN KEY
 // of referencing and the columns of referenced (see foreign_key_type and
 // key_value).
-fn foreign_key_types(referencing Table, columns []string, referenced Table, referenced_columns []string) ![]SQLType {
-	mut types := []SQLType{}
+fn foreign_key_types(referencing Table, columns []string, referenced Table, referenced_columns []string) ![]Type {
+	mut types := []Type{}
 	for i, column in columns {
-		types << foreign_key_type(referencing.column(column)!.typ.typ, referenced.column(referenced_columns[i])!.typ.typ)
+		referenced_type := referenced.column(referenced_columns[i])!.typ
+		types << Type{
+			typ:       foreign_key_type(referencing.column(column)!.typ.typ, referenced_type.typ)
+			collation: referenced_type.collation
+		}
 	}
 
 	return types

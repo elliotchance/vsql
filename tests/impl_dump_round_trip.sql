@@ -863,3 +863,21 @@ INSERT INTO t (y) VALUES ('ä');
 -- CHARACTER_SET_NAME: SQL_TEXT
 -- CHARACTER_SET_NAME: SQL_CHARACTER
 -- error 22021: character not in repertoire: U+00E4 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER
+
+-- # A key of a column with a collation is the same after the restore.
+CREATE TABLE t (x VARCHAR(10) COLLATE ucs_basic_ci PRIMARY KEY, y CHAR(3) COLLATE ucs_basic_ci);
+INSERT INTO t (x, y) VALUES ('a', 'b');
+/* out */
+/* in */
+SELECT * FROM t WHERE x = 'A' AND y = 'B';
+INSERT INTO t (x) VALUES ('A');
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "X" CHARACTER VARYING(10) COLLATE "INFORMATION_SCHEMA"."UCS_BASIC_CI" NOT NULL,
+-- #out   "Y" CHARACTER(3) COLLATE "INFORMATION_SCHEMA"."UCS_BASIC_CI",
+-- #out   PRIMARY KEY ("X")
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("X", "Y") VALUES ('a', 'b  ');
+-- X: a Y: b
+-- error 23505: violates unique constraint: PRIMARY KEY on ":memory:".PUBLIC.T

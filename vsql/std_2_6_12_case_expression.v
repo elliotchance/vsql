@@ -97,7 +97,7 @@ fn (e CaseExpression) compile(mut c Compiler) !BoundExpr {
 				first++
 			}
 			first_typ := compiled_exprs[first].typ
-			mut typ := Type{ typ: first_typ.typ, size: first_typ.size, scale: first_typ.scale }
+			mut typ := Type{ typ: first_typ.typ, size: first_typ.size, scale: first_typ.scale, collation: first_typ.collation }
 			for i, compiled_expr in compiled_exprs {
 				if compiled_expr.is_error || i == first {
 					continue
@@ -260,7 +260,7 @@ fn compile_case_results(mut c Compiler, thens []CaseResult, else_result CaseResu
 				return sqlstate_42804('in CASE', t.str(), compiled_result.typ.str())
 			}
 		} else {
-			typ = Type{ typ: compiled_result.typ.typ, size: compiled_result.typ.size, scale: compiled_result.typ.scale }
+			typ = Type{ typ: compiled_result.typ.typ, size: compiled_result.typ.size, scale: compiled_result.typ.scale, collation: compiled_result.typ.collation }
 		}
 	}
 

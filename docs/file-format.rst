@@ -926,6 +926,12 @@ be read without reading the whole table.
       same way as comparing the strings, where the shorter one is padded with
       spaces. For example, 'a b' is ``61 20 02 62 20 01``.
 
+      A column with a case-insensitive collation (such as ``UCS_BASIC_CI``)
+      has the simple case folding of the string instead, so 'A' and 'a' have
+      the same key. A column with a ``NO PAD`` collation (such as
+      ``UCS_BASIC_NO_PAD``) keeps the trailing spaces, and is written like a
+      ``BINARY VARYING``. The row has the string as it was inserted.
+
   * - ``DATE``, ``TIME WITHOUT TIME ZONE``, ``TIMESTAMP WITHOUT TIME ZONE``
     - The value in the internal datetime format (the same number that is used to
       compare them) as an 8 byte integer (like ``BIGINT``).

@@ -32,6 +32,9 @@ flagged.
    * - ``V303-01``
      - ``x::type`` instead of ``CAST(x AS type)``.
 
+   * - ``V303-02``
+     - A ``COLLATE`` in the data type of a ``CAST``.
+
    * - ``V304``
      - Dynamic parameters (see :doc:`prepared-statements`).
 
@@ -109,7 +112,20 @@ to the ``<value expression primary>`` before it, so it can be repeated, such as
 
    ``CAST(price AS INTEGER)`` and ``CAST(NULL AS BIGINT)`` are the same in
    standard SQL. The ``<cast specification>`` itself needs the same features
-   as a ``CAST``.
+   as a ``CAST``. A ``COLLATE`` after the data type is a ``COLLATE`` of the
+   ``CAST`` (see :ref:`text:Collations`).
+
+2. Without Feature V303-02, "A ``COLLATE`` in the data type of a ``CAST``",
+   conforming SQL language shall not contain a ``<cast specification>`` whose
+   ``<cast target>`` contains a ``<collate clause>``.
+
+   .. code-block:: sql
+
+      SELECT CAST(name AS VARCHAR(50) COLLATE ucs_basic_ci) FROM people;
+
+   The collation of the ``CAST`` is implicit, like the collation of a column.
+   ``CAST(name AS VARCHAR(50)) COLLATE ucs_basic_ci`` is similar in standard
+   SQL, but its collation is explicit.
 
 V304: Dynamic Parameters
 ------------------------

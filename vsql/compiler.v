@@ -431,6 +431,14 @@ fn (mut c Compiler) check_comparison(left Type, right Type, null_parameter bool,
 		return sqlstate_42883('cannot compare ${left} and ${right}')
 	}
 
+	// Two character strings must have a collation for the comparison (see
+	// runtime_collation).
+	//
+	// ISO/IEC 9075-2:2023, 9.15, Collation determination, Syntax Rules, 4
+	if left.typ.is_string() && right.typ.is_string() {
+		comparison_collation(left.collation, right.collation)!
+	}
+
 	if equality {
 		c.flag_equality_operands(left, right)
 	}

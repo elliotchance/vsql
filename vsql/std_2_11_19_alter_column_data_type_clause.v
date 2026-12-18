@@ -24,8 +24,7 @@ struct AlterColumnDataTypeClause {
 // A FOREIGN KEY, a PRIMARY KEY, a UNIQUE and an index can use it.
 //
 // All types are predefined types. A character string keeps its character set
-// if the new type does not have one. It keeps its collation, because vsql has
-// only the default collation.
+// if the new type does not have one, and its collation.
 //
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 6, 9, 10, 12.a, 13 and 14
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, General Rules, 1
@@ -59,7 +58,7 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 
 	// A character string type without a CHARACTER SET keeps the character set
 	// of the column (Syntax Rule 12.a.i.2).
-	data_type := if c.data_type.typ.is_string() && c.data_type.character_set == '' {
+	mut data_type := if c.data_type.typ.is_string() && c.data_type.character_set == '' {
 		Type{
 			...c.data_type
 			character_set: column.typ.character_set
@@ -69,6 +68,17 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 	}
 	if !column.typ.can_widen_to(data_type) {
 		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)} from ${column.typ} to ${data_type}')
+	}
+
+	// A character string keeps its collation. A different collation is an
+	// error.
+	//
+	// ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 12.a.ii and 15.a.v
+	if data_type.collation.is_default() {
+		data_type.collation = column.typ.collation
+	}
+	if !data_type.collation.same_collation(column.typ.collation) {
+		return sqlstate_42601('cannot change the collation of column ${requote_identifier(name)} from ${column.typ.collation} to ${data_type.collation}')
 	}
 
 	new_column := Column{

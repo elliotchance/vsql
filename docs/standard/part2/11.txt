@@ -61,7 +61,7 @@
 11.2/GR/4.a              n/a          - - assertions (F521)
 11.2/GR/4.b              n/a          - - assertions (F521)
 11.2/GR/5                n/a          - - collations (F690)
-11.2/GR/5.a              n/a          - - collations (F690)
+11.2/GR/5.a              definition   - -
 11.2/GR/5.b              n/a          - - collations (F690)
 11.2/GR/6                n/a          - - transliterations (F695)
 11.2/GR/6.a              n/a          - - transliterations (F695)
@@ -667,12 +667,12 @@
 11.19/SR/12.a.i.1        implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/12.a.i.2        implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/12.a.ii         container    - -
-11.19/SR/12.a.ii.1       n/a          - - collations (F690)
+11.19/SR/12.a.ii.1       implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_10_7_collate_clause.sql
 11.19/SR/12.a.ii.2       implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/12.a.iii        implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/12.b            implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql the same as a character string type (12.a)
 11.19/SR/12.b.i          container    - -
-11.19/SR/12.b.i.1        n/a          - - collations (F690)
+11.19/SR/12.b.i.1        implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_10_7_collate_clause.sql
 11.19/SR/12.b.i.2        implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/12.b.ii         implemented  vsql/std_2_11_19_alter_column_data_type_clause.v tests/std_2_11_19_alter_column_data_type.sql
 11.19/SR/12.c            definition   - -
@@ -1414,39 +1414,39 @@
 11.42/CR/1               n/a          - - character set definition (F451)
 # 11.43, <collation definition>
 11.43                    n/a          - - collations (F690)
-11.43/SR/1               n/a          - - collations (F690)
+11.43/SR/1               definition   - -
 11.43/SR/2               n/a          - - collations (F690)
 11.43/SR/3               n/a          - - collations (F690)
 11.43/SR/4               n/a          - - collations (F690)
 11.43/SR/5               n/a          - - collations (F690)
 11.43/SR/6               n/a          - - collations (F690)
 11.43/SR/7               n/a          - - collations (F690)
-11.43/AR/1               n/a          - - collations (F690)
-11.43/AR/2               n/a          - - collations (F690)
+11.43/AR/1               n/a          - - privileges (E081, #732)
+11.43/AR/2               n/a          - - privileges (E081, #732)
 11.43/GR/1               n/a          - - collations (F690)
-11.43/GR/2               n/a          - - collations (F690)
-11.43/GR/3               n/a          - - collations (F690)
+11.43/GR/2               n/a          - - privileges (E081, #732)
+11.43/GR/3               n/a          - - privileges (E081, #732)
 11.43/GR/4               n/a          - - collations (F690)
 11.43/GR/5               n/a          - - collations (F690)
 11.43/CR/1               n/a          - - collations (F690)
 # 11.44, <drop collation statement>
 11.44                    n/a          - - collations (F690)
-11.44/SR/1               n/a          - - collations (F690)
+11.44/SR/1               definition   - -
 11.44/SR/2               n/a          - - collations (F690)
 11.44/SR/3               n/a          - - collations (F690)
 11.44/SR/4               n/a          - - collations (F690)
-11.44/SR/4.a             n/a          - - collations (F690)
-11.44/SR/4.b             n/a          - - collations (F690)
+11.44/SR/4.a             n/a          - - there are no character set definitions (F451)
+11.44/SR/4.b             n/a          - - triggers (T211)
 11.44/SR/4.c             n/a          - - collations (F690)
 11.44/SR/4.d             n/a          - - collations (F690)
 11.44/SR/4.e             n/a          - - collations (F690)
-11.44/SR/4.f             n/a          - - collations (F690)
-11.44/SR/5               n/a          - - collations (F690)
-11.44/SR/6               n/a          - - collations (F690)
-11.44/AR/1               n/a          - - collations (F690)
-11.44/GR/1               n/a          - - collations (F690)
+11.44/SR/4.f             n/a          - - user-defined types (S023)
+11.44/SR/5               definition   - -
+11.44/SR/6               definition   - -
+11.44/AR/1               n/a          - - privileges (E081, #732)
+11.44/GR/1               n/a          - - there are no character set definitions (F451)
 11.44/GR/2               n/a          - - collations (F690)
-11.44/GR/3               n/a          - - collations (F690)
+11.44/GR/3               n/a          - - privileges (E081, #732)
 11.44/GR/4               n/a          - - collations (F690)
 11.44/CR/1               n/a          - - collations (F690)
 # 11.45, <transliteration definition>

@@ -138,14 +138,14 @@ fn (mut f Storage) check_unique_list(t Table, constraints []UniqueConstraint, ro
 // key_value returns the values of the columns in a row, encoded as the types
 // (which are in the same order as the columns). The result is empty if one of
 // the values is NULL.
-fn key_value(row Row, columns []string, types []SQLType, time_zone i16) []u8 {
+fn key_value(row Row, columns []string, types []Type, time_zone i16) []u8 {
 	mut key := new_empty_bytes()
 	for i, column in columns {
 		value := row.data.value(column)
 		if value.is_null {
 			return []u8{}
 		}
-		write_key_value(mut key, key_type_value(value, types[i], time_zone), types[i])
+		write_key_value(mut key, key_type_value(value, types[i].typ, time_zone), types[i])
 	}
 
 	return key.bytes()

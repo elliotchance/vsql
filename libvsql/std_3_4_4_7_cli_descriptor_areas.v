@@ -550,6 +550,10 @@ fn describe_type(typ vsql.Type, catalog string) map[int]DescValue {
 			record[sql_desc_character_set_catalog] = catalog
 			record[sql_desc_character_set_schema] = 'INFORMATION_SCHEMA'
 			record[sql_desc_character_set_name] = 'UTF8'
+			collation_schema, collation_name := typ.collation_name()
+			record[sql_desc_collation_catalog] = catalog
+			record[sql_desc_collation_schema] = collation_schema
+			record[sql_desc_collation_name] = collation_name
 		}
 		.is_clob {
 			// A CHARACTER LARGE OBJECT without a length has the maximum length.
@@ -563,6 +567,10 @@ fn describe_type(typ vsql.Type, catalog string) map[int]DescValue {
 			record[sql_desc_character_set_catalog] = catalog
 			record[sql_desc_character_set_schema] = 'INFORMATION_SCHEMA'
 			record[sql_desc_character_set_name] = 'UTF8'
+			collation_schema, collation_name := typ.collation_name()
+			record[sql_desc_collation_catalog] = catalog
+			record[sql_desc_collation_schema] = collation_schema
+			record[sql_desc_collation_name] = collation_name
 		}
 		.is_binary, .is_varbinary {
 			// The length of a binary string is in octets.

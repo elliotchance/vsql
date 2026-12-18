@@ -38,21 +38,26 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 		// The longest character string, which is fixed-length only if all of
 		// them are fixed-length. A size of 0 means there is no maximum length,
 		// but for a fixed-length string, it is the zero-length literal ''.
-		// There is only one character set (UTF8) and collation.
+		// There is only one character set (UTF8). Two different explicit
+		// collations cannot be compared, like two different implicit
+		// collations (see combine_collations).
 		//
 		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.a
 		//
 		// ISO/IEC 9075-2:2023, 9.5, Result of data type combinations, Syntax Rules, 3.a.iii
 		t1.typ.is_string() && t2.typ.is_string() {
 			size := combined_string_length(t1, t2)
+			collation := combine_collations(t1.collation, t2.collation) or {
+				collation_indeterminate
+			}
 			if t1.typ == .is_clob || t2.typ == .is_clob {
-				return Type{ typ: .is_clob, size: size }
+				return Type{ typ: .is_clob, size: size, collation: collation }
 			}
 			if t1.typ == .is_character && t2.typ == .is_character {
-				return Type{ typ: .is_character, size: size }
+				return Type{ typ: .is_character, size: size, collation: collation }
 			}
 
-			return Type{ typ: .is_varchar, size: size }
+			return Type{ typ: .is_varchar, size: size, collation: collation }
 		}
 		// The longest binary string, which is a BINARY LARGE OBJECT if any of them
 		// are, and otherwise only fixed-length if all of them are.
@@ -171,12 +176,21 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 // NUMERIC or DECIMAL without a precision has no limit. Thus a value keeps its
 // own precision and scale, and vsql does not round it to a scale of 0.
 fn convert_to_combined_type(mut conn Connection, context string, v Value, typ Type) !Value {
-	mut to := Type{ typ: typ.typ, size: typ.size, scale: typ.scale }
+	mut to := Type{ typ: typ.typ, size: typ.size, scale: typ.scale, collation: typ.collation }
 	if typ.typ in fractional_types && typ.size == 0 && v.typ.typ in fractional_types {
 		to = Type{ typ: typ.typ, size: v.typ.size, scale: v.typ.scale }
 	}
 
 	if v.typ.typ == to.typ && v.typ.size == to.size && v.typ.scale == to.scale {
+		if v.typ.collation != to.collation {
+			return Value{
+				...v
+				typ: Type{
+					...v.typ
+					collation: to.collation
+				}
+			}
+		}
 		return v
 	}
 

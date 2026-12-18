@@ -193,10 +193,15 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		name := if e.distinct { '${func_name} DISTINCT' } else { func_name }
 		key := aggregate_key(name, args, filter, e.pstr(c.params))
 
-		typ := if func_name in binary_set_functions {
+		mut typ := if func_name in binary_set_functions {
 			binary_set_function_type(func_name, arg_types)
 		} else {
 			set_function_type(func_name, arg_types[0])
+		}
+		// A character string, such as MAX of a column, has the collation of
+		// the argument.
+		if typ.typ.is_string() && arg_types[0].typ.is_string() {
+			typ.collation = arg_types[0].collation
 		}
 		return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate, key)!
 	}
@@ -280,7 +285,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		''
 	}
 
-	return BoundExpr{
+	return operand_collation(BoundExpr{
 		...bound_expr(op, return_type, compiled_args, RoutineData{
 			func:        &Func{ ...found_func }
 			func_name:   func_name
@@ -293,7 +298,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		}, eval_routine)
 		// UPPER and LOWER can add a warning. fold adds it again for each row.
 		constant: found_func.is_deterministic && compiled_args.all(it.constant)
-	}.fold(mut c)
+	}.fold(mut c))!
 }
 
 // RoutineData is a call of the function func (see RoutineInvocation.compile).

@@ -273,7 +273,8 @@ fn (s &RowSet) find(conn &Connection, values []Value) !int {
 //   use their approximate value. A DECFLOAT uses its digits without the
 //   trailing zeros.
 // - A string is equal to the same string with spaces at the end (the PAD SPACE
-//   characteristic, see compare_strings).
+//   characteristic), and a case-insensitive collation ignores the case. Thus
+//   strings use their folded value (see fold_case) without trailing spaces.
 // - vsql compares datetimes in UTC, which depends on the session. Thus, all
 //   datetimes (and the values of other types) have the same key.
 fn duplicate_key(values []Value) string {
@@ -290,7 +291,7 @@ fn duplicate_key(values []Value) string {
 			// 0 and -0 are equal, but they are not the same string.
 			key << if n == 0 { '0' } else { n.str() }
 		} else if value.typ.typ.is_string() {
-			key << value.string_value().trim_right(' ')
+			key << fold_case(value.string_value().trim_right(' '))
 		} else if value.typ.typ == .is_boolean {
 			key << value.bool_value().str()
 		} else if value.typ.typ == .is_json {

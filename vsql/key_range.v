@@ -343,6 +343,14 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		return none
 	}
 
+	// The key has the collation of the column. A comparison with a different
+	// collation, such as a COLLATE of the value, cannot use the key.
+	//
+	// ISO/IEC 9075-2:2023, 9.15, Collation determination, Syntax Rules, 4
+	if !value.typ.collation.is_default() && !value.typ.collation.same_collation(column_type.collation) {
+		return none
+	}
+
 	// A constant that the column cannot hold exactly (such as 1.5 for an
 	// INTEGER), or that fails (such as 1 / 0), is never used for the range
 	// (see key_range). So it does not make a condition, and the plan does not
@@ -1254,7 +1262,7 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 fn key_value_bytes(mut conn Connection, value Value, typ Type) ?[]u8 {
 	stored := exact_cast(mut conn, value, typ) or { return none }
 	mut buf := new_empty_bytes()
-	write_key_value(mut buf, stored, typ.typ)
+	write_key_value(mut buf, stored, typ)
 
 	return buf.bytes()
 }

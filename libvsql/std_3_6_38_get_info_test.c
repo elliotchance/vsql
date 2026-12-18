@@ -185,10 +185,10 @@ UTEST_F(db, 6_38_get_info_views) {
     SQLSMALLINT code;
     const char *value;
   } strings[] = {
-      {SQL_DATA_SOURCE_NAME, ":memory:"}, {SQL_SERVER_NAME, ":memory:"},
-      {SQL_SEARCH_PATTERN_ESCAPE, "\\"},  {SQL_DBMS_NAME, "vsql"},
-      {SQL_SPECIAL_CHARACTERS, ""},       {SQL_CATALOG_NAME, "Y"},
-      {SQL_COLLATING_SEQUENCE, ""},
+      {SQL_DATA_SOURCE_NAME, ":memory:"},    {SQL_SERVER_NAME, ":memory:"},
+      {SQL_SEARCH_PATTERN_ESCAPE, "\\"},     {SQL_DBMS_NAME, "vsql"},
+      {SQL_SPECIAL_CHARACTERS, ""},          {SQL_CATALOG_NAME, "Y"},
+      {SQL_COLLATING_SEQUENCE, "UCS_BASIC"},
   };
   size_t i;
   SQLSMALLINT smallint;

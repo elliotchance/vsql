@@ -577,7 +577,7 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_CURSOR_SENSITIVITY            10001 /* INTEGER, SQL_INSENSITIVE */
 #define SQL_DESCRIBE_PARAMETER            10002 /* "N" */
 #define SQL_CATALOG_NAME                  10003 /* "Y" */
-#define SQL_COLLATING_SEQUENCE            10004 /* "" */
+#define SQL_COLLATING_SEQUENCE            10004 /* "UCS_BASIC" */
 #define SQL_MAXIMUM_IDENTIFIER_LENGTH     10005 /* SMALLINT, 128 */
 #define SQL_VSQL_BUILD_VERSION            11000 /* "v1.2.3", "" if not a release */
 #define SQL_VSQL_BUILD_COMMIT             11001 /* git commit, "" if not a release */

@@ -27,18 +27,15 @@ pub mut:
 	// octets is true when the size of a character string type is in octets
 	// (such as CHARACTER VARYING(10 OCTETS)) rather than characters.
 	octets bool
-	// collation is the collation of a character string type (see Collation).
-	// It is 0 for the default collation of the character set.
+	// collation is the collation of a character string type, and its collation
+	// derivation (see Collation). It is 0 for the default collation of the
+	// character set.
 	collation Collation
 	// character_set is the name of the character set of a character string
 	// type, in the INFORMATION_SCHEMA (see character_set_names). It is empty
 	// if the type has no CHARACTER SET, which is UTF8.
 	character_set string
 }
-
-// A Collation is the collation of a character string type. vsql has only the
-// default collation of the character set (0), which compares the code points.
-type Collation = u32
 
 // SQLType is the fundamental SQL type, without its size or precision.
 pub enum SQLType {
@@ -527,12 +524,25 @@ pub fn (t Type) str() string {
 	if t.character_set != '' {
 		s += ' CHARACTER SET ${t.character_set}'
 	}
+	if !t.collation.is_default() && !t.collation.same_collation(collation_indeterminate) {
+		s += ' COLLATE ${t.collation}'
+	}
 
 	if t.not_null {
 		s += ' NOT NULL'
 	}
 
 	return s
+}
+
+// collation_name is the schema and the name of the collation of a character
+// string type, such as INFORMATION_SCHEMA and UCS_BASIC. A type without a
+// collation has the default collation of its character set, which is
+// UCS_BASIC.
+pub fn (t Type) collation_name() (string, string) {
+	name := t.collation.name()
+
+	return name.schema_name, name.entity_name
 }
 
 // uses_new_encoding is true for a type that a row has in a format that file

@@ -420,7 +420,51 @@ fn (mut p Parser) column_definition() ![]TableElement {
 		elements = add_column_constraint(elements, constraint)
 	}
 
+	// look records COLLATE as one of the tokens that can come next, so a
+	// syntax error here still tells what was expected (peek would not).
+	p.look(token_collate)
+	if p.next_token() == token_collate {
+		pos := p.pos
+		collation := p.collate_clause(true)!
+		p.flag('F692')
+		elements = with_column_collation(elements, collation, p.written_text(pos, p.pos - 1))!
+	}
+
 	return elements
+}
+
+// with_column_collation applies a <collate clause> after the constraints of a
+// column, which is flagged with F692. It is the same as a COLLATE in the data
+// type. Thus, the column must have a character string type without a COLLATE.
+// A generated column without a data type is an error, because the type comes
+// from the expression later.
+//
+// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 12.b
+fn with_column_collation(elements []TableElement, collation Collation, text string) ![]TableElement {
+	column := elements[0] as Column
+	if generated := column.generated {
+		if generated.infer_type {
+			return sqlstate_42601('${text} needs a data type for the column ${column.name.sub_entity_name}')
+		}
+	}
+	if !column.typ.typ.is_string() {
+		return sqlstate_42804('COLLATE needs a character string', 'CHARACTER VARYING',
+			column.typ.str())
+	}
+	if !column.typ.collation.is_default() {
+		return sqlstate_42601('the column ${column.name.sub_entity_name} already has a COLLATE in its data type')
+	}
+
+	mut new_elements := elements.clone()
+	new_elements[0] = Column{
+		...column
+		typ: Type{
+			...column.typ
+			collation: collation.implicit()
+		}
+	}
+
+	return new_elements
 }
 
 // column_constraint_definition is a <column constraint definition>, with a

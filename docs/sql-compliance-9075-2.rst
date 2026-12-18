@@ -940,8 +940,13 @@ Optional Features
        ``DROP COLLATION`` does not find a collation in a ``DEFAULT`` or a
        generated column.
 
-   * - ❌ **F692**
+   * - ⭕ **F692**
      - **Enhanced collation support**
+
+       A ``COLLATE`` after the constraints of a column (see
+       :ref:`text:Collations`). vsql does not have domains (F251) or
+       user-defined types, so they cannot have a ``COLLATE``. F692 implies
+       F690, which is only partly supported, so F692 can't be claimed yet.
 
    * - ⭕ **F693**
      - **SQL-session and client module collations**

@@ -236,9 +236,12 @@ collations, in ``INFORMATION_SCHEMA``:
       ``'ÄB' = 'äb'``. Characters with the same folding are in the order of
       the code points of the folding.
 
-A column can have a collation, after its data type. So can a ``CAST``, which
-is a vsql extension (``V303-02``, see :doc:`sql-flagging`). A ``COLLATE``
-after an expression chooses the collation of a comparison:
+A column can have a collation, after its data type. The ``COLLATE`` can also
+be after the default and the constraints of the column, such as
+``x VARCHAR(10) NOT NULL COLLATE ucs_basic_ci``, but not in both places. A
+generated column needs a data type for it. So can a ``CAST``, which is a vsql
+extension (``V303-02``, see :doc:`sql-flagging`). A ``COLLATE`` after an
+expression chooses the collation of a comparison:
 
 .. code-block:: sql
 

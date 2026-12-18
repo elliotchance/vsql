@@ -55,11 +55,11 @@
 # 5.14, CHECK_CONSTRAINTS view
 5.14                     implemented  vsql/std_11_5_information_schema.v tests/std_11_5_14_check_constraints.sql every schema, since there are no schema owners (#732)
 # 5.15, COLLATIONS view
-5.15                     implemented  vsql/std_11_5_15_collations.v tests/std_2_10_7_collate_clause.sql
+5.15                     implemented  vsql/std_11_5_15_collations.v tests/std_2_11_43_collation_definition.sql
 5.15/CR/1                implemented  vsql/std_11_5_15_collations.v tests/std_11_5_1_information_schema.sql
 5.15/CR/2                implemented  vsql/std_11_5_15_collations.v tests/std_11_5_1_information_schema.sql
 # 5.16, COLLATION_CHARACTER_SET_APPLICABILITY view
-5.16                     implemented  vsql/std_11_5_15_collations.v tests/std_2_10_7_collate_clause.sql
+5.16                     implemented  vsql/std_11_5_15_collations.v tests/std_2_11_43_collation_definition.sql
 5.16/CR/1                implemented  vsql/std_11_5_15_collations.v tests/std_11_5_1_information_schema.sql
 5.16/CR/2                implemented  vsql/std_11_5_15_collations.v tests/std_11_5_1_information_schema.sql
 # 5.17, COLUMN_COLUMN_USAGE view

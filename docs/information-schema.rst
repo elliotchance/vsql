@@ -708,8 +708,9 @@ One row for each character set: ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` and
 ``COLLATIONS``
 --------------
 
-One row for each collation of ``INFORMATION_SCHEMA`` (see
-:ref:`text:Collations`).
+One row for each collation: the collations of ``INFORMATION_SCHEMA`` (see
+:ref:`text:Collations`), then the collations made by
+:doc:`create-collation`, by schema and name.
 
 .. code-block:: sql
 

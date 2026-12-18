@@ -22,8 +22,9 @@ CSV, TSV or JSON:
    COMMIT;
 
 The output can be loaded into a new database with the ``in`` command, so it can
-be used as a backup. All names are quoted so that their case is kept. Sequences
-are restored to the same next value. The indexes of a table (see
+be used as a backup. All names are quoted so that their case is kept. The
+collations of a schema (see :doc:`create-collation`) come before its sequences
+and tables. Sequences are restored to the same next value. The indexes of a table (see
 :doc:`create-index`) are created after its rows, so that each one is built once.
 The index of a ``UNIQUE`` constraint isn't in the output, because the constraint
 creates it.
@@ -269,8 +270,8 @@ them so that they aren't expanded by your shell.
 
    $ vsql out -include 'sales.*' -exclude '*.tmp_*' mydatabase.vsql
 
-They select sequences, tables (with their rows), foreign keys and views, by the
-name of each. Other constraints and identity columns are part of their table. A schema
+They select collations, sequences, tables (with their rows), foreign keys and
+views, by the name of each. Other constraints and identity columns are part of their table. A schema
 is included if any of its objects are, and a schema with nothing in it is
 included unless it's ruled out by the schema of the patterns, such as
 ``-exclude 'foo.*'``.

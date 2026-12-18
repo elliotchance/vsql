@@ -40,7 +40,7 @@
 11.2/SR/4.e              n/a          - - domains (F251)
 11.2/SR/4.f              n/a          - - assertions (F521)
 11.2/SR/4.g              n/a          - - character set definition (F451)
-11.2/SR/4.h              n/a          - - collations (F690)
+11.2/SR/4.h              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.2/SR/4.i              n/a          - - transliterations (F695)
 11.2/SR/4.j              n/a          - - triggers (T211)
 11.2/SR/4.k              n/a          - - user-defined types (S023)
@@ -60,9 +60,9 @@
 11.2/GR/4                n/a          - - assertions (F521)
 11.2/GR/4.a              n/a          - - assertions (F521)
 11.2/GR/4.b              n/a          - - assertions (F521)
-11.2/GR/5                n/a          - - collations (F690)
+11.2/GR/5                implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.2/GR/5.a              definition   - -
-11.2/GR/5.b              n/a          - - collations (F690)
+11.2/GR/5.b              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.2/GR/6                n/a          - - transliterations (F695)
 11.2/GR/6.a              n/a          - - transliterations (F695)
 11.2/GR/6.b              n/a          - - transliterations (F695)
@@ -1413,42 +1413,42 @@
 11.42/GR/3               n/a          - - character set definition (F451)
 11.42/CR/1               n/a          - - character set definition (F451)
 # 11.43, <collation definition>
-11.43                    n/a          - - collations (F690)
+11.43                    implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_11_43_collation_definition.sql
 11.43/SR/1               definition   - -
-11.43/SR/2               n/a          - - collations (F690)
-11.43/SR/3               n/a          - - collations (F690)
-11.43/SR/4               n/a          - - collations (F690)
-11.43/SR/5               n/a          - - collations (F690)
-11.43/SR/6               n/a          - - collations (F690)
-11.43/SR/7               n/a          - - collations (F690)
+11.43/SR/2               implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_43_collation_definition.sql
+11.43/SR/3               implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_11_43_collation_definition.sql
+11.43/SR/4               implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_11_43_collation_definition.sql
+11.43/SR/5               implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_11_43_collation_definition.sql the only character set is UTF8
+11.43/SR/6               implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_11_43_collation_definition.sql
+11.43/SR/7               implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_11_43_collation_definition.sql
 11.43/AR/1               n/a          - - privileges (E081, #732)
 11.43/AR/2               n/a          - - privileges (E081, #732)
-11.43/GR/1               n/a          - - collations (F690)
+11.43/GR/1               implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_11_43_collation_definition.sql
 11.43/GR/2               n/a          - - privileges (E081, #732)
 11.43/GR/3               n/a          - - privileges (E081, #732)
-11.43/GR/4               n/a          - - collations (F690)
-11.43/GR/5               n/a          - - collations (F690)
-11.43/CR/1               n/a          - - collations (F690)
+11.43/GR/4               implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_11_43_collation_definition.sql
+11.43/GR/5               implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_11_43_collation_definition.sql
+11.43/CR/1               implemented  vsql/std_2_11_43_collation_definition.v tests/std_2_10_7_collate_clause.sql
 # 11.44, <drop collation statement>
-11.44                    n/a          - - collations (F690)
+11.44                    implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.44/SR/1               definition   - -
-11.44/SR/2               n/a          - - collations (F690)
-11.44/SR/3               n/a          - - collations (F690)
+11.44/SR/2               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
+11.44/SR/3               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.44/SR/4               n/a          - - collations (F690)
 11.44/SR/4.a             n/a          - - there are no character set definitions (F451)
 11.44/SR/4.b             n/a          - - triggers (T211)
-11.44/SR/4.c             n/a          - - collations (F690)
-11.44/SR/4.d             n/a          - - collations (F690)
-11.44/SR/4.e             n/a          - - collations (F690)
+11.44/SR/4.c             implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
+11.44/SR/4.d             implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
+11.44/SR/4.e             implemented  vsql/std_2_6_1_data_type.v tests/std_2_10_7_collate_clause.sql a routine cannot use a collation that is not in INFORMATION_SCHEMA
 11.44/SR/4.f             n/a          - - user-defined types (S023)
 11.44/SR/5               definition   - -
 11.44/SR/6               definition   - -
 11.44/AR/1               n/a          - - privileges (E081, #732)
 11.44/GR/1               n/a          - - there are no character set definitions (F451)
-11.44/GR/2               n/a          - - collations (F690)
+11.44/GR/2               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
 11.44/GR/3               n/a          - - privileges (E081, #732)
-11.44/GR/4               n/a          - - collations (F690)
-11.44/CR/1               n/a          - - collations (F690)
+11.44/GR/4               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_11_44_drop_collation_statement.sql
+11.44/CR/1               implemented  vsql/std_2_11_44_drop_collation_statement.v tests/std_2_10_7_collate_clause.sql
 # 11.45, <transliteration definition>
 11.45                    n/a          - - transliterations (F695)
 11.45/SR/1               n/a          - - transliterations (F695)

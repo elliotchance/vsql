@@ -58,13 +58,14 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 
 	// A character string type without a CHARACTER SET keeps the character set
 	// of the column (Syntax Rule 12.a.i.2).
-	mut data_type := if c.data_type.typ.is_string() && c.data_type.character_set == '' {
+	resolved := conn.catalog_for(table.name).storage.resolve_type(c.data_type)!
+	mut data_type := if resolved.typ.is_string() && resolved.character_set == '' {
 		Type{
-			...c.data_type
+			...resolved
 			character_set: column.typ.character_set
 		}
 	} else {
-		c.data_type
+		resolved
 	}
 	if !column.typ.can_widen_to(data_type) {
 		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)} from ${column.typ} to ${data_type}')

@@ -55,6 +55,12 @@ fn (e CastSpecification) pstr(params map[string]Value) string {
 
 fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	check_data_type(e.target)!
+	if e.target.collation & collation_unresolved != 0 {
+		return CastSpecification{
+			...e
+			target: c.conn.catalog().storage.resolve_type(e.target)!
+		}.compile(mut c)
+	}
 
 	if template := e.template {
 		return e.compile_template(mut c, template)
@@ -544,7 +550,7 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 	// so vsql flags it as V303-02.
 	//
 	// ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 1.b
-	target := p.data_type()!
+	target := p.collated_data_type(true)!
 	if !target.collation.is_default() {
 		p.flag(vsql_cast_collate)
 	}

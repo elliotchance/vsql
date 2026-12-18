@@ -19,7 +19,9 @@ If ``CASCADE`` is specified then the schema is dropped, including any objects
 within it. A ``FOREIGN KEY`` of a table in another schema that
 references one of its tables, and a view in another schema that reads one of its
 tables or views, are also dropped (see :doc:`drop-table` and
-:doc:`drop-view`).
+:doc:`drop-view`). Each collation of the schema is dropped like
+:doc:`drop-collation` with ``CASCADE``, so a column in another schema that
+uses it gets the default collation.
 
 One of ``CASCADE`` or ``RESTRICT`` must be provided.
 

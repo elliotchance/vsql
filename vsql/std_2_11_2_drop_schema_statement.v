@@ -34,8 +34,8 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		return sqlstate_3f000(schema_name) // schema does not exist
 	}
 
-	// Find all dependencies. A schema can only contain tables and sequences,
-	// which are the only objects that RESTRICT needs to check for.
+	// Find all dependencies. A schema can only contain tables, views,
+	// sequences and collations. RESTRICT checks only for these objects.
 	//
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 4.d and 4.n
 	mut table_names := []string{}
@@ -59,8 +59,15 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		}
 	}
 
+	mut collations := []CollationObject{}
+	for _, collation in catalog.storage.collations {
+		if collation.name.schema_name == schema_name {
+			collations << collation
+		}
+	}
+
 	if stmt.behavior == 'RESTRICT'
-		&& (table_names.len > 0 || sequences.len > 0 || views.len > 0) {
+		&& (table_names.len > 0 || sequences.len > 0 || views.len > 0 || collations.len > 0) {
 		return sqlstate_2bp01(schema_name)
 	}
 
@@ -91,6 +98,14 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	for sequence in sequences {
 		catalog.storage.delete_sequence(sequence.name, sequence.tid)!
+	}
+
+	// A collation is dropped like a DROP COLLATION CASCADE. Thus, the columns
+	// of the collation in other schemas get the default collation.
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 5
+	for collation in collations {
+		drop_collation(mut conn, mut catalog, collation, 'CASCADE')!
 	}
 
 	catalog.storage.delete_schema(schema_name, catalog.storage.schemas[schema_name].tid)!

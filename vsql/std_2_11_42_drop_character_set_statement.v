@@ -23,16 +23,18 @@ fn (stmt DropCharacterSetStatement) execute(mut conn Connection, _ map[string]Va
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)
 	character_set := catalog.storage.character_set(name)!
-	conn.drop_character_set(mut catalog, character_set)!
+	conn.drop_character_set(mut catalog, character_set, '')!
 
 	return new_result_msg('DROP CHARACTER SET 1', elapsed_parse, t.elapsed())
 }
 
 // drop_character_set drops a character set that nothing uses. There are no
 // privileges (#732), so there is no USAGE to revoke (General Rule 2).
+// dropped_schema is the schema that DROP SCHEMA drops (or empty), which can be
+// the schema of a character set that is its own default.
 //
 // ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, General Rules, 2 and 3
-fn (mut conn Connection) drop_character_set(mut catalog CatalogConnection, character_set CharacterSet) ! {
+fn (mut conn Connection) drop_character_set(mut catalog CatalogConnection, character_set CharacterSet, dropped_schema string) ! {
 	name := Identifier{
 		catalog_name: catalog.catalog_name
 		schema_name:  character_set.name.schema_name
@@ -48,13 +50,19 @@ fn (mut conn Connection) drop_character_set(mut catalog CatalogConnection, chara
 		}
 	}
 
-	// A column, a CHECK constraint (or a DEFAULT) of a table, and the query of
-	// a view, have the name of the character set in their SQL. So does a
-	// translation, which has a source and a target character set. There are
-	// no domains, user-defined types, fields, collations or SQL routines in
-	// the file.
+	// The name of the character set can be the default character set of a
+	// schema. It can also be in a column, a CHECK constraint (or a DEFAULT) of
+	// a table, and the query of a view. So can a translation, which has a
+	// source and a target character set. There are no domains, user-defined
+	// types, fields, collations or SQL routines in the file.
 	//
 	// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, Syntax Rules, 4, 4.a, 4.e, 4.f and 4.h
+	type_name := CharacterSetName{name.schema_name, name.entity_name}.type_name()
+	for _, schema in catalog.storage.schemas {
+		if schema.name != dropped_schema && schema.character_set == type_name {
+			return sqlstate_2bp01('character set ${name}: schema ${requote_identifier(schema.name)}')
+		}
+	}
 	for _, table in catalog.storage.tables {
 		if references_character_set(table.bytes().bytestr(), name)! {
 			return sqlstate_2bp01('character set ${name}: table ${table.name}')

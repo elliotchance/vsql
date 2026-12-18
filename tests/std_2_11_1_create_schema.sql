@@ -254,3 +254,45 @@ CREATE SCHEMA cs5 DEFAULT CHARACTER SET "UTF8";
 -- error 2C000: invalid character set name: LATIN1
 -- msg: CREATE SCHEMA 1
 -- error 42601: syntax error: invalid character set name: "UTF8"
+
+-- # The default is the character set of a column with a character string type
+-- # without one (11.1, General Rule 3 and 11.4, Syntax Rule 15.b). Thus, a
+-- # column of a schema with SQL_CHARACTER can only store its characters. A
+-- # column with its own character set, of a different type, or from the query
+-- # of CREATE TABLE AS keeps its type. ALTER TABLE ADD COLUMN also gets it.
+CREATE SCHEMA sc DEFAULT CHARACTER SET SQL_CHARACTER CREATE TABLE t (a VARCHAR(10), b VARCHAR(10) CHARACTER SET UTF8, c INT);
+INSERT INTO sc.t (a, b, c) VALUES ('abc', 'café', 1);
+INSERT INTO sc.t (a, b, c) VALUES ('café', 'abc', 2);
+CREATE TABLE sc.u AS (SELECT b FROM sc.t) WITH DATA;
+ALTER TABLE sc.t ADD COLUMN d CHAR(1);
+INSERT INTO sc.t (a, b, c, d) VALUES ('x', 'y', 3, 'é');
+SELECT table_name, column_name, character_set_name FROM information_schema.columns WHERE table_schema = 'SC' ORDER BY table_name, ordinal_position;
+SELECT schema_name, default_character_set_schema, default_character_set_name FROM information_schema.schemata WHERE schema_name = 'SC';
+-- msg: CREATE SCHEMA 1
+-- msg: INSERT 1
+-- error 22021: character not in repertoire: U+00E9 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER
+-- msg: CREATE TABLE 1
+-- msg: ALTER TABLE 1
+-- error 22021: character not in repertoire: U+00E9 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER
+-- TABLE_NAME: T COLUMN_NAME: A CHARACTER_SET_NAME: SQL_CHARACTER
+-- TABLE_NAME: T COLUMN_NAME: B CHARACTER_SET_NAME: UTF8
+-- TABLE_NAME: T COLUMN_NAME: C CHARACTER_SET_NAME: NULL
+-- TABLE_NAME: T COLUMN_NAME: D CHARACTER_SET_NAME: SQL_CHARACTER
+-- TABLE_NAME: U COLUMN_NAME: B CHARACTER_SET_NAME: UTF8
+-- SCHEMA_NAME: SC DEFAULT_CHARACTER_SET_SCHEMA: INFORMATION_SCHEMA DEFAULT_CHARACTER_SET_NAME: SQL_CHARACTER
+
+-- # The default can be a character set that CREATE CHARACTER SET created in the
+-- # schema. It can't be dropped while the schema has it, but DROP SCHEMA drops
+-- # both.
+CREATE SCHEMA sl DEFAULT CHARACTER SET sl.latin CREATE CHARACTER SET latin GET UTF8 CREATE TABLE t (a VARCHAR(3));
+CREATE SCHEMA sn DEFAULT CHARACTER SET sn.nope;
+SELECT column_name, character_set_schema, character_set_name FROM information_schema.columns WHERE table_schema = 'SL';
+SELECT default_character_set_schema, default_character_set_name FROM information_schema.schemata WHERE schema_name = 'SL';
+DROP CHARACTER SET sl.latin;
+DROP SCHEMA sl CASCADE;
+-- msg: CREATE SCHEMA 1
+-- error 2C000: invalid character set name: SN.NOPE
+-- COLUMN_NAME: A CHARACTER_SET_SCHEMA: SL CHARACTER_SET_NAME: LATIN
+-- DEFAULT_CHARACTER_SET_SCHEMA: SL DEFAULT_CHARACTER_SET_NAME: LATIN
+-- error 2BP01: dependent objects still exist on character set ":memory:".SL.LATIN: schema SL
+-- msg: DROP SCHEMA 1

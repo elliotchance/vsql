@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 11. Every version
+The version of the file format that vsql reads and writes is 12. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -261,6 +261,13 @@ the feature is no longer used.
       would ignore the translation, and a ``DROP SCHEMA`` would leave it
       behind. The *Read Version* isn't raised: an older version ignores the
       new objects, and it can't parse a view that uses one.
+
+  * - 12
+    - The default character set of a schema (see `Schema Object`_). The first
+      ``CREATE SCHEMA`` with a ``DEFAULT CHARACTER SET`` other than ``UTF8``
+      raises the *Write Version* to 12, because an older version would create
+      a column of the schema without the character set. It also raises the
+      *Read Version* to 10, because version 10 is the first that can parse it.
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it
@@ -1053,6 +1060,13 @@ A Schema Object (has the ``S`` prefix) contains a schema definition, as a
 .. code-block:: sql
 
   CREATE SCHEMA "PUBLIC"
+
+A schema with a default character set other than ``UTF8`` has it after the
+name, in the same form as the ``CHARACTER SET`` of a column:
+
+.. code-block:: sql
+
+  CREATE SCHEMA "S" DEFAULT CHARACTER SET SQL_CHARACTER
 
 Collation Object
 ----------------

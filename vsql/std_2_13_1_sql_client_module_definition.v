@@ -142,6 +142,7 @@ fn parse_sql_client_module(source string) !SQLClientModule {
 
 	mut t := new_module_tokens(parts[0])!
 	schema, mut features := t.module_header()!
+	module_character_set := t.character_set
 
 	mut cursors := []ModuleCursor{}
 	mut declarations := []ModuleTokens{}
@@ -238,7 +239,11 @@ fn parse_sql_client_module(source string) !SQLClientModule {
 	for cursor in cursors {
 		features << cursor.features
 	}
-	_, lexical_features := tokenize_with_features(source)!
+	// A <character string literal> without an introducer has the character
+	// set of the module.
+	//
+	// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 16.a and 18.b
+	_, lexical_features, _ := tokenize_all(source, module_character_set)!
 	features << lexical_features
 
 	// Without F611, the indicator parameters must have the same data type. The
@@ -464,6 +469,9 @@ mut:
 	// names are the identifiers that identifier reads, with the quotes of a
 	// <delimited identifier>. name_features flags them.
 	names []string
+	// character_set is the character set of the module (NAMES ARE), as
+	// Type.character_set has it. An empty name is UTF8.
+	character_set string
 }
 
 fn new_module_tokens(text string) !ModuleTokens {

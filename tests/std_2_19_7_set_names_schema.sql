@@ -72,6 +72,31 @@ SET NAMES 'UTF8';
 -- #flags F461, F761
 -- msg: SET NAMES
 
+-- # SET NAMES is the character set of a <character string literal> without an
+-- # introducer in the statements that come after it (General Rule 3 and 5.3,
+-- # Syntax Rules 16.a and 18.b). After SQL_CHARACTER, such a literal can only
+-- # have the characters of SQL_CHARACTER, also in a statement that was used
+-- # before. A literal with an introducer, and a national literal, are not
+-- # changed.
+VALUES 'café';
+SET NAMES 'SQL_CHARACTER';
+VALUES 'abc';
+VALUES 'café';
+VALUES U&'caf\00E9';
+VALUES _UTF8'café';
+VALUES N'café';
+SET NAMES 'information_schema.utf8';
+VALUES 'café';
+-- COL1: café
+-- msg: SET NAMES
+-- COL1: abc
+-- error 22021: character not in repertoire: U+00E9 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER
+-- error 22021: character not in repertoire: U+00E9 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER
+-- COL1: café
+-- COL1: café
+-- msg: SET NAMES
+-- COL1: café
+
 -- # The value of SET SCHEMA and SET CATALOG must be a character string (Syntax
 -- # Rule 1), and it's trimmed (General Rule 1).
 SET SCHEMA 1;
@@ -150,7 +175,7 @@ VALUES CURRENT_CATALOG;
 -- COL1: FOO
 
 -- # SET NAMES can name any of the character sets, also with its schema. A
--- # literal without an introducer is still UTF8 (#2375).
+-- # character set that isn't one doesn't change it.
 SET NAMES 'sql_text';
 SET NAMES 'information_schema.sql_identifier';
 SET NAMES 'SQL_CHARACTER';
@@ -160,4 +185,4 @@ VALUES 'é';
 -- msg: SET NAMES
 -- msg: SET NAMES
 -- error 2C000: invalid character set name: public.utf8
--- COL1: é
+-- error 22021: character not in repertoire: U+00E9 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER

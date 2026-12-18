@@ -12,7 +12,6 @@ app/page.v: STE 8.1: do not use a semicolon (write two sentences)
 vsql/module_test.v: STE 8.1: do not use a semicolon (write two sentences)
 
 # A quoted semicolon (';') is a character, not the end of a sentence.
-vsql/std_2_4_28_sql_schemas.v: STE 8.1: do not use a semicolon (write two sentences)
 
 # An RST table (between "====" lines) in a block comment is read as one long
 # sentence or paragraph.

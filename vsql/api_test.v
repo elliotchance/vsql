@@ -1372,6 +1372,43 @@ fn test_character_set_raises_file_format_version() ! {
 	}
 }
 
+// A schema with a DEFAULT CHARACTER SET other than UTF8 raises the Write
+// Version to 12, because versions 10 and 11 ignore the default. It raises the Read
+// Version to 10, which is the first version that can parse it. UTF8 does not
+// raise them. The default is read from the file again.
+fn test_schema_character_set_raises_file_format_version() ! {
+	path := os.join_path(os.temp_dir(), 'vsql-sql-test-schema-character-set-${os.getpid()}.vsql')
+	defer {
+		os.rm(path) or {}
+		os.rm(session_path(path)) or {}
+		os.rm(path + '.wal') or {}
+	}
+
+	mut db := open(path)!
+	db.query('CREATE SCHEMA s DEFAULT CHARACTER SET utf8')!
+	db.close()
+	mut file := os.open(path)!
+	mut header := read_header(mut file)!
+	file.close()
+	assert header.read_version == 1 && header.write_version == 1
+
+	db = open(path)!
+	db.query('CREATE SCHEMA s2 DEFAULT CHARACTER SET sql_character')!
+	db.close()
+	file = os.open(path)!
+	header = read_header(mut file)!
+	file.close()
+	assert header.read_version == character_set_file_format_version
+		&& header.write_version == schema_character_set_file_format_version
+
+	db = open(path)!
+	db.query('CREATE TABLE s2.t (a VARCHAR(3))')!
+	if _ := db.query("INSERT INTO s2.t (a) VALUES ('é')") {
+		assert false
+	}
+	db.close()
+}
+
 // The first view raises the Write Version, because an older version ignores
 // the view (and can create a table with the same name). An older version can
 // still read the file. The test reads the view from the file again.

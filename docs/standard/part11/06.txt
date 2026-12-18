@@ -339,7 +339,7 @@
 6.41/DE/1                implemented  vsql/std_11_5_50_schemata.v tests/std_11_5_50_schemata.sql
 6.41/DE/2                implemented  vsql/std_11_5_50_schemata.v tests/std_11_5_50_schemata.sql
 6.41/DE/3                impl-defined vsql/std_11_5_50_schemata.v tests/std_11_5_50_schemata.sql _SYSTEM, the only user until there are authorization identifiers (#732)
-6.41/DE/4                implemented  vsql/std_11_5_50_schemata.v tests/std_11_5_50_schemata.sql UTF8
+6.41/DE/4                implemented  vsql/std_11_5_50_schemata.v tests/std_2_11_1_create_schema.sql the DEFAULT CHARACTER SET of the schema, UTF8 by default
 6.41/DE/5                container    - -
 6.41/DE/5.a              n/a          - - SQL paths (S071)
 6.41/DE/5.b              implemented  vsql/std_11_5_50_schemata.v tests/std_11_5_50_schemata.sql

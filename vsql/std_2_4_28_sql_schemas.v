@@ -14,6 +14,9 @@ module vsql
 pub struct Schema {
 	// The tid is the transaction ID that created this table.
 	tid u64
+	// character_set is the default character set of the schema (DEFAULT
+	// CHARACTER SET), as Type.character_set has it. An empty name is UTF8.
+	character_set string
 pub:
 	// name is the name of the schema, which is case-sensitive.
 	name string
@@ -24,23 +27,34 @@ pub:
 
 // bytes is how the schema is stored in the file: its CREATE SCHEMA statement.
 fn (s Schema) bytes() []u8 {
-	return 'CREATE SCHEMA ${delimit_identifier(s.name)}'.bytes()
+	return s.sql().bytes()
+}
+
+// sql is the CREATE SCHEMA statement of the schema, without the semicolon.
+// The DEFAULT CHARACTER SET is there only if it is not UTF8.
+fn (s Schema) sql() string {
+	if s.character_set == '' {
+		return 'CREATE SCHEMA ${delimit_identifier(s.name)}'
+	}
+
+	return 'CREATE SCHEMA ${delimit_identifier(s.name)} DEFAULT CHARACTER SET ${s.character_set}'
 }
 
 fn new_schema_from_bytes(data []u8, tid u64) !Schema {
 	stmt := parse_definition(data)!
 	if stmt is SchemaDefinition {
 		return Schema{
-			tid:  tid
-			name: stmt.schema_name.schema_name
+			tid:           tid
+			name:          stmt.schema_name.schema_name
+			character_set: stmt.character_set
 		}
 	}
 
 	return sqlstate_xx001('not a schema definition: ${data.bytestr()}')
 }
 
-// str returns the CREATE SCHEMA statement for this schema, with the ';' at the
-// end.
+// str returns the CREATE SCHEMA statement for this schema, with a semicolon at
+// the end.
 fn (s Schema) str() string {
-	return 'CREATE SCHEMA ${delimit_identifier(s.name)};'
+	return '${s.sql()};'
 }

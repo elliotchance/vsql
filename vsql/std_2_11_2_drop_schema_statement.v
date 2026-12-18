@@ -124,7 +124,7 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	//
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 7, 7.a and 7.b
 	for character_set in character_sets {
-		conn.drop_character_set(mut catalog, character_set)!
+		conn.drop_character_set(mut catalog, character_set, schema_name)!
 	}
 
 	catalog.storage.delete_schema(schema_name, catalog.storage.schemas[schema_name].tid)!

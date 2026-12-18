@@ -10,7 +10,9 @@ module vsql
 // module_name_clause reads MODULE, the optional <SQL-client module name> and
 // the optional <module character set specification> (NAMES ARE, F461), and
 // returns the features that it uses. vsql does not use the name, because the C
-// functions have the names of the procedures.
+// functions have the names of the procedures. The character set is the
+// character set of each <character string literal> without an introducer in
+// the module (see ModuleTokens.character_set).
 fn (mut t ModuleTokens) module_name_clause() ![]string {
 	t.expect('MODULE')!
 
@@ -27,7 +29,12 @@ fn (mut t ModuleTokens) module_name_clause() ![]string {
 	mut features := []string{}
 	if t.accept('NAMES') {
 		t.expect('ARE')!
-		t.character_set_specification()!
+		character_set := t.character_set_specification()!.type_name()
+		t.character_set = if character_set == utf8_character_set_name {
+			''
+		} else {
+			character_set
+		}
 		features << 'F461'
 	}
 

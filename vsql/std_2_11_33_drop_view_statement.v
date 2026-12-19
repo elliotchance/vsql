@@ -54,43 +54,16 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 }
 
 // dependent_views returns the views of a catalog that use one of the tables or
-// views in tables, or one of the columns in columns (each by its storage_id,
-// see ViewUsage). It also returns the views that use those views, and so on. A
-// view that vsql cannot read does not use anything. vsql finds the views before
-// it drops anything, because it cannot read a view after the objects that it
-// uses are gone.
+// views in tables, or one of the columns in columns (see dependents).
 //
 // A view that uses a different view depends on it (ISO/IEC 9075-1:2023, 6.3.4,
 // Descriptors), so a DROP of the used view also drops it. A DROP of a table or
 // of a column of a table does the same, because it revokes the privileges that
 // the view needs (ISO/IEC 9075-2:2023, 12.7, <revoke statement>).
 fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string) ![]View {
-	views := catalog.sorted_views()!
-	mut usages := map[string]ViewUsage{}
-	for view in views {
-		if usage := conn.view_usage_of(catalog.catalog_name, view) {
-			usages[view.name.storage_id()] = usage
-		}
-	}
+	views, _ := conn.dependents(catalog, tables, columns, [])!
 
-	mut used := tables.clone()
-	mut dependents := []View{}
-	mut found := true
-	for found {
-		found = false
-		for view in views {
-			id := view.name.storage_id()
-			usage := usages[id] or { continue }
-			if id !in used && (usage.tables.any(it.storage_id() in used)
-				|| usage.columns.any(it.storage_id() in columns)) {
-				used << id
-				dependents << view
-				found = true
-			}
-		}
-	}
-
-	return dependents
+	return views
 }
 
 fn (stmt DropViewStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {

@@ -6,14 +6,27 @@ import time
 //
 // This file contains CREATE FUNCTION.
 //
-// vsql supports only a <schema function> that is an external routine (its
-// <routine body> is an <external body reference>). Its only use is to register
-// the C function that is its body (see Connection.create_function, which
-// VSQLCreateFunction of libvsql uses). You cannot execute it as a statement,
-// because there is no external routine for it to find (0A000).
+// vsql supports two kinds of <schema function>:
+//
+// - An external routine (its <routine body> is an <external body reference>).
+//   Its only use is to register the C function that is its body (see
+//   Connection.create_function, which VSQLCreateFunction of libvsql uses). You
+//   cannot execute it as a statement, because there is no external routine for
+//   it to find (0A000).
+//
+// - An SQL routine with a <return statement> as its body, such as:
+//
+//     CREATE FUNCTION add_tax(amount NUMERIC(10, 2)) RETURNS NUMERIC(10, 2)
+//       CONTAINS SQL RETURN amount * 1.1
+//
+//   The file has the function (see SqlFunction), so it is a part of the schema
+//   like a view. A function can only be CONTAINS SQL, so its body cannot have
+//   a subquery. A schema cannot have two functions with the same name, because
+//   vsql does not support overloading (Feature T321-01 is "User-defined
+//   functions with no overloading").
 
-// A SchemaFunction is a CREATE FUNCTION. new_schema_function checks its
-// characteristics, and sets the fields after them.
+// A SchemaFunction is a CREATE FUNCTION. new_schema_function (or
+// new_sql_function) checks its characteristics, and sets the fields after them.
 struct SchemaFunction {
 	name            Identifier
 	parameters      []SqlParameterDeclaration
@@ -21,10 +34,22 @@ struct SchemaFunction {
 	characteristics []RoutineCharacteristic
 mut:
 	body ExternalBodyReference
+	// return_statement is the body of an SQL routine. It is none for an
+	// external routine.
+	return_statement ?ReturnStatement
 	// called_on_null_input is false for RETURNS NULL ON NULL INPUT. Then the
 	// result is NULL when an argument is NULL, and vsql does not call the
 	// function.
 	called_on_null_input bool = true
+}
+
+// A ReturnStatement is the <return statement> that is the <SQL routine body>
+// of an SQL function. The value is none for a <null specification> (RETURN
+// NULL). text is the <return value> as the SQL has it. The file has this text
+// (see SqlFunction.bytes).
+struct ReturnStatement {
+	value ?ValueExpression
+	text  string
 }
 
 // A SqlParameterDeclaration is an <SQL parameter declaration>. The name is
@@ -81,15 +106,7 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 		...spec
 		body: body
 	}
-
-	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.a
-	mut characteristics := map[RoutineCharacteristicKind]string{}
-	for c in spec.characteristics {
-		if c.kind in characteristics {
-			return sqlstate_42601('CREATE FUNCTION can only have one ${c.kind}')
-		}
-		characteristics[c.kind] = c.value
-	}
+	characteristics := spec.routine_characteristics()!
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.b
 	if style := characteristics[.parameter_style] {
@@ -97,17 +114,6 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 			return sqlstate_42601('CREATE FUNCTION can only have one <parameter style clause>')
 		}
 		f.body.parameter_style = style
-	}
-
-	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 15
-	mut names := map[string]bool{}
-	for param in spec.parameters {
-		if param.name != '' {
-			if param.name in names {
-				return sqlstate_42601('CREATE FUNCTION has more than one parameter named ${param.name}')
-			}
-			names[param.name] = true
-		}
 	}
 
 	// Without a <language clause>, the language is SQL, and an SQL routine
@@ -173,8 +179,154 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 	return f
 }
 
-fn (stmt SchemaFunction) execute(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
-	return sqlstate_0a000('CREATE FUNCTION can only register a C function, see VSQLCreateFunction')
+// routine_characteristics are the characteristics of the CREATE FUNCTION, by
+// their kind. It checks that it has each kind only one time, and that the
+// names of the parameters are different.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.a and 15
+fn (spec SchemaFunction) routine_characteristics() !map[RoutineCharacteristicKind]string {
+	mut characteristics := map[RoutineCharacteristicKind]string{}
+	for c in spec.characteristics {
+		if c.kind in characteristics {
+			return sqlstate_42601('CREATE FUNCTION can only have one ${c.kind}')
+		}
+		characteristics[c.kind] = c.value
+	}
+
+	mut names := map[string]bool{}
+	for param in spec.parameters {
+		if param.name != '' {
+			if param.name in names {
+				return sqlstate_42601('CREATE FUNCTION has more than one parameter named ${param.name}')
+			}
+			names[param.name] = true
+		}
+	}
+
+	return characteristics
+}
+
+// new_sql_function checks the Syntax Rules of a CREATE FUNCTION with a RETURN
+// as its body, like new_schema_function. vsql checks the body itself when it
+// creates the function (see SqlFunction.compile).
+fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
+	mut f := SchemaFunction{
+		...spec
+		return_statement: body
+	}
+	characteristics := spec.routine_characteristics()!
+
+	// An SQL routine is LANGUAGE SQL. Without a <language clause>, the language
+	// is SQL.
+	//
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.h, 9.i and 24.a
+	language := characteristics[.language] or { 'SQL' }
+	if language != 'SQL' {
+		return sqlstate_42601('a function with RETURN must be LANGUAGE SQL, not LANGUAGE ${language}')
+	}
+
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.m.iii
+	if _ := characteristics[.parameter_style] {
+		return sqlstate_42601('a function with RETURN cannot have a <parameter style clause>')
+	}
+
+	// The body of an SQL function is an SQL statement, so it cannot be NO SQL.
+	// It is implementation-defined if a CONTAINS SQL body can read SQL-data.
+	// vsql does not permit it: a body cannot have a subquery (see
+	// Clause.routine_body). Thus, a function cannot read or change SQL-data
+	// yet.
+	//
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.g, 9.m.ii and 23.d
+	access := characteristics[.sql_data_access] or {
+		return sqlstate_42601('CREATE FUNCTION must have an <SQL-data access indication>, such as CONTAINS SQL')
+	}
+	if access == 'NO SQL' {
+		return sqlstate_42601('a function with RETURN cannot be NO SQL')
+	}
+	if access != 'CONTAINS SQL' {
+		return sqlstate_0a000('${access} is not supported for a function with RETURN, only CONTAINS SQL')
+	}
+
+	if _ := characteristics[.specific] {
+		return sqlstate_0a000('SPECIFIC is not supported for CREATE FUNCTION')
+	}
+
+	// A function cannot be DETERMINISTIC (at this time), so it is NOT
+	// DETERMINISTIC.
+	//
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
+	if characteristics[.deterministic] or { '' } == 'DETERMINISTIC' {
+		return sqlstate_0a000('DETERMINISTIC is not supported for CREATE FUNCTION')
+	}
+
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.f.ii
+	f.called_on_null_input = characteristics[.null_call] or { '' } != 'RETURNS NULL ON NULL INPUT'
+
+	// The body uses a parameter by its name.
+	//
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 14
+	for i, param in spec.parameters {
+		if param.name == '' {
+			return sqlstate_42601('parameter ${i + 1} of a function with RETURN needs a name')
+		}
+	}
+
+	return f
+}
+
+fn (stmt SchemaFunction) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
+	body := stmt.return_statement or {
+		return sqlstate_0a000('CREATE FUNCTION can only register a C function, see VSQLCreateFunction')
+	}
+	t := start_timer()
+
+	conn.open_write_connection()!
+	defer {
+		conn.release_write_connection()
+	}
+
+	stmt.create(mut conn, body)!
+
+	return new_result_msg('CREATE FUNCTION 1', elapsed_parse, t.elapsed())
+}
+
+// create creates an SQL function. The caller must have the write connection
+// open.
+fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
+	name := conn.resolve_schema_identifier(stmt.name)!
+	check_writable_schema(name)!
+	mut catalog := conn.catalog_for(name)
+
+	// vsql does not support overloading, so the name of a function is unique
+	// in its schema.
+	//
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 20.b.iv
+	_, exists := catalog.storage.find_sql_function(name)!
+	if exists {
+		return sqlstate_42723(name.str())
+	}
+
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 19
+	for token in tokenize(body.text)! {
+		if token.token == token_operator_question_mark {
+			return sqlstate_42601("a function can't contain a parameter")
+		}
+	}
+
+	f := SqlFunction{
+		name:                 Identifier{
+			schema_name: name.schema_name
+			entity_name: name.entity_name
+		}
+		parameters:           stmt.parameters
+		return_type:          stmt.return_type
+		called_on_null_input: stmt.called_on_null_input
+		body:                 body.text
+	}
+	f.compile(mut conn, name.catalog_name, unsafe { nil })!
+
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, General Rules, 3
+	catalog.storage.create_sql_function(f)!
 }
 
 fn (stmt SchemaFunction) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
@@ -279,7 +431,7 @@ fn (conn &Connection) external_function(f Func) ?ExternalFunction {
 }
 
 // schema_function is a CREATE FUNCTION: a <schema function> whose routine body
-// is an <external body reference>.
+// is an <external body reference> or a <return statement>.
 fn (mut p Parser) schema_function() !Stmt {
 	p.expect(token_create)!
 	p.expect(token_function)!
@@ -296,7 +448,7 @@ fn (mut p Parser) schema_function() !Stmt {
 	p.expect(token_returns)!
 	return_type := p.data_type()!
 	mut characteristics := []RoutineCharacteristic{}
-	for p.peek() != token_external {
+	for p.peek() !in [token_external, token_return] {
 		characteristics << p.routine_characteristic()!
 	}
 	function := SchemaFunction{
@@ -306,7 +458,33 @@ fn (mut p Parser) schema_function() !Stmt {
 		characteristics: characteristics
 	}
 
+	if p.peek() == token_return {
+		return Stmt(new_sql_function(function, p.return_statement()!)!)
+	}
+
 	return Stmt(new_schema_function(function, p.external_body_reference()!)!)
+}
+
+// return_statement is a <return statement>. Its <return value> can also be a
+// <null specification>, which is a CAST of NULL to the type of the result (see
+// SqlFunction.compile).
+//
+// ISO/IEC 9075-2:2023, 16.2, <return statement>, Syntax Rules, 2
+fn (mut p Parser) return_statement() !ReturnStatement {
+	p.expect(token_return)!
+	first := p.pos
+	if p.peek() == token_null && p.peek_at(1) == 0 {
+		p.pos++
+		return ReturnStatement{
+			text: p.written_text(first, first)
+		}
+	}
+	value := p.value_expression()!
+
+	return ReturnStatement{
+		value: value
+		text:  p.written_text(first, p.pos - 1)
+	}
 }
 
 // sql_parameter_declaration is an <SQL parameter declaration>, with or without

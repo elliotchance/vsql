@@ -2,12 +2,19 @@ module vsql
 
 // ISO/IEC 9075-11:2006, 5.49, ROUTINES view
 //
-// The ROUTINES view has a row for each SQL-invoked routine. This is a function
-// that CREATE FUNCTION (or create_function) registered, which is an external
-// FUNCTION in the VSQL schema (see vsql_routines). The functions that are
-// built into vsql are not routines, so they are not in the view
-// (VSQL.FUNCTIONS has them, see register_functions_views). The CREATE FUNCTION
-// of a routine gives the values of its row:
+// The ROUTINES view has a row for each SQL-invoked routine. These are:
+//
+// - The SQL functions that CREATE FUNCTION created with a RETURN (see
+//   SqlFunction), by schema and name. sql_function_routines_row describes
+//   them.
+//
+// - The functions that create_function registered, which are external
+//   FUNCTIONs in the VSQL schema (see vsql_routines).
+//
+// The functions that are built into vsql are not routines, so they are not in
+// the view (VSQL.FUNCTIONS has them, see register_functions_views). The CREATE
+// FUNCTION of a function that create_function registered gives the values of
+// its row:
 //
 // - ROUTINE_TYPE is FUNCTION and ROUTINE_BODY is EXTERNAL (Description, 5 and 7
 //   of ISO/IEC 9075-11:2006, 6.40, ROUTINES base table), with its EXTERNAL
@@ -50,12 +57,55 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 	c := &catalog
 	catalog.add_information_schema_table('CREATE TABLE ROUTINES (\n${routines_columns()}\n)',
 		fn [c] (mut t VirtualTable) ! {
+			for function in c.storage.all_sql_functions(c.catalog_name)! {
+				t.next_values(sql_function_routines_row(c.catalog_name, function))
+			}
 			for routine in t.conn.vsql_routines() {
 				t.next_values(routines_view_row(c.catalog_name, routine.specific_name, vsql_schema_name,
 					routine.func, routine.external))
 			}
 			t.done()
 		})!
+}
+
+// sql_function_routines_row returns the row of the ROUTINES view for an SQL
+// function. It is the same as for a function that create_function registered,
+// but:
+//
+// - The specific name is in the schema of the function (see
+//   SqlFunction.specific_name).
+// - ROUTINE_BODY is SQL, and ROUTINE_DEFINITION is the RETURN (Description,
+//   11.a).
+// - EXTERNAL_NAME, EXTERNAL_LANGUAGE and PARAMETER_STYLE are NULL (Description,
+//   12.b).
+// - SQL_DATA_ACCESS is CONTAINS SQL, the only SQL-data access that it can have
+//   (see new_sql_function).
+// - SQL_PATH is the SQL-path that the body uses: the schema of the function,
+//   then VSQL (Description, 13.a, see find_function_in).
+// - SECURITY_TYPE is NULL, because vsql does not support Feature T324,
+//   "Explicit security for SQL routines" (Description, 18).
+fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value {
+	mut row := routines_view_row(catalog_name, function.specific_name(), function.name.schema_name,
+		function.func(), none)
+	null_varchar := new_null_value(.is_varchar)
+	values := {
+		'SPECIFIC_SCHEMA':    new_varchar_value(function.name.schema_name)
+		'ROUTINE_BODY':       new_varchar_value('SQL')
+		'ROUTINE_DEFINITION': new_varchar_value('RETURN ${escape_definition_strings(function.body)}')
+		'EXTERNAL_NAME':      null_varchar
+		'EXTERNAL_LANGUAGE':  null_varchar
+		'PARAMETER_STYLE':    null_varchar
+		'SQL_DATA_ACCESS':    new_varchar_value('CONTAINS SQL')
+		'SQL_PATH':           new_varchar_value('${delimit_identifier(function.name.schema_name)}, ${delimit_identifier(vsql_schema_name)}')
+		'SECURITY_TYPE':      null_varchar
+	}
+	for i, line in routines_columns().split_into_lines() {
+		if value := values[line.trim_space().all_before(' ')] {
+			row[i] = value
+		}
+	}
+
+	return row
 }
 
 // routines_columns returns the columns of the ROUTINES view, which
@@ -298,6 +348,14 @@ fn (mut catalog CatalogConnection) register_parameters_view() ! {
 	c := &catalog
 	catalog.add_information_schema_table('CREATE TABLE PARAMETERS (\n${parameters_columns()}\n)',
 		fn [c] (mut t VirtualTable) ! {
+			for function in c.storage.all_sql_functions(c.catalog_name)! {
+				for row in parameters_view_rows(c.catalog_name, function.specific_name(),
+					function.func()) {
+					mut parameter := row.clone()
+					parameter[1] = new_varchar_value(function.name.schema_name) // SPECIFIC_SCHEMA
+					t.next_values(parameter)
+				}
+			}
 			for routine in t.conn.vsql_routines() {
 				for row in parameters_view_rows(c.catalog_name, routine.specific_name, routine.func) {
 					t.next_values(row)

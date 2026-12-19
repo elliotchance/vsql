@@ -23,6 +23,7 @@ The statements that are only used in an SQL-client module, such as
    connect.rst
    create-character-set.rst
    create-collation.rst
+   create-function.rst
    create-index.rst
    create-schema.rst
    create-sequence.rst
@@ -34,6 +35,7 @@ The statements that are only used in an SQL-client module, such as
    disconnect.rst
    drop-character-set.rst
    drop-collation.rst
+   drop-function.rst
    drop-index.rst
    drop-schema.rst
    drop-sequence.rst

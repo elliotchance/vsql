@@ -48,6 +48,10 @@ fn (e DynamicParameterSpecification) compile(mut c Compiler) !BoundExpr {
 	if restriction != '' {
 		return sqlstate_42601('parameter ${e.name} cannot be used in ${restriction}')
 	}
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 19
+	if c.clause == .routine_body {
+		return sqlstate_42601('parameter ${e.name} cannot be used in a function')
+	}
 
 	// While vsql prepares the statement, the type of the parameter comes from
 	// the position where the statement uses it (see describe_parameters).

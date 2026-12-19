@@ -35,10 +35,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	}
 
 	// Find all dependencies. A schema can only contain tables, views,
-	// sequences, collations, character sets and translations. RESTRICT checks
-	// only for these objects.
+	// sequences, collations, character sets, translations and functions.
+	// RESTRICT checks only for these objects.
 	//
-	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 4.d, 4.g, 4.i and 4.n
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 4.d, 4.g, 4.i, 4.l and 4.n
 	mut table_names := []string{}
 	for table_name, table in catalog.storage.tables {
 		if table.name.schema_name == schema_name {
@@ -70,9 +70,11 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	character_sets := catalog.storage.character_sets()!.filter(it.name.schema_name == schema_name)
 	translations := catalog.storage.translations()!.filter(it.name.schema_name == schema_name)
 
+	functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema_name)
+
 	if stmt.behavior == 'RESTRICT' && (table_names.len > 0 || sequences.len > 0
 		|| views.len > 0 || collations.len > 0 || character_sets.len > 0
-		|| translations.len > 0) {
+		|| translations.len > 0 || functions.len > 0) {
 		return sqlstate_2bp01(schema_name)
 	}
 
@@ -83,14 +85,21 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 1.b, 12.b and 13
 	catalog.storage.drop_foreign_keys_referencing(table_names)!
 
-	// A view in another schema that uses a table or view of the schema is
-	// dropped too, like DROP VIEW CASCADE.
+	// A view or function in another schema that uses a table, view or function
+	// of the schema is dropped too, like DROP VIEW CASCADE and DROP FUNCTION
+	// CASCADE.
 	//
-	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a and 2.b
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a, 2.b and 10
 	mut used := table_names.clone()
 	used << views.map(it.name.storage_id())
-	for dependent in conn.dependent_views(catalog, used, [])! {
+	dependent_views, dependent_functions := conn.dependents(catalog, used, [], functions.map(it.routine_id()))!
+	for dependent in dependent_views {
 		catalog.storage.delete_view(dependent)!
+	}
+	for dependent in dependent_functions {
+		if dependent.name.schema_name != schema_name {
+			catalog.storage.delete_sql_function(dependent)!
+		}
 	}
 
 	for table_name in table_names {
@@ -103,6 +112,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	for sequence in sequences {
 		catalog.storage.delete_sequence(sequence.name, sequence.tid)!
+	}
+
+	for function in functions {
+		catalog.storage.delete_sql_function(function)!
 	}
 
 	// A collation is dropped like a DROP COLLATION CASCADE. Thus, the columns

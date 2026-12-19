@@ -15,30 +15,30 @@ const builtin_function_docs = [
 		name:              'ABS'
 		category:          'Arithmetic'
 		short_description: 'Absolute value'
-		long_description:  "Absolute value. The result is the same type as the argument, including the
+		long_description:  'Absolute value. The result has the same type as the argument. This includes the
 precision and scale of a ``DECIMAL`` or ``NUMERIC``, and the fields of an
 ``INTERVAL`` (see :doc:`dates-times`).
 
-The smallest value of each integer type has no positive value in the same type,
-so it's a ``22003`` error, such as ``ABS(CAST(-32768 AS SMALLINT))``. The
-literal ``-2147483648`` is an ``INTEGER``, so ``ABS(-2147483648)`` is also an
-error, use ``ABS(CAST(-2147483648 AS BIGINT))``."
+The smallest value of each integer type has no positive value in the same
+type. Thus, it is a ``22003`` error, such as ``ABS(CAST(-32768 AS SMALLINT))``.
+The literal ``-2147483648`` is an ``INTEGER``, thus ``ABS(-2147483648)`` is also
+an error. Use ``ABS(CAST(-2147483648 AS BIGINT))``.'
 	},
 	FunctionDoc{
 		name:              'ACOS'
 		category:          'Trigonometric'
 		short_description: 'Inverse (arc) cosine'
-		long_description:  "Inverse (arc) cosine. The result is between 0 and π. The argument must be
-between -1 and 1, otherwise it's a ``22003`` error."
+		long_description:  'Inverse (arc) cosine. The result is between 0 and π. The argument must be
+between -1 and 1, otherwise it is a ``22003`` error.'
 	},
 	FunctionDoc{
 		name:              'ACOSH'
 		category:          'Trigonometric'
 		short_description: 'Inverse hyperbolic cosine'
-		long_description:  "Inverse hyperbolic cosine. The result is at least 0. The argument must be at
-least 1, otherwise it's a ``22003`` error, like ``ACOS``.
+		long_description:  'Inverse hyperbolic cosine. The result is at least 0. The argument must be at
+least 1, otherwise it is a ``22003`` error, like ``ACOS``.
 
-``ACOSH`` is a vsql extension flagged by ``V403-28`` (see :doc:`sql-flagging`)."
+``ACOSH`` is a vsql extension flagged by ``V403-28`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'AGE'
@@ -149,8 +149,8 @@ two arguments. See also ``ARG_MAX``.
 		name:              'ASIN'
 		category:          'Trigonometric'
 		short_description: 'Inverse (arc) sine'
-		long_description:  "Inverse (arc) sine. The result is between -π/2 and π/2. The argument must be
-between -1 and 1, otherwise it's a ``22003`` error."
+		long_description:  'Inverse (arc) sine. The result is between -π/2 and π/2. The argument must be
+between -1 and 1, otherwise it is a ``22003`` error.'
 	},
 	FunctionDoc{
 		name:              'ASINH'
@@ -170,20 +170,20 @@ between -1 and 1, otherwise it's a ``22003`` error."
 		name:              'ATAN2'
 		category:          'Trigonometric'
 		short_description: 'Angle of the point (X, Y) from the x axis'
-		long_description:  "``ATAN2(Y, X)`` is the angle of the point (``X``, ``Y``) from the positive x
-axis. It's the inverse tangent of ``Y / X``, but the result is between -π and
+		long_description:  '``ATAN2(Y, X)`` is the angle of the point (``X``, ``Y``) from the positive x
+axis. It is the inverse tangent of ``Y / X``, but the result is between -π and
 π because the signs of both arguments are used. ``ATAN2(0, 0)`` is 0.
 
-``ATAN2`` is a vsql extension flagged by ``V403-07`` (see :doc:`sql-flagging`)."
+``ATAN2`` is a vsql extension flagged by ``V403-07`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'ATANH'
 		category:          'Trigonometric'
 		short_description: 'Inverse hyperbolic tangent'
-		long_description:  "Inverse hyperbolic tangent. The argument must be between -1 and 1, but not -1
-or 1 (where the result would be infinite), otherwise it's a ``22003`` error.
+		long_description:  'Inverse hyperbolic tangent. The argument must be between -1 and 1, but not -1
+or 1 (where the result would be infinite), otherwise it is a ``22003`` error.
 
-``ATANH`` is a vsql extension flagged by ``V403-29`` (see :doc:`sql-flagging`)."
+``ATANH`` is a vsql extension flagged by ``V403-29`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'AVG'
@@ -217,13 +217,13 @@ of ``BINARY_TO_BASE64``.
 		name:              'BASE_TO_INTEGER'
 		category:          'Number Base'
 		short_description: 'Read an integer in a radix from 2 to 36'
-		long_description:  "Reads the digits of a number in the radix (in upper or lower case), with an
-optional ``-`` in front. A digit that isn't in the radix (including spaces or a
+		long_description:  'Reads the digits of a number in the radix (in upper or lower case), with an
+optional ``-`` in front. A digit that is not in the radix (including spaces or a
 prefix such as ``0x``), or no digits, is a ``22018`` error. A number that
-doesn't fit in a ``BIGINT`` is a ``22003`` error.
+does not fit in a ``BIGINT`` is a ``22003`` error.
 
 ``BASE_TO_INTEGER`` is a vsql extension flagged by ``V403-19`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'BINARY_TO_BASE64'
@@ -444,14 +444,14 @@ The result is approximate, even for a perfect cube.
 		name:              'CEIL'
 		category:          'Rounding'
 		short_description: 'Round up to an integer'
-		long_description:  "Round up to the nearest integer (towards positive infinity), so ``CEIL(-3.7)``
+		long_description:  'Round up to the nearest integer (towards positive infinity), so ``CEIL(-3.7)``
 is -3.
 
 A ``NUMERIC`` or ``DECIMAL`` argument returns a ``NUMERIC`` with a scale of 0.
 It has one more digit than the integer part of the argument, because rounding
 up may need one, such as ``CEIL(9.5)`` is 10. A ``SMALLINT``, ``INTEGER`` or
-``BIGINT`` argument is already an integer, so it's returned as it is, with the
-same type. A ``REAL`` argument returns a ``DOUBLE PRECISION``."
+``BIGINT`` argument is already an integer, so it is returned as it is, with the
+same type. A ``REAL`` argument returns a ``DOUBLE PRECISION``.'
 	},
 	FunctionDoc{
 		name:              'CEILING'
@@ -597,16 +597,16 @@ expression.'
 		short_description: 'Convert a value between units of measure'
 		long_description:  "Converts ``x`` from ``from_unit`` to ``to_unit``, such as kilometers to miles.
 The units are the unit identifiers of Unicode CLDR, such as ``kilometer``,
-``mile-per-hour`` and ``fahrenheit`` (see the list of units above). The case of
-a unit isn't important, so ``'Kilometer'`` is the same as ``'kilometer'``.
+``mile-per-hour`` and ``fahrenheit`` (see the table above). The case of
+a unit is not important, so ``'Kilometer'`` is the same as ``'kilometer'``.
 
-``x`` can be any number, and the result is always a ``DOUBLE PRECISION``. It's
+``x`` can be any number, and the result is always a ``DOUBLE PRECISION``. It is
 ``NULL`` if any argument is ``NULL``. A temperature also has an offset, so 100
 ``celsius`` is 212 ``fahrenheit``.
 
 These are a ``22023`` error (invalid parameter value):
 
-- A unit that isn't known, such as ``'km'`` or ``'kilometre'``.
+- A unit that is not known, such as ``'km'`` or ``'kilometre'``.
 - Units of different quantities, such as ``'meter'`` and ``'second'``.
 
 A result that is too large for a ``DOUBLE PRECISION`` is a ``22003`` error.
@@ -910,11 +910,11 @@ SQRT(2)))``.
 		name:              'ERFC'
 		category:          'Error and Gamma'
 		short_description: 'Complementary error function'
-		long_description:  "The complementary error function, ``1 - ERF(x)``, which is between 0 and 2.
-It's more accurate than ``1 - ERF(x)`` for a large ``x``, where the result is
+		long_description:  'The complementary error function, ``1 - ERF(x)``, which is between 0 and 2.
+It is more accurate than ``1 - ERF(x)`` for a large ``x``, where the result is
 very small.
 
-``ERFC`` is a vsql extension flagged by ``V403-15`` (see :doc:`sql-flagging`)."
+``ERFC`` is a vsql extension flagged by ``V403-15`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'ERROR'
@@ -963,12 +963,12 @@ if any value is ``FALSE``. ``UNKNOWN`` values are ``NULL``, so they are ignored 
 		name:              'EXP'
 		category:          'Exponent and Logarithm'
 		short_description: '*e* raised to a power'
-		long_description:  "Exponential, *e* (2.718281828459...) raised to the power of the argument. The
+		long_description:  'Exponential, *e* (2.718281828459...) raised to the power of the argument. The
 result is always greater than 0, so an argument greater than about 709.78 (the
 result is too large) or less than about -745.13 (the result is too small) is a
 ``22003`` error.
 
-``EXP(1)`` is *e* itself, there's no separate ``E()`` function."
+``EXP(1)`` is *e* itself, there is no separate ``E()`` function.'
 	},
 	FunctionDoc{
 		name:              'EXPLAIN'
@@ -1105,14 +1105,14 @@ file doesn't exist, and a ``22023`` error for a directory.
 		name:              'FLOOR'
 		category:          'Rounding'
 		short_description: 'Round down to an integer'
-		long_description:  "Round down to the nearest integer (towards negative infinity), so
+		long_description:  'Round down to the nearest integer (towards negative infinity), so
 ``FLOOR(-3.3)`` is -4.
 
 A ``NUMERIC`` or ``DECIMAL`` argument returns a ``NUMERIC`` with a scale of 0.
 It has one more digit than the integer part of the argument, because rounding
 down may need one, such as ``FLOOR(-9.5)`` is -10. A ``SMALLINT``, ``INTEGER``
-or ``BIGINT`` argument is already an integer, so it's returned as it is, with
-the same type. A ``REAL`` argument returns a ``DOUBLE PRECISION``."
+or ``BIGINT`` argument is already an integer, so it is returned as it is, with
+the same type. A ``REAL`` argument returns a ``DOUBLE PRECISION``.'
 	},
 	FunctionDoc{
 		name:              'FORMAT'
@@ -1233,59 +1233,59 @@ back to bytes.
 		name:              'GAMMA'
 		category:          'Error and Gamma'
 		short_description: 'Gamma function'
-		long_description:  "The gamma function, which extends the factorial to all numbers:
+		long_description:  'The gamma function, which extends the factorial to all numbers:
 ``GAMMA(n)`` is the factorial of ``n - 1`` for a positive integer ``n``.
 
-It isn't defined for 0 and the negative integers, so they are a ``22003``
-error (numeric value out of range), as is a result that is too large, such as
-``GAMMA(172)``. A result that is too small, such as ``GAMMA(-200.5)``, is 0.
+It is not defined for 0 and the negative integers, thus they are a ``22003``
+error (numeric value out of range). A result that is too large, such as
+``GAMMA(172)``, is also a ``22003`` error. A result that is too small, such as ``GAMMA(-200.5)``, is 0.
 
-``GAMMA`` is a vsql extension flagged by ``V403-16`` (see :doc:`sql-flagging`)."
+``GAMMA`` is a vsql extension flagged by ``V403-16`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'GCD'
 		category:          'Arithmetic'
 		short_description: 'Greatest common divisor'
-		long_description:  "The greatest common divisor of two integers, the largest integer that divides
-both of them. It's never negative, ``GCD(x, 0)`` is the absolute value of
+		long_description:  'The greatest common divisor of two integers, the largest integer that divides
+both of them. It is never negative, ``GCD(x, 0)`` is the absolute value of
 ``x`` and ``GCD(0, 0)`` is 0.
 
 The result has the larger of the two types, such as ``GCD(SMALLINT, BIGINT)
-BIGINT``. A result that doesn't fit in it, such as
+BIGINT``. A result that does not fit in it, such as
 ``GCD(CAST(-32768 AS SMALLINT), CAST(0 AS SMALLINT))``, is a ``22003`` error
 (numeric value out of range).
 
-``GCD`` is a vsql extension flagged by ``V403-12`` (see :doc:`sql-flagging`)."
+``GCD`` is a vsql extension flagged by ``V403-12`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'GENERATE_SERIES'
 		category:          'Series'
 		short_description: 'Rows from a start to a stop, by a step'
-		long_description:  "A table with one column, ``GENERATE_SERIES``, and a row for each value from
+		long_description:  'A table with one column, ``GENERATE_SERIES``, and a row for each value from
 ``start`` to ``stop``, adding ``step`` each time. ``stop`` is included if a
-step reaches it exactly. It's a quick way to get a run of numbers or dates,
+step reaches it exactly. It is a quick way to get a run of numbers or dates,
 instead of a ``VALUES`` with each one written out.
 
-For numbers, ``step`` is ``1`` by default, and the column has the combined type
-of all of the arguments (see :doc:`numbers`), which must be exact numbers
-(``SMALLINT``, ``INTEGER``, ``BIGINT``, ``NUMERIC`` or ``DECIMAL``). So
+For numbers, the default ``step`` is ``1``. The arguments must be exact numbers
+(``SMALLINT``, ``INTEGER``, ``BIGINT``, ``NUMERIC`` or ``DECIMAL``). The column
+has the type of all of the arguments together (see :doc:`numbers`). Thus,
 ``GENERATE_SERIES(1, 2, 0.5)`` is a ``NUMERIC`` with 1 decimal place. Counting
 past the largest (or smallest) value of the type ends the series, since
 ``stop`` is never past it.
 
 For a ``DATE`` or a ``TIMESTAMP`` (with or without a time zone), ``step`` is
-required and must be an ``INTERVAL``, and the column has the type of the
-datetime plus the interval. Each value is ``start`` plus a whole number of
-steps, so adding months keeps the day of ``start``. It's a ``22008`` error if
-that day isn't in a month (such as the 31st), the same as adding the interval
-to ``start``. A ``DATE`` can't have an interval of hours, minutes or seconds.
+necessary and must be an ``INTERVAL``. The column has the type of the datetime
+plus the interval. Each value is ``start`` plus a whole number of
+steps, so adding months keeps the day of ``start``. It is a ``22008`` error if
+that day is not in a month (such as the 31st), the same as adding the interval
+to ``start``. A ``DATE`` cannot have an interval of hours, minutes or seconds.
 
 A negative ``step`` counts down. There are no rows if ``step`` goes away from
 ``stop`` (such as ``GENERATE_SERIES(5, 1)``), or if any argument is ``NULL``.
 A ``step`` of zero is a ``22023`` error. Any other types are a ``42883`` error.
 
 ``GENERATE_SERIES`` is a vsql extension flagged by ``V412-01`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'GENERATE_UUID_V4'
@@ -1658,14 +1658,14 @@ zone, the same as a ``CAST`` to ``DATE``. A NULL source is NULL.
 		name:              'LCM'
 		category:          'Arithmetic'
 		short_description: 'Least common multiple'
-		long_description:  "The least common multiple of two integers, the smallest integer that both of
-them divide. It's never negative, and it's 0 if either argument is 0.
+		long_description:  'The least common multiple of two integers, the smallest integer that both of
+them divide. It is never negative, and it is 0 if either argument is 0.
 
 The result has the larger of the two types, such as ``LCM(SMALLINT, BIGINT)
-BIGINT``. A result that doesn't fit in it is a ``22003`` error (numeric value
+BIGINT``. A result that does not fit in it is a ``22003`` error (numeric value
 out of range).
 
-``LCM`` is a vsql extension flagged by ``V403-13`` (see :doc:`sql-flagging`)."
+``LCM`` is a vsql extension flagged by ``V403-13`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'LEAST'
@@ -1745,13 +1745,13 @@ The result is an ``INTEGER``. If an argument is ``NULL``, the result is
 		name:              'LGAMMA'
 		category:          'Error and Gamma'
 		short_description: 'Natural logarithm of the gamma function'
-		long_description:  "The natural logarithm of the absolute value of the gamma function, so
+		long_description:  'The natural logarithm of the absolute value of the gamma function, so
 ``LGAMMA(x)`` is ``LN(ABS(GAMMA(x)))``, but without the error when
-``GAMMA(x)`` is too large. It's the same as ``GAMMA`` for 0 and the negative
-integers, which are a ``22003`` error, and only an argument greater than
-about ``2.55e305`` is too large.
+``GAMMA(x)`` is too large. As for ``GAMMA``, 0 and the negative integers are a
+``22003`` error. Only an argument more than approximately ``2.55e305`` is too
+large.
 
-``LGAMMA`` is a vsql extension flagged by ``V403-17`` (see :doc:`sql-flagging`)."
+``LGAMMA`` is a vsql extension flagged by ``V403-17`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'LIKE_ESCAPE'
@@ -1817,8 +1817,8 @@ types, such as ``LISTAGG(CAST(id AS VARCHAR(20)), ', ')``."
 		name:              'LN'
 		category:          'Exponent and Logarithm'
 		short_description: 'Natural logarithm'
-		long_description:  "Natural logarithm (base *e*). The argument must be greater than 0, otherwise
-it's a ``2201E`` error (invalid argument for natural logarithm)."
+		long_description:  'Natural logarithm (base *e*). The argument must be greater than 0, otherwise
+it is a ``2201E`` error (invalid argument for natural logarithm).'
 	},
 	FunctionDoc{
 		name:              'LOCALTIME'
@@ -1852,21 +1852,21 @@ date and time, but also includes the time zone.'
 		name:              'LOG'
 		category:          'Exponent and Logarithm'
 		short_description: 'Logarithm in any base'
-		long_description:  "``LOG(BASE, NUMBER)`` is the logarithm of ``NUMBER`` in ``BASE``, so ``LOG(2, 8)`` is 3. ``NUMBER`` must be
-greater than 0, and ``BASE`` must be greater than 0 and not 1, otherwise it's a
+		long_description:  '``LOG(BASE, NUMBER)`` is the logarithm of ``NUMBER`` in ``BASE``, so ``LOG(2, 8)`` is 3. ``NUMBER`` must be
+greater than 0, and ``BASE`` must be greater than 0 and not 1, otherwise it is a
 ``22003`` error (numeric value out of range). A ``BASE`` between 0 and 1 gives
 the negative of the logarithm in ``1 / BASE``.
 
 ``LOG(10, x)`` is the same as ``LOG10(x)``, and ``LN(x)`` is the logarithm in
 base *e*. There is no ``LOG`` with one argument, because other databases
-disagree on its base."
+disagree on its base.'
 	},
 	FunctionDoc{
 		name:              'LOG10'
 		category:          'Exponent and Logarithm'
 		short_description: 'Logarithm in base 10'
-		long_description:  "Logarithm in base 10, the same as ``LOG(10, NUMBER)``. The argument must be
-greater than 0, otherwise it's a ``22003`` error (numeric value out of range)."
+		long_description:  'Logarithm in base 10, the same as ``LOG(10, NUMBER)``. The argument must be
+greater than 0, otherwise it is a ``22003`` error (numeric value out of range).'
 	},
 	FunctionDoc{
 		name:              'LOWER'
@@ -2071,8 +2071,8 @@ or a string. The result has the same type as the values.
 		name:              'MIN_SCALE'
 		category:          'Rounding'
 		short_description: 'Fewest decimal places a number needs'
-		long_description:  'The fewest decimal places that ``X`` needs to be exactly the same number, which
-is the number of decimal places without the trailing zeros, so
+		long_description:  'The fewest decimal places that ``X`` needs to be exactly the same number. It is
+the number of decimal places without the zeros at the end, thus
 ``MIN_SCALE(8.4100)`` is 2. A whole number is 0.
 
 ``MIN_SCALE`` is a vsql extension flagged by ``V403-23`` (see
@@ -2093,7 +2093,8 @@ When either is a ``NUMERIC`` or ``DECIMAL``, the result is a ``NUMERIC`` with
 the larger scale of the two. When either is approximate (``REAL`` or
 ``DOUBLE PRECISION``), the result is a ``DOUBLE PRECISION``.
 
-The standard only allows integers (exact numbers with a scale of 0). An
+The standard lets the arguments be only integers (exact numbers with a scale
+of 0). An
 argument with a scale or an approximate literal, such as ``MOD(5.5, 2)``, is a
 vsql extension flagged by ``V403-01`` (see :doc:`sql-flagging`).'
 	},
@@ -2416,7 +2417,7 @@ invalid flag (``2201T``).'
 		name:              'POWER'
 		category:          'Exponent and Logarithm'
 		short_description: 'A number raised to a power'
-		long_description:  "``POWER(BASE, EXPONENT)`` is ``BASE`` raised to the power of ``EXPONENT``. Both are converted to
+		long_description:  '``POWER(BASE, EXPONENT)`` is ``BASE`` raised to the power of ``EXPONENT``. Both are converted to
 ``DOUBLE PRECISION``, so the result is always approximate, even for integers,
 unless either is a ``DECFLOAT``.
 
@@ -2424,9 +2425,9 @@ unless either is a ``DECFLOAT``.
 - A ``BASE`` of 0 with a negative ``EXPONENT`` is a ``2201F`` error (invalid
   argument for power function).
 - A negative ``BASE`` needs an ``EXPONENT`` that is a whole number, otherwise
-  it's a ``2201F`` error.
+  it is a ``2201F`` error.
 - A result that is too large or too small (but not 0) is a ``22003`` error,
-  such as ``POWER(10, 400)``."
+  such as ``POWER(10, 400)``.'
 	},
 	FunctionDoc{
 		name:              'PRODUCT'
@@ -2534,11 +2535,11 @@ error (invalid parameter value), because an identifier cannot be empty.
 		name:              'RANDOM'
 		category:          'Random'
 		short_description: 'Random number from 0 to less than 1, or in a range'
-		long_description:  "``RANDOM()`` is a random number that is at least 0 and less than 1.
+		long_description:  '``RANDOM()`` is a random number that is at least 0 and less than 1.
 
 ``RANDOM(min, max)`` is a random number from ``min`` to ``max``. The result has
-the type of ``min`` and ``max`` combined, the same as a ``CASE`` or a
-``UNION``, so ``RANDOM(1, 6)`` is an ``INTEGER``, ``RANDOM(1, 10000000000)`` is
+the type of ``min`` and ``max`` together, the same as a ``CASE`` or a
+``UNION``. Thus, ``RANDOM(1, 6)`` is an ``INTEGER``, ``RANDOM(1, 10000000000)`` is
 a ``BIGINT`` and ``RANDOM(1.00, 9.99)`` is a ``NUMERIC(3, 2)``:
 
 - An exact number (``SMALLINT``, ``INTEGER``, ``BIGINT``, ``NUMERIC`` or
@@ -2549,20 +2550,20 @@ a ``BIGINT`` and ``RANDOM(1.00, 9.99)`` is a ``NUMERIC(3, 2)``:
   at least ``min`` and less than ``max``, like ``min + RANDOM() * (max - min)``.
 
 If ``min`` is equal to ``max`` the result is ``min``, and if ``min`` is greater
-than ``max`` it's a ``22023`` error. If either is ``NULL``, the result is
+than ``max`` it is a ``22023`` error. If either is ``NULL``, the result is
 ``NULL``.
 
-It's a different number each time it's called, even in the same statement, so
-it can't be used in a ``CHECK`` constraint.
+It is a different number each time it is called, even in the same statement, so
+it cannot be used in a ``CHECK`` constraint.
 
 .. warning::
 
-   ``RANDOM`` isn't cryptographically secure: the numbers that it returns can
+   ``RANDOM`` is not cryptographically secure: the numbers that it returns can
    be predicted from the ones before it. Use ``RANDOM_BINARY`` or
    ``GENERATE_UUID_V4`` for a value that must not be guessed, such as a token.
 
 ``RANDOM()`` is a vsql extension flagged by ``V403-06``, and ``RANDOM(min,
-max)`` by ``V403-24`` (see :doc:`sql-flagging`)."
+max)`` by ``V403-24`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'RANDOM_BINARY'
@@ -2572,9 +2573,9 @@ max)`` by ``V403-24`` (see :doc:`sql-flagging`)."
 (unlike ``RANDOM``), so they can be used for tokens, salts and keys.
 
 ``n`` can be from 0 (which is ``X''``) to the maximum length of a ``BINARY
-VARYING`` (10485760), otherwise it's a ``22023`` error. If ``n`` is ``NULL``,
-the result is ``NULL``. It's a different value each time it's called, so it
-can't be used in a ``CHECK`` constraint.
+VARYING`` (10485760), otherwise it is a ``22023`` error. If ``n`` is ``NULL``,
+the result is ``NULL``. It is a different value each time it is called, so it
+cannot be used in a ``CHECK`` constraint.
 
 ``RANDOM_BINARY`` is a vsql extension flagged by ``V403-26`` (see
 :doc:`sql-flagging`)."
@@ -2583,16 +2584,16 @@ can't be used in a ``CHECK`` constraint.
 		name:              'RANDOM_NORMAL'
 		category:          'Random'
 		short_description: 'Normally distributed random number'
-		long_description:  "A random number from a normal distribution with a mean of ``mean`` (0 if it's
-left out) and a standard deviation of ``stddev`` (1 if it's left out).
+		long_description:  'A random number from a normal distribution with a mean of ``mean`` (0 if it is
+left out) and a standard deviation of ``stddev`` (1 if it is left out).
 
-If ``stddev`` is 0 the result is ``mean``, and if it's negative it's a
-``22023`` error. If either is ``NULL``, the result is ``NULL``. It's a
-different number each time it's called, so it can't be used in a ``CHECK``
+If ``stddev`` is 0 the result is ``mean``, and if it is negative it is a
+``22023`` error. If either is ``NULL``, the result is ``NULL``. It is a
+different number each time it is called, so it cannot be used in a ``CHECK``
 constraint.
 
 ``RANDOM_NORMAL`` is a vsql extension flagged by ``V403-25`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'RANK'
@@ -2812,20 +2813,20 @@ the same types as ``LEFT``.
 		name:              'ROUND'
 		category:          'Rounding'
 		short_description: 'Round to the nearest integer or decimal place'
-		long_description:  "Round to the nearest integer, or to ``PLACES`` decimal places. Half is rounded
+		long_description:  'Round to the nearest integer, or to ``PLACES`` decimal places. Half is rounded
 away from zero, so ``ROUND(2.5)`` is 3 and ``ROUND(-2.5)`` is -3, for exact and
-approximate numbers. ``PLACES`` can be any integer. When it's negative, the
+approximate numbers. ``PLACES`` can be any integer. When it is negative, the
 number is rounded to the left of the decimal point, so ``ROUND(1250, -2)`` is
 1300.
 
 An exact numeric argument (such as ``INTEGER`` or ``DECIMAL``) returns a
-``NUMERIC``. When ``PLACES`` is a constant, it's the scale of the result (but
-not more than the scale of the argument, or less than 0), and the result has
-one more digit for the integer part, because rounding up may need one, such as
+``NUMERIC``. When ``PLACES`` is a constant, it is the scale of the result (but
+not more than the scale of the argument, or less than 0). The result has one
+more digit for the integer part, because rounding up can need it, such as
 ``ROUND(9.5)`` is 10. Otherwise, the result has the scale of the argument. A
 ``REAL`` argument returns a ``DOUBLE PRECISION``.
 
-``ROUND`` is a vsql extension flagged by ``V403-02`` (see :doc:`sql-flagging`)."
+``ROUND`` is a vsql extension flagged by ``V403-02`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'ROW_COUNT'
@@ -2855,11 +2856,11 @@ already longer is still cut by removing characters from the end.'
 		name:              'SIGN'
 		category:          'Arithmetic'
 		short_description: 'Sign of a number: -1, 0 or 1'
-		long_description:  "The sign of a number: -1 if it's negative, 0 if it's zero and 1 if it's
+		long_description:  'The sign of a number: -1 if it is negative, 0 if it is zero and 1 if it is
 positive. An integer returns the same type, a ``NUMERIC`` or ``DECIMAL`` returns
 a ``NUMERIC(1)``, and a ``REAL`` returns a ``DOUBLE PRECISION``.
 
-``SIGN`` is a vsql extension flagged by ``V403-04`` (see :doc:`sql-flagging`)."
+``SIGN`` is a vsql extension flagged by ``V403-04`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'SIMILAR_ESCAPE'
@@ -2999,9 +3000,9 @@ does not split the string, so it is the only field. The result is a
 		name:              'SQRT'
 		category:          'Exponent and Logarithm'
 		short_description: 'Square root'
-		long_description:  "Square root. The result is approximate, even for a perfect square. The argument
-can't be negative, otherwise it's a ``2201F`` error (invalid argument for power
-function), because ``SQRT(x)`` is the same as ``POWER(x, 0.5)``."
+		long_description:  'Square root. The result is approximate, even for a perfect square. The argument
+cannot be negative, otherwise it is a ``2201F`` error (invalid argument for power
+function), because ``SQRT(x)`` is the same as ``POWER(x, 0.5)``.'
 	},
 	FunctionDoc{
 		name:              'STARTS_WITH'
@@ -3276,7 +3277,7 @@ character is removed, not other white space such as tabs or new lines.
 		name:              'TRIM_SCALE'
 		category:          'Rounding'
 		short_description: 'Number without trailing zero decimal places'
-		long_description:  "``X`` without the trailing zeros after the decimal point (see ``MIN_SCALE``),
+		long_description:  '``X`` without the trailing zeros after the decimal point (see ``MIN_SCALE``),
 so ``TRIM_SCALE(8.4100)`` is 8.41. The zeros of a whole number are kept, so
 ``TRIM_SCALE(100.0)`` is 100.
 
@@ -3285,12 +3286,12 @@ so ``AVG`` and division can show many zeros, such as ``2.1875000000000000``.
 The result of ``TRIM_SCALE`` is a ``DECFLOAT`` instead, which has only the
 decimal places of each value (see :doc:`numbers`). An exact number with more
 than 34 significant digits is rounded to 34, like a ``CAST`` to a
-``DECFLOAT``, and a ``DECFLOAT`` that's very small or large (such as
+``DECFLOAT``. A ``DECFLOAT`` that is very small or large (such as
 ``0.000000123``) is shown with an exponent (``1.23E-7``). Cast the result to a
 ``NUMERIC`` to use its scale again.
 
 ``TRIM_SCALE`` is a vsql extension flagged by ``V403-22`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'TRUNC'
@@ -3389,9 +3390,9 @@ there are less than two values.'
 		name:              'WIDTH_BUCKET'
 		category:          'Arithmetic'
 		short_description: 'Which equal-width bucket a value is in'
-		long_description:  "``WIDTH_BUCKET(VALUE, BOUND1, BOUND2, COUNT)`` splits the range from
+		long_description:  '``WIDTH_BUCKET(VALUE, BOUND1, BOUND2, COUNT)`` divides the range from
 ``BOUND1`` to ``BOUND2`` into ``COUNT`` buckets of the same width, numbered from
-1, and returns the bucket that ``VALUE`` is in. Each bucket includes its start
+1. It returns the bucket that ``VALUE`` is in. Each bucket includes its start
 but not its end. A ``VALUE`` before the range is in bucket 0, and one at
 ``BOUND2`` or after it is in bucket ``COUNT + 1``. ``BOUND1`` can be greater
 than ``BOUND2``, then the buckets go down from ``BOUND1``.
@@ -3400,10 +3401,10 @@ than ``BOUND2``, then the buckets go down from ``BOUND1``.
 exact number with a scale of 0), and the result has its type. The bucket is
 calculated exactly, even for approximate numbers.
 
-A ``COUNT`` that isn't positive, or bounds that are equal, is a ``2201G`` error
+A ``COUNT`` that is not positive, or bounds that are equal, is a ``2201G`` error
 (invalid argument for width bucket function). If ``COUNT + 1`` is too large
-for the type of ``COUNT`` it's a ``22003`` error, but only when ``VALUE`` is
-after the range."
+for the type of ``COUNT`` it is a ``22003`` error, but only when ``VALUE`` is
+after the range.'
 	},
 	FunctionDoc{
 		name:              'WRITE_FILE'

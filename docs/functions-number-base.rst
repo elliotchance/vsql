@@ -1,9 +1,11 @@
+.. vernacular: checked
+
 Number Base Functions
 =====================
 
 Number base functions write an integer in another base (radix), such as
 binary (2), octal (8) or hexadecimal (16), and read it back. Any exact integer
-(``SMALLINT``, ``INTEGER`` or ``BIGINT``) can be converted, and it's read back
+(``SMALLINT``, ``INTEGER`` or ``BIGINT``) can be converted, and it is read back
 as a ``BIGINT``. The digits are ``0`` to ``9`` and then ``A`` to ``Z``, so the
 radix can be from 2 to 36. Anything else is a ``22003`` error (numeric value
 out of range).
@@ -23,9 +25,9 @@ BASE_TO_INTEGER
    BASE_TO_INTEGER(string CHARACTER VARYING, radix BIGINT) BIGINT
 
 Reads the digits of a number in the radix (in upper or lower case), with an
-optional ``-`` in front. A digit that isn't in the radix (including spaces or a
+optional ``-`` in front. A digit that is not in the radix (including spaces or a
 prefix such as ``0x``), or no digits, is a ``22018`` error. A number that
-doesn't fit in a ``BIGINT`` is a ``22003`` error.
+does not fit in a ``BIGINT`` is a ``22003`` error.
 
 ``BASE_TO_INTEGER`` is a vsql extension flagged by ``V403-19`` (see
 :doc:`sql-flagging`).

@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Exponent and Logarithm Functions
 ================================
 
@@ -43,7 +45,7 @@ The result is approximate, even for a perfect cube.
 
   - PostgreSQL: ``CBRT``.
   - MySQL, SQLite, SQL Server and Oracle: ``POWER(x, 1.0 / 3)``, for an ``x``
-    that isn't negative.
+    that is not negative.
 
 EXP
 ^^^
@@ -58,7 +60,7 @@ result is always greater than 0, so an argument greater than about 709.78 (the
 result is too large) or less than about -745.13 (the result is too small) is a
 ``22003`` error.
 
-``EXP(1)`` is *e* itself, there's no separate ``E()`` function.
+``EXP(1)`` is *e* itself, there is no separate ``E()`` function.
 
 **Examples**
 
@@ -87,7 +89,7 @@ LN
    LN(DECFLOAT(p)) DECFLOAT(p)
 
 Natural logarithm (base *e*). The argument must be greater than 0, otherwise
-it's a ``2201E`` error (invalid argument for natural logarithm).
+it is a ``2201E`` error (invalid argument for natural logarithm).
 
 **Examples**
 
@@ -120,7 +122,7 @@ LOG
    LOG(DECFLOAT(p), DECFLOAT(p)) DECFLOAT(p)
 
 ``LOG(BASE, NUMBER)`` is the logarithm of ``NUMBER`` in ``BASE``, so ``LOG(2, 8)`` is 3. ``NUMBER`` must be
-greater than 0, and ``BASE`` must be greater than 0 and not 1, otherwise it's a
+greater than 0, and ``BASE`` must be greater than 0 and not 1, otherwise it is a
 ``22003`` error (numeric value out of range). A ``BASE`` between 0 and 1 gives
 the negative of the logarithm in ``1 / BASE``.
 
@@ -161,7 +163,7 @@ LOG10
    LOG10(DECFLOAT(p)) DECFLOAT(p)
 
 Logarithm in base 10, the same as ``LOG(10, NUMBER)``. The argument must be
-greater than 0, otherwise it's a ``22003`` error (numeric value out of range).
+greater than 0, otherwise it is a ``22003`` error (numeric value out of range).
 
 **Examples**
 
@@ -201,7 +203,7 @@ unless either is a ``DECFLOAT``.
 - A ``BASE`` of 0 with a negative ``EXPONENT`` is a ``2201F`` error (invalid
   argument for power function).
 - A negative ``BASE`` needs an ``EXPONENT`` that is a whole number, otherwise
-  it's a ``2201F`` error.
+  it is a ``2201F`` error.
 - A result that is too large or too small (but not 0) is a ``22003`` error,
   such as ``POWER(10, 400)``.
 
@@ -239,7 +241,7 @@ SQRT
    SQRT(DECFLOAT(p)) DECFLOAT(p)
 
 Square root. The result is approximate, even for a perfect square. The argument
-can't be negative, otherwise it's a ``2201F`` error (invalid argument for power
+cannot be negative, otherwise it is a ``2201F`` error (invalid argument for power
 function), because ``SQRT(x)`` is the same as ``POWER(x, 0.5)``.
 
 **Examples**

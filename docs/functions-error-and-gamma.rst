@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Error and Gamma Functions
 =========================
 
@@ -52,7 +54,7 @@ ERFC
    ERFC(x DOUBLE PRECISION) DOUBLE PRECISION
 
 The complementary error function, ``1 - ERF(x)``, which is between 0 and 2.
-It's more accurate than ``1 - ERF(x)`` for a large ``x``, where the result is
+It is more accurate than ``1 - ERF(x)`` for a large ``x``, where the result is
 very small.
 
 ``ERFC`` is a vsql extension flagged by ``V403-15`` (see :doc:`sql-flagging`).
@@ -88,9 +90,9 @@ GAMMA
 The gamma function, which extends the factorial to all numbers:
 ``GAMMA(n)`` is the factorial of ``n - 1`` for a positive integer ``n``.
 
-It isn't defined for 0 and the negative integers, so they are a ``22003``
-error (numeric value out of range), as is a result that is too large, such as
-``GAMMA(172)``. A result that is too small, such as ``GAMMA(-200.5)``, is 0.
+It is not defined for 0 and the negative integers, thus they are a ``22003``
+error (numeric value out of range). A result that is too large, such as
+``GAMMA(172)``, is also a ``22003`` error. A result that is too small, such as ``GAMMA(-200.5)``, is 0.
 
 ``GAMMA`` is a vsql extension flagged by ``V403-16`` (see :doc:`sql-flagging`).
 
@@ -127,9 +129,9 @@ LGAMMA
 
 The natural logarithm of the absolute value of the gamma function, so
 ``LGAMMA(x)`` is ``LN(ABS(GAMMA(x)))``, but without the error when
-``GAMMA(x)`` is too large. It's the same as ``GAMMA`` for 0 and the negative
-integers, which are a ``22003`` error, and only an argument greater than
-about ``2.55e305`` is too large.
+``GAMMA(x)`` is too large. As for ``GAMMA``, 0 and the negative integers are a
+``22003`` error. Only an argument more than approximately ``2.55e305`` is too
+large.
 
 ``LGAMMA`` is a vsql extension flagged by ``V403-17`` (see :doc:`sql-flagging`).
 

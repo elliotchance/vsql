@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Series Functions
 ================
 
@@ -5,16 +7,16 @@ Series Functions
    :local:
    :depth: 1
 
-Series functions make a run of numbers or datetimes, from a start to a stop.
-They're used in ``FROM`` instead of a table, and return rows. Like a derived
+Series functions make a sequence of numbers or datetimes, from a start to a
+stop. You use them in ``FROM`` instead of a table, and they return rows. Like a derived
 table, a series can have a correlation name and a list of column names, such as
 ``GENERATE_SERIES(1, 3) AS t (n)``. Without a correlation name, the table has
 the name of the function.
 
-The arguments can't reference the columns of the other tables in the same
-``FROM`` (it isn't ``LATERAL``), but they can reference the columns of an outer
-query, so a series can be in a correlated subquery. The name of a series
-function can't have a schema.
+The arguments cannot reference the columns of the other tables in the same
+``FROM`` (it is not ``LATERAL``). But they can reference the columns of an
+outer query, thus a series can be in a correlated subquery. The name of a series
+function cannot have a schema.
 
 :ref:`READ_DIR <functions-file:READ_DIR>` is also a table function, which lists
 the files in a directory (see :doc:`functions-file`).
@@ -31,22 +33,22 @@ GENERATE_SERIES
 
 A table with one column, ``GENERATE_SERIES``, and a row for each value from
 ``start`` to ``stop``, adding ``step`` each time. ``stop`` is included if a
-step reaches it exactly. It's a quick way to get a run of numbers or dates,
+step reaches it exactly. It is a quick way to get a run of numbers or dates,
 instead of a ``VALUES`` with each one written out.
 
-For numbers, ``step`` is ``1`` by default, and the column has the combined type
-of all of the arguments (see :doc:`numbers`), which must be exact numbers
-(``SMALLINT``, ``INTEGER``, ``BIGINT``, ``NUMERIC`` or ``DECIMAL``). So
+For numbers, the default ``step`` is ``1``. The arguments must be exact numbers
+(``SMALLINT``, ``INTEGER``, ``BIGINT``, ``NUMERIC`` or ``DECIMAL``). The column
+has the type of all of the arguments together (see :doc:`numbers`). Thus,
 ``GENERATE_SERIES(1, 2, 0.5)`` is a ``NUMERIC`` with 1 decimal place. Counting
 past the largest (or smallest) value of the type ends the series, since
 ``stop`` is never past it.
 
 For a ``DATE`` or a ``TIMESTAMP`` (with or without a time zone), ``step`` is
-required and must be an ``INTERVAL``, and the column has the type of the
-datetime plus the interval. Each value is ``start`` plus a whole number of
-steps, so adding months keeps the day of ``start``. It's a ``22008`` error if
-that day isn't in a month (such as the 31st), the same as adding the interval
-to ``start``. A ``DATE`` can't have an interval of hours, minutes or seconds.
+necessary and must be an ``INTERVAL``. The column has the type of the datetime
+plus the interval. Each value is ``start`` plus a whole number of
+steps, so adding months keeps the day of ``start``. It is a ``22008`` error if
+that day is not in a month (such as the 31st), the same as adding the interval
+to ``start``. A ``DATE`` cannot have an interval of hours, minutes or seconds.
 
 A negative ``step`` counts down. There are no rows if ``step`` goes away from
 ``stop`` (such as ``GENERATE_SERIES(5, 1)``), or if any argument is ``NULL``.

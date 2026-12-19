@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Rounding Functions
 ==================
 
@@ -8,7 +10,7 @@ Rounding Functions
 Rounding functions round a number to an integer, up (``CEIL``), down
 (``FLOOR``), to the nearest (``ROUND``) or towards zero (``TRUNC``). ``ROUND``
 and ``TRUNC`` can also round to a number of decimal places. ``TRIM_SCALE`` and
-``MIN_SCALE`` don't change the number, they remove or count the decimal places
+``MIN_SCALE`` do not change the number, they remove or count the decimal places
 that it needs. They accept any number. An exact number (such as an ``INTEGER``
 or ``DECIMAL``) is converted to a ``NUMERIC``, an approximate number (``REAL``
 or ``DOUBLE PRECISION``) to a ``DOUBLE PRECISION``, and a ``DECFLOAT`` stays a
@@ -32,7 +34,7 @@ is -3.
 A ``NUMERIC`` or ``DECIMAL`` argument returns a ``NUMERIC`` with a scale of 0.
 It has one more digit than the integer part of the argument, because rounding
 up may need one, such as ``CEIL(9.5)`` is 10. A ``SMALLINT``, ``INTEGER`` or
-``BIGINT`` argument is already an integer, so it's returned as it is, with the
+``BIGINT`` argument is already an integer, so it is returned as it is, with the
 same type. A ``REAL`` argument returns a ``DOUBLE PRECISION``.
 
 **Examples**
@@ -113,7 +115,7 @@ Round down to the nearest integer (towards negative infinity), so
 A ``NUMERIC`` or ``DECIMAL`` argument returns a ``NUMERIC`` with a scale of 0.
 It has one more digit than the integer part of the argument, because rounding
 down may need one, such as ``FLOOR(-9.5)`` is -10. A ``SMALLINT``, ``INTEGER``
-or ``BIGINT`` argument is already an integer, so it's returned as it is, with
+or ``BIGINT`` argument is already an integer, so it is returned as it is, with
 the same type. A ``REAL`` argument returns a ``DOUBLE PRECISION``.
 
 **Examples**
@@ -160,14 +162,14 @@ ROUND
 
 Round to the nearest integer, or to ``PLACES`` decimal places. Half is rounded
 away from zero, so ``ROUND(2.5)`` is 3 and ``ROUND(-2.5)`` is -3, for exact and
-approximate numbers. ``PLACES`` can be any integer. When it's negative, the
+approximate numbers. ``PLACES`` can be any integer. When it is negative, the
 number is rounded to the left of the decimal point, so ``ROUND(1250, -2)`` is
 1300.
 
 An exact numeric argument (such as ``INTEGER`` or ``DECIMAL``) returns a
-``NUMERIC``. When ``PLACES`` is a constant, it's the scale of the result (but
-not more than the scale of the argument, or less than 0), and the result has
-one more digit for the integer part, because rounding up may need one, such as
+``NUMERIC``. When ``PLACES`` is a constant, it is the scale of the result (but
+not more than the scale of the argument, or less than 0). The result has one
+more digit for the integer part, because rounding up can need it, such as
 ``ROUND(9.5)`` is 10. Otherwise, the result has the scale of the argument. A
 ``REAL`` argument returns a ``DOUBLE PRECISION``.
 
@@ -251,8 +253,8 @@ MIN_SCALE
    MIN_SCALE(x NUMERIC(p, s)) INTEGER
    MIN_SCALE(x DECFLOAT(p)) INTEGER
 
-The fewest decimal places that ``X`` needs to be exactly the same number, which
-is the number of decimal places without the trailing zeros, so
+The fewest decimal places that ``X`` needs to be exactly the same number. It is
+the number of decimal places without the zeros at the end, thus
 ``MIN_SCALE(8.4100)`` is 2. A whole number is 0.
 
 ``MIN_SCALE`` is a vsql extension flagged by ``V403-23`` (see
@@ -290,7 +292,7 @@ so ``AVG`` and division can show many zeros, such as ``2.1875000000000000``.
 The result of ``TRIM_SCALE`` is a ``DECFLOAT`` instead, which has only the
 decimal places of each value (see :doc:`numbers`). An exact number with more
 than 34 significant digits is rounded to 34, like a ``CAST`` to a
-``DECFLOAT``, and a ``DECFLOAT`` that's very small or large (such as
+``DECFLOAT``. A ``DECFLOAT`` that is very small or large (such as
 ``0.000000123``) is shown with an exponent (``1.23E-7``). Cast the result to a
 ``NUMERIC`` to use its scale again.
 

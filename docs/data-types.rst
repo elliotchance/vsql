@@ -112,7 +112,7 @@ in the ``INFORMATION_SCHEMA``):
     - Up to *n* octets
 
   * - ``BOOLEAN``
-    -
+    - ``BOOL``
     -
     - ``TRUE``, ``FALSE`` or ``UNKNOWN`` (``NULL``)
 

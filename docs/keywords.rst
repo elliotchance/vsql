@@ -711,6 +711,7 @@ Extension Key Words
    :columns: 4
 
    * ``ANALYZE``
+   * ``BOOL``
    * ``COMPACT``
    * ``IF``
    * ``ILIKE``

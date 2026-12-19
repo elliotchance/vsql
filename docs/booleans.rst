@@ -11,6 +11,9 @@ allows for ``NULL`` it will also allow for ``NULL`` or ``UNKNOWN`` (these are
 aliases that mean the same thing). See :ref:`null:Three-Valued Logic` for how
 ``UNKNOWN`` works in a condition.
 
+``BOOL`` is another name for ``BOOLEAN``, which is a vsql extension
+(``V701-01``, see :doc:`sql-flagging`).
+
 A ``BOOLEAN`` is stored as a single byte, even if it permits ``UNKNOWN``.
 
 Casting

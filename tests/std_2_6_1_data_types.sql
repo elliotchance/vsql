@@ -67,3 +67,32 @@ VALUES X'01'
   '02';
 -- #flags F641, F661, T021, T023
 -- COL1: 0102
+
+-- # BOOL is not a reserved word, so it can still be a name.
+CREATE TABLE t (bool INT);
+INSERT INTO t (bool) VALUES (1);
+SELECT bool FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- BOOL: 1
+
+-- # BOOL is a vsql extension (V701-01), the same as BOOLEAN.
+/* extensions V701-01 */
+/* flags */
+CREATE TABLE t (a BOOL);
+-- #flags T031, V701-01
+-- msg: CREATE TABLE 1
+
+/* extensions V701-01 */
+CREATE TABLE t (bool BOOL);
+INSERT INTO t (bool) VALUES (TRUE);
+SELECT bool FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- BOOL: TRUE
+
+/* extensions V701-01 */
+/* flags */
+VALUES CAST(TRUE AS BOOL);
+-- #flags F641, F661, T031, V701-01
+-- COL1: TRUE

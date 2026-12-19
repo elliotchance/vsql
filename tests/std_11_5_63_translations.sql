@@ -34,3 +34,19 @@ SELECT COUNT(*) FROM information_schema.translations_s;
 -- COL1: 3
 -- #flags F695
 -- COL1: 3
+
+-- # The columns of the source of a translation are flagged with F696 (5.63,
+-- # Conformance Rule 3, and 5.77, Conformance Rule 23).
+/* flags */
+SELECT translation_source_name FROM information_schema.translations WHERE translation_name = 'NFC';
+SELECT trans_src_schema FROM information_schema.translations_s WHERE translation_name = 'NFC';
+SELECT * FROM information_schema.translations WHERE translation_name = 'NFC';
+SELECT translation_name FROM information_schema.translations WHERE translation_name = 'NFC';
+-- #flags F391, F695, F696
+-- TRANSLATION_SOURCE_NAME: NFC
+-- #flags F695, F696
+-- TRANS_SRC_SCHEMA: INFORMATION_SCHEMA
+-- #flags F391, F695, F696
+-- TRANSLATION_CATALOG: :memory: TRANSLATION_SCHEMA: INFORMATION_SCHEMA TRANSLATION_NAME: NFC SOURCE_CHARACTER_SET_CATALOG: :memory: SOURCE_CHARACTER_SET_SCHEMA: INFORMATION_SCHEMA SOURCE_CHARACTER_SET_NAME: UTF8 TARGET_CHARACTER_SET_CATALOG: :memory: TARGET_CHARACTER_SET_SCHEMA: INFORMATION_SCHEMA TARGET_CHARACTER_SET_NAME: UTF8 TRANSLATION_SOURCE_CATALOG: :memory: TRANSLATION_SOURCE_SCHEMA: INFORMATION_SCHEMA TRANSLATION_SOURCE_NAME: NFC
+-- #flags F391, F695
+-- TRANSLATION_NAME: NFC

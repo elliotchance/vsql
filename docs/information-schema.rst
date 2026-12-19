@@ -760,6 +760,10 @@ One row for each translation (see :doc:`create-translation`). The translations
 of the ``INFORMATION_SCHEMA`` (``LOWERCASE``, ``NFC`` and ``UPPERCASE``) come
 first, then the ones that were created, ordered by schema and name.
 
+The SQL flagger (see :doc:`sql-flagging`) flags the view with ``F695``
+(Translation support), and its ``TRANSLATION_SOURCE_`` columns (``TRANS_SRC_``
+in ``TRANSLATIONS_S``) with ``F696`` (Additional translation documentation).
+
 .. code-block:: sql
 
   SELECT translation_name, translation_source_name

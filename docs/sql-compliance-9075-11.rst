@@ -115,7 +115,7 @@ here.
    * - ✅ **F695**
      - **Translation support**
 
-   * - ❌ **F696**
+   * - ✅ **F696**
      - **Additional translation documentation**
 
    * - ❌ **S023**

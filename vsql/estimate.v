@@ -131,8 +131,15 @@ fn estimate_step(operation PlanOperation, step PlanStep, steps []PlanStep) StepE
 				rows := input.rows or { return StepEstimate{} }
 				mut applied := input.applied.clone()
 				applied << factor_texts(operation.condition, operation.params)
+				// The parts that the view or derived table already applied
+				// are not counted again.
+				mut before := input.applied.clone()
+				before << operation.pushed
 				selectivity := e.selectivity(operation.condition, operation.tables, operation.params,
-					input)
+					StepEstimate{
+						...input
+						applied: before
+					})
 				mut conditions := input.conditions.clone()
 				conditions << e.seen
 				return StepEstimate{

@@ -25,6 +25,11 @@ mut:
 	folds map[string]Value
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
+	// pushed are the parts of condition (as SQL) that the view or derived
+	// table that the rows come from already applied (see
+	// Plan.pushed_factors). The estimate of the rows does not count them
+	// again.
+	pushed []string
 }
 
 fn (o &WhereOperation) step_stats() &StepStats {
@@ -36,7 +41,7 @@ fn (o &WhereOperation) connection() &Connection {
 }
 
 fn new_where_operation(condition BooleanValueExpression, params map[string]Value, conn &Connection, columns Columns, tables map[string]&Table, compiled []BoundExpr, folds map[string]Value) &WhereOperation {
-	return &WhereOperation{condition, params, columns, tables, conn, compiled, folds, StepStats{}}
+	return &WhereOperation{condition, params, columns, tables, conn, compiled, folds, StepStats{}, []}
 }
 
 fn (o &WhereOperation) str() string {

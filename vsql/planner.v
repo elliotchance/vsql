@@ -1024,7 +1024,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			// pushed_down_query. vsql already planned the query one time, so it
 			// keeps the warnings and recursive_reads from that time.
 			if filter {
-				if pushed, all_pushed := pushed_down_query(from_clause.body, subplan,
+				if pushed, all_pushed, pushed_factors := pushed_down_query(from_clause.body, subplan,
 					body, table, true, params, mut conn)
 				{
 					warnings := conn.warnings.clone()
@@ -1038,7 +1038,8 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 					pushed_subplan.with_result = subplan.with_result
 
 					plan = Plan{
-						where_pushed: all_pushed
+						where_pushed:   all_pushed
+						pushed_factors: pushed_factors
 					}
 					table = add_correlation_plan(mut &plan, table_name, pushed_subplan,
 						from_clause.correlation, params, mut conn)!
@@ -1263,8 +1264,10 @@ fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Valu
 		}
 
 		last_columns := plan.operations[plan.operations.len - 1].columns()
-		plan.operations << new_where_operation(condition, params, conn, last_columns,
+		mut operation := new_where_operation(condition, params, conn, last_columns,
 			tables, compiled_condition, c.folds)
+		operation.pushed = plan.pushed_factors
+		plan.operations << operation
 	}
 }
 
@@ -1618,8 +1621,12 @@ mut:
 	row_limit int
 	// where_pushed is true when the query of the view or derived table that the
 	// plan reads applies the whole WHERE clause (see pushed_down_query).
-	where_pushed bool
-	params       map[string]Value
+	// pushed_factors are the parts of the WHERE clause (as SQL) that it
+	// applies. The WHERE clause applies them again, but the estimate of its
+	// rows does not count them again (see WhereOperation.pushed).
+	where_pushed   bool
+	pushed_factors []string
+	params         map[string]Value
 	// subplans are the plans of the derived tables, views and joined tables,
 	// by name. An operation (such as a TableOperation) reads a subplan by its
 	// name.
@@ -2656,14 +2663,15 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 // rows are the same only when query reads one table, and does not group,
 // remove duplicate rows or limit the rows. The result is none when there are
 // no parts to add. The second result is true when it added all of the parts
-// of the WHERE clause of body.
+// of the WHERE clause of body. The third result is the parts that it added, as
+// SQL (see Plan.pushed_factors).
 //
 // same_names is true when a table name has the same table in query as in
 // body. Only then can a part have a subquery (see is_pushed_down_subquery).
 // It is false for a view in a different schema, because the query of a view
 // uses the schema of the view. It is also false when query has a WITH clause,
 // because a name of a WITH query can then be a different table in query.
-fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecification, table Table, same_names bool, params map[string]Value, mut conn Connection) ?(QueryExpression, bool) {
+fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecification, table Table, same_names bool, params map[string]Value, mut conn Connection) ?(QueryExpression, bool, []string) {
 	where := body.table_expression.where_clause or { return none }
 	spec := if query.body is QuerySpecification { query.body } else { return none }
 	if query.fetch != none || query.offset != none || spec.without_from || spec.distinct
@@ -2688,12 +2696,14 @@ fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecificatio
 	}
 
 	mut factors := []BooleanTest{}
+	mut texts := []string{}
 	all_factors := and_factors(where)
 	for factor in all_factors {
 		if pushed := pushed_down_factor(factor, exprs, table, same_names
 			&& query.with_list.len == 0, params, mut conn)
 		{
 			factors << pushed
+			texts << factor.pstr(params)
 		}
 	}
 	if factors.len == 0 {
@@ -2736,7 +2746,7 @@ fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecificatio
 				}
 			}
 		}
-	}, factors.len == all_factors.len
+	}, factors.len == all_factors.len, texts
 }
 
 // pushed_down_factor is factor (a part of the WHERE clause of the query that

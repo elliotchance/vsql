@@ -111,6 +111,9 @@ time zone component.
 
 A ``TIMESTAMP WITHOUT TIME ZONE`` (with any precision) is stored as 8 bytes.
 
+``DATETIME(n)`` is an alias for ``TIMESTAMP(n) WITHOUT TIME ZONE``, as in MySQL
+and SQLite. It's a vsql extension (see :doc:`sql-flagging-v7xx`).
+
 INTERVAL
 ^^^^^^^^
 

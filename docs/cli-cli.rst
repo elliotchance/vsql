@@ -1,9 +1,11 @@
+.. vernacular: checked
+
 vsql cli
 ========
 
-``cli`` provides a command prompt for running SQL statements. The file is
-created if it doesn't exist. Results are shown as a table, with numbers
-right-aligned. Type ``exit`` (or press ctrl+d) to leave:
+``cli`` gives a command prompt for SQL statements. If the file does not exist,
+``cli`` creates it. It shows the results as a table, with numbers aligned on
+the right. To stop, type ``exit`` (or push ctrl+d):
 
 .. code-block:: text
 
@@ -22,12 +24,63 @@ right-aligned. Type ``exit`` (or press ctrl+d) to leave:
 
    vsql> exit
 
-The time after each result is how long the statement took, in seconds (with
-no more than 3 decimal places). When the statement waited for at least 0.01
-seconds, the time is split into the time that it waited and the time of the
-rest of the statement (execution). It can wait for a lock (such as for the
-SQL-transaction of a different connection to end), for the disk (to read
-pages, or to commit), or for ``SLEEP``. The parts add up to the total:
+If you do not give a file (``vsql cli``), or if the file name is ``:memory:``,
+the database is in memory (see :doc:`in-memory-database`).
+
+The options are:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Option
+    - What it does
+    - Default
+
+  * - ``-autocommit``
+    - Commits each statement that is not in a transaction (see
+      `Direct Invocation of SQL`_).
+    - ``true``
+
+  * - ``-execute``
+    - Runs the statements and stops (see `Execute`_).
+    - None
+
+  * - ``-format``
+    - How the rows of a result show (see `Formats`_).
+    - ``table``
+
+  * - ``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write``
+    - Gives the file functions access to a file or directory (see
+      `File Functions`_).
+    - None
+
+  * - ``-history``
+    - The history file (see `History`_).
+    - ``~/.vsql_history``
+
+  * - ``-no-column-names``
+    - Removes the column names from the results (see `Formats`_).
+    - Off
+
+  * - ``-null``
+    - The text for a ``NULL`` (see `Formats`_).
+    - ``NULL``
+
+.. contents::
+   :local:
+
+Time
+----
+
+The time after each result is the time of the statement, in seconds (with a
+maximum of 3 decimal places). If the statement waited for 0.01 seconds or
+more, the time has two parts. One part is the time that it waited. The other
+part is the time of the remaining work (execution). The two parts add up to the total. A statement can
+wait for:
+
+- A lock, such as for the SQL-transaction of a different connection to end.
+- The disk, to read pages or to commit.
+- ``SLEEP``.
 
 .. code-block:: text
 
@@ -43,8 +96,11 @@ pages, or to commit), or for ``SLEEP``. The parts add up to the total:
 ``VSQL.LAST_EXPLAIN`` shows more of the time of the last statement (see
 :doc:`explain`).
 
-A value with newlines is shown on more than one line. A divider separates
-that row from the rows next to it, so it reads as one row:
+Long Values and Wide Tables
+---------------------------
+
+A value with newlines shows on more than one line. A divider separates that
+row from the rows next to it, thus it reads as one row:
 
 .. code-block:: text
 
@@ -57,13 +113,15 @@ that row from the rows next to it, so it reads as one row:
     2 | two lines
    2 rows (0s)
 
-A table that is wider than the terminal is shown in numbered bands of columns.
-The column names have one line for each band, and each row has the same
-lines, with the number of the band at the start, so the values line up under
-their names. A column that is wider than the terminal on its own is wrapped.
-This only occurs when the output is a terminal: in a file, a pipe or with
-``-execute`` the table is not changed. ``-format vertical`` (see below) is
-another way to show a wide table:
+A table that is wider than the terminal shows in numbered bands of columns.
+The column names have one line for each band. Each row has the same lines,
+with the number of the band at the start. Thus, the values align under their
+names. If one column is wider than the terminal, its values wrap.
+
+This occurs
+only when the output is a terminal. In a file, in a pipe or with ``-execute``,
+the table does not change. You can also use ``-format vertical`` (see
+`Formats`_) for a wide table:
 
 .. code-block:: text
 
@@ -78,11 +136,11 @@ another way to show a wide table:
    2 | Sliced and toasted to order |  3.50
    2 rows (0s)
 
-Without a file (``vsql cli``), or with ``:memory:`` as the file name, the
-database is in memory (see :doc:`in-memory-database`).
+Execute
+-------
 
-``-execute`` runs statements and exits, instead of reading them from the
-input. Only the results are printed (not the version or a prompt):
+``-execute`` runs statements and stops. It does not read them from the input.
+It prints only the results (not the version or a prompt):
 
 .. code-block:: text
 
@@ -97,18 +155,22 @@ input. Only the results are printed (not the version or a prompt):
    a
    1 row (0s)
 
-- Like ``psql -c``, the last statement doesn't need a semicolon.
-- ``-execute`` can be given more than once, and they're run in order.
+- The last statement does not need a semicolon, the same as ``psql -c``.
+- You can give ``-execute`` more than one time. ``cli`` runs them in order.
 - It stops at the first statement that fails, and the exit code is 1.
-  Otherwise it's 0.
-- Each statement is committed when it finishes (autocommit), the same as the
-  shell. With ``-autocommit=false``, the SQL-transaction is committed after the
-  last statement, or rolled back when a statement fails.
+  Otherwise, the exit code is 0.
+- When a statement is complete, ``cli`` commits it (autocommit), the same as
+  the shell. With ``-autocommit=false``, ``cli`` commits the SQL-transaction
+  after the last statement. If a statement fails, ``cli`` rolls it back.
 
-``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write`` give the file
-functions (such as ``READ_FILE``) a file or directory that they can read,
-change, or read and change, as ``path`` or ``path:name``. Each can be given
-more than once, and they're used for each connection (also ``CONNECT TO``):
+File Functions
+--------------
+
+``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write`` give a file or
+directory to the file functions (such as ``READ_FILE``). The functions can
+read it, change it, or read and change it. Give it as ``path`` or
+``path:name``. You can give each option more than one time. Each connection
+uses them (also ``CONNECT TO``):
 
 .. code-block:: text
 
@@ -116,70 +178,112 @@ more than once, and they're used for each connection (also ``CONNECT TO``):
 
 See :doc:`functions-file`.
 
-In a terminal, the line being typed can be edited:
+Line Editing
+------------
 
-- Left and right move the cursor, and Home and End (or ctrl+a and ctrl+e) go
-  to the start and end of the line. Backspace and Delete work anywhere in the
-  line, ctrl+w deletes the word before the cursor and ctrl+u deletes the whole
-  line.
-- Up and down go through the statements entered before in the same session. A
-  statement over many lines is one entry, with its lines joined by a space.
-  The history is kept in a file, so it's shared with other sessions (see
-  below).
-- ctrl+d on an empty line ends the input, like ``exit``.
-- ctrl+c discards the line, and a statement over many lines that isn't
-  finished, and shows a new prompt.
-- Lines that are pasted, or typed while a statement runs, are shown after the
-  prompt of each line when they're read, as if they were typed there.
+In a terminal, you can edit the line that you type:
 
-When the input isn't a terminal (such as ``echo "VALUES 1;" | vsql cli``, or a
-script), plain lines are read, so the keys aren't interpreted. On Windows, the
-console's own line editing and history are used.
+.. list-table::
+  :header-rows: 1
 
-In a terminal, the history is kept in ``~/.vsql_history``, so every session
-shares it. The history starts with the statements in the file, so up starts
-with the last one, and each statement entered is appended to the file as one
-line. A statement that's the same as the one before it isn't added again, and
-``exit`` isn't added. ``-history`` uses another file (which is created if it
-doesn't exist), and ``-history ''`` doesn't use a file:
+  * - Key
+    - What it does
+
+  * - Left and right
+    - Move the cursor.
+
+  * - Home and End (or ctrl+a and ctrl+e)
+    - Go to the start and to the end of the line.
+
+  * - Backspace and Delete
+    - Delete a character. They work at all positions in the line.
+
+  * - ctrl+w
+    - Deletes the word before the cursor.
+
+  * - ctrl+u
+    - Deletes the full line.
+
+  * - Up and down
+    - Go through the statements that you entered before (see `History`_). A
+      statement on many lines is one entry, with a space between its lines.
+
+  * - ctrl+d on an empty line
+    - Ends the input, the same as ``exit``.
+
+  * - ctrl+c
+    - Discards the line and the statement that is not complete, and shows a
+      new prompt.
+
+When you paste lines, or type lines while a statement runs, ``cli`` shows each
+line after its prompt when it reads the line. Thus, they show as if you typed
+them there.
+
+When the input is not a terminal (such as a pipe or a script), ``cli`` reads
+plain lines, and the keys have no special function.
+On Windows, ``cli`` uses the line editing and history of the console.
+
+History
+-------
+
+In a terminal, ``cli`` keeps the history in ``~/.vsql_history``, and all
+sessions share it. The history starts with the statements in the file. Thus,
+up starts with the last statement. ``cli`` adds each statement that you enter
+to the end of the file, as one line. It does not add a statement that is the
+same as the statement before it, and it does not add ``exit``.
+
+``-history`` uses a different file. If the file does not exist, ``cli``
+creates it. ``-history ''`` uses no file:
 
 .. code-block:: text
 
    $ vsql cli -history ./project_history test.vsql
 
-If the file can't be written, a warning is shown when the shell starts and the
-statements aren't saved for the rest of the session, so the shell has to be
-restarted after fixing it. The file isn't used when the input isn't a terminal,
-so scripts don't add to it, or on Windows.
+If ``cli`` cannot write to the file, it shows a warning when it starts. It does
+not keep the statements of that session. Correct the problem, and then start
+``cli`` again. ``cli`` does not use the file on Windows, or when the input is
+not a terminal. Thus, scripts do not add to it.
+
+Direct Invocation of SQL
+------------------------
 
 The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
 "Direct invocation of SQL"):
 
-- Each statement ends with a semicolon, so it can be over many lines (``->``
-  is shown until the statement is finished). A statement without a semicolon at
-  the end of the input is a syntax error.
-- A statement can't contain a parameter (``?`` or ``:name``), since there's
-  nothing to provide its value.
-- By default, a statement that isn't inside a :doc:`start-transaction` is
-  committed when it finishes (autocommit). The SQL standard doesn't have
-  autocommit, so use ``-autocommit=false`` to follow it: any statement other
-  than ``SET CATALOG``, ``SET SCHEMA`` and ``SET CONSTRAINTS`` then starts a
-  transaction (if there isn't one), which stays active until a :doc:`commit`
-  or :doc:`rollback`. ``START TRANSACTION`` must be the first statement of a
-  transaction, otherwise it's ``25001``, and other connections don't see the
-  changes until it's committed. At the end of the input (or ``exit``), an active
-  transaction is committed.
-- ctrl+c while a statement runs stops only that statement. It fails with
-  ``57014`` (query canceled) and leaves the database as it was. An active
+- Each statement ends with a semicolon. Thus, a statement can be on many
+  lines (the prompt is ``->`` until the statement is complete). A statement
+  without a semicolon at the end of the input is a syntax error.
+- A statement cannot contain a parameter (``?`` or ``:name``), because nothing
+  gives its value.
+- By default, ``cli`` commits each statement that is not in a
+  :doc:`start-transaction` when it is complete (autocommit). The SQL standard
+  does not have autocommit. To follow the standard, use ``-autocommit=false``
+  (see below).
+- ctrl+c while a statement runs stops only that statement. The statement fails
+  with ``57014`` (query canceled), and the database does not change. An active
   transaction stays active, and the shell shows the next prompt.
-- ctrl+c while the rows of a result are shown stops them with ``57014`` (query
+- ctrl+c while the rows of a result show stops them with ``57014`` (query
   canceled). ctrl+c never stops the shell.
-- A ``START TRANSACTION`` that isn't finished with autocommit is rolled back.
+- With autocommit, if a ``START TRANSACTION`` is not complete at the end, ``cli``
+  rolls it back.
 - The file is the default connection. :doc:`connect` opens other files as
-  other connections, and :doc:`set-connection` and :doc:`disconnect` select
-  and close them. Only one connection can have an active transaction.
-- A query with no rows raises ``02000`` (no data), which is shown as a notice.
-- The null value is shown as ``NULL``.
+  other connections. :doc:`set-connection` selects a connection, and
+  :doc:`disconnect` closes it. Only one connection can have an active
+  transaction.
+- A query with no rows raises ``02000`` (no data), which shows as a notice.
+- The null value shows as ``NULL``.
+
+With ``-autocommit=false``:
+
+- A statement starts a transaction if there is no transaction. But
+  ``SET CATALOG``, ``SET SCHEMA`` and ``SET CONSTRAINTS`` do not start a
+  transaction.
+- The transaction stays active until a :doc:`commit` or a :doc:`rollback`.
+  Other connections do not see the changes until the commit.
+- ``START TRANSACTION`` must be the first statement of a transaction.
+  Otherwise, it is a ``25001`` error.
+- At the end of the input (or ``exit``), ``cli`` commits an active
+  transaction.
 
 .. code-block:: text
 
@@ -191,20 +295,39 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
    vsql> COMMIT;
    COMMIT (0s)
 
-``-format`` changes how the rows of a result are shown:
+Formats
+-------
 
-- ``table`` is the default.
-- ``vertical`` is each value on its own line, after its column name, with a
-  divider between the rows. It's easier to read than a ``table`` when a row
-  has many columns, or long values.
-- ``json`` is an array of objects with the column names as keys, with each
-  value on its own line (the same as ``vsql out -format json``).
-- ``compactjson`` is the same as ``json`` on one line.
-- ``csv`` and ``tsv`` are the same as ``vsql out -format csv`` and
-  ``vsql out -format tsv``.
-- ``sqlite`` is the values separated by ``|``, without padding or quotes, like
-  the list mode of ``sqlite3``. It's shorter than a ``table``, but a value with
-  a ``|`` in it can't be told apart.
+``-format`` changes how the rows of a result show:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Format
+    - How the rows show
+
+  * - ``table``
+    - As a table. This is the default.
+
+  * - ``vertical``
+    - Each value on its own line, after its column name, with a divider
+      between the rows. It is easier to read than a ``table`` when a row has
+      many columns, or long values.
+
+  * - ``json``
+    - An array of objects, with the column names as keys. Each value is on its
+      own line (the same as ``vsql out -format json``).
+
+  * - ``compactjson``
+    - The same as ``json``, on one line.
+
+  * - ``csv`` and ``tsv``
+    - The same as ``vsql out -format csv`` and ``vsql out -format tsv``.
+
+  * - ``sqlite``
+    - The values with ``|`` between them, without padding or quotes, the same
+      as the list mode of ``sqlite3``. It is shorter than a ``table``. But if a
+      value contains a ``|``, you cannot see where the value ends.
 
 .. code-block:: text
 
@@ -217,9 +340,9 @@ The shell is direct invocation of SQL (ISO/IEC 9075-2:2023, Clause 22,
    PRICE | 4.50
    2 rows (0s)
 
-The JSON values are the same as ``vsql out`` (see :doc:`cli-out`): integers are
-numbers, booleans are ``true`` or ``false``, ``NULL`` and ``UNKNOWN`` are
-``null``, and everything else is a string:
+The JSON values are the same as for ``vsql out`` (see :doc:`cli-out`).
+Integers are numbers, and booleans are ``true`` or ``false``. ``NULL`` and
+``UNKNOWN`` are ``null``. All other values are strings:
 
 .. code-block:: text
 
@@ -240,10 +363,25 @@ numbers, booleans are ``true`` or ``false``, ``NULL`` and ``UNKNOWN`` are
    [{"A":1234},{"A":5678}]
    2 rows (0s)
 
-``-no-column-names`` leaves out the column names. For a ``table``, that's the
-first two lines. For ``vertical``, each line is only the value. For ``csv``,
-``tsv`` and ``sqlite``, it's the first line. For ``json`` and ``compactjson``,
-each row is an array of its values instead of an object:
+``-no-column-names`` removes the column names:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Format
+    - What it removes
+
+  * - ``table``
+    - The first two lines.
+
+  * - ``vertical``
+    - The name before each value. Each line is only the value.
+
+  * - ``csv``, ``tsv`` and ``sqlite``
+    - The first line.
+
+  * - ``json`` and ``compactjson``
+    - The keys. Each row is an array of its values, not an object.
 
 .. code-block:: text
 
@@ -258,17 +396,22 @@ each row is an array of its values instead of an object:
    [[1234,"a"],[5678,"b"]]
    2 rows (0s)
 
-``-null`` changes how a ``NULL`` is shown in a ``table``, ``vertical``,
-``csv``, ``tsv`` or ``sqlite``, which is ``NULL`` by default. In JSON it's
-always ``null``, so ``-null`` is an error with ``json`` or ``compactjson``:
+``-null`` changes the text for a ``NULL`` in a ``table``, ``vertical``,
+``csv``, ``tsv`` or ``sqlite``. The default is ``NULL``. In JSON, a ``NULL`` is
+always ``null``. Thus, a different ``-null`` with ``json`` or ``compactjson`` is
+an error:
 
 .. code-block:: text
 
    $ vsql cli -format csv -null '' test.vsql
 
-Any other files after the first one are attached as more catalogs (see
-:doc:`catalogs-and-schemas`). Each catalog is named after its file, up to the
-first ``.``, and the name needs double quotes if it isn't upper case:
+Catalogs
+--------
+
+``cli`` attaches all files after the first file as more catalogs (see
+:doc:`catalogs-and-schemas`). The name of each catalog is the name of its
+file, up to the first ``.``. If the name is not in uppercase, it must have
+double quotes:
 
 .. code-block:: text
 

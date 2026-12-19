@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 vsql bench
 ==========
 

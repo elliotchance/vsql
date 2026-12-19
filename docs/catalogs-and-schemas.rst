@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Catalogs and Schemas
 ====================
 
@@ -11,7 +13,7 @@ Catalogs
 --------
 
 A catalog is a database file. A connection starts with the catalog of the file
-that it opened, and more files can be attached to it as other catalogs. Then a
+that it opened. You can attach more files to it as other catalogs. Then a
 statement can use the tables of every file, and a transaction can change all of
 them.
 
@@ -19,9 +21,9 @@ The name of a catalog is the base name of its file, up to the first ``.``. So
 the catalog of ``/tmp/mydb.cool.vsql`` is ``mydb``. The catalog of an in-memory
 database (see :doc:`in-memory-database`) is ``:memory:``.
 
-More files are attached:
+To attach more files:
 
-- With ``vsql cli`` or ``vsql app``, by passing more than one file (see
+- With ``vsql cli`` or ``vsql app``, give more than one file (see
   :doc:`cli`). The first file is the current catalog:
 
   .. code-block:: text
@@ -36,7 +38,7 @@ More files are attached:
      mut db := vsql.open('main.vsql')!
      db.add_catalog('archive', 'archive.vsql', vsql.default_connection_options())!
 
-Two catalogs can't have the same name, so ``vsql cli main.vsql other/main.vsql``
+Two catalogs cannot have the same name, so ``vsql cli main.vsql other/main.vsql``
 fails with ``duplicate catalog: main``. ``vsql server`` only serves one file.
 
 Schemas
@@ -58,8 +60,8 @@ A name without a schema is in the current schema, and a name without a catalog
 is in the current catalog. So, with ``main.vsql`` opened, ``customers``,
 ``public.customers`` and ``"main".public.customers`` are all the same table.
 
-The names of catalogs are identifiers like any other name, so they're upper case
-unless they're in double quotes (see :doc:`identifiers`). Since a catalog is
+The names of catalogs are identifiers like any other name, so they are upper case
+unless they are in double quotes (see :doc:`identifiers`). Since a catalog is
 usually named after a file with a lower case name, it needs double quotes:
 
 .. code-block:: sql
@@ -67,11 +69,10 @@ usually named after a file with a lower case name, it needs double quotes:
   SELECT * FROM archive.public.orders;
   -- error 3D000: invalid catalog name: ARCHIVE
 
-A catalog that doesn't exist is a ``3D000`` error.
+A catalog that does not exist is a ``3D000`` error.
 
-The current catalog and schema are changed with :doc:`set-catalog` and
-:doc:`set-schema`, and are returned by ``CURRENT_CATALOG`` and
-``CURRENT_SCHEMA``:
+:doc:`set-catalog` and :doc:`set-schema` change the current catalog and
+schema. ``CURRENT_CATALOG`` and ``CURRENT_SCHEMA`` return them:
 
 .. code-block:: sql
 
@@ -104,8 +105,8 @@ With ``main.vsql`` as the current catalog again:
   SELECT * FROM "archive".public.orders WHERE customer_id = 2;
   -- ID: 12 CUSTOMER_ID: 2 TOTAL: 15
 
-A table in any catalog can be used anywhere that a table can, such as in a
-join:
+You can use a table in any catalog anywhere that you can use a table, such as
+in a join:
 
 .. code-block:: sql
 
@@ -116,10 +117,10 @@ join:
   -- NAME: Alice TOTAL: 65
   -- NAME: Bob TOTAL: 15
 
-Tables, schemas and sequences can be created, changed and dropped in another
+You can create, change and drop tables, schemas and sequences in a different
 catalog in the same way.
 
-A ``FOREIGN KEY`` can't reference a table in another catalog:
+A ``FOREIGN KEY`` cannot reference a table in another catalog:
 
 .. code-block:: sql
 
@@ -142,8 +143,8 @@ Transactions Across Catalogs
 ----------------------------
 
 A transaction includes every catalog of the connection, not only the current
-one. So rows can be moved from one file to another, and either both files are
-changed or neither is:
+one. Thus, you can move rows from one file to a different file, and the two
+files change, or no file changes:
 
 .. code-block:: sql
 
@@ -179,12 +180,12 @@ A ``ROLLBACK`` undoes the changes to every catalog:
   SELECT COUNT(*) FROM "archive".public.customers;
   -- COL1: 1
 
-``SET CATALOG`` doesn't start another transaction, so a ``START TRANSACTION``
+``SET CATALOG`` does not start another transaction, so a ``START TRANSACTION``
 after it fails with a ``25001`` if a transaction is already active.
 
-Each file is locked on its own (see :doc:`locking`), and a ``COMMIT`` is
-written to each file in turn, so a crash part way through a ``COMMIT`` can
-leave some of the files changed (see :ref:`durability:Crash Recovery`).
+Each file has its own lock (see :doc:`locking`). A ``COMMIT`` writes to each
+file, one after the other. Thus, a crash during a ``COMMIT`` can leave some of
+the files changed (see :ref:`durability:Crash Recovery`).
 
 See Also
 --------

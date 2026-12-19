@@ -120,6 +120,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		arg_columns << c.aggregated_columns[columns..].clone()
 	}
 	arg_types := c.argument_types(e.function_name, args)
+
 	if is_agg {
 		c.flag_set_function(e, arg_columns)
 		if arg_types.len > 0 {
@@ -148,7 +149,16 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		return c.compile_interval_abs(args[0])
 	}
 
-	mut found_func := c.conn.find_function_in(schema_name, func_name, arg_types)!
+	mut found_func := c.conn.find_function_in(schema_name, func_name, arg_types) or {
+		// A function that CREATE FUNCTION defined in SQL has a body to
+		// compile, with the arguments as its parameters. It is not found
+		// above, because a function of the VSQL schema has precedence.
+		if routine := c.sql_routine(e.function_name, schema_name, args) {
+			return c.compile_sql_routine(routine, args)
+		}
+
+		return err
+	}
 	if !isnil(c.conn.view_usage) && c.conn.external_function(found_func) != none {
 		c.conn.view_usage.add_routine(c.conn.vsql_routine_specific_name(found_func))
 	}
@@ -302,6 +312,55 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 }
 
 // RoutineData is a call of the function func (see RoutineInvocation.compile).
+// sql_routine returns the SQL routine that CREATE FUNCTION defined, if there
+// is one with the name and the number of arguments.
+fn (mut c Compiler) sql_routine(name string, schema_name string, args []BoundExpr) ?SqlRoutine {
+	identifier := c.conn.resolve_schema_identifier(Identifier{
+		schema_name: schema_name
+		entity_name: name
+	}) or { return none }
+	mut catalog := c.conn.catalog_for(identifier)
+	routine := catalog.storage.sql_routine(identifier) or { return none }
+	if routine.parameters.len != args.len {
+		return none
+	}
+
+	return routine
+}
+
+// compile_sql_routine compiles the body of an SQL routine for its arguments.
+// The body has its own scope: it cannot use the tables or columns of the query
+// that invokes it, only the parameters.
+fn (mut c Compiler) compile_sql_routine(routine SqlRoutine, args []BoundExpr) !BoundExpr {
+	// A parameter is evaluated one time, even if the body uses it more than
+	// once (see Let).
+	mut lets := []Let{}
+	mut routine_parameters := map[string]BoundExpr{}
+	for i, param in routine.parameters {
+		check_assignable(args[i].typ, param.typ)!
+		let := new_let(args[i])
+		lets << let
+		if param.name != '' {
+			routine_parameters[param.name] = let.ref
+		}
+	}
+
+	mut body_compiler := Compiler{
+		conn:               c.conn
+		params:             c.params
+		routine_parameters: routine_parameters
+	}
+	body := routine.body.compile(mut body_compiler)!
+	check_assignable(body.typ, routine.return_type)!
+
+	// A view that uses the routine depends on it (see dependent_views).
+	if !isnil(c.conn.view_usage) {
+		c.conn.view_usage.add_routine(routine.name.storage_id())
+	}
+
+	return wrap_lets(lets, body)
+}
+
 struct RoutineData {
 	func        &Func
 	func_name   string

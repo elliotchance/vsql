@@ -488,16 +488,16 @@ As of the latest version (or at least the version of this documentation)
    * - ❌ **S011**
      - **Distinct data types**
 
-   * - ❌ **T321**
+   * - ⭕ **T321**
      - **Basic SQL-invoked routines**
 
-   * - ❌ T321-01
+   * - ✅ T321-01
      - User-defined functions with no overloading
 
    * - ❌ T321-02
      - User-defined stored procedures with no overloading
 
-   * - ❌ T321-03
+   * - ✅ T321-03
      - Function invocation
 
    * - ❌ T321-04

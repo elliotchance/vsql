@@ -43,6 +43,7 @@ The statements that are only used in an SQL-client module, such as
    insert.rst
    open.rst
    rollback.rst
+   routines.rst
    savepoint.rst
    select.rst
    set-catalog.rst

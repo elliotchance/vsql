@@ -22,6 +22,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| DropCharacterSetStatement
 	| DropCollationStatement
 	| DropIndexStatement
+	| DropRoutineStatement
 	| DropSchemaStatement
 	| DropSequenceGeneratorStatement
 	| DropTableStatement
@@ -310,6 +311,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DropCharacterSetStatement { 'DROP CHARACTER SET', 25 }
 		DropCollationStatement { 'DROP COLLATION', 26 }
 		DropIndexStatement { 'DROP INDEX', -4 }
+		DropRoutineStatement { 'DROP ROUTINE', 30 }
 		DropSchemaStatement { 'DROP SCHEMA', 31 }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE', 135 }
 		DropTableStatement { 'DROP TABLE', 32 }
@@ -689,6 +691,13 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		DropViewStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropRoutineStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

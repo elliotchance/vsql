@@ -684,6 +684,7 @@ fn test_command_function() {
 		'SET TIME ZONE LOCAL':                   'SET TIME ZONE 71'
 		'START TRANSACTION':                     'START TRANSACTION 111'
 		'CREATE TABLE t (x INT)':                'CREATE TABLE 77'
+		'DROP FUNCTION t':                       'DROP ROUTINE 30'
 		'UPDATE t SET x = 1':                    'UPDATE WHERE 82'
 		'EXPLAIN VALUES 1':                      'EXPLAIN -1'
 		'CLOSE c':                               'CLOSE CURSOR 9'

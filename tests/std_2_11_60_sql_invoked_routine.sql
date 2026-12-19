@@ -139,13 +139,127 @@ CREATE FUNCTION f(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL DETERMINISTIC EXT
 CREATE FUNCTION public.f(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL;
 -- error 0A000: a function can only be in the VSQL schema
 
--- # An SQL routine body, a parameter mode and a parameter default aren't
--- # supported.
+-- # CONTAINS SQL, a parameter mode and a parameter default aren't supported.
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER LANGUAGE SQL CONTAINS SQL RETURN x;
--- error 42601: syntax error: unexpected RETURN at line 1, column 72 near "SQL CONTAINS SQL RETURN x"
+-- error 0A000: CONTAINS SQL is not supported for a function with an SQL body, only NO SQL
 
 CREATE FUNCTION f(IN x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL;
 -- error 42601: syntax error: unexpected IN at line 1, column 19 near "FUNCTION f(IN x"
 
 CREATE FUNCTION f(x INTEGER DEFAULT 1) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL;
 -- error 42601: syntax error: unexpected DEFAULT at line 1, column 29 near "(x INTEGER DEFAULT 1", expecting "," or ")"
+-- # CREATE FUNCTION defines an SQL function, which can be called, and DROP
+-- # FUNCTION drops it.
+
+CREATE FUNCTION add_one(x INTEGER) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN x + 1;
+VALUES add_one(1);
+VALUES add_one(1 + 1);
+DROP FUNCTION add_one;
+VALUES add_one(1);
+-- msg: CREATE FUNCTION 1
+-- COL1: 2
+-- COL1: 3
+-- msg: DROP FUNCTION 1
+-- error 42883: function does not exist: ADD_ONE(INTEGER)
+
+-- # Two functions can have parameters, and a parameter is used once even if
+-- # the body uses it more than once.
+
+CREATE FUNCTION add_all(a INTEGER, b INTEGER) RETURNS INTEGER
+  LANGUAGE SQL NO SQL RETURN a + b * a;
+VALUES add_all(2, 3);
+-- msg: CREATE FUNCTION 1
+-- COL1: 8
+
+-- # A function is a schema object: it is in the dump, in the ROUTINES view, and
+-- # a DROP SCHEMA drops it.
+
+CREATE SCHEMA s;
+CREATE FUNCTION s.twice(n INTEGER) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN n * 2;
+SELECT routine_schema, routine_name, routine_type, routine_body, data_type
+FROM information_schema.routines WHERE routine_schema = 'S';
+SELECT COUNT(*) FROM information_schema.parameters WHERE specific_schema = 'S';
+DROP SCHEMA s RESTRICT;
+DROP SCHEMA s CASCADE;
+SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = 'S';
+-- msg: CREATE SCHEMA 1
+-- msg: CREATE FUNCTION 1
+-- ROUTINE_SCHEMA: S ROUTINE_NAME: TWICE ROUTINE_TYPE: FUNCTION ROUTINE_BODY: SQL DATA_TYPE: INTEGER
+-- COL1: 1
+-- error 2BP01: dependent objects still exist on S
+-- msg: DROP SCHEMA 1
+-- COL1: 0
+
+-- # The dump has the SQL functions before the tables that use them.
+
+CREATE FUNCTION f(x INTEGER) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN x + 1;
+CREATE TABLE t (x INTEGER, y INTEGER, CHECK (f(x) > 0));
+INSERT INTO t (x) VALUES (1);
+/* out */
+/* in */
+SELECT * FROM t;
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- #out CREATE FUNCTION "PUBLIC"."F"("X" INTEGER) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN X + 1;
+-- #out CREATE TABLE "PUBLIC"."T" (
+-- #out   "X" INTEGER,
+-- #out   "Y" INTEGER,
+-- #out   CHECK (F(X) > 0)
+-- #out );
+-- #out INSERT INTO "PUBLIC"."T" ("X", "Y") VALUES (1, NULL);
+-- X: 1 Y: NULL
+
+-- # A view that uses a function depends on it: DROP FUNCTION RESTRICT fails,
+-- # and CASCADE drops the view.
+
+CREATE FUNCTION g(x INTEGER) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN x * 10;
+CREATE VIEW v AS SELECT g(x) AS y FROM (VALUES 1) AS t (x);
+SELECT * FROM v;
+DROP FUNCTION g;
+DROP FUNCTION g CASCADE;
+SELECT * FROM v;
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE VIEW 1
+-- Y: 10
+-- error 2BP01: dependent objects still exist on FUNCTION ":memory:".PUBLIC.G is used by PUBLIC.V
+-- msg: DROP FUNCTION 1
+-- error 42P01: no such table: ":memory:".PUBLIC.V
+
+-- # A ROLLBACK removes a function that the transaction created.
+
+START TRANSACTION;
+CREATE FUNCTION h(x INTEGER) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN x;
+ROLLBACK;
+SELECT COUNT(*) FROM information_schema.routines WHERE routine_name = 'H';
+-- msg: START TRANSACTION
+-- msg: CREATE FUNCTION 1
+-- msg: ROLLBACK
+-- COL1: 0
+
+-- # Errors of CREATE FUNCTION, DROP FUNCTION and the invocation.
+
+CREATE FUNCTION f(x INTEGER) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN x;
+CREATE FUNCTION f(x INTEGER) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN x;
+CREATE FUNCTION f(x VARCHAR(5)) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN 1;
+CREATE FUNCTION g(x INTEGER) RETURNS VARCHAR(5) LANGUAGE SQL NO SQL RETURN x;
+CREATE FUNCTION h(x INTEGER) RETURNS INTEGER LANGUAGE SQL RETURN x;
+CREATE FUNCTION i(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL RETURN x;
+CREATE FUNCTION j(x INTEGER) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN y;
+CREATE FUNCTION k(x INTEGER, x INTEGER) RETURNS INTEGER LANGUAGE SQL NO SQL RETURN x;
+VALUES f('a');
+VALUES f(1, 2);
+DROP FUNCTION f(VARCHAR(5));
+DROP FUNCTION missing;
+-- msg: CREATE FUNCTION 1
+-- error 42723: duplicate function: ":memory:".PUBLIC.F
+-- error 42723: duplicate function: ":memory:".PUBLIC.F
+-- error 42846: cannot coerce INTEGER to CHARACTER VARYING(5)
+-- error 0A000: CONTAINS SQL is not supported for a function with an SQL body, only NO SQL
+-- error 42601: syntax error: a function with an SQL body must be LANGUAGE SQL
+-- error 42703: no such column: ":memory:".PUBLIC.Y
+-- error 42601: syntax error: CREATE FUNCTION has more than one parameter named X
+-- error 42846: cannot coerce CHARACTER(1) to INTEGER
+-- error 42883: function does not exist: F(INTEGER, INTEGER)
+-- error 42704: no such function: ":memory:".PUBLIC.F
+-- error 42704: no such function: ":memory:".PUBLIC.MISSING

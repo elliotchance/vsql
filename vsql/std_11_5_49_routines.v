@@ -52,7 +52,13 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 		fn [c] (mut t VirtualTable) ! {
 			for routine in t.conn.vsql_routines() {
 				t.next_values(routines_view_row(c.catalog_name, routine.specific_name, vsql_schema_name,
-					routine.func, routine.external))
+					routine.func.name, routine.func.return_type, routine.func.is_deterministic,
+					routine.func.called_on_null_input, routine.external, none))
+			}
+			for routine in t.conn.catalog().storage.sql_routines()! {
+				t.next_values(routines_view_row(c.catalog_name, routine.specific_name(),
+					routine.name.schema_name, routine.name.entity_name, routine.return_type, false,
+					true, none, routine))
 			}
 			t.done()
 		})!
@@ -151,20 +157,31 @@ fn routines_columns() string {
 }
 
 // routines_view_row returns a row of the ROUTINES view (or VSQL.FUNCTIONS) for
-// a function. Its routine schema is empty for a function that is not in a
+// a routine. Its routine schema is empty for a function that is not in a
 // schema, such as UPPER. external is the CREATE FUNCTION of a function that
-// create_function registered.
-fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f Func, routine_external ?ExternalFunction) []Value {
+// create_function registered, and routine_sql is a routine that CREATE
+// FUNCTION defined in SQL.
+fn routines_view_row(catalog_name string, specific_name string, routine_schema string, routine_name string, return_type Type, is_deterministic bool, called_on_null_input bool, routine_external ?ExternalFunction, routine_sql ?SqlRoutine) []Value {
 	// The CREATE FUNCTION of a function that create_function registered gives
 	// PARAMETER STYLE SQL (the implicit style), RETURNS NULL ON NULL INPUT or
 	// not, and the EXTERNAL NAME.
-	mut external_name := f.name
+	mut external_name := routine_name
 	mut parameter_style := 'GENERAL'
-	mut called_on_null_input := f.called_on_null_input
+	mut null_call := called_on_null_input
 	if external := routine_external {
 		external_name = external.external_name
 		parameter_style = 'SQL'
-		called_on_null_input = external.called_on_null_input
+		null_call = external.called_on_null_input
+	}
+	mut routine_body := 'EXTERNAL'
+	mut routine_definition := new_null_value(.is_varchar)
+	mut external_language := 'C'
+	if sql := routine_sql {
+		external_name = ''
+		parameter_style = ''
+		routine_body = 'SQL'
+		routine_definition = new_varchar_value(sql.definition_sql())
+		external_language = 'SQL'
 	}
 	null_varchar := new_null_value(.is_varchar)
 	null_integer := new_null_value(.is_integer)
@@ -174,7 +191,7 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		new_varchar_value(specific_name), // SPECIFIC_NAME
 		if routine_schema == '' { null_varchar } else { new_varchar_value(catalog_name) }, // ROUTINE_CATALOG
 		if routine_schema == '' { null_varchar } else { new_varchar_value(routine_schema) }, // ROUTINE_SCHEMA
-		new_varchar_value(f.name), // ROUTINE_NAME
+		new_varchar_value(routine_name), // ROUTINE_NAME
 		new_varchar_value('FUNCTION'), // ROUTINE_TYPE
 		null_varchar, // MODULE_CATALOG
 		null_varchar, // MODULE_SCHEMA
@@ -183,7 +200,7 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		null_varchar, // UDT_SCHEMA
 		null_varchar, // UDT_NAME
 	]
-	row << routine_data_type(catalog_name, f.return_type)
+	row << routine_data_type(catalog_name, return_type)
 	row << [
 		null_varchar, // TYPE_UDT_CATALOG
 		null_varchar, // TYPE_UDT_SCHEMA
@@ -193,14 +210,14 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		null_varchar, // SCOPE_NAME
 		null_integer, // MAXIMUM_CARDINALITY
 		new_varchar_value('0'), // DTD_IDENTIFIER
-		new_varchar_value('EXTERNAL'), // ROUTINE_BODY
-		null_varchar, // ROUTINE_DEFINITION
-		new_varchar_value(external_name), // EXTERNAL_NAME
-		new_varchar_value('C'), // EXTERNAL_LANGUAGE
-		new_varchar_value(parameter_style), // PARAMETER_STYLE
-		yes_or_no(f.is_deterministic), // IS_DETERMINISTIC
+		new_varchar_value(routine_body), // ROUTINE_BODY
+		routine_definition, // ROUTINE_DEFINITION
+		if external_name == '' { null_varchar } else { new_varchar_value(external_name) }, // EXTERNAL_NAME
+		new_varchar_value(external_language), // EXTERNAL_LANGUAGE
+		if parameter_style == '' { null_varchar } else { new_varchar_value(parameter_style) }, // PARAMETER_STYLE
+		yes_or_no(is_deterministic), // IS_DETERMINISTIC
 		new_varchar_value('NO SQL'), // SQL_DATA_ACCESS
-		yes_or_no(!called_on_null_input), // IS_NULL_CALL
+		yes_or_no(!null_call), // IS_NULL_CALL
 		null_varchar, // SQL_PATH
 		yes_or_no(true), // SCHEMA_LEVEL_ROUTINE
 		new_integer_value(0), // MAX_DYNAMIC_RESULT_SETS
@@ -299,7 +316,15 @@ fn (mut catalog CatalogConnection) register_parameters_view() ! {
 	catalog.add_information_schema_table('CREATE TABLE PARAMETERS (\n${parameters_columns()}\n)',
 		fn [c] (mut t VirtualTable) ! {
 			for routine in t.conn.vsql_routines() {
-				for row in parameters_view_rows(c.catalog_name, routine.specific_name, routine.func) {
+				for row in parameters_view_rows(c.catalog_name, routine.specific_name, vsql_schema_name,
+					routine.func.arg_types, routine.func.arg_names, routine.func.is_variadic) {
+					t.next_values(row)
+				}
+			}
+			for routine in t.conn.catalog().storage.sql_routines()! {
+				for row in parameters_view_rows(c.catalog_name, routine.specific_name(),
+					routine.name.schema_name, routine.parameters.map(it.typ), routine.parameters.map(it.name),
+					false) {
 					t.next_values(row)
 				}
 			}
@@ -354,23 +379,24 @@ fn parameters_columns() string {
 }
 
 // parameters_view_rows returns the rows of the PARAMETERS view (or
-// VSQL.FUNCTION_PARAMETERS) for the parameters of a function.
-fn parameters_view_rows(catalog_name string, specific_name string, f Func) [][]Value {
+// VSQL.FUNCTION_PARAMETERS) for the parameters of a function. routine_schema
+// is the schema of the routine.
+fn parameters_view_rows(catalog_name string, specific_name string, routine_schema string, arg_types []Type, arg_names []string, is_variadic bool) [][]Value {
 	null_varchar := new_null_value(.is_varchar)
 	mut rows := [][]Value{}
-	parameters := f.arg_types.len + if f.is_variadic { 1 } else { 0 }
+	parameters := arg_types.len + if is_variadic { 1 } else { 0 }
 	for i in 0 .. parameters {
-		is_variadic := i == f.arg_types.len
-		name := if is_variadic {
+		is_variadic_parameter := i == arg_types.len
+		name := if is_variadic_parameter {
 			variadic_parameter_name
-		} else if i < f.arg_names.len && f.arg_names[i] != '' {
-			f.arg_names[i]
+		} else if i < arg_names.len && arg_names[i] != '' {
+			arg_names[i]
 		} else {
 			''
 		}
 		mut row := [
 			new_varchar_value(catalog_name), // SPECIFIC_CATALOG
-			new_varchar_value(vsql_schema_name), // SPECIFIC_SCHEMA
+			new_varchar_value(routine_schema), // SPECIFIC_SCHEMA
 			new_varchar_value(specific_name), // SPECIFIC_NAME
 			new_integer_value(i + 1), // ORDINAL_POSITION
 			new_varchar_value('IN'), // PARAMETER_MODE
@@ -384,10 +410,10 @@ fn parameters_view_rows(catalog_name string, specific_name string, f Func) [][]V
 			null_varchar, // TO_SQL_SPECIFIC_SCHEMA
 			null_varchar, // TO_SQL_SPECIFIC_NAME
 		]
-		row << if is_variadic {
+		row << if is_variadic_parameter {
 			variadic_data_type(catalog_name)
 		} else {
-			routine_data_type(catalog_name, f.arg_types[i])
+			routine_data_type(catalog_name, arg_types[i])
 		}
 		row << [
 			null_varchar, // UDT_CATALOG

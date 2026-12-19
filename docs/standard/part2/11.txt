@@ -2304,7 +2304,7 @@
 11.59/GR/9               n/a          - - user-defined types (S023)
 11.59/CR/1               n/a          - - user-defined types (S023)
 # 11.60, <SQL-invoked routine>
-11.60                    n/a          - - SQL-invoked routines (T321)
+11.60                    partial      vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine.sql only an SQL function with a RETURN expression; no procedures, CALL or compound statements (T321-02, T321-04, T321-05)
 11.60/SR/1               n/a          - - SQL-invoked routines (T321)
 11.60/SR/2               n/a          - - SQL-invoked routines (T321)
 11.60/SR/3               n/a          - - SQL-invoked routines (T321)
@@ -2810,7 +2810,7 @@
 11.61/GR/4               n/a          - - SQL-invoked routines (T321)
 11.61/CR/1               n/a          - - SQL-invoked routines (T321)
 # 11.62, <drop routine statement>
-11.62                    n/a          - - SQL-invoked routines (T321)
+11.62                    partial      vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_60_sql_invoked_routine.sql only DROP FUNCTION; no procedures
 11.62/SR/1               n/a          - - SQL-invoked routines (T321)
 11.62/SR/2               n/a          - - SQL-invoked routines (T321)
 11.62/SR/3               n/a          - - SQL-invoked routines (T321)

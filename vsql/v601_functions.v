@@ -120,8 +120,8 @@ fn (conn &Connection) vsql_functions() []VsqlFunction {
 fn functions_view_row(catalog_name string, function VsqlFunction, external ?ExternalFunction) []Value {
 	f := function.func
 	routine_schema := if function.has_func && f.is_vsql_routine() { vsql_schema_name } else { '' }
-	mut row := routines_view_row(catalog_name, function.specific_name, routine_schema, f,
-		external)
+	mut row := routines_view_row(catalog_name, function.specific_name, routine_schema, f.name,
+		f.return_type, f.is_deterministic, f.called_on_null_input, external, none)
 	if f.is_agg {
 		// An aggregate function is DETERMINISTIC: the same values always have
 		// the same result. Func.is_deterministic is only for the other
@@ -181,7 +181,8 @@ fn register_functions_views(mut catalog CatalogConnection) ! {
 	register_vsql_view(mut catalog, 'CREATE TABLE FUNCTION_PARAMETERS (\n${parameters_columns()}\n)',
 		vsql_function_parameters_view, fn [catalog_name] (mut t VirtualTable) ! {
 			for function in t.conn.vsql_functions() {
-				for row in parameters_view_rows(catalog_name, function.specific_name, function.func) {
+				for row in parameters_view_rows(catalog_name, function.specific_name, vsql_schema_name,
+					function.func.arg_types, function.func.arg_names, function.func.is_variadic) {
 					t.next_values(row)
 				}
 			}

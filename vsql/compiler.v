@@ -61,6 +61,9 @@ mut:
 	// Without a ParamBox, the compiled expression has the value of the
 	// parameter (see compiled_can_be_kept).
 	parameters int
+	// routine_parameters are the parameters of the SQL routine body that it
+	// compiles, by name (see RoutineInvocation.compile_sql_routine).
+	routine_parameters map[string]BoundExpr
 	// aggregation_query is set while it compiles a VALUES, which is not a query
 	// specification, see values_aggregation_query.
 	aggregation_query ?int

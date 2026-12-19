@@ -39,7 +39,7 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 		return sqlstate_42p01('view', name.str()) // view does not exist
 	}
 
-	dependents := conn.dependent_views(catalog, [name.storage_id()], [])!
+	dependents := conn.dependent_views(catalog, [name.storage_id()], [], [])!
 	if dependents.len > 0 && stmt.behavior == 'RESTRICT' {
 		return sqlstate_2bp01(name.str())
 	}
@@ -64,7 +64,7 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 // Descriptors), so a DROP of the used view also drops it. A DROP of a table or
 // of a column of a table does the same, because it revokes the privileges that
 // the view needs (ISO/IEC 9075-2:2023, 12.7, <revoke statement>).
-fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string) ![]View {
+fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string, routines []string) ![]View {
 	views := catalog.sorted_views()!
 	mut usages := map[string]ViewUsage{}
 	for view in views {
@@ -82,7 +82,8 @@ fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []st
 			id := view.name.storage_id()
 			usage := usages[id] or { continue }
 			if id !in used && (usage.tables.any(it.storage_id() in used)
-				|| usage.columns.any(it.storage_id() in columns)) {
+				|| usage.columns.any(it.storage_id() in columns)
+				|| usage.routines.any(it in routines)) {
 				used << id
 				dependents << view
 				found = true

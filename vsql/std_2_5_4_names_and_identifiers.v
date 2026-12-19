@@ -399,6 +399,14 @@ fn new_token_numbers() map[string]int {
 }
 
 fn (e Identifier) compile(mut c Compiler) !BoundExpr {
+	// A parameter of the SQL routine body that is compiled now (see
+	// Compiler.routine_parameters). It is a name without a qualifier or a
+	// period.
+	if e.entity_name == '' && e.schema_name == '' && e.custom_id == ''
+		&& e.sub_entity_name in c.routine_parameters {
+		return c.routine_parameters[e.sub_entity_name]
+	}
+
 	// A name in an ORDER BY is the column of the result with that name, if
 	// there is one. This is also true if a table has a column with that name.
 	// The select list already permits that column, so the rules for a column in

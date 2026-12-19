@@ -138,8 +138,10 @@ struct DumpSchema {
 	// collations are by name. They come before the tables, which can use
 	// them.
 	collations []CollationObject
-	sequences  []Sequence
-	tables     []Table
+	// routines come before the tables, which can use them.
+	routines  []SqlRoutine
+	sequences []Sequence
+	tables    []Table
 	// indexes are the indexes of the tables, by table name and then index name.
 	// They do not include the index of a UNIQUE constraint or of a DEFERRABLE
 	// PRIMARY KEY, because the CREATE TABLE makes it (see
@@ -214,6 +216,7 @@ fn (s DumpSchema) matches(pattern DumpPattern) bool {
 // names is the name of each object.
 fn (s DumpSchema) names() []string {
 	mut names := s.collations.map(it.name.entity_name)
+	names << s.routines.map(it.name.entity_name)
 	names << s.sequences.map(it.name.entity_name)
 	for table in s.tables {
 		names << table.name.entity_name
@@ -269,6 +272,10 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		collations.sort_with_compare(fn (a &CollationObject, b &CollationObject) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
+		mut routines := catalog.storage.sql_routines()!.filter(it.name.schema_name == schema.name)
+		routines.sort_with_compare(fn (a &SqlRoutine, b &SqlRoutine) int {
+			return a.name.entity_name.compare(b.name.entity_name)
+		})
 		mut sequences := catalog.sequences(schema.name)!
 		sequences.sort_with_compare(fn (a &Sequence, b &Sequence) int {
 			return a.name.entity_name.compare(b.name.entity_name)
@@ -292,7 +299,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		views.sort_with_compare(fn (a &View, b &View) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
-		objects << DumpSchema{schema, collations, sequences, tables, indexes, views}
+		objects << DumpSchema{schema, collations, routines, sequences, tables, indexes, views}
 	}
 
 	for pattern in options.include {
@@ -356,6 +363,15 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		for collation in object.collations.filter(selection.selected(schema.name, it.name.entity_name)) {
 			if !options.data_only {
 				write_line(mut w, '${collation.bytes().bytestr()};\n')!
+			}
+		}
+
+		for routine in object.routines.filter(selection.selected(schema.name, it.name.entity_name)) {
+			if !options.data_only {
+				write_line(mut w, '${SqlRoutine{
+					...routine
+					name: options.output_name(routine.name)
+				}.definition_sql()};\n')!
 			}
 		}
 

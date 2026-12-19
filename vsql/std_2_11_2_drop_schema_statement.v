@@ -69,8 +69,11 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	character_sets := catalog.storage.character_sets()!.filter(it.name.schema_name == schema_name)
 
+	routines := catalog.storage.sql_routines()!.filter(it.name.schema_name == schema_name)
+
 	if stmt.behavior == 'RESTRICT' && (table_names.len > 0 || sequences.len > 0
-		|| views.len > 0 || collations.len > 0 || character_sets.len > 0) {
+		|| views.len > 0 || collations.len > 0 || character_sets.len > 0
+		|| routines.len > 0) {
 		return sqlstate_2bp01(schema_name)
 	}
 
@@ -87,7 +90,7 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a and 2.b
 	mut used := table_names.clone()
 	used << views.map(it.name.storage_id())
-	for dependent in conn.dependent_views(catalog, used, [])! {
+	for dependent in conn.dependent_views(catalog, used, [], routines.map(it.name.storage_id()))! {
 		catalog.storage.delete_view(dependent)!
 	}
 
@@ -117,6 +120,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 7, 7.a and 7.b
 	for character_set in character_sets {
 		conn.drop_character_set(mut catalog, character_set)!
+	}
+
+	for routine in routines {
+		catalog.storage.delete_sql_routine(routine)!
 	}
 
 	catalog.storage.delete_schema(schema_name, catalog.storage.schemas[schema_name].tid)!

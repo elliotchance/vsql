@@ -1,25 +1,30 @@
+.. vernacular: checked
+
 Swift
 =====
 
 `vsql-swift <https://github.com/elliotchance/vsql-swift>`_ is a Swift package
-(the ``VSQL`` library). It's built on libvsql (see :doc:`language-c`), which is
-compiled into the package, so there's nothing else to install.
+(the ``VSQL`` library). It uses libvsql (see :doc:`language-c`), which is
+compiled into the package. Thus, you do not install other software.
 
-``Connection(path:)`` creates the database file if it doesn't exist, and
-``Connection()`` is a database that only exists in memory for the life of the
-connection. Each ``?`` is an argument, a row is a collection of values that can
-be read by position or name, and a row can be decoded as any ``Decodable``. The
-repository's README describes queries, transactions and the Swift type of each
-SQL type.
+``Connection(path:)`` creates the database file if it does not exist.
+``Connection()`` gives a database that exists only in memory while the
+connection is open. Each ``?`` is an argument. A row is a collection of values,
+which you can get by position or by name. You can also decode a row as a
+``Decodable``. The README of the repository describes queries, transactions and
+the Swift type of each SQL type.
 
 .. contents::
 
 Requirements
 ------------
 
-Swift 6.0 or later, on macOS 13 or later (ARM64 and x86-64), Linux (ARM64 and
-x86-64) or Windows (x86-64). iOS and the other Apple platforms aren't supported
-yet. The first build compiles libvsql, which takes about 15 seconds.
+- Swift 6.0 or later.
+- macOS 13 or later (ARM64 and x86-64), iOS 16 or later, Linux (ARM64 and
+  x86-64) or Windows (x86-64). The package does not support tvOS, watchOS or
+  visionOS at this time.
+
+The first build compiles libvsql, which takes approximately 15 seconds.
 
 Example
 -------

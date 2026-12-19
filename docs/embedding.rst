@@ -1,24 +1,50 @@
+.. vernacular: checked
+
 Embedding
 =========
 
-vsql can be embedded in a program, so there's no server to run. C and C++
-programs use libvsql, the SQL/CLI library, and the libraries for the other
-languages (except V) are built on it:
+You can embed vsql in a program, so there is no server to run. C and C++
+programs use libvsql, the SQL/CLI library. The libraries for the other
+languages (but not V) use libvsql:
 
-- :doc:`C/C++ <language-c>`: the SQL/CLI routines.
-- :doc:`Go <language-go>`: a ``database/sql`` driver.
-- :doc:`Java <language-java>`: a JDBC driver.
-- :doc:`Node.js <language-node>`: a synchronous driver like better-sqlite3.
-- :doc:`Python <language-python>`: a DB-API 2.0 (PEP 249) driver.
-- :doc:`Rust <language-rust>`: a crate with an API like rusqlite.
-- :doc:`Swift <language-swift>`: a package that can decode rows as ``Decodable``.
-- :doc:`V <language-v>`: the ``vsql`` module (with V's ORM).
-- :doc:`Zig <language-zig>`: libvsql's SQL/CLI routines, from its C header.
+.. list-table::
+  :header-rows: 1
+
+  * - Language
+    - What it is
+
+  * - :doc:`C/C++ <language-c>`
+    - The SQL/CLI routines
+
+  * - :doc:`Go <language-go>`
+    - A ``database/sql`` driver
+
+  * - :doc:`Java <language-java>`
+    - A JDBC driver
+
+  * - :doc:`Node.js <language-node>`
+    - A synchronous driver, like better-sqlite3
+
+  * - :doc:`Python <language-python>`
+    - A DB-API 2.0 (PEP 249) driver
+
+  * - :doc:`Rust <language-rust>`
+    - A crate with an API like rusqlite
+
+  * - :doc:`Swift <language-swift>`
+    - A package that can decode rows as ``Decodable``
+
+  * - :doc:`V <language-v>`
+    - The ``vsql`` module (with the ORM of V)
+
+  * - :doc:`Zig <language-zig>`
+    - The SQL/CLI routines of libvsql, from its C header
 
 From V, you can also add your own SQL functions (see
-:ref:`language-v:Custom Functions`) and tables backed by your own code (see
-:ref:`language-v:Virtual Tables`). From C, SQL can also be written in :doc:`SQL-client modules <sql-client-modules>` or embedded
-in the C source (see :doc:`embedded-sql-c`).
+:ref:`language-v:Custom Functions`) and tables that your own code gives (see
+:ref:`language-v:Virtual Tables`). From C, you can also write SQL in
+:doc:`SQL-client modules <sql-client-modules>`, or embed it in the C source
+(see :doc:`embedded-sql-c`).
 
 .. toctree::
    :maxdepth: 1

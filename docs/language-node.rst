@@ -1,27 +1,36 @@
+.. vernacular: checked
+
 Node.js
 =======
 
 `vsql-node <https://github.com/elliotchance/vsql-node>`_ is a Node.js driver.
-It's built on libvsql (see :doc:`language-c`), which is compiled into the
-package, so there's nothing else to install.
+It uses libvsql (see :doc:`language-c`), which is compiled into the package.
+Thus, you do not install other software.
 
-The API is synchronous, like ``node:sqlite`` and better-sqlite3: each call runs
-vsql on the calling thread, and returns when it's finished. The database is the
-path of the file (it's created if it doesn't exist), or ``:memory:`` for a
-database that only exists for the life of the connection. Each row is an object
-keyed by the column names, which vsql uppercases unless they're quoted. The
-repository's README describes the whole API and the JavaScript type of each SQL
-type.
+The API is synchronous, like ``node:sqlite`` and better-sqlite3. Each call runs
+vsql on the thread that calls it, and returns when vsql is done. The database is
+the path of the file, or ``:memory:``. If the file does not exist, the driver
+creates it. A ``:memory:`` database exists only while the connection is open.
+
+Each row is an object, with a key for each column name. vsql changes a column
+name to uppercase, unless the name is quoted. The README of the repository
+describes all of the API and the JavaScript type of each SQL type.
 
 .. contents::
 
 Requirements
 ------------
 
-Node 22 or later. The addon is prebuilt for macOS (ARM64 and x86-64), Linux
-(ARM64 and x86-64, with glibc 2.29 or later) and Windows (x86-64), so npm
-doesn't need to compile anything. Otherwise (such as with musl, on Alpine),
-it's compiled when it's installed, which needs Python and a C compiler.
+Node 22 or later. The addon is prebuilt for these platforms, so npm does not
+compile it:
+
+- macOS (ARM64 and x86-64)
+- Linux with glibc 2.31 or later (ARM64 and x86-64)
+- Linux with musl, such as Alpine (ARM64 and x86-64)
+- Windows (ARM64 and x86-64)
+
+On other platforms, npm compiles the addon when it installs it. This needs
+Python and a C compiler.
 
 Example
 -------

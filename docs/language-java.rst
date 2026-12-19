@@ -1,25 +1,30 @@
+.. vernacular: checked
+
 Java
 ====
 
-`vsql-java <https://github.com/elliotchance/vsql-java>`_ is a JDBC driver. It's
-built on libvsql (see :doc:`language-c`), which is in the jar for Linux, macOS
-(ARM64 and x86-64) and Windows (x86-64), so there's nothing else to install.
+`vsql-java <https://github.com/elliotchance/vsql-java>`_ is a JDBC driver. It
+uses libvsql (see :doc:`language-c`). The jar has libvsql for Linux, macOS
+(ARM64 and x86-64) and Windows (x86-64). Thus, you do not install other
+software.
 
-The URL is ``jdbc:vsql:`` and the path of the database file (it's created if it
-doesn't exist), or ``jdbc:vsql::memory:`` for a database that only exists for
-the life of the connection. The repository's README describes transactions and
-the Java type of each SQL type.
+The URL is ``jdbc:vsql:`` followed by the path of the database file, or
+``jdbc:vsql::memory:``. If the file does not exist, the driver creates it. A
+``:memory:`` database exists only while the connection is open. The README of
+the repository describes transactions and the Java type of each SQL type.
 
 .. contents::
 
 Requirements
 ------------
 
-Java 22 or later. libvsql is called with the
-`Foreign Function and Memory API <https://openjdk.org/jeps/454>`_, which needs
-native access to be enabled (``--enable-native-access=ALL-UNNAMED``), otherwise
-the JVM prints a warning. It works on Linux with glibc 2.17 or later, macOS 11
-or later, and Windows 10 or later.
+- Java 22 or later.
+- Linux with glibc 2.17 or later, macOS 11 or later, or Windows 10 or later.
+
+The driver calls libvsql with the
+`Foreign Function and Memory API <https://openjdk.org/jeps/454>`_. This API
+needs native access (``--enable-native-access=ALL-UNNAMED``). Without it, the
+JVM shows a warning.
 
 Example
 -------
@@ -31,16 +36,16 @@ The jar is on Maven Central. A Maven project adds it with:
    <dependency>
      <groupId>io.github.elliotchance</groupId>
      <artifactId>vsql</artifactId>
-     <version>1.2.8</version>
+     <version>1.4.6</version>
    </dependency>
 
-The jar doesn't have any dependencies, so this example doesn't need Maven or
-Gradle. Download the jar from Maven Central:
+The jar has no dependencies. Thus, this example does not need Maven or Gradle.
+Download the jar from Maven Central:
 
 .. code-block:: sh
 
    mkdir example && cd example
-   curl -LO https://repo1.maven.org/maven2/io/github/elliotchance/vsql/1.2.8/vsql-1.2.8.jar
+   curl -LO https://repo1.maven.org/maven2/io/github/elliotchance/vsql/1.4.6/vsql-1.4.6.jar
 
 Save this as ``Example.java``:
 
@@ -84,7 +89,7 @@ Then run it:
 
 .. code-block:: sh
 
-   java --enable-native-access=ALL-UNNAMED -cp vsql-1.2.8.jar Example.java
+   java --enable-native-access=ALL-UNNAMED -cp vsql-1.4.6.jar Example.java
 
 Which prints:
 

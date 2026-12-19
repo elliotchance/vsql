@@ -1,60 +1,54 @@
+.. vernacular: checked
+
 Numbers
 =======
 
 .. contents::
 
 There are two categories of numbers in vsql: **approximate** and **exact**. Each
-category has its own distinct SQL types, literals, functions and pros/cons.
+category has its own SQL types, literals and functions, and its own advantages
+and disadvantages.
 
 Arithmetic between the two categories (such as ``1.5 * 2e0``) gives an
-approximate number (see Arithmetic_). Comparisons (such as ``1.5 < 2e0``)
-between categories are also allowed.
+approximate number (see Arithmetic_). You can also compare numbers of the two
+categories (such as ``1.5 < 2e0``).
 
 Approximate Numbers
 -------------------
 
-Approximate (inexact) numbers are by definition approximations and are stored in
-a 32 or 64bit native floating-point type. While it's possible that these
-representations can give very close approximations for most numbers we use
-day-to-day the accuracy cannot be guaranteed in storage or string
-representation.
+An approximate (inexact) number is stored in a 32-bit or 64-bit floating-point
+type of the CPU. These values are very near to most of the numbers that we use
+each day. But the value that is stored, and the value that is shown, are not
+always exactly the same as the number.
 
 Advantages and Disadvantages of Approximate Numbers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-**Advantages** over exact numbers:
+.. list-table::
+  :header-rows: 1
 
-1. Generally, they are very space efficient (4 or 8 bytes) regardless of
-magnitude.
+  * - Advantages over exact numbers
+    - Disadvantages over exact numbers
 
-2. Can represent extremely large and extremely tiny values while maintaining a
-certain amount of significant figures.
+  * - They use little space (4 or 8 bytes), for a value of any size.
+    - Do not compare them for equality with exact values. For example,
+      ``0.1e0 + 0.2e0 = 0.3e0`` is ``FALSE``, because the sum is
+      ``0.30000000000000004``. But the sum is shown as ``0.3e0`` (see
+      `Literals and Formatting of Approximate Numbers`_).
 
-3. Operations (arithmetic, etc) are extremely fast because floating-point values
-are implemented directly in the CPU.
+  * - They can hold very large and very small values, with a fixed number of
+      significant digits.
+    - Many decimal numbers (such as ``0.1``) do not have an exact value, so
+      they and the results of operations on them can have rounding errors.
 
-**Disadvantages** over exact numbers:
-
-1. They are not reliable to compare equality to exact values. For example,
-``0.1 + 0.2 = 0.3`` is an operation that might return ``FALSE`` on some systems
-where the left hand side is computed as ``0.30000000000000004``. **This point
-cannot be stressed enough, especially since floating-point values are rendered
-with a maximum of 12 places after the decimal.** See formatting notes below.
-
-2. They are subject to rounding errors when values cannot be represented closely
-enough, or the result of operations between approximate numbers. For the same
-reason described in the previous point, but this can occur for individual
-numbers that are converted from base 10 (decimal).
-
-3. The string representation may truncate part of the value. For example,
-``0.1e0 + 0.2e0`` is shown as ``0.3e0`` which is very close but not exactly
-equal to the value.
+  * - Operations (such as arithmetic) are very fast, because the CPU does them.
+    - The value that is shown can be shorter than the value that is stored.
 
 Literals and Formatting of Approximate Numbers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Literals for approximate numbers will always be ``DOUBLE PRECISION`` and must be
-provided in scientific notation, in the form:
+A literal for an approximate number is always a ``DOUBLE PRECISION``, in
+scientific notation:
 
 .. code-block:: text
 
@@ -69,8 +63,7 @@ Examples:
    -- COL1: 12345.6e0
    -- COL1: 0.00007e0
 
-Since scientific notation isn't a very friendly format to use, you can append
-``e0`` to any number to have it represented as scientific notation:
+To write a number as an approximate number, add ``e0`` to it:
 
 .. code-block:: sql
 
@@ -79,22 +72,22 @@ Since scientific notation isn't a very friendly format to use, you can append
    -- COL1: -1.23456e0
    -- COL1: 0.000123e0
 
-When approximate numbers are displayed (formatted as strings) they are always
-represented as scientific notation **with a maximum of 12 places after the
-decimal.** This means that the displayed value may not be the fully
-approximated value. This is partially to combat encoding and rounding errors
-(such as ``0.30000000000000004``) but also to reduce the string length as 12
-places after the decimal is more than enough for general use.
+An approximate number is shown with **about 12 significant digits** (6 for a
+``REAL``). Thus, the value that is shown is not always the full value. This
+removes most rounding errors (such as ``0.30000000000000004``) from the value
+that is shown, and keeps it short.
 
-Approximate numbers that are whole numbers will have the ``.0`` trimmed for
-readability and if the number isn't large or small enough to have an exponent,
-``e0`` will be appended to ensure the formatted value is guaranteed to always be
-scientific notation:
+A whole number is shown without ``.0``. A very large or very small number is
+shown with an exponent (such as ``1.23456789e+08``). Other numbers are shown
+with ``e0`` at the end, so that the value is always in scientific notation:
 
 .. code-block:: sql
 
    VALUES 100.0e0;
    -- COL1: 100e0
+
+   VALUES 123456789e0;
+   -- COL1: 1.23456789e+08
 
 Approximate Types
 ^^^^^^^^^^^^^^^^^
@@ -117,7 +110,7 @@ Approximate Types
 Exact Numbers
 -------------
 
-Exact numbers retain all precision of a number. The ``DECIMAL`` and ``NUMERIC``
+Exact numbers keep all of the digits of a number. The ``DECIMAL`` and ``NUMERIC``
 types have a *precision* (the total number of digits) and a *scale* (the number
 of digits after the decimal point), written as ``NUMERIC(precision, scale)``.
 For example, ``NUMERIC(5, 2)`` can hold numbers from ``-999.99`` to
@@ -126,25 +119,24 @@ For example, ``NUMERIC(5, 2)`` can hold numbers from ``-999.99`` to
 Advantages and Disadvantages of Exact Numbers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-**Advantages** over approximate numbers:
+.. list-table::
+  :header-rows: 1
 
-1. The value is always guaranteed to have the precision and scale specified.
+  * - Advantages over approximate numbers
+    - Disadvantages over approximate numbers
 
-2. They can be any arbitrary size of precision desired.
+  * - The value always has the precision and scale of its type.
+    - They use more space, for each digit.
 
-3. Values can be bound to a maximum and minimum size (based on the precision).
-Literals and operations that would result in an overflow will raise an error,
-rather than implicitly truncating.
+  * - The precision can be any size (up to 1000 digits).
+    - Operations (such as arithmetic) are much slower, because the CPU does not
+      do them.
 
-**Disadvantages** over approximate numbers:
-
-1. Storage costs are higher, based on the number of digits.
-
-2. Operations (arithmetic, etc) are significantly slower than approximate
-numbers because the operations are not natively supported by the CPU.
-
-3. Can only represent numbers in the given precision, any extra precision will
-be truncated by operations.
+  * - The precision sets a maximum and a minimum value. A literal or an
+      operation that is outside of this range is an error. The value is not
+      truncated.
+    - They hold only the digits of the scale. An operation removes the digits
+      after them.
 
 Literals and Formatting of Exact Numbers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -156,40 +148,38 @@ The SQL type of an exact number depends on its form and size:
    [ + | - ] [ . ] digit...
    [ + | - ] digit... [ . [ digit... ] ]
 
-Any number that contains a ``.`` will be treated as a ``NUMERIC``, even in the
-case of whole numbers such as ``123.``. Otherwise, it's an ``INTEGER``, or a
-``BIGINT`` if it doesn't fit in an ``INTEGER``. So ``100`` and ``-1000000``
-are ``INTEGER``, and ``3000000000`` is a ``BIGINT``. If the integer does not fit
-into the range of ``BIGINT`` then it is treated as a ``NUMERIC`` with a scale of
-0. A literal is never a ``SMALLINT``, so that arithmetic on small literals, such
-as ``9000 * 8``, isn't out of range.
+A number that has a ``.`` is a ``NUMERIC``, also when it is a whole number,
+such as ``123.``. Otherwise, it is an ``INTEGER``, or a ``BIGINT`` if it does
+not fit in an ``INTEGER``. So ``100`` and ``-1000000`` are ``INTEGER``, and
+``3000000000`` is a ``BIGINT``. An integer that does not fit in a ``BIGINT`` is
+a ``NUMERIC`` with a scale of 0. A literal is never a ``SMALLINT``, so that
+arithmetic on small literals (such as ``9000 * 8``) is not out of range.
 
-The precision and scale of a ``NUMERIC`` literal are taken directly from the
-literal, so ``1.0`` (a ``NUMERIC(2, 1)``) and ``1.00`` (a ``NUMERIC(3, 2)``)
-are equal in value but have different types. ``TYPEOF`` shows the type of a
-literal: ``TYPEOF(1.0)`` is ``NUMERIC(2, 1)`` and ``TYPEOF(1.00)`` is
-``NUMERIC(3, 2)``.
+The precision and scale of a ``NUMERIC`` literal come from the literal. Thus,
+``1.0`` (a ``NUMERIC(2, 1)``) and ``1.00`` (a ``NUMERIC(3, 2)``) have the same
+value but different types. ``TYPEOF``
+shows the type of a literal: ``TYPEOF(1.0)`` is ``NUMERIC(2, 1)`` and
+``TYPEOF(1.00)`` is ``NUMERIC(3, 2)``.
 
 An integer can also be hexadecimal (``0x``), octal (``0o``) or binary (``0b``),
-in either case, such as ``0xFF``, ``0o17`` and ``0b1010``. It has the same type
-as the decimal integer with the same value, and can't have a ``.`` or an
-exponent.
+in upper or lower case, such as ``0xFF``, ``0o17`` and ``0b1010``. It has the
+same type as the decimal integer with the same value. It cannot have a ``.`` or
+an exponent.
 
-An underscore can be put between the digits of any number to make it easier to
-read, such as ``1_000_000``, ``3.141_592`` or ``0xFFFF_FFFF``. It can't be at
+You can put an underscore between the digits of a number to make it easier to
+read, such as ``1_000_000``, ``3.141_592`` or ``0xFFFF_FFFF``. It cannot be at
 the end, or next to another underscore.
 
-Formatting integers (representing as a string) are always shown as integers (of
-any size) and a ``NUMERIC`` will always be shown with the number of digits
-after the decimal point given by its scale, even if that requires padding more
-zeros.
+An integer is always shown as an integer (of any size). A ``NUMERIC`` always
+shows the number of digits after the decimal point that its scale gives, with
+more zeros at the end if necessary.
 
 Exact Types
 ^^^^^^^^^^^
 
-Exact numeric types will contain any value as long as it's within the permitted
-range. If a value or an expression that produced a value is beyond the possible
-range a ``SQLSTATE 22003 numeric value out of range`` is raised.
+An exact numeric type can hold any value in its range. A value (or the result
+of an expression) that is outside of the range is a ``22003`` (numeric value
+out of range) error.
 
 .. list-table::
   :header-rows: 1
@@ -222,28 +212,29 @@ DECIMAL vs NUMERIC
 ^^^^^^^^^^^^^^^^^^
 
 ``DECIMAL(p, s)`` and ``NUMERIC(p, s)`` are both exact numeric types with a
-precision (``p``) and scale (``s``). The precision can be up to 1000. If the
-scale is omitted it is 0. If the precision is also omitted it is 1000, so
-``NUMERIC`` can hold an integer of up to 1000 digits. The result of an
-arithmetic operation also can't have more than 1000 digits, otherwise it's a
-``22003`` (numeric value out of range) error.
+precision (``p``) and scale (``s``). The precision can be up to 1000. If there
+is no scale, it is 0. If there is also no precision, it is 1000, so ``NUMERIC``
+can hold an integer of up to 1000 digits. The result of an arithmetic operation
+also cannot have more than 1000 digits. If it has more, it is a ``22003``
+(numeric value out of range) error.
 
-The scale can also be up to 1000. The scale of a result is worked out from the
-scales of the operands (for example, a multiplication adds them together), and
-if that's more than 1000 the statement is a ``42601`` (syntax
-error) when it's prepared. Unlike the precision, the scale is never reduced to
-fit, because that would change the result:
+The scale can also be up to 1000. The scale of a result comes from the scales of
+the operands (for example, a multiplication adds them together). If that scale
+is more than 1000, the statement is a ``42601`` (syntax error) when it is
+prepared. Unlike the precision, vsql never makes the scale smaller to fit,
+because that would change the result:
 
 .. code-block:: sql
 
    VALUES CAST(0.5 AS NUMERIC(1000, 500)) * CAST(0.5 AS NUMERIC(1000, 501));
    -- error 42601: syntax error: NUMERIC scale 1001 is greater than the maximum of 1000
 
-A value always has exactly the scale of its type, so any digits beyond it are
-dropped (rounded towards zero) after each operation. In the SQL standard, the
-only difference is that a ``DECIMAL`` may have a larger precision than the one
-that's declared. vsql uses the declared precision for both, so ``DECIMAL`` and
-``NUMERIC`` give the same values, and only the name of the type is different:
+A value always has exactly the scale of its type. Thus, after each operation,
+the digits after the scale are removed (rounded towards zero). In the SQL
+standard, the only difference is that a ``DECIMAL`` can have a larger precision
+than its declared precision. vsql uses the declared precision for both. Thus,
+``DECIMAL`` and ``NUMERIC`` give the same values, and only the name of the type
+is different:
 
 .. code-block:: sql
 
@@ -253,11 +244,11 @@ that's declared. vsql uses the declared precision for both, so ``DECIMAL`` and
 Because:
 
 1. ``CAST(2.00 AS DECIMAL(3,2))`` is ``2.00``.
-2. Dividing by ``3`` (an ``INTEGER``) gives a ``DECIMAL(17, 16)`` (see below),
-   so ``0.666...`` becomes ``0.6666666666666666``.
-3. Multiplying by ``3`` gives ``1.9999999999999998``.
+2. The division by ``3`` (an ``INTEGER``) gives a ``DECIMAL(17, 16)`` (see
+   below), so ``0.666...`` becomes ``0.6666666666666666``.
+3. The multiplication by ``3`` gives ``1.9999999999999998``.
 
-Casting to a larger scale doesn't bring back the digits that were dropped:
+A cast to a larger scale does not bring back the digits that were removed:
 
 .. code-block:: sql
 
@@ -267,9 +258,9 @@ Casting to a larger scale doesn't bring back the digits that were dropped:
 Operations Between Exact Types
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Arithmetic can be performed on any two exact numbers, and they do not need to
-share the same precision or scale. The result is a ``DECIMAL`` if either operand
-is a ``DECIMAL``, otherwise it's a ``NUMERIC``. An integer is treated as a
+You can do arithmetic on any two exact numbers. They do not need to have the
+same precision or scale. The result is a ``DECIMAL`` if either operand
+is a ``DECIMAL``, otherwise it is a ``NUMERIC``. An integer is treated as a
 ``NUMERIC`` with a scale of 0 (``SMALLINT`` is ``NUMERIC(5)``, ``INTEGER`` is
 ``NUMERIC(10)`` and ``BIGINT`` is ``NUMERIC(19)``).
 
@@ -308,9 +299,11 @@ These are a ``DECIMAL(9, 3)``, a ``DECIMAL(12, 5)`` and a ``DECIMAL(21, 16)``.
 
 The precision and scale of a division are implementation-defined in the SQL
 standard. vsql keeps at least 16 digits after the decimal point (or the larger
-scale of the two operands, if that's more), so that dividing small numbers
-doesn't lose most of the result, like PostgreSQL, which keeps at least 16
-significant digits. The result is truncated, not rounded. The integer part has
+scale of the two operands, if that is more). Thus, a division of small numbers
+keeps most of the result. PostgreSQL is almost the same: it keeps at least 16
+significant digits.
+
+The result is truncated, not rounded. The integer part has
 room for the largest possible quotient, which is when the divisor is
 ``10^-s2``. Two integers are divided as integers, so ``7 / 2`` is ``3``, and
 ``TYPEOF(7 / 2)`` is ``INTEGER``.
@@ -339,19 +332,27 @@ it has a fixed number of significant digits rather than a fixed scale:
     - -6143 to 6144
 
 The exponent is of the first significant digit, so the largest ``DECFLOAT(16)``
-is about ``9.999999999999999E+384``. There's no ``DECFLOAT`` literal. Any number
-can be stored in a ``DECFLOAT`` column, and a character string can be cast to a
+is about ``9.999999999999999E+384``.
+
+There is no ``DECFLOAT`` literal. You can
+store any number in a ``DECFLOAT`` column, and cast a character string to a
 ``DECFLOAT`` (such as ``CAST('1.5E+20' AS DECFLOAT)``). A value with more
-significant digits than the type is rounded (half to even), and a value with an
-exponent outside of the range is an error (``22003``). Trailing zeros are kept,
-so ``1.50`` is shown as ``1.50``, but it's equal to ``1.5``. A very large or
+significant digits than the type is rounded (half to even). A value with an
+exponent outside of the range is an error (``22003``). The zeros at the end are
+kept, so ``1.50`` is shown as ``1.50``, but it is equal to ``1.5``. A very large or
 very small value is shown with an exponent, such as ``1.5E+20``.
 
 Arithmetic with a ``DECFLOAT`` and any other number is a ``DECFLOAT``, with the
-larger precision of the ``DECFLOAT`` operands. The result is exact and then
-rounded to the precision (half to even), and like IEEE 754, an addition keeps
-the smaller exponent of the two, a multiplication adds them, and an exact
-division has the difference of the two if it can:
+larger precision of the ``DECFLOAT`` operands. The result is exact, and then
+it is rounded to the precision (half to even). The exponent of the result is
+the same as in IEEE 754:
+
+- An addition keeps the smaller exponent of the two.
+- A multiplication adds the two exponents.
+- An exact division has the difference of the two exponents, if possible.
+
+.. code-block:: sql
+
 
 .. code-block:: sql
 
@@ -364,24 +365,25 @@ division has the difference of the two if it can:
    VALUES CAST(6 AS DECFLOAT) / 2;
    -- COL1: 3
 
-A ``DECFLOAT`` is compared by value with any other number, without losing any
-digits, so it can be used anywhere a number can (``ORDER BY``, ``GROUP BY``,
-``DISTINCT``, ``UNION`` and so on). Values that only differ by trailing zeros,
-such as ``1.5`` and ``1.50``, are equal. When the types are combined (such as
+vsql compares a ``DECFLOAT`` by value with any other number, and uses all of
+its digits. Thus, you can use it anywhere that you can use a number (such as
+``ORDER BY``, ``GROUP BY``, ``DISTINCT`` and ``UNION``). Values that are
+different only in their zeros at the end, such as ``1.5`` and ``1.50``, are
+equal. When the types are combined (such as
 in a ``CASE`` or a ``UNION``), the result is a ``DECFLOAT`` if any of them is.
 
 The numeric functions (see :doc:`functions`) of a ``DECFLOAT`` are a
 ``DECFLOAT``. ``ABS``, ``MOD``, ``FLOOR``, ``CEIL``, ``SQRT``, ``POWER`` with a
 whole number (or ``0.5``) exponent, ``ROUND``, ``TRUNC``, ``SIGN`` and
-``TRIM_SCALE`` are exact. The other functions (such as ``LN`` and ``SIN``) are calculated with a
-``DOUBLE PRECISION``, so the result only has about 16 significant digits, and
-an argument or result outside of the range of a ``DOUBLE PRECISION`` is a
+``TRIM_SCALE`` are exact. The other functions (such as ``LN`` and ``SIN``) use
+a ``DOUBLE PRECISION``, so the result has only about 16 significant digits. An
+argument or result outside of the range of a ``DOUBLE PRECISION`` is a
 ``22003`` error. ``SUM``, ``AVG``, ``STDDEV_POP``, ``STDDEV_SAMP``, ``VAR_POP``
 and ``VAR_SAMP`` of a ``DECFLOAT`` are a ``DECFLOAT`` with the same precision.
-They're calculated exactly, and only the result is rounded.
+They are calculated exactly, and only the result is rounded.
 
 A ``DECFLOAT`` can be cast to and from any number or character string. Cast to
-a character string, it has the same form as it's shown, such as ``1.5E+20``.
+a character string, it has the same form as it is shown, such as ``1.5E+20``.
 
 Casting
 -------
@@ -389,33 +391,31 @@ Casting
 Implicit Casting
 ^^^^^^^^^^^^^^^^
 
-Implicit casting is when the value can be safely converted from one type to
-another to satisfy an expression. Consider the example:
+An implicit cast changes a value to a different type when an expression needs
+it, and when the change is safe. For example:
 
 .. code-block:: sql
 
    VALUES 123 + 3000000000;
    -- COL1: 3000000123
 
-This operation seems very straightforward, but the parser will read this as
-``INTEGER + BIGINT`` due to the size of the literals. However, arithmetic
-operations must take in and produce the same type. Rather than forcing the user
-to explicitly cast one type to another we can always safely convert an
-``INTEGER`` to a ``BIGINT`` (this is called a supertype in SQL terms). The
-implicit cast results in an actual expression of ``BIGINT + BIGINT`` that also
-produces a ``BIGINT``.
+This operation looks simple, but the parser reads it as ``INTEGER + BIGINT``
+because of the size of the literals. But an arithmetic operation must have the
+same type for its operands and its result. You do not have to cast one type to
+the other, because an ``INTEGER`` can always change to a ``BIGINT`` safely (the
+SQL term is a supertype). The implicit cast makes the expression
+``BIGINT + BIGINT``, which gives a ``BIGINT``.
 
-It's important to know that the actual result is not taken into consideration,
-so it's still possible to overflow:
+The type does not come from the value of the result, so the result can still be
+out of range:
 
 .. code-block:: sql
 
    VALUES 2147483647 + 1;
    -- error 22003: numeric value out of range
 
-Because ``INTEGER + INTEGER`` results in an ``INTEGER``. If you think it will
-be possible for the value to overflow you should explicitly cast any of the
-values to a larger type:
+This is because ``INTEGER + INTEGER`` gives an ``INTEGER``. If the value can
+be out of range, cast one of the values to a larger type:
 
 .. code-block:: sql
 
@@ -431,17 +431,15 @@ Implicit casting goes to the supertype in the same category:
 An exact and an approximate number are both cast to ``DOUBLE PRECISION`` (see
 Arithmetic_).
 
-The conversions between all types, such as when a value is stored in a column
-or the values of a ``UNION`` are combined, are explained in
-:doc:`type-conversion`.
+:doc:`type-conversion` explains the conversions between all types, such as
+when a column stores a value, or when a ``UNION`` combines values.
 
 Explicit Casting
 ^^^^^^^^^^^^^^^^
 
-Explicit casting is when you want to convert a value to a specific type. This is
-done with the ``CAST`` function. The ``CAST`` function works for a variety of
-types outside of numeric types but if a cast happens between numeric types the
-value must be valid for the result or an error is returned:
+An explicit cast changes a value to a type that you specify, with ``CAST``.
+``CAST`` works for many types, not only numeric types. When you cast a number,
+the value must fit in the result type. If it does not fit, it is an error:
 
 .. code-block:: sql
 
@@ -460,10 +458,10 @@ value must be valid for the result or an error is returned:
    VALUES CAST(123456789 AS DOUBLE PRECISION);
    -- COL1: 1.23456789e+08
 
-Casting an exact number between -1 and 1 to a string keeps the ``0`` before the
-period, unless the string only fits in the ``CHARACTER`` or ``CHARACTER
-VARYING`` without it. The SQL standard always leaves it out, as the shortest
-literal for the number:
+When you cast an exact number between -1 and 1 to a string, the ``0`` before
+the period stays. But if the string fits in the ``CHARACTER`` or
+``CHARACTER VARYING`` only without the ``0``, it is removed. The SQL standard
+always removes it, because that is the shortest literal for the number:
 
 .. code-block:: sql
 
@@ -476,8 +474,8 @@ literal for the number:
    VALUES CAST(-0.5 AS VARCHAR(2));
    -- error 22001: string data right truncation for CHARACTER VARYING(2)
 
-Casting an approximate number to a string gives the shortest form that has a
-single non-zero digit before the period and an exponent. This isn't the same as
+A cast of an approximate number to a string gives the shortest form that has
+one non-zero digit before the period, and an exponent. This is not the same as
 how the number is shown:
 
 .. code-block:: sql
@@ -494,17 +492,18 @@ how the number is shown:
 Arithmetic
 ----------
 
-Arithmetic operations (sometimes called binary operations) require the same type
-for both operands and return this same type. For example ``INTEGER + INTEGER``
-will result in an ``INTEGER``.
+An arithmetic operation (also called a binary operation) must have the same
+type for its two operands, and gives that type. For example,
+``INTEGER + INTEGER`` gives an ``INTEGER``.
 
-When the type of the operands are different it will implicitly cast to the
-supertype of both (see `Implicit Casting`_).
+When the types of the operands are different, they are cast to the supertype of
+the two (see `Implicit Casting`_).
 
 If either operand is approximate, the result is approximate: both operands are
-cast to ``DOUBLE PRECISION`` (or stay ``REAL`` if they're both ``REAL``). This
-is the same type as mixing them in ``VALUES``, ``CASE`` or ``COALESCE``. An exact
-number that's too big for a ``DOUBLE PRECISION`` is a ``22003`` (numeric value
+cast to ``DOUBLE PRECISION`` (or stay ``REAL`` if they are both ``REAL``). This
+is the same type that you get when you put them together in ``VALUES``,
+``CASE`` or ``COALESCE``. An exact
+number that is too big for a ``DOUBLE PRECISION`` is a ``22003`` (numeric value
 out of range) error. To get an exact result instead, cast the approximate
 operand:
 
@@ -519,14 +518,14 @@ operand:
 Notes
 -----
 
-.. [1] ``INT`` is an alias for ``INTEGER``. If you use ``INT`` the type will
-   show as ``INTEGER``.
+.. [1] ``INT`` is an alias for ``INTEGER``. If you use ``INT``, the type shows
+   as ``INTEGER``.
 
-.. [2] A type that allows for ``NULL`` will consume 1 extra byte of storage.
+.. [2] A type that can be ``NULL`` uses 1 extra byte of storage.
 
 .. [3] ``FLOAT`` and ``FLOAT(p)`` are aliases for ``DOUBLE PRECISION``. If you
-   use ``FLOAT`` the type will show as ``DOUBLE PRECISION``. The precision
+   use ``FLOAT``, the type shows as ``DOUBLE PRECISION``. The precision
    ``p`` can be up to 53.
 
-.. [4] ``DEC`` is an alias for ``DECIMAL``. If you use ``DEC`` the type will
-   show as ``DECIMAL``.
+.. [4] ``DEC`` is an alias for ``DECIMAL``. If you use ``DEC``, the type shows
+   as ``DECIMAL``.

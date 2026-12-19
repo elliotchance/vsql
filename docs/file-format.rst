@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 12. Every version
+The version of the file format that vsql reads and writes is 13. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -268,6 +268,11 @@ the feature is no longer used.
       raises the *Write Version* to 12, because an older version would create
       a column of the schema without the character set. It also raises the
       *Read Version* to 10, because version 10 is the first that can parse it.
+
+  * - 13
+    - Domains. The first ``CREATE DOMAIN`` raises the *Read Version* and the
+      *Write Version* to 13, because an older version can't read a table that
+      uses a domain as the type of a column.
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it

@@ -365,11 +365,16 @@ fn (mut p Parser) predefined_type() !Type {
 		token_date {
 			return new_type('DATE', 0, 0)
 		}
-		token_time, token_timestamp {
+		token_time, token_timestamp, token_timestamptz, token_timetz {
 			// A WITH or WITHOUT after TIME or TIMESTAMP is always the start of
 			// WITH TIME ZONE or WITHOUT TIME ZONE. It is never the WITH DATA of
 			// a CREATE TABLE AS with a query that ends with "::TIME".
-			is_time := token == token_time
+			//
+			// TIMETZ and TIMESTAMPTZ are vsql extensions for TIME WITH TIME
+			// ZONE and TIMESTAMP WITH TIME ZONE (see PostgreSQL), so they
+			// cannot have a WITH or WITHOUT after them.
+			is_time := token == token_time || token == token_timetz
+			is_time_zone_alias := token == token_timetz || token == token_timestamptz
 			mut precision := if is_time { '0' } else { '6' }
 			if p.accept(token_operator_left_paren) {
 				precision = p.unsigned_integer()!
@@ -382,12 +387,16 @@ fn (mut p Parser) predefined_type() !Type {
 				}
 			}
 			mut with_time_zone := false
-			if p.peek() in [token_with, token_without] {
+			if !is_time_zone_alias && p.peek() in [token_with, token_without] {
 				with_time_zone = p.peek() == token_with
 				p.pos++
 				p.expect(token_time)!
 				p.expect(token_zone)!
 				p.flag('F411')
+			}
+			if is_time_zone_alias {
+				p.flag(if is_time { vsql_timetz_type } else { vsql_timestamptz_type })
+				with_time_zone = true
 			}
 			if is_time {
 				return parse_time_prec_tz_type(precision, with_time_zone)!

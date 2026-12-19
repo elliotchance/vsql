@@ -1,17 +1,35 @@
+.. vernacular: checked
+
 SQL Statements
 ==============
 
-Each statement has its own page, in alphabetical order. Some statements are
-described on the page of a related statement:
+Each statement has its own page, in alphabetical order. Some statements are on
+the page of a related statement:
 
-- ``BEGIN`` is on :doc:`start-transaction`.
-- ``END`` is on :doc:`commit`, and ``ABORT`` is on :doc:`rollback`.
-- ``RELEASE SAVEPOINT`` and ``ROLLBACK TO SAVEPOINT`` are on :doc:`savepoint`.
-- ``TABLE`` and the ``UNION``, ``EXCEPT`` and ``INTERSECT`` of queries are on
-  :doc:`select`.
+.. list-table::
+  :header-rows: 1
 
-The statements that are only used in an SQL-client module, such as
-``PREPARE`` and ``EXECUTE``, are described in :doc:`sql-client-modules`.
+  * - Statement
+    - Page
+
+  * - ``BEGIN``
+    - :doc:`start-transaction`
+
+  * - ``END``
+    - :doc:`commit`
+
+  * - ``ABORT``
+    - :doc:`rollback`
+
+  * - ``RELEASE SAVEPOINT`` and ``ROLLBACK TO SAVEPOINT``
+    - :doc:`savepoint`
+
+  * - ``TABLE``, and ``UNION``, ``EXCEPT`` and ``INTERSECT`` of queries
+    - :doc:`select`
+
+  * - Statements that only an SQL-client module uses, such as ``PREPARE`` and
+      ``EXECUTE``
+    - :doc:`sql-client-modules`
 
 .. toctree::
    :maxdepth: 1

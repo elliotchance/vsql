@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 SET NAMES
 =========
+
+``SET NAMES`` sets the default character set of the connection.
 
 .. contents::
 
@@ -10,24 +14,44 @@ Syntax
 
   SET NAMES <expr>
 
-``SET NAMES`` sets the default character set of the connection. It can name any
-of the character sets (``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` and
-``SQL_IDENTIFIER``, see :doc:`text`), or one that ``CREATE CHARACTER SET``
-created (see :doc:`create-character-set`). It's the character set of each
-character string literal without an introducer (such as ``'abc'``, but not
-``_UTF8'abc'`` or ``N'abc'``) in the statements after it. All of them use
-UTF-8, so it only changes something for ``SQL_CHARACTER``: then such a literal
-with any other character than the characters of ``SQL_CHARACTER`` is a
-``22021`` error. A character set can't be dropped while it's the character set
-of ``SET NAMES``.
+The character set can be ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
+``SQL_IDENTIFIER`` (see :doc:`text`), or a character set from
+:doc:`create-character-set`.
 
-The value is a character string (otherwise it's ``42804``) that contains the name
-as an identifier, without the spaces around it, so ``'utf8'`` and ``'"UTF8"'`` are
-also ``UTF8``. The name can have its schema, such as
-``'information_schema.sql_text'``. A name without a schema is in the
-``INFORMATION_SCHEMA``, so a character set that was created needs its schema,
-such as ``'public.latin'``. Anything else, such as ``'LATIN1'`` or ``'UTF-8'``,
-is ``2C000``.
+The default character set is the character set of each character string
+literal without an introducer in the statements after ``SET NAMES``. An example
+is ``'abc'``, but not ``_UTF8'abc'`` or ``N'abc'``. All of the character sets
+use UTF-8. Thus, ``SET NAMES`` has an effect only with ``SQL_CHARACTER``. Then
+such a literal can have only the characters of ``SQL_CHARACTER``.
+
+You cannot drop a character set while it is the character set of
+``SET NAMES``.
+
+The value is a character string with the name as an identifier. vsql ignores
+the spaces around it. Thus, ``'utf8'`` and ``'"UTF8"'`` are also ``UTF8``. The
+name can have its schema, such as ``'information_schema.sql_text'``. A name
+without a schema is in ``INFORMATION_SCHEMA``. Thus, a character set that you
+created must have its schema, such as ``'public.latin'``.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``22021``
+    - With ``SQL_CHARACTER``, a literal has a character that is not in
+      ``SQL_CHARACTER``.
+
+  * - ``2C000``
+    - The value is not the name of a character set (such as ``'LATIN1'`` or
+      ``'UTF-8'``).
+
+  * - ``42804``
+    - The value is not a character string.
 
 Examples
 --------

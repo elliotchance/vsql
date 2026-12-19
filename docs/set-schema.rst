@@ -1,5 +1,10 @@
+.. vernacular: checked
+
 SET SCHEMA
 ==========
+
+``SET SCHEMA`` changes the current schema. The current schema is where vsql
+finds and creates objects (such as tables and sequences).
 
 .. contents::
 
@@ -10,25 +15,38 @@ Syntax
 
   SET SCHEMA <expr>
 
-``SET SCHEMA`` changes the currently selected schema. The current schema is
-where objects (such as tables, sequences, etc) are located or created.
+The value is a character string with the name of the schema as an identifier.
+Thus, ``SET SCHEMA 'foo'`` selects the schema ``FOO``, the same as a table
+named ``foo`` is ``FOO``. For a name that is not upper case, put double quotes
+in the string. For example, use ``SET SCHEMA '"foo"'`` for a schema from
+``CREATE SCHEMA "foo"``. vsql ignores the spaces around the name.
 
-The value is a character string that contains the name of the schema as an
-identifier, so ``SET SCHEMA 'foo'`` selects the schema ``FOO`` (the same as a
-table named ``foo`` is ``FOO``). Put double quotes inside the string for a name
-that isn't upper case, such as ``SET SCHEMA '"foo"'`` for a schema created with
-``CREATE SCHEMA "foo"``. Spaces around it are ignored. A value that isn't an
-identifier is a ``3F000`` (invalid schema name) error, and a value that isn't a
-character string is ``42804``.
+The name can also have a catalog, such as ``SET SCHEMA '"my db".foo'``. Then
+the statement also sets the current catalog.
 
-The name can also have a catalog, which sets the catalog as well, such as
-``SET SCHEMA '"my db".foo'``. It's ``3D000`` if the catalog doesn't exist.
+The default schema is ``PUBLIC``. vsql creates it when it creates the database
+file.
 
-The default schema is ``PUBLIC`` and is created automatically when the database
-file is initialized.
+``CURRENT_SCHEMA`` in an expression gives the current schema.
 
-``CURRENT_SCHEMA`` can be used in expressions to get the currently selected
-schema.
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``3D000``
+    - The catalog does not exist.
+
+  * - ``3F000``
+    - The schema does not exist, or the value is not an identifier (invalid
+      schema name).
+
+  * - ``42804``
+    - The value is not a character string.
 
 Examples
 --------

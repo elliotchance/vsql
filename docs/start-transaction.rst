@@ -1,7 +1,11 @@
+.. vernacular: checked
+
 START TRANSACTION
 =================
 
-The ``START TRANSACTION`` statement is used to begin a transaction.
+``START TRANSACTION`` starts a transaction. Other transactions can see its
+changes only after a :doc:`commit`. A :doc:`rollback` discards the changes (see
+:doc:`transactions`).
 
 .. contents::
 
@@ -10,7 +14,7 @@ Syntax
 
 .. code-block:: text
 
-  START TRANSACTION [ <transaction_mode> [ , <transaction_mode> ] ]
+  START TRANSACTION [ <transaction_mode> [ , <transaction_mode> ] ... ]
 
   <transaction_mode> ::=
       READ ONLY
@@ -24,57 +28,87 @@ Syntax
     | REPEATABLE READ
     | SERIALIZABLE
 
-``BEGIN`` can be used instead of ``START TRANSACTION``:
+vsql also accepts ``BEGIN``:
 
 .. code-block:: text
 
-  BEGIN [ TRANSACTION | WORK ] [ DIAGNOSTICS SIZE <number> ]
+  BEGIN [ TRANSACTION | WORK ] [ <transaction_mode> [ , <transaction_mode> ] ... ]
 
-This is a vsql extension, not standard SQL, and it's flagged by ``V114-01`` (see
-:doc:`sql-flagging`). ``START TRANSACTION`` should be used if the SQL needs to be
-portable.
+``BEGIN`` is a vsql extension, not standard SQL. The SQL flagger flags it with
+``V114-01`` (see :doc:`sql-flagging`). Use ``START TRANSACTION`` if the SQL
+must also work on other databases.
 
-The changes made in a transaction aren't visible to other transactions until
-they're applied with ``COMMIT``, and ``ROLLBACK`` discards them instead (see
-:doc:`transactions`).
-
-Nested transactions are not supported. ``START TRANSACTION`` when a
-transaction is already active is an error ``25001``.
+Nested transactions are not supported.
 
 Characteristics
 ---------------
 
-A ``READ ONLY`` transaction can query the database, but any statement that
-changes it fails with ``25006``. Without an access mode, it's ``READ WRITE``
-(except for ``READ UNCOMMITTED``, which is always ``READ ONLY``), even after a
-:doc:`set-transaction`.
+.. list-table::
+  :header-rows: 1
 
-The isolation level decides which changes from other transactions it can see
-(see :ref:`transactions:Isolation Levels`). Without one, it's
-``SERIALIZABLE``, even after a :doc:`set-transaction`.
+  * - Mode
+    - What it sets
+    - Default
 
-``DIAGNOSTICS SIZE`` is the most warnings that are kept for each statement in
-the transaction (see :doc:`set-transaction`). Without it, it's 100, even after
-a ``SET TRANSACTION``.
+  * - ``READ ONLY`` or ``READ WRITE``
+    - The access mode. A ``READ ONLY`` transaction can query the database. Each
+      statement that changes the database causes ``25006``.
+    - ``READ WRITE`` (but ``READ UNCOMMITTED`` is always ``READ ONLY``)
 
-Without any of them, the transaction has the characteristics of the connection
-(see :doc:`set-session-characteristics`).
+  * - ``ISOLATION LEVEL``
+    - Which changes from other transactions the transaction can see (see
+      :ref:`transactions:Isolation Levels`).
+    - ``SERIALIZABLE``
+
+  * - ``DIAGNOSTICS SIZE``
+    - The maximum number of warnings that vsql keeps for each statement (see
+      :doc:`set-transaction`).
+    - 100
+
+You can use each kind of mode only one time. If the statement has a mode, each
+mode that it does not have gets its default. A :doc:`set-transaction` before it
+does not change this.
+
+If the statement has no modes, the transaction has the characteristics of the
+connection (see :doc:`set-session-characteristics`).
 
 Implicit Transactions
 ---------------------
 
-A statement that isn't in a transaction runs in a transaction of its own, which
-is committed when the statement finishes, so its changes are atomic (see
-:doc:`transactions`).
+A statement that is not in a transaction runs in its own transaction. This
+transaction commits when the statement finishes, so the changes of the
+statement are atomic (see :doc:`transactions`).
 
 Catalogs
 --------
 
-A transaction includes every catalog of the connection, including one that is
-attached during the transaction. ``COMMIT`` and ``ROLLBACK`` are applied to each
-catalog in turn (see :ref:`catalogs-and-schemas:Transactions Across Catalogs`).
-A transaction can also be across more than one connection (see
-:doc:`connect`).
+A transaction includes all of the catalogs of the connection. This includes a
+catalog that you attach during the transaction. ``COMMIT`` and ``ROLLBACK``
+operate on each catalog in turn (see
+:ref:`catalogs-and-schemas:Transactions Across Catalogs`). A transaction can
+also be across more than one connection (see :doc:`connect`).
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``25001``
+    - A transaction is already active.
+
+  * - ``25006``
+    - A statement in a ``READ ONLY`` transaction tries to change the database.
+
+  * - ``42601``
+    - The statement has a kind of mode two times, or it has ``READ WRITE`` with
+      ``READ UNCOMMITTED``.
+
+For the errors of ``DIAGNOSTICS SIZE``, see
+:ref:`set-transaction:Errors`.
 
 Examples
 --------

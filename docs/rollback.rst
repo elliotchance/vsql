@@ -1,7 +1,10 @@
+.. vernacular: checked
+
 ROLLBACK
 ========
 
-The ``ROLLBACK`` statement is used to discard all transaction changes.
+``ROLLBACK`` ends the transaction and discards all of its changes (see
+:doc:`transactions`).
 
 .. contents::
 
@@ -14,8 +17,9 @@ Syntax
 
   ROLLBACK [ WORK ] [ AND NO CHAIN ] TO SAVEPOINT <name>
 
-These can be used instead. They are vsql extensions, not standard SQL, and they
-are flagged by ``V116-01`` and ``V116-02`` (see :doc:`sql-flagging`):
+vsql also accepts these statements. They are vsql extensions, not standard SQL.
+The SQL flagger flags them with ``V116-01`` and ``V116-02`` (see
+:doc:`sql-flagging`):
 
 .. code-block:: text
 
@@ -23,25 +27,37 @@ are flagged by ``V116-01`` and ``V116-02`` (see :doc:`sql-flagging`):
 
   ABORT [ TRANSACTION | WORK ]
 
-The changes made in a transaction aren't visible to other transactions until
-they're applied with ``COMMIT``, and ``ROLLBACK`` discards them instead (see
-:doc:`transactions`).
+Nested transactions are not supported. Outside of a transaction, ``ROLLBACK``
+does nothing and does not cause an error, because each statement commits when
+it finishes.
 
-Nested transactions are not supported. Outside of a transaction, ``COMMIT`` and
-``ROLLBACK`` succeed and do nothing, since every statement is committed when it
-finishes.
+``AND CHAIN`` starts a new transaction immediately. The new transaction has the
+same access mode, isolation level, ``DIAGNOSTICS SIZE`` and constraint modes.
+``ROLLBACK AND CHAIN`` outside of a transaction does not start one.
+``AND NO CHAIN`` is the same as no ``AND`` clause.
 
-``AND CHAIN`` starts a new transaction straight away, with the same access mode,
-isolation level, ``DIAGNOSTICS SIZE`` and constraint modes. ``ROLLBACK AND CHAIN``
-outside of a transaction doesn't start one. ``AND NO CHAIN`` is the same as
-leaving it out.
+``TO SAVEPOINT`` rolls back only a part of the transaction (see
+:doc:`savepoint`).
 
-``TO SAVEPOINT`` only rolls back part of the transaction, see :doc:`savepoint`. It
-can't be used with ``AND CHAIN`` (``42601``).
+A statement that fails does not end the transaction. vsql discards only the
+changes of that statement. An error of class ``40`` (such as ``40001``) rolls
+back the whole transaction. See
+:ref:`errors-and-warnings:Errors in a Transaction`.
 
-A statement that fails doesn't end the transaction, only its own changes are
-discarded. An error of class ``40`` (such as ``40001``) rolls back the whole
-transaction. See :ref:`errors-and-warnings:Errors in a Transaction`.
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``3B001``
+    - The savepoint of ``TO SAVEPOINT`` does not exist.
+
+  * - ``42601``
+    - ``TO SAVEPOINT`` has ``AND CHAIN``.
 
 Examples
 --------

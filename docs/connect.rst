@@ -1,5 +1,10 @@
+.. vernacular: checked
+
 CONNECT
 =======
+
+``CONNECT TO`` opens a different database file, which becomes the current
+connection.
 
 .. contents::
 
@@ -11,37 +16,74 @@ Syntax
   CONNECT TO <server> [ AS <name> ] [ USER <user> ]
   CONNECT TO DEFAULT
 
-``CONNECT TO`` opens another database file (or ``':memory:'`` for a new
-in-memory database), which becomes the current connection. The connection that
-was current becomes dormant, and can be selected again with
-:doc:`set-connection`. Connections can only be used in :doc:`cli` (direct SQL),
-not with a ``Connection`` in V (use ``vsql.Agent``) or the SQL/CLI routines of
-libvsql.
+``<server>``, ``<name>`` and ``<user>`` are string literals:
 
-``<server>``, ``<name>`` and ``<user>`` are string literals. The name is an
-identifier (so ``'foo'`` and ``'FOO'`` are the same connection), and it's the
-server when there's no ``AS``. So, a path like ``'other.vsql'`` needs an
-``AS``, otherwise it's ``2E000`` (invalid connection name). A reserved word,
-such as ``'SELECT'``, isn't an identifier unless it's quoted (``'"SELECT"'``).
-Another connection with the same name is ``08002``, and a file that can't be
-opened is ``08001``.
-The user must be an identifier (otherwise it's ``28000``), but it's not used.
+.. list-table::
+  :header-rows: 1
 
-``DEFAULT`` is the file that ``vsql cli`` was started with. The default
-connection is made by the first statement, unless a connection statement
-(``CONNECT TO``, ``SET CONNECTION`` or ``DISCONNECT``) is run first. After a
-connection statement, there's no implicit connection, so a statement without a
-current connection is ``08003``.
+  * - Part
+    - Value
+
+  * - ``<server>``
+    - The path of the database file, or ``':memory:'`` for a new in-memory
+      database.
+
+  * - ``<name>``
+    - The name of the connection, as an identifier. Thus, ``'foo'`` and
+      ``'FOO'`` are the same connection. Without ``AS``, the name is the
+      server. Thus, a path such as ``'other.vsql'`` must have an ``AS``.
+
+  * - ``<user>``
+    - An identifier. vsql does not use it.
+
+A reserved word, such as ``'SELECT'``, is an identifier only in double quotes
+(``'"SELECT"'``).
+
+The connection that was current becomes dormant. You can make it current again
+with :doc:`set-connection`. You can use connections only in :doc:`cli` (direct
+SQL). You cannot use them with a ``Connection`` in V (use ``vsql.Agent``) or
+with the SQL/CLI routines of libvsql.
+
+``DEFAULT`` is the file that ``vsql cli`` opened when it started. The first
+statement makes the default connection, unless a connection statement
+(``CONNECT TO``, ``SET CONNECTION`` or ``DISCONNECT``) runs first. After a
+connection statement, there is no implicit connection.
 
 Each connection is a different database. A transaction can be across more than
-one of them: when it's active on one connection, the first statement on
-another connection starts a part of it there (with the same access mode and
-isolation level, unless ``SET LOCAL TRANSACTION`` changes them, see
-:doc:`set-transaction`). A :doc:`commit` or :doc:`rollback` on any of them ends
-every part. A ``COMMIT`` checks the deferred constraints of every part first,
-and if any of them fail, every part is rolled back. Committing more than one
-database isn't atomic, though: if committing one of them fails (such as because
-of a disk error), the ones before it stay committed.
+one connection. When it is active on one connection, the first statement on a
+different connection starts a part of it there. This part has the same access
+mode and isolation level, unless ``SET LOCAL TRANSACTION`` changes them (see
+:doc:`set-transaction`).
+
+A :doc:`commit` or :doc:`rollback` on one of the connections ends all of the
+parts. First, ``COMMIT`` checks the deferred constraints of all of the parts. If
+one of them fails, vsql rolls back all of the parts. The commit of more than one
+database is not atomic. If the commit of one database fails (such as because of
+a disk error), the databases before it stay committed.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``08001``
+    - vsql cannot open the file.
+
+  * - ``08002``
+    - A different connection has the same name.
+
+  * - ``08003``
+    - A statement has no current connection (after a connection statement).
+
+  * - ``28000``
+    - The user is not an identifier.
+
+  * - ``2E000``
+    - The name is not an identifier (invalid connection name).
 
 Examples
 --------
@@ -62,4 +104,4 @@ See Also
 
 - :doc:`disconnect`
 - :doc:`set-connection`
-- :doc:`set-catalog` (for using more than one file in a statement)
+- :doc:`set-catalog` (to use more than one file in a statement)

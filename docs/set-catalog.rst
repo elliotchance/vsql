@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 SET CATALOG
 ===========
+
+``SET CATALOG`` changes the current catalog.
 
 .. contents::
 
@@ -10,42 +14,61 @@ Syntax
 
   SET CATALOG <expr>
 
-``SET CATALOG`` changes the currently selected catalog.
+A catalog is a database file. Its name is the name of the file, up to the first
+``.``. See :doc:`catalogs-and-schemas` for how to attach more files as
+catalogs, and use them together.
 
-A catalog is a database file, named after the file up to the first ``.``. See
-:doc:`catalogs-and-schemas` for how more files are attached as catalogs, and
-used together.
+``CURRENT_CATALOG`` in an expression gives the current catalog.
 
-``CURRENT_CATALOG`` can be used in expressions to get the currently selected
-catalog.
+The value is a character string. vsql ignores the spaces around it.
 
-The value is a character string (otherwise it's ``42804``), and spaces around it
-are ignored.
-
-The SQL standard treats the value as an identifier, so ``'mydb'`` would always
-mean ``MYDB``. However, a catalog name comes from a file path, so it often isn't
-an identifier, such as ``:memory:`` or a lower case name. So vsql looks for a
-catalog with exactly that name first, and only then treats the value as an
+The SQL standard uses the value as an identifier, so ``'mydb'`` is always
+``MYDB``. But the name of a catalog comes from a file path. Thus, frequently
+it is not an identifier, such as ``:memory:`` or a lower case name. So vsql
+first looks for a catalog with exactly that name. Then it uses the value as an
 identifier:
 
-- ``'mydb'`` selects ``mydb`` if it exists, otherwise ``MYDB``.
-- ``'MYDB'`` and ``'"MYDB"'`` select ``MYDB``.
-- ``'"mydb"'`` selects ``mydb``.
+.. list-table::
+  :header-rows: 1
 
-This is only different to the standard when ``mydb`` and ``MYDB`` are both
-attached, where the standard would have ``'mydb'`` select ``MYDB``.
+  * - Value
+    - Catalog
 
-The catalog must exist for ``SET CATALOG`` to succeed, otherwise it's an error
-``3D000``.
+  * - ``'mydb'``
+    - ``mydb`` if it exists, otherwise ``MYDB``
 
-A table, schema or sequence in another catalog can also be used without
-changing the current catalog by qualifying its name with the catalog, such as
+  * - ``'MYDB'`` or ``'"MYDB"'``
+    - ``MYDB``
+
+  * - ``'"mydb"'``
+    - ``mydb``
+
+This is different from the standard only when ``mydb`` and ``MYDB`` are both
+attached. Then, the standard selects ``MYDB`` for ``'mydb'``.
+
+You can also use a table, schema or sequence in a different catalog, and keep
+the current catalog. Put the catalog name before its name, such as
 ``foo.public.products``.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``3D000``
+    - The catalog does not exist.
+
+  * - ``42804``
+    - The value is not a character string.
 
 Examples
 --------
 
-With ``mydb.vsql`` opened, and ``foo.vsql`` attached:
+With ``mydb.vsql`` open, and ``foo.vsql`` attached:
 
 .. code-block:: text
 

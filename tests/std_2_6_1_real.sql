@@ -146,3 +146,7 @@ SELECT CAST(x AS BIGINT) FROM foo;
 /* types */
 VALUES -CAST(1.5 AS REAL);
 -- COL1: -1.5e0 (REAL)
+
+-- # A whole number is shown without a fraction (#2256).
+VALUES CAST(7200 AS REAL);
+-- COL1: 7200e0

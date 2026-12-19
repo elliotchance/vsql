@@ -2151,7 +2151,7 @@ can be empty (such as ``x*``), and then the next match starts one character
 later.
 
 ``PATTERN`` is an XQuery regular expression (the same as ``like_regex`` in a
-JSON path, see :doc:`functions-json`): ``.``, ``*``, ``+``, ``?``, ``{n,m}``,
+JSON path, see :doc:`regular-expressions`): ``.``, ``*``, ``+``, ``?``, ``{n,m}``,
 ``|``, ``(...)``, ``(?:...)``, back-references such as ``\\1``, character
 classes such as ``[a-z]``, and escapes such as ``\\d``, ``\\s``, ``\\w`` and
 ``\\p{Lu}``. ``^`` and ``$`` match at the start and the end of ``STRING``. At

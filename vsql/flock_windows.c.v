@@ -186,14 +186,6 @@ fn (mut l IsolationLock) close_file() {
 
 #include <io.h>
 
-// On Windows, the C that V generates for clang (such as llvm-mingw, which is
-// for ARM64) does not include stdio.h. It defines _IONBF and _IOLBF itself,
-// with values that the Universal C Runtime does not accept. When V's runtime
-// starts, it calls setvbuf with _IONBF, and this stops the program (or the
-// program that loads libvsql.dll). These flags have the values from stdio.h.
-// V's C uses its own values only if they are not defined.
-#flag -D_IONBF=4 -D_IOLBF=64
-
 fn C._commit(int) int
 
 #include <mmsystem.h>

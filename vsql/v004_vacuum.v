@@ -19,6 +19,7 @@ enum VacuumOptionKind {
 	full
 	free_pages
 	timeout
+	sample
 }
 
 fn (kind VacuumOptionKind) sql() string {
@@ -27,14 +28,16 @@ fn (kind VacuumOptionKind) sql() string {
 		.full { 'FULL' }
 		.free_pages { 'FREE PAGES' }
 		.timeout { 'TIMEOUT' }
+		.sample { 'SAMPLE' }
 	}
 }
 
 // VacuumOption is one of the options of VACUUM, before vsql checks the options
-// (see new_vacuum_statement).
+// (see new_vacuum_statement). value is the seconds of TIMEOUT, or the percent
+// of SAMPLE.
 struct VacuumOption {
-	kind    VacuumOptionKind
-	timeout Value
+	kind  VacuumOptionKind
+	value Value
 }
 
 enum VacuumObjectKind {
@@ -105,6 +108,9 @@ fn new_vacuum_catalog(s string) !VacuumObject {
 
 // VACUUM [ ON object ... ] [ COMPACT | FULL | FREE PAGES ] [ TIMEOUT seconds ]
 //
+// VACUUM ANALYZE [ ON object ... ] [ SAMPLE percent PERCENT ]
+// [ TIMEOUT seconds ]
+//
 // object is ALL (the default), CATALOG name, SCHEMA name, TABLE name [ { WITH
 // | WITHOUT } INDEXES ] [ { WITH | WITHOUT } LARGE OBJECTS ] or INDEX name. The
 // options can be in any order, but each option can occur only one time.
@@ -114,8 +120,10 @@ struct VacuumStatement {
 	has_timeout bool
 	timeout     time.Duration
 	// analyze is true for VACUUM ANALYZE, which does not change data (see
-	// VacuumStatement.analyze).
+	// VacuumStatement.analyze). sample is the percent of SAMPLE,
+	// which only VACUUM ANALYZE can have (see VacuumStatement.analyze_sample).
 	analyze bool
+	sample  ?f64
 }
 
 // new_vacuum_statement makes sure that:
@@ -124,7 +132,9 @@ struct VacuumStatement {
 // - There is only one mode.
 // - ALL is the only object, if it occurs.
 // - FULL is only for whole catalogs.
-fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption) !VacuumStatement {
+// - Only VACUUM ANALYZE has SAMPLE, and its percent is not more than 100
+//   (a 22023 error).
+fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption, analyze bool) !VacuumStatement {
 	if objects.len > 1 && objects.any(it.kind == .all) {
 		return sqlstate_42601('VACUUM ALL can only be on its own')
 	}
@@ -134,6 +144,7 @@ fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption) !VacuumS
 	mut has_mode := false
 	mut has_timeout := false
 	mut timeout := time.Duration(0)
+	mut sample := ?f64(none)
 	for option in options {
 		if option.kind in seen {
 			return sqlstate_42601('VACUUM ${option.kind.sql()} is given more than once')
@@ -154,7 +165,17 @@ fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption) !VacuumS
 			}
 			.timeout {
 				has_timeout = true
-				timeout = time.Duration(i64(option.timeout.as_f64()! * f64(time.second)))
+				timeout = time.Duration(i64(option.value.as_f64()! * f64(time.second)))
+			}
+			.sample {
+				if !analyze {
+					return sqlstate_42601('only VACUUM ANALYZE can have SAMPLE')
+				}
+				percent := option.value.as_f64()!
+				if percent > 100 {
+					return sqlstate_22023('SAMPLE must be from 0 to 100 PERCENT')
+				}
+				sample = percent
 			}
 		}
 	}
@@ -168,23 +189,22 @@ fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption) !VacuumS
 		mode:        mode
 		has_timeout: has_timeout
 		timeout:     timeout
+		analyze:     analyze
+		sample:      sample
 	}
 }
 
-// new_vacuum_analyze_statement is VACUUM ANALYZE. It can have objects and a
-// TIMEOUT. It cannot have COMPACT, FULL or FREE PAGES (a 42601 error), because
+// new_vacuum_analyze_statement is VACUUM ANALYZE. It can have objects,
+// SAMPLE and a TIMEOUT. It cannot have COMPACT, FULL or FREE PAGES (a 42601 error), because
 // it calculates the result of each of them.
 fn new_vacuum_analyze_statement(objects []VacuumObject, options []VacuumOption) !VacuumStatement {
 	for option in options {
-		if option.kind != .timeout {
+		if option.kind !in [.timeout, .sample] {
 			return sqlstate_42601("VACUUM ANALYZE can't have ${option.kind.sql()}")
 		}
 	}
 
-	return VacuumStatement{
-		...new_vacuum_statement(objects, options)!
-		analyze: true
-	}
+	return new_vacuum_statement(objects, options, true)!
 }
 
 // vacuum_batch_pages is the maximum number of pages that COMPACT and FREE
@@ -1061,7 +1081,7 @@ fn (mut p Parser) vacuum_statement() !Stmt {
 		}
 	}
 	mut options := []VacuumOption{}
-	for p.peek() in [token_compact, token_full, token_free, token_timeout] {
+	for p.peek() in [token_compact, token_full, token_free, token_timeout, token_sample] {
 		token := p.peek()
 		p.pos++
 		options << match token {
@@ -1083,8 +1103,16 @@ fn (mut p Parser) vacuum_statement() !Stmt {
 			}
 			token_timeout {
 				VacuumOption{
-					kind:    .timeout
-					timeout: p.unsigned_numeric_literal()!
+					kind:  .timeout
+					value: p.unsigned_numeric_literal()!
+				}
+			}
+			token_sample {
+				percent := p.unsigned_numeric_literal()!
+				p.expect(token_percent)!
+				VacuumOption{
+					kind:  .sample
+					value: percent
 				}
 			}
 			else {
@@ -1100,7 +1128,7 @@ fn (mut p Parser) vacuum_statement() !Stmt {
 		return Stmt(VacuumStatement{})
 	}
 
-	return Stmt(new_vacuum_statement(objects, options)!)
+	return Stmt(new_vacuum_statement(objects, options, false)!)
 }
 
 // vacuum_object is an object of a VACUUM: ALL, or a catalog, schema, table

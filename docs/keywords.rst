@@ -720,6 +720,7 @@ Extension Key Words
    * ``LIMIT``
    * ``OBJECTS``
    * ``PAGES``
+   * ``SAMPLE``
    * ``TIMEOUT``
    * ``VACUUM``
    * ``VIRTUAL``

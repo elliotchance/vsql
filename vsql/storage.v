@@ -1043,7 +1043,9 @@ fn (mut f Storage) update_table(definition Table) ! {
 	f.build_constraint_indexes(old, table)!
 }
 
-fn (mut f Storage) create_schema(schema_name string) ! {
+// create_schema creates a schema. character_set is its default character set,
+// as Type.character_set has it (an empty name is UTF8).
+fn (mut f Storage) create_schema(schema_name string, character_set string) ! {
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -1055,8 +1057,12 @@ fn (mut f Storage) create_schema(schema_name string) ! {
 	}
 
 	schema := Schema{
-		tid:  f.transaction_id
-		name: schema_name
+		tid:           f.transaction_id
+		name:          schema_name
+		character_set: character_set
+	}
+	if character_set != '' {
+		f.use_schema_character_set()
 	}
 
 	obj := new_page_object(key, f.transaction_id, 0, schema.bytes())

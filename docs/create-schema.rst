@@ -21,10 +21,18 @@ Syntax
 
 A schema is a container for other objects such as tables.
 
-The default character set of a schema is always ``UTF8``. The name can be
-``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or ``SQL_IDENTIFIER``, and it changes
-nothing (Feature F461 "Named character sets"). Any other name is a ``2C000``
-error (invalid character set name).
+``DEFAULT CHARACTER SET`` is the character set of each column in the schema
+with a character string type that doesn't have a ``CHARACTER SET`` (Feature
+F461 "Named character sets"), in ``CREATE TABLE`` and ``ALTER TABLE ... ADD
+COLUMN``. A column from the query of ``CREATE TABLE ... AS`` or a ``LIKE`` keeps
+the type of its column. The default is ``UTF8``. The name can be ``UTF8``,
+``SQL_CHARACTER``, ``SQL_TEXT``, ``SQL_IDENTIFIER`` (see :doc:`text`), or one
+that ``CREATE CHARACTER SET`` created, with its schema (such as ``s.latin``),
+which can be an element of the new schema. Thus, a column of a schema with
+``SQL_CHARACTER`` can only store the characters of ``SQL_CHARACTER``. A
+character set can't be dropped while it's the default of a schema, other than
+by dropping the schema. Any other name is a ``2C000`` error (invalid character
+set name). The ``SCHEMATA`` view shows the default.
 
 Each ``CREATE TABLE`` (see :doc:`create-table`), ``CREATE VIEW`` (see
 :doc:`create-view`), ``CREATE SEQUENCE`` (see :doc:`create-sequence`),

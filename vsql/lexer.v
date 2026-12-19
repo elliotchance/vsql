@@ -225,15 +225,20 @@ fn count_dynamic_parameters(tokens []Token) int {
 // start and the end of sql_stmt. Thus, the tokens are only from first to last,
 // but their positions are still in sql_stmt.
 fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
-	tokens, features, _ := tokenize_all(sql_stmt)!
+	tokens, features, _ := tokenize_all(sql_stmt, '')!
 
 	return tokens, features
 }
 
 // tokenize_all is tokenize_with_features, and also returns the names of the
 // character sets that are not in the INFORMATION_SCHEMA in the introducers
-// (see Connection.check_character_sets).
-fn tokenize_all(sql_stmt string) !([]Token, []string, []CharacterSetName) {
+// (see Connection.check_character_sets). literal_character_set is the
+// character set of a <character string literal> without an introducer, as
+// Type.character_set has it (an empty name is UTF8). It is the character set
+// of SET NAMES, or of the SQL-client module.
+//
+// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 16.a and 18.b
+fn tokenize_all(sql_stmt string, literal_character_set string) !([]Token, []string, []CharacterSetName) {
 	mut tokens := []Token{}
 	mut features := []string{}
 	mut character_sets := []CharacterSetName{}
@@ -432,6 +437,8 @@ fn tokenize_all(sql_stmt string) !([]Token, []string, []CharacterSetName) {
 			if character_set := introducer_character_set {
 				check_character_set_characters(character_set.type_name(), word)!
 				introducer_character_set = none
+			} else {
+				check_character_set_characters(literal_character_set, word)!
 			}
 			// The character repertoire is always UCS, so the value is normalized
 			// (5.3 General Rule 2), after a compound literal is put together.

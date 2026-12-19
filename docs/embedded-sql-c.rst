@@ -73,6 +73,10 @@ name[L + 1]`` or ``SQL TYPE IS CLOB(L) CHARACTER SET UTF8 name``. The name is
 :ref:`sql-client-modules:Modules`), and it doesn't change the C or the implied
 module. Any other name is ``2C000`` (invalid character set name).
 
+``EXEC SQL CHARACTER SET <character set>;`` (or ``CHARACTER SET <character
+set>;`` in a declare section) is the character set of the implied module, its
+``NAMES ARE`` (see :ref:`sql-client-modules:Modules`). It isn't in the C.
+
 A statement can be anything that a procedure of a module can be, and a cursor
 is declared with ``EXEC SQL DECLARE <cursor name> CURSOR FOR ...;`` before the
 statements that use it. The host variables of the cursor's query are used each

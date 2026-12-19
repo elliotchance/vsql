@@ -151,7 +151,8 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 		return sqlstate_42p07_table(table_name) // duplicate table
 	}
 
-	definition := stmt.as_table_elements(mut conn)!.with_like_columns(mut conn, table_name)!
+	definition := stmt.with_schema_character_set(catalog.storage.schemas[table_name.schema_name].character_set).as_table_elements(mut conn)!.with_like_columns(mut conn,
+		table_name)!
 	definition.check_limits(table_name)!
 	mut table := definition.table(table_name, 0)!
 	mut other_names := catalog.storage.schema_constraint_names(table_name)
@@ -184,6 +185,42 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 	}
 
 	return true, table
+}
+
+// with_schema_character_set returns the definition with character_set as the
+// character set of each column with a character string type that does not
+// have one. character_set is the default character set of the schema of the
+// table, as Type.character_set has it. This is only for a column with a data
+// type. A column of an <as subquery clause> or a <like clause> gets the type
+// of a different column, so it comes after this.
+//
+// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 15.b
+fn (stmt TableDefinition) with_schema_character_set(character_set string) TableDefinition {
+	if character_set == '' {
+		return stmt
+	}
+
+	mut elements := []TableElement{}
+	for element in stmt.table_elements {
+		if element is Column {
+			if element.typ.typ.is_string() && element.typ.character_set == '' {
+				elements << TableElement(Column{
+					...element
+					typ: Type{
+						...element.typ
+						character_set: character_set
+					}
+				})
+				continue
+			}
+		}
+		elements << element
+	}
+
+	return TableDefinition{
+		...stmt
+		table_elements: elements
+	}
 }
 
 // as_table_elements returns the definition with the columns of its <as subquery

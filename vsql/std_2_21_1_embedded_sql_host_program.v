@@ -49,8 +49,8 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 	mut program := ''
 
 	// The implied module has no name, and its schema is PUBLIC. It has the
-	// default character set and SQL-path, because there is no
-	// <embedded character set declaration> (F461) or
+	// character set of the <embedded character set declaration> (F461), if
+	// there is one, and the default SQL-path, because there is no
 	// <embedded path specification> (S071).
 	//
 	// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 12
@@ -125,11 +125,13 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 
 		// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 23.b
 		if in_declare {
-			declare_c, character_set := c_declare_section(cs[start..i].string(), mut variables) or {
-				return embedded_error(line, err)
-			}
+			declare_c, character_set, names := c_declare_section(cs[start..i].string(), mut
+				variables) or { return embedded_error(line, err) }
 			if character_set {
 				features << 'F461'
+			}
+			if names.name != '' {
+				implied = implied_module_names(implied, names)
 			}
 			program += declare_c
 		} else {
@@ -161,7 +163,9 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 		}
 
 		// The <embedded character set declaration> (F461) is not in the
-		// program, because the character set is always UTF8.
+		// program. It is the character set of the implied module (NAMES ARE),
+		// which is the character set of a <character string literal> without
+		// an introducer.
 		//
 		// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 12
 		// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Conformance Rules, 2
@@ -169,7 +173,10 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 			if !t.accept('SET') {
 				return embedded_error(line, sqlstate_42601('expected SET after CHARACTER'))
 			}
-			t.character_set_specification() or { return embedded_error(line, err) }
+			character_set := t.character_set_specification() or {
+				return embedded_error(line, err)
+			}
+			implied = implied_module_names(implied, character_set)
 			if t.peek() != none {
 				return embedded_error(line, sqlstate_42601('unexpected${t.near()}'))
 			}
@@ -298,6 +305,17 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 			program
 		features:       unique_features(features)
 	}
+}
+
+// implied_module_names returns the implied module with the character set of
+// an <embedded character set declaration> as its <module character set
+// specification> (NAMES ARE). The header of the implied module is the start of
+// it, and the name is always predefined, such as
+// INFORMATION_SCHEMA.SQL_CHARACTER.
+//
+// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 12
+fn implied_module_names(implied string, name CharacterSetName) string {
+	return implied.replace_once('MODULE LANGUAGE', 'MODULE NAMES ARE ${name} LANGUAGE')
 }
 
 // embedded_procedure returns a procedure of the implied module for an

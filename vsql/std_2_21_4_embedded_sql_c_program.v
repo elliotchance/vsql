@@ -31,11 +31,13 @@ struct CHostVariable {
 // VARYING are char. The length of a char array (but not SQLSTATE, which is
 // always char SQLSTATE[6]) becomes the length times k, the maximum octets in a
 // UTF-8 character. character_set is true if a definition has a <character set
-// specification> (F461).
+// specification> (F461). names is the character set of an <embedded character
+// set declaration> in the declare section, or an empty name if there is none.
 //
 // ISO/IEC 9075-2:2023, 21.4, <embedded SQL C program>, Syntax Rules, 5.a, 5.c, 5.d and 5.e
-fn c_declare_section(text string, mut variables map[string]CHostVariable) !(string, bool) {
+fn c_declare_section(text string, mut variables map[string]CHostVariable) !(string, bool, CharacterSetName) {
 	mut character_set := false
+	mut names := CharacterSetName{}
 	for definition in remove_c_comments(text).split(';') {
 		if definition.trim_space() == '' {
 			continue
@@ -43,7 +45,7 @@ fn c_declare_section(text string, mut variables map[string]CHostVariable) !(stri
 		// The <embedded character set declaration> is not a host variable.
 		words := definition.fields()
 		if words.len >= 2 && words[0].to_upper() == 'CHARACTER' && words[1].to_upper() == 'SET' {
-			character_set_words(words, 2)!
+			names, _ = character_set_words(words, 2)!
 			character_set = true
 			continue
 		}
@@ -115,13 +117,13 @@ fn c_declare_section(text string, mut variables map[string]CHostVariable) !(stri
 		i = j
 	}
 
-	return c, character_set
+	return c, character_set, names
 }
 
 // character_set_words reads a <character set name> from words[i..], which are
-// the words of a C declaration, and returns the position after it. The name is
-// [ schema <period> ] <SQL language identifier>.
-fn character_set_words(words []string, i int) !int {
+// the words of a C declaration, and returns it and the position after it. The
+// name is [ schema <period> ] <SQL language identifier>.
+fn character_set_words(words []string, i int) !(CharacterSetName, int) {
 	mut parts := []string{}
 	mut j := i
 	for {
@@ -134,9 +136,9 @@ fn character_set_words(words []string, i int) !int {
 			break
 		}
 	}
-	check_predefined_character_set(character_set_from_text(parts.join(''))!)!
+	name := check_predefined_character_set(character_set_from_text(parts.join(''))!)!
 
-	return j
+	return name, j
 }
 
 // c_character_set removes the <character set specification> at the start of
@@ -148,7 +150,7 @@ fn c_character_set(text string) !(string, bool) {
 	if words.len < 2 || words[0].to_upper() != 'CHARACTER' || words[1].to_upper() != 'SET' {
 		return text, false
 	}
-	n := character_set_words(words, 2)!
+	_, n := character_set_words(words, 2)!
 
 	// Remove the first n words, which are CHARACTER, SET and the name.
 	mut i := 0

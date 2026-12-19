@@ -3,7 +3,7 @@
 # 11, Schema definition and manipulation
 11                       container    - -
 # 11.1, <schema definition>
-11.1                     partial      vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql the only <schema element>s are tables, views, sequences and character sets, and there's no AUTHORIZATION (#289) or <schema character set or path>
+11.1                     partial      vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql the only <schema element>s are tables, views, sequences and character sets, and there's no AUTHORIZATION (#289) or <schema path specification> (S071)
 11.1/SR/1                missing      - - AUTHORIZATION isn't supported, a schema has no owner (#289)
 11.1/SR/2                missing      - - AUTHORIZATION isn't supported, a schema has no owner (#289)
 11.1/SR/2.a              missing      - - AUTHORIZATION isn't supported, a schema has no owner (#289)
@@ -299,7 +299,7 @@
 11.4/SR/14               n/a          - - system-versioned tables (T180)
 11.4/SR/15               container    - -
 11.4/SR/15.a             definition   - -
-11.4/SR/15.b             partial      vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql the default of the schema is not kept, so a column is not checked for SQL_CHARACTER (#2375)
+11.4/SR/15.b             implemented  vsql/std_2_11_3_table_definition.v tests/std_2_11_1_create_schema.sql
 11.4/SR/16               implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_identity_column.sql
 11.4/SR/16.a             container    - -
 11.4/SR/16.a.i           n/a          - - distinct types (S011)

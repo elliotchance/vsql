@@ -10,8 +10,9 @@ import time
 // SET NAMES can name any character set: one of the four predefined ones, or
 // one that CREATE CHARACTER SET created. All of them use UTF-8. vsql keeps the
 // name of a created one, so that DROP CHARACTER SET cannot drop it (see
-// drop_character_set). A <character string literal> without an introducer is
-// still UTF8 (#2375).
+// drop_character_set). A <character string literal> without an introducer has
+// the character set of SET NAMES. Thus, after SET NAMES SQL_CHARACTER, such a
+// literal can only have the characters of SQL_CHARACTER (22021).
 
 struct SetNamesStatement {
 	value ValueSpecification
@@ -36,14 +37,17 @@ fn (stmt SetNamesStatement) execute(mut conn Connection, params map[string]Value
 	// ISO/IEC 9075-2:2023, 19.7, <set names statement>, General Rules, 2
 	name := normalize_identifier(value) or { '' }
 	mut names := ?Identifier(none)
+	mut character_set := CharacterSetName{
+		schema: information_schema_name
+		name:   name
+	}
 	if name !in character_set_names {
-		character_set := character_set_from_text(value.trim_space()) or {
+		character_set = character_set_from_text(value.trim_space()) or {
 			return sqlstate_2c000(value)
 		}
 		if !character_set.is_predefined() {
 			conn.character_set(character_set) or { return sqlstate_2c000(value) }
 
-			// ISO/IEC 9075-2:2023, 19.7, <set names statement>, General Rules, 3
 			names = Identifier{
 				catalog_name: conn.current_catalog
 				schema_name:  character_set.schema
@@ -51,7 +55,17 @@ fn (stmt SetNamesStatement) execute(mut conn Connection, params map[string]Value
 			}
 		}
 	}
+
+	// The character set is the character set of each <character string
+	// literal> without an introducer in the statements that come after it.
+	//
+	// ISO/IEC 9075-2:2023, 19.7, <set names statement>, General Rules, 3
 	conn.names = names
+	conn.literal_character_set = if character_set.type_name() == utf8_character_set_name {
+		''
+	} else {
+		character_set.type_name()
+	}
 
 	return new_result_msg('SET NAMES', elapsed_parse, t.elapsed())
 }

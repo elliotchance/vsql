@@ -21,7 +21,7 @@ const character_set_file_format_version = u16(10)
 // CHARACTER SET or in an introducer (such as _PUBLIC.LATIN'a'). The SQL is the
 // definition of an object in the file, so it can be parsed.
 fn character_sets_in(text string) ![]CharacterSetName {
-	tokens, _, mut names := tokenize_all(text)!
+	tokens, _, mut names := tokenize_all(text, '')!
 	_, _, parsed := parse_statement_all(tokens, text, '')!
 	names << parsed
 
@@ -39,6 +39,26 @@ fn (mut f Storage) use_character_sets(definition string) ! {
 	if character_sets_in(definition)!.len > 0 {
 		f.header.read_version = character_set_file_format_version
 		f.header.write_version = character_set_file_format_version
+	}
+}
+
+// schema_character_set_file_format_version is the Write Version of a file
+// with a schema that has a DEFAULT CHARACTER SET other than UTF8. Version 10
+// can parse the CREATE SCHEMA of the schema, so the Read Version is only
+// character_set_file_format_version. But versions 10 and 11 ignore the
+// default, so they would create a column of the schema without its character
+// set.
+const schema_character_set_file_format_version = u16(12)
+
+// use_schema_character_set raises the Read Version and the Write Version for a
+// schema with a DEFAULT CHARACTER SET (see
+// schema_character_set_file_format_version).
+fn (mut f Storage) use_schema_character_set() {
+	if f.header.read_version < character_set_file_format_version {
+		f.header.read_version = character_set_file_format_version
+	}
+	if f.header.write_version < schema_character_set_file_format_version {
+		f.header.write_version = schema_character_set_file_format_version
 	}
 }
 

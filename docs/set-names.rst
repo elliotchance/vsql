@@ -13,9 +13,13 @@ Syntax
 ``SET NAMES`` sets the default character set of the connection. It can name any
 of the character sets (``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` and
 ``SQL_IDENTIFIER``, see :doc:`text`), or one that ``CREATE CHARACTER SET``
-created (see :doc:`create-character-set`), but it doesn't change anything yet: a
-literal without an introducer is still ``UTF8``. A character set can't be
-dropped while it's the character set of ``SET NAMES``.
+created (see :doc:`create-character-set`). It's the character set of each
+character string literal without an introducer (such as ``'abc'``, but not
+``_UTF8'abc'`` or ``N'abc'``) in the statements after it. All of them use
+UTF-8, so it only changes something for ``SQL_CHARACTER``: then such a literal
+with any other character than the characters of ``SQL_CHARACTER`` is a
+``22021`` error. A character set can't be dropped while it's the character set
+of ``SET NAMES``.
 
 The value is a character string (otherwise it's ``42804``) that contains the name
 as an identifier, without the spaces around it, so ``'utf8'`` and ``'"UTF8"'`` are

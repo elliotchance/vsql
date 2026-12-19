@@ -862,6 +862,17 @@ PROCEDURE p (SQLSTATE, :a CHAR(3) CHARACTER SET "INFORMATION_SCHEMA".UTF8);
 	assert m3.features == ['B112', 'F461']
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a CHAR(3) CHARACTER SET "UTF8"); COMMIT;') == 'syntax error: invalid character set name: "UTF8"'
 	assert module_error('MODULE NAMES ARE PUBLIC.UTF8 LANGUAGE C SCHEMA s PROCEDURE p (SQLSTATE); COMMIT;') == 'invalid character set name: PUBLIC.UTF8'
+
+	// The character set of the module is the character set of a <character
+	// string literal> without an introducer (5.3, Syntax Rules 16.a and 18.b).
+	// Thus, with SQL_CHARACTER it can only have the characters of
+	// SQL_CHARACTER. An introducer is still a different character set.
+	compile_module("MODULE NAMES ARE SQL_CHARACTER LANGUAGE C SCHEMA s
+PROCEDURE p (SQLSTATE);
+  INSERT INTO t (a) VALUES ('abc' || _UTF8'café');", 'm')!
+	assert module_error("MODULE NAMES ARE SQL_CHARACTER LANGUAGE C SCHEMA s
+PROCEDURE p (SQLSTATE);
+  INSERT INTO t (a) VALUES ('café');") == 'character not in repertoire: U+00E9 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER'
 }
 
 // The <embedded character set declaration> (F461) names a character set of
@@ -887,6 +898,23 @@ EXEC SQL COMMIT;
 	assert p2.features == ['B012', 'F461']
 
 	assert embed_error('EXEC SQL BEGIN DECLARE SECTION; char SQLSTATE[6]; EXEC SQL END DECLARE SECTION; EXEC SQL CHARACTER SET LATIN1; EXEC SQL COMMIT;') == 'invalid character set name: LATIN1'
+
+	// It is the character set of the implied module (21.1, Syntax Rule 12), in
+	// a declare section or not. Thus, with SQL_CHARACTER a <character string
+	// literal> without an introducer can only have its characters.
+	p3 := precompile_c("EXEC SQL BEGIN DECLARE SECTION;
+char SQLSTATE[6];
+EXEC SQL END DECLARE SECTION;
+EXEC SQL CHARACTER SET SQL_CHARACTER;
+EXEC SQL DELETE FROM t WHERE a = 'abc';
+", 'x.sqc')!
+	assert p3.implied_module.starts_with('MODULE NAMES ARE INFORMATION_SCHEMA.SQL_CHARACTER LANGUAGE C')
+	for declaration in [
+		'EXEC SQL END DECLARE SECTION; EXEC SQL CHARACTER SET SQL_CHARACTER;',
+		'CHARACTER SET SQL_CHARACTER; EXEC SQL END DECLARE SECTION;',
+	] {
+		assert embed_error("EXEC SQL BEGIN DECLARE SECTION; char SQLSTATE[6]; ${declaration} EXEC SQL DELETE FROM t WHERE a = 'café';") == 'character not in repertoire: U+00E9 is not a character of INFORMATION_SCHEMA.SQL_CHARACTER'
+	}
 }
 
 // <C NCHAR variable>s, <C NCHAR VARYING variable>s and <C NCLOB variable>s

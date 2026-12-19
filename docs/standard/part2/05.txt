@@ -71,12 +71,12 @@
 5.3/SR/15.a              definition   - -
 5.3/SR/15.b              definition   - -
 5.3/SR/16                container    - -
-5.3/SR/16.a              implemented  vsql/lexer.v tests/std_2_5_3_unicode.sql the character set is always UTF8
+5.3/SR/16.a              implemented  vsql/lexer.v tests/std_2_19_7_set_names_schema.sql the character set of SET NAMES or of the module, UTF8 by default
 5.3/SR/16.b              implemented  vsql/lexer.v tests/std_2_6_1_character_set.sql
 5.3/SR/17                implemented  vsql/lexer.v tests/std_2_6_1_character.sql
 5.3/SR/18                container    - -
 5.3/SR/18.a              implemented  vsql/lexer.v tests/std_2_6_1_character_set.sql SQL_TEXT and SQL_IDENTIFIER are the same as UTF8, SQL_CHARACTER is checked
-5.3/SR/18.b              implemented  vsql/lexer.v tests/std_2_5_3_unicode.sql the character set is always UTF8
+5.3/SR/18.b              implemented  vsql/lexer.v tests/std_2_19_7_set_names_schema.sql the character set of SET NAMES or of the module, UTF8 by default
 5.3/SR/19                implemented  vsql/lexer.v tests/std_2_5_3_unicode.sql
 5.3/SR/20                impl-defined vsql/lexer.v tests/std_2_6_1_binary.sql a binary string literal is a BINARY
 5.3/SR/21                impl-defined vsql/std_2_5_3_literal.v tests/std_2_6_1_type_limits.sql 1000 digits, not counting leading zeros

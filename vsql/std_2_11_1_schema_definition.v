@@ -10,6 +10,9 @@ struct SchemaDefinition {
 	schema_name   Identifier
 	elements      []SchemaElement
 	if_not_exists bool // V101-01, a schema that already exists is not an error
+	// character_set is the DEFAULT CHARACTER SET, as Type.character_set has
+	// it. An empty name is UTF8.
+	character_set string
 	// character_sets are the names of the character sets that are not in the
 	// INFORMATION_SCHEMA in the elements. They are checked after the elements
 	// create their character sets (see create_elements).
@@ -48,8 +51,8 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 		return sqlstate_42p06(schema_name) // duplicate schema
 	}
 
-	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.a
-	catalog.storage.create_schema(schema_name)!
+	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.a and 1.c
+	catalog.storage.create_schema(schema_name, stmt.character_set)!
 
 	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.e
 	stmt.create_elements(mut conn, identifier)!
@@ -170,23 +173,24 @@ fn (mut p Parser) schema_definition() !Stmt {
 	p.flag('F171')
 
 	// <schema character set or path>: only DEFAULT CHARACTER SET (F461), since
-	// there is no <schema path specification> (S071).
+	// there is no <schema path specification> (S071). The default is UTF8. It
+	// is the character set of a column that does not have one (see
+	// with_schema_character_set). A character set that CREATE CHARACTER SET
+	// created can be in an element of the schema.
 	//
 	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, Syntax Rules, 5
 	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1
 	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 3
 	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, Conformance Rules, 2
-	//
-	// The default is not kept. It is the character set of a column that does
-	// not have one. Every character set of vsql uses UTF-8, so it only changes
-	// a column of SQL_CHARACTER, which does not check its values yet (#2375).
-	//
-	// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 15.b
+	mut character_set := ''
 	if p.accept(token_default) {
 		p.expect(token_character)!
 		p.expect(token_set)!
 		p.flag('F461')
-		p.character_set_specification()!
+		name := p.character_set_specification()!.type_name()
+		if name != utf8_character_set_name {
+			character_set = name
+		}
 	}
 	mut elements := []SchemaElement{}
 	for p.peek() == token_create {
@@ -219,6 +223,7 @@ fn (mut p Parser) schema_definition() !Stmt {
 		schema_name:    schema_name
 		elements:       elements
 		if_not_exists:  if_not_exists
+		character_set:  character_set
 		character_sets: p.character_sets.clone()
 	})
 }

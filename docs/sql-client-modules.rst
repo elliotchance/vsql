@@ -76,8 +76,11 @@ default schema, use ``SCHEMA "PUBLIC"``.
 
 ``NAMES ARE`` names the character set of the module (Feature F461 "Named
 character sets"). The name can be ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
-``SQL_IDENTIFIER``, and all of them use UTF-8, so it changes nothing. ``UTF8``
-is the default. Any other name is ``2C000`` (invalid character set name).
+``SQL_IDENTIFIER``, and ``UTF8`` is the default. It's the character set of each
+character string literal without an introducer in the module. All of them use
+UTF-8, so with ``SQL_CHARACTER`` such a literal can only have the characters of
+``SQL_CHARACTER`` (see :doc:`text`), otherwise the module is a ``22021`` error.
+Any other name is ``2C000`` (invalid character set name).
 
 Each procedure is:
 

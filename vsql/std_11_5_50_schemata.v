@@ -43,13 +43,16 @@ fn (mut catalog CatalogConnection) register_schemata_view() ! {
 			}
 			names.sort()
 			for name in names {
+				// A schema without a DEFAULT CHARACTER SET (and a system schema)
+				// has UTF8.
+				character_set := type_character_set(c.storage.schemas[name].character_set)
 				t.next_values([
 					new_varchar_value(c.catalog_name), // CATALOG_NAME
 					new_varchar_value(name), // SCHEMA_NAME
 					new_varchar_value('_SYSTEM'), // SCHEMA_OWNER
 					new_varchar_value(c.catalog_name), // DEFAULT_CHARACTER_SET_CATALOG
-					new_varchar_value(information_schema_name), // DEFAULT_CHARACTER_SET_SCHEMA
-					new_varchar_value('UTF8'), // DEFAULT_CHARACTER_SET_NAME
+					new_varchar_value(character_set.schema), // DEFAULT_CHARACTER_SET_SCHEMA
+					new_varchar_value(character_set.name), // DEFAULT_CHARACTER_SET_NAME
 					new_null_value(.is_varchar), // SQL_PATH
 				])
 			}

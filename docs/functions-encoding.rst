@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Encoding Functions
 ==================
 
@@ -6,7 +8,7 @@ Encoding Functions
    :depth: 1
 
 Encoding functions change text to binary strings (see :doc:`binary`) or code
-points, and back. They're vsql extensions (see :doc:`sql-flagging`).
+points, and back. They are vsql extensions (see :doc:`sql-flagging`).
 
 BASE64_TO_BINARY
 ^^^^^^^^^^^^^^^^
@@ -19,7 +21,7 @@ BASE64_TO_BINARY
 Converts base64 (RFC 4648, with ``+`` and ``/``) to a binary string (see
 :doc:`binary`). The ``=`` padding at the end is optional, and whitespace (such
 as the line breaks that some other databases add) is ignored. Anything else,
-including the URL-safe ``-`` and ``_``, is a ``22018`` error. It's the opposite
+including the URL-safe ``-`` and ``_``, is a ``22018`` error. It is the opposite
 of ``BINARY_TO_BASE64``.
 
 ``BASE64_TO_BINARY`` is a vsql extension flagged by ``V406-04`` (see
@@ -40,7 +42,7 @@ of ``BINARY_TO_BASE64``.
 
 **Compatibility**
 
-- **SQL standard:** not standard. There's no ``CAST`` between a binary string
+- **SQL standard:** not standard. There is no ``CAST`` between a binary string
   and a character string.
 - **Other databases:**
 
@@ -60,7 +62,7 @@ BINARY_TO_BASE64
 Converts a binary string (see :doc:`binary`) to base64 (RFC 4648, with ``+``
 and ``/``), 4 characters for every 3 octets, with ``=`` padding at the end and
 no line breaks. A ``BINARY(n)`` includes its padding ``X'00'`` octets. A result
-that's longer than 10485760 characters (the longest ``CHARACTER VARYING``) is a
+that is longer than 10485760 characters (the longest ``CHARACTER VARYING``) is a
 ``22001`` error. ``BASE64_TO_BINARY`` converts it back.
 
 ``BINARY_TO_BASE64`` is a vsql extension flagged by ``V406-03`` (see
@@ -78,7 +80,7 @@ that's longer than 10485760 characters (the longest ``CHARACTER VARYING``) is a
 
 **Compatibility**
 
-- **SQL standard:** not standard. There's no ``CAST`` between a binary string
+- **SQL standard:** not standard. There is no ``CAST`` between a binary string
   and a character string.
 - **Other databases:**
 
@@ -97,8 +99,8 @@ BINARY_TO_HEX
    BINARY_TO_HEX(octets BINARY LARGE OBJECT) CHARACTER LARGE OBJECT
 
 Converts a binary string (see :doc:`binary`) to two upper case hexadecimal
-digits for each octet, the same way that it's shown. A ``BINARY(n)`` includes
-its padding ``X'00'`` octets. A result that's longer than 10485760 characters
+digits for each octet, the same way that it is shown. A ``BINARY(n)`` includes
+its padding ``X'00'`` octets. A result that is longer than 10485760 characters
 (the longest ``CHARACTER VARYING``) is a ``22001`` error. ``HEX_TO_BINARY``
 converts it back.
 
@@ -117,7 +119,7 @@ converts it back.
 
 **Compatibility**
 
-- **SQL standard:** not standard. There's no ``CAST`` between a binary string
+- **SQL standard:** not standard. There is no ``CAST`` between a binary string
   and a character string.
 - **Other databases:**
 
@@ -136,8 +138,8 @@ BINARY_TO_TEXT
    BINARY_TO_TEXT(octets BINARY LARGE OBJECT) CHARACTER LARGE OBJECT
 
 Converts a binary string (see :doc:`binary`) of UTF-8 octets to text. Octets
-that aren't UTF-8 are a ``22021`` error. A ``BINARY(n)`` includes its padding
-``X'00'`` octets. It's the opposite of ``TEXT_TO_BINARY``, so it can read the
+that are not UTF-8 are a ``22021`` error. A ``BINARY(n)`` includes its padding
+``X'00'`` octets. It is the opposite of ``TEXT_TO_BINARY``, so it can read the
 text back from a function of binary strings, such as ``DECOMPRESS``.
 
 ``BINARY_TO_TEXT`` is a vsql extension flagged by ``V406-08`` (see
@@ -155,7 +157,7 @@ text back from a function of binary strings, such as ``DECOMPRESS``.
 
 **Compatibility**
 
-- **SQL standard:** not standard. There's no ``CAST`` between a binary string
+- **SQL standard:** not standard. There is no ``CAST`` between a binary string
   and a character string.
 - **Other databases:**
 
@@ -172,11 +174,21 @@ CHR
 
    CHR(code_point BIGINT) CHARACTER VARYING(1)
 
-The character with a Unicode code point, the opposite of ``UNICODE``. 0, a
-negative number, a surrogate (``0xD800`` to ``0xDFFF``) or a number above
-``0x10FFFF`` is a ``22023`` error (invalid parameter value), and a Unicode
-noncharacter (such as ``0xFFFF``) is a ``22029`` error, the same as in a
-``U&`` string.
+The character with a Unicode code point, the opposite of ``UNICODE``. These
+are the errors, the same as in a ``U&`` string:
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Code point
+
+  * - ``22023`` (invalid parameter value)
+    - 0, a negative number, a surrogate (``0xD800`` to ``0xDFFF``) or a number
+      more than ``0x10FFFF``.
+
+  * - ``22029``
+    - A Unicode noncharacter, such as ``0xFFFF``.
 
 ``CHR`` is a vsql extension flagged by ``V404-05`` (see :doc:`sql-flagging`).
 
@@ -195,9 +207,9 @@ noncharacter (such as ``0xFFFF``) is a ``22029`` error, the same as in a
 
 **Compatibility**
 
-- **SQL standard:** not standard. A constant character can be written with a
-  Unicode escape, such as ``U&'\+01F60A'`` (see :doc:`text`), but there's no
-  standard function for a code point that isn't a constant.
+- **SQL standard:** not standard. You can write a constant character with a
+  Unicode escape, such as ``U&'\+01F60A'`` (see :doc:`text`). But there is no
+  standard function for a code point that is not a constant.
 - **Other databases:**
 
   - PostgreSQL and Oracle: ``CHR``.
@@ -215,7 +227,7 @@ HEX_TO_BINARY
 
 Converts pairs of hexadecimal digits (in upper or lower case) to a binary
 string (see :doc:`binary`), one octet for each pair. Anything else, including
-an odd number of digits or spaces, is a ``22018`` error. It's the opposite of
+an odd number of digits or spaces, is a ``22018`` error. It is the opposite of
 ``BINARY_TO_HEX``.
 
 ``HEX_TO_BINARY`` is a vsql extension flagged by ``V406-02`` (see
@@ -233,7 +245,7 @@ an odd number of digits or spaces, is a ``22018`` error. It's the opposite of
 
 **Compatibility**
 
-- **SQL standard:** not standard. There's no ``CAST`` between a binary string
+- **SQL standard:** not standard. There is no ``CAST`` between a binary string
   and a character string.
 - **Other databases:**
 
@@ -255,7 +267,7 @@ TEXT_TO_BINARY
 Converts text to its UTF-8 octets, as a binary string (see :doc:`binary`).
 Thus text can be passed to a function of binary strings, such as ``COMPRESS``
 or ``BINARY_TO_BASE64``. A ``CHARACTER(n)`` includes its padding spaces. A
-result that's longer than 10485760 octets (the longest ``BINARY VARYING``) is a
+result that is longer than 10485760 octets (the longest ``BINARY VARYING``) is a
 ``22001`` error. ``BINARY_TO_TEXT`` converts it back.
 
 ``TEXT_TO_BINARY`` is a vsql extension flagged by ``V406-07`` (see
@@ -273,7 +285,7 @@ result that's longer than 10485760 octets (the longest ``BINARY VARYING``) is a
 
 **Compatibility**
 
-- **SQL standard:** not standard. There's no ``CAST`` between a binary string
+- **SQL standard:** not standard. There is no ``CAST`` between a binary string
   and a character string.
 - **Other databases:**
 
@@ -292,7 +304,7 @@ UNICODE
 
 The Unicode code point of the first character of the string. An empty string is
 0, and the padding of a ``CHARACTER(n)`` counts, so
-``UNICODE(CAST('' AS CHARACTER(3)))`` is 32 (a space). It's the opposite of
+``UNICODE(CAST('' AS CHARACTER(3)))`` is 32 (a space). It is the opposite of
 ``CHR``.
 
 ``UNICODE`` is a vsql extension flagged by ``V404-06`` (see :doc:`sql-flagging`).

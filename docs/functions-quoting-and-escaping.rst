@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Quoting and Escaping Functions
 ==============================
 
@@ -6,10 +8,10 @@ Quoting and Escaping Functions
    :depth: 1
 
 Quoting and escaping functions make a string safe to use in SQL or in a pattern.
-``QUOTE`` and ``QUOTE_IDENT`` make a literal or an identifier,
-``UNQUOTE_IDENT`` gives the name of an identifier again, and ``LIKE_ESCAPE``
-and ``SIMILAR_ESCAPE`` make a pattern that matches only the string itself (see
-:doc:`expressions`). They're vsql extensions (see :doc:`sql-flagging`).
+``QUOTE`` and ``QUOTE_IDENT`` make a literal or an identifier, and
+``UNQUOTE_IDENT`` gives the name of an identifier again. ``LIKE_ESCAPE`` and
+``SIMILAR_ESCAPE`` make a pattern that matches only the string itself (see
+:doc:`expressions`). They are vsql extensions (see :doc:`sql-flagging`).
 
 LIKE_ESCAPE
 ^^^^^^^^^^^
@@ -22,11 +24,11 @@ LIKE_ESCAPE
 Returns ``STRING`` with an escape character before each ``%``, ``_`` and
 escape character. Thus, the result is a ``LIKE`` pattern that matches only
 ``STRING`` itself, when the ``LIKE`` has the same ``ESCAPE``. Use it for a
-pattern that's made from a column or a parameter, which could have a ``%`` or
+pattern that is made from a column or a parameter, which could have a ``%`` or
 a ``_`` that would match too much.
 
-``ESCAPE_CHARACTER`` is a backslash (``\``) if it isn't given. It must be
-exactly one character, otherwise it's a ``22019`` invalid escape character
+``ESCAPE_CHARACTER`` is a backslash (``\``) if it is not given. It must be
+exactly one character, otherwise it is a ``22019`` invalid escape character
 error, the same as for ``ESCAPE``. A ``LIKE`` has no escape character without
 ``ESCAPE``, so remember to add ``ESCAPE '\'``. If an argument is ``NULL``, the
 result is ``NULL``.
@@ -56,12 +58,12 @@ character first. The result is a ``CHARACTER VARYING``. See also
 
 **Compatibility**
 
-- **SQL standard:** not standard, and there's no standard way. ``REPLACE``
+- **SQL standard:** not standard, and there is no standard way. ``REPLACE``
   (also not standard) can escape the escape character, and then ``%`` and
   ``_``.
 - **Other databases:** no equivalent in PostgreSQL, MySQL, SQLite, Oracle, SQL
   Server or DuckDB. DuckDB's ``like_escape(string, pattern, escape)`` is
-  different: it's ``string LIKE pattern ESCAPE escape``.
+  different: it is ``string LIKE pattern ESCAPE escape``.
 
 QUOTE
 ^^^^^
@@ -71,7 +73,7 @@ QUOTE
    QUOTE(value) CHARACTER VARYING
 
 Returns an SQL literal that results in the same value, and the same kind of
-type, when it's used in a statement. It's for building SQL, such as an
+type, when it is used in a statement. It is for building SQL, such as an
 ``INSERT`` for each row of a table:
 
 .. list-table::
@@ -89,10 +91,10 @@ type, when it's used in a statement. It's for building SQL, such as an
 
   * - ``REAL`` or ``DOUBLE PRECISION``
     - ``1.5e0``, the shortest form that results in the same number, with an
-      exponent so that it's approximate.
+      exponent so that it is approximate.
 
   * - ``DECFLOAT``
-    - ``CAST('1.5' AS DECFLOAT(34))``, since there's no ``DECFLOAT`` literal.
+    - ``CAST('1.5' AS DECFLOAT(34))``, since there is no ``DECFLOAT`` literal.
 
   * - ``BOOLEAN``
     - ``TRUE`` or ``FALSE``.
@@ -114,7 +116,7 @@ The result is a ``CHARACTER VARYING``, or a ``CHARACTER LARGE OBJECT`` for a
 ``CHARACTER LARGE OBJECT`` or ``BINARY LARGE OBJECT``.
 
 The value is the same, but the declared type might not be: ``QUOTE`` of a
-``SMALLINT`` is an ``INTEGER`` literal, and ``NULL`` has no type. That doesn't
+``SMALLINT`` is an ``INTEGER`` literal, and ``NULL`` has no type. That does not
 matter in an ``INSERT`` or ``UPDATE``, because the value is stored as the type
 of the column.
 
@@ -159,12 +161,12 @@ QUOTE_IDENT
 
 Returns a delimited identifier: the name in double quotes, with each ``"``
 doubled. It always adds the quotes, so the name keeps its case (a name that
-isn't quoted is upper case) and can be a reserved word. A qualified name isn't
+is not quoted is upper case) and can be a reserved word. A qualified name is not
 split, so ``QUOTE_IDENT('s.t')`` is ``"s.t"``, which is one name. Use
 ``QUOTE_IDENT(s) || '.' || QUOTE_IDENT(t)`` instead.
 
 If the name is ``NULL``, the result is ``NULL``. An empty name is a ``22023``
-error (invalid parameter value), because an identifier can't be empty.
+error (invalid parameter value), because an identifier cannot be empty.
 
 ``QUOTE_IDENT`` is a vsql extension flagged by ``V404-15`` (see
 :doc:`sql-flagging`).
@@ -184,7 +186,7 @@ error (invalid parameter value), because an identifier can't be empty.
 - **SQL standard:** not standard.
 - **Other databases:**
 
-  - PostgreSQL: ``quote_ident``, which only adds the quotes when they're
+  - PostgreSQL: ``quote_ident``, which only adds the quotes when they are
     needed.
   - SQL Server: ``QUOTENAME``, with ``[ ]``.
   - MySQL: ``sys.quote_identifier``, with backticks.
@@ -202,13 +204,13 @@ Returns ``STRING`` with an escape character before each special character of a
 ``(``, ``)``, ``[``, ``]``, ``^`` and ``-``) and before each escape character.
 Thus, the result is a ``SIMILAR TO`` pattern that matches only ``STRING``
 itself, when the ``SIMILAR TO`` has the same ``ESCAPE``. Use it for a pattern
-that's made from a column or a parameter, such as ``C++``, which would
-otherwise be an invalid regular expression (``2201B``) or match too much.
+from a column or a parameter, such as ``C++``. Without it, such a pattern can be
+an invalid regular expression (``2201B``), or match too much.
 
 No other character is escaped, such as ``}``, ``.`` or ``:``, because an escape
 character before them is an invalid regular expression (``2201B``).
 
-``ESCAPE_CHARACTER`` is a backslash (``\``) if it isn't given, and must be
+``ESCAPE_CHARACTER`` is a backslash (``\``) if it is not given, and must be
 exactly one character (``22019``), the same as for `LIKE_ESCAPE`_. Each
 character is escaped only once. If an argument is ``NULL``, the result is
 ``NULL``. The result is a ``CHARACTER VARYING``.
@@ -234,7 +236,7 @@ character is escaped only once. If an argument is ``NULL``, the result is
 
 **Compatibility**
 
-- **SQL standard:** not standard, and there's no standard way. ``REPLACE``
+- **SQL standard:** not standard, and there is no standard way. ``REPLACE``
   (also not standard) can escape the escape character, and then each special
   character.
 - **Other databases:** no equivalent in PostgreSQL, MySQL, SQLite, Oracle, SQL
@@ -248,20 +250,21 @@ UNQUOTE_IDENT
    UNQUOTE_IDENT(name CHARACTER VARYING) CHARACTER VARYING
    UNQUOTE_IDENT(name CHARACTER VARYING, n BIGINT) CHARACTER VARYING
 
-Returns the name of one part of an identifier, without the quotes. It's the
+Returns the name of one part of an identifier, without the quotes. It is the
 opposite of ``QUOTE_IDENT``. The identifier can be a chain of parts with a
 ``.`` between them, such as ``"PUBLIC"."PRODUCTS"."NAME"``. ``n`` is the
 position of the part, from 1, and the default is 1. When ``n`` is negative,
 the position is from the end, so -1 is the last part.
 
 A part in double quotes keeps its case, each ``""`` in it is one ``"``, and a
-``.`` in it doesn't split the name. A part without quotes is in upper case, as
+``.`` in it does not split the name. A part without quotes is in upper case, as
 in SQL, so ``UNQUOTE_IDENT('foo')`` is ``FOO``.
 
-If a part with that position doesn't exist, or an argument is ``NULL``, the
+If a part with that position does not exist, or an argument is ``NULL``, the
 result is ``NULL``. A position of 0 is a ``22023`` error (invalid parameter
-value). So is text that isn't an identifier, such as an empty part, a double
-quote that isn't closed, or a space that isn't in double quotes.
+value). Text that is not an identifier is the same error. Examples are an empty
+part, a double quote that is not closed, or a space that is not in double
+quotes.
 
 ``UNQUOTE_IDENT`` is a vsql extension flagged by ``V404-29`` (see
 :doc:`sql-flagging`).

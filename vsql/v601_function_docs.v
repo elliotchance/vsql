@@ -204,14 +204,14 @@ A value that is not a number or an interval (such as a ``VARCHAR``) is a
 		name:              'BASE64_TO_BINARY'
 		category:          'Encoding'
 		short_description: 'Convert base64 text to a binary string'
-		long_description:  "Converts base64 (RFC 4648, with ``+`` and ``/``) to a binary string (see
+		long_description:  'Converts base64 (RFC 4648, with ``+`` and ``/``) to a binary string (see
 :doc:`binary`). The ``=`` padding at the end is optional, and whitespace (such
 as the line breaks that some other databases add) is ignored. Anything else,
-including the URL-safe ``-`` and ``_``, is a ``22018`` error. It's the opposite
+including the URL-safe ``-`` and ``_``, is a ``22018`` error. It is the opposite
 of ``BINARY_TO_BASE64``.
 
 ``BASE64_TO_BINARY`` is a vsql extension flagged by ``V406-04`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'BASE_TO_INTEGER'
@@ -232,7 +232,7 @@ doesn't fit in a ``BIGINT`` is a ``22003`` error.
 		long_description:  "Converts a binary string (see :doc:`binary`) to base64 (RFC 4648, with ``+``
 and ``/``), 4 characters for every 3 octets, with ``=`` padding at the end and
 no line breaks. A ``BINARY(n)`` includes its padding ``X'00'`` octets. A result
-that's longer than 10485760 characters (the longest ``CHARACTER VARYING``) is a
+that is longer than 10485760 characters (the longest ``CHARACTER VARYING``) is a
 ``22001`` error. ``BASE64_TO_BINARY`` converts it back.
 
 ``BINARY_TO_BASE64`` is a vsql extension flagged by ``V406-03`` (see
@@ -243,8 +243,8 @@ that's longer than 10485760 characters (the longest ``CHARACTER VARYING``) is a
 		category:          'Encoding'
 		short_description: 'Convert a binary string to hexadecimal digits'
 		long_description:  "Converts a binary string (see :doc:`binary`) to two upper case hexadecimal
-digits for each octet, the same way that it's shown. A ``BINARY(n)`` includes
-its padding ``X'00'`` octets. A result that's longer than 10485760 characters
+digits for each octet, the same way that it is shown. A ``BINARY(n)`` includes
+its padding ``X'00'`` octets. A result that is longer than 10485760 characters
 (the longest ``CHARACTER VARYING``) is a ``22001`` error. ``HEX_TO_BINARY``
 converts it back.
 
@@ -271,8 +271,8 @@ binary string of any other length is a ``22018`` error. It's the opposite of
 		category:          'Encoding'
 		short_description: 'Convert UTF-8 octets to text'
 		long_description:  "Converts a binary string (see :doc:`binary`) of UTF-8 octets to text. Octets
-that aren't UTF-8 are a ``22021`` error. A ``BINARY(n)`` includes its padding
-``X'00'`` octets. It's the opposite of ``TEXT_TO_BINARY``, so it can read the
+that are not UTF-8 are a ``22021`` error. A ``BINARY(n)`` includes its padding
+``X'00'`` octets. It is the opposite of ``TEXT_TO_BINARY``, so it can read the
 text back from a function of binary strings, such as ``DECOMPRESS``.
 
 ``BINARY_TO_TEXT`` is a vsql extension flagged by ``V406-08`` (see
@@ -356,13 +356,13 @@ a value is repeated.
 		name:              'BTRIM'
 		category:          'String'
 		short_description: 'Remove characters from both ends of a string'
-		long_description:  "Removes any of the ``CHARACTERS`` from both ends of ``STRING``. Unlike ``TRIM``,
+		long_description:  'Removes any of the ``CHARACTERS`` from both ends of ``STRING``. Unlike ``TRIM``,
 ``CHARACTERS`` can be any number of characters, and each one is removed
-wherever it is in that part of the string. If it isn't provided, it's a space.
+wherever it is in that part of the string. If it is not provided, it is a space.
 The result is a ``CHARACTER VARYING`` with the maximum length of ``STRING``.
 
 `LTRIM`_ and `RTRIM`_ work the same way, but only remove characters from the
-start or the end."
+start or the end.'
 	},
 	FunctionDoc{
 		name:              'BUILD_COMMIT'
@@ -481,11 +481,21 @@ UTF-8 instead, like ``OCTET_LENGTH``.'
 		name:              'CHR'
 		category:          'Encoding'
 		short_description: 'Character with a Unicode code point'
-		long_description:  'The character with a Unicode code point, the opposite of ``UNICODE``. 0, a
-negative number, a surrogate (``0xD800`` to ``0xDFFF``) or a number above
-``0x10FFFF`` is a ``22023`` error (invalid parameter value), and a Unicode
-noncharacter (such as ``0xFFFF``) is a ``22029`` error, the same as in a
-``U&`` string.
+		long_description:  'The character with a Unicode code point, the opposite of ``UNICODE``. These
+are the errors, the same as in a ``U&`` string:
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Code point
+
+  * - ``22023`` (invalid parameter value)
+    - 0, a negative number, a surrogate (``0xD800`` to ``0xDFFF``) or a number
+      more than ``0x10FFFF``.
+
+  * - ``22029``
+    - A Unicode noncharacter, such as ``0xFFFF``.
 
 ``CHR`` is a vsql extension flagged by ``V404-05`` (see :doc:`sql-flagging`).'
 	},
@@ -534,28 +544,28 @@ The compressed octets can be different in another version of vsql, but
 		name:              'CONCAT'
 		category:          'String'
 		short_description: 'Join strings, skipping ``NULL``'
-		long_description:  "Joins one or more character strings, in order, leaving out any that are
-``NULL``. Unlike ``||``, a ``NULL`` doesn't make the result ``NULL``. If every
+		long_description:  'Joins one or more character strings, in order, leaving out any that are
+``NULL``. Unlike ``||``, a ``NULL`` does not make the result ``NULL``. If every
 argument is ``NULL`` the result is an empty string.
 
 The result is a ``CHARACTER VARYING`` as long as all of the arguments together,
 or a ``CHARACTER LARGE OBJECT`` if any argument is one. A ``CHARACTER``
 argument keeps its padding, like it does with ``||``. Every argument must be a
-character string, so a number has to be ``CAST`` first, and a ``NULL`` has to
-be ``CAST`` (such as ``CAST(NULL AS VARCHAR(10))``) as with any function. A
-result that's longer than the maximum length of a ``CHARACTER VARYING`` is a
+character string. Thus, use a ``CAST`` for a number, and for a ``NULL`` (such
+as ``CAST(NULL AS VARCHAR(10))``), the same as for all functions. A
+result that is longer than the maximum length of a ``CHARACTER VARYING`` is a
 ``22001`` error, unless only spaces would be cut from the end.
 
 ``CONCAT`` is a vsql extension flagged by ``V404-08`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'CONCAT_WS'
 		category:          'String'
 		short_description: 'Join strings with a separator, skipping ``NULL``'
-		long_description:  'Joins one or more character strings with the separator between them, leaving
-out any that are ``NULL`` (and their separator), so there are never two
-separators next to each other. If every value is ``NULL`` the result is an
+		long_description:  'Joins one or more character strings with the separator between them. It
+ignores the strings that are ``NULL`` (and their separators), thus two
+separators are never next to each other. If every value is ``NULL`` the result is an
 empty string. If the separator is ``NULL``, the result is ``NULL``.
 
 The type of the result, and the arguments it accepts, are the same as
@@ -568,10 +578,10 @@ The type of the result, and the arguments it accepts, are the same as
 		name:              'CONVERT'
 		category:          'String'
 		short_description: 'Convert the encoding of a string'
-		long_description:  "``CONVERT(STRING USING TRANSCODING)`` converts the encoding (form of use) of
+		long_description:  '``CONVERT(STRING USING TRANSCODING)`` converts the encoding (form of use) of
 ``STRING``. Every character set has the UTF-8 encoding (see
 :doc:`create-character-set`), so ``UTF8`` is the only transcoding, and it
-doesn't change the string. A transcoding is in the ``INFORMATION_SCHEMA``, so
+does not change the string. A transcoding is in the ``INFORMATION_SCHEMA``, so
 ``INFORMATION_SCHEMA.UTF8`` is the same, and any other schema is an error.
 
 The result is a ``CHARACTER VARYING`` of the maximum length (a ``CHARACTER
@@ -579,7 +589,7 @@ LARGE OBJECT`` for one) in ``UTF8``. A ``NULL`` is ``NULL``.
 
 ``CONVERT`` is flagged by ``F695`` (see :doc:`sql-flagging`). The SQL standard
 only permits it in the select list of a query, but vsql permits it in any
-expression."
+expression.'
 	},
 	FunctionDoc{
 		name:              'CONVERT_UNIT'
@@ -1118,34 +1128,59 @@ is:
 
 The ``type`` is one of:
 
-- ``s``: the value as text, the same as vsql shows it. A datetime or interval
-  has no keyword (``2026-12-14``, not ``DATE '2026-12-14'``), a binary string
-  is its hexadecimal digits and a ``JSON`` is JSON text. ``NULL`` is an empty
-  string.
-- ``I``: the text of the value as a delimited identifier, like
-  ``QUOTE_IDENT``. ``NULL`` is a ``22004`` error (null value not allowed), and
-  an empty string is a ``22023`` error.
-- ``L``: the value as a literal, like ``QUOTE``, so ``'it''s'``, ``42`` or
-  ``DATE '2026-12-14'``. ``NULL`` is the word ``NULL``.
+.. list-table::
+  :header-rows: 1
+
+  * - Type
+    - Result
+    - ``NULL``
+
+  * - ``s``
+    - The value as text, the same as vsql shows it. A datetime or interval has
+      no keyword (``2026-12-14``, not ``DATE '2026-12-14'``). A binary string
+      is its hexadecimal digits, and a ``JSON`` is JSON text.
+    - An empty string.
+
+  * - ``I``
+    - The text of the value as a delimited identifier, like ``QUOTE_IDENT``.
+      An empty string is a ``22023`` error.
+    - A ``22004`` error.
+
+  * - ``L``
+    - The value as a literal, like ``QUOTE``, such as ``'it''s'``, ``42`` or
+      ``DATE '2026-12-14'``.
+    - The word ``NULL``.
 
 ``%%`` is one ``%``. Each specifier uses the next argument, which is the one
 after the last argument that was used. A ``position`` (from 1, followed by
 ``$``) picks an argument instead, so ``%2$s %1$s`` swaps two arguments, and
-``%1$s %s`` uses the first and then the second. An argument that's never used
-isn't an error.
+``%1$s %s`` uses the first and then the second. An argument that is never used
+is not an error.
 
 The ``width`` is the least number of characters. Spaces are added on the left,
-or on the right with ``-``. A longer value isn't cut. ``*`` takes the width from
+or on the right with ``-``. A longer value is not cut. ``*`` takes the width from
 the next argument, and ``*n$`` from argument ``n``. A negative width from an
 argument is on the right, and a ``NULL`` width is 0. The width argument must be
-an integer or a character string that's an integer.
+an integer or a character string that is an integer.
 
-If ``TEMPLATE`` is ``NULL``, the result is ``NULL``. These are ``22023``
-errors (invalid parameter value): too few arguments, a type that isn't ``s``,
-``I`` or ``L``, a template that ends in a specifier, position 0, and ``*n``
-without a ``$``. A number in a specifier that's more than 2147483647 is a
-``22003`` error. A result (or width) that's longer than the maximum length of
-a ``CHARACTER VARYING`` is a ``22001`` error.
+If ``TEMPLATE`` is ``NULL``, the result is ``NULL``. These are the errors:
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``22023`` (invalid parameter value)
+    - Too few arguments, a type that is not ``s``, ``I`` or ``L``, a template
+      that ends in a specifier, position 0, or ``*n`` without a ``$``.
+
+  * - ``22003``
+    - A number in a specifier that is more than 2147483647.
+
+  * - ``22001``
+    - A result (or width) that is longer than the maximum length of a
+      ``CHARACTER VARYING``.
 
 The result is a ``CHARACTER VARYING``. ``TEMPLATE`` must be a character string.
 
@@ -1302,13 +1337,13 @@ See also `LEAST`_."
 		name:              'HEX_TO_BINARY'
 		category:          'Encoding'
 		short_description: 'Convert hexadecimal digits to a binary string'
-		long_description:  "Converts pairs of hexadecimal digits (in upper or lower case) to a binary
+		long_description:  'Converts pairs of hexadecimal digits (in upper or lower case) to a binary
 string (see :doc:`binary`), one octet for each pair. Anything else, including
-an odd number of digits or spaces, is a ``22018`` error. It's the opposite of
+an odd number of digits or spaces, is a ``22018`` error. It is the opposite of
 ``BINARY_TO_HEX``.
 
 ``HEX_TO_BINARY`` is a vsql extension flagged by ``V406-02`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'HEX_TO_INTEGER'
@@ -1348,10 +1383,10 @@ divide by zero.
 		category:          'String'
 		short_description: 'Capitalize the first letter of each word'
 		long_description:  "Returns the string with the first letter of each word in upper case and the
-rest in lower case. A word is a run of letters and digits, any other character
-(such as a space, ``'`` or ``-``) starts a new word. The result has the same
-type as the input, like ``UPPER`` and ``LOWER``, and uses the same full Unicode
-case mappings, so it can also be truncated with a ``01004`` warning.
+rest in lower case. A word is a sequence of letters and digits. All other
+characters (such as a space, ``'`` or ``-``) start a new word. The result has
+the same type as the input, like ``UPPER`` and ``LOWER``. It uses the same full
+Unicode case mappings, thus it can also be truncated with a ``01004`` warning.
 
 ``INITCAP`` is a vsql extension flagged by ``V404-04`` (see
 :doc:`sql-flagging`)."
@@ -1654,9 +1689,9 @@ See also `GREATEST`_."
 		name:              'LEFT'
 		category:          'String'
 		short_description: 'First characters or octets of a string'
-		long_description:  "Returns the first ``n`` characters of a string, or the whole string if it's
+		long_description:  'Returns the first ``n`` characters of a string, or the whole string if it is
 shorter. A negative ``n`` returns all but the last ``-n`` characters, which is
-an empty string when the string isn't longer than ``-n``. A binary string (see
+an empty string when the string is not longer than ``-n``. A binary string (see
 :doc:`binary`) is counted in octets.
 
 The result is a varying string with the length of the argument, like
@@ -1665,7 +1700,7 @@ is kept. A large object stays a large object. See also ``RIGHT``.
 
 ``LEFT`` is a vsql extension flagged by ``V404-16`` (see :doc:`sql-flagging`).
 ``LEFT`` is still a join (as in ``LEFT JOIN``), since a join is never followed
-by ``(``."
+by ``(``.'
 	},
 	FunctionDoc{
 		name:              'LENGTH'
@@ -1690,18 +1725,18 @@ and substitutions of one character that change ``A`` into ``B``. Each of them
 costs 1. It counts characters, not bytes (the same as ``CHAR_LENGTH``), so
 ``LEVENSHTEIN('£', '$')`` is 1. The padding of a ``CHARACTER`` is counted too.
 
-The comparison is by code point, so it's case-sensitive, like the other
+The comparison is by code point, so it is case-sensitive, like the other
 comparisons of text in vsql. Use ``UPPER`` on both sides to ignore the case.
 
-``MAX_DISTANCE`` is optional, and must be at least 0 (otherwise it's a
-``22023`` error). With it, the result is the distance if it's at most
+``MAX_DISTANCE`` is optional, and must be at least 0 (otherwise it is a
+``22023`` error). With it, the result is the distance if it is at most
 ``MAX_DISTANCE``, otherwise ``MAX_DISTANCE + 1``. Only a band of the table
 (``2 * MAX_DISTANCE + 1`` characters wide) is calculated, and it stops early,
 so ``WHERE LEVENSHTEIN(a, b, 2) <= 2`` is fast even for long strings.
 
 The result is an ``INTEGER``. If an argument is ``NULL``, the result is
-``NULL``. Binary strings aren't accepted. It's an O(n·m) algorithm without
-``MAX_DISTANCE``, so it's slow for long strings.
+``NULL``. Binary strings are not accepted. It is an O(n·m) algorithm without
+``MAX_DISTANCE``, so it is slow for long strings.
 
 ``LEVENSHTEIN`` is a vsql extension flagged by ``V404-26`` (see
 :doc:`sql-flagging`)."
@@ -1725,11 +1760,11 @@ about ``2.55e305`` is too large.
 		long_description:  "Returns ``STRING`` with an escape character before each ``%``, ``_`` and
 escape character. Thus, the result is a ``LIKE`` pattern that matches only
 ``STRING`` itself, when the ``LIKE`` has the same ``ESCAPE``. Use it for a
-pattern that's made from a column or a parameter, which could have a ``%`` or
+pattern that is made from a column or a parameter, which could have a ``%`` or
 a ``_`` that would match too much.
 
-``ESCAPE_CHARACTER`` is a backslash (``\\``) if it isn't given. It must be
-exactly one character, otherwise it's a ``22019`` invalid escape character
+``ESCAPE_CHARACTER`` is a backslash (``\\``) if it is not given. It must be
+exactly one character, otherwise it is a ``22019`` invalid escape character
 error, the same as for ``ESCAPE``. A ``LIKE`` has no escape character without
 ``ESCAPE``, so remember to add ``ESCAPE '\\'``. If an argument is ``NULL``, the
 result is ``NULL``.
@@ -1840,24 +1875,24 @@ greater than 0, otherwise it's a ``22003`` error (numeric value out of range)."
 		long_description:  "Returns the input string converted to lower-case. The result has the same type
 as the input, such as ``CHARACTER(5)`` for ``LOWER('Hello')``.
 
-The full Unicode case mappings are used, so a character may become several
-characters. A result that's longer than the maximum length of the type is
-truncated, with a warning (``01004``) if any of the removed characters aren't
-spaces. See ``UPPER`` for an example."
+The full Unicode case mappings are used, thus a character can become more
+than one character. A result that is longer than the maximum length of the type
+is truncated. If a removed character is not a space, there is a ``01004``
+warning. See ``UPPER`` for an example."
 	},
 	FunctionDoc{
 		name:              'LPAD'
 		category:          'String'
 		short_description: 'Pad the start of a string'
-		long_description:  "Pads the start of ``STRING`` to ``LENGTH`` characters. ``PADDING`` is repeated
-as many times as it fits, and the last one is cut short. If it isn't provided,
-it's a space, and if it's empty, nothing is added.
+		long_description:  'Pads the start of ``STRING`` to ``LENGTH`` characters. ``PADDING`` is repeated
+as many times as it fits, and the last one is cut short. If it is not provided,
+it is a space, and if it is empty, nothing is added.
 
-If ``STRING`` is already longer, it's cut to ``LENGTH`` characters by removing
+If ``STRING`` is already longer, it is cut to ``LENGTH`` characters by removing
 characters from the end. A ``LENGTH`` of less than 1 is an empty string.
 ``LENGTH`` must be an exact number without a scale, such as an ``INTEGER``.
 
-`RPAD`_ works the same way, but pads the end."
+`RPAD`_ works the same way, but pads the end.'
 	},
 	FunctionDoc{
 		name:              'LTRIM'
@@ -2095,10 +2130,10 @@ one character in ``NFC`` and ``e`` followed by a combining acute accent in
 ``NFD``. ``NFKC`` and ``NFKD`` also replace compatibility characters, such as
 the ligature ``ﬁ`` with ``fi`` and ``½`` with ``1⁄2``.
 
-The result is a ``CHARACTER VARYING`` of the maximum length, because a
-decomposition can be longer than ``STRING``, or a ``CHARACTER LARGE OBJECT``
-of the maximum length for one. The third argument is the length of the result
-(in characters, or in ``OCTETS``), and a longer result is an error ``22001``.
+A decomposition can be longer than ``STRING``. Thus, the result is a
+``CHARACTER VARYING`` of the maximum length, or a ``CHARACTER LARGE OBJECT`` of
+the maximum length for one. The third argument is the length of the result (in
+characters, or in ``OCTETS``). A longer result is a ``22001`` error.
 A ``NULL`` argument is ``NULL``.'
 	},
 	FunctionDoc{
@@ -2160,46 +2195,38 @@ is returned.
 		name:              'OCCURRENCES_REGEX'
 		category:          'String'
 		short_description: 'How many times a regular expression matches'
-		long_description:  "Returns how many times ``PATTERN`` matches ``STRING``. The matches don't
+		long_description:  'Returns how many times ``PATTERN`` matches ``STRING``. The matches do not
 overlap: each match starts at or after the end of the one before it. A match
 can be empty (such as ``x*``), and then the next match starts one character
 later.
 
-``PATTERN`` is an XQuery regular expression (the same as ``like_regex`` in a
-JSON path, see :doc:`regular-expressions`): ``.``, ``*``, ``+``, ``?``, ``{n,m}``,
-``|``, ``(...)``, ``(?:...)``, back-references such as ``\\1``, character
-classes such as ``[a-z]``, and escapes such as ``\\d``, ``\\s``, ``\\w`` and
-``\\p{Lu}``. ``^`` and ``$`` match at the start and the end of ``STRING``. At
-each position, the match is the one a backtracking matcher finds first, so an
-alternation tries its branches from the left, and ``*?`` (a reluctant
-quantifier) matches as little as it can.
+``PATTERN`` is an XQuery regular expression, the same as ``like_regex`` in a
+JSON path (see :ref:`regular-expressions:XQuery Regular Expressions`). ``^``
+and ``$`` match at the start and the end of ``STRING``. At each position, the
+match is the one that a backtracking matcher finds first (see
+:ref:`regular-expressions:Matches, Groups and Replacements`).
 
-``FLAGS`` is a string of the XQuery flags, each of which can be in any order:
+``FLAGS`` is a string of the XQuery flags (``i``, ``s``, ``m``, ``x`` and
+``q``), in any sequence (see :ref:`regular-expressions:Flags`).
 
-- ``i``: matching is case-insensitive.
-- ``s``: ``.`` also matches a line terminator.
-- ``m``: ``^`` and ``$`` also match at the start and the end of each line.
-- ``x``: white space in the pattern is ignored (except in ``[...]``).
-- ``q``: the pattern is matched as it is, without any special characters.
-
-The matches start at or after ``START`` (1 when it's not given), counted in
+The matches start at or after ``START`` (1 when it is not given), counted in
 characters, or in bytes of the UTF-8 with ``USING OCTETS``. ``^`` still only
-matches at the start of ``STRING``. A ``START`` that's before the first or
+matches at the start of ``STRING``. A ``START`` that is before the first or
 after the last character returns ``-1``, even for an empty string. A ``START``
 in the middle of a multibyte character starts at the next character.
 
 The result is ``NULL`` if ``PATTERN``, ``FLAGS``, ``STRING`` or ``START`` is
-``NULL``. A pattern that isn't an XQuery regular expression is an error
-(``2201S``), and so is a flag other than the ones above (``2201T``)."
+``NULL``. A pattern that is not an XQuery regular expression is an error
+(``2201S``), and so is a flag other than the ones above (``2201T``).'
 	},
 	FunctionDoc{
 		name:              'OCTET_LENGTH'
 		category:          'String'
 		short_description: 'Length of a string in bytes'
-		long_description:  "Returns the length in bytes, which is the length of the string encoded as
+		long_description:  'Returns the length in bytes, which is the length of the string encoded as
 UTF-8. A character can be 1 to 4 bytes. For a binary string (see
-:doc:`binary`), it's the number of octets. The length of a large value is known
-without reading it."
+:doc:`binary`), it is the number of octets. The length of a large value is known
+without reading it.'
 	},
 	FunctionDoc{
 		name:              'OVERLAY'
@@ -2207,7 +2234,7 @@ without reading it."
 		short_description: 'Replace part of a string'
 		long_description:  "Replaces ``LENGTH`` characters of ``STRING``, starting at ``START``, with
 ``REPLACEMENT``. ``REPLACEMENT`` can be shorter or longer than the part it
-replaces, so the string can shrink or grow. If ``LENGTH`` is not provided, it's
+replaces, so the string can shrink or grow. If ``LENGTH`` is not provided, it is
 the length of ``REPLACEMENT``, so the same number of characters are
 overwritten.
 
@@ -2227,12 +2254,12 @@ So it follows the same rules as ``SUBSTRING`` and ``||``:
   ``LENGTH`` that goes past the end replaces the rest of ``STRING``.
 - A ``START`` before 1 is a ``22011`` error (substring error), because the first
   ``SUBSTRING`` has a negative length.
-- A negative ``LENGTH`` isn't an error, the rest of ``STRING`` starts earlier
+- A negative ``LENGTH`` is not an error, the rest of ``STRING`` starts earlier
   and repeats some characters. So ``OVERLAY('abcdef' PLACING 'X' FROM 3 FOR -1)``
   is ``'abXbcdef'``.
 - ``START`` and ``LENGTH`` must be integers (or a ``NUMERIC`` or ``DECIMAL``
-  with a scale of 0), otherwise it's a ``42601`` error.
-- The result is a ``CHARACTER VARYING`` that's long enough for both
+  with a scale of 0), otherwise it is a ``42601`` error.
+- The result is a ``CHARACTER VARYING`` that is long enough for both
   ``SUBSTRING`` results and ``REPLACEMENT``, even though the value can never be
   that long.
 
@@ -2242,7 +2269,7 @@ Without ``FOR``, ``USING OCTETS`` replaces as many bytes as there are in
 ``REPLACEMENT``.
 
 ``STRING`` and ``REPLACEMENT`` can also both be binary strings (see
-:doc:`binary`), which are counted in octets and can't have ``USING``. The
+:doc:`binary`), which are counted in octets and cannot have ``USING``. The
 result is a ``BINARY VARYING`` (or a ``BINARY LARGE OBJECT`` if either one is)."
 	},
 	FunctionDoc{
@@ -2342,10 +2369,10 @@ it is a ``42883`` error). Rows with a ``NULL`` sort key are not ignored.'
 		name:              'POSITION'
 		category:          'String'
 		short_description: 'Where a string first appears in another'
-		long_description:  "``POSITION(SEARCH IN STRING)`` returns the start of the left most (first)
+		long_description:  '``POSITION(SEARCH IN STRING)`` returns the start of the left most (first)
 match of ``SEARCH`` within ``STRING``. 1 will be the smallest index on a match and 0 is returned if
 ``SEARCH`` does not exist in ``STRING``. The position is counted in characters
-(a multibyte character counts as one), unless it's ``USING OCTETS``, which
+(a multibyte character counts as one), unless it is ``USING OCTETS``, which
 counts the bytes of the UTF-8.
 
 Matching is case-sensitive. An empty ``SEARCH`` is found at the start of any
@@ -2353,32 +2380,37 @@ Matching is case-sensitive. An empty ``SEARCH`` is found at the start of any
 
 ``SEARCH`` and ``STRING`` can also both be binary strings (see :doc:`binary`),
 including a ``BINARY LARGE OBJECT``, and then the position is counted in
-octets and can't have ``USING``."
+octets and cannot have ``USING``.'
 	},
 	FunctionDoc{
 		name:              'POSITION_REGEX'
 		category:          'String'
 		short_description: 'Where a regular expression matches'
-		long_description:  "Returns the position of a match of ``PATTERN`` in ``STRING``, counted from 1,
-or 0 when there's no such match. ``PATTERN`` and ``FLAGS`` are the same as
-`OCCURRENCES_REGEX`_, and so are the matches: they don't overlap, and they
-start at or after ``START`` (1 when it's not given).
+		long_description:  'Returns the position of a match of ``PATTERN`` in ``STRING``, counted from 1,
+or 0 when there is no such match. ``PATTERN`` and ``FLAGS`` are the same as
+`OCCURRENCES_REGEX`_, and so are the matches: they do not overlap, and they
+start at or after ``START`` (1 when it is not given).
 
-``OCCURRENCE`` is the number of the match (1 when it's not given), and
+``OCCURRENCE`` is the number of the match (1 when it is not given), and
 ``GROUP`` is the number of a capture group in it, counting each ``(`` from the
-left (0, when it's not given, is the whole match). A group in a quantifier is
+left (0, when it is not given, is the whole match). A group in a quantifier is
 its last match. The position is the first character of the match (or group),
 or the character after it with ``AFTER``.
 
-The result is 0 when ``OCCURRENCE`` is less than 1, ``GROUP`` is less than 0 or
-more than the number of groups, the group isn't in the match (such as the
-second group of ``(a)|(b)`` matching ``a``), or ``START`` is before the first
-or after the last character. The positions are counted in characters, or in
+The result is 0 when:
+
+- ``OCCURRENCE`` is less than 1.
+- ``GROUP`` is less than 0 or more than the number of groups.
+- The group is not in the match, such as the second group of ``(a)|(b)`` when
+  it matches ``a``.
+- ``START`` is before the first character or after the last character.
+
+The positions are counted in characters, or in
 bytes of the UTF-8 with ``USING OCTETS``.
 
 The result is ``NULL`` if any of the arguments is ``NULL``. A pattern that
-isn't an XQuery regular expression is an error (``2201S``), and so is an
-invalid flag (``2201T``)."
+is not an XQuery regular expression is an error (``2201S``), and so is an
+invalid flag (``2201T``).'
 	},
 	FunctionDoc{
 		name:              'POWER'
@@ -2424,7 +2456,7 @@ still be called ``product``.'
 		category:          'Quoting and Escaping'
 		short_description: 'An SQL literal for a value'
 		long_description:  "Returns an SQL literal that results in the same value, and the same kind of
-type, when it's used in a statement. It's for building SQL, such as an
+type, when it is used in a statement. It is for building SQL, such as an
 ``INSERT`` for each row of a table:
 
 .. list-table::
@@ -2442,10 +2474,10 @@ type, when it's used in a statement. It's for building SQL, such as an
 
   * - ``REAL`` or ``DOUBLE PRECISION``
     - ``1.5e0``, the shortest form that results in the same number, with an
-      exponent so that it's approximate.
+      exponent so that it is approximate.
 
   * - ``DECFLOAT``
-    - ``CAST('1.5' AS DECFLOAT(34))``, since there's no ``DECFLOAT`` literal.
+    - ``CAST('1.5' AS DECFLOAT(34))``, since there is no ``DECFLOAT`` literal.
 
   * - ``BOOLEAN``
     - ``TRUE`` or ``FALSE``.
@@ -2467,7 +2499,7 @@ The result is a ``CHARACTER VARYING``, or a ``CHARACTER LARGE OBJECT`` for a
 ``CHARACTER LARGE OBJECT`` or ``BINARY LARGE OBJECT``.
 
 The value is the same, but the declared type might not be: ``QUOTE`` of a
-``SMALLINT`` is an ``INTEGER`` literal, and ``NULL`` has no type. That doesn't
+``SMALLINT`` is an ``INTEGER`` literal, and ``NULL`` has no type. That does not
 matter in an ``INSERT`` or ``UPDATE``, because the value is stored as the type
 of the column.
 
@@ -2480,12 +2512,12 @@ of the column.
 		short_description: 'A delimited identifier for a name'
 		long_description:  'Returns a delimited identifier: the name in double quotes, with each ``"``
 doubled. It always adds the quotes, so the name keeps its case (a name that
-isn\'t quoted is upper case) and can be a reserved word. A qualified name isn\'t
+is not quoted is upper case) and can be a reserved word. A qualified name is not
 split, so ``QUOTE_IDENT(\'s.t\')`` is ``"s.t"``, which is one name. Use
 ``QUOTE_IDENT(s) || \'.\' || QUOTE_IDENT(t)`` instead.
 
 If the name is ``NULL``, the result is ``NULL``. An empty name is a ``22023``
-error (invalid parameter value), because an identifier can\'t be empty.
+error (invalid parameter value), because an identifier cannot be empty.
 
 ``QUOTE_IDENT`` is a vsql extension flagged by ``V404-15`` (see
 :doc:`sql-flagging`).'
@@ -2724,7 +2756,7 @@ than 10485760 characters is a ``22001`` error.
 		category:          'String'
 		short_description: 'Replace every occurrence in a string'
 		long_description:  "``REPLACE(STRING, FROM, TO)`` replaces every occurrence of ``FROM`` in
-``STRING`` with ``TO``. The occurrences are found from left to right and don't
+``STRING`` with ``TO``. The occurrences are found from left to right and do not
 overlap, so ``REPLACE('aaa', 'aa', 'b')`` is ``'ba'``. Matching is
 case-sensitive and compares characters, not bytes.
 
@@ -2752,29 +2784,29 @@ a statement that succeeded without a warning. A number less than 1 is an error
 		name:              'REVERSE'
 		category:          'String'
 		short_description: 'Characters or octets in the opposite order'
-		long_description:  "Returns the characters of a string in the opposite order. A binary string (see
+		long_description:  'Returns the characters of a string in the opposite order. A binary string (see
 :doc:`binary`) is reversed by octet. The result has the same type as the
 argument, so the padding of a ``CHARACTER(n)`` ends up at the start.
 
-A character string is reversed by Unicode code point, not by what's seen as a
-single character (a grapheme cluster). A character that's made of more than
-one code point doesn't survive the reversal: an ``e`` followed by a combining
-accent (U+0301) ends up with the accent on the wrong letter, and emoji that are
-joined (with U+200D) or flags (two regional indicators) are split up.
+A character string is reversed by Unicode code point, not by what is seen as a
+single character (a grapheme cluster). A character that is made of more than
+one code point is not kept. An ``e`` followed by a combining accent (U+0301)
+gets the accent on the wrong letter. Emoji that are joined (with U+200D) and
+flags (two regional indicators) are split.
 
 ``REVERSE`` is a vsql extension flagged by ``V404-11`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'RIGHT'
 		category:          'String'
 		short_description: 'Last characters or octets of a string'
-		long_description:  "Returns the last ``n`` characters of a string, or the whole string if it's
+		long_description:  'Returns the last ``n`` characters of a string, or the whole string if it is
 shorter. A negative ``n`` returns all but the first ``-n`` characters. It has
 the same types as ``LEFT``.
 
 ``RIGHT`` is a vsql extension flagged by ``V404-17`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'ROUND'
@@ -2833,24 +2865,24 @@ a ``NUMERIC(1)``, and a ``REAL`` returns a ``DOUBLE PRECISION``.
 		name:              'SIMILAR_ESCAPE'
 		category:          'Quoting and Escaping'
 		short_description: 'Escape the special characters of a SIMILAR TO pattern'
-		long_description:  "Returns ``STRING`` with an escape character before each special character of a
+		long_description:  'Returns ``STRING`` with an escape character before each special character of a
 ``SIMILAR TO`` pattern (``%``, ``_``, ``|``, ``*``, ``+``, ``?``, ``{``,
 ``(``, ``)``, ``[``, ``]``, ``^`` and ``-``) and before each escape character.
 Thus, the result is a ``SIMILAR TO`` pattern that matches only ``STRING``
 itself, when the ``SIMILAR TO`` has the same ``ESCAPE``. Use it for a pattern
-that's made from a column or a parameter, such as ``C++``, which would
-otherwise be an invalid regular expression (``2201B``) or match too much.
+from a column or a parameter, such as ``C++``. Without it, such a pattern can be
+an invalid regular expression (``2201B``), or match too much.
 
 No other character is escaped, such as ``}``, ``.`` or ``:``, because an escape
 character before them is an invalid regular expression (``2201B``).
 
-``ESCAPE_CHARACTER`` is a backslash (``\\``) if it isn't given, and must be
+``ESCAPE_CHARACTER`` is a backslash (``\\``) if it is not given, and must be
 exactly one character (``22019``), the same as for `LIKE_ESCAPE`_. Each
 character is escaped only once. If an argument is ``NULL``, the result is
 ``NULL``. The result is a ``CHARACTER VARYING``.
 
 ``SIMILAR_ESCAPE`` is a vsql extension flagged by ``V404-25`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'SIN'
@@ -2902,43 +2934,66 @@ constraint or a generated column.
 		name:              'SOUNDEX'
 		category:          'Fuzzy Matching'
 		short_description: 'Code for how a name sounds in English'
-		long_description:  "The American Soundex code of a name, so that names that sound alike in English
-have the same code, such as ``R163`` for both ``Robert`` and ``Rupert``:
+		long_description:  'The American Soundex code of a name. Names that sound almost the same in
+English have the same code, such as ``R163`` for ``Robert`` and ``Rupert``.
+These are the steps:
 
-1. Every character that isn't an ASCII letter is ignored, including letters
-   such as ``é``. Letters are case-insensitive.
+1. Every character that is not an ASCII letter is ignored, also letters such
+   as ``é``. Letters are case-insensitive.
 2. The first letter is kept, in upper case.
-3. The other letters are coded: ``B``, ``F``, ``P`` and ``V`` are 1; ``C``,
-   ``G``, ``J``, ``K``, ``Q``, ``S``, ``X`` and ``Z`` are 2; ``D`` and ``T``
-   are 3; ``L`` is 4; ``M`` and ``N`` are 5; ``R`` is 6.
+3. The other letters get a code from the table below.
 4. Letters next to each other with the same code are coded once, including the
    first letter (``Pfister`` is ``P236``). A vowel (``A``, ``E``, ``I``, ``O``,
    ``U`` or ``Y``) between them keeps both (``Tymczak`` is ``T522``), but ``H``
-   and ``W`` don't (``Ashcraft`` is ``A261``).
+   and ``W`` do not (``Ashcraft`` is ``A261``).
 5. The vowels, ``H`` and ``W`` are dropped, and the code is padded with zeros
    or cut to 4 characters (``Lee`` is ``L000``).
+
+.. list-table::
+  :header-rows: 1
+
+  * - Letters
+    - Code
+
+  * - ``B``, ``F``, ``P``, ``V``
+    - 1
+
+  * - ``C``, ``G``, ``J``, ``K``, ``Q``, ``S``, ``X``, ``Z``
+    - 2
+
+  * - ``D``, ``T``
+    - 3
+
+  * - ``L``
+    - 4
+
+  * - ``M``, ``N``
+    - 5
+
+  * - ``R``
+    - 6
 
 The result is a ``CHARACTER VARYING(4)``, which is an empty string when there
 are no ASCII letters. If the argument is ``NULL``, the result is ``NULL``.
 
 ``SOUNDEX`` is a vsql extension flagged by ``V404-27`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'SPLIT_PART'
 		category:          'String'
 		short_description: 'Nth part of a string split on a delimiter'
-		long_description:  "``SPLIT_PART(STRING, DELIMITER, N)`` splits ``STRING`` on every ``DELIMITER``
+		long_description:  '``SPLIT_PART(STRING, DELIMITER, N)`` splits ``STRING`` on every ``DELIMITER``
 and returns field ``N``, where the first field is 1. A negative ``N`` counts
-from the end, so -1 is the last field. A field that doesn't exist is an empty
+from the end, so -1 is the last field. A field that does not exist is an empty
 string, and ``N`` = 0 is a ``22023`` error.
 
 The delimiter is matched as plain text, case-sensitive. An empty delimiter
-doesn't split the string, so it's the only field. The result is a
+does not split the string, so it is the only field. The result is a
 ``CHARACTER VARYING`` with the length of ``STRING``, like ``SUBSTRING``.
 
 ``SPLIT_PART`` is a vsql extension flagged by ``V404-07`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'SQRT'
@@ -2952,9 +3007,9 @@ function), because ``SQRT(x)`` is the same as ``POWER(x, 0.5)``."
 		name:              'STARTS_WITH'
 		category:          'String'
 		short_description: 'Whether a string starts with a prefix'
-		long_description:  "``TRUE`` if ``STRING`` starts with ``PREFIX``. Unlike ``LIKE``, no character is
+		long_description:  '``TRUE`` if ``STRING`` starts with ``PREFIX``. Unlike ``LIKE``, no character is
 special, so ``%`` and ``_`` are only themselves. An empty prefix is always
-``TRUE``, and a prefix that's longer than the string is ``FALSE``. If either
+``TRUE``, and a prefix that is longer than the string is ``FALSE``. If either
 argument is ``NULL``, the result is ``NULL``.
 
 The comparison is exact, by code point, and case-sensitive. Unlike ``=``,
@@ -2963,7 +3018,7 @@ nothing is padded with spaces, so spaces at the end, and the padding of a
 strings (see :doc:`binary`), which are compared by octet.
 
 ``STARTS_WITH`` is a vsql extension flagged by ``V404-12`` (see
-:doc:`sql-flagging`). It can't use an index yet."
+:doc:`sql-flagging`). It cannot use an index yet.'
 	},
 	FunctionDoc{
 		name:              'STDDEV_POP'
@@ -2983,72 +3038,77 @@ strings (see :doc:`binary`), which are compared by octet.
 		name:              'SUBSTRING'
 		category:          'String'
 		short_description: 'Part of a string'
-		long_description:  'Returns part of ``STRING``. The result is a ``CHARACTER VARYING`` with the
+		long_description:  "Returns part of ``STRING``. The result is a ``CHARACTER VARYING`` with the
 maximum length of ``STRING``.
 
-``START`` starts at 1 for the first character or byte. If ``START`` is after
-the end the returned value will be empty.
+``START`` is 1 for the first character or byte. If ``START`` is after the end,
+the result is empty.
 
-If ``LENGTH`` is not provided, all characters or bytes until the end will be
-included. Otherwise, only ``LENGTH`` will be included. If ``LENGTH`` goes
-beyond the end of the string it will only be used until the end. ``LENGTH``
-must not be negative, otherwise a ``22011`` error (substring error) is raised.
+If you do not give ``LENGTH``, the result has all of the characters or bytes to
+the end. Otherwise, the result has only ``LENGTH`` of them, or fewer if the
+string ends first. A negative ``LENGTH`` is a ``22011`` error (substring
+error).
 
 ``START`` and ``LENGTH`` must be integers (or a ``NUMERIC`` or ``DECIMAL`` with
-a scale of 0), so ``SUBSTRING(\'hello\' FROM 2.5)`` is an error. A dynamic
-parameter (``?``) can be any number that\'s a whole number.
+a scale of 0). Thus, ``SUBSTRING('hello' FROM 2.5)`` is an error. A dynamic
+parameter (``?``) can be any number that is a whole number.
 
-A ``START`` before 1 is allowed, but the positions before the first character
-still count towards ``LENGTH``. So ``SUBSTRING(\'hello\' FROM 0 FOR 3)`` is
-``\'he\'``, and ``SUBSTRING(\'hello\' FROM -5 FOR 3)`` is empty.
+``START`` can be before 1, but the positions before the first character are
+part of ``LENGTH``. Thus, ``SUBSTRING('hello' FROM 0 FOR 3)`` is ``'he'``, and
+``SUBSTRING('hello' FROM -5 FOR 3)`` is empty.
 
-If ``CHARACTERS`` is specified ``START`` and ``LENGTH`` will count in characters
-(this works with multibyte characters) whereas ``OCTETS`` will strictly count
-in bytes. If ``USING`` is not provided, ``CHARACTERS`` will be used.
+With ``USING CHARACTERS`` (the default), ``START`` and ``LENGTH`` count
+characters, and a multibyte character is one character. With ``USING
+OCTETS``, they count bytes.
 
-``STRING`` can also be a binary string (see :doc:`binary`), which is counted in
-octets and can\'t have ``USING``. The result is a ``BINARY VARYING`` with the
-maximum length of ``STRING``, or a ``BINARY LARGE OBJECT`` for one, which only
-reads the octets of a large value that are in the result.
+``STRING`` can also be a binary string (see :doc:`binary`). Then it is counted
+in octets, and it cannot have ``USING``. The result is a ``BINARY VARYING``
+with the maximum length of ``STRING``, or a ``BINARY LARGE OBJECT`` for one.
+For a large value, vsql reads only the octets that are in the result.
 
-With ``SIMILAR``, the part of ``STRING`` that is returned is found with a
-pattern instead. ``PATTERN`` must have exactly two of ``ESCAPE_CHARACTER``
-followed by a double quote (``"``), otherwise a ``2200C`` error (invalid use of
-escape character) is raised. They split it into three patterns, and the whole
-of ``STRING`` must match all three together, the same as ``SIMILAR TO`` (see
+With ``SIMILAR``, a pattern finds the part of ``STRING`` to return.
+``PATTERN`` must have ``ESCAPE_CHARACTER`` followed by a double quote character
+two times. Otherwise, it is a ``2200C`` error (invalid use of escape
+character). They split it into three patterns. All of ``STRING`` must match
+the three patterns together, the same as ``SIMILAR TO`` (see
 :doc:`expressions`). The result is the part that matches the middle pattern,
-or ``NULL`` if ``STRING`` doesn\'t match.
+or ``NULL`` if ``STRING`` does not match.
 
 The first pattern matches as little as it can from the start, and the last
-pattern matches as little as it can from the end, so the middle pattern gets
-the rest. Each pattern can be empty, otherwise it must be a valid pattern on
-its own (a ``2201B`` error).
+pattern matches as little as it can from the end. The middle pattern gets the
+remaining part. Each pattern can be empty. Otherwise, it must be a valid
+pattern (a ``2201B`` error).
 
 ``SUBSTRING(STRING, START, LENGTH)``, with commas, is the same as
 ``SUBSTRING(STRING FROM START FOR LENGTH)``, and ``LENGTH`` is optional. It is
-a vsql extension flagged by ``V404-20`` (see :doc:`sql-flagging`).'
+a vsql extension flagged by ``V404-20`` (see :doc:`sql-flagging`)."
 	},
 	FunctionDoc{
 		name:              'SUBSTRING_REGEX'
 		category:          'String'
 		short_description: 'The part of a string that a regular expression matches'
-		long_description:  "Returns the characters of a match of ``PATTERN`` in ``STRING``, or ``NULL``
-when there's no such match. ``PATTERN`` and ``FLAGS`` are the same as
-`OCCURRENCES_REGEX`_, and the match is the same as `POSITION_REGEX`_:
-``OCCURRENCE`` is the number of the match (1 when it's not given), and
-``GROUP`` is the number of a capture group in it (0, when it's not given, is
-the whole match). The matches start at or after ``START`` (1 when it's not
-given), counted in characters, or in bytes of the UTF-8 with ``USING
+		long_description:  'Returns the characters of a match of ``PATTERN`` in ``STRING``, or ``NULL``
+when there is no such match. ``PATTERN`` and ``FLAGS`` are the same as
+`OCCURRENCES_REGEX`_, and the match is the same as `POSITION_REGEX`_.
+``OCCURRENCE`` is the number of the match (1 when it is not given). ``GROUP``
+is the number of a capture group in it (0, when it is not given, is the whole
+match). The matches start at or after ``START`` (1 when it is not given). The
+positions are counted in characters, or in bytes of the UTF-8 with ``USING
 OCTETS``.
 
-The result is ``NULL`` when ``OCCURRENCE`` is less than 1, ``GROUP`` is less
-than 0 or more than the number of groups, the group isn't in the match, or
-``START`` is before the first or after the last character. It's also ``NULL``
-if any of the arguments is ``NULL``. An empty match is an empty string.
+The result is ``NULL`` when:
+
+- ``OCCURRENCE`` is less than 1.
+- ``GROUP`` is less than 0 or more than the number of groups.
+- The group is not in the match.
+- ``START`` is before the first character or after the last character.
+- An argument is ``NULL``.
+
+An empty match is an empty string.
 
 The result is a ``CHARACTER VARYING`` with the maximum length of ``STRING``, or
-a ``CHARACTER LARGE OBJECT`` for one. A pattern that isn't an XQuery regular
-expression is an error (``2201S``), and so is an invalid flag (``2201T``)."
+a ``CHARACTER LARGE OBJECT`` for one. A pattern that is not an XQuery regular
+expression is an error (``2201S``), and so is an invalid flag (``2201T``).'
 	},
 	FunctionDoc{
 		name:              'SUM'
@@ -3084,14 +3144,14 @@ A value that is not a number or an interval (such as a ``VARCHAR``) is a
 		name:              'TEXT_TO_BINARY'
 		category:          'Encoding'
 		short_description: 'Convert text to its UTF-8 octets'
-		long_description:  "Converts text to its UTF-8 octets, as a binary string (see :doc:`binary`).
+		long_description:  'Converts text to its UTF-8 octets, as a binary string (see :doc:`binary`).
 Thus text can be passed to a function of binary strings, such as ``COMPRESS``
 or ``BINARY_TO_BASE64``. A ``CHARACTER(n)`` includes its padding spaces. A
-result that's longer than 10485760 octets (the longest ``BINARY VARYING``) is a
+result that is longer than 10485760 octets (the longest ``BINARY VARYING``) is a
 ``22001`` error. ``BINARY_TO_TEXT`` converts it back.
 
 ``TEXT_TO_BINARY`` is a vsql extension flagged by ``V406-07`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'TO_TIMESTAMP'
@@ -3128,16 +3188,16 @@ which has ended by the time the next statement runs. It's the same as
 		name:              'TRANSLATE'
 		category:          'String'
 		short_description: 'Replace or remove single characters'
-		long_description:  "``TRANSLATE(STRING, FROM, TO)`` replaces each character of ``STRING`` that's in
+		long_description:  "``TRANSLATE(STRING, FROM, TO)`` replaces each character of ``STRING`` that is in
 ``FROM`` with the character at the same position in ``TO``. A character of
 ``FROM`` that has no partner in ``TO`` (because ``TO`` is shorter) is removed,
-and extra characters in ``TO`` aren't used. If a character is in ``FROM`` more
+and extra characters in ``TO`` are not used. If a character is in ``FROM`` more
 than once, its first position is used. Characters are compared exactly, so
-it's case-sensitive.
+it is case-sensitive.
 
 It works on characters, not octets, so a multibyte character (such as ``😊``)
 is replaced as one character. The result is a ``CHARACTER VARYING`` with the
-length of ``STRING``, because it can't be longer. If any argument is ``NULL``,
+length of ``STRING``, because it cannot be longer. If any argument is ``NULL``,
 the result is ``NULL``.
 
 ``TRANSLATE(STRING USING TRANSLITERATION)`` is the standard's transliteration
@@ -3151,7 +3211,7 @@ Others can be created with :doc:`create-translation`, and must be used with
 their schema (such as ``PUBLIC.MY_TRANSLATION``). The result is a ``CHARACTER
 VARYING`` of the maximum length (a ``CHARACTER LARGE OBJECT`` for one) in the
 target character set of the transliteration. A ``NULL`` is ``NULL``, and the
-function isn't called.
+function is not called.
 
 ``TRANSLATE`` with three arguments is a vsql extension flagged by ``V404-18``
 (see :doc:`sql-flagging`). The two are told apart by ``USING``."
@@ -3161,32 +3221,32 @@ function isn't called.
 		category:          'String'
 		short_description: 'Replace the matches of a regular expression'
 		long_description:  "Returns ``STRING`` with each match of ``PATTERN`` replaced by ``REPLACEMENT``
-(``''`` when it's not given, which removes the matches). ``PATTERN`` and ``FLAGS``
-are the same as `OCCURRENCES_REGEX`_, and the matches don't overlap. With
+(``''`` when it is not given, which removes the matches). ``PATTERN`` and ``FLAGS``
+are the same as `OCCURRENCES_REGEX`_, and the matches do not overlap. With
 ``OCCURRENCE``, only the match with that number (from 1) is replaced, and
 ``OCCURRENCE ALL`` is the same as no ``OCCURRENCE``. The matches start at or
-after ``START`` (1 when it's not given), counted in characters, or in bytes of
-the UTF-8 with ``USING OCTETS``. The characters before ``START`` don't change.
+after ``START`` (1 when it is not given), counted in characters, or in bytes of
+the UTF-8 with ``USING OCTETS``. The characters before ``START`` do not change.
 
 In ``REPLACEMENT``, ``$N`` is the capture group N, ``$0`` is the whole match,
-``\\$`` is a ``$`` and ``\\\\`` is a ``\\``. A group that isn't in the match
+``\\$`` is a ``$`` and ``\\\\`` is a ``\\``. A group that is not in the match
 is an empty string. A digit after the first one is part of ``N`` only if there
 are that many groups. With the ``q`` flag, ``REPLACEMENT`` is only text. Any
 other ``\\`` or ``$`` is an error (``2201V``).
 
-The result is ``STRING`` when there's no match to replace, such as when
-``OCCURRENCE`` is less than 1 or more than the number of matches. It's ``NULL``
-when ``START`` is before the first or after the last character, or if any of
-the arguments is ``NULL``.
+If there is no match to replace, the result is ``STRING``. This occurs when
+``OCCURRENCE`` is less than 1 or more than the number of matches. The result is
+``NULL`` when ``START`` is before the first character or after the last
+character. It is also ``NULL`` when an argument is ``NULL``.
 
-A match can't be empty, and ``PATTERN`` can't match an empty string (as in
-XQuery's ``fn:replace``). Both are an error (``2201U``) if there's a match to
+A match cannot be empty, and ``PATTERN`` cannot match an empty string (as in
+XQuery's ``fn:replace``). Both are an error (``2201U``) if there is a match to
 replace. Thus, use ``a+`` instead of ``a*``.
 
 Without ``REPLACEMENT`` (or with ``''``), the result is a ``CHARACTER VARYING``
 with the maximum length of ``STRING``. Otherwise, it has no maximum length,
 because it can be longer than ``STRING``. A ``CHARACTER LARGE OBJECT`` gives a
-``CHARACTER LARGE OBJECT``. A pattern that isn't an XQuery regular expression
+``CHARACTER LARGE OBJECT``. A pattern that is not an XQuery regular expression
 is an error (``2201S``), and so is an invalid flag (``2201T``)."
 	},
 	FunctionDoc{
@@ -3194,19 +3254,18 @@ is an error (``2201S``), and so is an invalid flag (``2201T``)."
 		category:          'String'
 		short_description: 'Remove a character from the ends of a string'
 		long_description:  "Removes ``CHARACTER`` from the start (``LEADING``), the end (``TRAILING``) or
-both ends (``BOTH``) of ``STRING``, as many times as it's repeated. The result
+both ends (``BOTH``) of ``STRING``, as many times as it is repeated. The result
 is a ``CHARACTER VARYING`` with the maximum length of ``STRING``.
 
 If ``LEADING``, ``TRAILING`` or ``BOTH`` is not provided, ``BOTH`` is used.
 
 If ``CHARACTER`` is not provided, a space (``' '``) is used. Only that
 character is removed, not other white space such as tabs or new lines.
-``CHARACTER`` must be exactly one character, otherwise it's a ``22027`` error
+``CHARACTER`` must be exactly one character, otherwise it is a ``22027`` error
 (trim error).
 
-``STRING`` can also be a binary string (see :doc:`binary`), and then
-``CHARACTER`` is a binary string of one octet, which is ``X'00'`` if it's not
-provided. The result is a ``BINARY VARYING`` with the maximum length of
+``STRING`` can also be a binary string (see :doc:`binary`). Then
+``CHARACTER`` is a binary string of one octet, and its default is ``X'00'``. The result is a ``BINARY VARYING`` with the maximum length of
 ``STRING``, or a ``BINARY LARGE OBJECT`` for one.
 
 ``TRIM(FROM STRING)``, without ``LEADING``, ``TRAILING``, ``BOTH`` or
@@ -3259,7 +3318,7 @@ The type of an expression is static, so the result is the same for every row and
 		short_description: 'Unicode code point of a character'
 		long_description:  "The Unicode code point of the first character of the string. An empty string is
 0, and the padding of a ``CHARACTER(n)`` counts, so
-``UNICODE(CAST('' AS CHARACTER(3)))`` is 32 (a space). It's the opposite of
+``UNICODE(CAST('' AS CHARACTER(3)))`` is 32 (a space). It is the opposite of
 ``CHR``.
 
 ``UNICODE`` is a vsql extension flagged by ``V404-06`` (see :doc:`sql-flagging`)."
@@ -3268,20 +3327,21 @@ The type of an expression is static, so the result is the same for every row and
 		name:              'UNQUOTE_IDENT'
 		category:          'Quoting and Escaping'
 		short_description: 'The name of one part of an identifier'
-		long_description:  'Returns the name of one part of an identifier, without the quotes. It\'s the
+		long_description:  'Returns the name of one part of an identifier, without the quotes. It is the
 opposite of ``QUOTE_IDENT``. The identifier can be a chain of parts with a
 ``.`` between them, such as ``"PUBLIC"."PRODUCTS"."NAME"``. ``n`` is the
 position of the part, from 1, and the default is 1. When ``n`` is negative,
 the position is from the end, so -1 is the last part.
 
 A part in double quotes keeps its case, each ``""`` in it is one ``"``, and a
-``.`` in it doesn\'t split the name. A part without quotes is in upper case, as
+``.`` in it does not split the name. A part without quotes is in upper case, as
 in SQL, so ``UNQUOTE_IDENT(\'foo\')`` is ``FOO``.
 
-If a part with that position doesn\'t exist, or an argument is ``NULL``, the
+If a part with that position does not exist, or an argument is ``NULL``, the
 result is ``NULL``. A position of 0 is a ``22023`` error (invalid parameter
-value). So is text that isn\'t an identifier, such as an empty part, a double
-quote that isn\'t closed, or a space that isn\'t in double quotes.
+value). Text that is not an identifier is the same error. Examples are an empty
+part, a double quote that is not closed, or a space that is not in double
+quotes.
 
 ``UNQUOTE_IDENT`` is a vsql extension flagged by ``V404-29`` (see
 :doc:`sql-flagging`).'
@@ -3293,10 +3353,10 @@ quote that isn\'t closed, or a space that isn\'t in double quotes.
 		long_description:  "Returns the input string converted to upper-case. The result has the same type
 as the input, such as ``CHARACTER(5)`` for ``UPPER('Hello')``.
 
-The full Unicode case mappings are used, so a character may become several
-characters, such as ``ß`` to ``SS``. A result that's longer than the maximum
-length of the type is truncated, with a warning (``01004``) if any of the
-removed characters aren't spaces."
+The full Unicode case mappings are used, thus a character can become more
+than one character, such as ``ß`` to ``SS``. A result that is longer than the
+maximum length of the type is truncated. If a removed character is not a space,
+there is a ``01004`` warning."
 	},
 	FunctionDoc{
 		name:              'UUID_TO_BINARY'

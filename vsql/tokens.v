@@ -714,6 +714,9 @@ const token_operator_left_bracket = 702
 const token_operator_right_bracket = 703
 const token_occurrence = 704
 const token_bool = 705
+const token_int2 = 706
+const token_int4 = 707
+const token_int8 = 708
 
 // token_labels are the names of the tokens, by their number. A key word is its
 // own name, in upper case (see keyword_token).
@@ -1424,6 +1427,9 @@ const token_labels = [
 	'OPERATOR_RIGHT_BRACKET',
 	'OCCURRENCE',
 	'BOOL',
+	'INT2',
+	'INT4',
+	'INT8',
 ]
 
 // non_reserved_word_names are the key words that are a <non-reserved word>, so
@@ -1559,6 +1565,9 @@ const non_reserved_word_names = [
 	'INSTANCE',
 	'INSTANTIABLE',
 	'INSTEAD',
+	'INT2',
+	'INT4',
+	'INT8',
 	'INVOKER',
 	'ISOLATION',
 	'IS_PRUNABLE',

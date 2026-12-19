@@ -34,17 +34,17 @@ in the ``INFORMATION_SCHEMA``):
     - Limits
 
   * - ``SMALLINT``
-    -
+    - ``INT2``
     -
     - -32768 to 32767
 
   * - ``INTEGER``
-    - ``INT``
+    - ``INT``, ``INT4``
     -
     - -2147483648 to 2147483647
 
   * - ``BIGINT``
-    -
+    - ``INT8``
     -
     - -9223372036854775808 to 9223372036854775807
 
@@ -155,6 +155,10 @@ in the ``INFORMATION_SCHEMA``):
     -
     -
     - Arrays and objects nested up to 1000 deep
+
+``INT2``, ``INT4`` and ``INT8`` are the PostgreSQL names of ``SMALLINT``,
+``INTEGER`` and ``BIGINT``. They're a vsql extension, flagged with ``V702-01``
+to ``V702-03`` (see :doc:`sql-flagging-v7xx`).
 
 The interval qualifiers are listed in :ref:`dates-times:INTERVAL`. A
 ``NUMERIC``, ``DECIMAL``, ``DECFLOAT`` or ``FLOAT`` without a precision, a

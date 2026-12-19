@@ -518,7 +518,8 @@ fn test_server_rewrite_pg_syntax() ! {
 	defer {
 		plain_client.close()
 	}
-	assert plain_client.query('VALUES 1::int8')!.error != ''
+	// float4 is a type of vsql (V703), so use another PostgreSQL type.
+	assert plain_client.query('VALUES 1::oid')!.error != ''
 }
 
 // With lower_case_names, the server sends a column name without lower case
